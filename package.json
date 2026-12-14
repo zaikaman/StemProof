@@ -8,12 +8,14 @@
     "pnpm": "10.22.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @stemproof/studio dev",
+    "dev": "pnpm dev:verifier",
+    "dev:studio": "pnpm --filter @stemproof/studio dev",
     "dev:service": "pnpm --filter @stemproof/receipt-service dev",
     "dev:verifier": "pnpm --filter @stemproof/verifier dev",
     "start": "pnpm --filter @stemproof/receipt-service start",
-    "build": "pnpm -r run build",
-    "typecheck": "tsc --noEmit && pnpm -r run typecheck",
+    "bindings": "pwsh -NoProfile -File scripts/build-bindings.ps1",
+    "build": "pnpm bindings && pnpm -r run build && node scripts/build-offline.ts",
+    "typecheck": "pnpm bindings && tsc --noEmit && pnpm -r run typecheck",
     "test": "pwsh -NoProfile -File scripts/test.ps1 -Suite all",
     "test:cargo": "pwsh -NoProfile -File scripts/test.ps1 -Suite cargo",
     "test:signing": "pwsh -NoProfile -File scripts/test.ps1 -Suite signing",
@@ -27,6 +29,7 @@
     "@types/node": "24",
     "@types/react": "19",
     "@types/react-dom": "19",
+    "pdfjs-dist": "^6.5.438",
     "typescript": "7.0.2",
     "vite": "8.4.2",
     "vitest": "5.1.2"

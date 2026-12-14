@@ -44,13 +44,13 @@ fn parse<'a>(b: &'a [u8], format: &[u8]) -> Result<Chunks<'a>, &'static str> {
                 }
             }
             b"stpf" => {
-                if format == MONO
-                    || n > 32 * 1024 * 1024
-                    || data.is_none()
-                    || evidence.replace(payload).is_some()
-                {
+                if evidence.is_some() {
+                    return Err("DUPLICATE_CHUNK");
+                }
+                if format == MONO || n > 32 * 1024 * 1024 || data.is_none() {
                     return Err("BAD_EVIDENCE");
                 }
+                evidence = Some(payload);
             }
             _ => (),
         }

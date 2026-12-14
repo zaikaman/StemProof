@@ -68,6 +68,7 @@ if (!(Test-Path node_modules/.bin/vitest.cmd) -or !(Get-Command pnpm -ErrorActio
     Stop-Setup 'Install pnpm and run pnpm install --frozen-lockfile'
 }
 if ($Suite -in 'all','signing','service','replay') {
+    if ($Suite -ne 'signing' -and $Suite -ne 'service') { Run-Check pnpm @('bindings') }
     $options = @('exec','vitest','run')
     if ($Suite -ne 'all') { $options += @('--project',$Suite) }
     Run-Check pnpm $options

@@ -1,0 +1,49 @@
+use stemproof_package::{evidence::Evidence, manifest::Manifest};
+pub struct Selected<'a> {
+    pub evidence: Evidence<'a>,
+    pub manifest: Manifest,
+    pub code: &'static str,
+}
+
+pub fn select<'a>(
+    embedded: Option<&'a [u8]>,
+    backup: Option<&'a [u8]>,
+) -> Result<Selected<'a>, &'static str> {
+    let raw = embedded.or(backup).ok_or("EVIDENCE_MISSING")?;
+    if raw.len() > 32 << 20 || backup.is_some_and(|b| b.len() > 32 << 20) {
+        return Err("LIMIT");
+    }
+    // Never try a fallback after a structural error in the embedded payload.
+    if raw.starts_with(b"STPF") && raw.len() >= 6 && raw[4..6] != [1, 0] {
+        return Err("UNSUPPORTED_VERSION");
+    }
+    let evidence = Evidence::parse(raw)?;
+    let manifest = Manifest::decode(evidence.manifest).map_err(|err| {
+        if err == "RECIPE_VERSION"
+            || err == "BAD_MANIFEST"
+                && serde_json::from_slice::<serde_json::Value>(evidence.manifest)
+                    .ok()
+                    .and_then(|v| {
+                        v["schema"].as_str().map(|s| {
+                            s.starts_with("stemproof/package/") && s != "stemproof/package/1"
+                        })
+                    })
+                    == Some(true)
+        {
+            "UNSUPPORTED_VERSION"
+        } else {
+            err
+        }
+    })?;
+    let code = match (embedded, backup) {
+        (Some(x), Some(y)) if x != y => return Err("BACKUP_CONFLICT"),
+        (Some(_), Some(_)) => "BACKUP_MATCH",
+        (None, Some(_)) => "BACKUP_USED",
+        _ => "EMBEDDED",
+    };
+    Ok(Selected {
+        evidence,
+        manifest,
+        code,
+    })
+}

@@ -13,6 +13,30 @@ function Test-PhaseTwoResult($Arguments,$Code,$Check,$Reason){
     $observed=$LASTEXITCODE
     $report=$text | ConvertFrom-Json
     Write-Output "$($Arguments -join ' ') -> $observed $text"
+    if ($report.schema -ceq 'stemproof/review/1') {
+        if ($observed -ne $Code) {throw "Unexpected exit $observed"}
+        $expected=$Reason.Split(':')
+        foreach ($field in 'structure','audio','recognition','signatures','scope','settlement') {
+            $findings=@($report.findings | Where-Object check -CEQ $field)
+            if (!$findings.Count) {throw "No $field findings"}
+            if ($field -eq $Check -and $Reason -ne 'PASS') {
+                $match=@($findings | Where-Object reason -CEQ $expected[0])
+                if (!$match.Count -or $match[0].status -cne 'fail') {throw "Expected $Reason"}
+                if ($expected[0] -eq 'PCM_MISMATCH' -and
+                    ($match[0].actual.frame -ne [int]$expected[1] -or $match[0].actual.channel -ne [int]$expected[2])) {
+                    throw 'Unexpected sample position'
+                }
+            } elseif (@($findings | Where-Object status -CNE 'pass').Count) {throw "Unexpected $field"}
+        }
+        $payments=$report.context.transfers
+        if ($Check -eq 'settlement' -and $Reason -ne 'PASS') {
+            if ($null -ne $payments) {throw 'Unexpected settlement'}
+        } elseif ($payments.Count -ne 3 -or @($payments | Where-Object stroops -ne '20000000').Count) {
+            throw 'Wrong payments'
+        }
+        return
+    }
+    # Support the original portable Phase 2 binary and its flat JSON format.
     if ($observed -ne $Code -or $report.$Check -cne $Reason) {throw 'Unexpected finding'}
     if ($Check -ne 'error') {
         foreach($field in 'audio','consent','edition','recognition','scope','settlement'){

@@ -12,3 +12,5 @@ crate-type = ["cdylib", "rlib"]
 stemproof-verification = { path = "../verification" }
 stemproof-audio = { path = "../audio" }
 wasm-bindgen = "=0.2.130"
+serde_json = "1"
+stemproof-package = { path = "../package" }

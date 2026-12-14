@@ -31,7 +31,7 @@ pnpm typecheck
 pnpm test
 ~~~
 
-Use pnpm dev, pnpm dev:verifier and pnpm dev:service in separate shells. The last starts an empty loopback service on port 8787. The two Vite entries mount empty roots.
+Run pnpm bindings first to generate the local verifier module. Use pnpm dev (or pnpm dev:verifier) to open the landing page and verifier. The studio placeholder is available with pnpm dev:studio. Use pnpm dev:service in a separate shell for the loopback service on port 8787.
 
 The root test command runs Cargo offline, setup guards, Vitest, builds and Playwright. Select test:cargo, test:signing, test:replay, test:service or test:browser for individual checks. Exit 2 identifies prerequisites or blocked configuration and exit 1 identifies check failures. Run in an environment free of wallet, RPC, bypass and project secrets. Source checks catch common native network APIs. For hard isolation disconnect the machine after setup.
 
@@ -48,6 +48,30 @@ cargo build --offline --locked -p stemproof-cli
 ~~~
 
 Expect twelve matching outcomes. The kit and separate trust archive are in dist/phase2. Authenticate them separately for the independent run. Never rerun the live purchase scripts to review these files.
+
+## Phase 3 offline verifier
+
+Build with the locked toolchain from Phase 1. Run these commands from the repository root after fetching the locked Cargo and pnpm packages and installing Chromium. The bindings script requires the Windows wasm-bindgen CLI 0.2.130 and wasm32-unknown-unknown Rust target.
+
+~~~powershell
+pnpm build
+Get-Content dist/SHA256SUMS
+$trust = @('--policy','fixtures/trust/policy.json','--validators','fixtures/trust/validators.toml')
+& ./dist/stemproof.exe brief check --brief fixtures/briefs/a.json
+& ./dist/stemproof.exe policy check @trust
+& ./dist/stemproof.exe verify fixtures/masters/a.wav --brief fixtures/briefs/a.json @trust --json
+~~~
+
+Open a standalone copy of `dist/verifier.html` in a fresh Chromium profile. The landing page works directly from disk. Choose **Open verifier** or append `#verify` to the file URL to go straight to review. The interactive mix and campaign switch on the landing page are illustrations only. Choose the brief, policy and validator set from independent sources. For the local rehearsal use the same testnet files as the commands above. Choose Open WAV for A and Compare WAV for B. Switch the brief to B. The passing master switches with it. Use Listen to select individual source recordings and License & splits to inspect transfers. Expand any finding to see the reason. Save PDF includes private agreement text. Save JSON omits that text. The individual originals preserve the UTF-8 bytes.
+
+For a new brief, supply the client's 64-character lowercase hex campaign and recipient IDs, the intended use and the exact UTC second. For a new trust snapshot use a separately confirmed deployment and role roster. Use a fresh output path for each file. The commands below assume the client values and the two reviewed input files are already available.
+
+~~~powershell
+& ./dist/stemproof.exe brief create --campaign $campaign --recipient $recipient --label $label --use-code 1 --use-at $utcSeconds --out client.json
+& ./dist/stemproof.exe policy enroll --deployment deployment.json --roster roster.json --validators validators.toml --out enrolled.json
+~~~
+
+The deployment input uses the [policy fields](contracts/review.md) with schema `stemproof/deployment/1`, omitting signers and validatorFileSha256. The roster contains only schema `stemproof/roster/1` and signers. Enrollment computes the validator hash and validates the snapshot locally. The reviewer must confirm the deployment code and participant identities independently. Never enroll data from the offered WAV. See the [independent review record](../../docs/acceptance/us1.md) for pending checks.
 
 ## Future product build from source
 

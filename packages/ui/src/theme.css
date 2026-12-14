@@ -1,0 +1,35 @@
+:root {
+  color-scheme: light;
+  --paper: #f6f5f0;
+  --ink: #141411;
+  --muted: #595950;
+  --rule: #c6c6bf;
+  --pass: #145230;
+  --fail: #9e2510;
+  --unknown: #725000;
+  --gutter: clamp(1rem, 4vw, 5rem);
+  font: 16px/1.45 Arial, Helvetica, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  letter-spacing: -.02em;
+}
+button, summary, input[type=file] { cursor: pointer }
+button:disabled { cursor: wait }
+:focus-visible, label:has(input:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 5px white;
+}
+.numeric { font: .82rem/1.45 'Courier New', monospace; letter-spacing: 0; font-variant-numeric: tabular-nums }
+.fingerprint { text-decoration: underline dotted; text-underline-offset: 4px; overflow-wrap: anywhere }
+.scrim { position: fixed; inset: 0; background: #0009; z-index: 10 }
+.inspector {
+  position: fixed; z-index: 11; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(90vw, 32rem); padding: 2rem; background: var(--paper); max-height: 90dvh; overflow: auto;
+}
+.inspector code { display: block; overflow-wrap: anywhere; margin-block: 1.5rem; user-select: all }
+.solid { color: white; background: var(--ink); padding: .65rem 1.2rem; font-weight: 500 }
+.solid:hover { background: #34342f }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important }
+}

@@ -1,0 +1,94 @@
+import { PDFDocument, PageSizes, grayscale, type PDFPage } from 'pdf-lib'
+import type { Review } from '../types'
+import { fonts, lines, needsEscaping } from './fonts'
+import { disclaimer, snapshot } from './model'
+
+const [width, height] = PageSizes.A4
+const left = 38
+const valueX = 172
+const bottom = 62
+const small = 8.5
+
+/** All inputs are values drawn with embedded fonts. Never parse agreement content as markup. */
+export async function createPdf(review: Review): Promise<Uint8Array<ArrayBuffer>> {
+  const model = await snapshot(review)
+  const doc = await PDFDocument.create()
+  doc.setTitle('StemProof / ' + model.overall.toUpperCase())
+  doc.setCreationDate(new Date(model.generated))
+  const { body, fixed, glyphs } = await fonts(doc)
+  const columns = Math.floor((width - left - valueX) / fixed.widthOfTextAtSize('M', small))
+  let page: PDFPage
+  let y = 0
+
+  function draw(text: string, x: number, size: number, font = body, gray = 0.08) {
+    page.drawText(text, { x, y, size, font, color: grayscale(gray) })
+  }
+  function rule() {
+    page.drawLine({ start: { x: left, y }, end: { x: width - left, y }, color: grayscale(.72), thickness: .5 })
+  }
+  function newPage() {
+    page = doc.addPage(PageSizes.A4)
+    y = height - 44
+    draw('StemProof', left, 17)
+    draw('Independent music license review', valueX, 11)
+    draw(model.overall.toUpperCase(), width - left - 44, 10, fixed)
+    y = 42
+    rule()
+    y -= 15
+    draw('Generated ' + model.generated, left, small, fixed)
+    draw('Page ' + doc.getPageCount(), width - left - 46, small, fixed)
+    y = height - 76
+  }
+  function heading(title: string) {
+    rule()
+    y -= 20
+    draw(title, left, 14)
+    y -= 20
+  }
+
+  newPage()
+  draw(model.overall.toUpperCase(), left, 26)
+  draw(model.failed + ' failed findings   /   ' + model.unknown + ' unresolved', valueX, 12)
+  y -= 24
+  let line = ''
+  for (const word of disclaimer.split(' ')) {
+    if (body.widthOfTextAtSize(line + ' ' + word, 10) > width - 2 * left) {
+      draw(line, left, 10)
+      y -= 14
+      line = ''
+    }
+    line += (line ? ' ' : '') + word
+  }
+  draw(line, left, 10)
+  y -= 24
+
+  for (const section of model.sections) {
+    if (y < bottom + 62) newPage()
+    heading(section.title)
+    for (const field of section.fields) {
+      const escaped = needsEscaping(field.text, glyphs)
+      const rows = lines(field.text, escaped, columns)
+      let first = true
+      for (const row of rows) {
+        const continued = y < bottom + (escaped && first ? 13 : 0)
+        if (continued) {
+          newPage()
+          heading(section.title + ' / continued')
+        }
+        if (first || continued) {
+          draw(field.label, left, 9.5, body, .28)
+          if (escaped) {
+            draw('Escaped Unicode', valueX, small, fixed)
+            y -= 13
+          }
+        }
+        draw(row, valueX, small, fixed)
+        first = false
+        y -= 13
+      }
+      y -= 5
+    }
+    y -= 10
+  }
+  return new Uint8Array(await doc.save())
+}

@@ -1,6 +1,8 @@
-use super::*;
+use crate::{Options, SMALL, read, verify};
+use serde_json::{Value, json};
 use stemproof_audio::{pcm::stereo, recipe::Recipe, render};
 use stemproof_package::wav::source;
+use stemproof_package::{evidence::Evidence, grant, manifest::Manifest, riff, signatures};
 fn load(paths: [&str; 3]) -> Result<[Vec<u8>; 3], &'static str> {
     let [a, b, c] = paths.map(|s| read(s, 40 << 20).and_then(|w| Ok(source(&w)?.bytes().to_vec())));
     Ok([a?, b?, c?])
@@ -27,7 +29,7 @@ pub fn render(recipe: &str, args: impl Iterator<Item = String>) -> Result<Value,
     save(out, &riff::write(&pcm, None)?)?;
     Ok(json!({"masterDigest":hex::encode(stereo(&pcm)?.digest())}))
 }
-pub fn package(path: &str, opts: &Options) -> Result<(Value, u8), &'static str> {
+pub fn package(path: &str, opts: &Options) -> Result<(String, u8), &'static str> {
     let get = |k: &str| opts.get(k).map(String::as_str).ok_or("USAGE");
     let manifest = read(path, SMALL)?;
     let m = Manifest::decode(&manifest)?;
@@ -43,11 +45,12 @@ pub fn package(path: &str, opts: &Options) -> Result<(Value, u8), &'static str> 
             .map(|s| stemproof_audio::pcm::mono(s, 48000, 1).unwrap()),
         &Recipe::parse(&m.edition.recipe.0)?,
     )?;
-    let report = review(&pcm, &e, opts)?;
+    let wav = riff::write(&pcm, Some(&e.encode()?))?;
+    let report = verify::evaluate(&wav, opts)?;
     if report.1 == 0 {
-        save(get("--out")?, &riff::write(&pcm, Some(&e.encode()?))?)?
+        save(get("--out")?, &wav)?
     }
-    Ok(report)
+    Ok((verify::encode(&report.0)?, report.1))
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]

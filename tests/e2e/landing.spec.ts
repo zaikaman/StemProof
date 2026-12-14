@@ -1,0 +1,55 @@
+import { test, expect } from './offline'
+import { pathToFileURL } from 'node:url'
+
+const home = pathToFileURL('dist/verifier.html').href
+
+test('offline landing plays the three-part demo and reaches the verifier', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto(home)
+  await expect(page.getByRole('heading', { name: 'StemProof' })).toBeVisible()
+  await expect(page.getByTestId('wav-a')).toHaveCount(0)
+  await page.getByRole('button', { name: 'FAQ' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Play mix' }).click()
+  await expect
+    .poll(() =>
+      page
+        .locator('.equalizer i')
+        .evaluateAll((nodes) =>
+          nodes.some((n) => Number((n as HTMLElement).style.transform.match(/scaleY\(([\d.]+)/)?.[1]) > 0.93),
+        ),
+    )
+    .toBe(true)
+  await page.getByRole('button', { name: 'How it works' }).click()
+  await page.getByRole('button', { name: 'Bass Solo' }).click()
+  await expect(page.getByRole('button', { name: 'Bass Full mix' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Scroll to Proof' }).click()
+  await expect(page.getByRole('heading', { name: 'Proof in the WAV' })).toBeVisible()
+  await page.getByRole('button', { name: 'Scroll to Campaigns' }).click()
+  await page.getByRole('button', { name: 'Campaign B' }).click()
+  await expect(page.getByText('Master B matches this brief.')).toBeVisible()
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await page.getByRole('link', { name: 'Check your WAV' }).click()
+  await expect(page.getByTestId('wav-a')).toBeAttached()
+  await page.getByRole('link', { name: 'StemProof home' }).click()
+  await expect(page.locator('.stage')).toHaveAttribute('data-chapter', '0')
+  expect(errors).toEqual([])
+})
+
+test('mobile reduced motion and direct verifier link', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(home)
+  for (const step of ['Stems', 'Proof', 'Campaigns']) {
+    await page.getByRole('button', { name: 'Scroll to ' + step }).click()
+  }
+  await page.getByRole('button', { name: 'Campaign B' }).click()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+  await page.getByRole('button', { name: 'Back to top' }).click()
+  await expect(page.locator('.stage')).toHaveAttribute('data-chapter', '0')
+  await page.goto(home + '#verify')
+  await page.reload()
+  await expect(page.getByTestId('wav-a')).toBeAttached()
+})

@@ -1,33 +1,6 @@
-use serde::Deserialize;
+pub use crate::brief::Brief;
 use stemproof_audio::recipe::Recipe;
-use stemproof_package::{grant, manifest::Manifest, scalars::*};
-#[derive(Deserialize, serde::Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Brief {
-    schema: String,
-    pub campaign_id: Hash,
-    pub recipient_id: Hash,
-    pub label: String,
-    pub use_code: u8,
-    pub use_at: Decimal,
-}
-impl Brief {
-    pub fn decode(raw: &[u8]) -> Result<Self, &'static str> {
-        if raw.len() > 131072 {
-            return Err("LIMIT");
-        }
-        let b: Self = stemproof_package::scalars::record(raw).map_err(|_| "BAD_BRIEF")?;
-        if b.schema != "stemproof/brief/1"
-            || b.use_code != 1
-            || b.label.trim().is_empty()
-            || b.label.chars().count() > 120
-            || b.label.chars().any(char::is_control)
-        {
-            return Err("BAD_BRIEF");
-        }
-        Ok(b)
-    }
-}
+use stemproof_package::{grant, manifest::Manifest};
 pub fn scope(m: &Manifest, brief: Option<&Brief>, frames: [u32; 3]) -> Result<(), &'static str> {
     grant::validate(&m.purchase, &m.private_terms)?;
     if !m.edition.matches_initial(&m.private_terms) {

@@ -1,0 +1,221 @@
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use stemproof_package::{evidence::Evidence, manifest::Manifest, riff, signatures};
+use stemproof_verification::{brief::Brief, identity, policy};
+
+const POLICY: &[u8] = include_bytes!("../../../fixtures/trust/policy.json");
+const VALIDATORS: &[u8] = include_bytes!("../../../fixtures/trust/validators.toml");
+const BRIEF: &[u8] = include_bytes!("../../../fixtures/briefs/a.json");
+
+fn manifest() -> Manifest {
+    let wav = std::fs::read("../../fixtures/masters/a.wav").unwrap();
+    let (_, chunk) = riff::read(&wav).unwrap();
+    Manifest::decode(Evidence::parse(chunk.unwrap()).unwrap().manifest).unwrap()
+}
+
+fn snapshot() -> Value {
+    serde_json::from_slice(POLICY).unwrap()
+}
+
+fn recognize(m: &Manifest, snapshot: &Value) -> Vec<Value> {
+    let p = policy::read(&serde_json::to_vec(snapshot).unwrap(), VALIDATORS).unwrap();
+    identity::check(m, Some(&p))
+        .into_iter()
+        .map(|f| json!(f))
+        .collect()
+}
+
+#[test]
+fn three_musicians_and_an_editor_have_independent_roles() {
+    let m = manifest();
+    let mut p = snapshot();
+    let known = recognize(&m, &p);
+    assert_eq!(known.len(), 4);
+    assert!(known.iter().all(|x| x["status"] == "pass"));
+    // One person can be a musician and an editor, without inheriting either role.
+    p["signers"][3]["participantId"] = p["signers"][0]["participantId"].clone();
+    assert!(recognize(&m, &p).iter().all(|x| x["status"] == "pass"));
+    let editor = p["signers"][3]["publicKey"].take();
+    p["signers"][3]["publicKey"] = p["signers"][0]["publicKey"].take();
+    p["signers"][0]["publicKey"] = editor;
+    let wrong = recognize(&m, &p);
+    assert_eq!(
+        wrong
+            .iter()
+            .filter(|f| f["reason"] == "UNKNOWN_SIGNER")
+            .count(),
+        2
+    );
+    for key in [m.purchase.items[0].musician, m.edition.editor] {
+        assert!(
+            wrong
+                .iter()
+                .any(|f| f["status"] == "unknown" && f["actual"] == json!(key))
+        );
+    }
+}
+
+#[test]
+fn a_single_trusted_musician_cannot_fill_two_slots() {
+    let mut m = manifest();
+    m.purchase.items[1].musician = m.purchase.items[0].musician;
+    m.purchase.items[1].payee = m.purchase.items[0].payee;
+    let rows = recognize(&m, &snapshot());
+    for code in ["DUPLICATE_MUSICIAN", "DUPLICATE_PAYOUT"] {
+        assert!(
+            rows.iter()
+                .any(|f| f["target"] == "slot:1" && f["status"] == "fail" && f["reason"] == code)
+        );
+    }
+}
+
+#[test]
+fn rotating_a_key_does_not_break_the_saved_signatures() {
+    let m = manifest();
+    let mut p = snapshot();
+    let fresh = ed25519_dalek::SigningKey::from_bytes(&[17; 32]).verifying_key();
+    p["signers"][1]["publicKey"] = json!(hex::encode(fresh.as_bytes()));
+    let findings = recognize(&m, &p);
+    assert_eq!(findings.iter().filter(|f| f["status"] == "pass").count(), 3);
+    assert!(
+        findings.iter().any(|f| f["reason"] == "UNKNOWN_SIGNER"
+            && f["actual"] == json!(m.purchase.items[1].musician))
+    );
+    signatures::verify_consents(&m.purchase).unwrap();
+    m.edition.verify(&m.purchase).unwrap();
+    let missing = identity::check(&m, None);
+    for key in [m.purchase.items[2].musician, m.edition.editor] {
+        assert!(
+            missing
+                .iter()
+                .any(|f| json!(f)["actual"] == json!(key) && json!(f)["status"] == "unknown")
+        );
+    }
+}
+
+#[test]
+fn known_key_with_wrong_destination_is_a_contradiction() {
+    let m = manifest();
+    let mut p = snapshot();
+    p["signers"][0]["payout"] = json!(m.purchase.payer);
+    let result = recognize(&m, &p);
+    assert!(result.iter().any(|f| f["reason"] == "PAYOUT_MISMATCH"
+        && f["status"] == "fail"
+        && f["expected"] == json!(m.purchase.payer)
+        && f["actual"] == json!(m.purchase.items[0].payee)));
+}
+
+#[test]
+fn reject_duplicate_identities_destinations_and_keys() {
+    for field in ["participantId", "payout", "publicKey"] {
+        let mut p = snapshot();
+        p["signers"][2][field] = p["signers"][1][field].clone();
+        assert!(matches!(
+            policy::read(p.to_string().as_bytes(), VALIDATORS),
+            Err("BAD_ROSTER")
+        ));
+    }
+    let mut p = snapshot();
+    p["signers"][0]["publicKey"] = json!("00".repeat(32));
+    assert!(matches!(
+        policy::read(p.to_string().as_bytes(), VALIDATORS),
+        Err("BAD_ROSTER")
+    ));
+}
+
+#[test]
+fn require_an_independent_quorum_and_consistent_interval() {
+    let validators = std::str::from_utf8(VALIDATORS).unwrap();
+    for invalid in [
+        validators.replace("threshold = 1", "threshold = 0"),
+        validators.replace("threshold = 2", "threshold = 0"),
+        validators.replace("threshold = 2", "threshold = 4"),
+        validators.replace("testnet", "public"),
+    ] {
+        let mut p = snapshot();
+        p["validatorFileSha256"] = json!(hex::encode(Sha256::digest(invalid.as_bytes())));
+        assert!(policy::read(p.to_string().as_bytes(), invalid.as_bytes()).is_err());
+    }
+    for (field, x) in [
+        ("firstLedger", json!(0)),
+        ("lastLedger", json!(3)),
+        ("issuedAt", json!("18446744073709551615")),
+    ] {
+        let mut p = snapshot();
+        p[field] = x;
+        assert!(policy::read(p.to_string().as_bytes(), VALIDATORS).is_err());
+    }
+}
+
+#[test]
+fn session_enrollment_requires_explicit_roster_and_preserves_history() {
+    let mut d = snapshot();
+    let mut r = json!({"schema":"stemproof/roster/1","signers":d["signers"].take()});
+    d.as_object_mut().unwrap().remove("signers");
+    d.as_object_mut().unwrap().remove("validatorFileSha256");
+    d["schema"] = json!("stemproof/deployment/1");
+    d["firstLedger"] = json!(7000000);
+    d["lastLedger"] = json!(7000030);
+    d["policyId"] = json!("13".repeat(32));
+    let fresh = ed25519_dalek::SigningKey::from_bytes(&[79; 32]).verifying_key();
+    r["signers"][2]["publicKey"] = json!(hex::encode(fresh.as_bytes()));
+    let deployment = serde_json::to_vec(&d).unwrap();
+    let roster = serde_json::to_vec(&r).unwrap();
+    let session = policy::enroll(&deployment, &roster, VALIDATORS).unwrap();
+    let current = policy::read(&session, VALIDATORS).unwrap();
+    let old = policy::read(POLICY, VALIDATORS).unwrap();
+    let m = manifest();
+    assert_eq!(current.signers[2].public_key.0, fresh.to_bytes());
+    assert_eq!(old.signers[2].public_key, m.purchase.items[2].musician);
+    for ledger in [7000000, 7000030] {
+        current
+            .check(&m.purchase, &current.epoch, ledger, 30)
+            .unwrap();
+        assert_eq!(
+            old.check(&m.purchase, &old.epoch, ledger, 30),
+            Err("NO_COVERAGE")
+        );
+    }
+    old.check(&m.purchase, &old.epoch, 6249523, 30).unwrap();
+    assert_eq!(
+        current.check(&m.purchase, &current.epoch, 6249523, 30),
+        Err("NO_COVERAGE")
+    );
+    for invalid in [POLICY, &serde_json::to_vec(&m).unwrap(), b"{}"] {
+        assert!(matches!(
+            policy::enroll(&deployment, invalid, VALIDATORS),
+            Err("BAD_ROSTER")
+        ));
+    }
+    assert!(policy::enroll(POLICY, &roster, VALIDATORS).is_err());
+}
+
+#[test]
+fn independent_brief_uses_bounded_canonical_fields() {
+    let mut b: Value = serde_json::from_slice(BRIEF).unwrap();
+    b["label"] = json!("星".repeat(120));
+    let mut bytes = serde_json::to_vec(&b).unwrap();
+    bytes.resize(131072, b' ');
+    assert!(Brief::decode(&bytes).is_ok());
+    bytes.push(b' ');
+    assert!(matches!(Brief::decode(&bytes), Err("LIMIT")));
+    for (field, x) in [
+        ("campaignId", json!("AB".repeat(32))),
+        ("recipientId", json!("f".repeat(63))),
+        ("label", json!("星".repeat(121))),
+        ("label", json!("  ")),
+        ("label", json!("a\nb")),
+        ("useCode", json!(2)),
+        ("useAt", json!("01")),
+        ("useAt", json!(1234)),
+        ("useAt", json!("18446744073709551615")),
+        ("schema", json!("stemproof/package/1")),
+    ] {
+        let mut invalid = b.clone();
+        invalid[field] = x;
+        assert!(
+            Brief::decode(invalid.to_string().as_bytes()).is_err(),
+            "{field}"
+        );
+    }
+}

@@ -2223,6 +2223,7 @@ version = "0.1.0"
 dependencies = [
  "ed25519-dalek 3.0.0",
  "externalize-core",
+ "getrandom 0.4.4",
  "hex",
  "serde",
  "serde_json",
@@ -2236,7 +2237,9 @@ dependencies = [
 name = "stemproof-wasm"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "stemproof-audio",
+ "stemproof-package",
  "stemproof-verification",
  "wasm-bindgen",
 ]

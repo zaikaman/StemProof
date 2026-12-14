@@ -1,4 +1,5 @@
-use externalize_core::Network;
+use ed25519_dalek::VerifyingKey;
+use externalize_core::{Network, TrustSet};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use stellar_xdr::{
@@ -29,15 +30,42 @@ pub struct Policy {
     pub issued_at: Decimal,
     network_passphrase: String,
     pub epoch: String,
-    first_ledger: u32,
-    last_ledger: u32,
+    pub first_ledger: u32,
+    pub last_ledger: u32,
     protocol: u32,
     native_sac: Address<true>,
     checkout: Address<true>,
     pub deployment_wasm_hash: Hash,
-    validator_file_sha256: Hash,
+    pub validator_file_sha256: Hash,
     pub signers: Vec<Signer>,
 }
+fn valid_key(raw: &[u8; 32]) -> bool {
+    VerifyingKey::from_bytes(raw).is_ok_and(|key| {
+        let point = key.to_edwards();
+        !key.is_weak() && point.compress().as_bytes() == raw && point.is_torsion_free()
+    })
+}
+
+fn check_validators(validators: &[u8], network: &Network) -> Result<(), &'static str> {
+    // Externalize checks duplicate nodes, nesting depth and the nonzero
+    // threshold at each level. Also reject invalid Ed25519 points at enrollment.
+    let trust = TrustSet::from_toml(std::str::from_utf8(validators).map_err(|_| "BAD_VALIDATORS")?)
+        .map_err(|_| "BAD_VALIDATORS")?;
+    if trust.network().id() != network.id() {
+        return Err("NETWORK_MISMATCH");
+    }
+    let quorum = trust.quorum();
+    for org in std::iter::once(quorum).chain(quorum.inner_sets.iter()) {
+        for node in org.validators.iter() {
+            let stellar_xdr::PublicKey::PublicKeyTypeEd25519(key) = &node.0;
+            if !valid_key(&key.0) {
+                return Err("BAD_VALIDATORS");
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn read(raw: &[u8], validators: &[u8]) -> Result<Policy, &'static str> {
     if raw.is_empty() || validators.is_empty() {
         return Err("NO_POLICY");
@@ -51,6 +79,9 @@ pub fn read(raw: &[u8], validators: &[u8]) -> Result<Policy, &'static str> {
     }
     if p.schema != "stemproof/policy/1"
         || p.protocol != 30
+        || p.issued_at.0 > crate::brief::MAX_UTC_SECOND
+        || p.checkout.0 == [0; 32]
+        || p.deployment_wasm_hash.0 == [0; 32]
         || p.first_ledger == 0
         || p.first_ledger > p.last_ledger
         || !matches!(
@@ -65,6 +96,7 @@ pub fn read(raw: &[u8], validators: &[u8]) -> Result<Policy, &'static str> {
     {
         return Err("BAD_POLICY");
     }
+    check_validators(validators, &p.network())?;
     let pre = HashIdPreimage::ContractId(HashIdPreimageContractId {
         network_id: stellar_xdr::Hash(p.network().id()),
         contract_id_preimage: ContractIdPreimage::Asset(Asset::Native),
@@ -80,10 +112,12 @@ pub fn read(raw: &[u8], validators: &[u8]) -> Result<Policy, &'static str> {
         if s.display_label.trim().is_empty()
             || s.display_label.chars().count() > 120
             || s.display_label.chars().any(char::is_control)
+            || !valid_key(&s.public_key.0)
             || (s.role == Role::Musician) != s.payout.is_some()
             || p.signers[..i].iter().any(|a| {
-                a.role == s.role
-                    && (a.participant_id == s.participant_id || a.public_key == s.public_key)
+                (a.role == s.role && a.participant_id == s.participant_id)
+                    || (a.public_key == s.public_key && a.participant_id != s.participant_id)
+                    || (a.payout.is_some() && a.payout == s.payout)
             })
         {
             return Err("BAD_ROSTER");
@@ -91,6 +125,70 @@ pub fn read(raw: &[u8], validators: &[u8]) -> Result<Policy, &'static str> {
     }
     Ok(p)
 }
+// Import only explicit, separately reviewed files. A package, purchase,
+// policy or studio quote is not an enrollment input.
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Deployment {
+    schema: String,
+    policy_id: Hash,
+    issued_at: Decimal,
+    network_passphrase: String,
+    epoch: String,
+    first_ledger: u32,
+    last_ledger: u32,
+    protocol: u32,
+    native_sac: Address<true>,
+    checkout: Address<true>,
+    deployment_wasm_hash: Hash,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Roster {
+    schema: String,
+    signers: Vec<Signer>,
+}
+
+pub fn enroll(
+    deployment: &[u8],
+    roster: &[u8],
+    validators: &[u8],
+) -> Result<Vec<u8>, &'static str> {
+    if deployment.len() > 131072 || roster.len() > 131072 || validators.len() > 131072 {
+        return Err("LIMIT");
+    }
+    let d: Deployment = record(deployment).map_err(|_| "BAD_DEPLOYMENT")?;
+    let r: Roster = record(roster).map_err(|_| "BAD_ROSTER")?;
+    if d.schema != "stemproof/deployment/1"
+        || d.checkout.0 == [0; 32]
+        || d.deployment_wasm_hash.0 == [0; 32]
+    {
+        return Err("BAD_DEPLOYMENT");
+    }
+    if r.schema != "stemproof/roster/1" {
+        return Err("BAD_ROSTER");
+    }
+    let p = Policy {
+        schema: "stemproof/policy/1".into(),
+        policy_id: d.policy_id,
+        issued_at: d.issued_at,
+        network_passphrase: d.network_passphrase,
+        epoch: d.epoch,
+        first_ledger: d.first_ledger,
+        last_ledger: d.last_ledger,
+        protocol: d.protocol,
+        native_sac: d.native_sac,
+        checkout: d.checkout,
+        deployment_wasm_hash: d.deployment_wasm_hash,
+        validator_file_sha256: Fixed(Sha256::digest(validators).into()),
+        signers: r.signers,
+    };
+    let bytes = serde_json::to_vec_pretty(&p).map_err(|_| "BAD_POLICY")?;
+    read(&bytes, validators)?;
+    Ok(bytes)
+}
+
 impl Policy {
     pub fn network(&self) -> Network {
         Network::new(&self.network_passphrase)

@@ -1,6 +1,6 @@
 # Portable proof gate · 2026-12-15 +07:00
 
-**Decision pending.** T056 and T072 require an independent disconnected second PC. The operator deferred this check. Keep UI expansion on hold. All evidence below was collected on the development machine, Windows x64 MSI MS-7D90, main base 5498061 plus Phase 2 working changes. It had network access. The native replay uses local files only.
+**T072 complete. Go.** T056 and T117 passed on the laptop. The operator authorized UI work while independent checks were pending. The initial evidence below was collected on the development machine, Windows x64 MSI MS-7D90, main base 5498061 plus Phase 2 working changes. It had network access. The native replay uses local files only.
 
 ## T057–071
 
@@ -20,7 +20,7 @@
 | Changed event order | Exit 1, INVALID_PROOF |
 | Public profile against testnet proof | Exit 1, NETWORK_MISMATCH |
 
-## Deferred independent run
+## Original Phase 2 handoff instructions
 
 Use separately authenticated copies of the Windows kit and trust material. Verify the following SHA-256 values for this build. A rebuild may change archive metadata. Keep the brief independent of the sender.
 
@@ -38,3 +38,22 @@ $trustArgs = @('--policy','trust/policy.json','--validators','trust/validators.t
 ~~~
 
 Signatures identify keys that signed these bytes. The payment evidence covers the listed transfers under the selected trust policy. Neither establishes copyright ownership, absence of undisclosed samples, or distributor acceptance.
+
+## T072 · Laptop follow-up
+
+On 2026-12-15 +07:00 the operator ran the Phase 3 Windows x64 kit on a disconnected ASUS TUF Gaming A15. The [returned reports](../acceptance/us1.md) confirm three payments per purchase, rejection of the borrowed receipt and altered sample, and reversal of the decision under the second brief. The operator confirmed playback of both WAVs in the default Windows Media Player only. Exact player version and listening times were not recorded.
+
+The operator approved completing the second-player check on the development PC. The disconnected verification requirement remained on the laptop.
+
+## T072 · Cross-device playback and decision
+
+The laptop and development PC used the same two master files, confirmed by SHA-256 against the returned log. The operator reported normal playback of both in the default Windows Media Player on the disconnected laptop. On the Windows development PC, each file was opened in a separate VLC 3.0.24 x64 portable process with Windows audio output (mmdevice), configuration ignored, network metadata disabled and play-and-exit enabled.
+
+| Master | Interval on 2026-12-15 +07:00 | VLC result |
+|---|---|---|
+| a.wav | 02:16–02:17 (15 s decode) | WAV, araw, 48 kHz stereo PCM16, EOF, exit 0 |
+| b.wav | 02:17–02:18 (15 s decode) | WAV, araw, 48 kHz stereo PCM16, EOF, exit 0 |
+
+No decoder errors appeared. A second decode with VLC file output (afile, s16, no WAV header) produced exactly 2,880,000 bytes per file, or 720,000 frames and 15 seconds. For each master the raw output and the original RIFF data chunk had the same SHA-256, d47ffeed50f95030455098a997b8ef69b81d71eee4e54971bcc844e35470219f. This was an automated playback and sample comparison, without a subjective listening assessment on the PC.
+
+**Decision: go.** Both players handled both private WAVs. The disconnected laptop established the payment and negative controls, and the campaign decision reversed with the brief. Both checks completed within the 48-hour window.

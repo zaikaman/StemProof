@@ -1,0 +1,109 @@
+use crate::{Options, SMALL, bounded};
+use std::io::{self, Write};
+use stemproof_verification::{
+    findings::{Status, Target},
+    review::{Report, review},
+};
+
+pub fn run(path: &str, opts: &Options, machine: bool) -> Result<u8, &'static str> {
+    let wav = bounded(path, 40 << 20)?;
+    let (report, code) = evaluate(&wav, opts)?;
+    if machine {
+        writeln!(io::stdout().lock(), "{}", encode(&report)?).map_err(|_| "IO")?
+    } else {
+        write_summary(&report, io::stdout().lock()).map_err(|_| "IO")?
+    }
+    Ok(code)
+}
+
+pub fn evaluate(wav: &[u8], opts: &Options) -> Result<(Report, u8), &'static str> {
+    let backup = opts
+        .get("--backup")
+        .map(|p| bounded(p, 32 << 20))
+        .transpose()?;
+    let external = |key: &str| -> Result<Vec<u8>, &'static str> {
+        let Some(path) = opts.get(key) else {
+            return Ok(Vec::new());
+        };
+        let mut data = bounded(path, SMALL)?;
+        // Empty slices represent absent inputs in the shared core. An explicitly
+        // supplied empty file must be treated as malformed, never as an omission.
+        if data.is_empty() {
+            data.push(b' ')
+        }
+        Ok(data)
+    };
+    let report = review(
+        wav,
+        backup.as_deref(),
+        &external("--brief")?,
+        &external("--policy")?,
+        &external("--validators")?,
+    );
+    let code = match report.overall {
+        Status::Pass => 0,
+        Status::Fail => 1,
+        Status::Unknown => 2,
+    };
+    Ok((report, code))
+}
+
+pub fn encode(report: &Report) -> Result<String, &'static str> {
+    serde_json::to_string(report).map_err(|_| "REPORT_ENCODING")
+}
+
+fn label(status: Status) -> &'static str {
+    match status {
+        Status::Pass => "PASS",
+        Status::Fail => "FAIL",
+        Status::Unknown => "UNKNOWN",
+    }
+}
+
+fn write_summary(report: &Report, mut out: impl Write) -> io::Result<()> {
+    writeln!(out, "Review: {}", label(report.overall))?;
+    let mut previous = None;
+    for f in &report.findings {
+        if previous != Some(f.check) {
+            writeln!(out, "\n{:?}", f.check)?;
+            previous = Some(f.check);
+        }
+        let target = match f.target {
+            Target::Package => "package".into(),
+            Target::Editor => "editor".into(),
+            Target::Slot(n) => format!("slot:{n}"),
+        };
+        let reason = f.reason.as_str();
+        writeln!(out, "  {} {target} — {reason}", label(f.status))?;
+        if !f.detail.is_empty() && f.detail != reason.replace('_', " ").to_lowercase() {
+            writeln!(out, "    {}", f.detail)?;
+        }
+        if !f.expected.is_null() || !f.actual.is_null() {
+            writeln!(out, "    Expected {}  Actual {}", f.expected, f.actual)?;
+        }
+    }
+    let context = &report.context;
+    if let Some(digest) = &context.master_digest {
+        writeln!(out, "\nMaster digest: {digest}")?;
+    }
+    if let Some(hash) = &context.policy_hash {
+        writeln!(out, "Policy hash: {hash}")?;
+    }
+    if let (Some(rows), Some(tx), Some(ledger)) =
+        (&context.transfers, context.tx_hash, context.ledger)
+    {
+        writeln!(out, "Transaction {} at ledger {ledger}", hex::encode(tx.0))?;
+        for row in rows {
+            writeln!(
+                out,
+                "  {} stroops to {}",
+                row.stroops.0,
+                serde_json::json!(row.payee)
+            )?;
+        }
+    }
+    writeln!(
+        out,
+        "\nSignatures identify keys that signed these bytes. The payment evidence covers the listed transfers under the selected trust policy. Neither establishes copyright ownership, absence of undisclosed samples, or distributor acceptance."
+    )
+}

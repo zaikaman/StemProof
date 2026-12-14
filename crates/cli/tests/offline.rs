@@ -1,4 +1,26 @@
+use serde_json::Value;
 use std::process::Command;
+
+fn check(report: &Value, name: &str, reason: &str) {
+    let mut findings = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["check"] == name)
+        .peekable();
+    assert!(findings.peek().is_some(), "missing {name}");
+    if reason == "PASS" {
+        assert!(
+            findings.all(|f| f["status"] == "pass"),
+            "expected {name} to pass"
+        );
+    } else {
+        assert!(
+            findings.any(|f| f["reason"] == reason),
+            "missing {name}: {reason}"
+        );
+    }
+}
 use stemproof_package::{evidence::Evidence, riff};
 #[test]
 fn unknown_is_never_paid() {
@@ -27,11 +49,18 @@ fn unknown_is_never_paid() {
             .unwrap();
         assert_eq!(out.status.code(), Some(code));
         let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert_eq!(report["settlement"], "NO_POLICY");
-        assert_eq!(report["consent"], "PASS");
-        assert_eq!(report["scope"], "NO_BRIEF");
+        check(&report, "settlement", "NO_POLICY");
+        check(&report, "signatures", "PASS");
+        check(&report, "scope", "NO_BRIEF");
         if code == 1 {
-            assert_eq!(report["audio"], "PCM_MISMATCH:0:0")
+            let mismatch = report["findings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|f| f["reason"] == "PCM_MISMATCH")
+                .unwrap();
+            assert_eq!(mismatch["actual"]["frame"], 0);
+            assert_eq!(mismatch["actual"]["channel"], 0);
         }
         pcm[0] ^= 1;
     }
@@ -88,16 +117,21 @@ fn historical_replay() {
             String::from_utf8_lossy(&out.stdout)
         );
         let result: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert_eq!(result["consent"], "PASS");
-        assert_eq!(result["edition"], "PASS");
-        assert_eq!(result["recognition"], "PASS");
-        assert!(result["audio"].as_str().unwrap().starts_with(audio));
-        assert_eq!(result["scope"], scope);
-        assert_eq!(result["settlement"], payment);
+        for (name, reason) in [
+            ("structure", "PASS"),
+            ("signatures", "PASS"),
+            ("recognition", "PASS"),
+            ("audio", audio),
+            ("scope", scope),
+            ("settlement", payment),
+        ] {
+            check(&result, name, reason);
+        }
+        let transfers = &result["context"]["transfers"];
         if payment == "PASS" {
-            assert_eq!(result["audit"]["transfers"].as_array().unwrap().len(), 3)
+            assert_eq!(transfers.as_array().unwrap().len(), 3)
         } else {
-            assert!(result["audit"].is_null())
+            assert!(transfers.is_null())
         }
     }
 }
