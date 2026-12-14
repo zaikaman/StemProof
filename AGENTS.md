@@ -1,6 +1,6 @@
 <!-- SPECKIT START -->
-For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan
+Read the [current implementation plan](specs/verify-music-licenses/plan.md) for the technology stack, project structure, build sequence and validation gates.
+Use the [quickstart](specs/verify-music-licenses/quickstart.md) for PowerShell checks and the offline rehearsal.
 <!-- SPECKIT END -->
 
 ## Git Branch Policy

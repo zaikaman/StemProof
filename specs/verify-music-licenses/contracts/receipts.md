@@ -1,0 +1,57 @@
+# v1 • Settlement evidence and collection
+
+Implements FR-005 and FR-008–012. See [checkout](checkout.md) and [research](../research.md).
+
+## Before and after broadcast
+
+The studio validates all three preliminary quotes, the three final consents and any fixed initial arrangement and shows all destinations, recording fingerprints, names, prices, total, terms, network and simulated fee. Give the transaction a finite upper time bound within the earliest grant deadline. Save the reviewed order, sequence, bounds and candidate hash before signing. Require a signed body identical to the candidate. Persist the signed envelope and hash before sending. Use a per-order UI lock and a short atomic local write at each persistence boundary. Do not hold an IndexedDB transaction across wallet or HTTP calls. Never send private terms, plaintext keys or sources to the collector.
+
+**Collection before broadcast.** Once the wallet returns the unchanged signed body, persist the signed envelope, hash and upper time bound locally as `signed_unsent`. Submit the empty PUT for the profile and hash. The collector durably commits a `pending_rpc` job before acknowledging. An unconfirmed hash is expected. The worker can now watch RPC independently of the tab. An acknowledgement proves registration only. If the collector is unavailable or the reply is lost, keep the transaction unsent, retry the same registration idempotently and display the reason. A blocked or stale job must be resolved first. A job already tracking a confirmed invocation triggers reconciliation, never a second send.
+
+Recheck payer, reviewed body, time bounds, grant deadlines and lock after acknowledgement. Persist registration and a `send_started` record before the single send. If the app closes before this record, show the unsent order, reconcile first and require a deliberate resume with current approval. Once the record exists, treat a lost response as potentially applied even if the request may never have left the device. Follow the reconciliation rules below. Expiry without settlement requires a fresh reviewed transaction. No background service may sign or broadcast.
+
+On confirmation save ledger, envelope XDR, result XDR, result-meta XDR, fee and transaction hash in the studio. Provide a private recovery export containing this journal and order. Collect the same public transaction fields in the service from RPC. Reject wrong network or hash. Treat RPC confirmation as provisional for offline purposes. Show **Paid · Collecting evidence** while waiting for archive publication. A proof service response alone cannot change this to **Ready offline**.
+
+On timeout or restart, reconcile all saved hashes, transaction bounds and the persistent marker. If the marker matches, find the original successful transaction in its ledger by the payer, order and digest. Recover its reference and resume proof collection. A different digest is a conflict. Never automatically authorize a replacement. A missing RPC response, inconclusive archival lookup or `NOT_FOUND` alone cannot permit retry. After confirmed failure, or expiration with no applied transaction and no marker established through reconciliation, re-simulate and request explicit approval. Keep the same order ID for an unchanged retry.
+
+## Public collection API
+
+One Hono process, one persistent SQLite volume, one bounded worker. Configure an allowlist of network profiles, current checkout, RPC and archives on the server. Each profile identifies one reset epoch. Use TLS for deployed traffic. Origin allowlist, per-client rate limits, timeouts, small request limits and a fixed argument list for exnode. Never accept arbitrary URLs, paths or command options.
+
+| Method and resource | Behavior |
+|---|---|
+| `PUT /v1/receipts/{profile}/{txHash}` | Empty body. Upsert job by profile and 64-character lowercase hex hash. Return the status representation with 202 after a durable upsert for a waiting job or 200 for an existing completed job. A blocked job returns 409 with its reason. Never require the transaction to be visible before registration. No signing, submission or fund movement. |
+| `GET /v1/receipts/{profile}/{txHash}` | 200 JSON with `profile, txHash, state, ledger, retryAfterSeconds, reason`. Unknown values are null. |
+| `GET /v1/receipts/{profile}/{txHash}/bundle` | 200 application/json with the bounded v2 bundle, or 409 if unavailable. |
+
+States are `pending_rpc`, `waiting_archive`, `assembling`, `available` or `blocked`. Return 400 for malformed identifiers, 404 for unknown profile or job, 429 for throttling and 503 for transient service failure. Supply retry delay for transient responses. Keep jobs in SQLite across restarts. Until a hash resolves, store only the profile, hash, state and scheduling fields. Persist metadata only for a recognized successful checkout after matching hash, network, target and operation. Reject unrelated or failed transactions as blocked. For v1 limit a newly approved transaction to at most 15 minutes of remaining validity. Poll pending hashes immediately and at bounded intervals, including after worker restart. Keep unconfirmed registrations for 24 hours from first registration, then mark blocked with `unobserved`. After reconciliation a new PUT may re-arm an unobserved hash for lookup and start a new 24-hour observation window. Only a fresh pending registration for an unexpired locally signed attempt can precede a send. An unobserved job never proves failed payment. Delete abandoned unobserved jobs after another 24 hours. Do not expire a captured success on this timer. After expiration of the service retention window (14 days since completion), allow rebuilding or private recovery import. A prolonged simultaneous outage beyond metadata availability can leave a paid purchase without recoverable proof. Show that state explicitly and disable further payment. The producer downloads the verified bundle for durable use.
+
+Run the pinned exnode with `--network testnet` or `--network public`, the corresponding RPC, `--invocation HASH:0` and `--txset`. Retry unpublished checkpoints and transient failures with backoff from 5 to 120 seconds and honor Retry-After. Surface prolonged delay after 15 minutes. Do not classify a lagging archive as failed payment.
+
+If live metadata ages out, fetch an archive transaction bundle using `--ledger N --tx HASH --txset`. Construct the single invocation claim from saved Protocol 30 TransactionMeta v4 operation-zero contract events and Soroban return value. Reverify the entire bundle. Missing saved metadata or an unsupported variant leaves evidence unavailable. Never substitute a server attestation.
+
+## Private recovery file
+
+`stemproof/recovery/1` is a private UTF-8 JSON snapshot, at most 16 MiB, with maximum nesting 16 and exactly these fields. Use the [manifest](media.md#manifest) scalar rules, including unique keys and canonical u64 strings.
+
+```text
+{schema, profile, purchase, privateTerms, attempts}
+attempt = {txHash, sequence, minTime, maxTime, stage, envelopeXdr, ledger,
+           resultXdr, resultMetaXdr, feeStroops}
+```
+
+- `profile` is a local allowlisted identifier of 1–64 ASCII letters, digits, dashes or underscores bound to one network epoch and deployment. Match it to the independent policy. `purchase` and `privateTerms` are the exact manifest structures for one signed order. Recompute all commitments and signatures and require exactly three slots.
+- `attempts` contains 1–32 entries ordered by creation, with distinct lowercase 32-byte hex transaction hashes. Sequence, times and fee are nonnegative decimal strings. Require a positive supported sequence and finite increasing bounds. Ledger is a positive u32 when present. XDR fields use canonical padded standard base64, each capped at 4 MiB decoded with checked lengths before allocation. Enforce the total limit even when individual fields fit.
+- Allowed stages are `signed_unsent`, `send_started`, `confirmed` and `failed`. Require a signed envelope for every attempt. The first two stages have null ledger, result, metadata and fee. Confirmed and failed describe applied results with a ledger, result and fee. Metadata may be null if missing. A simulation failure or wallet cancellation is recorded locally outside the signed-attempt array. Save a confirmed stage only with a matching success result.
+- Never include private keys, wrapped key files, wallet tokens, RPC credentials, PCM or a trust policy. Keep large proofs in separate files. For longer histories split into bounded snapshots without truncating the durable journal. If an entry exceeds bounds, report the export failure and retain the local record.
+- On import validate the entire file before any write. Decode and match each envelope, signature, network hash, sequence, bounds, call and ordered grants. Check supplied result and metadata consistency. Treat all stored status, fee and ledger fields as claims pending reconciliation. Merge atomically by network epoch and transaction hash. Ignore identical duplicates, quarantine conflicts and never downgrade local success. Neither an imported failure nor an absent attempt enables repayment. Never broadcast an imported envelope. Reconcile against the marker and known hashes, verify any rebuilt bundle locally and reconnect separately supplied PCM by digest.
+
+## Offline acceptance algorithm
+
+1. Enforce [media bounds](media.md). Require a matching independently supplied network and dated policy. Reject ambiguity, unsupported protocol and extra claims. Parse `externalize/bundle/v2` with `Bundle::from_json`. Require `results`, `transactions`, `next_scp` and `next_transactions`.
+2. Load independent validator TOML with `TrustSet::from_toml`. Require `Bundle::verify` success. This checks the N/N+1 certificate chain, result set and invocation commitment. Require exactly one verified successful invocation at operation zero for the edition's transaction hash. A certified header alone is insufficient.
+3. Use `inclusion::verify_transactions` on the certified header and N's transaction set to locate the unique matching envelope. Match network-specific hash, source, operation, target, method and all public arguments including grant order and signatures against [checkout](checkout.md). Check the supported transaction and authorization shape. Require certified close time before every acceptance deadline.
+4. Recompute the signed order digest. Require that digest in the authenticated return bytes. Consume the complete committed contract event sequence. Require three events emitted by the policy's native SAC in slot order followed by one event emitted by the pinned checkout. For each transfer require topics `[Symbol("transfer"), Address(payer), Address(payee), String("native")]` and scalar i128 data equal to the exact stroops. Match final settled event and order ID. Reject any extra, absent, duplicated, reordered or changed event. Exclude diagnostic and fee events from settlement evidence.
+5. Return the certified ledger, close time, hash and three matched transfers. Repeat in the recipient's verifier without RPC. A genuine other campaign can pass settlement for its own order while failing scope. A receipt substituted into this order fails settlement.
+
+Check these assumptions with a real testnet capture before building UI around them. An unexpected host event shape requires source review, a versioned rule and positive and negative fixtures before acceptance. If the event evidence cannot be authenticated, stop at the first feasibility gate.
