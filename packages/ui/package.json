@@ -1,0 +1,14 @@
+{
+  "name": "@stemproof/ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "react": "19.3.1",
+    "@radix-ui/react-dialog": "1",
+    "react-dom": "19.3.1"
+  }
+}

@@ -2,7 +2,7 @@
 
 [Plan](plan.md) · [Review interface](contracts/review.md) · [Collection](contracts/receipts.md)
 
-**Planning status.** Only the Spec Kit checks below run in this repository today. The remaining commands define the interface that implementation must provide. They are future acceptance steps. Run commands from the repository root in PowerShell on `main`.
+**Phase 1.** The setup checks below exercise empty app entries and deterministic infrastructure. Product rehearsal, proof capture, demo and live acceptance remain future steps. Run commands from the repository root in PowerShell on `main`.
 
 ## Check the plan today
 
@@ -15,7 +15,29 @@ git diff --check
 
 Expect `research.md`, `data-model.md`, `contracts/` and `quickstart.md`. Setting the feature directory makes this work on main even if the local ignored `.specify/feature.json` is absent.
 
-## First build from source
+## Phase 1 setup
+
+Use PowerShell 7 and the [Windows toolchain instructions](../../docs/build/toolchain.md), including the patched Go selection in the [dependency review](../../docs/build/dependencies.md). Run online first to populate caches.
+
+~~~powershell
+./scripts/check-tools.ps1
+cargo fetch --locked
+cargo build --locked -p stemproof-cli
+cargo build --locked -p stemproof-wasm --target wasm32-unknown-unknown
+stellar contract build --locked --manifest-path contracts/checkout/Cargo.toml
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+pnpm typecheck
+pnpm test
+~~~
+
+Use pnpm dev, pnpm dev:verifier and pnpm dev:service in separate shells. The last starts an empty loopback service on port 8787. The two Vite entries mount empty roots.
+
+The root test command runs Cargo offline, setup guards, Vitest, builds and Playwright. Select test:cargo, test:signing, test:replay, test:service or test:browser for individual checks. Exit 2 identifies prerequisites or blocked configuration and exit 1 identifies check failures. Run in an environment free of wallet, RPC, bypass and project secrets. Source checks catch common native network APIs. For hard isolation disconnect the machine after setup.
+
+Place ephemeral tests in tests/signing and tests/recovery, immutable vectors in tests/replay or tests/parity and in-process fixtures in tests/service. Vitest discovers *.test.ts and *.test.tsx. Cargo discovers integration tests in each member’s tests directory. Import test and expect from ./offline in tests/e2e/*.spec.ts. Playwright uses temporary contexts and file URLs with local module loading enabled for trusted build outputs. Keep all operator-only scripts under tests/live. The separate test:testnet command refuses to run without an explicit approved testnet configuration and a future live harness.
+
+## Future product build from source
 
 Use the versions in [Technical Context](plan.md#technical-context). Install Node 24, pnpm, Rust, native build tools, Stellar CLI 30.0.1 and matching wasm-bindgen CLI. Use the pinned Go-built exnode binary for live receipts. Go is only needed to build it from source. Docker is optional for a persistent local collector. Download dependencies and browser binaries while online.
 

@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = ["contracts/checkout", "crates/*"]
+default-members = ["crates/cli", "crates/wasm"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.93"
+version = "0.1.0"
+publish = false
+
+[profile.release]
+overflow-checks = true
+panic = "abort"
+lto = true
+opt-level = "z"
