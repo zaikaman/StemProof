@@ -12,3 +12,8 @@ path = "src/main.rs"
 [dependencies]
 stemproof-verification = { path = "../verification" }
 stemproof-audio = { path = "../audio" }
+stemproof-package={path="../package"}
+serde_json="1"
+serde={version="1",features=["derive"]}
+hex="0.4"
+stellar-xdr={version="=30.0.0",default-features=false,features=["std","base64"]}

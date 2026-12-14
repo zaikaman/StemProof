@@ -1,0 +1,102 @@
+use crate::transfers::*;
+use stellar_xdr::*;
+use stemproof_package::grant::{Item, Purchase};
+fn item(x: &Item) -> ScVal {
+    let pairs = [
+        ("slot", ScVal::U32(x.slot.into())),
+        ("musician", bytes(&x.musician.0)),
+        ("source", bytes(&x.source.0)),
+        ("terms", bytes(&x.terms.0)),
+        ("payee", account(x.payee.0)),
+        ("price", ScVal::U64(x.price.0)),
+        ("accept_before", ScVal::U64(x.accept_before.0)),
+        ("signature", bytes(&x.signature.0)),
+    ];
+    ScMap::sorted_from_pairs(
+        pairs
+            .into_iter()
+            .map(|(k, v)| (ScVal::Symbol(symbol(k)), v)),
+    )
+    .unwrap()
+    .into()
+}
+fn call(id: [u8; 32], method: &str, args: Vec<ScVal>) -> InvokeContractArgs {
+    InvokeContractArgs {
+        contract_address: ScAddress::Contract(contract(id)),
+        function_name: symbol(method),
+        args: args.try_into().unwrap(),
+    }
+}
+fn auth(
+    call: InvokeContractArgs,
+    children: Vec<SorobanAuthorizedInvocation>,
+) -> SorobanAuthorizedInvocation {
+    SorobanAuthorizedInvocation {
+        function: SorobanAuthorizedFunction::ContractFn(call),
+        sub_invocations: children.try_into().unwrap(),
+    }
+}
+pub fn invocation(p: &Purchase) -> InvokeHostFunctionOp {
+    let payer = account(p.payer.0);
+    let items: Vec<_> = p.items.iter().map(item).collect();
+    let root = call(
+        p.checkout.0,
+        "checkout",
+        vec![
+            payer.clone(),
+            bytes(&p.order_id.0),
+            ScVal::Vec(Some(ScVec(items.try_into().unwrap()))),
+        ],
+    );
+    let children = p
+        .items
+        .iter()
+        .map(|x| {
+            auth(
+                call(
+                    p.native_sac.0,
+                    "transfer",
+                    vec![
+                        payer.clone(),
+                        account(x.payee.0),
+                        i128::from(x.price.0).into(),
+                    ],
+                ),
+                vec![],
+            )
+        })
+        .collect();
+    InvokeHostFunctionOp {
+        host_function: HostFunction::InvokeContract(root.clone()),
+        auth: vec![SorobanAuthorizationEntry {
+            credentials: SorobanCredentials::SourceAccount,
+            root_invocation: auth(root, children),
+        }]
+        .try_into()
+        .unwrap(),
+    }
+}
+pub fn matches(p: &Purchase, tx: &TransactionEnvelope, close: u64) -> bool {
+    let TransactionEnvelope::Tx(env) = tx else {
+        return false;
+    };
+    let t = &env.tx;
+    let Preconditions::Time(bounds) = &t.cond else {
+        return false;
+    };
+    let [op] = t.operations.as_slice() else {
+        return false;
+    };
+    !env.signatures.is_empty()
+        && t.source_account == MuxedAccount::Ed25519(Uint256(p.payer.0))
+        && t.memo == Memo::None
+        && t.seq_num.0 > 0
+        && matches!(t.ext, TransactionExt::V1(_))
+        && bounds.min_time.0 <= close
+        && close < bounds.max_time.0
+        && p.items
+            .iter()
+            .all(|x| bounds.max_time.0 <= x.accept_before.0)
+        && op.source_account.is_none()
+        && op.body == OperationBody::InvokeHostFunction(invocation(p))
+}

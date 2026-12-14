@@ -1,0 +1,13 @@
+# Profile review · 2026-12-15
+
+Reviewed the independently supplied TOMLs at the [pinned revision](../receipts/upstream/README.md). The validator lists in those files are the exact membership records. Historical replay only.
+
+- Public Global Stellar Network ; September 2015 — continuous public history. Seven organizations required. Each requires two of three keys. Blockdaemon, Stellar Development Foundation, Obsrvr, Franklin Templeton, MoneyGram, Range, LOBSTR, Creit Tech, PublicNode and YLDS. Use public.toml for ledger 65802222 only in this test.
+- Test SDF Network ; September 2015 — one organization, Stellar Development Foundation, two of three keys. [testnet.toml](https://github.com/Externalize-Labs/externalize/blob/a483d2d2365a2d2478cce02946b92d7c01d161b9/trust/testnet.toml) SHA-256 786131630c44fa78204ca057a24f6d32d01ed619de87a10f50d242174bcafecb. Same Apache-2.0 [license](../receipts/upstream/LICENSE). This does not provide independent organizations.
+
+Acquire a dated policy and validator list directly from the reviewer. Authenticate both hashes through a separate known channel. Check each validator key against its operator, the roster and payouts against participant confirmations, and the deployment code and constructor against the approved network. Pin an interval within one reset epoch using the network operator's reset record and an independently agreed ledger checkpoint. Compare network, protocol, close time and coverage. Re-enroll after every reset and keep historical snapshots separate. A passphrase or reused ledger number cannot distinguish resets. The historical testnet-p30-20261215 policy is limited to the controlled fixture interval. Authenticated deployment details are recorded in [the build log](../../docs/build/hour-24.md). The three payout addresses were checked against separate CLI identities and the role keys against local public-key records before signing. The policy is independent of the WAV. The operator controls all four demo roles. No external human attestation is claimed.
+
+## Historical testnet checkpoint
+
+For testnet-p30-20261215, exnode bundle --network testnet --ledger 6249343 --out target/epoch.json followed by cargo run --locked --offline -p stemproof-verification --example checkpoint -- target/epoch.json authenticated three validator signatures. The SDF RPC getLedgers result independently matched Protocol 30 ledger 6249343, close 1797270368 and hash edd6916c53b2e04cb42cdf18444fff02be947783d220a7365733abbc5ae4f44c. This establishes the checkpoint used to identify this history. It does not authenticate a later reset. Recheck after a network change.
+

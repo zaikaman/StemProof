@@ -1,0 +1,21 @@
+{
+  "original": "5100c07adced2c2e125143e5159a5f2be9ac4034098a1f2cead0c091473dcb46",
+  "donor": "3dbc1fe155a38cb22d3837709f97daa0f9e91b82a6bcfb54604e9ab92b4b8161",
+  "sample": {
+    "sha256": "9b8bbea2934abb7c868c7c82728dc0b9a60485f90c0dd1a7c77c4d8472a59fc7",
+    "offset": 48,
+    "mask": 1,
+    "check": "audio"
+  },
+  "receipt": {
+    "sha256": "4c6d50189c9d873a3655d47ed616ea86a27270a184ac04c14386710069fc08f9",
+    "offset": 7204519,
+    "length": 134719,
+    "updatedLengths": [
+      4,
+      2880048,
+      7204515
+    ],
+    "check": "settlement"
+  }
+}

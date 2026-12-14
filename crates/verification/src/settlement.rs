@@ -1,0 +1,91 @@
+use crate::{certificate::*, envelope, policy, proof_shape::*, transfers};
+use externalize_core::{Network, bundle::Claim, inclusion};
+use stemproof_package::{
+    digest,
+    grant::{self, Purchase},
+    scalars::*,
+    signatures,
+};
+#[derive(Debug)]
+pub struct Settlement {
+    pub ledger: u32,
+    pub purchased_at: u64,
+    pub tx: Hash,
+    pub transfers: [(Address<false>, u64); 3],
+}
+pub fn verify(
+    p: &Purchase,
+    tx: Hash,
+    raw: &[u8],
+    policy_bytes: &[u8],
+    validators: &[u8],
+    epoch: &str,
+) -> Result<Settlement, &'static str> {
+    let policy = policy::read(policy_bytes, validators)?;
+    let proof = authenticate(raw, validators, &policy.network()).map_err(reason)?;
+    policy.check(
+        p,
+        epoch,
+        proof.ledger().sequence(),
+        proof.ledger().header().ledger_version,
+    )?;
+    bind(p, tx, &proof, &policy.network())?;
+    Ok(Settlement {
+        ledger: proof.ledger().sequence(),
+        purchased_at: proof.ledger().close_time(),
+        tx,
+        transfers: p.items.each_ref().map(|x| (x.payee, x.price.0)),
+    })
+}
+fn reason(e: Problem) -> &'static str {
+    match e {
+        Problem::Missing(_) => "PROOF_INCOMPLETE",
+        Problem::Unsupported => "UNSUPPORTED_VERSION",
+        Problem::Network => "NETWORK_MISMATCH",
+        _ => "INVALID_PROOF",
+    }
+}
+fn bind(p: &Purchase, tx: Hash, proof: &Authenticated, n: &Network) -> Result<(), &'static str> {
+    grant::public(p)?;
+    signatures::verify_consents(p).map_err(|_| "BAD_CONSENT")?;
+    if complete(proof).map_err(reason)? != tx.0 {
+        return Err("WRONG_ORDER");
+    }
+    let ledger = proof.ledger();
+    if p.items
+        .iter()
+        .any(|x| ledger.close_time() >= x.accept_before.0)
+    {
+        return Err("EXPIRED");
+    }
+    let transactions = proof
+        .bundle
+        .transactions
+        .as_ref()
+        .ok_or("PROOF_INCOMPLETE")?;
+    let set = inclusion::verify_transactions(n, ledger.header(), &transactions.0)
+        .map_err(|_| "INVALID_TXSET")?;
+    let mut found = set.iter().filter(|(h, _)| *h == tx.0);
+    let (_, env) = found.next().ok_or("WRONG_ORDER")?;
+    if found.next().is_some()
+        || env.hash(n.id()).map_err(|_| "INVALID_TX")? != tx.0
+        || !envelope::matches(p, env, ledger.close_time())
+    {
+        return Err("WRONG_ORDER");
+    }
+    let Claim::Invocation {
+        return_value,
+        events,
+        ..
+    } = &proof.claims()[0].0
+    else {
+        return Err("INVALID_PROOF");
+    };
+    if return_value.0 != transfers::bytes(&digest::order(p).0) {
+        return Err("WRONG_RETURN");
+    }
+    if events.len() != 4 {
+        return Err("PAYOUT_MISMATCH");
+    }
+    transfers::check(p, &events.iter().map(|x| x.0.clone()).collect::<Vec<_>>())
+}

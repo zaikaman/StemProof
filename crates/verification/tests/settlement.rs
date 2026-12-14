@@ -1,0 +1,156 @@
+use externalize_core::{Bundle, Network};
+use stemproof_verification::{certificate::authenticate, policy::*, proof_shape::*, settlement::*};
+const RAW: &str = include_str!("../../../fixtures/receipts/upstream/bundle-65802222.json");
+const TRUST: &[u8] = include_bytes!("../../../fixtures/receipts/upstream/public.toml");
+#[test]
+fn crossed_evidence() {
+    let n = Network::public();
+    let mut b = Bundle::from_json(RAW).unwrap();
+    let proof = authenticate(RAW.as_bytes(), TRUST, &n).unwrap();
+    assert_eq!(complete(&proof), Err(Problem::Missing("transactions")));
+    b.claims.push(b.claims[0].clone());
+    let proof = authenticate(b.to_json().unwrap().as_bytes(), TRUST, &n).unwrap();
+    assert_eq!(complete(&proof), Err(Problem::Claims));
+    assert!(authenticate(RAW.as_bytes(), TRUST, &Network::testnet()).is_err());
+    assert!(authenticate(RAW.as_bytes(), b"", &n).is_err());
+    assert!(read(b"{}", TRUST).is_err());
+    let cases: serde_json::Value =
+        serde_json::from_str(include_str!("../../../fixtures/vectors/signing.json")).unwrap();
+    let a = &cases[0]["manifest"];
+    let b = &cases[1]["manifest"];
+    let p = serde_json::from_value(a["purchase"].clone()).unwrap();
+    let wrong: stemproof_package::scalars::Hash =
+        serde_json::from_value(b["edition"]["transactionHash"].clone()).unwrap();
+    assert!(verify(&p, wrong, RAW.as_bytes(), b"{}", TRUST, "unknown").is_err());
+}
+use sha2::{Digest, Sha256};
+use stellar_xdr::*;
+use stemproof_package::grant::Purchase;
+use stemproof_verification::envelope;
+fn purchase() -> Purchase {
+    let cases: serde_json::Value =
+        serde_json::from_str(include_str!("../../../fixtures/vectors/signing.json")).unwrap();
+    serde_json::from_value(cases[0]["manifest"]["purchase"].clone()).unwrap()
+}
+#[test]
+fn independent_policy() {
+    let trust = include_bytes!("../../../fixtures/trust/testnet.toml");
+    let mut p = purchase();
+    p.network_id.0 = Network::testnet().id();
+    p.native_sac = serde_json::from_value(serde_json::json!(
+        "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+    ))
+    .unwrap();
+    let raw=serde_json::json!({"schema":"stemproof/policy/1","policyId":"23".repeat(32),"issuedAt":"1","networkPassphrase":Network::TESTNET,"epoch":"unit-test","firstLedger":12,"lastLedger":14,"protocol":30,"nativeSac":p.native_sac,"checkout":p.checkout,"deploymentWasmHash":"ab".repeat(32),"validatorFileSha256":hex::encode(Sha256::digest(trust)),"signers":[]}).to_string();
+    let pol = read(raw.as_bytes(), trust).unwrap();
+    pol.check(&p, "unit-test", 14, 30).unwrap();
+    assert_eq!(pol.check(&p, "unit-test", 15, 30), Err("NO_COVERAGE"));
+    assert!(pol.check(&p, "reset", 13, 30).is_err());
+    assert!(pol.check(&p, "unit-test", 13, 31).is_err());
+    p.checkout.0[1] ^= 1;
+    assert!(pol.check(&p, "unit-test", 13, 30).is_err());
+    assert!(matches!(
+        read(raw.as_bytes(), TRUST),
+        Err("VALIDATOR_MISMATCH")
+    ));
+}
+#[test]
+fn authorization_shape_only() {
+    let mut p = purchase();
+    let mut invoke = envelope::invocation(&p);
+    let wrap = |op: InvokeHostFunctionOp| {
+        TransactionEnvelope::Tx(TransactionV1Envelope {
+            signatures: vec![DecoratedSignature::default()].try_into().unwrap(),
+            tx: Transaction {
+                source_account: MuxedAccount::Ed25519(Uint256(p.payer.0)),
+                seq_num: SequenceNumber(2),
+                cond: Preconditions::Time(TimeBounds {
+                    min_time: TimePoint(1),
+                    max_time: TimePoint(10),
+                }),
+                ext: TransactionExt::V1(Default::default()),
+                operations: vec![Operation {
+                    source_account: None,
+                    body: OperationBody::InvokeHostFunction(op),
+                }]
+                .try_into()
+                .unwrap(),
+                ..Default::default()
+            },
+        })
+    };
+    let tx = wrap(invoke.clone());
+    assert!(envelope::matches(&p, &tx, 5));
+    assert!(!envelope::matches(&p, &tx, 10));
+    let mut auth = invoke.auth[0].clone();
+    auth.root_invocation.sub_invocations = Default::default();
+    invoke.auth = vec![auth].try_into().unwrap();
+    assert!(!envelope::matches(&p, &wrap(invoke), 5));
+    p.items[0].price.0 += 1;
+    assert!(!envelope::matches(&p, &tx, 5));
+}
+#[test]
+fn return_mutation() {
+    let mut b = Bundle::from_json(RAW).unwrap();
+    let externalize_core::bundle::Claim::Invocation { return_value, .. } = &mut b.claims[0] else {
+        panic!()
+    };
+    return_value.0 = ScVal::Bool(true);
+    assert!(matches!(
+        authenticate(b.to_json().unwrap().as_bytes(), TRUST, &Network::public()),
+        Err(Problem::Invalid)
+    ));
+}
+
+const POLICY: &[u8] = include_bytes!("../../../fixtures/trust/policy.json");
+const VALIDATORS: &[u8] = include_bytes!("../../../fixtures/trust/validators.toml");
+const EPOCH: &str = "testnet-p30-20261215";
+#[test]
+fn certified_pair() {
+    for (name, other, ledger) in [("a", "b", 6249523), ("b", "a", 6249541)] {
+        let load = |slot: &str, f: &str| {
+            std::fs::read(format!("../../fixtures/receipts/{slot}/{f}.json")).unwrap()
+        };
+        let order: serde_json::Value = serde_json::from_slice(&load(name, "order")).unwrap();
+        let p: Purchase = serde_json::from_value(order["purchase"].clone()).unwrap();
+        let tx = serde_json::from_value(order["transactionHash"].clone()).unwrap();
+        let raw = load(name, "proof");
+        let result = verify(&p, tx, &raw, POLICY, VALIDATORS, EPOCH).unwrap();
+        assert_eq!(result.ledger, ledger);
+        for (i, (to, price)) in result.transfers.iter().enumerate() {
+            assert_eq!(*to, p.items[i].payee);
+            assert_eq!(*price, 20000000)
+        }
+        assert_eq!(
+            verify(&p, tx, &load(other, "proof"), POLICY, VALIDATORS, EPOCH).unwrap_err(),
+            "WRONG_ORDER"
+        );
+        assert_eq!(
+            verify(&p, tx, &raw, POLICY, TRUST, EPOCH).unwrap_err(),
+            "VALIDATOR_MISMATCH"
+        );
+        let mut b = Bundle::from_json(std::str::from_utf8(&raw).unwrap()).unwrap();
+        let test = |b: &Bundle| {
+            verify(
+                &p,
+                tx,
+                b.to_json().unwrap().as_bytes(),
+                POLICY,
+                VALIDATORS,
+                EPOCH,
+            )
+            .unwrap_err()
+        };
+        b.claims.push(b.claims[0].clone());
+        assert_eq!(test(&b), "INVALID_PROOF");
+        b.claims.pop();
+        let set = b.transactions.take();
+        assert_eq!(test(&b), "PROOF_INCOMPLETE");
+        b.transactions = set;
+        let externalize_core::bundle::Claim::Invocation { events, .. } = &mut b.claims[0] else {
+            panic!()
+        };
+        events.swap(0, 1);
+        assert_eq!(test(&b), "INVALID_PROOF");
+    }
+}

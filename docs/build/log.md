@@ -3,6 +3,9 @@
 Baseline 4ecd82c3fe98ba840dc774c87fdb7e850238e348 on main, clean before changes. Windows x64 MSI MS-7D90. Planning and prerequisite inspection excluded. UTC clock starts with setup.
 
 - Hour 0 at 2026-12-14 17:13:15Z
+- Hour 8 at 2026-12-14 17:46:08Z
+- Hour 24 at 2026-12-14 18:02:38Z
+- Hour 36 at 2026-12-14 18:07:42Z
 
 
 T001 and T002 passed. git status -sb and .specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireTasks -IncludeTasks confirmed main and specs/verify-music-licenses with all five document groups. Requirements 16/16.
@@ -21,3 +24,9 @@ T001 and T002 passed. git status -sb and .specify/scripts/powershell/check-prere
 - T015 tests/setup/runner.ps1 failed before the runner existed and passed after implementation. Both signing and replay refused secret, RPC and skip-verify sentinels. An unconfigured testnet request returned exit 2 without network access. A temporary replay test catching a forbidden fetch failed the suite with exit 1 as expected. Removed that negative probe. pnpm test passed the mocked RPC controls, environment checks, one Cargo test (RFC 8032 public replay and mutation), three Vitest tests and two Chromium file tests. cargo fmt --all -- --check and cargo clippy --workspace --all-targets --locked -- -D warnings passed. git diff --check passed.
 
 Phase 1 covers setup only. No real settlement evidence, live network validation, device trials or product acceptance. The app and contract entries remain empty. Native network source checks catch common mistakes. Hard isolation requires a disconnected host.
+
+## Phase 2 · 2026-12-15 · main 5498061 plus working changes
+
+See [upstream authentication](hour-08.md), [checkout and rollback](hour-24.md), [certified receipts](hour-36.md) and [portable proof](hour-48.md). T056 and T072 deferred by the operator. The second PC and reviewer remain unavailable. No UI expansion. No mainnet funds used.
+
+cargo fmt --all -- --check, cargo clippy --workspace --all-targets --locked --offline -- -D warnings, locked browser WASM build, scripts/build-contract.ps1, pnpm typecheck and pnpm test passed. The final suite ran 30 Rust tests, 3 Vitest tests, 2 Playwright setup checks and the existing setup guards. The four fixture TS scripts are included in root typechecking. The independent PC acceptance gate remains open. No release or publication.

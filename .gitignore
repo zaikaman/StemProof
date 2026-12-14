@@ -57,3 +57,4 @@ live/
 !/tests/live/*.ps1
 .local/
 !fixtures/**/public-recovery.json
+/contracts/checkout/test_snapshots/

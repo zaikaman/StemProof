@@ -37,6 +37,18 @@ The root test command runs Cargo offline, setup guards, Vitest, builds and Playw
 
 Place ephemeral tests in tests/signing and tests/recovery, immutable vectors in tests/replay or tests/parity and in-process fixtures in tests/service. Vitest discovers *.test.ts and *.test.tsx. Cargo discovers integration tests in each member’s tests directory. Import test and expect from ./offline in tests/e2e/*.spec.ts. Playwright uses temporary contexts and file URLs with local module loading enabled for trusted build outputs. Keep all operator-only scripts under tests/live. The separate test:testnet command refuses to run without an explicit approved testnet configuration and a future live harness.
 
+## Phase 2 local rehearsal
+
+Use the [historical controlled testnet pair](../../docs/build/hour-36.md) and [portable kit instructions](../../docs/build/hour-48.md). The following commands use cached dependencies and saved evidence. They require no key or live transaction. The other product build and UI steps below remain future work.
+
+~~~powershell
+cargo build --offline --locked -p stemproof-cli
+./scripts/rehearse-phase2.ps1 -Verifier ./target/debug/stemproof.exe -Trust fixtures/trust
+./scripts/pack-phase2.ps1
+~~~
+
+Expect twelve matching outcomes. The kit and separate trust archive are in dist/phase2. Authenticate them separately for the independent run. Never rerun the live purchase scripts to review these files.
+
 ## Future product build from source
 
 Use the versions in [Technical Context](plan.md#technical-context). Install Node 24, pnpm, Rust, native build tools, Stellar CLI 30.0.1 and matching wasm-bindgen CLI. Use the pinned Go-built exnode binary for live receipts. Go is only needed to build it from source. Docker is optional for a persistent local collector. Download dependencies and browser binaries while online.

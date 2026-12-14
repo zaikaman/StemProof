@@ -1,2 +1,52 @@
 #![cfg_attr(target_family = "wasm", no_std)]
-use soroban_sdk as _;
+use soroban_sdk::{Address, BytesN, Env, Vec, contract, contractevent, contractimpl};
+mod hash;
+mod settle;
+mod types;
+mod validate;
+use types::Key;
+pub use types::{Error, Item, Marker};
+#[contract]
+pub struct Checkout;
+#[contractevent(data_format = "single-value")]
+pub struct Settled {
+    #[topic]
+    pub order_id: BytesN<32>,
+    pub digest: BytesN<32>,
+}
+#[contractimpl]
+impl Checkout {
+    pub fn __constructor(e: Env, native_sac: Address) -> Result<(), Error> {
+        hash::contract_id(&native_sac)?;
+        e.storage().instance().set(&Key::Native, &native_sac);
+        Ok(())
+    }
+    pub fn settled(e: Env, payer: Address, order_id: BytesN<32>) -> Option<Marker> {
+        e.storage().persistent().get(&Key::Order(payer, order_id))
+    }
+    pub fn checkout(
+        e: Env,
+        payer: Address,
+        order_id: BytesN<32>,
+        items: Vec<Item>,
+    ) -> Result<BytesN<32>, Error> {
+        payer.require_auth();
+        let asset: Address = e
+            .storage()
+            .instance()
+            .get(&Key::Native)
+            .ok_or(Error::InvalidItems)?;
+        validate::items(&e, &payer, &items)?;
+        let digest = hash::order(&e, &asset, &payer, &order_id, &items)?;
+        validate::consents(&e, &digest, &items);
+        settle::pay(&e, &asset, &payer, &order_id, &digest, &items)?;
+        Settled {
+            order_id,
+            digest: digest.clone(),
+        }
+        .publish(&e);
+        Ok(digest)
+    }
+}
+#[cfg(test)]
+mod test;

@@ -2176,13 +2176,18 @@ dependencies = [
 name = "stemproof-audio"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "proptest",
+ "serde_json",
+ "sha2 0.11.3",
 ]
 
 [[package]]
 name = "stemproof-checkout"
 version = "0.1.0"
 dependencies = [
+ "hex",
+ "serde_json",
  "soroban-sdk",
 ]
 
@@ -2190,13 +2195,27 @@ dependencies = [
 name = "stemproof-cli"
 version = "0.1.0"
 dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "stellar-xdr",
  "stemproof-audio",
+ "stemproof-package",
  "stemproof-verification",
 ]
 
 [[package]]
 name = "stemproof-package"
 version = "0.1.0"
+dependencies = [
+ "ed25519-dalek 3.0.0",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "stellar-strkey",
+ "stemproof-audio",
+]
 
 [[package]]
 name = "stemproof-verification"
@@ -2204,8 +2223,12 @@ version = "0.1.0"
 dependencies = [
  "ed25519-dalek 3.0.0",
  "externalize-core",
+ "hex",
+ "serde",
+ "serde_json",
  "sha2 0.11.3",
  "stellar-xdr",
+ "stemproof-audio",
  "stemproof-package",
 ]
 

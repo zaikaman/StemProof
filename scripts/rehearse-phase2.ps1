@@ -1,0 +1,63 @@
+# Run from the root of the extracted Windows kit with separately obtained trust inputs.
+[CmdletBinding()]
+param(
+    [string]$Verifier='./stemproof.exe',
+    [string]$Trust='./trust',
+    [string]$Fixtures='./fixtures'
+)
+$ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$false
+$policy=@('--policy',"$Trust/policy.json",'--validators',"$Trust/validators.toml")
+function Test-PhaseTwoResult($Arguments,$Code,$Check,$Reason){
+    $text=& $Verifier @Arguments @policy --json
+    $observed=$LASTEXITCODE
+    $report=$text | ConvertFrom-Json
+    Write-Output "$($Arguments -join ' ') -> $observed $text"
+    if ($observed -ne $Code -or $report.$Check -cne $Reason) {throw 'Unexpected finding'}
+    if ($Check -ne 'error') {
+        foreach($field in 'audio','consent','edition','recognition','scope','settlement'){
+            if ($field -ne $Check -and $report.$field -cne 'PASS'){throw "Unexpected $field"}
+        }
+        if ($report.settlement -eq 'PASS' -and ($report.audit.transfers.Count -ne 3 -or
+            @($report.audit.transfers | Where-Object stroops -ne '20000000').Count)) {throw 'Wrong payments'}
+    }
+}
+foreach ($slot in 'a','b'){
+    $other=if($slot -eq 'a'){'b'}else{'a'}
+    $order="$Fixtures/receipts/$slot/order.json"
+    $proof="$Fixtures/receipts/$slot/proof.json"
+    $audit=& $Verifier proof $order --proof $proof @policy
+    if ($LASTEXITCODE -ne 0 -or ($audit|ConvertFrom-Json).transfers.Count -ne 3) {throw 'Proof failed'}
+    Write-Output $audit
+    Test-PhaseTwoResult @('proof',$order,'--proof',"$Fixtures/receipts/$other/proof.json") 1 error WRONG_ORDER
+    $wav="$Fixtures/masters/$slot.wav"
+    Test-PhaseTwoResult @('verify',$wav,'--brief',"$Fixtures/briefs/$slot.json") 0 settlement PASS
+    Test-PhaseTwoResult @('verify',$wav,'--brief',"$Fixtures/briefs/$other.json") 1 scope CAMPAIGN_MISMATCH
+}
+Test-PhaseTwoResult @('verify',"$Fixtures/tampered/receipt.wav",'--brief',"$Fixtures/briefs/a.json") 1 settlement WRONG_ORDER
+Test-PhaseTwoResult @('verify',"$Fixtures/tampered/sample.wav",'--brief',"$Fixtures/briefs/a.json") 1 audio 'PCM_MISMATCH:1:0'
+# Alter copies in a new temporary directory. The CLI must never see a live network.
+$temp=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
+try {
+    $original="$Fixtures/receipts/a/proof.json"
+    $order="$Fixtures/receipts/a/order.json"
+    $changed=Get-Content $original -Raw | ConvertFrom-Json
+    $events=$changed.claims[0].events
+    $events[0],$events[1]=$events[1],$events[0]
+    $changed | ConvertTo-Json -Depth 16 | Set-Content "$temp/event.json" -Encoding utf8NoBOM
+    Test-PhaseTwoResult @('proof',$order,'--proof',"$temp/event.json") 1 error INVALID_PROOF
+    $wrong=Get-Content "$Trust/policy.json" -Raw | ConvertFrom-Json
+    $wrong.networkPassphrase='Public Global Stellar Network ; September 2015'
+    $wrong.nativeSac='CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA'
+    $public=if(Test-Path "$Trust/public.toml"){"$Trust/public.toml"}else{"$Fixtures/receipts/upstream/public.toml"}
+    $wrong.validatorFileSha256=(Get-FileHash $public).Hash.ToLowerInvariant()
+    $wrong | ConvertTo-Json -Depth 16 | Set-Content "$temp/wrong.json" -Encoding utf8NoBOM
+    $policy=@('--policy',"$temp/wrong.json",'--validators',$public)
+    Test-PhaseTwoResult @('proof',$order,'--proof',$original) 1 error NETWORK_MISMATCH
+} finally {
+    foreach ($file in 'event.json','wrong.json'){
+        $path=Join-Path $temp.FullName $file
+        if(Test-Path -LiteralPath $path){Remove-Item -LiteralPath $path}
+    }
+    [IO.Directory]::Delete($temp.FullName)
+}
