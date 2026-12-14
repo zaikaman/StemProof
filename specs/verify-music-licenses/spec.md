@@ -1,0 +1,144 @@
+# Feature Specification: StemProof music licensing and offline verification
+
+**Working Branch**: `main`
+
+**Created**: 2026-12-14 23:20+07:00
+
+**Status**: Draft
+
+**Input**: [StemProof idea](../../IDEA.md) — A producer pays three musicians in one Stellar transaction and delivers a playable WAV. A client can check the recordings, signed permissions and payments offline against an independently supplied campaign brief.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Check the right campaign offline (Priority: P1)
+
+A client has two identical-sounding versions of a 15-second ad. Before publication, the client needs to identify the one licensed for the campaign and explain any discrepancy to the studio.
+
+**Why this priority**: A genuine payment can belong to a different campaign. The client needs evidence tied to the exact recording and intended use, even if the studio is unavailable.
+
+**Independent Test**: Give a reviewer two completed purchases with identical audio for different campaigns, the client's brief and a separately trusted list of signers and payment rules. On a disconnected second computer, open each file in an ordinary player and then in the standalone verifier.
+
+**Acceptance Scenarios**
+
+1. **Given** genuine files for campaigns A and B with identical audio, **when** the reviewer selects campaign A from the brief, **then** A passes all checks and B identifies the conflicting signed project. B's audio, signatures, recognized signers and payments still pass.
+2. **Given** an otherwise matching file, **when** the reviewer changes one audio sample, substitutes agreement text or supplies another order's successful receipt, **then** the affected check identifies the discrepancy, independent results remain visible and the file cannot receive an overall pass.
+3. **Given** a valid signature from an unfamiliar key, **when** the reviewer checks the file, **then** the signature passes, identity remains unknown and the reviewer can inspect the key fingerprint.
+4. **Given** an offline review with a mismatch or unknown result, **when** the reviewer exports a report, **then** it preserves that result, names the affected part and includes the signed terms needed for follow-up.
+
+---
+
+### User Story 2 - License and pay three contributors together (Priority: P1)
+
+A producer commissions drums, bass and keys from three musicians. Each musician sets a fixed price and signs permission for a specific recording and campaign. The producer reviews the complete order and approves one payment.
+
+**Why this priority**: The studio and musicians need a reliable record that everyone received the agreed amount for the same order.
+
+**Independent Test**: Use three original demo recordings and three contributor accounts, including one fresh address. Review signed offers, complete one checkout and compare the recipient amounts with the order. Repeat with an invalid final payout on a separate test order.
+
+**Acceptance Scenarios**
+
+1. **Given** three valid offers of 2 XLM each, **when** the producer authorizes checkout, **then** each musician receives 2 XLM in the same confirmed transaction, the eligible fresh account is created and the producer sees the payment reference and network fee separately.
+2. **Given** an expired offer, altered amount, duplicate recording, invalid signature or unauthorized payer, **when** checkout is attempted, **then** nobody receives funds and the producer sees which condition failed.
+3. **Given** the final payout fails, **when** the producer checks the order, **then** all three payouts remain unapplied and the producer can retry after correcting the cause and renewing any changed grants.
+4. **Given** the connection drops after approval, **when** the producer reopens the order, **then** the studio reconciles the original payment before allowing another attempt. If it succeeded, evidence collection resumes without a second charge. A duplicate submission for the same order returns the existing outcome.
+5. **Given** a confirmed order whose proof is still being collected, **when** the producer checks its status, **then** the studio shows the payment reference and pending evidence. It marks the order ready for offline use only after verifying the complete proof.
+
+---
+
+### User Story 3 - Deliver a playable master (Priority: P1)
+
+The producer arranges the three recordings, delivers a private production WAV and shares a separate listening copy.
+
+**Why this priority**: The client needs a playable master and the studio needs control over who receives the individual recordings.
+
+**Independent Test**: Start with a completed order and three recordings permitting edits and source handoff. Export both copies, compare their audio in two ordinary players and check the evidence available in each.
+
+**Acceptance Scenarios**
+
+1. **Given** three licensed recordings, **when** the producer mutes a part, changes its gain, moves its entrance or trims it, **then** the timeline and playback reflect the edit and the exported master reproduces that arrangement.
+2. **Given** permission to share all sources with the intended recipient, **when** the producer exports both copies, **then** each plays the same master. Only the private package includes separate sources, signed terms and payment evidence.
+3. **Given** one musician permits distribution of the finished master only, **when** the producer attempts to share the sources, **then** the private WAV and evidence backup are blocked, the restriction is identified and the permitted listening copy remains available.
+4. **Given** an editor has stripped the embedded evidence without changing the audio, **when** a reviewer supplies the matching backup, **then** verification succeeds. A backup for different audio or a different expected campaign cannot produce an overall pass.
+
+---
+
+### User Story 4 - Make a permitted recut (Priority: P2)
+
+Two weeks after delivery, the studio needs a six-second version of the same ad. The authorized editor wants to make the cut offline and prove which purchase covers it.
+
+**Why this priority**: Reusing an agreement saves work on revisions once the original delivery is complete.
+
+**Independent Test**: Open a completed production WAV offline, make a shorter cut with an authorized editor and compare both editions. Repeat using an unrecognized editor and a grant that forbids trimming.
+
+**Acceptance Scenarios**
+
+1. **Given** a permitted edit by the authorized editor, **when** they export a six-second version offline, **then** it carries its own signed arrangement, verifies against the original purchase and requires no new payment. The original remains independently verifiable.
+2. **Given** an unapproved editor or an edit outside the agreed scope, **when** someone attempts to issue a verified recut, **then** StemProof blocks that action and identifies the relevant grant. Ambiguous permissions require human review.
+
+### Edge Cases
+
+- If the reviewer supplies no expected campaign, show scope as undetermined. Two projects with the same display name remain distinct.
+- If a file contains missing, truncated, duplicate, oversized or unsupported evidence, explain the problem and withhold affected results. An ordinary listening copy with no evidence is labeled “Evidence missing.”
+- If trust information is missing or the receipt relies on another network, asset or checkout, withhold settlement approval. A file cannot choose its own trusted payment rules.
+- If evidence collection is interrupted, keep the confirmed order available for retry. A payment still awaiting confirmation must never appear as paid.
+- If an offer expires after a timely purchase, use its validity at purchase for checkout review. Evaluate any separate restriction on later use against the requested use.
+- If a previously licensed part is muted, identify it as paid but silent in this edit. The original order still accounts for all three payouts.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+#### Independent review and reporting
+
+- **FR-001**: A recipient MUST be able to verify a completed private WAV on a disconnected computer using a previously obtained verifier, campaign brief and trust policy, without signing in or contacting the producer.
+- **FR-002**: The verifier MUST show separate findings for reproduced audio, signer recognition, signature validity, campaign and use permissions, and settlement. Each failure or unknown result MUST identify its reason and affected recording or order. An overall pass requires every applicable check to pass.
+- **FR-003**: The reviewer MUST supply the expected campaign and intended use independently of the file. The verifier MUST compare them with every applicable signed grant and flag missing or ambiguous terms for human review.
+- **FR-004**: The verifier MUST independently reproduce the delivered audio from the included parts and signed arrangement and compare every audio sample. It MUST identify inconsistencies in the source recordings, arrangement or master.
+- **FR-005**: The verifier MUST check the successful payment against the expected network, asset, checkout, payer, order, complete ordered grants, recipients and amounts using independently trusted evidence rules. A receipt for another order or an extra, absent or changed payout MUST fail.
+- **FR-006**: A reviewer MUST be able to export a PDF offline showing the expected project, reviewed edition, contributors, permissions, payment amounts and reference, dated trust policy and individual findings. The reviewer MUST be able to retrieve the original agreements alongside it. Reports MUST state that signatures and payment cannot establish copyright ownership or the absence of undisclosed samples.
+
+#### Offers, checkout and recovery
+
+- **FR-007**: Each musician MUST be able to review and sign a versioned offer binding their exact recording, terms, campaign, authorized editor, allowed edits and handoff, destination, price, order, network, checkout and acceptance deadline. Changing any signed field MUST invalidate that approval.
+- **FR-008**: Before approval the producer MUST see all three parts, contributors, destinations, terms, prices, total, network and estimated fee. Checkout MUST require an authorized payer and three valid, distinct recordings from three contributors with distinct payout destinations.
+- **FR-009**: A single Stellar transaction MUST pay all three agreed XLM amounts or none. It MUST support funding an eligible new musician account with its first payment. Any network fee on a failed order MUST be distinguished from contributor payments.
+- **FR-010**: Each order MUST settle at most once across repeated clicks, concurrent submissions, restarts and retries. The studio MUST distinguish pending confirmation, failed payment, confirmed payment with evidence in progress and readiness for offline review.
+- **FR-011**: The producer MUST be able to resume evidence collection for a confirmed order without paying again. Readiness MUST require successful verification of the payment evidence against the signed order.
+- **FR-012**: Public payment records MUST exclude private names, agreement text, recordings and private keys. Deliverables MUST exclude private keys. Demonstration materials MUST use cleared recordings, publishable example agreements and identified demo participants.
+
+#### Studio and delivery
+
+- **FR-013**: A producer MUST be able to preview all three waveforms together, control mute, gain, entrance and trim independently, and see which licensed parts are audible in each edition.
+- **FR-014**: Every private edition MUST bind the authorized editor's signature to the purchase, arrangement and exact master. A permitted same-project recut MUST reuse the original payment evidence, preserve the purchase date and distinguish the new edit from the earlier edition.
+- **FR-015**: For a fully authorized handoff, the producer MUST be able to export a playable private WAV with the permitted sources, arrangement, readable signed grants and settlement evidence, a matching evidence backup, and a clean listening WAV without private production material. Private source delivery, including backup export, MUST require explicit permission from all three contributors for that recipient.
+- **FR-016**: The verifier MUST enforce documented format versions, file size and duration limits, reject ambiguous or malformed evidence, and recheck all findings when a backup is supplied. It MUST distinguish unavailable evidence from evidence that contradicts a claim.
+
+### Key Entities
+
+- **Campaign brief** — The client's independent reference for project identity, intended use and delivery recipient.
+- **Contributor grant** — One musician's signed terms and fixed payment offer for a specific recording and order.
+- **Purchase** — The payer's approval of three grants, the agreed payouts, confirmation state and settlement evidence.
+- **Edition** — A particular arrangement and master signed by an authorized editor and linked to the original purchase.
+- **Production package** — A playable private edition carrying the sources and evidence needed for an independent review.
+- **Trust policy** — The reviewer's dated, independently obtained rules for recognizing people and accepting payment evidence.
+- **Review report** — The findings for one edition, requested use and trust policy, including unresolved questions.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: In the first 48 hours of the build, a reviewer on a disconnected second computer can match one real three-recipient checkout to its grants, reject a different order's receipt and detect a one-sample audio change.
+- **SC-002**: All three reviewers select the correct WAV from the identical-sounding pair and identify the conflicting campaign without coaching. Switching the expected campaign reverses the result while valid payments still pass.
+- **SC-003**: Across a successful checkout, a failed final payout and a retry after interrupted confirmation, every completed order pays each musician exactly once and every failed order pays zero contributors.
+- **SC-004**: Both the 15-second master and six-second recut play in two independent ordinary audio players. Two disconnected reviewers reproduce identical audio samples and obtain the same findings for each edition under the same policy.
+- **SC-005**: No altered recording, forged grant, unauthorized edit, mismatched receipt, missing trust policy or malformed package in the review set receives an overall pass. Each case identifies the affected check.
+- **SC-006**: In a comparison with a folder of agreements and receipts, three producers or editors perform the same campaign review and prepare client evidence. Target at least 25% lower median completion time and at least two reviewers willing to use StemProof on a future paid project. Record actual times, mistakes and feedback.
+- **SC-007**: A 90-second demonstration covers one checkout, offline review of two previously completed purchases and report export. Total personal spending on the mainnet demonstration stays below US$20 including acquisition and network costs.
+
+## Assumptions
+
+- The first release serves one studio, three known collaborators and one authorized editor per order. The producer may also be that editor. Collaborators exchange trusted identities and the client brief outside the delivered WAV.
+- The demonstration uses original drums, bass and keys, two distinct campaign IDs and two genuine purchases. Each demo order pays 2 XLM per contributor. Team-controlled recipients and earlier purchases are clearly labeled. Repeated judge checkouts use testnet.
+- Checkout and initial evidence collection require connectivity. Public payment evidence may arrive minutes after confirmation. A completed package and separately prepared verifier must remain usable offline.
+- Scope covers a 15-day build. The 48-hour milestone determines whether independent payment verification is feasible. Exact format limits and proof dependencies belong in the implementation plan. The timing and adoption targets are proposed evaluation goals.
+- Public catalogs, recurring royalties, automatic copyright clearance, arbitrary audio effects and guarantees of distributor acceptance are outside this release.
