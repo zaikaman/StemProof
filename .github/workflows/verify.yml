@@ -6,6 +6,25 @@ on:
 permissions:
   contents: read
 jobs:
+  workspace:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.11.1
+      - name: Exercise workspace access and encrypted handoffs
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          npm install -g pnpm@10.22.0
+          pnpm install --frozen-lockfile
+          ./apps/workspace-service/test.ps1
   windows:
     if: github.ref == 'refs/heads/main'
     runs-on: windows-2025

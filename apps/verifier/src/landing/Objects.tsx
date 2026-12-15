@@ -1,4 +1,4 @@
-import type { usePreview } from './audio'
+import type { usePreview } from '@stemproof/ui/preview'
 import { Mark } from '@stemproof/ui/site'
 import session from '../session.png?inline'
 import { instruments } from './chapters'

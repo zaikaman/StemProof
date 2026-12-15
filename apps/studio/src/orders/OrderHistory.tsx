@@ -59,7 +59,11 @@ function JournalDownload({ order, policy }: { order: OrderRecord; policy: Policy
       <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => void prepare()}>
         Download private journal
       </button>
-      {message && <p role="alert" className="sp-alert sp-alert-fail mt-2">{message}</p>}
+      {message && (
+        <p role="alert" className="sp-alert sp-alert-fail mt-2">
+          {message}
+        </p>
+      )}
       {parts.length > 0 && (
         <div className="mt-2">
           <p className="sp-field-hint">Save all {parts.length} parts.</p>
@@ -132,8 +136,12 @@ export function OrderHistory({ policy, client, onSelect }: Props) {
       setMessage('Journal imported. Recheck the original payment.')
     } catch (error) {
       setImportError(true)
-      setMessage('Journal import failed. Check the original file and selected policy. ' +
-        (error instanceof Error && !(error instanceof SyntaxError) ? error.message : 'Invalid recovery file.'))
+      setMessage(
+        'Journal import failed. Check the original file and selected policy. ' +
+          (error instanceof Error && !(error instanceof SyntaxError)
+            ? error.message
+            : 'Invalid recovery file.'),
+      )
     } finally {
       setBusy(false)
     }
@@ -169,7 +177,10 @@ export function OrderHistory({ policy, client, onSelect }: Props) {
         </div>
 
         {message && (
-          <p role={importError ? 'alert' : 'status'} className={'sp-alert mt-3 ' + (importError ? 'sp-alert-fail' : 'sp-alert-info')}>
+          <p
+            role={importError ? 'alert' : 'status'}
+            className={'sp-alert mt-3 ' + (importError ? 'sp-alert-fail' : 'sp-alert-info')}
+          >
             {message}
           </p>
         )}
@@ -180,9 +191,15 @@ export function OrderHistory({ policy, client, onSelect }: Props) {
           <div className="record-crate" aria-hidden="true">
             <span className="master-art" />
             <SleevePrint id={policy.policyId} />
-            <span className="crate-front"><Mark /></span>
+            <span className="crate-front">
+              <Mark />
+            </span>
           </div>
           <p>No saved orders for {policy.epoch}</p>
+          <p className="sp-field-hint">
+            Choose New project to prepare your first requests. Returning after a browser reset? Import your
+            recovery journal to check a previous payment.
+          </p>
         </div>
       ) : (
         <div className="orders-table-wrap">
@@ -206,7 +223,11 @@ export function OrderHistory({ policy, client, onSelect }: Props) {
                     {row.checkedAt ? new Date(row.checkedAt).toLocaleString() : 'never'}
                   </span>
                   <div className="order-row-actions">
-                    <button type="button" className="fc-btn fc-btn-primary fc-btn-sm" onClick={() => onSelect(row.key)}>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-primary fc-btn-sm"
+                      onClick={() => onSelect(row.key)}
+                    >
                       {['ready', 'paid'].includes(row.status) ? 'Open evidence' : 'Resume order'}
                     </button>
                     {row.txHash && <JournalDownload key={row.revision} order={row} policy={policy} />}

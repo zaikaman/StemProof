@@ -26,13 +26,23 @@ function verify(request: Request, signal: AbortSignal): Promise<Result> {
       signal.removeEventListener('abort', cancel)
       worker.terminate()
       if (typeof reply !== 'string' && 'result' in reply) resolve(reply.result)
-      else reject(new Error('Review stopped (' + (typeof reply === 'string' ? reply : reply.error) + '). Select your file again.'))
+      else
+        reject(
+          new Error(
+            'Review stopped (' +
+              (typeof reply === 'string' ? reply : reply.error) +
+              '). Select your file again.',
+          ),
+        )
     }
     signal.addEventListener('abort', cancel, { once: true })
     worker.onerror = worker.onmessageerror = () => finish('WORKER_ERROR')
     worker.onmessage = ({ data }: MessageEvent<Reply>) => finish(data)
     try {
-      worker.postMessage(request, request.backup ? [request.wav.buffer, request.backup.buffer] : [request.wav.buffer])
+      worker.postMessage(
+        request,
+        request.backup ? [request.wav.buffer, request.backup.buffer] : [request.wav.buffer],
+      )
     } catch {
       finish('WORKER_ERROR')
     }
@@ -46,7 +56,9 @@ async function preview(kind: External, bytes: Uint8Array<ArrayBuffer>): Promise<
     try {
       const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
       if (data?.schema === 'stemproof/' + kind + '/1') values = data
-    } catch { /* Report the Rust finding when the master is supplied. */ }
+    } catch {
+      /* Report the Rust finding when the master is supplied. */
+    }
   }
   return { values, digest: await sha256(bytes) }
 }
@@ -58,7 +70,7 @@ export function useSession() {
   function select(id?: keyof Inputs, file?: File) {
     run.current++
     setSession(empty())
-    setFiles(previous => {
+    setFiles((previous) => {
       if (!id) return {}
       const next = { ...previous }
       if (file) next[id] = file
@@ -74,7 +86,7 @@ export function useSession() {
     const { signal } = controller
     const current = () => !signal.aborted && run.current === id
     const update = (slot: Slot, state: State) => {
-      if (current()) setSession(s => ({ ...s, reviews: { ...s.reviews, [slot]: state } }))
+      if (current()) setSession((s) => ({ ...s, reviews: { ...s.reviews, [slot]: state } }))
     }
     async function start() {
       const previews: Session['previews'] = {}
@@ -102,12 +114,17 @@ export function useSession() {
         }
       }
     }
-    start().catch(e => {
-      if (current()) setSession({ ...empty(), error: e instanceof Error ? e.message : 'Check your trust files.' })
+    start().catch((e) => {
+      if (current())
+        setSession({ ...empty(), error: e instanceof Error ? e.message : 'Check your trust files.' })
     })
     return () => controller.abort()
   }, [files])
-  return { ...session, files, select, run }
+  function replace(inputs: Inputs) {
+    run.current++
+    setSession(empty())
+    setFiles(inputs)
+  }
+  return { ...session, files, select, run, replace }
 }
 export type Selection = ReturnType<typeof useSession>
-

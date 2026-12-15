@@ -1,7 +1,13 @@
-import { useState } from 'react'
+import { Sharing } from '@stemproof/studio-host'
+import { useEffect, useState } from 'react'
+import { recordAction } from '@stemproof/ui'
 import { Mark } from '@stemproof/ui/site'
 import {
   AppShell,
+  MessageCopy,
+  openEditor,
+  formatUtcSeconds,
+  navigation,
   Fingerprint,
   GridTick,
   IconFolder,
@@ -31,11 +37,16 @@ function completed(session: Selection, slot: Slot) {
 }
 
 function decisionHeadline(reasons: string[]): string {
-  if (reasons.includes('CAMPAIGN_MISMATCH')) return 'Different campaign'
+  if (reasons.includes('CAMPAIGN_MISMATCH')) return 'This mix doesn’t match your campaign.'
+  if (reasons.includes('EVIDENCE_MISSING')) return 'We couldn’t find licensing evidence in this WAV.'
+  if (reasons.includes('PCM_MISMATCH')) return 'Audio differs from the signed mix. Request the original file.'
+  if (reasons.includes('RECIPIENT_MISMATCH')) return 'This mix was licensed for another client.'
+  if (reasons.includes('OUT_OF_SCOPE')) return 'The license doesn’t cover the intended use date.'
+  if (reasons.includes('REVIEW_TERMS')) return 'A musician requires a person to review the agreement.'
   if (reasons.includes('NO_BRIEF')) return 'Add your campaign brief'
-  if (reasons.includes('NO_POLICY')) return 'Supply policy and validators'
-  if (reasons.length) return 'Check findings below'
-  return 'Matches your brief'
+  if (reasons.includes('NO_POLICY')) return 'Add the files from your independent reviewer.'
+  if (reasons.length) return 'Review the detailed checks before using this mix.'
+  return 'This mix matches your campaign brief.'
 }
 
 function ReviewPanel({
@@ -51,40 +62,61 @@ function ReviewPanel({
 }) {
   const { report } = result
   const c = report.context
+  const single = !session.files['wav-a'] || !session.files['wav-b']
+  const missing = report.overall === 'unknown' && report.findings.some((f) => f.reason === 'EVIDENCE_MISSING')
+  const download = <ReportActions review={result} slot={slot} run={session.run} />
   return (
     <article className="fc-band review-panel" data-testid={'review-' + slot}>
-      <div className="review-panel-head">
-        <div className="flex items-center gap-3 flex-wrap">
-          {c.editionDigest && <SleevePrint id={c.editionDigest} />}
-          <h2>Master {slot.toUpperCase()}</h2>
-          <StatusWord status={report.overall} />
-          <span className="review-filename">
-            <bdi>{session.files[`wav-${slot}`]?.name}</bdi>
-          </span>
+      {!single && (
+        <div className="review-panel-head">
+          <div className="flex items-center gap-3 flex-wrap">
+            {c.editionDigest && <SleevePrint id={c.editionDigest} />}
+            <h2>Master {slot.toUpperCase()}</h2>
+            <StatusWord status={report.overall} />
+            <span className="review-filename">
+              <bdi>{session.files[`wav-${slot}`]?.name}</bdi>
+            </span>
+          </div>
         </div>
+      )}
+      {!missing && (!single || report.overall !== 'pass') && download}
+      <details className="review-more">
+        <summary>View detailed checks</summary>
+        {missing && download}
         {c.editionDigest && (
           <div className="edition-chip">
             <span>Edition</span>
             <Fingerprint label="Edition digest" value={c.editionDigest} />
           </div>
         )}
-      </div>
 
-      {c.backupUsed && (
-        <p className="sp-alert sp-alert-info mt-3">
-          Backup used. Identical stripped audio cannot identify the original purchase.
-        </p>
-      )}
+        {!single && c.backupUsed && (
+          <p className="sp-alert sp-alert-info mt-3">
+            Backup used. Identical stripped audio cannot identify the original purchase.
+          </p>
+        )}
 
-      <ReportActions review={result} slot={slot} run={session.run} />
-      <Findings report={report} />
-      {!hidePayments && <Payments review={result} />}
-      <Agreements review={result} />
+        <Findings report={report} />
+        {!hidePayments && <Payments review={result} />}
+        <Agreements review={result} />
+      </details>
     </article>
   )
 }
 
-export function App() {
+import { Listening } from './Listening'
+export function App({ example = false, brief = false } = {}) {
+  return example ? (
+    <Listening />
+  ) : (
+    <Sharing>
+      <Review brief={brief} />
+    </Sharing>
+  )
+}
+function Review({ brief }: { brief: boolean }) {
+  const [reset, resetForm] = useState(0)
+  const [compare, showCompare] = useState(false)
   const session = useSession()
   const a = completed(session, 'a')
   const b = completed(session, 'b')
@@ -94,12 +126,38 @@ export function App() {
 
   const slot: Slot = a && b ? active : b ? 'b' : 'a'
   const result = slot === 'a' ? a : b
+  useEffect(() => {
+    if (result && import.meta.env.STEMPROOF_SITE)
+      recordAction(
+        'verification',
+        result.report.overall === 'pass'
+          ? 'Checks passed'
+          : result.report.overall === 'fail'
+            ? 'Checks failed'
+            : 'More evidence needed',
+      )
+  }, [result])
   const player = usePlayer(result)
   const file = session.files[`wav-${slot}`]
   const title = file?.name.replace(/\.wav$/i, '') || file?.name
   const reasons = result?.report.findings.filter((f) => f.status !== 'pass').map((f) => f.reason) ?? []
+  const { brief: campaign, policy, validators } = session.files
+  const backup = session.files[`backup-${slot}`]
+  const missing = result?.report.overall === 'unknown' && reasons.includes('EVIDENCE_MISSING')
+  const passed = result?.report.overall === 'pass'
+  const original = result?.manifest?.edition.recipe.slice(2, 4) === '00'
   const hasAnyFile = Object.keys(session.files).length > 0
 
+  const checklist = (
+    <div
+      key="checklist"
+      className="console-toolbar"
+      hidden={!!missing && !brief && !campaign && !policy && !validators}
+    >
+      <TrustToolbar key={reset} session={session} brief={brief && reset === 0} />
+    </div>
+  )
+  const needsFiles = !missing && !passed && result?.report.overall !== 'fail'
   const groups: NavGroup[] = [
     {
       title: 'Verify',
@@ -113,35 +171,6 @@ export function App() {
       ],
     },
   ]
-
-  if (import.meta.env.STEMPROOF_SITE) {
-    groups.push({
-      title: 'Studio',
-      items: [
-        {
-          id: 'workspace',
-          label: 'Workspace',
-          icon: <IconFolder />,
-          active: false,
-          href: '#workspace',
-        },
-        {
-          id: 'contributor',
-          label: 'Contributor',
-          icon: <IconKey />,
-          active: false,
-          href: '#contributor',
-        },
-        {
-          id: 'examples',
-          label: 'Examples',
-          icon: <IconLayers />,
-          active: false,
-          href: '#examples',
-        },
-      ],
-    })
-  }
 
   const sidebarFooter = (
     <div className="fc-side-status">
@@ -164,7 +193,7 @@ export function App() {
     <AppShell
       className="viewer"
       homeHref="#home"
-      groups={groups}
+      groups={import.meta.env.STEMPROOF_SITE ? navigation('verify') : groups}
       sidebarFooter={sidebarFooter}
       sidebarFooterCollapsed={
         <div className="fc-rail-badge" title="Offline · In memory">
@@ -174,12 +203,21 @@ export function App() {
       headerLeft={
         <div className="flex items-center gap-2">
           <span className="topbar-label">Verifier</span>
-          {result && <StatusWord status={result.report.overall} />}
         </div>
       }
       headerRight={
         hasAnyFile ? (
-          <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => session.select()}>
+          <button
+            type="button"
+            className="fc-btn fc-btn-secondary fc-btn-sm"
+            onClick={() => {
+              session.select()
+              resetForm((n) => n + 1)
+              showCompare(false)
+              flip(false)
+              setActive('a')
+            }}
+          >
             Reset
           </button>
         ) : undefined
@@ -218,28 +256,58 @@ export function App() {
             )}
           </div>
 
+          {!file && (
+            <p className="room-note">
+              Start with the private StemProof WAV from your producer. A listening copy needs its matching
+              evidence backup. Checks run on this device.{' '}
+              {import.meta.env.STEMPROOF_SITE && (
+                <a className="sp-link-btn" href="#listen">
+                  Try the example
+                </a>
+              )}
+            </p>
+          )}
           <div className="fc-console mt-4">
-            <div className="console-masters">
+            <div className="review-first">
+              <h3>1. Producer’s mix</h3>
+              {!compare && !session.files['wav-b'] && (
+                <button className="sp-link-btn" onClick={() => showCompare(true)}>
+                  Compare another mix
+                </button>
+              )}
+            </div>
+            <div
+              className={'console-masters' + (!compare && !session.files['wav-b'] ? ' single-master' : '')}
+            >
               <ReviewInput
                 slot="a"
                 session={session}
                 active={Boolean(a && slot === 'a')}
                 onSelect={a && b ? () => setActive('a') : undefined}
               />
-              <ReviewInput
-                slot="b"
-                session={session}
-                active={Boolean(b && slot === 'b')}
-                onSelect={a && b ? () => setActive('b') : undefined}
-              />
+              <div hidden={!compare && !session.files['wav-b']}>
+                <ReviewInput
+                  slot="b"
+                  session={session}
+                  active={Boolean(b && slot === 'b')}
+                  onSelect={a && b ? () => setActive('b') : undefined}
+                />
+              </div>
             </div>
 
+            {needsFiles && checklist}
             {result && (
               <div key={slot + ':' + session.run.current} className="console-player">
                 <div className="console-verdict-row">
                   <div className="flex items-center gap-3 flex-wrap">
-                    <StatusWord status={result.report.overall} />
-                    <span className="decision-reason">{decisionHeadline(reasons)}</span>
+                    {!missing && <StatusWord status={result.report.overall} />}
+                    <span className="decision-reason" role="status">
+                      {decisionHeadline(
+                        result.report.overall === 'fail'
+                          ? result.report.findings.filter((f) => f.status === 'fail').map((f) => f.reason)
+                          : reasons,
+                      )}
+                    </span>
                   </div>
                   {result.manifest && (
                     <div className="fc-segmented" role="group" aria-label="Inspection view">
@@ -253,9 +321,76 @@ export function App() {
                   )}
                 </div>
 
-                {player.controls}
+                {missing ? (
+                  <div className="review-next">
+                    <p>
+                      This may be a listening copy. Ask the producer for the original private WAV or its
+                      matching evidence backup. We can’t check the license yet.
+                    </p>
+                    <MessageCopy
+                      label="Copy request for producer"
+                      text="Could you send me the private StemProof WAV for this mix or its matching .stpf evidence backup? I can’t check the license from the listening copy alone."
+                    />
+                  </div>
+                ) : result.report.overall === 'fail' ? (
+                  <div className="review-next">
+                    <p>
+                      {reasons.includes('CAMPAIGN_MISMATCH')
+                        ? 'Confirm the brief with the client and request the version licensed for this campaign before publishing.'
+                        : 'Ask the producer to check this delivery before you use it.'}
+                    </p>
+                    <MessageCopy
+                      label="Copy message to producer"
+                      text={
+                        reasons.includes('CAMPAIGN_MISMATCH')
+                          ? 'This mix does not match our campaign brief. Could you send the private WAV licensed for our campaign?'
+                          : 'This delivery failed a StemProof check. Could you review it and send the original private WAV and matching evidence?'
+                      }
+                    />
+                  </div>
+                ) : (
+                  passed && (
+                    <div className="review-next">
+                      <p>
+                        The signed permissions cover this campaign on{' '}
+                        {formatUtcSeconds(result.report.context.useAt)}. The testnet payment evidence covers
+                        all three musicians.
+                      </p>
+                      {result.report.context.backupUsed && (
+                        <p className="sp-alert sp-alert-info">
+                          Backup used. Identical stripped audio cannot identify the original purchase.
+                        </p>
+                      )}
+                      {(!session.files['wav-a'] || !session.files['wav-b']) && (
+                        <ReportActions review={result} slot={slot} run={session.run} />
+                      )}
+                      {import.meta.env.STEMPROOF_SITE &&
+                        file &&
+                        campaign &&
+                        policy &&
+                        validators &&
+                        original && (
+                          <button
+                            className="fc-btn fc-btn-secondary fc-btn-sm"
+                            onClick={() =>
+                              openEditor({
+                                wav: file,
+                                brief: campaign,
+                                policy,
+                                validators,
+                                ...(backup ? { backup } : {}),
+                              })
+                            }
+                          >
+                            Check editing permissions in Editor
+                          </button>
+                        )}
+                    </div>
+                  )
+                )}
+                {!missing && player.controls}
 
-                {!reverse && player.tracks}
+                {!missing && !reverse && player.tracks}
                 {reverse && result.manifest && (
                   <div className="splits-inset">
                     <Payments review={result} />
@@ -264,9 +399,7 @@ export function App() {
               </div>
             )}
 
-            <div className="console-toolbar">
-              <TrustToolbar session={session} />
-            </div>
+            {!needsFiles && checklist}
           </div>
 
           <TrustDetailsBar session={session} />
@@ -279,16 +412,20 @@ export function App() {
               htmlFor="primary-master"
               onDragEnter={() => setDragging(true)}
               onDragLeave={() => setDragging(false)}
-              onDragOver={e => e.preventDefault()}
-              onDrop={e => {
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
                 e.preventDefault()
                 setDragging(false)
                 const files = e.dataTransfer.files
                 if (files.length === 1 && files[0]) session.select('wav-a', files[0])
               }}
             >
-              <span className="record-disc" aria-hidden="true"><Mark /></span>
-              <span className="record-caption">Drop a WAV here or <u>browse</u></span>
+              <span className="record-disc" aria-hidden="true">
+                <Mark />
+              </span>
+              <span className="record-caption">
+                Drop a WAV here or <u>browse</u>
+              </span>
             </label>
           </SoundField>
         )}

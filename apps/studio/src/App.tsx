@@ -1,3 +1,13 @@
+import { Reviewer } from './trust/Reviewer'
+import { Progress } from './Progress'
+import { Sharing } from './Sharing'
+import { Library, type Entry } from './Library'
+import { RecutPanel } from './recut/RecutPanel'
+import { Settings } from './Settings'
+import { lazy, Suspense } from 'react'
+import { downloadBytes as downloadReview } from './trust/PolicyEnroll'
+import { navigation, reviewKit } from '@stemproof/ui'
+const Team = lazy(() => import('./Team'))
 import { useEffect, useState } from 'react'
 import { liveQuery } from 'dexie'
 import {
@@ -32,9 +42,12 @@ import { formatXlm, totalStroops } from './orders/money'
 
 const collector = new ReceiptClient(import.meta.env.VITE_RECEIPT_ORIGIN || 'http://127.0.0.1:8787')
 
-function Workspace({ trust }: { trust: TrustBundle }) {
+function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefined }) {
   const { policy, bytes, validators } = trust
-  const [view, setView] = useState<'history' | 'project' | 'review' | 'mix'>('history')
+  const [view, setView] = useState<'history' | 'project' | 'review' | 'mix'>(
+    entry && !entry.status ? 'project' : 'history',
+  )
+  const [selected, setSelected] = useState(entry)
   const [mixKey, setMixKey] = useState('')
   const [key, setKey] = useState('')
   const [order, setOrder] = useState<OrderRecord>()
@@ -64,6 +77,18 @@ function Workspace({ trust }: { trust: TrustBundle }) {
     window.scrollTo(0, 0)
   }
 
+  useEffect(() => {
+    if (!entry?.status) return
+    void db.orders
+      .where('profile')
+      .equals(policy.epoch)
+      .filter(
+        (o) =>
+          o.purchase.orderId === entry.data.project.orderId && o.purchase.payer === entry.data.project.payer,
+      )
+      .first()
+      .then((o) => (o ? select(o.key) : setError('Reopen this order under the original workspace.')))
+  }, [entry, policy])
   async function save(value: SignedOrder) {
     const digest = validateOrder(new TextEncoder().encode(JSON.stringify(value)), bytes)
     const saved = await saveOrder(value, digest)
@@ -74,11 +99,25 @@ function Workspace({ trust }: { trust: TrustBundle }) {
     <>
       <div className="fc-band fc-band-tight workspace-bar">
         <div className="fc-segmented" role="group" aria-label="Workspace view">
-          <button type="button" aria-pressed={view === 'history'} onClick={() => setView('history')}>
+          <button
+            type="button"
+            aria-pressed={view === 'history'}
+            onClick={() => {
+              setSelected(undefined)
+              setView('history')
+            }}
+          >
             Orders
           </button>
-          <button type="button" aria-pressed={view === 'project'} onClick={() => setView('project')}>
-            New project
+          <button
+            type="button"
+            aria-pressed={view === 'project'}
+            onClick={() => {
+              if (view !== 'project') setSelected(undefined)
+              setView('project')
+            }}
+          >
+            {selected && view === 'project' ? 'Current project' : 'New project'}
           </button>
           {order && order.key === key && order.profile === policy.epoch && (
             <button type="button" aria-pressed={view === 'review'} onClick={() => setView('review')}>
@@ -92,12 +131,25 @@ function Workspace({ trust }: { trust: TrustBundle }) {
           )}
         </div>
 
-        <div className="workspace-policy-meta">
+        <details className="workspace-policy-meta">
+          <summary>Review details</summary>
           <StatusBadge tone="info">{policy.epoch}</StatusBadge>
           <span className="sp-mono text-xs text-[var(--alpha-56)]">
             Ledgers {policy.firstLedger}–{policy.lastLedger} · {policy.signers.length} signers
           </span>
-        </div>
+          <button
+            type="button"
+            className="fc-btn fc-btn-secondary fc-btn-sm"
+            onClick={() =>
+              downloadReview('team.spteam', 'application/octet-stream', reviewKit(bytes, validators))
+            }
+          >
+            Download review kit
+          </button>
+          <p className="sp-field-hint">
+            Share only as an independent reviewer. Confirm the source of both files separately.
+          </p>
+        </details>
       </div>
 
       {error && (
@@ -108,9 +160,16 @@ function Workspace({ trust }: { trust: TrustBundle }) {
         </div>
       )}
 
+      {(view === 'review' || view === 'mix') && (
+        <div className="fc-band fc-band-tight">
+          <Progress step={view === 'mix' ? 5 : 4} />
+        </div>
+      )}
       {view === 'history' && <OrderHistory policy={policy} client={collector} onSelect={select} />}
 
-      {view === 'project' && <ProjectForm key={policy.policyId} policy={policy} onOrder={save} />}
+      {view === 'project' && (
+        <ProjectForm key={policy.policyId} policy={policy} entry={selected} onOrder={save} />
+      )}
 
       {view === 'mix' && order?.key === key && order.profile === policy.epoch && (
         <PurchasedStudio key={key} order={order} trust={trust} />
@@ -138,9 +197,19 @@ function Workspace({ trust }: { trust: TrustBundle }) {
   )
 }
 
-function Examples({start}:{start:()=>void}) {
+function Examples({ start }: { start: () => void }) {
   return (
     <section aria-label="Historical testnet purchases">
+      {import.meta.env.STEMPROOF_SITE && (
+        <div className="fc-band">
+          <a
+            className="fc-btn fc-btn-primary"
+            href={document.querySelector('meta[name="stemproof-root"]') ? homeHref + '#listen' : '#listen'}
+          >
+            Try the guided comparison
+          </a>
+        </div>
+      )}
       <DemoStart />
 
       <div className="fc-band">
@@ -209,12 +278,28 @@ function Examples({start}:{start:()=>void}) {
   )
 }
 
-const modes = ['Workspace', 'Contributor desk', 'Testnet examples'] as const
+const modes = [
+  'Workspace',
+  'Contributor desk',
+  'reviewer',
+  'invited',
+  'Testnet examples',
+  'app',
+  'projects',
+  'new',
+  'templates',
+  'editor',
+  'team',
+  'settings',
+] as const
 type Mode = (typeof modes)[number]
 
 function modeFromHash(): Mode {
   if (typeof window === 'undefined') return 'Workspace'
   const h = window.location.hash
+  if (h.startsWith('#join/')) return 'team'
+  const page = modes.find((m) => h === '#' + m)
+  if (page) return page
   if (h === '#contributor') return 'Contributor desk'
   if (h === '#examples') return 'Testnet examples'
   return 'Workspace'
@@ -228,6 +313,8 @@ export function App({
   verifyTarget?: string | undefined
 } = {}) {
   const [mode, setMode] = useState<Mode>(modeFromHash)
+  const [invitation, receive] = useState<File>()
+  const [entry, resume] = useState<Entry>()
   const [trust, setTrust] = useState<TrustBundle>()
 
   const resolvedHome = homeTarget ?? (import.meta.env.STEMPROOF_SITE ? homeHref : undefined)
@@ -237,7 +324,10 @@ export function App({
     const sync = () => {
       // Keep the current desk visible while the home transition closes over it.
       if (homeTarget && (location.hash === homeTarget || !location.hash)) return
+      window.scrollTo(0, 0)
       setMode(modeFromHash())
+      if (modeFromHash() !== 'Workspace') resume(undefined)
+      if (modeFromHash() !== 'Contributor desk') receive(undefined)
     }
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
@@ -297,11 +387,15 @@ export function App({
   const sidebarFooter = (
     <div className="fc-side-status">
       <div className="flex items-center justify-between gap-2">
-        <span className="mode-pill">{mode === 'Workspace' ? 'Live testnet' : 'Local files'}</span>
+        <span className="mode-pill">
+          {mode === 'team' ? 'Workspace' : mode === 'Workspace' ? 'Live testnet' : 'Local files'}
+        </span>
       </div>
       {trust ? (
         <>
-          <div className="sp-mono text-xs text-[var(--alpha-72)] truncate">{trust.policy.epoch}</div>
+          <div className="text-xs text-[var(--alpha-72)] truncate">
+            {homeTarget ? 'Review files loaded' : trust.policy.epoch}
+          </div>
           <button
             type="button"
             className="fc-btn fc-btn-dark fc-btn-sm w-full"
@@ -314,7 +408,13 @@ export function App({
           </button>
         </>
       ) : (
-        <span className="sp-field-hint">No policy loaded</span>
+        <span className="sp-field-hint">
+          {mode === 'Workspace'
+            ? 'No policy loaded'
+            : mode === 'team'
+              ? 'Invitation access'
+              : 'On this device'}
+        </span>
       )}
     </div>
   )
@@ -323,7 +423,23 @@ export function App({
     <AppShell
       className="studio-app"
       homeHref={resolvedHome}
-      groups={groups}
+      groups={
+        homeTarget
+          ? navigation(
+              mode === 'Workspace'
+                ? entry
+                  ? 'projects'
+                  : 'workspace'
+                : mode === 'Contributor desk'
+                  ? 'contributor'
+                  : mode === 'Testnet examples'
+                    ? 'examples'
+                    : mode === 'new'
+                      ? 'projects'
+                      : mode,
+            )
+          : groups
+      }
       sidebarFooter={sidebarFooter}
       sidebarFooterCollapsed={
         <div
@@ -341,24 +457,108 @@ export function App({
       }
       headerLeft={
         <div className="flex items-center gap-2">
-          <h1 className="studio-title">Licensing studio</h1>
+          {!homeTarget ? (
+            <h1 className="studio-title">Licensing studio</h1>
+          ) : (
+            <span className="studio-title">
+              {mode === 'Workspace' && entry
+                ? 'Project'
+                : mode === 'app'
+                  ? 'Home'
+                  : mode === 'new'
+                    ? 'New project'
+                    : mode === 'templates'
+                      ? 'Library'
+                      : mode === 'Contributor desk'
+                        ? 'Requests'
+                        : mode.charAt(0).toUpperCase() + mode.slice(1)}
+            </span>
+          )}
           <span className="header-mode-tag">
-            {mode === 'Workspace' && trust ? trust.policy.epoch : mode === 'Workspace' ? 'Testnet' : 'Local'}
+            {mode === 'team'
+              ? 'Shared'
+              : mode === 'Workspace' && trust && !homeTarget
+                ? trust.policy.epoch
+                : mode === 'Workspace'
+                  ? 'Testnet'
+                  : 'Local'}
           </span>
         </div>
       }
     >
-      <main className="fc-frame">
-        {mode === 'Testnet examples' ? (
-          <Examples start={() => selectMode('Workspace')} />
-        ) : mode === 'Contributor desk' ? (
-          <Contributor />
-        ) : trust ? (
-          <Workspace trust={trust} />
-        ) : (
-          <TrustSetup onOpen={setTrust} />
-        )}
-      </main>
+      <Sharing key={mode}>
+        <main className="fc-frame">
+          {mode === 'app' || mode === 'projects' || mode === 'templates' || mode === 'new' ? (
+            <Library
+              key={mode}
+              mode={mode}
+              resume={(value) => {
+                resume(value)
+                if (
+                  trust &&
+                  !value.key.startsWith('local/') &&
+                  !value.key.startsWith(
+                    [trust.policy.epoch, trust.policy.checkout, trust.policy.policyId, ''].join('/'),
+                  )
+                )
+                  setTrust(undefined)
+                location.hash = 'workspace'
+              }}
+            />
+          ) : mode === 'reviewer' ? (
+            <Reviewer />
+          ) : mode === 'invited' ? (
+            <Contributor invited />
+          ) : mode === 'editor' ? (
+            <RecutPanel active />
+          ) : mode === 'settings' ? (
+            <Settings />
+          ) : mode === 'team' ? (
+            <Suspense fallback={<p role="status">Opening team…</p>}>
+              <Team
+                onReview={(file) => {
+                  if (modeFromHash() !== 'team') return
+                  receive(file)
+                  location.hash = 'contributor'
+                }}
+              />
+            </Suspense>
+          ) : mode === 'Testnet examples' ? (
+            <Examples start={() => selectMode('Workspace')} />
+          ) : mode === 'Contributor desk' ? (
+            <Contributor invitation={invitation} />
+          ) : trust ? (
+            <Workspace trust={trust} entry={entry} />
+          ) : (
+            <>
+              {entry && !entry.status && (
+                <div className="fc-band">
+                  <Progress step={2} />
+                  <h2>{entry.data.title}</h2>
+                  <p className="section-lead">
+                    Your mix is saved. Confirm the contributor list before choosing the editor and sending
+                    requests.
+                  </p>
+                </div>
+              )}
+              <TrustSetup
+                guided={!!entry}
+                onOpen={(t) => {
+                  if (
+                    entry &&
+                    !entry.key.startsWith('local/') &&
+                    !entry.key.startsWith(
+                      [t.policy.epoch, t.policy.checkout, t.policy.policyId, ''].join('/'),
+                    )
+                  )
+                    throw Error('This project needs its original workspace policy.')
+                  setTrust(t)
+                }}
+              />
+            </>
+          )}
+        </main>
+      </Sharing>
     </AppShell>
   )
 }

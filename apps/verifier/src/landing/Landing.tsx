@@ -1,6 +1,6 @@
 import { Mark } from '@stemproof/ui/site'
 import { useEffect, useRef, useState } from 'react'
-import { usePreview } from './audio'
+import { usePreview } from '@stemproof/ui/preview'
 import { useMotion } from './motion'
 import { pressRecord } from '@stemproof/ui/record'
 import './landing.css'
@@ -11,12 +11,16 @@ import { Gatefold, Recorder, Releases, Report, Waveform } from './Objects'
 import './objects.css'
 const questions = [
   [
+    'What can I make with StemProof?',
+    'Short ads with three distinct recordings of drums, bass and keys. Each must be a mono 48 kHz, 16-bit PCM WAV up to 30 seconds. Editors can cut six-second versions if permitted. Projects are local, handoffs use private files and testnet payments have no cash value.',
+  ],
+  [
     'What can I check?',
     'StemProof reconstructs the mix from the included recordings, checks the signatures and permissions against your campaign brief, and compares the payment evidence with the agreed amounts.',
   ],
   [
     'What files do I need?',
-    'Choose a StemProof WAV, your campaign brief, a trusted signer policy and its validator file. Obtain the brief and trust files separately from the music. If the evidence was stripped from the WAV, add its matching .stpf backup.',
+    'Get a private StemProof WAV from the producer, an approved brief from the client and a review kit or both review files directly from an independent reviewer. If the evidence was stripped from the WAV, add its matching .stpf backup.',
   ],
   [
     'What happens if checkout is interrupted?',
@@ -145,7 +149,7 @@ export function Landing() {
               How it works
             </button>
             <button onClick={() => faq.current?.showModal()}>FAQ</button>
-            <a className="open-tool" href="#verify">
+            <a className="open-tool" href={import.meta.env.STEMPROOF_SITE ? '#app' : '#verify'}>
               {import.meta.env.STEMPROOF_SITE ? 'Open app' : 'Open verifier'} <Arrow />
             </a>
           </div>
@@ -307,16 +311,26 @@ export function Landing() {
         <section className="verse finale" inert={chapter !== 9}>
           <h2>StemProof</h2>
           <div>
-            <a className="open-tool" href="#verify">
+            <a className="open-tool" href={import.meta.env.STEMPROOF_SITE ? '#app' : '#verify'}>
               {import.meta.env.STEMPROOF_SITE ? 'Open app' : 'Verify a WAV'} <Arrow />
             </a>
           </div>
         </section>
         <div className="land-base">
           <p className="promise">
-            Verify music rights and payments
-            <br />
-            directly from a WAV file.
+            {import.meta.env.STEMPROOF_SITE ? (
+              <>
+                Mix three recordings. Agree on pay.
+                <br />
+                Deliver a WAV with proof of licensing.
+              </>
+            ) : (
+              <>
+                Check a StemProof WAV against
+                <br />
+                your brief and independent review files.
+              </>
+            )}
           </p>
           <div role="navigation" aria-label="Chapters" className="track-nav" inert={chapter === 0}>
             {chapters.map((name, i) => (

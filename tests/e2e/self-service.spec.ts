@@ -1,0 +1,177 @@
+import { selectFiles } from './recut-fixture'
+import { test, expect } from './offline'
+import { pathToFileURL } from 'node:url'
+const home = pathToFileURL('dist/product/studio/index.html').href
+test('real historical walkthrough switches briefs and leaves an empty personal review', async ({ page }) => {
+  test.setTimeout(60000)
+  await page.goto(home + '#app')
+  await page.getByRole('button', { name: 'Skip tour' }).click()
+  await page.getByRole('link', { name: 'Try the example' }).click()
+  await page.getByRole('button', { name: 'Check both licenses' }).click()
+  await expect(page.getByText('Master A matches the brief for Campaign A.')).toBeVisible()
+  await page.getByRole('button', { name: 'Try another campaign' }).click()
+  await page.getByRole('button', { name: 'Campaign B', exact: true }).click()
+  await expect(page.getByText('Master B matches the brief for Campaign B.')).toBeVisible({ timeout: 15000 })
+  const matching = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download matching report · Master B' }).click()
+  expect((await matching).suggestedFilename()).toBe('example-testnet-review-b-pass.pdf')
+  await page.getByText('Master A · fail report').click()
+  const download = page.waitForEvent('download')
+  await page.getByTestId('pdf-a').click()
+  expect((await download).suggestedFilename()).toContain('example-testnet-review-a-fail')
+  await page.getByText('Verify my own WAV').click()
+  await expect(page.getByTestId('wav-a')).toHaveValue('')
+  await expect(page.getByTestId('policy')).toHaveValue('')
+  await expect(page.getByTestId('review-a')).toHaveCount(0)
+})
+test('create a local mix before trust, save a template and bind to a validated workspace', async ({
+  page,
+}) => {
+  await page.goto(home + '#new')
+  await page.getByLabel('Project name').fill('Field recording')
+  await page.getByRole('button', { name: 'Add recordings' }).click()
+  for (const name of ['Drums', 'Bass', 'Keys']) {
+    await page
+      .getByLabel(name + ' WAV', { exact: true })
+      .setInputFiles('fixtures/audio/' + name.toLowerCase() + '.wav')
+    await expect(page.getByText('Replace', { exact: true })).toHaveCount(
+      ['Drums', 'Bass', 'Keys'].indexOf(name) + 1,
+    )
+  }
+  await page.getByRole('button', { name: 'Mute bass' }).click()
+  await page.getByRole('button', { name: 'Save as template' }).click()
+  await expect(page.getByText('Saved in Templates')).toBeVisible()
+  await page.goto(home + '#projects')
+  await page.reload()
+  await page.getByRole('button', { name: 'Resume' }).click()
+  await expect(page.getByRole('button', { name: 'Unmute bass' })).toBeVisible()
+  await page.getByRole('button', { name: 'Set up contributors' }).click()
+  await page.getByText('Continue with reviewed team').click()
+  await page.getByText('Use separate review files').click()
+  await page.getByLabel('Reviewed policy').setInputFiles('fixtures/trust/policy.json')
+  await page.getByLabel('Validator snapshot').setInputFiles('fixtures/trust/validators.toml')
+  await page.getByRole('button', { name: 'Check trust files' }).click()
+  await expect(page.getByLabel('Project name for invitations')).toHaveValue('Field recording')
+  const id = await page.getByLabel('Campaign ID', { exact: true }).inputValue()
+  await expect(page.getByRole('button', { name: 'Unmute bass' })).toBeVisible()
+  await page.getByLabel('Project name for invitations').fill('Revised campaign')
+  await expect(page.getByText('Saved on this device')).toBeVisible()
+  await page.goto(home + '#projects')
+  await page.getByText('Revised campaign').waitFor()
+  await page.getByRole('button', { name: 'Resume' }).click()
+  await expect(page.getByLabel('Project name for invitations')).toHaveValue('Revised campaign')
+  await page.goto(home + '#templates')
+  await page.getByText('Use template').click()
+  await page.getByText('Set up contributors').click()
+  await page.getByText('Continue with reviewed team').click()
+  await expect(page.getByLabel('Project name for invitations')).toHaveValue('Field recording copy')
+  await expect(page.getByLabel('Campaign ID', { exact: true })).not.toHaveValue(id)
+  await expect(page.getByLabel('Payment wallet address')).toHaveValue('')
+})
+test('task routes fit all release widths and help is searchable', async ({ page }) => {
+  test.setTimeout(90000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const route of [
+    'app',
+    'new',
+    'templates',
+    'editor',
+    'contributor',
+    'workspace',
+    'verify',
+    'projects',
+    'settings',
+    'team',
+  ]) {
+    await page.goto(home + '#' + route)
+    await page.waitForFunction((r) => location.hash === '#' + r, route)
+    await page.waitForTimeout(120)
+    for (const width of [320, 375, 768, 1024, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 860 })
+      const problem = await page.evaluate(() => {
+        const art = document.querySelector('.deck')?.getBoundingClientRect()
+        const copy = document.querySelector('.welcome-copy')?.getBoundingClientRect()
+        const control = document.querySelector('.welcome-transport')?.getBoundingClientRect()
+        if (art && copy && art.left < copy.right && art.top < copy.bottom) return 'art overlap'
+        if (art && control && art.bottom > control.top - 8) return 'player overlap'
+        return document.documentElement.scrollWidth > innerWidth ? 'overflow' : ''
+      })
+      expect(problem, route + ' ' + width).toBe('')
+    }
+  }
+  await page.getByRole('button', { name: 'Help', exact: true }).click()
+  await page.getByLabel('Search help').fill('recovery')
+  await expect(page.getByText('Recover an order')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('connected editor uses the original local verification and clears the edit on change', async ({
+  page,
+}) => {
+  await page.goto(home + '#editor')
+  await selectFiles(page)
+  await page.getByRole('button', { name: 'Verify original' }).click()
+  await page.getByLabel('Start (seconds)').fill('1.234')
+  await expect(page.getByText('0:01.234 – 0:07.234')).toBeVisible()
+  await page.getByLabel('Preview volume').fill('75')
+  await page.getByText('Advanced timing and levels').click()
+  const start = page.getByLabel('Start frame', { exact: true })
+  await expect(start).toHaveValue('59232')
+  await start.fill('432000')
+  await expect(page.getByText('0:09.000 – 0:15.000')).toBeVisible()
+  await page.getByRole('button', { name: 'Change files' }).click()
+  await expect(start).toHaveCount(0)
+})
+test('a brief requires the client use time and no inherited campaign', async ({ page }) => {
+  await page.goto(home + '#brief')
+  const dialog = page.getByRole('dialog', { name: 'Create campaign brief' })
+  await expect(dialog.getByLabel('Intended use date and time (UTC)')).toHaveValue('')
+  await expect(dialog.getByLabel('Client name')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Existing IDs' }).click()
+  await expect(dialog.getByLabel('Campaign ID (64 hex characters)')).toHaveValue('')
+})
+
+test('handoff notes are personalized, local and separate from the licensing request', async ({ page }) => {
+  await page.goto(home + '#templates')
+  await page.getByText('Contributor request', { exact: true }).click()
+  await page.getByLabel('Recipient name').fill('Session musician')
+  await page.getByRole('combobox', { name: 'Recording', exact: true }).selectOption('bass')
+  const download = page.waitForEvent('download')
+  await page.getByText('Download instructions').click()
+  const { readFile } = await import('node:fs/promises')
+  const text = await readFile(await (await download).path(), 'utf8')
+  expect(text).toContain('Session musician')
+  expect(text).toContain('your bass contribution')
+  await page.getByText('Back to templates').click()
+  await page.getByText('Client delivery', { exact: true }).click()
+  await expect(page.getByText(/A listening copy alone/)).toBeVisible()
+  await expect(page.getByLabel('Recipient name')).toHaveValue('')
+})
+
+test('example report keeps artwork and actions clear at every layout breakpoint', async ({ page }) => {
+  await page.goto(home + '#listen')
+  await page.getByRole('button', { name: 'Check both licenses' }).click()
+  await page.getByRole('button', { name: 'Try another campaign' }).click()
+  const report = page.locator('.study-report').first()
+  await expect(report.getByText('Identical audio')).toBeVisible()
+  for (const width of [320, 375, 480, 540, 768, 900, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 820 })
+    const gaps = await report.evaluate((section) => {
+      const rect = (selector: string) => section.querySelector(selector)!.getBoundingClientRect()
+      const sleeves = [...section.querySelectorAll('.compare-sleeves svg')].map((el) =>
+        el.getBoundingClientRect(),
+      )
+      return [
+        Math.min(...sleeves.map((s) => s.top)) - rect('.downloads').bottom,
+        sleeves[1]!.left - sleeves[0]!.right,
+        rect('.room-note').top - rect('.compare').bottom,
+        rect('.downloads button').top - rect('.downloads p').bottom,
+      ]
+    })
+    expect(gaps[0], 'Downloads at ' + width).toBeGreaterThanOrEqual(16)
+    expect(gaps[1], 'Sleeves at ' + width).toBeGreaterThanOrEqual(4)
+    expect(gaps[2]).toBeGreaterThanOrEqual(16)
+    expect(gaps[3]).toBeGreaterThanOrEqual(8)
+  }
+})

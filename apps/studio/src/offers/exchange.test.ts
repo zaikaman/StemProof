@@ -1,3 +1,4 @@
+import { confirmAssignment } from '../orders/assignments'
 import { readFileSync } from 'node:fs'
 import { beforeAll, expect, test } from 'vitest'
 import { initSync, quoteDigest, verifySignature } from '@stemproof/generated/stemproof.js'
@@ -74,7 +75,11 @@ test('quotes bind the private commitment, recording, payout and exact context', 
   expect(check(q)).toEqual(q)
   const round = freeze(quotes, context, request(0).terms, sources, policy)
   expect(
-    verifySignature(unhex(q.item.musician), quoteDigest(bytes(round.purchase), 0), unhex(q.quoteSignature, 64)),
+    verifySignature(
+      unhex(q.item.musician),
+      quoteDigest(bytes(round.purchase), 0),
+      unhex(q.quoteSignature, 64),
+    ),
   ).toBe(true)
   for (const change of [
     { ...q, orderId: '01'.repeat(32) },
@@ -102,7 +107,9 @@ test('only own terms travel and all three final signatures are required, in any 
     expect(encode(offer)).not.toContain('signature')
     const parsed = parseOffer(encode(offer))
     const consent = await signConsent(parsed, sources[slot]!, keys[slot]!)
-    expect(() => acceptConsent(round, encode({ ...consent, signature: quotes[slot]!.quoteSignature }))).toThrow()
+    expect(() =>
+      acceptConsent(round, encode({ ...consent, signature: quotes[slot]!.quoteSignature })),
+    ).toThrow()
     expect(() => acceptConsent(round, encode({ ...consent, slot: (slot + 1) % 3 }))).toThrow()
     expect(() =>
       acceptConsent(round, encode({ ...consent, privateTerms: { ...consent.privateTerms, agreement: 'X' } })),
@@ -140,14 +147,20 @@ test('reordered items, wrong key, recording, expired grants and stale terms refu
   await expect(signConsent(offer, sources[0]!, keys[1]!)).rejects.toThrow()
   await expect(signConsent(offer, sources[1]!, keys[0]!)).rejects.toThrow()
   expect(() =>
-    parseOffer(encode({ ...offer, purchase: { ...offer.purchase, items: [...offer.purchase.items].reverse() } })),
+    parseOffer(
+      encode({ ...offer, purchase: { ...offer.purchase, items: [...offer.purchase.items].reverse() } }),
+    ),
   ).toThrow()
-  expect(() => parseOffer(encode({ ...offer, privateTerms: { ...offer.privateTerms, agreement: 'X' } }))).toThrow()
+  expect(() =>
+    parseOffer(encode({ ...offer, privateTerms: { ...offer.privateTerms, agreement: 'X' } })),
+  ).toThrow()
   expect(() => parseOffer(encode(offer), 3000000000)).toThrow()
   expect(() =>
     freeze(quotes, context, { ...base, initialRecipe: null, campaignId: '00'.repeat(32) }, sources, policy),
   ).toThrow()
-  expect(() => freeze([quotes[1]!, quotes[0]!, quotes[2]!], context, request(0).terms, sources, policy)).toThrow()
+  expect(() =>
+    freeze([quotes[1]!, quotes[0]!, quotes[2]!], context, request(0).terms, sources, policy),
+  ).toThrow()
 })
 test('a single restriction binds the same exact original to every quote', async () => {
   const locked = await Promise.all([quote(0, recipe, 63), quote(1, recipe), quote(2, recipe)])
@@ -183,9 +196,14 @@ test('fixed arrangement and restored consent states display the exact reviewed i
   let round = freeze(quotes, context, request(0).terms, sources, policy)
   const response = await signConsent(makeOffer(round, 1), sources[1]!, keys[1]!)
   round = acceptConsent(round, encode(response))
-  const render = () =>
+  const musicians = keys.map(({ publicKey }, slot) => {
+    const person = { name: '', email: '', signer: publicKey }
+    return { ...person, confirmation: confirmAssignment(policy, slot, person) }
+  })
+  const render = (confirmed = true) =>
     renderToStaticMarkup(
       createElement(ConsentBoard, {
+        people: confirmed ? { producer: '', client: '', musicians } : undefined,
         context,
         terms: request(0).terms,
         sources,
@@ -197,6 +215,8 @@ test('fixed arrangement and restored consent states display the exact reviewed i
         },
       }),
     )
+  expect(render(false)).toContain('Review all three musician assignments')
+  expect(render(false)).not.toContain('Download drums request')
   expect(render()).toContain('bass · Signed')
   expect(render()).toContain('keys · Awaiting consent')
   round.consents[1]!.signature = quotes[1]!.quoteSignature

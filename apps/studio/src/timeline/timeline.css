@@ -48,7 +48,7 @@
 .mix-ticks {
   justify-content: space-between;
   font: 12px var(--font-mono);
-  margin-top: 4px;
+  margin-top: 8px;
 }
 .mix-track {
   padding: 16px 0;
@@ -258,4 +258,41 @@
 }
 .mix .mix-date {
   white-space: nowrap;
+}
+
+.mix details .mix-fields strong {
+  flex-basis: 60px;
+  align-self: center;
+}
+.mix .mix-credit {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container (max-width:600px) {
+  .mix-track .mix-fields {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .mix-track .mix-fields .sp-field {
+    grid-column: span 2;
+  }
+  .mix-track .mix-fields button {
+    grid-column: span 3;
+  }
+  .mix details .mix-fields strong {
+    grid-column: 1/-1;
+  }
+  .mix .mix-fields .sp-input {
+    height: 40px;
+  }
+}
+
+.mix input[type='range'] {
+  accent-color: var(--accent);
+  max-width: 100%;
+}
+.mix-track .mix-line input[type='range'] {
+  min-width: 88px;
+  flex: 1;
+  max-width: 200px;
 }

@@ -3,6 +3,8 @@ import { RATE, clamp } from '../timeline/units'
 
 export function transport(update: (frame: number, playing: boolean) => void, fail: () => void) {
   let context: AudioContext | undefined, node: AudioBufferSourceNode | undefined
+  let monitor: GainNode | undefined,
+    volume = 1
   let pcm: Uint8Array | undefined, buffer: AudioBuffer | undefined
   let start = 0,
     offset = 0,
@@ -37,7 +39,12 @@ export function transport(update: (frame: number, playing: boolean) => void, fai
     buffer ??= previewBuffer(context, pcm)
     const next = context.createBufferSource()
     next.buffer = buffer
-    next.connect(context.destination)
+    if (!monitor) {
+      monitor = context.createGain()
+      monitor.gain.value = volume
+      monitor.connect(context.destination)
+    }
+    next.connect(monitor)
     next.onended = () => {
       if (node === next) {
         pause()
@@ -70,6 +77,10 @@ export function transport(update: (frame: number, playing: boolean) => void, fai
   }
   return {
     play,
+    volume(value: number) {
+      volume = Math.max(0, Math.min(1, value))
+      if (context && monitor) monitor.gain.setTargetAtTime(volume, context.currentTime, 0.01)
+    },
     pause,
     seek(value: number) {
       const resume = !!node
@@ -95,6 +106,8 @@ export function transport(update: (frame: number, playing: boolean) => void, fai
       if (context) {
         context.onstatechange = null
         void context.close()
+        monitor?.disconnect()
+        monitor = undefined
         context = undefined
       }
     },

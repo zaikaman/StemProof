@@ -13,7 +13,13 @@ function saveKey(role: KeyRole, fingerprint: string, encrypted: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-export function KeyManager({ onSession }: { onSession: (session: KeySession | null) => void }) {
+export function KeyManager({
+  onSession,
+  invited = false,
+}: {
+  invited?: boolean
+  onSession: (session: KeySession | null) => void
+}) {
   const [creating, setCreating] = useState(true)
   const [role, setRole] = useState<KeyRole>('musician')
   const [expected, setExpected] = useState('')
@@ -28,7 +34,9 @@ export function KeyManager({ onSession }: { onSession: (session: KeySession | nu
   const current = useRef<KeySession | null>(null)
   const operation = useRef(0)
   const notify = useRef(onSession)
-  useEffect(() => { notify.current = onSession }, [onSession])
+  useEffect(() => {
+    notify.current = onSession
+  }, [onSession])
 
   function resetInputs() {
     if (secret.current) secret.current.value = ''
@@ -121,8 +129,33 @@ export function KeyManager({ onSession }: { onSession: (session: KeySession | nu
         <GridTick className="fc-tick-br" />
         <div className="section-top">
           <div>
-            <h2>Signing keys</h2>
-            <p className="section-lead">Encrypted local Ed25519 keys. Never enter a wallet secret.</p>
+            <h2>{invited ? '1. Set up your signing key' : 'Signing keys'}</h2>
+            <p className="room-note">
+              Your signing key proves you approved a specific agreement. Your payment wallet receives funds
+              separately. Never enter a wallet secret here.
+            </p>
+            {!active && (
+              <ol className="key-instructions">
+                {!invited && <li>Choose Musician to quote or approve a part. Editors sign the final mix.</li>}
+                <li>
+                  Save your encrypted key file and a backup. Keep the passphrase separately. Losing either can
+                  prevent you from signing.
+                </li>
+                <li>
+                  Reopen the saved file to unlock it. Give your reviewer only the public key and your public
+                  payout address.
+                </li>
+              </ol>
+            )}
+            {!active && (
+              <details className="mt-3">
+                <summary>Lost the file or passphrase?</summary>
+                <p className="room-note mt-3">
+                  Check your backups. If you need a new key, ask your reviewer to replace the old one and
+                  request new terms before signing.
+                </p>
+              </details>
+            )}
           </div>
           <div className="flex items-center gap-3 flex-wrap">
             <StatusBadge tone={active ? 'pass' : 'neutral'}>
@@ -154,22 +187,24 @@ export function KeyManager({ onSession }: { onSession: (session: KeySession | nu
       <div className="fc-band">
         {!active && (
           <fieldset disabled={busy} className="fieldset-reset key-fieldset">
-            <label className="sp-field role-select-field">
-              Key role
-              <select
-                className="sp-select"
-                value={role}
-                disabled={!!expected}
-                onChange={(event) => {
-                  setRole(event.target.value as KeyRole)
-                  resetInputs()
-                  setStatus('Locked')
-                }}
-              >
-                <option value="musician">Musician</option>
-                <option value="editor">Editor</option>
-              </select>
-            </label>
+            {!invited && (
+              <label className="sp-field role-select-field">
+                Key role
+                <select
+                  className="sp-select"
+                  value={role}
+                  disabled={!!expected}
+                  onChange={(event) => {
+                    setRole(event.target.value as KeyRole)
+                    resetInputs()
+                    setStatus('Locked')
+                  }}
+                >
+                  <option value="musician">Musician</option>
+                  <option value="editor">Editor</option>
+                </select>
+              </label>
+            )}
 
             {creating ? (
               <div className="mt-4">
@@ -284,7 +319,10 @@ export function KeyManager({ onSession }: { onSession: (session: KeySession | nu
                 )}
               </div>
             </div>
-            <code className="sp-mono key-full-hex">{active?.publicKey ?? expected}</code>
+            <details>
+              <summary>Full public signing key</summary>
+              <code className="sp-mono key-full-hex">{active?.publicKey ?? expected}</code>
+            </details>
           </div>
         )}
 

@@ -28,7 +28,8 @@ if ($env:VITE_RECEIPT_ORIGIN) {
 }
 $headers|Set-Content "$stage/studio/_headers" -Encoding utf8NoBOM
 Copy-Item "$stage/offline" "$stage/studio/downloads" -Recurse
-foreach($path in 'index.json','audio/drums.wav','audio/bass.wav','audio/keys.wav','briefs/a.json','briefs/b.json','masters/a.wav','masters/b.wav','masters/recut.wav','masters/stripped.wav','masters/a.stpf'){
+foreach($path in (Get-Content scripts/example-files.json -Raw | ConvertFrom-Json)){
+    if ($path -notmatch '^[a-z0-9/.]+$' -or $path.Contains('..') -or $path.StartsWith('/')) { throw 'Invalid example path' }
     $out="$stage/studio/examples/$path"
     [IO.Directory]::CreateDirectory((Split-Path $out))|Out-Null
     Copy-Item -LiteralPath "fixtures/$path" -Destination $out

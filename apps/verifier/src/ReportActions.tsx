@@ -17,11 +17,21 @@ function download(name: string, type: string, bytes: BlobPart) {
   }
 }
 
-export function ReportActions({ review, slot, run }: { review: Review; slot: Slot; run: RefObject<number> }) {
+export function ReportActions({
+  review,
+  slot,
+  run,
+  example,
+}: {
+  example?: boolean
+  review: Review
+  slot: Slot
+  run: RefObject<number>
+}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const { report, manifest } = review
-  const name = 'review-' + slot + '-' + report.overall
+  const name = (example ? 'example-testnet-' : '') + 'review-' + slot + '-' + report.overall
 
   const pdf = async () => {
     const id = run.current
@@ -39,10 +49,23 @@ export function ReportActions({ review, slot, run }: { review: Review; slot: Slo
 
   return (
     <div className="downloads">
+      <p className="sp-field-hint">PDFs can contain private agreements. JSON omits agreement text.</p>
       <div className="flex flex-wrap gap-2 items-center">
-        <button type="button" className="fc-btn fc-btn-primary fc-btn-sm" data-testid={'pdf-' + slot} disabled={busy} onClick={pdf}>
+        <button
+          type="button"
+          className="fc-btn fc-btn-primary fc-btn-sm"
+          data-testid={'pdf-' + slot}
+          disabled={busy}
+          onClick={pdf}
+        >
           <IconDownload size={13} />
-          <span>{busy ? 'Preparing…' : 'Save PDF'}</span>
+          <span>
+            {busy
+              ? 'Preparing…'
+              : example && report.overall === 'pass'
+                ? 'Download matching report · Master ' + slot.toUpperCase()
+                : 'Save PDF'}
+          </span>
         </button>
         <button
           type="button"
@@ -52,7 +75,11 @@ export function ReportActions({ review, slot, run }: { review: Review; slot: Slo
         >
           Save JSON
         </button>
-        {error && <span role="alert" className="sp-alert sp-alert-fail">{error}</span>}
+        {error && (
+          <span role="alert" className="sp-alert sp-alert-fail">
+            {error}
+          </span>
+        )}
       </div>
       {manifest && (
         <div className="originals-row">

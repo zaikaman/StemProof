@@ -14,7 +14,7 @@ import type { TrustBundle } from '../trust/PolicyEnroll'
 import { decodeOriginal, type License } from './commands'
 import { draftSession } from './save'
 import { createTimeline, type Render } from './store'
-import { Track, parts } from './Track'
+import { Track, parts, FrameInput } from './Track'
 import { Transport } from './Transport'
 import './timeline.css'
 
@@ -134,7 +134,7 @@ export function Studio(props: Props) {
           )
       })
       .then((value) => {
-        if (!closed) set({ session, license, initial: value ?? fallback })
+        if (!closed) set({ session, license, initial: !paid && initial ? initial : (value ?? fallback) })
       })
     return () => {
       closed = true
@@ -162,6 +162,7 @@ function Timeline({
   const state = useStore(store)
   const { recipe, render, revision } = state
   const [error, fail] = useState('')
+  const [zoom, setZoom] = useState(1)
   const [saving, setSaving] = useState(false)
   const [message, report] = useState('')
   const root = useRef<HTMLElement>(null)
@@ -230,13 +231,31 @@ function Timeline({
     }
   }
   return (
-    <section ref={root} className="fc-band mix" aria-label="Mix timeline">
+    <section
+      ref={root}
+      className="fc-band mix"
+      aria-label="Mix timeline"
+      onKeyDown={(e) => {
+        if (
+          (e.ctrlKey || e.metaKey) &&
+          e.key.toLowerCase() === 'z' &&
+          !(e.target instanceof HTMLInputElement)
+        ) {
+          e.preventDefault()
+          if (e.shiftKey) state.redo()
+          else state.undo()
+        }
+      }}
+    >
       <div className="section-top">
         <div className="project-identity">
           <SleevePrint id={orderId} />
           <div>
             <h2>Arrangement</h2>
-            <Fingerprint label="Arrangement order" value={orderId} />
+            <p className="sp-field-hint">
+              Trim each recording, then set when it enters the mix. Drag the waveform edges or enter seconds
+              below.
+            </p>
           </div>
         </div>
         <StatusBadge tone={paid ? 'pass' : 'neutral'}>
@@ -248,18 +267,27 @@ function Timeline({
           This original is fixed. To change it, start a new project and collect new consents.
         </p>
       )}
-      <Transport store={store} locked={locked} root={root} />
-      {sources.map((source, i) => (
-        <Track
-          key={source.digest}
-          source={source}
-          slot={i}
-          store={store}
-          locked={locked}
-          flags={license?.flags[i] ?? 127}
-          credit={credits?.[i] ?? ''}
-        />
-      ))}
+      <label className="mix-line my-3">
+        Timeline zoom{' '}
+        <input type="range" min="1" max="4" value={zoom} onChange={(e) => setZoom(e.target.valueAsNumber)} />
+        {zoom}×
+      </label>
+      <div className="overflow-x-auto">
+        <div style={{ width: zoom * 100 + '%' }}>
+          <Transport store={store} locked={locked} root={root} />
+          {sources.map((source, i) => (
+            <Track
+              key={source.digest}
+              source={source}
+              slot={i}
+              store={store}
+              locked={locked}
+              flags={license?.flags[i] ?? 127}
+              credit={credits?.[i] ?? ''}
+            />
+          ))}
+        </div>
+      </div>
       <div className="mix-line mt-3">
         <button
           type="button"
@@ -300,11 +328,42 @@ function Timeline({
           {state.error || error}
         </p>
       )}
-      {render && (
-        <div className="mix-hash">
-          Master SHA-256 <code className="sp-mono">{render.hash}</code>
+      <details className="mt-4">
+        <summary>Advanced timing and levels</summary>
+        <div className="mix-fields">
+          <FrameInput
+            name="Master frames"
+            label="Master frames"
+            value={recipe.masterFrames}
+            disabled={locked}
+            change={(n) => state.edit(0, n)}
+          />
         </div>
-      )}
+        {recipe.tracks.map((track, slot) => (
+          <div key={parts[slot]} className="mix-fields">
+            <strong>{parts[slot]}</strong>
+            {(['inFrame', 'outFrame', 'startFrame', 'gainQ16'] as const).map((key, i) => (
+              <FrameInput
+                key={key}
+                name={parts[slot] + ' ' + ['in', 'out', 'start', 'gain Q16'][i]}
+                label={['In frame', 'Out frame', 'Start frame', 'Gain Q16'][i]!}
+                disabled={locked || !((license?.flags[slot] ?? 127) & [4, 4, 8, 16][i]!)}
+                value={track[key]}
+                change={(n) => state.edit(slot, { [key]: n })}
+              />
+            ))}
+          </div>
+        ))}
+        <div className="mix-hash">
+          <Fingerprint label="Arrangement order" value={orderId} />
+          {render && (
+            <p>
+              Master SHA-256 <code className="sp-mono break-all">{render.hash}</code> · {render.clipped}{' '}
+              clipped frames
+            </p>
+          )}
+        </div>
+      </details>
       {paid && <DeliveryPanel paid={paid} sources={sources} store={store} />}
     </section>
   )

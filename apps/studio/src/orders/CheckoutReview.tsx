@@ -78,15 +78,25 @@ export function OrderDetails({
         </div>
         <dl className="kv-grid mt-3">
           <dt>Order</dt>
-          <dd><code className="sp-mono">{purchase.orderId}</code></dd>
+          <dd>
+            <code className="sp-mono">{purchase.orderId}</code>
+          </dd>
           <dt>Checkout</dt>
-          <dd><code className="sp-mono">{purchase.checkout}</code></dd>
+          <dd>
+            <code className="sp-mono">{purchase.checkout}</code>
+          </dd>
           <dt>Payer</dt>
-          <dd><code className="sp-mono">{purchase.payer}</code></dd>
+          <dd>
+            <code className="sp-mono">{purchase.payer}</code>
+          </dd>
           <dt>Advertising campaign</dt>
-          <dd><code className="sp-mono">{first.campaignId}</code></dd>
+          <dd>
+            <code className="sp-mono">{first.campaignId}</code>
+          </dd>
           <dt>Recipient</dt>
-          <dd><code className="sp-mono">{first.recipientId}</code></dd>
+          <dd>
+            <code className="sp-mono">{first.recipientId}</code>
+          </dd>
           <dt>Editor</dt>
           <dd>
             {policy.signers.find((s) => s.role === 'editor' && s.publicKey === first.editor)?.displayLabel}{' '}
@@ -109,21 +119,32 @@ export function OrderDetails({
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h3 className="capitalize flex items-center gap-2">
                 <Instrument index={i} />
-                {parts[i]} · {musician?.displayLabel ?? 'Unrecognized musician or payout'} · {formatXlm(item.price)} XLM
+                {parts[i]} · {musician?.displayLabel ?? 'Unrecognized musician or payout'} ·{' '}
+                {formatXlm(item.price)} XLM
               </h3>
-              {candidate?.fresh[i] && <StatusBadge tone="info">Eligible for account creation at simulation</StatusBadge>}
+              {candidate?.fresh[i] && (
+                <StatusBadge tone="info">Eligible for account creation at simulation</StatusBadge>
+              )}
             </div>
             <dl className="kv-grid mt-3">
               <dt>Recording</dt>
-              <dd><code className="sp-mono">{item.source}</code></dd>
+              <dd>
+                <code className="sp-mono">{item.source}</code>
+              </dd>
               <dt>Signing key</dt>
-              <dd><code className="sp-mono">{item.musician}</code></dd>
+              <dd>
+                <code className="sp-mono">{item.musician}</code>
+              </dd>
               <dt>Destination</dt>
-              <dd><code className="sp-mono">{item.payee}</code></dd>
+              <dd>
+                <code className="sp-mono">{item.payee}</code>
+              </dd>
               <dt>Accept before</dt>
               <dd>{date(item.acceptBefore)}</dd>
               <dt>Use period</dt>
-              <dd>Use from {date(terms.validFrom)} until {date(terms.validUntil)} (exclusive)</dd>
+              <dd>
+                Use from {date(terms.validFrom)} until {date(terms.validUntil)} (exclusive)
+              </dd>
               <dt>Permitted actions</dt>
               <dd>{rights.filter((_, bit) => terms.flags & (1 << bit)).join(', ') || 'None'}</dd>
             </dl>
@@ -156,7 +177,8 @@ export function OrderDetails({
               <strong className="sp-mono">{formatXlm(total + BigInt(candidate.feeStroops))} XLM</strong>
             </div>
             <p className="sp-field-hint mt-2">
-              Transaction <code className="sp-mono">{candidate.txHash}</code> · Valid until {date(candidate.maxTime)}
+              Transaction <code className="sp-mono">{candidate.txHash}</code> · Valid until{' '}
+              {date(candidate.maxTime)}
             </p>
           </>
         )}
@@ -199,9 +221,15 @@ function SourceAttachment({ digest, index }: { digest: string; index: number }) 
               )
           }}
         />
-        <span className="fc-btn fc-btn-secondary fc-btn-sm" aria-hidden="true">Browse</span>
+        <span className="fc-btn fc-btn-secondary fc-btn-sm" aria-hidden="true">
+          Browse
+        </span>
       </label>
-      {error && <p role="alert" className="sp-alert sp-alert-fail mt-2">{error}</p>}
+      {error && (
+        <p role="alert" className="sp-alert sp-alert-fail mt-2">
+          {error}
+        </p>
+      )}
     </div>
   )
 }
@@ -275,10 +303,13 @@ export function CheckoutReview({ order, policy, client }: Props) {
       setReview(null)
       return
     }
-    const timeout = setTimeout(() => {
-      setReview(null)
-      setMessage('Transaction window expired. Check the order again.')
-    }, Math.max(0, Number(review.candidate.maxTime) * 1000 - Date.now()))
+    const timeout = setTimeout(
+      () => {
+        setReview(null)
+        setMessage('Transaction window expired. Check the order again.')
+      },
+      Math.max(0, Number(review.candidate.maxTime) * 1000 - Date.now()),
+    )
     return () => clearTimeout(timeout)
   }, [review, order, policy])
 
@@ -414,6 +445,10 @@ export function CheckoutReview({ order, policy, client }: Props) {
         <div className="project-identity session-banner">
           <SleevePrint id={order.purchase.orderId} />
           <h2>Review checkout</h2>
+          <p className="section-lead">
+            Stellar testnet uses test funds. Confirm each payout and the separate network fee before signing.
+            If confirmation stops, reopen this same order to check it.
+          </p>
         </div>
       </div>
 
@@ -422,22 +457,42 @@ export function CheckoutReview({ order, policy, client }: Props) {
       <div className="fc-band fc-band-tight">
         <div className="flex flex-wrap gap-2 items-center">
           {canPrepare && (
-            <button type="button" className="fc-btn fc-btn-primary" disabled={busy} onClick={() => void run(prepare)}>
+            <button
+              type="button"
+              className="fc-btn fc-btn-primary"
+              disabled={busy}
+              onClick={() => void run(prepare)}
+            >
               {status === 'failed' ? 'Simulate unchanged retry' : 'Simulate checkout'}
             </button>
           )}
           {checked && status === 'approval' && !wallet && (
-            <button type="button" className="fc-btn fc-btn-primary" disabled={busy} onClick={() => void run(connect)}>
+            <button
+              type="button"
+              className="fc-btn fc-btn-primary"
+              disabled={busy}
+              onClick={() => void run(connect)}
+            >
               Connect payer wallet
             </button>
           )}
           {checked && status === 'approval' && wallet && (
-            <button type="button" className="fc-btn fc-btn-primary" disabled={busy} onClick={() => void run(send)}>
+            <button
+              type="button"
+              className="fc-btn fc-btn-primary"
+              disabled={busy}
+              onClick={() => void run(send)}
+            >
               Approve payment in wallet
             </button>
           )}
           {checked && status === 'registered' && (
-            <button type="button" className="fc-btn fc-btn-primary" disabled={busy} onClick={() => void run(send)}>
+            <button
+              type="button"
+              className="fc-btn fc-btn-primary"
+              disabled={busy}
+              onClick={() => void run(send)}
+            >
               Resume signed payment
             </button>
           )}
@@ -487,8 +542,16 @@ export function CheckoutReview({ order, policy, client }: Props) {
           </button>
         </div>
         <p className="sp-field-hint mt-2">Keep the signed order private.</p>
-        {busy && <p role="status" className="sp-alert sp-alert-info mt-2">Checking payment…</p>}
-        {message && <p role="alert" className="sp-alert sp-alert-fail mt-2">{message}</p>}
+        {busy && (
+          <p role="status" className="sp-alert sp-alert-info mt-2">
+            Checking payment…
+          </p>
+        )}
+        {message && (
+          <p role="alert" className="sp-alert sp-alert-fail mt-2">
+            {message}
+          </p>
+        )}
       </div>
 
       {order.purchase.items.map((item) => (

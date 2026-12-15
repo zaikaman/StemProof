@@ -76,11 +76,12 @@ export function Transport({
           {duration(frame)} / {duration(masterFrames)}
         </span>
         <span className={render?.clipped ? 'mix-clip' : ''}>
-          {render ? render.clipped + ' clipped frames' : 'Rendering…'}
+          {render ? (render.clipped ? 'Clipping detected. Lower the volume.' : 'No clipping') : 'Rendering…'}
         </span>
         <FrameInput
-          name="Master frames"
-          label="Master frames"
+          seconds
+          name="Mix length (seconds)"
+          label="Mix length (s)"
           value={masterFrames}
           change={(n) => edit(0, n)}
           disabled={locked}
@@ -88,11 +89,12 @@ export function Transport({
       </div>
       {error && <p role="alert">Playback stopped. Check your audio device and press Play mix.</p>}
       <div className="mix-ruler">
-        <span>48 kHz · Frames</span>
+        <span>Timeline</span>
         <div>
           <input
             type="range"
             aria-label="Seek mix"
+            aria-valuetext={duration(Math.min(frame, masterFrames))}
             min={0}
             max={masterFrames}
             value={Math.min(frame, masterFrames)}

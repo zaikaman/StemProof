@@ -1,3 +1,4 @@
+import { confirmAssignment } from '../../../apps/studio/src/orders/assignments'
 import { initSync, review, validateOrder } from '@stemproof/generated/stemproof.js'
 import { Account, Keypair, SorobanDataBuilder, Transaction, TransactionBuilder } from '../../../packages/stellar/src/generated/checkout'
 import { build, inspect, resolveProfile, type Policy, type SignedOrder } from '../../../packages/stellar/src/index'
@@ -63,7 +64,12 @@ async function signOrder(payer: string) {
     policy.signers[slot]!.displayLabel = canary + '-name-' + slot
     return session
   }))
+  const musicians=sessions.map((session,slot)=>{
+    const person={name:policy.signers[slot]!.displayLabel,email:'',signer:session.publicKey}
+    return {...person,confirmation:confirmAssignment(policy,slot,person)}
+  })
   const {context, terms} = await prepareProject({
+    people:{producer:'',client:'',musicians},
     ...createProject(), payer, editor:policy.signers[3]!.publicKey, validFrom:'100', validUntil:'3000000000',
   }, sources, policy)
   const quote = async (slot:number, price = '20000000') => {

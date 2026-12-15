@@ -1,0 +1,18 @@
+$ErrorActionPreference='Stop'
+$token=[guid]::NewGuid().ToString('N')
+$name="stemproof-test-$token"
+$container=docker run -d --rm --name $name -p 127.0.0.1::5432 -e "POSTGRES_PASSWORD=$token" postgres:17-alpine
+if ($LASTEXITCODE) { throw 'Cannot launch disposable PostgreSQL' }
+try {
+    $port=(docker port $container 5432/tcp).Split(':')[-1]
+    for ($i=0; $i -lt 60; $i++){
+        docker exec $container pg_isready -h 127.0.0.1 -U postgres | Out-Null
+        if (!$LASTEXITCODE){break}
+        Start-Sleep -Milliseconds 500
+    }
+    if ($LASTEXITCODE){throw 'Test database unavailable'}
+    node "$PSScriptRoot/test.mjs" $port $token
+    if ($LASTEXITCODE){throw 'Workspace service integration checks failed'}
+}finally{
+    docker stop $container | Out-Null
+}

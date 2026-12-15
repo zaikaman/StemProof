@@ -37,6 +37,7 @@ test('standalone copy compares both purchases and rechecks both after each trust
   await outcomes('Fail', 'Unknown')
   const policy = JSON.parse(await readFile('fixtures/trust/policy.json', 'utf8'))
   const signer = policy.signers[0].publicKey
+  await page.getByTestId('review-b').getByText('View detailed checks').click()
   await page.getByTestId('review-b').getByRole('button', { name: 'Drums key' }).click()
   await expect(page.getByRole('dialog')).toContainText(signer)
   await page.keyboard.press('Escape')
@@ -76,7 +77,7 @@ test('manual brief creator verifies a genuine WAV completely offline without a b
   await page.getByTestId('wav-a').setInputFiles('fixtures/masters/a.wav')
   await expect(page.getByTestId('status-a')).toContainText('Unknown', { timeout: 20_000 })
   const brief = JSON.parse(await readFile('fixtures/briefs/a.json', 'utf8'))
-  await page.getByRole('button', { name: 'Create brief manually' }).click()
+  await page.getByRole('button', { name: 'Create a brief' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Campaign label').fill(brief.label)
   await dialog.getByLabel('Campaign ID (64 hex characters)').fill(brief.campaignId)

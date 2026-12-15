@@ -55,3 +55,26 @@ export async function checkedFile(path: string, signal: AbortSignal) {
   signal.throwIfAborted()
   return file
 }
+
+// Only the isolated historical comparison may supply its own trust inputs.
+export async function loadComparison(signal: AbortSignal) {
+  const paths = [
+    'masters/a.wav',
+    'masters/b.wav',
+    'briefs/a.json',
+    'briefs/b.json',
+    'trust/policy.json',
+    'trust/validators.toml',
+  ]
+  const files = await Promise.all(
+    paths.map(async (path) => new File([await checkedFile(path, signal)], path.split('/')[1]!)),
+  )
+  return {
+    'wav-a': files[0]!,
+    'wav-b': files[1]!,
+    brief: files[2]!,
+    alternate: files[3]!,
+    policy: files[4]!,
+    validators: files[5]!,
+  }
+}

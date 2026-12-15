@@ -1,3 +1,4 @@
+import { confirmAssignment, checkAssignment } from '../../apps/studio/src/orders/assignments'
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { beforeAll, expect, test, vi } from 'vitest'
@@ -17,9 +18,22 @@ const wav = (name:string) => new File([Uint8Array.from(fixture('audio/' + name +
 beforeAll(() => { initSync({module: readFileSync('generated/stemproof_bg.wasm')}) })
 
 test('binds a random project and order to a verified policy, payer and distinct sources', async () => {
-  const draft = { ...createProject(), payer:purchase.payer, editor:policy.signers[3].publicKey,
+  const musicians = [0,1,2].map(slot=>{
+    const person={name:'', email:'',signer:policy.signers[slot].publicKey}
+    return {...person,confirmation:confirmAssignment(policy,slot,person)}
+  })
+  const draft = { ...createProject(), people:{producer:'',client:'',musicians}, payer:purchase.payer, editor:policy.signers[3].publicKey,
     validFrom:'100', validUntil:'200' }
   const {context, terms} = await prepareProject(draft, sources, policy)
+  const {people,...unassigned}=draft
+  await expect(prepareProject(unassigned,sources,policy)).rejects.toThrow(/Confirm/)
+  expect(()=>checkAssignment(policy,people,0,policy.signers[1].publicKey)).toThrow(/different musician/)
+  expect(()=>checkAssignment(policy,people,0,policy.signers[0].publicKey)).not.toThrow()
+  const changed=structuredClone(policy)
+  changed.signers[0].displayLabel='Updated account'
+  await expect(prepareProject(draft,sources,changed)).rejects.toThrow(/Confirm/)
+  const legacy={...draft,people:{...people,musicians:musicians.map(m=>({...m,confirmation:null}))}}
+  await expect(prepareProject(legacy,sources,policy)).rejects.toThrow(/Confirm/)
   expect(context).toEqual({...purchase, items:undefined, orderId:draft.orderId})
   expect(new Set([draft.orderId,draft.campaignId,draft.recipientId,createProject().orderId]).size).toBe(4)
   expect(terms).toMatchObject({useCode:1,initialRecipe:null,validFrom:'100',validUntil:'200'})

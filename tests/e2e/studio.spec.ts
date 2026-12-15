@@ -11,6 +11,8 @@ test('rapid timeline edits, native parity, saved position and teardown', async (
   await paidStudio(page)
   const field = (label: string) => page.getByLabel(label, { exact: true })
   const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await expect(page.getByLabel('Mix length (seconds)')).toHaveValue('15')
+  await page.getByText('Advanced timing and levels').click()
   await expect(page.getByRole('spinbutton', { name: 'Master frames' })).toHaveValue('720000')
   await expect(button('Play mix')).toBeEnabled()
   for (const width of [1280, 790, 390]) {
@@ -20,6 +22,7 @@ test('rapid timeline edits, native parity, saved position and teardown', async (
       .toBeLessThanOrEqual(width)
   }
   await page.setViewportSize({ width: 1280, height: 900 })
+  await page.locator('.mix-range [data-edge=in]').first().scrollIntoViewIfNeeded()
   const edge = await page.locator('.mix-range [data-edge=in]').first().boundingBox()
   if (!edge) throw Error('Missing trim handle')
   await page.mouse.move(edge.x + 3, edge.y + 12)
@@ -79,6 +82,7 @@ test('rapid timeline edits, native parity, saved position and teardown', async (
   await button('Check trust files').click()
   await button('Open evidence').click()
   await button('Continue to studio').click()
+  await page.getByText('Advanced timing and levels').click()
   await expect(field('Drums start')).toHaveValue('40000')
   await expect(page.getByText(masterDigest, { exact: true })).toBeVisible()
 })

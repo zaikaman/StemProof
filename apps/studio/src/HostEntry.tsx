@@ -31,3 +31,7 @@ export function StudioHost() {
   }
   return <App homeTarget="#home" verifyTarget="#verify" />
 }
+
+export { loadComparison } from './demo/Fixtures'
+export { Sharing } from './Sharing'
+export { ShareContext } from './shareContext'

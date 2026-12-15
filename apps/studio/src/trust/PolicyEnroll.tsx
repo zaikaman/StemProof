@@ -1,3 +1,8 @@
+import { fields, read, readFile } from '../offers/wire'
+import { validPayout } from '@stemproof/generated/stemproof.js'
+import { reviewKit } from '@stemproof/ui'
+import { useContext } from 'react'
+import { ShareContext } from '../shareContext'
 import { useEffect, useState, type FormEvent } from 'react'
 import { validatePolicy } from '@stemproof/generated/stemproof.js'
 import { Fingerprint, GridTick, IconPlus, SleevePrint, StatusBadge } from '@stemproof/ui'
@@ -31,7 +36,7 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-function downloadBytes(name: string, type: string, data: Uint8Array) {
+export function downloadBytes(name: string, type: string, data: Uint8Array) {
   const copy = new Uint8Array(data.byteLength)
   copy.set(data)
   const url = URL.createObjectURL(new Blob([copy], { type }))
@@ -47,14 +52,49 @@ function downloadBytes(name: string, type: string, data: Uint8Array) {
 
 function initialSigners(): SignerDraft[] {
   return [
-    { id: 's1', participantId: randomId(), role: 'musician', displayLabel: 'Drums musician', publicKey: '', payout: '' },
-    { id: 's2', participantId: randomId(), role: 'musician', displayLabel: 'Bass musician', publicKey: '', payout: '' },
-    { id: 's3', participantId: randomId(), role: 'musician', displayLabel: 'Keys musician', publicKey: '', payout: '' },
-    { id: 's4', participantId: randomId(), role: 'editor', displayLabel: 'Authorized editor', publicKey: '', payout: '' },
+    {
+      id: 's1',
+      participantId: randomId(),
+      role: 'musician',
+      displayLabel: 'Drums musician',
+      publicKey: '',
+      payout: '',
+    },
+    {
+      id: 's2',
+      participantId: randomId(),
+      role: 'musician',
+      displayLabel: 'Bass musician',
+      publicKey: '',
+      payout: '',
+    },
+    {
+      id: 's3',
+      participantId: randomId(),
+      role: 'musician',
+      displayLabel: 'Keys musician',
+      publicKey: '',
+      payout: '',
+    },
+    {
+      id: 's4',
+      participantId: randomId(),
+      role: 'editor',
+      displayLabel: 'Authorized editor',
+      publicKey: '',
+      payout: '',
+    },
   ]
 }
 
-export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void }) {
+export function PolicyEnroll({
+  onOpen,
+  reviewer = false,
+}: {
+  reviewer?: boolean
+  onOpen: (trust: TrustBundle) => void
+}) {
+  const share = useContext(ShareContext)
   const [useDefaultValidators, setUseDefaultValidators] = useState(true)
   const [customValidators, setCustomValidators] = useState<Uint8Array | null>(null)
   const [customValidatorsName, setCustomValidatorsName] = useState('')
@@ -65,12 +105,10 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [checkedDeployment, checkDeployment] = useState(false)
-  const approved = checkedDeployment && !!validatorHash && signers.every(row => row.confirmed)
+  const approved = checkedDeployment && !!validatorHash && signers.every((row) => row.confirmed)
   const [built, setBuilt] = useState<TrustBundle | null>(null)
 
-  const validatorBytes = useDefaultValidators
-    ? encoder.encode(defaultValidatorsToml)
-    : customValidators
+  const validatorBytes = useDefaultValidators ? encoder.encode(defaultValidatorsToml) : customValidators
 
   useEffect(() => {
     let active = true
@@ -79,19 +117,45 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
       return
     }
     setValidatorHash('')
-    void sha256Hex(validatorBytes).then((hash) => {
-      if (active) setValidatorHash(hash)
-    }).catch(() => {
-      if (active) setError('Cannot check the validator hash. Use a browser with Web Crypto.')
-    })
+    void sha256Hex(validatorBytes)
+      .then((hash) => {
+        if (active) setValidatorHash(hash)
+      })
+      .catch(() => {
+        if (active) setError('Cannot check the validator hash. Use a browser with Web Crypto.')
+      })
     return () => {
       active = false
     }
   }, [useDefaultValidators, customValidators])
 
+  async function importPublic(file: File, id: string) {
+    setBusy(true)
+    setError('')
+    try {
+      const data = read(await readFile(file)) as { schema: string; publicKey: string; payout: string }
+      fields(data, ['schema', 'publicKey', 'payout'])
+      if (
+        data.schema !== 'stemproof/musician-public/1' ||
+        typeof data.publicKey !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(data.publicKey) ||
+        typeof data.payout !== 'string' ||
+        !validPayout(data.payout)
+      )
+        throw Error()
+      updateSigner(id, { publicKey: data.publicKey, payout: data.payout })
+    } catch {
+      setError('Choose the musician’s public details file. Ask them to keep encrypted key files private.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   function updateSigner(id: string, patch: Partial<SignerDraft>) {
     setBuilt(null)
-    setSigners((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch, confirmed: patch.confirmed ?? false } : row)))
+    setSigners((prev) =>
+      prev.map((row) => (row.id === id ? { ...row, ...patch, confirmed: patch.confirmed ?? false } : row)),
+    )
   }
 
   function addSigner(role: 'musician' | 'editor') {
@@ -153,7 +217,10 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
       if (!Number.isInteger(last) || last < first) {
         throw new Error('Last ledger must be >= first ledger.')
       }
-      if (signers.filter(row => row.role === 'musician').length < 3 || !signers.some(row => row.role === 'editor')) {
+      if (
+        signers.filter((row) => row.role === 'musician').length < 3 ||
+        !signers.some((row) => row.role === 'editor')
+      ) {
         throw new Error('Enroll at least 3 musicians and 1 editor.')
       }
       const mappedSigners = signers.map((s) => {
@@ -218,16 +285,22 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
             <h3>Testnet deployment</h3>
             <StatusBadge tone="info">{TESTNET.epoch}</StatusBadge>
           </div>
-            <div className="deployment-print">
-              <SleevePrint id={TESTNET.deploymentWasmHash} />
-            </div>
-            <dl className="kv-grid mt-3">
+          <div className="deployment-print">
+            <SleevePrint id={TESTNET.deploymentWasmHash} />
+          </div>
+          <dl className="kv-grid mt-3">
             <dt>Checkout contract</dt>
-            <dd><Fingerprint label="Checkout contract" value={TESTNET.checkout} /></dd>
+            <dd>
+              <Fingerprint label="Checkout contract" value={TESTNET.checkout} />
+            </dd>
             <dt>Native XLM SAC</dt>
-            <dd><Fingerprint label="Native SAC" value={TESTNET.nativeSac} /></dd>
+            <dd>
+              <Fingerprint label="Native SAC" value={TESTNET.nativeSac} />
+            </dd>
             <dt>WASM hash</dt>
-            <dd><Fingerprint label="Deployment WASM hash" value={TESTNET.deploymentWasmHash} /></dd>
+            <dd>
+              <Fingerprint label="Deployment WASM hash" value={TESTNET.deploymentWasmHash} />
+            </dd>
           </dl>
         </div>
 
@@ -320,18 +393,29 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
           <div className="block-head">
             <h3>2. Collaborator roster</h3>
             <div className="flex gap-2 flex-wrap">
-              <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => addSigner('musician')}>
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={() => addSigner('musician')}
+              >
                 <IconPlus size={13} />
                 <span>Musician</span>
               </button>
-              <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => addSigner('editor')}>
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={() => addSigner('editor')}
+              >
                 <IconPlus size={13} />
                 <span>Editor</span>
               </button>
             </div>
           </div>
 
-          <p className="section-lead">An independent reviewer must check each entry. Label team-controlled roles. Never copy identities from an offer or WAV.</p>
+          <p className="section-lead">
+            An independent reviewer must check each entry. Label team-controlled roles. Never copy identities
+            from an offer or WAV.
+          </p>
           <div className="roster-list">
             {signers.map((row, idx) => (
               <div key={row.id} className="roster-row">
@@ -366,6 +450,22 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
                     </button>
                   )}
                 </div>
+                {row.role === 'musician' && (
+                  <label className="fc-btn fc-btn-secondary fc-btn-sm relative my-3">
+                    Import public details
+                    <input
+                      type="file"
+                      aria-label={`Signer ${idx + 1} public details`}
+                      className="sr-only-file"
+                      accept=".json"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        e.target.value = ''
+                        if (file) void importPublic(file, row.id)
+                      }}
+                    />
+                  </label>
+                )}
                 <div className="roster-fields">
                   <label className="sp-field">
                     Ed25519 public key (64 hex)
@@ -397,19 +497,30 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
                   )}
                 </div>
                 <label className="flex gap-2 mt-3">
-                  <input type="checkbox" checked={!!row.confirmed} required
-                    aria-label={'Confirmed signer '+(idx+1)+' independently'}
-                    onChange={e => updateSigner(row.id,{confirmed:e.target.checked})}/>
-                  I confirmed this role, full public key and any payout with the owner over a separate channel.
+                  <input
+                    type="checkbox"
+                    checked={!!row.confirmed}
+                    required
+                    aria-label={'Confirmed signer ' + (idx + 1) + ' independently'}
+                    onChange={(e) => updateSigner(row.id, { confirmed: e.target.checked })}
+                  />
+                  I confirmed this role, full public key and any payout with the owner over a separate
+                  channel.
                 </label>
               </div>
             ))}
           </div>
           <label className="flex gap-2 mt-4">
-            <input type="checkbox" required disabled={!validatorHash} checked={checkedDeployment} onChange={e=>{
-              checkDeployment(e.target.checked)
-              setBuilt(null)
-            }}/>
+            <input
+              type="checkbox"
+              required
+              disabled={!validatorHash}
+              checked={checkedDeployment}
+              onChange={(e) => {
+                checkDeployment(e.target.checked)
+                setBuilt(null)
+              }}
+            />
             I independently verified the deployment, epoch, ledger range and validator hash.
           </label>
           <div className="flex justify-end mt-4">
@@ -430,29 +541,61 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
                 <div>
                   <strong>Policy verified locally</strong>
                   <p className="sp-field-hint mt-1">
-                    Policy ID <Fingerprint label="Policy ID" value={built.policy.policyId} /> · {built.policy.signers.length} signers
+                    Policy ID <Fingerprint label="Policy ID" value={built.policy.policyId} /> ·{' '}
+                    {built.policy.signers.length} signers
                   </p>
                 </div>
                 <button type="button" className="fc-btn fc-btn-primary" onClick={() => onOpen(built)}>
-                  Open this workspace
+                  {reviewer ? 'Review and send team file' : 'Open this workspace'}
                 </button>
               </div>
-              <div className="flex flex-wrap gap-2 mt-3">
-                <button
-                  type="button"
-                  className="fc-btn fc-btn-secondary fc-btn-sm"
-                  onClick={() => downloadBytes('policy.json', 'application/json', built.bytes)}
-                >
-                  Download policy.json
-                </button>
-                <button
-                  type="button"
-                  className="fc-btn fc-btn-secondary fc-btn-sm"
-                  onClick={() => downloadBytes('validators.toml', 'text/plain', built.validators)}
-                >
-                  Download validators.toml
-                </button>
-              </div>
+              {!reviewer && (
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-primary fc-btn-sm"
+                    onClick={() =>
+                      downloadBytes(
+                        'team.spteam',
+                        'application/octet-stream',
+                        reviewKit(built.bytes, built.validators),
+                      )
+                    }
+                  >
+                    Download team setup file
+                  </button>
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
+                    onClick={() => downloadBytes('policy.json', 'application/json', built.bytes)}
+                  >
+                    Download policy.json
+                  </button>
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
+                    onClick={() => downloadBytes('validators.toml', 'text/plain', built.validators)}
+                  >
+                    Download validators.toml
+                  </button>
+                  {share && (
+                    <>
+                      {(['policy', 'validators'] as const).map((kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          className="sp-link-btn"
+                          onClick={() =>
+                            share({ kind, read: () => (kind === 'policy' ? built.bytes : built.validators) })
+                          }
+                        >
+                          Share {kind}
+                        </button>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

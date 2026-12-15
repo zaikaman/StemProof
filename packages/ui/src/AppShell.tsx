@@ -1,3 +1,4 @@
+import { Help } from './Journey'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Mark } from './site'
 import { useSidebarCollapsed, useTheme } from './theme'
@@ -41,6 +42,13 @@ export function AppShell({
   children,
   className = '',
 }: AppShellProps) {
+  useEffect(() => {
+    try {
+      document.documentElement.classList.toggle('still', localStorage.getItem('sp-still') === 'true')
+    } catch {
+      /* Preferences are optional. */
+    }
+  }, [])
   const { theme, toggle } = useTheme()
   const { collapsed, setCollapsed } = useSidebarCollapsed()
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -68,7 +76,12 @@ export function AppShell({
       <div className="fc-sidebar-inner">
         <div className="fc-sidebar-brand">
           {homeHref ? (
-            <a className="fc-brand-link" href={homeHref} aria-label={homeLabel} onClick={() => setDrawerOpen(false)}>
+            <a
+              className="fc-brand-link"
+              href={homeHref}
+              aria-label={homeLabel}
+              onClick={() => setDrawerOpen(false)}
+            >
               {brandNode}
             </a>
           ) : (
@@ -97,7 +110,10 @@ export function AppShell({
           ) : null}
         </div>
 
-        <nav className="fc-sidebar-nav" aria-label={isDrawer ? 'Mobile primary navigation' : 'Primary navigation'}>
+        <nav
+          className="fc-sidebar-nav"
+          aria-label={isDrawer ? 'Mobile primary navigation' : 'Primary navigation'}
+        >
           {groups.map((group) => (
             <div key={group.title} className="fc-nav-group">
               <div className="fc-nav-group-title">{group.title}</div>
@@ -196,6 +212,7 @@ export function AppShell({
           </div>
           <div className="fc-topbar-right">
             {headerRight}
+            <Help />
             <button
               type="button"
               className="fc-btn fc-btn-secondary fc-btn-icon"

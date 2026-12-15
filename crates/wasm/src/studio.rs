@@ -6,6 +6,14 @@ use serde::{
 use stemproof_package::{grant::Terms, scalars::Hash};
 use stemproof_verification::{findings::Status, identity, permissions::edits, policy, settlement};
 
+// Use the same canonical parser for public address entry and signed orders.
+#[wasm_bindgen(js_name=validPayout)]
+pub fn valid_payout(value: &str) -> bool {
+    use serde::de::value::{Error, StrDeserializer};
+    use stemproof_package::scalars::Address;
+    value.len() == 56 && Address::<false>::deserialize(StrDeserializer::<Error>::new(value)).is_ok()
+}
+
 // Validate without building an unbounded Value tree or silently overwriting keys.
 struct Strict(u8);
 impl<'de> DeserializeSeed<'de> for Strict {

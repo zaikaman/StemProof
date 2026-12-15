@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { ShareContext } from '../shareContext'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { Fingerprint, IconDownload, StatusBadge } from '@stemproof/ui'
@@ -11,7 +13,7 @@ import { decodeOriginal } from '../timeline/commands'
 import { encodeRecipe } from '../orders/project'
 import { prepare, type Prepared } from './prepare'
 import { signEdition } from './signEdition'
-import { validate, reopen } from './validate'
+import { validate, reopen, write } from './validate'
 import { download } from './download'
 import { listEditions, saveEdition, type EditionRecord } from './editions'
 import type { Mode } from './eligibility'
@@ -24,6 +26,7 @@ const outputs = [
 ] as const
 
 export function DeliveryPanel({ paid, sources, store }: Props) {
+  const share = useContext(ShareContext)
   const { order } = paid
   const { revision, render } = useStore(store)
   const [records, list] = useState<EditionRecord[]>([])
@@ -264,9 +267,12 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
                 Review and sign
               </button>
             ) : (
-              <div className="mt-3" onKeyDown={event => {
-                if (event.key === 'Escape' && !committing) cancel()
-              }}>
+              <div
+                className="mt-3"
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && !committing) cancel()
+                }}
+              >
                 <p>
                   Confirm this original mix, the master fingerprint above and the recipient before signing.
                   Your key stays on this device.
@@ -312,6 +318,29 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
           {error}
         </p>
       )}
+      {sizes && client && (
+        <details className="my-4">
+          <summary>Delivery instructions for {client.label}</summary>
+          <p className="room-note">
+            {sizes.private
+              ? 'Send the private WAV or the listening WAV with its matching backup only to the approved recipient. Ask them to open Verify WAV and add the independently confirmed brief, policy and validators.'
+              : 'Send only the listening WAV. Private sources and agreements cannot be handed off.'}
+          </p>
+          <button
+            className="fc-btn fc-btn-secondary"
+            type="button"
+            onClick={(e) => {
+              const body = e.currentTarget.previousElementSibling?.textContent ?? ''
+              void navigator.clipboard
+                .writeText(client.label + '\n' + body)
+                .then(() => tell('Instructions copied.'))
+                .catch(() => tell('Select and copy the instructions above.'))
+            }}
+          >
+            Copy instructions
+          </button>
+        </details>
+      )}
       {outputs.map(([mode, label, detail]) => (
         <div key={mode} className="mix-output">
           <div>
@@ -328,6 +357,26 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
             <IconDownload size={14} />
             Download {label}
           </button>
+          {share && sizes?.[mode] && prepared && client && (
+            <button
+              type="button"
+              disabled={busy}
+              className="sp-link-btn"
+              onClick={() =>
+                share({
+                  kind: mode,
+                  recipientId: client.recipientId,
+                  read: () => {
+                    if (store.getState().revision !== prepared.revision || !validate(prepared)[mode])
+                      throw Error('Delivery changed. Verify the edition again.')
+                    return write(prepared.input, mode)
+                  },
+                })
+              }
+            >
+              Share {label}
+            </button>
+          )}
         </div>
       ))}
       <p className="sp-field-hint">

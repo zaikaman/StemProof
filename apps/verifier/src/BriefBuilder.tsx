@@ -1,27 +1,42 @@
-import { useState, type FormEvent } from 'react'
-import { Dialog, IconSliders, SleevePrint, utcInputToUnixSeconds, unixSecondsToUtcInput } from '@stemproof/ui'
+import { ShareContext } from '@stemproof/studio-host'
+import { useContext, useState, type FormEvent } from 'react'
+import { Dialog, IconSliders, SleevePrint, utcInputToUnixSeconds } from '@stemproof/ui'
 
 interface Props {
+  existing?: boolean
+  initial?: boolean | undefined
   onApply: (file: File) => void
 }
 
+const identifier = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('')
 const hex64 = /^[a-f0-9]{64}$/
 
-export function BriefBuilder({ onApply }: Props) {
-  const [open, setOpen] = useState(false)
+export function BriefBuilder({ onApply, initial, existing }: Props) {
+  const share = useContext(ShareContext)
+  const [open, setOpen] = useState(!!initial)
+  const [fresh, setFresh] = useState(!existing)
+  const [issued, markIssued] = useState(false)
+  const [client, setClient] = useState('')
+  const [ids, regenerate] = useState(() => [identifier(), identifier()] as const)
   const [label, setLabel] = useState('')
   const [campaignId, setCampaignId] = useState('')
   const [recipientId, setRecipientId] = useState('')
-  const [useDate, setUseDate] = useState(() => unixSecondsToUtcInput(Math.floor(Date.now() / 1000)))
+  const [useDate, setUseDate] = useState('')
   const [error, setError] = useState('')
 
   function build(): { file: File; json: string } {
-    const cleanLabel = label.trim()
-    if (!cleanLabel || cleanLabel.length > 120 || /[\u0000-\u001f\u007f]/.test(cleanLabel)) {
-      throw new Error('Enter a project label between 1 and 120 characters.')
+    if (fresh && (!label.trim() || !client.trim())) throw Error('Enter a campaign name and client.')
+    if (fresh && [label, client].some((value) => value.includes(' · ')))
+      throw Error('Remove the middle dot separator from the campaign and client names.')
+    const cleanLabel = fresh ? [label.trim(), client.trim()].join(' · ') : label.trim()
+    if (!cleanLabel || cleanLabel.length > 120 || /[\p{Cc}\p{Cf}]/u.test(cleanLabel)) {
+      throw new Error(
+        'Use at most 120 characters for the complete label, including the client name and separator.',
+      )
     }
-    const cId = campaignId.trim().toLowerCase()
-    const rId = recipientId.trim().toLowerCase()
+    const cId = fresh ? ids[0] : campaignId.trim().toLowerCase()
+    const rId = fresh ? ids[1] : recipientId.trim().toLowerCase()
     if (!hex64.test(cId)) {
       throw new Error('Campaign ID must be 64 lowercase hex characters.')
     }
@@ -47,6 +62,7 @@ export function BriefBuilder({ onApply }: Props) {
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
+    if (fresh) return handleDownload()
     setError('')
     try {
       const { file } = build()
@@ -67,6 +83,7 @@ export function BriefBuilder({ onApply }: Props) {
       link.download = file.name
       try {
         link.click()
+        if (fresh) markIssued(true)
       } finally {
         setTimeout(() => URL.revokeObjectURL(url), 10_000)
       }
@@ -79,6 +96,7 @@ export function BriefBuilder({ onApply }: Props) {
     <Dialog.Root
       open={open}
       onOpenChange={(next) => {
+        if (next) setFresh(!existing)
         setOpen(next)
         if (!next) setError('')
       }}
@@ -86,17 +104,41 @@ export function BriefBuilder({ onApply }: Props) {
       <Dialog.Trigger asChild>
         <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm">
           <IconSliders size={14} />
-          <span>Create brief manually</span>
+          <span>Create a brief</span>
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="scrim" />
         <Dialog.Content className="inspector brief-dialog">
-          <SleevePrint id={campaignId} />
+          <SleevePrint id={fresh ? ids[0] : campaignId} />
           <Dialog.Title>Create campaign brief</Dialog.Title>
           <Dialog.Description>
-            Independent brief parameters. Everything stays in memory.
+            {fresh
+              ? 'Before licensing an ad, send this brief to your producer. Keep a copy to check the finished mix. Each new brief has unique campaign and client IDs.'
+              : 'For an existing delivery, ask the client for both IDs independently. Never use IDs taken from the WAV.'}
           </Dialog.Description>
+          <div className="fc-segmented mt-3">
+            <button
+              type="button"
+              aria-pressed={fresh}
+              onClick={() => {
+                setFresh(true)
+                setError('')
+              }}
+            >
+              New campaign
+            </button>
+            <button
+              type="button"
+              aria-pressed={!fresh}
+              onClick={() => {
+                setFresh(false)
+                setError('')
+              }}
+            >
+              Existing IDs
+            </button>
+          </div>
           <form onSubmit={handleSubmit} className="brief-form">
             <label className="sp-field">
               Campaign label
@@ -105,34 +147,51 @@ export function BriefBuilder({ onApply }: Props) {
                 required
                 maxLength={120}
                 placeholder="Autumn Launch Campaign"
+                readOnly={fresh && issued}
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
               />
             </label>
-            <label className="sp-field">
-              Campaign ID (64 hex characters)
-              <input
-                className="sp-input sp-input-mono"
-                required
-                spellCheck={false}
-                autoComplete="off"
-                placeholder="2ac5c96398ba0758..."
-                value={campaignId}
-                onChange={(e) => setCampaignId(e.target.value)}
-              />
-            </label>
-            <label className="sp-field">
-              Recipient ID (64 hex characters)
-              <input
-                className="sp-input sp-input-mono"
-                required
-                spellCheck={false}
-                autoComplete="off"
-                placeholder="d6e8e4583f8d0071..."
-                value={recipientId}
-                onChange={(e) => setRecipientId(e.target.value)}
-              />
-            </label>
+            {fresh ? (
+              <label className="sp-field">
+                Client name
+                <input
+                  className="sp-input"
+                  required
+                  maxLength={80}
+                  readOnly={issued}
+                  value={client}
+                  onChange={(e) => setClient(e.target.value)}
+                />
+              </label>
+            ) : (
+              <>
+                <label className="sp-field">
+                  Campaign ID (64 hex characters)
+                  <input
+                    className="sp-input sp-input-mono"
+                    required
+                    spellCheck={false}
+                    autoComplete="off"
+                    placeholder="2ac5c96398ba0758..."
+                    value={campaignId}
+                    onChange={(e) => setCampaignId(e.target.value)}
+                  />
+                </label>
+                <label className="sp-field">
+                  Recipient ID (64 hex characters)
+                  <input
+                    className="sp-input sp-input-mono"
+                    required
+                    spellCheck={false}
+                    autoComplete="off"
+                    placeholder="d6e8e4583f8d0071..."
+                    value={recipientId}
+                    onChange={(e) => setRecipientId(e.target.value)}
+                  />
+                </label>
+              </>
+            )}
             <label className="sp-field">
               Intended use date and time (UTC)
               <input
@@ -144,6 +203,12 @@ export function BriefBuilder({ onApply }: Props) {
                 onChange={(e) => setUseDate(e.target.value)}
               />
             </label>
+            {fresh && issued && (
+              <p className="sp-field-hint" role="status">
+                Keep this brief and send a copy to the producer before licensing. Start another brief for a
+                different client or campaign.
+              </p>
+            )}
             {error && (
               <p role="alert" className="sp-alert sp-alert-fail">
                 {error}
@@ -151,11 +216,46 @@ export function BriefBuilder({ onApply }: Props) {
             )}
             <div className="flex flex-wrap gap-2 mt-2">
               <button type="submit" className="fc-btn fc-btn-primary">
-                Apply brief
+                {fresh ? 'Download campaign brief' : 'Apply brief'}
               </button>
-              <button type="button" className="fc-btn fc-btn-secondary" onClick={handleDownload}>
-                Download JSON
-              </button>
+              {fresh ? (
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary"
+                  onClick={() => {
+                    markIssued(false)
+                    regenerate([identifier(), identifier()] as const)
+                    setLabel('')
+                    setClient('')
+                    setUseDate('')
+                    setError('')
+                  }}
+                >
+                  Start another brief
+                </button>
+              ) : (
+                <button type="button" className="fc-btn fc-btn-secondary" onClick={handleDownload}>
+                  Download JSON
+                </button>
+              )}
+              {share && (
+                <button
+                  className="fc-btn fc-btn-secondary"
+                  type="button"
+                  onClick={() => {
+                    try {
+                      const { json } = build()
+                      if (fresh) markIssued(true)
+                      setOpen(false)
+                      share({ kind: 'brief', read: () => new TextEncoder().encode(json) })
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : 'Check brief fields.')
+                    }
+                  }}
+                >
+                  Share brief
+                </button>
+              )}
               <Dialog.Close asChild>
                 <button type="button" className="fc-btn fc-btn-ghost">
                   Cancel

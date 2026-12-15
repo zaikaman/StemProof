@@ -4,6 +4,12 @@ Two ads can sound identical and have different licenses. StemProof lets an edito
 
 **Local testnet candidate.** The example purchases are genuine, team-controlled transactions from December 15, 2026. The demo uses synthetic drums, bass and keys. No mainnet spend or fresh payment is required.
 
+## Start in the app
+
+Choose **Open app** for Home. **Try the example** plays two historical masters and checks each against the selected campaign. Switch briefs to see the result change. The example's reference files are for this exercise only. Starting your own review clears them.
+
+Use **Projects** to start with local recordings, **Requests** to review an offer and **Editor** to create a permitted shorter cut. **Help** works in the downloaded tools too. **Team** supports local handoffs and [optional hosted collaboration](apps/workspace-service/README.md). Local projects belong to the browser profile.
+
 ## Try the demo
 
 On Windows x64 install PowerShell 7, the MSVC build tools and Windows SDK, Rust 1.93.0 with the repository targets, Node 24, pnpm 10.22.0, Stellar CLI 30.0.1 and wasm-bindgen 0.2.130. Follow the [toolchain checks](docs/build/toolchain.md) for exact hashes. Prepare the caches once.

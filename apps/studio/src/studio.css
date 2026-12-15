@@ -49,20 +49,17 @@
   font-weight: 580;
   letter-spacing: -0.025em;
   line-height: 1.15;
-  margin: 0;
 }
 
 .studio-app h3 {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.015em;
-  margin: 0;
 }
 
 .studio-app h4 {
   font-size: 14px;
   font-weight: 580;
-  margin: 0;
 }
 
 .studio-app .section-top,
@@ -92,8 +89,7 @@
 .studio-app .kv-grid {
   display: grid;
   grid-template-columns: minmax(7.5rem, 24%) minmax(0, 1fr);
-  gap: 6px 14px;
-  margin: 0;
+  gap: 10px 14px;
   font-size: 13px;
 }
 
@@ -258,7 +254,11 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: repeating-radial-gradient(ellipse 50% 40% at 50% 44%, var(--accent) 0 1px, transparent 1px 14px);
+  background: repeating-radial-gradient(
+    ellipse 50% 40% at 50% 44%,
+    var(--accent) 0 1px,
+    transparent 1px 14px
+  );
   mask-image: radial-gradient(ellipse 58% 48% at 50% 44%, #0006, transparent);
 }
 
@@ -283,7 +283,10 @@
   inset: 13% 4% auto;
   width: 92%;
   transform: translateZ(-5px) rotate(-7deg);
-  box-shadow: 0 0 0 2px #455652, 4px -4px #e5e5df, 6px -6px #0f766e;
+  box-shadow:
+    0 0 0 2px #455652,
+    4px -4px #e5e5df,
+    6px -6px #0f766e;
 }
 
 .crate-front {
@@ -294,7 +297,10 @@
   border-radius: 5px;
   background: linear-gradient(110deg, #5eead4, #14b8a6);
   color: #042f2e;
-  box-shadow: inset 0 2px #adfff4, inset 0 -3px #0f766e, 0 15px 20px -12px #0007;
+  box-shadow:
+    inset 0 2px #adfff4,
+    inset 0 -3px #0f766e,
+    0 15px 20px -12px #0007;
   transform-style: preserve-3d;
 }
 
@@ -339,7 +345,9 @@
 }
 
 @media (max-width: 800px) {
-  .studio-app .deployment-print { display: none; }
+  .studio-app .deployment-print {
+    display: none;
+  }
 }
 
 .studio-app .validator-hash-row {
@@ -497,7 +505,7 @@
   cursor: pointer;
 }
 
-.studio-app .consent-check input[type=checkbox] {
+.studio-app .consent-check input[type='checkbox'] {
   width: 15px;
   height: 15px;
   accent-color: var(--accent);
@@ -688,6 +696,7 @@
 
 .studio-app .example-summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -772,9 +781,15 @@
 }
 
 @media (max-width: 720px) {
-  .studio-app .session-banner { padding: 15px; }
-  .session-banner::before { opacity: .22; }
-  .studio-app .project-identity .sleeve-print { width: 46px; }
+  .studio-app .session-banner {
+    padding: 15px;
+  }
+  .session-banner::before {
+    opacity: 0.22;
+  }
+  .studio-app .project-identity .sleeve-print {
+    width: 46px;
+  }
 }
 
 .demo-parts {
@@ -787,4 +802,405 @@
 .demo-parts audio {
   width: 100%;
   height: 42px;
+}
+
+.studio-app .master-slot {
+  padding: 16px 18px;
+}
+.studio-app .master-slot + .master-slot {
+  border-top: 1px solid var(--border-faint);
+}
+.studio-app .master-slot-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.studio-app .master-slot-info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.studio-app .master-slot-title {
+  font-size: 14px;
+  font-weight: 580;
+}
+.studio-app .master-slot-file {
+  color: var(--alpha-72);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.studio-app .section-lead {
+  color: var(--alpha-72);
+  font-size: 14px;
+  line-height: 1.5;
+  max-width: 70ch;
+}
+.studio-app .fc-band .fc-segmented {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.studio-app .section-top > div {
+  min-width: 0;
+}
+.studio-app .sp-field-hint a {
+  color: var(--accent);
+}
+
+.studio-app .section-top .sp-field {
+  min-width: 0;
+}
+.studio-app .project-identity > div {
+  min-width: 0;
+}
+.studio-app .project-identity h2 + .fingerprint {
+  margin-top: 8px;
+}
+.studio-app .section-top .fc-segmented button {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+.studio-app .section-top .sp-field-hint {
+  margin-top: 6px;
+}
+.studio-app .example-summary::after {
+  margin-left: 0;
+  width: 20px;
+  text-align: center;
+}
+.studio-app .example-summary-left {
+  flex: 1;
+}
+.studio-app .example-sub {
+  white-space: normal;
+}
+.studio-app .example-summary {
+  padding-right: 4px;
+}
+.studio-app .example-heading {
+  overflow-wrap: anywhere;
+}
+.studio-app .stem-file-label,
+.studio-app .trust-file-meta {
+  overflow-wrap: anywhere;
+}
+.studio-app .project-fields {
+  align-items: end;
+}
+.studio-app .project-fields > div {
+  margin-right: auto;
+  align-self: center;
+}
+@media (max-width: 640px) {
+  .studio-app .project-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-app .project-fields .fc-btn {
+    justify-self: start;
+  }
+  .studio-app .section-top .fc-segmented {
+    width: 100%;
+  }
+  .studio-app .workspace-bar .fc-segmented {
+    width: 100%;
+  }
+  .studio-app .workspace-bar .fc-segmented button {
+    flex: 1 0 auto;
+  }
+  .studio-app .example-summary {
+    gap: 8px;
+  }
+  .studio-app .example-summary-left {
+    gap: 8px;
+  }
+}
+
+.key-instructions {
+  list-style: decimal;
+  padding-inline-start: 20px;
+  max-width: 70ch;
+  display: grid;
+  gap: 8px;
+  font-size: 15px;
+}
+.studio-app .project-settings > summary,
+#signing-setup > summary {
+  display: list-item;
+  list-style-position: inside;
+  color: var(--accent);
+  font-weight: 550;
+}
+.studio-app .project-settings .people-fields {
+  margin-block: 18px;
+}
+.studio-app .rights-grid .right-toggle {
+  align-items: flex-start;
+  min-width: 0;
+}
+.studio-app .rights-grid .right-toggle input {
+  flex: none;
+  margin-top: 3px;
+}
+.studio-app .contributor-actions .message-copy {
+  margin-block: 6px;
+}
+.studio-app .sp-card-subtle .kv-grid dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio-app .consent-board {
+  overflow-wrap: anywhere;
+}
+.studio-app .project-settings .project-fields {
+  align-items: end;
+}
+
+.studio-app .musician-review .quote-form {
+  padding: clamp(14px, 2.5vw, 24px);
+  border: 1px solid var(--border-faint);
+  min-width: 0;
+}
+.musician-review .quote-form h3,
+.musician-brief .invitation-heading h3 {
+  font-size: 20px;
+  font-weight: 590;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.musician-review .invitation-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.musician-review .invitation-heading svg {
+  width: 52px;
+  height: 52px;
+  flex: none;
+}
+.musician-review .musician-brief .kv-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  margin-block: 18px;
+}
+.musician-review .musician-brief .kv-grid dd {
+  margin: 0;
+}
+.musician-review .musician-brief .room-note {
+  margin-bottom: 12px;
+}
+.musician-review .quote-form .sp-field-hint {
+  margin-block: 10px 18px;
+}
+.musician-review .quote-form .sp-textarea {
+  width: 100%;
+}
+.musician-review .quote-form .room-note {
+  margin-block: 10px 18px;
+}
+.musician-review .message-copy {
+  margin-top: 12px;
+}
+.musician-review .grid-2 > * {
+  min-width: 0;
+}
+.studio-app .project-settings .brief-help {
+  margin-block: 14px;
+}
+.studio-app .project-settings .grid-2 {
+  align-items: end;
+}
+.studio-app .contributor-card-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.studio-app .contributor-card-head h4 {
+  font-size: 16px;
+}
+.studio-app .contributor-actions {
+  gap: 10px;
+  padding-top: 14px;
+}
+.studio-app .contributor-actions .message-copy {
+  margin: 0;
+}
+.studio-app .contributor-actions details {
+  flex-basis: 100%;
+  font-size: 14px;
+  padding-block: 4px;
+}
+.studio-app .contributor-actions summary {
+  margin-bottom: 6px;
+}
+.studio-app details > summary {
+  cursor: pointer;
+}
+.studio-app .workspace-policy-meta[open] {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.studio-app .workspace-policy-meta[open] > * {
+  max-width: 100%;
+}
+.studio-app .sp-card-subtle summary,
+.studio-app .stem-info summary {
+  padding-block: 5px;
+}
+.studio-app .session-banner,
+.studio-app .consent-board,
+.studio-app .musician-review,
+.room-list {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .studio-app .quote-form .grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-app .quote-form input[type='datetime-local'] {
+    min-width: 0;
+    width: 100%;
+  }
+  .studio-app .approval-list span {
+    align-items: flex-start;
+  }
+  .studio-app .approval-list svg {
+    flex-shrink: 0;
+  }
+}
+
+.brief-compare {
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.brief-compare table {
+  width: 100%;
+  table-layout: fixed;
+}
+.brief-compare :is(th, td) {
+  white-space: normal;
+  padding: 10px 6px;
+  vertical-align: top;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.brief-compare td.changed-value {
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.setup-help {
+  margin: 16px 0 22px;
+}
+.setup-help .key-instructions {
+  max-width: 68ch;
+}
+.quote-steps {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  gap: 6px;
+  margin: 0 0 20px;
+}
+.quote-steps button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 100%;
+  font-size: 13px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  border-bottom: 2px solid var(--border-muted);
+  padding: 10px 4px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.quote-steps span {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.quote-steps button[aria-current],
+.quote-steps button:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+@media (max-width: 540px) {
+  .quote-steps {
+    grid-template-columns: 1fr 1fr;
+  }
+  .brief-compare :is(th, td) {
+    font-size: 12px;
+    padding: 8px 3px;
+  }
+}
+
+.studio-app .account-check {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 4px 0 10px 16px;
+  border-inline-start: 2px solid var(--border-muted);
+  overflow-wrap: anywhere;
+}
+.account-check dl,
+.account-check dd {
+  margin: 0;
+}
+.account-check dt,
+.signer-line {
+  font-size: 13px;
+  color: var(--alpha-72);
+}
+.account-check dd {
+  font-weight: 560;
+  margin-top: 4px;
+}
+.account-check summary {
+  font-size: 14px;
+}
+.account-check details p {
+  margin-top: 8px;
+}
+.account-warning {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--unknown);
+  margin: 0;
+}
+.studio-app .account-check .consent-check {
+  align-items: flex-start;
+  line-height: 1.5;
+}
+.account-check .consent-check input {
+  margin-top: 3px;
+}
+.studio-app .assignment-jump {
+  white-space: normal;
+  text-align: start;
+}
+.signer-line {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.signer-line strong {
+  color: var(--ink);
+  font-weight: 550;
+}
+.studio-app .contributor-card-head h4,
+.studio-app .contributor-card-head h4 span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio-app .person-row select {
+  max-width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
 }

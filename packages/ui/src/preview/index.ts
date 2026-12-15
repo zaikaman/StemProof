@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import drums from './assets/drums.mp3?inline'
-import bass from './assets/bass.mp3?inline'
-import keys from './assets/keys.mp3?inline'
+import drums from './drums.mp3?inline'
+import bass from './bass.mp3?inline'
+import keys from './keys.mp3?inline'
 
 // These previews come from the three synthesized fixtures. They never enter a review.
 export function usePreview() {

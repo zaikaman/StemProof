@@ -42,7 +42,9 @@ export function ReviewInput({
       }}
     >
       <div className="master-slot-head">
-        <span className="master-art" aria-hidden="true">{slot.toUpperCase()}</span>
+        <span className="master-art" aria-hidden="true">
+          {slot.toUpperCase()}
+        </span>
         <div className="master-slot-info">
           <span className="master-slot-title">{label}</span>
           <span className="master-slot-file">
@@ -51,7 +53,9 @@ export function ReviewInput({
         </div>
 
         <div className="master-slot-actions">
-          <label className={`fc-btn ${slot === 'a' && !file ? 'fc-btn-primary' : 'fc-btn-secondary'} fc-btn-sm relative`}>
+          <label
+            className={`fc-btn ${slot === 'a' && !file ? 'fc-btn-primary' : 'fc-btn-secondary'} fc-btn-sm relative`}
+          >
             <input
               id={slot === 'a' ? 'primary-master' : undefined}
               className="sr-only"
@@ -80,8 +84,10 @@ export function ReviewInput({
         </div>
       </div>
 
-      {file && !session.error && !result && (
-        state && 'error' in state ? (
+      {file &&
+        !session.error &&
+        !result &&
+        (state && 'error' in state ? (
           <p role="alert" className="sp-alert sp-alert-fail mt-2">
             {state.error}
           </p>
@@ -89,11 +95,14 @@ export function ReviewInput({
           <p role="status" className="sp-field-hint mt-2">
             Checking {label}…
           </p>
-        )
-      )}
+        ))}
 
       {result && (
-        <div className="master-slot-status" role="status" data-testid={'status-' + slot}>
+        <div
+          className={'master-slot-status' + (!onSelect && !missing && !unsupported ? ' sr-only' : '')}
+          role="status"
+          data-testid={'status-' + slot}
+        >
           <div className="flex items-center gap-2 flex-wrap">
             <StatusWord status={result.report.overall} />
             {missing && <span className="sp-field-hint">· Evidence missing</span>}
@@ -107,7 +116,7 @@ export function ReviewInput({
         </div>
       )}
 
-      {(session.files[sidecar] || result?.audio) && (
+      {(session.files[sidecar] || missing || result?.audio) && (
         <div className="backup-row">
           <label className="sp-link-btn backup-pick relative">
             <input
@@ -121,7 +130,13 @@ export function ReviewInput({
                 e.target.value = ''
               }}
             />
-            <span>{session.files[sidecar] ? 'Replace .stpf backup' : '+ .stpf backup'}</span>
+            <span>
+              {session.files[sidecar]
+                ? 'Replace evidence backup'
+                : missing
+                  ? 'Add evidence backup'
+                  : 'Add backup (optional)'}
+            </span>
           </label>
           {session.files[sidecar] && (
             <div className="flex items-center gap-1 min-w-0">

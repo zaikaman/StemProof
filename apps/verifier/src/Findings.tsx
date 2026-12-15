@@ -67,9 +67,11 @@ export function Findings({ report }: { report: Report }) {
             : rows.length && rows.every((f) => f.status === 'pass')
               ? 'pass'
               : 'unknown'
+          const repeated =
+            rows.length > 1 && rows.every((f) => f.status === 'unknown' && f.reason === rows[0]!.reason)
           return (
             <Fragment key={check}>
-              <details open={status !== 'pass'} className="check-group sp-disclosure">
+              <details open={status !== 'pass' && !repeated} className="check-group sp-disclosure">
                 <summary>
                   <span>{names[check]}</span>
                   <span className="check-summary-right">
@@ -81,6 +83,9 @@ export function Findings({ report }: { report: Report }) {
                     <p className={status === 'fail' ? 'sp-alert sp-alert-fail' : 'sp-alert sp-alert-warn'}>
                       {actions[check]}
                     </p>
+                  )}
+                  {repeated && (
+                    <p className="sp-field-hint">{rows.length} checks need the same missing evidence.</p>
                   )}
                   <ul>
                     {rows.map((f, i) => (

@@ -1,16 +1,67 @@
+import { Registration } from './offers/Setup'
 import { useState } from 'react'
-import { SoundField } from '@stemproof/ui'
 import { KeyManager } from './keys/KeyManager'
 import type { KeySession } from './keys/session'
 import { MusicianReview } from './offers/MusicianReview'
 
-export function Contributor() {
+export function Contributor({
+  invitation,
+  invited = false,
+}: { invited?: boolean; invitation?: File | undefined } = {}) {
   const [session, setSession] = useState<KeySession | null>(null)
+  const keys = (
+    <KeyManager
+      invited={invited}
+      onSession={(value) => {
+        setSession(value)
+        if (value?.role !== 'musician') return
+        requestAnimationFrame(() => {
+          const selector = invited
+            ? '#payment-setup'
+            : '.musician-review button[type="submit"], .musician-review #payout-input'
+          const next =
+            (!invited && document.getElementById('quote-preview')) ||
+            document.querySelector<HTMLElement>(selector)
+          next?.scrollIntoView({ block: 'center' })
+        })
+      }}
+    />
+  )
   return (
     <>
-      <KeyManager onSession={setSession} />
-      {!session && <SoundField scene="keys" />}
-      {session?.role === 'musician' && <MusicianReview key={session.publicKey} session={session} />}
+      {invited ? (
+        <section className="fc-band">
+          <h2>You’ve been invited to play</h2>
+          <p className="section-lead">
+            First, get on the team’s roster. This step gives no permission to use your recording. The producer
+            will send a separate request for your price and terms.
+          </p>
+          <p className="room-note">
+            <a href="#contributor" className="sp-link-btn">
+              Already have a request or offer?
+            </a>
+          </p>
+        </section>
+      ) : (
+        session?.role !== 'editor' && <MusicianReview session={session} invitation={invitation} />
+      )}
+      {invited ? (
+        keys
+      ) : (
+        <details
+          id="signing-setup"
+          open={!import.meta.env.STEMPROOF_SITE || !!session}
+          style={{ scrollMarginTop: 72 }}
+        >
+          <summary className="fc-band fc-band-tight">
+            {session ? 'Manage signing key' : 'Set up or unlock a signing key'}
+          </summary>
+          {keys}
+        </details>
+      )}
+      {(invited || !import.meta.env.STEMPROOF_SITE) && session?.role !== 'editor' && (
+        <Registration session={session} />
+      )}
       {session?.role === 'editor' && (
         <section className="fc-band fc-band-tight">
           <h3>Editor key active</h3>

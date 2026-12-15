@@ -3,7 +3,7 @@ import { Instrument } from '@stemproof/ui'
 import { useStore } from 'zustand'
 import type { TimelineStore } from './store'
 import type { MonoSource } from '../media/import'
-import { percent } from './units'
+import { percent, gain, RATE } from './units'
 import { Waveform } from './Waveform'
 
 export function FrameInput({
@@ -12,12 +12,14 @@ export function FrameInput({
   value,
   change,
   disabled = false,
+  seconds = false,
 }: {
   label: string
   name: string
   value: number
   change: (n: number) => void
   disabled?: boolean
+  seconds?: boolean
 }) {
   const [text, set] = useState<string>()
   return (
@@ -27,12 +29,13 @@ export function FrameInput({
         aria-label={name}
         className="sp-input sp-input-mono"
         type="number"
-        step="1"
+        step={seconds ? '0.001' : '1'}
         disabled={disabled}
-        value={text ?? value}
+        value={text ?? (seconds ? Number((value / RATE).toFixed(5)) : value)}
         onChange={(e) => set(e.target.value)}
         onBlur={() => {
-          if (text !== undefined && text.trim() && Number.isFinite(Number(text))) change(Number(text))
+          if (text !== undefined && text.trim() && Number.isFinite(Number(text)))
+            change(seconds ? Math.round(Number(text) * RATE) : Number(text))
           set(undefined)
         }}
         onKeyDown={(e) => {
@@ -94,15 +97,27 @@ export function Track({ store, slot, source, flags, locked, credit }: Props) {
           store={store}
           flags={locked ? 0 : flags}
         />
+        <label className="mix-line my-2">
+          Volume{' '}
+          <input
+            type="range"
+            min="0"
+            max="200"
+            aria-label={part + ' volume percent'}
+            disabled={locked || !(flags & 16)}
+            value={percent(track.gainQ16)}
+            onChange={(e) => edit(slot, { gainQ16: gain(e.target.valueAsNumber) })}
+          />
+          {Number(percent(track.gainQ16).toFixed(1))}%
+        </label>
         <div className="mix-fields">
-          {(['inFrame', 'outFrame', 'startFrame', 'gainQ16'] as const).map((key, i) => (
+          {(['inFrame', 'outFrame', 'startFrame'] as const).map((key, i) => (
             <FrameInput
               key={key}
-              name={part + ' ' + ['in', 'out', 'start', 'gain Q16'][i]}
-              label={
-                ['In', 'Out', 'Start', 'Gain Q16 · ' + Number(percent(track.gainQ16).toFixed(1)) + '%'][i]!
-              }
-              disabled={locked || !(flags & [4, 4, 8, 16][i]!)}
+              seconds
+              name={part + ' ' + ['trim start', 'trim end', 'mix entrance'][i] + ' (seconds)'}
+              label={['Trim from (s)', 'Trim to (s)', 'Enter at (s)'][i]!}
+              disabled={locked || !(flags & [4, 4, 8][i]!)}
               value={track[key]}
               change={(n) => edit(slot, { [key]: n })}
             />

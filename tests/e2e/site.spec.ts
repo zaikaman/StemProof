@@ -8,7 +8,8 @@ for (const width of [320, 1280]) {
     const openApp = page.getByRole('link', { name: 'Open app' })
     await expect(openApp).toBeInViewport({ ratio: 1 })
     await openApp.click()
-    await expect(page.getByRole('heading', { name: 'Review a mix' })).toBeVisible()
+    await page.getByRole('button', { name: 'Skip tour' }).click()
+    await expect(page.getByRole('heading', { name: 'What would you like to do?' })).toBeVisible()
 
     await page.evaluate(() => {
       ;(window as unknown as { __spa?: boolean }).__spa = true
@@ -39,8 +40,9 @@ for (const width of [320, 1280]) {
     }
 
     if (width < 900) await page.getByRole('button', { name: 'Toggle menu' }).click()
-    await page.getByRole('link', { name: 'Workspace' }).click()
-    await expect(page.getByRole('heading', { name: 'Licensing studio' })).toBeVisible()
+    await page.getByRole('link', { name: 'Settings' }).click()
+    await page.getByRole('link', { name: /Workspace/ }).click()
+    await expect(page).toHaveURL(/#workspace$/)
     await expect(page.getByRole('heading', { name: 'Open a testnet workspace' })).toBeVisible()
     expect(await page.evaluate(() => (window as unknown as { __spa?: boolean }).__spa)).toBe(true)
 
@@ -57,17 +59,19 @@ for (const width of [320, 1280]) {
     } else {
       await page.getByRole('button', { name: 'Toggle menu' }).click()
     }
-    await page.getByRole('button', { name: 'Contributor' }).click()
+    await page.getByRole('link', { name: 'Requests' }).click()
+    await page.locator('#signing-setup > summary').click()
     await expect(page.getByLabel('Key role')).toBeVisible()
     expect(await page.evaluate(() => (window as unknown as { __spa?: boolean }).__spa)).toBe(true)
 
     if (width < 900) await page.getByRole('button', { name: 'Toggle menu' }).click()
-    await page.getByRole('button', { name: 'Examples' }).click()
+    await page.getByRole('link', { name: 'Library' }).click()
+    await page.getByRole('link', { name: /^Examples/ }).click()
     await expect(page.getByText('Historical testnet purchases')).toBeVisible()
     expect(await page.evaluate(() => (window as unknown as { __spa?: boolean }).__spa)).toBe(true)
 
     if (width < 900) await page.getByRole('button', { name: 'Toggle menu' }).click()
-    await page.getByRole('link', { name: 'Verify WAV' }).click()
+    await page.getByRole('link', { name: 'Verify a file' }).click()
     await expect(page.getByRole('heading', { name: 'Review a mix' })).toBeVisible()
     expect(await page.evaluate(() => (window as unknown as { __spa?: boolean }).__spa)).toBe(true)
 
@@ -96,6 +100,7 @@ test('studio campaign details, signing options and theme toggle fit a small scre
 
   await page.getByRole('button', { name: 'Toggle menu' }).click()
   await page.getByRole('button', { name: 'Contributor' }).click()
+  await page.locator('#signing-setup:not([open]) > summary').click()
   const passphrase = page.getByLabel('Passphrase', { exact: true })
   await passphrase.fill('temporary input')
   await page.getByRole('button', { name: 'Use existing' }).click()

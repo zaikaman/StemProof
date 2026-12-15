@@ -19,6 +19,9 @@ if (mode === 'check') {
       'index.html',
       'examples/audio/drums.wav',
       'examples/masters/a.wav',
+      'examples/masters/b.wav',
+      'examples/trust/policy.json',
+      'examples/trust/validators.toml',
       'downloads/verifier.html',
       'downloads/studio-offline.html',
     ]) {

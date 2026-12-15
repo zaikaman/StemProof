@@ -298,6 +298,7 @@ button:disabled { cursor: not-allowed; }
 }
 
 .fc-scroll-area {
+  container: workspace / inline-size;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -345,6 +346,11 @@ button:disabled { cursor: not-allowed; }
   position: absolute;
   pointer-events: none;
   z-index: 2;
+}
+
+/* Registration marks straddle the frame only when both gutters can contain them. */
+@container workspace (max-width: 1142px) {
+  .fc-tick { display: none; }
 }
 
 .fc-tick-bl { bottom: -10.5px; left: -10.5px; }
@@ -909,3 +915,40 @@ label:has(> input[type="file"]:focus-visible) {
     scroll-behavior: auto !important;
   }
 }
+
+.fc-sidebar-nav{overflow-y:auto;min-height:0}
+.sp-guide{margin:auto;border-radius:var(--radius-18);width:min(92vw,580px);max-height:85dvh;padding:24px;background:var(--surface);color:var(--ink);overscroll-behavior:contain}
+.sp-guide::backdrop{background:#05191bc4}
+.sp-guide summary{font-weight:560;padding-block:13px;cursor:pointer;border-top:1px solid var(--border-muted)}
+.sp-guide p{line-height:1.55;color:var(--alpha-80,var(--ink));margin-bottom:18px}
+.fc-shell .sp-field-hint{color:var(--alpha-72)}
+.fc-shell a{text-underline-offset:.2em}
+.fc-shell input{caret-color:var(--accent)}
+.fc-shell ::selection{background:var(--accent);color:var(--accent-ink)}
+@media(max-width:460px){.fc-topbar{padding-inline:10px;gap:8px;height:auto;min-height:56px;padding-block:8px;flex-wrap:wrap}.fc-topbar-left,.fc-topbar-right{gap:10px}.fc-topbar-right{margin-left:auto}.fc-topbar .header-mode-tag{display:none}.fc-topbar .fc-btn-sm{padding-inline:7px}}
+
+@media(prefers-reduced-motion:reduce){.fc-shell *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.still .fc-shell *{animation-duration:.01ms!important;transition-duration:.01ms!important}
+
+.fc-shell .sp-field { min-width: 0; gap: 7px; }
+.fc-shell .fc-topbar-right { flex-shrink: 0; }
+.fc-shell .fc-frame :is(.fc-btn,.sp-btn):not(.fc-btn-icon) {
+  max-width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding-block: 8px;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.fc-shell .fc-frame .fc-btn.fc-btn-sm:not(.fc-btn-icon) { min-height: 32px; padding-block: 6px; }
+.fc-shell .fc-btn svg { flex-shrink: 0; }
+.fc-shell .fc-segmented button {
+  height: auto;
+  min-height: 32px;
+  padding-block: 6px;
+  line-height: 1.3;
+}
+.fc-shell .fc-frame .sp-link-btn { display: inline-flex; align-items: center; min-height: 28px; }
+.fc-shell .sp-field-hint,.fc-shell .sp-alert { overflow-wrap: anywhere; }

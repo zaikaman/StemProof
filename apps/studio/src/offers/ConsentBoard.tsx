@@ -1,16 +1,40 @@
+import {
+  checkAssignment,
+  musicianAccount,
+  pendingAssignments,
+  requireAssignments,
+} from '../orders/assignments'
+import { destination } from './links'
+import { rights } from './permissions'
+import { MessageCopy } from '@stemproof/ui'
+import { introduce } from './invitation'
+import type { People } from '../orders/project'
+import { useContext } from 'react'
+import { ShareContext } from '../shareContext'
 import { useEffect, useState } from 'react'
-import { Fingerprint, IconDownload, IconUpload, Instrument, StatusBadge, formatCountdown, formatUtcSeconds } from '@stemproof/ui'
+import {
+  Fingerprint,
+  IconDownload,
+  IconUpload,
+  Instrument,
+  StatusBadge,
+  formatCountdown,
+  formatUtcSeconds,
+} from '@stemproof/ui'
 import type { Context, Policy, Purchase, Terms } from '@stemproof/stellar'
 import { formatXlm } from '../orders/money'
 import { acceptConsent, makeOffer, signedPurchase, type Consent } from './exchange'
 import { freeze } from './freeze'
 import { type CommonTerms, type Quote, type RequestFile, type Source, importQuote } from './quote'
 import { revise, type Round as Frozen } from './revise'
-import { contextOf, encode, now, parts, read, readFile, reason, savePrivate, slotIndex } from './wire'
+import { contextOf, bytes, encode, now, parts, read, readFile, reason, savePrivate, slotIndex } from './wire'
 
 // Persist inputs only. Recompute the digest and verify every signature on reopen.
 export type Round = { quotes: (Quote | null)[]; frozen: boolean; consents: (Consent | null)[] }
 type Props = {
+  brief?: import('./brief').CampaignBrief | undefined
+  people?: People | undefined
+  title?: string
   context: Context
   terms: CommonTerms
   sources: Source[]
@@ -31,12 +55,16 @@ function request(p: Props, slot: number): RequestFile {
   }
 }
 
+function assigned(p: Props, quote: Quote) {
+  checkAssignment(p.policy, p.people, quote.item.slot, quote.item.musician)
+  return quote
+}
 function validate(p: Props, saved: Round, time: number) {
   if (saved.quotes.length !== 3 || saved.consents.length !== 3) {
     throw new Error('Invalid saved consent round.')
   }
   const quotes = saved.quotes.map(
-    (q, i) => q && importQuote(encode(q), request(p, i), p.policy, p.sources[i]!, time),
+    (q, i) => q && assigned(p, importQuote(encode(q), request(p, i), p.policy, p.sources[i]!, time)),
   )
   if (!saved.frozen) return { quotes, frozen: null }
   let frozen = freeze(
@@ -68,6 +96,7 @@ function restore(p: Props) {
 }
 
 export function ConsentBoard(p: Props) {
+  const share = useContext(ShareContext)
   const [initial] = useState(() => restore(p))
   const [quotes, setQuotes] = useState(initial.quotes)
   const [frozen, setFrozen] = useState(initial.frozen)
@@ -126,8 +155,10 @@ export function ConsentBoard(p: Props) {
     try {
       const raw = await readFile(file)
       const header = read(raw) as { slot: number; item: { slot: number } }
-      slot = slotIndex(kind === 'quote' ? header.item.slot : header.slot)
-      if (kind === 'quote') add(importQuote(raw, request(p, slot), p.policy, p.sources[slot]!))
+      if ((header as { schema?: string })?.schema !== 'stemproof/' + kind + '/1')
+        throw Error('Choose the signed ' + kind + ' file returned by the musician.')
+      slot = slotIndex(kind === 'quote' ? header.item?.slot : header.slot)
+      if (kind === 'quote') add(assigned(p, importQuote(raw, request(p, slot), p.policy, p.sources[slot]!)))
       else if (frozen) update(quotes, acceptConsent(frozen, raw))
     } catch (e) {
       const message = reason(e)
@@ -157,6 +188,12 @@ export function ConsentBoard(p: Props) {
     )
   }
 
+  if (pendingAssignments(p.policy, p.people).length)
+    return (
+      <p role="alert" className="sp-alert sp-alert-fail">
+        Review all three musician assignments before sending requests.
+      </p>
+    )
   return (
     <section className="consent-board">
       <div className="section-head">
@@ -169,6 +206,11 @@ export function ConsentBoard(p: Props) {
         </div>
       </div>
 
+      <p className="room-note">
+        {frozen
+          ? 'Send each musician their own final offer. Import the three signed consents before checkout.'
+          : 'Send each musician their own request privately with the message below. Import each signed quote here. Check the signer against your reviewed roster.'}
+      </p>
       {error && (
         <p role="alert" className="sp-alert sp-alert-fail mt-3">
           {error}
@@ -185,12 +227,22 @@ export function ConsentBoard(p: Props) {
             <Fingerprint label="Payee address" value={replacement.item.payee} />
           </p>
           <pre className="agreement-pre mt-2">{replacement.privateTerms.agreement}</pre>
-          <p className="sp-field-hint mt-2">Replacing clears consents. Re-freeze and send new offers.</p>
+          <p className="sp-field-hint mt-2">
+            Replacing clears approvals. Confirm the updated terms and send new offers.
+          </p>
           <div className="flex gap-2 mt-3 flex-wrap">
-            <button type="button" className="fc-btn fc-btn-primary fc-btn-sm" onClick={() => act(() => add(replacement, true))}>
+            <button
+              type="button"
+              className="fc-btn fc-btn-primary fc-btn-sm"
+              onClick={() => act(() => add(replacement, true))}
+            >
               Replace quote
             </button>
-            <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => setReplacement(undefined)}>
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              onClick={() => setReplacement(undefined)}
+            >
               Keep existing
             </button>
           </div>
@@ -201,6 +253,18 @@ export function ConsentBoard(p: Props) {
         <div className="fc-console">
           <div className="stems-console-grid">
             {parts.map((part, slot) => {
+              const invited = p.people?.musicians[slot]?.name
+              const selected = musicianAccount(p.policy, p.people?.musicians[slot]?.signer)
+              const envelope = () => {
+                requireAssignments(p.policy, p.people)
+                return introduce(
+                  frozen ? makeOffer(frozen, slot) : request(p, slot),
+                  p.title,
+                  p.people,
+                  p.brief,
+                  selected ?? null,
+                )
+              }
               const q = quotes[slot]
               const isExpired = q ? expired(q) : false
               const status = !q
@@ -223,21 +287,52 @@ export function ConsentBoard(p: Props) {
               const countdown = q ? formatCountdown(q.item.acceptBefore, time) : null
 
               return (
-                <div key={part} className="stem-console-cell contributor-cell">
+                <div
+                  key={part}
+                  className="stem-console-cell contributor-cell"
+                  role="group"
+                  aria-label={part + ' · ' + status}
+                >
                   <div className="contributor-card-head">
                     <h4 className="capitalize flex items-center gap-2">
                       <Instrument index={slot} />
-                      {part} · {status}
+                      <span>
+                        {part}
+                        {invited && (
+                          <>
+                            {' '}
+                            · <bdi className="normal-case">{invited}</bdi>
+                          </>
+                        )}
+                      </span>
                       {issues[slot] ? ` · ${issues[slot]}` : ''}
                     </h4>
                     <StatusBadge tone={tone}>{status}</StatusBadge>
                   </div>
 
+                  <div className="signer-line">
+                    {selected ? (
+                      <>
+                        <span>Selected signer</span>
+                        <strong>
+                          <bdi>{selected.displayLabel}</bdi>
+                        </strong>
+                        <Fingerprint label={part + ' selected signing key'} value={selected.publicKey} />
+                      </>
+                    ) : (
+                      <>
+                        <strong>Open to roster</strong>
+                        <span>Any eligible musician can quote.</span>
+                      </>
+                    )}
+                  </div>
                   {q && (
                     <div className="contributor-card-body">
                       <div className="contributor-price sp-mono">{formatXlm(q.item.price)} XLM</div>
                       <div className="sp-field-hint">
-                        {p.policy.signers.find((s) => s.publicKey === q.item.musician)?.displayLabel ?? 'Unknown signer'}
+                        Signed by{' '}
+                        {p.policy.signers.find((s) => s.publicKey === q.item.musician)?.displayLabel ??
+                          'Unknown signer'}
                       </div>
                       {countdown && (
                         <div className={countdown.expired ? 'deadline-text expired' : 'deadline-text'}>
@@ -262,29 +357,83 @@ export function ConsentBoard(p: Props) {
                             <Fingerprint label={`${part} musician`} value={q.item.musician} />
                           </div>
                         </div>
+                        <ul className="sp-field-hint mt-3">
+                          {rights.map(([name], i) => (
+                            <li key={name}>
+                              {name} · {q.privateTerms.flags & (1 << i) ? 'Yes' : 'No'}
+                            </li>
+                          ))}
+                        </ul>
                         <pre className="agreement-pre mt-2">{q.privateTerms.agreement}</pre>
                       </details>
                     </div>
                   )}
 
                   <div className="contributor-actions">
-                    <button
-                      type="button"
-                      className="fc-btn fc-btn-secondary fc-btn-sm"
-                      onClick={() => act(() => savePrivate(part + '-request', request(p, slot)))}
-                    >
-                      <IconDownload size={13} />
-                      <span>Download {part} request</span>
-                    </button>
+                    {!frozen && (
+                      <button
+                        type="button"
+                        className="fc-btn fc-btn-secondary fc-btn-sm"
+                        onClick={() => act(() => savePrivate(part + '-request', envelope()))}
+                      >
+                        <IconDownload size={13} />
+                        <span>Download {part} request</span>
+                      </button>
+                    )}
+                    {share && !frozen && (
+                      <button
+                        type="button"
+                        className="sp-link-btn"
+                        onClick={() => share({ kind: 'request', read: () => bytes(envelope()) })}
+                      >
+                        Share request
+                      </button>
+                    )}
+                    <MessageCopy
+                      label="Copy message"
+                      text={
+                        'Hi ' +
+                        (invited || 'there') +
+                        ', please open ' +
+                        destination('contributor') +
+                        ' with the attached ' +
+                        part +
+                        ' ' +
+                        (frozen ? 'offer' : 'request') +
+                        ' for ' +
+                        (p.title || 'our campaign') +
+                        ' and your original WAV. ' +
+                        (frozen
+                          ? 'Review the complete offer and return your signed consent privately.'
+                          : 'Send back your signed quote privately. You can review the final terms separately.')
+                      }
+                    />
+                    <details>
+                      <summary>Instructions for {part}</summary>
+                      <p className="sp-field-hint">
+                        Open Requests and select the {part} request and your original WAV. Confirm your price,
+                        permissions and payout address. Return the signed quote privately. Check the final
+                        offer separately before signing consent. Keep your key private.
+                      </p>
+                    </details>
                     {frozen && (
                       <button
                         type="button"
                         className="fc-btn fc-btn-secondary fc-btn-sm"
                         disabled={!valid}
-                        onClick={() => act(() => savePrivate(part + '-offer', makeOffer(frozen, slot)))}
+                        onClick={() => act(() => savePrivate(part + '-offer', envelope()))}
                       >
                         <IconDownload size={13} />
                         <span>Download {part} offer</span>
+                      </button>
+                    )}
+                    {share && frozen && valid && (
+                      <button
+                        type="button"
+                        className="sp-link-btn"
+                        onClick={() => share({ kind: 'offer', read: () => bytes(envelope()) })}
+                      >
+                        Share offer
                       </button>
                     )}
                   </div>
@@ -314,7 +463,7 @@ export function ConsentBoard(p: Props) {
                 }}
               />
               <IconUpload size={13} />
-              <span>Import quote</span>
+              <span>Review returned quote</span>
             </label>
 
             {!frozen ? (
@@ -337,7 +486,7 @@ export function ConsentBoard(p: Props) {
                   )
                 }
               >
-                Freeze order
+                Confirm agreed terms
               </button>
             ) : (
               <div className="flex items-center gap-2 flex-wrap">
@@ -363,7 +512,7 @@ export function ConsentBoard(p: Props) {
                     }}
                   />
                   <IconUpload size={13} />
-                  <span>Import consent</span>
+                  <span>Add signed consent</span>
                 </label>
                 <button
                   type="button"

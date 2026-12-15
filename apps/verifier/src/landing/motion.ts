@@ -1,6 +1,6 @@
 import { lastChapter } from './chapters'
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import type { usePreview } from './audio'
+import type { usePreview } from '@stemproof/ui/preview'
 import { traceSound } from './vinyl'
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -100,7 +100,7 @@ export function useMotion(
     function draw(now: number) {
       frame = requestAnimationFrame(draw)
       if (document.hidden || (now - last < 15 && last > 0)) return
-      const still = reduced.matches
+      const still = reduced.matches || document.documentElement.classList.contains('still')
       const dt = Math.min(50, now - last)
       last = now
       const scroll = clamp(scrollY / span) * lastChapter

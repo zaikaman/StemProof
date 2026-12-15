@@ -1,0 +1,308 @@
+.room {
+  padding: clamp(16px, 3.2vw, 46px);
+  max-width: 1020px;
+  margin-inline: auto;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.room h2 {
+  margin: 0 0 16px;
+  font-size: clamp(20px, 2vw, 25px);
+  font-weight: 570;
+  letter-spacing: -0.025em;
+}
+.room h2:not(:first-child) {
+  margin-top: 34px;
+}
+.room-link {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border-top: 1px solid var(--border-muted);
+  padding: 17px 4px;
+  text-decoration: none;
+  color: var(--ink);
+  transition: background 0.2s;
+}
+.room-link:hover {
+  background: var(--accent-soft);
+}
+.room-link > span {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: none;
+}
+.room-link > svg {
+  margin-left: auto;
+  flex: none;
+}
+.room-link strong {
+  font-size: 17px;
+  letter-spacing: -0.015em;
+  font-weight: 580;
+}
+.room-link p,
+.room-note {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--alpha-72);
+}
+.room-note {
+  margin-block: 8px 16px;
+  max-width: 70ch;
+}
+.room .sp-field {
+  margin: 12px 0;
+}
+.room .fc-btn {
+  white-space: normal;
+  height: auto;
+  min-height: 36px;
+}
+.room-list {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 0;
+  border-top: 1px solid var(--border-muted);
+}
+.room-list > div {
+  min-width: 0;
+}
+.room .sleeve-print {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 5px;
+}
+@media (max-width: 780px) {
+  .room-link {
+    gap: 12px;
+  }
+  .room-link p {
+    font-size: 13px;
+  }
+}
+
+.room > h1 {
+  font-size: clamp(26px, 3.2vw, 38px);
+  font-weight: 590;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+.room > p {
+  max-width: 68ch;
+}
+.room form input,
+.room form select,
+.room fieldset {
+  min-width: 0;
+  max-width: 100%;
+}
+.room-link:first-of-type {
+  margin-top: 10px;
+}
+.room-link:last-of-type {
+  border-bottom: 1px solid var(--border-muted);
+}
+.room .room-list > div:first-child > div {
+  min-width: 0;
+}
+.viewer .room .sp-link-btn {
+  display: block;
+  width: fit-content;
+  text-decoration: underline;
+}
+.campaign-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin: 0 0 28px;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 520;
+}
+.campaign-progress li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--alpha-72);
+}
+.campaign-progress span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--alpha-5, var(--border-muted));
+}
+.campaign-progress li[aria-current] {
+  color: var(--accent);
+  font-weight: 650;
+}
+.campaign-progress li[aria-current] span {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.campaign-progress .done span {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.start-project {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8%;
+  padding: 32px 16px 32px 0;
+}
+.start-project form {
+  flex: 1;
+  min-width: 0;
+}
+.campaign-sleeve {
+  width: 35%;
+  max-width: 305px;
+  background: #eaedde;
+  transform: rotate(4deg);
+  padding: 14px;
+  box-shadow: 0 10px 25px -7px #08292450;
+  color: #102b29;
+}
+.campaign-sleeve .sleeve-print {
+  width: 100%;
+  height: auto;
+  border-radius: 0;
+}
+.campaign-sleeve strong {
+  margin-top: 12px;
+  font-size: 20px;
+  display: block;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.campaign-sleeve span {
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .campaign-progress {
+    gap: 6px;
+  }
+  .campaign-progress li:not([aria-current]) {
+    font-size: 0;
+    gap: 0;
+  }
+  .campaign-progress li span {
+    font-size: 12px;
+  }
+  .start-project {
+    display: block;
+    padding-top: 8px;
+  }
+  .campaign-sleeve {
+    margin: 0 auto 28px;
+    width: 58%;
+    padding: 10px;
+  }
+  .campaign-sleeve strong {
+    font-size: 16px;
+  }
+}
+
+.share-inspector .sp-field {
+  margin: 16px 0;
+}
+.share-inspector {
+  overflow-wrap: anywhere;
+}
+.share-inspector .sp-select {
+  max-width: 100%;
+}
+
+.room .room-list .sp-field-hint {
+  margin-top: 6px;
+}
+.room .room-list {
+  row-gap: 14px;
+}
+.room .room-list > .fc-btn {
+  flex-shrink: 0;
+}
+.room .start-project .sp-field {
+  margin-block: 0 14px;
+}
+.room .room-link > div {
+  min-width: 0;
+}
+.room .room-link p {
+  margin-top: 4px;
+}
+@media (max-width: 640px) {
+  .room .start-project {
+    padding-inline-end: 0;
+  }
+}
+
+.room-link + .sp-link-btn {
+  margin-top: 14px;
+}
+
+.people-fields,
+.person-row {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.person-row {
+  border-top: 1px solid var(--border-muted);
+  padding-top: 18px;
+}
+.people-fields .sp-field {
+  margin: 0;
+}
+.people-fields .sp-input,
+.people-fields .sp-select,
+.message-copy textarea {
+  width: 100%;
+  min-width: 0;
+}
+.people-fields .grid-2 {
+  gap: 14px;
+}
+.people-fields,
+.message-copy {
+  overflow-wrap: anywhere;
+}
+.room .approval-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--alpha-72);
+}
+.approval-list span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-directory {
+  margin-top: 32px;
+}
+.people-fields > .room-note {
+  margin: 0;
+}
+.people-fields h3:not(:first-child) {
+  margin-top: 14px;
+}
+.person-row .sp-field-hint {
+  text-transform: none;
+}
