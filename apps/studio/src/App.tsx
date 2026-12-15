@@ -474,6 +474,7 @@ export function App({
                     : mode === 'new'
                       ? 'projects'
                       : mode,
+                collaboration,
             )
           : groups
       }

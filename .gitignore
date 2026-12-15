@@ -31,6 +31,7 @@ Thumbs.db
 
 # Private inputs and collector state
 .env*
+!/.env.example
 .stellar/
 .soroban/
 wallets/
@@ -63,6 +64,9 @@ live/
 !/tests/live/*.ps1
 !/tests/live/testnet.mjs
 !/tests/live/checks.ts
+!/tests/live/connected.spec.ts
+!/tests/live/connected.ts
+!/tests/live/connected.config.ts
 .local/
 !fixtures/**/public-recovery.json
 /contracts/checkout/test_snapshots/

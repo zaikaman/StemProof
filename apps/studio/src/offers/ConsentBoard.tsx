@@ -4,12 +4,15 @@ import {
   pendingAssignments,
   requireAssignments,
 } from '../orders/assignments'
+import { monoWav } from '@stemproof/generated/stemproof.js'
 import { destination } from './links'
 import { rights } from './permissions'
 import { MessageCopy } from '@stemproof/ui'
 import { introduce } from './invitation'
 import type { People } from '../orders/project'
-import { useContext } from 'react'
+import { useContext, lazy, Suspense } from 'react'
+import { projectScope } from '@stemproof/ui'
+const Inbox = lazy(() => import('../Inbox'))
 import { ShareContext } from '../shareContext'
 import { useEffect, useState } from 'react'
 import {
@@ -37,7 +40,7 @@ type Props = {
   title?: string
   context: Context
   terms: CommonTerms
-  sources: Source[]
+  sources: (Source & { pcm?: Uint8Array })[]
   policy: Policy
   locked: boolean
   initialRound?: Round | undefined
@@ -160,6 +163,7 @@ export function ConsentBoard(p: Props) {
       slot = slotIndex(kind === 'quote' ? header.item?.slot : header.slot)
       if (kind === 'quote') add(assigned(p, importQuote(raw, request(p, slot), p.policy, p.sources[slot]!)))
       else if (frozen) update(quotes, acceptConsent(frozen, raw))
+      else throw Error('Confirm agreed terms first. Earlier consents cannot authorize a revised order.')
     } catch (e) {
       const message = reason(e)
       setError(message)
@@ -217,6 +221,16 @@ export function ConsentBoard(p: Props) {
         </p>
       )}
 
+      {share && projectScope() && (
+        <Suspense fallback={null}>
+          <Inbox
+            disabled={busy || p.locked || !!replacement}
+            review={async (file, kind) => {
+              if (kind !== 'brief') await uploadFile(file, kind)
+            }}
+          />
+        </Suspense>
+      )}
       {replacement && (
         <fieldset disabled={p.locked} className="sp-card sp-alert-warn mt-3">
           <strong>
@@ -380,11 +394,31 @@ export function ConsentBoard(p: Props) {
                         <span>Download {part} request</span>
                       </button>
                     )}
+                    {share && !frozen && p.sources[slot]?.pcm && (
+                      <button
+                        type="button"
+                        className="sp-link-btn"
+                        onClick={() => {
+                          if (
+                            confirm(
+                              'Share up to five seconds of this part? Confirm permission first. The recipient can keep a copy.',
+                            )
+                          )
+                            share({
+                              kind: 'preview',
+                              part,
+                              read: () => monoWav(p.sources[slot]!.pcm!.slice(0, 48000 * 2 * 5)),
+                            })
+                        }}
+                      >
+                        Share audio preview
+                      </button>
+                    )}
                     {share && !frozen && (
                       <button
                         type="button"
                         className="sp-link-btn"
-                        onClick={() => share({ kind: 'request', read: () => bytes(envelope()) })}
+                        onClick={() => share({ kind: 'request', part, read: () => bytes(envelope()) })}
                       >
                         Share request
                       </button>
@@ -431,7 +465,7 @@ export function ConsentBoard(p: Props) {
                       <button
                         type="button"
                         className="sp-link-btn"
-                        onClick={() => share({ kind: 'offer', read: () => bytes(envelope()) })}
+                        onClick={() => share({ kind: 'offer', part, read: () => bytes(envelope()) })}
                       >
                         Share offer
                       </button>

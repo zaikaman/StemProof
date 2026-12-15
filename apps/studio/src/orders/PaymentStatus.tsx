@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { ShareContext } from '../shareContext'
 import { Fingerprint, StatusBadge, type BadgeTone } from '@stemproof/ui'
 import { paymentSummary } from '@stemproof/stellar'
 import type { OrderRecord, StoredAttempt } from './db'
@@ -44,7 +46,11 @@ function Applied({ order, attempt }: { order: OrderRecord; attempt: StoredAttemp
                 <strong className="capitalize">{parts[payment.slot]}</strong> ·{' '}
                 <span className="sp-mono">{formatXlm(payment.price)} XLM</span> to{' '}
                 <code className="sp-mono">{payment.payee}</code>
-                {payment.created && <StatusBadge tone="info" className="ml-2">Account created</StatusBadge>}
+                {payment.created && (
+                  <StatusBadge tone="info" className="ml-2">
+                    Account created
+                  </StatusBadge>
+                )}
               </li>
             ))}
           </ul>
@@ -52,11 +58,16 @@ function Applied({ order, attempt }: { order: OrderRecord; attempt: StoredAttemp
       </div>
     )
   } catch {
-    return <p className="sp-alert sp-alert-warn mt-2">Could not validate the saved result. Recheck the original transaction.</p>
+    return (
+      <p className="sp-alert sp-alert-warn mt-2">
+        Could not validate the saved result. Recheck the original transaction.
+      </p>
+    )
   }
 }
 
 export function PaymentStatus({ order, attempts }: { order: OrderRecord; attempts: StoredAttempt[] }) {
+  const share = useContext(ShareContext)
   const { status, txHash, candidate } = order
   return (
     <section aria-label="Payment status" className="fc-band fc-band-tight break-words">
@@ -70,6 +81,24 @@ export function PaymentStatus({ order, attempts }: { order: OrderRecord; attempt
           <span className="sp-field-hint">Transaction</span>
           <code className="sp-mono break-all text-xs">{txHash}</code>
           <Fingerprint label="Transaction hash" value={txHash} />
+          {share &&
+            ['paid', 'ready'].includes(status) &&
+            parts.map((part) => (
+              <button
+                key={part}
+                type="button"
+                className="sp-link-btn"
+                onClick={() =>
+                  share({
+                    part,
+                    kind: 'payment',
+                    read: () => new TextEncoder().encode(txHash),
+                  })
+                }
+              >
+                Share testnet reference with {part}
+              </button>
+            ))}
         </div>
       )}
 
@@ -90,11 +119,12 @@ export function PaymentStatus({ order, attempts }: { order: OrderRecord; attempt
           Review unchanged terms and a fresh fee before authorizing another attempt.
         </p>
       )}
-      {candidate && ['awaiting_wallet', 'pending', 'reconciling', 'signed_unsent', 'registered'].includes(status) && (
-        <p className="sp-field-hint mt-1">
-          Estimated network fee <span className="sp-mono">{formatXlm(candidate.feeStroops)} XLM</span>
-        </p>
-      )}
+      {candidate &&
+        ['awaiting_wallet', 'pending', 'reconciling', 'signed_unsent', 'registered'].includes(status) && (
+          <p className="sp-field-hint mt-1">
+            Estimated network fee <span className="sp-mono">{formatXlm(candidate.feeStroops)} XLM</span>
+          </p>
+        )}
 
       {attempts.map((attempt) => {
         const matched = txHash === attempt.txHash && (status === 'paid' || status === 'ready')

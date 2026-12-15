@@ -7,7 +7,7 @@ import { duration, percent } from '../timeline/units'
 import { openInvitation, type Introduction, type SelectedAccount } from './invitation'
 import { MessageCopy, recordAction } from '@stemproof/ui'
 import { useContext, useEffect } from 'react'
-import { ShareContext } from '../shareContext'
+import { addresses, ShareContext } from '../shareContext'
 import { useState } from 'react'
 import {
   Fingerprint,
@@ -101,6 +101,7 @@ export function MusicianReview({
   invitation?: File | undefined
 }) {
   const share = useContext(ShareContext)
+  const [reply, returnTo] = useState<import('../shareContext').ReturnAddress>()
   const [file, setFile] = useState<RequestFile | Offer>()
   const [brief, setBrief] = useState<CampaignBrief>()
   const [comparison, compare] = useState<'unchecked' | 'match' | 'blocked'>('unchecked')
@@ -174,6 +175,14 @@ export function MusicianReview({
     setIntro(undefined)
     void run(async () => {
       const next = openInvitation(await readFile(input))
+      const address = addresses.get(input)
+      if (
+        address &&
+        (next.file.schema !== 'stemproof/' + address.kind + '/1' ||
+          (address.part && parts[next.file.slot] !== address.part))
+      )
+        throw Error('This transfer does not match the invited part or request type.')
+      returnTo(address)
       setBrief(next.brief)
       setAccount(next.account)
       setIntro(next.introduction)
@@ -232,15 +241,24 @@ export function MusicianReview({
         )
       : await signConsent(offer!, source, key)
     const kind = request ? 'quote' : 'consent'
-    savePrivate(parts[file.slot] + '-' + kind, response)
-    store({ kind, read: () => new TextEncoder().encode(JSON.stringify(response)) })
+    if (!reply) savePrivate(parts[file.slot] + '-' + kind, response)
+    store({
+      kind,
+      reply,
+      part: parts[file.slot],
+      read: () => new TextEncoder().encode(JSON.stringify(response)),
+    })
     recordAction(
       'request',
-      request
-        ? 'Quote downloaded · Return it to your producer'
-        : 'Consent downloaded · Return it to your producer',
+      reply
+        ? 'Signed ' + kind + ' ready to share'
+        : request
+          ? 'Quote downloaded · Return it to your producer'
+          : 'Consent downloaded · Return it to your producer',
     )
-    setStatus('Signed ' + kind + ' downloaded.')
+    setStatus(
+      reply ? 'Signed ' + kind + ' ready. Share it with the producer.' : 'Signed ' + kind + ' downloaded.',
+    )
   }
 
   function reviewQuote(form: HTMLFormElement) {
@@ -616,7 +634,10 @@ export function MusicianReview({
                 </details>
               </div>
               {!source && (
-                <p>Choose your original {parts[file.slot]} WAV above to check it before you continue.</p>
+                <p>
+                  A preview cannot confirm the recording. Choose your own original {parts[file.slot]} WAV
+                  above to compare its samples.
+                </p>
               )}
               {matched && (
                 <>
@@ -902,7 +923,23 @@ export function MusicianReview({
       )}
       {status && (
         <div role="status" className="sp-alert sp-alert-pass mt-3">
-          {status} Send only the downloaded {signed?.kind} file to the producer privately.{' '}
+          {status}{' '}
+          {signed?.reply ? (
+            <button
+              type="button"
+              className="sp-link-btn"
+              onClick={() =>
+                savePrivate(
+                  signed.part + '-' + signed.kind,
+                  JSON.parse(new TextDecoder().decode(signed.read())),
+                )
+              }
+            >
+              Download private copy
+            </button>
+          ) : (
+            <>Send only the downloaded {signed?.kind} file to the producer privately. </>
+          )}
           {signed?.kind === 'quote'
             ? 'Open the final offer here with your original WAV. Unlock again and review all three payments.'
             : 'Ask for the delivery and check your payout under License & splits after checkout.'}

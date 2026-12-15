@@ -46,3 +46,7 @@ T019–T028 passed the [local Phase 4 checks](full-orbit-trust.md). The independ
 ## Musician checkpoint
 
 T029–T039 cover the [local phone rehearsal](full-orbit-musician.md) and [key recovery decision](../operations/signing.md). The deployment operator still owns live verified-email and authority checks. The musician owns physical device testing, Varial approval, account activation and funding checks on the approved testnet. Provider return, extension compatibility and phone file handling remain external risks. Keep the portable exchange available.
+
+## Connected approvals checkpoint
+
+T040–T053 have a [local browser and service rehearsal](full-orbit-connected.md). The deployment operator owns isolated HTTPS, OIDC, SMTP, private object storage and authority provisioning. The project owner must authorize specific recipients before external delivery. Until then, provider callbacks, mailbox delivery, bucket lifecycle and physical device recovery remain unverified. Keep staging disabled and the offline exchange available.

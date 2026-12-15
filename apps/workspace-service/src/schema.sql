@@ -75,3 +75,41 @@ alter table identities add column if not exists setup text not null default 'sta
 -- Preserve existing grants while permitting distinct project roles in one space.
 create unique index if not exists member_scope on members(space,principal,project) nulls not distinct;
 alter table members drop constraint if exists members_pkey;
+
+-- A producer's private revision chain is independent of titles and trust epochs.
+create table if not exists project_revisions (
+ space uuid not null, project uuid not null, actor uuid not null references identities,
+ revision integer not null check(revision>0), operation uuid not null, object_id uuid unique not null,
+ digest text not null, created timestamptz not null default now(),
+ foreign key(space,project) references campaigns(space,id),
+ primary key(space,project,actor,revision), unique(project,actor,operation)
+);
+alter table members add column if not exists part text;
+alter table invites add column if not exists part text;
+alter table invites add column if not exists purpose text not null default 'legacy';
+alter table invites add column if not exists issuer uuid references identities;
+alter table invites add column if not exists job uuid unique;
+alter table parcels add column if not exists part text;
+alter table parcels add column if not exists digest text;
+alter table parcels add column if not exists opened timestamptz;
+alter table parcels add column if not exists created timestamptz not null default now();
+create index if not exists invite_scope on invites(space,project,email);
+create table if not exists inbox_events (
+ id uuid primary key, space uuid not null, project uuid not null, recipient uuid not null references identities,
+ kind text not null, part text, expires timestamptz not null, opened timestamptz,
+ foreign key(space,project) references campaigns(space,id)
+);
+create index if not exists inbox_scope on inbox_events(space,project,recipient,expires);
+create table if not exists notification_jobs (
+ id uuid primary key, expires timestamptz not null, attempts int not null default 0,
+ due timestamptz not null default now(), sent timestamptz
+);
+create index if not exists pending_mail on notification_jobs(due) where sent is null;
+
+-- S3 PUT cannot roll back with PostgreSQL. Reserve a unique object key before
+-- the write and clear the reservation in the transaction that publishes it.
+create table if not exists pending_uploads (
+ id uuid primary key, created timestamptz not null default now()
+);
+create index if not exists upload_expiry on pending_uploads(created);
+alter table parcels add column if not exists object_id uuid unique;

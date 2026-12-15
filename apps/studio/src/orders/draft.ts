@@ -1,3 +1,5 @@
+import { monoWav } from '@stemproof/generated/stemproof.js'
+import { storeSource } from '../media/sourceStore'
 import type { Policy } from '@stemproof/stellar'
 import type { Round } from '../offers/ConsentBoard'
 import { db, orderKey } from './db'
@@ -17,7 +19,7 @@ function prefix(policy: Policy) {
   return [policy.epoch, policy.checkout, policy.policyId, ''].join('/')
 }
 
-function key(policy: Policy, project: Project) {
+export function key(policy: Policy, project: Project) {
   return prefix(policy) + project.orderId
 }
 
@@ -71,4 +73,55 @@ export async function saveDraft(policy: Policy, draft: Draft, revision: number) 
     await db.projects.put({ key: id, profile: policy.epoch, updatedAt, data: draft })
     return updatedAt
   })
+}
+
+// Keep the metadata length explicit. Only canonical PCM goes into a private snapshot.
+export async function packDraft(policy: Policy, draft: Draft, scope: string, revision: number) {
+  const recordings = await Promise.all(
+    draft.digests.map(async (digest) => {
+      const row = await db.sources.get(digest)
+      if (!row) throw Error('Reattach all three recordings before syncing.')
+      return row.blob
+    }),
+  )
+  if (recordings.length !== 3) throw Error('Save all three recordings before syncing.')
+  const header = new TextEncoder().encode(
+    JSON.stringify({
+      scope,
+      revision,
+      policy: prefix(policy),
+      draft,
+      sizes: recordings.map((b) => b.size),
+    }),
+  )
+  const size = new Uint8Array(4)
+  new DataView(size.buffer).setUint32(0, header.length)
+  return new Uint8Array(await new Blob([size, header, ...recordings]).arrayBuffer())
+}
+
+export async function unpackDraft(policy: Policy, bytes: Uint8Array, scope: string, revision: number) {
+  const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0)
+  const header = JSON.parse(new TextDecoder().decode(bytes.slice(4, size + 4)))
+  const draft: Draft = header.draft
+  if (
+    header.scope !== scope ||
+    header.revision !== revision ||
+    header.policy !== prefix(policy) ||
+    !/^[0-9a-f]{64}$/.test(draft.project.orderId) ||
+    draft.digests.length !== 3 ||
+    new Set(draft.digests).size !== 3 ||
+    header.sizes.length !== 3
+  )
+    throw Error('Check the account, project, version and reviewed policy.')
+  let offset = size + 4
+  for (const [i, digest] of draft.digests.entries()) {
+    const length = header.sizes[i]
+    if (!Number.isSafeInteger(length) || length <= 0 || length % 2 || length > 2880000)
+      throw Error('Invalid audio length.')
+    const wav = monoWav(bytes.slice(offset, offset + length))
+    await storeSource(new File([wav.slice()], 'source.wav'), digest)
+    offset += length
+  }
+  if (offset !== bytes.length) throw Error('Incomplete project. Retry the download.')
+  return draft
 }

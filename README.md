@@ -10,6 +10,10 @@ Choose **Open app** for Home. **Try the example** plays two historical masters a
 
 Use **Projects** to start with local recordings, **Requests** to review an offer and **Editor** to create a permitted shorter cut. **Help** works in the downloaded tools too. **Team** supports local handoffs and [optional hosted collaboration](apps/workspace-service/README.md). Local projects belong to the browser profile.
 
+For hosted Team features, copy [`.env.example`](.env.example) to `.env` in the repository root and follow the [workspace setup](apps/workspace-service/README.md#run). The offline demo needs no credentials.
+
+See [Vercel and Heroku deployment](docs/operations/vercel-heroku.md) for the combined site and workspace API.
+
 ## Try the demo
 
 On Windows x64 install PowerShell 7, the MSVC build tools and Windows SDK, Rust 1.93.0 with the repository targets, Node 24, pnpm 10.22.0, Stellar CLI 30.0.1 and wasm-bindgen 0.2.130. Follow the [toolchain checks](docs/build/toolchain.md) for exact hashes. Prepare the caches once.

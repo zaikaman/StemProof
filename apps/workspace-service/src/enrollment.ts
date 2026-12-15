@@ -108,7 +108,7 @@ async function active(tx: Tx, project: string) {
     }[]
   >`select b.*,m.role as membership,i.expires from trust_bindings b
  left join members m on m.principal=b.actor and m.space=(select space from campaigns where id=b.project)
- and (m.project is null or m.project=b.project)
+ and (m.project is null or m.project=b.project) and (m.part is null or m.part=lower(b.part))
  join identities i on i.id=b.actor
  where b.project=${project} and not exists(select 1 from trust_revocations r where r.binding=b.id)
  order by b.id`
@@ -119,7 +119,7 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
     project = uuid.parse(input.project)
   return sql.begin(async (tx) => {
     const [member] =
-      await tx`select c.trust_revision,m.role from campaigns c join members m on m.space=c.space
+      await tx`select c.trust_revision,m.role,m.part from campaigns c join members m on m.space=c.space
  join identities i on i.id=m.principal join sessions s on s.principal=i.id
  where c.space=${space} and c.id=${project} and m.principal=${actor} and (m.project is null or m.project=c.id)
  and i.subject is not null and (i.expires is null or i.expires>now()) and s.digest=${digest(session)} and s.expires>now()
@@ -147,7 +147,7 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
           ? await tx`select b.id from trust_bindings b join trust_policies p on b.id=any(p.bindings)
     join identities i on i.id=b.actor left join members m on m.space=${space} and m.principal=b.actor
       and (m.project is null or m.project=${project})
-    where p.id=${latest.id} and (m.role is distinct from b.role or m.project<>${project} or i.expires<=now()
+    where p.id=${latest.id} and (m.part<>lower(b.part) or m.role is distinct from b.role or m.project<>${project} or i.expires<=now()
     or exists(select 1 from trust_revocations r where r.binding=b.id)) limit 1`
           : []
         return {
@@ -204,7 +204,7 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
     const rows = await active(tx, project)
     if (action === 'challenges') {
       const { operationId: operation, ...fields } = challenge.parse(raw)
-      if (member.role !== fields.role || actor === authority.reviewer) deny()
+      if (member.role !== fields.role || (member.part && member.part!==fields.part.toLowerCase()) || actor === authority.reviewer) deny()
       if ((fields.role === 'musician') !== !!fields.payout) invalid()
       const destination =
         fields.payout && Buffer.from(StrKey.decodeEd25519PublicKey(fields.payout)).toString('hex')
@@ -247,7 +247,7 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
       if (
         s.issuer !== authority.issuer ||
         s.epoch !== deployment.epoch ||
-        member.role !== s.role ||
+        member.role !== s.role || (member.part && member.part!==s.part.toLowerCase()) ||
         actor === authority.reviewer ||
         challengeResponse(s, session).subjectProof !== b.subjectProof
       )

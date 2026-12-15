@@ -46,3 +46,46 @@ export async function unseal(bytes: Uint8Array, backup: string, passphrase: stri
   })
   return result.data
 }
+
+export async function checksum(bytes: Uint8Array) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice())), (n) =>
+    n.toString(16).padStart(2, '0'),
+  ).join('')
+}
+
+export async function transferKey(data: FormData) {
+  const file = data.get('backup')
+  if (!(file instanceof File) || !file.size || file.size > 65536)
+    throw Error('Select your encrypted transfer key.')
+  return { backup: await file.text(), pass: String(data.get('pass')) }
+}
+
+// A snapshot must be signed by the same private transfer key used to recover it.
+// Keep the unlocked key only for the duration of this operation.
+export async function vault(backup: string, passphrase: string) {
+  const privateKey = await readPrivateKey({ armoredKey: backup })
+  if (privateKey.isDecrypted()) throw Error('Choose an encrypted transfer key.')
+  const key = await decryptKey({ privateKey, passphrase })
+  return {
+    publicKey: key.toPublic().armor(),
+    write: async (bytes: Uint8Array) =>
+      encrypt({
+        message: await createMessage({ binary: bytes }),
+        encryptionKeys: key.toPublic(),
+        signingKeys: key,
+        format: 'binary',
+      }),
+    read: async (bytes: Uint8Array) => {
+      const result = await decrypt({
+        message: await readMessage({ binaryMessage: bytes }),
+        decryptionKeys: key,
+        verificationKeys: key.toPublic(),
+        expectSigned: true,
+        format: 'binary',
+        config: { maxDecompressedMessageSize: 42 * 1024 * 1024 },
+      })
+      await result.signatures[0]!.verified
+      return result.data
+    },
+  }
+}

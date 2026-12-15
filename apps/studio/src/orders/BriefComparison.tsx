@@ -38,7 +38,7 @@ export function BriefComparison({
     ['Campaign ID', project.campaignId, brief.campaignId],
     ['Client ID', project.recipientId, brief.recipientId],
   ] as const
-  const conflict = rows.slice(0, 2).some(([, a, b]) => a && a !== b)
+  const conflict = rows.some(([, a, b]) => a && a !== b)
   return (
     <section className="sp-card-subtle mt-4 brief-compare">
       <h3 role="alert">

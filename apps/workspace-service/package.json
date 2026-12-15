@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "start": "node src/index.ts"
+    "check:env": "node --env-file-if-exists=../../.env check-env.mjs",
+    "start": "node --env-file-if-exists=../../.env src/index.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1189.0",

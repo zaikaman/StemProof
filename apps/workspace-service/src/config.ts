@@ -32,15 +32,27 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       smtp.search || smtp.hash) throw Error('Require authenticated SMTPS')
   const sender = required('MAIL_FROM')
   if (!z.email().safeParse(sender).success) throw Error('Invalid sender')
-  const bucket = required('WORKSPACE_BUCKET')
-  if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket) || bucket.includes('..'))
-    throw Error('Invalid bucket')
+  const account = required('R2_ACCOUNT_ID')
+  if (!/^[a-f0-9]{32}$/.test(account)) throw Error('Invalid R2_ACCOUNT_ID')
+  const jurisdiction = env.R2_JURISDICTION ?? ''
+  if (!['', 'eu', 'us', 'fedramp'].includes(jurisdiction)) throw Error('Invalid R2_JURISDICTION')
+  const bucket = required('R2_BUCKET')
+  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket)) throw Error('Invalid R2_BUCKET')
+  const storage = {
+    endpoint: 'https://' + account + (jurisdiction ? '.' + jurisdiction : '') + '.r2.cloudflarestorage.com',
+    region: 'auto',
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: required('R2_ACCESS_KEY_ID'),
+      secretAccessKey: required('R2_SECRET_ACCESS_KEY'),
+    },
+  }
   const port = Number(env.PORT ?? 8788)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid port')
   return {
     origin, database: database.href, smtp: smtp.href, sender, bucket, port,
     issuer: endpoint('OIDC_ISSUER'), clientId: required('OIDC_CLIENT_ID'),
-    clientSecret: required('OIDC_CLIENT_SECRET'), endpoint: endpoint('S3_ENDPOINT').href,
-    region: required('AWS_REGION'), hostname: env.WORKSPACE_BIND ?? '127.0.0.1',
+    clientSecret: required('OIDC_CLIENT_SECRET'), storage,
+    hostname: env.WORKSPACE_BIND ?? '127.0.0.1',
   }
 }

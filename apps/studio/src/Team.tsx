@@ -1,10 +1,10 @@
-import { SymbolIcon } from '@stemproof/ui'
+import { projectScope, SymbolIcon } from '@stemproof/ui'
 import { principal } from './orders/db'
 import { LinkRow } from './Room'
 import { Collaboration } from './Sharing'
 import { useContext, useEffect, useState } from 'react'
-import { generate, identify, seal, unseal } from './sealed'
-import type { Share, ParcelKind } from './shareContext'
+import { generate, identify, seal, unseal, checksum, vault } from './sealed'
+import { addresses, type Share, type ParcelKind } from './shareContext'
 
 type Space = { id: string; name: string; role: string; project: string | null }
 type User = {
@@ -25,9 +25,20 @@ function rememberInvite() {
     /* Reopen the original invitation if tab storage is disabled. */
   }
 }
-type Member = { id: string; email: string; role: string; public_key: string | null; project: string | null }
+type Member = {
+  setup: string
+  part: string | null
+  id: string
+  email: string
+  role: string
+  public_key: string | null
+  project: string | null
+}
 type Project = { id: string; title: string; version: number }
-type Parcel = {
+export type Parcel = {
+  opened: string | null
+  part: string | null
+  digest: string | null
   id: string
   project: string
   recipient: string
@@ -35,15 +46,16 @@ type Parcel = {
   expires: string
   kind: ParcelKind
 }
-type Overview = {
+export type Overview = {
+  notices: { id: string; kind: string; part: string | null; opened: string | null }[]
   projects: Project[]
   members: Member[]
   activity: { action: string; email: string; at: string }[]
   parcels: Parcel[]
-  invitations: { email: string; role: string }[]
+  invitations: { email: string; role: string; part: string | null; project: string | null; status: string }[]
 }
 const base = '/api/v1/'
-async function api<T = unknown>(path: string, body?: unknown, bytes = false): Promise<T> {
+export async function api<T = unknown>(path: string, body?: unknown, bytes = false): Promise<T> {
   const scoped = path.replace(
     /^spaces\/([a-f0-9-]{36})\/([a-f0-9-]{36})\/(.+)$/,
     (_, space, project, op) =>
@@ -102,12 +114,34 @@ function useTeam() {
   const path = 'spaces/' + id + '/'
   async function refresh(next = id) {
     const data = await api<User>('me')
-    const selected = data.spaces.find((s) => membership(s) === next) ?? data.spaces[0]
+    const selected =
+      data.spaces.find((s) => membership(s) === next) ??
+      data.spaces.find(
+        (s) => s.id === projectScope()?.space && (!s.project || s.project === projectScope()?.project),
+      ) ??
+      data.spaces[0]
     set(data)
     select(selected ? membership(selected) : '')
     show(undefined)
     if (selected) show(await api<Overview>('spaces/' + membership(selected) + '/overview'))
   }
+  useEffect(() => {
+    if (!id || busy || !user) return
+    let active = true
+    const timer = setInterval(async () => {
+      try {
+        const data = await api<Overview>(path + 'overview')
+        if (active) show(data)
+      } catch (e) {
+        if (active && e instanceof Error && 'status' in e && [401, 403].includes(Number(e.status)))
+          show(undefined)
+      }
+    }, 10000)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [id, busy, user])
   async function run(fn: () => Promise<void>) {
     wait(true)
     tell('')
@@ -196,31 +230,31 @@ function useTeam() {
     ),
   }
 }
-export function HostedInvite({ email }: { email: string }) {
+export function HostedInvite({ email, part }: { email: string; part: string }) {
   const [open, setOpen] = useState(false)
   return open ? (
-    <GuestForm email={email} />
+    <GuestForm part={part} email={email} />
   ) : (
     <button type="button" className="sp-link-btn" onClick={() => setOpen(true)}>
       Invite through Team
     </button>
   )
 }
-function GuestForm({ email }: { email: string }) {
+function GuestForm({ email, part }: { email: string; part: string }) {
   const { header, space, info, path, run, busy, tell } = useTeam()
   return (
     <div className="w-full">
       {header}
       {space &&
-        (['owner', 'admin'].includes(space.role) ? (
+        (['owner', 'admin', 'producer'].includes(space.role) ? (
           <form
             onSubmit={(e) => {
               e.preventDefault()
               const project = new FormData(e.currentTarget).get('project')
               void run(async () => {
-                await api(path + 'invite', { email, project, access: 'musician' })
+                await api(path + 'invite', { email, project, access: 'musician', part, verified: true })
                 tell(
-                  'Invitation requested for ' +
+                  'Invitation queued for ' +
                     email +
                     '. Share the request after confirming their transfer key.',
                 )
@@ -228,7 +262,7 @@ function GuestForm({ email }: { email: string }) {
             }}
           >
             <label className="sp-field">
-              Give {email} guest access to one shared project
+              Invite {email} to play {part} in one project
               <select className="sp-select" name="project" required defaultValue="">
                 <option value="">Choose a Team project</option>
                 {info?.projects.map((p) => (
@@ -239,7 +273,7 @@ function GuestForm({ email }: { email: string }) {
               </select>
             </label>
             <button disabled={busy} className="fc-btn fc-btn-secondary mt-2">
-              Email guest invitation
+              Email project invitation
             </button>
           </form>
         ) : (
@@ -253,7 +287,7 @@ function GuestForm({ email }: { email: string }) {
 }
 export function Send({ file }: { file: Share }) {
   const { header, busy, info, user, path, run, tell } = useTeam()
-  const [project, choose] = useState('')
+  const [project, choose] = useState(file.reply?.project ?? projectScope()?.project ?? '')
   return (
     <>
       {header}
@@ -269,18 +303,20 @@ export function Send({ file }: { file: Share }) {
             e.preventDefault()
             const form = new FormData(e.currentTarget)
             void run(async () => {
+              if (
+                file.reply &&
+                (project !== file.reply.project ||
+                  info.projects.every((p) => p.id !== project) ||
+                  form.get('person') !== file.reply.sender)
+              )
+                throw Error('Reply in the original project to the producer who sent this request.')
               if (file.recipientId && form.get('recipientId') !== file.recipientId)
                 throw Error('Recipient ID does not match the authorized delivery.')
               const member = info.members.find(
                 (m) => m.id === form.get('person') && (!m.project || m.project === project),
               )
               if (!member?.public_key) throw Error('Choose a recipient with an encryption key.')
-              const key = Array.from(
-                new Uint8Array(
-                  await crypto.subtle.digest('SHA-256', new TextEncoder().encode(member.public_key)),
-                ),
-                (n) => n.toString(16).padStart(2, '0'),
-              ).join('')
+              const key = await checksum(new TextEncoder().encode(member.public_key))
               const bytes = file.read()
               const encrypted = await seal(bytes, member.public_key, String(form.get('fingerprint')))
               const query = new URLSearchParams({
@@ -289,15 +325,28 @@ export function Send({ file }: { file: Share }) {
                 recipient: member.id,
                 key,
                 id: crypto.randomUUID(),
+                digest: await checksum(encrypted),
+                ...(file.part ? { part: file.part } : {}),
               })
-              await api(path + 'share?' + query, encrypted)
+              const send = () => api(path + 'share?' + query, encrypted)
+              await send().catch(async (e) => {
+                if (!(e instanceof TypeError || e.status === 503)) throw e
+                await new Promise((resolve) => setTimeout(resolve, 1200))
+                return send()
+              })
               tell('Encrypted file shared for seven days. Revoke access in Team.')
             })
           }}
         >
           <label className="sp-field">
             Project
-            <select required className="sp-select" value={project} onChange={(e) => choose(e.target.value)}>
+            <select
+              aria-label="Project"
+              required
+              className="sp-select"
+              value={project}
+              onChange={(e) => choose(e.target.value)}
+            >
               <option value="">Choose a project</option>
               {info.projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -314,11 +363,13 @@ export function Send({ file }: { file: Share }) {
                 .filter(
                   (m) =>
                     m.id !== user?.id &&
+                    (!file.reply || m.id === file.reply.sender) &&
+                    (!m.part || m.part === file.part) &&
                     m.public_key &&
                     (!m.project || m.project === project) &&
                     (['quote', 'consent'].includes(file.kind)
                       ? ['owner', 'admin', 'producer'].includes(m.role)
-                      : ['offer', 'request'].includes(file.kind)
+                      : ['offer', 'request', 'payment', 'preview'].includes(file.kind)
                         ? m.role === 'musician'
                         : ['private', 'backup', 'listening'].includes(file.kind)
                           ? ['editor', 'reviewer'].includes(m.role)
@@ -326,7 +377,7 @@ export function Send({ file }: { file: Share }) {
                 )
                 .map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.email} · {m.role}
+                    {m.email} · {m.role} {m.part} · Next step {m.setup}
                   </option>
                 ))}
             </select>
@@ -402,7 +453,16 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
       await api(path + route, body)
       await refresh()
     })
+  const [inviteRole, setInviteRole] = useState('musician')
   const [guest, setGuest] = useState(false)
+  const [opened, displayItem] = useState<{ id: string; url?: string; hash?: string }>()
+  useEffect(
+    () => () => {
+      if (opened?.url) URL.revokeObjectURL(opened.url)
+    },
+    [opened],
+  )
+  const [filter, filterBy] = useState('all')
   async function backup(data: FormData) {
     const file = data.get('backup')
     if (!(file instanceof File) || file.size > 65536) throw Error('Select your encrypted sharing key.')
@@ -458,8 +518,23 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
               })
             }
           >
-            Sign in with the invited email first to keep this project in your account. Guest access expires
-            after seven days and cannot enroll keys.
+            Sign in with the invited address. Legacy guest links expire after seven days and cannot enroll
+            keys.
+            {user && !user.guest && (
+              <button
+                type="button"
+                className="sp-link-btn"
+                onClick={() =>
+                  void run(async () => {
+                    await api('accept', { token, decline: true })
+                    history.replaceState(null, '', '/#team')
+                    tell('Invitation declined.')
+                  })
+                }
+              >
+                Decline invitation
+              </button>
+            )}
           </Action>
         )}
         {user && (
@@ -643,55 +718,94 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                     )}
                   </div>
                 ))}
-                {admin && (
+                {producer && (
                   <>
-                    <Action
-                      label="Email invitation"
-                      submit={(d) =>
-                        change('invite', {
-                          access: d.get('role'),
-                          email: d.get('email'),
-                          project: d.get('project') || null,
-                        })
-                      }
-                    >
-                      <input
-                        className="sp-input"
-                        type="email"
-                        name="email"
-                        aria-label="Invite address"
-                        placeholder="Email address"
-                        required
-                      />
-                      <label>
-                        <input type="checkbox" checked={guest} onChange={(e) => setGuest(e.target.checked)} />{' '}
-                        Limit access to one project
-                      </label>
-                      <select className="sp-select" name="role" aria-label="Role">
-                        {[
-                          'musician',
-                          'reviewer',
-                          ...(guest
-                            ? []
-                            : ['editor', 'producer', ...(space?.role === 'owner' ? ['admin'] : [])]),
-                        ].map((r) => (
-                          <option key={r}>{r}</option>
-                        ))}
-                      </select>
-                      {guest && (
-                        <select required className="sp-select" aria-label="Guest project" name="project">
-                          <option value="">Choose a project</option>
-                          {info.projects.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.title}
-                            </option>
+                    {admin && (
+                      <Action
+                        label="Email invitation"
+                        submit={(d) =>
+                          change('invite', {
+                            access: d.get('role'),
+                            part: d.get('part'),
+                            verified: true,
+                            email: d.get('email'),
+                            project: d.get('project') || null,
+                          })
+                        }
+                      >
+                        <input
+                          className="sp-input"
+                          type="email"
+                          name="email"
+                          aria-label="Invite address"
+                          placeholder="Email address"
+                          required
+                        />
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={guest}
+                            onChange={(e) => {
+                              setGuest(e.target.checked)
+                              setInviteRole('musician')
+                            }}
+                          />{' '}
+                          Limit access to one project
+                        </label>
+                        <select
+                          className="sp-select"
+                          name="role"
+                          aria-label="Role"
+                          value={inviteRole}
+                          onChange={(e) => setInviteRole(e.target.value)}
+                        >
+                          {[
+                            'musician',
+                            'reviewer',
+                            ...(guest
+                              ? []
+                              : ['editor', 'producer', ...(space?.role === 'owner' ? ['admin'] : [])]),
+                          ].map((r) => (
+                            <option key={r}>{r}</option>
                           ))}
                         </select>
-                      )}
-                    </Action>
+                        {guest && inviteRole === 'musician' && (
+                          <select className="sp-select" name="part" aria-label="Assigned part" required>
+                            <option value="">Choose a part</option>
+                            <option>drums</option>
+                            <option>bass</option>
+                            <option>keys</option>
+                          </select>
+                        )}
+                        {guest && (
+                          <select required className="sp-select" aria-label="Guest project" name="project">
+                            <option value="">Choose a project</option>
+                            {info.projects.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.title}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </Action>
+                    )}
                     {info.invitations.map((i) => (
                       <div key={i.email} className="room-list">
-                        {i.email} · {i.role}
+                        {i.email} · {i.role} {i.part} · {i.status}
+                        <button
+                          className="sp-link-btn"
+                          onClick={() =>
+                            change('invite', {
+                              email: i.email,
+                              access: i.role,
+                              part: i.part,
+                              project: i.project,
+                              verified: true,
+                            })
+                          }
+                        >
+                          Resend and cancel old link
+                        </button>
                         <button className="sp-link-btn" onClick={() => change('cancel', { email: i.email })}>
                           Cancel invitation
                         </button>
@@ -729,12 +843,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                   label="Register or rotate key"
                   submit={(d) =>
                     void run(async () => {
-                      const pgp = await import('openpgp')
-                      const privateKey = await pgp.readPrivateKey({ armoredKey: await backup(d) })
-                      if (privateKey.isDecrypted()) throw Error('Choose an encrypted transfer key.')
-                      const key = (await pgp.decryptKey({ privateKey, passphrase: String(d.get('pass')) }))
-                        .toPublic()
-                        .armor()
+                      const key = (await vault(await backup(d), String(d.get('pass')))).publicKey
                       const fp = await identify(key)
                       const current = info.members.find((m) => m.id === user.id)?.public_key
                       if (
@@ -786,77 +895,181 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                     file.
                   </p>
                 )}
-                {info.parcels.map((p) => (
-                  <div key={p.id} className="room-list">
-                    <div>
-                      {info.projects.find((a) => a.id === p.project)?.title} · {p.kind} ·{' '}
-                      {p.sender === user.id ? 'Sent to ' : 'From '}
-                      {info.members.find((m) => m.id === (p.sender === user.id ? p.recipient : p.sender))
-                        ?.email ?? 'Former participant'}
-                      <p className="sp-field-hint">Expires {new Date(p.expires).toLocaleString()}</p>
+                <h2 id="inbox">
+                  Inbox ·{' '}
+                  {info.parcels.filter((p) => !p.opened && p.recipient === user.id).length +
+                    info.notices.filter((n) => !n.opened).length}{' '}
+                  unread
+                </h2>
+                <select
+                  className="sp-select"
+                  aria-label="Filter inbox"
+                  value={filter}
+                  onChange={(e) => filterBy(e.target.value)}
+                >
+                  {[
+                    'all',
+                    'unread',
+                    'sent',
+                    'declined',
+                    'preview',
+                    'payment',
+                    'request',
+                    'offer',
+                    'quote',
+                    'consent',
+                    'brief',
+                    'listening',
+                    'backup',
+                    'private',
+                    'policy',
+                    'validators',
+                  ].map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
+                {info.notices
+                  .filter((n) => filter === 'all' || filter === n.kind || (filter === 'unread' && !n.opened))
+                  .map((n) => (
+                    <div className="room-list" key={n.id}>
+                      Invitation {n.kind} · {n.part}
+                      {!n.opened && (
+                        <button className="sp-link-btn" onClick={() => change('opened', { id: n.id })}>
+                          Mark read
+                        </button>
+                      )}
                     </div>
-                    {p.recipient === user.id && (
-                      <Action
-                        label={
-                          p.kind === 'request' || p.kind === 'offer'
-                            ? 'Decrypt ' + p.kind
-                            : 'Decrypt and download'
-                        }
-                        submit={(d) =>
-                          void run(async () => {
-                            const bytes = await api<ArrayBuffer>(
-                              path + 'download?id=' + p.id,
-                              undefined,
-                              true,
-                            )
-                            const data = await unseal(
-                              new Uint8Array(bytes),
-                              await backup(d),
-                              String(d.get('pass')),
-                            )
-                            if ((p.kind === 'request' || p.kind === 'offer') && d.has('review')) {
-                              onReview(
-                                new File([data.slice()], 'shared-' + p.kind + '.json', {
-                                  type: 'application/json',
-                                }),
+                  ))}
+                {info.parcels
+                  .filter(
+                    (p) =>
+                      filter === 'all' ||
+                      (filter === 'sent'
+                        ? p.sender === user.id
+                        : p.recipient === user.id && (filter === 'unread' ? !p.opened : filter === p.kind)),
+                  )
+                  .map((p) => (
+                    <div key={p.id} className="room-list">
+                      <div>
+                        {info.projects.find((a) => a.id === p.project)?.title} · {p.part} {p.kind}{' '}
+                        {!p.opened && p.recipient === user.id && '· Unread'} ·{' '}
+                        {p.sender === user.id ? 'Sent to ' : 'From '}
+                        {info.members.find((m) => m.id === (p.sender === user.id ? p.recipient : p.sender))
+                          ?.email ?? 'Former participant'}
+                        <p className="sp-field-hint">Expires {new Date(p.expires).toLocaleString()}</p>
+                      </div>
+                      {opened?.id === p.id && opened.hash && (
+                        <div>
+                          <p>
+                            Producer’s testnet reference. Verify the transaction and payout independently.
+                          </p>
+                          <code className="break-all">{opened.hash}</code>
+                          <a className="sp-link-btn" href="#verify">
+                            Check the delivered WAV
+                          </a>
+                        </div>
+                      )}
+                      {opened?.id === p.id && opened.url && (
+                        <div>
+                          <audio controls aria-label="Producer preview" src={opened.url} />
+                          <p>Preview only. Match your own original WAV in Requests before signing.</p>
+                        </div>
+                      )}
+                      {p.recipient === user.id && ['quote', 'consent', 'brief'].includes(p.kind) && (
+                        <a
+                          className="sp-link-btn"
+                          href={'?space=' + space!.id + '&project=' + p.project + '#workspace'}
+                        >
+                          Open project for review
+                        </a>
+                      )}
+                      {p.recipient === user.id && (
+                        <Action
+                          label={
+                            ['payment', 'preview', 'request', 'offer'].includes(p.kind)
+                              ? 'Decrypt ' + p.kind
+                              : 'Decrypt and download'
+                          }
+                          submit={(d) =>
+                            void run(async () => {
+                              const bytes = await api<ArrayBuffer>(
+                                path + 'download?id=' + p.id,
+                                undefined,
+                                true,
                               )
-                              return
-                            }
-                            save(
-                              'stemproof-' +
-                                p.kind +
-                                (['private', 'listening'].includes(p.kind)
-                                  ? '.wav'
-                                  : p.kind === 'backup'
-                                    ? '.stpf'
-                                    : p.kind === 'validators'
-                                      ? '.toml'
-                                      : '.json'),
-                              data.slice(),
-                            )
-                          })
-                        }
+                              if (p.digest && (await checksum(new Uint8Array(bytes))) !== p.digest)
+                                throw Error('Transfer changed. Ask for a new copy.')
+                              const data = await unseal(
+                                new Uint8Array(bytes),
+                                await backup(d),
+                                String(d.get('pass')),
+                              )
+                              await api(path + 'opened', { id: p.id })
+                              if (p.kind === 'payment') {
+                                const hash = new TextDecoder().decode(data)
+                                if (!/^[a-f0-9]{64}$/.test(hash))
+                                  throw Error('Invalid testnet transaction reference.')
+                                displayItem({ id: p.id, hash })
+                                return
+                              }
+                              if (p.kind === 'preview') {
+                                const { importMonoFile } = await import('./media/import')
+                                const file = new File([data.slice()], 'preview.wav', { type: 'audio/wav' })
+                                const source = await importMonoFile(file)
+                                if (source.frames > 240000 || source.hasMetadata)
+                                  throw Error('Invalid audio preview.')
+                                displayItem({ id: p.id, url: URL.createObjectURL(file) })
+                                return
+                              }
+                              if ((p.kind === 'request' || p.kind === 'offer') && d.has('review')) {
+                                const file = new File([data.slice()], 'shared-' + p.kind + '.json', {
+                                  type: 'application/json',
+                                })
+                                addresses.set(file, {
+                                  space: space!.id,
+                                  project: p.project,
+                                  sender: p.sender,
+                                  kind: p.kind,
+                                  part: p.part,
+                                })
+                                onReview(file)
+                                return
+                              }
+                              save(
+                                'stemproof-' +
+                                  p.kind +
+                                  (['private', 'listening'].includes(p.kind)
+                                    ? '.wav'
+                                    : p.kind === 'backup'
+                                      ? '.stpf'
+                                      : p.kind === 'validators'
+                                        ? '.toml'
+                                        : '.json'),
+                                data.slice(),
+                              )
+                            })
+                          }
+                        >
+                          <KeyInput />
+                          {(p.kind === 'request' || p.kind === 'offer') && (
+                            <label className="consent-check">
+                              <input type="checkbox" name="review" />
+                              Open directly in Requests instead of saving a copy
+                            </label>
+                          )}
+                        </Action>
+                      )}
+                      <button
+                        className="sp-link-btn"
+                        onClick={() => {
+                          if (confirm('End access? Existing downloads will remain.'))
+                            change('revoke', { id: p.id })
+                        }}
                       >
-                        <KeyInput />
-                        {(p.kind === 'request' || p.kind === 'offer') && (
-                          <label className="consent-check">
-                            <input type="checkbox" name="review" />
-                            Open directly in Requests instead of saving a copy
-                          </label>
-                        )}
-                      </Action>
-                    )}
-                    <button
-                      className="sp-link-btn"
-                      onClick={() => {
-                        if (confirm('End access? Existing downloads will remain.'))
-                          change('revoke', { id: p.id })
-                      }}
-                    >
-                      Revoke access
-                    </button>
-                  </div>
-                ))}
+                        Revoke access
+                      </button>
+                    </div>
+                  ))}
                 {!user.guest && (
                   <>
                     <h2>Recent activity</h2>
@@ -901,7 +1114,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
     </section>
   )
 }
-function KeyInput() {
+export function KeyInput() {
   return (
     <>
       <input

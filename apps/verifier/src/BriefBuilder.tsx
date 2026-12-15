@@ -245,6 +245,7 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
                   onClick={() => {
                     try {
                       const { json } = build()
+                      if (!confirm('Approve this campaign, recipient and intended use time for the producer? Keep your own copy for independent review.')) return
                       if (fresh) markIssued(true)
                       setOpen(false)
                       share({ kind: 'brief', read: () => new TextEncoder().encode(json) })

@@ -4,7 +4,12 @@ import { parts as instruments } from '../offers/wire'
 import { readBrief, briefNames, sameProject } from '../offers/brief'
 import { BriefComparison } from './BriefComparison'
 import { Progress } from '../Progress'
-import { db } from './db'
+import { db, principal } from './db'
+import { projectScope } from '@stemproof/ui'
+import { lazy, Suspense, useContext } from 'react'
+import { Collaboration } from '../Sharing'
+const ProjectSync = lazy(() => import('../ProjectSync'))
+const Inbox = lazy(() => import('../Inbox'))
 import { Studio } from '../timeline/Studio'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -87,6 +92,8 @@ export function ProjectForm(props: Props) {
 }
 
 function ProjectEditor({ policy, onOrder, entry }: Props) {
+  const scope = useContext(Collaboration) && principal && projectScope()
+  const [generation, reset] = useState(0)
   const [useTime, setUseTime] = useState('')
   const [mix, setMix] = useState<ReturnType<typeof originalMix>>()
   const [localTitle, setLocalTitle] = useState('')
@@ -125,12 +132,16 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
     void run(async () => {
       if (!entry.key.startsWith('local/')) return open(entry.data, entry.updatedAt, true)
       const restored = await Promise.all(entry.data.digests.map(loadSource))
-      const draft = { ...entry.data, setupOnly: true }
+      const draft = {
+        ...entry.data,
+        setupOnly: true,
+        ...(scope ? { project: { ...entry.data.project, orderId: randomId() } } : {}),
+      }
       revision.current = await db.transaction('rw', db.projects, db.orders, async () => {
         const row = await db.projects.get(entry.key)
         if (row?.updatedAt !== entry.updatedAt) throw Error('Draft changed. Reopen Projects to continue.')
         const rev = await saveDraft(policy, draft, 0)
-        await db.projects.delete(entry.key)
+        if (!scope) await db.projects.delete(entry.key)
         return rev
       })
       setProject(draft.project)
@@ -142,7 +153,7 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
   const [saveLabel, setSaveLabel] = useState('')
   useEffect(() => {
     if (
-      !entry ||
+      (!entry && !scope) ||
       opening ||
       busy ||
       prepared ||
@@ -486,6 +497,28 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
         )}
       </div>
 
+      {scope && (
+        <Suspense fallback={<p role="status">Opening project sync…</p>}>
+          <ProjectSync
+            policy={policy}
+            project={project}
+            space={scope.space}
+            remote={scope.project}
+            disabled={busy || locked || opening}
+            restore={async (draft, rev) => {
+              await open(draft, rev, true)
+              reset((n) => n + 1)
+            }}
+          />
+          {!prepared && (
+            <Inbox
+              brief
+              disabled={busy || locked}
+              review={async (file) => edit({ pendingBrief: await readBrief(file) })}
+            />
+          )}
+        </Suspense>
+      )}
       <details className="project-settings" open={!prepared}>
         <summary className="fc-band fc-band-tight">Campaign, client brief and recordings</summary>
         <form
@@ -869,7 +902,7 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
           </div>
 
           <ConsentBoard
-            key={project.orderId}
+            key={project.orderId + generation}
             title={localTitle}
             people={project.people}
             brief={approved}

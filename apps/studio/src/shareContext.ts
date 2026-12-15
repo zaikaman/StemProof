@@ -1,5 +1,7 @@
 import { createContext } from 'react'
 export type ParcelKind =
+  | 'payment'
+  | 'preview'
   | 'private'
   | 'backup'
   | 'listening'
@@ -10,5 +12,19 @@ export type ParcelKind =
   | 'brief'
   | 'policy'
   | 'validators'
-export type Share = { kind: ParcelKind; read: () => Uint8Array; recipientId?: string }
+export type ReturnAddress = {
+  space: string
+  project: string
+  sender: string
+  part: string | null
+  kind: ParcelKind
+}
+export const addresses = new WeakMap<File, ReturnAddress>()
+export type Share = {
+  reply?: ReturnAddress | undefined
+  kind: ParcelKind
+  read: () => Uint8Array
+  recipientId?: string
+  part?: string | undefined
+}
 export const ShareContext = createContext<((file: Share) => void) | null>(null)

@@ -1,6 +1,7 @@
 import { Registration } from './offers/Setup'
 import type { PayoutConnection } from './offers/PayoutConnection'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { ShareContext } from './shareContext'
 import { KeyManager } from './keys/KeyManager'
 import type { KeySession } from './keys/session'
 import { MusicianReview } from './offers/MusicianReview'
@@ -10,6 +11,7 @@ export function Contributor({
   Connect,
   invited = false,
 }: { invited?: boolean; invitation?: File | undefined; Connect?: typeof PayoutConnection } = {}) {
+  const connected = useContext(ShareContext)
   const [session, setSession] = useState<KeySession | null>(null)
   const keys = (
     <KeyManager
@@ -31,6 +33,11 @@ export function Contributor({
   )
   return (
     <>
+      {connected && !invitation && (
+        <a className="sp-link-btn" href="#team">
+          Open encrypted team requests
+        </a>
+      )}
       {invited ? (
         <section className="fc-band">
           <h2>You’ve been invited to play</h2>

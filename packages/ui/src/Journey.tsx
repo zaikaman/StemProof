@@ -27,7 +27,7 @@ export function SymbolIcon({ name }: { name: keyof typeof symbols }) {
     </svg>
   )
 }
-export function navigation(active: string): NavGroup[] {
+export function navigation(active: string,connected=false): NavGroup[] {
   const item = (id: string, label: string, icon: React.ReactNode) => ({
     id,
     label,
@@ -37,7 +37,7 @@ export function navigation(active: string): NavGroup[] {
       id === active ||
       (id === 'contributor' && active === 'invited') ||
       (id === 'templates' && active === 'examples') ||
-      (id === 'settings' && ['workspace', 'team', 'reviewer'].includes(active)),
+      (id === 'settings' && ['workspace', ...(connected?[]:['team']), 'reviewer'].includes(active)),
   })
   return [
     {
@@ -46,6 +46,7 @@ export function navigation(active: string): NavGroup[] {
         item('app', 'Home', <SymbolIcon name="home" />),
         item('projects', 'Projects', <IconFolder />),
         item('contributor', 'Requests', <IconFile />),
+        ...(connected?[item('team','Team inbox',<SymbolIcon name="team"/>)]:[]),
         item('verify', 'Verify a file', <IconShieldCheck />),
         item('editor', 'Editor', <SymbolIcon name="edit" />),
       ],

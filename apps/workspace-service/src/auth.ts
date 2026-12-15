@@ -97,13 +97,39 @@ export function authenticated(
     if (expected && expected !== (identity?.id ?? 'anonymous'))
       return c.json({ error: 'Account changed. Reopen Team.' }, 412)
     if (!trustOnly && c.req.path.endsWith('/accept') && c.req.method === 'POST') {
-      const { token } = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }).parse(await c.req.json())
+      const { token, decline } = z
+        .strictObject({ decline: z.boolean().optional(), token: z.string().regex(/^[a-f0-9]{64}$/) })
+        .parse(await c.req.json())
       const result = await sql.begin(async (tx) => {
         const [invite] =
           await tx`select * from invites where digest=${digest(token)} and expires>now() for update`
         if (!invite) return null
-        if ((!invite.project || identity?.subject) && (!identity?.subject || identity.email !== invite.email))
+        if (
+          (invite.purpose !== 'legacy' || !invite.project || identity?.subject) &&
+          (!identity?.subject || identity.email !== invite.email)
+        )
           return 'signin'
+        if (invite.issuer) {
+          const [sender] = await tx`select role from members where space=${invite.space}
+            and principal=${invite.issuer} and project is null for share`
+          if (
+            !sender ||
+            !(
+              sender.role === 'owner' ||
+              (sender.role === 'admin' && invite.role !== 'admin') ||
+              (sender.role === 'producer' && invite.project && invite.part && invite.role === 'musician')
+            )
+          )
+            return null
+        }
+        if (decline) {
+          if (!identity?.subject || identity.email !== invite.email) return 'signin'
+          await tx`delete from invites where digest=${digest(token)}`
+          if (invite.project && invite.issuer)
+            await tx`insert into inbox_events values(gen_random_uuid(),${invite.space},${invite.project},
+              ${invite.issuer},'declined',${invite.part},now()+interval '7 days')`
+          return { person: identity.id, guest: false }
+        }
         const guest = !!invite.project && !identity?.subject
         const person = guest
           ? (
@@ -115,7 +141,7 @@ export function authenticated(
           await tx`select project from members where space=${invite.space} and principal=${person}
           and (project is null or ${invite.project}::uuid is null or project=${invite.project})`
         if (existing.length) return 'conflict'
-        await tx`insert into members values(${invite.space},${person},${invite.role},${invite.project})`
+        await tx`insert into members values(${invite.space},${person},${invite.role},${invite.project},${invite.part})`
         await tx`delete from invites where digest=${digest(token)}`
         await tx`insert into events(space,actor,action) values(${invite.space},${person},'Invitation accepted')`
         return { person, guest }

@@ -1,4 +1,4 @@
-import { hex, unhex, PARAMETERS, validateKeyFile, type KeyFile, type KeyRole } from './keyfile'
+import { hex, unhex, PARAMETERS, validateKeyFile, type KeyFile, type KeyRole } from './keyfile.ts'
 
 const utf8 = new TextEncoder()
 export const PASSPHRASE_HELP = 'Use a unique passphrase of 16–256 characters with at least 8 distinct characters.'

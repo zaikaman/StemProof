@@ -262,7 +262,7 @@ export function PeopleFields({
                     </a>
                     {portableSite() && globalThis.location?.protocol === 'https:' && (
                       <Suspense fallback="Opening team…">
-                        <HostedInvite key={person.email} email={person.email} />
+                        <HostedInvite part={part} key={person.email} email={person.email} />
                       </Suspense>
                     )}
                   </>

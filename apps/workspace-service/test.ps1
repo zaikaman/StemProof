@@ -15,6 +15,10 @@ try {
     if ($LASTEXITCODE){throw 'Test database unavailable'}
     node "$PSScriptRoot/test.mjs" $port $token
     if ($LASTEXITCODE){throw 'Workspace service integration checks failed'}
+    node "$PSScriptRoot/test/collaboration.test.ts" $port $token
+    if ($LASTEXITCODE){throw 'Collaboration checks failed'}
+    node "$PSScriptRoot/test/journey.test.ts" $port $token
+    if ($LASTEXITCODE){throw 'Browser collaboration checks failed'}
     node "$PSScriptRoot/test/enrollment.test.ts" $port $token
     if ($LASTEXITCODE){throw 'Managed enrollment checks failed'}
 }finally{
