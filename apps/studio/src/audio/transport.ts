@@ -1,0 +1,102 @@
+import { previewBuffer } from './preview'
+import { RATE, clamp } from '../timeline/units'
+
+export function transport(update: (frame: number, playing: boolean) => void, fail: () => void) {
+  let context: AudioContext | undefined, node: AudioBufferSourceNode | undefined
+  let pcm: Uint8Array | undefined, buffer: AudioBuffer | undefined
+  let start = 0,
+    offset = 0,
+    raf = 0,
+    generation = 0
+  const length = () => (pcm ? pcm.length / 4 : 0)
+  const frame = () =>
+    node && context ? clamp(offset + (context.currentTime - start) * RATE, 0, length()) : offset
+  function tick() {
+    update(frame(), true)
+    raf = requestAnimationFrame(tick)
+  }
+  function pause() {
+    generation++
+    offset = frame()
+    cancelAnimationFrame(raf)
+    if (node) {
+      node.onended = null
+      node.stop()
+      node.disconnect()
+      node = undefined
+    }
+    update(offset, false)
+  }
+  function device() {
+    pause()
+    fail()
+  }
+  function startNode() {
+    if (!context || !pcm || node || context.state !== 'running') return
+    if (offset >= length()) offset = 0
+    buffer ??= previewBuffer(context, pcm)
+    const next = context.createBufferSource()
+    next.buffer = buffer
+    next.connect(context.destination)
+    next.onended = () => {
+      if (node === next) {
+        pause()
+        offset = length()
+        update(offset, false)
+      }
+    }
+    start = context.currentTime
+    next.start(start, offset / RATE)
+    node = next
+    tick()
+  }
+  async function play() {
+    if (!pcm || node) return
+    const request = ++generation
+    try {
+      if (!context) {
+        context = new AudioContext()
+        context.onstatechange = () => {
+          if (node && context?.state !== 'running') pause()
+        }
+        navigator.mediaDevices?.addEventListener('devicechange', device)
+        window.addEventListener('pagehide', pause)
+      }
+      if (context.state !== 'running') await context.resume()
+      if (request === generation) startNode()
+    } catch {
+      if (request === generation) device()
+    }
+  }
+  return {
+    play,
+    pause,
+    seek(value: number) {
+      const resume = !!node
+      pause()
+      offset = clamp(value, 0, length())
+      if (resume && offset < length()) startNode()
+      else update(offset, false)
+    },
+    replace(bytes: Uint8Array | undefined) {
+      pause()
+      buffer = undefined
+      pcm = bytes
+      if (pcm) {
+        offset = Math.min(offset, length())
+        update(offset, false)
+      }
+    },
+    close() {
+      pause()
+      pcm = buffer = undefined
+      window.removeEventListener('pagehide', pause)
+      navigator.mediaDevices?.removeEventListener('devicechange', device)
+      if (context) {
+        context.onstatechange = null
+        void context.close()
+        context = undefined
+      }
+    },
+  }
+}

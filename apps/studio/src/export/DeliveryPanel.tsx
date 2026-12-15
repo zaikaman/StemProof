@@ -1,0 +1,327 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useStore } from 'zustand'
+import { Fingerprint, IconDownload, StatusBadge } from '@stemproof/ui'
+import { liveQuery } from 'dexie'
+import type { PurchaseSession } from '../timeline/Studio'
+import type { TimelineStore } from '../timeline/store'
+import type { MonoSource } from '../media/import'
+import { reason } from '../offers/wire'
+import { parts } from '../timeline/Track'
+import { decodeOriginal } from '../timeline/commands'
+import { encodeRecipe } from '../orders/project'
+import { prepare, type Prepared } from './prepare'
+import { signEdition } from './signEdition'
+import { validate, reopen } from './validate'
+import { download } from './download'
+import { listEditions, saveEdition, type EditionRecord } from './editions'
+import type { Mode } from './eligibility'
+
+type Props = { paid: PurchaseSession; sources: MonoSource[]; store: TimelineStore }
+const outputs = [
+  ['listening', 'listening WAV', 'Stereo mix only. Excludes individual tracks, agreements and proof.'],
+  ['private', 'private WAV', 'Playable mix with recoverable recordings, agreements and proof.'],
+  ['backup', 'backup', 'The same private evidence. Keep it with the matching listening WAV.'],
+] as const
+
+export function DeliveryPanel({ paid, sources, store }: Props) {
+  const { order } = paid
+  const { revision, render } = useStore(store)
+  const [records, list] = useState<EditionRecord[]>([])
+  const [brief, select] = useState<Uint8Array>()
+  const [signed, setSigned] = useState<{ revision: number; signature: string }>()
+  const [shown, show] = useState<{ prepared: Prepared; sizes?: ReturnType<typeof validate> }>()
+  const [error, fail] = useState('')
+  const [notice, tell] = useState('')
+  const [busy, wait] = useState(false)
+  const [committing, commit] = useState(false)
+  const [confirm, prompt] = useState(false)
+  const briefTicket = useRef(0)
+  const ticket = useRef(0)
+  const password = useRef<HTMLInputElement>(null)
+  const key = useRef<HTMLInputElement>(null)
+  const active =
+    shown?.prepared.revision === revision && shown.prepared.input.brief === brief ? shown : undefined
+  const prepared = active?.prepared
+  const sizes = active?.sizes
+  const client = prepared && JSON.parse(new TextDecoder().decode(prepared.input.brief))
+  const signature = signed?.revision === revision ? signed.signature : undefined
+  const describe = (e: unknown) =>
+    e instanceof RangeError ? 'Insufficient memory. Close other tabs and retry.' : reason(e)
+  useEffect(() => {
+    const sub = liveQuery(() => listEditions(order)).subscribe({
+      next: list,
+      error: () => fail('Cannot read saved editions. Check local storage.'),
+    })
+    return () => sub.unsubscribe()
+  }, [order])
+  useLayoutEffect(() => {
+    show(undefined)
+    prompt(false)
+    wait(false)
+    tell('')
+    fail('')
+    return () => {
+      ticket.current++
+    }
+  }, [revision, brief])
+  useEffect(() => {
+    if (!brief || !render) return
+    show(undefined)
+    try {
+      const value = prepare(paid, sources, store, brief, signature)
+      if (value.decision.listening) show({ prepared: value, sizes: validate(value) })
+      else show({ prepared: value })
+    } catch (e) {
+      show(undefined)
+      fail('Cannot prepare delivery. Check the client brief and recordings. ' + describe(e))
+    }
+  }, [brief, render, signature, paid, store, sources])
+  function cancel() {
+    ticket.current++
+    prompt(false)
+    wait(false)
+    tell('Signing cancelled. No new edition was saved.')
+  }
+  async function selectBrief(file: File) {
+    select(undefined)
+    fail('')
+    ticket.current++
+    const n = ++briefTicket.current
+    try {
+      if (file.size > 131072) throw Error('Client brief exceeds 128 KiB.')
+      const raw = new Uint8Array(await file.arrayBuffer())
+      if (n === briefTicket.current) select(raw)
+    } catch (e) {
+      fail(describe(e))
+    }
+  }
+  async function complete(file?: File) {
+    if (!brief || !prepared || busy) return
+    const n = ++ticket.current
+    const current = () => ticket.current === n && store.getState().revision === revision
+    wait(true)
+    fail('')
+    tell('')
+    if (file) setSigned(undefined)
+    try {
+      let signature: string
+      if (file) signature = await reopen(file, prepared)
+      else {
+        const selected = key.current?.files?.[0]
+        if (!selected || !password.current) throw Error('Choose the authorized editor key.')
+        const secret = password.current.value
+        password.current.value = ''
+        signature = await signEdition(prepared, selected, secret, current)
+      }
+      if (!current()) return
+      const value = prepare(paid, sources, store, brief, signature)
+      if (value.digest !== prepared.digest) throw Error('The edition changed during confirmation.')
+      validate(value)
+      commit(true)
+      await saveEdition(order, value, current)
+      if (current()) {
+        setSigned({ revision, signature })
+        prompt(false)
+      }
+    } catch (e) {
+      if (current()) fail(describe(e))
+    } finally {
+      commit(false)
+      if (current()) wait(false)
+    }
+  }
+  function open(record: EditionRecord) {
+    try {
+      const recipe = decodeOriginal(record.recipe)
+      if (
+        encodeRecipe(recipe.masterFrames, recipe.tracks, sources) !== record.recipe ||
+        record.transactionHash !== order.txHash ||
+        record.orderDigest !== order.digest ||
+        (order.privateTerms[0]?.initialRecipe && order.privateTerms[0].initialRecipe !== record.recipe)
+      )
+        throw Error('This edition differs from the approved original.')
+      store.getState().open(recipe)
+      setSigned({ revision: store.getState().revision, signature: record.signature })
+    } catch (e) {
+      fail(describe(e))
+    }
+  }
+  function send(mode: Mode) {
+    if (!prepared || !sizes?.[mode] || store.getState().revision !== prepared.revision) return
+    try {
+      fail('')
+      download(prepared, mode)
+      tell('Download requested. Check your browser for the saved file or retry if cancelled.')
+    } catch (e) {
+      fail(describe(e))
+    }
+  }
+  return (
+    <section className="mix-delivery" aria-label="Edition delivery">
+      <div className="section-top">
+        <h2>Delivery</h2>
+        {sizes && (
+          <StatusBadge tone="pass">{sizes.private ? 'Verified edition' : 'Listening only'}</StatusBadge>
+        )}
+      </div>
+      <p className="section-lead">
+        Check the intended use and recipient against the client’s independent brief.
+      </p>
+      <div className="mix-line mt-3">
+        <label className="sp-field">
+          Client brief JSON
+          <input
+            className="sp-input"
+            type="file"
+            accept=".json"
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void selectBrief(file)
+            }}
+          />
+        </label>
+        <label className="sp-field">
+          Signed private WAV (optional)
+          <input
+            className="sp-input"
+            type="file"
+            accept=".wav"
+            disabled={!prepared || busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file) void complete(file)
+            }}
+          />
+        </label>
+      </div>
+      {records.length > 0 && (
+        <details className="mt-3">
+          <summary>Saved editions ({records.length})</summary>
+          {records.map((r) => (
+            <button
+              key={r.key}
+              type="button"
+              disabled={busy}
+              className="fc-btn fc-btn-secondary mt-2"
+              onClick={() => open(r)}
+            >
+              Open {r.digest.slice(0, 16)} · {new Date(r.createdAt).toLocaleString()}
+            </button>
+          ))}
+        </details>
+      )}
+      {prepared && (
+        <>
+          <p className="mt-3">
+            <strong>{client.label}</strong> · Advertising ·{' '}
+            <span className="mix-date">
+              {new Date(Number(client.useAt) * 1000).toISOString().slice(0, 19).replace('T', ' ')} UTC
+            </span>
+          </p>
+          <div className="mix-details">
+            {Object.entries({
+              Campaign: client.campaignId,
+              Recipient: client.recipientId,
+              Editor: prepared.input.manifest.edition.editor,
+              Purchase: order.digest,
+              Transaction: order.txHash,
+              Edition: prepared.digest,
+            }).map(([label, value]) => (
+              <span key={label}>
+                <span>{label}</span> <Fingerprint label={'Delivery ' + label} value={String(value)} />
+              </span>
+            ))}
+          </div>
+          {prepared.decision.blockers
+            .filter((f) => signature || f.reason !== 'BAD_EDITION_SIGNATURE')
+            .map((f, i) => (
+              <p className="sp-alert sp-alert-warn mt-2" key={i}>
+                {parts[Number(f.target.split(':')[1])] ?? 'Edition'} · {f.detail}
+              </p>
+            ))}
+          {!sizes &&
+            prepared.decision.readyToSign &&
+            (!confirm ? (
+              <button
+                type="button"
+                className="fc-btn fc-btn-primary mt-3"
+                disabled={busy}
+                onClick={() => prompt(true)}
+              >
+                Review and sign
+              </button>
+            ) : (
+              <div className="mt-3">
+                <p>
+                  Confirm this original mix, the master fingerprint above and the recipient before signing.
+                  Your key stays on this device.
+                </p>
+                <div className="mix-line mt-2">
+                  <label className="sp-field">
+                    Encrypted editor key
+                    <input ref={key} type="file" className="sp-input" disabled={busy} />
+                  </label>
+                  <label className="sp-field">
+                    Editor passphrase
+                    <input
+                      ref={password}
+                      type="password"
+                      autoComplete="off"
+                      className="sp-input"
+                      disabled={busy}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-primary"
+                    disabled={busy}
+                    onClick={() => void complete()}
+                  >
+                    Sign original edition
+                  </button>
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-secondary"
+                    disabled={committing}
+                    onClick={cancel}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ))}
+        </>
+      )}
+      {error && (
+        <p role="alert" className="sp-alert sp-alert-fail mt-3">
+          {error}
+        </p>
+      )}
+      {outputs.map(([mode, label, detail]) => (
+        <div key={mode} className="mix-output">
+          <div>
+            <strong>{label[0]!.toUpperCase() + label.slice(1)}</strong>
+            {!!sizes?.[mode] && <span className="sp-mono"> · {sizes[mode].toLocaleString()} bytes</span>}
+            <p className="sp-field-hint">{detail}</p>
+          </div>
+          <button
+            type="button"
+            disabled={!sizes?.[mode] || busy}
+            className="fc-btn fc-btn-secondary"
+            onClick={() => send(mode)}
+          >
+            <IconDownload size={14} />
+            Download {label}
+          </button>
+        </div>
+      ))}
+      <p className="sp-field-hint">
+        Send private files only to the authorized recipient. Anyone with the backup can recover the individual
+        recordings and agreements.
+      </p>
+      <p role="status">{busy ? 'Checking edition…' : notice}</p>
+    </section>
+  )
+}

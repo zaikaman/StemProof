@@ -2,6 +2,18 @@ import { Dexie, type Table } from 'dexie'
 import type { Attempt, Candidate, SignedOrder } from '@stemproof/stellar'
 import type { Status } from './state'
 
+export interface EditionRecord{
+  key:string
+  orderKey:string
+  digest:string
+  orderDigest:string
+  transactionHash:string
+  recipe:string
+  masterDigest:string
+  signature:string
+  createdAt:number
+}
+
 export function orderKey({profile, purchase}: {
   profile:string, purchase:{checkout:string,payer:string,orderId:string}
 }): string {
@@ -42,7 +54,7 @@ export class StudioDB extends Dexie {
   declare attempts: Table<StoredAttempt,Reference>
   declare proofs: Table<{profile:string,txHash:string,bundle:Uint8Array},Reference>
   declare jobs: Table<{profile:string,txHash:string,state:string,startedAt:number,nextAt:number},Reference>
-  declare editions: Table<{key:string,orderKey:string,digest:string,createdAt:number},string>
+  declare editions: Table<EditionRecord,string>
 
   constructor(name = 'stemproof-studio') {
     super(name, {chromeTransactionDurability:'strict'})

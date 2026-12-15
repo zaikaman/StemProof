@@ -46,7 +46,7 @@ pub(crate) fn check_signed(
     )
 }
 
-fn evaluate(
+pub(crate) fn evaluate(
     m: &Manifest,
     brief: Option<&Brief>,
     frames: [u32; 3],

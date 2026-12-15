@@ -27,6 +27,14 @@
   ],
   "artifacts": [
     {
+      "path": "masters/a.stpf",
+      "sha256": "376bd23ed9497be5c77e66dc1068f140c978e5067e33c043aa7c1f31c0c50538"
+    },
+    {
+      "path": "masters/stripped.wav",
+      "sha256": "6fff239b3ad95b343a08a6bce9002b0c76738eb4e99a824a7f6832ecf844b4d7"
+    },
+    {
       "path": "vectors/signing.json",
       "sha256": "87bf3b7fef7b06330db40da4aa6e73d4293ebc07f24b8fa1b8ddd7dc48dec97a"
     },

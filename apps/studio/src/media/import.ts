@@ -5,6 +5,7 @@ export interface MonoSource {
   frames: number
   pcm: Uint8Array<ArrayBuffer>
   file: File
+  hasMetadata: boolean
 }
 
 // The offline and online paths both use Rust to validate the RIFF layout,
@@ -16,12 +17,17 @@ export async function importMonoFile(file: File, expectedDigest?: string): Promi
   try {
     result = JSON.parse(importMono(bytes))
   } catch (error) {
-    if (error instanceof BindingError) error.free()
+    if (error instanceof BindingError) {
+      const code = error.code
+      error.free()
+      if (code === 'PCM_LENGTH') throw Error('Use 1 frame to 30 seconds of aligned mono PCM16 audio.')
+      if (code !== 'BAD_FORMAT') throw Error('Damaged or unsupported WAV (' + code + '). Export a new mono PCM16 WAV at 48 kHz.')
+    }
     throw new Error('Choose a valid mono PCM16 WAV at 48 kHz, up to 30 seconds.')
   }
   const { offset, frames, digest } = result
   if (expectedDigest !== undefined && digest !== expectedDigest) {
     throw new Error('This recording differs from the expected source fingerprint.')
   }
-  return { digest, frames, pcm: bytes.subarray(offset, offset + frames * 2), file }
+  return { digest, frames, pcm: bytes.subarray(offset, offset + frames * 2), file, hasMetadata: bytes.length !== 44 + frames * 2 }
 }

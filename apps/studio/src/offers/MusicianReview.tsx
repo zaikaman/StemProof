@@ -221,7 +221,8 @@ export function MusicianReview({ session }: { session: KeySession | null }) {
                         setSource(undefined)
                         setSourceName(input.name)
                         void run(async () => {
-                          const { digest, frames } = await importMonoFile(input)
+                          const { digest, frames, hasMetadata } = await importMonoFile(input)
+                          if (hasMetadata) setSourceName(input.name + ' · Extra WAV metadata ignored')
                           setSource({ digest, frames })
                         })
                       }}

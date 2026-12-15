@@ -71,7 +71,12 @@ pub fn write(pcm: &[u8], evidence: Option<&[u8]>) -> Result<Vec<u8>, &'static st
     if evidence.is_some_and(|e| e.len() > 32 * 1024 * 1024) {
         return Err("BAD_EVIDENCE");
     }
-    let mut out = b"RIFF\0\0\0\0WAVE".to_vec();
+    let size = 44 + pcm.len() + evidence.map_or(0, |e| 8 + e.len() + e.len() % 2);
+    if size > 40 << 20 {
+        return Err("LIMIT");
+    }
+    let mut out = Vec::with_capacity(size);
+    out.extend_from_slice(b"RIFF\0\0\0\0WAVE");
     let mut chunk = |id: &[u8], payload: &[u8]| {
         out.extend_from_slice(id);
         out.extend_from_slice(&(payload.len() as u32).to_le_bytes());

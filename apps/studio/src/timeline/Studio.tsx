@@ -1,0 +1,311 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { DeliveryPanel } from '../export/DeliveryPanel'
+import { useStore } from 'zustand'
+import { Fingerprint, IconUpload, SleevePrint, StatusBadge } from '@stemproof/ui'
+import RenderWorker from '../audio/renderWorker?worker&inline'
+import { unhex } from '../keys/keyfile'
+import type { MonoSource } from '../media/import'
+import { attachGrant, loadGrants } from '../media/sourceStore'
+import { db, type OrderRecord } from '../orders/db'
+import { formatXlm } from '../orders/money'
+import { encodeRecipe, originalMix, type Arrangement } from '../orders/project'
+import { verifyReceipt } from '../receipts/verify'
+import type { TrustBundle } from '../trust/PolicyEnroll'
+import { decodeOriginal, type License } from './commands'
+import { draftSession } from './save'
+import { createTimeline, type Render } from './store'
+import { Track, parts } from './Track'
+import { Transport } from './Transport'
+import './timeline.css'
+
+export type PurchaseSession = { order: OrderRecord; proof: Uint8Array; trust: TrustBundle }
+type Props = {
+  profile: string
+  orderId: string
+  sources: MonoSource[]
+  paid?: PurchaseSession
+  initial?: Arrangement | null
+  onSave?: () => Promise<void>
+  onChange?: (value: Arrangement) => void
+}
+
+export function PurchasedStudio({ order, trust }: { order: OrderRecord; trust: TrustBundle }) {
+  const [paid, set] = useState<PurchaseSession>()
+  const [files, update] = useState<(MonoSource | null)[]>([])
+  const [error, fail] = useState('')
+  const [busy, wait] = useState(false)
+  useEffect(() => {
+    let closed = false
+    async function load() {
+      if (!order.txHash) throw Error()
+      const saved = await db.proofs.get([order.profile, order.txHash])
+      if (!saved) throw Error()
+      verifyReceipt(order, order.txHash, saved.bundle, trust.bytes, trust.validators)
+      const values = await loadGrants(order)
+      if (!closed) {
+        set({ order, proof: saved.bundle, trust })
+        update(values)
+      }
+    }
+    void load().catch(() => {
+      if (!closed) fail('Cannot verify this purchase. Reopen the order and check its evidence.')
+    })
+    return () => {
+      closed = true
+    }
+  }, [order, trust])
+  const sources = files.filter((v): v is MonoSource => !!v)
+  if (paid?.order === order && paid.trust === trust && sources.length === 3)
+    return <Studio profile={order.profile} orderId={order.purchase.orderId} sources={sources} paid={paid} />
+  return (
+    <section className="fc-band">
+      <h2>{paid ? 'Restore recordings' : 'Checking purchase'}</h2>
+      {error && (
+        <p role="alert" className="sp-alert sp-alert-fail">
+          {error}
+        </p>
+      )}
+      {paid && (
+        <p className="section-lead">
+          Choose the original WAV for each missing part. Only matching audio can be attached.
+        </p>
+      )}
+      {files.map(
+        (file, i) =>
+          !file && (
+            <div key={i} className="mix-line mt-3">
+              <label className="fc-btn fc-btn-secondary">
+                <IconUpload size={14} />
+                Attach {parts[i]}
+                <input
+                  type="file"
+                  accept=".wav"
+                  disabled={busy}
+                  aria-label={'Attach ' + parts[i]}
+                  className="sr-only-file"
+                  onChange={(e) => {
+                    const selected = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!selected) return
+                    fail('')
+                    wait(true)
+                    void attachGrant(order, i, selected)
+                      .then((s) => update((prev) => prev.map((v, j) => (j === i ? s : v))))
+                      .catch((e) =>
+                        fail(
+                          e instanceof Error ? e.message : 'Cannot save this recording. Check local storage.',
+                        ),
+                      )
+                      .finally(() => wait(false))
+                  }}
+                />
+              </label>
+              <Fingerprint label={parts[i] + ' source'} value={order.purchase.items[i]!.source} />
+            </div>
+          ),
+      )}
+    </section>
+  )
+}
+
+export function Studio(props: Props) {
+  const { profile, orderId, sources, paid, initial } = props
+  const [ready, set] = useState<{
+    initial: Arrangement
+    session: ReturnType<typeof draftSession>
+    license: License | undefined
+  }>()
+  const [warning, warn] = useState('')
+  useEffect(() => {
+    let closed = false
+    const terms = paid?.order.privateTerms
+    const fixed = terms?.[0]?.initialRecipe
+    const license = terms
+      ? { flags: terms.map((t) => t.flags), fixed: fixed ? decodeOriginal(fixed) : null }
+      : undefined
+    const session = draftSession(profile, orderId, sources, license)
+    const fallback = license?.fixed ?? initial ?? originalMix(sources)
+    void session
+      .load()
+      .catch(() => {
+        if (!closed)
+          warn(
+            'Saved arrangement unavailable. Check the recordings and permissions before saving a replacement.',
+          )
+      })
+      .then((value) => {
+        if (!closed) set({ session, license, initial: value ?? fallback })
+      })
+    return () => {
+      closed = true
+    }
+  }, [orderId, profile])
+  return (
+    <>
+      {warning && <p role="alert">{warning}</p>}
+      {ready && <Timeline {...props} {...ready} />}
+    </>
+  )
+}
+
+function Timeline({
+  sources,
+  orderId,
+  initial,
+  license,
+  session,
+  paid,
+  onSave,
+  onChange,
+}: Props & { initial: Arrangement; license: License | undefined; session: ReturnType<typeof draftSession> }) {
+  const [store] = useState(() => createTimeline(sources, initial, license))
+  const state = useStore(store)
+  const { recipe, render, revision } = state
+  const [error, fail] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [message, report] = useState('')
+  const root = useRef<HTMLElement>(null)
+  const worker = useRef<Worker | null>(null)
+  const locked = !!license?.fixed
+  const credits = useMemo(
+    () =>
+      paid?.order.purchase.items.map((item) => {
+        const musician = paid.trust.policy.signers.find(
+          (s) => s.role === 'musician' && s.publicKey === item.musician,
+        )
+        return (musician?.displayLabel || item.musician) + ' · ' + formatXlm(item.price) + ' XLM'
+      }),
+    [paid],
+  )
+  useEffect(() => {
+    try {
+      const w = (worker.current = new RenderWorker())
+      w.onmessage = ({ data }: { data: Render & { error?: string } }) => {
+        if (data.revision !== store.getState().revision) return
+        if (data.error) fail(data.error)
+        else store.getState().accept(data)
+      }
+      w.onerror = () => fail('Audio worker stopped. Reopen this project to retry.')
+      const copies = sources.map((s) => s.pcm.slice())
+      w.postMessage(
+        { sources: copies },
+        copies.map((c) => c.buffer),
+      )
+    } catch {
+      fail('Cannot start the audio worker. Reopen the studio in a supported browser.')
+    }
+    return () => {
+      worker.current?.terminate()
+      worker.current = null
+    }
+  }, [store])
+  useEffect(() => {
+    report('')
+    onChange?.(recipe)
+    const timer = setTimeout(() => {
+      try {
+        const hex = encodeRecipe(recipe.masterFrames, recipe.tracks, sources)
+        worker.current?.postMessage({ revision, recipe: unhex(hex) })
+      } catch {
+        fail('Check the arrangement and reattach the original recordings.')
+      }
+    }, 35)
+    return () => clearTimeout(timer)
+  }, [recipe, revision])
+  async function save() {
+    try {
+      setSaving(true)
+      fail('')
+      await session.save(recipe, onSave)
+      state.savePoint(recipe)
+      report('Arrangement saved')
+    } catch (e) {
+      fail(
+        e instanceof Error && e.name === 'Error'
+          ? e.message
+          : 'Cannot save. Check local storage space and reopen the draft.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <section ref={root} className="fc-band mix" aria-label="Mix timeline">
+      <div className="section-top">
+        <div className="project-identity">
+          <SleevePrint id={orderId} />
+          <div>
+            <h2>Arrangement</h2>
+            <Fingerprint label="Arrangement order" value={orderId} />
+          </div>
+        </div>
+        <StatusBadge tone={paid ? 'pass' : 'neutral'}>
+          {paid ? 'Verified purchase' : 'Preview only'}
+        </StatusBadge>
+      </div>
+      {locked && (
+        <p className="sp-alert sp-alert-info">
+          This original is fixed. To change it, start a new project and collect new consents.
+        </p>
+      )}
+      <Transport store={store} locked={locked} root={root} />
+      {sources.map((source, i) => (
+        <Track
+          key={source.digest}
+          source={source}
+          slot={i}
+          store={store}
+          locked={locked}
+          flags={license?.flags[i] ?? 127}
+          credit={credits?.[i] ?? ''}
+        />
+      ))}
+      <div className="mix-line mt-3">
+        <button
+          type="button"
+          className="fc-btn fc-btn-secondary fc-btn-sm"
+          onClick={state.undo}
+          disabled={!state.canUndo}
+        >
+          Undo
+        </button>
+        <button
+          type="button"
+          className="fc-btn fc-btn-secondary fc-btn-sm"
+          onClick={state.redo}
+          disabled={!state.canRedo}
+        >
+          Redo
+        </button>
+        <button
+          type="button"
+          className="fc-btn fc-btn-secondary fc-btn-sm"
+          onClick={state.restore}
+          disabled={!state.dirty}
+        >
+          Restore saved
+        </button>
+        <button
+          type="button"
+          className="fc-btn fc-btn-secondary fc-btn-sm"
+          onClick={() => void save()}
+          disabled={saving || locked || (!!paid && !state.dirty)}
+        >
+          Save arrangement
+        </button>
+        <span role="status">{state.dirty ? 'Unsaved edits' : message}</span>
+      </div>
+      {(state.error || error) && (
+        <p className="sp-alert sp-alert-fail mt-2" role="alert">
+          {state.error || error}
+        </p>
+      )}
+      {render && (
+        <div className="mix-hash">
+          Master SHA-256 <code className="sp-mono">{render.hash}</code>
+        </div>
+      )}
+      {paid && <DeliveryPanel paid={paid} sources={sources} store={store} />}
+    </section>
+  )
+}

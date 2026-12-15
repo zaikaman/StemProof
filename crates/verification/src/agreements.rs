@@ -3,7 +3,7 @@
 use crate::findings::{Check, Finding, Status};
 use stemproof_package::{digest, manifest::Manifest, signatures};
 
-pub fn check(m: &Manifest) -> Vec<Finding> {
+pub(crate) fn grants(m: &Manifest) -> Vec<Finding> {
     let order = digest::order(&m.purchase);
     let mut rows = Vec::with_capacity(7);
     for (slot, (item, grant)) in m.purchase.items.iter().zip(&m.private_terms).enumerate() {
@@ -28,6 +28,11 @@ pub fn check(m: &Manifest) -> Vec<Finding> {
         };
         rows.push(consent.values(true, valid));
     }
+    rows
+}
+
+pub fn check(m: &Manifest) -> Vec<Finding> {
+    let mut rows = grants(m);
     let valid = m.edition.verify(&m.purchase).is_ok();
     let edition = if valid {
         Finding::new(Check::Signatures, None, Status::Pass, "EDITION_VALID")

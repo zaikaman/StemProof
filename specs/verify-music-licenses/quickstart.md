@@ -89,6 +89,16 @@ The portable reconstruction command below runs locally after `pnpm bindings`. Su
 node scripts/recover-receipt.ts journal.json $txHash archive.json policy.json validators.toml proof.json
 ~~~
 
+## Phase 5 arrangement and delivery
+
+Run `pnpm dev`, open Studio and check the independently reviewed trust files. See [the delivery evidence and replay commands](../../docs/acceptance/us3.md) for a local exercise without a wallet or editor key.
+
+1. In **New project**, import three distinct mono WAVs. Use **Play mix**, the shared seek rail and the individual frame controls. Drag either edge to trim or the body to move an entrance. Trim first or lengthen the master if the recording fills its entire duration. Enter 65536 for unity gain. Use **Save arrangement** to resume later under **New project**. Draft previews cannot deliver files.
+2. If the purchase must be fixed, lock the original before preparing requests. Review all three tracks. Changing a fixed original requires a new project and consents. Unlocked drafts may be edited after purchase within the signed permissions.
+3. In **Orders**, open the verified receipt and choose **Continue to studio**. Reattach missing recordings by digest. Verify the order, frame positions, contribution labels and clipping count. Muted or silent tracks can have verified payments.
+4. Choose **Client brief JSON**. Inspect the intended campaign, recipient, use time, editor, purchase and master hash. For an approved new edition choose **Review and sign**, select the encrypted editor key and enter the passphrase locally. To replay the current arrangement without signing, choose an existing **Signed private WAV** or open its record in **Saved editions**.
+5. Check the enabled downloads. The listening WAV contains stereo audio only. The private WAV and backup contain recoverable recordings and agreements. Send those privately only to the approved recipient. Use the independent verifier to check the private file, or pair the listening WAV with its matching backup. Save the files yourself and confirm their presence before closing the browser.
+
 ## Future product build from source
 
 Use the versions in [Technical Context](plan.md#technical-context). Install Node 24, pnpm, Rust, native build tools, Stellar CLI 30.0.1 and matching wasm-bindgen CLI. Use the pinned Go-built exnode binary for live receipts. Go is only needed to build it from source. Docker is optional for a persistent local collector. Download dependencies and browser binaries while online.

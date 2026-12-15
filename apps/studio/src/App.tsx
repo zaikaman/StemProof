@@ -18,6 +18,7 @@ import { validateOrder } from '@stemproof/generated/stemproof.js'
 import { KeyManager } from './keys/KeyManager'
 import type { KeySession } from './keys/session'
 import { MusicianReview } from './offers/MusicianReview'
+import { PurchasedStudio } from './timeline/Studio'
 import { ProjectForm } from './orders/ProjectForm'
 import { db, type OrderRecord } from './orders/db'
 import { saveOrder } from './orders/journal'
@@ -36,7 +37,8 @@ const collector = new ReceiptClient(import.meta.env.VITE_RECEIPT_ORIGIN || 'http
 
 function Workspace({ trust }: { trust: TrustBundle }) {
   const { policy, bytes, validators } = trust
-  const [view, setView] = useState<'history' | 'project' | 'review'>('history')
+  const [view, setView] = useState<'history' | 'project' | 'review' | 'mix'>('history')
+  const [mixKey, setMixKey] = useState('')
   const [key, setKey] = useState('')
   const [order, setOrder] = useState<OrderRecord>()
   const [error, setError] = useState('')
@@ -86,6 +88,11 @@ function Workspace({ trust }: { trust: TrustBundle }) {
               Active checkout
             </button>
           )}
+          {mixKey && mixKey === key && (
+            <button type="button" aria-pressed={view === 'mix'} onClick={() => setView('mix')}>
+              Mix
+            </button>
+          )}
         </div>
 
         <div className="workspace-policy-meta">
@@ -108,6 +115,9 @@ function Workspace({ trust }: { trust: TrustBundle }) {
 
       {view === 'project' && <ProjectForm key={policy.policyId} policy={policy} onOrder={save} />}
 
+      {view === 'mix' && order?.key === key && order.profile === policy.epoch && (
+        <PurchasedStudio key={key} order={order} trust={trust} />
+      )}
       {view === 'review' && order && order.key === key && order.profile === policy.epoch && (
         <>
           <CheckoutReview key={key} order={order} policy={policy} client={collector} />
@@ -118,7 +128,11 @@ function Workspace({ trust }: { trust: TrustBundle }) {
               policy={bytes}
               validators={validators}
               client={collector}
-              onContinue={() => setView('history')}
+              onContinue={() => {
+                setMixKey(key)
+                setView('mix')
+                window.scrollTo(0, 0)
+              }}
             />
           )}
         </>
@@ -169,7 +183,9 @@ function Examples() {
               <details key={transactionHash} className="sp-card sp-disclosure example-card" open={i === 0}>
                 <summary className="example-summary">
                   <div className="example-summary-left">
-                    <span className="master-art" aria-hidden="true">{i ? 'B' : 'A'}</span>
+                    <span className="master-art" aria-hidden="true">
+                      {i ? 'B' : 'A'}
+                    </span>
                     <div className="example-heading">
                       <strong>Campaign {i ? 'B' : 'A'}</strong>
                       <span className="example-sub">Drums / Bass / Keys</span>
@@ -191,8 +207,12 @@ function Examples() {
                       <tbody>
                         {purchase.items.map((item) => (
                           <tr key={item.slot}>
-                            <td><strong>{['Drums', 'Bass', 'Keys'][item.slot]}</strong></td>
-                            <td><code className="sp-mono text-xs">{item.payee}</code></td>
+                            <td>
+                              <strong>{['Drums', 'Bass', 'Keys'][item.slot]}</strong>
+                            </td>
+                            <td>
+                              <code className="sp-mono text-xs">{item.payee}</code>
+                            </td>
                             <td className="sp-mono col-num">{formatXlm(item.price)} XLM</td>
                           </tr>
                         ))}
@@ -202,9 +222,13 @@ function Examples() {
 
                   <dl className="kv-grid mt-3 pt-3 border-t border-[var(--border-faint)]">
                     <dt>Order</dt>
-                    <dd><Fingerprint label="Order ID" value={purchase.orderId} /></dd>
+                    <dd>
+                      <Fingerprint label="Order ID" value={purchase.orderId} />
+                    </dd>
                     <dt>Transaction</dt>
-                    <dd><Fingerprint label="Transaction hash" value={transactionHash} /></dd>
+                    <dd>
+                      <Fingerprint label="Transaction hash" value={transactionHash} />
+                    </dd>
                   </dl>
                 </div>
               </details>
@@ -252,7 +276,8 @@ export function App({
 
   function selectMode(next: Mode) {
     setMode(next)
-    const hash = next === 'Contributor desk' ? '#contributor' : next === 'Testnet examples' ? '#examples' : '#workspace'
+    const hash =
+      next === 'Contributor desk' ? '#contributor' : next === 'Testnet examples' ? '#examples' : '#workspace'
     if (window.location.hash !== hash) {
       history.replaceState(null, '', hash)
     }
@@ -303,15 +328,11 @@ export function App({
   const sidebarFooter = (
     <div className="fc-side-status">
       <div className="flex items-center justify-between gap-2">
-        <span className="mode-pill">
-          {mode === 'Workspace' ? 'Live testnet' : 'Local files'}
-        </span>
+        <span className="mode-pill">{mode === 'Workspace' ? 'Live testnet' : 'Local files'}</span>
       </div>
       {trust ? (
         <>
-          <div className="sp-mono text-xs text-[var(--alpha-72)] truncate">
-            {trust.policy.epoch}
-          </div>
+          <div className="sp-mono text-xs text-[var(--alpha-72)] truncate">{trust.policy.epoch}</div>
           <button
             type="button"
             className="fc-btn fc-btn-dark fc-btn-sm w-full"

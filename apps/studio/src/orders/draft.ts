@@ -4,6 +4,7 @@ import { db, orderKey } from './db'
 import { randomId, type Project } from './project'
 
 export interface Draft {
+  setupOnly?: boolean
   title?: string
   project: Project
   digests: string[]

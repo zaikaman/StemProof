@@ -7,7 +7,7 @@ const hash=path=>createHash('sha256').update(readFileSync('fixtures/'+path)).dig
 for(const source of files){
   if(hash(source.path)!==source.sha256)throw Error('Changed source '+source.path)
 }
-const paths=['vectors/signing.json','trust/policy.json','trust/deployment.json','trust/validators.toml','trust/testnet.toml',
+const paths=['masters/a.stpf','masters/stripped.wav','vectors/signing.json','trust/policy.json','trust/deployment.json','trust/validators.toml','trust/testnet.toml',
  'receipts/upstream/public.toml','receipts/upstream/bundle-65802222.json',
  'tampered/sample.wav','tampered/receipt.wav','tampered/index.json']
 for(const name of ['a','b']){

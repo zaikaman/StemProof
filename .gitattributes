@@ -3,3 +3,4 @@ fixtures/trust/*.toml -text
 fixtures/audio/*.wav binary
 fixtures/**/*.json -text
 fixtures/**/*.wav binary
+fixtures/**/*.stpf binary

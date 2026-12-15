@@ -1,3 +1,4 @@
+import { Studio } from '../timeline/Studio'
 import { useEffect, useRef, useState } from 'react'
 import {
   GridTick,
@@ -15,19 +16,13 @@ import { connectWallet, type Policy, type SignedOrder } from '@stemproof/stellar
 import { ConsentBoard, type Round } from '../offers/ConsentBoard'
 import { loadSource, storeSource } from '../media/sourceStore'
 import type { MonoSource } from '../media/import'
-import { createProject, originalMix, prepareProject, randomId, type Arrangement, type Project } from './project'
+import { createProject, originalMix, prepareProject, randomId, type Project } from './project'
 import { ensureEditable, listDrafts, revisedDraft, saveDraft, type Draft } from './draft'
 
 const parts = ['Drums', 'Bass', 'Keys']
 const times = [
   ['validFrom', 'Use from (UTC)'],
   ['validUntil', 'Use until (UTC, exclusive)'],
-] as const
-const fields = [
-  ['inFrame', 'In (frames)'],
-  ['outFrame', 'Out (frames)'],
-  ['startFrame', 'Start (frames)'],
-  ['gainQ16', 'Gain (Q16)'],
 ] as const
 
 type Props = { policy: Policy; onOrder: (order: SignedOrder) => void | Promise<void> }
@@ -50,7 +45,10 @@ function Listen({ file }: { file: File }) {
     const el = audioRef.current
     if (!el) return
     if (el.paused) {
-      void el.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
+      void el
+        .play()
+        .then(() => setPlaying(true))
+        .catch(() => setPlaying(false))
     } else {
       el.pause()
       setPlaying(false)
@@ -68,83 +66,12 @@ function Listen({ file }: { file: File }) {
   )
 }
 
-function ArrangementEditor({
-  recipe,
-  change,
-}: {
-  recipe: Arrangement
-  change: (value: Arrangement) => void
-}) {
-  return (
-    <fieldset className="sp-card-subtle arrangement-editor mt-3">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <strong>Original arrangement</strong>
-        <span className="sp-field-hint">48 kHz frames · Unity gain 65536 (100%)</span>
-      </div>
-      <label className="sp-field mt-3">
-        Master length (frames · {Number.isFinite(recipe.masterFrames) ? (recipe.masterFrames / 48000).toFixed(2) : '0.00'} s)
-        <input
-          type="number"
-          className="sp-input sp-input-mono"
-          required
-          min={1}
-          max={1440000}
-          value={recipe.masterFrames || ''}
-          onChange={(e) => change({ ...recipe, masterFrames: e.target.valueAsNumber })}
-        />
-      </label>
-
-      <div className="arrangement-tracks mt-3">
-        {recipe.tracks.map((track, i) => {
-          const update = (patch: Partial<typeof track>) =>
-            change({
-              ...recipe,
-              tracks: recipe.tracks.map((t, index) => (index === i ? { ...t, ...patch } : t)),
-            })
-          const gainPct = Number.isFinite(track.gainQ16) ? Math.round((track.gainQ16 / 65536) * 100) : 0
-          return (
-            <fieldset key={i} className="sp-card arrangement-track">
-              <div className="flex items-center justify-between gap-2">
-                <strong>{parts[i]}</strong>
-                <span className="sp-mono text-xs">{gainPct}%</span>
-              </div>
-              <div className="arrangement-fields">
-                {fields.map(([name, label]) => (
-                  <label key={name} className="sp-field">
-                    {label}
-                    <input
-                      type="number"
-                      className="sp-input sp-input-mono"
-                      required
-                      min={0}
-                      max={name === 'gainQ16' ? 131072 : 1440000}
-                      value={Number.isFinite(track[name]) ? track[name] : ''}
-                      onChange={(e) => update({ [name]: e.target.valueAsNumber })}
-                    />
-                  </label>
-                ))}
-              </div>
-              <label className="consent-check mt-2">
-                <input
-                  type="checkbox"
-                  checked={track.mute}
-                  onChange={(e) => update({ mute: e.target.checked })}
-                />
-                <span>Mute</span>
-              </label>
-            </fieldset>
-          )
-        })}
-      </div>
-    </fieldset>
-  )
-}
-
 export function ProjectForm(props: Props) {
   return <ProjectEditor key={props.policy.policyId} {...props} />
 }
 
 function ProjectEditor({ policy, onOrder }: Props) {
+  const [mix, setMix] = useState<ReturnType<typeof originalMix>>()
   const [localTitle, setLocalTitle] = useState('')
   const [project, setProject] = useState(createProject)
   const [files, setFiles] = useState<(MonoSource | null)[]>([null, null, null])
@@ -186,17 +113,40 @@ function ProjectEditor({ policy, onOrder }: Props) {
     if (files.some((s, i) => i !== slot && s?.digest === source.digest)) {
       throw new Error('Choose a different recording for each part.')
     }
-    if (files[slot]?.digest !== source.digest) edit({ recipe: null })
+    if (files[slot]?.digest !== source.digest) {
+      setMix(undefined)
+      edit({ recipe: null })
+    }
     setFiles(files.map((s, i) => (i === slot ? source : s)))
     setFileNames(fileNames.map((n, i) => (i === slot ? file.name : n)))
   }
 
-  async function open(draft: Draft, updatedAt = 0) {
+  async function saveSetup() {
+    const draft: Draft = {
+      project,
+      digests: sources.map((s) => s.digest),
+      title: localTitle.trim(),
+      setupOnly: true,
+    }
+    revision.current = await saveDraft(policy, draft, revision.current)
+    setDrafts(await listDrafts(policy))
+  }
+
+  async function open(draft: Draft, updatedAt = 0, resume = false) {
     await writes.current
     await ensureEditable(policy, draft.project, updatedAt)
     const restored = await Promise.all(draft.digests.map((digest) => loadSource(digest)))
+    if (resume && draft.setupOnly) {
+      setPrepared(undefined)
+      setFiles(restored)
+      setFileNames([null, null, null])
+      setLocalTitle(draft.title ?? '')
+      setProject(draft.project)
+      revision.current = updatedAt
+      return
+    }
     const data = await prepareProject(draft.project, restored, policy)
-    revision.current = updatedAt || (await saveDraft(policy, draft, 0))
+    revision.current = resume ? updatedAt : await saveDraft(policy, draft, updatedAt)
     setLocalTitle(draft.title ?? '')
     setFiles(restored)
     setProject(draft.project)
@@ -205,7 +155,11 @@ function ProjectEditor({ policy, onOrder }: Props) {
 
   function changeRound(round: Round) {
     if (!prepared || locked) return
-    const draft: Draft = { ...prepared.draft, ...(localTitle.trim() ? { title: localTitle.trim() } : {}), round }
+    const draft: Draft = {
+      ...prepared.draft,
+      ...(localTitle.trim() ? { title: localTitle.trim() } : {}),
+      round,
+    }
     writes.current = writes.current.then(async () => {
       revision.current = await saveDraft(policy, draft, revision.current)
     })
@@ -237,7 +191,9 @@ function ProjectEditor({ policy, onOrder }: Props) {
       useCode: 1,
       useAt,
     }
-    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
+    )
     const link = document.createElement('a')
     link.href = url
     link.download = `brief-${project.campaignId.slice(0, 8)}.json`
@@ -298,9 +254,11 @@ function ProjectEditor({ policy, onOrder }: Props) {
                     disabled={busy || (!!row.status && row.status !== 'failed')}
                     onClick={() =>
                       run(async () => {
-                        if (!row.status) return open(d, row.updatedAt)
+                        if (!row.status) return open(d, row.updatedAt, true)
                         const revised = await revisedDraft(policy, d, row.updatedAt)
-                        const restored = await Promise.all(revised.digests.map((digest) => loadSource(digest)))
+                        const restored = await Promise.all(
+                          revised.digests.map((digest) => loadSource(digest)),
+                        )
                         setLocalTitle(revised.title ?? '')
                         setFiles(restored)
                         setProject(revised.project)
@@ -334,7 +292,7 @@ function ProjectEditor({ policy, onOrder }: Props) {
               project,
               digests: sources.map((s) => s.digest),
             }
-            void run(() => open(draft))
+            void run(() => open(draft, revision.current))
           }
         }}
       >
@@ -520,6 +478,11 @@ function ProjectEditor({ policy, onOrder }: Props) {
                           {(files[i].frames / 48000).toFixed(2)} s · {files[i].frames} frames
                         </div>
                         <code className="sp-mono stem-digest">{files[i].digest}</code>
+                        {files[i].hasMetadata && (
+                          <p className="sp-field-hint">
+                            Extra WAV metadata ignored. Only audio determines the fingerprint.
+                          </p>
+                        )}
                         <Listen file={files[i].file} />
                       </div>
                     )}
@@ -533,7 +496,9 @@ function ProjectEditor({ policy, onOrder }: Props) {
                     type="checkbox"
                     disabled={sources.length !== 3}
                     checked={!!project.recipe}
-                    onChange={(e) => edit({ recipe: e.target.checked ? originalMix(sources) : null })}
+                    onChange={(e) =>
+                      edit({ recipe: e.target.checked ? (mix ?? originalMix(sources)) : null })
+                    }
                   />
                   <span>Lock the original arrangement if any musician prohibits recuts</span>
                 </label>
@@ -545,13 +510,23 @@ function ProjectEditor({ policy, onOrder }: Props) {
                 )}
               </div>
             </div>
-
-            {project.recipe && (
-              <ArrangementEditor recipe={project.recipe} change={(recipe) => edit({ recipe })} />
-            )}
           </fieldset>
         </div>
       </form>
+      {!prepared && sources.length === 3 && (
+        <Studio
+          key={project.orderId + sources.map((s) => s.digest).join('')}
+          onSave={saveSetup}
+          profile={policy.epoch}
+          orderId={project.orderId}
+          sources={sources}
+          initial={project.recipe}
+          onChange={(value) => {
+            setMix(value)
+            setProject((prev) => (prev.recipe ? { ...prev, recipe: value } : prev))
+          }}
+        />
+      )}
 
       {error && (
         <div className="fc-band fc-band-tight">
@@ -578,6 +553,7 @@ function ProjectEditor({ policy, onOrder }: Props) {
                 run(async () => {
                   await writes.current
                   await ensureEditable(policy, project, revision.current)
+                  revision.current = 0
                   edit({ orderId: randomId() })
                   setPrepared(undefined)
                 })

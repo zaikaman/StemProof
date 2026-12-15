@@ -1,4 +1,5 @@
 import { monoWav } from '@stemproof/generated/stemproof.js'
+import type { SignedOrder } from '@stemproof/stellar'
 import { db } from '../orders/db'
 import { importMonoFile, type MonoSource } from './import'
 
@@ -8,6 +9,18 @@ export async function storeSource(file: File, expectedDigest?: string): Promise<
   const { digest, frames, pcm } = source
   await db.sources.put({ digest, frames, blob: new Blob([pcm]) })
   return source
+}
+
+export function attachGrant(order: SignedOrder, slot:number, file:File) {
+  const item = order.purchase.items[slot]
+  if (!item || item.slot !== slot) throw Error('Select a valid order slot.')
+  return storeSource(file,item.source)
+}
+
+export function loadGrants(order: SignedOrder) {
+  return Promise.all(order.purchase.items.map(async item => {
+    try { return await loadSource(item.source) } catch { return null }
+  }))
 }
 
 export async function loadSource(digest: string): Promise<MonoSource> {
