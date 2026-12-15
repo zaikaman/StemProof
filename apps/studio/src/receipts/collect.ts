@@ -31,7 +31,7 @@ export async function collectOnce(
         const bundle = await client.bundle(profile,txHash,signal)
         signal.throwIfAborted()
         try {
-          verifyReceipt(order,txHash,bundle,policy,validators)
+          verifyReceipt(order,txHash,bundle,policy,validators,status.ledger)
         } catch {
           await db.jobs.put({...job,state:'invalid',nextAt:Date.now()})
           return

@@ -78,7 +78,7 @@ export async function mergeAttempts(order:SignedOrder,digest:string,attempts:Att
 export async function recordApplied(key:string,attempt:Attempt,store=db):Promise<void> {
   if (attempt.stage !== 'confirmed' && attempt.stage !== 'failed') throw Error('Missing applied result')
   await store.transaction('rw',store.orders,store.attempts,async () => {
-    let row = await readOrder(key,store)
+    const row = await readOrder(key,store)
     const hash = attempt.txHash
     const old = await store.attempts.get([row.profile,hash])
     if (old) {
@@ -93,9 +93,10 @@ export async function recordApplied(key:string,attempt:Attempt,store=db):Promise
       if (attempt.stage === 'confirmed' && row.txHash !== hash) throw Error('Conflicting settlement')
       return
     }
-    if (row.status !== 'reconciling') row = await update(store,row,'reconciling',{claim:null})
-    if (attempt.stage === 'confirmed')
-      await update(store,row,'paid',{claim:null,txHash:hash,reason:null,checkedAt:Date.now()})
+    // Keep the current reconciliation revision intact when recovering a hash
+    // from the marker. Only the final decision selects the winning attempt.
+    if (row.status !== 'reconciling')
+      await update(store,row,'reconciling',{claim:null,txHash:hash,checkedAt:null})
   })
 }
 

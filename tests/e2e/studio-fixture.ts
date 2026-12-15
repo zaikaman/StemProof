@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { initSync, review } from '../../generated/stemproof.js'
-import { expect } from './offline'
+import { expect } from '@playwright/test'
 
-export async function restoreJournal(page: import('@playwright/test').Page) {
+export async function restoreJournal(page: import('@playwright/test').Page, url?: string) {
   initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
   const read = (path: string) => readFileSync('fixtures/' + path)
   const policy = read('trust/policy.json')
@@ -20,7 +20,7 @@ export async function restoreJournal(page: import('@playwright/test').Page) {
     buffer: Buffer.from(JSON.stringify(value)),
   })
   async function open(bytes: Buffer) {
-    await page.goto(pathToFileURL(resolve('apps/studio/dist/index.html')).href)
+    await page.goto(url ?? pathToFileURL(resolve('apps/studio/dist/index.html')).href)
     await page
       .getByLabel('Reviewed policy')
       .setInputFiles({ name: 'policy.json', mimeType: 'application/json', buffer: bytes })
@@ -55,8 +55,8 @@ export async function restoreJournal(page: import('@playwright/test').Page) {
   return { read, open, policy, ledger }
 }
 
-export async function paidStudio(page: import('@playwright/test').Page) {
-  await restoreJournal(page)
+export async function paidStudio(page: import('@playwright/test').Page, url?: string) {
+  await restoreJournal(page, url)
   await page.getByLabel('Saved receipt JSON').setInputFiles('fixtures/receipts/a/proof.json')
   await page.getByRole('button', { name: 'Continue to studio' }).click()
   for (const part of ['drums', 'bass', 'keys']) {

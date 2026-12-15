@@ -2,7 +2,15 @@ import { readReviewKit, takeEditorFiles } from '@stemproof/ui'
 import { useContext } from 'react'
 import { ShareContext } from '../shareContext'
 import { useEffect, useRef, useState } from 'react'
-import { Fingerprint, formatUtcSeconds, GridTick, IconFile, SoundField, StatusBadge } from '@stemproof/ui'
+import {
+  Fingerprint,
+  MessageCopy,
+  formatUtcSeconds,
+  GridTick,
+  IconFile,
+  SoundField,
+  StatusBadge,
+} from '@stemproof/ui'
 import { downloadBytes } from '../export/download'
 import { duration } from '../timeline/units'
 import { SIX_SECONDS } from './cut'
@@ -228,6 +236,8 @@ export function RecutPanel({ active }: { active: boolean }) {
             {!original.blocked && (
               <p className="section-lead">
                 All three musicians allow shorter versions. Only the authorized editor can sign the new mix.
+                The original approvals and settlement cover the licensed use. The editor signs this cut
+                separately.
               </p>
             )}
             <details className="mt-3">
@@ -317,6 +327,9 @@ export function RecutPanel({ active }: { active: boolean }) {
                           onClick={() =>
                             share({
                               kind: mode,
+                              parent: context.editionDigest,
+                              edition: preview.digest,
+                              size: saved.outputs[mode].length,
                               recipientId: context.recipientId,
                               read: () => saved.outputs[mode],
                             })
@@ -388,6 +401,32 @@ export function RecutPanel({ active }: { active: boolean }) {
                         ? 'A musician limited use to the original mix. Request permission for a shorter version.'
                         : 'This selection could not be verified. Check the original, brief and review files before editing.'}
               </p>
+              {/PERMISSION_DENIED|OUT_OF_SCOPE|ARRANGEMENT_MISMATCH|CAMPAIGN_MISMATCH|RECIPIENT_MISMATCH/.test(
+                error,
+              ) && (
+                <div>
+                  <p>
+                    Ask the producer to collect new quotes and approvals for the revised scope before
+                    checkout.
+                  </p>
+                  <MessageCopy
+                    label="Copy approval request"
+                    text={
+                      'Please review the client brief and collect new musician approvals for a six-second cut before checkout.' +
+                      (context
+                        ? ' Original edition ' +
+                          context.editionDigest +
+                          '. Transaction ' +
+                          context.txHash +
+                          '.'
+                        : '')
+                    }
+                  />
+                  <a className="sp-link-btn" href="#new">
+                    Start a new approval round
+                  </a>
+                </div>
+              )}
               <details className="mt-2">
                 <summary>View detailed checks</summary>
                 {error}

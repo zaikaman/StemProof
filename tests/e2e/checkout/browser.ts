@@ -183,13 +183,30 @@ async function inventory() {
   }
 }
 
-async function replay() {
+async function replay(change?: string) {
   const trust = await bytes('policy.json')
   const validators = await bytes('validators.toml')
   const {manifest} = JSON.parse(review(await bytes('a.wav'),undefined,await bytes('a.json'),trust,validators))
   const {purchase,privateTerms,edition} = manifest
+  const proof = await bytes('proof.json')
+  const original = verifyReceipt({profile:policy.epoch,purchase,privateTerms},edition.transactionHash,
+    proof,trust,validators)
+  if (!change) return original
+  const other = purchase.items[1].payee
+  const edited = JSON.parse(new TextDecoder().decode(trust))
+  switch (change) {
+    case 'contract': purchase.checkout = purchase.nativeSac; break
+    case 'asset': purchase.nativeSac = purchase.checkout; break
+    case 'payer': purchase.payer = other; break
+    case 'amount': purchase.items[0].price = String(BigInt(purchase.items[0].price)+1n); break
+    case 'destination': purchase.items[0].payee = other; break
+    case 'order': purchase.orderId = '00'.repeat(32); break
+    case 'policy': edited.lastLedger = original.ledger - 1; break
+    case 'ledger': break
+    default: throw Error('Unknown mutation')
+  }
   return verifyReceipt({profile:policy.epoch,purchase,privateTerms},edition.transactionHash,
-    await bytes('proof.json'),trust,validators)
+    proof,encode(edited),validators,original.ledger + Number(change === 'ledger'))
 }
 
 const checkout = {init,approveAndInterrupt,reopen,resumeTwice,cannotResume,inventory,replay}

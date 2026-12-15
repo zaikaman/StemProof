@@ -83,3 +83,42 @@ test('signed edition replay, stripped recovery, recipient and campaign denials',
   await expect(button('private WAV')).toBeDisabled()
   await expect(button('backup')).toBeDisabled()
 })
+
+test('private contents require every handoff and a matching edition', async ({ page }) => {
+  const { reviewPage, outcome } = await import('./review-fixture')
+  await reviewPage(page)
+  const wav = page.getByTestId('wav-a')
+  await wav.setInputFiles('fixtures/masters/stripped.wav')
+  await outcome(page, 'a', 'Unknown')
+  const backup = readFileSync('fixtures/masters/a.stpf')
+  const index = backup.indexOf('"flags":127')
+  expect(index).toBeGreaterThan(0)
+  backup.write('125', index + 8)
+  await page.getByTestId('backup-a').setInputFiles({
+    name: 'changed.stpf',
+    mimeType: 'application/octet-stream',
+    buffer: backup,
+  })
+  await outcome(page, 'a', 'Fail')
+  await expect(page.getByTestId('original-a-0')).toHaveCount(0)
+  await expect(page.getByTestId('pdf-a')).toHaveCount(0)
+  await expect(page.getByTestId('json-a')).toHaveCount(1)
+  await wav.setInputFiles('fixtures/masters/a.wav')
+  await outcome(page, 'a', 'Pass')
+  const report = async () => {
+    const event = page.waitForEvent('download')
+    await page.getByTestId('json-a').first().click()
+    return JSON.parse(readFileSync(await (await event).path(), 'utf8'))
+  }
+  const master = await report()
+  await wav.setInputFiles('fixtures/masters/recut.wav')
+  await outcome(page, 'a', 'Pass')
+  const cut = await report()
+  expect(cut.context.editionDigest).not.toEqual(master.context.editionDigest)
+  expect(cut.context.orderDigest).toEqual(master.context.orderDigest)
+  expect(cut.context.txHash).toEqual(master.context.txHash)
+  expect(cut.context.transfers).toEqual(master.context.transfers)
+  await wav.setInputFiles('fixtures/masters/b.wav')
+  await outcome(page, 'a', 'Fail')
+  await expect(page.getByRole('button', { name: /Check editing permissions/ })).toHaveCount(0)
+})

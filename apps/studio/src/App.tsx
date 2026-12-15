@@ -38,7 +38,7 @@ import { TrustSetup } from './trust/TrustSetup'
 import { Provenance, stillCurrent } from '@stemproof/ui'
 import type { TrustBundle } from './trust/PolicyEnroll'
 import { DemoStart } from './demo/DemoStart'
-import { LiveOrder } from './demo/LiveOrder'
+import { LiveOrder, PilotSetup } from './demo/LiveOrder'
 import { orders } from './demo/Fixtures'
 import { formatXlm, totalStroops } from './orders/money'
 
@@ -328,6 +328,7 @@ export function App({
   const [mode, setMode] = useState<Mode>(modeFromHash)
   const [invitation, receive] = useState<File>()
   const [entry, resume] = useState<Entry>()
+  const [pilot, setPilot] = useState(false)
   const [trust, setTrust] = useState<TrustBundle>()
   useEffect(() => {
     if (!trust?.managed) return
@@ -359,6 +360,7 @@ export function App({
       // Keep the current desk visible while the home transition closes over it.
       if (homeTarget && (location.hash === homeTarget || !location.hash)) return
       window.scrollTo(0, 0)
+      setPilot(false)
       setMode(modeFromHash())
       if (modeFromHash() !== 'Workspace') {
         resume(undefined)
@@ -371,6 +373,7 @@ export function App({
   }, [homeTarget])
 
   function selectMode(next: Mode) {
+    setPilot(false)
     setMode(next)
     const hash =
       next === 'Contributor desk' ? '#contributor' : next === 'Testnet examples' ? '#examples' : '#workspace'
@@ -562,11 +565,19 @@ export function App({
               />
             </Suspense>
           ) : mode === 'Testnet examples' ? (
-            <Examples start={() => selectMode('Workspace')} />
+            <Examples start={() => {
+              resume(undefined)
+              setTrust(undefined)
+              selectMode('Workspace')
+              setPilot(true)
+              window.scrollTo(0, 0)
+            }} />
           ) : mode === 'Contributor desk' ? (
             <Contributor invitation={invitation} Connect={PayoutConnection} />
           ) : trust ? (
             <Workspace trust={trust} entry={entry} />
+          ) : pilot ? (
+            <PilotSetup onOpen={setTrust} />
           ) : (
             <>
               {entry && !entry.status && (

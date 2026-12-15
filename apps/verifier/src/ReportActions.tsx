@@ -22,8 +22,10 @@ export function ReportActions({
   slot,
   run,
   example,
+  redacted = false,
 }: {
   example?: boolean
+  redacted?: boolean
   review: Review
   slot: Slot
   run: RefObject<number>
@@ -33,7 +35,15 @@ export function ReportActions({
   const { report, manifest } = review
   const name = (example ? 'example-testnet-' : '') + 'review-' + slot + '-' + report.overall
 
+  // Private reports reproduce all three agreements. A single withheld
+  // handoff blocks the entire private report, including individual originals.
+  const privateReport =
+    !redacted &&
+    manifest?.privateTerms.length === 3 &&
+    manifest.privateTerms.every((term) => (term.flags & 3) === 3 && term.flags < 128) &&
+    !report.findings.some((f) => f.reason === 'RECIPIENT_MISMATCH')
   const pdf = async () => {
+    if (!privateReport) return
     const id = run.current
     setBusy(true)
     setError('')
@@ -49,24 +59,33 @@ export function ReportActions({
 
   return (
     <div className="downloads">
-      <p className="sp-field-hint">PDFs can contain private agreements. JSON omits agreement text.</p>
+      <p className="sp-field-hint">
+        {privateReport
+          ? 'PDFs can contain private agreements. JSON omits agreement text.'
+          : 'Only the report without agreement text is available.'}
+      </p>
       <div className="flex flex-wrap gap-2 items-center">
-        <button
-          type="button"
-          className={'fc-btn fc-btn-sm ' + (example && report.overall !== 'pass' ? 'fc-btn-secondary' : 'fc-btn-primary')}
-          data-testid={'pdf-' + slot}
-          disabled={busy}
-          onClick={pdf}
-        >
-          <IconDownload size={13} />
-          <span>
-            {busy
-              ? 'Preparing…'
-              : example && report.overall === 'pass'
-                ? 'Download matching report · Master ' + slot.toUpperCase()
-                : 'Save PDF'}
-          </span>
-        </button>
+        {privateReport && (
+          <button
+            type="button"
+            className={
+              'fc-btn fc-btn-sm ' +
+              (example && report.overall !== 'pass' ? 'fc-btn-secondary' : 'fc-btn-primary')
+            }
+            data-testid={'pdf-' + slot}
+            disabled={busy}
+            onClick={pdf}
+          >
+            <IconDownload size={13} />
+            <span>
+              {busy
+                ? 'Preparing…'
+                : example && report.overall === 'pass'
+                  ? 'Download matching report · Master ' + slot.toUpperCase()
+                  : 'Save PDF'}
+            </span>
+          </button>
+        )}
         <button
           type="button"
           className="fc-btn fc-btn-secondary fc-btn-sm"
@@ -81,7 +100,7 @@ export function ReportActions({
           </span>
         )}
       </div>
-      {manifest && (
+      {privateReport && manifest && (
         <div className="originals-row">
           <span className="originals-label">Agreements:</span>
           {manifest.privateTerms.map((grant, i) => (

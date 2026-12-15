@@ -2,6 +2,7 @@ import { liveQuery } from 'dexie'
 import { useEffect, useMemo, useState } from 'react'
 import { Fingerprint, IconDownload, SleevePrint, StatusBadge } from '@stemproof/ui'
 import { db, type OrderRecord } from '../orders/db'
+import { SharePayment } from '../orders/PaymentStatus'
 import { formatXlm } from '../orders/money'
 import type { ReceiptClient } from './client'
 import { collectOnce, stalledAfter } from './collect'
@@ -97,6 +98,7 @@ export function ReceiptPanel(props: Props) {
             <Fingerprint label="Verified transaction" value={txHash} />
           </div>
 
+          {order.status === 'ready' && <SharePayment order={order} ledger={result.ledger} />}
           <div className="overflow-x-auto mt-3">
             <table className="sp-table">
               <thead>

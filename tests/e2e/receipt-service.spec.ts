@@ -1,3 +1,4 @@
+import { checkoutFixture } from './checkout/fixture'
 import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -57,4 +58,18 @@ test('one durable registration survives missing RPC data and interrupted assembl
     }
   }
   expect(calls).toEqual(['lookup', 'lookup', 'assemble', 'assemble'])
+})
+
+test('only the original checkout and authenticated ledger pass browser replay', async ({page,context}, info) => {
+  const fixture = await checkoutFixture(context, info)
+  try {
+    await fixture.open(page)
+    const {hash,ledger} = JSON.parse(readFileSync('fixtures/receipts/a/capture.json','utf8'))
+    expect(await page.evaluate(() => window.checkout.replay())).toMatchObject({txHash:hash,ledger})
+    for (const field of ['contract','asset','payer','amount','destination','order','policy','ledger']) {
+      await expect(page.evaluate(change => window.checkout.replay(change),field), field)
+        .rejects.toThrow(/Receipt verification failed/)
+    }
+    expect(fixture.sends()).toBe(0)
+  } finally { fixture.close() }
 })

@@ -3,7 +3,7 @@ import { Dexie } from 'dexie'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Candidate, SignedOrder } from '@stemproof/stellar'
 import { StudioDB, db as currentStore, selectPrincipal } from './db'
-import { getAttempts, mergeAttempts, saveOrder, toAttempt } from './journal'
+import { getAttempts, mergeAttempts, markReady, saveOrder, toAttempt } from './journal'
 import { approve } from './approve'
 import { cancel, resume } from './lock'
 import { submit } from './submit'
@@ -11,6 +11,7 @@ import { reconcile } from './reconcile'
 import { retry } from './retry'
 import { transition } from './state'
 
+const checkMarker = vi.hoisted(() => vi.fn())
 const send = vi.hoisted(() => vi.fn())
 const simulate = vi.hoisted(() => vi.fn())
 vi.mock('@stemproof/stellar', () => ({
@@ -19,7 +20,7 @@ vi.mock('@stemproof/stellar', () => ({
     if (xdr !== (signed ? 'signed' : 'unsigned')) throw new Error('changed')
     return candidate
   },
-  marker: async () => ({ state: 'absent', closeTime: Math.floor(Date.now() / 1000) }),
+  marker: checkMarker,
   lookup: async () => null,
   broadcast: send,
   simulate,
@@ -35,6 +36,8 @@ const register = async () => registration
 let db: StudioDB, key: string, candidate: Candidate
 
 beforeEach(async () => {
+  checkMarker.mockReset().mockImplementation(async () =>
+    ({ state: 'absent', closeTime: Math.floor(Date.now() / 1000) }))
   send.mockReset()
   db = new StudioDB(crypto.randomUUID())
   key = (await saveOrder(order,digest,db)).key
@@ -220,5 +223,49 @@ test('altered wallet body, wrong account and grant deadline block signing or sen
   await expect(approve(key,{...candidate,maxTime:'9999999999'},{...wallet,sign},db)).rejects.toThrow()
   expect(sign).not.toHaveBeenCalled()
   expect(await getAttempts(key,db)).toHaveLength(0)
+  expect(send).not.toHaveBeenCalled()
+})
+
+test.each(['unknown', 'conflict', 'matching'])('a %s marker after registration blocks both tabs', async state => {
+  const other = new StudioDB(db.name)
+  try {
+    const token = await approve(key,candidate,wallet,db)
+    checkMarker.mockResolvedValue({state,ledger:1})
+    const results = await Promise.allSettled([db,other].map(store => submit(key,token,register,store)))
+    expect(results.every(result => result.status === 'rejected')).toBe(true)
+    expect((await db.orders.get(key))?.status).toBe('reconciling')
+    expect(send).not.toHaveBeenCalled()
+  } finally { other.close() }
+})
+
+test('a stale proof cannot promote a different attempt on restart', async () => {
+  await approve(key,candidate,wallet,db)
+  reopen()
+  checkMarker.mockResolvedValue({state:'unknown'})
+  expect((await reconcile(key,register,db)).status).toBe('reconciling')
+  await expect(markReady(key,'33'.repeat(32),new Uint8Array([1]),db)).rejects.toThrow()
+  expect(await db.proofs.count()).toBe(0)
+  await expect(resume(key,db)).rejects.toThrow()
+  expect(send).not.toHaveBeenCalled()
+})
+
+test('losing the active wallet during the final marker read cancels handoff', async () => {
+  const token = await approve(key,candidate,wallet,db)
+  let active = true
+  checkMarker.mockImplementationOnce(async () => {
+    active = false
+    return {state:'absent',closeTime:Math.floor(Date.now()/1000)}
+  })
+  await expect(submit(key,token,register,db,() => {
+    if (!active) throw Error('Wallet changed')
+  })).rejects.toThrow('Wallet changed')
+  expect(send).not.toHaveBeenCalled()
+  expect((await getAttempts(key,db))[0]?.stage).toBe('signed_unsent')
+})
+
+test('changed durable attempt identity cannot reach the network', async () => {
+  const token = await approve(key,candidate,wallet,db)
+  await db.attempts.update([profile,txHash],{digest:'33'.repeat(32)})
+  await expect(submit(key,token,register,db)).rejects.toThrow()
   expect(send).not.toHaveBeenCalled()
 })

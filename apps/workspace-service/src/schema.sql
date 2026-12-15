@@ -113,3 +113,20 @@ create table if not exists pending_uploads (
 );
 create index if not exists upload_expiry on pending_uploads(created);
 alter table parcels add column if not exists object_id uuid unique;
+
+-- One immutable encrypted artifact per delivery. The parcel owns the recipient,
+-- project, storage reference, expiry and revocation state.
+alter table parcels add column if not exists edition text;
+alter table parcels add column if not exists hours integer;
+alter table parcels add column if not exists parent_edition text;
+create index if not exists delivery_history on parcels(sender,created desc) where edition is not null;
+create table if not exists delivery_access (
+ parcel uuid not null references parcels on delete cascade, actor uuid not null,
+ at timestamptz not null default clock_timestamp(), outcome text not null check(outcome in ('retrieved','denied'))
+);
+create index if not exists delivery_reads on delivery_access(parcel,at);
+create table if not exists revision_requests (
+ parcel uuid not null references parcels on delete cascade,
+ request text not null check(request in ('shorter','evidence','campaign','mix')),
+ at timestamptz not null default clock_timestamp(), primary key(parcel,request)
+);

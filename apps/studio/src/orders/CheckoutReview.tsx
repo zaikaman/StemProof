@@ -3,6 +3,7 @@ import { liveQuery } from 'dexie'
 import { GridTick, Instrument, SleevePrint, StatusBadge, formatUtcSeconds } from '@stemproof/ui'
 import { checkRecipe, validateOrder } from '@stemproof/generated/stemproof.js'
 import {
+  checkFunding,
   checkNetwork,
   connectWallet,
   resolveProfile,
@@ -34,7 +35,7 @@ interface Props {
   client: ReceiptClient
 }
 
-type Review = Omit<Props, 'client'> & { candidate: Candidate }
+type Review = Omit<Props, 'client'> & { candidate: Candidate; availableStroops: string }
 
 export function signedOrder({ profile, purchase, privateTerms }: SignedOrder): SignedOrder {
   return { profile, purchase, privateTerms }
@@ -64,7 +65,8 @@ export function OrderDetails({
   order,
   policy,
   candidate,
-}: Omit<Props, 'client'> & { candidate: Candidate | null }) {
+  balance = candidate?.availableStroops,
+}: Omit<Props, 'client'> & { candidate: Candidate | null; balance?: string | undefined }) {
   const { purchase, privateTerms } = order
   const total = totalStroops(purchase.items.map((item) => item.price))
   const first = privateTerms[0]!
@@ -169,11 +171,15 @@ export function OrderDetails({
         {candidate && (
           <>
             <div className="total-row">
-              <span>Estimated network fee</span>
+              <span>Spendable balance at review</span>
+              <span className="sp-mono">{balance ? formatXlm(balance) + ' XLM' : 'Recheck balance'}</span>
+            </div>
+            <div className="total-row">
+              <span>Network fee limit</span>
               <span className="sp-mono">{formatXlm(candidate.feeStroops)} XLM</span>
             </div>
             <div className="total-row total-grand">
-              <strong>Estimated total including fee</strong>
+              <strong>Maximum total including fee</strong>
               <strong className="sp-mono">{formatXlm(total + BigInt(candidate.feeStroops))} XLM</strong>
             </div>
             <p className="sp-field-hint mt-2">
@@ -358,7 +364,8 @@ export function CheckoutReview({ order, policy, client }: Props) {
     if (current.status !== 'approval' || current.digest !== candidate.digest) {
       throw Error('Order changed. Review again.')
     }
-    setReview({ candidate, order: current, policy })
+    if (!candidate.availableStroops) throw Error('Check the payer balance again.')
+    setReview({ candidate, order: current, policy, availableStroops: candidate.availableStroops })
   }
 
   async function connect(guard: () => void) {
@@ -383,7 +390,8 @@ export function CheckoutReview({ order, policy, client }: Props) {
 
   async function send(guard: () => void) {
     if (!checked) return
-    await validate(order, order.digest, policy)
+    const deployment = await validate(order, order.digest, policy)
+    await checkFunding(order.purchase, checked.candidate, deployment)
     const current = await readOrder(key)
     guard()
     if (!reviewCurrent(checked, current, policy, now())) throw Error('Review expired or changed.')
@@ -407,14 +415,14 @@ export function CheckoutReview({ order, policy, client }: Props) {
       const ack = await client.register(profile, hash)
       if (ack.state === 'pending_rpc') {
         const deployment = resolveProfile(profile)
-        const ledger = await checkNetwork(rpcServer(deployment), deployment)
+        const { ledger } = await checkFunding(order.purchase, checked.candidate, deployment)
         if (ledger < policy.firstLedger || ledger > policy.lastLedger) {
           throw Error('This policy no longer covers the current ledger.')
         }
       }
       guard()
       return ack
-    })
+    }, undefined, guard)
     await check()
   }
 
@@ -431,9 +439,10 @@ export function CheckoutReview({ order, policy, client }: Props) {
     const row = await check()
     guard()
     if (row.status === 'registered' && row.candidate) {
-      await validate(row, row.digest, policy)
+      const profile = await validate(row, row.digest, policy)
+      const { availableStroops } = await checkFunding(row.purchase, row.candidate, profile)
       guard()
-      setReview({ order: row, candidate: row.candidate, policy })
+      setReview({ order: row, candidate: row.candidate, policy, availableStroops })
     }
   }
 
@@ -453,6 +462,9 @@ export function CheckoutReview({ order, policy, client }: Props) {
       </div>
 
       <PaymentStatus order={order} attempts={attempts} />
+      {(checked || canPrepare) && (
+        <OrderDetails order={order} policy={policy} candidate={checked?.candidate ?? null} balance={checked?.availableStroops} />
+      )}
 
       <div className="fc-band fc-band-tight">
         <div className="flex flex-wrap gap-2 items-center">
@@ -558,7 +570,7 @@ export function CheckoutReview({ order, policy, client }: Props) {
         <SourceAttachment key={item.source} digest={item.source} index={item.slot} />
       ))}
 
-      <OrderDetails order={order} policy={policy} candidate={checked?.candidate ?? null} />
+      {!checked && !canPrepare && <OrderDetails order={order} policy={policy} candidate={null} />}
     </section>
   )
 }

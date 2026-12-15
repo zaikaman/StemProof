@@ -1,3 +1,5 @@
+import { Delivery } from './Delivery'
+import { takeDelivery } from '@stemproof/ui'
 import { Sharing } from '@stemproof/studio-host'
 import { useEffect, useState } from 'react'
 import { recordAction } from '@stemproof/ui'
@@ -107,6 +109,8 @@ function ReviewPanel({
 
 import { Listening } from './Listening'
 export function App({ example = false, brief = false } = {}) {
+  const [delivery] = useState(() => example || brief ? undefined : takeDelivery())
+  if (delivery) return <Delivery delivery={delivery} />
   return example ? (
     <Listening />
   ) : (

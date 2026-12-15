@@ -42,6 +42,9 @@ test('explicit saved examples, independent downloads, no write to personal proje
     'verifier.html',
   )
   await expect(page.getByRole('button', { name: /Approve payment/ })).toHaveCount(0)
+  await page.getByRole('button', {name:'Try a new testnet purchase'}).click()
+  await expect(page.getByRole('link', {name:'Set up contributor keys'})).toHaveAttribute('href','#contributor')
+  await expect(page.getByRole('link', {name:'Review team bindings'})).toHaveAttribute('href','#reviewer')
   await page.goto(pathToFileURL('dist/product/studio/studio/index.html').href + '#examples')
   await page.getByRole('button', { name: 'Load recordings' }).click()
   await expect(page.locator('audio')).toHaveCount(3)

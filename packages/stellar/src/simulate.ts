@@ -56,6 +56,18 @@ async function balances(server:rpc.Server,p:Purchase,profile:Profile,ledger:numb
     fresh:destinations.map(key=>!get(key))}
 }
 
+// Re-read the deployment, sequence and spendable funds after a wallet or collector wait.
+export async function checkFunding(p:Purchase, candidate:Candidate, profile:Profile) {
+  assertProfile(profile,p)
+  const server = rpcServer(profile)
+  const ledger = await checkNetwork(server,profile)
+  const {account,available,reserve,fresh} = await balances(server,p,profile,ledger)
+  if (BigInt(account.sequenceNumber()) + 1n !== BigInt(candidate.sequence) ||
+      fresh.some((value,i) => value !== candidate.fresh[i])) throw new CheckoutError('ChangedTransaction')
+  preflight(p,fresh,available,reserve,BigInt(candidate.feeStroops))
+  return {ledger,availableStroops:available.toString()}
+}
+
 export async function simulate(p:Purchase,digest:string,profile:Profile):Promise<Candidate> {
   assertProfile(profile,p)
   const server = rpcServer(profile)
@@ -82,7 +94,7 @@ export async function simulate(p:Purchase,digest:string,profile:Profile):Promise
   preflight(p,fresh,available,reserve,BigInt(built.fee))
   const candidate = inspect(p,built.toXDR(),profile,false)
   if (Number(candidate.maxTime)<=Date.now()/1000) throw new CheckoutError('Expired')
-  return {...candidate,digest,profile:profile.epoch,fresh}
+  return {...candidate,digest,profile:profile.epoch,fresh,availableStroops:available.toString()}
 }
 
 /** The journal calls this exactly once after committing send_started. No retry on RPC errors. */

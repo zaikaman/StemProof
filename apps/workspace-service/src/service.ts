@@ -1,3 +1,4 @@
+import { access, artifact, grant, feedback, history } from './deliveries.ts'
 import { snapshot, checksum, reserve, publish } from './projects.ts'
 import { randomUUID } from 'node:crypto'
 import { capabilities } from './config.ts'
@@ -37,6 +38,7 @@ export async function prune(sql: postgres.Sql, storage: Storage) {
       await tx`delete from pending_uploads where id=${row.id}`
     }
   })
+  await sql`delete from delivery_access where at<=now()-interval '30 days'`
   await sql`delete from notification_jobs where expires<=now()`
   await sql`delete from inbox_events where expires<=now()`
   await sql`delete from trust_challenges where expires<=now()`
@@ -174,20 +176,37 @@ export function service(
         m.project
           ? []
           : sql`select e.action,e.at,i.email from events e join identities i on i.id=e.actor where space=${space} order by at desc limit 30`,
-        sql`select p.id,p.project,p.sender,p.recipient,p.kind,p.bytes,p.expires,p.opened,p.part,p.digest,p.created from parcels p join campaigns a on a.id=p.project where a.space=${space} and (${!m.project} or p.project=${m.project}) and (p.sender=${u.id} or p.recipient=${u.id}) and not revoked and expires>now() order by expires desc`,
+        sql`select p.id,p.project,p.sender,p.recipient,p.kind,p.bytes,p.expires,p.opened,p.part,p.digest,p.created,p.edition,p.parent_edition from parcels p join campaigns a on a.id=p.project where a.space=${space} and (${!m.project} or p.project=${m.project}) and (p.sender=${u.id} or p.recipient=${u.id}) and not revoked and expires>now() order by expires desc`,
         produce
           ? sql`select email,role,part,project,i.expires,case when j.sent is not null then 'sent' when j.attempts>0 then 'unsent · retry scheduled' when j.id is null then 'sent' else 'queued' end as status from invites i left join notification_jobs j on i.job=j.id where space=${space} and i.expires>now() and (${admin} or issuer=${u.id})`
           : [],
       ])
       const notices = await sql`select * from inbox_events where space=${space} and recipient=${u.id}
         and (${!m.project} or project=${m.project}) and expires>now()`
-      return c.json({ members, projects, activity, parcels, invitations, notices })
+      const deliveries = produce || m.role === 'editor' ? await history(sql, space, u.id, admin) : []
+      return c.json({ members, projects, activity, parcels, invitations, notices, deliveries })
+    }
+    const sessionHash = digest(getCookie(c, '__Host-sp-session') ?? '')
+    const verified = u.subject && c.req.header('X-StemProof-Account') === u.id
+    if (c.req.method === 'POST' && op === 'feedback' && verified) {
+      const { id, edition, request } = feedback.parse(await c.req.json())
+      await access(sql, storage, space, u.id, sessionHash, id, edition, request)
+      return c.json({ ok: true })
     }
     if (c.req.method === 'GET' && op === 'download') {
       const id = uuid.parse(c.req.query('id'))
       const [row] =
         await sql`select p.id,p.object_id,p.digest,p.kind,p.part from parcels p join campaigns a on a.id=p.project where p.id=${id} and a.space=${space} and recipient=${u.id} and (${!m.project} or p.project=${m.project}) and expires>now() and not revoked`
       if (!row || (m.part && row.part !== m.part)) return denied()
+      if (artifact(row.kind)) {
+        if (!verified) return denied()
+        const data = await access(sql, storage, space, u.id, sessionHash, id, c.req.query('edition'))
+        if (!data) return denied()
+        return c.body(data, 200, {
+          'Content-Type': 'application/octet-stream',
+          'Cache-Control': 'private, no-store',
+        })
+      }
       if (row.digest) {
         const permitted = ['request', 'offer', 'preview', 'payment'].includes(row.kind)
           ? m.role === 'musician'
@@ -242,9 +261,12 @@ export function service(
           ]),
         })
         .parse(c.req.query())
+      if (artifact(kind) && (!verified || !hash || part)) return denied()
+      const delivery = artifact(kind) ? grant.parse(c.req.query()) : undefined
+      if (delivery && delivery.parent === delivery.edition) return denied()
       if (m.project && m.project !== project) return denied()
       const [usage] =
-        await sql`select count(*)::int as sent from parcels where sender=${u.id} and expires>now()+interval '6 days 23 hours'`
+        await sql`select count(*)::int as sent from parcels where sender=${u.id} and created>now()-interval '1 hour'`
       if (!hash && usage!.sent >= 60)
         return c.json({ error: 'Hourly transfer limit reached. Try again later.' }, 429)
       const [target] =
@@ -303,6 +325,9 @@ export function service(
               prior.kind !== kind ||
               prior.part !== (part ?? null) ||
               prior.digest !== hash ||
+              prior.edition !== (delivery?.edition ?? null) ||
+              prior.parent_edition !== (delivery?.parent ?? null) ||
+              prior.hours !== (delivery?.hours ?? null) ||
               prior.revoked ||
               prior.expires.getTime() <= Date.now()
             )
@@ -312,11 +337,11 @@ export function service(
           }
           if (usage!.sent >= 60)
             return c.json({ error: 'Hourly transfer limit reached. Try again later.' }, 429)
-          await tx`insert into parcels(id,project,sender,recipient,kind,bytes,expires,digest,part,object_id)
-            values(${id},${project},${u.id},${recipient},${kind},${data.length},now()+interval '7 days',${hash},${part ?? null},${object})`
+          await tx`insert into parcels(id,project,sender,recipient,kind,bytes,expires,digest,part,object_id,edition,parent_edition,hours)
+            values(${id},${project},${u.id},${recipient},${kind},${data.length},now()+make_interval(hours=>${delivery?.hours ?? 168}),${hash},${part ?? null},${object},${delivery?.edition ?? null},${delivery?.parent ?? null},${delivery?.hours ?? null})`
           await publish(tx, storage, object, data)
           if (target.notifications)
-            await tx`insert into notification_jobs(id,expires) values(${id},now()+interval '7 days')`
+            await tx`insert into notification_jobs(id,expires) select id,expires from parcels where id=${id}`
           await tx`insert into events(space,actor,action) values(${space},${u.id},'Encrypted file shared')`
           return c.json({ id })
         })
@@ -353,7 +378,7 @@ export function service(
     if (op === 'revoke') {
       const id = uuid.parse(body.id)
       const result =
-        await sql`update parcels set revoked=true where id=${id} and (sender=${u.id} or recipient=${u.id}) and (${!m.project} or project=${m.project}) and project in (select id from campaigns where space=${space}) returning id`
+        await sql`update parcels set revoked=true where id=${id} and (sender=${u.id} or recipient=${u.id} or (${admin} and edition is not null)) and (${!m.project} or project=${m.project}) and project in (select id from campaigns where space=${space}) returning id`
       if (!result.length) return denied()
       await event('File access revoked')
       return c.json({ ok: true })
@@ -459,7 +484,7 @@ export function service(
           and (${project}::uuid is null or project=${project})
           and role<>'owner' and (role<>'admin' or ${m.role === 'owner'}) returning principal`
         if (!removed.length) return denied()
-        await tx`update parcels set revoked=true where recipient=${id}
+        await tx`update parcels set revoked=true where (recipient=${id} or (edition is not null and sender=${id}))
           and (${project}::uuid is null or project=${project})
           and project in (select id from campaigns where space=${space})`
       })

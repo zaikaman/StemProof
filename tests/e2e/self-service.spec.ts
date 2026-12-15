@@ -57,6 +57,12 @@ test('real historical walkthrough switches briefs and leaves an empty personal r
   await payments.getByText('Network and transaction details').click()
   const capture = JSON.parse(await readFile('fixtures/receipts/b/capture.json', 'utf8'))
   await expect(payments.getByText(String(capture.ledger), { exact: true })).toBeVisible()
+  const { purchase } = JSON.parse(await readFile('fixtures/receipts/b/order.json', 'utf8'))
+  await expect(payments).toContainText('Historical testnet')
+  await expect(payments.getByRole('link', { name: 'View transaction' })).toHaveAttribute(
+    'href', 'https://stellar.expert/explorer/testnet/tx/' + capture.hash)
+  await expect(payments.getByRole('link', { name: 'View checkout contract' })).toHaveAttribute(
+    'href', 'https://lab.stellar.org/r/testnet/contract/' + purchase.checkout)
   await page.getByText('Master A · fail report').click()
   const download = page.waitForEvent('download')
   await page.getByTestId('pdf-a').click()

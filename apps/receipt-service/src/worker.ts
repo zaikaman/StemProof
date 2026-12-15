@@ -1,3 +1,4 @@
+import { recover } from './recover.ts'
 import type { Capture } from './capture.ts'
 import type { Profile } from './config.ts'
 import { Store, MAX_BUNDLE, LEASE_MS } from './store.ts'
@@ -6,23 +7,6 @@ import { CollectionError, temporary } from './backoff.ts'
 export type Adapters = {
   capture(profile: Profile, txHash: string, signal: AbortSignal): Promise<Capture | null>
   archive(profile: Profile, txHash: string, capture: Capture, signal: AbortSignal): Promise<string>
-}
-
-// This is a publication check only. The studio independently authenticates all
-// ledger data, invocation arguments and transfers before accepting evidence.
-function complete(text: string, hash: string, profile: Profile) {
-  if (Buffer.byteLength(text) > MAX_BUNDLE) throw new CollectionError('unsupported')
-  try {
-    const data = JSON.parse(text)
-    const claim = data.claims[0]
-    if (data.format === 'externalize/bundle/v2' && data.network === profile.passphrase &&
-        ['ledger','scp','next_scp','next_transactions','results','transactions'].every(k => typeof data[k] === 'string' && data[k]) &&
-        Array.isArray(data.claims) && data.claims.length === 1 && claim.kind === 'invocation' &&
-        claim.tx_hash === hash && claim.op_index === 0 && typeof claim.return_value === 'string' && claim.return_value &&
-        Array.isArray(claim.events) && claim.events.length === 4 &&
-        claim.events.every((event: unknown) => typeof event === 'string' && event)) return
-  } catch { /* incomplete or malformed candidate */ }
-  throw new CollectionError('contradiction')
 }
 
 export async function workOnce(store: Store, profile: Profile, adapters: Adapters,
@@ -36,7 +20,10 @@ export async function workOnce(store: Store, profile: Profile, adapters: Adapter
     if (job.capture) {
       const bundle = await adapters.archive(profile, job.txHash, job.capture, signal)
       signal.throwIfAborted()
-      complete(bundle, job.txHash, profile)
+      if (Buffer.byteLength(bundle) > MAX_BUNDLE) throw new CollectionError('unsupported')
+      if (job.capture.txHash !== job.txHash) throw new CollectionError('contradiction')
+      // Recheck adapter output against the durable capture, including after restart.
+      recover(bundle, job.capture, profile.passphrase, 'invocation')
       store.publish(job, bundle, now())
     } else {
       const record = await adapters.capture(profile, job.txHash, signal)

@@ -17,6 +17,8 @@ try {
     if ($LASTEXITCODE){throw 'Workspace service integration checks failed'}
     node "$PSScriptRoot/test/collaboration.test.ts" $port $token
     if ($LASTEXITCODE){throw 'Collaboration checks failed'}
+    node "$PSScriptRoot/test/deliveries.test.ts" $port $token
+    if ($LASTEXITCODE){throw 'Delivery checks failed'}
     node "$PSScriptRoot/test/journey.test.ts" $port $token
     if ($LASTEXITCODE){throw 'Browser collaboration checks failed'}
     node "$PSScriptRoot/test/enrollment.test.ts" $port $token

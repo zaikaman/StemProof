@@ -365,6 +365,8 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
               onClick={() =>
                 share({
                   kind: mode,
+                  edition: prepared.digest,
+                  size: sizes[mode],
                   recipientId: client.recipientId,
                   read: () => {
                     if (store.getState().revision !== prepared.revision || !validate(prepared)[mode])
@@ -379,6 +381,14 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
           )}
         </div>
       ))}
+      {share && sizes && (
+        <p className="room-note">
+          <a className="sp-link-btn" href="#team">
+            Delivery history and revocation
+          </a>{' '}
+          in Team. Revoking access stops future retrievals. Saved copies remain with the recipient.
+        </p>
+      )}
       <p className="sp-field-hint">
         Send private files only to the authorized recipient. Anyone with the backup can recover the individual
         recordings and agreements.

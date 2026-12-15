@@ -1,6 +1,7 @@
-import { DeliveryContext, permissions } from '@stemproof/generated/stemproof.js'
+import { DeliveryContext, permissions, renderMix } from '@stemproof/generated/stemproof.js'
 import type { SignedOrder } from '@stemproof/stellar'
-import { bytes } from '../offers/wire'
+import { decodeArrangement, encodeArrangement } from '../timeline/recipe'
+import { bytes, unhex } from '../offers/wire'
 
 export type Mode = 'listening' | 'private' | 'backup'
 export interface Manifest extends Pick<SignedOrder, 'purchase' | 'privateTerms'> {
@@ -56,5 +57,34 @@ export function withEvidence<T>(
   }
 }
 export function eligibility(input: Inputs): Decision {
-  return withEvidence(input, (context, ...args) => JSON.parse(context.inspect(...args)))
+  const decision: Decision = withEvidence(input, (context, ...args) => JSON.parse(context.inspect(...args)))
+  // A listening file has no embedded evidence, but a solo can still disclose
+  // the recording. Compare actual renderer output, including cancellation.
+  if (
+    decision.readyToSign &&
+    decision.blockers.some((f) => f.reason !== 'BAD_EDITION_SIGNATURE') &&
+    isolatedSource(input)
+  ) {
+    decision.listening = decision.readyToSign = false
+    decision.blockers.push({
+      status: 'fail',
+      target: 'edition',
+      reason: 'ISOLATED_SOURCE',
+      detail: 'This mix isolates one recording. Obtain handoff permission or change the mix.',
+    })
+  }
+  return decision
+}
+
+export function isolatedSource({ manifest, sources }: Inputs) {
+  const encoded = unhex(manifest.edition.recipe, 57)
+  const recipe = decodeArrangement(encoded)
+  const render = (bytes: Uint8Array) => renderMix(bytes, sources[0]!, sources[1]!, sources[2]!).takePcm()
+  const mix = render(encoded)
+  return recipe.tracks.some((track, index) => {
+    if (track.mute || !track.gainQ16) return false
+    const tracks = recipe.tracks.map((t, i) => ({ ...t, mute: i !== index }))
+    const solo = render(encodeArrangement({ ...recipe, tracks }, encoded[1] as 0 | 1))
+    return solo.every((value, i) => value === mix[i])
+  })
 }

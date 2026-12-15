@@ -15,6 +15,7 @@ export interface Decoded {
 }
 
 export interface Candidate extends Decoded {
+  availableStroops?:string
   fresh:boolean[]
   digest:string
   profile:string

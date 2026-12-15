@@ -2,7 +2,7 @@ import { test, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { initSync, review } from '@stemproof/generated/stemproof.js'
 import { write } from './validate'
-import { rights, eligibility } from './eligibility'
+import { rights, eligibility, isolatedSource } from './eligibility'
 
 initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
 const read = (path: string) => readFileSync('fixtures/' + path)
@@ -58,4 +58,10 @@ test('the writers independently reject missing handoff and changes after inspect
   for (const mode of ['listening', 'private', 'backup'] as const) {
     expect(() => write({ ...input, sources: altered }, mode)).toThrow()
   }
+})
+
+test('a clean container still leaks a solo, including when the other recordings are silent', () => {
+  expect(isolatedSource(input)).toBe(false)
+  const silent = sources.map((s, i) => (i === 1 ? s : Buffer.alloc(s.length)))
+  expect(isolatedSource({ ...input, sources: silent })).toBe(true)
 })

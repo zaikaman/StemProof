@@ -69,8 +69,9 @@ test('a conflicting snapshot cannot downgrade a locally captured transaction', a
   const record = await importRecovery(bytes(snapshot(pending)), policy)
   await recordApplied(record.key, attempt)
   await expect(importRecovery(bytes(snapshot(pending)), policy)).rejects.toThrow('Conflicting journal')
-  expect((await db.orders.get(record.key))?.status).toBe('paid')
-  expect((await db.attempts.toArray())[0]?.stage).toBe('confirmed')
+  // The RPC capture survives import, but promotion still needs a matching marker.
+  expect((await db.orders.get(record.key))?.status).toBe('reconciling')
+  expect((await db.attempts.toArray())[0]).toMatchObject({...attempt,rpcChecked:true})
 })
 
 test('rejects unsupported profiles, tampered commitments and invalid policy before writing', async () => {

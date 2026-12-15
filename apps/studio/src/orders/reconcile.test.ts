@@ -17,6 +17,9 @@ test('only conclusive exclusions across all attempts allow retry', () => {
   expect(decide([{...sent,outcome:'failed'}],absent)).toBe('failed')
   expect(decide([sent,{...sent,outcome:'failed'}],absent)).toBe('reconciling')
   expect(decide([{...sent,outcome:'failed'}, {...sent,resumable:true}],absent)).toBe('signed_unsent')
-  expect(decide([{...sent,outcome:'confirmed'},{...sent,outcome:'failed'}],absent)).toBe('paid')
+  const confirmed = {...sent,outcome:'confirmed',ledger:5} as const
+  for (const result of [absent,{state:'unknown'},{state:'conflict'},{state:'matching',ledger:6}] as const)
+    expect(decide([confirmed],result)).toBe('reconciling')
+  expect(decide([confirmed,{...sent,outcome:'failed'}],{state:'matching',ledger:5})).toBe('paid')
   expect(decide([{...sent,outcome:'confirmed'},{...sent,outcome:'confirmed'}],absent)).toBe('reconciling')
 })

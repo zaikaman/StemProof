@@ -105,3 +105,15 @@ test('permanent contradictions block, transient failures redact, malformed outpu
   await run(new CollectionError('unrelated'))
   expect(store.get(id,other)?.reason).toBe('unrelated')
 })
+
+test('an archive from a different ledger cannot be published after restart', async () => {
+  const {store,open} = database()
+  store.register(id,tx,0)
+  store.captured(store.claim(0)!,{...observed,ledger:observed.ledger + 1},0)
+  store.close()
+  const db = open()
+  await workOnce(db,profile,{capture:async () => null,archive:async () => bundle},
+    new AbortController().signal,() => 1)
+  expect(db.get(id,tx)?.state).toBe('blocked')
+  expect(db.bundle(id,tx)).toBeUndefined()
+})

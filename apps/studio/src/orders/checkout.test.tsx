@@ -7,14 +7,16 @@ import type { Candidate, Policy } from '@stemproof/stellar'
 import { ReceiptClient, ReceiptError } from '../receipts/client'
 import { CheckoutReview, OrderDetails, signedOrder, reviewCurrent } from './CheckoutReview'
 import { OrderHistory, readRegistration } from './OrderHistory'
-import { PaymentStatus } from './PaymentStatus'
+import { generate, identify, seal, unseal } from '../sealed'
+import { encodeUpdate, readUpdate, progress } from './paymentUpdate'
+import { ContributorPayment, PaymentStatus } from './PaymentStatus'
 import type { OrderRecord } from './db'
 
 const policy: Policy = JSON.parse(policyFile)
 const { purchase, transactionHash } = JSON.parse(orderFile)
 const candidate: Candidate = {
   txHash: transactionHash, sequence: '1', minTime: '10', maxTime: '100',
-  envelopeXdr: 'private journal only', feeStroops: '1200', profile: policy.epoch,
+  envelopeXdr: 'private journal only', feeStroops: '1200', availableStroops: '90500000', profile: policy.epoch,
   digest: '00'.repeat(32), fresh: [false, true, false],
 }
 const order: OrderRecord = {
@@ -39,6 +41,9 @@ test('review shows the entire order, separate network costs, and fresh eligibili
   }
   expect(html).toContain('6 XLM')
   expect(html).toContain('0.00012 XLM')
+  expect(html).toContain('Spendable balance')
+  expect(html).toContain('9.05 XLM')
+  expect(html).toContain('6.00012 XLM')
   expect(html).toContain('Testnet')
   expect(html).toContain('Eligible for account creation')
   expect(html).not.toContain('Account created')
@@ -46,7 +51,7 @@ test('review shows the entire order, separate network costs, and fresh eligibili
 })
 
 test('only the reviewed order and policy within the same time window remain actionable', () => {
-  const review = {candidate, order, policy}
+  const review = {candidate, order, policy, availableStroops: candidate.availableStroops!}
   expect(reviewCurrent(review, structuredClone(order), policy, 99)).toBe(true)
   expect(reviewCurrent(review, order, policy, 100)).toBe(false)
   expect(reviewCurrent(review, order, {...policy, lastLedger: 1}, 99)).toBe(false)
@@ -83,4 +88,42 @@ test('history imports only explicit files and treats only missing registrations 
   status.mockRejectedValueOnce(new ReceiptError(404, null)).mockRejectedValueOnce(new ReceiptError(503, 10))
   await expect(readRegistration(client)(policy.epoch, transactionHash)).resolves.toBeNull()
   await expect(readRegistration(client)(policy.epoch, transactionHash)).rejects.toMatchObject({status: 503})
+})
+
+test('each encrypted update describes one payout and never upgrades saved evidence to verified', () => {
+  for (const [status,state] of Object.entries({
+    pending:'submitted',paid:'confirmed',ready:'confirmed',failed:'failed',reconciling:'unresolved',
+  })) {
+    const row = {...order,status:status as OrderRecord['status']}
+    expect(progress(row.status)).toBe(state)
+    for (const [index,part] of ['drums','bass','keys'].entries()) {
+      const data = encodeUpdate(row,index)
+      const item = purchase.items[index]
+      expect(readUpdate(data,part)).toMatchObject({part,state,price:item.price,payee:item.payee,
+        orderId:purchase.orderId,txHash:transactionHash})
+      expect(() => readUpdate(data,'wrong')).toThrow()
+      const raw = new TextDecoder().decode(data)
+      expect(raw).not.toContain(purchase.items[(index+1)%3].payee)
+      expect(raw).not.toContain('Agreement')
+      expect(() => readUpdate(new TextEncoder().encode(raw.replace(item.payee,'bad')),part)).toThrow()
+    }
+  }
+  expect(() => encodeUpdate(order,0)).toThrow()
+  const verified = encodeUpdate({...order,status:'ready'},1,6249523)
+  expect(readUpdate(verified,'bass')).toMatchObject({state:'verified',ledger:6249523})
+  expect(readUpdate(new TextEncoder().encode(transactionHash),'bass')).toEqual({txHash:transactionHash})
+})
+
+test('only the selected musician can decrypt the payout notice and inspect its limits', async () => {
+  const pass = crypto.randomUUID()
+  const recipient = await generate(pass)
+  const other = await generate(pass)
+  const data = encodeUpdate({...order,status:'paid'},2)
+  const sealed = await seal(data,recipient.publicKey,await identify(recipient.publicKey))
+  await expect(unseal(sealed,other.privateKey,pass)).rejects.toThrow()
+  const update = readUpdate(await unseal(sealed,recipient.privateKey,pass),'keys')
+  const html = renderToStaticMarkup(<ContributorPayment update={update} />)
+  for (const field of ['confirmed','2 XLM',purchase.items[2].payee,purchase.orderId,transactionHash,
+    'cannot prove payment']) expect(html).toContain(field)
+  expect(html).not.toContain(purchase.items[1].payee)
 })

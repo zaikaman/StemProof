@@ -25,6 +25,9 @@ export type Share = {
   kind: ParcelKind
   read: () => Uint8Array
   recipientId?: string
+  edition?: string
+  parent?: string
+  size?: number
   part?: string | undefined
 }
 export const ShareContext = createContext<((file: Share) => void) | null>(null)

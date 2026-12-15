@@ -1144,3 +1144,15 @@
 .viewer .review-panel .review-more[open] {
   grid-template-columns: minmax(0, 1fr);
 }
+
+.viewer .delivery-parties {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 12px 24px;
+  overflow-wrap: anywhere;
+}
+.viewer .delivery-parties dt {
+  color: var(--alpha-72);
+  font-size: 13px;
+  font-weight: 580;
+}

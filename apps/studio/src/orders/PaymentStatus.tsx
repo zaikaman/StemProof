@@ -5,6 +5,7 @@ import { paymentSummary } from '@stemproof/stellar'
 import type { OrderRecord, StoredAttempt } from './db'
 import { formatXlm } from './money'
 import type { Status } from './state'
+import { encodeUpdate, progress, readUpdate } from './paymentUpdate'
 import { parts } from '../offers/wire'
 
 // "Ready offline" requires a fresh local verification in ReceiptPanel.
@@ -66,8 +67,43 @@ function Applied({ order, attempt }: { order: OrderRecord; attempt: StoredAttemp
   }
 }
 
-export function PaymentStatus({ order, attempts }: { order: OrderRecord; attempts: StoredAttempt[] }) {
+export function SharePayment({ order, ledger }: { order: OrderRecord; ledger?: number }) {
   const share = useContext(ShareContext)
+  if (!share || !order.txHash || !progress(order.status)) return null
+  return (
+    <div className="mt-2 flex items-center gap-2 flex-wrap">
+      {parts.map((part, slot) => (
+        <button key={part} type="button" className="sp-link-btn"
+          onClick={() => share({ part, kind: 'payment', read: () => encodeUpdate(order, slot, ledger) })}>
+          Share {ledger ? 'verified' : progress(order.status)} update with {part}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function ContributorPayment({ update }: { update: ReturnType<typeof readUpdate> }) {
+  return (
+    <div className="break-words">
+      <strong>Producer’s testnet update</strong>
+      {'state' in update && (
+        <>
+          <p>{update.part} · {update.state === 'failed' ? 'failed or expired' : update.state}
+            {update.ledger && ' on ledger ' + update.ledger}</p>
+          <p>Expected payout · {formatXlm(update.price)} XLM</p>
+          <p>Destination <code className="break-all">{update.payee}</code></p>
+          <p>Order <code className="break-all">{update.orderId}</code></p>
+        </>
+      )}
+      <p>Transaction <code className="break-all">{update.txHash}</code></p>
+      <p className="sp-field-hint">This message alone cannot prove payment. Check your address and amount
+        against the delivered WAV and independent trust files.</p>
+      <a className="sp-link-btn" href="#verify">Check the delivered WAV</a>
+    </div>
+  )
+}
+
+export function PaymentStatus({ order, attempts }: { order: OrderRecord; attempts: StoredAttempt[] }) {
   const { status, txHash, candidate } = order
   return (
     <section aria-label="Payment status" className="fc-band fc-band-tight break-words">
@@ -81,24 +117,7 @@ export function PaymentStatus({ order, attempts }: { order: OrderRecord; attempt
           <span className="sp-field-hint">Transaction</span>
           <code className="sp-mono break-all text-xs">{txHash}</code>
           <Fingerprint label="Transaction hash" value={txHash} />
-          {share &&
-            ['paid', 'ready'].includes(status) &&
-            parts.map((part) => (
-              <button
-                key={part}
-                type="button"
-                className="sp-link-btn"
-                onClick={() =>
-                  share({
-                    part,
-                    kind: 'payment',
-                    read: () => new TextEncoder().encode(txHash),
-                  })
-                }
-              >
-                Share testnet reference with {part}
-              </button>
-            ))}
+          {status !== 'ready' && <SharePayment order={order} />}
         </div>
       )}
 

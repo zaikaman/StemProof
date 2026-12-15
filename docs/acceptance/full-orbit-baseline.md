@@ -50,3 +50,11 @@ T029–T039 cover the [local phone rehearsal](full-orbit-musician.md) and [key r
 ## Connected approvals checkpoint
 
 T040–T053 have a [local browser and service rehearsal](full-orbit-connected.md). The deployment operator owns isolated HTTPS, OIDC, SMTP, private object storage and authority provisioning. The project owner must authorize specific recipients before external delivery. Until then, provider callbacks, mailbox delivery, bucket lifecycle and physical device recovery remain unverified. Keep staging disabled and the offline exchange available.
+
+## Settlement checkpoint
+
+[Phase 7 replay and rollback](us2.md#full-orbit-phase-7-replay-on-15-december-2026) cover T054–T062. [T193 passed](live-pilot.md) on the same post-cutoff contract on 15 December 2026 (ledger 6255763, ~299 seconds from close to collector bundle capture). A separate second live repetition for T063 remains pending operator approval. Independent participant enrollment, external wallet prompts and hosted delivery remain separate checks. Keep historical A/B available during any outage.
+
+## Delivery checkpoint
+
+T064–T072 have [recipient and service evidence](us3.md#full-orbit-phase-8-delivery-on-15-december-2026) and [recut playback results](us4.md#full-orbit-phase-8-reproduction-on-15-december-2026). The release operator owns the remaining T073 check on two physically disconnected computers with independently authenticated files. One Windows machine and two players were available. Cross-device portability remains unverified. Provider deployment and independent audience trials remain separate gates.

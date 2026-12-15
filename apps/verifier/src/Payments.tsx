@@ -16,7 +16,8 @@ export function Payments({ review }: { review: Review }) {
   const { manifest } = review
   const network = c.networkId ?? manifest?.purchase.networkId
   const tx = c.txHash ?? manifest?.edition.transactionHash
-  const verified = Boolean(c.transfers)
+  const checkout = manifest?.purchase.checkout
+  const verified = c.transfers?.length === 3 && c.ledger != null && c.txHash === manifest?.edition.transactionHash
   const [address, enter] = useState('')
   const index = c.transfers?.findIndex((t) => t.payee === address.trim()) ?? -1
   const transfer = c.transfers?.[index]
@@ -62,6 +63,8 @@ export function Payments({ review }: { review: Review }) {
         <dl className="values">
           <dt>Network ID</dt>
           <dd>{network ? <Fingerprint label="Network ID" value={network} /> : 'Unavailable'}</dd>
+          <dt>Checkout contract</dt>
+          <dd>{checkout ? <Fingerprint label="Checkout contract" value={checkout} /> : 'Unavailable'}</dd>
           <dt>Ledger</dt>
           <dd className="numeric">{c.ledger ?? 'Unavailable'}</dd>
           <dt>Purchased</dt>
@@ -69,6 +72,19 @@ export function Payments({ review }: { review: Review }) {
           <dt>Transaction</dt>
           <dd>{tx ? <Fingerprint label="Transaction ID" value={tx} /> : 'Unavailable'}</dd>
         </dl>
+        {verified && (
+          <>
+            <p className="sp-field-hint mt-2">
+              Historical testnet evidence checked locally. Explorer links need an internet connection.
+            </p>
+            <div className="flex flex-wrap gap-3 mt-2">
+              <a className="sp-link-btn" href={'https://stellar.expert/explorer/testnet/tx/' + tx}
+                target="_blank" rel="noopener noreferrer">View transaction</a>
+              <a className="sp-link-btn" href={'https://lab.stellar.org/r/testnet/contract/' + checkout}
+                target="_blank" rel="noopener noreferrer">View checkout contract</a>
+            </div>
+          </>
+        )}
       </details>
       {manifest && (
         <div className="overflow-x-auto mt-3">

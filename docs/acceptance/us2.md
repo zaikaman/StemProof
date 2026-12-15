@@ -58,3 +58,23 @@ The guarded `pnpm test:testnet` preflight rejected the separate one-stroop third
 The valid order was simulated, signed once with the controlled testnet payer key, and broadcast to Stellar Testnet (`deb7f5695f602d6343bc3e168f3ddc36389c677ef3bbd92e643158900f337c76`), closing in ledger 6255763 at 02:41:08 UTC (`1797302468`) with one payer signature and no replacement transaction.
 
 **Passed.** After checkpoint 6255807 published, `exnode` collected the 158,151-byte certified proof bundle at 02:46:07 UTC. Its SHA-256 is `1d9af7b16c73d14c44126b81b8adaf4aabeec395e9cbc1ecd550447b2979622b`. The observation run of `pnpm test:testnet` exited 0 with a matching marker, balance changes, three account creations, fee and certified invocation. With the network disconnected from verification, the WASM settlement verifier accepted the downloaded receipt for this order and rejected it for the negative order.
+
+## Full Orbit Phase 7 replay on 15 December 2026
+
+T054–T062 cover local execution and [two controlled purchases](../release/transactions.md). The table uses stroops. I decoded the account changes in each captured operation and read the fee from the separate transaction result. The last column adds that fee to the magnitude of the operation debit. It is a calculation from the captures. Only the [prior live pilot](#t193-evidence) includes separate account observations.
+
+| Purchase | Testnet ledger | Payer operation | Drums | Bass | Keys | Charged fee | Total debit |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A | 6249523 | -60,000,000 | +20,000,000 | +20,000,000 | +20,000,000 | 99,076 | 60,099,076 |
+| B | 6249541 | -60,000,000 | +20,000,000 | +20,000,000 | +20,000,000 | 99,347 | 60,099,347 |
+
+### Reproduction
+
+- Run `pnpm typecheck` and `pnpm test`. The seven checkout host tests passed, including third-call rollback, incomplete authorization, marker restoration and replay refusal. The controlled asset trace above tests atomicity. The native reserve check in `packages/stellar/src/transaction.test.ts` rejected a one-stroop third payout and accepted the eligible two-XLM case. Actual testnet account creation remains historical.
+- Run `pnpm exec playwright test receipt-service.spec.ts release-journey.spec.ts studio-recovery.spec.ts self-service.spec.ts` after building. A and B retain their three matching transfers across brief changes. In the browser, altering the checkout, asset, payer, amount, destination, order, policy or expected ledger rejected A. The CLI build checks and Rust/WASM replay used the same cleared materials.
+- The interrupted transport test observed zero sends before acknowledged registration, one after deliberate resume and no further send after reopening. The separate SQLite process test restarted during archive assembly. Pending jobs exposed no proof. The archive must match the saved invocation and ledger before publication. Local verification still checks the full proof.
+- In Examples, check both licenses, expand a master’s payments and open Network and transaction details. Compare the contract, ledger, UTC timestamp, transaction and all three payees with the linked captures. Select any abbreviated identifier to inspect its full value offline. Explorer links require connectivity. The browser tests checked destinations without contacting the explorers.
+
+### Judging impact and limits
+
+Working product and code quality gain a visible spendable balance, fee ceiling, durable handoff and independent recovery checks. Extra deployment and marker reads can delay checkout during an outage. Reopen the original order and recheck it. A missing marker response never authorizes another broadcast. Market fit benefits from one encrypted status update per part and a separate address check. A producer may send a stale statement, so the musician must replay the delivered proof. The innovation check remains the independent brief reversal with both payments intact. The [fresh controlled pilot](live-pilot.md) completed SC-03 after this replay.

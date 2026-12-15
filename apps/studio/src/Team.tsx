@@ -1,4 +1,6 @@
-import { projectScope, SymbolIcon } from '@stemproof/ui'
+import { changes, reviewDelivery, type Change, projectScope, SymbolIcon } from '@stemproof/ui'
+import { ContributorPayment } from './orders/PaymentStatus'
+import { readUpdate } from './orders/paymentUpdate'
 import { principal } from './orders/db'
 import { LinkRow } from './Room'
 import { Collaboration } from './Sharing'
@@ -36,6 +38,8 @@ type Member = {
 }
 type Project = { id: string; title: string; version: number }
 export type Parcel = {
+  edition: string | null
+  parent_edition: string | null
   opened: string | null
   part: string | null
   digest: string | null
@@ -47,6 +51,15 @@ export type Parcel = {
   kind: ParcelKind
 }
 export type Overview = {
+  deliveries: (Pick<
+    Parcel,
+    'id' | 'edition' | 'parent_edition' | 'recipient' | 'kind' | 'project' | 'expires'
+  > & {
+    revoked: boolean
+    reads: number
+    last_read: string | null
+    requests: { request: Change; at: string }[]
+  })[]
   notices: { id: string; kind: string; part: string | null; opened: string | null }[]
   projects: Project[]
   members: Member[]
@@ -326,6 +339,8 @@ export function Send({ file }: { file: Share }) {
                 key,
                 id: crypto.randomUUID(),
                 digest: await checksum(encrypted),
+                ...(file.edition ? { edition: file.edition, hours: String(form.get('hours')) } : {}),
+                ...(file.parent ? { parent: file.parent } : {}),
                 ...(file.part ? { part: file.part } : {}),
               })
               const send = () => api(path + 'share?' + query, encrypted)
@@ -334,7 +349,15 @@ export function Send({ file }: { file: Share }) {
                 await new Promise((resolve) => setTimeout(resolve, 1200))
                 return send()
               })
-              tell('Encrypted file shared for seven days. Revoke access in Team.')
+              tell(
+                file.edition
+                  ? 'Shared with ' +
+                      member.email +
+                      ' for ' +
+                      form.get('hours') +
+                      ' hours. See delivery history in Team.'
+                  : 'Encrypted file shared for seven days. Revoke access in Team.',
+              )
             })
           }}
         >
@@ -382,6 +405,26 @@ export function Send({ file }: { file: Share }) {
                 ))}
             </select>
           </label>
+          {file.edition && (
+            <>
+              <p className="room-note">
+                {file.size?.toLocaleString()} bytes ·{' '}
+                {file.kind === 'listening'
+                  ? 'Stereo audio only'
+                  : 'Includes all recordings, agreements and payment evidence'}
+              </p>
+              <label className="sp-field">
+                Hosted access
+                <select className="sp-select" name="hours" defaultValue="24">
+                  <option value="1">One hour</option>
+                  <option value="24">One day</option>
+                  <option value="72">Three days</option>
+                  <option value="168">Seven days</option>
+                </select>
+              </label>
+              <p className="sp-field-hint">Expiry and revocation cannot recall downloaded copies.</p>
+            </>
+          )}
           {file.recipientId && (
             <label className="sp-field">
               Recipient ID confirmed by the client
@@ -455,7 +498,11 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
     })
   const [inviteRole, setInviteRole] = useState('musician')
   const [guest, setGuest] = useState(false)
-  const [opened, displayItem] = useState<{ id: string; url?: string; hash?: string }>()
+  const [opened, displayItem] = useState<{
+    id: string
+    url?: string
+    payment?: ReturnType<typeof readUpdate>
+  }>()
   useEffect(
     () => () => {
       if (opened?.url) URL.revokeObjectURL(opened.url)
@@ -895,6 +942,61 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                     file.
                   </p>
                 )}
+                {!!info.deliveries?.length && (
+                  <details className="my-4">
+                    <summary>Delivery history ({info.deliveries.length})</summary>
+                    <p className="room-note">
+                      Retrievals count encrypted transfers over the last 30 days. Saved copies cannot be
+                      recalled.
+                    </p>
+                    {info.deliveries.map((d) => {
+                      const expired = Date.parse(d.expires) <= Date.now()
+                      return (
+                        <div key={d.id} className="room-list">
+                          <div className="break-all">
+                            <strong>
+                              {info.projects.find((p) => p.id === d.project)?.title} · {d.kind}
+                            </strong>
+                            <p>
+                              {info.members.find((m) => m.id === d.recipient)?.email ?? 'Former participant'}
+                            </p>
+                            <p>Edition {d.edition}</p>
+                            {d.parent_edition && <p>Original {d.parent_edition}</p>}
+                            <p>
+                              {d.revoked ? 'Revoked' : expired ? 'Expired' : 'Expires'}{' '}
+                              {!d.revoked && new Date(d.expires).toLocaleString()}
+                            </p>
+                            <p>
+                              {d.reads} retrievals{' '}
+                              {d.last_read && '· Last ' + new Date(d.last_read).toLocaleString()}
+                            </p>
+                            {d.requests.map((r) => (
+                              <p key={r.request}>
+                                Requested · {changes[r.request]} · {new Date(r.at).toLocaleString()}
+                              </p>
+                            ))}
+                            {d.requests.some((r) => r.request === 'shorter') && (
+                              <a href="#editor" className="sp-link-btn">
+                                Check original in Editor
+                              </a>
+                            )}
+                          </div>
+                          {!expired && !d.revoked && (
+                            <button
+                              className="sp-link-btn"
+                              onClick={() => {
+                                if (confirm('End hosted access? Existing downloads will remain.'))
+                                  change('revoke', { id: d.id })
+                              }}
+                            >
+                              Revoke delivery
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </details>
+                )}
                 <h2 id="inbox">
                   Inbox ·{' '}
                   {info.parcels.filter((p) => !p.opened && p.recipient === user.id).length +
@@ -958,16 +1060,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                           ?.email ?? 'Former participant'}
                         <p className="sp-field-hint">Expires {new Date(p.expires).toLocaleString()}</p>
                       </div>
-                      {opened?.id === p.id && opened.hash && (
-                        <div>
-                          <p>
-                            Producer’s testnet reference. Verify the transaction and payout independently.
-                          </p>
-                          <code className="break-all">{opened.hash}</code>
-                          <a className="sp-link-btn" href="#verify">
-                            Check the delivered WAV
-                          </a>
-                        </div>
+                      {opened?.id === p.id && opened.payment && (
+                        <ContributorPayment update={opened.payment} />
                       )}
                       {opened?.id === p.id && opened.url && (
                         <div>
@@ -988,12 +1082,14 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                           label={
                             ['payment', 'preview', 'request', 'offer'].includes(p.kind)
                               ? 'Decrypt ' + p.kind
-                              : 'Decrypt and download'
+                              : p.edition
+                                ? 'Open protected delivery'
+                                : 'Decrypt and download'
                           }
                           submit={(d) =>
                             void run(async () => {
                               const bytes = await api<ArrayBuffer>(
-                                path + 'download?id=' + p.id,
+                                path + 'download?id=' + p.id + (p.edition ? '&edition=' + p.edition : ''),
                                 undefined,
                                 true,
                               )
@@ -1005,11 +1101,33 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                                 String(d.get('pass')),
                               )
                               await api(path + 'opened', { id: p.id })
+                              if (
+                                p.edition &&
+                                (p.kind === 'listening' || p.kind === 'private' || p.kind === 'backup')
+                              ) {
+                                const edition = p.edition
+                                reviewDelivery({
+                                  file: new File(
+                                    [data.slice()],
+                                    'delivery-' +
+                                      edition.slice(0, 16) +
+                                      (p.kind === 'backup' ? '.stpf' : '.wav'),
+                                  ),
+                                  kind: p.kind,
+                                  edition,
+                                  parent: p.parent_edition,
+                                  expires: p.expires,
+                                  producer: info.members.find((m) => m.id === p.sender)?.email ?? p.sender,
+                                  client: user.email,
+                                  project: info.projects.find((a) => a.id === p.project)?.title ?? p.project,
+                                  request: async (request) => {
+                                    await api(path + 'feedback', { id: p.id, edition, request })
+                                  },
+                                })
+                                return
+                              }
                               if (p.kind === 'payment') {
-                                const hash = new TextDecoder().decode(data)
-                                if (!/^[a-f0-9]{64}$/.test(hash))
-                                  throw Error('Invalid testnet transaction reference.')
-                                displayItem({ id: p.id, hash })
+                                displayItem({ id: p.id, payment: readUpdate(data, p.part) })
                                 return
                               }
                               if (p.kind === 'preview') {

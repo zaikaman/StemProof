@@ -4,7 +4,7 @@ import { Buffer } from 'buffer'
 import capture from '../../../fixtures/receipts/a/capture.json'
 import { purchase } from '../../../fixtures/receipts/a/order.json'
 import { TESTNET } from './deployment.ts'
-import { simulate } from './simulate.ts'
+import { checkFunding, simulate } from './simulate.ts'
 
 const server = vi.hoisted(()=>({
   getNetwork:vi.fn(),getLatestLedger:vi.fn(),getLedgerEntries:vi.fn(),simulateTransaction:vi.fn(),
@@ -49,6 +49,10 @@ test('simulation matches saved resources, and stops for restoration, failed pref
     })
     server.simulateTransaction.mockResolvedValue(sim)
     await expect(run()).resolves.toMatchObject({digest,feeStroops:'115846',fresh:[true,true,true]})
+    const candidate = await run()
+    expect(candidate.availableStroops).toMatch(/^\d+$/)
+    expect(await checkFunding(purchase,candidate,TESTNET)).toEqual({ledger,availableStroops:candidate.availableStroops})
+    await expect(checkFunding(purchase,{...candidate,sequence:'0'},TESTNET)).rejects.toThrow()
     for(const change of [
       {restorePreamble:{transactionData:sim.transactionData}}, {error:'host error'}, {latestLedger:1},
       {minResourceFee:'0'}, {result:{retval:xdr.ScVal.scvVoid(),auth:[]}},

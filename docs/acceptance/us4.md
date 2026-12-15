@@ -51,3 +51,29 @@ pnpm exec playwright test recut
 The pack script extracts its two archives and checks the files before writing `dist/phase6/local-review.json`. For the 15 December run, SHA-256 was `3207f0f8d13a5d328f69dcb4a341db42d75c26e3fd9444e94af7f897627c9b91` for `StemProof-Review.zip` and `08fdd09a24eedf07f1dd5ffe113f62adf860f832ae7ff2f03b2f0374dadd39dd` for `StemProof-Inputs.zip`. Repacking can change ZIP timestamps and hashes. Use the hashes printed for the actual archives transferred.
 
 For an optional independent rerun, use the [reviewer instructions](phase6-review.md) on disconnected devices. Save each reviewer's date, device, browser, player results, sample hashes and normalized findings. Compare the records across reviewers. Automated playback did not assess sound quality and does not count as either independent reviewer.
+
+## Full Orbit Phase 8 reproduction on 15 December 2026
+
+**T073 remains open for two disconnected machines.** One Windows host ran the CLI, network-blocked browser checks and both muted players. These measurements cover playback to completion and decoded samples. They do not assess listening quality.
+
+| Check | Private A | Signed six-second recut |
+|---|---|---|
+| CLI and separate offline Chromium reviews with brief A | Pass | Pass |
+| Edition digest | `8b1cbf87d84e2cec4093264aa5f80ed63202eedf560f2ce8ff861d77a6ee6671` | `7a4230eab82f839072a7091e0b974a38ffe4d5bed1f0fdbaf2842faafdb957a2` |
+| Decoded PCM16LE SHA-256 | `d47ffeed50f95030455098a997b8ef69b81d71eee4e54971bcc844e35470219f` | `1ed54abde22899f92f00cb8ecfa3c900923cc7d1ebe7cb57442e1217757b5e8d` |
+| FFplay elapsed and exit | 15.78 s, exit 0 | 6.21 s, exit 0 |
+| PresentationCore MediaPlayer audio, position and duration | Yes, 15 of 15 s | Yes, 6 of 6 s |
+
+Both files replayed Stellar testnet ledger 6249523, transaction `3bd8c72bc139426afdf3022e9fdc4e052757731b4dd5798c9a3e01b10553d8b5`. The order and three payouts matched. The existing authorized editor signature covers the new edition. No new signature against this purchase or live transaction was attempted. An unrelated editor key, changed grants and out-of-scope use produced no export. A revision request confers no new approval.
+
+~~~powershell
+pnpm exec playwright test delivery.spec.ts recut.spec.ts recut-denied.spec.ts
+foreach ($name in 'a','recut') {
+    $wav = "fixtures/masters/$name.wav"
+    ./dist/stemproof.exe verify $wav --policy fixtures/trust/policy.json --validators fixtures/trust/validators.toml --brief fixtures/briefs/a.json --json
+    ffplay -nodisp -autoexit -volume 0 $wav
+    ffmpeg -v error -i $wav -map 0:a -c:a pcm_s16le -f hash -hash sha256 -
+}
+~~~
+
+For the outstanding cross-machine comparison, follow the [disconnected reviewer instructions](phase6-review.md) with the same authenticated build on each device. Record the player versions, edition digests, payment findings and decoded hashes for each run. See [recipient checks](us3.md#full-orbit-phase-8-delivery-on-15-december-2026).

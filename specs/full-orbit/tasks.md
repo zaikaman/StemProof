@@ -131,18 +131,18 @@
 
 **Independent test** — Replay a genuine receipt offline, reject a different order and prove rollback in the contract suite. In an approved fresh pilot interrupt confirmation, recover once and reconcile each balance and fee without resending.
 
-- [ ] T054 [P] [US5] Cover simultaneous tabs, duplicate clicks, rejection, interrupted submission, unknown status, stale receipts and restart. Assert zero automatic resubmissions after an uncertain result. — `apps/studio/src/orders/journal.test.ts`
-- [ ] T055 [P] [US5] Replay real transfers and collector restart. Reject wrong contract, ledger, asset, payer, amount, destination, order or policy. Check pending and unavailable states never appear settled. — `tests/e2e/receipt-service.spec.ts`
-- [ ] T056 [US5] Display campaign, signed terms, three recipients and payouts, XLM subtotal, network fee, final total, balance, network and explicit wallet approval. Block invalid or changed obligations. — `apps/studio/src/orders/CheckoutReview.tsx`
-- [ ] T057 [US5] Audit the final preflight and durable order lock before submission. Bind the selected wallet and deployment, reject replay and preserve the journal before handoff. — `apps/studio/src/orders/submit.ts`
-- [ ] T058 [US5] Reconcile on restart or interruption against the original order, transaction and settlement marker. Permit retry only after a conclusive safe result. Keep imported journals non-broadcasting. — `apps/studio/src/orders/reconcile.ts`
-- [ ] T059 [US5] Verify durable collection across archive delay, backoff, interrupted writes and restart. Correct gaps in apps/studio/src/receipts/verify.ts before exposing authenticated settlement. — `apps/receipt-service/src/worker.ts`
-- [ ] T060 [US5] Deliver scoped payment progress to each contributor. Show expected amount, destination, order and evidence, distinguishing submitted, confirmed, verified, failed and unresolved. — `apps/studio/src/orders/PaymentStatus.tsx`
-- [ ] T061 [US5] Show expandable genuine network, contract, ledger, timestamp, transaction hash, three transfers and network-correct explorer links. Preserve local inspection when offline and label historical data. — `apps/verifier/src/Payments.tsx`
-- [ ] T062 [US5] Run the atomic rollback, invalid third payout and eligible fresh-account tests against contracts/checkout. Match Rust, browser and CLI replay. Record balance deltas separately from fees. — `docs/acceptance/us2.md`
-- [ ] T063 [US5] Prepare fresh role bindings and approvals in apps/studio/src/demo/LiveOrder.tsx. Only with authorization run pnpm test:testnet, interrupt after submission, reconcile, verify all payouts and archive timing. Record a blocked pilot if prerequisites are missing. — `docs/acceptance/live-pilot.md`
+- [X] T054 [P] [US5] Cover simultaneous tabs, duplicate clicks, rejection, interrupted submission, unknown status, stale receipts and restart. Assert zero automatic resubmissions after an uncertain result. — `apps/studio/src/orders/journal.test.ts`
+- [X] T055 [P] [US5] Replay real transfers and collector restart. Reject wrong contract, ledger, asset, payer, amount, destination, order or policy. Check pending and unavailable states never appear settled. — `tests/e2e/receipt-service.spec.ts`
+- [X] T056 [US5] Display campaign, signed terms, three recipients and payouts, XLM subtotal, network fee, final total, balance, network and explicit wallet approval. Block invalid or changed obligations. — `apps/studio/src/orders/CheckoutReview.tsx`
+- [X] T057 [US5] Audit the final preflight and durable order lock before submission. Bind the selected wallet and deployment, reject replay and preserve the journal before handoff. — `apps/studio/src/orders/submit.ts`
+- [X] T058 [US5] Reconcile on restart or interruption against the original order, transaction and settlement marker. Permit retry only after a conclusive safe result. Keep imported journals non-broadcasting. — `apps/studio/src/orders/reconcile.ts`
+- [X] T059 [US5] Verify durable collection across archive delay, backoff, interrupted writes and restart. Correct gaps in apps/studio/src/receipts/verify.ts before exposing authenticated settlement. — `apps/receipt-service/src/worker.ts`
+- [X] T060 [US5] Deliver scoped payment progress to each contributor. Show expected amount, destination, order and evidence, distinguishing submitted, confirmed, verified, failed and unresolved. — `apps/studio/src/orders/PaymentStatus.tsx`
+- [X] T061 [US5] Show expandable genuine network, contract, ledger, timestamp, transaction hash, three transfers and network-correct explorer links. Preserve local inspection when offline and label historical data. — `apps/verifier/src/Payments.tsx`
+- [X] T062 [US5] Run the atomic rollback, invalid third payout and eligible fresh-account tests against contracts/checkout. Match Rust, browser and CLI replay. Record balance deltas separately from fees. — `docs/acceptance/us2.md`
+- [X] T063 [US5] Prepare fresh role bindings and approvals in apps/studio/src/demo/LiveOrder.tsx. Only with authorization run pnpm test:testnet, interrupt after submission, reconcile, verify all payouts and archive timing. Record a blocked pilot if prerequisites are missing. — `docs/acceptance/live-pilot.md`
 
-**Checkpoint** — SC-03 measured with live and historical evidence separated.
+**Checkpoint** — [Historical replay and rollback](../../docs/acceptance/us2.md#full-orbit-phase-7-replay-on-14-december-2026) passed. SC-03 passed in the [authorized controlled testnet pilot](../../docs/acceptance/live-pilot.md) on 15 December 2026.
 
 ## Phase 8 — User Story 6 — Deliver the right licensed mix (P1)
 
@@ -150,18 +150,18 @@
 
 **Independent test** — In a separate client profile switch briefs, verify a permitted download offline, request a change and revoke hosted access. Reject a source-restricted export and a prohibited recut. Reverify an authorized six-second edition.
 
-- [ ] T064 [P] [US6] Test permission-aware artifacts, isolated-source leakage through backups, wrong campaign, replaced files, missing evidence and unauthorized recuts. Assert original approval and settlement scope. — `tests/e2e/delivery.spec.ts`
-- [ ] T065 [P] [US6] Reject unrelated clients, expired links, revoked sessions, stale editions and requests for restricted objects. Test concurrent revocation and access-log minimization. — `apps/workspace-service/test/deliveries.test.ts`
-- [ ] T066 [US6] Add scoped delivery grants, edition and artifact references, expiry, revocation, access events and revision requests without raw agreements or credentials. — `apps/workspace-service/src/schema.sql`
-- [ ] T067 [US6] Implement authenticated client grants, expiry, revocation, permitted encrypted object retrieval and revision feedback. Register routes in apps/workspace-service/src/service.ts and enforce access on every retrieval. — `apps/workspace-service/src/deliveries.ts`
-- [ ] T068 [US6] Audit both delivery and backup contents against each permission. Refuse unauthorized isolated recordings, report text and embedded sources before upload, including restricted private masters. — `apps/studio/src/export/eligibility.ts`
-- [ ] T069 [US6] Preview the actual package, confirm intended recipient and expiry, create and share a scoped delivery, inspect history, revoke and explain the limits of revoking downloads. — `apps/studio/src/export/DeliveryPanel.tsx`
-- [ ] T070 [US6] Open a focused client view through apps/verifier/src/App.tsx. Include producer, client, project, waveform, duration, dates, permissions, restrictions, approvals, integrity and separate payment findings using the real verifier. — `apps/verifier/src/Delivery.tsx`
-- [ ] T071 [US6] Offer only allowed WAVs, redacted or private reports as permitted, authenticated offline materials and revision requests. Recheck the independent brief, clear stale results and distinguish missing evidence from conflict. — `apps/verifier/src/ReportActions.tsx`
-- [ ] T072 [US6] Route approved changes through the authorized editor. Keep original references, block denied edits, sign the new edition and re-request approval when outside the original scope. — `apps/studio/src/recut/RecutPanel.tsx`
+- [X] T064 [P] [US6] Test permission-aware artifacts, isolated-source leakage through backups, wrong campaign, replaced files, missing evidence and unauthorized recuts. Assert original approval and settlement scope. — `tests/e2e/delivery.spec.ts`
+- [X] T065 [P] [US6] Reject unrelated clients, expired links, revoked sessions, stale editions and requests for restricted objects. Test concurrent revocation and access-log minimization. — `apps/workspace-service/test/deliveries.test.ts`
+- [X] T066 [US6] Add scoped delivery grants, edition and artifact references, expiry, revocation, access events and revision requests without raw agreements or credentials. — `apps/workspace-service/src/schema.sql`
+- [X] T067 [US6] Implement authenticated client grants, expiry, revocation, permitted encrypted object retrieval and revision feedback. Register routes in apps/workspace-service/src/service.ts and enforce access on every retrieval. — `apps/workspace-service/src/deliveries.ts`
+- [X] T068 [US6] Audit both delivery and backup contents against each permission. Refuse unauthorized isolated recordings, report text and embedded sources before upload, including restricted private masters. — `apps/studio/src/export/eligibility.ts`
+- [X] T069 [US6] Preview the actual package, confirm intended recipient and expiry, create and share a scoped delivery, inspect history, revoke and explain the limits of revoking downloads. — `apps/studio/src/export/DeliveryPanel.tsx`
+- [X] T070 [US6] Open a focused client view through apps/verifier/src/App.tsx. Include producer, client, project, waveform, duration, dates, permissions, restrictions, approvals, integrity and separate payment findings using the real verifier. — `apps/verifier/src/Delivery.tsx`
+- [X] T071 [US6] Offer only allowed WAVs, redacted or private reports as permitted, authenticated offline materials and revision requests. Recheck the independent brief, clear stale results and distinguish missing evidence from conflict. — `apps/verifier/src/ReportActions.tsx`
+- [X] T072 [US6] Route approved changes through the authorized editor. Keep original references, block denied edits, sign the new edition and re-request approval when outside the original scope. — `apps/studio/src/recut/RecutPanel.tsx`
 - [ ] T073 [US6] Run recipient delivery and revoked-access checks. Reproduce the master and permitted cut on two disconnected machines and in two ordinary players. Record exact outcomes in docs/acceptance/us4.md. — `docs/acceptance/us3.md`
 
-**Checkpoint** — SC-04 verified without exposing restricted files.
+**Checkpoint** — [SC-04 passed locally](../../docs/acceptance/us3.md#full-orbit-phase-8-delivery-on-14-december-2026). [Two disconnected machines](../../docs/acceptance/us4.md#full-orbit-phase-8-reproduction-on-14-december-2026) remain outstanding for T073.
 
 ## Phase 9 — User Story 7 — Resume and recover without coaching (P2)
 
