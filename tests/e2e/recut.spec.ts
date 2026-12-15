@@ -39,7 +39,7 @@ for (const name of ['recut', 'a']) {
 
 test('disposable musician unlocks and signs a local request, without submitting an order', async ({ page }) => {
   const check = await offlineStudio(page)
-  await page.clock.setFixedTime(new Date('2026-12-15T08:23:51Z'))
+  await page.clock.setFixedTime(new Date('2026-12-15T10:42:27Z'))
   await page.getByRole('button', { name: 'Contributor' }).click()
   const secret = crypto.randomUUID()
   await page.getByLabel('Passphrase', { exact: true }).fill(secret)
@@ -103,6 +103,11 @@ test('disposable musician unlocks and signs a local request, without submitting 
   await expect(page.getByText(/selected account differs from the quote signer/)).toBeVisible()
   await fields.first().setInputFiles(jsonFile(paired))
   await expect(page.getByText('Forwarded brief')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: /I approve this entire order/ })).toBeDisabled()
+  await page.getByLabel('Encrypted key file').setInputFiles({ name: 'key.json', mimeType: 'application/json', buffer: key })
+  await page.getByLabel('Passphrase', { exact: true }).fill(secret)
+  await page.getByRole('button', { name: 'Unlock key' }).click()
+  await expect(page.getByRole('checkbox', { name: /I approve this entire order/ })).toBeEnabled()
   await page.getByRole('checkbox', { name: /I approve this entire order/ }).press('Space')
   const consent = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Sign consent' }).press('Enter')

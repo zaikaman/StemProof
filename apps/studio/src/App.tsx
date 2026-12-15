@@ -24,6 +24,7 @@ import { homeHref } from '@stemproof/ui/site'
 import { type SignedOrder } from '@stemproof/stellar'
 import { validateOrder } from '@stemproof/generated/stemproof.js'
 import { Contributor } from './Contributor'
+import { PayoutConnection } from './offers/PayoutConnection'
 import { PurchasedStudio } from './timeline/Studio'
 import { ProjectForm } from './orders/ProjectForm'
 import { db, type OrderRecord } from './orders/db'
@@ -34,6 +35,7 @@ import { ReceiptPanel } from './receipts/ReceiptPanel'
 import { ReceiptClient } from './receipts/client'
 import { resumeCollection } from './receipts/collect'
 import { TrustSetup } from './trust/TrustSetup'
+import { Provenance, stillCurrent } from '@stemproof/ui'
 import type { TrustBundle } from './trust/PolicyEnroll'
 import { DemoStart } from './demo/DemoStart'
 import { LiveOrder } from './demo/LiveOrder'
@@ -97,6 +99,11 @@ function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefi
 
   return (
     <>
+      {trust.managed && (
+        <div className="fc-band fc-band-tight">
+          <Provenance managed={trust.managed} />
+        </div>
+      )}
       <div className="fc-band fc-band-tight workspace-bar">
         <div className="fc-segmented" role="group" aria-label="Workspace view">
           <button
@@ -137,18 +144,22 @@ function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefi
           <span className="sp-mono text-xs text-[var(--alpha-56)]">
             Ledgers {policy.firstLedger}–{policy.lastLedger} · {policy.signers.length} signers
           </span>
-          <button
-            type="button"
-            className="fc-btn fc-btn-secondary fc-btn-sm"
-            onClick={() =>
-              downloadReview('team.spteam', 'application/octet-stream', reviewKit(bytes, validators))
-            }
-          >
-            Download review kit
-          </button>
-          <p className="sp-field-hint">
-            Share only as an independent reviewer. Confirm the source of both files separately.
-          </p>
+          {!trust.managed && (
+            <>
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={() =>
+                  downloadReview('team.spteam', 'application/octet-stream', reviewKit(bytes, validators))
+                }
+              >
+                Download review kit
+              </button>
+              <p className="sp-field-hint">
+                Share only as an independent reviewer. Confirm the source of both files separately.
+              </p>
+            </>
+          )}
         </details>
       </div>
 
@@ -318,6 +329,27 @@ export function App({
   const [invitation, receive] = useState<File>()
   const [entry, resume] = useState<Entry>()
   const [trust, setTrust] = useState<TrustBundle>()
+  useEffect(() => {
+    if (!trust?.managed) return
+    const managed = trust.managed
+    const expires = managed.packet.payload.expires
+    const controller = new AbortController()
+    const refresh = async () => {
+      const ok = await stillCurrent(managed, controller.signal).catch(() => false)
+      if (!ok && !controller.signal.aborted) setTrust(undefined)
+    }
+    const check = setInterval(refresh, 30000)
+    window.addEventListener('focus', refresh)
+    const timer = setInterval(() => {
+      if (Date.now() >= expires) setTrust(undefined)
+    }, 1000)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+      clearInterval(check)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [trust])
 
   const resolvedHome = homeTarget ?? (import.meta.env.STEMPROOF_SITE ? homeHref : undefined)
   const resolvedVerify = verifyTarget ?? homeHref + '#verify'
@@ -328,7 +360,10 @@ export function App({
       if (homeTarget && (location.hash === homeTarget || !location.hash)) return
       window.scrollTo(0, 0)
       setMode(modeFromHash())
-      if (modeFromHash() !== 'Workspace') resume(undefined)
+      if (modeFromHash() !== 'Workspace') {
+        resume(undefined)
+        setTrust((t) => (t?.managed ? undefined : t))
+      }
       if (modeFromHash() !== 'Contributor desk') receive(undefined)
     }
     window.addEventListener('hashchange', sync)
@@ -510,7 +545,7 @@ export function App({
           ) : mode === 'reviewer' ? (
             <Reviewer />
           ) : mode === 'invited' ? (
-            <Contributor invited />
+            <Contributor invited Connect={PayoutConnection} />
           ) : mode === 'editor' ? (
             <RecutPanel active />
           ) : mode === 'settings' ? (
@@ -528,7 +563,7 @@ export function App({
           ) : mode === 'Testnet examples' ? (
             <Examples start={() => selectMode('Workspace')} />
           ) : mode === 'Contributor desk' ? (
-            <Contributor invitation={invitation} />
+            <Contributor invitation={invitation} Connect={PayoutConnection} />
           ) : trust ? (
             <Workspace trust={trust} entry={entry} />
           ) : (

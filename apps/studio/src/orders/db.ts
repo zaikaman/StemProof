@@ -70,4 +70,13 @@ export class StudioDB extends Dexie {
   }
 }
 
-export const db = new StudioDB()
+export let db = new StudioDB()
+export let principal = ''
+
+// Select the local store before mounting Studio. Never migrate anonymous work implicitly.
+export function selectPrincipal(id: string) {
+  if (id === principal) return
+  db.close()
+  principal = id
+  db = new StudioDB(id ? 'stemproof-studio-' + id : 'stemproof-studio')
+}

@@ -22,12 +22,14 @@ Existing /api/v1 stays available as documented below. The proposed /api/v2 opera
 | Method and suffix | Input → successful response | Scope, retry and lifetime |
 |---|---|---|
 | GET capabilities | empty → {network,profile,checkout,collaboration} | Public, repeatable database readiness check, uncached |
-| GET login, callback | empty then code,state and flow cookie → redirects | PKCE, nonce and verified email, ten-minute single-use flow. Restart on failure |
+| GET login, callback | optional resume=join then code,state and flow cookie → redirects | PKCE, nonce and verified email, ten-minute single-use flow. Only the fixed Team return is allowed. Keep the invitation fragment in the originating tab for up to ten minutes and reopen it manually on failure. |
+| POST renew | {} → {ok} | Verified members rotate the current cookie for 12 hours. Restart pending challenges. Expired sessions must sign in again. |
+| POST profile | {displayName,setup} → {ok} | Verified member only. Own professional name and next step (start, backup, wallet or review). Editable hints confer no authority. |
 | POST logout | empty → {ok} | Delete caller session, repeat safe |
-| GET me | empty → {id,email,guest,notifications,spaces[]} | Current member 12 h or guest 7 d, repeat safe |
+| GET me | empty → {id,email,guest,notifications,spaces[],profile} | Current member 12 h or guest 7 d, repeat safe. Multiple project grants in one space require the scope query parameter with the project UUID on space operations. |
 | POST preferences, key | {notifications} or {key} → {ok} | Own identity, replace until changed, retry identical value |
 | POST spaces | {id,name} → {id} | Member only, UUID deduplication. Confirm ownership via me |
-| POST accept | {token} → {guest} | Once within 24 h. Member email match or legacy project bearer guest. Never retry blindly |
+| POST accept | {token} → {guest} | Once within 24 h. Require invited email for verified accounts. Only project invitations permit legacy bearer guests. Conflicting membership returns 409. Never retry blindly. |
 | GET spaces/{space}/overview | empty → {members,projects,activity,parcels,invitations} | Current membership, project and role filtered, repeat safe |
 | POST project | {id,name,version} → {id} | Producer or admin, zero creates, conflict 409 requires reread |
 | POST invite, cancel | {email,access,project} or {email} → {ok} | Admin, owner for admin grants. Replacement invalidates prior token. Check overview before retry |
@@ -35,7 +37,7 @@ Existing /api/v1 stays available as documented below. The proposed /api/v2 opera
 | POST share | query id,project,recipient,key,kind plus ciphertext → {id} | Current recipient fingerprint and role pair, 42 MiB cap, seven days. Duplicate 409, check inbox |
 | GET download, POST revoke | query id → bytes or {id} → {ok} | Recipient reads, either party revokes. Recheck expiry and revocation on repeat |
 
-Operations after overview share its space prefix. Persistent identity, membership, title and audit metadata have no automatic disposal in v1. Define deployment retention before onboarding. Expired files are pruned with deletion retries. Guest bearer links cannot establish subject identity. No v1 transfer confers approval.
+Operations after overview share its space prefix. Studio sends X-StemProof-Account with the current identity UUID or anonymous on Team calls. A mismatch returns 412 on authenticated operations and invitation acceptance. The cookie establishes identity. A project-specific removal takes the project UUID alongside the member ID. Omitting project removes workspace access across all projects. Persistent identity, membership, title and audit metadata have no automatic disposal in v1. Define deployment retention before onboarding. Expired files are pruned with deletion retries. Guest bearer links cannot establish subject identity. No v1 transfer confers approval.
 
 ### Planned v2 operations
 
@@ -44,7 +46,7 @@ Prefix each path with /api/v2/spaces/{space}/projects/{project}/. Authenticate i
 | Operation | Request → response fields | Additional authorization and retention |
 |---|---|---|
 | POST challenges | purpose,role,part,publicKey,payout,network → id,nonce,subject,expires | Self, testnet only, five minutes, consume once and purge nonce |
-| POST bindings | challengeId,subjectProof,keyProof,payoutProof → id,revision,status | Challenged principal, independent issuer approval required. Discard raw proofs after validation |
+| POST bindings | challengeId,subjectProof,keyProof,payoutProof,optional payoutFormat → id,revision,status | Challenged principal, independent issuer approval required. Discard raw proofs after validation. Set payoutFormat to sep53 only for a Stellar wallet message signature over the same payout text. Omit it for raw Ed25519. Never retry under a different format. |
 | POST policies | epoch,firstLedger,lastLedger,bindingIds,validatorDigest,deploymentDigest → id,revision,issuer,issuedAt,signature | Approved authority only, retain immutable signed history |
 | POST revocations | bindingId,effectiveAt,reasonCode → id,revision,snapshotDigest | Independent authority, append-only, retain effective history |
 | GET policies/{id} | revision → policy,validators,issuer,epoch,issuedAt,expires,revocations,signature | Authorized reviewer or participant, retain dated evidence for license lifetime |
@@ -73,3 +75,14 @@ Return JSON {error,code} for v2 failures, v1 uses {error} for API failures. Use 
 - Receipts v1 keeps the public collector independent, with hash registration, private recovery and full transaction-set verification. Workspace status cannot authorize resubmission.
 - Media v1 retains PCM, RIFF/STPF, arrangement and backup bytes. Ciphertext digests only check transport. Apply source restrictions before encryption.
 - Review v1 receives unchanged brief, policy and validators after independent authentication. Preserve all six checks and Pass, Fail and Unknown. API errors cannot promote a finding.
+
+## Phase 4 enrollment wire details
+
+The v2 trust operations are implemented. Other v2 operations remain planned. All paths below use the project prefix above. See [operator setup](../../../docs/operations/full-orbit-trust.md#phase-4-operator-setup).
+
+- GET trust returns revision, history ordered newest first, bindings visible to the subject or designated reviewer, reviewer, available and pending. History entries contain id, revision, issuer, first_ledger and last_ledger. Read the trust revision before each mutation. Challenges do not advance it. Other successful writes increment it independently of the project title.
+- POST challenges accepts purpose enroll, renew or replace. Role is musician or editor. Part is the public roster label. Use a lowercase hexadecimal Ed25519 key and a separate Stellar G address. Editors send null payout and null payoutProof. The response also contains statement and subjectProof. Check every statement field against the intended enrollment, including subject UUID, scope, role, part, purpose, keys, network, epoch, issuer, expiry and revision. The OIDC session binds subjectProof via HMAC-SHA256 over the subject domain. Return it unchanged from that session. Never log the challenge or proofs.
+- POST bindings takes lowercase hex signatures. Use raw Ed25519 for the signing key. For the payout, use raw Ed25519 or explicitly select sep53 for the wallet message. Construct the UTF-8 bytes of stemproof/enrollment/1/ followed by key or payout, one LF and canonical JSON of statement. Use [proofBytes](../../../packages/ui/src/managedTrust.ts). The server consumes the challenge on successful commit. A pending binding cannot authorize a purchase. Revoke before changing or renewing. Only an independently configured reviewer may approve. Escalate conflicting claims to that reviewer.
+- POST policies accepts a nonempty set of proven binding IDs. The ledger interval must follow all earlier versions. The issuer signs the [canonical payload](../../../packages/ui/src/managedTrust.ts) with Ed25519. Sort object keys in UTF-16 order recursively, preserve array order, use JSON string escaping and safe integers, omit whitespace and encode as UTF-8. The policy and validators are exact UTF-8 strings. Envelope timestamps are UTC Unix milliseconds. The embedded v1 policy still uses decimal seconds.
+- GET policies/{id}?revision={policyRevision} returns payload and signature for the newest snapshot of that immutable policy. Check scope, ID and policy revision against the requested version. The ledger interval and epoch are inside the signed policy. POST snapshots with policyId, operationId and expectedRevision advances asOf without changing the policy. Refresh through the independent reviewer after settlement. POST revocations accepts UTC effectiveAt no later than now and reasonCode withdrawn, compromised or replaced. It appends a signed snapshot to every affected version atomically. Both writes return id, revision and snapshotDigest, the digest of the canonical list of affected packet digests.
+- Expired challenges are pruned every minute. Operation events retain opaque IDs, request digests and public results for 30 days. The retry window is seven days. Never retry a consumed or expired challenge. Signed history, binding references and revocations are retained for the license lifetime.

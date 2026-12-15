@@ -94,7 +94,11 @@ export function KeyManager({
       current.current = session
       setActive(session)
       setExpected('')
-      setStatus('Unlocked. Locks after 5 minutes of inactivity.')
+      setStatus(
+        role === 'musician'
+          ? 'Unlocked for one signature or five minutes.'
+          : 'Unlocked. Locks after 5 minutes of inactivity.',
+      )
       notify.current(session)
     } catch (error) {
       if (token !== operation.current) return
@@ -151,8 +155,10 @@ export function KeyManager({
               <details className="mt-3">
                 <summary>Lost the file or passphrase?</summary>
                 <p className="room-note mt-3">
-                  Check your backups. If you need a new key, ask your reviewer to replace the old one and
-                  request new terms before signing.
+                  Try your encrypted backup with Use existing. If it’s lost, ask your reviewer to revoke the
+                  old binding. Choose Create new, enroll the replacement and request fresh terms. Older offers
+                  need the original signing key. Earlier transfers need their separate transfer key. Signing
+                  in cannot restore either key.
                 </p>
               </details>
             )}
@@ -313,9 +319,25 @@ export function KeyManager({
                   <span>{copied ? 'Copied' : 'Copy key'}</span>
                 </button>
                 {active && (
-                  <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={active.lock}>
-                    Lock key
-                  </button>
+                  <>
+                    <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={active.lock}>
+                      Lock key
+                    </button>
+                    <button
+                      type="button"
+                      className="sp-link-btn"
+                      onClick={() => {
+                        active.lock()
+                        resetInputs()
+                        setCreating(true)
+                        setStatus(
+                          'Ask your reviewer to revoke the old binding before re-enrolling. Keep the original backup.',
+                        )
+                      }}
+                    >
+                      Replace signing key
+                    </button>
+                  </>
                 )}
               </div>
             </div>

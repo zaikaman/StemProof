@@ -15,6 +15,8 @@ try {
     if ($LASTEXITCODE){throw 'Test database unavailable'}
     node "$PSScriptRoot/test.mjs" $port $token
     if ($LASTEXITCODE){throw 'Workspace service integration checks failed'}
+    node "$PSScriptRoot/test/enrollment.test.ts" $port $token
+    if ($LASTEXITCODE){throw 'Managed enrollment checks failed'}
 }finally{
     docker stop $container | Out-Null
 }

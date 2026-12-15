@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ConnectedTrust, projectScope } from '@stemproof/ui'
 import { GridTick, IconFile, SoundField, readReviewKit } from '@stemproof/ui'
 import { validatePolicy } from '@stemproof/generated/stemproof.js'
 import { resolveProfile, type Policy } from '@stemproof/stellar'
@@ -25,6 +26,29 @@ export function TrustSetup({
   const [busy, setBusy] = useState(false)
   const [policyName, setPolicyName] = useState('')
   const [validatorsName, setValidatorsName] = useState('')
+  const scope = projectScope()
+  const [independent, selectIndependent] = useState(false)
+  if (scope && !reviewer && !independent)
+    return (
+      <section className="fc-band">
+        <h2>Managed testnet setup</h2>
+        <ConnectedTrust
+          scope={scope}
+          historical={false}
+          onClear={() => setError('')}
+          onOpen={(managed) => {
+            const { policy, validators } = managed.packet.payload
+            const bytes = new TextEncoder().encode(policy)
+            const snapshot = new TextEncoder().encode(validators)
+            validatePolicy(bytes, snapshot)
+            onOpen({ bytes, validators: snapshot, policy: JSON.parse(policy), managed })
+          }}
+        />
+        <button type="button" className="sp-link-btn mt-3" onClick={() => selectIndependent(true)}>
+          Use independent review files
+        </button>
+      </section>
+    )
 
   async function load(data: FormData | File) {
     setBusy(true)

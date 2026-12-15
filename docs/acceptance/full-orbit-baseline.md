@@ -38,3 +38,11 @@ Used git archive of the revision above, extracted to an empty directory. No copi
 T005–T010 improve working product and code quality. Strict startup may disable a misconfigured installation, so the local path remains available. pnpm typecheck, pnpm build, pnpm bench and pwsh -NoProfile -File apps/workspace-service/test.ps1 passed. Benchmark now verifies the labeled seconds field against each requested tenth-second step and the actual frame slider. The service test rejects missing settings and wrong identity, denies cross-origin writes and restores an absent index while retaining membership across a fresh database connection and service instance. No external identity, mail or storage provider was contacted.
 
 Run pnpm exec playwright test full-orbit-offline.spec.ts receipt-service.spec.ts verifier.spec.ts. Seven tests passed, including five fresh contexts, standalone replay, local-only guidance and durable collector restart. This checks isolation on one host. [Trust policy](../operations/full-orbit-trust.md) and [operations](../../specs/full-orbit/contracts/connected.md) document boundaries for later implementation.
+
+## Managed trust checkpoint
+
+T019–T028 passed the [local Phase 4 checks](full-orbit-trust.md). The independent reviewer owns protected signing and root distribution. The deployment operator owns staging OIDC, HTTPS and credential isolation. Without those integrations, managed issuance stays disabled by default and external custody remains unverified. Historical review and independent import remain available.
+
+## Musician checkpoint
+
+T029–T039 cover the [local phone rehearsal](full-orbit-musician.md) and [key recovery decision](../operations/signing.md). The deployment operator still owns live verified-email and authority checks. The musician owns physical device testing, Varial approval, account activation and funding checks on the approved testnet. Provider return, extension compatibility and phone file handling remain external risks. Keep the portable exchange available.

@@ -1,4 +1,7 @@
-import { Networks, StrKey } from '@stellar/stellar-sdk'
+import { Keypair, Networks, StrKey, xdr } from '@stellar/stellar-sdk'
+import { Buffer } from 'buffer'
+import { TESTNET } from './deployment.ts'
+import { checkNetwork, rpcServer } from './network.ts'
 import { CheckoutError } from './errors.ts'
 
 export interface Wallet {
@@ -7,10 +10,15 @@ export interface Wallet {
   disconnect(): Promise<void>
 }
 
+export interface PayoutWallet extends Wallet {
+  provePayout(message: string): Promise<string>
+  funded(): Promise<boolean>
+}
+
 let generation = 0
 
 /** Called from the user's Connect action only. Never ask the wallet to submit. */
-export async function connectWallet(onChange: () => void): Promise<Wallet> {
+export async function connectWallet(onChange: () => void): Promise<PayoutWallet> {
   const id = ++generation
   const [{ StellarWalletsKit: kit, Networks: kitNetworks }, { VarialModule, VARIAL_ID }] =
     await Promise.all([
@@ -45,6 +53,30 @@ export async function connectWallet(onChange: () => void): Promise<Wallet> {
   const timer = setInterval(() => {void check().catch(()=>{})}, 3000)
   return {
     account,
+    async funded() {
+      await check()
+      const server = rpcServer(TESTNET)
+      await checkNetwork(server, TESTNET)
+      const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({
+        accountId: Keypair.fromPublicKey(account).xdrAccountId(),
+      }))
+      const { entries } = await server.getLedgerEntries(key)
+      await check()
+      const entry = entries[0]?.val
+      return entry?.type === 'account' && entry.account.balance > 0n
+    },
+    async provePayout(message) {
+      if (!message.startsWith('stemproof/enrollment/1/payout\n')) throw new CheckoutError('WalletRefused')
+      await check()
+      const signed = await module.signMessage(message, { address: account, networkPassphrase: Networks.TESTNET })
+        .catch(() => { throw new CheckoutError('WalletRefused') })
+      await check()
+      const signature = Buffer.from(signed.signedMessage, 'base64')
+      if ((signed.signerAddress && signed.signerAddress !== account) ||
+          !Keypair.fromPublicKey(account).verifyMessage(Buffer.from(message), signature))
+        throw new CheckoutError('WalletChanged')
+      return signature.toString('hex')
+    },
     async sign(envelopeXdr) {
       await check()
       const signed = await kit.signTransaction(envelopeXdr, {

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AccountBoundary } from './AccountBoundary'
 import { initSync } from '@stemproof/generated/stemproof.js'
 import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
 import './studio.css'
@@ -31,7 +32,11 @@ export function StudioHost() {
       </div>
     )
   }
-  return <App collaboration={available} homeTarget="#home" verifyTarget="#verify" />
+  return (
+    <AccountBoundary>
+      <App collaboration={available} homeTarget="#home" verifyTarget="#verify" />
+    </AccountBoundary>
+  )
 }
 
 export { loadComparison } from './demo/Fixtures'

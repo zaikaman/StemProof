@@ -1,4 +1,5 @@
 import { MessageCopy, IconCheck } from '@stemproof/ui'
+import type { PayoutConnection } from './PayoutConnection'
 import { validPayout } from '@stemproof/generated/stemproof.js'
 import { useState } from 'react'
 import type { KeySession } from '../keys/session'
@@ -37,7 +38,13 @@ export function PayoutHelp() {
     </details>
   )
 }
-export function Registration({ session }: { session: KeySession | null }) {
+export function Registration({
+  session,
+  Connect,
+}: {
+  session: KeySession | null
+  Connect?: typeof PayoutConnection | undefined
+}) {
   const [payout, set] = useState('')
   const key = session?.role === 'musician' ? session.publicKey : ''
   const valid = validPayout(payout)
@@ -45,8 +52,8 @@ export function Registration({ session }: { session: KeySession | null }) {
     <section className="fc-band" id="payment-setup">
       <h2>2. Set up your payment account</h2>
       <p className="room-note">
-        Test XLM has no cash value. Use a Stellar testnet account you control. The address check can’t confirm
-        ownership or funding.
+        Test XLM has no cash value. Use a Stellar testnet account you control. Typing an address checks its
+        format only.
       </p>
       <label className="sp-field">
         Public testnet address
@@ -65,6 +72,9 @@ export function Registration({ session }: { session: KeySession | null }) {
             ? 'Address format checked.'
             : 'Check the full public address in your test wallet. It starts with G and contains 56 characters.'}
         </p>
+      )}
+      {Connect && location.protocol === 'https:' && (
+        <Connect session={session} payout={payout} select={set} />
       )}
       <PayoutHelp />
       <h2 className="mt-4">3. Confirm with your reviewer</h2>
@@ -118,10 +128,16 @@ function jump(id: string) {
   const control = target?.querySelector<HTMLElement>('input,button,summary')
   ;(control ?? target)?.focus({ preventScroll: true })
 }
-export function Steps({ steps }: { steps: [string, boolean, string][] }) {
+export function Steps({
+  steps,
+  label = 'Quote checklist',
+}: {
+  steps: [string, boolean, string][]
+  label?: string
+}) {
   const next = steps.findIndex(([, done]) => !done)
   return (
-    <ol className="quote-steps" aria-label="Quote checklist">
+    <ol className="quote-steps" aria-label={label}>
       {steps.map(([name, done, id], i) => (
         <li key={name}>
           <button

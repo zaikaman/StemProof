@@ -68,6 +68,20 @@ function quote(slot: number, initialRecipe: string | null = null, flags = 127) {
 }
 const all = () => Promise.all([0, 1, 2].map((i) => quote(i)))
 const check = (q: Quote) => importQuote(encode(q), request(q.item.slot), policy, sources[q.item.slot]!)
+test('an edit while the musician signs invalidates the response', async () => {
+  const input = request(0)
+  const proposal = { flags: 127, payee: policy.signers[0]!.payout!, price: '2',
+    acceptBefore: '3000000000', agreement: 'Single advertisement' }
+  const signing = createQuote(input, proposal, sources[0]!, keys[0]!)
+  proposal.price = '3'
+  await expect(signing).rejects.toThrow(/changed/)
+  const round = freeze(await all(), context, request(0).terms, sources, policy)
+  const offer = makeOffer(round, 0)
+  const pending = signConsent(offer, sources[0]!, keys[0]!)
+  offer.purchase.items[1]!.price = '1'
+  await expect(pending).rejects.toThrow(/changed/)
+})
+
 test('quotes bind the private commitment, recording, payout and exact context', async () => {
   const quotes = await all()
   const q = quotes[0]!

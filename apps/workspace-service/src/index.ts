@@ -1,11 +1,18 @@
 import { serve } from '@hono/node-server'
-import { S3Client, HeadBucketCommand, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3'
+import {
+  S3Client,
+  HeadBucketCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3'
 import postgres from 'postgres'
 import { discovery } from 'openid-client'
 import { createTransport } from 'nodemailer'
 import { migrate, service, prune, type Storage } from './service.ts'
 
 import { loadConfig } from './config.ts'
+import { loadAuthority } from './trust.ts'
 
 const config = loadConfig()
 const { origin, sender, bucket: Bucket, endpoint, region, port, hostname } = config
@@ -32,6 +39,12 @@ const storage: Storage = {
   },
 }
 await migrate(sql)
+let authority
+try {
+  authority = loadAuthority()
+} catch {
+  console.error('Managed trust disabled. Check authority configuration.')
+}
 const app = service(
   sql,
   origin,
@@ -40,6 +53,7 @@ const app = service(
   async (to, text) => {
     await mail.sendMail({ from: sender, to, text, subject: 'StemProof workspace' })
   },
+  authority,
 )
 const timer = setInterval(
   () => void prune(sql, storage).catch(() => console.error('Retention cleanup failed')),

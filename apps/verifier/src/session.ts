@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { provenance } from './files'
 import ReviewWorker from './worker?worker&inline'
 import type { Reply, Request, Result } from './worker'
 import { read, sha256, type External, type Inputs, type Slot } from './files'
@@ -73,6 +74,10 @@ export function useSession() {
     setFiles((previous) => {
       if (!id) return {}
       const next = { ...previous }
+      if ((id === 'policy' || id === 'validators') && previous.policy && provenance.has(previous.policy)) {
+        delete next.policy
+        delete next.validators
+      }
       if (file) next[id] = file
       else delete next[id]
       if (id === 'wav-a') delete next['backup-a']
@@ -108,7 +113,16 @@ export function useSession() {
         try {
           const wav = await read(file, 'wav', signal)
           const backup = sidecar ? await read(sidecar, 'backup', signal) : undefined
-          update(slot, { result: await verify({ wav, backup, ...trust }, signal) })
+          const result = await verify({ wav, backup, ...trust }, signal)
+          const managed = files.policy && provenance.get(files.policy)
+          if (managed) {
+            const purchase = Number(result.report.context.purchasedAt) * 1000
+            if (!purchase || purchase < managed.from || purchase >= managed.until) {
+              update(slot, { error: 'Review required. Obtain a signed snapshot covering the purchase date.' })
+              continue
+            }
+          }
+          update(slot, { result })
         } catch (e) {
           update(slot, { error: e instanceof Error ? e.message : 'Review failed. Select the file again.' })
         }

@@ -19,3 +19,5 @@ export {
 } from './time'
 export * as Dialog from '@radix-ui/react-dialog'
 export { Wave, formatAudioTime } from './Wave'
+export * from './ManagedReview'
+export {authenticate,canonical,proofBytes,type Managed,type Root,type Scope} from './managedTrust'

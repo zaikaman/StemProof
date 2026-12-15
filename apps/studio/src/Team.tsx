@@ -1,4 +1,5 @@
 import { SymbolIcon } from '@stemproof/ui'
+import { principal } from './orders/db'
 import { LinkRow } from './Room'
 import { Collaboration } from './Sharing'
 import { useContext, useEffect, useState } from 'react'
@@ -6,7 +7,24 @@ import { generate, identify, seal, unseal } from './sealed'
 import type { Share, ParcelKind } from './shareContext'
 
 type Space = { id: string; name: string; role: string; project: string | null }
-type User = { id: string; email: string; guest: boolean; notifications: boolean; spaces: Space[] }
+type User = {
+  id: string
+  email: string
+  guest: boolean
+  notifications: boolean
+  spaces: Space[]
+  profile: { displayName: string; setup: string }
+}
+const membership = (s: Space) => s.id + (s.project ? '/' + s.project : '')
+const joinHash = /^#join\/[a-f0-9]{64}$/
+function rememberInvite() {
+  if (!joinHash.test(location.hash)) return
+  try {
+    sessionStorage.setItem('sp-join', JSON.stringify({ hash: location.hash, until: Date.now() + 600000 }))
+  } catch {
+    /* Reopen the original invitation if tab storage is disabled. */
+  }
+}
 type Member = { id: string; email: string; role: string; public_key: string | null; project: string | null }
 type Project = { id: string; title: string; version: number }
 type Parcel = {
@@ -26,20 +44,31 @@ type Overview = {
 }
 const base = '/api/v1/'
 async function api<T = unknown>(path: string, body?: unknown, bytes = false): Promise<T> {
-  const res = await fetch(base + path, {
+  const scoped = path.replace(
+    /^spaces\/([a-f0-9-]{36})\/([a-f0-9-]{36})\/(.+)$/,
+    (_, space, project, op) =>
+      'spaces/' + space + '/' + op + (op.includes('?') ? '&' : '?') + 'scope=' + project,
+  )
+  const res = await fetch(base + scoped, {
     credentials: 'same-origin',
     redirect: 'error',
     cache: 'no-store',
+    headers: { 'X-StemProof-Account': principal || 'anonymous' },
     ...(body === undefined
       ? {}
       : {
           method: 'POST',
           headers: {
+            'X-StemProof-Account': principal || 'anonymous',
             'Content-Type': body instanceof Uint8Array ? 'application/octet-stream' : 'application/json',
           },
           body: body instanceof Uint8Array ? body.slice() : JSON.stringify(body),
         }),
   })
+  if (res.status === 412) {
+    location.reload()
+    throw Error('Account changed. Reopening Team.')
+  }
   if (!res.ok)
     throw Object.assign(
       Error(
@@ -69,15 +98,15 @@ function useTeam() {
   const [busy, wait] = useState(false)
   const [message, tell] = useState('')
   const [error, fail] = useState('')
-  const space = user?.spaces.find((s) => s.id === id)
+  const space = user?.spaces.find((s) => membership(s) === id)
   const path = 'spaces/' + id + '/'
   async function refresh(next = id) {
     const data = await api<User>('me')
-    const selected = data.spaces.find((s) => s.id === next) ?? data.spaces[0]
+    const selected = data.spaces.find((s) => membership(s) === next) ?? data.spaces[0]
     set(data)
-    select(selected?.id ?? '')
+    select(selected ? membership(selected) : '')
     show(undefined)
-    if (selected) show(await api<Overview>('spaces/' + selected.id + '/overview'))
+    if (selected) show(await api<Overview>('spaces/' + membership(selected) + '/overview'))
   }
   async function run(fn: () => Promise<void>) {
     wait(true)
@@ -116,9 +145,19 @@ function useTeam() {
           login &&
           !user &&
           !busy && (
-            <a className="fc-btn fc-btn-primary" href={base + 'login'}>
-              Sign in with email
-            </a>
+            <>
+              <a
+                className="fc-btn fc-btn-primary"
+                onClick={rememberInvite}
+                href={base + (joinHash.test(location.hash) ? 'login?resume=join' : 'login')}
+              >
+                Sign in with email
+              </a>
+              <p className="room-note">
+                Use your provider to recover account access. Reopen the invitation if it doesn’t return here.
+                Signing and transfer keys still need their own backups.
+              </p>
+            </>
           )
         )}
         {user && (
@@ -135,8 +174,9 @@ function useTeam() {
                 onChange={(e) => void run(() => refresh(e.target.value))}
               >
                 {user.spaces.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
+                  <option key={membership(s)} value={membership(s)}>
+                    {s.name} · {s.role}
+                    {s.project ? ' · ' + s.project.slice(0, 8) : ''}
                   </option>
                 ))}
               </select>
@@ -231,7 +271,9 @@ export function Send({ file }: { file: Share }) {
             void run(async () => {
               if (file.recipientId && form.get('recipientId') !== file.recipientId)
                 throw Error('Recipient ID does not match the authorized delivery.')
-              const member = info.members.find((m) => m.id === form.get('person'))
+              const member = info.members.find(
+                (m) => m.id === form.get('person') && (!m.project || m.project === project),
+              )
               if (!member?.public_key) throw Error('Choose a recipient with an encryption key.')
               const key = Array.from(
                 new Uint8Array(
@@ -339,6 +381,19 @@ function Action({
 export default function Team({ onReview }: { onReview: (file: File) => void }) {
   const { header, space, path, busy, run, tell, user, info, refresh } = useTeam()
   const [fingerprint, display] = useState('')
+  useEffect(() => {
+    if (location.search !== '?resume=join' || location.hash !== '#team') return
+    let hash = '#team'
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('sp-join') ?? 'null')
+      sessionStorage.removeItem('sp-join')
+      if (saved?.until > Date.now() && joinHash.test(saved.hash)) hash = saved.hash
+    } catch {
+      /* Only a validated local fragment can be restored. */
+    }
+    history.replaceState(null, '', '/' + hash)
+    if (hash === '#team') tell('Reopen your invitation to continue.')
+  }, [])
   const token = location.hash.match(/^#join\/([a-f0-9]{64})$/)?.[1]
   const admin = space && ['admin', 'owner'].includes(space.role)
   const producer = admin || space?.role === 'producer'
@@ -359,8 +414,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
       <section className="room">
         <h2>Collaborate with local files</h2>
         <p className="room-note">
-          Team sign-in and sharing are unavailable. Exchange files privately or reopen Team when the
-          connected workspace is ready.
+          Team sign-in and sharing are unavailable. Exchange files privately or reopen Team when the connected
+          workspace is ready.
         </p>
         <LinkRow
           title="Prepare requests"
@@ -396,17 +451,72 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
             label="Accept invitation"
             submit={() =>
               void run(async () => {
-                await api('accept', { token })
-                history.replaceState(null, '', '#team')
-                await refresh()
+                const result = await api<{ guest: boolean }>('accept', { token })
+                history.replaceState(null, '', '/#team')
+                if (result.guest) location.reload()
+                else await refresh()
               })
             }
           >
-            Guest access is limited to the invited project. Members must sign in with the invited email first.
+            Sign in with the invited email first to keep this project in your account. Guest access expires
+            after seven days and cannot enroll keys.
           </Action>
         )}
         {user && (
           <>
+            {!user.guest && (
+              <>
+                <button
+                  type="button"
+                  className="sp-link-btn"
+                  onClick={() =>
+                    void run(async () => {
+                      await api('renew', {})
+                      tell('Session renewed for 12 hours. Restart any pending enrollment.')
+                    })
+                  }
+                >
+                  Renew session
+                </button>
+                <details>
+                  <summary>Profile and setup progress</summary>
+                  <Action
+                    key={user.id}
+                    label="Save profile"
+                    submit={(data) =>
+                      void run(async () => {
+                        await api('profile', {
+                          displayName: data.get('displayName'),
+                          setup: data.get('setup'),
+                        })
+                        await refresh()
+                        tell('Profile saved.')
+                      })
+                    }
+                  >
+                    <label className="sp-field">
+                      Professional name
+                      <input
+                        className="sp-input"
+                        name="displayName"
+                        required
+                        maxLength={100}
+                        defaultValue={user.profile.displayName}
+                      />
+                    </label>
+                    <label className="sp-field">
+                      My next step
+                      <select className="sp-select" name="setup" defaultValue={user.profile.setup}>
+                        <option value="start">Create a key</option>
+                        <option value="backup">Check backup</option>
+                        <option value="wallet">Connect test wallet</option>
+                        <option value="review">Review requests</option>
+                      </select>
+                    </label>
+                  </Action>
+                </details>
+              </>
+            )}
             {!user.guest && (
               <Action
                 label="Create workspace"
@@ -450,6 +560,32 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                       required
                       maxLength={100}
                     />
+                    {!user?.guest && space && (
+                      <>
+                        {space.role === 'musician' && (
+                          <a
+                            className="sp-link-btn"
+                            href={'?space=' + space.id + '&project=' + p.id + '#invited'}
+                          >
+                            Set up signing and payout
+                          </a>
+                        )}
+                        {producer && (
+                          <a
+                            className="sp-link-btn"
+                            href={'?space=' + space.id + '&project=' + p.id + '#workspace'}
+                          >
+                            Open managed setup
+                          </a>
+                        )}
+                        <a
+                          className="sp-link-btn"
+                          href={'?space=' + space.id + '&project=' + p.id + '#verify'}
+                        >
+                          Review project WAV
+                        </a>
+                      </>
+                    )}
                   </Action>
                 ))}
                 {producer && (
@@ -471,9 +607,10 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                 )}
                 <h2>People</h2>
                 {info.members.map((m) => (
-                  <div className="room-list" key={m.id}>
+                  <div className="room-list" key={m.id + (m.project ?? '')}>
                     <div>
                       {m.email} · {m.role}
+                      {m.project && ' · ' + info.projects.find((p) => p.id === m.project)?.title}
                       <p className="sp-field-hint">
                         {m.public_key ? 'Transfer key registered' : 'No transfer key'}
                       </p>
@@ -497,7 +634,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                       <button
                         className="sp-link-btn"
                         onClick={() => {
-                          if (confirm('Remove access for ' + m.email + '?')) change('remove', { id: m.id })
+                          if (confirm('Remove access for ' + m.email + '?'))
+                            change('remove', { id: m.id, project: m.project })
                         }}
                       >
                         Remove
@@ -527,7 +665,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                       />
                       <label>
                         <input type="checkbox" checked={guest} onChange={(e) => setGuest(e.target.checked)} />{' '}
-                        Guest access for one project
+                        Limit access to one project
                       </label>
                       <select className="sp-select" name="role" aria-label="Role">
                         {[
@@ -750,7 +888,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
               onClick={() =>
                 void run(async () => {
                   await api('logout', {})
-                  location.replace('/#app')
+                  history.replaceState(null, '', '/#app')
+                  location.reload()
                 })
               }
             >

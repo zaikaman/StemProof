@@ -2,6 +2,13 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { reviewKit } from '../../packages/ui/src/reviewKit'
 import { test, expect } from './offline'
+import {
+  initSync,
+  orderDigest,
+  consentDigest,
+  singleQuoteDigest,
+  verifySignature,
+} from '../../generated/stemproof.js'
 
 const app = pathToFileURL('dist/product/studio/index.html').href
 const kit = {
@@ -171,7 +178,7 @@ test('client brief, producer invitation, saved progress and independent musician
       .getByLabel('Payment wallet address')
       .fill(JSON.parse(readFileSync('fixtures/receipts/a/order.json', 'utf8')).purchase.payer)
     await page.getByLabel('Who can edit').selectOption({ index: 1 })
-    await page.getByLabel('Use from').fill('2026-12-15T15:23')
+    await page.getByLabel('Use from').fill('2026-12-15T17:42')
     await page.getByLabel('Use until').fill('2027-01-01T00:00')
     await page.getByText('Save and prepare requests').click()
     await expect(
@@ -319,6 +326,55 @@ test('client brief, producer invitation, saved progress and independent musician
     await guest.goto(app + '#app')
     await guest.getByRole('button', { name: 'Skip tour' }).click()
     await expect(guest.getByText(/Quote downloaded · Return/)).toBeVisible()
+
+    // Exercise an unsigned order locally. No wallet submission or settlement.
+    initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
+    const { schema, privateTerms, quoteSignature, item, ...context } = JSON.parse(quote.toString())
+    const bytes = (value: unknown) => Buffer.from(JSON.stringify(value))
+    const publicKey = Buffer.from(drummer.publicKey, 'hex')
+    expect(
+      verifySignature(
+        publicKey,
+        singleQuoteDigest(bytes({ ...context, item })),
+        Buffer.from(quoteSignature, 'hex'),
+      ),
+    ).toBe(true)
+    const { purchase } = JSON.parse(readFileSync('fixtures/receipts/a/order.json', 'utf8'))
+    const items = purchase.items.map(({ signature, ...part }: Record<string, unknown>) => ({
+      ...part,
+      acceptBefore: item.acceptBefore,
+    }))
+    items[0] = item
+    const offer = { schema: 'stemproof/offer/1', purchase: { ...context, items }, slot: 0, privateTerms }
+    await guest.goto(app + '#contributor')
+    await guest.getByLabel('Request or offer file').setInputFiles({
+      name: 'final.json',
+      mimeType: 'application/json',
+      buffer: bytes({ ...envelope, file: offer }),
+    })
+    await input.setInputFiles('fixtures/audio/drums.wav')
+    await expect(approval).toBeDisabled()
+    await guest.getByText('Set up or unlock my signing key').click()
+    await guest.getByRole('button', { name: 'Use existing' }).click()
+    await guest
+      .getByLabel('Encrypted key file')
+      .setInputFiles({ name: 'key.json', mimeType: 'application/json', buffer: key })
+    await guest.getByLabel('Passphrase', { exact: true }).fill(secret)
+    await guest.getByRole('button', { name: 'Unlock key', exact: true }).click()
+    await expect(approval).not.toBeChecked()
+    await approval.check()
+    const consentFile = guest.waitForEvent('download')
+    await guest.getByRole('button', { name: 'Sign consent' }).click()
+    const consent = JSON.parse(readFileSync(await (await consentFile).path(), 'utf8'))
+    const digest = orderDigest(
+      bytes({ ...context, items: items.map((part: object) => ({ ...part, signature: '00'.repeat(64) })) }),
+    )
+    expect(consent.orderDigest).toBe(Buffer.from(digest).toString('hex'))
+    expect(verifySignature(publicKey, consentDigest(digest, 0), Buffer.from(consent.signature, 'hex'))).toBe(
+      true,
+    )
+    await expect(approval).toBeDisabled()
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
     await page.goto(app + '#app')
     await page.getByRole('button', { name: 'Skip tour' }).click()
     await expect(page.getByText('Continue working')).toBeVisible()

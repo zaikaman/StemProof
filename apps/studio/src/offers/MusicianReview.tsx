@@ -128,8 +128,7 @@ export function MusicianReview({
   const [signed, store] = useState<import('../shareContext').Share>()
   const [status, setStatus] = useState('')
   const [flags, setFlags] = useState(0)
-  const [approvedBy, approve] = useState<KeySession | null>(null)
-  const approved = !!session && session === approvedBy
+  const [approval, approve] = useState<{ key: KeySession; snapshot: string } | null>(null)
   const [deadlineInput, setDeadlineInput] = useState(() =>
     unixSecondsToUtcInput(Math.floor(Date.now() / 1000) + 86400),
   )
@@ -142,6 +141,9 @@ export function MusicianReview({
   const expectedKey = offer?.purchase.items[offer.slot]?.musician ?? account?.publicKey
   const wrongKey = !!(expectedKey && session && session.publicKey !== expectedKey)
   const key = session?.role === 'musician' && !wrongKey ? session : null
+  const snapshot = () =>
+    JSON.stringify([file, source, brief, comparison, account, intro, review, flags, deadlineInput])
+  const approved = !!key && approval?.key === key && approval.snapshot === snapshot()
 
   async function run(work: () => Promise<void>) {
     setBusy(true)
@@ -188,14 +190,23 @@ export function MusicianReview({
 
   async function sign(values: FormData) {
     if (comparison === 'blocked') throw Error('Resolve the brief mismatch before signing.')
-    if (!file || !key || !source || !approved || !matched || (request && !review)) {
+    if (
+      !file ||
+      !key ||
+      !source ||
+      !approved ||
+      approval?.snapshot !== snapshot() ||
+      !matched ||
+      (request && !review)
+    ) {
       throw new Error('Review the recording and unlock a musician key first.')
     }
     const value = (name: string) => String(values.get(name) ?? '')
     if (
       request &&
       review &&
-      (value('price') !== review.price ||
+      (utcInputToUnixSeconds(value('deadline')) !== utcInputToUnixSeconds(deadlineInput) ||
+        value('price') !== review.price ||
         value('payee') !== review.payee ||
         value('agreement') !== review.agreement)
     ) {
@@ -307,11 +318,26 @@ export function MusicianReview({
         }}
       >
         <fieldset disabled={busy} className="fieldset-reset">
+          {offer && (
+            <Steps
+              label="Final approval checklist"
+              steps={[
+                ['Confirm recording', matched, 'recording-input'],
+                ['Signing key', !!key || signed?.kind === 'consent', 'signing-setup'],
+                [
+                  'Review full order',
+                  !!approved || signed?.kind === 'consent',
+                  matched ? 'final-order' : 'recording-input',
+                ],
+                ['Sign & return', signed?.kind === 'consent', matched ? 'quote-preview' : 'recording-input'],
+              ]}
+            />
+          )}
           {request && (
             <Steps
               steps={[
                 ['Confirm recording', matched, 'recording-input'],
-                ['Signing key', !!key, 'signing-setup'],
+                ['Signing key', !!key || signed?.kind === 'quote', 'signing-setup'],
                 ['Payment account', addressReady, matched ? 'payout-input' : 'recording-input'],
                 ['Choose price', priceReady, matched ? 'price-input' : 'recording-input'],
                 ['Review permissions', !!review, matched ? 'permissions-input' : 'recording-input'],
@@ -390,7 +416,14 @@ export function MusicianReview({
             </div>
           </div>
 
-          {url && <audio className="mt-3 w-full" aria-label="Listen to your recording" controls src={url} />}
+          {url && (
+            <>
+              <p className="room-note mt-3">
+                Listen to your own export. Check the take and part against your session before approving.
+              </p>
+              <audio className="mt-3 w-full" aria-label="Listen to your recording" controls src={url} />
+            </>
+          )}
           {source && (
             <div className="mt-3 flex items-center gap-2 flex-wrap">
               <span className="sp-field-hint">Recording</span>
@@ -481,6 +514,12 @@ export function MusicianReview({
                   Names are unverified labels. Confirm who sent this and check the client and campaign
                   independently before signing.
                 </p>
+                {account && intro?.musician && account.displayLabel !== intro.musician && (
+                  <p className="room-note">
+                    The musician name differs from the selected account. Confirm the alias and public key with
+                    your reviewer before signing.
+                  </p>
+                )}
                 {wrongKey && (
                   <p className="sp-alert sp-alert-fail mb-3" role="alert">
                     The unlocked key doesn’t match this part. Lock it and open the assigned key, or ask your
@@ -622,6 +661,7 @@ export function MusicianReview({
                         <label className="sp-field">
                           Accept before (UTC)
                           <input
+                            name="deadline"
                             type="datetime-local"
                             step="1"
                             className="sp-input"
@@ -700,7 +740,7 @@ export function MusicianReview({
                   )}
 
                   {offer && (
-                    <div className="sp-card">
+                    <div className="sp-card" id="final-order" tabIndex={-1}>
                       <p className="room-note">
                         Signing consent approves the full order below. Check all three payments and your
                         agreement against your quote.
@@ -798,14 +838,17 @@ export function MusicianReview({
                           type="checkbox"
                           disabled={!key || comparison === 'blocked'}
                           checked={approved}
-                          onChange={(event) => approve(event.target.checked ? key : null)}
+                          onChange={(event) =>
+                            approve(event.target.checked && key ? { key, snapshot: snapshot() } : null)
+                          }
                         />
                         <span>
                           I approve this{' '}
-                          {offer ? 'entire order and my agreement' : 'recording, price and terms'}.
+                          {offer ? 'entire order and my agreement' : 'recording, price and terms'}. I matched
+                          my own recording and confirmed the client and payout.
                         </span>
                       </label>
-                      {!key && (
+                      {!key && !signed && (
                         <p className="sp-field-hint">
                           <button
                             className="sp-link-btn"
@@ -861,7 +904,7 @@ export function MusicianReview({
         <div role="status" className="sp-alert sp-alert-pass mt-3">
           {status} Send only the downloaded {signed?.kind} file to the producer privately.{' '}
           {signed?.kind === 'quote'
-            ? 'Keep the original WAV and key for final approval.'
+            ? 'Open the final offer here with your original WAV. Unlock again and review all three payments.'
             : 'Ask for the delivery and check your payout under License & splits after checkout.'}
           <MessageCopy
             text={

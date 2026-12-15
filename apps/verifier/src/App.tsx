@@ -20,6 +20,7 @@ import {
 } from '@stemproof/ui'
 import { useSession, type Selection } from './session'
 import { TrustDetailsBar, TrustToolbar } from './TrustInputs'
+import {projectScope} from '@stemproof/ui'
 import { ReviewInput } from './ReviewInput'
 import { Compare } from './Compare'
 import { Findings, recoveryFor, StatusWord } from './Findings'
@@ -175,7 +176,7 @@ function Review({ brief }: { brief: boolean }) {
   const sidebarFooter = (
     <div className="fc-side-status">
       <div className="flex items-center justify-between gap-2">
-        <span className="offline">Offline</span>
+          <span className="offline">{projectScope()?'Team review':'Offline'}</span>
         <span className="sp-mono text-xs text-[var(--alpha-56)]">In memory</span>
       </div>
       <div className="side-trust-dots">
@@ -196,7 +197,7 @@ function Review({ brief }: { brief: boolean }) {
       groups={import.meta.env.STEMPROOF_SITE ? navigation('verify') : groups}
       sidebarFooter={sidebarFooter}
       sidebarFooterCollapsed={
-        <div className="fc-rail-badge" title="Offline · In memory">
+        <div className="fc-rail-badge" title={projectScope()?'Team review · In memory':'Offline · In memory'}>
           <span className="fc-rail-dot" />
         </div>
       }

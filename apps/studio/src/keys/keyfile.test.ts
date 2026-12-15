@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { createKeyFile, openSigningKey } from './crypto'
 import { encodeKeyFile, parseKeyFile, MAX_FILE_BYTES, type KeyFile } from './keyfile'
 import { unlock, IDLE_MS } from './session'
+import { proofBytes } from '../../../../packages/ui/src/managedTrust'
 
 const passphrase = crypto.randomUUID()
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -80,6 +81,37 @@ describe('portable signing keys', () => {
     expect(await crypto.subtle.verify('Ed25519', publicKey, new Uint8Array(signature), message)).toBe(true)
     session.lock()
     await expect(session.sign(message)).rejects.toThrow()
+  })
+
+  it('spends one unlock on one immutable musician signature and preserves old proofs', async () => {
+    const backup = parseKeyFile(bytes(encodeKeyFile(musician)))
+    const original = await unlock(backup, 'musician', passphrase, musician.publicKey)
+    const digest = crypto.getRandomValues(new Uint8Array(32))
+    const reviewed = digest.slice()
+    const pending = original.sign(digest)
+    digest.fill(0)
+    await expect(original.sign(digest)).rejects.toThrow()
+    const signature = new Uint8Array(await pending)
+    await expect(original.sign(reviewed)).rejects.toThrow()
+    const replacement = await createKeyFile('musician', passphrase, passphrase)
+    await expect(unlock(replacement, 'musician', passphrase, musician.publicKey)).rejects.toThrow()
+    for (const file of [replacement, backup]) {
+      const key = await crypto.subtle.importKey('raw',
+        Uint8Array.from(file.publicKey.match(/../g)!, x => parseInt(x, 16)), 'Ed25519', false, ['verify'])
+      expect(await crypto.subtle.verify('Ed25519', key, signature, reviewed)).toBe(file === backup)
+    }
+  })
+
+  it('uses a separate unlock and domain for enrollment', async () => {
+    const session = await unlock(musician, 'musician', passphrase)
+    const statement = { network: 'testnet', nonce: crypto.randomUUID(), publicKey: musician.publicKey }
+    const signature = new Uint8Array(await session.enroll!(statement))
+    const key = await crypto.subtle.importKey('raw',
+      Uint8Array.from(musician.publicKey.match(/../g)!, x => parseInt(x, 16)), 'Ed25519', false, ['verify'])
+    for (const domain of ['key', 'payout'] as const) {
+      expect(await crypto.subtle.verify('Ed25519', key, signature, proofBytes(domain, statement))).toBe(domain === 'key')
+    }
+    await expect(session.sign(new Uint8Array(32))).rejects.toThrow(/locked/)
   })
 
   it('discards a pending signature on lock and locks idle sessions', async () => {

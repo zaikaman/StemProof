@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { Dexie } from 'dexie'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Candidate, SignedOrder } from '@stemproof/stellar'
-import { StudioDB } from './db'
+import { StudioDB, db as currentStore, selectPrincipal } from './db'
 import { getAttempts, mergeAttempts, saveOrder, toAttempt } from './journal'
 import { approve } from './approve'
 import { cancel, resume } from './lock'
@@ -43,6 +43,26 @@ beforeEach(async () => {
     minTime: String(now-1), maxTime:String(now+100), envelopeXdr:'unsigned' }
 })
 afterEach(async () => { vi.useRealTimers(); await db.delete() })
+
+test('switching accounts isolates drafts and journals without migrating local work', async () => {
+  const first = crypto.randomUUID(), second = crypto.randomUUID()
+  try {
+    selectPrincipal(first)
+    await currentStore.projects.put({ key, profile, updatedAt: Date.now(), data: { digest } })
+    await saveOrder(order, digest, currentStore)
+    for (const account of [second, '']) {
+      selectPrincipal(account)
+      expect(await currentStore.projects.get(key)).toBeUndefined()
+      expect(await currentStore.orders.get(key)).toBeUndefined()
+    }
+    selectPrincipal(first)
+    expect((await currentStore.projects.get(key))?.data).toEqual({ digest })
+    expect((await currentStore.orders.get(key))?.digest).toBe(digest)
+  } finally {
+    selectPrincipal('')
+    for (const id of [first, second]) await Dexie.delete('stemproof-studio-' + id)
+  }
+})
 
 function reopen() {
   db.close()

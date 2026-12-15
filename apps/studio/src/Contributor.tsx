@@ -1,4 +1,5 @@
 import { Registration } from './offers/Setup'
+import type { PayoutConnection } from './offers/PayoutConnection'
 import { useState } from 'react'
 import { KeyManager } from './keys/KeyManager'
 import type { KeySession } from './keys/session'
@@ -6,8 +7,9 @@ import { MusicianReview } from './offers/MusicianReview'
 
 export function Contributor({
   invitation,
+  Connect,
   invited = false,
-}: { invited?: boolean; invitation?: File | undefined } = {}) {
+}: { invited?: boolean; invitation?: File | undefined; Connect?: typeof PayoutConnection } = {}) {
   const [session, setSession] = useState<KeySession | null>(null)
   const keys = (
     <KeyManager
@@ -34,7 +36,8 @@ export function Contributor({
           <h2>You’ve been invited to play</h2>
           <p className="section-lead">
             First, get on the team’s roster. This step gives no permission to use your recording. The producer
-            will send a separate request for your price and terms.
+            will send a separate request for your price and terms. Returning musicians can choose Use existing
+            to reopen their encrypted backup.
           </p>
           <p className="room-note">
             <a href="#contributor" className="sp-link-btn">
@@ -59,8 +62,14 @@ export function Contributor({
           {keys}
         </details>
       )}
+      {!invited && import.meta.env.STEMPROOF_SITE && session?.role !== 'editor' && (
+        <details>
+          <summary className="fc-band fc-band-tight">Check a test wallet or share public details</summary>
+          <Registration session={session} Connect={Connect} />
+        </details>
+      )}
       {(invited || !import.meta.env.STEMPROOF_SITE) && session?.role !== 'editor' && (
-        <Registration session={session} />
+        <Registration session={session} Connect={Connect} />
       )}
       {session?.role === 'editor' && (
         <section className="fc-band fc-band-tight">

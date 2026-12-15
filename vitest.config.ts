@@ -25,7 +25,7 @@ export default defineConfig({
       ] } },
       { extends: true, test: { ...shared, name: 'replay',
         include: ['{apps,packages,tests}/**/*.test.{ts,tsx}'],
-        exclude: [...shared.exclude, '{apps/studio,packages/stellar,tests/signing,tests/recovery,apps/receipt-service,tests/service}/**'],
+        exclude: [...shared.exclude, '{apps/studio,packages/stellar,tests/signing,tests/recovery,apps/receipt-service,apps/workspace-service/test,tests/service}/**'],
       } },
     ],
   },

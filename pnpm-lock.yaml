@@ -130,6 +130,9 @@ importers:
       '@hono/node-server':
         specifier: 2.1.11
         version: 2.1.11(hono@5.0.2)
+      '@stellar/stellar-sdk':
+        specifier: 17.4.0
+        version: 17.4.0
       hono:
         specifier: 5.0.2
         version: 5.0.2

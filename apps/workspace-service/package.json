@@ -9,6 +9,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1189.0",
     "@hono/node-server": "2.1.11",
+    "@stellar/stellar-sdk": "17.4.0",
     "hono": "5.0.2",
     "nodemailer": "10.6.6",
     "openid-client": "6.9.1",

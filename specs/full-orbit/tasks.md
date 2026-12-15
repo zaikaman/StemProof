@@ -69,16 +69,16 @@
 
 **Independent test** — Create a standard project without manual trust input. Verify a genuine binding independently. Substitute a wrong payout or expired deployment and observe a blocked enrollment. Reopen a historical project with its dated policy.
 
-- [ ] T019 [P] [US2] Reject replayed challenges, mismatched network, wrong payout, expired identity, unauthorized issuer, self-approved bindings and conflicting enrollments. — `apps/workspace-service/test/enrollment.test.ts`
-- [ ] T020 [P] [US2] Exercise automatic setup, offline custom policy import, rotation, a forged or unavailable package and historical recheck. Require Unknown or blocked setup for insufficient evidence. — `tests/e2e/full-orbit-trust.spec.ts`
-- [ ] T021 [US2] Add additive migrations for expiring challenges, separately proven bindings, versioned policies, issuer references, revocations and audit events. Retain historical revisions and test rollback. — `apps/workspace-service/src/schema.sql`
-- [ ] T022 [US2] Verify separate domain-bound proofs for authenticated subject, signing key and payout account. Consume each challenge once. Require fresh proof for replacements and route disputes to independent review. — `apps/workspace-service/src/enrollment.ts`
-- [ ] T023 [US2] Generate canonical dated testnet packages from approved deployment and validated bindings. Sign through a protected authority distinct from participants. Refuse unknown epochs and missing authority access. — `apps/workspace-service/src/trust.ts`
-- [ ] T024 [US2] Authorize scoped enrollment, renewal, revocation and historical package retrieval. Record provenance, redact evidence and deny cross-workspace access. — `apps/workspace-service/src/service.ts`
-- [ ] T025 [US2] Authenticate package bytes, issuer, network, version, validity and revocation using independently provisioned roots before passing v1 inputs to packages/ui/src/reviewKit.ts. Reject trust derived solely from a WAV or producer. — `packages/ui/src/managedTrust.ts`
-- [ ] T026 [US2] Default eligible connected projects to managed setup. Show pending, confirmed and review-required states. Keep apps/studio/src/trust/Reviewer.tsx available for independent setup without silent mode switching. — `apps/studio/src/trust/TrustSetup.tsx`
-- [ ] T027 [US2] Retrieve matching authenticated inputs for connected review. Export an offline package with issuer, as-of date and freshness limits. Preserve manual review and expose trust provenance. — `apps/verifier/src/TrustInputs.tsx`
-- [ ] T028 [US2] Prove setup with no manual files and repeat historical review without network. Record independent authority checks, replacement and revocation outcomes, outage behavior and any unavailable integrations. — `docs/acceptance/full-orbit-trust.md`
+- [X] T019 [P] [US2] Reject replayed challenges, mismatched network, wrong payout, expired identity, unauthorized issuer, self-approved bindings and conflicting enrollments. — `apps/workspace-service/test/enrollment.test.ts`
+- [X] T020 [P] [US2] Exercise automatic setup, offline custom policy import, rotation, a forged or unavailable package and historical recheck. Require Unknown or blocked setup for insufficient evidence. — `tests/e2e/full-orbit-trust.spec.ts`
+- [X] T021 [US2] Add additive migrations for expiring challenges, separately proven bindings, versioned policies, issuer references, revocations and audit events. Retain historical revisions and test rollback. — `apps/workspace-service/src/schema.sql`
+- [X] T022 [US2] Verify separate domain-bound proofs for authenticated subject, signing key and payout account. Consume each challenge once. Require fresh proof for replacements and route disputes to independent review. — `apps/workspace-service/src/enrollment.ts`
+- [X] T023 [US2] Generate canonical dated testnet packages from approved deployment and validated bindings. Sign through a protected authority distinct from participants. Refuse unknown epochs and missing authority access. — `apps/workspace-service/src/trust.ts`
+- [X] T024 [US2] Authorize scoped enrollment, renewal, revocation and historical package retrieval. Record provenance, redact evidence and deny cross-workspace access. — `apps/workspace-service/src/service.ts`
+- [X] T025 [US2] Authenticate package bytes, issuer, network, version, validity and revocation using independently provisioned roots before passing v1 inputs to packages/ui/src/reviewKit.ts. Reject trust derived solely from a WAV or producer. — `packages/ui/src/managedTrust.ts`
+- [X] T026 [US2] Default eligible connected projects to managed setup. Show pending, confirmed and review-required states. Keep apps/studio/src/trust/Reviewer.tsx available for independent setup without silent mode switching. — `apps/studio/src/trust/TrustSetup.tsx`
+- [X] T027 [US2] Retrieve matching authenticated inputs for connected review. Export an offline package with issuer, as-of date and freshness limits. Preserve manual review and expose trust provenance. — `apps/verifier/src/TrustInputs.tsx`
+- [X] T028 [US2] Prove setup with no manual files and repeat historical review without network. Record independent authority checks, replacement and revocation outcomes, outage behavior and any unavailable integrations. — `docs/acceptance/full-orbit-trust.md`
 
 **Checkpoint** — Managed and independent provenance distinguishable.
 
@@ -88,19 +88,19 @@
 
 **Independent test** — At 375px use a real invitation or a portable request. Reject a wrong WAV, key and wallet. Sign a quote and then a distinct final offer. Verify both signatures and check a replacement credential cannot sign as the old key.
 
-- [ ] T029 [P] [US3] Test a first-time phone user, existing user, lost device, mismatched source, wrong signing account, wrong network, declined wallet prompt and separate quote and final approval. — `tests/e2e/full-orbit-musician.spec.ts`
-- [ ] T030 [P] [US3] Prove backwards-compatible unlock, invalid recovery rejection, fresh authorization per signature, immutable reviewed bytes and historical verification after replacement. — `apps/studio/src/keys/keyfile.test.ts`
-- [ ] T031 [US3] Extend verified email OIDC sign-in with safe invitation return, expiry, logout, session renewal and recovery. Test that a restored session alone cannot sign or decrypt prior transfers. — `apps/workspace-service/src/auth.ts`
-- [ ] T032 [US3] Persist minimal professional profile and setup status with multiple project memberships. Apply server-side role checks in apps/workspace-service/src/service.ts and isolate browser data across account changes. — `apps/workspace-service/src/schema.sql`
-- [ ] T033 [US3] Evaluate supported passkey-assisted protection against Ed25519 compatibility, device loss and offline needs. Record the chosen protections, device matrix and encrypted-file fallback before implementing. — `docs/operations/signing.md`
-- [ ] T034 [US3] Implement the supported protected local key lifecycle with explicit unlock, lock and replacement. Keep encrypted export and import via apps/studio/src/keys/keyfile.ts. Never substitute login for consent. — `apps/studio/src/keys/session.ts`
-- [ ] T035 [US3] Guide first use, backup, recovery, revocation and re-enrollment. Show only public details for sharing and clearly identify which older assets need their previous key. — `apps/studio/src/keys/KeyManager.tsx`
-- [ ] T036 [US3] Connect a supported testnet wallet, confirm ownership through enrollment, show network and funding state, and offer dedicated test account guidance, reconnect and recovery. Explain that test XLM has no cash value. — `apps/studio/src/offers/Setup.tsx`
-- [ ] T037 [US3] Guide listening and independent source confirmation, price, payout, deadline, permissions, restrictions and agreement review. Preserve alias warnings, wrong-file blocking and the locked-arrangement recovery path. — `apps/studio/src/offers/MusicianReview.tsx`
-- [ ] T038 [US3] Bind the displayed recording, client, scope, price, destination and revision to the exact quote or final offer bytes. Require separate explicit approval and reject intervening edits or wrong keys. — `apps/studio/src/offers/sign.ts`
-- [ ] T039 [US3] Unify invited and returning flows with mobile progress and next steps. Demonstrate enrollment through a portable request before connected inbox integration. Verify both signatures in tests/e2e/people.spec.ts. — `apps/studio/src/Contributor.tsx`
+- [X] T029 [P] [US3] Test a first-time phone user, existing user, lost device, mismatched source, wrong signing account, wrong network, declined wallet prompt and separate quote and final approval. — `tests/e2e/full-orbit-musician.spec.ts`
+- [X] T030 [P] [US3] Prove backwards-compatible unlock, invalid recovery rejection, fresh authorization per signature, immutable reviewed bytes and historical verification after replacement. — `apps/studio/src/keys/keyfile.test.ts`
+- [X] T031 [US3] Extend verified email OIDC sign-in with safe invitation return, expiry, logout, session renewal and recovery. Test that a restored session alone cannot sign or decrypt prior transfers. — `apps/workspace-service/src/auth.ts`
+- [X] T032 [US3] Persist minimal professional profile and setup status with multiple project memberships. Apply server-side role checks in apps/workspace-service/src/service.ts and isolate browser data across account changes. — `apps/workspace-service/src/schema.sql`
+- [X] T033 [US3] Evaluate supported passkey-assisted protection against Ed25519 compatibility, device loss and offline needs. Record the chosen protections, device matrix and encrypted-file fallback before implementing. — `docs/operations/signing.md`
+- [X] T034 [US3] Implement the supported protected local key lifecycle with explicit unlock, lock and replacement. Keep encrypted export and import via apps/studio/src/keys/keyfile.ts. Never substitute login for consent. — `apps/studio/src/keys/session.ts`
+- [X] T035 [US3] Guide first use, backup, recovery, revocation and re-enrollment. Show only public details for sharing and clearly identify which older assets need their previous key. — `apps/studio/src/keys/KeyManager.tsx`
+- [X] T036 [US3] Connect a supported testnet wallet, confirm ownership through enrollment, show network and funding state, and offer dedicated test account guidance, reconnect and recovery. Explain that test XLM has no cash value. — `apps/studio/src/offers/Setup.tsx`
+- [X] T037 [US3] Guide listening and independent source confirmation, price, payout, deadline, permissions, restrictions and agreement review. Preserve alias warnings, wrong-file blocking and the locked-arrangement recovery path. — `apps/studio/src/offers/MusicianReview.tsx`
+- [X] T038 [US3] Bind the displayed recording, client, scope, price, destination and revision to the exact quote or final offer bytes. Require separate explicit approval and reject intervening edits or wrong keys. — `apps/studio/src/offers/sign.ts`
+- [X] T039 [US3] Unify invited and returning flows with mobile progress and next steps. Demonstrate enrollment through a portable request before connected inbox integration. Verify both signatures in tests/e2e/people.spec.ts. — `apps/studio/src/Contributor.tsx`
 
-**Checkpoint** — One signer completes both ceremonies on a phone.
+**Checkpoint** — One signer completed both ceremonies in a 375 px Chromium viewport. See the [Phase 5 rehearsal and external checks](../../docs/acceptance/full-orbit-musician.md).
 
 ## Phase 6 — User Story 4 — Collect approvals across devices (P1)
 

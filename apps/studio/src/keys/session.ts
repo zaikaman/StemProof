@@ -1,3 +1,4 @@
+import { proofBytes } from '../../../../packages/ui/src/managedTrust'
 import { openSigningKey } from './crypto'
 import type { KeyFile, KeyRole } from './keyfile'
 
@@ -5,6 +6,7 @@ export type KeySession = Readonly<{
   role: KeyRole
   publicKey: string
   sign(bytes: Uint8Array): Promise<Uint8Array>
+  enroll?(statement: unknown): Promise<Uint8Array>
   lock(): void
 }>
 
@@ -44,14 +46,31 @@ function session({ role, publicKey }: KeyFile, key: CryptoKey | null, onLock?: (
     if (!key) throw new Error('Signing key is locked.')
     return key
   }
+  let pending = false
+  async function authorize(message: Uint8Array) {
+    if (pending) throw Error('A signature is already in progress.')
+    pending = true
+    try {
+      const bytes = await crypto.subtle.sign('Ed25519', current(), new Uint8Array(message))
+      current()
+      if (role === 'editor') {
+        clearTimeout(timer)
+        until = Date.now() + IDLE_MS
+        timer = setTimeout(lock, IDLE_MS)
+      }
+      return new Uint8Array(bytes)
+    } finally {
+      if (role === 'musician') lock()
+      pending = false
+    }
+  }
   async function sign(message: Uint8Array) {
     if (message.length !== 32) throw new Error('Expected a 32-byte signing digest.')
-    const bytes = await crypto.subtle.sign('Ed25519', current(), new Uint8Array(message))
-    current()
-    clearTimeout(timer)
-    until = Date.now() + IDLE_MS
-    timer = setTimeout(lock, IDLE_MS)
-    return new Uint8Array(bytes)
+    return authorize(message)
   }
-  return Object.freeze({ role, publicKey, sign, lock })
+  async function enroll(statement: unknown) {
+    if (role !== 'musician') throw Error('Unlock a musician key.')
+    return authorize(proofBytes('key', statement))
+  }
+  return Object.freeze({ role, publicKey, sign, enroll, lock })
 }

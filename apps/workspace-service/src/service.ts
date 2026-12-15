@@ -1,4 +1,7 @@
 import { capabilities } from './config.ts'
+import { getCookie } from 'hono/cookie'
+import { Conflict, enroll } from './enrollment.ts'
+import type { Authority } from './trust.ts'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
@@ -24,6 +27,8 @@ export async function migrate(sql: postgres.Sql) {
   await sql.unsafe(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'))
 }
 export async function prune(sql: postgres.Sql, storage: Storage) {
+  await sql`delete from trust_challenges where expires<=now()`
+  await sql`delete from trust_events where at<=now()-interval '30 days'`
   await sql`delete from sessions where expires<=now()`
   await sql`delete from logins where expires<=now()`
   await sql`delete from invites where expires<=now()`
@@ -41,11 +46,34 @@ export function service(
   provider: () => Promise<Configuration>,
   storage: Storage,
   mail: (email: string, text: string) => Promise<void>,
+  authority?: Authority,
 ) {
   const root = new Hono()
   const app = authenticated(sql, origin, provider)
   root.use('*', bodyLimit({ maxSize: limit }))
   root.onError((e, c) => {
+    if (c.req.path.startsWith('/api/v2/')) {
+      if (e instanceof Conflict)
+        return c.json({ error: e.message, code: 'conflict', currentRevision: e.currentRevision }, 409)
+      if (e instanceof HTTPException)
+        return c.json(
+          {
+            error: e.message,
+            code:
+              e.status === 403
+                ? 'denied'
+                : e.status === 410
+                  ? 'expired'
+                  : e.status === 503
+                    ? 'unavailable'
+                    : 'invalid_input',
+          },
+          e.status,
+        )
+      if (e instanceof SyntaxError || e instanceof z.ZodError)
+        return c.json({ error: 'Check the submitted fields.', code: 'invalid_input' }, 400)
+      return c.json({ error: 'Independent review unavailable.', code: 'unavailable' }, 503)
+    }
     if (e instanceof HTTPException) return c.json({ error: e.message }, e.status)
     if (e instanceof SyntaxError || e instanceof z.ZodError)
       return c.json({ error: 'Check the submitted fields.' }, 400)
@@ -64,7 +92,26 @@ export function service(
     const u = c.get('user')
     const spaces =
       await sql`select s.id,s.name,m.role,m.project from members m join spaces s on m.space=s.id where principal=${u.id} order by name`
-    return c.json({ id: u.id, email: u.email, guest: !u.subject, notifications: u.notifications, spaces })
+    return c.json({
+      id: u.id,
+      email: u.email,
+      guest: !u.subject,
+      notifications: u.notifications,
+      spaces,
+      profile: { displayName: u.display_name ?? '', setup: u.setup },
+    })
+  })
+  app.post('/profile', async (c) => {
+    const user = c.get('user')
+    if (!user.subject) return denied()
+    const { displayName, setup } = z
+      .strictObject({
+        displayName: title.regex(/^[^\p{Cc}\p{Cf}]+$/u),
+        setup: z.enum(['start', 'backup', 'wallet', 'review']),
+      })
+      .parse(await c.req.json())
+    await sql`update identities set display_name=${displayName}, setup=${setup} where id=${user.id}`
+    return c.json({ ok: true })
   })
   app.post('/preferences', async (c) => {
     const value = z.boolean().parse((await c.req.json<Record<string, unknown>>()).notifications)
@@ -98,8 +145,11 @@ export function service(
     const u = c.get('user'),
       space = uuid.parse(c.req.param('space')),
       op = c.req.param('op')
-    const [m] = await sql`select * from members where principal=${u.id} and space=${space}`
-    if (!m) return denied()
+    const scope = uuid.optional().parse(c.req.query('scope')) ?? null
+    const grants = await sql`select * from members where principal=${u.id} and space=${space}
+      and (${scope}::uuid is null or project=${scope})`
+    const [m] = grants
+    if (!m || grants.length !== 1) return denied()
     const admin = ['owner', 'admin'].includes(m.role)
     const produce = admin || m.role === 'producer'
     const event = async (action: string) => {
@@ -190,7 +240,7 @@ export function service(
     if (op === 'revoke') {
       const id = uuid.parse(body.id)
       const result =
-        await sql`update parcels set revoked=true where id=${id} and (sender=${u.id} or recipient=${u.id}) and project in (select id from campaigns where space=${space}) returning id`
+        await sql`update parcels set revoked=true where id=${id} and (sender=${u.id} or recipient=${u.id}) and (${!m.project} or project=${m.project}) and project in (select id from campaigns where space=${space}) returning id`
       if (!result.length) return denied()
       await event('File access revoked')
       return c.json({ ok: true })
@@ -262,14 +312,38 @@ export function service(
       await event('Member role changed')
     } else if (op === 'remove') {
       const id = uuid.parse(body.id)
-      const rows =
-        await sql`delete from members where principal=${id} and space=${space} and role<>'owner' and (role<>'admin' or ${m.role === 'owner'}) returning principal`
-      if (!rows.length) return denied()
-      await sql`update parcels set revoked=true where recipient=${id} and project in (select id from campaigns where space=${space})`
+      const project = uuid.nullish().parse(body.project) ?? null
+      await sql.begin(async (tx) => {
+        const removed = await tx`delete from members where principal=${id} and space=${space}
+          and (${project}::uuid is null or project=${project})
+          and role<>'owner' and (role<>'admin' or ${m.role === 'owner'}) returning principal`
+        if (!removed.length) return denied()
+        await tx`update parcels set revoked=true where recipient=${id}
+          and (${project}::uuid is null or project=${project})
+          and project in (select id from campaigns where space=${space})`
+      })
       await event('Membership removed')
     } else return denied()
     return c.json({ ok: true })
   })
   root.route('/api/v1', app)
+  const trust = authenticated(sql, origin, provider, true)
+  trust.on(['GET', 'POST'], '/spaces/:space/projects/:project/:action/:id?', async (c) => {
+    const body = c.req.method === 'POST' ? await c.req.text() : undefined
+    if (body && body.length > 16384) return c.json({ code: 'too_large', error: 'Request too large.' }, 413)
+    const result = await enroll(
+      sql,
+      {
+        ...c.req.param(),
+        actor: c.get('user').id,
+        session: getCookie(c, '__Host-sp-session')!,
+        revision: c.req.query('revision'),
+        body,
+      },
+      authority,
+    )
+    return c.json(result)
+  })
+  root.route('/api/v2', trust)
   return root
 }

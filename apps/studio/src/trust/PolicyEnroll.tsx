@@ -12,6 +12,7 @@ import type { Policy } from '@stemproof/stellar'
 import { randomId } from '../orders/project'
 
 export interface TrustBundle {
+  managed?: import('@stemproof/ui').Managed
   policy: Policy
   bytes: Uint8Array
   validators: Uint8Array

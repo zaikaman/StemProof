@@ -112,6 +112,7 @@ export async function createQuote(
   source: Source,
   key: KeySession,
 ): Promise<Quote> {
+  const reviewed = encode([input, proposal, source.digest, source.frames])
   const request = parseRequest(encode(input))
   if (key.role !== 'musician') throw new Error('Unlock a musician key.')
   const { agreement, flags, payee, price, acceptBefore } = proposal
@@ -134,6 +135,7 @@ export async function createQuote(
   const message = quoteMessage(request, item)
   if (BigInt(acceptBefore) <= BigInt(now())) throw new Error('Choose a future acceptance deadline.')
   const quoteSignature = hex(await key.sign(message))
+  if (reviewed !== encode([input, proposal, source.digest, source.frames])) throw Error('Quote changed. Review again.')
   const value: Quote = { schema: 'stemproof/quote/1', ...contextOf(request), item, privateTerms, quoteSignature }
   return validateQuote(value, request, source, now())
 }

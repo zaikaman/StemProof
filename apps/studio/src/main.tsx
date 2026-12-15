@@ -1,3 +1,4 @@
+import { AccountBoundary } from './AccountBoundary'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 import { App } from './App'
@@ -9,7 +10,7 @@ if (!root) throw new Error('Missing application root')
 try {
   const module = Uint8Array.from(atob(wasm.slice(wasm.indexOf(',') + 1)), c => c.charCodeAt(0))
   initSync({module})
-  createRoot(root).render(<App/>)
+  createRoot(root).render(<AccountBoundary><App/></AccountBoundary>)
 } catch {
   root.textContent = 'Could not initialize the local verifier. Reopen a complete studio build.'
 }

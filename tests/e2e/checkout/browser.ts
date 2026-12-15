@@ -59,10 +59,10 @@ async function signOrder(payer: string) {
     const password = crypto.randomUUID()
     const wrapped = await createKeyFile('musician', password, password)
     privateValues.push(password, wrapped.ciphertext)
-    const session = await unlock(parseKeyFile(encode(wrapped)), 'musician', password)
-    policy.signers[slot]!.publicKey = session.publicKey
+    const reopen = () => unlock(parseKeyFile(encode(wrapped)), 'musician', password, wrapped.publicKey)
+    policy.signers[slot]!.publicKey = wrapped.publicKey
     policy.signers[slot]!.displayLabel = canary + '-name-' + slot
-    return session
+    return { publicKey: wrapped.publicKey, reopen }
   }))
   const musicians=sessions.map((session,slot)=>{
     const person={name:policy.signers[slot]!.displayLabel,email:'',signer:session.publicKey}
@@ -77,13 +77,13 @@ async function signOrder(payer: string) {
     const request:RequestFile = { schema:'stemproof/request/1', ...context, terms, source:source.digest, slot }
     const proposal = {agreement:canary + '-agreement-' + slot, flags:127, price,
       payee:policy.signers[slot]!.payout!, acceptBefore:'3000000000'}
-    const result = await createQuote(request,proposal,source,sessions[slot]!)
+    const result = await createQuote(request,proposal,source,await sessions[slot]!.reopen())
     return importQuote(JSON.stringify(result),request,policy,source)
   }
   const quotes = await Promise.all([0,1,2].map(slot => quote(slot)))
   let round:Round = freeze(quotes,context,terms,sources,policy)
-  const consent = (slot:number) => signConsent(
-    parseOffer(JSON.stringify(makeOffer(round,slot))),sources[slot]!,sessions[slot]!)
+  const consent = async (slot:number) => signConsent(
+    parseOffer(JSON.stringify(makeOffer(round,slot))),sources[slot]!,await sessions[slot]!.reopen())
   const oldConsent = JSON.stringify(await consent(1))
   round = acceptConsent(round,oldConsent)
   const replacement = [await quote(0,'21000000'),...quotes.slice(1)]
@@ -94,7 +94,7 @@ async function signOrder(payer: string) {
     staleRefused = error instanceof Error && /stale/i.test(error.message)
   }
   for (const slot of [2,0,1]) round = acceptConsent(round,JSON.stringify(await consent(slot)))
-  sessions.forEach(session => session.lock())
+
   const order:SignedOrder = {profile:policy.epoch,purchase:signedPurchase(round),privateTerms:replacement.map(q=>q.privateTerms)}
   const digest = validateOrder(encode(order),encode(policy))
   if (digest !== round.digest) throw Error('WASM digest disagrees')

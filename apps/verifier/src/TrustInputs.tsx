@@ -1,4 +1,13 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import {
+  authenticate,
+  ConnectedTrust,
+  projectScope,
+  Provenance,
+  provisionedRoots,
+  type Managed,
+} from '@stemproof/ui'
+import { provenance } from './files'
 import { readReviewKit, Fingerprint, IconCheck, IconFile, IconX, formatUtcSeconds } from '@stemproof/ui'
 import { BriefBuilder } from './BriefBuilder'
 import type { External } from './files'
@@ -93,6 +102,62 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
     )
   }
   const { policy, validators } = session.files
+  const scope = projectScope()
+  const [connected, setConnected] = useState(!!scope)
+  const roots = useRef(provisionedRoots())
+  const managed = policy && provenance.get(policy)
+  const latest = useRef(session)
+  latest.current = session
+  const clear = () => {
+    const { policy, validators, ...rest } = latest.current.files
+    latest.current.replace(rest)
+    fail('')
+  }
+  const apply = (m: Managed) => {
+    provenance.set(m.files.policy, m)
+    latest.current.replace({ ...latest.current.files, ...m.files })
+    fail('')
+  }
+  function input(name: string, root: boolean) {
+    return (
+      <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
+        <input
+          className="sr-only"
+          aria-label={name}
+          type="file"
+          accept=".json"
+          onChange={async (e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (!file) return
+            const run = session.run.current
+            try {
+              if (file.size > 1048576) throw Error()
+              const data = JSON.parse(await file.text())
+              if (run !== session.run.current) return
+              if (root) {
+                roots.current = []
+                if (!Array.isArray(data) || !data.length) throw Error()
+                roots.current = data
+                clear()
+              } else {
+                const result = await authenticate(data, roots.current, scope, true)
+                if (run === session.run.current) apply(result)
+              }
+            } catch {
+              if (run !== session.run.current) return
+              if (root) roots.current = []
+              clear()
+              fail(
+                'Review required. Confirm the separate root and obtain a signed package covering the purchase.',
+              )
+            }
+          }}
+        />
+        {name}
+      </label>
+    )
+  }
   return (
     <div className="review-steps" role="group" aria-label="Independent trust inputs">
       <section>
@@ -115,43 +180,72 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
         <div>
           <h3>3. Independent review</h3>
           <p className="sp-field-hint">
-            Get a review kit (.spteam) or both files directly from your independent reviewer.
+            Get the policy and validator set directly from your independent reviewer.
           </p>
         </div>
         <div className="trust-toolbar">
-          <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
-            <input
-              type="file"
-              className="sr-only"
-              aria-label="Review kit"
-              accept=".spteam"
-              onChange={async (e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (!file) return
-                const run = session.run.current
-                fail('')
-                try {
-                  const kit = await readReviewKit(file)
-                  if (run === session.run.current) session.replace({ ...session.files, ...kit })
-                } catch {
-                  if (run === session.run.current) {
-                    const { policy, validators, ...rest } = session.files
-                    session.replace(rest)
-                    fail('This kit could not be opened. Ask the reviewer to export it again.')
-                  }
-                }
-              }}
-            />
-            {policy && validators ? 'Replace review kit' : 'Open review kit'}
-          </label>
-          <details open={!!(policy || validators)}>
-            <summary>Separate review files</summary>
-            <div className="trust-toolbar mt-2">
-              {pick('policy')}
-              {pick('validators')}
+          {scope && connected ? (
+            <div>
+              <ConnectedTrust scope={scope} historical onOpen={apply} onClear={clear} />
+              <button
+                className="sp-link-btn"
+                onClick={() => {
+                  clear()
+                  setConnected(false)
+                }}
+              >
+                Use independent review files
+              </button>
             </div>
-          </details>
+          ) : (
+            <>
+              <details>
+                <summary>Managed review</summary>
+                <p className="sp-field-hint">
+                  Confirm the roots separately with your reviewer. Never use roots from the producer or the
+                  WAV.
+                </p>
+                <div className="trust-toolbar">
+                  {input('Independent roots', true)}
+                  {input('Signed package', false)}
+                </div>
+              </details>
+              <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
+                <input
+                  type="file"
+                  className="sr-only"
+                  aria-label="Review kit"
+                  accept=".spteam"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!file) return
+                    const run = session.run.current
+                    fail('')
+                    try {
+                      const kit = await readReviewKit(file)
+                      if (run === session.run.current) session.replace({ ...session.files, ...kit })
+                    } catch {
+                      if (run === session.run.current) {
+                        const { policy, validators, ...rest } = session.files
+                        session.replace(rest)
+                        fail('This kit could not be opened. Ask the reviewer to export it again.')
+                      }
+                    }
+                  }}
+                />
+                {policy && validators ? 'Replace review kit' : 'Open review kit'}
+              </label>
+              <details open={!managed && !!(policy || validators)}>
+                <summary>Separate review files</summary>
+                <div className="trust-toolbar mt-2">
+                  {pick('policy')}
+                  {pick('validators')}
+                </div>
+              </details>
+            </>
+          )}
+          {managed && <Provenance managed={managed} />}
           {error && <p role="alert">{error}</p>}
         </div>
       </section>

@@ -15,18 +15,24 @@ type Identity = {
   subject: string | null
   notifications: boolean
   public_key: string | null
+  display_name: string | null
+  setup: string
 }
 export function authenticated(
   sql: postgres.Sql,
   origin: string,
   provider: () => Promise<oidc.Configuration>,
+  trustOnly = false,
 ) {
   const app = new Hono<{ Variables: { user: Identity } }>()
   const callback = origin + '/api/v1/callback'
   async function session(c: Context, id: string, guest = false) {
     const seconds = guest ? 7 * 86400 : 12 * 3600
     const value = secret()
-    await sql`insert into sessions values(${digest(value)},${id},now()+make_interval(secs=>${seconds}))`
+    await sql.begin(async (tx) => {
+      await tx`delete from sessions where digest=${digest(getCookie(c, sessionName) ?? '')}`
+      await tx`insert into sessions values(${digest(value)},${id},now()+make_interval(secs=>${seconds}))`
+    })
     setCookie(c, sessionName, value, { ...options, maxAge: seconds })
   }
   app.use('*', async (c, next) => {
@@ -34,83 +40,109 @@ export function authenticated(
     c.header('Referrer-Policy', 'no-referrer')
     c.header('X-Content-Type-Options', 'nosniff')
     if (c.req.method !== 'GET' && c.req.header('Origin') !== origin)
-      return c.json({ error: 'Invalid origin' }, 403)
+      return c.json({ error: 'Invalid origin', ...(trustOnly ? { code: 'denied' } : {}) }, 403)
     return next()
   })
-  app.get('/login', async (c) => {
-    const id = secret(),
-      state = oidc.randomState(),
-      verifier = oidc.randomPKCECodeVerifier(),
-      nonce = oidc.randomNonce()
-    const url = oidc.buildAuthorizationUrl(await provider(), {
-      redirect_uri: callback,
-      scope: 'openid email',
-      response_type: 'code',
-      state,
-      nonce,
-      code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
-      code_challenge_method: 'S256',
+  if (!trustOnly) {
+    app.get('/login', async (c) => {
+      const id = secret(),
+        state = oidc.randomState(),
+        verifier = oidc.randomPKCECodeVerifier(),
+        nonce = oidc.randomNonce()
+      const url = oidc.buildAuthorizationUrl(await provider(), {
+        redirect_uri: callback,
+        scope: 'openid email',
+        response_type: 'code',
+        state,
+        nonce,
+        code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
+        code_challenge_method: 'S256',
+      })
+      await sql`insert into logins values(${digest(id)},${state},${verifier},${nonce},now()+interval '10 minutes',${c.req.query('resume') === 'join'})`
+      setCookie(c, '__Host-sp-flow', id, { ...options, maxAge: 600 })
+      return c.redirect(url.href)
     })
-    await sql`insert into logins values(${digest(id)},${state},${verifier},${nonce},now()+interval '10 minutes')`
-    setCookie(c, '__Host-sp-flow', id, { ...options, maxAge: 600 })
-    return c.redirect(url.href)
-  })
-  app.get('/callback', async (c) => {
-    const [flow] =
-      await sql`delete from logins where digest=${digest(getCookie(c, '__Host-sp-flow') ?? '')} and expires>now() returning *`
-    if (!flow) return c.text('Login expired. Return to Team to sign in.', 401)
-    deleteCookie(c, '__Host-sp-flow', options)
-    const url = new URL(callback)
-    url.search = new URL(c.req.url).search
-    const grant = await oidc.authorizationCodeGrant(await provider(), url, {
-      expectedNonce: flow.nonce,
-      expectedState: flow.state,
-      pkceCodeVerifier: flow.verifier,
-      idTokenExpected: true,
+    app.get('/callback', async (c) => {
+      const [flow] =
+        await sql`delete from logins where digest=${digest(getCookie(c, '__Host-sp-flow') ?? '')} and expires>now() returning *`
+      if (!flow) return c.text('Login expired. Return to Team to sign in.', 401)
+      deleteCookie(c, '__Host-sp-flow', options)
+      const url = new URL(callback)
+      url.search = new URL(c.req.url).search
+      const grant = await oidc.authorizationCodeGrant(await provider(), url, {
+        expectedNonce: flow.nonce,
+        expectedState: flow.state,
+        pkceCodeVerifier: flow.verifier,
+        idTokenExpected: true,
+      })
+      const claims = grant.claims()
+      if (!claims || claims.email_verified !== true || !z.email().safeParse(claims.email).success)
+        return c.text('Verify your email address before joining.', 403)
+      const [row] =
+        await sql`insert into identities(subject,email) values(${JSON.stringify([claims.iss, claims.sub])},${String(claims.email).toLowerCase()}) on conflict(subject) do update set email=excluded.email returning id`
+      await session(c, row!.id)
+      return c.redirect(origin + (flow.resume_join ? '/?resume=join#team' : '/#team'))
     })
-    const claims = grant.claims()
-    if (!claims || claims.email_verified !== true || !z.email().safeParse(claims.email).success)
-      return c.text('Verify your email address before joining.', 403)
-    const [row] =
-      await sql`insert into identities(subject,email) values(${JSON.stringify([claims.iss, claims.sub])},${String(claims.email).toLowerCase()}) on conflict(subject) do update set email=excluded.email returning id`
-    await session(c, row!.id)
-    return c.redirect(origin + '/#team')
-  })
-  app.post('/logout', async (c) => {
-    await sql`delete from sessions where digest=${digest(getCookie(c, sessionName) ?? '')}`
-    deleteCookie(c, sessionName, options)
-    return c.json({ ok: true })
-  })
+    app.post('/logout', async (c) => {
+      await sql`delete from sessions where digest=${digest(getCookie(c, sessionName) ?? '')}`
+      deleteCookie(c, sessionName, options)
+      return c.json({ ok: true })
+    })
+  }
   app.use('*', async (c, next) => {
     const [identity] = await sql<
       Identity[]
     >`select i.* from sessions s join identities i on i.id=s.principal where s.digest=${digest(getCookie(c, sessionName) ?? '')} and s.expires>now() and (i.expires is null or i.expires>now())`
-    if (c.req.path.endsWith('/accept') && c.req.method === 'POST') {
+    const expected = c.req.header('X-StemProof-Account')
+    if (expected && expected !== (identity?.id ?? 'anonymous'))
+      return c.json({ error: 'Account changed. Reopen Team.' }, 412)
+    if (!trustOnly && c.req.path.endsWith('/accept') && c.req.method === 'POST') {
       const { token } = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }).parse(await c.req.json())
       const result = await sql.begin(async (tx) => {
         const [invite] =
           await tx`select * from invites where digest=${digest(token)} and expires>now() for update`
         if (!invite) return null
-        if (!invite.project && (!identity?.subject || identity.email !== invite.email)) return 'signin'
-        const person = invite.project
+        if ((!invite.project || identity?.subject) && (!identity?.subject || identity.email !== invite.email))
+          return 'signin'
+        const guest = !!invite.project && !identity?.subject
+        const person = guest
           ? (
               await tx`insert into identities(email,expires) values(${invite.email},now()+interval '7 days') returning id`
             )[0]!.id
           : identity!.id
-        await tx`insert into members values(${invite.space},${person},${invite.role},${invite.project}) on conflict do nothing`
+        await tx`select id from identities where id=${person} for update`
+        const existing =
+          await tx`select project from members where space=${invite.space} and principal=${person}
+          and (project is null or ${invite.project}::uuid is null or project=${invite.project})`
+        if (existing.length) return 'conflict'
+        await tx`insert into members values(${invite.space},${person},${invite.role},${invite.project})`
         await tx`delete from invites where digest=${digest(token)}`
         await tx`insert into events(space,actor,action) values(${invite.space},${person},'Invitation accepted')`
-        return { person, guest: !!invite.project }
+        return { person, guest }
       })
       if (!result) return c.json({ error: 'Invitation expired or already used.' }, 410)
+      if (result === 'conflict')
+        return c.json({ error: 'Membership already exists. Ask the owner to check your role.' }, 409)
       if (result === 'signin')
         return c.json({ error: 'Sign in with the invited address, then reopen the invitation.' }, 401)
       if (result.guest) await session(c, result.person, true)
-      return c.json({ ok: true })
+      return c.json({ guest: result.guest })
     }
-    if (!identity) return c.json({ error: 'Sign in to continue.' }, 401)
+    if (!identity)
+      return c.json({ error: 'Sign in to continue.', ...(trustOnly ? { code: 'sign_in' } : {}) }, 401)
     c.set('user', identity)
     return next()
   })
+  if (!trustOnly)
+    app.post('/renew', async (c) => {
+      const user = c.get('user')
+      if (!user.subject) return c.json({ error: 'Guests need a fresh invitation.' }, 403)
+      const value = secret()
+      const rows = await sql`update sessions set digest=${digest(value)}, expires=now()+interval '12 hours'
+      where digest=${digest(getCookie(c, sessionName) ?? '')} and principal=${user.id} and expires>now() returning principal`
+      if (!rows.length) return c.json({ error: 'Sign in again.' }, 401)
+      setCookie(c, sessionName, value, { ...options, maxAge: 43200 })
+      return c.json({ ok: true })
+    })
   return app
 }
