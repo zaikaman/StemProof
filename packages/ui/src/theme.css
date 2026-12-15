@@ -35,11 +35,11 @@
   --accent-border: rgba(15, 118, 110, 0.30);
   --accent-ink: #ffffff;
 
-  --pass: #15803d;
+  --pass: #126d34;
   --pass-bg: rgba(21, 128, 61, 0.10);
-  --fail: #dc2626;
+  --fail: #bc2020;
   --fail-bg: rgba(220, 38, 38, 0.10);
-  --unknown: #b45309;
+  --unknown: #984506;
   --unknown-bg: rgba(180, 83, 9, 0.10);
   --info: #2563eb;
   --info-bg: rgba(37, 99, 235, 0.10);
@@ -890,6 +890,22 @@ html.theme-switching *::after {
   *, *::before, *::after {
     animation: none !important;
     transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+label:has(> input[type="file"]:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.sp-mono, bdi, .sp-alert { overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --ease: 0s linear; }
+  *, *::before, *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }

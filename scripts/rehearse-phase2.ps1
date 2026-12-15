@@ -85,3 +85,5 @@ try {
     }
     [IO.Directory]::Delete($temp.FullName)
 }
+# Negative controls deliberately exit 1. All the assertions above passed.
+$global:LASTEXITCODE = 0

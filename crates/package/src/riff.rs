@@ -10,7 +10,7 @@ pub(crate) fn source(b: &[u8]) -> Result<&[u8], &'static str> {
 }
 fn parse<'a>(b: &'a [u8], format: &[u8]) -> Result<Chunks<'a>, &'static str> {
     if b.len() < 12
-        || b.len() > 40 * 1024 * 1024
+        || b.len() > crate::limits::WAV
         || &b[..4] != b"RIFF"
         || b[4..8] != ((b.len() - 8) as u32).to_le_bytes()
         || &b[8..12] != b"WAVE"
@@ -19,7 +19,7 @@ fn parse<'a>(b: &'a [u8], format: &[u8]) -> Result<Chunks<'a>, &'static str> {
     }
     let mut rest = &b[12..];
     let (mut fmt, mut data, mut evidence) = (false, None, None);
-    for _ in 0..64 {
+    for _ in 0..crate::limits::CHUNKS {
         if rest.is_empty() {
             break;
         }
@@ -47,7 +47,7 @@ fn parse<'a>(b: &'a [u8], format: &[u8]) -> Result<Chunks<'a>, &'static str> {
                 if evidence.is_some() {
                     return Err("DUPLICATE_CHUNK");
                 }
-                if format == MONO || n > 32 * 1024 * 1024 || data.is_none() {
+                if format == MONO || n > crate::limits::EVIDENCE || data.is_none() {
                     return Err("BAD_EVIDENCE");
                 }
                 evidence = Some(payload);
@@ -68,11 +68,11 @@ fn parse<'a>(b: &'a [u8], format: &[u8]) -> Result<Chunks<'a>, &'static str> {
 }
 pub fn write(pcm: &[u8], evidence: Option<&[u8]>) -> Result<Vec<u8>, &'static str> {
     stereo(pcm)?;
-    if evidence.is_some_and(|e| e.len() > 32 * 1024 * 1024) {
+    if evidence.is_some_and(|e| e.len() > crate::limits::EVIDENCE) {
         return Err("BAD_EVIDENCE");
     }
     let size = 44 + pcm.len() + evidence.map_or(0, |e| 8 + e.len() + e.len() % 2);
-    if size > 40 << 20 {
+    if size > crate::limits::WAV {
         return Err("LIMIT");
     }
     let mut out = Vec::with_capacity(size);

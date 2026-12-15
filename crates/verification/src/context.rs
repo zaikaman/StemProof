@@ -35,8 +35,9 @@ impl Context {
             use_code: brief.map(|b| b.use_code),
             use_at: brief.map(|b| b.use_at),
             policy_id: policy.map(|p| p.policy_id),
-            policy_hash: (raw.len() <= 131072 && !raw.trim_ascii().is_empty())
-                .then(|| hex::encode(Sha256::digest(raw))),
+            policy_hash: (raw.len() <= stemproof_package::limits::RECORD
+                && !raw.trim_ascii().is_empty())
+            .then(|| hex::encode(Sha256::digest(raw))),
             policy_date: policy.map(|p| p.issued_at),
             ..Self::default()
         }

@@ -18,6 +18,7 @@ interface SignerDraft {
   role: 'musician' | 'editor'
   displayLabel: string
   publicKey: string
+  confirmed?: boolean
   payout: string
 }
 
@@ -63,6 +64,8 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
   const [signers, setSigners] = useState<SignerDraft[]>(initialSigners)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [checkedDeployment, checkDeployment] = useState(false)
+  const approved = checkedDeployment && !!validatorHash && signers.every(row => row.confirmed)
   const [built, setBuilt] = useState<TrustBundle | null>(null)
 
   const validatorBytes = useDefaultValidators
@@ -75,8 +78,11 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
       setValidatorHash('')
       return
     }
+    setValidatorHash('')
     void sha256Hex(validatorBytes).then((hash) => {
       if (active) setValidatorHash(hash)
+    }).catch(() => {
+      if (active) setError('Cannot check the validator hash. Use a browser with Web Crypto.')
     })
     return () => {
       active = false
@@ -85,7 +91,7 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
 
   function updateSigner(id: string, patch: Partial<SignerDraft>) {
     setBuilt(null)
-    setSigners((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)))
+    setSigners((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch, confirmed: patch.confirmed ?? false } : row)))
   }
 
   function addSigner(role: 'musician' | 'editor') {
@@ -111,14 +117,24 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
   async function handleValidatorFile(file: File | undefined) {
     setBuilt(null)
     setError('')
+    checkDeployment(false)
+    setCustomValidators(null)
+    setCustomValidatorsName('')
     if (!file) return
     if (!file.size || file.size > 131_072) {
       setError('Select a validator TOML file up to 128 KiB.')
       return
     }
-    setCustomValidators(new Uint8Array(await file.arrayBuffer()))
-    setCustomValidatorsName(file.name)
-    setUseDefaultValidators(false)
+    setBusy(true)
+    try {
+      setCustomValidators(new Uint8Array(await file.arrayBuffer()))
+      setCustomValidatorsName(file.name)
+      setUseDefaultValidators(false)
+    } catch {
+      setError('Cannot read the validator snapshot. Choose the original TOML again.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function handleEnroll(event: FormEvent) {
@@ -127,6 +143,7 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
     setBuilt(null)
     setBusy(true)
     try {
+      if (!approved) throw new Error('Confirm deployment and all signer details independently.')
       if (!validatorBytes) throw new Error('Choose a validator snapshot TOML file.')
       const first = Number(firstLedger)
       const last = Number(lastLedger)
@@ -136,7 +153,7 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
       if (!Number.isInteger(last) || last < first) {
         throw new Error('Last ledger must be >= first ledger.')
       }
-      if (signers.length < 4) {
+      if (signers.filter(row => row.role === 'musician').length < 3 || !signers.some(row => row.role === 'editor')) {
         throw new Error('Enroll at least 3 musicians and 1 editor.')
       }
       const mappedSigners = signers.map((s) => {
@@ -167,6 +184,7 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
       })
 
       const sha = await sha256Hex(validatorBytes)
+      if (sha !== validatorHash) throw new Error('Recheck the validator snapshot before enrolling.')
       const policy: Policy = {
         schema: 'stemproof/policy/1',
         policyId: randomId(),
@@ -224,6 +242,7 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
                 aria-pressed={useDefaultValidators}
                 onClick={() => {
                   setUseDefaultValidators(true)
+                  checkDeployment(false)
                   setBuilt(null)
                 }}
               >
@@ -234,6 +253,7 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
                 aria-pressed={!useDefaultValidators}
                 onClick={() => {
                   setUseDefaultValidators(false)
+                  checkDeployment(false)
                   setBuilt(null)
                 }}
               >
@@ -273,6 +293,7 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
                 value={firstLedger}
                 onChange={(e) => {
                   setFirstLedger(e.target.value)
+                  checkDeployment(false)
                   setBuilt(null)
                 }}
               />
@@ -287,6 +308,7 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
                 value={lastLedger}
                 onChange={(e) => {
                   setLastLedger(e.target.value)
+                  checkDeployment(false)
                   setBuilt(null)
                 }}
               />
@@ -309,6 +331,7 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
             </div>
           </div>
 
+          <p className="section-lead">An independent reviewer must check each entry. Label team-controlled roles. Never copy identities from an offer or WAV.</p>
           <div className="roster-list">
             {signers.map((row, idx) => (
               <div key={row.id} className="roster-row">
@@ -373,12 +396,24 @@ export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void 
                     </label>
                   )}
                 </div>
+                <label className="flex gap-2 mt-3">
+                  <input type="checkbox" checked={!!row.confirmed} required
+                    aria-label={'Confirmed signer '+(idx+1)+' independently'}
+                    onChange={e => updateSigner(row.id,{confirmed:e.target.checked})}/>
+                  I confirmed this role, full public key and any payout with the owner over a separate channel.
+                </label>
               </div>
             ))}
           </div>
-
+          <label className="flex gap-2 mt-4">
+            <input type="checkbox" required disabled={!validatorHash} checked={checkedDeployment} onChange={e=>{
+              checkDeployment(e.target.checked)
+              setBuilt(null)
+            }}/>
+            I independently verified the deployment, epoch, ledger range and validator hash.
+          </label>
           <div className="flex justify-end mt-4">
-            <button type="submit" className="fc-btn fc-btn-primary">
+            <button type="submit" disabled={!approved} className="fc-btn fc-btn-primary">
               Validate &amp; generate policy
             </button>
           </div>

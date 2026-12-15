@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { Script } from 'node:vm'
 import { build, type Plugin } from 'vite'
+import { browserNotices } from './browser-notices.ts'
 
 const dist = resolve(import.meta.dirname, '../dist')
 const hash = (data: string | Buffer) => createHash('sha256').update(data)
@@ -21,13 +22,14 @@ function guard(): Plugin {
 
 async function bundle(app: string, entry: string, title: string) {
   const root = resolve(import.meta.dirname, '../apps', app)
+  const notices = browserNotices(app, resolve(dist, '../target/notices'))
   const output = await build({
     mode: 'offline',
     root,
     envDir: false,
     publicDir: false,
-    plugins: [guard()],
-    worker: { format: 'iife', plugins: () => [guard()] },
+    plugins: [guard(), notices.main],
+    worker: { format: 'iife', plugins: () => [guard(), ...notices.workers()] },
     define: { 'process.env.NODE_ENV': '"production"' },
     build: {
       write: false,

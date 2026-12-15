@@ -53,7 +53,7 @@ async function init(prefix: string) {
 }
 
 async function signOrder(payer: string) {
-  const sources = await Promise.all(['drums.wav','bass.wav','keys.wav'].map(name => storeSource(file(name))))
+  const sources = await Promise.all(['drums.wav','bass.wav','keys.wav'].map(name => storeSource(new File([file(name)], canary + '-' + name, {type:'audio/wav'}))))
   const sessions = await Promise.all(sources.map(async (_, slot) => {
     const password = crypto.randomUUID()
     const wrapped = await createKeyFile('musician', password, password)

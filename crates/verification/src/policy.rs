@@ -70,7 +70,9 @@ pub fn read(raw: &[u8], validators: &[u8]) -> Result<Policy, &'static str> {
     if raw.is_empty() || validators.is_empty() {
         return Err("NO_POLICY");
     }
-    if raw.len() > 131072 || validators.len() > 131072 {
+    if raw.len() > stemproof_package::limits::RECORD
+        || validators.len() > stemproof_package::limits::RECORD
+    {
         return Err("LIMIT");
     }
     let p: Policy = stemproof_package::scalars::record(raw).map_err(|_| "BAD_POLICY")?;
@@ -160,7 +162,10 @@ pub fn enroll(
     roster: &[u8],
     validators: &[u8],
 ) -> Result<Vec<u8>, &'static str> {
-    if deployment.len() > 131072 || roster.len() > 131072 || validators.len() > 131072 {
+    if deployment.len() > stemproof_package::limits::RECORD
+        || roster.len() > stemproof_package::limits::RECORD
+        || validators.len() > stemproof_package::limits::RECORD
+    {
         return Err("LIMIT");
     }
     let d: Deployment = record(deployment).map_err(|_| "BAD_DEPLOYMENT")?;

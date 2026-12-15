@@ -47,6 +47,8 @@ export async function checkoutFixture(context: BrowserContext, info: TestInfo) {
   await context.exposeFunction('sent', () => ++sends)
   return {
     async open(page: Page) {
+      page.on('request', req => { if (req.url().includes(canary)) clean = false })
+      page.on('framenavigated', frame => { if (frame.url().includes(canary)) clean = false })
       page.on('console', message => { if (message.text().includes(canary)) clean = false })
       page.on('pageerror', () => { clean = false })
       await page.goto(pathToFileURL(resolve(outDir, 'index.html')).href)

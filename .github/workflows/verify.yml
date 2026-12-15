@@ -1,0 +1,63 @@
+name: Verify StemProof
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.11.1
+      - name: Install locked tools and cache dependencies
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          npm install -g pnpm@10.22.0
+          rustup show active-toolchain
+          cargo fetch --locked
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install chromium
+          $tools=New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
+          foreach ($tool in @(
+            @('stellar/stellar-cli','v30.0.1','stellar-cli-30.0.1','stellar.exe','5511d1c40f733b936bb6cd61d9296c318581b2fffc534402d0be0aea3a2427e3'),
+            @('wasm-bindgen/wasm-bindgen','0.2.130','wasm-bindgen-0.2.130','wasm-bindgen.exe','844d23f1b56097549b936dd2e0d561fadebc1e8c9e985d5068b6b919654104ad')
+          )){
+            $archive="$($tool[2])-x86_64-pc-windows-msvc.tar.gz"
+            Invoke-WebRequest "https://github.com/$($tool[0])/releases/download/$($tool[1])/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if((Get-FileHash "$env:RUNNER_TEMP/$archive").Hash -ne $tool[4]){throw 'Tool hash mismatch'}
+            tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
+            Get-ChildItem $env:RUNNER_TEMP -Filter $tool[3] -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools
+          }
+      - name: Build and verify deterministic suites
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          cargo fmt --all -- --check
+          cargo clippy --offline --locked --workspace --all-targets -- -D warnings
+          pnpm typecheck
+          pnpm test
+          ./scripts/check-dist.ps1
+          ./scripts/licenses.ps1 -Destination "$env:RUNNER_TEMP/notices"
+          ./scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust
+  collector:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and restart isolated collector
+        shell: pwsh
+        run: ./scripts/smoke-collector.ps1

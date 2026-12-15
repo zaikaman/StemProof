@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([switch]$Check)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH"
@@ -18,6 +18,11 @@ $source = $source.Replace('constructor(public readonly options:', 'constructor(o
 $source = $source -creplace '(?m)^  (ClientOptions as ContractClientOptions|MethodOptions|Result),','  type $1,'
 if ($source -cnotmatch 'slot: u32;' -or $source -cnotmatch 'price: u64;' -or $source -cnotmatch 'accept_before: u64;' -or $source -cnotmatch 'items: Array<Item>') { throw 'Binding drift' }
 New-Item -ItemType Directory -Force packages/stellar/src/generated | Out-Null
-Set-Content packages/stellar/src/generated/checkout.ts $source.TrimEnd()
+if ($Check) {
+    $saved=Get-Content packages/stellar/src/generated/checkout.ts -Raw
+    if ($saved.TrimEnd().Replace("`r`n","`n") -cne $source.TrimEnd().Replace("`r`n","`n")) { throw 'Saved checkout bindings differ from the reviewed contract' }
+} else {
+    Set-Content packages/stellar/src/generated/checkout.ts $source.TrimEnd()
+}
 pnpm --filter @stemproof/stellar typecheck
 Get-FileHash $wasm | Format-List

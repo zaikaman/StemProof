@@ -1,0 +1,40 @@
+# StemProof
+
+Two ads can sound identical and have different licenses. StemProof lets an editor compare the signed terms with a client's brief, reproduce the exact mix and verify three Stellar payments from a WAV on a disconnected computer.
+
+**Local testnet candidate.** The example purchases are genuine, team-controlled transactions from December 15, 2026. The demo uses synthetic drums, bass and keys. No mainnet spend or fresh payment is required.
+
+## Try the demo
+
+On Windows x64 install PowerShell 7, the MSVC build tools and Windows SDK, Rust 1.93.0 with the repository targets, Node 24, pnpm 10.22.0, Stellar CLI 30.0.1 and wasm-bindgen 0.2.130. Follow the [toolchain checks](docs/build/toolchain.md) for exact hashes. Prepare the caches once.
+
+~~~powershell
+cargo fetch --locked
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+~~~
+
+Start from the repository root.
+
+~~~powershell
+pnpm demo
+~~~
+
+The loopback studio opens Examples. The verifier and offline editor open from disk. Use desktop Chromium. If the default browser differs, open the two HTML files in dist/product/offline manually. Choose Load recordings, listen to each part, save Master A and Master B and pick a brief separately. For historical rehearsal use fixtures/trust/policy.json and validators.toml from an authenticated checkout. For client work obtain independent [trust inputs](docs/operations/trust.md) and release hashes before opening anything.
+
+Disconnect. Open the verifier, supply the separate policy, validators and brief, then compare the WAVs. Both settlements pass. Only one campaign matches. Change briefs and export the failed report. Try fixtures/tampered/sample.wav and receipt.wav. Pair stripped.wav with a.stpf to recover evidence. Verify recut.wav with brief A. The pre-signed recut reuses the purchase. Creating a new edition requires the authorized editor key.
+
+## Licensing a new project
+
+The studio is testnet only. Read [checkout setup](specs/verify-music-licenses/quickstart.md#phase-4-licensing-studio), [collector operations](docs/operations/collector.md) and [operator acceptance](docs/acceptance/us2.md) first. Docker or the pinned Go-built exnode is needed for live collection. Default service origin is http://127.0.0.1:8787. Configure a reviewed HTTPS VITE_RECEIPT_ORIGIN for an authorized hosted build. Keep credentials outside the source tree.
+
+Use separate musician and editor keys. Privately return the three quotes and final consents. Review the exact payer, destinations, prices and fee in the workspace. Only approve an authorized purchase. If interrupted, reopen Orders and check the original hash. Never pay again to recover a receipt.
+
+## Evidence and limits
+
+- [Testnet checkout and WASM](docs/release/deployments.md) and [transaction IDs and fees](docs/release/transactions.md). [Spending decision](docs/release/budget.md) records zero Phase 7 mainnet spend.
+- [Privacy](docs/operations/privacy.md). Private WAVs and backups contain plaintext recordings and agreements. Send only to the authorized recipient. Protect the journal and save encrypted keys separately. A listening WAV alone carries no evidence.
+- [Build and troubleshooting](specs/verify-music-licenses/quickstart.md). Run `pnpm typecheck` and `pnpm test` after setup. Use `pnpm demo -Check -Port 5307` to test downloads without opening windows. If a trust interval is missing or a snapshot has changed, stop and obtain the correct independent inputs.
+- [Performance](docs/acceptance/performance.md), [adversarial checks](docs/acceptance/adversarial.md), [trial results](docs/research/results.md), [release criteria](docs/release/criteria.md) and [notices](THIRD_PARTY_NOTICES.md). Hosted validation, participant trials and publication remain open.
+
+Signatures identify keys that signed these bytes. The payment evidence covers the listed transfers under the selected trust policy. Neither establishes copyright ownership, absence of undisclosed samples, or distributor acceptance.

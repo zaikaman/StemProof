@@ -3,7 +3,6 @@ import { liveQuery } from 'dexie'
 import {
   AppShell,
   Fingerprint,
-  GridTick,
   IconFolder,
   IconKey,
   IconLayers,
@@ -26,8 +25,9 @@ import { ReceiptClient } from './receipts/client'
 import { resumeCollection } from './receipts/collect'
 import { TrustSetup } from './trust/TrustSetup'
 import type { TrustBundle } from './trust/PolicyEnroll'
-import a from '../../../fixtures/receipts/a/order.json'
-import b from '../../../fixtures/receipts/b/order.json'
+import { DemoStart } from './demo/DemoStart'
+import { LiveOrder } from './demo/LiveOrder'
+import { orders } from './demo/Fixtures'
 import { formatXlm, totalStroops } from './orders/money'
 
 const collector = new ReceiptClient(import.meta.env.VITE_RECEIPT_ORIGIN || 'http://127.0.0.1:8787')
@@ -138,24 +138,14 @@ function Workspace({ trust }: { trust: TrustBundle }) {
   )
 }
 
-function Examples() {
+function Examples({start}:{start:()=>void}) {
   return (
     <section aria-label="Historical testnet purchases">
-      <div className="fc-band">
-        <GridTick className="fc-tick-bl" />
-        <GridTick className="fc-tick-br" />
-        <div className="section-top">
-          <div>
-            <h2>Historical testnet purchases</h2>
-            <p className="section-lead">15 December 2026 atomic three-recipient splits.</p>
-          </div>
-          <StatusBadge tone="neutral">Read-only</StatusBadge>
-        </div>
-      </div>
+      <DemoStart />
 
       <div className="fc-band">
         <div className="examples-list">
-          {[a, b].map(({ purchase, transactionHash }, i) => {
+          {orders.map(({ purchase, transactionHash }, i) => {
             const total = formatXlm(totalStroops(purchase.items.map((x) => x.price)))
             return (
               <details key={transactionHash} className="sp-card sp-disclosure example-card" open={i === 0}>
@@ -214,6 +204,7 @@ function Examples() {
           })}
         </div>
       </div>
+      <LiveOrder start={start} />
     </section>
   )
 }
@@ -359,7 +350,7 @@ export function App({
     >
       <main className="fc-frame">
         {mode === 'Testnet examples' ? (
-          <Examples />
+          <Examples start={() => selectMode('Workspace')} />
         ) : mode === 'Contributor desk' ? (
           <Contributor />
         ) : trust ? (

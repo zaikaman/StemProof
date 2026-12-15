@@ -9,8 +9,10 @@ fn crossed_evidence() {
     let proof = authenticate(RAW.as_bytes(), TRUST, &n).unwrap();
     assert_eq!(complete(&proof), Err(Problem::Missing("transactions")));
     b.claims.push(b.claims[0].clone());
-    let proof = authenticate(b.to_json().unwrap().as_bytes(), TRUST, &n).unwrap();
-    assert_eq!(complete(&proof), Err(Problem::Claims));
+    assert!(matches!(
+        authenticate(b.to_json().unwrap().as_bytes(), TRUST, &n),
+        Err(Problem::Claims)
+    ));
     assert!(authenticate(RAW.as_bytes(), TRUST, &Network::testnet()).is_err());
     assert!(authenticate(RAW.as_bytes(), b"", &n).is_err());
     assert!(read(b"{}", TRUST).is_err());

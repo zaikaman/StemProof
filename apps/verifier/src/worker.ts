@@ -16,7 +16,10 @@ export type Reply = { result: Result } | { error: 'INIT_FAILED' | 'REVIEW_FAILED
 self.onmessage = ({ data }: MessageEvent<Request>) => {
   let error: 'INIT_FAILED' | 'REVIEW_FAILED' = 'INIT_FAILED'
   try {
-    const module = Uint8Array.from(atob(wasm.slice(wasm.indexOf(',') + 1)), c => c.charCodeAt(0))
+    // Avoid the large intermediate array of characters created by Array.from.
+    const binary = atob(wasm.slice(wasm.indexOf(',') + 1))
+    const module = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) module[i] = binary.charCodeAt(i)
     initSync({ module })
     error = 'REVIEW_FAILED'
     const { wav, backup, brief, policy, validators } = data

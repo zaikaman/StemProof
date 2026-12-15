@@ -10,7 +10,9 @@ pub fn select<'a>(
     backup: Option<&'a [u8]>,
 ) -> Result<Selected<'a>, &'static str> {
     let raw = embedded.or(backup).ok_or("EVIDENCE_MISSING")?;
-    if raw.len() > 32 << 20 || backup.is_some_and(|b| b.len() > 32 << 20) {
+    if raw.len() > stemproof_package::limits::EVIDENCE
+        || backup.is_some_and(|b| b.len() > stemproof_package::limits::EVIDENCE)
+    {
         return Err("LIMIT");
     }
     // Never try a fallback after a structural error in the embedded payload.

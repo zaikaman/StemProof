@@ -27,7 +27,12 @@ const times = [
 
 type Props = { policy: Policy; onOrder: (order: SignedOrder) => void | Promise<void> }
 type Prepared = Awaited<ReturnType<typeof prepareProject>> & { draft: Draft; sources: MonoSource[] }
-const reason = (e: unknown) => (e instanceof Error ? e.message : 'Could not update the local project.')
+function reason(e: unknown) {
+  if (e instanceof Error && e.name === 'QuotaExceededError') {
+    return 'Storage is full. Save your recovery files, free disk space and choose the recording again.'
+  }
+  return e instanceof Error ? e.message : 'Could not update the local project.'
+}
 
 function Listen({ file }: { file: File }) {
   const [url, setUrl] = useState<string>()

@@ -103,3 +103,23 @@ Working tree on main based on `b3911e5`. See [US4 acceptance](../acceptance/us4.
 | T249 | Repeat under independent disconnected reviewers. | Local native and browser findings, two players, sample hashes and standalone original passed. Review archives extracted and passed. The user accepted the local results and waived independent reviewer runs for Phase 6. No independent reviewer results were collected. |
 
 `cargo fmt --all -- --check`, `cargo clippy --offline --locked --workspace --all-targets -- -D warnings`, `pnpm typecheck` and `pnpm test` passed. The full run included the build, 72 Cargo tests, 148 Vitest tests and 30 Playwright tests. Vite reported large embedded bundles and Node reported experimental SQLite. No dependency changes.
+
+## Phase 7 • 15 December 2026
+
+Main base ddc4c1d8 with working changes. [Candidate manifest](../release/checklist.md) and [requirements review](../release/criteria.md). Source input manifest SHA-256 51ce2a8022d2e5e1f72b4b548c77ca029042c8a9a4a3a3af114b13c9e7564da0.
+
+| Work | Expected | Observed |
+|---|---|---|
+| T250–T262 | Bounded parsing, no false acceptance, accessible recovery and measured latency | Depth and claim checks moved before decoding. All 57 negative comparisons matched. Fixed focus return and quota feedback. Reduced single renderer peak to 237.1 MiB. Comparison and maximum peaks still exceeded target. |
+| T263–T276 | Clean historical replay and checked distribution | Both roots passed 77 Cargo, 205 Vitest and 40 browser cases and 12 historical CLI checks. Rejected changed originals, binding drift and unsafe output. Fixed nested demo URLs, CSS source discovery and linker drift. Matched all 65 assets. Six ZIP inventories passed. Thirteen records initially lacked text. See the T268 follow-up below. |
+| T277–T286 | Hosted wallet acceptance and independent offline review | Local service smoke test passed startup and restart. Two historical testnet orders verified. No new session, deployment, payment, hosted download or independent device. Mainnet excluded. |
+| T287–T294 | Matched comparison and timed demonstration | Generated neutral materials and prepared the rubric and run sheet. No participants contacted, observations, rehearsal or video. |
+| T295–T300 | Reproducible instructions and honest acceptance | Verified the candidate commands, extraction and CLI exit codes. No release freeze, publication or submission. |
+
+Ran scripts/check-tools.ps1, cargo fmt --all -- --check, cargo clippy --offline --locked --workspace --all-targets -- -D warnings, pnpm typecheck, pnpm test, pnpm demo -Check -Port 5307, node tests/bench/offline.ts, scripts/smoke-collector.ps1, pnpm release and scripts/rehearse-phase2.ps1. See [clean export](../acceptance/clean-build.md). Vite reported large embedded assets. Node reported experimental SQLite. Stellar CLI warned about the deprecated TypeScript binding generator. The reviewed pinned version still matched the checked-in bindings.
+
+### T268 follow-up • 15 December 2026
+
+The [updated candidate](../release/checklist.md) has source manifest SHA-256 46222486c6d4b92a28b431c2a862e8603fe11c51f83034011df21a4ba67bc924. Five packages gained upstream texts and seven gained standard texts based on their declared licenses. Added the contract guest crate and bundler helper notices. The dependency inventory now has 684 records. HOT Wallet SDK remains undeclared and absent from the emitted browser code. The packaging check rejects missing notices on emitted packages.
+
+Ran pnpm typecheck and pnpm release. Verified all six archive manifests and ten CLI outcomes after extraction. All 65 product files matched the preceding build. Tampering with a notice or adding the unresolved SDK to the isolated inventory stopped packaging. No UI changes, deployment or publication.

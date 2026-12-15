@@ -25,8 +25,19 @@ if (Get-ChildItem Env: | Where-Object Name -Match $forbidden) {
 # Cargo offline constrains dependency resolution. Check test sources separately
 # because native test executables can still open sockets.
 $testRoots = @('tests','contracts','crates','apps','packages')
-$files = git ls-files --cached --others --exclude-standard -- @testRoots
-if ($LASTEXITCODE) { Stop-Setup 'Cannot enumerate deterministic test sources' }
+function Get-TestSource([string]$directory) {
+    foreach($item in Get-ChildItem -LiteralPath $directory -Force){
+        if($item.Name -in 'node_modules','dist','target','test_snapshots','.vite'){continue}
+        if($item.LinkType){Stop-Setup "Unexpected source link in $directory"}
+        if($item.PSIsContainer){Get-TestSource $item.FullName}
+        else {[IO.Path]::GetRelativePath($PWD.Path,$item.FullName).Replace('\','/')}
+    }
+}
+$files = foreach ($directory in $testRoots) { Get-TestSource $directory }
+if(!(Test-Path fixtures/masters/recut.wav -PathType Leaf)){Stop-Setup 'Missing pre-signed recut'}
+foreach ($suitePath in 'tests/signing','tests/parity','tests/replay','tests/service','tests/e2e'){
+    if(!($files -match "^$suitePath/.*\.(test|spec)\.tsx?$")){Stop-Setup "Empty suite $suitePath"}
+}
 foreach ($file in $files) {
     if ($file -match '^(contracts|crates)/.*(/(live|testnet)/|/(live|testnet)\w*\.rs$)') {
         Stop-Setup 'Keep live tests outside Cargo automatic discovery in tests/live'
@@ -38,6 +49,9 @@ foreach ($file in $files) {
         if ($file -match '\.rs$') { $blocked += '|\b(reqwest|ureq|TcpStream|UdpSocket|hyper)::|std::net::' }
         if (Select-String -LiteralPath $file -Pattern $blocked -Quiet) {
             Stop-Setup "Live input, network or bypass reference in $file"
+        }
+        if (Select-String -LiteralPath $file -Pattern '^\s*(#\[ignore\b|(?:test|it|describe)(?:\.describe)?\.(skip|todo|fixme|skipIf|runIf)\b)' -Quiet) {
+            Stop-Setup "Skipped deterministic case in $file"
         }
         if ($file -like 'tests/e2e/*.spec.ts' -and !(Select-String -LiteralPath $file -Pattern "from ['`"][./]+offline['`"]" -Quiet)) {
             Stop-Setup "Use the offline fixture in $file"
@@ -62,11 +76,18 @@ if ($Suite -in 'all','signing','service','replay') {
     if ($Suite -ne 'service') { Run-Check pnpm @('bindings') }
     $options = @('exec','vitest','run')
     if ($Suite -ne 'all') { $options += @('--project',$Suite) }
-    Run-Check pnpm $options
+    $report="target/vitest-$Suite.json"
+    New-Item -ItemType Directory -Force target | Out-Null
+    Run-Check pnpm ($options + @('--reporter=default','--reporter=json',"--outputFile.json=$report"))
+    $results=Get-Content $report -Raw | ConvertFrom-Json -AsHashtable
+    if(!$results.numPassedTests -or $results.numPassedTests -ne $results.numTotalTests){throw 'Empty or skipped Vitest cases'}
 }
 if ($Suite -in 'all','browser') {
     node --input-type=module -e "import { chromium } from '@playwright/test'; const b = await chromium.launch(); await b.close()"
     if ($LASTEXITCODE) { Stop-Setup 'Run pnpm exec playwright install chromium' }
     Run-Check pnpm @('build')
-    Run-Check pnpm @('exec','playwright','test')
+    $env:PLAYWRIGHT_JSON_OUTPUT_NAME='target/playwright.json'
+    Run-Check pnpm @('exec','playwright','test','--workers=3','--reporter=dot,json')
+    $stats=(Get-Content target/playwright.json -Raw | ConvertFrom-Json -AsHashtable).stats
+    if(!$stats.expected -or $stats.skipped -or $stats.flaky -or $stats.unexpected){throw 'Empty, skipped or unstable browser cases'}
 }

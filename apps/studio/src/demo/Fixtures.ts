@@ -1,0 +1,57 @@
+import index from '../../../../fixtures/index.json'
+import deployment from '../../../../fixtures/trust/deployment.json'
+import { importMono } from '@stemproof/generated/stemproof.js'
+import orderA from '../../../../fixtures/receipts/a/order.json'
+import orderB from '../../../../fixtures/receipts/b/order.json'
+
+export const demoBase = new URL(
+  document.querySelector('meta[name="stemproof-root"]') ? '../' : './',
+  document.baseURI,
+)
+export const epoch = deployment.profile
+export const orders = [orderA, orderB]
+const entries = [...index.files, ...index.artifacts]
+export const parts = index.files.filter((file) => file.slot !== null)
+
+export async function checkedFile(path: string, signal: AbortSignal) {
+  const entry = entries.find((e) => e.path === path)
+  if (!entry) throw Error('Unknown demo file.')
+  const response = await fetch(new URL('examples/' + path, demoBase), {
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    signal,
+  })
+  if (!response.ok || !response.body) throw Error('Demo file unavailable.')
+  const reader = response.body.getReader()
+  const chunks: Uint8Array<ArrayBuffer>[] = []
+  let length = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    length += value.length
+    if (length > 40 * 1024 * 1024) {
+      await reader.cancel()
+      throw Error('Oversize demo file.')
+    }
+    chunks.push(value)
+  }
+  const file = new Blob(chunks, { type: path.endsWith('.wav') ? 'audio/wav' : 'application/octet-stream' })
+  const data = await file.arrayBuffer()
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
+  if (Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('') !== entry.sha256)
+    throw Error('Demo checksum mismatch.')
+  const slot = parts.find((p) => p.path === path)?.slot
+  if (slot != null) {
+    const source = JSON.parse(importMono(new Uint8Array(data)))
+    if (
+      !orders.every(
+        (o) =>
+          o.purchase.items[slot]?.source === source.digest && o.purchase.checkout === deployment.checkout,
+      )
+    )
+      throw Error('Recording does not match both purchases.')
+  }
+  signal.throwIfAborted()
+  return file
+}

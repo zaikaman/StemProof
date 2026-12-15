@@ -1,0 +1,204 @@
+[
+  {
+    "component": "cargo/soroban-builtin-sdk-macros@30.0.1",
+    "source": "https://github.com/stellar/rs-soroban-env/blob/59925c1dd67ab98446a3cfabf02b8bc233a82be6/LICENSE",
+    "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt"
+  },
+  {
+    "component": "cargo/soroban-env-common@30.0.1",
+    "source": "https://github.com/stellar/rs-soroban-env/blob/59925c1dd67ab98446a3cfabf02b8bc233a82be6/LICENSE",
+    "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt"
+  },
+  {
+    "component": "cargo/soroban-env-host@30.0.1",
+    "source": "https://github.com/stellar/rs-soroban-env/blob/59925c1dd67ab98446a3cfabf02b8bc233a82be6/LICENSE",
+    "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt"
+  },
+  {
+    "component": "cargo/soroban-env-macros@30.0.1",
+    "source": "https://github.com/stellar/rs-soroban-env/blob/59925c1dd67ab98446a3cfabf02b8bc233a82be6/LICENSE",
+    "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt"
+  },
+  {
+    "component": "cargo/soroban-ledger-snapshot@30.0.0",
+    "source": "https://github.com/stellar/rs-soroban-sdk/blob/414dd7dd95e6798db7d23899f94187017e41077d/LICENSE",
+    "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt"
+  },
+  {
+    "component": "cargo/soroban-meta@30.0.0",
+    "source": "https://github.com/stellar/rs-soroban-sdk/blob/414dd7dd95e6798db7d23899f94187017e41077d/LICENSE",
+    "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt"
+  },
+  {
+    "component": "cargo/soroban-sdk-macros@30.0.0",
+    "source": "https://github.com/stellar/rs-soroban-sdk/blob/414dd7dd95e6798db7d23899f94187017e41077d/LICENSE",
+    "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt"
+  },
+  {
+    "component": "cargo/soroban-sdk@30.0.0",
+    "source": "https://github.com/stellar/rs-soroban-sdk/blob/414dd7dd95e6798db7d23899f94187017e41077d/LICENSE",
+    "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt"
+  },
+  {
+    "component": "cargo/soroban-spec-rust@30.0.0",
+    "source": "https://github.com/stellar/rs-soroban-sdk/blob/414dd7dd95e6798db7d23899f94187017e41077d/LICENSE",
+    "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt"
+  },
+  {
+    "component": "cargo/soroban-spec@30.0.0",
+    "source": "https://github.com/stellar/rs-soroban-sdk/blob/414dd7dd95e6798db7d23899f94187017e41077d/LICENSE",
+    "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt"
+  },
+  {
+    "component": "cargo/soroban-wasmi@29.0.0",
+    "source": "https://github.com/stellar/wasmi/blob/c2768f489204d8168e9c78bec15cd68f4aff91a5/LICENSE-APACHE",
+    "file": "3d118918fc831c13ea55d6a92f80a4c5ee06cd45fb8ca64ba6e87212f8641cef.txt"
+  },
+  {
+    "component": "cargo/soroban-wasmi@29.0.0",
+    "source": "https://github.com/stellar/wasmi/blob/c2768f489204d8168e9c78bec15cd68f4aff91a5/LICENSE-MIT",
+    "file": "aad39b911044a685b258fe50edb168596ad7172c225fdb8229f9f853eeed45ca.txt"
+  },
+  {
+    "component": "cargo/wasmi_arena@0.4.1",
+    "source": "https://github.com/paritytech/wasmi/blob/3fd0cc2b2d7b7a55142e6a6cffffbe4212ed00ae/LICENSE-APACHE",
+    "file": "3d118918fc831c13ea55d6a92f80a4c5ee06cd45fb8ca64ba6e87212f8641cef.txt"
+  },
+  {
+    "component": "cargo/wasmi_arena@0.4.1",
+    "source": "https://github.com/paritytech/wasmi/blob/3fd0cc2b2d7b7a55142e6a6cffffbe4212ed00ae/LICENSE-MIT",
+    "file": "aad39b911044a685b258fe50edb168596ad7172c225fdb8229f9f853eeed45ca.txt"
+  },
+  {
+    "component": "cargo/wasmi_core@0.13.0",
+    "source": "https://github.com/paritytech/wasmi/blob/983ef37b3e2acf38a898e191c9bbbd2bc2c05da7/LICENSE-APACHE",
+    "file": "3d118918fc831c13ea55d6a92f80a4c5ee06cd45fb8ca64ba6e87212f8641cef.txt"
+  },
+  {
+    "component": "cargo/wasmi_core@0.13.0",
+    "source": "https://github.com/paritytech/wasmi/blob/983ef37b3e2acf38a898e191c9bbbd2bc2c05da7/LICENSE-MIT",
+    "file": "aad39b911044a685b258fe50edb168596ad7172c225fdb8229f9f853eeed45ca.txt"
+  },
+  {
+    "component": "npm/@bufbuild/protobuf@2.17.0",
+    "source": "https://github.com/bufbuild/protobuf-es/blob/01a8c3b7c95d17758c641b2b9e8ee2f14a3ee9d7/LICENSE",
+    "file": "c04b4216f1cd4c5a4f7fb2f2a1b0ae70d847e9e0cac7c9dee9bf8cc03177c449.txt"
+  },
+  {
+    "component": "npm/@creit.tech/stellar-wallets-kit@2.8.0",
+    "source": "https://github.com/Creit-Tech/Stellar-Wallets-Kit/blob/9db6b363f678eb7ba95b6349d4a32a60d5b1253b/LICENSE",
+    "file": "4ce4c85cb464a888f98e0b4bfdef79552d9f38aaefe15f71f2c9bedea2b0772b.txt"
+  },
+  {
+    "component": "npm/@creit.tech/xbull-wallet-connect@0.4.0",
+    "source": "https://github.com/Creit-Tech/xbull-wallet-connect/blob/dc6bceaabec7cb5e7a84ca72e865c28da12ed838/LICENSE.md",
+    "file": "8c1e8045adea89c0a9468243d18fa8fe67a67dc9bf9b4bc3f7ecadf53f581351.txt"
+  },
+  {
+    "component": "npm/@lit-labs/ssr-dom-shim@1.6.0",
+    "source": "https://github.com/lit/lit/blob/20afabd3c5bfd49fdcdf1b8518e05c7f99a46db6/LICENSE",
+    "file": "45d31799d0db956cc3eb5469346abbd9b7025babc5ff29fab10d7095da992ef1.txt"
+  },
+  {
+    "component": "npm/@lobstrco/signer-extension-api@2.0.0",
+    "source": "https://github.com/Lobstrco/lobstr-browser-extension/blob/b56372d2cded8d0074d2825f7119ef436df558c5/LICENSE",
+    "file": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986.txt"
+  },
+  {
+    "component": "npm/@near-wallet-selector/core@8.10.2",
+    "source": "https://github.com/near/wallet-selector/blob/31d0e728778ca9e5b88c998b8fa7780578365d06/LICENSE-MIT",
+    "file": "09cc96ffceb456fe0e3ca3f04464569f299cea246b0bb0d80996ba263586cd28.txt"
+  },
+  {
+    "component": "npm/@safe-global/safe-apps-provider@0.18.6",
+    "source": "https://github.com/safe-global/safe-apps-sdk/blob/f09826c484ada43e377ad77db82e4a4173aa3b1e/LICENSE.md",
+    "file": "d9ca86670b0a4ca4a160fcf0196c544a8b9dffcb8529aa05b3b6bc1056933a41.txt"
+  },
+  {
+    "component": "npm/@safe-global/safe-apps-sdk@9.1.0",
+    "source": "https://github.com/safe-global/safe-apps-sdk/blob/5f9ef7072e32670a71e35d390cfdeb5fc504efcf/LICENSE.md",
+    "file": "d9ca86670b0a4ca4a160fcf0196c544a8b9dffcb8529aa05b3b6bc1056933a41.txt"
+  },
+  {
+    "component": "npm/@stellar/freighter-api@6.0.0",
+    "source": "https://github.com/stellar/freighter/blob/7ec2f8d2a872de1aadc5069946818039aed6298a/LICENSE",
+    "file": "f1d495312c6c33955d0242822f68923f3d6137a428734eb696a0dfe9c16ae323.txt"
+  },
+  {
+    "component": "cargo/soroban-env-guest@30.0.1",
+    "source": "https://github.com/stellar/rs-soroban-env/blob/59925c1dd67ab98446a3cfabf02b8bc233a82be6/LICENSE",
+    "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt"
+  },
+  {
+    "component": "npm/@solana-program/system@0.14.1",
+    "source": "https://raw.githubusercontent.com/solana-program/system/0ebb80013b7706ee09441289c4221605c394be4a/LICENSE",
+    "file": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9.txt"
+  },
+  {
+    "component": "npm/@trezor/crypto-utils@10.0.0-beta.1",
+    "source": "https://raw.githubusercontent.com/trezor/trezor-suite/df63ed73f45004ffb5c9bf499a7f40ce467ca20e/LICENSE.md",
+    "file": "0bb9e6855d6aa4f013a87ed9ceb2ef47b6eddc44858cc85ed3faf5d53677f67a.txt"
+  },
+  {
+    "component": "npm/@solana-program/system@0.16.0",
+    "source": "https://raw.githubusercontent.com/solana-program/system/e9cb05138ea802b01f1ddf79ea140dcd765c9db6/LICENSE",
+    "file": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9.txt"
+  },
+  {
+    "component": "npm/@solana-program/token@0.16.1",
+    "source": "https://raw.githubusercontent.com/solana-program/token/0087ca54bd5a5b07e1df7e1b52303529047a1186/LICENSE",
+    "file": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9.txt"
+  },
+  {
+    "component": "npm/near-abi@0.2.0",
+    "source": "https://raw.githubusercontent.com/near/near-abi-js/b31a65798527948b36e256e232487dd318ca8183/LICENSE-APACHE",
+    "file": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4.txt"
+  },
+  {
+    "component": "npm/near-abi@0.2.0",
+    "source": "https://raw.githubusercontent.com/near/near-abi-js/b31a65798527948b36e256e232487dd318ca8183/LICENSE-MIT",
+    "file": "6cebe29bfb696cda15f15ff96c5c0b57447d2b562310c703d99d008f511a8594.txt"
+  },
+  {
+    "component": "npm/@pdf-lib/fontkit@1.1.1",
+    "source": "https://registry.npmjs.org/@pdf-lib%2Ffontkit/1.1.1",
+    "file": "4eaf353d35130590ab21eef1b8537647969b6e7a90c450ba428d11775bca99a4.txt",
+    "basis": "Declared license with standard text"
+  },
+  {
+    "component": "npm/bs58@4.0.1",
+    "source": "https://registry.npmjs.org/bs58/4.0.1",
+    "file": "cddc524f74dbe411ca726de1b5d1fc5d67631b82bf6a4ef7105b945550f944cc.txt",
+    "basis": "Declared license with standard text"
+  },
+  {
+    "component": "npm/encode-utf8@1.0.3",
+    "source": "https://registry.npmjs.org/encode-utf8/1.0.3",
+    "file": "96d422b83f6d1e7fd62bab6fdef4eac11005c72f66f9d1224f2822b19321363d.txt",
+    "basis": "Declared license with standard text"
+  },
+  {
+    "component": "npm/es6-promisify@5.0.0",
+    "source": "https://registry.npmjs.org/es6-promisify/5.0.0",
+    "file": "50bf1c36609566fd4b45d52f631b2df6653c29a6260309921abb763c140ab1ee.txt",
+    "basis": "Declared license with standard text"
+  },
+  {
+    "component": "npm/uint8arrays@3.1.1",
+    "source": "https://registry.npmjs.org/uint8arrays/3.1.1",
+    "file": "27f888ae44a1b3b77e1d84620f63383af9aca701972427448ac2a6eeab552433.txt",
+    "basis": "Declared license with standard text"
+  },
+  {
+    "component": "npm/tr46@0.0.3",
+    "source": "https://registry.npmjs.org/tr46/0.0.3",
+    "file": "5ebcbf80332f4202431492d3bca5cd59e41d18143583105e6eec1ff79aae6f34.txt",
+    "basis": "Declared license with standard text"
+  },
+  {
+    "component": "npm/@ledgerhq/logs@6.20.0",
+    "source": "https://github.com/LedgerHQ/ts-libs/blob/fb31a5a9ee39dbacbe6645272abad529c4e6d302/libs/logs/package.json",
+    "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt",
+    "basis": "Declared license with standard text"
+  }
+]

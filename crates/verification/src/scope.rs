@@ -91,7 +91,7 @@ pub(crate) fn evaluate(
         }
         if g.valid_from.0 >= g.valid_until.0
             || g.use_code != 1
-            || !(1..=16384).contains(&g.agreement.len())
+            || !(1..=stemproof_package::limits::AGREEMENT).contains(&g.agreement.len())
             || g.agreement
                 .chars()
                 .any(|c| c.is_control() && !matches!(c, '\t' | '\r' | '\n'))

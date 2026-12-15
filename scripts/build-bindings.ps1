@@ -19,7 +19,8 @@ try {
     }
 
     $out = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
-    cargo build --locked --offline --release -p stemproof-cli --bin stemproof --target-dir $out
+    # Deterministic COFF timestamps and CodeView IDs for the Windows MSVC kit.
+    cargo rustc --locked --offline --release -p stemproof-cli --bin stemproof --target-dir $out -- -C link-arg=/Brepro
     if ($LASTEXITCODE) { throw 'Native verifier build failed' }
     cargo build --locked --offline --release -p stemproof-wasm --target $target --target-dir $out
     if ($LASTEXITCODE) { throw 'Browser verifier build failed' }

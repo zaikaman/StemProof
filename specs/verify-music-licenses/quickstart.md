@@ -4,7 +4,7 @@
 
 Run commands from the repository root in PowerShell on `main`. The deterministic suites cover licensing, collector restart and historical evidence. A fresh payment requires the separate [operator procedure](../../docs/acceptance/us2.md).
 
-## Check the plan today
+## Check the workspace
 
 ```powershell
 git branch --show-current
@@ -17,21 +17,18 @@ Expect `research.md`, `data-model.md`, `contracts/` and `quickstart.md`. Setting
 
 ## Phase 1 setup
 
-Use PowerShell 7 and the [Windows toolchain instructions](../../docs/build/toolchain.md), including the patched Go selection in the [dependency review](../../docs/build/dependencies.md). Run online first to populate caches.
+Use PowerShell 7 and the [Windows toolchain instructions](../../docs/build/toolchain.md), including the patched Go selection in the [dependency review](../../docs/build/dependencies.md). The [clean export run](../../docs/acceptance/clean-build.md) used Windows x64, Rust 1.93.0, Node 24.11.1, pnpm 10.22.0, Stellar 30.0.1, wasm-bindgen 0.2.130 and Chromium 160.0.8195.19. The full operator tool check also requires Go 1.26.12 and the pinned exnode. Populate these caches online first.
 
 ~~~powershell
 ./scripts/check-tools.ps1
 cargo fetch --locked
-cargo build --locked -p stemproof-cli
-cargo build --locked -p stemproof-wasm --target wasm32-unknown-unknown
-stellar contract build --locked --manifest-path contracts/checkout/Cargo.toml
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
 pnpm typecheck
 pnpm test
 ~~~
 
-Run `pnpm bindings` first to generate the local verifier module. Run `pnpm dev` and open the URL Vite prints. Choose **Open studio** for licensing or **Open verifier** to review a mix. The StemProof logo returns home. The connected site builds to `apps/verifier/dist/`. The standalone `dist/verifier.html` works offline and omits Studio. The [collector guide](../../apps/receipt-service/README.md) covers Docker and Windows configuration.
+Run `pnpm demo` for the compiled examples and downloads. For source development use `pnpm bindings`, then `pnpm dev`. Open the Vite URL, choose **Open app** and use the sidebar to move between the studio and verifier. The [collector guide](../../apps/receipt-service/README.md) covers Docker and Windows configuration.
 
 The root test command runs Cargo offline, setup guards, Vitest, builds and Playwright. Select test:cargo, test:signing, test:replay, test:service or test:browser for individual checks. Exit 2 identifies prerequisites or blocked configuration and exit 1 identifies check failures. Run in an environment free of wallet, RPC, bypass and project secrets. Source checks catch common native network APIs. For hard isolation disconnect the machine after setup.
 
@@ -39,7 +36,7 @@ Place ephemeral tests in tests/signing and tests/recovery, immutable vectors in 
 
 ## Phase 2 local rehearsal
 
-Use the [historical controlled testnet pair](../../docs/build/hour-36.md) and [portable kit instructions](../../docs/build/hour-48.md). The following commands use cached dependencies and saved evidence. They require no key or live transaction. The other product build and UI steps below remain future work.
+Use the [historical controlled testnet pair](../../docs/build/hour-36.md) and [portable kit instructions](../../docs/build/hour-48.md). The following commands use cached dependencies and saved evidence. They require no key or live transaction.
 
 ~~~powershell
 cargo build --offline --locked -p stemproof-cli
@@ -75,10 +72,10 @@ The deployment input uses the [policy fields](contracts/review.md) with schema `
 
 ## Phase 4 licensing studio
 
-After setup, run `pnpm dev` and choose **Open studio** (`/studio/`). The initial view shows historical records only. Use **Enter live testnet** to open a workspace. For an offline rehearsal run `pnpm test:browser`. This includes isolated wallet and transport tests, genuine receipt replay and collector restart using local historical data.
+After setup, run `pnpm demo`. **Examples** opens dated historical purchases. Choose **Try a new testnet purchase** and **Open testnet workspace** only for a separate approved session. For an offline rehearsal run `pnpm test:browser`. This includes isolated wallet and transport tests, genuine receipt replay and collector restart using local historical data.
 
-1. Use **Contributor keys** to create each musician or editor key privately. Save and reopen the encrypted file before signing. Compare public fingerprints and payout addresses independently. Keep the passphrase separate. Signing sessions lock after five minutes without signing.
-2. Open **Enter live testnet** with a reviewed policy and its validator TOML. The historical policy only covers its recorded interval. For new orders obtain a current independent roster and ledger interval. Select **New project**, enter campaign details and select three distinct mono PCM16 48 kHz WAV files. Agree on a fixed original if any musician denies recuts.
+1. Use **Contributor** to create each musician or editor key privately. Save and reopen the encrypted file before signing. Compare public fingerprints and payout addresses independently. Keep the passphrase separate. Signing sessions lock after five minutes without signing.
+2. In **Workspace**, select **Reviewed policy** and **Validator snapshot**, then **Check trust files**. For a new policy, an independent reviewer must first confirm the deployment, roles, full key fingerprints and payouts over a separate channel. Use **Enroll a new testnet policy** and confirm each signer separately. The historical policy only covers its recorded interval. For new orders obtain a current independent roster and ledger interval. Select **New project**, enter campaign details and select three distinct mono PCM16 48 kHz WAV files. Agree on a fixed original if any musician denies recuts.
 3. Exchange requests and quotes privately. Each musician selects their own recording and terms. Freeze the order, then return the separate offers to each musician for final consent. A changed quote requires renewed approvals.
 4. Before any authorized payment, start the [collector](../../apps/receipt-service/README.md) and follow the [testnet acceptance guide](../../docs/acceptance/us2.md). Review payouts and the separate simulated fee. Registration must succeed before a single send. If interrupted, reopen **Orders** and check the original transaction. Never create a replacement to resolve a missing response.
 5. Save the private journal and verified receipt separately. After a browser reset, import the journal and reattach recordings by digest. Use **Recover evidence from a file** to verify an existing receipt or reconstruct it from the saved metadata and an archive transaction bundle. Reopen under the independent policy to check the proof again.
@@ -91,7 +88,7 @@ node scripts/recover-receipt.ts journal.json $txHash archive.json policy.json va
 
 ## Phase 5 arrangement and delivery
 
-Run `pnpm dev`, open Studio and check the independently reviewed trust files. See [the delivery evidence and replay commands](../../docs/acceptance/us3.md) for a local exercise without a wallet or editor key.
+Run `pnpm demo`, choose **Workspace** and check the independently reviewed trust files. See [the delivery evidence and replay commands](../../docs/acceptance/us3.md) for a local exercise without a wallet or editor key.
 
 1. In **New project**, import three distinct mono WAVs. Use **Play mix**, the shared seek rail and the individual frame controls. Drag either edge to trim or the body to move an entrance. Trim first or lengthen the master if the recording fills its entire duration. Enter 65536 for unity gain. Use **Save arrangement** to resume later under **New project**. Draft previews cannot deliver files.
 2. If the purchase must be fixed, lock the original before preparing requests. Review all three tracks. Changing a fixed original requires a new project and consents. Unlocked drafts may be edited after purchase within the signed permissions.
@@ -109,20 +106,18 @@ Run `pnpm build` and authenticate the files against `dist/SHA256SUMS` from a tru
 4. To check the demo without a key, open `dist/verifier.html` and verify `fixtures/masters/recut.wav` and A separately. See [the US4 evidence](../../docs/acceptance/us4.md) for the portable kit and results.
 5. To approve a local request or offer instead, choose **Contributor**. Create and reopen an encrypted musician key or unlock an existing key. Select the request or offer JSON and the matching mono WAV, review the terms and sign the quote or final consent. Return the downloaded response privately.
 
-## Future product build from source
+## Phase 7 demo and local release
 
-Use the versions in [Technical Context](plan.md#technical-context). Install Node 24, pnpm, Rust, native build tools, Stellar CLI 30.0.1 and matching wasm-bindgen CLI. Use the pinned Go-built exnode binary for live receipts. Go is only needed to build it from source. Docker is optional for a persistent local collector. Download dependencies and browser binaries while online.
+After setup, use the first command for an unattended preview check. The second opens the historical examples in Vite on loopback and the two offline files from disk. Stop the preview with Ctrl+C before rebuilding.
 
-```powershell
-rustup target add wasm32v1-none wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.130 --locked
-stellar --version
-pnpm install --frozen-lockfile
-pnpm exec playwright install chromium
+~~~powershell
+pnpm demo -Check -Port 5307
 pnpm demo
-```
+~~~
 
-`pnpm demo` builds the WASM bindings and native CLI, bundles both offline HTML files and opens the studio with attributed completed fixtures. It must default to saved purchases, display network and purchase dates and require no wallet, RPC, service or database server. Set a clear label for all team-controlled accounts. Never submit a transaction on startup.
+Select **Load recordings** to check the manifest and hear each part. Save both masters and pick a brief separately. These December 15 testnet examples use controlled recipients. Opening Examples never approves a payment. Use the [offline handoff](#rehearse-the-offline-handoff) for verification.
+
+`pnpm build` stages the connected site in `dist/product/studio`, two HTML files and the Windows CLI in `dist/product/offline`, and the contract, WASM and service image inputs in sibling directories. The top-level dist copies support the earlier commands. Run `pnpm release` on main to rebuild, scan, generate the license inventory and check six local ZIPs in a fresh dist/release directory. Validate SHA256SUMS against the publisher's independent record. Keep the inputs archive separate. See the [release checklist](../../docs/release/checklist.md) for open gates and candidate hashes. No release is frozen or published.
 
 ## Choose the test path
 
@@ -130,18 +125,9 @@ Follow the [three test suites](plan.md#test-boundaries). A clean checkout can ex
 
 Fresh purchase signing, live submission and export of a newly signed recut require an operator-approved run with separate keys. Use the local collector before submitting through the studio. For a new session, independently confirm each key, role and payout, enroll a dated policy that covers the purchase, then sign quotes and final consents. If any musician denies recuts, agree the initial recipe first. Check that renaming a changed recipe as an original still fails.
 
-## Test the proof during the first 48 hours
+## Operator-only checkout
 
-1. Verify the upstream ledger 65802222 fixture with the upstream trust snapshot. Mutate one event to force rejection. Confirm the full application withholds settlement for the unmodified fixture because ledger N's transaction set is absent.
-2. Use an isolated testnet payer with a funded wallet, three musician addresses including a fresh account, a Protocol 30 RPC, independent validator snapshot, network-specific native SAC and a testnet checkout deployment. Confirm the active protocol and deployment. Set `STELLAR_RPC_URL` and `STEMPROOF_TX_HASH` to the public testnet RPC and successful transaction reference for the following capture. Never commit private credentials.
-3. In the early fixture harness, save the signed envelope and start a durable independent hash watcher before sending. In the full studio verify the collector acknowledges durable registration first. Close the browser immediately after sending and confirm the watcher captures result and metadata without it. After the successor is archived collect the full proof.
-
-```powershell
-exnode bundle --network testnet --rpc $env:STELLAR_RPC_URL --invocation "$($env:STEMPROOF_TX_HASH):0" --txset --out proof.json
-```
-
-4. Validate the successful proof and a second real order against their own grants. Swap proofs and mutate one PCM sample. Run the offline CLI on another machine. Show a known invalid third transfer is stopped by simulation without signing or a fee. Separately execute a failing third transfer in the controlled host, inspect rollback and exercise interrupted confirmation on a successful order. Save replayable sanitized fixtures and outcomes. The browser UI can follow this milestone.
-5. If archive publication lags, keep the order paid and pending evidence. Use an earlier dated completed package for review. Never use a mock receipt as the success case.
+The [early proof exercise](../../docs/build/hour-48.md) and [interrupted purchase](../../docs/acceptance/us2.md#t193-evidence) document prior runs. For a newly authorized hosted testnet payment follow [staging](../../docs/acceptance/staging.md) and the [live pilot](../../docs/acceptance/live-pilot.md). Never run live capture to rebuild the historical examples. While evidence is pending keep the original transaction and use an explicitly dated earlier purchase for review.
 
 ## Rehearse the offline handoff
 
@@ -155,24 +141,25 @@ $brief = @('--brief','fixtures/briefs/a.json')
 & .\dist\stemproof.exe verify fixtures/masters/stripped.wav --backup fixtures/masters/a.stpf @policy @brief --json
 ```
 
-Expect exit codes 0, 1 and 0 in order. The second review fails scope only. Open the HTML from disk and repeat. Switch to brief B and check that the campaign decisions reverse. Export a failed report and compare each finding and original agreement with the CLI inputs. Drop the policy and confirm the result is incomplete. Play the master in VLC and Windows Media Player.
+Expect exit codes 0, 1 and 0 in order. The second review fails scope only. Check `$LASTEXITCODE` immediately after each command. Omitting both policy and validators for A returns 2 for incomplete evidence. An unreadable input path returns 3. Open the HTML from disk and repeat. Switch to brief B and check that the campaign decisions reverse. Export a failed report and compare each finding and original agreement with the CLI inputs. Drop the policy and confirm the result is incomplete. Play the master in VLC and Windows Media Player.
 
 For the clean offline run, open the supplied pre-signed `fixtures/masters/recut.wav` and compare its purchase with A. For the separate operator-run test, use a fresh purchase allowing edits and recuts. In the offline studio unlock that purchase’s authorized editor key, trim to six seconds and sign a new edition. Verify both files under the same purchase. Repeat with a wrong editor, a restricted grant and a recipient lacking handoff permission. Check that the permitted clean copy contains only format and PCM chunks. Never distribute an editor key in the sample kit.
 
-## Automated verification after implementation
+## Automated verification
 
-```powershell
+~~~powershell
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
-stellar contract build --manifest-path contracts/checkout/Cargo.toml
-pnpm build
+cargo clippy --offline --locked --workspace --all-targets -- -D warnings
 pnpm typecheck
 pnpm test
-pnpm exec playwright test
-```
+./scripts/check-dist.ps1
+./scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust
+pnpm bench
+~~~
 
-Run the deterministic suites without a live network after initial setup. `pnpm build` must use the locked Rust dependencies and produce both offline files. A separate opt-in `pnpm test:testnet` requires RPC, the configured testnet checkout and explicit test-wallet approval. Refuse a public-network profile in that command. Compare actual balances, fee, order marker and ledger events. Store signed journals privately. Test import into a fresh studio, reconcile before any attempt, reattach the sources by digest and verify that no imported envelope is sent. Archive timing, two-player checks, independent device review and user timing require recorded manual evidence.
+Run deterministic checks after setup with no live credentials. The full test command builds the locked checkout and clients before cold browser runs. Use `./scripts/smoke-collector.ps1 -Context dist/product/service` with Linux Docker and network access for image setup. The service smoke test runs isolated.
+
+A separate opt-in `pnpm test:testnet` requires RPC, the configured testnet checkout and explicit test-wallet approval. Refuse a public-network profile in that command. Compare actual balances, fee, order marker and ledger events. Store signed journals privately. Test import into a fresh studio, reconcile before any attempt, reattach the sources by digest and verify that no imported envelope is sent. Archive timing, two-player checks, independent device review and user timing require recorded manual evidence.
 
 ## Review session
 

@@ -8,7 +8,7 @@ mod verify;
 use serde_json::json;
 use std::{collections::BTreeMap, io::Read, process::ExitCode};
 
-const SMALL: u64 = 131072;
+const SMALL: u64 = stemproof_package::limits::RECORD as u64;
 type Options = BTreeMap<String, String>;
 
 const HELP: &str = "Usage:

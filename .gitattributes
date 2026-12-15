@@ -4,3 +4,4 @@ fixtures/audio/*.wav binary
 fixtures/**/*.json -text
 fixtures/**/*.wav binary
 fixtures/**/*.stpf binary
+third-party/notices/*.txt -text

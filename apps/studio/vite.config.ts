@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 
 export default defineConfig({
   base: './',
+  envDir: false,
   resolve: { alias: { '@stemproof/generated': resolve(import.meta.dirname, '../../generated') } },
   plugins: [react(), tailwindcss()],
 })

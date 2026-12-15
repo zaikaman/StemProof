@@ -65,7 +65,7 @@ pub fn validate(p: &Purchase, terms: &[Terms; 3]) -> Result<(), &'static str> {
         if t.flags > 255
             || t.use_code != 1
             || t.valid_from.0 >= t.valid_until.0
-            || !(1..=16384).contains(&t.agreement.len())
+            || !(1..=crate::limits::AGREEMENT).contains(&t.agreement.len())
             || t.agreement
                 .chars()
                 .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))

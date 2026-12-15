@@ -1,0 +1,323 @@
+suite	source	case	result
+Cargo	tests/arrangement.rs	integer_reference	pass
+Cargo	tests/arrangement.rs	length_limits	pass
+Cargo	tests/audibility.rs	buckets	pass
+Cargo	tests/audibility.rs	isolation_and_clipping	pass
+Cargo	tests/backup.rs	sidecar_never_overrides	pass
+Cargo	tests/canonical.rs	answers	pass
+Cargo	tests/canonical.rs	reject_ambiguous	pass
+Cargo	tests/canonical.rs	wav_sources	pass
+Cargo	tests/events.rs	captured_abi	pass
+Cargo	tests/events.rs	exact_events	pass
+Cargo	tests/identity.rs	a_single_trusted_musician_cannot_fill_two_slots	pass
+Cargo	tests/identity.rs	independent_brief_uses_bounded_canonical_fields	pass
+Cargo	tests/identity.rs	known_key_with_wrong_destination_is_a_contradiction	pass
+Cargo	tests/identity.rs	reject_duplicate_identities_destinations_and_keys	pass
+Cargo	tests/identity.rs	require_an_independent_quorum_and_consistent_interval	pass
+Cargo	tests/identity.rs	rotating_a_key_does_not_break_the_saved_signatures	pass
+Cargo	tests/identity.rs	session_enrollment_requires_explicit_roster_and_preserves_history	pass
+Cargo	tests/identity.rs	three_musicians_and_an_editor_have_independent_roles	pass
+Cargo	tests/limits.rs	field_lengths_before_copy	pass
+Cargo	tests/limits.rs	json_depth_and_size	pass
+Cargo	tests/limits.rs	riff_limits	pass
+Cargo	tests/listening.rs	clean_by_construction	pass
+Cargo	tests/offline.rs	historical_replay	pass
+Cargo	tests/offline.rs	quote_preflight	pass
+Cargo	tests/offline.rs	unknown_is_never_paid	pass
+Cargo	tests/pcm.rs	boundaries	pass
+Cargo	tests/pcm.rs	independent_hashes	pass
+Cargo	tests/permissions.rs	approved_editor_cannot_relabel_an_equal_pcm_trim_or_override_one_grant	pass
+Cargo	tests/permissions.rs	enforce_actual_edits_even_when_muted	pass
+Cargo	tests/permissions.rs	finished_and_private_matrix	pass
+Cargo	tests/permissions.rs	gain_zero_also_requires_mute_and_recuts_require_unanimity	pass
+Cargo	tests/permissions.rs	signed_ambiguity_is_unknown_and_revoked_handoff_is_private_only	pass
+Cargo	tests/permissions.rs	unlocked_grants_cannot_carry_fixed_arrangements_or_reserved_flags	pass
+Cargo	tests/proof_limits.rs	certificate_contradictions	pass
+Cargo	tests/proof_limits.rs	reject_before_decoding	pass
+Cargo	tests/prototype.rs	edition_binds_all_inputs_and_fixed_recipe	pass
+Cargo	tests/prototype.rs	full_length_cue_matches_independent_mix	pass
+Cargo	tests/prototype.rs	independent_findings	pass
+Cargo	tests/prototype.rs	real_editions_share_only_the_mix	pass
+Cargo	tests/recut.rs	independent_replay_preserves_original_purchase_and_grants	pass
+Cargo	tests/recut.rs	signed_edits_require_unanimous_recut_and_individual_trim_rights	pass
+Cargo	tests/render.rs	offsets	pass
+Cargo	tests/render.rs	rounding	pass
+Cargo	tests/replay.rs	immutable_signature_rejects_a_changed_message	pass
+Cargo	tests/report.rs	receipt_and_text_are_independent	pass
+Cargo	tests/report.rs	unsupported_renderer_withholds_approval	pass
+Cargo	tests/report.rs	verdict_matrix	pass
+Cargo	tests/riff.rs	arrays_cannot_replace_named_objects	pass
+Cargo	tests/riff.rs	containers	pass
+Cargo	tests/riff.rs	exact_bounds	pass
+Cargo	tests/riff.rs	golden	pass
+Cargo	tests/scope.rs	compare_ids_not_same_label_and_never_infer_missing_brief	pass
+Cargo	tests/scope.rs	private_text_mismatch_preserves_valid_math_and_prevents_permission	pass
+Cargo	tests/scope.rs	purchase_deadline_and_requested_use_are_separate	pass
+Cargo	tests/scope.rs	recipient_mismatch_blocks_private_handoff_only	pass
+Cargo	tests/settlement.rs	authorization_shape_only	pass
+Cargo	tests/settlement.rs	certified_pair	pass
+Cargo	tests/settlement.rs	crossed_evidence	pass
+Cargo	tests/settlement.rs	independent_policy	pass
+Cargo	tests/settlement.rs	return_mutation	pass
+Cargo	tests/sidecar.rs	round_trip	pass
+Cargo	tests/upstream.rs	boundaries	pass
+Cargo	tests/upstream.rs	changed_event	pass
+Cargo	tests/upstream.rs	public_replay	pass
+Cargo	tests/verify.rs	backup_rechecks_the_selected_audio	pass
+Cargo	tests/verify.rs	enrollment_requires_independent_inputs_and_preserves_history	pass
+Cargo	tests/verify.rs	independent_brief_roundtrip	pass
+Cargo	tests/verify.rs	malformed_external_files_are_not_omissions	pass
+Cargo	tests/verify.rs	usage_and_io_are_diagnostics	pass
+Cargo	tests/verify.rs	verify_modes_and_privacy	pass
+Cargo	unittests src/lib.rs	test_atomicity::exact_source_authorization_required_through_third_transfer	pass
+Cargo	unittests src/lib.rs	test_atomicity::reused_id_cannot_replace_another_digest	pass
+Cargo	unittests src/lib.rs	test_storage::omitted_restore_key_is_not_an_absent_marker	pass
+Cargo	unittests src/lib.rs	test_storage::restored_marker_blocks_duplicate	pass
+Cargo	unittests src/lib.rs	test_validation::largest_representable_sum_is_valid_before_signature_checks	pass
+Cargo	unittests src/lib.rs	test_validation::only_three_ordered_distinct_items_from_a_plain_account	pass
+Cargo	unittests src/lib.rs	test::atomic_checkout	pass
+Playwright	tests/e2e/accessibility.spec.ts	keyboard and 200% desktop reflow in dark	pass
+Playwright	tests/e2e/accessibility.spec.ts	keyboard and 200% desktop reflow in light	pass
+Playwright	tests/e2e/accessibility.spec.ts	timeline and signing confirmation return focus after Escape	pass
+Playwright	tests/e2e/delivery.spec.ts	signed edition replay, stripped recovery, recipient and campaign denials	pass
+Playwright	tests/e2e/demo.spec.ts	explicit saved examples, independent downloads, no write to personal projects	pass
+Playwright	tests/e2e/entries.spec.ts	studio starts from its own file and supports policy enrollment	pass
+Playwright	tests/e2e/landing.spec.ts	mobile reduced motion and direct verifier link	pass
+Playwright	tests/e2e/landing.spec.ts	offline landing plays the three-part demo and reaches the verifier	pass
+Playwright	tests/e2e/private-data.spec.ts	canaries stay out of public XDR, collector requests and logs, and private exports contain only their intended fields	pass
+Playwright	tests/e2e/private-data.spec.ts	listening export contains exactly PCM and no local names or agreements	pass
+Playwright	tests/e2e/project.spec.ts	a project resumes with validated recordings and the same private request	pass
+Playwright	tests/e2e/receipt-service.spec.ts	one durable registration survives missing RPC data and interrupted assembly	pass
+Playwright	tests/e2e/recut-denied.spec.ts	changed grants cannot authorize export, including manual review and prohibited edits	pass
+Playwright	tests/e2e/recut-denied.spec.ts	recognized but unapproved editor, changing recipient, campaign and end of use	pass
+Playwright	tests/e2e/recut.spec.ts	cold review of each independent edition without a key or previous edition	pass
+Playwright	tests/e2e/recut.spec.ts	disposable musician unlocks and signs a local request, without submitting an order	pass
+Playwright	tests/e2e/recut.spec.ts	independent verifier opens a in isolation	pass
+Playwright	tests/e2e/recut.spec.ts	independent verifier opens recut in isolation	pass
+Playwright	tests/e2e/release-journey.spec.ts	immutable export, comparison, failed report and pre-signed recut	pass
+Playwright	tests/e2e/release-journey.spec.ts	read-only replay verifies the genuine A purchase without a wallet or service	pass
+Playwright	tests/e2e/release-journey.spec.ts	revised quotes, wallet refusal and two browser interruptions allow one simulated send	pass
+Playwright	tests/e2e/report.spec.ts	offline report a/a Fail TERMS_CHANGED	pass
+Playwright	tests/e2e/report.spec.ts	offline report a/a Pass 	pass
+Playwright	tests/e2e/report.spec.ts	offline report a/a Unknown NO_POLICY	pass
+Playwright	tests/e2e/report.spec.ts	offline report b/a Fail CAMPAIGN_MISMATCH	pass
+Playwright	tests/e2e/report.spec.ts	offline report b/b Pass 	pass
+Playwright	tests/e2e/resilience.spec.ts	corrupt journal and borrowed receipt cannot authorize another payment	pass
+Playwright	tests/e2e/resilience.spec.ts	quota exhaustion preserves a retryable project	pass
+Playwright	tests/e2e/resilience.spec.ts	unsupported signing leaves key locked	pass
+Playwright	tests/e2e/resilience.spec.ts	worker failure, retry, picker cancellation and reset during comparison	pass
+Playwright	tests/e2e/site.spec.ts	studio campaign details, signing options and theme toggle fit a small screen	pass
+Playwright	tests/e2e/site.spec.ts	website connects home, studio and verifier at 1280px	pass
+Playwright	tests/e2e/site.spec.ts	website connects home, studio and verifier at 320px	pass
+Playwright	tests/e2e/studio-recovery.spec.ts	restore a historical journal, reject borrowed proof and recheck the saved receipt against changed coverage	pass
+Playwright	tests/e2e/studio.spec.ts	rapid timeline edits, native parity, saved position and teardown	pass
+Playwright	tests/e2e/studio.spec.ts	unsigned project sends exact native samples to Web Audio and closes the device	pass
+Playwright	tests/e2e/verifier-errors.spec.ts	recovers from invalid, cancelled, unsupported and replaced inputs without a reload	pass
+Playwright	tests/e2e/verifier.spec.ts	manual brief creator verifies a genuine WAV completely offline without a brief file	pass
+Playwright	tests/e2e/verifier.spec.ts	mobile listening keeps the playhead when inspecting splits or switching stems	pass
+Playwright	tests/e2e/verifier.spec.ts	standalone copy compares both purchases and rechecks both after each trust change	pass
+Vitest	apps/receipt-service/test/api.test.ts	blocked jobs refuse registration except unobserved which starts one new observation window	pass
+Vitest	apps/receipt-service/test/api.test.ts	empty PUT commits once before RPC visibility, GET exposes status and complete bundle only	pass
+Vitest	apps/receipt-service/test/api.test.ts	startup rejects invalid profiles, missing volumes, malformed origins and endpoints	pass
+Vitest	apps/receipt-service/test/api.test.ts	strict identifiers, methods, origins, bodies, rate limits, retry headers and redacted errors	pass
+Vitest	apps/receipt-service/test/recovery.test.ts	historical capture a rebuilds the exact single invocation from committed v4 events after RPC expiration	pass
+Vitest	apps/receipt-service/test/recovery.test.ts	historical capture a rejects changed ledger, network, operation, omitted events, and unsupported metadata	pass
+Vitest	apps/receipt-service/test/recovery.test.ts	historical capture a retains no unrelated transactions and distinguishes failed RPC results from absent hashes	pass
+Vitest	apps/receipt-service/test/recovery.test.ts	historical capture a uses fixed exnode arguments and refuses noncanonical references	pass
+Vitest	apps/receipt-service/test/recovery.test.ts	historical capture a waits for the successor checkpoint, respects throttling and handles archive-only fallback	pass
+Vitest	apps/receipt-service/test/recovery.test.ts	historical capture b rebuilds the exact single invocation from committed v4 events after RPC expiration	pass
+Vitest	apps/receipt-service/test/recovery.test.ts	historical capture b rejects changed ledger, network, operation, omitted events, and unsupported metadata	pass
+Vitest	apps/receipt-service/test/recovery.test.ts	historical capture b retains no unrelated transactions and distinguishes failed RPC results from absent hashes	pass
+Vitest	apps/receipt-service/test/recovery.test.ts	historical capture b uses fixed exnode arguments and refuses noncanonical references	pass
+Vitest	apps/receipt-service/test/recovery.test.ts	historical capture b waits for the successor checkpoint, respects throttling and handles archive-only fallback	pass
+Vitest	apps/receipt-service/test/worker.test.ts	expired and cancelled leases cannot publish over restarted workers or leak partial output	pass
+Vitest	apps/receipt-service/test/worker.test.ts	permanent contradictions block, transient failures redact, malformed output stays unavailable	pass
+Vitest	apps/receipt-service/test/worker.test.ts	restart after registration, checkpoint delay, throttling, atomic publication and retention	pass
+Vitest	apps/receipt-service/test/worker.test.ts	unobserved at 24h, removed at 48h, saved metadata survives both	pass
+Vitest	apps/studio/src/export/eligibility.test.ts	rights alone, one grant with flags 124	pass
+Vitest	apps/studio/src/export/eligibility.test.ts	rights alone, one grant with flags 125	pass
+Vitest	apps/studio/src/export/eligibility.test.ts	rights alone, one grant with flags 126	pass
+Vitest	apps/studio/src/export/eligibility.test.ts	rights alone, one grant with flags 127	pass
+Vitest	apps/studio/src/export/eligibility.test.ts	rights alone, one grant with flags 255	pass
+Vitest	apps/studio/src/export/eligibility.test.ts	rights never substitute for verified evidence	pass
+Vitest	apps/studio/src/export/eligibility.test.ts	the writers independently reject missing handoff and changes after inspection	pass
+Vitest	apps/studio/src/export/signEdition.test.ts	a disposable local editor signs raw native digest bytes only while the selection is current	pass
+Vitest	apps/studio/src/keys/keyfile.test.ts	portable signing keys binds the role and public key, rejects a bad tag, wrong passphrase or unrelated file	pass
+Vitest	apps/studio/src/keys/keyfile.test.ts	portable signing keys discards a pending signature on lock and locks idle sessions	pass
+Vitest	apps/studio/src/keys/keyfile.test.ts	portable signing keys generates fresh salt, nonce and public key for each wrap, even with the same passphrase	pass
+Vitest	apps/studio/src/keys/keyfile.test.ts	portable signing keys imports the private key as non-exportable and requires local crypto	pass
+Vitest	apps/studio/src/keys/keyfile.test.ts	portable signing keys rejects malformed input, extra or duplicate fields and excessive work before decryption	pass
+Vitest	apps/studio/src/keys/keyfile.test.ts	portable signing keys reopens a download and signs only 32-byte digests until locked	pass
+Vitest	apps/studio/src/keys/keyfile.test.ts	portable signing keys requires strong matching passphrases	pass
+Vitest	apps/studio/src/offers/exchange.test.ts	a single restriction binds the same exact original to every quote	pass
+Vitest	apps/studio/src/offers/exchange.test.ts	fixed arrangement and restored consent states display the exact reviewed inputs	pass
+Vitest	apps/studio/src/offers/exchange.test.ts	mismatched profile, destination, repeated identity and malformed signed inputs fail closed	pass
+Vitest	apps/studio/src/offers/exchange.test.ts	only own terms travel and all three final signatures are required, in any arrival order	pass
+Vitest	apps/studio/src/offers/exchange.test.ts	quotes bind the private commitment, recording, payout and exact context	pass
+Vitest	apps/studio/src/offers/exchange.test.ts	reordered items, wrong key, recording, expired grants and stale terms refuse signing	pass
+Vitest	apps/studio/src/orders/capture.test.ts	preserve historical paid B after restart, no new recipients, no premature offline readiness	pass
+Vitest	apps/studio/src/orders/checkout.test.tsx	history imports only explicit files and treats only missing registrations as absent	pass
+Vitest	apps/studio/src/orders/checkout.test.tsx	only the reviewed order and policy within the same time window remain actionable	pass
+Vitest	apps/studio/src/orders/checkout.test.tsx	review shows the entire order, separate network costs, and fresh eligibility only	pass
+Vitest	apps/studio/src/orders/checkout.test.tsx	status distinguishes unsent, ambiguous and applied states without offering a second payment	pass
+Vitest	apps/studio/src/orders/journal.test.ts	a crash before durable send_started cannot leak a broadcast	pass
+Vitest	apps/studio/src/orders/journal.test.ts	altered wallet body, wrong account and grant deadline block signing or sending	pass
+Vitest	apps/studio/src/orders/journal.test.ts	atomic import cannot overwrite attempts or authorize a broadcast	pass
+Vitest	apps/studio/src/orders/journal.test.ts	lost acknowledgement requires deliberate resume, then one durable send despite interruption	pass
+Vitest	apps/studio/src/orders/journal.test.ts	never send after changed registration, known invocation or expiry while waiting	pass
+Vitest	apps/studio/src/orders/journal.test.ts	previously observed registration cannot authorize a broadcast	pass
+Vitest	apps/studio/src/orders/journal.test.ts	quota failures leave no partially signed journal or send	pass
+Vitest	apps/studio/src/orders/journal.test.ts	reopen before signature reconciles orphaned claim, late wallet reply is stale	pass
+Vitest	apps/studio/src/orders/journal.test.ts	retry requires ledger expiry, unchanged consent and fresh explicit approval	pass
+Vitest	apps/studio/src/orders/journal.test.ts	schema upgrade retains projects and separates network epochs	pass
+Vitest	apps/studio/src/orders/journal.test.ts	settled states never regress	pass
+Vitest	apps/studio/src/orders/journal.test.ts	wallet cancellation keeps approval, superseded callbacks cannot save	pass
+Vitest	apps/studio/src/orders/money.test.ts	one stroop precision survives values above safe integer range	pass
+Vitest	apps/studio/src/orders/money.test.ts	rejects invalid XLM	pass
+Vitest	apps/studio/src/orders/money.test.ts	rejects invalid XLM  2	pass
+Vitest	apps/studio/src/orders/money.test.ts	rejects invalid XLM -1	pass
+Vitest	apps/studio/src/orders/money.test.ts	rejects invalid XLM +1	pass
+Vitest	apps/studio/src/orders/money.test.ts	rejects invalid XLM 0.00000001	pass
+Vitest	apps/studio/src/orders/money.test.ts	rejects invalid XLM 01	pass
+Vitest	apps/studio/src/orders/money.test.ts	rejects invalid XLM 1.	pass
+Vitest	apps/studio/src/orders/money.test.ts	rejects invalid XLM 1844674407370.9551616	pass
+Vitest	apps/studio/src/orders/money.test.ts	rejects invalid XLM 1e3	pass
+Vitest	apps/studio/src/orders/reconcile.test.ts	missing history, archived or conflicting markers never imply failure	pass
+Vitest	apps/studio/src/orders/reconcile.test.ts	only conclusive exclusions across all attempts allow retry	pass
+Vitest	apps/studio/src/recut/cut.test.ts	a track touching the boundary is excluded and cannot be silently dropped	pass
+Vitest	apps/studio/src/recut/cut.test.ts	every sample matches the original from frame 0	pass
+Vitest	apps/studio/src/recut/cut.test.ts	every sample matches the original from frame 216000	pass
+Vitest	apps/studio/src/recut/cut.test.ts	every sample matches the original from frame 432000	pass
+Vitest	apps/studio/src/recut/cut.test.ts	reject invalid interval [-1, 1)	pass
+Vitest	apps/studio/src/recut/cut.test.ts	reject invalid interval [0, 4)	pass
+Vitest	apps/studio/src/recut/cut.test.ts	reject invalid interval [0, 720001)	pass
+Vitest	apps/studio/src/recut/cut.test.ts	reject invalid interval [1, 0)	pass
+Vitest	apps/studio/src/recut/cut.test.ts	reject invalid interval [1, 1)	pass
+Vitest	apps/studio/src/recut/cut.test.ts	reject invalid interval [1, 2)	pass
+Vitest	apps/studio/src/recut/cut.test.ts	reject invalid interval [NaN, 1)	pass
+Vitest	apps/studio/src/recut/import.test.ts	an exact signed replay can be reassembled, but a changed parent or selection cannot	pass
+Vitest	apps/studio/src/recut/import.test.ts	incomplete or contradictory evidence never opens for editing	pass
+Vitest	apps/studio/src/recut/import.test.ts	private and restored sessions preserve identical signed inputs and cannot deliver an unsigned edit	pass
+Vitest	apps/studio/src/timeline/save.test.ts	shared source hashes survive metadata, wrong replacement and stale saves	pass
+Vitest	apps/studio/src/timeline/store.test.ts	display conversions preserve the frame and Q16 units	pass
+Vitest	apps/studio/src/timeline/store.test.ts	fixed arrangement and mute-equivalent zero gain	pass
+Vitest	apps/studio/src/timeline/store.test.ts	integer frames, bounds and coalesced gestures leave paid inputs unchanged	pass
+Vitest	apps/studio/src/timeline/store.test.ts	left edge can restore a trim without offset permission, within the master end	pass
+Vitest	packages/stellar/src/lookup.test.ts	matches saved operation, fee, events and ledger changes, never a borrowed result	pass
+Vitest	packages/stellar/src/lookup.test.ts	requires a successful settled simulation with no restoration and a matching ledger time	pass
+Vitest	packages/stellar/src/lookup.test.ts	retains applied failure with a charged fee, never using NOT_FOUND as a failure	pass
+Vitest	packages/stellar/src/lookup.test.ts	scans through the end of the exact ledger and refuses ambiguity or missing history	pass
+Vitest	packages/stellar/src/lookup.test.ts	withholds ambiguous, cancelled, stale, unrelated and inconsistent responses	pass
+Vitest	packages/stellar/src/simulate.test.ts	simulation matches saved resources, and stops for restoration, failed preflight, invalid authorization or fee	pass
+Vitest	packages/stellar/src/transaction.test.ts	checkout XDR inspection a different payer signature cannot authorize the same hash	pass
+Vitest	packages/stellar/src/transaction.test.ts	checkout XDR inspection bounds are finite, within fifteen minutes and strictly before acceptance	pass
+Vitest	packages/stellar/src/transaction.test.ts	checkout XDR inspection historical payer signature, hash and generated invocation match Rust	pass
+Vitest	packages/stellar/src/transaction.test.ts	checkout XDR inspection rejects source override, extra operation, memo, fee bump, absent or extra auth, and altered nested calls	pass
+Vitest	packages/stellar/src/transaction.test.ts	checkout XDR inspection review binds fee, sequence, bounds and complete transaction body	pass
+Vitest	packages/stellar/src/transaction.test.ts	explicit contract errors are distinguishable from unknown simulation failures	pass
+Vitest	packages/stellar/src/transaction.test.ts	profile and current ledger must match the approved testnet deployment	pass
+Vitest	packages/stellar/src/transaction.test.ts	reserve, sponsorship and liabilities reduce funds available for the three transfers	pass
+Vitest	packages/stellar/src/wallet.test.ts	only explicit connect requests wallet access, account and network changes discard late signatures	pass
+Vitest	tests/parity/review.test.ts	A — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	A against B — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	altered sample — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	altered terms — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	B — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	B against A — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	borrowed receipt — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	checked imports and signed fields use the same raw digests as verification	pass
+Vitest	tests/parity/review.test.ts	conflicting backup — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	empty backup — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	future schema — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	missing brief — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	no policy — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	restored — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	Six-second recut — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	stripped — complete native / browser report parity	pass
+Vitest	tests/parity/review.test.ts	unknown musician — complete native / browser report parity	pass
+Vitest	tests/parity/tampered.test.ts	agreement 0	pass
+Vitest	tests/parity/tampered.test.ts	agreement 1	pass
+Vitest	tests/parity/tampered.test.ts	agreement 2	pass
+Vitest	tests/parity/tampered.test.ts	borrowed proof	pass
+Vitest	tests/parity/tampered.test.ts	campaign	pass
+Vitest	tests/parity/tampered.test.ts	consent 0	pass
+Vitest	tests/parity/tampered.test.ts	consent 1	pass
+Vitest	tests/parity/tampered.test.ts	consent 2	pass
+Vitest	tests/parity/tampered.test.ts	coverage	pass
+Vitest	tests/parity/tampered.test.ts	destination 0	pass
+Vitest	tests/parity/tampered.test.ts	destination 1	pass
+Vitest	tests/parity/tampered.test.ts	destination 2	pass
+Vitest	tests/parity/tampered.test.ts	duplicate claim	pass
+Vitest	tests/parity/tampered.test.ts	edition signature	pass
+Vitest	tests/parity/tampered.test.ts	editor	pass
+Vitest	tests/parity/tampered.test.ts	events alter	pass
+Vitest	tests/parity/tampered.test.ts	events duplicate	pass
+Vitest	tests/parity/tampered.test.ts	events pop	pass
+Vitest	tests/parity/tampered.test.ts	events reverse	pass
+Vitest	tests/parity/tampered.test.ts	exclusive end	pass
+Vitest	tests/parity/tampered.test.ts	master digest	pass
+Vitest	tests/parity/tampered.test.ts	master sample	pass
+Vitest	tests/parity/tampered.test.ts	missing set	pass
+Vitest	tests/parity/tampered.test.ts	permission 0/0	pass
+Vitest	tests/parity/tampered.test.ts	permission 0/1	pass
+Vitest	tests/parity/tampered.test.ts	permission 0/2	pass
+Vitest	tests/parity/tampered.test.ts	permission 0/3	pass
+Vitest	tests/parity/tampered.test.ts	permission 0/4	pass
+Vitest	tests/parity/tampered.test.ts	permission 0/5	pass
+Vitest	tests/parity/tampered.test.ts	permission 0/6	pass
+Vitest	tests/parity/tampered.test.ts	permission 0/7	pass
+Vitest	tests/parity/tampered.test.ts	permission 1/0	pass
+Vitest	tests/parity/tampered.test.ts	permission 1/1	pass
+Vitest	tests/parity/tampered.test.ts	permission 1/2	pass
+Vitest	tests/parity/tampered.test.ts	permission 1/3	pass
+Vitest	tests/parity/tampered.test.ts	permission 1/4	pass
+Vitest	tests/parity/tampered.test.ts	permission 1/5	pass
+Vitest	tests/parity/tampered.test.ts	permission 1/6	pass
+Vitest	tests/parity/tampered.test.ts	permission 1/7	pass
+Vitest	tests/parity/tampered.test.ts	permission 2/0	pass
+Vitest	tests/parity/tampered.test.ts	permission 2/1	pass
+Vitest	tests/parity/tampered.test.ts	permission 2/2	pass
+Vitest	tests/parity/tampered.test.ts	permission 2/3	pass
+Vitest	tests/parity/tampered.test.ts	permission 2/4	pass
+Vitest	tests/parity/tampered.test.ts	permission 2/5	pass
+Vitest	tests/parity/tampered.test.ts	permission 2/6	pass
+Vitest	tests/parity/tampered.test.ts	permission 2/7	pass
+Vitest	tests/parity/tampered.test.ts	protocol	pass
+Vitest	tests/parity/tampered.test.ts	recipe kind	pass
+Vitest	tests/parity/tampered.test.ts	recipient	pass
+Vitest	tests/parity/tampered.test.ts	return	pass
+Vitest	tests/parity/tampered.test.ts	source 0	pass
+Vitest	tests/parity/tampered.test.ts	source 1	pass
+Vitest	tests/parity/tampered.test.ts	source 2	pass
+Vitest	tests/parity/tampered.test.ts	transaction	pass
+Vitest	tests/parity/tampered.test.ts	unknown editor	pass
+Vitest	tests/parity/tampered.test.ts	validator digest	pass
+Vitest	tests/replay/pilot.test.ts	balance checks require all three exact credits and the fee separately on payer	pass
+Vitest	tests/replay/pilot.test.ts	only the expected SAC rejection counts as the negative control	pass
+Vitest	tests/replay/pilot.test.ts	pilot compares order roles, amounts and fresh key inventory before querying a wallet	pass
+Vitest	tests/replay/receipts.test.ts	authenticate real receipt and reject borrowed proof, changed terms and stale trust	pass
+Vitest	tests/replay/receipts.test.ts	persist collection delay across restart and never promote availability to verified without local checks	pass
+Vitest	tests/replay/reconstruct.test.ts	offline recovery writes only a verified proof and refuses substituted historical evidence	pass
+Vitest	tests/replay/recoveryFile.test.ts	a conflicting snapshot cannot downgrade a locally captured transaction	pass
+Vitest	tests/replay/recoveryFile.test.ts	accepts a missing optional metadata record without promoting a claim to paid	pass
+Vitest	tests/replay/recoveryFile.test.ts	an imported signed but unsent envelope cannot authorize submission	pass
+Vitest	tests/replay/recoveryFile.test.ts	packs already checked rows in order by both count and UTF-8 size without truncation	pass
+Vitest	tests/replay/recoveryFile.test.ts	rejects duplicate keys, excessive nesting, empty and over-limit files, and conflicting rows atomically	pass
+Vitest	tests/replay/recoveryFile.test.ts	rejects forged stages and mismatched signed transaction, result and metadata fields	pass
+Vitest	tests/replay/recoveryFile.test.ts	rejects unsupported profiles, tampered commitments and invalid policy before writing	pass
+Vitest	tests/replay/recoveryFile.test.ts	restores a real journal as untrusted, deduplicates and exports only portable fields	pass
+Vitest	tests/replay/workspace.test.ts	the verifier has no wallet, storage or RPC package dependencies	pass
+Vitest	tests/service/empty.test.ts	unknown routes fail in the in-process service fixture	pass
+Vitest	tests/signing/ephemeral.test.ts	disposable signing key cannot be exported and rejects changed bytes	pass
+Vitest	tests/signing/project.test.ts	binds a random project and order to a verified policy, payer and distinct sources	pass
+Vitest	tests/signing/project.test.ts	checks original recipe in WASM and rejects wrapping inputs before encoding	pass
+Vitest	tests/signing/project.test.ts	invalid replacements never overwrite validated PCM, reattachments recheck bytes	pass
+Vitest	tests/signing/project.test.ts	oversized source fails before reading	pass
+Vitest	tests/signing/project.test.ts	resumes saved drafts only under the original policy and rejects stale tabs and checkout edits	pass
+Vitest	tests/signing/receipt-client.test.ts	bound streamed bytes even with missing or dishonest content length and allow cancellation	pass
+Vitest	tests/signing/receipt-client.test.ts	check status and respect service throttling	pass
+Vitest	tests/signing/receipt-client.test.ts	never accept an uncertain or contradictory registration	pass
+Vitest	tests/signing/receipt-client.test.ts	registration is a bodyless PUT, with a bound hash and no credentials or redirects	pass
+Vitest	tests/signing/studio-bindings.test.ts	authenticate the supplied validator file before displaying the roster	pass
+Vitest	tests/signing/studio-bindings.test.ts	isolated quote and fixed arrangement use canonical Rust rules	pass
+Vitest	tests/signing/studio-bindings.test.ts	reject duplicate keys, depth overflow and unsafe numeric values before JS parsing	pass

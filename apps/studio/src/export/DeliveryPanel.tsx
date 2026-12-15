@@ -76,7 +76,17 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
       fail('Cannot prepare delivery. Check the client brief and recordings. ' + describe(e))
     }
   }, [brief, render, signature, paid, store, sources])
+  const opener = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (confirm) key.current?.focus()
+    else if (returnFocus.current) {
+      returnFocus.current = false
+      opener.current?.focus()
+    }
+  }, [confirm])
   function cancel() {
+    returnFocus.current = true
     ticket.current++
     prompt(false)
     wait(false)
@@ -248,12 +258,15 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
                 type="button"
                 className="fc-btn fc-btn-primary mt-3"
                 disabled={busy}
+                ref={opener}
                 onClick={() => prompt(true)}
               >
                 Review and sign
               </button>
             ) : (
-              <div className="mt-3">
+              <div className="mt-3" onKeyDown={event => {
+                if (event.key === 'Escape' && !committing) cancel()
+              }}>
                 <p>
                   Confirm this original mix, the master fingerprint above and the recipient before signing.
                   Your key stays on this device.

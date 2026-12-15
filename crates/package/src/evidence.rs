@@ -1,5 +1,4 @@
-const LIMIT: usize = 32 * 1024 * 1024;
-const MAX: [usize; 5] = [131072, 2880000, 2880000, 2880000, 20 * 1024 * 1024];
+use crate::limits::{EVIDENCE as LIMIT, FIELDS as MAX};
 pub struct Evidence<'a> {
     pub manifest: &'a [u8],
     pub sources: [&'a [u8]; 3],

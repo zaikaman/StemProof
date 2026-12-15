@@ -13,7 +13,7 @@ pub struct Brief {
 }
 impl Brief {
     pub fn decode(raw: &[u8]) -> Result<Self, &'static str> {
-        if raw.len() > 131072 {
+        if raw.len() > stemproof_package::limits::RECORD {
             return Err("LIMIT");
         }
         let b: Self = stemproof_package::scalars::record(raw).map_err(|_| "BAD_BRIEF")?;

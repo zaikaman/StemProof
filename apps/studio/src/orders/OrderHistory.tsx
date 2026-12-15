@@ -90,6 +90,7 @@ interface Props {
 export function OrderHistory({ policy, client, onSelect }: Props) {
   const [orders, setOrders] = useState<OrderRecord[]>([])
   const [message, setMessage] = useState('')
+  const [importError, setImportError] = useState(false)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -122,6 +123,7 @@ export function OrderHistory({ policy, client, onSelect }: Props) {
 
   async function restoreFile(file: File) {
     setBusy(true)
+    setImportError(false)
     setMessage('')
     try {
       if (!file.size || file.size > recoveryLimit) throw Error('Choose a recovery file up to 16 MiB.')
@@ -129,7 +131,9 @@ export function OrderHistory({ policy, client, onSelect }: Props) {
       onSelect(order.key)
       setMessage('Journal imported. Recheck the original payment.')
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Invalid recovery file.')
+      setImportError(true)
+      setMessage('Journal import failed. Check the original file and selected policy. ' +
+        (error instanceof Error && !(error instanceof SyntaxError) ? error.message : 'Invalid recovery file.'))
     } finally {
       setBusy(false)
     }
@@ -165,7 +169,7 @@ export function OrderHistory({ policy, client, onSelect }: Props) {
         </div>
 
         {message && (
-          <p role="status" className="sp-alert sp-alert-info mt-3">
+          <p role={importError ? 'alert' : 'status'} className={'sp-alert mt-3 ' + (importError ? 'sp-alert-fail' : 'sp-alert-info')}>
             {message}
           </p>
         )}

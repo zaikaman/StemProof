@@ -24,7 +24,11 @@ pub fn authenticate(
     network: &Network,
 ) -> Result<Authenticated, Problem> {
     use Problem::*;
-    if raw.len() > 20 * 1024 * 1024 || validators.len() > 128 * 1024 {
+    use stemproof_package::limits;
+    // A v2 invocation is a flat set of base64 strings with one claims
+    // array and at most four events. Reject large collections before serde.
+    limits::json(raw, limits::PROOF, 64).map_err(|_| Limit)?;
+    if validators.len() > limits::RECORD {
         return Err(Limit);
     }
     let trust = TrustSet::from_toml(std::str::from_utf8(validators).map_err(|_| Invalid)?)
@@ -47,6 +51,26 @@ pub fn authenticate(
     ] {
         if json[field].is_null() {
             return Err(Missing(field));
+        }
+    }
+    let claims = json["claims"].as_array().ok_or(Invalid)?;
+    if claims.len() > 1 {
+        return Err(Claims);
+    }
+    if let Some(claim) = claims.first() {
+        if let Some(events) = claim["events"].as_array()
+            && (events.len() > 4
+                || events
+                    .iter()
+                    .any(|e| e.as_str().is_some_and(|s| s.len() > 4096)))
+        {
+            return Err(Limit);
+        }
+        if claim["return_value"]
+            .as_str()
+            .is_some_and(|s| s.len() > 4096)
+        {
+            return Err(Limit);
         }
     }
     drop(json);

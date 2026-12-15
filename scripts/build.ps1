@@ -1,0 +1,49 @@
+[CmdletBinding()]
+param()
+$ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$true
+Set-Location "$PSScriptRoot/.."
+$env:CARGO_NET_OFFLINE='true'
+./scripts/build-contract.ps1 -Check
+$wasm='target/wasm32v1-none/release/stemproof_checkout.wasm'
+$profile=Get-Content fixtures/trust/deployment.json -Raw|ConvertFrom-Json
+if((Get-FileHash $wasm).Hash -ne $profile.wasmHash){throw 'Deployment hash mismatch'}
+./scripts/build-bindings.ps1
+pnpm -r run build
+node scripts/build-offline.ts
+./scripts/check-fixtures.ps1
+./scripts/check-enrollment.ps1
+# Preserve earlier evidence and unrelated local files in dist. Only replace the generated product.
+$stage=(New-Item -ItemType Directory "dist/build-$([guid]::NewGuid())").FullName
+foreach($dir in 'contract','offline','service','wasm'){New-Item -ItemType Directory "$stage/$dir"|Out-Null}
+Copy-Item $wasm,packages/stellar/src/generated/checkout.ts,contracts/checkout/abi.json "$stage/contract"
+Copy-Item generated/stemproof* "$stage/wasm"
+Copy-Item dist/stemproof.exe,dist/SHA256SUMS,dist/studio-offline.html,dist/verifier.html "$stage/offline"
+Copy-Item apps/verifier/dist "$stage/studio" -Recurse
+$headers=Get-Content apps/studio/public/_headers -Raw
+if ($env:VITE_RECEIPT_ORIGIN) {
+    $url=[uri]$env:VITE_RECEIPT_ORIGIN
+    if($url.Scheme -ne 'https' -or $url.GetLeftPart([UriPartial]::Authority) -cne $env:VITE_RECEIPT_ORIGIN -or $url.UserInfo){throw 'Expected an approved HTTPS collector origin'}
+    $headers=$headers.Replace("connect-src 'self'","connect-src 'self' $env:VITE_RECEIPT_ORIGIN")
+}
+$headers|Set-Content "$stage/studio/_headers" -Encoding utf8NoBOM
+Copy-Item "$stage/offline" "$stage/studio/downloads" -Recurse
+foreach($path in 'index.json','audio/drums.wav','audio/bass.wav','audio/keys.wav','briefs/a.json','briefs/b.json','masters/a.wav','masters/b.wav','masters/recut.wav','masters/stripped.wav','masters/a.stpf'){
+    $out="$stage/studio/examples/$path"
+    [IO.Directory]::CreateDirectory((Split-Path $out))|Out-Null
+    Copy-Item -LiteralPath "fixtures/$path" -Destination $out
+}
+$docker='apps/receipt-service/Dockerfile'
+$files=@($docker,"$docker.dockerignore") + @(Get-Content "$docker.dockerignore"|Where-Object { $_.StartsWith('!') }|ForEach-Object {$_.Substring(1)})
+foreach($path in $files){
+    if($path -notmatch '^[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)*$' -or $path.Contains('..')){throw 'Review Docker allowlist'}
+    [IO.Directory]::CreateDirectory((Split-Path "$stage/service/$path"))|Out-Null
+    Copy-Item -LiteralPath $path -Destination "$stage/service/$path"
+}
+./scripts/check-dist.ps1 -Directory $stage
+$product=Join-Path $PWD 'dist/product'
+if(Test-Path $product){
+    if((Get-Item dist).LinkType -or (Get-Item $product).LinkType -or (Resolve-Path $product).Path -ne $product){throw 'Unexpected product path'}
+    Remove-Item -LiteralPath $product -Recurse -Force
+}
+Rename-Item -LiteralPath $stage -NewName product

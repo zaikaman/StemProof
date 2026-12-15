@@ -76,9 +76,7 @@ pub enum Schema {
 /// cannot disappear into a map. Require named objects even though Serde
 /// also accepts positional sequences for Rust structs.
 pub fn record<T: serde::de::DeserializeOwned + Serialize>(raw: &[u8]) -> Result<T, &'static str> {
-    if raw.len() > 131072 {
-        return Err("LIMIT");
-    }
+    crate::limits::json(raw, crate::limits::RECORD, crate::limits::RECORD)?;
     let typed: T = serde_json::from_slice(raw).map_err(|_| "INVALID_RECORD")?;
     let value: serde_json::Value = serde_json::from_slice(raw).map_err(|_| "INVALID_RECORD")?;
     if serde_json::to_value(&typed).map_err(|_| "INVALID_RECORD")? != value {

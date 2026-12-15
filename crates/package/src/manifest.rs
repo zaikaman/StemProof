@@ -14,7 +14,7 @@ pub struct Manifest {
 }
 impl Manifest {
     pub fn decode(b: &[u8]) -> Result<Self, &'static str> {
-        if b.len() > 131072 {
+        if crate::limits::json(b, crate::limits::RECORD, crate::limits::RECORD).is_err() {
             return Err("MANIFEST_LIMIT");
         }
         // Typed records deny unknown fields. The deepest legal path has four containers.

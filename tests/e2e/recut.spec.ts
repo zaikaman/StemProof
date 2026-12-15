@@ -38,7 +38,7 @@ for (const name of ['recut', 'a']) {
 
 test('disposable musician unlocks and signs a local request, without submitting an order', async ({ page }) => {
   const check = await offlineStudio(page)
-  await page.clock.setFixedTime(new Date('2026-12-15T06:21:05Z'))
+  await page.clock.setFixedTime(new Date('2026-12-15T07:13:42Z'))
   await page.getByRole('button', { name: 'Contributor' }).click()
   const secret = crypto.randomUUID()
   await page.getByLabel('Passphrase', { exact: true }).fill(secret)
@@ -75,9 +75,9 @@ test('disposable musician unlocks and signs a local request, without submitting 
     schema: 'stemproof/offer/1', slot: 0, privateTerms: quote.privateTerms,
     purchase: { ...context, orderId: request.orderId, items: unsigned },
   }))
-  await page.getByRole('checkbox', { name: /I approve this entire order/ }).check()
+  await page.getByRole('checkbox', { name: /I approve this entire order/ }).press('Space')
   const consent = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Sign consent' }).click()
+  await page.getByRole('button', { name: 'Sign consent' }).press('Enter')
   const approval = JSON.parse(readFileSync(await (await consent).path(), 'utf8'))
   expect(approval.privateTerms).toEqual(quote.privateTerms)
   expect(approval.signature).toMatch(/^[a-f0-9]{128}$/)

@@ -6,8 +6,8 @@ import { pathToFileURL } from 'node:url'
 const name = 'studio'
 test(name + ' starts from its own file and supports policy enrollment', async ({ page }) => {
   const errors: string[] = []
-  page.on('requestfailed', request => errors.push(request.resourceType()))
-  page.on('pageerror', error => errors.push(error.message))
+  page.on('requestfailed', (request) => errors.push(request.resourceType()))
+  page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(pathToFileURL(resolve('apps', name, 'dist/index.html')).href)
   await expect(page).toHaveTitle('StemProof ' + name)
   await expect(page.getByRole('heading', { name: 'Licensing studio' })).toBeVisible()
@@ -39,7 +39,15 @@ test(name + ' starts from its own file and supports policy enrollment', async ({
     await page.getByLabel(`Signer ${i + 1} public key`).fill(s.publicKey)
     if (s.payout) await page.getByLabel(`Signer ${i + 1} payout`).fill(s.payout)
   }
-  await page.getByRole('button', { name: 'Validate & generate policy' }).click()
+  const generate = page.getByRole('button', { name: 'Validate & generate policy' })
+  await expect(generate).toBeDisabled()
+  for (let i = 1; i <= 4; i++) await page.getByLabel('Confirmed signer ' + i + ' independently').check()
+  await page.getByLabel('Signer 1 label').fill('Controlled demo drums confirmed')
+  await expect(page.getByLabel('Confirmed signer 1 independently')).not.toBeChecked()
+  await page.getByLabel('Confirmed signer 1 independently').check()
+  await expect(generate).toBeDisabled()
+  await page.getByLabel('I independently verified the deployment').check()
+  await generate.click()
   await expect(page.getByText('Policy verified locally')).toBeVisible()
   await page.getByRole('button', { name: 'Open this workspace' }).click()
   await expect(page.getByRole('button', { name: 'New project' })).toBeVisible()

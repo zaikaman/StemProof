@@ -28,7 +28,7 @@ const swap=Buffer.concat([a.wav.subarray(0,a.offset+4),b.proof,Buffer.alloc(size
 swap.writeUInt32LE(b.proof.length,a.offset)
 swap.writeUInt32LE(size,a.end+4)
 swap.writeUInt32LE(swap.length-8,4)
-const dir='fixtures/tampered/'
+const dir=process.argv[2] ? process.argv[2]+'/' : 'fixtures/tampered/'
 mkdirSync(dir,{recursive:true})
 writeFileSync(dir+'sample.wav',sample)
 writeFileSync(dir+'receipt.wav',swap)
