@@ -12,6 +12,7 @@ if((Get-FileHash $wasm).Hash -ne $profile.wasmHash){throw 'Deployment hash misma
 pnpm -r run build
 node scripts/build-offline.ts
 ./scripts/check-fixtures.ps1
+node scripts/fixtures/index.mjs --check
 ./scripts/check-enrollment.ps1
 # Preserve earlier evidence and unrelated local files in dist. Only replace the generated product.
 $stage=(New-Item -ItemType Directory "dist/build-$([guid]::NewGuid())").FullName
@@ -28,12 +29,19 @@ if ($env:VITE_RECEIPT_ORIGIN) {
 }
 $headers|Set-Content "$stage/studio/_headers" -Encoding utf8NoBOM
 Copy-Item "$stage/offline" "$stage/studio/downloads" -Recurse
-foreach($path in (Get-Content scripts/example-files.json -Raw | ConvertFrom-Json)){
+$examples=Get-Content scripts/example-files.json -Raw | ConvertFrom-Json
+$checksums=foreach($path in ($examples | Sort-Object -CaseSensitive)){
+    if($path -cnotmatch '^(audio/(drums|bass|keys)\.wav|masters/([ab]|recut|stripped)\.wav|masters/a\.stpf|briefs/[ab]\.json|trust/(policy\.json|validators\.toml)|receipts/[ab]/proof\.json)$'){
+        throw "Unreviewed example $path"
+    }
     if ($path -notmatch '^[a-z0-9/.]+$' -or $path.Contains('..') -or $path.StartsWith('/')) { throw 'Invalid example path' }
     $out="$stage/studio/examples/$path"
     [IO.Directory]::CreateDirectory((Split-Path $out))|Out-Null
     Copy-Item -LiteralPath "fixtures/$path" -Destination $out
+    $name=if($path -cmatch '^receipts/([ab])/proof.json$'){"proof-$($Matches[1]).json"}else{Split-Path $path -Leaf}
+    "$((Get-FileHash -LiteralPath $out).Hash.ToLowerInvariant())  $name"
 }
+[IO.File]::WriteAllText("$stage/studio/downloads/EXAMPLE-SHA256SUMS", ($checksums -join "`n")+"`n")
 $docker='apps/receipt-service/Dockerfile'
 $files=@($docker,"$docker.dockerignore") + @(Get-Content "$docker.dockerignore"|Where-Object { $_.StartsWith('!') }|ForEach-Object {$_.Substring(1)})
 foreach($path in $files){

@@ -1,4 +1,6 @@
 $ErrorActionPreference='Stop'
+node "$PSScriptRoot/config.test.mjs"
+if ($LASTEXITCODE) { throw 'Invalid startup checks' }
 $token=[guid]::NewGuid().ToString('N')
 $name="stemproof-test-$token"
 $container=docker run -d --rm --name $name -p 127.0.0.1::5432 -e "POSTGRES_PASSWORD=$token" postgres:17-alpine

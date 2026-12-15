@@ -33,3 +33,4 @@ Work only on the `main` branch. Do not create, switch to, or use feature, releas
 - Use the impeccable skill when you're working with UI tasks, and make sure your UI work stays consistent with the rest of the app's design.
 - Do not use emojis anywhere, docs, frontend code, no where.
 - Do not commit anything yourself, unless the user asks for it or approves.
+- Do not use subagents yourself, unless the user asks for it or approves.

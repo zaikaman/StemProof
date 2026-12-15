@@ -1,5 +1,6 @@
 [
-  "index.json",
+  "receipts/a/proof.json",
+  "receipts/b/proof.json",
   "trust/policy.json",
   "trust/validators.toml",
   "audio/drums.wav",

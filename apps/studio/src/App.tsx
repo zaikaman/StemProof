@@ -306,9 +306,11 @@ function modeFromHash(): Mode {
 }
 
 export function App({
+  collaboration,
   homeTarget,
   verifyTarget,
 }: {
+  collaboration?: boolean | undefined
   homeTarget?: string | undefined
   verifyTarget?: string | undefined
 } = {}) {
@@ -486,7 +488,7 @@ export function App({
         </div>
       }
     >
-      <Sharing key={mode}>
+      <Sharing key={mode} collaboration={collaboration}>
         <main className="fc-frame">
           {mode === 'app' || mode === 'projects' || mode === 'templates' || mode === 'new' ? (
             <Library

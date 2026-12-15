@@ -14,6 +14,19 @@ test('explicit saved examples, independent downloads, no write to personal proje
   await expect(page.getByText('Historical testnet purchases')).toBeVisible()
   await page.getByRole('button', { name: 'Load recordings' }).click()
   await expect(page.locator('audio')).toHaveCount(3)
+  await page.getByRole('button', { name: 'Play drums' }).click()
+  const drums = page.locator('audio').first()
+  await expect.poll(() => drums.evaluate(audio => (audio as HTMLMediaElement).currentTime)).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Pause drums' }).click()
+  const seek = page.getByRole('slider', { name: 'Seek drums' })
+  await seek.press('End')
+  await expect(drums).toHaveJSProperty('currentTime', await drums.evaluate(audio => (audio as HTMLMediaElement).duration))
+  await seek.press('Home')
+  await expect(drums).toHaveJSProperty('currentTime', 0)
+  await page.getByRole('button', { name: 'More audio controls for drums' }).click()
+  await expect(drums).toHaveJSProperty('controls', true)
+  await page.getByRole('button', { name: 'Show waveform' }).click()
+  await expect(drums).toHaveJSProperty('controls', false)
   for (const [label, path] of [
     ['Master A', 'masters/a.wav'],
     ['Master B', 'masters/b.wav'],
@@ -32,4 +45,23 @@ test('explicit saved examples, independent downloads, no write to personal proje
   await page.goto(pathToFileURL('dist/product/studio/studio/index.html').href + '#examples')
   await page.getByRole('button', { name: 'Load recordings' }).click()
   await expect(page.locator('audio')).toHaveCount(3)
+})
+
+test('review files and offline downloads match the cleared kit', async ({ page }) => {
+  await page.goto(pathToFileURL('dist/product/studio/index.html').href + '#verify')
+  await page.getByRole('link', { name: 'Offline example files' }).click()
+  for (const [label, path] of [
+    ['Sample policy', 'trust/policy.json'], ['Sample validators', 'trust/validators.toml'],
+    ['Six-second recut', 'masters/recut.wav'], ['Listening WAV', 'masters/stripped.wav'],
+    ['Backup', 'masters/a.stpf'], ['Proof A', 'receipts/a/proof.json'], ['Proof B', 'receipts/b/proof.json'],
+  ] as const) {
+    const [file] = await Promise.all([page.waitForEvent('download'),
+      page.getByRole('button', { name: label, exact: true }).click()])
+    expect(readFileSync(await file.path()).equals(readFileSync('fixtures/' + path))).toBe(true)
+  }
+  for (const name of ['verifier.html', 'studio-offline.html', 'SHA256SUMS', 'EXAMPLE-SHA256SUMS']) {
+    const [file] = await Promise.all([page.waitForEvent('download'),
+      page.locator('a[download="' + name + '"]').click()])
+    expect(readFileSync(await file.path()).equals(readFileSync('dist/product/studio/downloads/' + name))).toBe(true)
+  }
 })

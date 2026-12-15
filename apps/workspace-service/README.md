@@ -9,12 +9,15 @@ Install the locked workspace dependencies from the repository root. Use Node 24 
 | Setting | Value |
 |---|---|
 | WORKSPACE_ORIGIN | Exact HTTPS origin of the studio without a trailing slash |
-| DATABASE_URL | Dedicated PostgreSQL connection string with transport protection |
+| WORKSPACE_NETWORK, WORKSPACE_PROFILE, WORKSPACE_CHECKOUT | testnet and the exact profile and checkout in [the reviewed deployment](../../fixtures/trust/deployment.json) |
+| DATABASE_URL | Dedicated PostgreSQL database URL with sslmode=verify-full as its only option |
 | OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET | Managed OpenID Connect web client. Register the exact studio origin plus /api/v1/callback. Require verified email and support the authorization code flow with PKCE. |
 | SMTP_URL, MAIL_FROM | Authenticated smtps URL and sender |
 | S3_ENDPOINT, AWS_REGION, WORKSPACE_BUCKET | Private HTTPS path-style S3 endpoint, region and dedicated private bucket |
 | AWS credentials | Supply the runtime identity through the AWS SDK credential chain. Scope read, write and delete to this bucket. |
 | WORKSPACE_BIND, PORT | Optional listener overrides. Defaults to loopback port 8788. |
+
+Startup checks configuration against the receipt service testnet identity before discovery. It verifies SMTP authentication and bucket access (grant HeadBucket through scoped ListBucket), then migrates PostgreSQL. This does not authorize new purchases or certify the current ledger. Studio requires a compatible uncached /api/v1/capabilities response before offering sign-in or hosted transfers. Reload after restoring service.
 
 Run `pnpm --filter @stemproof/workspace-service start`. Route only /api/v1/* on the same HTTPS origin to that listener. Preserve Origin and cookies. Disable proxy caching, query-string logging and request-body logging. Limit request rates and request size at the edge. /ready checks PostgreSQL only. Keep the API inaccessible publicly until deployment validation and independent review. Withhold the API route to disable hosted operations. Never disable receipt collection to roll back collaboration.
 

@@ -12,13 +12,14 @@ import { tmpdir } from 'node:os'
 test('Workspace invitations, authorization, encrypted transfer, version conflict and revocation', async (t) => {
   const [port, password] = process.argv.slice(2)
   assert.match(password, /^[a-f0-9]{32}$/)
-  const sql = postgres({
+  const connect = () => postgres({
     host: '127.0.0.1',
     port: Number(port),
     username: 'postgres',
     password,
     database: 'postgres',
   })
+  let sql = connect()
   const dir = await mkdtemp(join(tmpdir(), 'stemproof-'))
   t.after(async () => {
     await sql.end()
@@ -33,9 +34,10 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
     remove: (id) => rm(join(dir, id), { force: true }),
   }
   const origin = 'https://localhost'
-  const api = service(sql, origin, undefined, storage, async (address, message) =>
+  const createApi = () => service(sql, origin, undefined, storage, async (address, message) =>
     outbox.push({ address, message }),
   )
+  let api = createApi()
   async function user() {
     const key = secret()
     const [row] =
@@ -61,7 +63,18 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
   assert.equal((await call('', 'me')).status, 401)
   assert.equal((await call(owner, 'spaces', { id, name: 'Trial' }, 'https://example.test')).status, 403)
   assert.equal((await call(owner, 'spaces', { id, name: 'Trial' })).status, 200)
+  // Simulate an older schema before a cold service restart.
+  await sql`drop index parcel_recipient`
+  await sql.end()
+  sql = connect()
+  await migrate(sql)
+  api = createApi()
+  assert.ok((await sql`select to_regclass('parcel_recipient') as restored`)[0].restored)
+  assert.equal((await call(owner, prefix + 'overview')).status, 200)
   assert.equal((await call(other, prefix + 'overview')).status, 403)
+  const capabilities = await call('', 'capabilities')
+  assert.equal(capabilities.status, 200)
+  assert.equal((await capabilities.json()).collaboration, true)
   assert.equal((await call(owner, prefix + 'project', { id: project, version: 0, name: 'One' })).status, 200)
   assert.equal((await call(owner, prefix + 'project', { id: project, version: 2, name: 'Two' })).status, 409)
   assert.equal(

@@ -1,0 +1,40 @@
+# Full Orbit baseline · 15 December 2026
+
+Started on main at 1e591042e4e715fffdfa9bdc242473e77cfb3aa5. Only AGENTS.md had an unstaged change. Preserved it. No separate Spec Kit checklist. The private pnpm workspace uses Git ignores for outputs and secrets and a deny-by-default Dockerfile allowlist. No package publication, Terraform, Helm, ESLint or Prettier config.
+
+## Starting evidence and gaps
+
+Paths below refer to the repository root. The two purchases in docs/release/transactions.md predate this increment. All new work here uses replay.
+
+| FR | Existing evidence | Missing work and acceptance test |
+|---|---|---|
+| 01 | tests/e2e/self-service.spec.ts switches briefs | Compare decoded PCM, read both PDFs, verify downloads and repeat disconnected on another machine |
+| 02 | fixtures/trust/deployment.json pins historical checkout | Authenticate current issuer and payout challenges, reject replay and revoked epochs |
+| 03 | Studio Reviewer and CLI policy check | Prove independent import survives managed outage and rejects substitution |
+| 04 | workspace-service auth and local encrypted keys | Test session renewal, account swaps and replacement without signing rights |
+| 05 | Studio contributor and testnet wallet flows | Rehearse wrong network, declined prompt and recording mismatch on phone |
+| 06 | workspace-service/test.mjs covers titles and transfers | Add private revisions, inbox, retry and revoked device tests |
+| 07 | tests/e2e/people.spec.ts portable approvals | Exercise negotiated revision across sessions and stale response refusal |
+| 08 | contracts/checkout and docs/acceptance/us2.md | Reconcile interrupted fresh payment and verify fees, balances and archive latency |
+| 09 | tests/e2e/delivery.spec.ts and recut.spec.ts | Test recipient-specific retrieval, embedded source denial and revoked links |
+| 10 | accessibility.spec.ts and onboarding.spec.ts | Repeat keyboard/reflow and measure unaided paired sessions |
+| 11 | docs/acceptance/clean-build.md records v1 | Freeze candidate, rerun clean gates, time walkthrough and verify public links |
+
+Phase 1 protects working product and code quality by separating measured runs from pending acceptance. The [trial protocol](../research/trial-plan.md) addresses market fit. Learning effects and a single host limit extrapolation. See [owners and dependencies](../operations/full-orbit-dependencies.md).
+
+## Clean rehearsal before changes
+
+Used git archive of the revision above, extracted to an empty directory. No copied targets, node_modules, dist or generated bindings. Used populated local caches and pnpm install --offline --frozen-lockfile. Windows x64, PowerShell 7.7.0, Node 24.11.1, pnpm 10.22.0, Rust 1.93.0, wasm-bindgen 0.2.130, Chromium 160.0.8195.19 and Docker Engine 29.9.2. Build scripts selected the project tool directory's Stellar 30.0.1 over PATH's 25.1.0.
+
+- pnpm typecheck and pnpm build passed. 69 staged assets. The fixture check verified 27 indexed files, redistribution of the [synthesized cue](../../fixtures/audio/README.md), controlled grants and signed recut. No new network purchase.
+- The five [quickstart](../../specs/full-orbit/quickstart.md) Playwright files passed 18/18. scripts/rehearse-phase2.ps1 against dist/stemproof.exe and fixtures/trust produced all 12 expected results. The disposable PostgreSQL 17 test passed. No hosted provider was exercised.
+- pnpm bench failed at tests/bench/offline.ts with “Edit not visible”. The first numeric input now displays seconds and the range uses frames. No complete benchmark report from that run. A separate diagnostic run measures the same assets with corrected units.
+- pnpm demo opened the baseline build on IPv4 loopback port 5173 in the workspace. Browser contexts enforce network denial during offline tests. The physical host stayed online.
+- pnpm test passed 77 Cargo, 207 Vitest and 54 browser cases. pnpm demo -Check -Port 5307 passed. With a scratch benchmark reading seconds, cold launch took 432 ms, first review 233 ms, five warm reviews 208–343 ms, four comparisons 543–1221 ms and five edits 15–30 ms. Peak renderer sum at the size limit was 326.6 MiB. Concurrent compilation affected timings.
+- T018 remains dependent on a separately sourced computer, two independent reviewers and an authenticated distribution channel. The release operator owns arranging these with permission. Same-host tests cannot rule out distribution substitution or second-device incompatibility.
+
+## Foundation checkpoint
+
+T005–T010 improve working product and code quality. Strict startup may disable a misconfigured installation, so the local path remains available. pnpm typecheck, pnpm build, pnpm bench and pwsh -NoProfile -File apps/workspace-service/test.ps1 passed. Benchmark now verifies the labeled seconds field against each requested tenth-second step and the actual frame slider. The service test rejects missing settings and wrong identity, denies cross-origin writes and restores an absent index while retaining membership across a fresh database connection and service instance. No external identity, mail or storage provider was contacted.
+
+Run pnpm exec playwright test full-orbit-offline.spec.ts receipt-service.spec.ts verifier.spec.ts. Seven tests passed, including five fresh contexts, standalone replay, local-only guidance and durable collector restart. This checks isolation on one host. [Trust policy](../operations/full-orbit-trust.md) and [operations](../../specs/full-orbit/contracts/connected.md) document boundaries for later implementation.

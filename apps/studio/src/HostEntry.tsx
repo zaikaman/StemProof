@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { initSync } from '@stemproof/generated/stemproof.js'
 import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
 import './studio.css'
+import { useCollaboration } from './Sharing'
 import { App } from './App'
 
 let wasmReady = false
@@ -19,6 +20,7 @@ function ensureStudioWasm(): boolean {
 }
 
 export function StudioHost() {
+  const available = useCollaboration()
   const [ready] = useState(ensureStudioWasm)
   if (!ready) {
     return (
@@ -29,7 +31,7 @@ export function StudioHost() {
       </div>
     )
   }
-  return <App homeTarget="#home" verifyTarget="#verify" />
+  return <App collaboration={available} homeTarget="#home" verifyTarget="#verify" />
 }
 
 export { loadComparison } from './demo/Fixtures'

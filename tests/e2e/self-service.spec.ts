@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { extract } from './pdf-text'
 import { selectFiles } from './recut-fixture'
 import { test, expect } from './offline'
 import { pathToFileURL } from 'node:url'
@@ -7,21 +9,62 @@ test('real historical walkthrough switches briefs and leaves an empty personal r
   await page.goto(home + '#app')
   await page.getByRole('button', { name: 'Skip tour' }).click()
   await page.getByRole('link', { name: 'Try the example' }).click()
+  await page.getByRole('button', { name: 'Check both licenses' }).waitFor()
+  const equal = await page.evaluate(async () => {
+    const decoder = new OfflineAudioContext(2, 1, 48000)
+    const [a, b] = await Promise.all(['a', 'b'].map(async id => {
+      const response = await fetch('./examples/masters/' + id + '.wav')
+      return decoder.decodeAudioData(await response.arrayBuffer())
+    }))
+    return [a, b].every(track => track?.numberOfChannels === 2 && track.duration === 15) &&
+      [0, 1].every(channel => {
+        const other = b!.getChannelData(channel)
+        return a!.getChannelData(channel).every((sample, i) => sample === other[i])
+      })
+  })
+  expect(equal).toBe(true)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Master B', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  for (const side of ['A', 'B']) {
+    await page.getByRole('button', { name: 'Master ' + side, exact: true }).click()
+    await page.getByRole('button', { name: 'Play', exact: true }).click()
+    await page.getByRole('button', { name: 'Pause' }).click()
+  }
   await page.getByRole('button', { name: 'Check both licenses' }).click()
   await expect(page.getByText('Master A matches the brief for Campaign A.')).toBeVisible()
   await page.getByRole('button', { name: 'Try another campaign' }).click()
+  async function matchingReport(id: string) {
+    await expect(page.getByRole('row', { name: /Payments Pass Pass/ })).toBeVisible()
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download matching report · Master ' + id.toUpperCase() }).click(),
+    ])
+    expect(file.suggestedFilename()).toBe('example-testnet-review-' + id + '-pass.pdf')
+    const text = (await extract(await readFile(await file.path()))).replace(/\s/g, '')
+    const capture = JSON.parse(await readFile('fixtures/receipts/' + id + '/capture.json', 'utf8'))
+    const brief = JSON.parse(await readFile('fixtures/briefs/' + id + '.json', 'utf8'))
+    for (const value of [capture.hash, brief.campaignId, 'SCOPE_MATCH', 'TRANSFERS_MATCH'])
+      expect(text).toContain(value)
+  }
+  await matchingReport('a')
   await page.getByRole('button', { name: 'Campaign B', exact: true }).click()
   await expect(page.getByText('Master B matches the brief for Campaign B.')).toBeVisible({ timeout: 15000 })
-  const matching = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download matching report · Master B' }).click()
-  expect((await matching).suggestedFilename()).toBe('example-testnet-review-b-pass.pdf')
+  await matchingReport('b')
+  await page.getByText('Inspect payments · Master B').click()
+  await expect(page.getByRole('row', { name: /2 XLM/ })).toHaveCount(3)
+  const payments = page.locator('.payments-section:visible')
+  await payments.getByText('Network and transaction details').click()
+  const capture = JSON.parse(await readFile('fixtures/receipts/b/capture.json', 'utf8'))
+  await expect(payments.getByText(String(capture.ledger), { exact: true })).toBeVisible()
   await page.getByText('Master A · fail report').click()
   const download = page.waitForEvent('download')
   await page.getByTestId('pdf-a').click()
   expect((await download).suggestedFilename()).toContain('example-testnet-review-a-fail')
   await page.getByText('Verify my own WAV').click()
   await expect(page.getByTestId('wav-a')).toHaveValue('')
-  await expect(page.getByTestId('policy')).toHaveValue('')
+  for (const id of ['policy', 'validators', 'brief', 'wav-b'])
+    await expect(page.getByTestId(id)).toHaveValue('')
   await expect(page.getByTestId('review-a')).toHaveCount(0)
 })
 test('create a local mix before trust, save a template and bind to a validated workspace', async ({

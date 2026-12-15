@@ -42,6 +42,7 @@ export async function checkedFile(path: string, signal: AbortSignal) {
   if (Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('') !== entry.sha256)
     throw Error('Demo checksum mismatch.')
   const slot = parts.find((p) => p.path === path)?.slot
+  let pcm: Int16Array | undefined
   if (slot != null) {
     const source = JSON.parse(importMono(new Uint8Array(data)))
     if (
@@ -51,9 +52,10 @@ export async function checkedFile(path: string, signal: AbortSignal) {
       )
     )
       throw Error('Recording does not match both purchases.')
+    pcm = new Int16Array(data, source.offset, source.frames)
   }
   signal.throwIfAborted()
-  return file
+  return { file, pcm }
 }
 
 // Only the isolated historical comparison may supply its own trust inputs.
@@ -67,7 +69,7 @@ export async function loadComparison(signal: AbortSignal) {
     'trust/validators.toml',
   ]
   const files = await Promise.all(
-    paths.map(async (path) => new File([await checkedFile(path, signal)], path.split('/')[1]!)),
+    paths.map(async (path) => new File([(await checkedFile(path, signal)).file], path.split('/')[1]!)),
   )
   return {
     'wav-a': files[0]!,
@@ -78,3 +80,27 @@ export async function loadComparison(signal: AbortSignal) {
     validators: files[5]!,
   }
 }
+
+export const downloads = {
+  Masters: [
+    ['Master A', 'masters/a.wav'],
+    ['Master B', 'masters/b.wav'],
+  ],
+  Briefs: [
+    ['Brief A', 'briefs/a.json'],
+    ['Brief B', 'briefs/b.json'],
+  ],
+  'Review files': [
+    ['Sample policy', 'trust/policy.json'],
+    ['Sample validators', 'trust/validators.toml'],
+  ],
+  'Separate proofs': [
+    ['Proof A', 'receipts/a/proof.json'],
+    ['Proof B', 'receipts/b/proof.json'],
+  ],
+  'Other versions': [
+    ['Six-second recut', 'masters/recut.wav'],
+    ['Listening WAV', 'masters/stripped.wav'],
+    ['Backup', 'masters/a.stpf'],
+  ],
+} as const

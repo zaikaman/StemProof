@@ -5,6 +5,7 @@ import { useSession } from './session'
 import { usePlayer } from './Player'
 import { ReportActions } from './ReportActions'
 import { StatusWord } from './Findings'
+import { Payments } from './Payments'
 import { Compare } from './Compare'
 import { disclaimer } from './report/model'
 
@@ -56,7 +57,7 @@ export function Listening() {
         <section className="room">
           <h1>{['Can you hear a difference?', 'Which license matches?', 'Change the campaign'][step]}</h1>
           <p className="room-note">
-            Historical testnet purchases · Read only · Example trust files apply here only.
+            Historical testnet purchases · 15 December 2026 · Team-controlled accounts. Example trust files apply here only.
           </p>
           {problem ? (
             <div role="alert">
@@ -143,6 +144,12 @@ export function Listening() {
                       </tbody>
                     </table>
                   </div>
+                  {([left, right] as const).map((review, i) => (
+                    <details key={i} className="sp-disclosure mt-3">
+                      <summary>Inspect payments · Master {i ? 'B' : 'A'}</summary>
+                      <Payments review={review} />
+                    </details>
+                  ))}
                   <p className="mt-4" role="status">
                     {match
                       ? 'Master ' + match + ' matches the brief for Campaign ' + campaign + '.'
@@ -210,6 +217,7 @@ export function Listening() {
             </>
           )}
           <div className="mt-4">
+            <a className="sp-link-btn mr-4" href="#examples">Offline example files</a>
             <a className="sp-link-btn" href="#app">
               Return home
             </a>

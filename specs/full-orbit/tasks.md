@@ -26,10 +26,10 @@
 
 **Purpose** — Establish a dated baseline and list external dependencies. Preserve the existing working tree on main.
 
-- [ ] T001 [P] Inventory the current main revision and uncommitted changes. Map each FR to existing behavior, missing tests, new work and evidence. Distinguish historical purchases from new development. — `docs/acceptance/full-orbit-baseline.md`
-- [ ] T002 [P] Inventory OIDC, PostgreSQL, object storage, SMTP, authority custody, wallet, collector and archive prerequisites. Name missing approvals, owners, disabled states and independent work for each. — `docs/operations/full-orbit-dependencies.md`
-- [ ] T003 [P] Prepare neutral equivalent campaign tasks for three producers or editors, two offline reviewers, two machines and two players. Alternate order and obtain permission before recruiting. — `docs/research/trial-plan.md`
-- [ ] T004 Run the quickstart baseline against a clean build. Record versions, fixture provenance, failing suites, performance and unavailable checks before changing behavior. — `docs/acceptance/full-orbit-baseline.md`
+- [X] T001 [P] Inventory the current main revision and uncommitted changes. Map each FR to existing behavior, missing tests, new work and evidence. Distinguish historical purchases from new development. — `docs/acceptance/full-orbit-baseline.md`
+- [X] T002 [P] Inventory OIDC, PostgreSQL, object storage, SMTP, authority custody, wallet, collector and archive prerequisites. Name missing approvals, owners, disabled states and independent work for each. — `docs/operations/full-orbit-dependencies.md`
+- [X] T003 [P] Prepare neutral equivalent campaign tasks for three producers or editors, two offline reviewers, two machines and two players. Alternate order and obtain permission before recruiting. — `docs/research/trial-plan.md`
+- [X] T004 Run the quickstart baseline against a clean build. Record versions, fixture provenance, failing suites, performance and unavailable checks before changing behavior. — `docs/acceptance/full-orbit-baseline.md`
 
 **Checkpoint** — Baseline and trial design recorded.
 
@@ -37,12 +37,12 @@
 
 **Purpose** — Fix the trust, service and test boundaries before implementation. Treat offline replay as a separate release capability.
 
-- [ ] T005 [P] Pin the account-free entry point, standalone launch without requests to the network and honest missing-service states. Keep real fixture paths in scripts/example-files.json. — `tests/e2e/full-orbit-offline.spec.ts`
-- [ ] T006 [P] Specify authority custody, independent root distribution, dated epoch and revocation policy, key separation, metadata exposure and fallback boundaries. Document rejected shortcuts. — `docs/operations/full-orbit-trust.md`
-- [ ] T007 [P] Build isolated producer, musician, reviewer, editor and client browser contexts using real artifacts. Separate offline runs from opt-in connected runs and keep credentials out of traces. — `tests/e2e/full-orbit-profiles.ts`
-- [ ] T008 Pin versioned request and response fields, error states, scope checks, revision conflicts, retention and idempotency per operation. Check compatibility against the four v1 contracts. — `specs/full-orbit/contracts/connected.md`
-- [ ] T009 Validate connected prerequisites and testnet identity at startup. Disable unavailable capabilities explicitly in apps/studio/src/HostEntry.tsx while retaining local and standalone entry points. — `apps/workspace-service/src/config.ts`
-- [ ] T010 Exercise absent configuration, cross-origin denial, schema upgrades and restart with disposable PostgreSQL. Prove disabling collaboration leaves the receipt service and offline replay operational. — `apps/workspace-service/test.ps1`
+- [X] T005 [P] Pin the account-free entry point, standalone launch without requests to the network and honest missing-service states. Keep real fixture paths in scripts/example-files.json. — `tests/e2e/full-orbit-offline.spec.ts`
+- [X] T006 [P] Specify authority custody, independent root distribution, dated epoch and revocation policy, key separation, metadata exposure and fallback boundaries. Document rejected shortcuts. — `docs/operations/full-orbit-trust.md`
+- [X] T007 [P] Build isolated producer, musician, reviewer, editor and client browser contexts using real artifacts. Separate offline runs from opt-in connected runs and keep credentials out of traces. — `tests/e2e/full-orbit-profiles.ts`
+- [X] T008 Pin versioned request and response fields, error states, scope checks, revision conflicts, retention and idempotency per operation. Check compatibility against the four v1 contracts. — `specs/full-orbit/contracts/connected.md`
+- [X] T009 Validate connected prerequisites and testnet identity at startup. Disable unavailable capabilities explicitly in apps/studio/src/HostEntry.tsx while retaining local and standalone entry points. — `apps/workspace-service/src/config.ts`
+- [X] T010 Exercise absent configuration, cross-origin denial, schema upgrades and restart with disposable PostgreSQL. Prove disabling collaboration leaves the receipt service and offline replay operational. — `apps/workspace-service/test.ps1`
 
 **Checkpoint** — Shared contracts and isolated harness ready.
 
@@ -52,13 +52,13 @@
 
 **Independent test** — On a clean machine run the documented demo, then disconnect. A and B have identical audio and valid settlements. Changing the independent brief reverses only the matching edition. Export the matching PDF and reject altered or unsupported evidence.
 
-- [ ] T011 [P] [US1] Extend the example regression to compare decoded samples, reverse the matching campaign, download both correct reports and enter a clean personal review without inherited trust. — `tests/e2e/self-service.spec.ts`
-- [ ] T012 [P] [US1] Check ordinary WAV, stripped copy with and without backup, one-sample mutation, wrong campaign, invalid grant, replaced receipt and absent policy. Assert specific recovery and no false pass. — `tests/e2e/verifier-errors.spec.ts`
-- [ ] T013 [US1] Revalidate cleared A/B testnet purchases, grants, 15-second PCM equality, distinct scopes, recut and backup against docs/release/transactions.md. Record network, contract, hashes, ledgers, fees and controlled participants. — `fixtures/index.json`
-- [ ] T014 [US1] Expose only cleared demonstration materials through scripts/preview.mjs and scripts/build.ps1. Package the standalone verifier, paired proofs, independent briefs, sample-only review materials and reproducible checksums. — `scripts/example-files.json`
-- [ ] T015 [US1] Verify and repair the real listen, compare, change brief and inspect payment journey. Keep the matching report primary in apps/verifier/src/ReportActions.tsx and identify historical testnet data. — `apps/verifier/src/Listening.tsx`
-- [ ] T016 [US1] Give each failure a distinct explanation and action. Keep raw diagnostics expandable, preserve separate settlement and campaign results and explain limits on legal conclusions. — `apps/verifier/src/Findings.tsx`
-- [ ] T017 [US1] Provide a single resource list with working downloads, offline directions and test-only provenance. Ensure apps/verifier/src/App.tsx exposes it without login or hosted services. — `apps/studio/src/demo/Fixtures.ts`
+- [X] T011 [P] [US1] Extend the example regression to compare decoded samples, reverse the matching campaign, download both correct reports and enter a clean personal review without inherited trust. — `tests/e2e/self-service.spec.ts`
+- [X] T012 [P] [US1] Check ordinary WAV, stripped copy with and without backup, one-sample mutation, wrong campaign, invalid grant, replaced receipt and absent policy. Assert specific recovery and no false pass. — `tests/e2e/verifier-errors.spec.ts`
+- [X] T013 [US1] Revalidate cleared A/B testnet purchases, grants, 15-second PCM equality, distinct scopes, recut and backup against docs/release/transactions.md. Record network, contract, hashes, ledgers, fees and controlled participants. — `fixtures/index.json`
+- [X] T014 [US1] Expose only cleared demonstration materials through scripts/preview.mjs and scripts/build.ps1. Package the standalone verifier, paired proofs, independent briefs, sample-only review materials and reproducible checksums. — `scripts/example-files.json`
+- [X] T015 [US1] Verify and repair the real listen, compare, change brief and inspect payment journey. Keep the matching report primary in apps/verifier/src/ReportActions.tsx and identify historical testnet data. — `apps/verifier/src/Listening.tsx`
+- [X] T016 [US1] Give each failure a distinct explanation and action. Keep raw diagnostics expandable, preserve separate settlement and campaign results and explain limits on legal conclusions. — `apps/verifier/src/Findings.tsx`
+- [X] T017 [US1] Provide a single resource list with working downloads, offline directions and test-only provenance. Ensure apps/verifier/src/App.tsx exposes it without login or hosted services. — `apps/studio/src/demo/Fixtures.ts`
 - [ ] T018 [US1] Run pnpm demo -Check -Port 5307 and pnpm demo. Authenticate the kit independently, disconnect a second device and reproduce both verdicts, exported reports and a negative control within the first 48 hours. — `docs/acceptance/full-orbit-offline.md`
 
 **Checkpoint** — SC-01 and the offline MVP demonstrated.

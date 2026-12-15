@@ -53,7 +53,7 @@ export function ReportActions({
       <div className="flex flex-wrap gap-2 items-center">
         <button
           type="button"
-          className="fc-btn fc-btn-primary fc-btn-sm"
+          className={'fc-btn fc-btn-sm ' + (example && report.overall !== 'pass' ? 'fc-btn-secondary' : 'fc-btn-primary')}
           data-testid={'pdf-' + slot}
           disabled={busy}
           onClick={pdf}

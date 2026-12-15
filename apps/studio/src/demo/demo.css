@@ -1,0 +1,262 @@
+.demo-library {
+  container-type: inline-size;
+  font-size: 14px;
+}
+
+.demo-library > p:not(.sp-alert),
+.demo-guide li,
+.demo-files p,
+.demo-library footer {
+  color: var(--alpha-72);
+}
+
+.demo-date,
+.demo-load,
+.demo-instruments,
+.demo-name,
+.demo-transport,
+.demo-tools,
+.demo-row > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.demo-date {
+  flex-wrap: wrap;
+  margin: 10px 0 6px;
+  color: var(--alpha-72);
+  font-size: 13px;
+}
+
+.demo-library code,
+.demo-name span {
+  font: 12px var(--font-mono);
+}
+
+.demo-date code {
+  padding: 2px 6px;
+  border-radius: var(--radius-6);
+  background: var(--alpha-6);
+}
+
+.demo-parts,
+.demo-files {
+  background: var(--surface);
+  border: 1px solid var(--border-muted);
+  border-radius: var(--radius-12);
+}
+
+.demo-parts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 20px 0 28px;
+}
+
+.demo-load {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  padding: 16px;
+  gap: 16px;
+}
+
+.demo-library .instrument {
+  width: 22px;
+  color: var(--accent);
+}
+
+.demo-load button,
+.demo-name span {
+  margin-left: auto;
+}
+
+.demo-track {
+  padding: 14px 16px;
+  min-width: 0;
+}
+
+.demo-track + .demo-track {
+  border-left: 1px solid var(--border-muted);
+}
+
+.demo-name {
+  text-transform: capitalize;
+  margin-bottom: 8px;
+}
+
+.demo-name span {
+  color: var(--alpha-72);
+}
+
+.demo-track audio {
+  width: 100%;
+  height: 40px;
+}
+
+.demo-transport .fc-btn {
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  padding: 0;
+}
+
+.demo-wave {
+  --played: var(--accent);
+  position: relative;
+  flex: 1;
+  color: var(--alpha-48);
+}
+
+.demo-wave svg {
+  width: 100%;
+  height: 40px;
+}
+
+.demo-wave input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.demo-wave:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.demo-options {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 36px;
+  margin-right: -8px;
+  border-radius: var(--radius-6);
+  color: var(--alpha-72);
+  cursor: pointer;
+}
+
+.demo-options:hover {
+  background: var(--alpha-6);
+}
+
+.demo-review {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: clamp(24px, 4cqi, 64px);
+  align-items: start;
+}
+
+.studio-app .demo-guide h3 {
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+.demo-guide ol {
+  counter-reset: step;
+  margin: 16px 0 20px;
+  display: grid;
+  gap: 12px;
+  max-width: 60ch;
+}
+
+.demo-guide li {
+  position: relative;
+  padding-left: 32px;
+  counter-increment: step;
+}
+
+.demo-guide li::before {
+  content: counter(step);
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.demo-tools {
+  margin-top: 14px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.demo-files {
+  container-type: inline-size;
+}
+
+.demo-row {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  align-items: center;
+  padding: 12px 16px;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.demo-row > div {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.demo-row svg {
+  color: var(--accent);
+}
+
+.demo-files p {
+  padding: 12px 16px;
+  font-size: 13px;
+}
+
+.demo-library footer {
+  margin-top: 24px;
+  border-top: 1px solid var(--border-muted);
+  padding-top: 16px;
+  font-size: 13px;
+}
+
+@container (max-width: 750px) {
+  .demo-review {
+    grid-template-columns: 1fr;
+  }
+
+  .demo-guide ol {
+    max-width: 72ch;
+  }
+}
+
+@container (max-width: 660px) {
+  .demo-parts {
+    grid-template-columns: 1fr;
+  }
+
+  .demo-track + .demo-track {
+    border-left: 0;
+    border-top: 1px solid var(--border-muted);
+  }
+
+  .demo-track {
+    padding-block: 10px;
+  }
+
+  .demo-load button {
+    margin-left: 0;
+  }
+}
+
+@container (max-width: 465px) {
+  .demo-row {
+    grid-template-columns: 1fr;
+  }
+
+  .demo-row .fc-btn.fc-btn-sm {
+    min-height: 40px;
+  }
+}

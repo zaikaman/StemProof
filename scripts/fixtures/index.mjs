@@ -18,7 +18,7 @@ for(const name of ['a','b']){
 }
 const verify = name => {
   const result = execFileSync('dist/stemproof.exe', [
-    'verify', 'fixtures/masters/' + name + '.wav', '--brief', 'fixtures/briefs/a.json',
+    'verify', 'fixtures/masters/' + name + '.wav', '--brief', 'fixtures/briefs/' + (name === 'recut' ? 'a' : name) + '.json',
     '--policy', 'fixtures/trust/policy.json', '--validators', 'fixtures/trust/validators.toml', '--json',
   ])
   const report = JSON.parse(result)
@@ -26,6 +26,44 @@ const verify = name => {
   return report
 }
 const parent = verify('a')
+const second = verify('b')
+assert.equal(parent.context.masterDigest, second.context.masterDigest)
+assert.notEqual(parent.context.campaignId, second.context.campaignId)
+assert.notEqual(parent.context.txHash, second.context.txHash)
+const read = path => JSON.parse(readFileSync('fixtures/' + path, 'utf8'))
+const deployment = read('trust/deployment.json')
+const transactions = readFileSync('docs/release/transactions.md', 'utf8')
+const purchases = [parent, second].map(({ context }, i) => {
+  const id = ['a', 'b'][i]
+  const capture = read('receipts/' + id + '/capture.json')
+  const { purchase } = read('receipts/' + id + '/order.json')
+  assert.equal(capture.status, 'SUCCESS')
+  assert.equal(capture.hash, context.txHash)
+  assert.equal(capture.ledger, context.ledger)
+  assert.equal(purchase.checkout, deployment.checkout)
+  assert.equal(purchase.networkId, context.networkId)
+  assert.equal(context.transfers.length, 3)
+  assert(transactions.includes('| ' + capture.ledger + ' | ' + capture.hash + ' | ' +
+    BigInt(capture.fee).toLocaleString('en-US') + ' |'))
+  const wav = readFileSync('fixtures/masters/' + id + '.wav')
+  assert.equal(wav.readUInt32LE(40), 15 * 48000 * 4)
+  assert(wav.subarray(44, 44 + wav.readUInt32LE(40)).equals(
+    readFileSync('fixtures/masters/stripped.wav').subarray(44)))
+  return {
+    path: 'masters/' + id + '.wav', profile: deployment.profile, networkId: context.networkId,
+    checkout: purchase.checkout, transactionHash: capture.hash, ledger: capture.ledger,
+    feeStroops: String(capture.fee), campaignId: context.campaignId, masterDigest: context.masterDigest,
+    payer: purchase.payer, transfers: context.transfers,
+  }
+})
+const restored = JSON.parse(execFileSync('dist/stemproof.exe', [
+  'verify', 'fixtures/masters/stripped.wav', '--backup', 'fixtures/masters/a.stpf',
+  '--brief', 'fixtures/briefs/a.json', '--policy', 'fixtures/trust/policy.json',
+  '--validators', 'fixtures/trust/validators.toml', '--json',
+]))
+assert.equal(restored.overall, 'pass')
+assert.equal(restored.context.backupUsed, true)
+assert.equal(restored.context.editionDigest, parent.context.editionDigest)
 const child = verify('recut')
 for (const field of ['txHash', 'ledger', 'purchasedAt', 'orderDigest']) {
   assert.equal(child.context[field], parent.context[field])
@@ -50,4 +88,6 @@ artifacts.push({
   cli: { exitCode: 0, overall: child.overall, ...child.context,
     findings: child.findings.map(({ check, target, status, reason }) => ({ check, target, status, reason })) },
 })
-writeFileSync(file, JSON.stringify({ files, artifacts }, null, 2) + '\n')
+const index = { files, artifacts, purchases }
+if (process.argv.includes('--check')) assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), index)
+else writeFileSync(file, JSON.stringify(index, null, 2) + '\n')

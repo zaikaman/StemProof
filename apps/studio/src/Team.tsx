@@ -1,6 +1,7 @@
 import { SymbolIcon } from '@stemproof/ui'
 import { LinkRow } from './Room'
-import { useEffect, useState } from 'react'
+import { Collaboration } from './Sharing'
+import { useContext, useEffect, useState } from 'react'
 import { generate, identify, seal, unseal } from './sealed'
 import type { Share, ParcelKind } from './shareContext'
 
@@ -60,6 +61,7 @@ function save(name: string, value: BlobPart) {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
 function useTeam() {
+  const available = useContext(Collaboration)
   const [login, enable] = useState(false)
   const [user, set] = useState<User>()
   const [id, select] = useState('')
@@ -95,8 +97,8 @@ function useTeam() {
     }
   }
   useEffect(() => {
-    if (location.protocol === 'https:') void run(() => refresh())
-  }, [])
+    if (available) void run(() => refresh())
+  }, [available])
   return {
     space,
     info,
@@ -351,13 +353,14 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
     if (!(file instanceof File) || file.size > 65536) throw Error('Select your encrypted sharing key.')
     return file.text()
   }
-  if (location.protocol !== 'https:')
+  const available = useContext(Collaboration)
+  if (!available)
     return (
       <section className="room">
         <h2>Collaborate with local files</h2>
         <p className="room-note">
-          You can exchange requests and responses privately without an account. Invitations and shared inboxes
-          require a connected HTTPS workspace.
+          Team sign-in and sharing are unavailable. Exchange files privately or reopen Team when the
+          connected workspace is ready.
         </p>
         <LinkRow
           title="Prepare requests"

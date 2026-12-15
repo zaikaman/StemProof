@@ -1,40 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Instrument } from '@stemproof/ui'
+import { useEffect, useRef, useState } from 'react'
+import { Instrument, Wave, formatAudioTime } from '@stemproof/ui'
 import { stems } from './Payments'
 import type { Result } from './worker'
-
-function Wave({ pcm, count, played }: { pcm: Int16Array; count: number; played?: number }) {
-  const gradient = useId()
-  const path = useMemo(() => {
-    let points = ''
-    for (let i = 0; i < count; i++) {
-      let peak = 0
-      for (let n = Math.floor((i * pcm.length) / count); n < ((i + 1) * pcm.length) / count; n++) {
-        peak = Math.max(peak, Math.abs(pcm[n]!))
-      }
-      const h = Math.max(0.35, Math.sqrt(peak / 32768) * 14.5)
-      points += `M${i * 2 + 1} ${15 - h}v${h * 2}`
-    }
-    return points
-  }, [count, pcm])
-  return (
-    <svg viewBox={`0 0 ${count * 2} 30`} preserveAspectRatio="none" aria-hidden="true">
-      {played !== undefined && (
-        <defs>
-          <linearGradient id={gradient}>
-            <stop offset={played} stopColor="var(--played)" />
-            <stop offset={played} stopColor="currentColor" />
-          </linearGradient>
-        </defs>
-      )}
-      <path stroke={played === undefined ? 'currentColor' : `url(#${gradient})`} strokeWidth="1.2" d={path} />
-    </svg>
-  )
-}
-
-function time(t: number) {
-  return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
-}
 
 export function usePlayer(result: Result | undefined) {
   const [solo, setSolo] = useState(-1)
@@ -65,6 +32,14 @@ export function usePlayer(result: Result | undefined) {
     },
     [],
   )
+
+  // A new review or selected master must never play the previous buffer.
+  useEffect(() => {
+    stop()
+    move(0)
+    setSolo(-1)
+    setError('')
+  }, [audio])
 
   function start(index: number, offset: number) {
     stop()
@@ -150,7 +125,7 @@ export function usePlayer(result: Result | undefined) {
       />
       <div className="now">
         <span className="now-label">{error || (stems[solo] ? stems[solo] + ' solo' : 'Full mix')}</span>
-        <time className="numeric">{time(position)}</time>
+        <time className="numeric">{formatAudioTime(position)}</time>
       </div>
       <div className="timeline">
         <Wave pcm={pcm} count={240} played={duration ? position / duration : 0} />
@@ -169,7 +144,7 @@ export function usePlayer(result: Result | undefined) {
           }}
         />
       </div>
-      <time className="numeric duration">{time(duration)}</time>
+      <time className="numeric duration">{formatAudioTime(duration)}</time>
       <button
         type="button"
         className="loop"

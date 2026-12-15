@@ -22,7 +22,7 @@ import { useSession, type Selection } from './session'
 import { TrustDetailsBar, TrustToolbar } from './TrustInputs'
 import { ReviewInput } from './ReviewInput'
 import { Compare } from './Compare'
-import { Findings, StatusWord } from './Findings'
+import { Findings, recoveryFor, StatusWord } from './Findings'
 import { Payments } from './Payments'
 import { Agreements } from './Agreements'
 import { ReportActions } from './ReportActions'
@@ -39,12 +39,12 @@ function completed(session: Selection, slot: Slot) {
 function decisionHeadline(reasons: string[]): string {
   if (reasons.includes('CAMPAIGN_MISMATCH')) return 'This mix doesn’t match your campaign.'
   if (reasons.includes('EVIDENCE_MISSING')) return 'We couldn’t find licensing evidence in this WAV.'
-  if (reasons.includes('PCM_MISMATCH')) return 'Audio differs from the signed mix. Request the original file.'
+  if (reasons.includes('NO_BRIEF')) return 'Add your campaign brief'
+  const recovery = recoveryFor(reasons)
+  if (recovery) return recovery
   if (reasons.includes('RECIPIENT_MISMATCH')) return 'This mix was licensed for another client.'
   if (reasons.includes('OUT_OF_SCOPE')) return 'The license doesn’t cover the intended use date.'
   if (reasons.includes('REVIEW_TERMS')) return 'A musician requires a person to review the agreement.'
-  if (reasons.includes('NO_BRIEF')) return 'Add your campaign brief'
-  if (reasons.includes('NO_POLICY')) return 'Add the files from your independent reviewer.'
   if (reasons.length) return 'Review the detailed checks before using this mix.'
   return 'This mix matches your campaign brief.'
 }
@@ -261,9 +261,10 @@ function Review({ brief }: { brief: boolean }) {
               Start with the private StemProof WAV from your producer. A listening copy needs its matching
               evidence backup. Checks run on this device.{' '}
               {import.meta.env.STEMPROOF_SITE && (
-                <a className="sp-link-btn" href="#listen">
-                  Try the example
-                </a>
+                <>
+                  <a className="sp-link-btn mr-4" href="#listen">Try the example</a>
+                  <a className="sp-link-btn" href="#examples">Offline example files</a>
+                </>
               )}
             </p>
           )}

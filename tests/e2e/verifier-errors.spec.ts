@@ -52,3 +52,41 @@ test('recovers from invalid, cancelled, unsupported and replaced inputs without 
   await expect(page.getByTestId('review-a')).toContainText('CAMPAIGN_MISMATCH')
 })
 
+
+for (const [path, reason, guidance] of [
+  ['audio/mix.wav', 'EVIDENCE_MISSING', 'matching evidence backup'],
+  ['masters/stripped.wav', 'EVIDENCE_MISSING', 'matching evidence backup'],
+  ['tampered/sample.wav', 'PCM_MISMATCH', 'Audio differs from the signed mix'],
+  ['masters/b.wav', 'CAMPAIGN_MISMATCH', 'Confirm the brief with the client'],
+  ['masters/a.wav', 'TERMS_CHANGED', 'Ask the musician for the signed agreement'],
+  ['tampered/receipt.wav', 'WRONG_ORDER', 'Request the receipt for this order'],
+  ['masters/a.wav', 'NO_POLICY', 'Add the files from your independent reviewer'],
+] as const) {
+  test('independent review recovers from ' + path + ' ' + reason, async ({ page }) => {
+    await page.goto(pathToFileURL('dist/verifier.html').href + '#verify')
+    await page.getByTestId('brief').setInputFiles('fixtures/briefs/a.json')
+    await page.getByTestId('validators').setInputFiles('fixtures/trust/validators.toml')
+    if (reason !== 'NO_POLICY') await page.getByTestId('policy').setInputFiles('fixtures/trust/policy.json')
+    const wav = page.getByTestId('wav-a')
+    if (reason === 'TERMS_CHANGED') {
+      const buffer = await readFile('fixtures/' + path)
+      const start = buffer.indexOf('Controlled testnet demonstration.')
+      expect(start).toBeGreaterThan(0)
+      buffer[start] = 'c'.charCodeAt(0)
+      await wav.setInputFiles({ name: 'changed.wav', mimeType: 'audio/wav', buffer })
+    } else await wav.setInputFiles('fixtures/' + path)
+    const unknown = reason === 'EVIDENCE_MISSING' || reason === 'NO_POLICY'
+    const status = page.getByTestId('status-a')
+    await expect(status).toContainText(unknown ? 'Unknown' : 'Fail')
+    await expect(page.getByTestId('review-a')).toContainText(reason)
+    await expect(page.locator('.console-player')).toContainText(guidance)
+    if (reason === 'EVIDENCE_MISSING') {
+      await page.getByTestId('backup-a').setInputFiles('fixtures/masters/a.stpf')
+      await expect(page.locator('.console-player')).toContainText('Backup used')
+    } else if (reason === 'NO_POLICY') {
+      await page.getByTestId('policy').setInputFiles('fixtures/trust/policy.json')
+    } else await wav.setInputFiles('fixtures/masters/a.wav')
+    await expect(status).toContainText('Pass')
+    await expect(page.getByTestId('review-a')).not.toContainText(reason)
+  })
+}

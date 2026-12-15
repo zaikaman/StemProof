@@ -20,6 +20,24 @@ const actions: Record<Check, string> = {
   settlement: 'Check the dated policy and validators independently. Ask for a complete receipt.',
 }
 
+const recovery = new Map([
+  ['TERMS_CHANGED', 'The agreement differs from the signed terms. Ask the musician for the signed agreement and request a corrected WAV.'],
+  ['WRONG_ORDER', 'This receipt belongs to a different purchase. Request the receipt for this order from the producer.'],
+  ['INVALID_PROOF', 'The payment proof could not be verified. Ask the producer for the complete settlement bundle.'],
+  ['PCM_MISMATCH', 'Audio differs from the signed mix. Request the original file.'],
+  ['SOURCE_MISMATCH', 'A source differs from the approved recording. Ask the editor to restore the approved source.'],
+  ['UNSUPPORTED_VERSION', 'This verifier cannot read the evidence version. Obtain a compatible verifier from a trusted source.'],
+  ['NO_POLICY', 'Add the files from your independent reviewer.'],
+  ['NO_VALIDATORS', 'Ask your independent reviewer for the validator snapshot that matches the policy.'],
+])
+
+export function recoveryFor(reasons: string[]) {
+  for (const reason of reasons) {
+    const message = recovery.get(reason)
+    if (message) return message
+  }
+}
+
 export function StatusWord({ status }: { status: Status }) {
   const label = { pass: 'Pass', fail: 'Fail', unknown: 'Unknown' }[status]
   return (
@@ -81,7 +99,7 @@ export function Findings({ report }: { report: Report }) {
                 <div className="check-body">
                   {status !== 'pass' && (
                     <p className={status === 'fail' ? 'sp-alert sp-alert-fail' : 'sp-alert sp-alert-warn'}>
-                      {actions[check]}
+                      {recoveryFor(rows.filter(f => f.status !== 'pass').map(f => f.reason)) ?? actions[check]}
                     </p>
                   )}
                   {repeated && (

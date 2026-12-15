@@ -267,5 +267,59 @@
         ]
       }
     }
+  ],
+  "purchases": [
+    {
+      "path": "masters/a.wav",
+      "profile": "testnet-p30-20261215",
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CARJ4FWJ6TUOP5HY4JV2XTK3BXIMAEDOCCK4DKLAR5YIGFMBW3VBBXUJ",
+      "transactionHash": "3bd8c72bc139426afdf3022e9fdc4e052757731b4dd5798c9a3e01b10553d8b5",
+      "ledger": 6249523,
+      "feeStroops": "99076",
+      "campaignId": "2ac5c96398ba07581cd3d609d22922d3f74ef9cca653b9dbe1a4d5c27b2a65c6",
+      "masterDigest": "9045c001927a8db95600517e9f230c5a74de77f5081cd71ed50ccd24f037dbbc",
+      "payer": "GBF2DRYZSGISQQM4FVSJMYG7TZ3B7HSC6UCNFQXYHCOOZYFWSPXOB72P",
+      "transfers": [
+        {
+          "payee": "GA6XTZBMS5IU3EFY3B4Q63QJWXSGIWIF5DSUVOK6QAMHU23FDKGFTAUZ",
+          "stroops": "20000000"
+        },
+        {
+          "payee": "GC4U52IRJ4CFZD43T7JUOL27IONE7YSEWWZAGQI5AKBHJIAGBCNM7Z4G",
+          "stroops": "20000000"
+        },
+        {
+          "payee": "GBXAEAKFK7MWGPHRQR5DJEKFLHETX6IWZQYJ74LUUAIAQ23XK5B5RHKV",
+          "stroops": "20000000"
+        }
+      ]
+    },
+    {
+      "path": "masters/b.wav",
+      "profile": "testnet-p30-20261215",
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CARJ4FWJ6TUOP5HY4JV2XTK3BXIMAEDOCCK4DKLAR5YIGFMBW3VBBXUJ",
+      "transactionHash": "de16bf294312d0cff7948343748c5de11302d1bf4635fe670f5aa26232a35f00",
+      "ledger": 6249541,
+      "feeStroops": "99347",
+      "campaignId": "0d5510a599508866ed8d390bf9ad885739b042da05459146e791af3fdf523356",
+      "masterDigest": "9045c001927a8db95600517e9f230c5a74de77f5081cd71ed50ccd24f037dbbc",
+      "payer": "GBF2DRYZSGISQQM4FVSJMYG7TZ3B7HSC6UCNFQXYHCOOZYFWSPXOB72P",
+      "transfers": [
+        {
+          "payee": "GA6XTZBMS5IU3EFY3B4Q63QJWXSGIWIF5DSUVOK6QAMHU23FDKGFTAUZ",
+          "stroops": "20000000"
+        },
+        {
+          "payee": "GC4U52IRJ4CFZD43T7JUOL27IONE7YSEWWZAGQI5AKBHJIAGBCNM7Z4G",
+          "stroops": "20000000"
+        },
+        {
+          "payee": "GBXAEAKFK7MWGPHRQR5DJEKFLHETX6IWZQYJ74LUUAIAQ23XK5B5RHKV",
+          "stroops": "20000000"
+        }
+      ]
+    }
   ]
 }

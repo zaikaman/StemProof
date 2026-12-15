@@ -1,0 +1,46 @@
+import { z } from 'zod'
+import { TESTNET } from '../../receipt-service/src/config.ts'
+
+export const capabilities = Object.freeze({
+  network: TESTNET.network, profile: TESTNET.profile, checkout: TESTNET.checkout, collaboration: true,
+})
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
+  function required(key: string) {
+    const value = env[key]
+    if (!value?.trim()) throw Error('Missing ' + key)
+    return value
+  }
+  function endpoint(key: string) {
+    const url = URL.parse(required(key))
+    if (!url || url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
+      throw Error('Invalid HTTPS endpoint for ' + key)
+    return url
+  }
+  for (const [key, expected] of Object.entries({
+    WORKSPACE_NETWORK: TESTNET.network, WORKSPACE_PROFILE: TESTNET.profile, WORKSPACE_CHECKOUT: TESTNET.checkout,
+  })) if (required(key) !== expected) throw Error('Unexpected ' + key)
+
+  const origin = endpoint('WORKSPACE_ORIGIN').origin
+  if (origin !== env.WORKSPACE_ORIGIN) throw Error('Use the exact HTTPS site origin.')
+  const database = URL.parse(required('DATABASE_URL'))
+  if (!database || !['postgres:', 'postgresql:'].includes(database.protocol) || !database.hostname ||
+      database.pathname.length < 2 || database.searchParams.get('sslmode') !== 'verify-full' ||
+      database.searchParams.size !== 1) throw Error('Require dedicated PostgreSQL with sslmode=verify-full')
+  const smtp = URL.parse(required('SMTP_URL'))
+  if (!smtp || smtp.protocol !== 'smtps:' || !smtp.hostname || !smtp.username || !smtp.password ||
+      smtp.search || smtp.hash) throw Error('Require authenticated SMTPS')
+  const sender = required('MAIL_FROM')
+  if (!z.email().safeParse(sender).success) throw Error('Invalid sender')
+  const bucket = required('WORKSPACE_BUCKET')
+  if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket) || bucket.includes('..'))
+    throw Error('Invalid bucket')
+  const port = Number(env.PORT ?? 8788)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid port')
+  return {
+    origin, database: database.href, smtp: smtp.href, sender, bucket, port,
+    issuer: endpoint('OIDC_ISSUER'), clientId: required('OIDC_CLIENT_ID'),
+    clientSecret: required('OIDC_CLIENT_SECRET'), endpoint: endpoint('S3_ENDPOINT').href,
+    region: required('AWS_REGION'), hostname: env.WORKSPACE_BIND ?? '127.0.0.1',
+  }
+}

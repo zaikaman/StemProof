@@ -1,3 +1,4 @@
+import { capabilities } from './config.ts'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
@@ -53,6 +54,11 @@ export function service(
   root.get('/ready', async (c) => {
     await sql`select 1`
     return c.json({ ready: true })
+  })
+  root.get('/api/v1/capabilities', async (c) => {
+    c.header('Cache-Control', 'no-store')
+    await sql`select 1`
+    return c.json(capabilities)
   })
   app.get('/me', async (c) => {
     const u = c.get('user')

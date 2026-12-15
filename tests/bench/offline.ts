@@ -109,18 +109,19 @@ try {
   await page.getByRole('button', { name: 'Verify original' }).click()
   const slider = page.getByLabel('Move selection')
   await slider.waitFor()
+  const seconds = await page.getByLabel('Start (seconds)').elementHandle()
   const edits = []
   for (let n = 1; n <= 5; n++) {
-    const ms = await slider.evaluate(async (node, n) => {
+    const ms = await slider.evaluate(async (node, { n, seconds }) => {
       const start = performance.now()
       const range = node as HTMLInputElement
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(range, String(n * 4800))
       range.dispatchEvent(new Event('input', { bubbles: true }))
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      if (document.querySelector<HTMLInputElement>('input[type=number]')?.value !== range.value)
+      if (range.valueAsNumber !== n * 4800 || (seconds as HTMLInputElement).valueAsNumber !== n / 10)
         throw Error('Edit not visible')
       return Math.round(performance.now() - start)
-    }, n)
+    }, { n, seconds })
     edits.push(ms)
   }
   expect(requests).toEqual([])

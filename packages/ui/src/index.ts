@@ -18,3 +18,4 @@ export {
   formatCountdown,
 } from './time'
 export * as Dialog from '@radix-ui/react-dialog'
+export { Wave, formatAudioTime } from './Wave'
