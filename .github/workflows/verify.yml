@@ -19,11 +19,31 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.11.1
-      - name: Exercise workspace access and encrypted handoffs
+      - name: Install locked tools and browser dependencies
         run: |
+          $ErrorActionPreference='Stop'
           $PSNativeCommandUseErrorActionPreference=$true
           npm install -g pnpm@10.22.0
+          rustup show active-toolchain
+          cargo fetch --locked
           pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          $tools=New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/tools/bin"
+          $archive='wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz'
+          Invoke-WebRequest "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+          if((Get-FileHash "$env:RUNNER_TEMP/$archive").Hash -ne '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f'){throw 'Tool hash mismatch'}
+          tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
+          Get-ChildItem $env:RUNNER_TEMP -Filter wasm-bindgen -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools
+          chmod +x "$tools/wasm-bindgen"
+      - name: Build browser bindings and exercise workspace access
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          cargo build --locked --offline --release -p stemproof-wasm --target wasm32-unknown-unknown
+          & "$env:RUNNER_TEMP/tools/bin/wasm-bindgen" target/wasm32-unknown-unknown/release/stemproof_wasm.wasm --target web --out-dir generated --out-name stemproof --typescript
+          node scripts/build-offline.ts --verifier-only
           ./apps/workspace-service/test.ps1
   windows:
     if: github.ref == 'refs/heads/main'

@@ -1,4 +1,5 @@
 $ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$false
 node "$PSScriptRoot/config.test.mjs"
 if ($LASTEXITCODE) { throw 'Invalid startup checks' }
 $token=[guid]::NewGuid().ToString('N')
@@ -7,6 +8,7 @@ $container=docker run -d --rm --name $name -p 127.0.0.1::5432 -e "POSTGRES_PASSW
 if ($LASTEXITCODE) { throw 'Cannot launch disposable PostgreSQL' }
 try {
     $port=(docker port $container 5432/tcp).Split(':')[-1]
+    if ($LASTEXITCODE -or -not $port){throw 'Cannot inspect disposable PostgreSQL port'}
     for ($i=0; $i -lt 60; $i++){
         docker exec $container pg_isready -h 127.0.0.1 -U postgres | Out-Null
         if (!$LASTEXITCODE){break}
