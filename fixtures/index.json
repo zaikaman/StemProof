@@ -113,6 +113,159 @@
     {
       "path": "receipts/b/proof.json",
       "sha256": "6d4fdf1e4f9312fcc14105a9008d334d10ca782df2431ac45928db363e457eee"
+    },
+    {
+      "path": "masters/recut.wav",
+      "sha256": "b1a52affc9784e078bb35c215d8f7f8e2da8067c6e600f225fe69ede16a9327d",
+      "parentEdition": "8b1cbf87d84e2cec4093264aa5f80ed63202eedf560f2ce8ff861d77a6ee6671",
+      "startFrame": 0,
+      "frames": 288000,
+      "rate": 48000,
+      "seconds": 6,
+      "pcmSha256": "1ed54abde22899f92f00cb8ecfa3c900923cc7d1ebe7cb57442e1217757b5e8d",
+      "cli": {
+        "exitCode": 0,
+        "overall": "pass",
+        "campaignId": "2ac5c96398ba07581cd3d609d22922d3f74ef9cca653b9dbe1a4d5c27b2a65c6",
+        "recipientId": "d6e8e4583f8d00717927a0aadbf4b39c6d477a25baf1507df775dc3243363bf4",
+        "useCode": 1,
+        "useAt": "1798761600",
+        "policyId": "f8b77fb0c85538dc7ebe27363f6c9e370ca8da82670d4598247c014c0c70b00a",
+        "policyHash": "8efd32ebbd7f32c16090844f7a4effce87be1477e0a254085ddb13af1daea451",
+        "policyDate": "1797270898",
+        "editionDigest": "7a4230eab82f839072a7091e0b974a38ffe4d5bed1f0fdbaf2842faafdb957a2",
+        "masterDigest": "3c8a8c51f6bae61dcf023d2de172ba9834be1e19d555c2fc152d1bdd9153ef68",
+        "orderDigest": "98e59e42438097493e1170c31c945e58768f19c07ba89743a21e8de93f32ee84",
+        "txHash": "3bd8c72bc139426afdf3022e9fdc4e052757731b4dd5798c9a3e01b10553d8b5",
+        "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+        "ledger": 6249523,
+        "purchasedAt": "1797271268",
+        "transfers": [
+          {
+            "payee": "GA6XTZBMS5IU3EFY3B4Q63QJWXSGIWIF5DSUVOK6QAMHU23FDKGFTAUZ",
+            "stroops": "20000000"
+          },
+          {
+            "payee": "GC4U52IRJ4CFZD43T7JUOL27IONE7YSEWWZAGQI5AKBHJIAGBCNM7Z4G",
+            "stroops": "20000000"
+          },
+          {
+            "payee": "GBXAEAKFK7MWGPHRQR5DJEKFLHETX6IWZQYJ74LUUAIAQ23XK5B5RHKV",
+            "stroops": "20000000"
+          }
+        ],
+        "backupUsed": false,
+        "findings": [
+          {
+            "check": "structure",
+            "target": "package",
+            "status": "pass",
+            "reason": "EMBEDDED"
+          },
+          {
+            "check": "audio",
+            "target": "package",
+            "status": "pass",
+            "reason": "PCM_MATCH"
+          },
+          {
+            "check": "recognition",
+            "target": "slot:0",
+            "status": "pass",
+            "reason": "PASS"
+          },
+          {
+            "check": "recognition",
+            "target": "slot:1",
+            "status": "pass",
+            "reason": "PASS"
+          },
+          {
+            "check": "recognition",
+            "target": "slot:2",
+            "status": "pass",
+            "reason": "PASS"
+          },
+          {
+            "check": "recognition",
+            "target": "editor",
+            "status": "pass",
+            "reason": "PASS"
+          },
+          {
+            "check": "signatures",
+            "target": "slot:0",
+            "status": "pass",
+            "reason": "CONSENT_VALID"
+          },
+          {
+            "check": "signatures",
+            "target": "slot:0",
+            "status": "pass",
+            "reason": "TERMS_MATCH"
+          },
+          {
+            "check": "signatures",
+            "target": "slot:1",
+            "status": "pass",
+            "reason": "CONSENT_VALID"
+          },
+          {
+            "check": "signatures",
+            "target": "slot:1",
+            "status": "pass",
+            "reason": "TERMS_MATCH"
+          },
+          {
+            "check": "signatures",
+            "target": "slot:2",
+            "status": "pass",
+            "reason": "CONSENT_VALID"
+          },
+          {
+            "check": "signatures",
+            "target": "slot:2",
+            "status": "pass",
+            "reason": "TERMS_MATCH"
+          },
+          {
+            "check": "signatures",
+            "target": "editor",
+            "status": "pass",
+            "reason": "EDITION_VALID"
+          },
+          {
+            "check": "scope",
+            "target": "package",
+            "status": "pass",
+            "reason": "SCOPE_MATCH"
+          },
+          {
+            "check": "scope",
+            "target": "slot:0",
+            "status": "pass",
+            "reason": "PERMISSIONS_MATCH"
+          },
+          {
+            "check": "scope",
+            "target": "slot:1",
+            "status": "pass",
+            "reason": "PERMISSIONS_MATCH"
+          },
+          {
+            "check": "scope",
+            "target": "slot:2",
+            "status": "pass",
+            "reason": "PERMISSIONS_MATCH"
+          },
+          {
+            "check": "settlement",
+            "target": "package",
+            "status": "pass",
+            "reason": "TRANSFERS_MATCH"
+          }
+        ]
+      }
     }
   ]
 }

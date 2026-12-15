@@ -1,3 +1,4 @@
+import { encodeArrangement } from '../timeline/recipe'
 import { BindingError, checkRecipe } from '@stemproof/generated/stemproof.js'
 import { StrKey, resolveProfile, type Context, type Policy, type Terms } from '@stemproof/stellar'
 
@@ -36,23 +37,7 @@ export function originalMix(sources: Source[]): Arrangement {
 
 export function encodeRecipe(masterFrames: number, tracks: Track[], sources: Source[]): string {
   if (tracks.length !== 3 || sources.length !== 3) throw new Error('Select all three tracks.')
-  const bytes = new Uint8Array(57)
-  const view = new DataView(bytes.buffer)
-  const field = (offset: number, n: number) => {
-    if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) throw new Error('Use whole, nonnegative frame and gain values.')
-    view.setUint32(offset, n, false)
-  }
-  bytes[0] = 1 // renderer v1, original (kind 0)
-  field(2, masterFrames)
-  tracks.forEach((track, i) => {
-    const pos = 6 + 17 * i
-    field(pos, track.inFrame)
-    field(pos + 4, track.outFrame)
-    field(pos + 8, track.startFrame)
-    field(pos + 12, track.gainQ16)
-    if (typeof track.mute !== 'boolean') throw new Error('Invalid mute setting.')
-    bytes[pos + 16] = Number(track.mute)
-  })
+  const bytes = encodeArrangement({ masterFrames, tracks }, 0)
   // Quotes supply the actual edit permissions later, before the order freezes.
   try {
     checkRecipe(bytes, Uint32Array.from(sources, s => s.frames), new Uint32Array([63, 63, 63]))

@@ -8,16 +8,13 @@ import {
   IconKey,
   IconLayers,
   IconShieldCheck,
-  SoundField,
   StatusBadge,
   type NavGroup,
 } from '@stemproof/ui'
 import { homeHref } from '@stemproof/ui/site'
 import { type SignedOrder } from '@stemproof/stellar'
 import { validateOrder } from '@stemproof/generated/stemproof.js'
-import { KeyManager } from './keys/KeyManager'
-import type { KeySession } from './keys/session'
-import { MusicianReview } from './offers/MusicianReview'
+import { Contributor } from './Contributor'
 import { PurchasedStudio } from './timeline/Studio'
 import { ProjectForm } from './orders/ProjectForm'
 import { db, type OrderRecord } from './orders/db'
@@ -136,25 +133,6 @@ function Workspace({ trust }: { trust: TrustBundle }) {
             />
           )}
         </>
-      )}
-    </>
-  )
-}
-
-function Contributor() {
-  const [session, setSession] = useState<KeySession | null>(null)
-  return (
-    <>
-      <KeyManager onSession={setSession} />
-      {!session && <SoundField scene="keys" />}
-      {session?.role === 'musician' && <MusicianReview key={session.publicKey} session={session} />}
-      {session?.role === 'editor' && (
-        <section className="fc-band fc-band-tight">
-          <h3>Editor key active</h3>
-          <p className="sp-field-hint mt-1">
-            Share the public key above with the producer for policy enrollment.
-          </p>
-        </section>
       )}
     </>
   )

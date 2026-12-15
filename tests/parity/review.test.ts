@@ -45,6 +45,7 @@ interface Scenario {
 
 const cases: Scenario[] = [
   { name: 'A', wav: a, status: 'pass' },
+  { name: 'Six-second recut', wav: read('masters/recut.wav'), status: 'pass' },
   { name: 'B', wav: b, brief: briefB, status: 'pass' },
   { name: 'A against B', wav: a, brief: briefB, status: 'fail', reason: 'CAMPAIGN_MISMATCH' },
   { name: 'B against A', wav: b, status: 'fail', reason: 'CAMPAIGN_MISMATCH' },

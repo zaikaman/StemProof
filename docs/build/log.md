@@ -89,3 +89,17 @@ Working tree on main based on `bd26b66`. T194–T232. See [the US3 record](../ac
 | T227–T232 | Recheck downloads independently. Keep signed editions separate and reproduce A. | Cancellation left no edition. An edit disabled delivery and reopening the saved edition restored it. The first byte comparison exposed reordered JSON fields. Encoding in the native v1 field order restored the exact original. Cold verification, backup conflict and both playback runs passed. All 26 fixture hashes matched. |
 
 Validation used `cargo fmt --all -- --check`, `cargo clippy --offline --locked --workspace --all-targets -- -D warnings`, `pnpm typecheck`, `pnpm build` and `pnpm test`. The full test command passed 70 Cargo, 133 Vitest and 23 Playwright tests. The additional Web Audio sample test passed with `pnpm exec tsc --noEmit` and `pnpm exec playwright test studio.spec.ts`. The final `pnpm exec playwright test` run passed all 24 browser tests. Node reported the existing experimental SQLite warning and Vite flagged large embedded bundles. No new dependency, deployment, payment or participant contact was needed.
+
+## Phase 6 · Offline recuts · 15 December 2026
+
+Working tree on main based on `b3911e5`. See [US4 acceptance](../acceptance/us4.md) for purchase references, normalized findings, player results, limitations and the independent review handoff.
+
+| Tasks | Expected | Observed |
+|---|---|---|
+| T233–T237 | Distinguish isolated signatures from genuine purchases. Reject unsupported edits and invalid evidence. | Initial replay failed on the absent recut, browser tests on the absent HTML and unit tests on missing modules. The completed matrix passed, including the relabeled original, unauthorized editor, expired use, changed terms, receipt swap and missing evidence. |
+| T238–T242 | Work from local files and preserve the approved master. | Private and restored imports agreed. All 11 cut cases passed. The renderer matched every selected sample. The shared verifier enforced rights and rejected changed proof and scope. |
+| T243–T246 | Preview, sign and deliver without a wallet, service or database. | Cold file tests passed. The contributor signed a quote and final consent. Out-of-range frame input initially left the old preview active. Added a regression check and cleared signing eligibility on invalid input. Inspected light desktop and dark narrow layouts at 1280 and 390 px. |
+| T247–T248 | Verify the separate operator pilot and generate a cleared immutable demo. | Both authorized sessions passed. All 27 fixture hashes matched. Rebuilding the index produced identical bytes. No payment, external contact or publication occurred during this phase. |
+| T249 | Repeat under independent disconnected reviewers. | Local native and browser findings, two players, sample hashes and standalone original passed. Review archives extracted and passed. The user accepted the local results and waived independent reviewer runs for Phase 6. No independent reviewer results were collected. |
+
+`cargo fmt --all -- --check`, `cargo clippy --offline --locked --workspace --all-targets -- -D warnings`, `pnpm typecheck` and `pnpm test` passed. The full run included the build, 72 Cargo tests, 148 Vitest tests and 30 Playwright tests. Vite reported large embedded bundles and Node reported experimental SQLite. No dependency changes.

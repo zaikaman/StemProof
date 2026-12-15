@@ -1,6 +1,6 @@
 import { checkRecipe, singleQuoteDigest, termsDigest, verifySignature } from '@stemproof/generated/stemproof.js'
 import type { Context, Item, Policy, Terms } from '@stemproof/stellar'
-import { TESTNET } from '../../../../packages/stellar/src/deployment'
+import { TESTNET_IDENTITY as TESTNET } from '../../../../packages/stellar/src/identity'
 import type { KeySession } from '../keys/session'
 import { bytes, contextKeys, contextOf, encode, fields, hex, now, read, slotIndex, unhex } from './wire'
 

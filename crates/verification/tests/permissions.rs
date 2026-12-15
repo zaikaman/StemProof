@@ -1,14 +1,14 @@
-use ed25519_dalek::{Signer, SigningKey};
+mod support;
 use stemproof_audio::{pcm, recipe::Recipe, render::render};
-use stemproof_package::{digest, manifest::Manifest, scalars::Fixed};
+use stemproof_package::{manifest::Manifest, scalars::Fixed};
 use stemproof_verification::{
     agreements,
-    brief::Brief,
     findings::{Finding, Status, Target},
     identity,
     permissions::{self, Delivery},
     policy, scope,
 };
+use support::*;
 
 fn fixture() -> Manifest {
     let cases: serde_json::Value =
@@ -110,37 +110,6 @@ fn gain_zero_also_requires_mute_and_recuts_require_unanimity() {
     let rows = permissions::check(&m, [2; 3], Delivery::Private);
     assert!(has(&rows, Status::Fail, "PERMISSION_DENIED"));
     assert!(has(&rows, Status::Fail, "ARRANGEMENT_MISMATCH"));
-}
-
-fn key() -> SigningKey {
-    let mut bytes = [0; 32];
-    getrandom::fill(&mut bytes).unwrap();
-    SigningKey::from_bytes(&bytes)
-}
-
-// Isolated authorization tests. None of these orders claim payment or reuse a receipt.
-fn sign_grants(m: &mut Manifest, editor: &SigningKey) {
-    let musicians = [key(), key(), key()];
-    for (i, item) in m.purchase.items.iter_mut().enumerate() {
-        item.musician = Fixed(musicians[i].verifying_key().to_bytes());
-        item.terms = digest::terms(&m.private_terms[i]);
-    }
-    let order = digest::order(&m.purchase);
-    for (item, key) in m.purchase.items.iter_mut().zip(musicians) {
-        item.signature = Fixed(key.sign(&digest::consent(order, item.slot).0).to_bytes());
-    }
-    sign_edition(m, editor);
-}
-
-fn sign_edition(m: &mut Manifest, editor: &SigningKey) {
-    m.edition.signature = Fixed(editor.sign(&m.edition.digest(&m.purchase).0).to_bytes());
-}
-
-fn brief(m: &Manifest) -> Brief {
-    let mut b = Brief::decode(include_bytes!("../../../fixtures/briefs/a.json")).unwrap();
-    b.campaign_id = m.private_terms[0].campaign_id;
-    b.recipient_id = m.private_terms[0].recipient_id;
-    b
 }
 
 #[test]

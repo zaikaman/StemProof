@@ -73,3 +73,25 @@ impl DeliveryContext {
         Ok(self.inputs(manifest, [a, b, c]).write(delivery)?)
     }
 }
+
+// Offsets are for the original JS buffers. Structural selection must agree
+// with review, including embedded evidence taking precedence over a sidecar.
+#[wasm_bindgen(js_name = packageRanges)]
+pub fn package_ranges(wav: &[u8], backup: &[u8]) -> Result<String, BindingError> {
+    let (pcm, embedded) = stemproof_package::riff::read(wav)?;
+    let sidecar = (!backup.is_empty()).then_some(backup);
+    let selected = stemproof_verification::backup::select(embedded, sidecar)?;
+    let data = if embedded.is_some() { wav } else { backup };
+    let range = |buffer: &[u8], field: &[u8]| {
+        let start = field.as_ptr() as usize - buffer.as_ptr() as usize;
+        [start, start + field.len()]
+    };
+    let evidence = selected.evidence;
+    Ok(json!({
+        "pcm": range(wav, pcm),
+        "sidecar": embedded.is_none(),
+        "sources": evidence.sources.map(|s| range(data, s)),
+        "proof": range(data, evidence.proof)
+    })
+    .to_string())
+}

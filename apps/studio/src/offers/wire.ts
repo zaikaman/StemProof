@@ -1,6 +1,6 @@
 import { BindingError, strictJson } from '@stemproof/generated/stemproof.js'
 import type { Context } from '@stemproof/stellar'
-import { TESTNET } from '../../../../packages/stellar/src/deployment'
+import { TESTNET_IDENTITY as TESTNET } from '../../../../packages/stellar/src/identity'
 
 export const parts = ['drums', 'bass', 'keys'] as const
 export const now = () => Math.floor(Date.now() / 1000)

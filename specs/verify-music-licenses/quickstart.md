@@ -99,6 +99,16 @@ Run `pnpm dev`, open Studio and check the independently reviewed trust files. Se
 4. Choose **Client brief JSON**. Inspect the intended campaign, recipient, use time, editor, purchase and master hash. For an approved new edition choose **Review and sign**, select the encrypted editor key and enter the passphrase locally. To replay the current arrangement without signing, choose an existing **Signed private WAV** or open its record in **Saved editions**.
 5. Check the enabled downloads. The listening WAV contains stereo audio only. The private WAV and backup contain recoverable recordings and agreements. Send those privately only to the approved recipient. Use the independent verifier to check the private file, or pair the listening WAV with its matching backup. Save the files yourself and confirm their presence before closing the browser.
 
+## Phase 6 offline studio
+
+Run `pnpm build` and authenticate the files against `dist/SHA256SUMS` from a trusted copy. Disconnect and open `dist/studio-offline.html` directly in Chromium. No server, saved Studio project or wallet is required.
+
+1. Choose **Production WAV** and the independent **Client brief**, **Trust policy** and **Validators**. A stripped WAV also needs its matching **Evidence backup**. For the cleared example use `fixtures/masters/a.wav`, `fixtures/briefs/a.json`, `fixtures/trust/policy.json` and `fixtures/trust/validators.toml`.
+2. Choose **Verify original**. Check the purchase date and edition. Use the slider or enter **Start frame** to select six seconds. Play the original and the recut. Review changed source ranges, entrances, gains and muted parts. **Change files** clears the current session.
+3. For an independently authorized new edition, compare the editor fingerprint and proposed edition digest. Choose the encrypted editor key and enter its passphrase locally. Select **Sign recut** once. Save the private WAV and backup only for the authorized recipient. The listening file contains only audio. Keep the original.
+4. To check the demo without a key, open `dist/verifier.html` and verify `fixtures/masters/recut.wav` and A separately. See [the US4 evidence](../../docs/acceptance/us4.md) for the portable kit and results.
+5. To approve a local request or offer instead, choose **Contributor**. Create and reopen an encrypted musician key or unlock an existing key. Select the request or offer JSON and the matching mono WAV, review the terms and sign the quote or final consent. Return the downloaded response privately.
+
 ## Future product build from source
 
 Use the versions in [Technical Context](plan.md#technical-context). Install Node 24, pnpm, Rust, native build tools, Stellar CLI 30.0.1 and matching wasm-bindgen CLI. Use the pinned Go-built exnode binary for live receipts. Go is only needed to build it from source. Docker is optional for a persistent local collector. Download dependencies and browser binaries while online.
