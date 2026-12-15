@@ -1,0 +1,106 @@
+use super::{
+    test::{CALLS, Fixture, fixture},
+    *,
+};
+use soroban_sdk::{
+    IntoVal,
+    testutils::{Events, MockAuthInvoke},
+    xdr::{SorobanAuthorizationEntry, SorobanCredentials},
+};
+
+fn authorization(f: &Fixture, count: usize) -> SorobanAuthorizationEntry {
+    let transfers: std::vec::Vec<_> = f
+        .items
+        .iter()
+        .take(count)
+        .map(|x| MockAuthInvoke {
+            contract: &f.asset,
+            fn_name: "transfer",
+            args: (f.payer.clone(), x.payee, i128::from(x.price)).into_val(&f.e),
+            sub_invokes: &[],
+        })
+        .collect();
+    SorobanAuthorizationEntry {
+        credentials: SorobanCredentials::SourceAccount,
+        root_invocation: MockAuthInvoke {
+            contract: &f.id,
+            fn_name: "checkout",
+            args: (f.payer.clone(), f.oid.clone(), f.items.clone()).into_val(&f.e),
+            sub_invokes: &transfers,
+        }
+        .into(),
+    }
+}
+
+#[test]
+fn exact_source_authorization_required_through_third_transfer() {
+    let f = fixture(0);
+    f.fund(60_000_000);
+    let client = f.client();
+    let reject = |items: &Vec<Item>, calls: &[i128]| {
+        assert!(client.try_checkout(&f.payer, &f.oid, items).is_err());
+        assert!(f.e.events().all().events().is_empty());
+        CALLS.with_borrow_mut(|c| {
+            assert_eq!(c.as_slice(), calls);
+            c.clear();
+        });
+        f.check_balances(60_000_000, false);
+        assert_eq!(client.settled(&f.payer, &f.oid), None);
+    };
+    f.e.host()
+        .set_source_account(f.items.get(0).unwrap().payee.try_into().unwrap())
+        .unwrap();
+    f.e.set_auths(&[authorization(&f, 3)]);
+    reject(&f.items, &[]);
+    f.e.host()
+        .set_source_account((&f.payer).try_into().unwrap())
+        .unwrap();
+    f.e.set_auths(&[]);
+    reject(&f.items, &[]);
+    f.e.set_auths(&[authorization(&f, 2)]);
+    reject(&f.items, &[60_000_000, 40_000_000]);
+    let mut changed = f.items.clone();
+    let mut item = changed.get(1).unwrap();
+    item.price += 1;
+    changed.set(1, item);
+    f.e.set_auths(&[authorization(&f, 3)]);
+    reject(&changed, &[]);
+    f.e.mock_all_auths();
+    reject(&changed, &[]);
+    f.e.set_auths(&[authorization(&f, 3)]);
+    assert_eq!(client.checkout(&f.payer, &f.oid, &f.items), f.digest);
+    f.check_balances(0, true);
+    f.e.set_auths(&[authorization(&f, 3)]);
+    assert_eq!(
+        client.try_checkout(&f.payer, &f.oid, &f.items),
+        Err(Ok(Error::AlreadySettled))
+    );
+    assert!(f.e.events().all().events().is_empty());
+    f.check_balances(0, true);
+    CALLS.with_borrow(|c| assert_eq!(c.len(), 3));
+}
+
+#[test]
+fn reused_id_cannot_replace_another_digest() {
+    let f = fixture(1);
+    let prior = Marker {
+        digest: BytesN::from_array(&f.e, &[11; 32]),
+        ledger: 100,
+    };
+    f.e.as_contract(&f.id, || {
+        f.e.storage()
+            .persistent()
+            .set(&Key::Order(f.payer.clone(), f.oid.clone()), &prior)
+    });
+    f.fund(60_000_000);
+    f.e.mock_all_auths();
+    let client = f.client();
+    assert_eq!(
+        client.try_checkout(&f.payer, &f.oid, &f.items),
+        Err(Ok(Error::OrderConflict))
+    );
+    assert!(f.e.events().all().events().is_empty());
+    assert_eq!(client.settled(&f.payer, &f.oid), Some(prior));
+    f.check_balances(60_000_000, false);
+    CALLS.with_borrow(|c| assert!(c.is_empty()));
+}

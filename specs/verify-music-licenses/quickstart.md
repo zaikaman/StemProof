@@ -2,7 +2,7 @@
 
 [Plan](plan.md) · [Review interface](contracts/review.md) · [Collection](contracts/receipts.md)
 
-**Phase 1.** The setup checks below exercise empty app entries and deterministic infrastructure. Product rehearsal, proof capture, demo and live acceptance remain future steps. Run commands from the repository root in PowerShell on `main`.
+Run commands from the repository root in PowerShell on `main`. The deterministic suites cover licensing, collector restart and historical evidence. A fresh payment requires the separate [operator procedure](../../docs/acceptance/us2.md).
 
 ## Check the plan today
 
@@ -31,11 +31,11 @@ pnpm typecheck
 pnpm test
 ~~~
 
-Run pnpm bindings first to generate the local verifier module. Use pnpm dev (or pnpm dev:verifier) to open the landing page and verifier. The studio placeholder is available with pnpm dev:studio. Use pnpm dev:service in a separate shell for the loopback service on port 8787.
+Run `pnpm bindings` first to generate the local verifier module. Run `pnpm dev` and open the URL Vite prints. Choose **Open studio** for licensing or **Open verifier** to review a mix. The StemProof logo returns home. The connected site builds to `apps/verifier/dist/`. The standalone `dist/verifier.html` works offline and omits Studio. The [collector guide](../../apps/receipt-service/README.md) covers Docker and Windows configuration.
 
 The root test command runs Cargo offline, setup guards, Vitest, builds and Playwright. Select test:cargo, test:signing, test:replay, test:service or test:browser for individual checks. Exit 2 identifies prerequisites or blocked configuration and exit 1 identifies check failures. Run in an environment free of wallet, RPC, bypass and project secrets. Source checks catch common native network APIs. For hard isolation disconnect the machine after setup.
 
-Place ephemeral tests in tests/signing and tests/recovery, immutable vectors in tests/replay or tests/parity and in-process fixtures in tests/service. Vitest discovers *.test.ts and *.test.tsx. Cargo discovers integration tests in each member’s tests directory. Import test and expect from ./offline in tests/e2e/*.spec.ts. Playwright uses temporary contexts and file URLs with local module loading enabled for trusted build outputs. Keep all operator-only scripts under tests/live. The separate test:testnet command refuses to run without an explicit approved testnet configuration and a future live harness.
+Place ephemeral tests in tests/signing and tests/recovery, immutable vectors in tests/replay or tests/parity and in-process fixtures in tests/service. Vitest discovers *.test.ts and *.test.tsx. Cargo discovers integration tests in each member’s tests directory. Import test and expect from ./offline in tests/e2e/*.spec.ts. Playwright uses temporary contexts and file URLs with local module loading enabled for trusted build outputs. Keep operator-only tests under tests/live. The separate test:testnet command refuses to run without an explicitly approved testnet configuration.
 
 ## Phase 2 local rehearsal
 
@@ -62,7 +62,7 @@ $trust = @('--policy','fixtures/trust/policy.json','--validators','fixtures/trus
 & ./dist/stemproof.exe verify fixtures/masters/a.wav --brief fixtures/briefs/a.json @trust --json
 ~~~
 
-Open a standalone copy of `dist/verifier.html` in a fresh Chromium profile. The landing page works directly from disk. Choose **Open verifier** or append `#verify` to the file URL to go straight to review. The interactive mix and campaign switch on the landing page are illustrations only. Choose the brief, policy and validator set from independent sources. For the local rehearsal use the same testnet files as the commands above. Choose Open WAV for A and Compare WAV for B. Switch the brief to B. The passing master switches with it. Use Listen to select individual source recordings and License & splits to inspect transfers. Expand any finding to see the reason. Save PDF includes private agreement text. Save JSON omits that text. The individual originals preserve the UTF-8 bytes.
+Open a standalone copy of `dist/verifier.html` in a fresh Chromium profile. The landing page works directly from disk. Choose **Open verifier** or append `#verify` to the file URL to go straight to review. The interactive mix, recut, WAV editions and campaign switch on the landing page are illustrations only. Choose the brief, policy and validator set from independent sources. For the local rehearsal use the same testnet files as the commands above. Choose Open WAV for A and Compare WAV for B. Switch the brief to B. The passing master switches with it. Use Listen to select individual source recordings and License & splits to inspect transfers. Expand any finding to see the reason. Save PDF includes private agreement text. Save JSON omits that text. The individual originals preserve the UTF-8 bytes.
 
 For a new brief, supply the client's 64-character lowercase hex campaign and recipient IDs, the intended use and the exact UTC second. For a new trust snapshot use a separately confirmed deployment and role roster. Use a fresh output path for each file. The commands below assume the client values and the two reviewed input files are already available.
 
@@ -72,6 +72,22 @@ For a new brief, supply the client's 64-character lowercase hex campaign and rec
 ~~~
 
 The deployment input uses the [policy fields](contracts/review.md) with schema `stemproof/deployment/1`, omitting signers and validatorFileSha256. The roster contains only schema `stemproof/roster/1` and signers. Enrollment computes the validator hash and validates the snapshot locally. The reviewer must confirm the deployment code and participant identities independently. Never enroll data from the offered WAV. See the [independent review record](../../docs/acceptance/us1.md) for pending checks.
+
+## Phase 4 licensing studio
+
+After setup, run `pnpm dev` and choose **Open studio** (`/studio/`). The initial view shows historical records only. Use **Enter live testnet** to open a workspace. For an offline rehearsal run `pnpm test:browser`. This includes isolated wallet and transport tests, genuine receipt replay and collector restart using local historical data.
+
+1. Use **Contributor keys** to create each musician or editor key privately. Save and reopen the encrypted file before signing. Compare public fingerprints and payout addresses independently. Keep the passphrase separate. Signing sessions lock after five minutes without signing.
+2. Open **Enter live testnet** with a reviewed policy and its validator TOML. The historical policy only covers its recorded interval. For new orders obtain a current independent roster and ledger interval. Select **New project**, enter campaign details and select three distinct mono PCM16 48 kHz WAV files. Agree on a fixed original if any musician denies recuts.
+3. Exchange requests and quotes privately. Each musician selects their own recording and terms. Freeze the order, then return the separate offers to each musician for final consent. A changed quote requires renewed approvals.
+4. Before any authorized payment, start the [collector](../../apps/receipt-service/README.md) and follow the [testnet acceptance guide](../../docs/acceptance/us2.md). Review payouts and the separate simulated fee. Registration must succeed before a single send. If interrupted, reopen **Orders** and check the original transaction. Never create a replacement to resolve a missing response.
+5. Save the private journal and verified receipt separately. After a browser reset, import the journal and reattach recordings by digest. Use **Recover evidence from a file** to verify an existing receipt or reconstruct it from the saved metadata and an archive transaction bundle. Reopen under the independent policy to check the proof again.
+
+The portable reconstruction command below runs locally after `pnpm bindings`. Supply the original hash and a single transaction claim with the full transaction set. Choose a new destination file.
+
+~~~powershell
+node scripts/recover-receipt.ts journal.json $txHash archive.json policy.json validators.toml proof.json
+~~~
 
 ## Future product build from source
 

@@ -23,6 +23,15 @@ const MUTE: u16 = 32;
 const RECUT: u16 = 64;
 const REVIEW: u16 = 128;
 
+pub fn edits(track: stemproof_audio::recipe::Track, source: u32) -> [(u16, bool, &'static str); 4] {
+    [
+        (TRIM, track.from != 0 || track.to < source, "trim"),
+        (OFFSET, track.start != 0, "entrance offset"),
+        (GAIN, track.gain != 65536, "gain"),
+        (MUTE, track.mute || track.gain == 0, "mute"),
+    ]
+}
+
 pub fn check(m: &Manifest, frames: [u32; 3], delivery: Delivery) -> Vec<Finding> {
     let recipe = match Recipe::parse(&m.edition.recipe.0) {
         Ok(r) => r,
@@ -85,12 +94,11 @@ pub fn check(m: &Manifest, frames: [u32; 3], delivery: Delivery) -> Vec<Finding>
         for (bit, active, operation) in [
             (DISTRIBUTE, true, "finished distribution"),
             (HANDOFF, delivery != Delivery::Listening, "source handoff"),
-            (TRIM, track.from != 0 || track.to < source, "trim"),
-            (OFFSET, track.start != 0, "entrance offset"),
-            (GAIN, track.gain != 65536, "gain"),
-            (MUTE, track.mute || track.gain == 0, "mute"),
-            (RECUT, recipe.kind == 1, "recut"),
-        ] {
+        ]
+        .into_iter()
+        .chain(edits(track, source))
+        .chain([(RECUT, recipe.kind == 1, "recut")])
+        {
             if active && grant.flags & bit == 0 {
                 rows.push(
                     fault("PERMISSION_DENIED")

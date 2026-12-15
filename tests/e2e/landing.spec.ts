@@ -7,6 +7,7 @@ test('offline landing plays the three-part demo and reaches the verifier', async
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(home)
+  await expect(page.getByRole('link', { name: 'Open studio' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'StemProof' })).toBeVisible()
   await expect(page.getByTestId('wav-a')).toHaveCount(0)
   await page.getByRole('button', { name: 'FAQ' }).click()
@@ -25,8 +26,21 @@ test('offline landing plays the three-part demo and reaches the verifier', async
   await page.getByRole('button', { name: 'How it works' }).click()
   await page.getByRole('button', { name: 'Bass Solo' }).click()
   await expect(page.getByRole('button', { name: 'Bass Full mix' })).toHaveAttribute('aria-pressed', 'true')
+  for (const step of ['Musicians', 'Payment', 'Recut']) {
+    await page.getByRole('button', { name: 'Scroll to ' + step }).click()
+  }
+  await page.getByRole('button', { name: /Play recut/ }).click()
+  await expect(page.getByRole('button', { name: /Play recut/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.counter')).toHaveText('01')
+  await page.getByRole('button', { name: 'Stop tape' }).click()
+  await expect(page.locator('.counter')).toHaveText('00')
+  await page.getByRole('button', { name: 'Cue original' }).click()
+  await expect(page.getByRole('button', { name: /Play original/ })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Scroll to Proof' }).click()
   await expect(page.getByRole('heading', { name: 'Proof in the WAV' })).toBeVisible()
+  await page.getByRole('button', { name: 'Scroll to Delivery' }).click()
+  await page.getByRole('button', { name: 'Listening' }).click()
+  await expect(page.getByText(/The listening WAV sounds identical/)).toBeVisible()
   await page.getByRole('button', { name: 'Scroll to Campaigns' }).click()
   await page.getByRole('button', { name: 'Campaign B' }).click()
   await expect(page.getByText('Master B matches this brief.')).toBeVisible()
@@ -42,10 +56,16 @@ test('mobile reduced motion and direct verifier link', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(home)
-  for (const step of ['Stems', 'Proof', 'Campaigns']) {
+  for (const step of ['Stems', 'Musicians', 'Payment', 'Recut', 'Proof', 'Delivery', 'Campaigns']) {
     await page.getByRole('button', { name: 'Scroll to ' + step }).click()
   }
   await page.getByRole('button', { name: 'Campaign B' }).click()
+  await page.getByRole('button', { name: 'Scroll to Report' }).click()
+  await expect(page.getByText('Master B passes. Master A has the wrong campaign.')).toBeVisible()
+  await page.getByRole('button', { name: 'Brief A' }).click()
+  await expect(page.getByText('Master A passes. Master B has the wrong campaign.')).toBeVisible()
+  await page.getByRole('button', { name: 'Scroll to Finale' }).click()
+  await expect(page.getByRole('link', { name: 'Verify a WAV' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
   await page.getByRole('button', { name: 'Back to top' }).click()
   await expect(page.locator('.stage')).toHaveAttribute('data-chapter', '0')

@@ -1,0 +1,93 @@
+import { describe, expect, test } from 'vitest'
+import { Account, Keypair, Networks, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk'
+import order from '../../../fixtures/receipts/a/order.json'
+import capture from '../../../fixtures/receipts/a/capture.json'
+import { resolveProfile, checkNetwork } from './network.ts'
+import { build } from './build.ts'
+import { inspect } from './inspect.ts'
+import { preflight, spendable } from './simulate.ts'
+import { simulationError } from './errors.ts'
+
+const profile = resolveProfile('testnet-p30-20261215')
+const p = order.purchase
+const historic = new Transaction(capture.envelopeXdr, Networks.TESTNET)
+const envelope = historic.toEnvelope()
+if (envelope.type !== 'envelopeTypeTx') throw Error('Unexpected fixture')
+const tx = envelope.value.tx
+const op = tx.operations[0]!
+const encode = (body: Partial<typeof tx>) => xdr.TransactionEnvelope.envelopeTypeTx(
+  new xdr.TransactionV1Envelope({tx:new xdr.Transaction({...tx,...body}),signatures:[]}),
+).toXDR('base64')
+const unsigned = encode({})
+const decoded = () => inspect(p,unsigned,profile,false)
+
+describe('checkout XDR inspection', () => {
+  test('historical payer signature, hash and generated invocation match Rust', () => {
+    expect(inspect(p,capture.envelopeXdr,profile)).toEqual({...decoded(), envelopeXdr:capture.envelopeXdr, txHash:order.transactionHash})
+    expect(() => inspect(p,unsigned,profile)).toThrow()
+    expect(() => inspect(p,capture.envelopeXdr,{...profile,networkPassphrase: Networks.PUBLIC})).toThrow()
+    expect(() => inspect({...p,payer:p.items[0]!.payee},unsigned,profile,false)).toThrow()
+    expect(() => inspect({...p,items:p.items.toReversed()},unsigned,profile,false)).toThrow()
+    expect(() => inspect({...p,items:p.items.map(i=>({...i,payee:'M'+i.payee.slice(1)}))},unsigned,profile,false)).toThrow()
+  })
+  test('review binds fee, sequence, bounds and complete transaction body', () => {
+    const reviewed = {...decoded(),fresh:[false,false,true],digest:'0'.repeat(64),profile:profile.epoch}
+    expect(inspect(p,capture.envelopeXdr,profile,true,reviewed).txHash).toBe(order.transactionHash)
+    for (const change of [{fee:tx.fee+1},{seqNum:tx.seqNum+1n},
+      {cond:xdr.Preconditions.precondTime(new xdr.TimeBounds({minTime:0n,maxTime:1797272400n}))}]) {
+      expect(() => inspect(p,encode(change),profile,false,reviewed)).toThrow()
+    }
+  })
+  test('rejects source override, extra operation, memo, fee bump, absent or extra auth, and altered nested calls', () => {
+    if(op.body.type !== 'invokeHostFunction') throw Error('Unexpected fixture')
+    const value = op.body.value
+    const auth = value.auth[0]!
+    const children = auth.rootInvocation.subInvocations
+    const swapped = new xdr.SorobanAuthorizationEntry({...auth,rootInvocation:new xdr.SorobanAuthorizedInvocation({
+      ...auth.rootInvocation,subInvocations:children.toReversed(),
+    })})
+    const badOps = [[],[auth,auth],[swapped]].map(entries=>new xdr.Operation({...op,body:xdr.OperationBody.invokeHostFunction(
+      new xdr.InvokeHostFunctionOp({...value,auth:entries}),
+    )}))
+    for (const body of [
+      {memo:xdr.Memo.memoText('oops')}, {operations:[op,op]},
+      {operations:[new xdr.Operation({...op,sourceAccount:tx.sourceAccount})]},
+      ...badOps.map(o=>({operations:[o]})), {cond:xdr.Preconditions.precondNone()},
+    ]) expect(() => inspect(p,encode(body),profile,false)).toThrow()
+    const bump = TransactionBuilder.buildFeeBumpTransaction(p.payer,'200000',historic,Networks.TESTNET)
+    expect(() => inspect(p,bump.toXDR(),profile)).toThrow()
+  })
+  test('bounds are finite, within fifteen minutes and strictly before acceptance', () => {
+    const make=(now:number)=>build(p,new Account(p.payer,'7'),profile,now)
+    expect(make(1797270000).timeBounds?.maxTime).toBe('1797270900')
+    expect(make(1801439998).timeBounds?.maxTime).toBe('1801439999')
+    expect(()=>make(1801439999)).toThrow(/Expired/)
+  })
+  test('a different payer signature cannot authorize the same hash', () => {
+    const wrong = new Transaction(unsigned,Networks.TESTNET)
+    wrong.sign(Keypair.random())
+    expect(()=>inspect(p,wrong.toXDR(),profile)).toThrow()
+  })
+})
+
+test('profile and current ledger must match the approved testnet deployment',async()=>{
+  expect(()=>resolveProfile('public')).toThrow()
+  const server = {
+    getNetwork:async()=>({passphrase:profile.networkPassphrase,protocolVersion:'30'}),
+    getLatestLedger:async()=>({sequence:7211222,protocolVersion:'30',closeTime:String(Math.floor(Date.now()/1000))}),
+  }
+  await expect(checkNetwork(server,profile)).resolves.toBe(7211222)
+  await expect(checkNetwork({...server,getNetwork:async()=>({passphrase:Networks.PUBLIC,protocolVersion:'30'})},profile)).rejects.toThrow()
+  await expect(checkNetwork({...server,getLatestLedger:async()=>({sequence:7211222,protocolVersion:'29',closeTime:'0'})},profile)).rejects.toThrow()
+})
+test('reserve, sponsorship and liabilities reduce funds available for the three transfers',()=>{
+  expect(spendable(80000000n,5000000n,2,1,2,1000000n)).toBe(64000000n)
+  expect(()=>preflight(p,[false,false,true],60000000n,5000000n,100n)).toThrow(/InsufficientFunds/)
+  expect(()=>preflight({...p,items:p.items.map(i=>i.slot===2?{...i,price:'1'}:i)},[false,false,true],70000000n,5000000n,100n)).toThrow(/TransferFailed/)
+  expect(()=>preflight(p,[false,false,true],70000000n,5000000n,100n)).not.toThrow()
+})
+test('explicit contract errors are distinguishable from unknown simulation failures',()=>{
+  expect(simulationError('HostError: Error(Contract, #5)').code).toBe('AlreadySettled')
+  expect(simulationError('HostError: Error(Contract, #6)').code).toBe('OrderConflict')
+  expect(simulationError('diagnostics unavailable').code).toBe('SimulationFailed')
+})

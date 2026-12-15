@@ -1,14 +1,9 @@
-@font-face {
-  font-family: 'Tight';
-  src: url('./assets/inter-tight-latin-wght-normal.woff2') format('woff2');
-  font-weight: 100 900;
-  font-display: swap;
-}
+@import '../../../../packages/ui/src/type.css';
 .landing {
   --pad: clamp(22px, 4vw, 96px);
   font-family: Tight, Arial, sans-serif;
-  height: 415vh;
-  height: 415svh;
+  height: 1270vh;
+  height: 1270svh;
   color: #10100f;
   letter-spacing: -0.012em;
 }
@@ -120,6 +115,7 @@
   letter-spacing: -0.03em;
   margin: 0;
   padding-right: 0.03em;
+  transform: translate(-50%, -50%) scale(var(--fit, 1));
   transform-origin: center;
   pointer-events: none;
   user-select: none;
@@ -245,7 +241,7 @@
 .forward .lp {
   transform: translateZ(55px);
 }
-.stage[data-chapter='3'] .forward .lp {
+.stage[data-chapter='7'] .forward .lp {
   transform: translateZ(32px);
   box-shadow: 0 20px 55px #0006;
 }
@@ -287,7 +283,7 @@
 .step:hover svg {
   transform: translateY(6px);
 }
-[data-chapter='3'] .step svg {
+[data-chapter='9'] .step svg {
   transform: rotate(180deg);
 }
 .landing .listen {
@@ -496,7 +492,7 @@ body:has(.faq[open]) {
   .landing .listen {
     height: 48px;
   }
-  .verse:not(.imprint) {
+  .verse:not(.imprint, .musicians, .finale) {
     top: 53%;
     left: var(--pad);
     width: calc(100% - 2 * var(--pad));
@@ -530,6 +526,30 @@ body:has(.faq[open]) {
     inset-block: 20% 18%;
   }
 }
+.landing .open-tool.studio-link {
+  color: inherit;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+@media (max-width: 550px) {
+  .land-bar:has(.studio-link) .signature {
+    font-size: 0;
+    gap: 0;
+  }
+  .land-bar:has(.studio-link) .signature svg {
+    width: 32px;
+  }
+  .land-links:has(.studio-link) {
+    gap: 10px;
+  }
+  .land-links:has(.studio-link) .open-tool {
+    padding-inline: 0.8em;
+    white-space: nowrap;
+  }
+  .land-links:has(.studio-link) .open-tool svg {
+    display: none;
+  }
+}
 @media (max-height: 550px) and (orientation: landscape) {
   .land-bar {
     top: 10px;
@@ -548,7 +568,7 @@ body:has(.faq[open]) {
   .landing .listen {
     font-size: 14px;
   }
-  .verse:not(.imprint) {
+  .verse:not(.imprint, .musicians, .finale) {
     top: 15%;
     height: 70%;
     width: 42%;
@@ -570,11 +590,11 @@ body:has(.faq[open]) {
   }
 }
 
-.stage:not([data-chapter='2']) .pressing .lp {
+.stage:is([data-chapter='0'], [data-chapter='1'], [data-chapter='7']) .pressing .lp {
   pointer-events: auto;
   cursor: pointer;
 }
-.stage[data-chapter='3'] .pressing:last-child .lp {
+.stage[data-chapter='7'] .pressing:last-child .lp {
   pointer-events: none;
 }
 .landing .traces {
@@ -582,15 +602,19 @@ body:has(.faq[open]) {
 }
 .landing .mast span {
   display: block;
+  visibility: hidden;
+}
+.landing .mast[data-ready='true'] span {
+  visibility: visible;
   animation: uncover 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }
 @keyframes uncover {
   from {
-    clip-path: inset(0 0 100%);
+    clip-path: inset(-10% -10% 100% -10%);
     transform: translateY(0.1em);
   }
   to {
-    clip-path: inset(-10%);
+    clip-path: inset(-10% -10% -10% -10%);
     transform: none;
   }
 }
@@ -608,14 +632,14 @@ body:has(.faq[open]) {
 }
 .track-nav span {
   display: block;
-  width: 28px;
+  width: clamp(16px, 1.7vw, 28px);
   height: 2px;
   background: currentColor;
   opacity: 0.26;
   transition: width 0.4s;
 }
 .track-nav :is([aria-current], :hover) span {
-  width: 52px;
+  width: clamp(32px, 3.3vw, 52px);
   opacity: 1;
 }
 @media (max-width: 360px) {
@@ -669,5 +693,202 @@ body:has(.faq[open]) {
   .landing *::after {
     transition: none !important;
     animation: none !important;
+  }
+}
+.landing .track-nav button {
+  position: relative;
+}
+.track-nav button:is(:hover, :focus-visible)::before {
+  content: attr(data-title);
+  position: absolute;
+  left: 0;
+  bottom: 86%;
+  font-size: 14px;
+}
+.verse {
+  z-index: 6;
+}
+.verse.right-copy {
+  left: 59%;
+  width: 36%;
+}
+.verse.musicians {
+  left: 0;
+  width: 100%;
+  padding: 0 var(--pad);
+  justify-content: end;
+  padding-bottom: 15vh;
+  background: linear-gradient(#000a, transparent 24%, transparent 36%, #000b 88%);
+}
+.musicians h2 {
+  font-size: min(9.4vw, 14vh);
+  line-height: 0.91;
+  letter-spacing: -0.045em;
+}
+.musicians p {
+  max-width: 46ch;
+}
+.verse.finale {
+  width: 100%;
+  top: 16%;
+  height: 35%;
+  left: 0;
+  align-items: center;
+}
+.finale h2 {
+  font-size: min(15vw, 22vh);
+  letter-spacing: -0.04em;
+  margin-bottom: 4vh;
+}
+.finale > div {
+  display: flex;
+  gap: 14px;
+}
+.stage[data-chapter='9'] .land-bar .open-tool {
+  display: none;
+}
+.stage[data-chapter='9'] .land-bar .land-links {
+  flex-direction: row-reverse;
+}
+.stage[data-chapter='9'] .land-links .how {
+  order: 1;
+}
+.verse.report-story p:last-child {
+  font-size: clamp(14px, 1.16vw, 22px);
+}
+@media (min-width: 760px) and (min-aspect-ratio: 97/100) {
+  .musicians p {
+    position: absolute;
+    right: var(--pad);
+    bottom: 15vh;
+    max-width: 29vw;
+    margin: 0;
+  }
+}
+@media (max-width: 759px), (max-aspect-ratio: 97/100) {
+  .verse:not(.imprint, .musicians, .finale) {
+    left: var(--pad);
+    width: calc(100% - 2 * var(--pad));
+    top: 52%;
+    height: 34%;
+  }
+  .verse.musicians {
+    justify-content: end;
+    padding-bottom: 15vh;
+  }
+  .musicians h2 {
+    font-size: 12vw;
+  }
+  .verse:not(.musicians) br {
+    display: none;
+  }
+
+  .verse.report-story p:last-child {
+    margin-bottom: 0;
+  }
+  .verse .brief-choice {
+    font-size: clamp(13px, 3.65vw, 17px);
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .verse:not(.imprint, .musicians, .finale) {
+    width: 42%;
+    top: 16%;
+    height: 68%;
+  }
+  .verse.right-copy {
+    left: 55%;
+  }
+  .verse h2 {
+    font-size: 7vh;
+  }
+  .verse.musicians h2 {
+    font-size: 13vh;
+  }
+  .verse.musicians p {
+    max-width: 42%;
+    position: absolute;
+    right: var(--pad);
+    bottom: 15%;
+  }
+  .verse .brief-choice {
+    font-size: 13px;
+  }
+  .verse.finale h2 {
+    font-size: 18vh;
+  }
+  .payment-story .open-tool {
+    display: none;
+  }
+}
+@media (max-width: 759px), (max-aspect-ratio: 97/100) {
+  .verse.musicians {
+    background: linear-gradient(#000a, transparent 25%, #0001 37%, #000b 64%, #000c 100%);
+    width: 100%;
+    height: 100%;
+    top: 0;
+    left: 0;
+  }
+  .verse.musicians p {
+    margin-bottom: 0;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .verse.musicians {
+    background: linear-gradient(#000b, transparent 24%, #000b 60%, #000b 100%);
+    padding-bottom: 19vh;
+  }
+  .verse.musicians p {
+    bottom: 19%;
+  }
+}
+.verse h2 {
+  transform: translateY(var(--reveal, 0));
+}
+.verse .brief-choice {
+  transform: translateY(calc(-1 * var(--reveal, 0)));
+}
+.cut-wave {
+  position: relative;
+  width: 100%;
+  height: min(6vh, 70px);
+  margin: 0 0 2.2vh;
+}
+.cut-wave svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cut-wave svg:first-child {
+  opacity: 0.2;
+}
+.cut-wave svg:nth-child(2) {
+  clip-path: inset(0);
+  transition: clip-path 0.52s cubic-bezier(0.22, 0.7, 0.14, 1);
+}
+.cut-wave[data-short='true'] svg:nth-child(2) {
+  clip-path: inset(0 60% 0 0);
+}
+.cut-wave i {
+  position: absolute;
+  inset: -4px 0;
+  border-left: 2px solid;
+  box-shadow: -2px 0 var(--paper);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cut-wave i {
+    display: none;
+  }
+}
+@media (max-height: 600px), (max-height: 740px) and (max-width: 759px) {
+  .cut-wave {
+    display: none;
+  }
+}
+@media (max-width: 759px), (max-aspect-ratio: 97/100) {
+  .cut-wave {
+    height: 4vh;
+    margin-bottom: 1.2vh;
   }
 }

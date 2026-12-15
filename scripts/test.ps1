@@ -14,17 +14,8 @@ function Run-Check($command, [string[]]$arguments) {
 }
 
 if ($Suite -eq 'testnet') {
-    if ($env:STEMPROOF_TEST_WALLET_APPROVED -cne 'yes' -or
-        $env:STEMPROOF_PROFILE -cne 'testnet-p30-20261215' -or
-        $env:STELLAR_RPC_URL -cne 'https://soroban-testnet.stellar.org' -or
-        !$env:STEMPROOF_CHECKOUT) {
-        Stop-Setup 'Explicit approval, configured checkout, profile and testnet RPC required'
-    }
-    if (!(Test-Path tests/live/testnet.ps1)) { Stop-Setup 'Live acceptance is not implemented yet' }
-    & ./scripts/check-tools.ps1
-    & ./scripts/assert-testnet.ps1 -NetworkProfile $env:STEMPROOF_PROFILE
-    Run-Check pwsh @('-NoProfile','-File','tests/live/testnet.ps1')
-    exit 0
+    & pwsh -NoProfile -File scripts/test-testnet.ps1
+    exit $LASTEXITCODE
 }
 
 $forbidden = '^(STELLAR_|SOROBAN_|STEMPROOF_|EXNODE_)|(^|_)(RPC_URL|PRIVATE_KEY|SECRET_KEY|WALLET_SEED|WALLET_SECRET|LIVE_KEY|TESTNET_KEY|SECRET_SEED|SKIP_VERIFICATION|BYPASS_VERIFICATION|SKIP_VERIFY|BYPASS_VERIFY|DISABLE_VERIFICATION)$'
@@ -68,7 +59,7 @@ if (!(Test-Path node_modules/.bin/vitest.cmd) -or !(Get-Command pnpm -ErrorActio
     Stop-Setup 'Install pnpm and run pnpm install --frozen-lockfile'
 }
 if ($Suite -in 'all','signing','service','replay') {
-    if ($Suite -ne 'signing' -and $Suite -ne 'service') { Run-Check pnpm @('bindings') }
+    if ($Suite -ne 'service') { Run-Check pnpm @('bindings') }
     $options = @('exec','vitest','run')
     if ($Suite -ne 'all') { $options += @('--project',$Suite) }
     Run-Check pnpm $options

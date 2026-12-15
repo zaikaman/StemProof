@@ -7,6 +7,7 @@ import { build } from 'vite'
 const root = resolve(import.meta.dirname, '../apps/verifier')
 const dist = resolve(root, '../../dist')
 const output = await build({
+  mode: 'offline',
   root,
   envDir: false,
   publicDir: false,

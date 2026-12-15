@@ -20,6 +20,9 @@ importers:
       '@types/react-dom':
         specifier: '19'
         version: 19.3.0(@types/react@19.3.3)
+      fake-indexeddb:
+        specifier: ^6.2.9
+        version: 6.2.9
       pdfjs-dist:
         specifier: ^6.5.438
         version: 6.5.438
@@ -38,6 +41,9 @@ importers:
       '@hono/node-server':
         specifier: 2.1.11
         version: 2.1.11(hono@5.0.2)
+      '@stemproof/stellar':
+        specifier: workspace:*
+        version: link:../../packages/stellar
       hono:
         specifier: 5.0.2
         version: 5.0.2
@@ -2018,6 +2024,10 @@ packages:
   eyes@0.1.8:
     resolution: {integrity: sha512-GipyPsXO1anza0AOZdy69Im7hGFCNB7Y/NGjDlZGJ3GJJLtwNSb2vrzYrTYJRrRloVx7pl+bhUaTB8yiccPvFQ==}
     engines: {node: '> 0.1.90'}
+
+  fake-indexeddb@6.2.9:
+    resolution: {integrity: sha512-riYRHgdGy2MzV5yqahreP5RmPUFNSQqQvJo1NfJri+p3OjBE9x1wF4xx1Ibvr47AZEjHOsBUVSLl5ihaGkmEWg==}
+    engines: {node: '>=18'}
 
   fast-stable-stringify@1.0.0:
     resolution: {integrity: sha512-wpYMUmFu5f00Sm0cj2pfivpmawLZ0NKdviQ4w9zJeR8JVtOpOxHmLaJuj0vxvGqMJQWyP/COUkF75/57OKyRag==}
@@ -5791,6 +5801,8 @@ snapshots:
   exponential-backoff@3.1.3: {}
 
   eyes@0.1.8: {}
+
+  fake-indexeddb@6.2.9: {}
 
   fast-stable-stringify@1.0.0: {}
 

@@ -91,7 +91,7 @@ export class Client extends ContractClient {
   ): Promise<AssembledTransaction<T>> {
     return ContractClient.deploy({native_sac}, options)
   }
-  constructor(public readonly options: ContractClientOptions) {
+  constructor(options: ContractClientOptions) {
     super(
       new ContractSpec([ "AAAABQAAAAAAAAAAAAAAB1NldHRsZWQAAAAAAQAAAAdzZXR0bGVkAAAAAAIAAAAAAAAACG9yZGVyX2lkAAAD7gAAACAAAAABAAAAAAAAAAZkaWdlc3QAAAAAA+4AAAAgAAAAAAAAAAA=",
         "AAAAAAAAAAAAAAAHc2V0dGxlZAAAAAACAAAAAAAAAAVwYXllcgAAAAAAABMAAAAAAAAACG9yZGVyX2lkAAAD7gAAACAAAAABAAAD6AAAB9AAAAAGTWFya2VyAAA=",

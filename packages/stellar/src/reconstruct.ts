@@ -1,0 +1,105 @@
+import { Address, hash, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base'
+import { Buffer } from 'buffer'
+
+/** Public fields common to RPC capture and the producer's private recovery journal. */
+export interface EvidenceRecord {
+  txHash: string
+  ledger: number | null
+  envelopeXdr: string
+  resultXdr: string | null
+  resultMetaXdr: string | null
+}
+
+const maxProof = 20 << 20
+function checked(value: unknown, message: string): asserts value {
+  if (!value) throw new Error(message)
+}
+
+function decoded<T extends { toXDR(format: 'base64'): string }>(
+  value: string | null, decode: (input: string) => T,
+) {
+  checked(typeof value === 'string' && value.length && value.length <= 4 * Math.ceil((4 << 20) / 3)
+    && Buffer.byteLength(value, 'base64') <= 4 << 20, 'Missing or oversized XDR')
+  const result = decode(value)
+  checked(result.toXDR('base64') === value, 'Noncanonical XDR')
+  return result
+}
+
+/** Decode committed operation events only. Neither diagnostics nor fee events are claims. */
+export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
+  const { ledger, txHash, envelopeXdr, resultXdr, resultMetaXdr } = saved
+  checked(ledger && Number.isInteger(ledger) && ledger > 0 && ledger < 0xffffffff, 'Invalid ledger')
+  const envelope = decoded(envelopeXdr, value => xdr.TransactionEnvelope.fromXDR(value, 'base64'))
+  const tx = TransactionBuilder.fromXDR(envelope.toXDR('base64'), passphrase)
+  checked(tx instanceof Transaction && Buffer.from(tx.hash()).toString('hex') === txHash, 'Wrong network or hash')
+  const op = tx.operations[0]
+  checked(tx.operations.length === 1 && op?.type === 'invokeHostFunction' && !op.source
+    && op.func.type === 'hostFunctionTypeInvokeContract' && tx.memo.type === 'none', 'Unsupported invocation')
+  const call = op.func.invokeContract
+  checked(call.functionName.toString() === 'checkout' && call.args.length === 3
+    && call.args[0]?.type === 'scvAddress' && Address.fromScAddress(call.args[0].address).toString() === tx.source
+    && call.args[1]?.type === 'scvBytes' && call.args[1].bytes.value.length === 32
+    && call.args[2]?.type === 'scvVec' && call.args[2].vec?.length === 3, 'Unexpected checkout arguments')
+  const result = decoded(resultXdr, value => xdr.TransactionResult.fromXDR(value, 'base64'))
+  checked(result.result.type === 'txSuccess' && result.result.results.length === 1 && result.feeCharged >= 0n,
+    'Missing successful transaction result')
+  const operation = result.result.results[0]
+  checked(operation?.type === 'opInner' && operation.tr.type === 'invokeHostFunction'
+    && operation.tr.invokeHostFunctionResult.type === 'invokeHostFunctionSuccess', 'Missing invocation result')
+  const meta = decoded(resultMetaXdr, value => xdr.TransactionMeta.fromXDR(value, 'base64'))
+  checked(meta.type === 'v4' && meta.v4.operations.length === 1, 'Unsupported transaction metadata')
+  const events = meta.v4.operations[0]!.events
+  const returnValue = meta.v4.sorobanMeta?.returnValue
+  checked(events.length === 4 && events.every(event => event.type.name === 'contract')
+    && returnValue?.type === 'scvBytes' && returnValue.bytes.value.length === 32, 'Incomplete checkout metadata')
+  const preimage = new xdr.InvokeHostFunctionSuccessPreImage({ events, returnValue })
+  checked(Buffer.from(hash(preimage.toXDR())).toString('hex') === operation.tr.invokeHostFunctionResult.success.toXDR('hex'),
+    'Return value or events conflict with the result')
+  return {
+    checkout: Address.fromScAddress(call.contractAddress).toString(),
+    feeStroops: result.feeCharged.toString(),
+    claim: {
+      kind: 'invocation', tx_hash: txHash, op_index: 0, return_value: returnValue.toXDR('base64'),
+      events: events.map(event => event.toXDR('base64')),
+    },
+  }
+}
+
+/**
+ * Reconstruct from exnode --ledger N --tx HASH --txset, or check an ordinary
+ * invocation bundle against the same saved metadata. The output is untrusted
+ * until the shared Rust verifier authenticates the complete N/N+1 proof.
+ */
+export function reconstruct(archiveJson: string, saved: EvidenceRecord, passphrase: string,
+  mode: 'transaction' | 'invocation' = 'transaction'): string {
+  checked(Buffer.byteLength(archiveJson) <= maxProof, 'Oversized archive')
+  const bundle = JSON.parse(archiveJson)
+  const fields = ['format', 'network', 'ledger', 'scp', 'next_scp', 'next_transactions', 'results', 'transactions', 'claims']
+  checked(bundle?.format === 'externalize/bundle/v2' && bundle.network === passphrase
+    && Object.keys(bundle).length === fields.length && fields.slice(0, -1).every(key =>
+      typeof bundle[key] === 'string' && bundle[key].length)
+    && Array.isArray(bundle.claims) && bundle.claims.length === 1, 'Incomplete or unsupported archive')
+  const { claim } = invocationEvidence(saved, passphrase)
+  const input = bundle.claims[0]
+  checked(input?.kind === mode && input.tx_hash === saved.txHash, 'Wrong archive claim')
+  if (mode === 'transaction') {
+    checked(Object.keys(input).length === 2, 'Unexpected transaction claim fields')
+  } else {
+    checked(Object.keys(input).length === 5 && input.op_index === 0 && input.return_value === claim.return_value
+      && JSON.stringify(input.events) === JSON.stringify(claim.events), 'Conflicting invocation')
+  }
+  // These two flat shapes have no nested objects besides the sole claim.
+  checked((archiveJson.match(/"\s*:/g) ?? []).length === fields.length + Object.keys(input).length,
+    'Ambiguous archive fields')
+  const header = xdr.LedgerHeaderHistoryEntry.fromXDR(bundle.ledger, 'base64').header
+  const results = xdr.TransactionHistoryResultEntry.fromXDR(bundle.results, 'base64')
+  checked(header.ledgerVersion === 30 && header.ledgerSeq === saved.ledger && results.ledgerSeq === saved.ledger
+    && xdr.TransactionHistoryEntry.fromXDR(bundle.transactions, 'base64').ledgerSeq === saved.ledger
+    && xdr.TransactionHistoryEntry.fromXDR(bundle.next_transactions, 'base64').ledgerSeq === header.ledgerSeq + 1,
+    'Archive ledger mismatch')
+  const matches = results.txResultSet.results.filter(pair => pair.transactionHash.toXDR('hex') === saved.txHash)
+  checked(matches.length === 1 && matches[0]!.result.toXDR('base64') === saved.resultXdr, 'Archive result mismatch')
+  const output = JSON.stringify({ ...bundle, claims: [claim] })
+  checked(Buffer.byteLength(output) <= maxProof, 'Oversized proof')
+  return output
+}

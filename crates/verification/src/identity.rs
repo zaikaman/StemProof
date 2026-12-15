@@ -10,13 +10,21 @@ use stemproof_package::{
 };
 
 pub fn check(m: &Manifest, policy: Option<&Policy>) -> Vec<Finding> {
+    order(&m.purchase, m.edition.editor, policy)
+}
+
+pub fn order(
+    purchase: &stemproof_package::grant::Purchase,
+    editor: Hash,
+    policy: Option<&Policy>,
+) -> Vec<Finding> {
     let mut findings = Vec::with_capacity(4);
-    for (i, item) in m.purchase.items.iter().enumerate() {
+    for (i, item) in purchase.items.iter().enumerate() {
         findings.push(resolve(policy, Some(i), item.musician, Some(item.payee)));
         // Each key resolves to at most one musician in a validated snapshot.
         // Reusing that key or destination across slots is independently visible,
         // even if the roster is missing or the receipt cannot be checked.
-        let prior = &m.purchase.items[..i];
+        let prior = &purchase.items[..i];
         if prior.iter().any(|x| x.musician == item.musician) {
             findings.push(
                 Finding::new(
@@ -37,7 +45,7 @@ pub fn check(m: &Manifest, policy: Option<&Policy>) -> Vec<Finding> {
                 .detail("An earlier slot pays this account. Request independently confirmed destinations."));
         }
     }
-    findings.push(resolve(policy, None, m.edition.editor, None));
+    findings.push(resolve(policy, None, editor, None));
     findings
 }
 

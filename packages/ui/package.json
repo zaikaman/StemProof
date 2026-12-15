@@ -5,7 +5,12 @@
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./site": "./src/site.tsx",
+    "./record": "./src/record.ts",
+    "./inter-tight-LICENSE": "./src/inter-tight-LICENSE"
+  },
   "dependencies": {
     "react": "19.3.1",
     "@radix-ui/react-dialog": "1",

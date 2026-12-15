@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod studio;
 
 use serde_json::json;
 use stemproof_package::{

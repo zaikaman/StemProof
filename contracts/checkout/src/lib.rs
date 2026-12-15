@@ -50,3 +50,9 @@ impl Checkout {
 }
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod test_atomicity;
+#[cfg(test)]
+mod test_storage;
+#[cfg(test)]
+mod test_validation;

@@ -1,0 +1,35 @@
+const reasons = {
+  WalletRefused: 'The wallet did not approve this request.',
+  WalletChanged: 'Wallet account or network changed. Reconnect and review again.',
+  SimulationFailed: 'Simulation failed. Nothing was sent.',
+  Unauthorized: 'Unauthorized payer or unexpected authorization.',
+  InvalidItems: 'Check the three signed items and their destinations.',
+  Expired: 'An acceptance deadline or approval window has expired.',
+  InvalidConsent: 'A musician signature is invalid.',
+  AlreadySettled: 'This order is already settled. Recover the original receipt.',
+  OrderConflict: 'This order ID is bound to a different digest.',
+  TransferFailed: 'A transfer cannot be completed. Check destination reserves.',
+  UnknownOutcome: 'The submission outcome is unknown. Reconcile before retrying.',
+  UntrustedNetwork: 'Testnet deployment or current ledger could not be confirmed.',
+  RestoreRequired: 'Ledger restoration is required. No extra operation was authorized.',
+  InsufficientFunds: 'Insufficient funds after reserves, liabilities and network fees.',
+  ChangedTransaction: 'The transaction does not match the reviewed checkout.',
+} as const
+
+export class CheckoutError extends Error {
+  readonly code: keyof typeof reasons
+  constructor(code: keyof typeof reasons) {
+    super(code + ': ' + reasons[code])
+    this.code = code
+  }
+}
+
+// Classify only the leading host diagnostic. Nested logs can contain unrelated errors.
+export function simulationError(message: string) {
+  const codes = ['Unauthorized','InvalidItems','Expired','InvalidConsent',
+    'AlreadySettled','OrderConflict','TransferFailed'] as const
+  const match = /^(?:HostError:\s*)?Error\(Contract, #([1-7])\)/.exec(message)
+  if (match) return new CheckoutError(codes[Number(match[1])-1]!)
+  if (/^(?:HostError:\s*)?Error\(Auth,/.test(message)) return new CheckoutError('Unauthorized')
+  return new CheckoutError('SimulationFailed')
+}

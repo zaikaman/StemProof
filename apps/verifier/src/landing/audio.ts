@@ -7,6 +7,10 @@ import keys from './assets/keys.mp3?inline'
 export function usePreview() {
   const [playing, setPlaying] = useState(false)
   const [solo, setSolo] = useState(-1)
+  const [duration, setDuration] = useState(15)
+  const length = useRef(15)
+  const sources = useRef<AudioBufferSourceNode[]>([])
+  const started = useRef(0)
   const [error, setError] = useState(false)
   const context = useRef<AudioContext | null>(null)
   const gains = useRef<GainNode[]>([])
@@ -44,20 +48,41 @@ export function usePreview() {
     meter.fftSize = 256
     meter.smoothingTimeConstant = 0.72
     meter.connect(ctx.destination)
-    const start = ctx.currentTime + 0.03
-    gains.current = buffers.map((buffer, i) => {
+    gains.current = buffers.map((_, i) => {
+      const gain = ctx.createGain()
+      gain.gain.value = current.current < 0 || current.current === i ? 1 : 0
+      gain.connect(meter)
+      return gain
+    })
+    cue(ctx, buffers)
+  }
+
+  function cue(ctx: AudioContext, buffers: AudioBuffer[]) {
+    const start = ctx.currentTime + 0.02
+    for (const old of sources.current) old.stop(start)
+    started.current = start
+    sources.current = buffers.map((buffer, i) => {
       const source = ctx.createBufferSource()
       source.buffer = buffer
       source.loop = true
-      source.loopEnd = 15
-      const gain = ctx.createGain()
-      gain.gain.value = current.current < 0 || current.current === i ? 1 : 0
-      source.connect(gain).connect(meter)
+      source.loopEnd = length.current
+      source.connect(gains.current[i]!)
       source.start(start)
-      return gain
+      return source
     })
   }
 
+  function edition(seconds: number, play = true) {
+    length.current = seconds
+    setDuration(seconds)
+    if (context.current && sources.current.length) {
+      cue(
+        context.current,
+        sources.current.map((source) => source.buffer!),
+      )
+    }
+    if (play && !desired.current) void toggle(true)
+  }
   async function toggle(on = !desired.current) {
     desired.current = on
     setPlaying(on)
@@ -80,6 +105,9 @@ export function usePreview() {
 
   return {
     playing,
+    duration,
+    edition,
+    position: () => Math.max(0, (context.current?.currentTime ?? 0) - started.current) % length.current,
     solo,
     analyser,
     error,

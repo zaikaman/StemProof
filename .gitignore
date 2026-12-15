@@ -33,6 +33,10 @@ Thumbs.db
 .soroban/
 wallets/
 keys/
+!/apps/studio/src/keys/
+/apps/studio/src/keys/*
+!/apps/studio/src/keys/*.ts
+!/apps/studio/src/keys/*.tsx
 *.pem
 *.key
 *.pfx
@@ -55,6 +59,8 @@ live/
 !tests/live/
 /tests/live/*
 !/tests/live/*.ps1
+!/tests/live/testnet.mjs
+!/tests/live/checks.ts
 .local/
 !fixtures/**/public-recovery.json
 /contracts/checkout/test_snapshots/

@@ -29,6 +29,7 @@
     "@types/node": "24",
     "@types/react": "19",
     "@types/react-dom": "19",
+    "fake-indexeddb": "^6.2.9",
     "pdfjs-dist": "^6.5.438",
     "typescript": "7.0.2",
     "vite": "8.4.2",

@@ -1,0 +1,49 @@
+import { test, expect } from './offline'
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+test('a project resumes with validated recordings and the same private request', async ({ page }) => {
+  const { purchase } = JSON.parse(await readFile('fixtures/receipts/a/order.json', 'utf8'))
+  async function enter() {
+    await page.goto(pathToFileURL(resolve('apps/studio/dist/index.html')).href)
+    await page.getByRole('button',{name:'Enter live testnet'}).click()
+    await page.getByLabel('Reviewed policy').setInputFiles('fixtures/trust/policy.json')
+    await page.getByLabel('Validator snapshot').setInputFiles('fixtures/trust/validators.toml')
+    await page.getByRole('button',{name:'Check trust files'}).click()
+    await page.getByRole('button',{name:'New project'}).click()
+  }
+  async function request() {
+    const download = page.waitForEvent('download')
+    await page.getByRole('button',{name:'Download drums request'}).click()
+    return JSON.parse(await readFile(await (await download).path(), 'utf8'))
+  }
+
+  await enter()
+  await page.getByLabel('Payer G account').fill(purchase.payer)
+  await page.getByLabel('Authorized editor').selectOption({index:1})
+  await page.getByLabel('Use from').fill('2026-12-15T09:36')
+  await page.getByLabel('Use until').fill('2027-01-01T00:00')
+  for (const [slot,part] of ['drums','bass','keys'].entries()) {
+    await page.getByLabel(part + ' WAV').setInputFiles('fixtures/audio/' + part + '.wav')
+    await expect(page.getByText(purchase.items[slot].source)).toBeVisible()
+  }
+  await page.getByLabel('Drums WAV').setInputFiles('fixtures/audio/mix.wav')
+  await expect(page.getByRole('alert')).toContainText('mono PCM16')
+  await page.getByLabel('Lock the original').check()
+  await page.getByRole('button',{name:'Save and prepare requests'}).click()
+  const first = await request()
+  expect(first).toMatchObject({schema:'stemproof/request/1', payer:purchase.payer, slot:0,
+    source:purchase.items[0].source, terms:{validUntil:'1798761600',useCode:1}})
+  expect(first.terms.initialRecipe).toMatch(/^0100[0-9a-f]{110}$/)
+  expect(first.terms).not.toHaveProperty('salt')
+
+  await page.reload()
+  await enter()
+  await page.getByText('Resume a saved project').click()
+  await page.getByRole('button',{name:new RegExp(first.orderId.slice(-12))}).click()
+  expect(await request()).toEqual(first)
+  await page.getByRole('button',{name:'Start a revision',exact:false}).click()
+  await page.getByRole('button',{name:'Save and prepare requests'}).click()
+  expect((await request()).orderId).not.toBe(first.orderId)
+})

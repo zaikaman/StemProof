@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "types": ["node"], "lib": ["ES2023", "DOM", "DOM.Iterable"] },
+  "compilerOptions": { "jsx": "react-jsx", "types": ["node"], "lib": ["ES2023", "DOM", "DOM.Iterable"] },
   "include": ["*.config.ts", "apps/*/vite.config.ts", "tests/**/*.ts", "scripts/fixtures/*.ts", "scripts/build-offline.ts"]
 }

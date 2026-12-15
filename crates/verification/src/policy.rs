@@ -77,6 +77,12 @@ pub fn read(raw: &[u8], validators: &[u8]) -> Result<Policy, &'static str> {
     if p.validator_file_sha256.0 != <[u8; 32]>::from(Sha256::digest(validators)) {
         return Err("VALIDATOR_MISMATCH");
     }
+    check_validators(validators, &p.network())?;
+    validate_roster(p)
+}
+
+/// Check a roster for signing or journal import. Settlement still requires read().
+pub fn validate_roster(p: Policy) -> Result<Policy, &'static str> {
     if p.schema != "stemproof/policy/1"
         || p.protocol != 30
         || p.issued_at.0 > crate::brief::MAX_UTC_SECOND
@@ -96,7 +102,6 @@ pub fn read(raw: &[u8], validators: &[u8]) -> Result<Policy, &'static str> {
     {
         return Err("BAD_POLICY");
     }
-    check_validators(validators, &p.network())?;
     let pre = HashIdPreimage::ContractId(HashIdPreimageContractId {
         network_id: stellar_xdr::Hash(p.network().id()),
         contract_id_preimage: ContractIdPreimage::Asset(Asset::Native),

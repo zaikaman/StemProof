@@ -1,12 +1,14 @@
+import { Mark, studioHref } from '@stemproof/ui/site'
 import { useEffect, useRef, useState } from 'react'
 import { usePreview } from './audio'
 import { useMotion } from './motion'
-import { pressRecord } from './vinyl'
-import license from './assets/LICENSE?raw'
+import { pressRecord } from '@stemproof/ui/record'
+import license from '@stemproof/ui/inter-tight-LICENSE?raw'
 import './landing.css'
 
-const instruments = ['Drums', 'Bass', 'Keys']
-const chapters = ['Intro', 'Stems', 'Proof', 'Campaigns']
+import { chapters, instruments, lastChapter } from './chapters'
+import { Gatefold, Recorder, Releases, Report, Waveform } from './Objects'
+import './objects.css'
 const questions = [
   [
     'What can I check?',
@@ -15,6 +17,10 @@ const questions = [
   [
     'What files do I need?',
     'Choose a StemProof WAV, your campaign brief, a trusted signer policy and its validator file. Obtain the brief and trust files separately from the music. If the evidence was stripped from the WAV, add its matching .stpf backup.',
+  ],
+  [
+    'What happens if checkout is interrupted?',
+    'Reopen the order in the same browser. The studio checks the original payment before allowing another attempt. If it succeeded, collection of the receipt can resume.',
   ],
   [
     'Can I use it offline?',
@@ -26,25 +32,6 @@ const questions = [
   ],
 ]
 
-function Mark() {
-  return (
-    <svg
-      viewBox="0 0 44 40"
-      width="44"
-      height="40"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="3.5"
-    >
-      <g transform="rotate(-32 22 20)">
-        {[11, 20, 29].map((y) => (
-          <ellipse key={y} cx="22" cy={y} rx="16" ry="6.1" />
-        ))}
-      </g>
-    </svg>
-  )
-}
 function Arrow() {
   return (
     <svg
@@ -124,6 +111,7 @@ export function Landing() {
   const faq = useRef<HTMLDialogElement>(null)
   const [chapter, setChapter] = useState(0)
   const [brief, setBrief] = useState('A')
+  const [privateCopy, setPrivateCopy] = useState(true)
   const music = usePreview()
   const { jump } = useMotion(root, setChapter, music)
   useEffect(() => {
@@ -135,6 +123,9 @@ export function Landing() {
   useEffect(() => {
     if (chapter !== 1 && music.solo !== -1) music.mix(-1)
   }, [chapter, music.solo])
+  useEffect(() => {
+    if (chapter !== 4 && music.duration !== 15) music.edition(15, false)
+  }, [chapter, music.duration])
   return (
     <div className="landing" ref={root} data-brief={brief}>
       <div className="stage">
@@ -148,6 +139,11 @@ export function Landing() {
               How it works
             </button>
             <button onClick={() => faq.current?.showModal()}>FAQ</button>
+            {import.meta.env.STEMPROOF_SITE && (
+              <a className="open-tool studio-link" href={studioHref}>
+                Open studio <Arrow />
+              </a>
+            )}
             <a className="open-tool" href="#verify">
               Open verifier <Arrow />
             </a>
@@ -164,15 +160,19 @@ export function Landing() {
               key={name}
               index={i}
               action={() => {
-                if (chapter === 3) setBrief(i === 0 ? 'A' : 'B')
+                if (chapter === 7) setBrief(i === 0 ? 'A' : 'B')
                 else if (chapter === 1) music.audition(i)
                 else if (chapter === 0) jump(1)
               }}
-              side={chapter === 3 ? ['A', 'B', ''][i]! : '0' + (i + 1)}
+              side={chapter === 7 ? ['A', 'B', ''][i]! : '0' + (i + 1)}
             />
           ))}
         </div>
         <canvas className="traces" aria-hidden="true" />
+        <Gatefold />
+        <Recorder music={music} active={chapter === 4} />
+        <Releases privateCopy={privateCopy} />
+        <Report brief={brief} />
         <section className="verse parts" inert={chapter !== 1}>
           <h2>Inside the mix</h2>
           <p>
@@ -190,14 +190,79 @@ export function Landing() {
             </button>
           ))}
         </section>
-        <section className="verse imprint" inert={chapter !== 2}>
-          <h2>Proof in the WAV</h2>
+        <section className="verse musicians" inert={chapter !== 2}>
+          <h2>
+            Their sound. <br />
+            Their terms.
+          </h2>
           <p>
-            The mix carries the original recordings, signed terms and payment receipts. A client can check all
-            three offline.
+            Each musician sets a price and decides whether you can recut the track or share their recording.
+            All three sign the same order.
           </p>
         </section>
-        <section className="verse compare-demo" inert={chapter !== 3}>
+        <section className="verse payment-story right-copy" inert={chapter !== 3}>
+          <h2>
+            Pay the trio <br />
+            in one take.
+          </h2>
+          <p>
+            Each musician asked for 2 XLM. One Stellar transaction covers all 6 XLM, plus the network fee. All
+            three get paid together, or none do.
+          </p>
+          {import.meta.env.STEMPROOF_SITE && (
+            <a className="open-tool" href={studioHref}>
+              View the orders <Arrow />
+            </a>
+          )}
+        </section>
+        <section className="verse recut" inert={chapter !== 4}>
+          <h2>
+            Can we get <br />a shorter cut?
+          </h2>
+          <p>
+            Hear the first three bars as a six-second ad. If the terms allow it, the authorized editor can
+            sign the recut offline without paying twice.
+          </p>
+          <div className="cut-wave" data-short={music.duration === 6} aria-hidden="true">
+            <Waveform />
+            <Waveform />
+            <i />
+          </div>
+          <div className="brief-choice">
+            {[15, 6].map((n) => (
+              <button key={n} aria-pressed={music.duration === n} onClick={() => music.edition(n)}>
+                {n === 15 ? 'Play original' : 'Play recut'} · {n}s
+              </button>
+            ))}
+          </div>
+        </section>
+        <section className="verse imprint" inert={chapter !== 5}>
+          <h2>Proof in the WAV</h2>
+          <p>
+            The WAV plays in a regular player. Open it in StemProof to hear the stems and check signed terms,
+            edits and receipts.
+          </p>
+        </section>
+        <section className="verse copies right-copy" inert={chapter !== 6}>
+          <h2>
+            Who gets <br />
+            the stems?
+          </h2>
+          <p aria-live="polite">
+            {privateCopy
+              ? 'The private WAV carries stems and proof. All three musicians must allow source sharing. A matching .stpf backup can restore stripped evidence.'
+              : 'The listening WAV sounds identical. It contains only the finished mix, for release when all three musicians allow distribution.'}
+          </p>
+          <div className="brief-choice">
+            <button aria-pressed={privateCopy} onClick={() => setPrivateCopy(true)}>
+              Production
+            </button>
+            <button aria-pressed={!privateCopy} onClick={() => setPrivateCopy(false)}>
+              Listening
+            </button>
+          </div>
+        </section>
+        <section className="verse compare-demo" inert={chapter !== 7}>
           <h2>
             Which master <br />
             can you use?
@@ -218,17 +283,51 @@ export function Landing() {
             Check your WAV <Arrow />
           </a>
         </section>
+        <section className="verse report-story right-copy" inert={chapter !== 8}>
+          <h2>
+            Keep the <br />
+            report.
+          </h2>
+          <p>
+            Check the brief and trusted signers offline. Save the findings as PDF or JSON, including
+            mismatches and open questions.
+          </p>
+          <div className="brief-choice">
+            {['A', 'B'].map((s) => (
+              <button key={s} aria-pressed={brief === s} onClick={() => setBrief(s)}>
+                Brief {s}
+              </button>
+            ))}
+          </div>
+          <p aria-live="polite">
+            Master {brief} passes. Master {brief === 'A' ? 'B' : 'A'} has the wrong campaign.
+          </p>
+        </section>
+        <section className="verse finale" inert={chapter !== 9}>
+          <h2>StemProof</h2>
+          <div>
+            {import.meta.env.STEMPROOF_SITE && (
+              <a className="open-tool studio-link" href={studioHref}>
+                License a mix <Arrow />
+              </a>
+            )}
+            <a className="open-tool" href="#verify">
+              Verify a WAV <Arrow />
+            </a>
+          </div>
+        </section>
         <div className="land-base">
           <p className="promise">
             Verify music rights and payments
             <br />
             directly from a WAV file.
           </p>
-          <div className="track-nav" inert={chapter === 0}>
+          <div role="navigation" aria-label="Chapters" className="track-nav" inert={chapter === 0}>
             {chapters.map((name, i) => (
               <button
                 key={name}
                 aria-label={name}
+                data-title={name}
                 aria-current={i === chapter ? 'step' : undefined}
                 onClick={() => jump(i)}
               >
@@ -238,8 +337,8 @@ export function Landing() {
           </div>
           <button
             className="step"
-            onClick={() => jump((chapter + 1) % 4)}
-            aria-label={chapter === 3 ? 'Back to top' : 'Scroll to ' + chapters[chapter + 1]}
+            onClick={() => jump((chapter + 1) % chapters.length)}
+            aria-label={chapter === lastChapter ? 'Back to top' : 'Scroll to ' + chapters[chapter + 1]}
           >
             <svg
               viewBox="0 0 32 32"
@@ -286,8 +385,9 @@ export function Landing() {
           <details>
             <summary>Credits &amp; type</summary>
             <p>
-              The demo uses three sounds synthesized for StemProof. Its campaign switch illustrates the review
-              process. Open the verifier to check actual files.
+              The session photos are illustrations generated with AI. The demo uses three sounds synthesized
+              for StemProof. The recut and WAV editions preview the planned editor and export tools. The
+              campaign switch illustrates the review process. Open the verifier to check actual files.
             </p>
             <pre>{license}</pre>
           </details>

@@ -3,9 +3,18 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
+  define: { 'import.meta.env.STEMPROOF_SITE': JSON.stringify(mode !== 'offline') },
+  build: mode === 'offline' ? {} : {
+    rolldownOptions: {
+      input: {
+        home: resolve(import.meta.dirname, 'index.html'),
+        studio: resolve(import.meta.dirname, 'studio/index.html'),
+      },
+    },
+  },
   worker: { format: 'iife' },
   resolve: { alias: { '@stemproof/generated': resolve(import.meta.dirname, '../../generated') } },
   plugins: [react(), tailwindcss()],
-})
+}))

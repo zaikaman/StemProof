@@ -4,7 +4,9 @@
 header,nav,.logo,.decision,.transport,.downloads{display:flex;align-items:center;gap:20px}
 header{justify-content:space-between}
 .logo{font:bold 29px Arial;letter-spacing:-1.9px;gap:8px}
-.logo svg{width:48px}
+.logo svg{width:48px;height:auto}
+nav a{border:1px solid currentColor;border-radius:40px;padding:.55em 1em;font-weight:600}
+nav a:hover{text-decoration:underline;text-underline-offset:3px}
 nav{gap:2vw}
 nav button,.switch{padding:5px 0;border-bottom:1px solid transparent}
 nav button:hover,button.switch:hover,nav [aria-pressed=true],.switch[aria-pressed=true]{border-color:currentColor}

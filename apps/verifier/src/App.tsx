@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Fingerprint } from '@stemproof/ui'
+import { Mark, studioHref } from '@stemproof/ui/site'
 import { useSession, type Selection } from './session'
 import { TrustInputs } from './TrustInputs'
 import { ReviewInput } from './ReviewInput'
@@ -45,11 +46,10 @@ function SessionCover({ session, result, slot, select }: {
   return <>
     <header>
       <a className="logo" href="#home" aria-label="StemProof home">
-        <svg viewBox="0 0 48 38" fill="none" stroke="currentColor" strokeWidth="2.3" aria-hidden>
-          <g transform="skewX(-20) translate(7 0)">{[13,19,25,31].map(cx => <ellipse key={cx} cx={cx} cy="19" rx="10" ry="16"/>)}</g>
-        </svg>StemProof
+        <Mark />StemProof
       </a>
       <nav>
+        {import.meta.env.STEMPROOF_SITE && <a href={studioHref}>Open studio</a>}
         <span className="offline">Offline</span>
         {result?.manifest && <>
           <button aria-pressed={!reverse} onClick={() => flip(false)}>Listen</button>

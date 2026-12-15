@@ -11,7 +11,11 @@
     "exactOptionalPropertyTypes": true,
     "forceConsistentCasingInFileNames": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": [],
-    "paths": { "@stemproof/generated/*": ["./generated/*"] }
+    "paths": {
+      "@stemproof/generated/*": ["./generated/*"],
+      "@stemproof/stellar": ["./packages/stellar/src/index.ts"]
+    }
   }
 }

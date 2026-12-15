@@ -13,6 +13,8 @@ node -e "const m=new WebAssembly.Module(require('fs').readFileSync(process.argv[
 stellar contract bindings typescript --wasm $wasm --output-dir target/checkout-ts --overwrite
 # CLI emits value imports for types. Preserve verbatimModuleSyntax.
 $source = Get-Content target/checkout-ts/src/index.ts -Raw
+# Node 24 strips types in the service and operator scripts. The base client already keeps options.
+$source = $source.Replace('constructor(public readonly options:', 'constructor(options:')
 $source = $source -creplace '(?m)^  (ClientOptions as ContractClientOptions|MethodOptions|Result),','  type $1,'
 if ($source -cnotmatch 'slot: u32;' -or $source -cnotmatch 'price: u64;' -or $source -cnotmatch 'accept_before: u64;' -or $source -cnotmatch 'items: Array<Item>') { throw 'Binding drift' }
 New-Item -ItemType Directory -Force packages/stellar/src/generated | Out-Null

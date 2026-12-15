@@ -1,0 +1,23 @@
+# Deny by default. No browser assets, user files, dotfiles, keys or fixtures.
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/receipt-service/package.json
+!apps/receipt-service/src/api.ts
+!apps/receipt-service/src/app.ts
+!apps/receipt-service/src/archive.ts
+!apps/receipt-service/src/backoff.ts
+!apps/receipt-service/src/capture.ts
+!apps/receipt-service/src/config.ts
+!apps/receipt-service/src/exnode.ts
+!apps/receipt-service/src/index.ts
+!apps/receipt-service/src/logging.ts
+!apps/receipt-service/src/migrations/001_jobs.sql
+!apps/receipt-service/src/recover.ts
+!apps/receipt-service/src/retention.ts
+!apps/receipt-service/src/server.ts
+!apps/receipt-service/src/store.ts
+!apps/receipt-service/src/worker.ts
+!packages/stellar/package.json
+!packages/stellar/src/reconstruct.ts
