@@ -15,6 +15,14 @@ export default defineConfig(({ mode }) => ({
     },
   },
   worker: { format: 'iife' },
-  resolve: { alias: { '@stemproof/generated': resolve(import.meta.dirname, '../../generated') } },
+  resolve: {
+    alias: {
+      '@stemproof/generated': resolve(import.meta.dirname, '../../generated'),
+      '@stemproof/studio-host': resolve(
+        import.meta.dirname,
+        mode === 'offline' ? 'src/noStudio.ts' : '../studio/src/HostEntry.tsx',
+      ),
+    },
+  },
   plugins: [react(), tailwindcss()],
 }))

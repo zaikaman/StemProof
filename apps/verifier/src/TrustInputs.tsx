@@ -1,52 +1,108 @@
-import { Fingerprint } from '@stemproof/ui'
-import { date, type External } from './files'
+import { Fingerprint, IconCheck, IconFile, IconX, formatUtcSeconds } from '@stemproof/ui'
+import { BriefBuilder } from './BriefBuilder'
+import type { External } from './files'
 import type { Preview, Selection } from './session'
 
-const labels = { brief: 'Campaign brief', policy: 'Trust policy', validators: 'Validator set' }
-function Details({ kind, data }: { kind: External; data: Preview }) {
+const labels: Record<External, string> = {
+  brief: 'Campaign brief',
+  policy: 'Trust policy',
+  validators: 'Validator set',
+}
+
+const shortLabels: Record<External, string> = {
+  brief: 'Brief',
+  policy: 'Policy',
+  validators: 'Validators',
+}
+
+function PreviewChip({ kind, data }: { kind: External; data: Preview }) {
   const { values: v, digest } = data
   const field = (key: string) => {
     const value = v[key]
     return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
   }
-  return <div className="meta">
-    {kind === 'brief' && (field('campaignId') ? <>
-      <bdi>{field('label')}</bdi> · <Fingerprint label="Campaign ID" value={field('campaignId')}/>
-      <p>{field('useCode') === '1' ? 'Advertising' : 'Use code ' + field('useCode')} · {date(v.useAt)}</p>
-      Recipient <Fingerprint label="Recipient ID" value={field('recipientId')}/>
-    </> : 'Check brief format')}
-    {kind === 'policy' && (field('policyId') ? <>
-      <p>{date(v.issuedAt)}</p>
-      <p>Ledgers {field('firstLedger')}–{field('lastLedger')}</p>
-      <p>{field('networkPassphrase')}</p>
-    </> : 'Check policy format')}
-    <p>SHA-256 <Fingerprint label={labels[kind] + ' SHA-256'} value={digest}/></p>
-  </div>
+
+  return (
+    <div className="trust-chip">
+      <span className="trust-chip-kind">{shortLabels[kind]}</span>
+      {kind === 'brief' && field('campaignId') && (
+        <>
+          <strong className="trust-chip-label"><bdi>{field('label')}</bdi></strong>
+          <span className="trust-chip-sep">·</span>
+          <span>{formatUtcSeconds(field('useAt'))}</span>
+          <span className="trust-chip-sep">·</span>
+          <Fingerprint label="Campaign ID" value={field('campaignId')} />
+          <Fingerprint label="Recipient ID" value={field('recipientId')} />
+        </>
+      )}
+      {kind === 'policy' && field('policyId') && (
+        <>
+          <span>{formatUtcSeconds(field('issuedAt'))}</span>
+          <span className="trust-chip-sep">·</span>
+          <span className="numeric">{field('firstLedger')}–{field('lastLedger')}</span>
+        </>
+      )}
+      <Fingerprint label={labels[kind] + ' SHA-256'} value={digest} />
+    </div>
+  )
 }
 
-export function TrustInputs({ session }: { session: Selection }) {
-  return <div className="trust">
-    {(['brief','policy','validators'] as const).map(kind => {
-      const preview = session.previews[kind]
-      return <div key={kind}>
-        <div className="flex items-center gap-2">
-          <label className="picker grow">
-            <input type="file" className="sr-only" data-testid={kind} aria-label={labels[kind]}
-              onChange={event => {
-                const file = event.target.files?.[0]
-                if (file) session.select(kind, file)
-                event.target.value = ''
-              }}/>
-            <span>{labels[kind]}</span>
-            <span className="filename">{session.files[kind]?.name ?? (kind === 'validators' ? 'TOML' : 'JSON')}</span>
-            <span aria-hidden="true">{session.files[kind] ? '↺' : '+'}</span>
-          </label>
-          {session.files[kind] && <button className="remove" data-testid={'remove-' + kind}
-            aria-label={'Remove ' + labels[kind]} onClick={() => session.select(kind)}>×</button>}
-        </div>
-        {preview && <Details kind={kind} data={preview}/>}
-      </div>
-    })}
-    {session.error && <p role="alert">{session.error}</p>}
-  </div>
+export function TrustToolbar({ session }: { session: Selection }) {
+  return (
+    <div className="trust-toolbar" role="group" aria-label="Independent trust inputs">
+      {(['brief', 'policy', 'validators'] as const).map((kind) => {
+        const file = session.files[kind]
+        return (
+          <div key={kind} className={'trust-pill' + (file ? ' loaded' : '')}>
+            <label className="fc-btn fc-btn-secondary fc-btn-sm trust-pill-btn">
+              <input
+                type="file"
+                className="sr-only"
+                data-testid={kind}
+                aria-label={labels[kind]}
+                accept={kind === 'validators' ? '.toml,text/plain' : '.json,application/json'}
+                onChange={(event) => {
+                  const picked = event.target.files?.[0]
+                  if (picked) session.select(kind, picked)
+                  event.target.value = ''
+                }}
+              />
+              {file ? <IconCheck size={13} className="text-[var(--pass)]" /> : <IconFile size={13} />}
+              <span>{shortLabels[kind]}</span>
+              {file && <bdi className="trust-pill-file">{file.name}</bdi>}
+            </label>
+            {file && (
+              <button
+                type="button"
+                className="trust-pill-remove"
+                data-testid={'remove-' + kind}
+                aria-label={'Remove ' + labels[kind]}
+                onClick={() => session.select(kind)}
+              >
+                <IconX size={12} />
+              </button>
+            )}
+          </div>
+        )
+      })}
+      <BriefBuilder onApply={(generated) => session.select('brief', generated)} />
+    </div>
+  )
+}
+
+export function TrustDetailsBar({ session }: { session: Selection }) {
+  const entries = (['brief', 'policy', 'validators'] as const).filter((k) => session.previews[k])
+  if (!entries.length && !session.error) return null
+  return (
+    <div className="trust-details-bar">
+      {entries.map((kind) => (
+        <PreviewChip key={kind} kind={kind} data={session.previews[kind]!} />
+      ))}
+      {session.error && (
+        <p role="alert" className="sp-alert sp-alert-fail w-full mt-2">
+          {session.error}
+        </p>
+      )}
+    </div>
+  )
 }

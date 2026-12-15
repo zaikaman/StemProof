@@ -9,7 +9,10 @@
     ".": "./src/index.ts",
     "./site": "./src/site.tsx",
     "./record": "./src/record.ts",
-    "./inter-tight-LICENSE": "./src/inter-tight-LICENSE"
+    "./type.css": "./src/type.css",
+    "./theme.css": "./src/theme.css",
+    "./inter-tight-LICENSE": "./src/inter-tight-LICENSE",
+    "./plex-mono-LICENSE.txt": "./src/plex-mono-LICENSE.txt"
   },
   "dependencies": {
     "react": "19.3.1",

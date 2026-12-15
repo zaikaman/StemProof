@@ -1,0 +1,427 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { validatePolicy } from '@stemproof/generated/stemproof.js'
+import { Fingerprint, GridTick, IconPlus, SleevePrint, StatusBadge } from '@stemproof/ui'
+import { TESTNET } from '../../../../packages/stellar/src/deployment'
+import defaultValidatorsToml from '../../../../fixtures/trust/validators.toml?raw'
+import type { Policy } from '@stemproof/stellar'
+import { randomId } from '../orders/project'
+
+export interface TrustBundle {
+  policy: Policy
+  bytes: Uint8Array
+  validators: Uint8Array
+}
+
+interface SignerDraft {
+  id: string
+  participantId: string
+  role: 'musician' | 'editor'
+  displayLabel: string
+  publicKey: string
+  payout: string
+}
+
+const encoder = new TextEncoder()
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const copy = new Uint8Array(bytes.byteLength)
+  copy.set(bytes)
+  const digest = await crypto.subtle.digest('SHA-256', copy.buffer)
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function downloadBytes(name: string, type: string, data: Uint8Array) {
+  const copy = new Uint8Array(data.byteLength)
+  copy.set(data)
+  const url = URL.createObjectURL(new Blob([copy], { type }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  try {
+    link.click()
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+}
+
+function initialSigners(): SignerDraft[] {
+  return [
+    { id: 's1', participantId: randomId(), role: 'musician', displayLabel: 'Drums musician', publicKey: '', payout: '' },
+    { id: 's2', participantId: randomId(), role: 'musician', displayLabel: 'Bass musician', publicKey: '', payout: '' },
+    { id: 's3', participantId: randomId(), role: 'musician', displayLabel: 'Keys musician', publicKey: '', payout: '' },
+    { id: 's4', participantId: randomId(), role: 'editor', displayLabel: 'Authorized editor', publicKey: '', payout: '' },
+  ]
+}
+
+export function PolicyEnroll({ onOpen }: { onOpen: (trust: TrustBundle) => void }) {
+  const [useDefaultValidators, setUseDefaultValidators] = useState(true)
+  const [customValidators, setCustomValidators] = useState<Uint8Array | null>(null)
+  const [customValidatorsName, setCustomValidatorsName] = useState('')
+  const [validatorHash, setValidatorHash] = useState('')
+  const [firstLedger, setFirstLedger] = useState(String(TESTNET.firstLedger))
+  const [lastLedger, setLastLedger] = useState(String(TESTNET.firstLedger + 500_000))
+  const [signers, setSigners] = useState<SignerDraft[]>(initialSigners)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [built, setBuilt] = useState<TrustBundle | null>(null)
+
+  const validatorBytes = useDefaultValidators
+    ? encoder.encode(defaultValidatorsToml)
+    : customValidators
+
+  useEffect(() => {
+    let active = true
+    if (!validatorBytes) {
+      setValidatorHash('')
+      return
+    }
+    void sha256Hex(validatorBytes).then((hash) => {
+      if (active) setValidatorHash(hash)
+    })
+    return () => {
+      active = false
+    }
+  }, [useDefaultValidators, customValidators])
+
+  function updateSigner(id: string, patch: Partial<SignerDraft>) {
+    setBuilt(null)
+    setSigners((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)))
+  }
+
+  function addSigner(role: 'musician' | 'editor') {
+    setBuilt(null)
+    setSigners((prev) => [
+      ...prev,
+      {
+        id: 's-' + Math.random().toString(36).slice(2, 8),
+        participantId: randomId(),
+        role,
+        displayLabel: role === 'musician' ? 'Additional musician' : 'Additional editor',
+        publicKey: '',
+        payout: '',
+      },
+    ])
+  }
+
+  function removeSigner(id: string) {
+    setBuilt(null)
+    setSigners((prev) => prev.filter((row) => row.id !== id))
+  }
+
+  async function handleValidatorFile(file: File | undefined) {
+    setBuilt(null)
+    setError('')
+    if (!file) return
+    if (!file.size || file.size > 131_072) {
+      setError('Select a validator TOML file up to 128 KiB.')
+      return
+    }
+    setCustomValidators(new Uint8Array(await file.arrayBuffer()))
+    setCustomValidatorsName(file.name)
+    setUseDefaultValidators(false)
+  }
+
+  async function handleEnroll(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    setBuilt(null)
+    setBusy(true)
+    try {
+      if (!validatorBytes) throw new Error('Choose a validator snapshot TOML file.')
+      const first = Number(firstLedger)
+      const last = Number(lastLedger)
+      if (!Number.isInteger(first) || first < TESTNET.firstLedger) {
+        throw new Error(`First ledger must be at least ${TESTNET.firstLedger}.`)
+      }
+      if (!Number.isInteger(last) || last < first) {
+        throw new Error('Last ledger must be >= first ledger.')
+      }
+      if (signers.length < 4) {
+        throw new Error('Enroll at least 3 musicians and 1 editor.')
+      }
+      const mappedSigners = signers.map((s) => {
+        const displayLabel = s.displayLabel.trim()
+        const publicKey = s.publicKey.trim().toLowerCase()
+        const payout = s.payout.trim()
+        if (!displayLabel) throw new Error('Every collaborator needs a label.')
+        if (!/^[a-f0-9]{64}$/.test(publicKey)) {
+          throw new Error(`Invalid 64-hex Ed25519 key for ${displayLabel}.`)
+        }
+        if (s.role === 'musician' && !/^G[A-Z2-7]{55}$/.test(payout)) {
+          throw new Error(`Invalid Stellar G address for ${displayLabel}.`)
+        }
+        return s.role === 'musician'
+          ? {
+              participantId: s.participantId,
+              role: 'musician' as const,
+              publicKey,
+              displayLabel,
+              payout,
+            }
+          : {
+              participantId: s.participantId,
+              role: 'editor' as const,
+              publicKey,
+              displayLabel,
+            }
+      })
+
+      const sha = await sha256Hex(validatorBytes)
+      const policy: Policy = {
+        schema: 'stemproof/policy/1',
+        policyId: randomId(),
+        issuedAt: String(Math.floor(Date.now() / 1000)),
+        networkPassphrase: TESTNET.networkPassphrase,
+        epoch: TESTNET.epoch,
+        firstLedger: first,
+        lastLedger: last,
+        protocol: TESTNET.protocol,
+        nativeSac: TESTNET.nativeSac,
+        checkout: TESTNET.checkout,
+        deploymentWasmHash: TESTNET.deploymentWasmHash,
+        validatorFileSha256: sha,
+        signers: mappedSigners,
+      }
+      const policyBytes = encoder.encode(JSON.stringify(policy, null, 2))
+      validatePolicy(policyBytes, validatorBytes)
+      setBuilt({ policy, bytes: policyBytes, validators: validatorBytes })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Check deployment, validators, and keys.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void handleEnroll(e)} aria-label="Enroll a new testnet policy">
+      <fieldset disabled={busy} className="fieldset-reset">
+        <div className="fc-band fc-band-tight">
+          <div className="deployment-head">
+            <h3>Testnet deployment</h3>
+            <StatusBadge tone="info">{TESTNET.epoch}</StatusBadge>
+          </div>
+            <div className="deployment-print">
+              <SleevePrint id={TESTNET.deploymentWasmHash} />
+            </div>
+            <dl className="kv-grid mt-3">
+            <dt>Checkout contract</dt>
+            <dd><Fingerprint label="Checkout contract" value={TESTNET.checkout} /></dd>
+            <dt>Native XLM SAC</dt>
+            <dd><Fingerprint label="Native SAC" value={TESTNET.nativeSac} /></dd>
+            <dt>WASM hash</dt>
+            <dd><Fingerprint label="Deployment WASM hash" value={TESTNET.deploymentWasmHash} /></dd>
+          </dl>
+        </div>
+
+        <div className="fc-band">
+          <GridTick className="fc-tick-bl" />
+          <GridTick className="fc-tick-br" />
+          <div className="block-head">
+            <h3>1. Validators &amp; ledgers</h3>
+            <div className="fc-segmented" role="group" aria-label="Validator snapshot source">
+              <button
+                type="button"
+                aria-pressed={useDefaultValidators}
+                onClick={() => {
+                  setUseDefaultValidators(true)
+                  setBuilt(null)
+                }}
+              >
+                Official SDF testnet
+              </button>
+              <button
+                type="button"
+                aria-pressed={!useDefaultValidators}
+                onClick={() => {
+                  setUseDefaultValidators(false)
+                  setBuilt(null)
+                }}
+              >
+                Custom TOML
+              </button>
+            </div>
+          </div>
+
+          {!useDefaultValidators && (
+            <label className="sp-field mt-3">
+              Validator TOML file
+              <input
+                type="file"
+                accept=".toml,text/plain"
+                className="sp-input"
+                onChange={(e) => void handleValidatorFile(e.target.files?.[0])}
+              />
+              {customValidatorsName && <span className="sp-field-hint">{customValidatorsName}</span>}
+            </label>
+          )}
+
+          {validatorHash && (
+            <div className="validator-hash-row">
+              <span>Validator SHA-256</span>
+              <Fingerprint label="Validator snapshot SHA-256" value={validatorHash} />
+            </div>
+          )}
+
+          <div className="grid-2 mt-3">
+            <label className="sp-field">
+              First ledger
+              <input
+                type="number"
+                className="sp-input sp-input-mono"
+                min={TESTNET.firstLedger}
+                required
+                value={firstLedger}
+                onChange={(e) => {
+                  setFirstLedger(e.target.value)
+                  setBuilt(null)
+                }}
+              />
+            </label>
+            <label className="sp-field">
+              Last ledger
+              <input
+                type="number"
+                className="sp-input sp-input-mono"
+                min={TESTNET.firstLedger}
+                required
+                value={lastLedger}
+                onChange={(e) => {
+                  setLastLedger(e.target.value)
+                  setBuilt(null)
+                }}
+              />
+            </label>
+          </div>
+        </div>
+
+        <div className="fc-band">
+          <div className="block-head">
+            <h3>2. Collaborator roster</h3>
+            <div className="flex gap-2 flex-wrap">
+              <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => addSigner('musician')}>
+                <IconPlus size={13} />
+                <span>Musician</span>
+              </button>
+              <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => addSigner('editor')}>
+                <IconPlus size={13} />
+                <span>Editor</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="roster-list">
+            {signers.map((row, idx) => (
+              <div key={row.id} className="roster-row">
+                <div className="roster-row-top">
+                  <span className="roster-index">#{idx + 1}</span>
+                  <select
+                    aria-label={`Signer ${idx + 1} role`}
+                    className="sp-select roster-role"
+                    value={row.role}
+                    onChange={(e) => updateSigner(row.id, { role: e.target.value as 'musician' | 'editor' })}
+                  >
+                    <option value="musician">Musician</option>
+                    <option value="editor">Editor</option>
+                  </select>
+                  <input
+                    aria-label={`Signer ${idx + 1} label`}
+                    className="sp-input roster-label-input"
+                    required
+                    maxLength={120}
+                    placeholder="Display name"
+                    value={row.displayLabel}
+                    onChange={(e) => updateSigner(row.id, { displayLabel: e.target.value })}
+                  />
+                  {signers.length > 4 && (
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-sm"
+                      aria-label={`Remove ${row.displayLabel || 'signer'}`}
+                      onClick={() => removeSigner(row.id)}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <div className="roster-fields">
+                  <label className="sp-field">
+                    Ed25519 public key (64 hex)
+                    <input
+                      aria-label={`Signer ${idx + 1} public key`}
+                      className="sp-input sp-input-mono"
+                      required
+                      spellCheck={false}
+                      autoComplete="off"
+                      placeholder="64 lowercase hex characters"
+                      value={row.publicKey}
+                      onChange={(e) => updateSigner(row.id, { publicKey: e.target.value })}
+                    />
+                  </label>
+                  {row.role === 'musician' && (
+                    <label className="sp-field">
+                      Stellar payout address (G...)
+                      <input
+                        aria-label={`Signer ${idx + 1} payout`}
+                        className="sp-input sp-input-mono"
+                        required
+                        spellCheck={false}
+                        autoComplete="off"
+                        placeholder="G..."
+                        value={row.payout}
+                        onChange={(e) => updateSigner(row.id, { payout: e.target.value })}
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-end mt-4">
+            <button type="submit" className="fc-btn fc-btn-primary">
+              Validate &amp; generate policy
+            </button>
+          </div>
+
+          {error && (
+            <p role="alert" className="sp-alert sp-alert-fail mt-3">
+              {error}
+            </p>
+          )}
+
+          {built && (
+            <div className="sp-card sp-alert-pass mt-4">
+              <div className="enrollment-ready-head">
+                <div>
+                  <strong>Policy verified locally</strong>
+                  <p className="sp-field-hint mt-1">
+                    Policy ID <Fingerprint label="Policy ID" value={built.policy.policyId} /> · {built.policy.signers.length} signers
+                  </p>
+                </div>
+                <button type="button" className="fc-btn fc-btn-primary" onClick={() => onOpen(built)}>
+                  Open this workspace
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2 mt-3">
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  onClick={() => downloadBytes('policy.json', 'application/json', built.bytes)}
+                >
+                  Download policy.json
+                </button>
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  onClick={() => downloadBytes('validators.toml', 'text/plain', built.validators)}
+                >
+                  Download validators.toml
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </fieldset>
+    </form>
+  )
+}

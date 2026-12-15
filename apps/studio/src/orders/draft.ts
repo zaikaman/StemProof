@@ -4,6 +4,7 @@ import { db, orderKey } from './db'
 import { randomId, type Project } from './project'
 
 export interface Draft {
+  title?: string
   project: Project
   digests: string[]
   round?: Round
@@ -35,7 +36,11 @@ export function revisedDraft(policy: Policy, draft: Draft, revision: number):Pro
     const order = await db.orders.get(checkoutKey(policy,draft.project))
     if (saved?.updatedAt !== revision || order?.status !== 'failed')
       throw Error('Reopen the project and resolve all previous attempts before revising.')
-    return {project:{...draft.project,orderId:randomId()},digests:draft.digests}
+    return {
+      ...(draft.title ? { title: draft.title } : {}),
+      project: { ...draft.project, orderId: randomId() },
+      digests: draft.digests,
+    }
   })
 }
 

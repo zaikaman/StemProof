@@ -1,0 +1,215 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { Mark } from './site'
+import { useSidebarCollapsed, useTheme } from './theme'
+import { IconMenu, IconMoon, IconPanelLeft, IconSun, IconX } from './Icons'
+
+export interface NavItem {
+  id: string
+  label: string
+  icon: ReactNode
+  active: boolean
+  href?: string | undefined
+  onClick?: (() => void) | undefined
+  badge?: string | undefined
+}
+
+export interface NavGroup {
+  title: string
+  items: NavItem[]
+}
+
+interface AppShellProps {
+  homeHref?: string | undefined
+  homeLabel?: string | undefined
+  groups: NavGroup[]
+  sidebarFooter?: ReactNode | undefined
+  sidebarFooterCollapsed?: ReactNode | undefined
+  headerLeft?: ReactNode | undefined
+  headerRight?: ReactNode | undefined
+  children: ReactNode
+  className?: string | undefined
+}
+
+export function AppShell({
+  homeHref,
+  homeLabel = 'StemProof home',
+  groups,
+  sidebarFooter,
+  sidebarFooterCollapsed,
+  headerLeft,
+  headerRight,
+  children,
+  className = '',
+}: AppShellProps) {
+  const { theme, toggle } = useTheme()
+  const { collapsed, setCollapsed } = useSidebarCollapsed()
+  const [drawerOpen, setDrawerOpen] = useState(false)
+
+  useEffect(() => {
+    if (!drawerOpen) return
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setDrawerOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [drawerOpen])
+
+  const brandNode = (
+    <>
+      <Mark />
+      <span className="fc-brand-name">StemProof</span>
+    </>
+  )
+
+  function renderSidebar(isDrawer: boolean) {
+    const rail = !isDrawer && collapsed
+    const footerNode = rail ? sidebarFooterCollapsed : sidebarFooter
+    return (
+      <div className="fc-sidebar-inner">
+        <div className="fc-sidebar-brand">
+          {homeHref ? (
+            <a className="fc-brand-link" href={homeHref} aria-label={homeLabel} onClick={() => setDrawerOpen(false)}>
+              {brandNode}
+            </a>
+          ) : (
+            <div className="fc-brand-link">{brandNode}</div>
+          )}
+          {isDrawer ? (
+            <button
+              type="button"
+              className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm fc-mobile-close"
+              aria-label="Close navigation"
+              onClick={() => setDrawerOpen(false)}
+            >
+              <IconX size={16} />
+            </button>
+          ) : !collapsed ? (
+            <button
+              type="button"
+              className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm fc-sidebar-toggle"
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              aria-expanded={true}
+              onClick={() => setCollapsed(true)}
+            >
+              <IconPanelLeft size={15} />
+            </button>
+          ) : null}
+        </div>
+
+        <nav className="fc-sidebar-nav" aria-label={isDrawer ? 'Mobile primary navigation' : 'Primary navigation'}>
+          {groups.map((group) => (
+            <div key={group.title} className="fc-nav-group">
+              <div className="fc-nav-group-title">{group.title}</div>
+              <div className="fc-nav-list">
+                {group.items.map((item) => {
+                  const cls = 'fc-nav-item' + (item.active ? ' active' : '')
+                  if (item.href) {
+                    return (
+                      <a
+                        key={item.id}
+                        href={item.href}
+                        className={cls}
+                        aria-label={item.label}
+                        title={rail ? item.label : undefined}
+                        aria-current={item.active ? 'page' : undefined}
+                        onClick={() => setDrawerOpen(false)}
+                      >
+                        <span className="fc-nav-icon">{item.icon}</span>
+                        <span className="fc-nav-label">{item.label}</span>
+                        {item.badge && <span className="fc-nav-badge">{item.badge}</span>}
+                      </a>
+                    )
+                  }
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={cls}
+                      aria-label={item.label}
+                      title={rail ? item.label : undefined}
+                      aria-pressed={item.active}
+                      onClick={() => {
+                        item.onClick?.()
+                        setDrawerOpen(false)
+                      }}
+                    >
+                      <span className="fc-nav-icon">{item.icon}</span>
+                      <span className="fc-nav-label">{item.label}</span>
+                      {item.badge && <span className="fc-nav-badge">{item.badge}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        {footerNode && <div className="fc-sidebar-footer">{footerNode}</div>}
+      </div>
+    )
+  }
+
+  return (
+    <div className={`fc-shell${collapsed ? ' sidebar-collapsed' : ''}${className ? ' ' + className : ''}`}>
+      <aside className="fc-sidebar" aria-label="Sidebar">
+        {renderSidebar(false)}
+      </aside>
+
+      {drawerOpen && (
+        <div className="fc-drawer-backdrop" onClick={() => setDrawerOpen(false)}>
+          <aside
+            className="fc-sidebar fc-sidebar-drawer"
+            aria-label="Mobile navigation"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {renderSidebar(true)}
+          </aside>
+        </div>
+      )}
+
+      <div className="fc-workspace">
+        <header className="fc-topbar">
+          <div className="fc-topbar-left">
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-icon fc-btn-sm fc-mobile-trigger"
+              aria-label="Toggle menu"
+              aria-expanded={drawerOpen}
+              onClick={() => setDrawerOpen((open) => !open)}
+            >
+              <IconMenu size={16} />
+            </button>
+            {collapsed && (
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-icon fc-btn-sm fc-sidebar-expand"
+                aria-label="Expand sidebar"
+                title="Expand sidebar"
+                aria-expanded={false}
+                onClick={() => setCollapsed(false)}
+              >
+                <IconPanelLeft size={15} />
+              </button>
+            )}
+            {headerLeft}
+          </div>
+          <div className="fc-topbar-right">
+            {headerRight}
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-icon"
+              aria-label="Toggle color theme"
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={toggle}
+            >
+              {theme === 'dark' ? <IconSun size={15} /> : <IconMoon size={15} />}
+            </button>
+          </div>
+        </header>
+
+        <div className="fc-scroll-area">{children}</div>
+      </div>
+    </div>
+  )
+}

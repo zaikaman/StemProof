@@ -1,0 +1,33 @@
+import { useState } from 'react'
+import { initSync } from '@stemproof/generated/stemproof.js'
+import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
+import './studio.css'
+import { App } from './App'
+
+let wasmReady = false
+
+function ensureStudioWasm(): boolean {
+  if (wasmReady) return true
+  try {
+    const module = Uint8Array.from(atob(wasm.slice(wasm.indexOf(',') + 1)), (c) => c.charCodeAt(0))
+    initSync({ module })
+    wasmReady = true
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function StudioHost() {
+  const [ready] = useState(ensureStudioWasm)
+  if (!ready) {
+    return (
+      <div className="p-6">
+        <p role="alert" className="sp-alert sp-alert-fail">
+          Could not initialize the local verifier. Reopen a complete studio build.
+        </p>
+      </div>
+    )
+  }
+  return <App homeTarget="#home" verifyTarget="#verify" />
+}

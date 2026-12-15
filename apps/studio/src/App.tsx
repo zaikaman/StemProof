@@ -1,9 +1,20 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { liveQuery } from 'dexie'
-import { Mark, homeHref } from '@stemproof/ui/site'
-import { resolveProfile, type Policy, type SignedOrder } from '@stemproof/stellar'
-import { validateOrder, validatePolicy } from '@stemproof/generated/stemproof.js'
-import { Sleeve, Engraving } from './Sleeve'
+import {
+  AppShell,
+  Fingerprint,
+  GridTick,
+  IconFolder,
+  IconKey,
+  IconLayers,
+  IconShieldCheck,
+  SoundField,
+  StatusBadge,
+  type NavGroup,
+} from '@stemproof/ui'
+import { homeHref } from '@stemproof/ui/site'
+import { type SignedOrder } from '@stemproof/stellar'
+import { validateOrder } from '@stemproof/generated/stemproof.js'
 import { KeyManager } from './keys/KeyManager'
 import type { KeySession } from './keys/session'
 import { MusicianReview } from './offers/MusicianReview'
@@ -15,159 +26,349 @@ import { CheckoutReview } from './orders/CheckoutReview'
 import { ReceiptPanel } from './receipts/ReceiptPanel'
 import { ReceiptClient } from './receipts/client'
 import { resumeCollection } from './receipts/collect'
+import { TrustSetup } from './trust/TrustSetup'
+import type { TrustBundle } from './trust/PolicyEnroll'
 import a from '../../../fixtures/receipts/a/order.json'
 import b from '../../../fixtures/receipts/b/order.json'
 import { formatXlm, totalStroops } from './orders/money'
 
-type Trust = {policy:Policy, bytes:Uint8Array, validators:Uint8Array}
 const collector = new ReceiptClient(import.meta.env.VITE_RECEIPT_ORIGIN || 'http://127.0.0.1:8787')
 
-async function read(file:FormDataEntryValue|null) {
-  if (!(file instanceof File) || !file.size || file.size>131072) throw Error('Select both trust files, up to 128 KiB each.')
-  return new Uint8Array(await file.arrayBuffer())
-}
+function Workspace({ trust }: { trust: TrustBundle }) {
+  const { policy, bytes, validators } = trust
+  const [view, setView] = useState<'history' | 'project' | 'review'>('history')
+  const [key, setKey] = useState('')
+  const [order, setOrder] = useState<OrderRecord>()
+  const [error, setError] = useState('')
 
-function TrustFiles({onOpen}:{onOpen:(trust:Trust)=>void}) {
-  const [error,setError] = useState('')
-  const [busy,setBusy] = useState(false)
-  async function load(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setBusy(true)
-    const data = new FormData(event.currentTarget)
-    try {
-      const [bytes,validators] = await Promise.all([read(data.get('policy')),read(data.get('validators'))])
-      validatePolicy(bytes,validators)
-      const policy:Policy = JSON.parse(new TextDecoder().decode(bytes))
-      const network = resolveProfile(policy.epoch)
-      if (policy.checkout !== network.checkout || policy.networkPassphrase !== network.networkPassphrase ||
-          policy.deploymentWasmHash !== network.deploymentWasmHash || policy.nativeSac !== network.nativeSac ||
-          policy.firstLedger < network.firstLedger) throw Error('This policy does not match the enrolled testnet deployment.')
-      onOpen({bytes,validators,policy})
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Invalid policy or mismatched validator snapshot. Check the independent originals.')
-    } finally { setBusy(false) }
-  }
-  return <section><h2>Open a testnet workspace</h2>
-    <p>Choose files from an independent reviewer who confirmed the deployment, signing keys and payouts.
-      Use a current policy for new payments. Loading these files resumes checks on earlier orders.</p>
-    <form onSubmit={load}><fieldset disabled={busy}>
-      <label>Reviewed policy<input name="policy" type="file" required accept=".json"/></label>
-      <label>Validator snapshot<input name="validators" type="file" required accept=".toml"/></label>
-      <button>Check trust files</button>
-    </fieldset></form>
-    {error && <p role="alert">{error}</p>}
-  </section>
-}
-
-function Workspace({trust,close}:{trust:Trust,close:()=>void}) {
-  const {policy,bytes,validators} = trust
-  const [view,setView] = useState<'history'|'project'|'review'>('history')
-  const [key,setKey] = useState('')
-  const [order,setOrder] = useState<OrderRecord>()
-  const [error,setError] = useState('')
   useEffect(() => {
     const controller = new AbortController()
-    void resumeCollection(bytes,validators,collector,controller.signal).catch(() => setError('Evidence polling stopped. Reopen the workspace to retry.'))
+    void resumeCollection(bytes, validators, collector, controller.signal).catch(() =>
+      setError('Evidence polling stopped. Reopen the workspace to retry.'),
+    )
     return () => controller.abort()
-  },[bytes,validators])
+  }, [bytes, validators])
+
   useEffect(() => {
     if (!key) return
     const sub = liveQuery(() => db.orders.get(key)).subscribe({
-      next:setOrder,error:()=>setError('Order unavailable. Check local storage.'),
+      next: setOrder,
+      error: () => setError('Order unavailable. Check local storage.'),
     })
     return () => sub.unsubscribe()
-  },[key])
-  function select(id:string) {
+  }, [key])
+
+  function select(id: string) {
     setKey(id)
     setView('review')
     setError('')
-    window.scrollTo(0,0)
+    window.scrollTo(0, 0)
   }
-  async function save(value:SignedOrder) {
-    const digest = validateOrder(new TextEncoder().encode(JSON.stringify(value)),bytes)
-    const saved = await saveOrder(value,digest)
+
+  async function save(value: SignedOrder) {
+    const digest = validateOrder(new TextEncoder().encode(JSON.stringify(value)), bytes)
+    const saved = await saveOrder(value, digest)
     select(saved.key)
   }
-  return <>
-    <div className="tools">
 
-      <button aria-pressed={view==='project'} onClick={()=>setView('project')}>New project</button>
-      <button aria-pressed={view==='history'} onClick={()=>setView('history')}>Orders</button>
-      <button onClick={close}>Change trust files</button>
-    </div>
-    <p className="policy"><span>{policy.epoch}</span> · Ledgers {policy.firstLedger}–{policy.lastLedger}<br/>Private drafts and journals stay in this browser.</p>
-    {error && <p role="alert">{error}</p>}
-    <div hidden={view!=='history'}>
-      <OrderHistory policy={policy} client={collector} onSelect={select}/>
-    </div>
-    {view==='project' && <ProjectForm key={policy.policyId} policy={policy} onOrder={save}/>}
-    {view==='review' && order && order.key===key && order.profile===policy.epoch && <>
-      <CheckoutReview key={key} order={order} policy={policy} client={collector}/>
-      {order.txHash && <ReceiptPanel key={key+order.txHash} order={order} policy={bytes} validators={validators}
-        client={collector} onContinue={()=>setView('history')}/>}
-    </>}
-  </>
+  return (
+    <>
+      <div className="fc-band fc-band-tight workspace-bar">
+        <div className="fc-segmented" role="group" aria-label="Workspace view">
+          <button type="button" aria-pressed={view === 'history'} onClick={() => setView('history')}>
+            Orders
+          </button>
+          <button type="button" aria-pressed={view === 'project'} onClick={() => setView('project')}>
+            New project
+          </button>
+          {order && order.key === key && order.profile === policy.epoch && (
+            <button type="button" aria-pressed={view === 'review'} onClick={() => setView('review')}>
+              Active checkout
+            </button>
+          )}
+        </div>
+
+        <div className="workspace-policy-meta">
+          <StatusBadge tone="info">{policy.epoch}</StatusBadge>
+          <span className="sp-mono text-xs text-[var(--alpha-56)]">
+            Ledgers {policy.firstLedger}–{policy.lastLedger} · {policy.signers.length} signers
+          </span>
+        </div>
+      </div>
+
+      {error && (
+        <div className="fc-band fc-band-tight">
+          <p role="alert" className="sp-alert sp-alert-fail">
+            {error}
+          </p>
+        </div>
+      )}
+
+      {view === 'history' && <OrderHistory policy={policy} client={collector} onSelect={select} />}
+
+      {view === 'project' && <ProjectForm key={policy.policyId} policy={policy} onOrder={save} />}
+
+      {view === 'review' && order && order.key === key && order.profile === policy.epoch && (
+        <>
+          <CheckoutReview key={key} order={order} policy={policy} client={collector} />
+          {order.txHash && (
+            <ReceiptPanel
+              key={key + order.txHash}
+              order={order}
+              policy={bytes}
+              validators={validators}
+              client={collector}
+              onContinue={() => setView('history')}
+            />
+          )}
+        </>
+      )}
+    </>
+  )
 }
 
 function Contributor() {
-  const [session,setSession] = useState<KeySession|null>(null)
-  return <>
-    <KeyManager onSession={setSession}/>
-    {session?.role==='musician' && <MusicianReview key={session.publicKey} session={session}/>}
-  </>
+  const [session, setSession] = useState<KeySession | null>(null)
+  return (
+    <>
+      <KeyManager onSession={setSession} />
+      {!session && <SoundField scene="keys" />}
+      {session?.role === 'musician' && <MusicianReview key={session.publicKey} session={session} />}
+      {session?.role === 'editor' && (
+        <section className="fc-band fc-band-tight">
+          <h3>Editor key active</h3>
+          <p className="sp-field-hint mt-1">
+            Share the public key above with the producer for policy enrollment.
+          </p>
+        </section>
+      )}
+    </>
+  )
 }
 
 function Examples() {
-  return <section className="examples">
-    <h2>Historical testnet purchases</h2>
-    <p>Two campaigns licensed the same mix on 15 December 2026. Open either record to see how the payment was split.</p>
-    {[a,b].map(({purchase,transactionHash},i)=><details key={transactionHash}>
-      <summary>
-        <div className="insert" aria-hidden="true"><Engraving cut={i}/></div>
-        <div><strong>Campaign {i?'B':'A'}</strong><span>Drums / Bass / Keys</span></div>
-        <b>{formatXlm(totalStroops(purchase.items.map(x=>x.price)))} XLM</b>
-      </summary>
-      <dl>
-        {purchase.items.map(item=><div key={item.slot}>
-          <dt>{['Drums','Bass','Keys'][item.slot]} <b>{formatXlm(item.price)} XLM</b></dt>
-          <dd><code>{item.payee}</code></dd>
-        </div>)}
-        <dt>Order</dt><dd><code>{purchase.orderId}</code></dd>
-        <dt>Transaction</dt><dd><code>{transactionHash}</code></dd>
-      </dl>
-    </details>)}
-    <p className="note">These read-only examples use team-controlled accounts. To check rights and payments, open the original WAV and independent trust files in the verifier.</p>
-  </section>
-}
-
-const modes = ['Saved purchases','Contributor keys','Enter live testnet'] as const
-export function App(){
-  const [mode,setMode] = useState<typeof modes[number]>(modes[0])
-  const [trust,setTrust] = useState<Trust>()
-  const brand = <><Mark /><strong>StemProof</strong></>
-  return <main>
-    <header>
-      {import.meta.env.STEMPROOF_SITE
-        ? <a className="brand" href={homeHref} aria-label="StemProof home">{brand}</a>
-        : <div className="brand">{brand}</div>}
-      <div className="site-links">
-        <span>{mode===modes[2]?'Live testnet':'Local files'}</span>
-        {import.meta.env.STEMPROOF_SITE && <a href={homeHref + '#verify'}>Open verifier
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 20 20 4M5 4h15v15"/></svg>
-        </a>}
-      </div>
-    </header>
-    <div className="desk">
-      <Sleeve cut={modes.indexOf(mode)}/>
-      <div className="sheet">
-        <nav aria-label="Studio mode">{modes.map(label=><button key={label} aria-pressed={label===mode}
-          onClick={()=>setMode(label)}>{label}</button>)}</nav>
-        <div key={mode} className="panel">
-          {mode===modes[0]?<Examples/>:mode===modes[1]?<Contributor/>:
-            trust?<Workspace trust={trust} close={()=>setTrust(undefined)}/>:<TrustFiles onOpen={setTrust}/>}
+  return (
+    <section aria-label="Historical testnet purchases">
+      <div className="fc-band">
+        <GridTick className="fc-tick-bl" />
+        <GridTick className="fc-tick-br" />
+        <div className="section-top">
+          <div>
+            <h2>Historical testnet purchases</h2>
+            <p className="section-lead">15 December 2026 atomic three-recipient splits.</p>
+          </div>
+          <StatusBadge tone="neutral">Read-only</StatusBadge>
         </div>
       </div>
-    </div>
-  </main>
+
+      <div className="fc-band">
+        <div className="examples-list">
+          {[a, b].map(({ purchase, transactionHash }, i) => {
+            const total = formatXlm(totalStroops(purchase.items.map((x) => x.price)))
+            return (
+              <details key={transactionHash} className="sp-card sp-disclosure example-card" open={i === 0}>
+                <summary className="example-summary">
+                  <div className="example-summary-left">
+                    <span className="master-art" aria-hidden="true">{i ? 'B' : 'A'}</span>
+                    <div className="example-heading">
+                      <strong>Campaign {i ? 'B' : 'A'}</strong>
+                      <span className="example-sub">Drums / Bass / Keys</span>
+                    </div>
+                  </div>
+                  <strong className="sp-mono example-total">{total} XLM</strong>
+                </summary>
+
+                <div className="example-body mt-4">
+                  <div className="overflow-x-auto">
+                    <table className="sp-table">
+                      <thead>
+                        <tr>
+                          <th>Part</th>
+                          <th>Payee</th>
+                          <th className="col-num">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {purchase.items.map((item) => (
+                          <tr key={item.slot}>
+                            <td><strong>{['Drums', 'Bass', 'Keys'][item.slot]}</strong></td>
+                            <td><code className="sp-mono text-xs">{item.payee}</code></td>
+                            <td className="sp-mono col-num">{formatXlm(item.price)} XLM</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <dl className="kv-grid mt-3 pt-3 border-t border-[var(--border-faint)]">
+                    <dt>Order</dt>
+                    <dd><Fingerprint label="Order ID" value={purchase.orderId} /></dd>
+                    <dt>Transaction</dt>
+                    <dd><Fingerprint label="Transaction hash" value={transactionHash} /></dd>
+                  </dl>
+                </div>
+              </details>
+            )
+          })}
+        </div>
+      </div>
+    </section>
+  )
 }
 
+const modes = ['Workspace', 'Contributor desk', 'Testnet examples'] as const
+type Mode = (typeof modes)[number]
+
+function modeFromHash(): Mode {
+  if (typeof window === 'undefined') return 'Workspace'
+  const h = window.location.hash
+  if (h === '#contributor') return 'Contributor desk'
+  if (h === '#examples') return 'Testnet examples'
+  return 'Workspace'
+}
+
+export function App({
+  homeTarget,
+  verifyTarget,
+}: {
+  homeTarget?: string | undefined
+  verifyTarget?: string | undefined
+} = {}) {
+  const [mode, setMode] = useState<Mode>(modeFromHash)
+  const [trust, setTrust] = useState<TrustBundle>()
+
+  const resolvedHome = homeTarget ?? (import.meta.env.STEMPROOF_SITE ? homeHref : undefined)
+  const resolvedVerify = verifyTarget ?? homeHref + '#verify'
+
+  useEffect(() => {
+    const sync = () => {
+      // Keep the current desk visible while the home transition closes over it.
+      if (homeTarget && (location.hash === homeTarget || !location.hash)) return
+      setMode(modeFromHash())
+    }
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [homeTarget])
+
+  function selectMode(next: Mode) {
+    setMode(next)
+    const hash = next === 'Contributor desk' ? '#contributor' : next === 'Testnet examples' ? '#examples' : '#workspace'
+    if (window.location.hash !== hash) {
+      history.replaceState(null, '', hash)
+    }
+  }
+
+  const groups: NavGroup[] = []
+  if (import.meta.env.STEMPROOF_SITE) {
+    groups.push({
+      title: 'Verify',
+      items: [
+        {
+          id: 'verify',
+          label: 'Verify WAV',
+          icon: <IconShieldCheck />,
+          active: false,
+          href: resolvedVerify,
+        },
+      ],
+    })
+  }
+  groups.push({
+    title: 'Studio',
+    items: [
+      {
+        id: 'workspace',
+        label: 'Workspace',
+        icon: <IconFolder />,
+        active: mode === 'Workspace',
+        onClick: () => selectMode('Workspace'),
+      },
+      {
+        id: 'contributor',
+        label: 'Contributor',
+        icon: <IconKey />,
+        active: mode === 'Contributor desk',
+        onClick: () => selectMode('Contributor desk'),
+      },
+      {
+        id: 'examples',
+        label: 'Examples',
+        icon: <IconLayers />,
+        active: mode === 'Testnet examples',
+        onClick: () => selectMode('Testnet examples'),
+      },
+    ],
+  })
+
+  const sidebarFooter = (
+    <div className="fc-side-status">
+      <div className="flex items-center justify-between gap-2">
+        <span className="mode-pill">
+          {mode === 'Workspace' ? 'Live testnet' : 'Local files'}
+        </span>
+      </div>
+      {trust ? (
+        <>
+          <div className="sp-mono text-xs text-[var(--alpha-72)] truncate">
+            {trust.policy.epoch}
+          </div>
+          <button
+            type="button"
+            className="fc-btn fc-btn-dark fc-btn-sm w-full"
+            onClick={() => {
+              setTrust(undefined)
+              selectMode('Workspace')
+            }}
+          >
+            Change trust files
+          </button>
+        </>
+      ) : (
+        <span className="sp-field-hint">No policy loaded</span>
+      )}
+    </div>
+  )
+
+  return (
+    <AppShell
+      className="studio-app"
+      homeHref={resolvedHome}
+      groups={groups}
+      sidebarFooter={sidebarFooter}
+      sidebarFooterCollapsed={
+        <div
+          className="fc-rail-badge"
+          title={
+            trust
+              ? trust.policy.epoch
+              : mode === 'Workspace'
+                ? 'Live testnet · No policy loaded'
+                : 'Local files'
+          }
+        >
+          <span className="fc-rail-dot" />
+        </div>
+      }
+      headerLeft={
+        <div className="flex items-center gap-2">
+          <h1 className="studio-title">Licensing studio</h1>
+          <span className="header-mode-tag">
+            {mode === 'Workspace' && trust ? trust.policy.epoch : mode === 'Workspace' ? 'Testnet' : 'Local'}
+          </span>
+        </div>
+      }
+    >
+      <main className="fc-frame">
+        {mode === 'Testnet examples' ? (
+          <Examples />
+        ) : mode === 'Contributor desk' ? (
+          <Contributor />
+        ) : trust ? (
+          <Workspace trust={trust} />
+        ) : (
+          <TrustSetup onOpen={setTrust} />
+        )}
+      </main>
+    </AppShell>
+  )
+}

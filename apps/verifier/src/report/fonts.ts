@@ -2,10 +2,6 @@ import fontkit from '@pdf-lib/fontkit'
 import type { PDFDocument } from 'pdf-lib'
 import sans from './assets/plex-sans.ttf?inline'
 import mono from './assets/plex-mono.ttf?inline'
-import sansLicense from './assets/plex-sans-LICENSE.txt?raw'
-import monoLicense from './assets/plex-mono-LICENSE.txt?raw'
-
-export const fontLicenses = 'IBM Plex Sans\n' + sansLicense + '\nIBM Plex Mono\n' + monoLicense
 
 export async function fonts(doc: PDFDocument) {
   doc.registerFontkit(fontkit)

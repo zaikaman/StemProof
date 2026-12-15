@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Fingerprint, IconDownload, IconUpload, Instrument, StatusBadge, formatCountdown, formatUtcSeconds } from '@stemproof/ui'
 import type { Context, Policy, Purchase, Terms } from '@stemproof/stellar'
 import { formatXlm } from '../orders/money'
 import { acceptConsent, makeOffer, signedPurchase, type Consent } from './exchange'
@@ -19,6 +20,7 @@ type Props = {
   onChange?: (round: Round) => void
   onReady: (purchase: Purchase, privateTerms: Terms[]) => void
 }
+
 function request(p: Props, slot: number): RequestFile {
   return {
     schema: 'stemproof/request/1',
@@ -28,8 +30,11 @@ function request(p: Props, slot: number): RequestFile {
     terms: p.terms,
   }
 }
+
 function validate(p: Props, saved: Round, time: number) {
-  if (saved.quotes.length !== 3 || saved.consents.length !== 3) throw new Error('Invalid saved consent round.')
+  if (saved.quotes.length !== 3 || saved.consents.length !== 3) {
+    throw new Error('Invalid saved consent round.')
+  }
   const quotes = saved.quotes.map(
     (q, i) => q && importQuote(encode(q), request(p, i), p.policy, p.sources[i]!, time),
   )
@@ -45,6 +50,7 @@ function validate(p: Props, saved: Round, time: number) {
   for (const consent of saved.consents) if (consent) frozen = acceptConsent(frozen, encode(consent), time)
   return { quotes, frozen }
 }
+
 function restore(p: Props) {
   if (p.initialRound) {
     // Expired entries are displayed for replacement. Never accept them for checkout.
@@ -70,12 +76,17 @@ export function ConsentBoard(p: Props) {
   const [replacement, setReplacement] = useState<Quote>()
   const [busy, setBusy] = useState(false)
   const [time, setTime] = useState(now)
+
   useEffect(() => {
     const timer = setInterval(() => setTime(now()), 1000)
     return () => clearInterval(timer)
   }, [])
+
   const expired = (quote: Quote) => BigInt(quote.item.acceptBefore) <= BigInt(time)
   const valid = quotes.every((q) => q && !expired(q))
+  const quotedCount = quotes.filter((q) => q && !expired(q)).length
+  const consentCount = frozen ? frozen.consents.filter(Boolean).length : 0
+
   function update(list: (Quote | null)[], next: Frozen | null) {
     if (p.locked) throw new Error('Checkout in progress.')
     setQuotes(list)
@@ -85,6 +96,7 @@ export function ConsentBoard(p: Props) {
     setError('')
     setReplacement(undefined)
   }
+
   function add(quote: Quote, replace = false) {
     const slot = quote.item.slot
     const prior = quotes[slot]
@@ -105,16 +117,14 @@ export function ConsentBoard(p: Props) {
     update(list, next)
     if (frozen && !next) setIssues({ 0: 'Stale', 1: 'Stale', 2: 'Stale' })
   }
-  async function upload(input: HTMLInputElement, kind: 'quote' | 'consent') {
-    const file = input.files?.[0]
+
+  async function uploadFile(file: File | undefined, kind: 'quote' | 'consent') {
     if (!file || p.locked || busy) return
-    input.value = ''
     setBusy(true)
     setError('')
     let slot: number | undefined
     try {
       const raw = await readFile(file)
-      if (!input.isConnected) return
       const header = read(raw) as { slot: number; item: { slot: number } }
       slot = slotIndex(kind === 'quote' ? header.item.slot : header.slot)
       if (kind === 'quote') add(importQuote(raw, request(p, slot), p.policy, p.sources[slot]!))
@@ -122,12 +132,14 @@ export function ConsentBoard(p: Props) {
     } catch (e) {
       const message = reason(e)
       setError(message)
-      if (slot !== undefined)
+      if (slot !== undefined) {
         setIssues({ ...issues, [slot]: message.startsWith('Stale') ? 'Stale' : 'Invalid file' })
+      }
     } finally {
       setBusy(false)
     }
   }
+
   function act(action: () => void) {
     try {
       action()
@@ -135,6 +147,7 @@ export function ConsentBoard(p: Props) {
       setError(reason(e))
     }
   }
+
   function proceed() {
     if (!frozen) return
     const checked = validate(p, { quotes, frozen: true, consents: frozen.consents }, now()).frozen!
@@ -143,124 +156,227 @@ export function ConsentBoard(p: Props) {
       checked.quotes.map((q) => q.privateTerms),
     )
   }
+
   return (
-    <section>
-      <h3>Contributor approvals</h3>
-      <p>
-        Share each request privately with the matching recording. Freeze all three quotes together before
-        requesting final signatures.
-      </p>
-      {error && <p role="alert">{error}</p>}
+    <section className="consent-board">
+      <div className="section-head">
+        <h3>Contributor approvals</h3>
+        <div className="round-pills">
+          <StatusBadge tone={quotedCount === 3 ? 'pass' : 'info'}>Quotes {quotedCount}/3</StatusBadge>
+          <StatusBadge tone={consentCount === 3 ? 'pass' : frozen ? 'info' : 'neutral'}>
+            Consents {consentCount}/3
+          </StatusBadge>
+        </div>
+      </div>
+
+      {error && (
+        <p role="alert" className="sp-alert sp-alert-fail mt-3">
+          {error}
+        </p>
+      )}
+
       {replacement && (
-        <fieldset disabled={p.locked}>
-          <legend>
+        <fieldset disabled={p.locked} className="sp-card sp-alert-warn mt-3">
+          <strong>
             New {parts[replacement.item.slot]} quote · {formatXlm(replacement.item.price)} XLM
-          </legend>
-          <p>
-            {replacement.item.musician} · {replacement.item.payee}
+          </strong>
+          <p className="sp-field-hint mt-1">
+            Musician <Fingerprint label="Musician key" value={replacement.item.musician} /> · Payee{' '}
+            <Fingerprint label="Payee address" value={replacement.item.payee} />
           </p>
-          <pre style={{ whiteSpace: 'pre-wrap' }}>{replacement.privateTerms.agreement}</pre>
-          <p>Replacing this quote clears every consent. Send three new offers after freezing again.</p>
-          <button type="button" onClick={() => act(() => add(replacement, true))}>
-            Replace quote
-          </button>
-          <button type="button" onClick={() => setReplacement(undefined)}>
-            Keep existing
-          </button>
+          <pre className="agreement-pre mt-2">{replacement.privateTerms.agreement}</pre>
+          <p className="sp-field-hint mt-2">Replacing clears consents. Re-freeze and send new offers.</p>
+          <div className="flex gap-2 mt-3 flex-wrap">
+            <button type="button" className="fc-btn fc-btn-primary fc-btn-sm" onClick={() => act(() => add(replacement, true))}>
+              Replace quote
+            </button>
+            <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => setReplacement(undefined)}>
+              Keep existing
+            </button>
+          </div>
         </fieldset>
       )}
-      <fieldset disabled={p.locked || busy || !!replacement}>
-        {parts.map((part, slot) => {
-          const q = quotes[slot]
-          const status = !q
-            ? 'Awaiting quote'
-            : expired(q)
-              ? 'Expired'
-              : frozen?.consents[slot]
-                ? 'Signed'
-                : frozen
-                  ? 'Awaiting consent'
-                  : 'Quoted'
-          return (
-            <section key={part}>
-              <h4>
-                {part} · {status} {issues[slot] && '· ' + issues[slot]}
-              </h4>
-              {q && (
-                <details>
-                  <summary>
-                    {p.policy.signers.find((s) => s.publicKey === q.item.musician)?.displayLabel} ·{' '}
-                    {formatXlm(q.item.price)} XLM
-                  </summary>
-                  <p>
-                    Pay {q.item.payee} before {q.item.acceptBefore} (Unix seconds)
-                  </p>
-                  <p>Recording · {q.item.source}</p>
-                  <p>Musician · {q.item.musician}</p>
-                  <pre style={{ whiteSpace: 'pre-wrap' }}>{q.privateTerms.agreement}</pre>
-                </details>
-              )}
-              <button type="button" onClick={() => act(() => savePrivate(part + '-request', request(p, slot)))}>
-                Download {part} request
-              </button>
-              {frozen && (
-                <button
-                  type="button"
-                  disabled={!valid}
-                  onClick={() => act(() => savePrivate(part + '-offer', makeOffer(frozen, slot)))}
-                >
-                  Download {part} offer
-                </button>
-              )}
-            </section>
-          )
-        })}
-        <label>
-          Import quote{' '}
-          <input type="file" accept=".json" onChange={(event) => void upload(event.target, 'quote')} />
-        </label>
-        {!frozen ? (
-          <button
-            type="button"
-            disabled={!valid}
-            onClick={() =>
-              act(() =>
-                update(
-                  quotes,
-                  freeze(
-                    quotes.filter((q) => q !== null),
-                    p.context,
-                    p.terms,
-                    p.sources,
-                    p.policy,
-                  ),
-                ),
+
+      <fieldset disabled={p.locked || busy || !!replacement} className="fieldset-reset mt-3">
+        <div className="fc-console">
+          <div className="stems-console-grid">
+            {parts.map((part, slot) => {
+              const q = quotes[slot]
+              const isExpired = q ? expired(q) : false
+              const status = !q
+                ? 'Awaiting quote'
+                : isExpired
+                  ? 'Expired'
+                  : frozen?.consents[slot]
+                    ? 'Signed'
+                    : frozen
+                      ? 'Awaiting consent'
+                      : 'Quoted'
+              const tone =
+                status === 'Signed'
+                  ? 'pass'
+                  : status === 'Expired' || issues[slot]
+                    ? 'fail'
+                    : status === 'Quoted' || status === 'Awaiting consent'
+                      ? 'info'
+                      : 'neutral'
+              const countdown = q ? formatCountdown(q.item.acceptBefore, time) : null
+
+              return (
+                <div key={part} className="stem-console-cell contributor-cell">
+                  <div className="contributor-card-head">
+                    <h4 className="capitalize flex items-center gap-2">
+                      <Instrument index={slot} />
+                      {part} · {status}
+                      {issues[slot] ? ` · ${issues[slot]}` : ''}
+                    </h4>
+                    <StatusBadge tone={tone}>{status}</StatusBadge>
+                  </div>
+
+                  {q && (
+                    <div className="contributor-card-body">
+                      <div className="contributor-price sp-mono">{formatXlm(q.item.price)} XLM</div>
+                      <div className="sp-field-hint">
+                        {p.policy.signers.find((s) => s.publicKey === q.item.musician)?.displayLabel ?? 'Unknown signer'}
+                      </div>
+                      {countdown && (
+                        <div className={countdown.expired ? 'deadline-text expired' : 'deadline-text'}>
+                          {countdown.label} ({formatUtcSeconds(q.item.acceptBefore)})
+                        </div>
+                      )}
+                      <details className="sp-disclosure mt-2">
+                        <summary className="text-xs font-medium flex items-center justify-between">
+                          <span>Quote details</span>
+                        </summary>
+                        <div className="kv-compact mt-2">
+                          <div>
+                            <span>Payout</span>
+                            <Fingerprint label={`${part} payee`} value={q.item.payee} />
+                          </div>
+                          <div>
+                            <span>Recording</span>
+                            <Fingerprint label={`${part} recording`} value={q.item.source} />
+                          </div>
+                          <div>
+                            <span>Musician</span>
+                            <Fingerprint label={`${part} musician`} value={q.item.musician} />
+                          </div>
+                        </div>
+                        <pre className="agreement-pre mt-2">{q.privateTerms.agreement}</pre>
+                      </details>
+                    </div>
+                  )}
+
+                  <div className="contributor-actions">
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-secondary fc-btn-sm"
+                      onClick={() => act(() => savePrivate(part + '-request', request(p, slot)))}
+                    >
+                      <IconDownload size={13} />
+                      <span>Download {part} request</span>
+                    </button>
+                    {frozen && (
+                      <button
+                        type="button"
+                        className="fc-btn fc-btn-secondary fc-btn-sm"
+                        disabled={!valid}
+                        onClick={() => act(() => savePrivate(part + '-offer', makeOffer(frozen, slot)))}
+                      >
+                        <IconDownload size={13} />
+                        <span>Download {part} offer</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
               )
-            }
-          >
-            Freeze order
-          </button>
-        ) : (
-          <>
-            <p>Order digest · {frozen.digest}</p>
-            <label>
-              Import consent{' '}
+            })}
+          </div>
+
+          <div className="console-footer-bar">
+            <label
+              className="fc-btn fc-btn-secondary fc-btn-sm relative"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                const f = e.dataTransfer.files[0]
+                if (f) void uploadFile(f, 'quote')
+              }}
+            >
               <input
                 type="file"
                 accept=".json"
-                disabled={!valid}
-                onChange={(event) => void upload(event.target, 'consent')}
+                className="sr-only-file"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  void uploadFile(file, 'quote')
+                }}
               />
+              <IconUpload size={13} />
+              <span>Import quote</span>
             </label>
-            <button
-              type="button"
-              disabled={!valid || !frozen.consents.every(Boolean)}
-              onClick={() => act(proceed)}
-            >
-              Review checkout
-            </button>
-          </>
-        )}
+
+            {!frozen ? (
+              <button
+                type="button"
+                className="fc-btn fc-btn-primary"
+                disabled={!valid}
+                onClick={() =>
+                  act(() =>
+                    update(
+                      quotes,
+                      freeze(
+                        quotes.filter((q) => q !== null),
+                        p.context,
+                        p.terms,
+                        p.sources,
+                        p.policy,
+                      ),
+                    ),
+                  )
+                }
+              >
+                Freeze order
+              </button>
+            ) : (
+              <div className="flex items-center gap-2 flex-wrap">
+                <Fingerprint label="Frozen order digest" value={frozen.digest} />
+                <label
+                  className="fc-btn fc-btn-secondary fc-btn-sm relative"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    const f = e.dataTransfer.files[0]
+                    if (f && valid) void uploadFile(f, 'consent')
+                  }}
+                >
+                  <input
+                    type="file"
+                    accept=".json"
+                    disabled={!valid}
+                    className="sr-only-file"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0]
+                      event.target.value = ''
+                      void uploadFile(file, 'consent')
+                    }}
+                  />
+                  <IconUpload size={13} />
+                  <span>Import consent</span>
+                </label>
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-primary"
+                  disabled={!valid || !frozen.consents.every(Boolean)}
+                  onClick={() => act(proceed)}
+                >
+                  Review checkout
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </fieldset>
     </section>
   )

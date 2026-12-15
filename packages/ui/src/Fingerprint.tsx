@@ -18,7 +18,7 @@ export function Fingerprint({ label, value }: Props) {
   }
   return <Dialog.Root onOpenChange={() => announce('')}>
     <Dialog.Trigger className="fingerprint numeric" aria-label={label} title={label}>
-      {value.length > 22 ? value.slice(0, 10) + '…' + value.slice(-10) : value}
+      {value.length > 20 ? value.slice(0, 8) + '…' + value.slice(-8) : value}
     </Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Overlay className="scrim"/>
@@ -26,9 +26,11 @@ export function Fingerprint({ label, value }: Props) {
         <Dialog.Title>{label}</Dialog.Title>
         <Dialog.Description>Compare the full value before relying on a match.</Dialog.Description>
         <code dir="ltr">{value}</code>
-        <div className="flex gap-4">
-          <button className="solid" onClick={copy}>Copy</button>
-          <Dialog.Close>Close</Dialog.Close>
+        <div className="flex gap-3">
+          <button type="button" className="solid" onClick={copy}>Copy</button>
+          <Dialog.Close asChild>
+            <button type="button" className="fc-btn fc-btn-secondary">Close</button>
+          </Dialog.Close>
         </div>
         <div role="status">{message}</div>
       </Dialog.Content>

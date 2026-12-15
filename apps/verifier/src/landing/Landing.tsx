@@ -1,12 +1,12 @@
-import { Mark, studioHref } from '@stemproof/ui/site'
+import { Mark } from '@stemproof/ui/site'
 import { useEffect, useRef, useState } from 'react'
 import { usePreview } from './audio'
 import { useMotion } from './motion'
 import { pressRecord } from '@stemproof/ui/record'
-import license from '@stemproof/ui/inter-tight-LICENSE?raw'
 import './landing.css'
 
 import { chapters, instruments, lastChapter } from './chapters'
+import { ChapterArt } from './ChapterArt'
 import { Gatefold, Recorder, Releases, Report, Waveform } from './Objects'
 import './objects.css'
 const questions = [
@@ -129,6 +129,12 @@ export function Landing() {
   return (
     <div className="landing" ref={root} data-brief={brief}>
       <div className="stage">
+        <div className="mix-grid" aria-hidden="true">
+          <Waveform />
+        </div>
+        <div className="chapter-art" aria-hidden="true">
+          <ChapterArt chapter={chapter} />
+        </div>
         <div className="land-bar">
           <button className="signature" onClick={() => jump(0)} aria-label="StemProof home">
             <Mark />
@@ -139,13 +145,8 @@ export function Landing() {
               How it works
             </button>
             <button onClick={() => faq.current?.showModal()}>FAQ</button>
-            {import.meta.env.STEMPROOF_SITE && (
-              <a className="open-tool studio-link" href={studioHref}>
-                Open studio <Arrow />
-              </a>
-            )}
             <a className="open-tool" href="#verify">
-              Open verifier <Arrow />
+              {import.meta.env.STEMPROOF_SITE ? 'Open app' : 'Open verifier'} <Arrow />
             </a>
           </div>
         </div>
@@ -210,7 +211,7 @@ export function Landing() {
             three get paid together, or none do.
           </p>
           {import.meta.env.STEMPROOF_SITE && (
-            <a className="open-tool" href={studioHref}>
+            <a className="open-tool" href="#examples">
               View the orders <Arrow />
             </a>
           )}
@@ -306,13 +307,8 @@ export function Landing() {
         <section className="verse finale" inert={chapter !== 9}>
           <h2>StemProof</h2>
           <div>
-            {import.meta.env.STEMPROOF_SITE && (
-              <a className="open-tool studio-link" href={studioHref}>
-                License a mix <Arrow />
-              </a>
-            )}
             <a className="open-tool" href="#verify">
-              Verify a WAV <Arrow />
+              {import.meta.env.STEMPROOF_SITE ? 'Open app' : 'Verify a WAV'} <Arrow />
             </a>
           </div>
         </section>
@@ -383,13 +379,12 @@ export function Landing() {
             </details>
           ))}
           <details>
-            <summary>Credits &amp; type</summary>
+            <summary>Credits</summary>
             <p>
               The session photos are illustrations generated with AI. The demo uses three sounds synthesized
               for StemProof. The recut and WAV editions preview the planned editor and export tools. The
               campaign switch illustrates the review process. Open the verifier to check actual files.
             </p>
-            <pre>{license}</pre>
           </details>
         </div>
       </dialog>

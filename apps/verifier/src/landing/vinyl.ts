@@ -28,8 +28,8 @@ export function traceSound(canvas: HTMLCanvasElement, phase: number, spread: num
       if (i === 0) ctx.moveTo(px, py)
       else ctx.lineTo(px, py)
     }
-    ctx.strokeStyle =
-      'rgba(242,242,236,' + (0.42 + 0.32 * Math.cos(angle + phase) + 0.16 * Math.cos(angle * 3) ** 4) + ')'
+    const alpha = 0.42 + 0.32 * Math.cos(angle + phase) + 0.16 * Math.cos(angle * 3) ** 4
+    ctx.strokeStyle = j % 6 === 0 ? `rgba(204,251,241,${alpha})` : `rgba(45,212,191,${alpha})`
     ctx.stroke()
   }
 }

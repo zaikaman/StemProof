@@ -12,6 +12,6 @@ export function Mark() {
 }
 
 // Directory indexes need explicit filenames when opening the built site from disk.
-const index = location.protocol === 'file:' ? 'index.html' : ''
+const index = typeof location !== 'undefined' && location.protocol === 'file:' ? 'index.html' : ''
 export const studioHref = './studio/' + index
 export const homeHref = '../' + index

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Fingerprint, GridTick, IconCopy, IconFile, StatusBadge } from '@stemproof/ui'
 import { createKeyFile, PASSPHRASE_HELP } from './crypto'
 import { encodeKeyFile, MAX_FILE_BYTES, parseKeyFile, type KeyRole } from './keyfile'
 import { unlock, type KeySession } from './session'
@@ -19,6 +20,8 @@ export function KeyManager({ onSession }: { onSession: (session: KeySession | nu
   const [status, setStatus] = useState('Locked')
   const [active, setActive] = useState<KeySession | null>(null)
   const [busy, setBusy] = useState(false)
+  const [keyFileName, setKeyFileName] = useState('')
+  const [copied, setCopied] = useState(false)
   const secret = useRef<HTMLInputElement>(null)
   const confirm = useRef<HTMLInputElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -31,6 +34,7 @@ export function KeyManager({ onSession }: { onSession: (session: KeySession | nu
     if (secret.current) secret.current.value = ''
     if (confirm.current) confirm.current.value = ''
     if (input.current) input.current.value = ''
+    setKeyFileName('')
   }
 
   useEffect(() => {
@@ -64,7 +68,9 @@ export function KeyManager({ onSession }: { onSession: (session: KeySession | nu
         setStatus('Reopen your encrypted download with the same passphrase before signing.')
         return
       }
-      if (!selected || selected.size > MAX_FILE_BYTES) throw new Error('Choose a saved encrypted key file up to 4 KiB.')
+      if (!selected || selected.size > MAX_FILE_BYTES) {
+        throw new Error('Choose a saved encrypted key file up to 4 KiB.')
+      }
       const file = parseKeyFile(new Uint8Array(await selected.arrayBuffer()))
       const session = await unlock(file, role, password, expected || undefined, () => {
         if (token !== operation.current && current.current !== session) return
@@ -80,63 +86,214 @@ export function KeyManager({ onSession }: { onSession: (session: KeySession | nu
       current.current = session
       setActive(session)
       setExpected('')
-      setStatus('Unlocked. Locks after five minutes without signing or on leaving the page.')
+      setStatus('Unlocked. Locks after 5 minutes of inactivity.')
       notify.current(session)
     } catch (error) {
       if (token !== operation.current) return
       if (error instanceof DOMException && error.name === 'NotSupportedError') {
         setStatus('This browser does not support local Ed25519 signing.')
       } else {
-        setStatus(error instanceof Error && error.constructor === Error ? error.message : 'Check your encrypted key and browser support.')
+        setStatus(
+          error instanceof Error && error.constructor === Error
+            ? error.message
+            : 'Check your encrypted key and browser support.',
+        )
       }
     } finally {
       if (token === operation.current) setBusy(false)
     }
   }
 
-  return <section aria-label="Signing keys">
-    <h2>Signing keys</h2>
-    <p>Keep the encrypted file and passphrase separately. Losing either prevents recovery.
-      Never enter a wallet secret here.</p>
-    {!active && <fieldset disabled={busy}>
-      {!expected && <div className="key-choice" role="group" aria-label="Key action">
-        {[true,false].map(create => <button key={String(create)} type="button" aria-pressed={creating===create}
-          onClick={() => {
-            if (creating === create) return
-            resetInputs()
-            setStatus('Locked')
-            setCreating(create)
-          }}>{create ? 'Create new' : 'Use existing'}</button>)}
-      </div>}
-      <label>Key role
-        <select value={role} disabled={!!expected} onChange={event => {
-          setRole(event.target.value as KeyRole)
-          resetInputs()
-          setStatus('Locked')
-        }}>
-          <option value="musician">Musician</option>
-          <option value="editor">Editor</option>
-        </select>
-      </label>
-      <label>Passphrase<input ref={secret} type="password" autoComplete="off" maxLength={512} /></label>
-      {creating ? <>
-        <p>{PASSPHRASE_HELP}</p>
-        <label>Confirm passphrase<input ref={confirm} type="password" autoComplete="off" maxLength={512} /></label>
-        <button type="button" onClick={() => void run(true)}>Create and download key</button>
-      </> : <>
-      <label>Encrypted key file<input ref={input} type="file" accept=".json" /></label>
-      <button type="button" onClick={() => void run(false)}>Unlock key</button>
-      </>}
-      {expected && <button type="button" onClick={() => {
-        resetInputs()
-        setExpected('')
-        setStatus('Locked')
-      }}>Cancel reopen</button>}
-    </fieldset>}
-    {(expected || active) && <p>Compare this {role} public fingerprint with the independently confirmed key.
-      <code className="break-all">{active?.publicKey ?? expected}</code></p>}
-    {active && <button type="button" onClick={active.lock}>Lock key</button>}
-    <p role="status">{busy ? 'Checking key…' : status}</p>
-  </section>
-}
+  async function copyPublicKey(keyHex: string) {
+    try {
+      await navigator.clipboard.writeText(keyHex)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setCopied(false)
+    }
+  }
 
+  return (
+    <section aria-label="Signing keys">
+      <div className="fc-band">
+        <GridTick className="fc-tick-bl" />
+        <GridTick className="fc-tick-br" />
+        <div className="section-top">
+          <div>
+            <h2>Signing keys</h2>
+            <p className="section-lead">Encrypted local Ed25519 keys. Never enter a wallet secret.</p>
+          </div>
+          <div className="flex items-center gap-3 flex-wrap">
+            <StatusBadge tone={active ? 'pass' : 'neutral'}>
+              {active ? `Unlocked (${role})` : 'Locked'}
+            </StatusBadge>
+            {!active && !expected && (
+              <div className="fc-segmented" role="group" aria-label="Key action">
+                {[true, false].map((create) => (
+                  <button
+                    key={String(create)}
+                    type="button"
+                    aria-pressed={creating === create}
+                    onClick={() => {
+                      if (creating === create) return
+                      resetInputs()
+                      setStatus('Locked')
+                      setCreating(create)
+                    }}
+                  >
+                    {create ? 'Create new' : 'Use existing'}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="fc-band">
+        {!active && (
+          <fieldset disabled={busy} className="fieldset-reset key-fieldset">
+            <label className="sp-field role-select-field">
+              Key role
+              <select
+                className="sp-select"
+                value={role}
+                disabled={!!expected}
+                onChange={(event) => {
+                  setRole(event.target.value as KeyRole)
+                  resetInputs()
+                  setStatus('Locked')
+                }}
+              >
+                <option value="musician">Musician</option>
+                <option value="editor">Editor</option>
+              </select>
+            </label>
+
+            {creating ? (
+              <div className="mt-4">
+                <div className="grid-2">
+                  <label className="sp-field">
+                    Passphrase
+                    <input
+                      ref={secret}
+                      className="sp-input"
+                      type="password"
+                      autoComplete="off"
+                      maxLength={512}
+                    />
+                  </label>
+                  <label className="sp-field">
+                    Confirm passphrase
+                    <input
+                      ref={confirm}
+                      className="sp-input"
+                      type="password"
+                      autoComplete="off"
+                      maxLength={512}
+                    />
+                  </label>
+                </div>
+                <p className="sp-field-hint mt-2">{PASSPHRASE_HELP}</p>
+                <div className="mt-4">
+                  <button type="button" className="fc-btn fc-btn-primary" onClick={() => void run(true)}>
+                    Create and download key
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-4 flex flex-col gap-3">
+                <div className="grid-2">
+                  <label className="sp-field">
+                    Passphrase
+                    <input
+                      ref={secret}
+                      className="sp-input"
+                      type="password"
+                      autoComplete="off"
+                      maxLength={512}
+                    />
+                  </label>
+
+                  <div className="sp-field">
+                    <span>Encrypted key file</span>
+                    <label className="trust-console-row key-file-picker">
+                      <span className="truncate sp-mono text-xs">
+                        {keyFileName || 'Select .private.json'}
+                      </span>
+                      <input
+                        ref={input}
+                        type="file"
+                        accept=".json"
+                        aria-label="Encrypted key file"
+                        className="sr-only-file"
+                        onChange={(e) => setKeyFileName(e.target.files?.[0]?.name ?? '')}
+                      />
+                      <span className="fc-btn fc-btn-secondary fc-btn-sm" aria-hidden="true">
+                        <IconFile size={13} />
+                        <span>{keyFileName ? 'Replace' : 'Browse'}</span>
+                      </span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 mt-1">
+                  <button type="button" className="fc-btn fc-btn-primary" onClick={() => void run(false)}>
+                    Unlock key
+                  </button>
+                  {expected && (
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost"
+                      onClick={() => {
+                        resetInputs()
+                        setExpected('')
+                        setStatus('Locked')
+                      }}
+                    >
+                      Cancel reopen
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </fieldset>
+        )}
+
+        {(expected || active) && (
+          <div className="sp-card-subtle mt-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="sp-field-hint">Public key</span>
+                <Fingerprint label={`${role} public key`} value={active?.publicKey ?? expected} />
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  onClick={() => void copyPublicKey(active?.publicKey ?? expected)}
+                >
+                  <IconCopy size={13} />
+                  <span>{copied ? 'Copied' : 'Copy key'}</span>
+                </button>
+                {active && (
+                  <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={active.lock}>
+                    Lock key
+                  </button>
+                )}
+              </div>
+            </div>
+            <code className="sp-mono key-full-hex">{active?.publicKey ?? expected}</code>
+          </div>
+        )}
+
+        {(busy || status !== 'Locked') && (
+          <p role="status" className="sp-field-hint mt-3 status-line">
+            {busy ? 'Checking key…' : status}
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}

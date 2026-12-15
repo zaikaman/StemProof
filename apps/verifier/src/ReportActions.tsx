@@ -1,4 +1,5 @@
 import { useState, type RefObject } from 'react'
+import { IconDownload } from '@stemproof/ui'
 import type { Slot } from './files'
 import type { Review } from './types'
 import { isVerified, original } from './report/originals'
@@ -9,7 +10,11 @@ function download(name: string, type: string, bytes: BlobPart) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([bytes], { type }))
   link.download = name
-  try { link.click() } finally { setTimeout(() => URL.revokeObjectURL(link.href), 30_000) }
+  try {
+    link.click()
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(link.href), 30_000)
+  }
 }
 
 export function ReportActions({ review, slot, run }: { review: Review; slot: Slot; run: RefObject<number> }) {
@@ -17,6 +22,7 @@ export function ReportActions({ review, slot, run }: { review: Review; slot: Slo
   const [error, setError] = useState('')
   const { report, manifest } = review
   const name = 'review-' + slot + '-' + report.overall
+
   const pdf = async () => {
     const id = run.current
     setBusy(true)
@@ -25,21 +31,49 @@ export function ReportActions({ review, slot, run }: { review: Review; slot: Slo
       const data = await createPdf({ report, manifest })
       if (run.current === id) download(name + '.pdf', 'application/pdf', data)
     } catch {
-      if (run.current === id) setError('PDF creation failed. Try again or save JSON.')
+      if (run.current === id) setError('PDF creation failed. Try JSON.')
     } finally {
       if (run.current === id) setBusy(false)
     }
   }
-  return <div className="downloads">
-    <button className="solid" data-testid={'pdf-' + slot} disabled={busy} onClick={pdf}>{busy ? 'Preparing…' : 'Save PDF'}</button>
-    <button data-testid={'json-' + slot} onClick={() => download(name + '.json', 'application/json', JSON.stringify(report, null, 2))}>Save JSON</button>
-    {error && <span role="alert">{error}</span>}
-    {manifest && <div className="flex flex-wrap gap-4 w-full">Originals
-      {manifest.privateTerms.map((grant, i) => <button key={i} data-testid={`original-${slot}-${i}`}
-        onClick={() => {
-          const file = original(i, grant.agreement, isVerified(report, i))
-          download(file.name, 'text/plain;charset=utf-8', file.bytes)
-        }}>{stems[i]}{!isVerified(report, i) && ' (unverified)'} ↓</button>)}
-    </div>}
-  </div>
+
+  return (
+    <div className="downloads">
+      <div className="flex flex-wrap gap-2 items-center">
+        <button type="button" className="fc-btn fc-btn-primary fc-btn-sm" data-testid={'pdf-' + slot} disabled={busy} onClick={pdf}>
+          <IconDownload size={13} />
+          <span>{busy ? 'Preparing…' : 'Save PDF'}</span>
+        </button>
+        <button
+          type="button"
+          className="fc-btn fc-btn-secondary fc-btn-sm"
+          data-testid={'json-' + slot}
+          onClick={() => download(name + '.json', 'application/json', JSON.stringify(report, null, 2))}
+        >
+          Save JSON
+        </button>
+        {error && <span role="alert" className="sp-alert sp-alert-fail">{error}</span>}
+      </div>
+      {manifest && (
+        <div className="originals-row">
+          <span className="originals-label">Agreements:</span>
+          {manifest.privateTerms.map((grant, i) => (
+            <button
+              key={i}
+              type="button"
+              className="fc-btn fc-btn-ghost fc-btn-sm"
+              data-testid={`original-${slot}-${i}`}
+              onClick={() => {
+                const file = original(i, grant.agreement, isVerified(report, i))
+                download(file.name, 'text/plain;charset=utf-8', file.bytes)
+              }}
+            >
+              {stems[i]}
+              {!isVerified(report, i) && ' (unverified)'} ↓
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }

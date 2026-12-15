@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Mark } from '@stemproof/ui/site'
 import { pressRecord } from '@stemproof/ui/record'
-import license from '@stemproof/ui/inter-tight-LICENSE?raw'
 
 // The same line engraving is printed at sleeve size and on each campaign insert.
 export function Engraving({ cut }: { cut: number }) {
@@ -46,6 +45,5 @@ export function Sleeve({ cut }: { cut: number }) {
         <Engraving key={cut} cut={cut} />
       </div>
     </div>
-    <template>{license}</template>
   </div>
 }

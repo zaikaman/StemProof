@@ -30,6 +30,8 @@ export function useMotion(
     const find = <T extends HTMLElement = HTMLElement>(s: string) => scene.querySelector<T>(s)!
     const reduced = matchMedia('(prefers-reduced-motion:reduce)')
     const stage = find('.stage'),
+      waveform = find('.mix-grid svg'),
+      art = find('.chapter-art'),
       mast = find('.mast'),
       shadow = find('.cast-shadow')
     const traces = find<HTMLCanvasElement>('.traces')
@@ -159,6 +161,8 @@ export function useMotion(
       mast.style.transform =
         'translate(-50%,-50%) translateY(' + -pull * height * 0.55 + 'px) scale(var(--fit))'
       mast.style.opacity = String(1 - ease(p, 0.04, 0.62))
+      waveform.style.opacity = String(0.42 * (1 - pull + ease(p, 8.55, 9)))
+      art.style.opacity = String(1 - ease(Math.abs(p - chapter), 0.12, 0.49))
       promise.style.opacity = String(1 - ease(p, 0, 0.55))
       verses.forEach((v, i) => {
         const delta = p - i - 1
@@ -178,6 +182,7 @@ export function useMotion(
       const insert = photoIn * (1 - photoOut)
       gate.style.visibility = insert ? 'visible' : 'hidden'
       if (insert) {
+        gate.style.setProperty('--edge-opacity', String(0.55 * photoIn * (1 - fold)))
         const w = Math.min(width * (mobile ? 0.86 : 0.5), height * (mobile ? 0.51 : 0.87))
         const h = w / 1.6
         const gw = lerp(width * 1.025, w, fold)
