@@ -211,6 +211,97 @@ export function IconPanelLeft(p: IconProps) {
   )
 }
 
+export function IconWallet(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+      <path d="M16 12h4v4h-4a2 2 0 0 1 0-4Z" />
+    </Icon>
+  )
+}
+
+export function IconUser(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M20 21a8 8 0 0 0-16 0" />
+    </Icon>
+  )
+}
+
+export function IconExternalLink(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </Icon>
+  )
+}
+
+export function IconTrash(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <path d="M3 6h18" />
+      <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+    </Icon>
+  )
+}
+
+export function IconArrowLeft(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <path d="m12 19-7-7 7-7" />
+      <path d="M19 12H5" />
+    </Icon>
+  )
+}
+
+export function IconArrowRight(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <path d="M5 12h14" />
+      <path d="m12 5 7 7-7 7" />
+    </Icon>
+  )
+}
+
+export function IconChevronDown(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <path d="m6 9 6 6 6-6" />
+    </Icon>
+  )
+}
+
+export function IconChevronRight(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <path d="m9 18 6-6-6-6" />
+    </Icon>
+  )
+}
+
+export function IconEdit(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </Icon>
+  )
+}
+
+export function IconInfo(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 16v-4" />
+      <path d="M12 8h.01" />
+    </Icon>
+  )
+}
+
 export function GridTick({ className = '' }: { className?: string }) {
   return (
     <svg

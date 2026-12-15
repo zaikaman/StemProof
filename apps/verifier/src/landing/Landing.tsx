@@ -11,28 +11,36 @@ import { Gatefold, Recorder, Releases, Report, Waveform } from './Objects'
 import './objects.css'
 const questions = [
   [
-    'What can I make with StemProof?',
-    'Short ads with three distinct recordings of drums, bass and keys. Each must be a mono 48 kHz, 16-bit PCM WAV up to 30 seconds. Editors can cut six-second versions if permitted. Projects are local, handoffs use private files and testnet payments have no cash value.',
+    'Who is StemProof for?',
+    'Producers use StemProof to license music for short ads. Musicians quote a price and sign off on how their recordings can be used. Editors and clients can check the finished mix against the campaign brief.',
   ],
   [
-    'What can I check?',
-    'StemProof reconstructs the mix from the included recordings, checks the signatures and permissions against your campaign brief, and compares the payment evidence with the agreed amounts.',
+    'What recordings can I use?',
+    'Bring three separate recordings for drums, bass and keys. Each stem must be a mono, 48 kHz, 16-bit PCM WAV up to 30 seconds long.',
   ],
   [
-    'What files do I need?',
-    'Get a private StemProof WAV from the producer, an approved brief from the client and a review kit or both review files directly from an independent reviewer. If the evidence was stripped from the WAV, add its matching .stpf backup.',
+    'Can I pay musicians with real money?',
+    'No. Checkout currently runs on Stellar testnet. The XLM used for these payments has no cash value.',
   ],
   [
     'What happens if checkout is interrupted?',
-    'Reopen the order in the same browser. The studio checks the original payment before allowing another attempt. If it succeeded, collection of the receipt can resume.',
+    'Reopen the order in the same browser. The studio checks the original payment before allowing another attempt. If it went through, you can collect the receipt without paying again.',
   ],
   [
-    'Can I use it offline?',
-    'Yes. Open the standalone verifier on your device. Files stay in memory in this window. You can play the recordings and save the review as a PDF or JSON without connecting to a server.',
+    'What do I need to check a mix offline?',
+    'Save the standalone verifier. Get the private StemProof WAV from the producer, the approved brief from your client and a review kit or both review files from an independent reviewer. Open the verifier on your device to check the files without uploading them.',
+  ],
+  [
+    'Can I check a listening copy?',
+    'Only with the matching .stpf backup. It contains the original recordings and agreements, so keep it private. The same backup works if another app stripped the evidence from your WAV.',
   ],
   [
     'What does a pass mean?',
-    'The signed agreements, mix and payments match the supplied brief and trust policy. The checks cannot establish copyright ownership, undisclosed sample clearance or distributor acceptance.',
+    'StemProof reproduced the mix from the stems, verified the signatures and payments using your review files, and matched the signed terms to your brief. A pass cannot establish copyright ownership, clearance of undisclosed samples or distributor acceptance.',
+  ],
+  [
+    'Which report should I share?',
+    'A private PDF includes the agreements. Save it only for an authorized recipient when the terms allow sharing. The JSON report lists the findings without the agreement text.',
   ],
 ]
 
@@ -115,6 +123,7 @@ export function Landing() {
   const faq = useRef<HTMLDialogElement>(null)
   const [chapter, setChapter] = useState(0)
   const [brief, setBrief] = useState('A')
+  const [showMismatch, setShowMismatch] = useState(false)
   const [privateCopy, setPrivateCopy] = useState(true)
   const music = usePreview()
   const { jump } = useMotion(root, setChapter, music)
@@ -177,12 +186,10 @@ export function Landing() {
         <Gatefold />
         <Recorder music={music} active={chapter === 4} />
         <Releases privateCopy={privateCopy} />
-        <Report brief={brief} />
+        <Report brief={brief} showMismatch={showMismatch} />
         <section className="verse parts" inert={chapter !== 1}>
-          <h2>Inside the mix</h2>
-          <p>
-            Solo a recording to hear what each musician contributed. Each part has its own signed agreement.
-          </p>
+          <h2>Mix your stems</h2>
+          <p>Trim each stem, adjust its level and choose when it comes into the mix.</p>
           {instruments.map((name, i) => (
             <button
               key={name}
@@ -201,32 +208,30 @@ export function Landing() {
             Their terms.
           </h2>
           <p>
-            Each musician sets a price and decides whether you can recut the track or share their recording.
-            All three sign the same order.
+            Each musician sets a price and decides which edits and uses to allow. All three review and sign
+            the same order before checkout.
           </p>
         </section>
         <section className="verse payment-story right-copy" inert={chapter !== 3}>
           <h2>
-            Pay the trio <br />
-            in one take.
+            One checkout. <br />
+            Three payouts.
           </h2>
           <p>
-            Each musician asked for 2 XLM. One Stellar transaction covers all 6 XLM, plus the network fee. All
-            three get paid together, or none do.
+            Each musician gets their agreed share in one Stellar testnet transaction. All three payments
+            succeed together or none do. Funds have no cash value.
           </p>
           {import.meta.env.STEMPROOF_SITE && (
             <a className="open-tool" href="#examples">
-              View the orders <Arrow />
+              See example payments <Arrow />
             </a>
           )}
         </section>
         <section className="verse recut" inert={chapter !== 4}>
-          <h2>
-            Can we get <br />a shorter cut?
-          </h2>
+          <h2>Shorter cuts</h2>
           <p>
-            Hear the first three bars as a six-second ad. If the terms allow it, the authorized editor can
-            sign the recut offline without paying twice.
+            When the license allows it, your editor can cut a six-second ad and sign it offline without
+            buying the music again.
           </p>
           <div className="cut-wave" data-short={music.duration === 6} aria-hidden="true">
             <Waveform />
@@ -244,8 +249,8 @@ export function Landing() {
         <section className="verse imprint" inert={chapter !== 5}>
           <h2>Proof in the WAV</h2>
           <p>
-            The WAV plays in a regular player. Open it in StemProof to hear the stems and check signed terms,
-            edits and receipts.
+            Your private WAV holds the stems, signed agreements and receipts. StemProof rebuilds the mix
+            from those stems to check that the audio matches.
           </p>
         </section>
         <section className="verse copies right-copy" inert={chapter !== 6}>
@@ -255,8 +260,8 @@ export function Landing() {
           </h2>
           <p aria-live="polite">
             {privateCopy
-              ? 'The private WAV carries stems and proof. All three musicians must allow source sharing. A matching .stpf backup can restore stripped evidence.'
-              : 'The listening WAV sounds identical. It contains only the finished mix, for release when all three musicians allow distribution.'}
+              ? 'Send the private production WAV to an authorized editor or reviewer when all three musicians allow you to share their stems.'
+              : 'The listening WAV contains only the stereo mix. The stems and agreements stay private. Release it when all three musicians allow distribution.'}
           </p>
           <div className="brief-choice">
             <button aria-pressed={privateCopy} onClick={() => setPrivateCopy(true)}>
@@ -269,12 +274,12 @@ export function Landing() {
         </section>
         <section className="verse compare-demo" inert={chapter !== 7}>
           <h2>
-            Which master <br />
-            can you use?
+            Check the <br />
+            license
           </h2>
           <p>
-            These mixes sound identical, but each was licensed for a different campaign. Try switching the
-            brief.
+            Two masters can sound identical but have different licenses. Check each one against your
+            client’s brief offline.
           </p>
           <div className="brief-choice">
             {['A', 'B'].map((s) => (
@@ -283,29 +288,32 @@ export function Landing() {
               </button>
             ))}
           </div>
-          <p aria-live="polite">Master {brief} matches this brief.</p>
+          <p aria-live="polite">In this example, Master {brief} matches Campaign {brief}.</p>
           <a className="open-tool" href="#verify">
             Check your WAV <Arrow />
           </a>
         </section>
         <section className="verse report-story right-copy" inert={chapter !== 8}>
           <h2>
-            Keep the <br />
-            report.
+            Export the <br />
+            review
           </h2>
           <p>
-            Check the brief and trusted signers offline. Save the findings as PDF or JSON, including
-            mismatches and open questions.
+            Keep a record of every check, including missing evidence. Save the results as JSON or a private
+            PDF when permitted.
           </p>
-          <div className="brief-choice">
-            {['A', 'B'].map((s) => (
-              <button key={s} aria-pressed={brief === s} onClick={() => setBrief(s)}>
-                Brief {s}
-              </button>
-            ))}
+          <div className="brief-choice" role="group" aria-label="Sample reports">
+            <button aria-pressed={!showMismatch} onClick={() => setShowMismatch(false)}>
+              Pass
+            </button>
+            <button aria-pressed={showMismatch} onClick={() => setShowMismatch(true)}>
+              Mismatch
+            </button>
           </div>
           <p aria-live="polite">
-            Master {brief} passes. Master {brief === 'A' ? 'B' : 'A'} has the wrong campaign.
+            {showMismatch
+              ? 'The payment is valid. The license covers another campaign.'
+              : `Master ${brief} passes every check for Campaign ${brief}.`}
           </p>
         </section>
         <section className="verse finale" inert={chapter !== 9}>
@@ -320,15 +328,15 @@ export function Landing() {
           <p className="promise">
             {import.meta.env.STEMPROOF_SITE ? (
               <>
-                Mix three recordings. Agree on pay.
+                License music for ads.
                 <br />
-                Deliver a WAV with proof of licensing.
+                Send a WAV your client can verify offline.
               </>
             ) : (
               <>
-                Check a StemProof WAV against
+                Check a mix against your client’s brief.
                 <br />
-                your brief and independent review files.
+                Verify the license and payments offline.
               </>
             )}
           </p>
@@ -395,9 +403,9 @@ export function Landing() {
           <details>
             <summary>Credits</summary>
             <p>
-              The session photos are illustrations generated with AI. The demo uses three sounds synthesized
-              for StemProof. The recut and WAV editions preview the planned editor and export tools. The
-              campaign switch illustrates the review process. Open the verifier to check actual files.
+              The session photos are AI-generated illustrations. We synthesized the drums, bass and keys for
+              StemProof. The prices, campaigns and reports on this page are examples. Open the verifier to
+              check your own files.
             </p>
           </details>
         </div>

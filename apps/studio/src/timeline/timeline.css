@@ -1,3 +1,6 @@
+@layer theme, base, components, utilities;
+
+@layer components {
 .mix {
   container-type: inline-size;
   --credit: 185px;
@@ -51,7 +54,7 @@
   margin-top: 8px;
 }
 .mix-track {
-  padding: 16px 0;
+  padding: 10px 0;
   border-block: 1px solid var(--border-muted);
 }
 .mix-track + .mix-track {
@@ -76,7 +79,7 @@
 }
 .mix-wave {
   position: relative;
-  height: 64px;
+  height: 52px;
   overflow: hidden;
   border-radius: 6px;
   background-color: var(--alpha-3);
@@ -148,6 +151,10 @@
   color: var(--accent);
 }
 .mix-hash {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   margin-top: 12px;
   font-size: 12px;
   color: var(--alpha-72);
@@ -295,4 +302,132 @@
   min-width: 88px;
   flex: 1;
   max-width: 200px;
+}
+
+.mix-advanced-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mix-advanced-panel {
+  padding: 16px;
+}
+
+.mix-advanced-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.mix-master-frame-box {
+  width: 148px;
+  flex: none;
+}
+
+.mix-master-frame-box .sp-input {
+  height: 32px;
+  padding: 5px 8px;
+}
+
+.mix-matrix-table th,
+.mix-matrix-table td {
+  padding: 8px 6px;
+}
+
+.mix-matrix-table th:first-child,
+.mix-matrix-table td:first-child {
+  padding-left: 0;
+  white-space: nowrap;
+}
+
+.mix-matrix-table td:last-child {
+  padding-right: 0;
+}
+
+.mix-matrix-table .sp-input {
+  width: 112px;
+  min-width: 96px;
+  height: 32px;
+  padding: 5px 8px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mix-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.mix-vol {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--alpha-72);
+}
+
+.mix-vol input[type='range'] {
+  width: 96px;
+  min-width: 72px;
+}
+
+.mix-scrubber-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mix-pill-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 3px 2px 8px;
+  border-radius: var(--radius-8);
+  border: 1px solid var(--border-faint);
+  background: var(--alpha-3);
+  font-size: 12px;
+  color: var(--alpha-72);
+}
+
+.mix-pill-field .sp-input {
+  width: 84px;
+  min-width: 76px;
+  height: 26px;
+  padding: 2px 6px;
+  border: 0;
+  background: var(--surface);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mix-track-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.mix-track-btns [aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+@container (max-width: 560px) {
+  .mix-track-btns {
+    margin-left: 0;
+  }
+  .mix-pill-field .sp-input {
+    height: 32px;
+  }
+}
 }

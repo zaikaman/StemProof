@@ -26,10 +26,12 @@ export function Handoff({ kind, close }: { kind: 'client' | 'musician'; close: (
     .join('\n\n')
   return (
     <section className="room">
-      <button type="button" className="sp-link-btn mb-4" onClick={close}>
-        Back to templates
-      </button>
-      <h2>{client ? 'Client delivery' : 'Contributor request'}</h2>
+      <div className="fc-page-head">
+        <h1 className="fc-page-title">{client ? 'Client delivery' : 'Contributor request'}</h1>
+        <button type="button" className="sp-link-btn" onClick={close}>
+          Back to templates
+        </button>
+      </div>
       <p className="room-note">
         Prepare a message to accompany the {client ? 'approved delivery' : 'request file'}. This note cannot
         grant rights or supply trust. Nothing is sent automatically.
@@ -73,7 +75,7 @@ export function Handoff({ kind, close }: { kind: 'client' | 'musician'; close: (
           onChange={(e) => change(e.target.value)}
         />
       </label>
-      <div className="fc-console p-5 mb-4 whitespace-pre-wrap">{message}</div>
+      <div className="fc-console p-5 mt-4 mb-4 whitespace-pre-wrap">{message}</div>
       <div className="flex gap-3 flex-wrap">
         <button
           className="fc-btn fc-btn-primary"
@@ -103,7 +105,11 @@ export function Handoff({ kind, close }: { kind: 'client' | 'musician'; close: (
           Download instructions
         </button>
       </div>
-      <p role="status">{feedback}</p>
+      {feedback && (
+        <p role="status" className="sp-field-hint mt-3">
+          {feedback}
+        </p>
+      )}
       <LinkRow
         href={client ? '#workspace' : '#projects'}
         icon={<IconDownload />}

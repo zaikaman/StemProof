@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DeliveryPanel } from '../export/DeliveryPanel'
 import { useStore } from 'zustand'
-import { Fingerprint, IconUpload, SleevePrint, StatusBadge } from '@stemproof/ui'
+import { Fingerprint, IconChevronDown, IconSliders, IconUpload, Instrument, SleevePrint, StatusBadge } from '@stemproof/ui'
 import RenderWorker from '../audio/renderWorker?worker&inline'
 import { unhex } from '../keys/keyfile'
 import type { MonoSource } from '../media/import'
@@ -165,6 +165,7 @@ function Timeline({
   const [zoom, setZoom] = useState(1)
   const [saving, setSaving] = useState(false)
   const [message, report] = useState('')
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const root = useRef<HTMLElement>(null)
   const worker = useRef<Worker | null>(null)
   const locked = !!license?.fixed
@@ -258,20 +259,22 @@ function Timeline({
             </p>
           </div>
         </div>
-        <StatusBadge tone={paid ? 'pass' : 'neutral'}>
-          {paid ? 'Verified purchase' : 'Preview only'}
-        </StatusBadge>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="mix-line">
+            <span>Zoom</span>
+            <input type="range" min="1" max="4" value={zoom} onChange={(e) => setZoom(e.target.valueAsNumber)} />
+            <span className="sp-mono">{zoom}×</span>
+          </label>
+          <StatusBadge tone={paid ? 'pass' : 'neutral'}>
+            {paid ? 'Verified purchase' : 'Preview only'}
+          </StatusBadge>
+        </div>
       </div>
       {locked && (
-        <p className="sp-alert sp-alert-info">
+        <p className="sp-alert sp-alert-info mt-3">
           This original is fixed. To change it, start a new project and collect new consents.
         </p>
       )}
-      <label className="mix-line my-3">
-        Timeline zoom{' '}
-        <input type="range" min="1" max="4" value={zoom} onChange={(e) => setZoom(e.target.valueAsNumber)} />
-        {zoom}×
-      </label>
       <div className="overflow-x-auto">
         <div style={{ width: zoom * 100 + '%' }}>
           <Transport store={store} locked={locked} root={root} />
@@ -328,42 +331,86 @@ function Timeline({
           {state.error || error}
         </p>
       )}
-      <details className="mt-4">
-        <summary>Advanced timing and levels</summary>
-        <div className="mix-fields">
-          <FrameInput
-            name="Master frames"
-            label="Master frames"
-            value={recipe.masterFrames}
-            disabled={locked}
-            change={(n) => state.edit(0, n)}
-          />
-        </div>
-        {recipe.tracks.map((track, slot) => (
-          <div key={parts[slot]} className="mix-fields">
-            <strong>{parts[slot]}</strong>
-            {(['inFrame', 'outFrame', 'startFrame', 'gainQ16'] as const).map((key, i) => (
+      <div className="mix-advanced-bar mt-4">
+        <button
+          type="button"
+          className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
+          aria-expanded={showAdvanced}
+          onClick={() => setShowAdvanced((v) => !v)}
+        >
+          <IconSliders size={14} />
+          Advanced timing and levels
+          <IconChevronDown size={14} />
+        </button>
+        {render && (
+          <span className="sp-field-hint sp-mono">
+            SHA-256 {render.hash.slice(0, 10)}…{render.hash.slice(-8)} · {render.clipped} clipped
+          </span>
+        )}
+      </div>
+      <div className="sp-card mix-advanced-panel mt-3" hidden={!showAdvanced}>
+          <div className="mix-advanced-head">
+            <div>
+              <strong>Precision frame &amp; gain matrix</strong>
+              <p className="sp-field-hint">Sample-accurate 48 kHz frame positions and Q16 gain multipliers.</p>
+            </div>
+            <div className="mix-master-frame-box">
               <FrameInput
-                key={key}
-                name={parts[slot] + ' ' + ['in', 'out', 'start', 'gain Q16'][i]}
-                label={['In frame', 'Out frame', 'Start frame', 'Gain Q16'][i]!}
-                disabled={locked || !((license?.flags[slot] ?? 127) & [4, 4, 8, 16][i]!)}
-                value={track[key]}
-                change={(n) => state.edit(slot, { [key]: n })}
+                name="Master frames"
+                label="Master frames"
+                value={recipe.masterFrames}
+                disabled={locked}
+                change={(n) => state.edit(0, n)}
               />
-            ))}
+            </div>
           </div>
-        ))}
-        <div className="mix-hash">
-          <Fingerprint label="Arrangement order" value={orderId} />
-          {render && (
-            <p>
-              Master SHA-256 <code className="sp-mono break-all">{render.hash}</code> · {render.clipped}{' '}
-              clipped frames
-            </p>
-          )}
+          <div className="overflow-x-auto mt-3">
+            <table className="sp-table mix-matrix-table">
+              <thead>
+                <tr>
+                  <th>Part</th>
+                  <th>In frame</th>
+                  <th>Out frame</th>
+                  <th>Start frame</th>
+                  <th>Gain Q16</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recipe.tracks.map((track, slot) => (
+                  <tr key={parts[slot]}>
+                    <td>
+                      <span className="flex items-center gap-2">
+                        <Instrument index={slot} />
+                        <strong>{parts[slot]}</strong>
+                      </span>
+                    </td>
+                    {(['inFrame', 'outFrame', 'startFrame', 'gainQ16'] as const).map((key, i) => (
+                      <td key={key}>
+                        <FrameInput
+                          hideLabel
+                          name={parts[slot] + ' ' + ['in', 'out', 'start', 'gain Q16'][i]}
+                          label={['In frame', 'Out frame', 'Start frame', 'Gain Q16'][i]!}
+                          disabled={locked || !((license?.flags[slot] ?? 127) & [4, 4, 8, 16][i]!)}
+                          value={track[key]}
+                          change={(n) => state.edit(slot, { [key]: n })}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mix-hash mt-3 pt-3 border-t border-[var(--border-faint)]">
+            <Fingerprint label="Arrangement order" value={orderId} />
+            {render && (
+              <p className="sp-field-hint">
+                Master SHA-256 <code className="sp-mono break-all">{render.hash}</code> · {render.clipped}{' '}
+                clipped frames
+              </p>
+            )}
+          </div>
         </div>
-      </details>
       {paid && <DeliveryPanel paid={paid} sources={sources} store={store} />}
     </section>
   )

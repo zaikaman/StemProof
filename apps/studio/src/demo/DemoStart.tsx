@@ -1,4 +1,5 @@
 import './demo.css'
+import { homeHref } from '@stemproof/ui/site'
 import { useEffect, useRef, useState } from 'react'
 import {
   IconDownload,
@@ -51,9 +52,19 @@ export function DemoStart() {
   }
   return (
     <section className="fc-band demo-library" aria-busy={busy}>
-      <div className="section-top">
-        <h2>Historical testnet purchases</h2>
-        <StatusBadge tone="neutral">Read-only</StatusBadge>
+      <div className="fc-page-head">
+        <h2 className="fc-page-title">Historical testnet purchases</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusBadge tone="neutral">Read-only</StatusBadge>
+          {import.meta.env.STEMPROOF_SITE && (
+            <a
+              className="fc-btn fc-btn-primary"
+              href={document.querySelector('meta[name="stemproof-root"]') ? homeHref + '#listen' : '#listen'}
+            >
+              Try the guided comparison
+            </a>
+          )}
+        </div>
       </div>
       <div className="demo-date">
         <time dateTime="2026-12-15">15 December 2026</time>
@@ -193,7 +204,7 @@ function Preview({ track, index }: { track: Track; index: number }) {
       {!native && track.pcm && (
         <div className="demo-transport">
           <button
-            className="fc-btn fc-btn-primary"
+            className="fc-btn fc-btn-primary fc-btn-icon"
             aria-label={(playing ? 'Pause ' : 'Play ') + name}
             onClick={() => {
               const el = audio.current!

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import './style.css'
 import { StudioHost } from '@stemproof/studio-host'
 import { App } from './App'
-import './style.css'
 import { Landing } from './landing/Landing'
 import { RecordSplit } from './landing/RecordSplit'
 

@@ -52,4 +52,12 @@ export default defineConfig(({ mode }) => ({
     },
   },
   plugins: [react(), tailwindcss(), examples, mode !== 'offline' && notices.main],
+  server: {
+    proxy: {
+      '/api': {
+        target: process.env.WORKSPACE_API_ORIGIN || 'http://127.0.0.1:8788',
+        changeOrigin: false,
+      },
+    },
+  },
 }))

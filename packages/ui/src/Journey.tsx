@@ -1,11 +1,21 @@
 import { useRef, useState } from 'react'
-import { IconFolder, IconLayers, IconShieldCheck, IconSliders, IconX, IconFile } from './Icons'
+import {
+  IconChevronDown,
+  IconFolder,
+  IconLayers,
+  IconShieldCheck,
+  IconSliders,
+  IconWallet,
+  IconX,
+  IconFile,
+} from './Icons'
 import type { NavGroup } from './AppShell'
 
 const symbols = {
   home: 'M3 10 12 3l9 7v11h-7v-7h-4v7H3Z',
   edit: 'M3 9v6m4-10v14m5-17v20m5-17v14m4-10v6',
   team: 'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 21v-2a8 5 0 0 1 16 0v2m-1-17a4 4 0 0 1 0 8m2 3q3 1 3 6',
+  reviewer: 'M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 21v-2a8 5 0 0 1 11-4.6m1 3.6 3 3 5-6',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   record:
     'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Zm-7 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM5 12a7 7 0 0 1 7-7m7 7a7 7 0 0 1-7 7',
@@ -36,8 +46,7 @@ export function navigation(active: string, connected = false): NavGroup[] {
     active:
       id === active ||
       (id === 'contributor' && active === 'invited') ||
-      (id === 'templates' && active === 'examples') ||
-      (id === 'settings' && ['workspace', ...(connected ? [] : ['team']), 'reviewer'].includes(active)),
+      (id === 'templates' && active === 'examples'),
   })
   return [
     {
@@ -46,9 +55,11 @@ export function navigation(active: string, connected = false): NavGroup[] {
         item('app', 'Home', <SymbolIcon name="home" />),
         item('projects', 'Projects', <IconFolder />),
         item('contributor', 'Requests', <IconFile />),
-        ...(connected ? [item('team', 'Team inbox', <SymbolIcon name="team" />)] : []),
+        item('workspace', 'Orders & checkout', <IconWallet />),
+        item('team', connected ? 'Team inbox' : 'Team', <SymbolIcon name="team" />),
         item('verify', 'Verify a file', <IconShieldCheck />),
         item('editor', 'Editor', <SymbolIcon name="edit" />),
+        item('reviewer', 'Reviewer', <SymbolIcon name="reviewer" />),
       ],
     },
     {
@@ -119,6 +130,7 @@ const topics = [
 export function Help() {
   const dialog = useRef<HTMLDialogElement>(null)
   const [query, set] = useState('')
+  const [openTopic, setOpenTopic] = useState<string | null>(null)
   const hits = topics.filter((t) => t.join(' ').toLowerCase().includes(query.toLowerCase().trim()))
   return (
     <>
@@ -143,14 +155,15 @@ export function Help() {
         className="sp-guide"
         aria-label="StemProof help"
       >
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <h2>How can we help?</h2>
           <button
+            type="button"
             aria-label="Close help"
-            className="fc-btn fc-btn-ghost"
+            className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
             onClick={() => dialog.current?.close()}
           >
-            <IconX />
+            <IconX size={15} />
           </button>
         </div>
         <input
@@ -161,12 +174,23 @@ export function Help() {
           value={query}
           onChange={(e) => set(e.target.value)}
         />
-        {hits.map(([title, body]) => (
-          <details key={title}>
-            <summary>{title}</summary>
-            <p>{body}</p>
-          </details>
-        ))}
+        {hits.map(([title, body]) => {
+          const open = openTopic === title || query.trim().length > 0
+          return (
+            <div key={title} className="sp-help-item border-b border-[var(--border-faint)] py-2">
+              <button
+                type="button"
+                className="sp-chevron-toggle w-full justify-between text-left"
+                aria-expanded={open}
+                onClick={() => setOpenTopic(open ? null : (title ?? null))}
+              >
+                <span>{title}</span>
+                <IconChevronDown size={14} className={open ? 'rotate-180 shrink-0' : 'shrink-0'} />
+              </button>
+              {open && <p className="mt-2 text-sm">{body}</p>}
+            </div>
+          )
+        })}
         {!hits.length && <p role="status">No matching guide. Try “brief”, “WAV” or “key”.</p>}
       </dialog>
     </>

@@ -166,7 +166,7 @@ export function useMotion(
       promise.style.opacity = String(1 - ease(p, 0, 0.55))
       verses.forEach((v, i) => {
         const delta = p - i - 1
-        const visible = 1 - ease(Math.abs(delta), 0.15, 0.49)
+        const visible = 1 - ease(Math.abs(delta), 0.14, 0.42)
         v.style.opacity = String(visible)
         if (visible) v.style.setProperty('--reveal', (1 - visible) * Math.sign(delta) * -1 + 'em')
         v.style.transform = 'translateY(' + -Math.min(0.6, Math.max(-0.6, delta)) * height * 0.36 + 'px)'

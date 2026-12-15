@@ -16,9 +16,12 @@ const Inbox = lazy(() => import('../Inbox'))
 import { ShareContext } from '../shareContext'
 import { useEffect, useState } from 'react'
 import {
+  Dialog,
   Fingerprint,
   IconDownload,
+  IconInfo,
   IconUpload,
+  IconX,
   Instrument,
   StatusBadge,
   formatCountdown,
@@ -108,6 +111,8 @@ export function ConsentBoard(p: Props) {
   const [replacement, setReplacement] = useState<Quote>()
   const [busy, setBusy] = useState(false)
   const [time, setTime] = useState(now)
+  const [quoteModalSlot, setQuoteModalSlot] = useState<number | null>(null)
+  const [helpSlot, setHelpSlot] = useState<number | null>(null)
 
   useEffect(() => {
     const timer = setInterval(() => setTime(now()), 1000)
@@ -353,33 +358,14 @@ export function ConsentBoard(p: Props) {
                           {countdown.label} ({formatUtcSeconds(q.item.acceptBefore)})
                         </div>
                       )}
-                      <details className="sp-disclosure mt-2">
-                        <summary className="text-xs font-medium flex items-center justify-between">
-                          <span>Quote details</span>
-                        </summary>
-                        <div className="kv-compact mt-2">
-                          <div>
-                            <span>Payout</span>
-                            <Fingerprint label={`${part} payee`} value={q.item.payee} />
-                          </div>
-                          <div>
-                            <span>Recording</span>
-                            <Fingerprint label={`${part} recording`} value={q.item.source} />
-                          </div>
-                          <div>
-                            <span>Musician</span>
-                            <Fingerprint label={`${part} musician`} value={q.item.musician} />
-                          </div>
-                        </div>
-                        <ul className="sp-field-hint mt-3">
-                          {rights.map(([name], i) => (
-                            <li key={name}>
-                              {name} · {q.privateTerms.flags & (1 << i) ? 'Yes' : 'No'}
-                            </li>
-                          ))}
-                        </ul>
-                        <pre className="agreement-pre mt-2">{q.privateTerms.agreement}</pre>
-                      </details>
+                      <button
+                        type="button"
+                        className="fc-btn fc-btn-secondary fc-btn-sm mt-2"
+                        onClick={() => setQuoteModalSlot(slot)}
+                      >
+                        <IconInfo size={13} />
+                        <span>Quote details</span>
+                      </button>
                     </div>
                   )}
 
@@ -442,14 +428,14 @@ export function ConsentBoard(p: Props) {
                           : 'Send back your signed quote privately. You can review the final terms separately.')
                       }
                     />
-                    <details>
-                      <summary>Instructions for {part}</summary>
-                      <p className="sp-field-hint">
-                        Open Requests and select the {part} request and your original WAV. Confirm your price,
-                        permissions and payout address. Return the signed quote privately. Check the final
-                        offer separately before signing consent. Keep your key private.
-                      </p>
-                    </details>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-sm"
+                      onClick={() => setHelpSlot(slot)}
+                    >
+                      <IconInfo size={13} />
+                      <span>Instructions for {part}</span>
+                    </button>
                     {frozen && (
                       <button
                         type="button"
@@ -561,6 +547,94 @@ export function ConsentBoard(p: Props) {
           </div>
         </div>
       </fieldset>
+
+      {quoteModalSlot !== null && quotes[quoteModalSlot] && (
+        <Dialog.Root open onOpenChange={(o) => !o && setQuoteModalSlot(null)}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="scrim" />
+            <Dialog.Content className="inspector" aria-label="Quote details">
+              <div className="sp-modal-head">
+                <div>
+                  <Dialog.Title className="capitalize">{parts[quoteModalSlot]} quote details</Dialog.Title>
+                  <Dialog.Description>
+                    {formatXlm(quotes[quoteModalSlot]!.item.price)} XLM
+                  </Dialog.Description>
+                </div>
+                <Dialog.Close asChild>
+                  <button type="button" className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm" aria-label="Close">
+                    <IconX size={15} />
+                  </button>
+                </Dialog.Close>
+              </div>
+              <div className="kv-compact mt-4">
+                <div>
+                  <span>Payout</span>
+                  <Fingerprint
+                    label={`${parts[quoteModalSlot]} payee`}
+                    value={quotes[quoteModalSlot]!.item.payee}
+                  />
+                </div>
+                <div>
+                  <span>Recording</span>
+                  <Fingerprint
+                    label={`${parts[quoteModalSlot]} recording`}
+                    value={quotes[quoteModalSlot]!.item.source}
+                  />
+                </div>
+                <div>
+                  <span>Musician</span>
+                  <Fingerprint
+                    label={`${parts[quoteModalSlot]} musician`}
+                    value={quotes[quoteModalSlot]!.item.musician}
+                  />
+                </div>
+              </div>
+              <ul className="sp-field-hint mt-3">
+                {rights.map(([name], i) => (
+                  <li key={name}>
+                    {name} · {quotes[quoteModalSlot]!.privateTerms.flags & (1 << i) ? 'Yes' : 'No'}
+                  </li>
+                ))}
+              </ul>
+              <pre className="agreement-pre mt-3">{quotes[quoteModalSlot]!.privateTerms.agreement}</pre>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
+
+      {helpSlot !== null && (
+        <Dialog.Root open onOpenChange={(o) => !o && setHelpSlot(null)}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="scrim" />
+            <Dialog.Content className="inspector" aria-label={`Instructions for ${parts[helpSlot]}`}>
+              <div className="sp-modal-head">
+                <div>
+                  <Dialog.Title>Instructions for {parts[helpSlot]}</Dialog.Title>
+                  <Dialog.Description>Steps to share with this contributor.</Dialog.Description>
+                </div>
+                <Dialog.Close asChild>
+                  <button type="button" className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm" aria-label="Close">
+                    <IconX size={15} />
+                  </button>
+                </Dialog.Close>
+              </div>
+              <p className="room-note mt-3">
+                Open Requests and select the {parts[helpSlot]} request and your original WAV. Confirm your
+                price, permissions and payout address. Return the signed quote privately. Check the final offer
+                separately before signing consent. Keep your key private.
+              </p>
+              <div className="sp-modal-footer">
+                <span />
+                <Dialog.Close asChild>
+                  <button type="button" className="fc-btn fc-btn-primary fc-btn-sm">
+                    Done
+                  </button>
+                </Dialog.Close>
+              </div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
     </section>
   )
 }

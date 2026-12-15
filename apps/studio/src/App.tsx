@@ -12,16 +12,21 @@ import { useEffect, useState } from 'react'
 import { liveQuery } from 'dexie'
 import {
   AppShell,
+  Dialog,
   Fingerprint,
+  IconExternalLink,
   IconFolder,
+  IconInfo,
   IconKey,
   IconLayers,
   IconShieldCheck,
+  IconX,
+  SoundField,
   StatusBadge,
   type NavGroup,
 } from '@stemproof/ui'
 import { homeHref } from '@stemproof/ui/site'
-import { type SignedOrder } from '@stemproof/stellar'
+import { testnetAccountUrl, testnetContractUrl, testnetTxUrl, type SignedOrder } from '@stemproof/stellar'
 import { validateOrder } from '@stemproof/generated/stemproof.js'
 import { Contributor } from './Contributor'
 import { PayoutConnection } from './offers/PayoutConnection'
@@ -39,8 +44,11 @@ import { Provenance, stillCurrent } from '@stemproof/ui'
 import type { TrustBundle } from './trust/PolicyEnroll'
 import { DemoStart } from './demo/DemoStart'
 import { LiveOrder, PilotSetup } from './demo/LiveOrder'
-import { orders } from './demo/Fixtures'
+import { checkedFile, orders } from './demo/Fixtures'
 import { formatXlm, totalStroops } from './orders/money'
+import { WalletProvider, WalletTopbarButton } from './wallet/WalletContext'
+import { AccountMenu } from './AccountMenu'
+import { isLiveSite } from './webOrigin'
 
 const collector = new ReceiptClient(import.meta.env.VITE_RECEIPT_ORIGIN || 'http://127.0.0.1:8787')
 
@@ -54,6 +62,7 @@ function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefi
   const [key, setKey] = useState('')
   const [order, setOrder] = useState<OrderRecord>()
   const [error, setError] = useState('')
+  const [showReviewDetails, setShowReviewDetails] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -140,29 +149,60 @@ function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefi
           )}
         </div>
 
-        <details className="workspace-policy-meta">
-          <summary>Review details</summary>
+        <div className="flex items-center gap-2 flex-wrap">
           <StatusBadge tone="info">{policy.epoch}</StatusBadge>
-          <span className="sp-mono text-xs text-[var(--alpha-56)]">
-            Ledgers {policy.firstLedger}–{policy.lastLedger} · {policy.signers.length} signers
-          </span>
-          {!trust.managed && (
-            <>
-              <button
-                type="button"
-                className="fc-btn fc-btn-secondary fc-btn-sm"
-                onClick={() =>
-                  downloadReview('team.spteam', 'application/octet-stream', reviewKit(bytes, validators))
-                }
-              >
-                Download review kit
-              </button>
-              <p className="sp-field-hint">
-                Share only as an independent reviewer. Confirm the source of both files separately.
-              </p>
-            </>
-          )}
-        </details>
+          <button
+            type="button"
+            className="fc-btn fc-btn-secondary fc-btn-sm"
+            onClick={() => setShowReviewDetails(true)}
+          >
+            <IconInfo size={13} />
+            <span>Review details</span>
+          </button>
+        </div>
+
+        <Dialog.Root open={showReviewDetails} onOpenChange={setShowReviewDetails}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="scrim" />
+            <Dialog.Content className="inspector" aria-label="Review details">
+              <div className="sp-modal-head">
+                <div>
+                  <Dialog.Title>Review details</Dialog.Title>
+                  <Dialog.Description>
+                    Active workspace policy and ledger range.
+                  </Dialog.Description>
+                </div>
+                <Dialog.Close asChild>
+                  <button type="button" className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm" aria-label="Close">
+                    <IconX size={15} />
+                  </button>
+                </Dialog.Close>
+              </div>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <StatusBadge tone="info">{policy.epoch}</StatusBadge>
+                <span className="sp-mono text-xs text-[var(--alpha-72)]">
+                  Ledgers {policy.firstLedger}–{policy.lastLedger} · {policy.signers.length} signers
+                </span>
+              </div>
+              {!trust.managed && (
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
+                    onClick={() =>
+                      downloadReview('team.spteam', 'application/octet-stream', reviewKit(bytes, validators))
+                    }
+                  >
+                    Download review kit
+                  </button>
+                  <p className="sp-field-hint mt-2">
+                    Share only as an independent reviewer. Confirm the source of both files separately.
+                  </p>
+                </div>
+              )}
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
       </div>
 
       {error && (
@@ -211,79 +251,121 @@ function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefi
 }
 
 function Examples({ start }: { start: () => void }) {
+  const [selected, setSelected] = useState(0)
+  const item = orders[selected]!
+  const total = formatXlm(totalStroops(item.purchase.items.map((x) => x.price)))
   return (
     <section aria-label="Historical testnet purchases">
-      {import.meta.env.STEMPROOF_SITE && (
-        <div className="fc-band">
-          <a
-            className="fc-btn fc-btn-primary"
-            href={document.querySelector('meta[name="stemproof-root"]') ? homeHref + '#listen' : '#listen'}
-          >
-            Try the guided comparison
-          </a>
-        </div>
-      )}
       <DemoStart />
 
       <div className="fc-band">
-        <div className="examples-list">
-          {orders.map(({ purchase, transactionHash }, i) => {
-            const total = formatXlm(totalStroops(purchase.items.map((x) => x.price)))
-            return (
-              <details key={transactionHash} className="sp-card sp-disclosure example-card" open={i === 0}>
-                <summary className="example-summary">
-                  <div className="example-summary-left">
-                    <span className="master-art" aria-hidden="true">
-                      {i ? 'B' : 'A'}
-                    </span>
-                    <div className="example-heading">
-                      <strong>Campaign {i ? 'B' : 'A'}</strong>
-                      <span className="example-sub">Drums / Bass / Keys</span>
-                    </div>
-                  </div>
-                  <strong className="sp-mono example-total">{total} XLM</strong>
-                </summary>
+        <div className="sp-section-nav mb-4">
+          <div className="fc-segmented" role="group" aria-label="Example campaigns">
+            {orders.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-pressed={selected === i}
+                onClick={() => setSelected(i)}
+              >
+                Campaign {i ? 'B' : 'A'}
+              </button>
+            ))}
+          </div>
+          <span className="sp-field-hint">Drums / Bass / Keys · {total} XLM</span>
+        </div>
 
-                <div className="example-body mt-4">
-                  <div className="overflow-x-auto">
-                    <table className="sp-table">
-                      <thead>
-                        <tr>
-                          <th>Part</th>
-                          <th>Payee</th>
-                          <th className="col-num">Amount</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {purchase.items.map((item) => (
-                          <tr key={item.slot}>
-                            <td>
-                              <strong>{['Drums', 'Bass', 'Keys'][item.slot]}</strong>
-                            </td>
-                            <td>
-                              <code className="sp-mono text-xs">{item.payee}</code>
-                            </td>
-                            <td className="sp-mono col-num">{formatXlm(item.price)} XLM</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+        <div className="sp-card example-card">
+          <div className="example-summary">
+            <div className="example-summary-left">
+              <span className="master-art" aria-hidden="true">
+                {selected ? 'B' : 'A'}
+              </span>
+              <div className="example-heading">
+                <strong>Campaign {selected ? 'B' : 'A'}</strong>
+                <span className="example-sub">Drums / Bass / Keys</span>
+              </div>
+            </div>
+            <strong className="sp-mono example-total">{total} XLM</strong>
+          </div>
 
-                  <dl className="kv-grid mt-3 pt-3 border-t border-[var(--border-faint)]">
-                    <dt>Order</dt>
-                    <dd>
-                      <Fingerprint label="Order ID" value={purchase.orderId} />
-                    </dd>
-                    <dt>Transaction</dt>
-                    <dd>
-                      <Fingerprint label="Transaction hash" value={transactionHash} />
-                    </dd>
-                  </dl>
-                </div>
-              </details>
-            )
-          })}
+          <div className="example-body mt-4">
+            <div className="overflow-x-auto">
+              <table className="sp-table">
+                <thead>
+                  <tr>
+                    <th>Part</th>
+                    <th>Payee</th>
+                    <th className="col-num">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {item.purchase.items.map((row) => (
+                    <tr key={row.slot}>
+                      <td>
+                        <strong>{['Drums', 'Bass', 'Keys'][row.slot]}</strong>
+                      </td>
+                      <td>
+                        <code className="sp-mono text-xs">{row.payee}</code>
+                      </td>
+                      <td className="sp-mono col-num">{formatXlm(row.price)} XLM</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <dl className="kv-grid mt-3 pt-3 border-t border-[var(--border-faint)]">
+              <dt>Order</dt>
+              <dd>
+                <Fingerprint label="Order ID" value={item.purchase.orderId} />
+              </dd>
+              <dt>Checkout contract</dt>
+              <dd className="flex flex-wrap items-center gap-2">
+                <Fingerprint label="Checkout contract" value={item.purchase.checkout} />
+                {import.meta.env.STEMPROOF_SITE && (
+                  <a
+                    className="sp-explorer-link"
+                    href={testnetContractUrl(item.purchase.checkout)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Stellar Lab <IconExternalLink size={12} />
+                  </a>
+                )}
+              </dd>
+              <dt>Transaction</dt>
+              <dd className="flex flex-wrap items-center gap-2">
+                <Fingerprint label="Transaction hash" value={item.transactionHash} />
+                {import.meta.env.STEMPROOF_SITE && (
+                  <a
+                    className="sp-explorer-link"
+                    href={testnetTxUrl(item.transactionHash)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Stellar Expert <IconExternalLink size={12} />
+                  </a>
+                )}
+              </dd>
+            </dl>
+            {import.meta.env.STEMPROOF_SITE && (
+              <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-[var(--border-faint)]">
+                {item.purchase.items.map((row) => (
+                  <a
+                    key={row.slot}
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
+                    href={testnetAccountUrl(row.payee)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <span>Inspect {['Drums', 'Bass', 'Keys'][row.slot]} payee</span>
+                    <IconExternalLink size={12} />
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
       <LiveOrder start={start} />
@@ -306,6 +388,21 @@ const modes = [
   'settings',
 ] as const
 type Mode = (typeof modes)[number]
+
+const pageNames: Record<Mode, string> = {
+  Workspace: 'Orders & checkout',
+  'Contributor desk': 'Requests',
+  reviewer: 'Reviewer',
+  invited: 'Invitation',
+  'Testnet examples': 'Examples',
+  app: 'Home',
+  projects: 'Projects',
+  new: 'New project',
+  templates: 'Library',
+  editor: 'Editor',
+  team: 'Team',
+  settings: 'Settings',
+}
 
 function modeFromHash(): Mode {
   if (typeof window === 'undefined') return 'Workspace'
@@ -430,7 +527,7 @@ export function App({
     <div className="fc-side-status">
       <div className="flex items-center justify-between gap-2">
         <span className="mode-pill">
-          {mode === 'team' ? 'Workspace' : mode === 'Workspace' ? 'Live testnet' : 'Local files'}
+          {mode === 'team' && collaboration ? 'Workspace' : mode === 'Workspace' ? 'Live testnet' : 'Local files'}
         </span>
       </div>
       {trust ? (
@@ -453,7 +550,7 @@ export function App({
         <span className="sp-field-hint">
           {mode === 'Workspace'
             ? 'No policy loaded'
-            : mode === 'team'
+            : mode === 'team' && collaboration
               ? 'Invitation access'
               : 'On this device'}
         </span>
@@ -462,6 +559,7 @@ export function App({
   )
 
   return (
+    <WalletProvider>
     <AppShell
       className="studio-app"
       homeHref={resolvedHome}
@@ -501,25 +599,17 @@ export function App({
       headerLeft={
         <div className="flex items-center gap-2">
           {!homeTarget ? (
-            <h1 className="studio-title">Licensing studio</h1>
+            <h1 className="fc-topbar-title">Licensing studio</h1>
           ) : (
-            <span className="studio-title">
-              {mode === 'Workspace' && entry
-                ? 'Project'
-                : mode === 'app'
-                  ? 'Home'
-                  : mode === 'new'
-                    ? 'New project'
-                    : mode === 'templates'
-                      ? 'Library'
-                      : mode === 'Contributor desk'
-                        ? 'Requests'
-                        : mode.charAt(0).toUpperCase() + mode.slice(1)}
+            <span className="fc-topbar-title">
+              {mode === 'Workspace' && entry ? 'Project' : pageNames[mode]}
             </span>
           )}
           <span className="header-mode-tag">
             {mode === 'team'
-              ? 'Shared'
+              ? collaboration
+                ? 'Shared'
+                : 'Local'
               : mode === 'Workspace' && trust && !homeTarget
                 ? trust.policy.epoch
                 : mode === 'Workspace'
@@ -528,6 +618,14 @@ export function App({
           </span>
         </div>
       }
+      headerRight={
+        isLiveSite() ? (
+          <>
+            <WalletTopbarButton />
+            <AccountMenu />
+          </>
+        ) : undefined
+      }
     >
       <Sharing key={mode} collaboration={collaboration}>
         <main className="fc-frame">
@@ -535,6 +633,19 @@ export function App({
             <Library
               key={mode}
               mode={mode}
+              trust={trust}
+              onConnectPolicy={(bundle, value) => {
+                if (
+                  !value.key.startsWith('local/') &&
+                  !value.key.startsWith(
+                    [bundle.policy.epoch, bundle.policy.checkout, bundle.policy.policyId, ''].join('/'),
+                  )
+                )
+                  throw Error('This project needs its original workspace policy.')
+                resume(value)
+                setTrust(bundle)
+                location.hash = 'workspace'
+              }}
               resume={(value) => {
                 resume(value)
                 if (
@@ -553,11 +664,40 @@ export function App({
           ) : mode === 'invited' ? (
             <Contributor invited Connect={PayoutConnection} />
           ) : mode === 'editor' ? (
-            <RecutPanel active />
+            <RecutPanel
+              active
+              onLoadExample={
+                import.meta.env.STEMPROOF_SITE
+                  ? async (signal) => {
+                      const specs = [
+                        ['wav', 'masters/a.wav', 'a.wav', 'audio/wav'],
+                        ['brief', 'briefs/a.json', 'a.json', 'application/json'],
+                        ['policy', 'trust/policy.json', 'policy.json', 'application/json'],
+                        ['validators', 'trust/validators.toml', 'validators.toml', 'application/toml'],
+                      ] as const
+                      const loaded = await Promise.all(
+                        specs.map(async ([key, path, name, type]) => {
+                          const item = await checkedFile(path, signal)
+                          return [key, new File([item.file], name, { type })] as const
+                        }),
+                      )
+                      return Object.fromEntries(loaded)
+                    }
+                  : undefined
+              }
+            />
           ) : mode === 'settings' ? (
             <Settings />
           ) : mode === 'team' ? (
-            <Suspense fallback={<p role="status">Opening team…</p>}>
+            <Suspense
+              fallback={
+                <section className="room">
+                  <p role="status" className="room-note">
+                    Opening team…
+                  </p>
+                </section>
+              }
+            >
               <Team
                 onReview={(file) => {
                   if (modeFromHash() !== 'team') return
@@ -565,6 +705,7 @@ export function App({
                   location.hash = 'contributor'
                 }}
               />
+              {!collaboration && <SoundField scene="team" />}
             </Suspense>
           ) : mode === 'Testnet examples' ? (
             <Examples start={() => {
@@ -585,12 +726,19 @@ export function App({
               {entry && !entry.status && (
                 <div className="fc-band">
                   <Progress step={2} />
-                  <h2>{entry.data.title}</h2>
-                  <p className="section-lead">
-                    {entry.data.setupOnly
-                      ? 'Your mix is saved. Confirm the contributor list before choosing the editor and sending requests.'
-                      : 'Reopen the original team setup to check saved responses and continue collecting approvals.'}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2>{entry.data.title || 'Untitled campaign'}</h2>
+                      <p className="section-lead m-0">
+                        {entry.data.setupOnly
+                          ? `${entry.data.digests.filter(Boolean).length}/3 stems and contributors saved. Connect your reviewed team setup file to request quotes.`
+                          : 'Reopen the original team setup to check saved responses and continue collecting approvals.'}
+                      </p>
+                    </div>
+                    <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#projects">
+                      Back to projects
+                    </a>
+                  </div>
                 </div>
               )}
               <TrustSetup
@@ -612,5 +760,6 @@ export function App({
         </main>
       </Sharing>
     </AppShell>
+    </WalletProvider>
   )
 }

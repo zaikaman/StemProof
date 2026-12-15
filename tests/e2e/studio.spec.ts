@@ -104,6 +104,7 @@ test('unsigned project sends exact native samples to Web Audio and closes the de
   await page.getByLabel('Validator snapshot').setInputFiles('fixtures/trust/validators.toml')
   await page.getByRole('button', { name: 'Check trust files' }).click()
   await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: /3\. Recordings & mix/ }).click()
   const frames = 4800
   const recipe = Buffer.alloc(57)
   recipe[0] = 1
@@ -118,7 +119,7 @@ test('unsigned project sends exact native samples to Web Audio and closes the de
     recipe.writeUInt32BE(frames, 10 + 17 * i)
     recipe.writeUInt32BE(65536, 18 + 17 * i)
     await page.getByLabel(part + ' WAV').setInputFiles(file)
-    await expect(page.getByText(/4800 frames/)).toHaveCount(i + 1)
+    await expect(page.getByText(/4,?800 frames/)).toHaveCount(i + 1)
   }
   const out = info.outputPath('reference.wav')
   execFileSync(resolve('dist/stemproof.exe'), ['render', recipe.toString('hex'), ...files, out])

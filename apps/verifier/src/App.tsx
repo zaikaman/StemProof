@@ -1,6 +1,6 @@
 import { Delivery } from './Delivery'
 import { takeDelivery } from '@stemproof/ui'
-import { Sharing } from '@stemproof/studio-host'
+import { Sharing, TopbarControls } from '@stemproof/studio-host'
 import { useEffect, useState } from 'react'
 import { recordAction } from '@stemproof/ui'
 import { Mark } from '@stemproof/ui/site'
@@ -12,6 +12,8 @@ import {
   navigation,
   Fingerprint,
   GridTick,
+  IconArrowRight,
+  IconChevronDown,
   IconFolder,
   IconKey,
   IconLayers,
@@ -68,6 +70,9 @@ function ReviewPanel({
   const single = !session.files['wav-a'] || !session.files['wav-b']
   const missing = report.overall === 'unknown' && report.findings.some((f) => f.reason === 'EVIDENCE_MISSING')
   const download = <ReportActions review={result} slot={slot} run={session.run} />
+  const [open, setOpen] = useState(false)
+  const [tab, setTab] = useState<'checks' | 'payments' | 'agreements'>('checks')
+  const activeTab = hidePayments && tab === 'payments' ? 'checks' : tab
   return (
     <article className="fc-band review-panel" data-testid={'review-' + slot}>
       {!single && (
@@ -83,26 +88,73 @@ function ReviewPanel({
         </div>
       )}
       {!missing && (!single || report.overall !== 'pass') && download}
-      <details className="review-more">
-        <summary>View detailed checks</summary>
-        {missing && download}
-        {c.editionDigest && (
-          <div className="edition-chip">
-            <span>Edition</span>
-            <Fingerprint label="Edition digest" value={c.editionDigest} />
+      <div className="review-more">
+        <div className="review-more-bar">
+          <button
+            type="button"
+            className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+          >
+            <IconChevronDown size={14} className={open ? 'rotate-180' : ''} />
+            View detailed checks
+          </button>
+        </div>
+        <div className="review-more-body mt-4" hidden={!open}>
+          {missing && download}
+          <div className="review-more-meta">
+            {c.editionDigest && (
+              <div className="edition-chip">
+                <span>Edition</span>
+                <Fingerprint label="Edition digest" value={c.editionDigest} />
+              </div>
+            )}
+            <div className="fc-segmented" role="tablist" aria-label="Detailed inspection">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'checks'}
+                className="fc-seg-btn"
+                onClick={() => setTab('checks')}
+              >
+                Checks
+              </button>
+              {!hidePayments && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'payments'}
+                  className="fc-seg-btn"
+                  onClick={() => setTab('payments')}
+                >
+                  Payments
+                </button>
+              )}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'agreements'}
+                className="fc-seg-btn"
+                onClick={() => setTab('agreements')}
+              >
+                Agreements
+              </button>
+            </div>
           </div>
-        )}
 
-        {!single && c.backupUsed && (
-          <p className="sp-alert sp-alert-info mt-3">
-            Backup used. Identical stripped audio cannot identify the original purchase.
-          </p>
-        )}
+          {!single && c.backupUsed && (
+            <p className="sp-alert sp-alert-info mt-3">
+              Backup used. Identical stripped audio cannot identify the original purchase.
+            </p>
+          )}
 
-        <Findings report={report} />
-        {!hidePayments && <Payments review={result} />}
-        <Agreements review={result} />
-      </details>
+          <div role="tabpanel" className="mt-4">
+            {activeTab === 'checks' && <Findings report={report} />}
+            {activeTab === 'payments' && !hidePayments && <Payments review={result} />}
+            {activeTab === 'agreements' && <Agreements review={result} />}
+          </div>
+        </div>
+      </div>
     </article>
   )
 }
@@ -180,7 +232,7 @@ function Review({ brief }: { brief: boolean }) {
   const sidebarFooter = (
     <div className="fc-side-status">
       <div className="flex items-center justify-between gap-2">
-          <span className="offline">{projectScope()?'Team review':'Offline'}</span>
+        <span className="mode-pill">{projectScope() ? 'Team review' : 'Offline'}</span>
         <span className="sp-mono text-xs text-[var(--alpha-56)]">In memory</span>
       </div>
       <div className="side-trust-dots">
@@ -207,24 +259,31 @@ function Review({ brief }: { brief: boolean }) {
       }
       headerLeft={
         <div className="flex items-center gap-2">
-          <span className="topbar-label">Verifier</span>
+          <span className="fc-topbar-title">
+            {import.meta.env.STEMPROOF_SITE ? 'Verify a file' : 'Verifier'}
+          </span>
         </div>
       }
       headerRight={
-        hasAnyFile ? (
-          <button
-            type="button"
-            className="fc-btn fc-btn-secondary fc-btn-sm"
-            onClick={() => {
-              session.select()
-              resetForm((n) => n + 1)
-              showCompare(false)
-              flip(false)
-              setActive('a')
-            }}
-          >
-            Reset
-          </button>
+        hasAnyFile || TopbarControls ? (
+          <>
+            {hasAnyFile && (
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={() => {
+                  session.select()
+                  resetForm((n) => n + 1)
+                  showCompare(false)
+                  flip(false)
+                  setActive('a')
+                }}
+              >
+                Reset
+              </button>
+            )}
+            {TopbarControls && <TopbarControls />}
+          </>
         ) : undefined
       }
     >
@@ -233,8 +292,8 @@ function Review({ brief }: { brief: boolean }) {
           <GridTick className="fc-tick-bl" />
           <GridTick className="fc-tick-br" />
 
-          <div className="console-head">
-            <h1>
+          <div className="fc-page-head">
+            <h1 className="fc-page-title">
               {result && file ? (
                 <bdi>{title?.toLowerCase() === slot ? 'Master ' + slot.toUpperCase() : title}</bdi>
               ) : (
@@ -262,22 +321,34 @@ function Review({ brief }: { brief: boolean }) {
           </div>
 
           {!file && (
-            <p className="room-note">
-              Start with the private StemProof WAV from your producer. A listening copy needs its matching
-              evidence backup. Checks run on this device.{' '}
+            <>
+              <p className="room-note">
+                Start with the private StemProof WAV from your producer. A listening copy needs its matching
+                evidence backup. Checks run on this device.
+              </p>
               {import.meta.env.STEMPROOF_SITE && (
-                <>
-                  <a className="sp-link-btn mr-4" href="#listen">Try the example</a>
-                  <a className="sp-link-btn" href="#examples">Offline example files</a>
-                </>
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#listen">
+                    <span>Try the example</span>
+                    <IconArrowRight size={14} />
+                  </a>
+                  <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#examples">
+                    <span>Offline example files</span>
+                    <IconArrowRight size={14} />
+                  </a>
+                </div>
               )}
-            </p>
+            </>
           )}
           <div className="fc-console mt-4">
             <div className="review-first">
               <h3>1. Producer’s mix</h3>
               {!compare && !session.files['wav-b'] && (
-                <button className="sp-link-btn" onClick={() => showCompare(true)}>
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  onClick={() => showCompare(true)}
+                >
                   Compare another mix
                 </button>
               )}

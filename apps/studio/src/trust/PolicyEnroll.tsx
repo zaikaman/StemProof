@@ -5,10 +5,20 @@ import { useContext } from 'react'
 import { ShareContext } from '../shareContext'
 import { useEffect, useState, type FormEvent } from 'react'
 import { validatePolicy } from '@stemproof/generated/stemproof.js'
-import { Fingerprint, GridTick, IconPlus, SleevePrint, StatusBadge } from '@stemproof/ui'
+import {
+  Dialog,
+  Fingerprint,
+  GridTick,
+  IconExternalLink,
+  IconInfo,
+  IconPlus,
+  IconX,
+  SleevePrint,
+  StatusBadge,
+} from '@stemproof/ui'
 import { TESTNET } from '../../../../packages/stellar/src/deployment'
 import defaultValidatorsToml from '../../../../fixtures/trust/validators.toml?raw'
-import type { Policy } from '@stemproof/stellar'
+import { testnetContractUrl, type Policy } from '@stemproof/stellar'
 import { randomId } from '../orders/project'
 
 export interface TrustBundle {
@@ -108,6 +118,7 @@ export function PolicyEnroll({
   const [checkedDeployment, checkDeployment] = useState(false)
   const approved = checkedDeployment && !!validatorHash && signers.every((row) => row.confirmed)
   const [built, setBuilt] = useState<TrustBundle | null>(null)
+  const [showDeployment, setShowDeployment] = useState(false)
 
   const validatorBytes = useDefaultValidators ? encoder.encode(defaultValidatorsToml) : customValidators
 
@@ -283,26 +294,83 @@ export function PolicyEnroll({
       <fieldset disabled={busy} className="fieldset-reset">
         <div className="fc-band fc-band-tight">
           <div className="deployment-head">
-            <h3>Testnet deployment</h3>
-            <StatusBadge tone="info">{TESTNET.epoch}</StatusBadge>
+            <div className="flex items-center gap-3 flex-wrap">
+              <SleevePrint id={TESTNET.deploymentWasmHash} />
+              <div>
+                <h3>Testnet deployment</h3>
+                <span className="sp-field-hint sp-mono">
+                  Checkout {TESTNET.checkout.slice(0, 8)}…{TESTNET.checkout.slice(-6)}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <StatusBadge tone="info">{TESTNET.epoch}</StatusBadge>
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={() => setShowDeployment(true)}
+              >
+                <IconInfo size={13} />
+                <span>Deployment details</span>
+              </button>
+            </div>
           </div>
-          <div className="deployment-print">
-            <SleevePrint id={TESTNET.deploymentWasmHash} />
-          </div>
-          <dl className="kv-grid mt-3">
-            <dt>Checkout contract</dt>
-            <dd>
-              <Fingerprint label="Checkout contract" value={TESTNET.checkout} />
-            </dd>
-            <dt>Native XLM SAC</dt>
-            <dd>
-              <Fingerprint label="Native SAC" value={TESTNET.nativeSac} />
-            </dd>
-            <dt>WASM hash</dt>
-            <dd>
-              <Fingerprint label="Deployment WASM hash" value={TESTNET.deploymentWasmHash} />
-            </dd>
-          </dl>
+          <Dialog.Root open={showDeployment} onOpenChange={setShowDeployment}>
+            <Dialog.Portal>
+              <Dialog.Overlay className="scrim" />
+              <Dialog.Content className="inspector inspector-wide" aria-label="Testnet deployment">
+                <div className="sp-modal-head">
+                  <div>
+                    <Dialog.Title>Testnet deployment</Dialog.Title>
+                    <Dialog.Description>{TESTNET.epoch}</Dialog.Description>
+                  </div>
+                  <Dialog.Close asChild>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                      aria-label="Close"
+                    >
+                      <IconX size={15} />
+                    </button>
+                  </Dialog.Close>
+                </div>
+                <dl className="kv-grid mt-4">
+                  <dt>Checkout contract</dt>
+                  <dd className="flex flex-wrap items-center gap-2">
+                    <Fingerprint label="Checkout contract" value={TESTNET.checkout} />
+                    {import.meta.env.STEMPROOF_SITE && (
+                      <a
+                        className="sp-explorer-link"
+                        href={testnetContractUrl(TESTNET.checkout)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Stellar Lab <IconExternalLink size={12} />
+                      </a>
+                    )}
+                  </dd>
+                  <dt>Native XLM SAC</dt>
+                  <dd className="flex flex-wrap items-center gap-2">
+                    <Fingerprint label="Native SAC" value={TESTNET.nativeSac} />
+                    {import.meta.env.STEMPROOF_SITE && (
+                      <a
+                        className="sp-explorer-link"
+                        href={testnetContractUrl(TESTNET.nativeSac)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Stellar Lab <IconExternalLink size={12} />
+                      </a>
+                    )}
+                  </dd>
+                  <dt>WASM hash</dt>
+                  <dd>
+                    <Fingerprint label="Deployment WASM hash" value={TESTNET.deploymentWasmHash} />
+                  </dd>
+                </dl>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
         </div>
 
         <div className="fc-band">
@@ -413,7 +481,7 @@ export function PolicyEnroll({
             </div>
           </div>
 
-          <p className="section-lead">
+          <p className="section-lead mt-2">
             An independent reviewer must check each entry. Label team-controlled roles. Never copy identities
             from an offer or WAV.
           </p>
@@ -497,7 +565,7 @@ export function PolicyEnroll({
                     </label>
                   )}
                 </div>
-                <label className="flex gap-2 mt-3">
+                <label className="consent-check mt-3">
                   <input
                     type="checkbox"
                     checked={!!row.confirmed}
@@ -505,13 +573,15 @@ export function PolicyEnroll({
                     aria-label={'Confirmed signer ' + (idx + 1) + ' independently'}
                     onChange={(e) => updateSigner(row.id, { confirmed: e.target.checked })}
                   />
-                  I confirmed this role, full public key and any payout with the owner over a separate
-                  channel.
+                  <span>
+                    I confirmed this role, full public key and any payout with the owner over a separate
+                    channel.
+                  </span>
                 </label>
               </div>
             ))}
           </div>
-          <label className="flex gap-2 mt-4">
+          <label className="consent-check mt-4">
             <input
               type="checkbox"
               required
@@ -522,7 +592,7 @@ export function PolicyEnroll({
                 setBuilt(null)
               }}
             />
-            I independently verified the deployment, epoch, ledger range and validator hash.
+            <span>I independently verified the deployment, epoch, ledger range and validator hash.</span>
           </label>
           <div className="flex justify-end mt-4">
             <button type="submit" disabled={!approved} className="fc-btn fc-btn-primary">

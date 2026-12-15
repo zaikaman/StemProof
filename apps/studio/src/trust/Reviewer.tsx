@@ -1,47 +1,154 @@
-import { useState } from 'react'
-import { MessageCopy, reviewKit } from '@stemproof/ui'
+import { useRef, useState } from 'react'
+import {
+  Dialog,
+  GridTick,
+  IconArrowLeft,
+  IconDownload,
+  IconFile,
+  IconInfo,
+  IconKey,
+  IconLayers,
+  IconPlus,
+  IconX,
+  MessageCopy,
+  SoundField,
+  SymbolIcon,
+  reviewKit,
+} from '@stemproof/ui'
 import { PolicyEnroll, downloadBytes, type TrustBundle } from './PolicyEnroll'
 import { TrustSetup } from './TrustSetup'
+import './reviewer.css'
+
+function ReviewSteps() {
+  return (
+    <ol className="review-steps-list">
+      <li>
+        <span>
+          <IconKey size={19} />
+        </span>
+        <div>
+          <h2>Contact each signer</h2>
+          <p>
+            Ask each musician and the editor separately for their public signing key. Confirm each musician’s
+            Stellar testnet payout address. Never request a private file or password.
+          </p>
+        </div>
+      </li>
+      <li>
+        <span>
+          <IconLayers size={19} />
+        </span>
+        <div>
+          <h2>Verify the testnet details</h2>
+          <p>
+            Check the deployment record, validator fingerprint and ledger range with a trusted network
+            administrator. Confirm even the suggested values. If anything is missing, stop and ask.
+          </p>
+        </div>
+      </li>
+      <li>
+        <span>
+          <SymbolIcon name="team" />
+        </span>
+        <div>
+          <h2>Share the reviewed roster</h2>
+          <p>
+            Check the roster, then send the same team file directly to the producer and client. Review it
+            again after a testnet reset.
+          </p>
+        </div>
+      </li>
+    </ol>
+  )
+}
 
 export function Reviewer() {
   const [mode, choose] = useState<'new' | 'existing'>()
+  const [startedDraft, setStartedDraft] = useState(false)
+  const existing = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState<TrustBundle>()
   const [confirmed, confirm] = useState(false)
+  const [showDetails, setShowDetails] = useState(false)
+  const [showChecklist, setShowChecklist] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  function returnToHeading() {
+    window.scrollTo(0, 0)
+    requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }))
+  }
   function open(t: TrustBundle) {
     setReady(t)
     confirm(false)
-    window.scrollTo(0, 0)
+    returnToHeading()
   }
   if (ready)
     return (
-      <section className="room">
-        <h2>Check the roster before sending</h2>
+      <section className="fc-band">
+        <h1 className="fc-page-title" tabIndex={-1} ref={heading}>
+          Check the roster before sending
+        </h1>
         <p className="room-note">
           Read each full key and payout back to its owner using a known contact. Check the deployment and
           coverage with the network administrator. Local validation alone can’t identify these people.
         </p>
-        <p className="room-note">
-          {ready.policy.epoch} · Ledgers {ready.policy.firstLedger} to {ready.policy.lastLedger}
-        </p>
-        <details className="mb-3">
-          <summary>Deployment and validator details</summary>
-          <pre className="agreement-pre">
-            {JSON.stringify({ ...ready.policy, signers: undefined }, null, 2)}
-          </pre>
-        </details>
-        {ready.policy.signers.map((s) => (
-          <div className="person-row" key={s.publicKey}>
-            <strong>
-              <bdi>{s.displayLabel}</bdi> · {s.role}
-            </strong>
-            <p className="sp-field-hint break-all">Signing key · {s.publicKey}</p>
-            {s.role === 'musician' && <p className="sp-field-hint break-all">Payout · {s.payout}</p>}
+        <div className="fc-console review-roster">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <p className="sp-mono">
+              {ready.policy.epoch} · Ledgers {ready.policy.firstLedger} to {ready.policy.lastLedger}
+            </p>
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              onClick={() => setShowDetails(true)}
+            >
+              <IconInfo size={13} />
+              <span>Deployment and validator details</span>
+            </button>
           </div>
-        ))}
-        <label className="consent-check mt-4">
-          <input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} />I
-          independently checked the deployment, coverage, identities, keys and payouts.
-        </label>
+          <Dialog.Root open={showDetails} onOpenChange={setShowDetails}>
+            <Dialog.Portal>
+              <Dialog.Overlay className="scrim" />
+              <Dialog.Content className="inspector inspector-wide" aria-label="Deployment and validator details">
+                <div className="sp-modal-head">
+                  <div>
+                    <Dialog.Title>Deployment and validator details</Dialog.Title>
+                    <Dialog.Description>{ready.policy.epoch}</Dialog.Description>
+                  </div>
+                  <Dialog.Close asChild>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                      aria-label="Close"
+                    >
+                      <IconX size={15} />
+                    </button>
+                  </Dialog.Close>
+                </div>
+                <pre className="agreement-pre mt-3">
+                  {JSON.stringify({ ...ready.policy, signers: undefined }, null, 2)}
+                </pre>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+          {ready.policy.signers.map((s) => (
+            <div className="review-signer" key={s.publicKey}>
+              <strong>
+                <bdi>{s.displayLabel}</bdi> · {s.role}
+              </strong>
+              <p>
+                Signing key <code>{s.publicKey}</code>
+              </p>
+              {s.role === 'musician' && (
+                <p>
+                  Payout <code>{s.payout}</code>
+                </p>
+              )}
+            </div>
+          ))}
+          <label className="consent-check">
+            <input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} />I
+            independently checked the deployment, coverage, identities, keys and payouts.
+          </label>
+        </div>
         <p className="room-note mt-4">
           Send the same file directly to the producer and client through a trusted private channel. They can
           confirm its source by calling you. The producer opens it in team setup. The client uses it as the
@@ -60,7 +167,7 @@ export function Reviewer() {
               )
             }
           >
-            Download team setup file
+            <IconDownload /> Download team setup file
           </button>
           {confirmed && (
             <MessageCopy
@@ -70,64 +177,119 @@ export function Reviewer() {
           )}
           <button
             type="button"
-            className="sp-link-btn"
+            className="fc-btn fc-btn-secondary"
             onClick={() => {
               setReady(undefined)
               choose(undefined)
+              setStartedDraft(false)
+              returnToHeading()
             }}
           >
-            Review another team
+            <IconArrowLeft size={14} />
+            <span>Review another team</span>
           </button>
         </div>
       </section>
     )
   return (
     <>
-      <section className="room">
-        <h2>Confirm a team independently</h2>
+      <section className="fc-band">
+        <GridTick className="fc-tick-bl" />
+        <GridTick className="fc-tick-br" />
+        <h1 className="fc-page-title" tabIndex={-1} ref={heading}>
+          Confirm a team independently
+        </h1>
         <p className="room-note">
           The producer and client rely on you to check who can sign and where test payments go. If you’re
           approving your own details, ask them to choose another reviewer.
         </p>
-        <ol className="key-instructions">
-          <li>
-            Contact each musician and the editor separately. Ask for their public signing keys and each
-            musician’s Stellar testnet payout address. Never request a private file or password.
-          </li>
-          <li>
-            Get the deployment record, validator fingerprint and covered ledger range from a trusted network
-            administrator. Compare them with the values below. Suggested values need your confirmation. If
-            anything is missing, pause and ask the administrator.
-          </li>
-          <li>
-            Check the roster, then send the reviewed team file directly to both parties. A testnet reset
-            requires a new review.
-          </li>
-        </ol>
-        <div className="flex gap-3 flex-wrap mt-4">
-          <button
-            type="button"
-            className={'fc-btn ' + (mode === 'existing' ? 'fc-btn-secondary' : 'fc-btn-primary')}
-            aria-pressed={mode === 'new'}
-            onClick={() => choose('new')}
-          >
-            Create a team file
-          </button>
-          <button
-            type="button"
-            className={'fc-btn ' + (mode === 'existing' ? 'fc-btn-primary' : 'fc-btn-secondary')}
-            aria-pressed={mode === 'existing'}
-            onClick={() => choose('existing')}
-          >
-            Check existing review files
-          </button>
+        <div className={mode ? 'review-method' : 'fc-console'}>
+          {mode ? (
+            <>
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={() => setShowChecklist(true)}
+              >
+                <IconInfo size={14} />
+                Review checklist
+              </button>
+              <Dialog.Root open={showChecklist} onOpenChange={setShowChecklist}>
+                <Dialog.Portal>
+                  <Dialog.Overlay className="scrim" />
+                  <Dialog.Content className="inspector inspector-wide" aria-label="Review checklist">
+                    <div className="sp-modal-head">
+                      <div>
+                        <Dialog.Title>Review checklist</Dialog.Title>
+                        <Dialog.Description>
+                          Steps to verify before sharing the reviewed roster.
+                        </Dialog.Description>
+                      </div>
+                      <Dialog.Close asChild>
+                        <button
+                          type="button"
+                          className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                          aria-label="Close"
+                        >
+                          <IconX size={15} />
+                        </button>
+                      </Dialog.Close>
+                    </div>
+                    <div className="mt-4">
+                      <ReviewSteps />
+                    </div>
+                  </Dialog.Content>
+                </Dialog.Portal>
+              </Dialog.Root>
+            </>
+          ) : (
+            <ReviewSteps />
+          )}
+          <div className={mode ? 'fc-segmented' : 'review-actions'} role="group" aria-label="Team file">
+            <button
+              type="button"
+              className={mode ? undefined : 'fc-btn fc-btn-primary'}
+              aria-pressed={mode === 'new'}
+              onClick={() => {
+                setStartedDraft(true)
+                choose('new')
+                window.scrollTo(0, 0)
+              }}
+            >
+              <IconPlus /> Create a team file
+            </button>
+            <button
+              type="button"
+              className={mode ? undefined : 'fc-btn fc-btn-secondary'}
+              aria-pressed={mode === 'existing'}
+              onClick={() => {
+                choose('existing')
+                window.scrollTo(0, 0)
+              }}
+            >
+              <IconFile /> Check existing review files
+            </button>
+          </div>
         </div>
       </section>
-      {mode === 'new' ? (
-        <PolicyEnroll onOpen={open} reviewer />
-      ) : mode === 'existing' ? (
-        <TrustSetup guided reviewer onOpen={open} />
-      ) : null}
+      {startedDraft && (
+        <div hidden={mode !== 'new'}>
+          <PolicyEnroll onOpen={open} reviewer />
+        </div>
+      )}
+      {mode && (
+        <div ref={existing} hidden={mode !== 'existing'}>
+          <TrustSetup
+            guided
+            reviewer
+            onOpen={(bundle) => {
+              // A file read can finish after the reviewer switches to their draft.
+              if (existing.current && !existing.current.hidden) open(bundle)
+            }}
+          />
+        </div>
+      )}
+      {!mode && <SoundField scene="review" />}
     </>
   )
 }

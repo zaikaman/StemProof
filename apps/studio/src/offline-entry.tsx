@@ -11,7 +11,7 @@ function OfflineStudio() {
   const [editing, setEditing] = useState(true)
   return (
     <AppShell className="studio-app"
-      headerLeft={<h1 className="studio-title">Offline studio</h1>}
+      headerLeft={<h1 className="fc-topbar-title">Offline studio</h1>}
       headerRight={<span className="mode-pill">Local files only</span>}
       groups={[{ title: 'Studio', items: [
         { id: 'recut', label: 'Recut', icon: <IconLayers />, active: editing, onClick: () => setEditing(true) },

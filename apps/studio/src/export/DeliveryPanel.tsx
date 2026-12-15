@@ -2,7 +2,7 @@ import { useContext } from 'react'
 import { ShareContext } from '../shareContext'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
-import { Fingerprint, IconDownload, StatusBadge } from '@stemproof/ui'
+import { Dialog, Fingerprint, IconCopy, IconDownload, IconFile, IconInfo, IconX, StatusBadge } from '@stemproof/ui'
 import { liveQuery } from 'dexie'
 import type { PurchaseSession } from '../timeline/Studio'
 import type { TimelineStore } from '../timeline/store'
@@ -38,6 +38,8 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
   const [busy, wait] = useState(false)
   const [committing, commit] = useState(false)
   const [confirm, prompt] = useState(false)
+  const [showEditions, setShowEditions] = useState(false)
+  const [showInstructions, setShowInstructions] = useState(false)
   const briefTicket = useRef(0)
   const ticket = useRef(0)
   const password = useRef<HTMLInputElement>(null)
@@ -210,20 +212,61 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
         </label>
       </div>
       {records.length > 0 && (
-        <details className="mt-3">
-          <summary>Saved editions ({records.length})</summary>
-          {records.map((r) => (
-            <button
-              key={r.key}
-              type="button"
-              disabled={busy}
-              className="fc-btn fc-btn-secondary mt-2"
-              onClick={() => open(r)}
-            >
-              Open {r.digest.slice(0, 16)} · {new Date(r.createdAt).toLocaleString()}
-            </button>
-          ))}
-        </details>
+        <div className="mt-3">
+          <button
+            type="button"
+            className="fc-btn fc-btn-secondary fc-btn-sm"
+            onClick={() => setShowEditions(true)}
+          >
+            <IconFile size={13} />
+            <span>Saved editions ({records.length})</span>
+          </button>
+          <Dialog.Root open={showEditions} onOpenChange={setShowEditions}>
+            <Dialog.Portal>
+              <Dialog.Overlay className="scrim" />
+              <Dialog.Content className="inspector" aria-label="Saved editions">
+                <div className="sp-modal-head">
+                  <div>
+                    <Dialog.Title>Saved editions ({records.length})</Dialog.Title>
+                    <Dialog.Description>
+                      Reopen a signed or prepared delivery stored on this device.
+                    </Dialog.Description>
+                  </div>
+                  <Dialog.Close asChild>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                      aria-label="Close"
+                    >
+                      <IconX size={15} />
+                    </button>
+                  </Dialog.Close>
+                </div>
+                <div className="sp-modal-list">
+                  {records.map((r) => (
+                    <div key={r.key} className="sp-modal-row">
+                      <div className="sp-modal-row-main">
+                        <div className="sp-modal-row-title sp-mono">{r.digest.slice(0, 16)}…</div>
+                        <p className="sp-field-hint mt-1">{new Date(r.createdAt).toLocaleString()}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="fc-btn fc-btn-secondary fc-btn-sm"
+                        onClick={() => {
+                          setShowEditions(false)
+                          open(r)
+                        }}
+                      >
+                        Open {r.digest.slice(0, 16)} · {new Date(r.createdAt).toLocaleString()}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        </div>
       )}
       {prepared && (
         <>
@@ -277,7 +320,7 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
                   Confirm this original mix, the master fingerprint above and the recipient before signing.
                   Your key stays on this device.
                 </p>
-                <div className="mix-line mt-2">
+                <div className="mix-line items-end mt-3">
                   <label className="sp-field">
                     Encrypted editor key
                     <input ref={key} type="file" className="sp-input" disabled={busy} />
@@ -319,66 +362,107 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
         </p>
       )}
       {sizes && client && (
-        <details className="my-4">
-          <summary>Delivery instructions for {client.label}</summary>
-          <p className="room-note">
-            {sizes.private
-              ? 'Send the private WAV or the listening WAV with its matching backup only to the approved recipient. Ask them to open Verify WAV and add the independently confirmed brief, policy and validators.'
-              : 'Send only the listening WAV. Private sources and agreements cannot be handed off.'}
-          </p>
+        <div className="my-4">
           <button
-            className="fc-btn fc-btn-secondary"
             type="button"
-            onClick={(e) => {
-              const body = e.currentTarget.previousElementSibling?.textContent ?? ''
-              void navigator.clipboard
-                .writeText(client.label + '\n' + body)
-                .then(() => tell('Instructions copied.'))
-                .catch(() => tell('Select and copy the instructions above.'))
-            }}
+            className="fc-btn fc-btn-secondary fc-btn-sm"
+            onClick={() => setShowInstructions(true)}
           >
-            Copy instructions
+            <IconInfo size={14} />
+            <span>Delivery instructions for {client.label}</span>
           </button>
-        </details>
+          <Dialog.Root open={showInstructions} onOpenChange={setShowInstructions}>
+            <Dialog.Portal>
+              <Dialog.Overlay className="scrim" />
+              <Dialog.Content className="inspector" aria-label={`Delivery instructions for ${client.label}`}>
+                <div className="sp-modal-head">
+                  <div>
+                    <Dialog.Title>Delivery instructions for {client.label}</Dialog.Title>
+                    <Dialog.Description>Share only the approved delivery files.</Dialog.Description>
+                  </div>
+                  <Dialog.Close asChild>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                      aria-label="Close"
+                    >
+                      <IconX size={15} />
+                    </button>
+                  </Dialog.Close>
+                </div>
+                <p className="room-note mt-3">
+                  {sizes.private
+                    ? 'Send the private WAV or the listening WAV with its matching backup only to the approved recipient. Ask them to open Verify WAV and add the independently confirmed brief, policy and validators.'
+                    : 'Send only the listening WAV. Private sources and agreements cannot be handed off.'}
+                </p>
+                <div className="sp-modal-footer">
+                  <button
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
+                    type="button"
+                    onClick={() => {
+                      const body = sizes.private
+                        ? 'Send the private WAV or the listening WAV with its matching backup only to the approved recipient. Ask them to open Verify WAV and add the independently confirmed brief, policy and validators.'
+                        : 'Send only the listening WAV. Private sources and agreements cannot be handed off.'
+                      void navigator.clipboard
+                        .writeText(client.label + '\n' + body)
+                        .then(() => tell('Instructions copied.'))
+                        .catch(() => tell('Select and copy the instructions above.'))
+                    }}
+                  >
+                    <IconCopy size={13} />
+                    <span>Copy instructions</span>
+                  </button>
+                  <Dialog.Close asChild>
+                    <button type="button" className="fc-btn fc-btn-primary fc-btn-sm">
+                      Done
+                    </button>
+                  </Dialog.Close>
+                </div>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        </div>
       )}
       {outputs.map(([mode, label, detail]) => (
         <div key={mode} className="mix-output">
           <div>
             <strong>{label[0]!.toUpperCase() + label.slice(1)}</strong>
             {!!sizes?.[mode] && <span className="sp-mono"> · {sizes[mode].toLocaleString()} bytes</span>}
-            <p className="sp-field-hint">{detail}</p>
+            <p className="sp-field-hint mt-1">{detail}</p>
           </div>
-          <button
-            type="button"
-            disabled={!sizes?.[mode] || busy}
-            className="fc-btn fc-btn-secondary"
-            onClick={() => send(mode)}
-          >
-            <IconDownload size={14} />
-            Download {label}
-          </button>
-          {share && sizes?.[mode] && prepared && client && (
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              disabled={busy}
-              className="sp-link-btn"
-              onClick={() =>
-                share({
-                  kind: mode,
-                  edition: prepared.digest,
-                  size: sizes[mode],
-                  recipientId: client.recipientId,
-                  read: () => {
-                    if (store.getState().revision !== prepared.revision || !validate(prepared)[mode])
-                      throw Error('Delivery changed. Verify the edition again.')
-                    return write(prepared.input, mode)
-                  },
-                })
-              }
+              disabled={!sizes?.[mode] || busy}
+              className="fc-btn fc-btn-secondary"
+              onClick={() => send(mode)}
             >
-              Share {label}
+              <IconDownload size={14} />
+              Download {label}
             </button>
-          )}
+            {share && sizes?.[mode] && prepared && client && (
+              <button
+                type="button"
+                disabled={busy}
+                className="sp-link-btn"
+                onClick={() =>
+                  share({
+                    kind: mode,
+                    edition: prepared.digest,
+                    size: sizes[mode],
+                    recipientId: client.recipientId,
+                    read: () => {
+                      if (store.getState().revision !== prepared.revision || !validate(prepared)[mode])
+                        throw Error('Delivery changed. Verify the edition again.')
+                      return write(prepared.input, mode)
+                    },
+                  })
+                }
+              >
+                Share {label}
+              </button>
+            )}
+          </div>
         </div>
       ))}
       {share && sizes && (

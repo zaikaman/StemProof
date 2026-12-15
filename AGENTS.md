@@ -30,7 +30,7 @@ Work only on the `main` branch. Do not create, switch to, or use feature, releas
 ## Coding Rules
 - Use the find-docs skill when you need up-to-date documentation.
 - Do not write mock or fake code, or hardcode anything, everything must be production-ready and real.
-- Use the impeccable skill when you're working with UI tasks, and make sure your UI work stays consistent with the rest of the app's design.
+- Use the impeccable skill when you're working with UI tasks, and make sure your UI work stays consistent with the rest of the app's design, we want users to feel like they're using a real product and a masterpiece of art at the same time.
 - Do not use emojis anywhere, docs, frontend code, no where.
 - Do not commit anything yourself, unless the user asks for it or approves.
 - Do not use subagents yourself, unless the user asks for it or approves.

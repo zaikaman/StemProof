@@ -62,6 +62,7 @@ test('quota exhaustion preserves a retryable project', async ({ page }) => {
   await page.getByLabel('Validator snapshot').setInputFiles('fixtures/trust/validators.toml')
   await page.getByRole('button', { name: 'Check trust files' }).click()
   await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('button', { name: /3\. Recordings & mix/ }).click()
   const drums = page.getByLabel('Drums WAV')
   await drums.setInputFiles('fixtures/audio/drums.wav')
   await expect(page.getByRole('alert')).toContainText(/free.*space/i)

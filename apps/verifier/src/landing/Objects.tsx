@@ -156,11 +156,11 @@ export function Waveform() {
   )
 }
 
-export function Report({ brief }: { brief: string }) {
+export function Report({ brief, showMismatch }: { brief: string; showMismatch: boolean }) {
   return (
     <div className="papers" aria-hidden="true">
       {['B', 'A'].map((side) => (
-        <div key={side} className="page-proof" data-match={brief === side}>
+        <div key={side} className="page-proof" data-front={showMismatch ? side !== brief : side === brief}>
           <div className="proof-head">
             <Mark /> StemProof <small>Sample report</small>
           </div>

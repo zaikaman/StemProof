@@ -153,8 +153,8 @@ export function Room({ recent, returning }: { recent: ReactNode; returning: bool
           dismiss={dismiss}
         />
       ) : (
-        <div className="welcome-back">
-          <h1>Home</h1>
+        <div className="fc-page-head">
+          <h1 className="fc-page-title">Home</h1>
           <button className="fc-btn fc-btn-secondary" ref={replay} onClick={() => setShow(true)}>
             <SymbolIcon name="record" /> Choose a task
           </button>

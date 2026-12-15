@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ConnectedTrust, projectScope } from '@stemproof/ui'
-import { GridTick, IconFile, SoundField, readReviewKit } from '@stemproof/ui'
+import { Dialog, GridTick, IconChevronDown, IconFile, IconX, SoundField, readReviewKit } from '@stemproof/ui'
 import { validatePolicy } from '@stemproof/generated/stemproof.js'
 import { resolveProfile, type Policy } from '@stemproof/stellar'
 import { PolicyEnroll, type TrustBundle } from './PolicyEnroll'
@@ -26,12 +26,13 @@ export function TrustSetup({
   const [busy, setBusy] = useState(false)
   const [policyName, setPolicyName] = useState('')
   const [validatorsName, setValidatorsName] = useState('')
+  const [showSeparate, setShowSeparate] = useState(!guided || reviewer)
   const scope = projectScope()
   const [independent, selectIndependent] = useState(false)
   if (scope && !reviewer && !independent)
     return (
       <section className="fc-band">
-        <h2>Managed testnet setup</h2>
+        <h2 className="fc-page-title">Managed testnet setup</h2>
         <ConnectedTrust
           scope={scope}
           historical={false}
@@ -89,9 +90,11 @@ export function TrustSetup({
         <div className="fc-band">
           <GridTick className="fc-tick-bl" />
           <GridTick className="fc-tick-br" />
-          <div className="section-top">
+          <div className="fc-page-head">
             <div>
-              <h2>{tab === 'open' ? 'Open a testnet workspace' : 'Enroll a new testnet policy'}</h2>
+              <h2 className="fc-page-title">
+                {tab === 'open' ? 'Open a testnet workspace' : 'Enroll a new testnet policy'}
+              </h2>
               <p className="section-lead">
                 {tab === 'open'
                   ? 'Confirm who can sign and where payments go. Import files from your independent reviewer or enroll your contributors. Stellar testnet uses test funds.'
@@ -126,26 +129,36 @@ export function TrustSetup({
               </>
             )}
           </p>
-          <label className="fc-btn fc-btn-primary relative">
-            <input
-              type="file"
-              accept=".spteam"
-              className="sr-only-file"
-              aria-label="Team setup file"
-              disabled={busy}
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                e.target.value = ''
-                if (f) void load(f)
-              }}
-            />
-            <IconFile size={14} />
-            Open team setup file
-          </label>
-          <details className="mt-4" open={!guided || reviewer}>
-            <summary>Use separate review files</summary>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="fc-btn fc-btn-primary relative">
+              <input
+                type="file"
+                accept=".spteam"
+                className="sr-only-file"
+                aria-label="Team setup file"
+                disabled={busy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  e.target.value = ''
+                  if (f) void load(f)
+                }}
+              />
+              <IconFile size={14} />
+              Open team setup file
+            </label>
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary sp-chevron-toggle"
+              aria-expanded={showSeparate}
+              onClick={() => setShowSeparate((v) => !v)}
+            >
+              <span>Use separate review files</span>
+              <IconChevronDown size={14} />
+            </button>
+          </div>
+          {showSeparate && (
             <form
-              className="mt-3"
+              className="mt-4"
               onSubmit={(e) => {
                 e.preventDefault()
                 void load(new FormData(e.currentTarget))
@@ -214,7 +227,7 @@ export function TrustSetup({
                 </div>
               </fieldset>
             </form>
-          </details>
+          )}
           {error && (
             <p role="alert" className="sp-alert sp-alert-fail mt-3">
               {error}

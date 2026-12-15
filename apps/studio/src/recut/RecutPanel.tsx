@@ -3,13 +3,19 @@ import { useContext } from 'react'
 import { ShareContext } from '../shareContext'
 import { useEffect, useRef, useState } from 'react'
 import {
+  Dialog,
   Fingerprint,
   MessageCopy,
   formatUtcSeconds,
   GridTick,
+  IconArrowRight,
+  IconExternalLink,
   IconFile,
+  IconInfo,
+  IconX,
   SoundField,
   StatusBadge,
+  testnetTxUrl,
 } from '@stemproof/ui'
 import { downloadBytes } from '../export/download'
 import { duration } from '../timeline/units'
@@ -31,7 +37,13 @@ const fields = [
   ['validators', 'Validators', '.toml', 'Matching validator snapshot'],
 ] as const
 
-export function RecutPanel({ active }: { active: boolean }) {
+export function RecutPanel({
+  active,
+  onLoadExample,
+}: {
+  active: boolean
+  onLoadExample?: ((signal: AbortSignal) => Promise<Files>) | undefined
+}) {
   const share = useContext(ShareContext)
   const [files, setFiles] = useState<Files>(() => takeEditorFiles() ?? {})
   const [original, setOriginal] = useState<Extract<Response, { action: 'opened' }>>()
@@ -39,8 +51,12 @@ export function RecutPanel({ active }: { active: boolean }) {
   const [saved, setSaved] = useState<Extract<Response, { action: 'saved' }>>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState<keyof typeof progress>()
+  const [loadingExample, setLoadingExample] = useState(false)
   const [start, setStart] = useState(0)
+  const [showVerification, setShowVerification] = useState(false)
+  const [showChecks, setShowChecks] = useState(false)
   const worker = useRef<Worker | undefined>(undefined)
+  const exampleAbort = useRef<AbortController | null>(null)
   const version = useRef(0)
   const timer = useRef<number | undefined>(undefined)
   const signing = busy === 'sign'
@@ -50,7 +66,28 @@ export function RecutPanel({ active }: { active: boolean }) {
     worker.current?.terminate()
     worker.current = undefined
   }
-  useEffect(() => stop, [])
+  useEffect(() => () => {
+    exampleAbort.current?.abort()
+    stop()
+  }, [])
+  async function loadExampleMaster() {
+    if (!onLoadExample) return
+    exampleAbort.current?.abort()
+    const controller = new AbortController()
+    exampleAbort.current = controller
+    clear()
+    setLoadingExample(true)
+    try {
+      const loaded = await onLoadExample(controller.signal)
+      if (!controller.signal.aborted) {
+        setFiles(loaded)
+      }
+    } catch {
+      if (!controller.signal.aborted) setError('Could not load example files. Open Examples to download them.')
+    } finally {
+      if (!controller.signal.aborted) setLoadingExample(false)
+    }
+  }
   function clear() {
     stop()
     setOriginal(undefined)
@@ -122,17 +159,34 @@ export function RecutPanel({ active }: { active: boolean }) {
       <section className="fc-band">
         <GridTick className="fc-tick-bl" />
         <GridTick className="fc-tick-br" />
-        <div className="section-top">
+        <div className="fc-page-head">
           <div>
-            <h2>Recut a licensed master</h2>
+            <h2 className="fc-page-title">Recut a licensed master</h2>
             <p className="section-lead">
               Keep six seconds of the original mix. Reuse its payment and sign a new edition.
             </p>
           </div>
-          {original && (
+          {original ? (
             <button className="fc-btn fc-btn-secondary" disabled={signing} onClick={clear}>
               Change files
             </button>
+          ) : (
+            onLoadExample && (
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  disabled={!!busy || loadingExample}
+                  onClick={() => void loadExampleMaster()}
+                >
+                  {loadingExample ? 'Loading example…' : 'Load example master'}
+                </button>
+                <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#examples">
+                  <span>Offline example files</span>
+                  <IconArrowRight size={14} />
+                </a>
+              </div>
+            )
           )}
         </div>
       </section>
@@ -147,7 +201,7 @@ export function RecutPanel({ active }: { active: boolean }) {
             }}
           >
             <fieldset className="fieldset-reset fc-console" disabled={!!busy}>
-              <div className="console-footer-bar">
+              <div className="console-header-bar">
                 <p className="sp-field-hint">
                   Get the original and any backup from the producer, the brief from the client and the review
                   kit or two separate files from your independent reviewer.
@@ -240,34 +294,73 @@ export function RecutPanel({ active }: { active: boolean }) {
                 separately.
               </p>
             )}
-            <details className="mt-3">
-              <summary>View verification details</summary>
-              <p className="section-lead">
-                {original.epoch} · Purchased {formatUtcSeconds(context.purchasedAt)} · Ledger {context.ledger}
-              </p>
-              <dl className="kv-grid mt-3">
-                <dt>Original edition</dt>
-                <dd>
-                  <Fingerprint label="Original edition" value={context.editionDigest} />
-                </dd>
-                <dt>Transaction</dt>
-                <dd>
-                  <Fingerprint label="Transaction" value={context.txHash} />
-                </dd>
-                <dt>Campaign</dt>
-                <dd>
-                  <Fingerprint label="Campaign" value={context.campaignId} />
-                </dd>
-                <dt>Recipient</dt>
-                <dd>
-                  <Fingerprint label="Recipient" value={context.recipientId} />
-                </dd>
-                <dt>Use date</dt>
-                <dd>{formatUtcSeconds(context.useAt)}</dd>
-                <dt>Policy date</dt>
-                <dd>{formatUtcSeconds(context.policyDate)}</dd>
-              </dl>
-            </details>
+            <div className="mt-3">
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={() => setShowVerification(true)}
+              >
+                <IconInfo size={13} />
+                <span>View verification details</span>
+              </button>
+              <Dialog.Root open={showVerification} onOpenChange={setShowVerification}>
+                <Dialog.Portal>
+                  <Dialog.Overlay className="scrim" />
+                  <Dialog.Content className="inspector inspector-wide" aria-label="Verification details">
+                    <div className="sp-modal-head">
+                      <div>
+                        <Dialog.Title>Verification details</Dialog.Title>
+                        <Dialog.Description>
+                          {original.epoch} · Purchased {formatUtcSeconds(context.purchasedAt)} · Ledger{' '}
+                          {context.ledger}
+                        </Dialog.Description>
+                      </div>
+                      <Dialog.Close asChild>
+                        <button
+                          type="button"
+                          className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                          aria-label="Close"
+                        >
+                          <IconX size={15} />
+                        </button>
+                      </Dialog.Close>
+                    </div>
+                    <dl className="kv-grid mt-4">
+                      <dt>Original edition</dt>
+                      <dd>
+                        <Fingerprint label="Original edition" value={context.editionDigest} />
+                      </dd>
+                      <dt>Transaction</dt>
+                      <dd className="flex flex-wrap items-center gap-2">
+                        <Fingerprint label="Transaction" value={context.txHash} />
+                        {import.meta.env.STEMPROOF_SITE && (
+                          <a
+                            className="sp-explorer-link"
+                            href={testnetTxUrl(context.txHash)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Stellar Expert <IconExternalLink size={12} />
+                          </a>
+                        )}
+                      </dd>
+                      <dt>Campaign</dt>
+                      <dd>
+                        <Fingerprint label="Campaign" value={context.campaignId} />
+                      </dd>
+                      <dt>Recipient</dt>
+                      <dd>
+                        <Fingerprint label="Recipient" value={context.recipientId} />
+                      </dd>
+                      <dt>Use date</dt>
+                      <dd>{formatUtcSeconds(context.useAt)}</dd>
+                      <dt>Policy date</dt>
+                      <dd>{formatUtcSeconds(context.policyDate)}</dd>
+                    </dl>
+                  </Dialog.Content>
+                </Dialog.Portal>
+              </Dialog.Root>
+            </div>
           </section>
           {!original.blocked && original.recipe.masterFrames >= SIX_SECONDS && (
             <Selection
@@ -282,19 +375,12 @@ export function RecutPanel({ active }: { active: boolean }) {
           {preview && (
             <section className="fc-band">
               <h3>{saved ? 'Verified recut' : 'Sign this selection'}</h3>
-              <details className="my-3">
-                <summary>Edition and editor identifiers</summary>
-                <dl className="kv-grid my-3">
-                  <dt>Recut edition</dt>
-                  <dd>
-                    <Fingerprint label="Recut edition" value={preview.digest} />
-                  </dd>
-                  <dt>Editor</dt>
-                  <dd>
-                    <Fingerprint label="Editor" value={original.editor} />
-                  </dd>
-                </dl>
-              </details>
+              <div className="flex flex-wrap items-center gap-3 my-3">
+                <span className="sp-field-hint">Recut edition</span>
+                <Fingerprint label="Recut edition" value={preview.digest} />
+                <span className="sp-field-hint">Editor</span>
+                <Fingerprint label="Editor" value={original.editor} />
+              </div>
               {saved ? (
                 <>
                   <p className="section-lead">
@@ -387,7 +473,7 @@ export function RecutPanel({ active }: { active: boolean }) {
         </p>
       )}
       {error && (
-        <div role="alert" className="sp-alert sp-alert-fail whitespace-pre-line break-words m-4">
+        <div role="alert" className="sp-alert sp-alert-fail whitespace-pre-line break-words m-4 space-y-3">
           {/[A-Z]+_[A-Z]+/.test(error) ? (
             <>
               <p>
@@ -404,7 +490,7 @@ export function RecutPanel({ active }: { active: boolean }) {
               {/PERMISSION_DENIED|OUT_OF_SCOPE|ARRANGEMENT_MISMATCH|CAMPAIGN_MISMATCH|RECIPIENT_MISMATCH/.test(
                 error,
               ) && (
-                <div>
+                <div className="space-y-2">
                   <p>
                     Ask the producer to collect new quotes and approvals for the revised scope before
                     checkout.
@@ -422,15 +508,26 @@ export function RecutPanel({ active }: { active: boolean }) {
                         : '')
                     }
                   />
-                  <a className="sp-link-btn" href="#new">
-                    Start a new approval round
+                  <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#new">
+                    <span>Start a new approval round</span>
+                    <IconArrowRight size={14} />
                   </a>
                 </div>
               )}
-              <details className="mt-2">
-                <summary>View detailed checks</summary>
-                {error}
-              </details>
+              <div className="mt-2">
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  aria-expanded={showChecks}
+                  onClick={() => setShowChecks((v) => !v)}
+                >
+                  <IconInfo size={13} />
+                  View detailed checks
+                </button>
+                <p className="sp-card-subtle mt-2" hidden={!showChecks}>
+                  {error}
+                </p>
+              </div>
             </>
           ) : (
             error

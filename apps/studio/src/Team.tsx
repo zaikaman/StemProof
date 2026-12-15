@@ -1,9 +1,10 @@
-import { changes, reviewDelivery, type Change, projectScope, SymbolIcon } from '@stemproof/ui'
+import { changes, Dialog, IconInfo, IconX, reviewDelivery, type Change, projectScope, SymbolIcon } from '@stemproof/ui'
 import { ContributorPayment } from './orders/PaymentStatus'
 import { readUpdate } from './orders/paymentUpdate'
 import { principal } from './orders/db'
 import { LinkRow } from './Room'
 import { Collaboration } from './Sharing'
+import { isWebOrigin } from './webOrigin'
 import { useContext, useEffect, useState } from 'react'
 import { generate, identify, seal, unseal, checksum, vault } from './sealed'
 import { addresses, type Share, type ParcelKind } from './shareContext'
@@ -186,8 +187,8 @@ function useTeam() {
     busy,
     header: (
       <>
-        {location.protocol !== 'https:' ? (
-          <p>Open the HTTPS installation to use shared workspaces. Local projects work without an account.</p>
+        {!isWebOrigin() ? (
+          <p>Open the web installation to use shared workspaces. Local projects work without an account.</p>
         ) : (
           login &&
           !user &&
@@ -530,6 +531,9 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
     [opened],
   )
   const [filter, filterBy] = useState('all')
+  const [showSignInHelp, setShowSignInHelp] = useState(false)
+  const [showProfile, setShowProfile] = useState(false)
+  const [showDeliveries, setShowDeliveries] = useState(false)
   async function backup(data: FormData) {
     const file = data.get('backup')
     if (!(file instanceof File) || file.size > 65536) throw Error('Select your encrypted sharing key.')
@@ -539,7 +543,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
   if (!available)
     return (
       <section className="room">
-        <h2>Collaborate with local files</h2>
+        <h1 className="fc-page-title">Collaborate with local files</h1>
         <p className="room-note">
           Team sign-in and sharing are unavailable. Exchange files privately or reopen Team when the connected
           workspace is ready.
@@ -562,11 +566,52 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
           detail="Confirm the intended campaign, recipient and date."
           icon={<SymbolIcon name="edit" />}
         />
+        {isWebOrigin() && (
+          <div className="mt-4">
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              onClick={() => setShowSignInHelp(true)}
+            >
+              <IconInfo size={14} />
+              <span>How to enable Team sign-in on this host</span>
+            </button>
+            <Dialog.Root open={showSignInHelp} onOpenChange={setShowSignInHelp}>
+              <Dialog.Portal>
+                <Dialog.Overlay className="scrim" />
+                <Dialog.Content className="inspector" aria-label="How to enable Team sign-in on this host">
+                  <div className="sp-modal-head">
+                    <div>
+                      <Dialog.Title>How to enable Team sign-in on this host</Dialog.Title>
+                      <Dialog.Description>Local workspace service instructions.</Dialog.Description>
+                    </div>
+                    <Dialog.Close asChild>
+                      <button
+                        type="button"
+                        className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                        aria-label="Close"
+                      >
+                        <IconX size={15} />
+                      </button>
+                    </Dialog.Close>
+                  </div>
+                  <p className="room-note mt-3">
+                    This browser origin could not reach a compatible workspace backend at{' '}
+                    <code className="sp-mono">/api/v1/capabilities</code>. To enable OIDC email sign-in and
+                    encrypted team sharing locally, configure <code className="sp-mono">.env</code> and run{' '}
+                    <code className="sp-mono">pnpm --filter @stemproof/workspace-service start</code> on port
+                    8788, or open the deployed HTTPS site.
+                  </p>
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
+          </div>
+        )}
       </section>
     )
   return (
     <section className="room">
-      <h2>Team workspace</h2>
+      <h1 className="fc-page-title">Team workspace</h1>
       <p className="room-note">
         Workspace names, project titles and membership are visible to the service. Use project codes for
         sensitive work. Files are encrypted on your device. Signing keys stay separate.
@@ -608,55 +653,86 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
           <>
             {!user.guest && (
               <>
-                <button
-                  type="button"
-                  className="sp-link-btn"
-                  onClick={() =>
-                    void run(async () => {
-                      await api('renew', {})
-                      tell('Session renewed for 12 hours. Restart any pending enrollment.')
-                    })
-                  }
-                >
-                  Renew session
-                </button>
-                <details>
-                  <summary>Profile and setup progress</summary>
-                  <Action
-                    key={user.id}
-                    label="Save profile"
-                    submit={(data) =>
+                <div className="flex flex-wrap items-center gap-2 my-3">
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
+                    onClick={() => setShowProfile(true)}
+                  >
+                    Profile and setup progress
+                  </button>
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-ghost fc-btn-sm"
+                    onClick={() =>
                       void run(async () => {
-                        await api('profile', {
-                          displayName: data.get('displayName'),
-                          setup: data.get('setup'),
-                        })
-                        await refresh()
-                        tell('Profile saved.')
+                        await api('renew', {})
+                        tell('Session renewed for 12 hours. Restart any pending enrollment.')
                       })
                     }
                   >
-                    <label className="sp-field">
-                      Professional name
-                      <input
-                        className="sp-input"
-                        name="displayName"
-                        required
-                        maxLength={100}
-                        defaultValue={user.profile.displayName}
-                      />
-                    </label>
-                    <label className="sp-field">
-                      My next step
-                      <select className="sp-select" name="setup" defaultValue={user.profile.setup}>
-                        <option value="start">Create a key</option>
-                        <option value="backup">Check backup</option>
-                        <option value="wallet">Connect test wallet</option>
-                        <option value="review">Review requests</option>
-                      </select>
-                    </label>
-                  </Action>
-                </details>
+                    Renew session
+                  </button>
+                </div>
+                <Dialog.Root open={showProfile} onOpenChange={setShowProfile}>
+                  <Dialog.Portal>
+                    <Dialog.Overlay className="scrim" />
+                    <Dialog.Content className="inspector" aria-label="Profile and setup progress">
+                      <div className="sp-modal-head">
+                        <div>
+                          <Dialog.Title>Profile and setup progress</Dialog.Title>
+                          <Dialog.Description>Update your display name and next step.</Dialog.Description>
+                        </div>
+                        <Dialog.Close asChild>
+                          <button
+                            type="button"
+                            className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                            aria-label="Close"
+                          >
+                            <IconX size={15} />
+                          </button>
+                        </Dialog.Close>
+                      </div>
+                      <div className="mt-3">
+                        <Action
+                          key={user.id}
+                          label="Save profile"
+                          submit={(data) =>
+                            void run(async () => {
+                              await api('profile', {
+                                displayName: data.get('displayName'),
+                                setup: data.get('setup'),
+                              })
+                              await refresh()
+                              setShowProfile(false)
+                              tell('Profile saved.')
+                            })
+                          }
+                        >
+                          <label className="sp-field">
+                            Professional name
+                            <input
+                              className="sp-input"
+                              name="displayName"
+                              required
+                              maxLength={100}
+                              defaultValue={user.profile.displayName}
+                            />
+                          </label>
+                          <label className="sp-field">
+                            My next step
+                            <select className="sp-select" name="setup" defaultValue={user.profile.setup}>
+                              <option value="start">Create a key</option>
+                              <option value="backup">Check backup</option>
+                              <option value="wallet">Connect test wallet</option>
+                              <option value="review">Review requests</option>
+                            </select>
+                          </label>
+                        </Action>
+                      </div>
+                    </Dialog.Content>
+                  </Dialog.Portal>
+                </Dialog.Root>
               </>
             )}
             {!user.guest && (
@@ -963,59 +1039,95 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                   </p>
                 )}
                 {!!info.deliveries?.length && (
-                  <details className="my-4">
-                    <summary>Delivery history ({info.deliveries.length})</summary>
-                    <p className="room-note">
-                      Retrievals count encrypted transfers over the last 30 days. Saved copies cannot be
-                      recalled.
-                    </p>
-                    {info.deliveries.map((d) => {
-                      const expired = Date.parse(d.expires) <= Date.now()
-                      return (
-                        <div key={d.id} className="room-list">
-                          <div className="break-all">
-                            <strong>
-                              {info.projects.find((p) => p.id === d.project)?.title} · {d.kind}
-                            </strong>
-                            <p>
-                              {info.members.find((m) => m.id === d.recipient)?.email ?? 'Former participant'}
-                            </p>
-                            <p>Edition {d.edition}</p>
-                            {d.parent_edition && <p>Original {d.parent_edition}</p>}
-                            <p>
-                              {d.revoked ? 'Revoked' : expired ? 'Expired' : 'Expires'}{' '}
-                              {!d.revoked && new Date(d.expires).toLocaleString()}
-                            </p>
-                            <p>
-                              {d.reads} retrievals{' '}
-                              {d.last_read && '· Last ' + new Date(d.last_read).toLocaleString()}
-                            </p>
-                            {d.requests.map((r) => (
-                              <p key={r.request}>
-                                Requested · {changes[r.request]} · {new Date(r.at).toLocaleString()}
-                              </p>
-                            ))}
-                            {d.requests.some((r) => r.request === 'shorter') && (
-                              <a href="#editor" className="sp-link-btn">
-                                Check original in Editor
-                              </a>
-                            )}
+                  <div className="my-4">
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-secondary fc-btn-sm"
+                      onClick={() => setShowDeliveries(true)}
+                    >
+                      Delivery history ({info.deliveries.length})
+                    </button>
+                    <Dialog.Root open={showDeliveries} onOpenChange={setShowDeliveries}>
+                      <Dialog.Portal>
+                        <Dialog.Overlay className="scrim" />
+                        <Dialog.Content className="inspector inspector-wide" aria-label="Delivery history">
+                          <div className="sp-modal-head">
+                            <div>
+                              <Dialog.Title>Delivery history ({info.deliveries.length})</Dialog.Title>
+                              <Dialog.Description>
+                                Retrievals count encrypted transfers over the last 30 days. Saved copies
+                                cannot be recalled.
+                              </Dialog.Description>
+                            </div>
+                            <Dialog.Close asChild>
+                              <button
+                                type="button"
+                                className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                                aria-label="Close"
+                              >
+                                <IconX size={15} />
+                              </button>
+                            </Dialog.Close>
                           </div>
-                          {!expired && !d.revoked && (
-                            <button
-                              className="sp-link-btn"
-                              onClick={() => {
-                                if (confirm('End hosted access? Existing downloads will remain.'))
-                                  change('revoke', { id: d.id })
-                              }}
-                            >
-                              Revoke delivery
-                            </button>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </details>
+                          <div className="mt-3">
+                            {info.deliveries.map((d) => {
+                              const expired = Date.parse(d.expires) <= Date.now()
+                              return (
+                                <div key={d.id} className="room-list">
+                                  <div className="break-all">
+                                    <strong>
+                                      {info.projects.find((p) => p.id === d.project)?.title} · {d.kind}
+                                    </strong>
+                                    <p>
+                                      {info.members.find((m) => m.id === d.recipient)?.email ??
+                                        'Former participant'}
+                                    </p>
+                                    <p>Edition {d.edition}</p>
+                                    {d.parent_edition && <p>Original {d.parent_edition}</p>}
+                                    <p>
+                                      {d.revoked ? 'Revoked' : expired ? 'Expired' : 'Expires'}{' '}
+                                      {!d.revoked && new Date(d.expires).toLocaleString()}
+                                    </p>
+                                    <p>
+                                      {d.reads} retrievals{' '}
+                                      {d.last_read && '· Last ' + new Date(d.last_read).toLocaleString()}
+                                    </p>
+                                    {d.requests.map((r) => (
+                                      <p key={r.request}>
+                                        Requested · {changes[r.request]} ·{' '}
+                                        {new Date(r.at).toLocaleString()}
+                                      </p>
+                                    ))}
+                                    {d.requests.some((r) => r.request === 'shorter') && (
+                                      <a
+                                        href="#editor"
+                                        className="fc-btn fc-btn-secondary fc-btn-sm mt-2"
+                                        onClick={() => setShowDeliveries(false)}
+                                      >
+                                        Check original in Editor
+                                      </a>
+                                    )}
+                                  </div>
+                                  {!expired && !d.revoked && (
+                                    <button
+                                      type="button"
+                                      className="fc-btn fc-btn-secondary fc-btn-sm"
+                                      onClick={() => {
+                                        if (confirm('End hosted access? Existing downloads will remain.'))
+                                          change('revoke', { id: d.id })
+                                      }}
+                                    >
+                                      Revoke delivery
+                                    </button>
+                                  )}
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </Dialog.Content>
+                      </Dialog.Portal>
+                    </Dialog.Root>
+                  </div>
                 )}
                 <h2 id="inbox">
                   Inbox ·{' '}

@@ -1,4 +1,5 @@
 import { Registration } from './offers/Setup'
+import { IconArrowRight, IconChevronDown, IconKey, SoundField, StatusBadge } from '@stemproof/ui'
 import type { PayoutConnection } from './offers/PayoutConnection'
 import { useContext, useState } from 'react'
 import { ShareContext } from './shareContext'
@@ -13,6 +14,8 @@ export function Contributor({
 }: { invited?: boolean; invitation?: File | undefined; Connect?: typeof PayoutConnection } = {}) {
   const connected = useContext(ShareContext)
   const [session, setSession] = useState<KeySession | null>(null)
+  const [showKeys, setShowKeys] = useState(!import.meta.env.STEMPROOF_SITE)
+  const [showWallet, setShowWallet] = useState(false)
   const keys = (
     <KeyManager
       invited={invited}
@@ -33,47 +36,88 @@ export function Contributor({
   )
   return (
     <>
-      {connected && !invitation && (
-        <a className="sp-link-btn" href="#team">
-          Open encrypted team requests
-        </a>
-      )}
       {invited ? (
         <section className="fc-band">
-          <h2>You’ve been invited to play</h2>
+          <h2 className="fc-page-title">You’ve been invited to play</h2>
           <p className="section-lead">
             First, get on the team’s roster. This step gives no permission to use your recording. The producer
             will send a separate request for your price and terms. Returning musicians can choose Use existing
             to reopen their encrypted backup.
           </p>
-          <p className="room-note">
-            <a href="#contributor" className="sp-link-btn">
+          <div className="mt-3">
+            <a href="#contributor" className="fc-btn fc-btn-secondary fc-btn-sm">
               Already have a request or offer?
+              <IconArrowRight size={14} />
             </a>
-          </p>
+          </div>
         </section>
       ) : (
-        session?.role !== 'editor' && <MusicianReview session={session} invitation={invitation} />
+        session?.role !== 'editor' && (
+          <MusicianReview
+            session={session}
+            invitation={invitation}
+            onOpenKey={() => {
+              setShowKeys(true)
+              requestAnimationFrame(() =>
+                document.getElementById('signing-setup')?.scrollIntoView({ block: 'start' }),
+              )
+            }}
+          />
+        )
       )}
+
+      {connected && !invitation && (
+        <div className="fc-band fc-band-tight">
+          <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#team">
+            Open encrypted team requests
+            <IconArrowRight size={14} />
+          </a>
+        </div>
+      )}
+
+      {!invited && (
+        <div className="fc-band fc-band-tight" id="signing-setup" style={{ scrollMarginTop: 72 }}>
+          <div className="sp-section-nav">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
+                aria-expanded={showKeys || !!session}
+                onClick={() => setShowKeys((v) => !v)}
+              >
+                <IconKey size={14} />
+                {session ? 'Manage signing key' : 'Set up or unlock a signing key'}
+                <IconChevronDown size={14} />
+              </button>
+              {import.meta.env.STEMPROOF_SITE && session?.role !== 'editor' && (
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
+                  aria-expanded={showWallet}
+                  onClick={() => setShowWallet((v) => !v)}
+                >
+                  Check a test wallet or share public details
+                  <IconChevronDown size={14} />
+                </button>
+              )}
+            </div>
+            <StatusBadge tone={session ? 'pass' : 'neutral'}>
+              {session ? `Key unlocked (${session.role})` : 'Key locked'}
+            </StatusBadge>
+          </div>
+        </div>
+      )}
+
       {invited ? (
         keys
       ) : (
-        <details
-          id="signing-setup"
-          open={!import.meta.env.STEMPROOF_SITE || !!session}
-          style={{ scrollMarginTop: 72 }}
-        >
-          <summary className="fc-band fc-band-tight">
-            {session ? 'Manage signing key' : 'Set up or unlock a signing key'}
-          </summary>
-          {keys}
-        </details>
+        <div hidden={!showKeys && !session}>{keys}</div>
       )}
+
       {!invited && import.meta.env.STEMPROOF_SITE && session?.role !== 'editor' && (
-        <details>
-          <summary className="fc-band fc-band-tight">Check a test wallet or share public details</summary>
+        <div hidden={!showWallet}>
           <Registration session={session} Connect={Connect} />
-        </details>
+        </div>
       )}
       {(invited || !import.meta.env.STEMPROOF_SITE) && session?.role !== 'editor' && (
         <Registration session={session} Connect={Connect} />
@@ -86,6 +130,7 @@ export function Contributor({
           </p>
         </section>
       )}
+      {!invited && !session && !invitation && <SoundField scene="requests" />}
     </>
   )
 }

@@ -1,28 +1,32 @@
+@layer theme, base, components, utilities;
+
+@layer components {
 .room {
-  padding: clamp(16px, 3.2vw, 46px);
-  max-width: 1020px;
-  margin-inline: auto;
-  width: 100%;
   overflow-wrap: anywhere;
 }
+.room[role='status'] {
+  padding: 18px 28px;
+}
 .room h2 {
-  margin: 0 0 16px;
-  font-size: clamp(20px, 2vw, 25px);
-  font-weight: 570;
-  letter-spacing: -0.025em;
+  margin: 0 0 12px;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 .room h2:not(:first-child) {
-  margin-top: 34px;
+  margin-top: 28px;
 }
 .room-link {
   display: flex;
   align-items: center;
   gap: 18px;
   border-top: 1px solid var(--border-muted);
-  padding: 17px 4px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border-inline: 1px solid var(--border-muted);
   text-decoration: none;
   color: var(--ink);
-  transition: background 0.2s;
+  transition: background var(--ease);
 }
 .room-link:hover {
   background: var(--accent-soft);
@@ -40,20 +44,17 @@
 .room-link > svg {
   margin-left: auto;
   flex: none;
+  transition: transform var(--ease);
 }
 .room-link strong {
   font-size: 17px;
   letter-spacing: -0.015em;
   font-weight: 580;
 }
-.room-link p,
-.room-note {
+.room-link p {
   font-size: 14px;
   line-height: 1.5;
   color: var(--alpha-72);
-}
-.room-note {
-  margin-block: 8px 16px;
   max-width: 70ch;
 }
 .room .sp-field {
@@ -85,40 +86,38 @@
 @media (max-width: 780px) {
   .room-link {
     gap: 12px;
+    padding: 14px;
   }
   .room-link p {
     font-size: 13px;
   }
 }
 
-.room > h1 {
-  font-size: clamp(26px, 3.2vw, 38px);
-  font-weight: 590;
-  line-height: 1.1;
-  letter-spacing: -0.035em;
-}
-.room > p {
-  max-width: 68ch;
-}
 .room form input,
 .room form select,
 .room fieldset {
   min-width: 0;
   max-width: 100%;
 }
-.room-link:first-of-type {
-  margin-top: 10px;
+.room-link:not(.room-link + .room-link) {
+  margin-top: 16px;
+  border-top-left-radius: var(--radius-18);
+  border-top-right-radius: var(--radius-18);
 }
-.room-link:last-of-type {
+.room-link:not(:has(+ .room-link)) {
   border-bottom: 1px solid var(--border-muted);
+  border-bottom-left-radius: var(--radius-18);
+  border-bottom-right-radius: var(--radius-18);
+}
+.room-link:hover > svg {
+  color: var(--accent);
+  transform: translateX(2px);
 }
 .room .room-list > div:first-child > div {
   min-width: 0;
 }
 .viewer .room .sp-link-btn {
-  display: block;
   width: fit-content;
-  text-decoration: underline;
 }
 .campaign-progress {
   display: flex;
@@ -261,6 +260,28 @@
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
+.people-musicians-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+}
+.people-musicians-grid .person-row {
+  border-top: 0;
+  border: 1px solid var(--border-faint);
+  border-radius: var(--radius-12);
+  padding: 16px;
+  background: var(--surface);
+  align-content: start;
+}
+.people-musicians-grid .grid-2 {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 960px) {
+  .people-musicians-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .person-row {
   border-top: 1px solid var(--border-muted);
   padding-top: 18px;
@@ -294,9 +315,7 @@
   gap: 8px;
 }
 
-.home-directory {
-  margin-top: 32px;
-}
+.home-directory { margin-top: 28px; }
 .people-fields > .room-note {
   margin: 0;
 }
@@ -334,4 +353,5 @@
   .room-list .approval-list span {
     flex-wrap: wrap;
   }
+}
 }

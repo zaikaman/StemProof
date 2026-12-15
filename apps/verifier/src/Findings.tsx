@@ -1,5 +1,5 @@
-import { Fragment } from 'react'
-import { StatusBadge } from '@stemproof/ui'
+import { useState } from 'react'
+import { IconChevronDown, StatusBadge } from '@stemproof/ui'
 import type { Check, Finding, Report, Status } from './types'
 
 const names: Record<Check, string> = {
@@ -74,6 +74,7 @@ function Row({ finding: f }: { finding: Finding }) {
 }
 
 export function Findings({ report }: { report: Report }) {
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   return (
     <section className="checks" aria-label="Verification findings">
       <h3>Verification checks</h3>
@@ -87,19 +88,27 @@ export function Findings({ report }: { report: Report }) {
               : 'unknown'
           const repeated =
             rows.length > 1 && rows.every((f) => f.status === 'unknown' && f.reason === rows[0]!.reason)
+          const open = expanded[check] ?? (status !== 'pass' && !repeated)
           return (
-            <Fragment key={check}>
-              <details open={status !== 'pass' && !repeated} className="check-group sp-disclosure">
-                <summary>
-                  <span>{names[check]}</span>
-                  <span className="check-summary-right">
-                    <StatusWord status={status} />
-                  </span>
-                </summary>
+            <div key={check} className="check-group">
+              <button
+                type="button"
+                className="check-group-btn sp-chevron-toggle"
+                aria-expanded={open}
+                onClick={() => setExpanded((prev) => ({ ...prev, [check]: !open }))}
+              >
+                <span>{names[check]}</span>
+                <span className="check-summary-right">
+                  <StatusWord status={status} />
+                  <IconChevronDown size={14} />
+                </span>
+              </button>
+              {open && (
                 <div className="check-body">
                   {status !== 'pass' && (
                     <p className={status === 'fail' ? 'sp-alert sp-alert-fail' : 'sp-alert sp-alert-warn'}>
-                      {recoveryFor(rows.filter(f => f.status !== 'pass').map(f => f.reason)) ?? actions[check]}
+                      {recoveryFor(rows.filter((f) => f.status !== 'pass').map((f) => f.reason)) ??
+                        actions[check]}
                     </p>
                   )}
                   {repeated && (
@@ -111,8 +120,8 @@ export function Findings({ report }: { report: Report }) {
                     ))}
                   </ul>
                 </div>
-              </details>
-            </Fragment>
+              )}
+            </div>
           )
         })}
       </div>

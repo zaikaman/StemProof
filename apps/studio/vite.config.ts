@@ -9,4 +9,12 @@ export default defineConfig({
   envDir: false,
   resolve: { alias: { '@stemproof/generated': resolve(import.meta.dirname, '../../generated') } },
   plugins: [react(), tailwindcss()],
+  server: {
+    proxy: {
+      '/api': {
+        target: process.env.WORKSPACE_API_ORIGIN || 'http://127.0.0.1:8788',
+        changeOrigin: false,
+      },
+    },
+  },
 })

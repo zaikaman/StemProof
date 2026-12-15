@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Instrument } from '@stemproof/ui'
+import { IconChevronDown, IconSliders, Instrument } from '@stemproof/ui'
 import { transport } from '../audio/transport'
 import { parts } from '../offers/wire'
 import { duration, RATE, clamp } from '../timeline/units'
@@ -53,6 +53,7 @@ export function Selection({
   const total = original.recipe.masterFrames
   const max = total - SIX_SECONDS
   const [frameInput, setFrameInput] = useState(String(start))
+  const [showAdvanced, setShowAdvanced] = useState(false)
 
   const [seconds, setSeconds] = useState((start / RATE).toFixed(3))
   const [volume, setVolume] = useState(100)
@@ -189,7 +190,11 @@ export function Selection({
           {duration(state.frame)} / {duration(which === 'original' ? total : SIX_SECONDS)}
         </span>
       </div>
-      {failed && <p role="alert">Playback stopped. Check your audio device and try again.</p>}
+      {failed && (
+        <p role="alert" className="sp-alert sp-alert-fail mt-3">
+          Playback stopped. Check your audio device and try again.
+        </p>
+      )}
       <label className="flex items-center flex-wrap gap-3 mt-4">
         Preview volume
         <input
@@ -205,79 +210,100 @@ export function Selection({
         />
         <span className="sp-mono">{volume}%</span>
       </label>
-      {!!preview?.clipped && <p role="alert">The preview clips. Check the loudest part before signing.</p>}
-      <details className="mt-4">
-        <summary>Advanced timing and levels</summary>
-        <label className="sp-field mt-3">
-          Start frame
-          <input
-            type="number"
-            min={0}
-            max={max}
-            step={1}
-            disabled={disabled}
-            className="sp-input sp-input-mono w-32"
-            value={frameInput}
-            required
-            onChange={(e) => {
-              setFrameInput(e.target.value)
-              setSeconds(
-                Number.isFinite(e.target.valueAsNumber) ? (e.target.valueAsNumber / RATE).toFixed(3) : '',
-              )
-              change(e.target.valueAsNumber)
-            }}
-          />
-        </label>
-        {preview && (
-          <>
-            <div className="overflow-x-auto mt-4">
-              <table className="sp-table">
-                <thead>
-                  <tr>
-                    <th>Part</th>
-                    <th>Source frames</th>
-                    <th>Entrance</th>
-                    <th>Gain Q16</th>
-                    <th>Signal</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.recipe.tracks.map((t, i) => {
-                    const old = original.recipe.tracks[i]!
-                    const changed = old.inFrame !== t.inFrame || old.outFrame !== t.outFrame
-                    return (
-                      <tr key={i}>
-                        <td>
-                          <span className="flex gap-2 items-center capitalize">
-                            <Instrument index={i} />
-                            {parts[i]}
-                          </span>
-                        </td>
-                        <td>
-                          {changed ? 'Trimmed' : 'Kept'} [{t.inFrame}, {t.outFrame})
-                        </td>
-                        <td>
-                          {old.startFrame !== t.startFrame && old.startFrame + ' to '}
-                          {t.startFrame}
-                        </td>
-                        <td>{t.gainQ16}</td>
-                        <td>
-                          {t.mute !== old.mute ? 'Excluded · ' : ''}
-                          {preview.signals[i]}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
+      {!!preview?.clipped && (
+        <p role="alert" className="sp-alert sp-alert-warn mt-3">
+          The preview clips. Check the loudest part before signing.
+        </p>
+      )}
+      <div className="mt-4">
+        <button
+          type="button"
+          className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
+          aria-expanded={showAdvanced}
+          onClick={() => setShowAdvanced((v) => !v)}
+        >
+          <IconSliders size={14} />
+          Advanced timing and levels
+          <IconChevronDown size={14} />
+        </button>
+      </div>
+      <div className="sp-card mt-3" hidden={!showAdvanced}>
+          <div className="flex items-end justify-between gap-4 flex-wrap">
+            <div>
+              <strong>Precision frame &amp; gain readout</strong>
+              <p className="sp-field-hint">Exact 48 kHz sample position for this 6-second recut.</p>
             </div>
-            <p className="sp-field-hint mt-2">
-              {SIX_SECONDS.toLocaleString()} frames · {preview.clipped} clipped · The original purchase covers
-              this cut.
-            </p>
-          </>
-        )}
-      </details>
+            <label className="sp-field w-36">
+              Start frame
+              <input
+                type="number"
+                min={0}
+                max={max}
+                step={1}
+                disabled={disabled}
+                className="sp-input sp-input-mono"
+                value={frameInput}
+                required
+                onChange={(e) => {
+                  setFrameInput(e.target.value)
+                  setSeconds(
+                    Number.isFinite(e.target.valueAsNumber) ? (e.target.valueAsNumber / RATE).toFixed(3) : '',
+                  )
+                  change(e.target.valueAsNumber)
+                }}
+              />
+            </label>
+          </div>
+          {preview && (
+            <>
+              <div className="overflow-x-auto mt-4">
+                <table className="sp-table">
+                  <thead>
+                    <tr>
+                      <th>Part</th>
+                      <th>Source frames</th>
+                      <th>Entrance</th>
+                      <th>Gain Q16</th>
+                      <th>Signal</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.recipe.tracks.map((t, i) => {
+                      const old = original.recipe.tracks[i]!
+                      const changed = old.inFrame !== t.inFrame || old.outFrame !== t.outFrame
+                      return (
+                        <tr key={i}>
+                          <td>
+                            <span className="flex gap-2 items-center capitalize">
+                              <Instrument index={i} />
+                              {parts[i]}
+                            </span>
+                          </td>
+                          <td className="sp-mono">
+                            {changed ? 'Trimmed' : 'Kept'} [{t.inFrame}, {t.outFrame})
+                          </td>
+                          <td className="sp-mono">
+                            {old.startFrame !== t.startFrame && old.startFrame + ' to '}
+                            {t.startFrame}
+                          </td>
+                          <td className="sp-mono">{t.gainQ16}</td>
+                          <td>
+                            {t.mute !== old.mute ? 'Excluded · ' : ''}
+                            {preview.signals[i]}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="sp-field-hint mt-3">
+                {SIX_SECONDS.toLocaleString()} frames · {preview.clipped} clipped · The original purchase covers
+                this cut.
+              </p>
+            </>
+          )}
+        </div>
     </section>
   )
 }

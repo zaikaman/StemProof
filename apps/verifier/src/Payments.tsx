@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Fingerprint, StatusBadge } from '@stemproof/ui'
+import { Fingerprint, IconChevronDown, IconExternalLink, IconInfo, StatusBadge } from '@stemproof/ui'
 import type { Review } from './types'
 import { date } from './files'
 
@@ -19,6 +19,7 @@ export function Payments({ review }: { review: Review }) {
   const checkout = manifest?.purchase.checkout
   const verified = c.transfers?.length === 3 && c.ledger != null && c.txHash === manifest?.edition.transactionHash
   const [address, enter] = useState('')
+  const [showNetwork, setShowNetwork] = useState(false)
   const index = c.transfers?.findIndex((t) => t.payee === address.trim()) ?? -1
   const transfer = c.transfers?.[index]
 
@@ -58,34 +59,61 @@ export function Payments({ review }: { review: Review }) {
           </p>
         </div>
       )}
-      <details>
-        <summary>Network and transaction details</summary>
-        <dl className="values">
-          <dt>Network ID</dt>
-          <dd>{network ? <Fingerprint label="Network ID" value={network} /> : 'Unavailable'}</dd>
-          <dt>Checkout contract</dt>
-          <dd>{checkout ? <Fingerprint label="Checkout contract" value={checkout} /> : 'Unavailable'}</dd>
-          <dt>Ledger</dt>
-          <dd className="numeric">{c.ledger ?? 'Unavailable'}</dd>
-          <dt>Purchased</dt>
-          <dd>{date(c.purchasedAt)}</dd>
-          <dt>Transaction</dt>
-          <dd>{tx ? <Fingerprint label="Transaction ID" value={tx} /> : 'Unavailable'}</dd>
-        </dl>
-        {verified && (
-          <>
-            <p className="sp-field-hint mt-2">
-              Historical testnet evidence checked locally. Explorer links need an internet connection.
-            </p>
-            <div className="flex flex-wrap gap-3 mt-2">
-              <a className="sp-link-btn" href={'https://stellar.expert/explorer/testnet/tx/' + tx}
-                target="_blank" rel="noopener noreferrer">View transaction</a>
-              <a className="sp-link-btn" href={'https://lab.stellar.org/r/testnet/contract/' + checkout}
-                target="_blank" rel="noopener noreferrer">View checkout contract</a>
-            </div>
-          </>
+      <div>
+        <button
+          type="button"
+          className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
+          aria-expanded={showNetwork}
+          onClick={() => setShowNetwork((v) => !v)}
+        >
+          <IconInfo size={13} />
+          Network and transaction details
+          <IconChevronDown size={14} />
+        </button>
+        {showNetwork && (
+          <div className="sp-card mt-3">
+            <dl className="values mt-0">
+              <dt>Network ID</dt>
+              <dd>{network ? <Fingerprint label="Network ID" value={network} /> : 'Unavailable'}</dd>
+              <dt>Checkout contract</dt>
+              <dd>{checkout ? <Fingerprint label="Checkout contract" value={checkout} /> : 'Unavailable'}</dd>
+              <dt>Ledger</dt>
+              <dd className="numeric">{c.ledger ?? 'Unavailable'}</dd>
+              <dt>Purchased</dt>
+              <dd>{date(c.purchasedAt)}</dd>
+              <dt>Transaction</dt>
+              <dd>{tx ? <Fingerprint label="Transaction ID" value={tx} /> : 'Unavailable'}</dd>
+            </dl>
+            {verified && (
+              <>
+                <p className="sp-field-hint mt-3">
+                  Historical testnet evidence checked locally. Explorer links need an internet connection.
+                </p>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  <a
+                    className="sp-explorer-link"
+                    href={'https://stellar.expert/explorer/testnet/tx/' + tx}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View transaction
+                    <IconExternalLink size={12} />
+                  </a>
+                  <a
+                    className="sp-explorer-link"
+                    href={'https://lab.stellar.org/r/testnet/contract/' + checkout}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View checkout contract
+                    <IconExternalLink size={12} />
+                  </a>
+                </div>
+              </>
+            )}
+          </div>
         )}
-      </details>
+      </div>
       {manifest && (
         <div className="overflow-x-auto mt-3">
           <table className="sp-table">

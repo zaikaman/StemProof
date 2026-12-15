@@ -13,6 +13,8 @@ export function FrameInput({
   change,
   disabled = false,
   seconds = false,
+  hideLabel = false,
+  inline = false,
 }: {
   label: string
   name: string
@@ -20,11 +22,13 @@ export function FrameInput({
   change: (n: number) => void
   disabled?: boolean
   seconds?: boolean
+  hideLabel?: boolean
+  inline?: boolean
 }) {
   const [text, set] = useState<string>()
   return (
-    <label className="sp-field">
-      {label}
+    <label className={inline ? 'sp-field mix-pill-field' : 'sp-field'}>
+      {!hideLabel && <span>{label}</span>}
       <input
         aria-label={name}
         className="sp-input sp-input-mono"
@@ -97,50 +101,55 @@ export function Track({ store, slot, source, flags, locked, credit }: Props) {
           store={store}
           flags={locked ? 0 : flags}
         />
-        <label className="mix-line my-2">
-          Volume{' '}
-          <input
-            type="range"
-            min="0"
-            max="200"
-            aria-label={part + ' volume percent'}
-            disabled={locked || !(flags & 16)}
-            value={percent(track.gainQ16)}
-            onChange={(e) => edit(slot, { gainQ16: gain(e.target.valueAsNumber) })}
-          />
-          {Number(percent(track.gainQ16).toFixed(1))}%
-        </label>
-        <div className="mix-fields">
-          {(['inFrame', 'outFrame', 'startFrame'] as const).map((key, i) => (
-            <FrameInput
-              key={key}
-              seconds
-              name={part + ' ' + ['trim start', 'trim end', 'mix entrance'][i] + ' (seconds)'}
-              label={['Trim from (s)', 'Trim to (s)', 'Enter at (s)'][i]!}
-              disabled={locked || !(flags & [4, 4, 8][i]!)}
-              value={track[key]}
-              change={(n) => edit(slot, { [key]: n })}
+        <div className="mix-toolbar">
+          <label className="mix-vol">
+            <span>Vol</span>
+            <input
+              type="range"
+              min="0"
+              max="200"
+              aria-label={part + ' volume percent'}
+              disabled={locked || !(flags & 16)}
+              value={percent(track.gainQ16)}
+              onChange={(e) => edit(slot, { gainQ16: gain(e.target.valueAsNumber) })}
             />
-          ))}
-          <button
-            type="button"
-            className="fc-btn fc-btn-sm fc-btn-secondary"
-            disabled={locked || !(flags & 32)}
-            aria-pressed={track.mute}
-            aria-label={(track.mute ? 'Unmute ' : 'Mute ') + part.toLowerCase()}
-            onClick={() => edit(slot, { mute: !track.mute })}
-          >
-            {track.mute ? 'Unmute' : 'Mute'}
-          </button>
-          <button
-            type="button"
-            className="fc-btn fc-btn-sm fc-btn-secondary"
-            disabled={locked}
-            aria-label={'Reset ' + part}
-            onClick={() => edit(slot, 'reset')}
-          >
-            Reset
-          </button>
+            <span className="sp-mono">{Number(percent(track.gainQ16).toFixed(1))}%</span>
+          </label>
+          <div className="mix-scrubber-pills">
+            {(['inFrame', 'outFrame', 'startFrame'] as const).map((key, i) => (
+              <FrameInput
+                key={key}
+                seconds
+                inline
+                name={part + ' ' + ['trim start', 'trim end', 'mix entrance'][i] + ' (seconds)'}
+                label={['In', 'Out', 'At'][i]!}
+                disabled={locked || !(flags & [4, 4, 8][i]!)}
+                value={track[key]}
+                change={(n) => edit(slot, { [key]: n })}
+              />
+            ))}
+          </div>
+          <div className="mix-track-btns">
+            <button
+              type="button"
+              className="fc-btn fc-btn-sm fc-btn-secondary"
+              disabled={locked || !(flags & 32)}
+              aria-pressed={track.mute}
+              aria-label={(track.mute ? 'Unmute ' : 'Mute ') + part.toLowerCase()}
+              onClick={() => edit(slot, { mute: !track.mute })}
+            >
+              {track.mute ? 'Unmute' : 'Mute'}
+            </button>
+            <button
+              type="button"
+              className="fc-btn fc-btn-sm fc-btn-secondary"
+              disabled={locked}
+              aria-label={'Reset ' + part}
+              onClick={() => edit(slot, 'reset')}
+            >
+              Reset
+            </button>
+          </div>
         </div>
       </div>
     </section>

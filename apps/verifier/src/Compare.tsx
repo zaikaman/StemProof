@@ -1,4 +1,5 @@
-import { Fingerprint, SleevePrint, StatusBadge } from '@stemproof/ui'
+import { useState } from 'react'
+import { Fingerprint, IconChevronDown, SleevePrint, StatusBadge } from '@stemproof/ui'
 import { date } from './files'
 import { amount } from './Payments'
 import { permissions } from './report/model'
@@ -55,6 +56,7 @@ export function Compare({ a, b }: { a: Review; b: Review }) {
     })
   }
 
+  const [open, setOpen] = useState(false)
   const identical = Boolean(first && second && first === second)
   const headline = !first || !second ? 'Audio comparison unavailable' : identical ? 'Identical audio' : 'Different audio'
 
@@ -74,13 +76,20 @@ export function Compare({ a, b }: { a: Review; b: Review }) {
           </StatusBadge>
         </div>
         {conflicts.length > 0 && (
-          <span className="sp-field-hint">{conflicts.length} metadata {conflicts.length === 1 ? 'difference' : 'differences'}</span>
+          <button
+            type="button"
+            className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+          >
+            Show differences ({conflicts.length})
+            <IconChevronDown size={14} />
+          </button>
         )}
       </div>
-      {conflicts.length > 0 && (
-        <details className="sp-disclosure compare-details mt-2">
-          <summary>Show differences</summary>
-          <div className="overflow-x-auto mt-2">
+      {conflicts.length > 0 && open && (
+        <div className="sp-card mt-3">
+          <div className="overflow-x-auto">
             <table className="sp-table">
               <thead>
                 <tr>
@@ -93,14 +102,18 @@ export function Compare({ a, b }: { a: Review; b: Review }) {
                 {conflicts.map((row) => (
                   <tr key={row.label}>
                     <th>{row.label}</th>
-                    <td><DiffValue kind={row.kind} value={row.left} label={row.label + ' A'} /></td>
-                    <td><DiffValue kind={row.kind} value={row.right} label={row.label + ' B'} /></td>
+                    <td>
+                      <DiffValue kind={row.kind} value={row.left} label={row.label + ' A'} />
+                    </td>
+                    <td>
+                      <DiffValue kind={row.kind} value={row.right} label={row.label + ' B'} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </details>
+        </div>
       )}
     </section>
   )

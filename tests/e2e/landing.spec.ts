@@ -3,15 +3,18 @@ import { pathToFileURL } from 'node:url'
 
 const home = pathToFileURL('dist/verifier.html').href
 
-test('offline landing plays the three-part demo and reaches the verifier', async ({ page }) => {
+test('offline landing previews the mix and reaches the verifier', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(home)
   await expect(page.getByRole('link', { name: 'Open studio' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'StemProof' })).toBeVisible()
+  await expect(page.locator('.promise')).toContainText(/offline/i)
   await expect(page.getByTestId('wav-a')).toHaveCount(0)
   await page.getByRole('button', { name: 'FAQ' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
+  await page.getByText('Can I pay musicians with real money?').click()
+  await expect(page.getByRole('dialog')).toContainText('no cash value')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Play mix' }).click()
   await expect
@@ -26,9 +29,11 @@ test('offline landing plays the three-part demo and reaches the verifier', async
   await page.getByRole('button', { name: 'How it works' }).click()
   await page.getByRole('button', { name: 'Bass Solo' }).click()
   await expect(page.getByRole('button', { name: 'Bass Full mix' })).toHaveAttribute('aria-pressed', 'true')
-  for (const step of ['Musicians', 'Payment', 'Recut']) {
+  for (const step of ['Musicians', 'Payment']) {
     await page.getByRole('button', { name: 'Scroll to ' + step }).click()
   }
+  await expect(page.locator('.payment-story')).toContainText('Stellar testnet')
+  await page.getByRole('button', { name: 'Scroll to Recut' }).click()
   await page.getByRole('button', { name: /Play recut/ }).click()
   await expect(page.getByRole('button', { name: /Play recut/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.counter')).toHaveText('01')
@@ -40,10 +45,10 @@ test('offline landing plays the three-part demo and reaches the verifier', async
   await expect(page.getByRole('heading', { name: 'Proof in the WAV' })).toBeVisible()
   await page.getByRole('button', { name: 'Scroll to Delivery' }).click()
   await page.getByRole('button', { name: 'Listening' }).click()
-  await expect(page.getByText(/The listening WAV sounds identical/)).toBeVisible()
+  await expect(page.locator('.copies p')).toContainText('only the stereo mix')
   await page.getByRole('button', { name: 'Scroll to Campaigns' }).click()
   await page.getByRole('button', { name: 'Campaign B' }).click()
-  await expect(page.getByText('Master B matches this brief.')).toBeVisible()
+  await expect(page.getByText(/Master B matches Campaign B/)).toBeVisible()
   await page.getByRole('button', { name: 'Pause' }).click()
   await page.getByRole('link', { name: 'Check your WAV' }).click()
   await expect(page.getByTestId('wav-a')).toBeAttached()
@@ -61,9 +66,16 @@ test('mobile reduced motion and direct verifier link', async ({ page }) => {
   }
   await page.getByRole('button', { name: 'Campaign B' }).click()
   await page.getByRole('button', { name: 'Scroll to Report' }).click()
-  await expect(page.getByText('Master B passes. Master A has the wrong campaign.')).toBeVisible()
-  await page.getByRole('button', { name: 'Brief A' }).click()
-  await expect(page.getByText('Master A passes. Master B has the wrong campaign.')).toBeVisible()
+  const front = page.locator('.page-proof[data-front="true"]')
+  await expect(front).toContainText('Master B')
+  const campaign = front.locator('.finding').filter({ hasText: 'Campaign B' })
+  await expect(campaign.locator('b')).toHaveText('Pass')
+  await page.getByRole('button', { name: 'Mismatch' }).click()
+  await expect(front).toContainText('Master A')
+  await expect(campaign.locator('b')).toHaveText('Mismatch')
+  await expect(page.locator('.report-story [aria-live]')).toContainText('another campaign')
+  await page.getByRole('button', { name: 'Pass' }).click()
+  await expect(front).toContainText('Master B')
   await page.getByRole('button', { name: 'Scroll to Finale' }).click()
   await expect(page.getByRole('link', { name: 'Verify a WAV' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)

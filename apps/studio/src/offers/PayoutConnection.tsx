@@ -5,6 +5,8 @@ import { TESTNET_IDENTITY } from '../../../../packages/stellar/src/identity'
 import { principal } from '../orders/db'
 import type { KeySession } from '../keys/session'
 import { hex } from '../keys/keyfile'
+import { useWallet } from '../wallet/WalletContext'
+import { isLiveSite } from '../webOrigin'
 
 async function read(path: string, body?: object) {
   const response = await fetch(path, {
@@ -32,11 +34,38 @@ export function PayoutConnection({
   select: (address: string) => void
 }) {
   const scope = projectScope()
+  const globalWallet = useWallet()
   const wallet = useRef<PayoutWallet | null>(null)
   const generation = useRef(0)
   const [funded, setFunded] = useState(false)
   const [status, report] = useState('')
   const [busy, setBusy] = useState(false)
+  const activeWallet = wallet.current ?? globalWallet.wallet
+
+  useEffect(() => {
+    if (wallet.current || !globalWallet.wallet) return
+    const next = globalWallet.wallet
+    select(next.account)
+    let alive = true
+    void next.funded().then(
+      (active) => {
+        if (!alive) return
+        setFunded(active)
+        report(
+          active
+            ? next.walletName + ' · Funded Stellar testnet account'
+            : next.walletName + ' · Fund the account on testnet, then reconnect.',
+        )
+      },
+      () => {
+        if (alive) report('Funding unknown. Check testnet availability and reconnect.')
+      },
+    )
+    return () => {
+      alive = false
+    }
+  }, [globalWallet.wallet, select])
+
   function disconnect() {
     generation.current++
     void wallet.current?.disconnect().catch(() => {})
@@ -78,7 +107,7 @@ export function PayoutConnection({
     }
   }
   async function enroll(form: FormData) {
-    const current = wallet.current
+    const current = activeWallet
     if (!scope || !principal || !session?.enroll || !funded || current?.account !== payout) return
     const id = generation.current
     setBusy(true)
@@ -154,28 +183,43 @@ export function PayoutConnection({
     }
   }
   return (
-    <div className="my-3">
+    <div className="my-4 flex flex-col gap-3">
       <p className="sp-field-hint">
-        Varial checks your public address with Stellar testnet. Connecting gives no permission to use your
-        music.
+        Connect a Stellar wallet (Freighter / Varial, xBull, LOBSTR, or Hana) to check your testnet address.
+        Connecting gives no permission to use your music.
       </p>
-      <button type="button" className="fc-btn fc-btn-secondary" disabled={busy} onClick={connect}>
-        {wallet.current ? 'Reconnect Varial' : 'Connect Varial'}
-      </button>
-      {wallet.current && (
-        <button
-          type="button"
-          className="sp-link-btn"
-          onClick={() => {
-            disconnect()
-            report('Disconnected. Check the address before sharing it.')
-          }}
-        >
-          Disconnect
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="fc-btn fc-btn-secondary" disabled={busy} onClick={connect}>
+          {wallet.current ? 'Reconnect Varial' : 'Connect Varial'}
         </button>
-      )}
-      {funded && wallet.current?.account !== payout && (
-        <p role="alert">Address differs from the wallet. Reconnect to enroll.</p>
+        {isLiveSite() && (
+          <button
+            type="button"
+            className="fc-btn fc-btn-secondary"
+            disabled={busy}
+            onClick={() => globalWallet.openModal({ autoClose: true })}
+          >
+            {globalWallet.wallet ? 'Switch Stellar wallet' : 'Other Stellar wallets'}
+          </button>
+        )}
+        {activeWallet && (
+          <button
+            type="button"
+            className="sp-link-btn"
+            onClick={() => {
+              disconnect()
+              if (globalWallet.wallet) void globalWallet.disconnect()
+              report('Disconnected. Check the address before sharing it.')
+            }}
+          >
+            Disconnect
+          </button>
+        )}
+      </div>
+      {funded && activeWallet?.account !== payout && (
+        <p role="alert" className="sp-alert sp-alert-fail">
+          Address differs from the wallet. Reconnect to enroll.
+        </p>
       )}
       {scope && funded && (
         <form
@@ -184,7 +228,7 @@ export function PayoutConnection({
             void enroll(new FormData(event.currentTarget))
           }}
         >
-          <fieldset className="fieldset-reset" disabled={busy}>
+          <fieldset className="fieldset-reset flex flex-col items-start gap-3" disabled={busy}>
             <p className="room-note break-all">
               Confirm project {scope.project} and your public key with the reviewer before enrolling.
             </p>
@@ -202,7 +246,7 @@ export function PayoutConnection({
             </label>
             <button
               className="fc-btn fc-btn-primary"
-              disabled={!principal || !session || wallet.current?.account !== payout}
+              disabled={!principal || !session || activeWallet?.account !== payout}
             >
               Sign enrollment and confirm wallet
             </button>
@@ -218,9 +262,11 @@ export function PayoutConnection({
           .
         </p>
       )}
-      <p role="status" className="room-note">
-        {status}
-      </p>
+      {status && (
+        <p role="status" className="room-note m-0">
+          {status}
+        </p>
+      )}
     </div>
   )
 }

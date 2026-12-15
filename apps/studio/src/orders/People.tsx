@@ -1,8 +1,8 @@
 import { confirmAssignment, confirmed, musicianAccount, type Musician } from './assignments'
 import { destination, portableSite } from '../offers/links'
 import type { Policy } from '@stemproof/stellar'
-import { lazy, Suspense } from 'react'
-import { MessageCopy, Instrument } from '@stemproof/ui'
+import { lazy, Suspense, useState } from 'react'
+import { Dialog, Fingerprint, IconEdit, IconInfo, IconX, MessageCopy, Instrument } from '@stemproof/ui'
 import type { People } from './project'
 import { parts } from '../offers/wire'
 
@@ -31,6 +31,8 @@ export function PeopleFields({
     client: '',
     musicians: parts.map(() => ({ name: '', email: '' })),
   }
+  const [reviewerOpen, setReviewerOpen] = useState(false)
+  const [reviewerInfoOpen, setReviewerInfoOpen] = useState(false)
   const reviewer = team.reviewer ?? { name: '', email: '' }
   const validEmail = (email: string) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)
   const contact = [reviewer.name.trim(), validEmail(reviewer.email) ? reviewer.email : '']
@@ -74,14 +76,19 @@ export function PeopleFields({
             </button>
             <button
               type="button"
-              className="sp-link-btn"
-              onClick={() => {
-                const el = document.getElementById('invite-reviewer') as HTMLDetailsElement
-                el.open = true
-                el.querySelector('input')?.focus()
-              }}
+              className="fc-btn fc-btn-secondary"
+              onClick={() => setReviewerOpen(true)}
             >
-              Invite a reviewer
+              <IconEdit size={13} />
+              <span>{contact ? `Reviewer · ${contact}` : 'Invite a reviewer'}</span>
+            </button>
+            <button
+              type="button"
+              className="fc-btn fc-btn-ghost fc-btn-sm"
+              onClick={() => setReviewerInfoOpen(true)}
+            >
+              <IconInfo size={14} />
+              <span>Who can be a reviewer?</span>
             </button>
           </div>
           {!portableSite() && (
@@ -90,75 +97,119 @@ export function PeopleFields({
               an offline copy separately.
             </p>
           )}
-          <details className="mb-4">
-            <summary>Who can be a reviewer?</summary>
-            <p className="room-note mt-3">
-              A studio administrator or client representative can help if they’re independent of the
-              transaction and can check the testnet deployment. Working solo? Keep your local draft and ask
-              the client to nominate someone. Never confirm your own entries.
-            </p>
-            <a className="sp-link-btn" target="_blank" rel="noopener" href="#reviewer">
-              See the reviewer’s steps
-            </a>
-          </details>
+          <Dialog.Root open={reviewerInfoOpen} onOpenChange={setReviewerInfoOpen}>
+            <Dialog.Portal>
+              <Dialog.Overlay className="scrim" />
+              <Dialog.Content className="inspector" aria-label="Who can be a reviewer?">
+                <div className="sp-modal-head">
+                  <div>
+                    <Dialog.Title>Who can be a reviewer?</Dialog.Title>
+                    <Dialog.Description>
+                      Independent verification protects both producer and client.
+                    </Dialog.Description>
+                  </div>
+                  <Dialog.Close asChild>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                      aria-label="Close"
+                    >
+                      <IconX size={15} />
+                    </button>
+                  </Dialog.Close>
+                </div>
+                <p className="room-note mt-3">
+                  A studio administrator or client representative can help if they’re independent of the
+                  transaction and can check the testnet deployment. Working solo? Keep your local draft and
+                  ask the client to nominate someone. Never confirm your own entries.
+                </p>
+                <div className="sp-modal-footer">
+                  <a className="fc-btn fc-btn-secondary fc-btn-sm" target="_blank" rel="noopener" href="#reviewer">
+                    See the reviewer’s steps
+                  </a>
+                  <Dialog.Close asChild>
+                    <button type="button" className="fc-btn fc-btn-primary fc-btn-sm">
+                      Close
+                    </button>
+                  </Dialog.Close>
+                </div>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
         </>
       )}
       {!assignmentsOnly && <div className="grid-2">{names}</div>}
       {setup && (
-        <details id="invite-reviewer" className="person-row" open={!!team.reviewer}>
-          <summary>
-            Reviewer contact
-            {contact && (
-              <>
-                {' '}
-                · <bdi>{contact}</bdi>
-              </>
-            )}
-          </summary>
-          <p className="room-note mt-3">
-            Musicians will see these contact details in the setup message. Add their names below before
-            drafting the reviewer’s email.
-          </p>
-          <div className="grid-2 mb-3">
-            <label className="sp-field">
-              Reviewer name
-              <input
-                className="sp-input"
-                value={reviewer.name}
-                maxLength={120}
-                onChange={(e) => change({ ...team, reviewer: { ...reviewer, name: e.target.value } })}
-              />
-            </label>
-            <label className="sp-field">
-              Reviewer email
-              <input
-                className="sp-input"
-                type="email"
-                value={reviewer.email}
-                maxLength={254}
-                onChange={(e) => change({ ...team, reviewer: { ...reviewer, email: e.target.value } })}
-              />
-            </label>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <MessageCopy label="Copy request for reviewer" text={message} />
-            {validEmail(reviewer.email) && (
-              <a
-                className="sp-link-btn"
-                href={
-                  'mailto:' +
-                  encodeURIComponent(reviewer.email) +
-                  '?subject=' +
-                  encodeURIComponent('Independent review for ' + title.replace(/[\r\n]/g, ' ')) +
-                  '&body=' +
-                  encodeURIComponent(message)
-                }
-              >
-                Draft reviewer email
-              </a>
-            )}
-          </div>
-        </details>
+        <Dialog.Root open={reviewerOpen} onOpenChange={setReviewerOpen}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="scrim" />
+            <Dialog.Content className="inspector" aria-label="Reviewer contact">
+              <div className="sp-modal-head">
+                <div>
+                  <Dialog.Title>Reviewer contact</Dialog.Title>
+                  <Dialog.Description>
+                    Musicians will see these contact details in their setup invitation.
+                  </Dialog.Description>
+                </div>
+                <Dialog.Close asChild>
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                    aria-label="Close"
+                  >
+                    <IconX size={15} />
+                  </button>
+                </Dialog.Close>
+              </div>
+              <div className="grid-2 mt-4 mb-3">
+                <label className="sp-field">
+                  Reviewer name
+                  <input
+                    className="sp-input"
+                    value={reviewer.name}
+                    maxLength={120}
+                    onChange={(e) => change({ ...team, reviewer: { ...reviewer, name: e.target.value } })}
+                  />
+                </label>
+                <label className="sp-field">
+                  Reviewer email
+                  <input
+                    className="sp-input"
+                    type="email"
+                    value={reviewer.email}
+                    maxLength={254}
+                    onChange={(e) => change({ ...team, reviewer: { ...reviewer, email: e.target.value } })}
+                  />
+                </label>
+              </div>
+              <div className="sp-modal-footer">
+                <div className="flex flex-wrap items-center gap-2">
+                  <MessageCopy label="Copy request for reviewer" text={message} />
+                  {validEmail(reviewer.email) && (
+                    <a
+                      className="fc-btn fc-btn-secondary fc-btn-sm"
+                      href={
+                        'mailto:' +
+                        encodeURIComponent(reviewer.email) +
+                        '?subject=' +
+                        encodeURIComponent('Independent review for ' + title.replace(/[\r\n]/g, ' ')) +
+                        '&body=' +
+                        encodeURIComponent(message)
+                      }
+                    >
+                      Draft reviewer email
+                    </a>
+                  )}
+                </div>
+                <Dialog.Close asChild>
+                  <button type="button" className="fc-btn fc-btn-primary fc-btn-sm">
+                    Done
+                  </button>
+                </Dialog.Close>
+              </div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
       )}
       {setup ? <h3>Invite your musicians</h3> : <h3>Match musicians to the reviewed roster</h3>}
       {setup ? (
@@ -176,6 +227,7 @@ export function PeopleFields({
         Each request includes the project, producer, client, musician and any selected signer’s label and
         public key. Email addresses stay in this draft unless you choose to use them.
       </p>
+      <div className="people-musicians-grid">
       {parts.map((part, i) => {
         const person = team.musicians[i]!
         const edit = (patch: Partial<typeof person>) =>
@@ -243,12 +295,12 @@ export function PeopleFields({
             )}
             {policy && <PartAssignment slot={i} team={team} policy={policy} edit={edit} />}
             {setup && (
-              <div className="flex flex-wrap gap-3 items-center">
+              <div className="flex flex-wrap gap-2 items-center">
                 <MessageCopy label="Copy invitation" text={text} />
                 {validEmail(person.email) && (
                   <>
                     <a
-                      className="sp-link-btn"
+                      className="fc-btn fc-btn-secondary fc-btn-sm"
                       href={
                         'mailto:' +
                         encodeURIComponent(person.email) +
@@ -272,6 +324,7 @@ export function PeopleFields({
           </div>
         )
       })}
+      </div>
     </div>
   )
 }
@@ -358,11 +411,10 @@ function PartAssignment({
               a different account.
             </p>
           )}
-          <details>
-            <summary>Check signing key and payout</summary>
-            <p className="sp-field-hint break-all">Signing key · {account.publicKey}</p>
-            <p className="sp-field-hint break-all">Payout · {account.payout}</p>
-          </details>
+          <div className="flex flex-wrap items-center gap-2">
+            <Fingerprint label={part + ' signing key'} value={account.publicKey} />
+            {account.payout && <Fingerprint label={part + ' payout'} value={account.payout} />}
+          </div>
           <label className="consent-check">
             <input
               type="checkbox"

@@ -38,6 +38,7 @@ test('standalone copy compares both purchases and rechecks both after each trust
   const policy = JSON.parse(await readFile('fixtures/trust/policy.json', 'utf8'))
   const signer = policy.signers[0].publicKey
   await page.getByTestId('review-b').getByText('View detailed checks').click()
+  await page.getByTestId('review-b').getByRole('tab', { name: 'Agreements' }).click()
   await page.getByTestId('review-b').getByRole('button', { name: 'Drums key' }).click()
   await expect(page.getByRole('dialog')).toContainText(signer)
   await page.keyboard.press('Escape')

@@ -13,11 +13,20 @@ const Inbox = lazy(() => import('../Inbox'))
 import { Studio } from '../timeline/Studio'
 import { useEffect, useRef, useState } from 'react'
 import {
+  Dialog,
+  Fingerprint,
   GridTick,
+  IconArrowLeft,
+  IconArrowRight,
+  IconCopy,
   IconDownload,
+  IconEdit,
+  IconFolder,
   IconPause,
   IconPlay,
   IconUpload,
+  IconWallet,
+  IconX,
   Instrument,
   SleevePrint,
   StatusBadge,
@@ -117,6 +126,9 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
   const [locked, setLocked] = useState(false)
   const [error, setError] = useState('')
   const [copiedId, setCopiedId] = useState('')
+  const [section, setSection] = useState<'details' | 'team' | 'recordings'>('details')
+  const [showDrafts, setShowDrafts] = useState(false)
+  const [showIds, setShowIds] = useState(false)
   const revision = useRef(0)
   const writes = useRef(Promise.resolve())
   const sources = files.filter((s): s is MonoSource => s !== null)
@@ -424,8 +436,9 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
         <p role="alert" className="sp-alert sp-alert-fail mb-3">
           {error}
         </p>
-        <a href="#projects" className="sp-link-btn">
-          Return to projects
+        <a href="#projects" className="fc-btn fc-btn-secondary fc-btn-sm">
+          <IconArrowLeft size={14} />
+          <span>Return to projects</span>
         </a>
       </div>
     )
@@ -453,48 +466,92 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
         </div>
 
         {!entry && !prepared && drafts.length > 0 && (
-          <details className="sp-card-subtle sp-disclosure mt-4">
-            <summary className="font-medium text-sm flex items-center justify-between">
+          <div className="mt-4">
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              onClick={() => setShowDrafts(true)}
+            >
+              <IconFolder size={14} />
               <span>Resume a saved project ({drafts.length})</span>
-            </summary>
-            <div className="drafts-list mt-3">
-              {drafts.map((row) => {
-                const d = row.data as Draft
-                return (
-                  <button
-                    type="button"
-                    key={row.key}
-                    className="fc-btn fc-btn-secondary fc-btn-sm"
-                    disabled={busy || (!!row.status && row.status !== 'failed')}
-                    onClick={() =>
-                      run(async () => {
-                        if (!row.status) return open(d, row.updatedAt, true)
-                        const revised = await revisedDraft(policy, d, row.updatedAt)
-                        const restored = await Promise.all(
-                          revised.digests.map((digest) => loadSource(digest)),
-                        )
-                        setUseTime(revised.clientUseTime ?? '')
-                        setLocalTitle(revised.title ?? '')
-                        setFiles(restored)
-                        setProject(revised.project)
-                        revision.current = 0
-                      })
-                    }
-                  >
-                    <span>
-                      {row.status === 'failed'
-                        ? 'Revise with new quotes and consents · '
-                        : row.status
-                          ? 'See orders · '
-                          : ''}
-                      {d.title ? `${d.title} · ` : ''}
-                      {new Date(row.updatedAt).toLocaleString()} · {row.key.slice(-12)}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </details>
+            </button>
+            <Dialog.Root open={showDrafts} onOpenChange={setShowDrafts}>
+              <Dialog.Portal>
+                <Dialog.Overlay className="scrim" />
+                <Dialog.Content className="inspector inspector-wide" aria-label="Resume a saved project">
+                  <div className="sp-modal-head">
+                    <div>
+                      <Dialog.Title>Resume a saved project ({drafts.length})</Dialog.Title>
+                      <Dialog.Description>
+                        Pick a draft stored on this device to continue setup or review quotes.
+                      </Dialog.Description>
+                    </div>
+                    <Dialog.Close asChild>
+                      <button
+                        type="button"
+                        className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                        aria-label="Close"
+                      >
+                        <IconX size={15} />
+                      </button>
+                    </Dialog.Close>
+                  </div>
+                  <div className="drafts-list sp-modal-list mt-3">
+                    {drafts.map((row) => {
+                      const d = row.data as Draft
+                      return (
+                        <div key={row.key} className="sp-modal-row">
+                          <div className="sp-modal-row-main">
+                            <div className="sp-modal-row-title">
+                              <span>{d.title || 'Untitled campaign'}</span>
+                              {row.status === 'failed' ? (
+                                <StatusBadge tone="warn">Needs revision</StatusBadge>
+                              ) : row.status ? (
+                                <StatusBadge tone="info">Order active</StatusBadge>
+                              ) : (
+                                <StatusBadge tone="neutral">Draft</StatusBadge>
+                              )}
+                            </div>
+                            <p className="sp-field-hint mt-1">
+                              {new Date(row.updatedAt).toLocaleString()} · {row.key.slice(-12)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className="fc-btn fc-btn-secondary fc-btn-sm"
+                            disabled={busy || (!!row.status && row.status !== 'failed')}
+                            onClick={() => {
+                              setShowDrafts(false)
+                              void run(async () => {
+                                if (!row.status) return open(d, row.updatedAt, true)
+                                const revised = await revisedDraft(policy, d, row.updatedAt)
+                                const restored = await Promise.all(
+                                  revised.digests.map((digest) => loadSource(digest)),
+                                )
+                                setUseTime(revised.clientUseTime ?? '')
+                                setLocalTitle(revised.title ?? '')
+                                setFiles(restored)
+                                setProject(revised.project)
+                                revision.current = 0
+                              })
+                            }}
+                          >
+                            {row.status === 'failed'
+                              ? 'Revise with new quotes and consents · '
+                              : row.status
+                                ? 'See orders · '
+                                : 'Open · '}
+                            {d.title ? `${d.title} · ` : ''}
+                            {new Date(row.updatedAt).toLocaleString()} · {row.key.slice(-12)}
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
+          </div>
         )}
       </div>
 
@@ -520,339 +577,523 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
           )}
         </Suspense>
       )}
-      <details className="project-settings" open={!prepared}>
-        <summary className="fc-band fc-band-tight">Campaign, client brief and recordings</summary>
+      {!prepared && (
         <form
+          noValidate
           onSubmit={(e) => {
             e.preventDefault()
-            if (!busy && !prepared && !needsReview && !pending.length) {
-              const draft: Draft = {
-                ...(localTitle.trim() ? { title: localTitle.trim() } : {}),
-                project,
-                round: { quotes: [null, null, null], consents: [null, null, null], frozen: false },
-                mix,
-                clientUseTime: useTime,
-                digests: sources.map((s) => s.digest),
-              }
-              void run(() => open(draft, revision.current))
+            if (busy || prepared || needsReview || pending.length) return
+            if (!/^[a-f0-9]{64}$/.test(project.campaignId) || !/^[a-f0-9]{64}$/.test(project.recipientId)) {
+              setSection('details')
+              setShowIds(true)
+              setError('Campaign ID and Recipient ID must be 64 lowercase hex characters.')
+              return
             }
+            if (!project.payer.trim() || !project.editor || !project.validFrom || !project.validUntil) {
+              setSection('details')
+              setError('Enter the payment wallet address, editor, and license start and end times.')
+              return
+            }
+            const draft: Draft = {
+              ...(localTitle.trim() ? { title: localTitle.trim() } : {}),
+              project,
+              round: { quotes: [null, null, null], consents: [null, null, null], frozen: false },
+              mix,
+              clientUseTime: useTime,
+              digests: sources.map((s) => s.digest),
+            }
+            void run(() => open(draft, revision.current))
           }}
         >
-          <div className="fc-band">
-            <GridTick className="fc-tick-bl" />
-            <GridTick className="fc-tick-br" />
-            <div className="section-top mb-3 project-fields">
-              <div>
-                <h3>Project details</h3>
-                {!prepared && <small role="status">{saveLabel}</small>}
+          <div className="fc-band fc-band-tight">
+            <div className="sp-section-nav">
+              <div className="fc-segmented" role="group" aria-label="Project setup sections">
+                <button
+                  type="button"
+                  aria-pressed={section === 'details'}
+                  onClick={() => setSection('details')}
+                >
+                  1. Details &amp; brief
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={section === 'team'}
+                  onClick={() => setSection('team')}
+                >
+                  2. Team &amp; roster{pending.length ? ` (${pending.length} pending)` : ''}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={section === 'recordings'}
+                  onClick={() => setSection('recordings')}
+                >
+                  3. Recordings &amp; mix ({sources.length}/3)
+                </button>
               </div>
-              <label className="sp-field">
-                Intended use time (UTC)
-                <input
-                  className="sp-input"
-                  type="datetime-local"
-                  step="1"
-                  disabled={busy || !!prepared}
-                  value={useTime}
-                  onChange={(e) => setUseTime(e.target.value)}
-                />
-              </label>
-              <button
-                type="button"
-                className="fc-btn fc-btn-secondary fc-btn-sm"
-                disabled={busy || needsReview}
-                onClick={exportClientBrief}
-              >
-                <IconDownload size={13} />
-                <span>Download client brief</span>
-              </button>
+              {!prepared && <small role="status">{saveLabel}</small>}
             </div>
-            <fieldset disabled={busy || !!prepared} className="fieldset-reset">
-              <label className="sp-field">
-                Project name for invitations
-                <input
-                  className="sp-input"
-                  maxLength={120}
-                  placeholder="Winter Radio Spot"
-                  value={localTitle}
-                  onChange={(e) => setLocalTitle(e.target.value)}
-                />
-              </label>
+            {(localTitle.trim() || sources.length > 0 || entry?.data.setupOnly) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 mt-3 border-t border-[var(--border-faint)]">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--alpha-72)]">
+                  <strong>{localTitle.trim() || 'Untitled campaign'}</strong>
+                  <StatusBadge tone={sources.length === 3 ? 'pass' : 'info'}>
+                    {sources.length}/3 stems{sources.length === 3 && mix ? ' · Mix ready' : ''}
+                  </StatusBadge>
+                  <StatusBadge tone={pending.length === 0 ? 'pass' : 'info'}>
+                    {pending.length === 0 ? 'Roster matched' : `${pending.length} pending`}
+                  </StatusBadge>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {section !== 'team' && (
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-sm"
+                      onClick={() => setSection('team')}
+                    >
+                      Review team
+                    </button>
+                  )}
+                  {section !== 'recordings' && (
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-sm"
+                      onClick={() => setSection('recordings')}
+                    >
+                      Edit mix
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
 
-              <details className="mt-4 mb-4" id="project-team" open={!prepared}>
-                <summary>Producer, client and musicians</summary>
+          {section === 'details' && (
+            <div className="fc-band">
+              <GridTick className="fc-tick-bl" />
+              <GridTick className="fc-tick-br" />
+              <div className="section-top mb-3 project-fields">
+                <div>
+                  <h3>Project details &amp; client brief</h3>
+                  <p className="sp-field-hint">
+                    Set the license window, payment wallet, editor, and client-approved brief.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
+                    disabled={busy || needsReview}
+                    onClick={exportClientBrief}
+                  >
+                    <IconDownload size={13} />
+                    <span>Download client brief</span>
+                  </button>
+                  <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
+                    <IconUpload size={13} />
+                    <span>Import client brief</span>
+                    <input
+                      className="sr-only-file"
+                      aria-label="Import client brief"
+                      accept=".json"
+                      type="file"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        e.target.value = ''
+                        if (f) void run(async () => edit({ pendingBrief: await readBrief(f) }))
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+              <fieldset disabled={busy || !!prepared} className="fieldset-reset">
+                <div className="grid-2">
+                  <label className="sp-field">
+                    Project name for invitations
+                    <input
+                      className="sp-input"
+                      maxLength={120}
+                      placeholder="Winter Radio Spot"
+                      value={localTitle}
+                      onChange={(e) => setLocalTitle(e.target.value)}
+                    />
+                  </label>
+                  <label className="sp-field">
+                    Intended use time (UTC)
+                    <input
+                      className="sp-input"
+                      type="datetime-local"
+                      step="1"
+                      disabled={busy || !!prepared}
+                      value={useTime}
+                      onChange={(e) => setUseTime(e.target.value)}
+                    />
+                  </label>
+                </div>
+
+                <BriefComparison
+                  project={project}
+                  title={localTitle}
+                  time={useTime}
+                  needsReview={needsReview}
+                  accept={useBrief}
+                  cancel={() => edit({ pendingBrief: null })}
+                />
+
+                <div className="grid-2 mt-3">
+                  <div className="sp-field">
+                    <div className="field-label-row">
+                      <label htmlFor="project-payer-account">Payment wallet address (G account)</label>
+                      <button
+                        type="button"
+                        className="fc-btn fc-btn-secondary fc-btn-sm"
+                        onClick={() => void run(fillPayerFromWallet)}
+                      >
+                        <IconWallet size={13} />
+                        <span>Connect wallet</span>
+                      </button>
+                    </div>
+                    <input
+                      id="project-payer-account"
+                      required
+                      className="sp-input sp-input-mono"
+                      autoComplete="off"
+                      placeholder="G..."
+                      value={project.payer}
+                      onChange={(e) => edit({ payer: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="sp-field">
+                    <div className="field-label-row">
+                      <label htmlFor="project-editor-select">Who can edit the mix?</label>
+                    </div>
+                    <select
+                      id="project-editor-select"
+                      required
+                      className="sp-select"
+                      value={project.editor}
+                      onChange={(e) => edit({ editor: e.target.value })}
+                    >
+                      <option value="">Choose from the independent roster</option>
+                      {policy.signers
+                        .filter((s) => s.role === 'editor')
+                        .map((s) => (
+                          <option key={s.publicKey} value={s.publicKey}>
+                            {s.displayLabel} · {s.publicKey.slice(0, 8)}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid-2 mt-3">
+                  {times.map(([name, label]) => (
+                    <label key={name} className="sp-field">
+                      {label}
+                      <input
+                        type="datetime-local"
+                        step="1"
+                        required
+                        className="sp-input"
+                        value={unixSecondsToUtcInput(project[name])}
+                        onChange={(e) => edit({ [name]: utcInputToUnixSeconds(e.target.value) })}
+                      />
+                    </label>
+                  ))}
+                </div>
+
+                <div className="sp-card-subtle mt-4 flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="sp-field-hint">Campaign ID</span>
+                    <Fingerprint label="Campaign ID value" value={project.campaignId} />
+                    <span className="sp-field-hint">Recipient ID</span>
+                    <Fingerprint label="Recipient ID value" value={project.recipientId} />
+                  </div>
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
+                    onClick={() => setShowIds(true)}
+                  >
+                    <IconEdit size={13} />
+                    Edit identifiers
+                  </button>
+                </div>
+
+                <Dialog.Root open={showIds} onOpenChange={setShowIds}>
+                  <Dialog.Portal>
+                    <Dialog.Overlay className="scrim" />
+                    <Dialog.Content className="inspector inspector-wide" aria-label="Campaign and client identifiers">
+                      <div className="sp-modal-head">
+                        <div>
+                          <Dialog.Title>Campaign and client identifiers</Dialog.Title>
+                          <Dialog.Description>
+                            These IDs come from the client’s brief or were created with this project. Confirm
+                            them independently before requesting signatures.
+                          </Dialog.Description>
+                        </div>
+                        <Dialog.Close asChild>
+                          <button
+                            type="button"
+                            className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                            aria-label="Close"
+                          >
+                            <IconX size={15} />
+                          </button>
+                        </Dialog.Close>
+                      </div>
+                      <div className="grid-2 mt-4">
+                        <div className="sp-field">
+                          <div className="field-label-row">
+                            <label htmlFor="project-campaign-id">Campaign ID</label>
+                            <button
+                              type="button"
+                              className="fc-btn fc-btn-ghost fc-btn-sm"
+                              onClick={() => void copyHex('campaign', project.campaignId)}
+                            >
+                              <IconCopy size={12} />
+                              <span>{copiedId === 'campaign' ? 'Copied' : 'Copy'}</span>
+                            </button>
+                          </div>
+                          <input
+                            id="project-campaign-id"
+                            required
+                            className="sp-input sp-input-mono"
+                            pattern="[a-f0-9]{64}"
+                            value={project.campaignId}
+                            onChange={(e) => edit({ campaignId: e.target.value })}
+                          />
+                        </div>
+
+                        <div className="sp-field">
+                          <div className="field-label-row">
+                            <label htmlFor="project-recipient-id">Recipient ID</label>
+                            <button
+                              type="button"
+                              className="fc-btn fc-btn-ghost fc-btn-sm"
+                              onClick={() => void copyHex('recipient', project.recipientId)}
+                            >
+                              <IconCopy size={12} />
+                              <span>{copiedId === 'recipient' ? 'Copied' : 'Copy'}</span>
+                            </button>
+                          </div>
+                          <input
+                            id="project-recipient-id"
+                            required
+                            className="sp-input sp-input-mono"
+                            pattern="[a-f0-9]{64}"
+                            value={project.recipientId}
+                            onChange={(e) => edit({ recipientId: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                      <div className="sp-modal-footer">
+                        <span className="sp-field-hint">64 lowercase hex characters each</span>
+                        <Dialog.Close asChild>
+                          <button type="button" className="fc-btn fc-btn-primary fc-btn-sm">
+                            Done
+                          </button>
+                        </Dialog.Close>
+                      </div>
+                    </Dialog.Content>
+                  </Dialog.Portal>
+                </Dialog.Root>
+              </fieldset>
+
+              <div className="sp-section-pager">
+                <span className="sp-field-hint">
+                  Use the client’s brief if they already have one, then confirm your team roster.
+                </span>
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-primary fc-btn-sm"
+                  onClick={() => {
+                    setSection('team')
+                    window.scrollTo(0, 0)
+                  }}
+                >
+                  <span>Next: Team &amp; roster</span>
+                  <IconArrowRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {section === 'team' && (
+            <div className="fc-band">
+              <fieldset disabled={busy || !!prepared} className="fieldset-reset" id="project-team">
                 <PeopleFields
                   title={localTitle}
                   policy={policy}
                   people={project.people}
                   change={(people) => edit({ people })}
                 />
-              </details>
-              <p className="sp-field-hint brief-help">
-                Use the client’s brief if they already have one. Otherwise, confirm the intended use time and
-                send the downloaded brief to the client separately for approval.
-              </p>
-              {!prepared && (
-                <label className="fc-btn fc-btn-secondary relative">
-                  Import client brief
-                  <input
-                    className="sr-only-file"
-                    aria-label="Import client brief"
-                    accept=".json"
-                    type="file"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0]
-                      e.target.value = ''
-                      if (f) void run(async () => edit({ pendingBrief: await readBrief(f) }))
-                    }}
-                  />
-                </label>
-              )}
-              <BriefComparison
-                project={project}
-                title={localTitle}
-                time={useTime}
-                needsReview={needsReview}
-                accept={useBrief}
-                cancel={() => edit({ pendingBrief: null })}
-              />
-              <details className="mt-4">
-                <summary>Campaign and client identifiers</summary>
-                <p className="sp-field-hint mt-3">
-                  These IDs come from the client’s brief or were created with this project. Confirm them
-                  independently before requesting signatures.
-                </p>
-                <div className="grid-2 mt-3">
-                  <div className="sp-field">
-                    <div className="field-label-row">
-                      <label htmlFor="project-campaign-id">Campaign ID</label>
-                      <button
-                        type="button"
-                        className="sp-link-btn"
-                        onClick={() => void copyHex('campaign', project.campaignId)}
-                      >
-                        {copiedId === 'campaign' ? 'Copied' : 'Copy'}
-                      </button>
-                    </div>
-                    <input
-                      id="project-campaign-id"
-                      required
-                      className="sp-input sp-input-mono"
-                      pattern="[a-f0-9]{64}"
-                      value={project.campaignId}
-                      onChange={(e) => edit({ campaignId: e.target.value })}
-                    />
+              </fieldset>
+              <div className="sp-section-pager">
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  onClick={() => {
+                    setSection('details')
+                    window.scrollTo(0, 0)
+                  }}
+                >
+                  <IconArrowLeft size={14} />
+                  <span>Details &amp; brief</span>
+                </button>
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-primary fc-btn-sm"
+                  onClick={() => {
+                    setSection('recordings')
+                    window.scrollTo(0, 0)
+                  }}
+                >
+                  <span>Next: Recordings &amp; mix</span>
+                  <IconArrowRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {section === 'recordings' && (
+            <div className="fc-band">
+              <div className="section-top mb-3">
+                <div>
+                  <h3>Recordings</h3>
+                  <p className="sp-field-hint">Three distinct mono 48 kHz PCM16 WAVs, up to 30 s each.</p>
+                </div>
+              </div>
+
+              <fieldset disabled={busy || !!prepared} className="fieldset-reset">
+                <div className="fc-console">
+                  <div className="stems-console-grid">
+                    {parts.map((part, i) => (
+                      <div key={part} className="stem-console-cell">
+                        <div className="stem-card-head">
+                          <Instrument index={i} />
+                          <div>
+                            <strong>{part} WAV</strong>
+                            <span className="stem-file-label">
+                              {fileNames[i] ? (
+                                <bdi className="sp-mono">{fileNames[i]}</bdi>
+                              ) : files[i] ? (
+                                'Restored'
+                              ) : (
+                                '48 kHz mono'
+                              )}
+                            </span>
+                          </div>
+                          <label className="fc-btn fc-btn-secondary fc-btn-sm">
+                            <input
+                              type="file"
+                              accept=".wav"
+                              aria-label={`${part} WAV`}
+                              className="sr-only-file"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0]
+                                e.target.value = ''
+                                if (file) void run(() => attach(file, i))
+                              }}
+                            />
+                            <IconUpload size={13} />
+                            <span>{files[i] ? 'Replace' : 'Browse'}</span>
+                          </label>
+                        </div>
+
+                        {files[i] && (
+                          <div className="stem-info mt-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="sp-field-hint">
+                                {(files[i].frames / 48000).toFixed(2)} s · {files[i].frames.toLocaleString()} frames
+                              </span>
+                              <Fingerprint label={`${part} recording`} value={files[i].digest} />
+                            </div>
+                            {files[i].hasMetadata && (
+                              <p className="sp-field-hint mt-2">
+                                Extra WAV metadata ignored. Only audio determines the fingerprint.
+                              </p>
+                            )}
+                            <Listen file={files[i].file} />
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
 
-                  <div className="sp-field">
-                    <div className="field-label-row">
-                      <label htmlFor="project-recipient-id">Recipient ID</label>
+                  <div className="console-footer-bar">
+                    <label className="consent-check">
+                      <input
+                        type="checkbox"
+                        disabled={sources.length !== 3}
+                        checked={!!project.recipe}
+                        onChange={(e) =>
+                          edit({ recipe: e.target.checked ? (mix ?? originalMix(sources)) : null })
+                        }
+                      />
+                      <span>Lock the original arrangement if any musician prohibits recuts</span>
+                    </label>
+
+                    {!prepared && pending.length > 0 && (
                       <button
                         type="button"
-                        className="sp-link-btn"
-                        onClick={() => void copyHex('recipient', project.recipientId)}
+                        className="fc-btn fc-btn-secondary fc-btn-sm assignment-jump"
+                        onClick={() => {
+                          setSection('team')
+                          requestAnimationFrame(() =>
+                            document.getElementById('assignment-' + pending[0])?.focus(),
+                          )
+                        }}
                       >
-                        {copiedId === 'recipient' ? 'Copied' : 'Copy'}
+                        <IconArrowLeft size={13} />
+                        <span>Review access for {pending.join(', ')}</span>
                       </button>
-                    </div>
-                    <input
-                      id="project-recipient-id"
-                      required
-                      className="sp-input sp-input-mono"
-                      pattern="[a-f0-9]{64}"
-                      value={project.recipientId}
-                      onChange={(e) => edit({ recipientId: e.target.value })}
-                    />
-                  </div>
-                </div>
-              </details>
-              <div className="grid-2 mt-3">
-                <div className="sp-field">
-                  <div className="field-label-row">
-                    <label htmlFor="project-payer-account">Payment wallet address (G account)</label>
+                    )}
+                    {needsReview && (
+                      <button
+                        className="fc-btn fc-btn-secondary fc-btn-sm"
+                        type="button"
+                        onClick={() => {
+                          setSection('details')
+                          requestAnimationFrame(() =>
+                            document.querySelector<HTMLButtonElement>('.brief-compare button')?.focus(),
+                          )
+                        }}
+                      >
+                        <IconArrowLeft size={13} />
+                        <span>Resolve the client brief first</span>
+                      </button>
+                    )}
                     {!prepared && (
                       <button
-                        type="button"
-                        className="sp-link-btn"
-                        onClick={() => void run(fillPayerFromWallet)}
+                        type="submit"
+                        className="fc-btn fc-btn-primary"
+                        disabled={needsReview || pending.length > 0 || sources.length !== 3}
                       >
-                        Connect wallet
+                        Save and prepare requests
                       </button>
                     )}
                   </div>
-                  <input
-                    id="project-payer-account"
-                    required
-                    className="sp-input sp-input-mono"
-                    autoComplete="off"
-                    placeholder="G..."
-                    value={project.payer}
-                    onChange={(e) => edit({ payer: e.target.value })}
-                  />
                 </div>
+              </fieldset>
 
-                <div className="sp-field">
-                  <div className="field-label-row">
-                    <label htmlFor="project-editor-select">Who can edit the mix?</label>
-                  </div>
-                  <select
-                    id="project-editor-select"
-                    required
-                    className="sp-select"
-                    value={project.editor}
-                    onChange={(e) => edit({ editor: e.target.value })}
-                  >
-                    <option value="">Choose from the independent roster</option>
-                    {policy.signers
-                      .filter((s) => s.role === 'editor')
-                      .map((s) => (
-                        <option key={s.publicKey} value={s.publicKey}>
-                          {s.displayLabel} · {s.publicKey.slice(0, 8)}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              </div>
-
-              <p className="sp-field-hint mt-3">
-                Connect the Stellar testnet wallet that will pay all three musicians, or paste its public
-                address. You’ll review the total before authorizing checkout.
-              </p>
-              <div className="grid-2 mt-3">
-                {times.map(([name, label]) => (
-                  <label key={name} className="sp-field">
-                    {label}
-                    <input
-                      type="datetime-local"
-                      step="1"
-                      required
-                      className="sp-input"
-                      value={unixSecondsToUtcInput(project[name])}
-                      onChange={(e) => edit({ [name]: utcInputToUnixSeconds(e.target.value) })}
-                    />
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          </div>
-
-          <div className="fc-band">
-            <div className="section-top mb-3">
-              <div>
-                <h3>Recordings</h3>
-                <p className="sp-field-hint">Three distinct mono 48 kHz PCM16 WAVs, up to 30 s each.</p>
+              <div className="sp-section-pager">
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  onClick={() => {
+                    setSection('team')
+                    window.scrollTo(0, 0)
+                  }}
+                >
+                  <IconArrowLeft size={14} />
+                  <span>Team &amp; roster</span>
+                </button>
               </div>
             </div>
-
-            <fieldset disabled={busy || !!prepared} className="fieldset-reset">
-              <div className="fc-console">
-                <div className="stems-console-grid">
-                  {parts.map((part, i) => (
-                    <div key={part} className="stem-console-cell">
-                      <div className="stem-card-head">
-                        <Instrument index={i} />
-                        <div>
-                          <strong>{part} WAV</strong>
-                          <span className="stem-file-label">
-                            {fileNames[i] ? (
-                              <bdi className="sp-mono">{fileNames[i]}</bdi>
-                            ) : files[i] ? (
-                              'Restored'
-                            ) : (
-                              '48 kHz mono'
-                            )}
-                          </span>
-                        </div>
-                        <label className="fc-btn fc-btn-secondary fc-btn-sm">
-                          <input
-                            type="file"
-                            accept=".wav"
-                            aria-label={`${part} WAV`}
-                            className="sr-only-file"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0]
-                              e.target.value = ''
-                              if (file) void run(() => attach(file, i))
-                            }}
-                          />
-                          <IconUpload size={13} />
-                          <span>{files[i] ? 'Replace' : 'Browse'}</span>
-                        </label>
-                      </div>
-
-                      {files[i] && (
-                        <div className="stem-info mt-3">
-                          <div className="sp-field-hint">{(files[i].frames / 48000).toFixed(2)} seconds</div>
-                          <details>
-                            <summary>Recording details</summary>
-                            {files[i].frames} frames{' '}
-                            <code className="sp-mono stem-digest">{files[i].digest}</code>
-                          </details>
-                          {files[i].hasMetadata && (
-                            <p className="sp-field-hint">
-                              Extra WAV metadata ignored. Only audio determines the fingerprint.
-                            </p>
-                          )}
-                          <Listen file={files[i].file} />
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="console-footer-bar">
-                  <label className="consent-check">
-                    <input
-                      type="checkbox"
-                      disabled={sources.length !== 3}
-                      checked={!!project.recipe}
-                      onChange={(e) =>
-                        edit({ recipe: e.target.checked ? (mix ?? originalMix(sources)) : null })
-                      }
-                    />
-                    <span>Lock the original arrangement if any musician prohibits recuts</span>
-                  </label>
-
-                  {!prepared && pending.length > 0 && (
-                    <button
-                      type="button"
-                      className="sp-link-btn assignment-jump"
-                      onClick={() => {
-                        const team = document.getElementById('project-team')
-                        if (team instanceof HTMLDetailsElement) team.open = true
-                        document.getElementById('assignment-' + pending[0])?.focus()
-                      }}
-                    >
-                      Review access for {pending.join(', ')}
-                    </button>
-                  )}
-                  {needsReview && (
-                    <button
-                      className="sp-link-btn"
-                      type="button"
-                      onClick={() =>
-                        document.querySelector<HTMLButtonElement>('.brief-compare button')?.focus()
-                      }
-                    >
-                      Resolve the client brief first
-                    </button>
-                  )}
-                  {!prepared && (
-                    <button
-                      type="submit"
-                      className="fc-btn fc-btn-primary"
-                      disabled={needsReview || pending.length > 0 || sources.length !== 3}
-                    >
-                      Save and prepare requests
-                    </button>
-                  )}
-                </div>
-              </div>
-            </fieldset>
-          </div>
+          )}
         </form>
-      </details>
-      {!prepared && sources.length === 3 && (
+      )}
+      {!prepared && section === 'recordings' && sources.length === 3 && (
         <Studio
           key={project.orderId + sources.map((s) => s.digest).join('')}
           {...(entry ? {} : { onSave: saveSetup })}
@@ -878,11 +1119,11 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
       {prepared && (
         <div className="fc-band">
           <div className="sp-card-subtle flex items-center justify-between gap-3 flex-wrap mb-4">
-            <div>
-              <details>
-                <summary>Order ID</summary>
-                <code className="sp-mono break-all text-xs">{project.orderId}</code>
-              </details>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="sp-field-hint">Order ID</span>
+              <Fingerprint label="Order ID" value={project.orderId} />
+              <span className="sp-field-hint">Campaign ID</span>
+              <Fingerprint label="Campaign ID" value={project.campaignId} />
             </div>
             <button
               type="button"
@@ -894,6 +1135,7 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
                   await ensureEditable(policy, project, revision.current)
                   revision.current = 0
                   edit({ orderId: randomId() })
+                  setSection('recordings')
                   setPrepared(undefined)
                 })
               }

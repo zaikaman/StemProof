@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { liveQuery } from 'dexie'
-import { GridTick, Instrument, SleevePrint, StatusBadge, formatUtcSeconds } from '@stemproof/ui'
+import {
+  Dialog,
+  Fingerprint,
+  GridTick,
+  IconExternalLink,
+  IconFile,
+  IconX,
+  Instrument,
+  SleevePrint,
+  StatusBadge,
+  formatUtcSeconds,
+} from '@stemproof/ui'
 import { checkRecipe, validateOrder } from '@stemproof/generated/stemproof.js'
 import {
   checkFunding,
@@ -9,11 +20,14 @@ import {
   resolveProfile,
   rpcServer,
   simulate,
+  testnetTxUrl,
   type Candidate,
   type Policy,
   type SignedOrder,
   type Wallet,
 } from '@stemproof/stellar'
+import { useWallet } from '../wallet/WalletContext'
+import { isLiveSite } from '../webOrigin'
 import { loadSource, storeSource } from '../media/sourceStore'
 import { Arrangement } from '../offers/MusicianReview'
 import { bytes, now, parts, savePrivate, unhex } from '../offers/wire'
@@ -70,6 +84,8 @@ export function OrderDetails({
   const { purchase, privateTerms } = order
   const total = totalStroops(purchase.items.map((item) => item.price))
   const first = privateTerms[0]!
+  const [termsSlot, setTermsSlot] = useState<number | null>(null)
+  const editor = policy.signers.find((s) => s.role === 'editor' && s.publicKey === first.editor)
 
   return (
     <div className="invoice-stack break-words">
@@ -78,90 +94,185 @@ export function OrderDetails({
           <strong>Stellar Testnet · {order.profile}</strong>
           <span className="sp-mono text-sm">{formatXlm(total)} XLM</span>
         </div>
-        <dl className="kv-grid mt-3">
-          <dt>Order</dt>
-          <dd>
-            <code className="sp-mono">{purchase.orderId}</code>
-          </dd>
-          <dt>Checkout</dt>
-          <dd>
-            <code className="sp-mono">{purchase.checkout}</code>
-          </dd>
-          <dt>Payer</dt>
-          <dd>
-            <code className="sp-mono">{purchase.payer}</code>
-          </dd>
-          <dt>Advertising campaign</dt>
-          <dd>
-            <code className="sp-mono">{first.campaignId}</code>
-          </dd>
-          <dt>Recipient</dt>
-          <dd>
-            <code className="sp-mono">{first.recipientId}</code>
-          </dd>
-          <dt>Editor</dt>
-          <dd>
-            {policy.signers.find((s) => s.role === 'editor' && s.publicKey === first.editor)?.displayLabel}{' '}
-            <code className="sp-mono">{first.editor}</code>
-          </dd>
-        </dl>
+        <div className="invoice-meta-grid mt-3">
+          <div>
+            <span className="sp-field-hint">Order</span>
+            <Fingerprint label="Order ID" value={purchase.orderId} />
+          </div>
+          <div>
+            <span className="sp-field-hint">Checkout</span>
+            <Fingerprint label="Checkout contract" value={purchase.checkout} />
+          </div>
+          <div>
+            <span className="sp-field-hint">Payer</span>
+            <Fingerprint label="Payer account" value={purchase.payer} />
+          </div>
+          <div>
+            <span className="sp-field-hint">Campaign</span>
+            <Fingerprint label="Campaign ID" value={first.campaignId} />
+          </div>
+          <div>
+            <span className="sp-field-hint">Recipient</span>
+            <Fingerprint label="Recipient ID" value={first.recipientId} />
+          </div>
+          <div>
+            <span className="sp-field-hint">Editor</span>
+            <span className="flex items-center gap-1.5 flex-wrap">
+              {editor?.displayLabel && <span>{editor.displayLabel}</span>}
+              <Fingerprint label="Editor key" value={first.editor} />
+            </span>
+          </div>
+        </div>
       </div>
 
       <div className="fc-band fc-band-tight">
         <Arrangement recipe={first.initialRecipe} />
       </div>
 
-      {purchase.items.map((item, i) => {
-        const terms = privateTerms[i]!
-        const musician = policy.signers.find(
-          (s) => s.role === 'musician' && s.publicKey === item.musician && s.payout === item.payee,
-        )
-        return (
-          <article key={item.slot} className="fc-band fc-band-tight">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h3 className="capitalize flex items-center gap-2">
-                <Instrument index={i} />
-                {parts[i]} · {musician?.displayLabel ?? 'Unrecognized musician or payout'} ·{' '}
-                {formatXlm(item.price)} XLM
-              </h3>
-              {candidate?.fresh[i] && (
-                <StatusBadge tone="info">Eligible for account creation at simulation</StatusBadge>
-              )}
-            </div>
-            <dl className="kv-grid mt-3">
-              <dt>Recording</dt>
-              <dd>
-                <code className="sp-mono">{item.source}</code>
-              </dd>
-              <dt>Signing key</dt>
-              <dd>
-                <code className="sp-mono">{item.musician}</code>
-              </dd>
-              <dt>Destination</dt>
-              <dd>
-                <code className="sp-mono">{item.payee}</code>
-              </dd>
-              <dt>Accept before</dt>
-              <dd>{date(item.acceptBefore)}</dd>
-              <dt>Use period</dt>
-              <dd>
-                Use from {date(terms.validFrom)} until {date(terms.validUntil)} (exclusive)
-              </dd>
-              <dt>Permitted actions</dt>
-              <dd>{rights.filter((_, bit) => terms.flags & (1 << bit)).join(', ') || 'None'}</dd>
-            </dl>
-            {Boolean(terms.flags & 128) && (
-              <p className="sp-alert sp-alert-warn mt-2">Human review required.</p>
-            )}
-            <details open className="sp-disclosure mt-3">
-              <summary className="text-sm font-medium flex items-center justify-between">
-                <span>Signed agreement</span>
-              </summary>
-              <pre className="agreement-pre mt-2 whitespace-pre-wrap break-words">{terms.agreement}</pre>
-            </details>
-          </article>
-        )
-      })}
+      <div className="fc-band fc-band-tight">
+        <div className="overflow-x-auto">
+          <table className="sp-table invoice-payouts-table">
+            <thead>
+              <tr>
+                <th>Part &amp; musician</th>
+                <th>Recording &amp; keys</th>
+                <th>Window &amp; rights</th>
+                <th className="col-num">Payout</th>
+                <th>Terms</th>
+              </tr>
+            </thead>
+            <tbody>
+              {purchase.items.map((item, i) => {
+                const terms = privateTerms[i]!
+                const musician = policy.signers.find(
+                  (s) => s.role === 'musician' && s.publicKey === item.musician && s.payout === item.payee,
+                )
+                const permitted = rights.filter((_, bit) => terms.flags & (1 << bit)).join(', ') || 'None'
+                return (
+                  <tr key={item.slot}>
+                    <td>
+                      <div className="flex items-center gap-2">
+                        <Instrument index={i} />
+                        <div>
+                          <strong className="capitalize">{parts[i]}</strong>
+                          <div className="sp-field-hint">
+                            {musician?.displayLabel ?? 'Unrecognized musician or payout'}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {candidate?.fresh[i] && (
+                          <StatusBadge tone="info">Eligible for account creation at simulation</StatusBadge>
+                        )}
+                        {Boolean(terms.flags & 128) && <StatusBadge tone="warn">Human review required</StatusBadge>}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="invoice-id-cell">
+                        <span className="sp-field-hint">Rec</span>
+                        <code className="sp-mono sp-trunc-id" title={item.source}>
+                          {item.source}
+                        </code>
+                      </div>
+                      <div className="invoice-id-cell">
+                        <span className="sp-field-hint">Key</span>
+                        <code className="sp-mono sp-trunc-id" title={item.musician}>
+                          {item.musician}
+                        </code>
+                      </div>
+                      <div className="invoice-id-cell">
+                        <span className="sp-field-hint">To</span>
+                        <code className="sp-mono sp-trunc-id" title={item.payee}>
+                          {item.payee}
+                        </code>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="sp-field-hint">Accept before {date(item.acceptBefore)}</div>
+                      <div className="sp-field-hint">
+                        Use {date(terms.validFrom)} – {date(terms.validUntil)}
+                      </div>
+                      <div className="sp-field-hint">{permitted}</div>
+                    </td>
+                    <td className="sp-mono col-num">
+                      <strong>{formatXlm(item.price)} XLM</strong>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="fc-btn fc-btn-secondary fc-btn-sm"
+                        onClick={() => setTermsSlot(i)}
+                      >
+                        <IconFile size={13} />
+                        View signed terms
+                      </button>
+                      <span className="sr-only">{terms.agreement}</span>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {termsSlot !== null && purchase.items[termsSlot] && privateTerms[termsSlot] && (
+        <Dialog.Root open onOpenChange={(open) => !open && setTermsSlot(null)}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="scrim" />
+            <Dialog.Content className="inspector inspector-wide" aria-label="Signed terms">
+              <div className="sp-modal-head">
+                <div>
+                  <Dialog.Title className="capitalize">
+                    {parts[termsSlot]} ·{' '}
+                    {policy.signers.find(
+                      (s) =>
+                        s.role === 'musician' &&
+                        s.publicKey === purchase.items[termsSlot]!.musician &&
+                        s.payout === purchase.items[termsSlot]!.payee,
+                    )?.displayLabel ?? 'Unrecognized musician or payout'}
+                  </Dialog.Title>
+                  <Dialog.Description>
+                    {formatXlm(purchase.items[termsSlot]!.price)} XLM · Accept before{' '}
+                    {date(purchase.items[termsSlot]!.acceptBefore)}
+                  </Dialog.Description>
+                </div>
+                <Dialog.Close asChild>
+                  <button type="button" className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm" aria-label="Close">
+                    <IconX size={15} />
+                  </button>
+                </Dialog.Close>
+              </div>
+              <dl className="kv-grid mt-4">
+                <dt>Recording</dt>
+                <dd>
+                  <Fingerprint label="Recording" value={purchase.items[termsSlot]!.source} />
+                </dd>
+                <dt>Signing key</dt>
+                <dd>
+                  <Fingerprint label="Signing key" value={purchase.items[termsSlot]!.musician} />
+                </dd>
+                <dt>Destination</dt>
+                <dd>
+                  <Fingerprint label="Destination" value={purchase.items[termsSlot]!.payee} />
+                </dd>
+                <dt>Use period</dt>
+                <dd>
+                  Use from {date(privateTerms[termsSlot]!.validFrom)} until{' '}
+                  {date(privateTerms[termsSlot]!.validUntil)} (exclusive)
+                </dd>
+                <dt>Permitted actions</dt>
+                <dd>
+                  {rights.filter((_, bit) => privateTerms[termsSlot]!.flags & (1 << bit)).join(', ') || 'None'}
+                </dd>
+              </dl>
+              <pre className="agreement-pre mt-4 whitespace-pre-wrap break-words">
+                {privateTerms[termsSlot]!.agreement}
+              </pre>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
 
       <div className="fc-band fc-band-tight invoice-totals">
         <div className="total-row">
@@ -182,9 +293,21 @@ export function OrderDetails({
               <strong>Maximum total including fee</strong>
               <strong className="sp-mono">{formatXlm(total + BigInt(candidate.feeStroops))} XLM</strong>
             </div>
-            <p className="sp-field-hint mt-2">
-              Transaction <code className="sp-mono">{candidate.txHash}</code> · Valid until{' '}
-              {date(candidate.maxTime)}
+            <p className="sp-field-hint mt-2 flex flex-wrap items-center gap-2">
+              <span>
+                Transaction <code className="sp-mono">{candidate.txHash}</code> · Valid until{' '}
+                {date(candidate.maxTime)}
+              </span>
+              {import.meta.env.STEMPROOF_SITE && (
+                <a
+                  className="sp-explorer-link"
+                  href={testnetTxUrl(candidate.txHash)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Stellar Expert <IconExternalLink size={12} />
+                </a>
+              )}
             </p>
           </>
         )}
@@ -282,6 +405,9 @@ export function CheckoutReview({ order, policy, client }: Props) {
   const operation = useRef(0)
   const [wallet, setWallet] = useState<Wallet | null>(null)
   const connection = useRef<Wallet | null>(null)
+  const globalWallet = useWallet()
+  const activeWallet =
+    wallet ?? (globalWallet.wallet?.account === order.purchase.payer ? globalWallet.wallet : null)
   const { key, status } = order
 
   useEffect(() => {
@@ -407,8 +533,9 @@ export function CheckoutReview({ order, policy, client }: Props) {
         throw Error('Registration changed. Check payment again.')
       token = await resume(key)
     } else {
-      if (!wallet || wallet !== connection.current) throw Error('Reconnect the payer wallet.')
-      token = await approve(key, checked.candidate, wallet)
+      const signer = activeWallet
+      if (!signer || (wallet && wallet !== connection.current)) throw Error('Reconnect the payer wallet.')
+      token = await approve(key, checked.candidate, signer)
     }
     await submit(key, token, async (profile, hash) => {
       guard()
@@ -453,11 +580,13 @@ export function CheckoutReview({ order, policy, client }: Props) {
         <GridTick className="fc-tick-br" />
         <div className="project-identity session-banner">
           <SleevePrint id={order.purchase.orderId} />
-          <h2>Review checkout</h2>
-          <p className="section-lead">
-            Stellar testnet uses test funds. Confirm each payout and the separate network fee before signing.
-            If confirmation stops, reopen this same order to check it.
-          </p>
+          <div>
+            <h2>Review checkout</h2>
+            <p className="section-lead">
+              Stellar testnet uses test funds. Confirm each payout and the separate network fee before signing.
+              If confirmation stops, reopen this same order to check it.
+            </p>
+          </div>
         </div>
       </div>
 
@@ -478,17 +607,29 @@ export function CheckoutReview({ order, policy, client }: Props) {
               {status === 'failed' ? 'Simulate unchanged retry' : 'Simulate checkout'}
             </button>
           )}
-          {checked && status === 'approval' && !wallet && (
-            <button
-              type="button"
-              className="fc-btn fc-btn-primary"
-              disabled={busy}
-              onClick={() => void run(connect)}
-            >
-              Connect payer wallet
-            </button>
+          {checked && status === 'approval' && !activeWallet && (
+            <>
+              <button
+                type="button"
+                className="fc-btn fc-btn-primary"
+                disabled={busy}
+                onClick={() => void run(connect)}
+              >
+                Connect payer wallet
+              </button>
+              {isLiveSite() && (
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary"
+                  disabled={busy}
+                  onClick={() => globalWallet.openModal({ autoClose: true })}
+                >
+                  Choose Stellar wallet
+                </button>
+              )}
+            </>
           )}
-          {checked && status === 'approval' && wallet && (
+          {checked && status === 'approval' && activeWallet && (
             <button
               type="button"
               className="fc-btn fc-btn-primary"
@@ -528,7 +669,7 @@ export function CheckoutReview({ order, policy, client }: Props) {
               Recheck payment
             </button>
           )}
-          {wallet && (
+          {activeWallet && (
             <button
               type="button"
               className="fc-btn fc-btn-secondary"
@@ -538,7 +679,8 @@ export function CheckoutReview({ order, policy, client }: Props) {
                   connection.current = null
                   setWallet(null)
                   setReview(null)
-                  await wallet.disconnect()
+                  if (wallet) await wallet.disconnect()
+                  else await globalWallet.disconnect()
                 })
               }
             >

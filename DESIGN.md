@@ -241,8 +241,11 @@ Keep field labels above inputs with a small gap (5px). Give inputs a fine border
 
 Keep the top bar (56px) above a centered workspace (1120px maximum). The sidebar (248px) collapses to a rail. At 900px and below, use the mobile drawer. Give desktop bands 24px by 28px padding and narrow bands 18px by 14px. Use cards (12px corners) for independent items and consoles (18px corners) for grouped tools.
 
+Start each workspace destination with `fc-page-title` in the first band. Keep adjacent actions in `fc-page-head` and put progress below the title. Limit the width of supporting paragraphs within the band so the heading stays aligned when switching pages. Reserve the larger welcome composition for the first visit and task guide.
+
 - **Expanded sidebar** uses 36px rows. The current destination gets teal lettering, a waveform and a teal tint at 10% in light mode or 14% in dark mode.
 - **Collapsed rail** centers 40px icon targets in 60px. Keep accessible names when hiding labels. The mobile drawer retains text labels and closes with Escape.
+- **Touch navigation** gives each destination at least 44px of height. Keep keyboard focus inside the open drawer and return it to the menu button on dismissal.
 - **Responsive consoles** stack the studio stem columns at 960px, the verifier masters at 760px and the two-column studio form fields at 720px. Keep the project steps in two columns on phones.
 
 ### Mode switches and evidence
@@ -256,6 +259,8 @@ Keep the top bar (56px) above a centered workspace (1120px maximum). The sidebar
 Use the three-loop mark on records and the signature. Draw decorative curves in empty space. Derive sleeves from the relevant campaign, order or edition identifier. Sleeve patterns are decorative and can repeat. Retain the actual identifier and comparison result. Use real audio samples for the player waveform and show progress with both a moving playhead and color.
 
 - **Empty verifier** accepts a single WAV for Master A. The record lifts on hover. A drag adds a tinted surface and a dashed inset outline. Keep Open WAV and Compare WAV available independently.
+- **Reviewer** starts with a three-step checklist and a record sliding out of its sleeve. Once a method is chosen, keep the checklist available beside the method switch and give its space to the form. Switching methods preserves work in this view. Show full signing keys and payout addresses for the final read-back.
+- **Empty workspaces** use a stack of sleeves for Projects, paired records for local Team and a cassette for Requests. Keep these illustrations out of the tab order and let them recede when the tools need the space.
 - **Playback deck** puts a 38px circular play control beside the elapsed time. Tint the played samples mint, keep the remainder muted and outline the focused timeline. A soloed track gains a teal tint and an Unsolo action. On phones the timeline gets its own row.
 - **Sleeves** use a 52px square print in reports. Projects and briefs share the campaign ID. Order history, checkout and receipt use the order ID. Reports use the edition digest. Comparison uses the PCM digest so two editions with identical audio can share a print.
 - **Landing action** uses a 40px radius, a diagonal arrow and type that scales from 15px to 20px. On hover, shift the arrow 2px up and right. Keep this larger silhouette on the landing page.

@@ -480,7 +480,7 @@
   transform: translate3d(23%, 0, 0) rotate(13deg);
   transition: transform 0.68s cubic-bezier(0.24, 0.73, 0.24, 1);
 }
-.page-proof[data-match='true'] {
+.page-proof[data-front='true'] {
   transform: translate3d(-12%, 0, 42px) rotate(-6deg);
 }
 .proof-head {

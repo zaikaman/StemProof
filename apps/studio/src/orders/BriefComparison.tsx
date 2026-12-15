@@ -1,4 +1,4 @@
-import { formatUtcSeconds, utcInputToUnixSeconds } from '@stemproof/ui'
+import { Fingerprint, formatUtcSeconds, utcInputToUnixSeconds } from '@stemproof/ui'
 import { briefNames } from '../offers/brief'
 import type { Project } from './project'
 
@@ -75,10 +75,7 @@ export function BriefComparison({
                   {i < 3 ? (
                     <bdi>{value || 'Unspecified'}</bdi>
                   ) : (
-                    <details>
-                      <summary>{value.slice(0, 8)}…</summary>
-                      <code>{value}</code>
-                    </details>
+                    <Fingerprint label={(j ? 'Client brief ' : 'Project ') + label} value={value} />
                   )}
                 </td>
               ))}

@@ -8,7 +8,17 @@ import {
   type Managed,
 } from '@stemproof/ui'
 import { provenance } from './files'
-import { readReviewKit, Fingerprint, IconCheck, IconFile, IconX, formatUtcSeconds } from '@stemproof/ui'
+import {
+  Dialog,
+  readReviewKit,
+  Fingerprint,
+  IconArrowRight,
+  IconCheck,
+  IconFile,
+  IconShieldCheck,
+  IconX,
+  formatUtcSeconds,
+} from '@stemproof/ui'
 import { BriefBuilder } from './BriefBuilder'
 import type { External } from './files'
 import type { Preview, Selection } from './session'
@@ -33,8 +43,10 @@ function PreviewChip({ kind, data }: { kind: External; data: Preview }) {
   }
 
   return (
-    <div className="trust-chip">
-      <span className="trust-chip-kind">{shortLabels[kind]}</span>
+    <div className="trust-chip flex flex-wrap items-center gap-x-2 gap-y-1.5 py-2 border-b border-[var(--border-faint)] last:border-b-0 text-sm">
+      <strong className="trust-chip-kind text-xs uppercase tracking-wide text-[var(--alpha-56)]">
+        {shortLabels[kind]}
+      </strong>
       {kind === 'brief' && field('campaignId') && (
         <>
           <strong className="trust-chip-label">
@@ -104,6 +116,7 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
   const { policy, validators } = session.files
   const scope = projectScope()
   const [connected, setConnected] = useState(!!scope)
+  const [showManaged, setShowManaged] = useState(false)
   const roots = useRef(provisionedRoots())
   const managed = policy && provenance.get(policy)
   const latest = useRef(session)
@@ -188,7 +201,8 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
             <div>
               <ConnectedTrust scope={scope} historical onOpen={apply} onClear={clear} />
               <button
-                className="sp-link-btn"
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
                 onClick={() => {
                   clear()
                   setConnected(false)
@@ -199,17 +213,6 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
             </div>
           ) : (
             <>
-              <details>
-                <summary>Managed review</summary>
-                <p className="sp-field-hint">
-                  Confirm the roots separately with your reviewer. Never use roots from the producer or the
-                  WAV.
-                </p>
-                <div className="trust-toolbar">
-                  {input('Independent roots', true)}
-                  {input('Signed package', false)}
-                </div>
-              </details>
               <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
                 <input
                   type="file"
@@ -236,17 +239,37 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
                 />
                 {policy && validators ? 'Replace review kit' : 'Open review kit'}
               </label>
-              <details open={!managed && !!(policy || validators)}>
-                <summary>Separate review files</summary>
-                <div className="trust-toolbar mt-2">
-                  {pick('policy')}
-                  {pick('validators')}
+              {pick('policy')}
+              {pick('validators')}
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
+                aria-expanded={showManaged}
+                onClick={() => setShowManaged((v) => !v)}
+              >
+                <IconShieldCheck size={13} />
+                Managed review
+              </button>
+              {showManaged && (
+                <div className="sp-card w-full mt-2">
+                  <p className="sp-field-hint">
+                    Confirm the roots separately with your reviewer. Never use roots from the producer or the
+                    WAV.
+                  </p>
+                  <div className="trust-toolbar mt-3">
+                    {input('Independent roots', true)}
+                    {input('Signed package', false)}
+                  </div>
                 </div>
-              </details>
+              )}
             </>
           )}
           {managed && <Provenance managed={managed} />}
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <p role="alert" className="sp-alert sp-alert-fail w-full mt-2">
+              {error}
+            </p>
+          )}
         </div>
       </section>
     </div>
@@ -254,6 +277,7 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
 }
 
 export function TrustDetailsBar({ session }: { session: Selection }) {
+  const [open, setOpen] = useState(false)
   const entries = (['brief', 'policy', 'validators'] as const).filter((k) => session.previews[k])
   if (!entries.length && !session.error) return null
   return (
@@ -265,12 +289,45 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
         </strong>
       )}
       {!!entries.length && (
-        <details>
-          <summary>View file identifiers</summary>
-          {entries.map((kind) => (
-            <PreviewChip key={kind} kind={kind} data={session.previews[kind]!} />
-          ))}
-        </details>
+        <>
+          <button
+            type="button"
+            className="fc-btn fc-btn-secondary fc-btn-sm"
+            onClick={() => setOpen(true)}
+          >
+            <IconFile size={13} />
+            View file identifiers
+          </button>
+          <Dialog.Root open={open} onOpenChange={setOpen}>
+            <Dialog.Portal>
+              <Dialog.Overlay className="scrim" />
+              <Dialog.Content className="inspector inspector-wide">
+                <div className="sp-modal-head">
+                  <div>
+                    <Dialog.Title>Trust file identifiers</Dialog.Title>
+                    <Dialog.Description>
+                      Cryptographic digests and metadata loaded into this verification session.
+                    </Dialog.Description>
+                  </div>
+                  <Dialog.Close asChild>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                      aria-label="Close"
+                    >
+                      <IconX size={15} />
+                    </button>
+                  </Dialog.Close>
+                </div>
+                <div className="flex flex-col gap-2 mt-4">
+                  {entries.map((kind) => (
+                    <PreviewChip key={kind} kind={kind} data={session.previews[kind]!} />
+                  ))}
+                </div>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        </>
       )}
       {session.error && (
         <p role="alert" className="sp-alert sp-alert-fail w-full mt-2">

@@ -1,3 +1,6 @@
+@layer theme, base, components, utilities;
+
+@layer components {
 .demo-library {
   container-type: inline-size;
   font-size: 14px;
@@ -259,4 +262,5 @@
   .demo-row .fc-btn.fc-btn-sm {
     min-height: 40px;
   }
+}
 }

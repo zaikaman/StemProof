@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { liveQuery } from 'dexie'
+import { IconChevronDown } from '@stemproof/ui'
 import type { Policy } from '@stemproof/stellar'
 import { db, principal } from './orders/db'
 import { copyDraft, key, packDraft, unpackDraft, saveDraft, type Draft } from './orders/draft'
@@ -20,6 +21,7 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
   const [active, start] = useState(false)
+  const [recoveryOpen, setRecoveryOpen] = useState(false)
   const stop = useRef<() => void>(() => {})
   const watching = useRef('')
   useEffect(() => {
@@ -167,7 +169,7 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
         this project.
       </p>
       {active ? (
-        <button type="button" className="sp-link-btn" onClick={() => stop.current()}>
+        <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => stop.current()}>
           Stop sync
         </button>
       ) : (
@@ -180,20 +182,36 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
         >
           <fieldset className="room-list" disabled={disabled || busy}>
             <KeyInput />
-            <details>
-              <summary>Recover a local conflict backup</summary>
-              <p>Use the same transfer key. Only the recordings, arrangement and title carry over. Review the new campaign and request fresh approvals.</p>
-              <input
-                type="file"
-                accept=".pgp"
-                aria-label="Encrypted conflict backup"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  e.target.value = ''
-                  if (file) void connect(false, file)
-                }}
-              />
-            </details>
+            <div>
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
+                aria-expanded={recoveryOpen}
+                onClick={() => setRecoveryOpen((v) => !v)}
+              >
+                <IconChevronDown size={14} className={recoveryOpen ? 'rotate-180' : ''} />
+                Recover a local conflict backup
+              </button>
+              {recoveryOpen && (
+                <div className="sp-card-subtle mt-2">
+                  <p>
+                    Use the same transfer key. Only the recordings, arrangement and title carry over. Review the
+                    new campaign and request fresh approvals.
+                  </p>
+                  <input
+                    className="sp-input mt-2"
+                    type="file"
+                    accept=".pgp"
+                    aria-label="Encrypted conflict backup"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ''
+                      if (file) void connect(false, file)
+                    }}
+                  />
+                </div>
+              )}
+            </div>
             <button className="fc-btn fc-btn-secondary">Open latest version</button>
             <button type="button" className="fc-btn fc-btn-primary" onClick={() => void connect(false)}>
               Encrypt and sync saved project
@@ -201,9 +219,13 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
           </fieldset>
         </form>
       )}
-      <p role="status">{busy ? 'Checking version…' : message}</p>
+      {(busy || message) && (
+        <p role="status" className="sp-field-hint mt-3">
+          {busy ? 'Checking version…' : message}
+        </p>
+      )}
       {error && (
-        <p role="alert" className="sp-alert sp-alert-fail">
+        <p role="alert" className="sp-alert sp-alert-fail mt-3">
           {error}
         </p>
       )}

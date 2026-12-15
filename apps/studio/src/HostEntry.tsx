@@ -3,8 +3,11 @@ import { AccountBoundary } from './AccountBoundary'
 import { initSync } from '@stemproof/generated/stemproof.js'
 import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
 import './studio.css'
-import { useCollaboration } from './Sharing'
+import { Collaboration, useCollaboration } from './Sharing'
 import { App } from './App'
+import { WalletProvider, WalletTopbarButton } from './wallet/WalletContext'
+import { AccountMenu } from './AccountMenu'
+import { isLiveSite } from './webOrigin'
 
 let wasmReady = false
 
@@ -35,6 +38,21 @@ export function StudioHost() {
   return (
     <AccountBoundary>
       <App collaboration={available} homeTarget="#home" verifyTarget="#verify" />
+    </AccountBoundary>
+  )
+}
+
+export function TopbarControls() {
+  const available = useCollaboration()
+  if (!isLiveSite()) return null
+  return (
+    <AccountBoundary inline>
+      <Collaboration.Provider value={available}>
+        <WalletProvider>
+          <WalletTopbarButton />
+          <AccountMenu />
+        </WalletProvider>
+      </Collaboration.Provider>
     </AccountBoundary>
   )
 }

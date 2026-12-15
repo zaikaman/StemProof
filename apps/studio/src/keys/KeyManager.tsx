@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Fingerprint, GridTick, IconCopy, IconFile, StatusBadge } from '@stemproof/ui'
+import { Dialog, Fingerprint, GridTick, IconCopy, IconFile, IconInfo, IconX, StatusBadge } from '@stemproof/ui'
 import { createKeyFile, PASSPHRASE_HELP } from './crypto'
 import { encodeKeyFile, MAX_FILE_BYTES, parseKeyFile, type KeyRole } from './keyfile'
 import { unlock, type KeySession } from './session'
@@ -28,6 +28,7 @@ export function KeyManager({
   const [busy, setBusy] = useState(false)
   const [keyFileName, setKeyFileName] = useState('')
   const [copied, setCopied] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const secret = useRef<HTMLInputElement>(null)
   const confirm = useRef<HTMLInputElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -152,15 +153,25 @@ export function KeyManager({
               </ol>
             )}
             {!active && (
-              <details className="mt-3">
-                <summary>Lost the file or passphrase?</summary>
-                <p className="room-note mt-3">
-                  Try your encrypted backup with Use existing. If it’s lost, ask your reviewer to revoke the
-                  old binding. Choose Create new, enroll the replacement and request fresh terms. Older offers
-                  need the original signing key. Earlier transfers need their separate transfer key. Signing
-                  in cannot restore either key.
-                </p>
-              </details>
+              <div className="mt-3">
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-ghost fc-btn-sm"
+                  aria-expanded={helpOpen}
+                  onClick={() => setHelpOpen((v) => !v)}
+                >
+                  <IconInfo size={14} />
+                  Lost the file or passphrase?
+                </button>
+                {helpOpen && (
+                  <p className="sp-card-subtle room-note mt-2">
+                    Try your encrypted backup with Use existing. If it’s lost, ask your reviewer to revoke the
+                    old binding. Choose Create new, enroll the replacement and request fresh terms. Older
+                    offers need the original signing key. Earlier transfers need their separate transfer key.
+                    Signing in cannot restore either key.
+                  </p>
+                )}
+              </div>
             )}
           </div>
           <div className="flex items-center gap-3 flex-wrap">
@@ -325,7 +336,7 @@ export function KeyManager({
                     </button>
                     <button
                       type="button"
-                      className="sp-link-btn"
+                      className="fc-btn fc-btn-ghost fc-btn-sm"
                       onClick={() => {
                         active.lock()
                         resetInputs()
@@ -341,10 +352,6 @@ export function KeyManager({
                 )}
               </div>
             </div>
-            <details>
-              <summary>Full public signing key</summary>
-              <code className="sp-mono key-full-hex">{active?.publicKey ?? expected}</code>
-            </details>
           </div>
         )}
 

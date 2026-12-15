@@ -1,6 +1,6 @@
 import { useContext } from 'react'
 import { ShareContext } from '../shareContext'
-import { Fingerprint, StatusBadge, type BadgeTone } from '@stemproof/ui'
+import { Fingerprint, IconArrowRight, StatusBadge, type BadgeTone } from '@stemproof/ui'
 import { paymentSummary } from '@stemproof/stellar'
 import type { OrderRecord, StoredAttempt } from './db'
 import { formatXlm } from './money'
@@ -84,7 +84,7 @@ export function SharePayment({ order, ledger }: { order: OrderRecord; ledger?: n
 
 export function ContributorPayment({ update }: { update: ReturnType<typeof readUpdate> }) {
   return (
-    <div className="break-words">
+    <div className="break-words space-y-1.5">
       <strong>Producer’s testnet update</strong>
       {'state' in update && (
         <>
@@ -96,9 +96,12 @@ export function ContributorPayment({ update }: { update: ReturnType<typeof readU
         </>
       )}
       <p>Transaction <code className="break-all">{update.txHash}</code></p>
-      <p className="sp-field-hint">This message alone cannot prove payment. Check your address and amount
+      <p className="sp-field-hint mt-2">This message alone cannot prove payment. Check your address and amount
         against the delivered WAV and independent trust files.</p>
-      <a className="sp-link-btn" href="#verify">Check the delivered WAV</a>
+      <a className="fc-btn fc-btn-secondary fc-btn-sm mt-2" href="#verify">
+        <span>Check the delivered WAV</span>
+        <IconArrowRight size={14} />
+      </a>
     </div>
   )
 }

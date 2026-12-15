@@ -106,13 +106,13 @@ export function Delivery({ delivery }: { delivery: DeliveryFile }) {
   return (
     <main className="viewer fc-frame">
       <section className="fc-band console-band">
-        <a href="#team" className="sp-link-btn">
-          Back to Team
-        </a>
-        <div className="console-head my-3">
-          <h1 className="break-all">{delivery.project}</h1>
-          <span className="sp-field-hint">Hosted until {new Date(delivery.expires).toLocaleString()}</span>
+        <div className="fc-page-head">
+          <h1 className="fc-page-title">{delivery.project}</h1>
+          <a href="#team" className="sp-link-btn">
+            Back to Team
+          </a>
         </div>
+        <p className="sp-field-hint my-3">Hosted until {new Date(delivery.expires).toLocaleString()}</p>
         <dl className="delivery-parties">
           <div>
             <dt>Sender</dt>
@@ -158,8 +158,16 @@ export function Delivery({ delivery }: { delivery: DeliveryFile }) {
             <TrustToolbar session={session} />
             <TrustDetailsBar session={session} />
           </div>
-          {state && 'loading' in state && <p role="status">Checking the signed edition and payment…</p>}
-          {state && 'error' in state && <p role="alert">{state.error}</p>}
+          {state && 'loading' in state && (
+            <p role="status" className="px-[18px] py-3 sp-field-hint">
+              Checking the signed edition and payment…
+            </p>
+          )}
+          {state && 'error' in state && (
+            <p role="alert" className="mx-[18px] my-3 sp-alert sp-alert-fail">
+              {state.error}
+            </p>
+          )}
           {result && report && context && (
             <div className="console-player">
               <div className="console-verdict-row" role="status">
@@ -188,7 +196,7 @@ export function Delivery({ delivery }: { delivery: DeliveryFile }) {
                     >
                       Download listening WAV
                     </button>
-                    <p className="sp-field-hint">
+                    <p className="sp-field-hint mt-2">
                       Audio only. This copy cannot establish which purchase applies.
                     </p>
                   </div>
@@ -219,7 +227,7 @@ export function Delivery({ delivery }: { delivery: DeliveryFile }) {
               )}
               {accepted && wav && brief && policy && validators && (
                 <>
-                  <div className="flex flex-wrap gap-2 my-3">
+                  <div className="flex flex-wrap items-center gap-2 my-3">
                     <button
                       className="fc-btn fc-btn-primary"
                       onClick={() => save(delivery.file, delivery.file.name)}
@@ -261,7 +269,11 @@ export function Delivery({ delivery }: { delivery: DeliveryFile }) {
                     Confirm the verifier checksum and review file fingerprints through an independent channel
                     before opening them. The kit contains only the policy and validators.
                   </p>
-                  {error && <p role="alert">{error}</p>}
+                  {error && (
+                    <p role="alert" className="sp-alert sp-alert-fail mt-3">
+                      {error}
+                    </p>
+                  )}
                 </>
               )}
               {!conflict && (

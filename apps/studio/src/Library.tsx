@@ -5,15 +5,25 @@ import { Handoff } from './Handoff'
 import { lazy, Suspense, useEffect, useState, useRef } from 'react'
 import { liveQuery } from 'dexie'
 import {
+  Dialog,
   SoundField,
+  IconArrowLeft,
+  IconArrowRight,
+  IconEdit,
   IconFolder,
   IconFile,
   IconShieldCheck,
   IconKey,
+  IconTrash,
+  IconUpload,
+  IconX,
   Instrument,
   SleevePrint,
+  StatusBadge,
   SymbolIcon,
 } from '@stemproof/ui'
+import { TrustSetup } from './trust/TrustSetup'
+import type { TrustBundle } from './trust/PolicyEnroll'
 import { db, principal } from './orders/db'
 import { labels } from './orders/PaymentStatus'
 import { copyDraft, type Draft } from './orders/draft'
@@ -69,7 +79,17 @@ async function entries() {
   return { projects, latest, deliveries }
 }
 
-export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) => void }) {
+export function Library({
+  mode,
+  resume,
+  trust,
+  onConnectPolicy,
+}: {
+  mode: Mode
+  resume: (item: Entry) => void
+  trust?: TrustBundle | undefined
+  onConnectPolicy?: ((bundle: TrustBundle, item: Entry) => void) | undefined
+}) {
   const [note, write] = useState<'client' | 'musician'>()
   const [, refreshTime] = useState(0)
   const [library, set] = useState<Awaited<ReturnType<typeof entries>>>()
@@ -78,6 +98,7 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
   const [error, fail] = useState('')
   const [query, search] = useState('')
   const [filter, change] = useState('All')
+  const [confirmDelete, setConfirmDelete] = useState('')
   const [current, open] = useState<Entry | undefined>(() => (mode === 'new' ? start() : undefined))
   useEffect(() => {
     const sub = liveQuery(entries).subscribe({
@@ -113,6 +134,8 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
         key={current.key + ':' + current.updatedAt}
         entry={current}
         resume={resume}
+        trust={trust}
+        onConnectPolicy={onConnectPolicy}
         reopen={open}
         close={() => {
           if (mode === 'projects') open(undefined)
@@ -183,6 +206,39 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
           </div>
         </div>
         <div className="flex gap-2 flex-wrap">
+          {mode !== 'templates' && !item.status && (
+            confirmDelete === item.key ? (
+              <>
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary"
+                  onClick={() => {
+                    setConfirmDelete('')
+                    void db.projects.delete(item.key)
+                  }}
+                >
+                  Confirm delete
+                </button>
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-ghost"
+                  onClick={() => setConfirmDelete('')}
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="fc-btn fc-btn-ghost"
+                aria-label={'Delete ' + (item.data.title || 'Untitled campaign')}
+                onClick={() => setConfirmDelete(item.key)}
+              >
+                <IconTrash size={14} />
+                Delete
+              </button>
+            )
+          )}
           {mode !== 'templates' && (
             <button className="fc-btn fc-btn-ghost" onClick={() => open(duplicate(item))}>
               Duplicate
@@ -216,7 +272,7 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
         }
         recent={
           <>
-            {error && <p role="alert">{error}</p>}
+            {error && <p role="alert" className="sp-alert sp-alert-fail mt-3">{error}</p>}
             {principal && (
               <Suspense fallback={<p role="status">Checking team requests…</p>}>
                 <TeamSummary />
@@ -240,8 +296,9 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
               <>
                 <h2>Continue working</h2>
                 {rows}
-                <a className="sp-link-btn mt-3" href="#projects">
+                <a className="fc-btn fc-btn-secondary fc-btn-sm mt-3" href="#projects">
                   All projects
+                  <IconArrowRight size={14} />
                 </a>
               </>
             )}
@@ -302,7 +359,7 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
       <section className="room">
         {mode === 'templates' ? (
           <>
-            <h2>Library</h2>
+            <h1 className="fc-page-title">Library</h1>
             <LinkRow
               href="#listen"
               title="Guided comparison"
@@ -352,8 +409,8 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
           </>
         ) : (
           <>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <h2>Projects on this device</h2>
+            <div className="fc-page-head">
+              <h1 className="fc-page-title">Projects on this device</h1>
               <a className="fc-btn fc-btn-primary" href="#new">
                 New project
               </a>
@@ -385,7 +442,7 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
             {!error &&
               !rows.length &&
               (items.some((x) => !x.key.startsWith('template/')) ? (
-                <div role="status">
+                <div role="status" className="my-3 text-sm text-[var(--alpha-72)]">
                   No projects match this search.{' '}
                   <button
                     className="sp-link-btn"
@@ -406,15 +463,18 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
                   icon={<SymbolIcon name="record" />}
                 />
               ))}
-            <a href="#workspace" className="sp-link-btn mb-3">
+            <a href="#workspace" className="fc-btn fc-btn-secondary fc-btn-sm mb-3">
               View orders or recover a payment
+              <IconArrowRight size={14} />
             </a>
           </>
         )}
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert" className="sp-alert sp-alert-fail mt-3">{error}</p>}
         {rows}
       </section>
-      {!rows.length && !query && <SoundField scene="keys" />}
+      {!rows.length && !query && !error && (
+        <SoundField scene={mode === 'projects' ? 'projects' : 'keys'} />
+      )}
     </>
   )
 }
@@ -422,15 +482,22 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
 function Sketch({
   entry,
   resume,
+  trust,
+  onConnectPolicy,
   reopen,
   close,
 }: {
   entry: Entry
   resume: (item: Entry) => void
+  trust?: TrustBundle | undefined
+  onConnectPolicy?: ((bundle: TrustBundle, item: Entry) => void) | undefined
   reopen: (item: Entry) => void
   close: () => void
 }) {
   const [conflict, setConflict] = useState(false)
+  const [renaming, setRenaming] = useState(false)
+  const [connectOpen, setConnectOpen] = useState(false)
+  const [connectError, setConnectError] = useState('')
   const firstRecording = useRef<HTMLInputElement>(null)
   async function reloadSaved() {
     try {
@@ -444,10 +511,13 @@ function Sketch({
   const [draft, set] = useState(entry.data)
   const [sources, attach] = useState<(MonoSource | null)[]>([null, null, null])
   const [busy, wait] = useState(true)
+  const [loadingSample, setLoadingSample] = useState(false)
   const [error, fail] = useState('')
   const [message, report] = useState('')
   const revision = useRef(entry.updatedAt)
   const writes = useRef(Promise.resolve())
+  const sampleAbort = useRef<AbortController | null>(null)
+  useEffect(() => () => sampleAbort.current?.abort(), [])
   const [step, move] = useState(entry.updatedAt || entry.data.digests.some(Boolean) ? 1 : 0)
   const files = sources.filter((f): f is MonoSource => !!f)
   useEffect(() => {
@@ -503,6 +573,39 @@ function Sketch({
       wait(false)
     }
   }
+  async function loadSampleStems() {
+    sampleAbort.current?.abort()
+    const controller = new AbortController()
+    sampleAbort.current = controller
+    setLoadingSample(true)
+    wait(true)
+    fail('')
+    report('Loading sample recordings…')
+    try {
+      const { checkedFile } = await import('./demo/Fixtures')
+      const names = ['drums.wav', 'bass.wav', 'keys.wav'] as const
+      const blobs = await Promise.all(
+        names.map((name) => checkedFile('audio/' + name, controller.signal)),
+      )
+      if (controller.signal.aborted) return
+      const values = await Promise.all(
+        blobs.map((item, i) => storeSource(new File([item.file], names[i]!, { type: 'audio/wav' }))),
+      )
+      if (controller.signal.aborted) return
+      attach(values)
+      save({ ...draft, digests: values.map((v) => v.digest), mix: undefined })
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        report('')
+        fail(e instanceof Error ? e.message : 'Could not load sample recordings.')
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoadingSample(false)
+        wait(false)
+      }
+    }
+  }
   async function proceed(template: boolean) {
     wait(true)
     try {
@@ -528,14 +631,52 @@ function Sketch({
   return (
     <>
       <section className="room">
-        <button className="sp-link-btn mb-4" onClick={close} disabled={busy || message === 'Saving…'}>
-          Back to projects
-        </button>
-        <Progress step={step} />
-        <div className="flex flex-wrap justify-between">
-          <h2>{step === 2 ? 'Set up your team' : step ? 'Arrange your recordings' : 'Name your campaign'}</h2>
-          <small role="status">{busy ? 'Preparing project…' : message}</small>
+        <div className="fc-page-head mb-4">
+          <h1 className="fc-page-title">
+            {step === 2 ? 'Set up your team' : step ? 'Arrange your recordings' : 'Name your campaign'}
+          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <small role="status">{busy ? 'Preparing project…' : message}</small>
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              onClick={close}
+              disabled={busy || message === 'Saving…'}
+            >
+              <IconArrowLeft size={14} />
+              Back to projects
+            </button>
+          </div>
         </div>
+        <Progress step={step} />
+        {(step > 0 || files.length > 0 || draft.title?.trim()) && (
+          <div className="sp-section-nav my-3">
+            <div className="fc-segmented" role="group" aria-label="Draft setup steps">
+              <button type="button" aria-pressed={step === 0} onClick={() => move(0)}>
+                1. Campaign
+              </button>
+              <button
+                type="button"
+                aria-pressed={step === 1}
+                disabled={!draft.title?.trim()}
+                onClick={() => move(1)}
+              >
+                2. Recordings ({files.length}/3)
+              </button>
+              <button
+                type="button"
+                aria-pressed={step === 2}
+                disabled={files.length !== 3 || !draft.title?.trim()}
+                onClick={() => move(2)}
+              >
+                3. Contributors
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {trust && <StatusBadge tone="info">{trust.policy.epoch}</StatusBadge>}
+            </div>
+          </div>
+        )}
 
         {step === 2 ? (
           <>
@@ -551,11 +692,89 @@ function Sketch({
               <button className="fc-btn fc-btn-primary" disabled={busy} onClick={() => void proceed(false)}>
                 Continue with reviewed team
               </button>
+              {onConnectPolicy && (
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    if (trust) {
+                      void (async () => {
+                        await writes.current
+                        try {
+                          onConnectPolicy(trust, {
+                            ...entry,
+                            data: draft,
+                            updatedAt: revision.current || Date.now(),
+                          })
+                        } catch (e) {
+                          setConnectError(e instanceof Error ? e.message : 'Policy mismatch.')
+                        }
+                      })()
+                    } else {
+                      setConnectError('')
+                      setConnectOpen(true)
+                    }
+                  }}
+                >
+                  <IconShieldCheck size={14} />
+                  {trust ? `Connect policy (${trust.policy.epoch})` : 'Connect policy when ready for quotes'}
+                </button>
+              )}
 
-              <button className="sp-link-btn" onClick={() => move(1)}>
+              <button type="button" className="fc-btn fc-btn-secondary" onClick={() => move(1)}>
+                <IconArrowLeft size={14} />
                 Back to recordings
               </button>
             </div>
+            {connectError && (
+              <p role="alert" className="sp-alert sp-alert-fail mt-3">
+                {connectError}
+              </p>
+            )}
+            <Dialog.Root open={connectOpen} onOpenChange={setConnectOpen}>
+              <Dialog.Portal>
+                <Dialog.Overlay className="scrim" />
+                <Dialog.Content className="inspector inspector-wide">
+                  <div className="sp-modal-head">
+                    <div>
+                      <Dialog.Title>Connect workspace policy</Dialog.Title>
+                      <Dialog.Description>
+                        Keep your campaign name, recordings, mix, and contributors in this workspace while
+                        connecting your reviewed policy.
+                      </Dialog.Description>
+                    </div>
+                    <Dialog.Close asChild>
+                      <button
+                        type="button"
+                        className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                        aria-label="Close"
+                      >
+                        <IconX size={15} />
+                      </button>
+                    </Dialog.Close>
+                  </div>
+                  <div className="mt-4">
+                    <TrustSetup
+                      guided
+                      onOpen={async (bundle) => {
+                        await writes.current
+                        try {
+                          onConnectPolicy?.(bundle, {
+                            ...entry,
+                            data: draft,
+                            updatedAt: revision.current || Date.now(),
+                          })
+                          setConnectOpen(false)
+                        } catch (e) {
+                          setConnectError(e instanceof Error ? e.message : 'Could not connect policy.')
+                        }
+                      }}
+                    />
+                  </div>
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
           </>
         ) : !step ? (
           <div className="start-project">
@@ -589,41 +808,38 @@ function Sketch({
           </div>
         ) : (
           <>
-            <button className="sp-link-btn" onClick={() => move(0)}>
-              Rename {draft.title}
-            </button>
-            <p className="room-note">
-              Choose three different mono WAV files, 48 kHz, 16-bit PCM, up to 30 seconds each. Preview the
-              arrangement below once all three are loaded.
-            </p>
-            {['Drums', 'Bass', 'Keys'].map((part, i) => (
-              <div className="room-list" key={part}>
-                <div className="flex items-center gap-3">
-                  <Instrument index={i} />
-                  <strong>{part}</strong>
-                  {sources[i] && <span>{(sources[i]!.frames / 48000).toFixed(2)} seconds</span>}
-                </div>
-                <label className="fc-btn fc-btn-secondary">
-                  <input
-                    ref={i === 0 ? firstRecording : undefined}
-                    type="file"
-                    className="sr-only-file"
-                    disabled={busy}
-                    accept=".wav"
-                    aria-label={part + ' WAV'}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0]
-                      if (file) void importPart(file, i)
-                      e.target.value = ''
-                    }}
-                  />
-                  {sources[i] ? 'Replace' : 'Choose WAV'}
-                </label>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  onClick={() => setRenaming(true)}
+                >
+                  <IconEdit size={13} />
+                  Rename {draft.title}
+                </button>
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  disabled={busy}
+                  onClick={() => void proceed(true)}
+                >
+                  Save as template
+                </button>
+                {import.meta.env.STEMPROOF_SITE && files.length < 3 && (
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
+                    disabled={busy || loadingSample}
+                    onClick={() => void loadSampleStems()}
+                  >
+                    {loadingSample ? 'Loading sample stems…' : 'Load sample stems'}
+                  </button>
+                )}
               </div>
-            ))}
-            <div className="flex flex-wrap gap-3 mt-4">
               <button
-                className="fc-btn fc-btn-primary"
+                type="button"
+                className="fc-btn fc-btn-primary fc-btn-sm"
                 disabled={busy || files.length !== 3 || !draft.title?.trim()}
                 onClick={() => {
                   move(2)
@@ -631,28 +847,121 @@ function Sketch({
                 }}
               >
                 Set up contributors
-              </button>
-              <button className="fc-btn fc-btn-secondary" disabled={busy} onClick={() => void proceed(true)}>
-                Save as template
+                <IconArrowRight size={14} />
               </button>
             </div>
+            <p className="sp-field-hint mb-3">
+              Choose three different mono WAV files, 48 kHz, 16-bit PCM, up to 30 seconds each.
+              {import.meta.env.STEMPROOF_SITE && files.length < 3
+                ? ' Or load the synthetic testnet sample stems to test mixing and approvals.'
+                : ''}
+            </p>
+            <div className="fc-console">
+              <div className="stems-console-grid">
+                {['Drums', 'Bass', 'Keys'].map((part, i) => (
+                  <div className="stem-console-cell" key={part}>
+                    <div className="stem-card-head">
+                      <Instrument index={i} />
+                      <div>
+                        <strong>{part}</strong>
+                        <span className="stem-file-label">
+                          {sources[i] ? `${(sources[i]!.frames / 48000).toFixed(2)} seconds` : '48 kHz mono'}
+                        </span>
+                      </div>
+                      <label className="fc-btn fc-btn-secondary fc-btn-sm">
+                        <input
+                          ref={i === 0 ? firstRecording : undefined}
+                          type="file"
+                          className="sr-only-file"
+                          disabled={busy}
+                          accept=".wav"
+                          aria-label={part + ' WAV'}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            if (file) void importPart(file, i)
+                            e.target.value = ''
+                          }}
+                        />
+                        {!sources[i] && <IconUpload size={13} />}
+                        <span>{sources[i] ? 'Replace' : 'Choose WAV'}</span>
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <Dialog.Root open={renaming} onOpenChange={setRenaming}>
+              <Dialog.Portal>
+                <Dialog.Overlay className="scrim" />
+                <Dialog.Content className="inspector" aria-label="Rename project">
+                  <div className="sp-modal-head">
+                    <div>
+                      <Dialog.Title>Rename project</Dialog.Title>
+                      <Dialog.Description>
+                        Update the campaign title saved in this local draft.
+                      </Dialog.Description>
+                    </div>
+                    <Dialog.Close asChild>
+                      <button
+                        type="button"
+                        className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                        aria-label="Close"
+                      >
+                        <IconX size={15} />
+                      </button>
+                    </Dialog.Close>
+                  </div>
+                  <form
+                    className="mt-4"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (draft.title?.trim()) setRenaming(false)
+                    }}
+                  >
+                    <label className="sp-field">
+                      Project name
+                      <input
+                        required
+                        autoFocus
+                        maxLength={120}
+                        className="sp-input"
+                        value={draft.title ?? ''}
+                        onChange={(e) => save({ ...draft, title: e.target.value })}
+                      />
+                    </label>
+                    <div className="sp-modal-footer">
+                      <span className="sp-field-hint">Changes save automatically</span>
+                      <button
+                        type="submit"
+                        className="fc-btn fc-btn-primary fc-btn-sm"
+                        disabled={!draft.title?.trim()}
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </form>
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
           </>
         )}
         {(error || conflict) && (
-          <div className="sp-alert sp-alert-fail" role="alert">
+          <div className="sp-alert sp-alert-fail mt-4" role="alert">
             {error}
             {conflict && (
               <>
-                <p>Reopening discards unsaved edits in this tab. You can keep them in a separate copy.</p>
-                <button className="fc-btn fc-btn-secondary" onClick={() => void reloadSaved()}>
-                  Reopen saved project
-                </button>{' '}
-                <button
-                  className="fc-btn fc-btn-secondary"
-                  onClick={() => reopen(duplicate({ ...entry, data: draft }))}
-                >
-                  Save edits as a copy
-                </button>
+                <p className="mt-2">Reopening discards unsaved edits in this tab. You can keep them in a separate copy.</p>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <button className="fc-btn fc-btn-secondary" onClick={() => void reloadSaved()}>
+                    Reopen saved project
+                  </button>
+                  <button
+                    className="fc-btn fc-btn-secondary"
+                    onClick={() => reopen(duplicate({ ...entry, data: draft }))}
+                  >
+                    Save edits as a copy
+                  </button>
+                </div>
               </>
             )}
           </div>

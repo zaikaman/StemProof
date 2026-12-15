@@ -84,14 +84,14 @@ export function ConnectedTrust({
     return () => controller.abort()
   }, [scope.project, scope.space, historical, retry, selected])
   return (
-    <div>
+    <div className="flex flex-col items-start gap-3">
       {message && (
-        <p className="room-note" role={failed ? 'alert' : 'status'}>
+        <p className="room-note m-0" role={failed ? 'alert' : 'status'}>
           {message}
         </p>
       )}
       {historical && versions.length > 1 && (
-        <label>
+        <label className="sp-field">
           Policy ledgers
           <select
             className="sp-select"
@@ -134,7 +134,7 @@ export function Provenance({ managed }: { managed: Managed }) {
   }
   const utc = (ms: number) => formatUtcSeconds(Math.floor(ms / 1000))
   return (
-    <div className="sp-field-hint">
+    <div className="sp-field-hint flex flex-col items-start gap-1.5">
       <p role="status">
         Confirmed by <bdi className="break-all">{p.issuer}</bdi> · Revision {p.revision}
       </p>
@@ -142,7 +142,7 @@ export function Provenance({ managed }: { managed: Managed }) {
       <p>Policy expires {utc(p.expires)}</p>
       {p.revocations.length > 0 && <p>Withdrawn. Earlier purchases only.</p>}
       <p>Offline review cannot detect later revocations.</p>
-      <button className="fc-btn fc-btn-secondary fc-btn-sm" type="button" onClick={download}>
+      <button className="fc-btn fc-btn-secondary fc-btn-sm mt-2" type="button" onClick={download}>
         Save signed package
       </button>
     </div>

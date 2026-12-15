@@ -1,4 +1,5 @@
-import { Fingerprint, StatusBadge } from '@stemproof/ui'
+import { useState } from 'react'
+import { Dialog, Fingerprint, IconFile, IconX, StatusBadge } from '@stemproof/ui'
 import type { Review } from './types'
 import { date } from './files'
 import { isVerified } from './report/originals'
@@ -17,7 +18,10 @@ const rightLabels = [
 
 export function Agreements({ review }: { review: Review }) {
   const { manifest, report } = review
+  const [selectedSlot, setSelectedSlot] = useState<number | null>(null)
   if (!manifest) return null
+  const activeGrant = selectedSlot !== null ? manifest.privateTerms[selectedSlot] : undefined
+  const activeItem = selectedSlot !== null ? manifest.purchase.items[selectedSlot] : undefined
   return (
     <section className="agreements-section">
       <div className="section-head">
@@ -43,7 +47,17 @@ export function Agreements({ review }: { review: Review }) {
                   {recognized ? 'Recognized' : 'Identity unconfirmed'}
                 </StatusBadge>
               </div>
-              <span className="numeric">{amount(item.price)}</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="numeric">{amount(item.price)}</span>
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  onClick={() => setSelectedSlot(i)}
+                >
+                  <IconFile size={13} />
+                  {verified ? 'Verified original agreement' : 'Unverified original agreement'}
+                </button>
+              </div>
             </div>
             <div className="permission-chips">
               {grantedBits.length > 0 ? (
@@ -59,32 +73,61 @@ export function Agreements({ review }: { review: Review }) {
                 <StatusBadge tone="warn">Human review required</StatusBadge>
               )}
             </div>
-            <details className="sp-disclosure agreement-details">
-              <summary>
-                <span>{verified ? 'Verified original agreement' : 'Unverified original agreement'}</span>
-                <span className="summary-hint">Terms, dates &amp; signed text</span>
-              </summary>
-              <dl className="values">
-                <dt>Campaign</dt>
-                <dd><Fingerprint label="Granted campaign" value={grant.campaignId} /></dd>
-                <dt>Recipient</dt>
-                <dd><Fingerprint label="Granted recipient" value={grant.recipientId} /></dd>
-                <dt>Editor</dt>
-                <dd><Fingerprint label="Granted editor" value={grant.editor} /></dd>
-                <dt>Use code</dt>
-                <dd className="numeric">{grant.useCode}</dd>
-                <dt>From</dt>
-                <dd>{date(grant.validFrom)}</dd>
-                <dt>Before</dt>
-                <dd>{date(grant.validUntil)}</dd>
-                <dt>Permissions</dt>
-                <dd>{permissions(grant.flags)}</dd>
-              </dl>
-              <pre dir="auto">{grant.agreement}</pre>
-            </details>
           </div>
         )
       })}
+      {selectedSlot !== null && activeGrant && activeItem && (
+        <Dialog.Root open onOpenChange={(open) => !open && setSelectedSlot(null)}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="scrim" />
+            <Dialog.Content className="inspector inspector-wide" aria-label="Signed agreement">
+              <div className="sp-modal-head">
+                <div>
+                  <Dialog.Title>
+                    {stems[selectedSlot]} ·{' '}
+                    {isVerified(report, selectedSlot)
+                      ? 'Verified original agreement'
+                      : 'Unverified original agreement'}
+                  </Dialog.Title>
+                  <Dialog.Description>
+                    {amount(activeItem.price)} · Terms, dates &amp; signed text
+                  </Dialog.Description>
+                </div>
+                <Dialog.Close asChild>
+                  <button type="button" className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm" aria-label="Close">
+                    <IconX size={15} />
+                  </button>
+                </Dialog.Close>
+              </div>
+              <dl className="values mt-4">
+                <dt>Campaign</dt>
+                <dd>
+                  <Fingerprint label="Granted campaign" value={activeGrant.campaignId} />
+                </dd>
+                <dt>Recipient</dt>
+                <dd>
+                  <Fingerprint label="Granted recipient" value={activeGrant.recipientId} />
+                </dd>
+                <dt>Editor</dt>
+                <dd>
+                  <Fingerprint label="Granted editor" value={activeGrant.editor} />
+                </dd>
+                <dt>Use code</dt>
+                <dd className="numeric">{activeGrant.useCode}</dd>
+                <dt>From</dt>
+                <dd>{date(activeGrant.validFrom)}</dd>
+                <dt>Before</dt>
+                <dd>{date(activeGrant.validUntil)}</dd>
+                <dt>Permissions</dt>
+                <dd>{permissions(activeGrant.flags)}</dd>
+              </dl>
+              <pre dir="auto" className="agreement-pre mt-4">
+                {activeGrant.agreement}
+              </pre>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
     </section>
   )
 }

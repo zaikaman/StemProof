@@ -4,39 +4,7 @@
 @source "../../../packages/ui/src";
 @source "../../studio/src";
 
-.viewer .topbar-label {
-  font-size: 13.5px;
-  font-weight: 560;
-  color: var(--alpha-72);
-}
-
-.viewer .fc-side-status {
-  padding: 12px;
-  border-radius: var(--radius-12);
-  background: var(--alpha-3);
-  border: 1px solid var(--border-faint);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.viewer .offline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 580;
-  color: var(--ink);
-}
-
-.viewer .offline::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--pass);
-}
-
+@layer components {
 .viewer .side-trust-dots {
   display: flex;
   align-items: center;
@@ -69,23 +37,6 @@
 }
 
 /* Console band */
-.viewer .console-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.viewer .console-head h1 {
-  font-size: clamp(1.45rem, 2.2vw, 1.95rem);
-  font-weight: 580;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .viewer .console-masters {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -681,17 +632,23 @@
   border-top: 0;
 }
 
-.viewer .check-group summary {
+.viewer .check-group-btn {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 11px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
   font-size: 13.5px;
   font-weight: 540;
+  text-align: left;
+  cursor: pointer;
 }
 
-.viewer .check-group summary:hover {
+.viewer .check-group-btn:hover {
   background: var(--alpha-2);
 }
 
@@ -699,6 +656,7 @@
   margin-left: auto;
   display: inline-flex;
   align-items: center;
+  gap: 8px;
 }
 
 .viewer .check-body {
@@ -974,7 +932,7 @@
   .viewer .master-slot-status {
     flex-wrap: wrap;
   }
-  .viewer .console-head .fc-segmented {
+  .viewer .fc-page-head .fc-segmented {
     max-width: 100%;
   }
   .viewer .trust-toolbar {
@@ -1012,21 +970,20 @@
   width: 20px;
   text-align: center;
 }
-@media (max-width: 360px) {
-  .viewer .topbar-label:has(+ .sp-badge) {
-    display: none;
-  }
-  .viewer .fc-topbar-right {
-    gap: 6px;
-  }
-}
 
 .viewer .review-steps,
 .viewer .review-next,
-.viewer .review-more[open] {
+.viewer .review-more-body {
   display: grid;
   gap: 16px;
   min-width: 0;
+}
+.viewer .review-more-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 .viewer .review-first {
   display: flex;
@@ -1098,6 +1055,14 @@
   max-width: 100%;
   min-width: 0;
 }
+.viewer .review-steps .sp-disclosure summary {
+  font-size: 13px;
+  padding-inline: 6px;
+  border-radius: var(--radius-8);
+}
+.viewer .review-steps .sp-disclosure summary:hover {
+  background: var(--alpha-6);
+}
 .viewer .review-next {
   justify-items: start;
   margin-block: 16px;
@@ -1141,8 +1106,11 @@
 .viewer .payments-section .sp-field {
   max-width: 56ch;
 }
-.viewer .review-panel .review-more[open] {
+.viewer .review-panel .review-more-body {
   grid-template-columns: minmax(0, 1fr);
+}
+.viewer .review-more-body[hidden] {
+  display: none;
 }
 
 .viewer .delivery-parties {
@@ -1157,6 +1125,10 @@
   font-weight: 580;
 }
 
+.viewer .checks + .agreements-section {
+  margin-top: 20px;
+}
+
 @media (max-width: 480px), (pointer: coarse) {
   .viewer .review-first .sp-link-btn,
   .viewer .console-masters .fc-btn,
@@ -1169,4 +1141,5 @@
     min-width: 0;
     max-width: 100%;
   }
+}
 }

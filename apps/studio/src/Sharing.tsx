@@ -3,12 +3,13 @@ import deployment from '../../../fixtures/trust/deployment.json'
 import { createContext, useEffect, lazy, Suspense, useState, type ReactNode } from 'react'
 import { ShareContext, type Share } from './shareContext'
 import { Dialog } from '@stemproof/ui'
+import { isWebOrigin } from './webOrigin'
 export const Collaboration = createContext(false)
 
 export function useCollaboration(provided?: boolean) {
   const [available, setAvailable] = useState(false)
   useEffect(() => {
-    if (provided !== undefined || location.protocol !== 'https:') return
+    if (provided !== undefined || !isWebOrigin()) return
     const controller = new AbortController()
     void fetch('/api/v1/capabilities', {
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),

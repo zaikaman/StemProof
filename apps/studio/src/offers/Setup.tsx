@@ -1,41 +1,82 @@
-import { MessageCopy, IconCheck } from '@stemproof/ui'
+import {
+  Dialog,
+  MessageCopy,
+  IconCheck,
+  IconExternalLink,
+  IconInfo,
+  IconX,
+} from '@stemproof/ui'
 import type { PayoutConnection } from './PayoutConnection'
 import { validPayout } from '@stemproof/generated/stemproof.js'
 import { useState } from 'react'
 import type { KeySession } from '../keys/session'
 import { savePrivate } from './wire'
+import { isWebOrigin } from '../webOrigin'
 
 export function PayoutHelp() {
+  const [open, setOpen] = useState(false)
   return (
-    <details className="setup-help">
-      <summary>Need a test account or lost access?</summary>
-      <ol className="key-instructions">
-        <li>
-          Use a dedicated test account. Online, open{' '}
-          <a
-            className="sp-link-btn"
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://lab.stellar.org/account/create?%24=network%24id%3Dtestnet"
-          >
-            Stellar Lab
-          </a>{' '}
-          and check that Testnet is selected.
-        </li>
-        <li>
-          Choose Generate keypair. Save the credentials securely before closing the tab and use Fund to
-          activate the test account. Test XLM has no cash value.
-        </li>
-        <li>
-          Copy only the public address beginning with G. Never paste an S secret, recovery phrase or wallet
-          password here.
-        </li>
-        <li>
-          If your account was reset or lost, stop and confirm the replacement with your reviewer. Ask the
-          producer for a fresh request before quoting.
-        </li>
-      </ol>
-    </details>
+    <div className="setup-help">
+      <button
+        type="button"
+        className="fc-btn fc-btn-secondary fc-btn-sm"
+        onClick={() => setOpen(true)}
+      >
+        <IconInfo size={14} />
+        Need a test account or lost access?
+      </button>
+      <Dialog.Root open={open} onOpenChange={setOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="scrim" />
+          <Dialog.Content className="inspector">
+            <div className="sp-modal-head">
+              <div>
+                <Dialog.Title>Payout account guide</Dialog.Title>
+                <Dialog.Description>
+                  Create or restore a Stellar testnet public address before quoting stems.
+                </Dialog.Description>
+              </div>
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                  aria-label="Close"
+                >
+                  <IconX size={15} />
+                </button>
+              </Dialog.Close>
+            </div>
+            <ol className="key-instructions mt-4">
+              <li>
+                Use a dedicated test account. Online, open{' '}
+                <a
+                  className="sp-explorer-link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href="https://lab.stellar.org/account/create?%24=network%24id%3Dtestnet"
+                >
+                  Stellar Lab
+                  <IconExternalLink size={12} />
+                </a>{' '}
+                and check that Testnet is selected.
+              </li>
+              <li>
+                Choose Generate keypair. Save the credentials securely before closing the tab and use Fund to
+                activate the test account. Test XLM has no cash value.
+              </li>
+              <li>
+                Copy only the public address beginning with G. Never paste an S secret, recovery phrase or
+                wallet password here.
+              </li>
+              <li>
+                If your account was reset or lost, stop and confirm the replacement with your reviewer. Ask the
+                producer for a fresh request before quoting.
+              </li>
+            </ol>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </div>
   )
 }
 export function Registration({
@@ -67,17 +108,17 @@ export function Registration({
         />
       </label>
       {payout && (
-        <p role="status" className="sp-field-hint">
+        <p role="status" className="sp-field-hint mt-2">
           {valid
             ? 'Address format checked.'
             : 'Check the full public address in your test wallet. It starts with G and contains 56 characters.'}
         </p>
       )}
-      {Connect && location.protocol === 'https:' && (
+      {Connect && isWebOrigin() && (
         <Connect session={session} payout={payout} select={set} />
       )}
       <PayoutHelp />
-      <h2 className="mt-4">3. Confirm with your reviewer</h2>
+      <h2 className="mt-6">3. Confirm with your reviewer</h2>
       <p className="room-note">
         Send only your public key and payout address to the reviewer named in your invitation. Call them on a
         known number to compare both values. Keep your encrypted key file and passphrase private.

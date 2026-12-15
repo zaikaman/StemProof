@@ -1,20 +1,6 @@
 .home-room {
   container-type: inline-size;
 }
-.welcome-back {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-}
-.welcome-back {
-  justify-content: space-between;
-}
-.welcome-back h1 {
-  font-size: 32px;
-  font-weight: 580;
-  letter-spacing: -0.03em;
-}
 .welcome {
   --mint: #75f1cf;
   position: relative;
@@ -28,6 +14,11 @@
   color: #f6f5e9;
   background: radial-gradient(ellipse at 83% 20%, #215148, transparent 64%), #0c302d;
   border-radius: var(--radius-18);
+}
+.welcome[aria-hidden='true'] {
+  opacity: 0.25;
+  filter: saturate(0.75);
+  transition: opacity 150ms ease, filter 150ms ease;
 }
 .welcome::before {
   content: '';
@@ -86,11 +77,15 @@
 .skip-intro {
   margin-top: 10px;
   min-height: 36px;
+  padding: 6px 12px;
+  border-radius: var(--radius-8);
   color: #d2e8df;
   font-size: 14px;
+  transition: background 150ms ease, color 150ms ease;
 }
 .skip-intro:hover {
-  text-decoration: underline;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--mint);
 }
 .welcome button:focus-visible {
   outline-color: #fcfbea;
@@ -153,10 +148,6 @@
 .welcome-transport svg {
   fill: currentColor;
 }
-.home-tasks .room-link {
-  padding-inline: 8px;
-  scroll-margin-top: 72px;
-}
 .home-tasks .room-link.driver-active-element {
   background: var(--surface);
 }
@@ -189,7 +180,12 @@
     gap: 14px;
     padding: clamp(18px, 6cqw, 28px);
   }
-  .welcome::before {
+  .welcome[aria-hidden='true'] {
+  opacity: 0.25;
+  filter: saturate(0.75);
+  transition: opacity 150ms ease, filter 150ms ease;
+}
+.welcome::before {
     background-position: center;
     background-image: repeating-radial-gradient(
       circle at 50% 70%,

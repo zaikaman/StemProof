@@ -35,7 +35,7 @@
   --ink: #fafaf5;
   --signal: #14b8a6;
   --signal-hover: #2dd4bf;
-  --signal-ink: #042f2e;
+  --signal-ink: #02201f;
 }
 .stage::before {
   content: '';
@@ -180,6 +180,10 @@
 }
 .landing .open-tool:hover {
   background: var(--signal-hover);
+}
+.landing .stage.dark .open-tool {
+  font-weight: 600;
+  border: 1px solid rgba(94, 234, 212, 0.35);
 }
 .open-tool svg {
   width: 1.1em;
@@ -880,7 +884,7 @@ body:has(.faq[open]) {
   .musicians h2 {
     font-size: 12vw;
   }
-  .verse:not(.musicians) br {
+  .verse:not(.musicians, .payment-story) br {
     display: none;
   }
 
@@ -889,6 +893,14 @@ body:has(.faq[open]) {
   }
   .verse .brief-choice {
     font-size: clamp(13px, 3.65vw, 17px);
+  }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  .parts p {
+    margin-block: 0.5em;
+  }
+  .landing .part {
+    padding-block: 0.5vh;
   }
 }
 @media (max-height: 550px) and (orientation: landscape) {

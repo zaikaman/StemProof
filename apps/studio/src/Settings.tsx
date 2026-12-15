@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { IconKey } from '@stemproof/ui'
+import { IconKey, IconLayers, IconShieldCheck, SymbolIcon } from '@stemproof/ui'
 import { LinkRow } from './Room'
 export function Settings() {
   const [usage, set] = useState('')
@@ -12,12 +12,12 @@ export function Settings() {
   }, [])
   return (
     <section className="room">
-      <h2>Studio settings</h2>
+      <h1 className="fc-page-title">Studio settings</h1>
       <LinkRow
         href="#workspace"
         title="Workspace"
         detail="Manage the reviewed contributor list, payment orders and recovery."
-        icon={<IconKey />}
+        icon={<IconLayers />}
       />
       <LinkRow
         href="#contributor"
@@ -29,7 +29,7 @@ export function Settings() {
         href="#reviewer"
         title="Independent reviewer"
         detail="Confirm the roster and prepare a team file for the producer and client."
-        icon={<IconKey />}
+        icon={<IconShieldCheck />}
       />
       <h2>On this device</h2>
       <p className="room-note">
@@ -38,13 +38,13 @@ export function Settings() {
       </p>
       <div className="room-list">
         <div>
-          Appearance
+          <strong>Appearance</strong>
           <p className="sp-field-hint">Use the theme button at the top to switch between light and dark.</p>
         </div>
       </div>
       <div className="room-list">
         <div>
-          Keep project storage
+          <strong>Keep project storage</strong>
           <p className="sp-field-hint">Request protection from automatic browser cleanup.</p>
         </div>
         <button
@@ -65,7 +65,7 @@ export function Settings() {
         </button>
       </div>
       <div className="room-list">
-        Task guide
+        <strong>Task guide</strong>
         <button
           className="fc-btn fc-btn-secondary"
           onClick={() => {
@@ -81,10 +81,11 @@ export function Settings() {
         </button>
       </div>
       <div className="room-list">
-        Reduce motion
+        <strong>Reduce motion</strong>
         <input
           type="checkbox"
           aria-label="Reduce motion"
+          className="w-[18px] h-[18px] accent-[var(--accent)] cursor-pointer"
           defaultChecked={document.documentElement.classList.contains('still')}
           onChange={(e) => {
             document.documentElement.classList.toggle('still', e.target.checked)
@@ -96,13 +97,17 @@ export function Settings() {
           }}
         />
       </div>
-      <p role="status">{message}</p>
+      {message && (
+        <p role="status" className="sp-field-hint mt-3">
+          {message}
+        </p>
+      )}
       <h2>Sharing and account</h2>
       <LinkRow
         href="#team"
         title="Team settings"
         detail="Manage membership, notifications and encrypted file access."
-        icon={<IconKey />}
+        icon={<SymbolIcon name="team" />}
       />
     </section>
   )

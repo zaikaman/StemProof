@@ -1,5 +1,5 @@
 import { Help } from './Journey'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Mark } from './site'
 import { useSidebarCollapsed, useTheme } from './theme'
 import { IconMenu, IconMoon, IconPanelLeft, IconSun, IconX } from './Icons'
@@ -52,14 +52,19 @@ export function AppShell({
   const { theme, toggle } = useTheme()
   const { collapsed, setCollapsed } = useSidebarCollapsed()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const drawer = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
-    if (!drawerOpen) return
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') setDrawerOpen(false)
+    const panel = drawer.current
+    if (!drawerOpen || !panel) return
+    panel.showModal()
+    const desktop = matchMedia('(min-width: 901px)')
+    const close = () => setDrawerOpen(false)
+    desktop.addEventListener('change', close)
+    return () => {
+      desktop.removeEventListener('change', close)
+      panel.close()
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
   }, [drawerOpen])
 
   const brandNode = (
@@ -172,17 +177,21 @@ export function AppShell({
         {renderSidebar(false)}
       </aside>
 
-      {drawerOpen && (
-        <div className="fc-drawer-backdrop" onClick={() => setDrawerOpen(false)}>
-          <aside
-            className="fc-sidebar fc-sidebar-drawer"
-            aria-label="Mobile navigation"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <dialog
+        ref={drawer}
+        className="fc-drawer"
+        aria-label="Mobile navigation"
+        onCancel={() => setDrawerOpen(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setDrawerOpen(false)
+        }}
+      >
+        {drawerOpen && (
+          <aside className="fc-sidebar fc-sidebar-drawer" aria-label="Mobile navigation">
             {renderSidebar(true)}
           </aside>
-        </div>
-      )}
+        )}
+      </dialog>
 
       <div className="fc-workspace">
         <header className="fc-topbar">

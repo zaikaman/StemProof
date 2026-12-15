@@ -107,7 +107,7 @@ export default function Inbox({
         ))}
       </fieldset>
       {error && (
-        <p role="alert" className="sp-alert sp-alert-fail">
+        <p role="alert" className="sp-alert sp-alert-fail mt-3">
           {error}
         </p>
       )}
