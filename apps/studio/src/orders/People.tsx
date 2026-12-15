@@ -2,7 +2,7 @@ import { confirmAssignment, confirmed, musicianAccount, type Musician } from './
 import { destination, portableSite } from '../offers/links'
 import type { Policy } from '@stemproof/stellar'
 import { lazy, Suspense, useState } from 'react'
-import { Dialog, Fingerprint, IconEdit, IconInfo, IconX, MessageCopy, Instrument } from '@stemproof/ui'
+import { projectScope, provisionedRoots, Dialog, Fingerprint, IconEdit, IconInfo, IconX, MessageCopy, Instrument } from '@stemproof/ui'
 import type { People } from './project'
 import { parts } from '../offers/wire'
 
@@ -12,6 +12,7 @@ export function PeopleFields({
   change,
   title,
   setup = false,
+  automatic = false,
   onContinue,
   assignmentsOnly = false,
   busy,
@@ -21,11 +22,13 @@ export function PeopleFields({
   change: (value: People) => void
   title: string
   setup?: boolean
+  automatic?: boolean
   assignmentsOnly?: boolean
   busy?: boolean
   onContinue?: () => void
   policy?: Policy
 }) {
+  const connected = provisionedRoots().length>0 && location.protocol==='https:'
   const team: People = people ?? {
     producer: '',
     client: '',
@@ -63,7 +66,13 @@ export function PeopleFields({
   ))
   return (
     <div className="people-fields">
-      {setup && (
+      {setup && connected ? (
+        <div className="mb-4">
+          <h3>Verify your team</h3>
+          <p className="room-note">Each musician verifies a signing key and testnet payout. You sign the final mix with your editor key.</p>
+          <a className="sp-link-btn" href="#team">{projectScope()?'Manage invitations':'Choose a shared project in Inbox'}</a>
+        </div>
+      ) : setup && (
         <>
           <h3>Who will confirm your team?</h3>
           <p className="room-note">
@@ -212,10 +221,22 @@ export function PeopleFields({
         </Dialog.Root>
       )}
       {setup ? <h3>Invite your musicians</h3> : <h3>Match musicians to the reviewed roster</h3>}
-      {setup ? (
+      {automatic && policy ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="sp-field-hint">Use the verified accounts assigned to drums, bass and keys. Check each payout before preparing requests.</p>
+          <button className="fc-btn fc-btn-secondary fc-btn-sm" type="button" onClick={()=>{
+            const musicians=team.musicians.map((m,i)=>{
+              const account=policy.signers.find(s=>s.role==='musician' && s.displayLabel.toLowerCase()===parts[i])
+              if(!account)return m
+              const selected={...m,signer:account.publicKey}
+              return {...selected,confirmation:confirmAssignment(policy,i,selected)}
+            })
+            change({...team,musicians})
+          }}>Use verified musicians</button>
+        </div>
+      ) : setup ? (
         <p className="sp-field-hint">
-          Send a setup invitation first. If someone is already enrolled, skip their invitation. Match each
-          musician to the roster once your team file arrives.
+          Invite each musician to their part. Skip anyone already enrolled.
         </p>
       ) : (
         <p className="sp-field-hint">
@@ -234,7 +255,8 @@ export function PeopleFields({
           change({ ...team, musicians: team.musicians.map((v, j) => (i === j ? { ...v, ...patch } : v)) })
         const signer = policy && musicianAccount(policy, person.signer)
         const approved = policy && confirmed(policy, i, person)
-        const text =
+        const text = connected ?
+          'You’re invited to play ' + part + ' on ' + title + '. Open your private StemProof invitation, sign in with the invited email and verify your signing key and testnet wallet. You’ll approve the final agreement separately.' :
           'Hi ' +
           (person.name.trim() || 'there') +
           ', ' +
@@ -293,7 +315,7 @@ export function PeopleFields({
                 </label>
               </div>
             )}
-            {policy && <PartAssignment slot={i} team={team} policy={policy} edit={edit} />}
+            {policy && <PartAssignment automatic={automatic} slot={i} team={team} policy={policy} edit={edit} />}
             {setup && (
               <div className="flex flex-wrap gap-2 items-center">
                 <MessageCopy label="Copy invitation" text={text} />
@@ -330,11 +352,13 @@ export function PeopleFields({
 }
 
 function PartAssignment({
+  automatic,
   slot,
   team,
   policy,
   edit,
 }: {
+  automatic: boolean
   slot: number
   team: People
   policy: Policy
@@ -347,7 +371,7 @@ function PartAssignment({
   const open = approved && !account
   const name = person.name.trim()
   const normalize = (s: string) => s.trim().normalize('NFC').replace(/\s+/g, ' ').toLowerCase()
-  const mismatch = !!(name && account && normalize(name) !== normalize(account.displayLabel))
+  const mismatch = !automatic && !!(name && account && normalize(name) !== normalize(account.displayLabel))
   return (
     <>
       <label className="sp-field">
@@ -366,7 +390,7 @@ function PartAssignment({
         >
           <option value="">Choose an account</option>
           {policy.signers
-            .filter((s) => s.role === 'musician')
+            .filter((s) => s.role === 'musician' && (!automatic || s.displayLabel.toLowerCase()===part))
             .map((s) => (
               <option
                 key={s.publicKey}
@@ -376,7 +400,7 @@ function PartAssignment({
                 {s.displayLabel} · {s.publicKey.slice(0, 10)}
               </option>
             ))}
-          <option value="open">Open to any reviewed musician</option>
+          {!automatic && <option value="open">Open to any reviewed musician</option>}
         </select>
       </label>
       {open && (
@@ -429,7 +453,7 @@ function PartAssignment({
                   I confirmed that <bdi>{name}</bdi> uses <bdi>{account.displayLabel}</bdi> for {part}.
                 </>
               ) : (
-                <>I checked the account and payout with the reviewer for {part}.</>
+                <>I checked the account and payout{automatic ? '' : ' with the reviewer'} for {part}.</>
               )}
             </span>
           </label>

@@ -53,7 +53,7 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
     fail('')
     tell('')
     try {
-      const { backup, pass } = await transferKey(new FormData(form.current!))
+      const { backup, pass } = await transferKey(new FormData(form.current!),principal)
       const box = await vault(backup, pass)
       if (recovery) {
         if (recovery.size > 42 * 1024 * 1024) throw Error('Choose a local encrypted project backup.')

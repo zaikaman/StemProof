@@ -14,6 +14,7 @@ export async function approvals(
   browser: Browser,
   trial: Trial,
   local?: {
+    automatic?: boolean
     client: Member
     route: (page: Page) => Promise<void>
     enroll: () => Promise<string>
@@ -65,32 +66,53 @@ export async function approvals(
   )
   if (local) {
     const payer = await local.enroll()
+    const date = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 16)
+    const client = await session(local.client)
+    async function enterBrief() {
+      await client.goto(base + '#brief')
+      const dialog = client.getByRole('dialog')
+      await dialog.getByLabel('Campaign label').fill('Winter')
+      await dialog.getByLabel('Client name').fill('Client')
+      await dialog.getByLabel('Intended use date').fill(date(7))
+      client.once('dialog', (d) => void d.accept())
+      return dialog
+    }
+    if (local.automatic) {
+      const dialog = await enterBrief()
+      await dialog.getByText('Confirm campaign for this project').click()
+      await expect(dialog.getByText(/Campaign confirmed/)).toBeVisible()
+    }
     await page.goto(base + '#workspace')
     await page.getByRole('button', { name: 'New project', exact: true }).click()
     await page.getByLabel('Project name for invitations').fill('Winter')
+    await page.getByRole('button', { name: /2\. Team & roster/ }).click()
+    if (local.automatic) await page.getByText('Use verified musicians').click()
+    else
+      for (const m of players) {
+        await page.getByLabel('Reviewed ' + m.part + ' musician').selectOption('open')
+      }
+    await page.getByRole('button', { name: /3\. Recordings & mix/ }).click()
     for (const m of players) {
-      await page.getByLabel('Reviewed ' + m.part + ' musician').selectOption('open')
       await page.getByLabel(new RegExp('^' + m.part + ' WAV$', 'i')).setInputFiles(m.wav)
     }
+    await page.getByRole('button', { name: /1\. Details & brief/ }).click()
     await page.getByLabel('Payment wallet address').fill(payer)
     await page.getByLabel('Who can edit').selectOption({ index: 1 })
-    const date = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 16)
     await page.getByLabel('Use from').fill(date(0))
     await page.getByLabel('Use until').fill(date(30))
-    const client = await session(local.client)
-    await client.goto(base + '#brief')
-    const dialog = client.getByRole('dialog')
-    await dialog.getByLabel('Campaign label').fill('Winter')
-    await dialog.getByLabel('Client name').fill('Client')
-    await dialog.getByLabel('Intended use date').fill(date(7))
-    client.once('dialog', (d) => void d.accept())
-    await dialog.getByText('Share brief').click()
-    await send(client, producer)
-    const briefs = page.getByLabel('Project inbox')
-    await decrypt(briefs, producer)
-    await briefs.getByText('Review brief').click()
+    if (!local.automatic) {
+      const dialog = await enterBrief()
+      await dialog.getByText('Share brief').click()
+      await send(client, producer)
+      const briefs = page.getByLabel('Project inbox')
+      await decrypt(briefs, producer)
+      await briefs.getByText('Review brief').click()
+    }
+    await page.getByRole('button', { name: /3\. Recordings & mix/ }).click()
     await expect(page.getByText('Save and prepare requests')).toBeDisabled()
+    await page.getByText('Resolve the client brief first').click()
     await page.getByText('Use brief details').click()
+    await page.getByRole('button', { name: /3\. Recordings & mix/ }).click()
     await page.getByText('Save and prepare requests').click()
     await expect(page.getByText('Contributor approvals')).toBeVisible()
     const panel = page.getByLabel('Private project sync')
@@ -201,9 +223,22 @@ export async function approvals(
   for (let i = 0; i < 3; i++) await exchange(i, true)
   await expect(page.getByText('Review checkout', { exact: true })).toBeEnabled()
   if (local) {
+    if (local.automatic) {
+      await page.getByRole('button', { name: 'Review checkout', exact: true }).click()
+      await expect(page.getByRole('heading', { name: 'Review checkout', exact: true })).toBeVisible()
+      await Promise.all(contexts.map((c) => c.close()))
+      return
+    }
     await page.getByLabel('Project inbox').screenshot({ path: 'target/phase6-inbox.png' })
-    const campaign = await page.getByLabel('Campaign ID', { exact: true }).inputValue()
-    const orderId = await page.locator('details > summary:text-is("Order ID") + code').textContent()
+    async function fingerprint(name: string) {
+      await page.getByRole('button', { name, exact: true }).first().click()
+      const modal = page.getByRole('dialog')
+      const value = await modal.locator('code').innerText()
+      await modal.getByRole('button', { name: 'Close' }).click()
+      return value
+    }
+    const campaign = await fingerprint('Campaign ID')
+    const orderId = await fingerprint('Order ID')
     expect(orderId).toMatch(/^[a-f0-9]{64}$/)
     await page.goto(base + '#projects')
     await page.getByLabel('Project status').selectOption('In progress')
@@ -217,7 +252,7 @@ export async function approvals(
     await page.getByText('Set up contributors').click()
     await page.getByText('Continue with reviewed team').click()
     await expect(page.getByLabel('Payment wallet address')).toHaveValue('')
-    await expect(page.getByLabel('Campaign ID', { exact: true })).not.toHaveValue(campaign)
+    expect(await fingerprint('Campaign ID value')).not.toEqual(campaign)
     await expect(page.getByText('Contributor approvals')).toHaveCount(0)
     const panel = page.getByLabel('Private project sync')
     await decrypt(panel, producer)
@@ -236,7 +271,7 @@ export async function approvals(
     await panel.getByText('Recover a local conflict backup').click()
     await panel.getByLabel('Encrypted conflict backup').setInputFiles(await (await download).path())
     await expect(panel.getByText(/Recovered as a separate local draft/)).toBeVisible()
-    await expect(page.getByLabel('Campaign ID', { exact: true })).not.toHaveValue(campaign)
+    expect(await fingerprint('Campaign ID value')).not.toEqual(campaign)
     await expect(page.getByLabel('Payment wallet address')).toHaveValue('')
     await expect(page.getByText('Contributor approvals')).toHaveCount(0)
     const drafts = await page.evaluate(async (account) => {

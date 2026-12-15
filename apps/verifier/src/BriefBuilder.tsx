@@ -1,6 +1,6 @@
 import { ShareContext } from '@stemproof/studio-host'
 import { useContext, useState, type FormEvent } from 'react'
-import { Dialog, IconSliders, SleevePrint, utcInputToUnixSeconds } from '@stemproof/ui'
+import { projectScope, Dialog, IconSliders, SleevePrint, utcInputToUnixSeconds } from '@stemproof/ui'
 
 interface Props {
   existing?: boolean
@@ -13,6 +13,9 @@ const identifier = () =>
 const hex64 = /^[a-f0-9]{64}$/
 
 export function BriefBuilder({ onApply, initial, existing }: Props) {
+  const scope = projectScope()
+  const [saving, save] = useState(false)
+  const [confirmed, showConfirmation] = useState(false)
   const share = useContext(ShareContext)
   const [open, setOpen] = useState(!!initial)
   const [fresh, setFresh] = useState(!existing)
@@ -58,6 +61,45 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
     const json = JSON.stringify(payload, null, 2)
     const file = new File([json], `brief-${cId.slice(0, 8)}.json`, { type: 'application/json' })
     return { file, json }
+  }
+
+  async function confirmCampaign() {
+    if (!scope || saving) return
+    save(true)
+    try {
+      const { json, file } = build()
+      const path = '/api/v2/spaces/' + scope.space + '/projects/' + scope.project + '/'
+      const r = await fetch(path + 'trust', { redirect: 'error', cache: 'no-store' })
+      const info = await r.json()
+      if (!r.ok || !info.automatic || !info.client)
+        throw Error('Sign in as the invited client for this project.')
+      if (info.confirmed) throw Error('This project already has a confirmed campaign.')
+      if (
+        !confirm(
+          'Confirm this campaign for the project? The workspace will store the campaign and client names, identifiers and use date. Project members can read these details. This confirmation cannot be edited.',
+        )
+      )
+        return
+      const response = await fetch(path + 'confirm', {
+        method: 'POST',
+        redirect: 'error',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          operationId: crypto.randomUUID(),
+          expectedRevision: info.revision,
+          brief: JSON.parse(json),
+        }),
+      })
+      if (!response.ok) throw Error('Could not confirm the campaign. Check the project and retry.')
+      onApply(file)
+      markIssued(true)
+      showConfirmation(true)
+      setError('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Check your project access.')
+    } finally {
+      save(false)
+    }
   }
 
   function handleSubmit(event: FormEvent) {
@@ -215,6 +257,19 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
               </p>
             )}
             <div className="flex flex-wrap gap-2 mt-2">
+              {scope && !confirmed && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  className="fc-btn fc-btn-primary"
+                  onClick={() => void confirmCampaign()}
+                >
+                  Confirm campaign for this project
+                </button>
+              )}
+              {confirmed && (
+                <p role="status">Campaign confirmed. The producer can now use it in this project.</p>
+              )}
               <button type="submit" className="fc-btn fc-btn-primary">
                 {fresh ? 'Download campaign brief' : 'Apply brief'}
               </button>
@@ -245,7 +300,12 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
                   onClick={() => {
                     try {
                       const { json } = build()
-                      if (!confirm('Approve this campaign, recipient and intended use time for the producer? Keep your own copy for independent review.')) return
+                      if (
+                        !confirm(
+                          'Approve this campaign, recipient and intended use time for the producer? Keep your own copy for independent review.',
+                        )
+                      )
+                        return
                       if (fresh) markIssued(true)
                       setOpen(false)
                       share({ kind: 'brief', read: () => new TextEncoder().encode(json) })

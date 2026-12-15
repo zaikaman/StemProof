@@ -1,7 +1,7 @@
 import { checkAssignment, pendingAssignments } from './assignments'
 import { PeopleFields } from './People'
 import { parts as instruments } from '../offers/wire'
-import { readBrief, briefNames, sameProject } from '../offers/brief'
+import { validateBrief, readBrief, briefNames, sameProject } from '../offers/brief'
 import { BriefComparison } from './BriefComparison'
 import { Progress } from '../Progress'
 import { db, principal } from './db'
@@ -47,6 +47,8 @@ const times = [
 ] as const
 
 type Props = {
+  automatic?: boolean
+  confirmedBrief?: string | undefined
   entry?: import('../Library').Entry | undefined
   policy: Policy
   onOrder: (order: SignedOrder) => void | Promise<void>
@@ -100,13 +102,19 @@ export function ProjectForm(props: Props) {
   return <ProjectEditor key={props.policy.policyId} {...props} />
 }
 
-function ProjectEditor({ policy, onOrder, entry }: Props) {
+function ProjectEditor({ policy, onOrder, entry, confirmedBrief, automatic=false }: Props) {
   const scope = useContext(Collaboration) && principal && projectScope()
   const [generation, reset] = useState(0)
   const [useTime, setUseTime] = useState('')
   const [mix, setMix] = useState<ReturnType<typeof originalMix>>()
   const [localTitle, setLocalTitle] = useState('')
-  const [project, setProject] = useState(createProject)
+  const signedBrief=confirmedBrief?validateBrief(JSON.parse(confirmedBrief)):undefined
+  const [project, setProject] = useState(()=>{
+    const initial=createProject()
+    if(!automatic)return initial
+    return {...initial,editor:policy.signers.find(s=>s.role==='editor')?.publicKey || '',
+      ...(signedBrief && {pendingBrief:signedBrief})}
+  })
   const [legacy, setLegacy] = useState<Draft>()
   const pending = pendingAssignments(policy, project.people)
   const approved = project.confirmedBrief
@@ -263,11 +271,16 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
     const brief = draft.project.confirmedBrief
     if (
       draft.project.pendingBrief ||
+      (signedBrief && (!brief || brief.campaignId!==signedBrief.campaignId ||
+        brief.recipientId!==signedBrief.recipientId || brief.useAt!==signedBrief.useAt || brief.label!==signedBrief.label)) ||
       (brief &&
         (!sameProject(brief, draft.project, draft.title ?? '', draft.project.people?.client ?? '') ||
           brief.useAt !== utcInputToUnixSeconds(draft.clientUseTime ?? '')))
     )
       throw Error('Compare the client brief and confirm the project details first.')
+    if (automatic && draft.project.people?.musicians.some((person,i)=>!policy.signers.some(s=>
+      s.role==='musician' && s.displayLabel.toLowerCase()===instruments[i] && s.publicKey===person.signer)))
+      throw Error('Use the verified musician assigned to each part before requesting approval.')
     const data = await prepareProject(draft.project, restored, policy)
     if ((!resume || brief) && draft.clientUseTime) {
       const use = Number(utcInputToUnixSeconds(draft.clientUseTime))
@@ -674,6 +687,10 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
               <div className="section-top mb-3 project-fields">
                 <div>
                   <h3>Project details &amp; client brief</h3>
+                  {confirmedBrief && !prepared && <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm"
+                    disabled={busy || locked} onClick={()=>void run(async()=>edit({pendingBrief:await readBrief(new File([confirmedBrief],'Client campaign.json'))}))}>
+                    Review confirmed campaign
+                  </button>}
                   <p className="sp-field-hint">
                     Set the license window, payment wallet, editor, and client-approved brief.
                   </p>
@@ -923,6 +940,7 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
               <fieldset disabled={busy || !!prepared} className="fieldset-reset" id="project-team">
                 <PeopleFields
                   title={localTitle}
+                  automatic={automatic}
                   policy={policy}
                   people={project.people}
                   change={(people) => edit({ people })}

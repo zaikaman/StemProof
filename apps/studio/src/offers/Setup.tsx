@@ -69,7 +69,7 @@ export function PayoutHelp() {
                 wallet password here.
               </li>
               <li>
-                If your account was reset or lost, stop and confirm the replacement with your reviewer. Ask the
+                If your account was reset or lost, stop and verify the replacement before enrolling again. Ask the
                 producer for a fresh request before quoting.
               </li>
             </ol>
@@ -87,6 +87,7 @@ export function Registration({
   Connect?: typeof PayoutConnection | undefined
 }) {
   const [payout, set] = useState('')
+  const [automatic, managed] = useState(false)
   const key = session?.role === 'musician' ? session.publicKey : ''
   const valid = validPayout(payout)
   return (
@@ -115,9 +116,14 @@ export function Registration({
         </p>
       )}
       {Connect && isWebOrigin() && (
-        <Connect session={session} payout={payout} select={set} />
+        <Connect session={session} payout={payout} select={set} onAutomatic={managed} />
       )}
       <PayoutHelp />
+      {automatic ? <>
+        <h2 className="mt-6">3. Review your offer in Inbox</h2>
+        <p className="room-note">Once your key and payout are verified, wait for the producer’s request. Check the recording, price and rights before signing.</p>
+        <a className="sp-link-btn" href="#team">Open Inbox</a>
+      </> : <>
       <h2 className="mt-6">3. Confirm with your reviewer</h2>
       <p className="room-note">
         Send only your public key and payout address to the reviewer named in your invitation. Call them on a
@@ -159,6 +165,7 @@ export function Registration({
         After review, wait for the producer’s separate request. You’ll need your original WAV, saved key and
         test address.
       </p>
+      </>}
     </section>
   )
 }

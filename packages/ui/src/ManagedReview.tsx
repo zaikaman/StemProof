@@ -24,7 +24,13 @@ function base(scope: Scope) {
 export async function stillCurrent(managed: Managed, signal: AbortSignal) {
   const p = managed.packet.payload
   const info = await read(base(p) + 'trust', signal)
-  return info.available && !info.pending && info.history[0]?.id === p.id && Date.now() < p.expires
+  return (
+    info.available &&
+    !info.pending &&
+    (!info.automatic || info.confirmed === !!p.brief) &&
+    info.history[0]?.id === p.id &&
+    Date.now() < p.expires
+  )
 }
 async function read(path: string, signal: AbortSignal) {
   const response = await fetch(path, {
@@ -57,21 +63,51 @@ export function ConnectedTrust({
     const path = base(scope)
     async function load() {
       fail(false)
-      status('Checking the project with your reviewer…')
-      const info = await read(path + 'trust', signal)
+      status('Checking the project…')
+      let info = await read(path + 'trust', signal)
+      async function update(action: string, values: Record<string, string> = {}) {
+        const response = await fetch(path + action, {
+          method: 'POST',
+          redirect: 'error',
+          signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...values,
+            expectedRevision: info.revision,
+            operationId: crypto.randomUUID(),
+          }),
+        })
+        if (!response.ok && response.status !== 409) throw Error()
+      }
+      if (info.automatic && info.producer && info.available && info.ready && !info.history.length) {
+        await update('activate')
+        info = await read(path + 'trust', signal)
+      }
       signal.throwIfAborted()
       const list: Version[] = info.history
       setVersions(list)
       if (!historical && !info.available) throw Error()
       if (!list.length || (!historical && info.pending)) {
-        status('Pending approval. Ask your independent reviewer to confirm the project roster.')
+        status(
+          info.automatic
+            ? 'Waiting for the editor and three musicians to verify their keys and payouts.'
+            : 'Pending approval. Ask your independent reviewer to confirm the project roster.',
+        )
         return
       }
       const version = selected ? list.find((v) => v.id === selected) : list[0]
       if (!version) throw Error()
+      if (
+        (historical || info.confirmed) &&
+        info.automatic &&
+        info.available &&
+        (info.producer || info.client)
+      )
+        await update('snapshots', { policyId: version.id })
       const packet = await read(path + 'policies/' + version.id + '?revision=' + version.revision, signal)
       const managed = await authenticate(packet, provisionedRoots(), scope, historical)
       signal.throwIfAborted()
+      if (info.automatic && !historical && info.confirmed && !packet.payload.brief) throw Error()
       if (packet.payload.id !== version.id || packet.payload.revision !== version.revision) throw Error()
       onOpen(managed)
       status('')
@@ -79,7 +115,7 @@ export function ConnectedTrust({
     void load().catch(() => {
       if (signal.aborted) return
       fail(true)
-      status('Review required. Check sign-in, authority access and the policy dates with your reviewer.')
+      status('Review required. Check sign-in, authority access and the policy dates.')
     })
     return () => controller.abort()
   }, [scope.project, scope.space, historical, retry, selected])

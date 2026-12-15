@@ -40,7 +40,7 @@ import { ReceiptPanel } from './receipts/ReceiptPanel'
 import { ReceiptClient } from './receipts/client'
 import { resumeCollection } from './receipts/collect'
 import { TrustSetup } from './trust/TrustSetup'
-import { Provenance, stillCurrent } from '@stemproof/ui'
+import { Provenance, stillCurrent, projectScope } from '@stemproof/ui'
 import type { TrustBundle } from './trust/PolicyEnroll'
 import { DemoStart } from './demo/DemoStart'
 import { LiveOrder, PilotSetup } from './demo/LiveOrder'
@@ -221,7 +221,7 @@ function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefi
       {view === 'history' && <OrderHistory policy={policy} client={collector} onSelect={select} />}
 
       {view === 'project' && (
-        <ProjectForm key={policy.policyId} policy={policy} entry={selected} onOrder={save} />
+        <ProjectForm automatic={trust.managed?.packet.payload.enrollment==='account'} confirmedBrief={trust.managed?.packet.payload.brief} key={policy.policyId} policy={policy} entry={selected} onOrder={save} />
       )}
 
       {view === 'mix' && order?.key === key && order.profile === policy.epoch && (
@@ -648,6 +648,9 @@ export function App({
               }}
               resume={(value) => {
                 resume(value)
+                const scope = projectScope()
+                if (scope && (scope.project!==trust?.managed?.packet.payload.project ||
+                    scope.space!==trust?.managed?.packet.payload.space))setTrust(undefined)
                 if (
                   trust &&
                   !value.key.startsWith('local/') &&

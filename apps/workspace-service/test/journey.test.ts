@@ -14,12 +14,14 @@ import { resolve } from 'node:path'
 import { Keypair } from '@stellar/stellar-sdk'
 import { approvals } from '../../../tests/live/connected.ts'
 import { createKeyFile, openSigningKey } from '../../studio/src/keys/crypto.ts'
+import { authorize } from '../src/authority.ts'
 import { deploymentDigest } from '../src/trust.ts'
 import { TESTNET_IDENTITY as network } from '../../../packages/stellar/src/identity.ts'
 import { proofBytes } from '../../../packages/ui/src/managedTrust.ts'
 import { dispatch } from '../src/notifications.ts'
 
-test('isolated browser collaboration', async (t) => {
+const automatic = process.argv[4]==='automatic'
+test(automatic?'automatic project enrollment and connected checkout review':'isolated browser collaboration', async (t) => {
   const [port, password] = process.argv.slice(2)
   assert.match(password!, /^[a-f0-9]{32}$/)
   const sql = postgres({
@@ -48,12 +50,15 @@ test('isolated browser collaboration', async (t) => {
   const root = { issuer: 'trial', publicKey: Buffer.from(issuer.rawPublicKey()).toString('hex') }
   const authority = {
     ...root,
-    reviewer: reviewer.id,
+    reviewer: automatic?null:reviewer.id,
     validators,
     expires: Date.now() + 3600000,
     firstLedger: network.firstLedger,
     lastLedger: network.firstLedger + 100,
-    sign: async (bytes: Uint8Array) => Buffer.from(issuer.sign(Buffer.from(bytes))).toString('hex'),
+    sign: async (bytes: Uint8Array):Promise<string> => {
+      if(automatic)await authorize(sql,authority,Buffer.from(bytes).toString())
+      return Buffer.from(issuer.sign(Buffer.from(bytes))).toString('hex')
+    },
   }
   const api = service(
     sql,
@@ -82,9 +87,9 @@ test('isolated browser collaboration', async (t) => {
   for (const [u, role] of [
     [owner, 'owner'],
     [editor, 'editor'],
-    [reviewer, 'reviewer'],
+    [reviewer, automatic?'client':'reviewer'],
   ] as const)
-    await sql`insert into members values(${space},${u.id},${role},null)`
+    await sql`insert into members values(${space},${u.id},${role},${role==='client'?project:null})`
   type User = typeof owner
   async function post(u: User, path: string, body: unknown) {
     const res = await api.request(origin + '/api/' + path, {
@@ -162,6 +167,7 @@ test('isolated browser collaboration', async (t) => {
     browser,
     { origin, space, project, producer: await member(owner), players },
     {
+      automatic,
       client: await member(reviewer),
       async route(page) {
         await page.route('**/*', async (route) => {
@@ -199,8 +205,8 @@ test('isolated browser collaboration', async (t) => {
         for (const p of [
           ...players,
           {
-            part: 'editor',
-            u: editor,
+            part: automatic?'Editor':'editor',
+            u: automatic?owner:editor,
             unlock: pass,
             signing: await createKeyFile('editor', pass, pass),
             wallet: null,
@@ -229,7 +235,7 @@ test('isolated browser collaboration', async (t) => {
           })
           ids.push(result.id)
         }
-        await post(reviewer, path + 'policies', {
+        if(!automatic)await post(reviewer, path + 'policies', {
           ...op(),
           epoch: network.epoch,
           firstLedger: authority.firstLedger,

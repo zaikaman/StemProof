@@ -53,7 +53,10 @@ export async function checksum(bytes: Uint8Array) {
   ).join('')
 }
 
-export async function transferKey(data: FormData) {
+import { rememberedTransfer } from './transferMemory.ts'
+export async function transferKey(data: FormData,principal:string) {
+  const remembered = data.has('remembered') && rememberedTransfer(principal)
+  if(remembered)return {backup:remembered,pass:String(data.get('pass'))}
   const file = data.get('backup')
   if (!(file instanceof File) || !file.size || file.size > 65536)
     throw Error('Select your encrypted transfer key.')

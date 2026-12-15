@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { IconKey, IconLayers, IconShieldCheck, SymbolIcon } from '@stemproof/ui'
+import { useWallet } from './wallet/WalletContext'
+import { isLiveSite } from './webOrigin'
 import { LinkRow } from './Room'
 export function Settings() {
+  const wallet=useWallet()
   const [usage, set] = useState('')
   const [message, tell] = useState('')
   useEffect(() => {
@@ -103,6 +106,14 @@ export function Settings() {
         </p>
       )}
       <h2>Sharing and account</h2>
+      {isLiveSite() && <div className="room-list">
+        <div><strong>Stellar testnet wallet</strong>
+          <p className="sp-field-hint break-all">{wallet.wallet?.account || 'Only needed to receive a payout or pay for a license.'}</p>
+        </div>
+        <button type="button" className="fc-btn fc-btn-secondary" onClick={()=>wallet.openModal()}>
+          {wallet.wallet?'Manage wallet':'Connect wallet'}
+        </button>
+      </div>}
       <LinkRow
         href="#team"
         title="Team settings"

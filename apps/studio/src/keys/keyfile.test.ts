@@ -104,7 +104,8 @@ describe('portable signing keys', () => {
 
   it('uses a separate unlock and domain for enrollment', async () => {
     const session = await unlock(musician, 'musician', passphrase)
-    const statement = { network: 'testnet', nonce: crypto.randomUUID(), publicKey: musician.publicKey }
+    const statement = { role:'musician', network: 'testnet', nonce: crypto.randomUUID(), publicKey: musician.publicKey }
+    await expect(session.enroll!({...statement,role:'editor'})).rejects.toThrow(/role/)
     const signature = new Uint8Array(await session.enroll!(statement))
     const key = await crypto.subtle.importKey('raw',
       Uint8Array.from(musician.publicKey.match(/../g)!, x => parseInt(x, 16)), 'Ed25519', false, ['verify'])

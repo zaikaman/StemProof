@@ -66,6 +66,20 @@ create table if not exists trust_events (
  at timestamptz not null default now(), revision integer not null, request_digest text not null,
  result jsonb not null, primary key(project,actor,action,operation)
 );
+create table if not exists enrollment_proofs (
+ binding uuid primary key references trust_bindings, statement jsonb not null,
+ key_proof text not null, payout_proof text, sep53 boolean not null
+);
+do $$ begin
+ if not exists(select 1 from pg_constraint where conrelid='members'::regclass and conname='members_role_v2') then
+   alter table members drop constraint if exists members_role_check;
+   alter table members add constraint members_role_v2 check(role in ('owner','admin','producer','editor','musician','reviewer','client'));
+ end if;
+end $$;
+create table if not exists campaign_confirmations (
+ project uuid primary key references campaigns, actor uuid not null references identities,
+ brief text not null, confirmed timestamptz not null default now()
+);
 create index if not exists trust_expiry on trust_challenges(expires);
 create index if not exists trust_audit on trust_events(at);
 

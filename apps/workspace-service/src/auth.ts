@@ -117,7 +117,7 @@ export function authenticated(
             !(
               sender.role === 'owner' ||
               (sender.role === 'admin' && invite.role !== 'admin') ||
-              (sender.role === 'producer' && invite.project && invite.part && invite.role === 'musician')
+              (sender.role === 'producer' && invite.project && ((invite.part && invite.role === 'musician') || invite.role === 'client'))
             )
           )
             return null

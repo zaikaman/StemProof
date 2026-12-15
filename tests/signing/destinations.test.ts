@@ -16,8 +16,8 @@ test('local invitations and response instructions work away from the sender’s 
   ]) {
     const site = new URL(base)
     expect(destination('reviewer', site)).toBe('StemProof → Settings → Independent reviewer')
-    expect(destination('invited', site)).toBe('StemProof → Requests → I’ve been invited')
-    expect(destination('contributor', site)).toBe('StemProof → Requests')
+    expect(destination('invited', site)).toBe('StemProof → Inbox → Respond to a producer → I’ve been invited')
+    expect(destination('contributor', site)).toBe('StemProof → Inbox → Respond to a producer')
   }
 })
 test('public invitation links preserve the app path and omit query strings and guest tokens', () => {

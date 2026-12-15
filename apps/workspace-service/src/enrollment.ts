@@ -126,6 +126,10 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
  for update of c for share of m,i,s`
     if (!member) deny()
     const current = member.trust_revision as number
+    const automatic = authority?.reviewer === null
+    const producer = ['owner', 'admin', 'producer'].includes(member.role)
+    const enrollmentRole = automatic && producer ? 'editor' : member.role
+    const [confirmation] = await tx`select brief from campaign_confirmations where project=${project}`
     const reviewer = member.role === 'reviewer' && authority?.reviewer === actor
     if (body === undefined) {
       if (action === 'trust' && !input.id) {
@@ -147,7 +151,7 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
           ? await tx`select b.id from trust_bindings b join trust_policies p on b.id=any(p.bindings)
     join identities i on i.id=b.actor left join members m on m.space=${space} and m.principal=b.actor
       and (m.project is null or m.project=${project})
-    where p.id=${latest.id} and (m.part<>lower(b.part) or m.role is distinct from b.role or m.project<>${project} or i.expires<=now()
+    where p.id=${latest.id} and (m.part<>lower(b.part) or (m.role is distinct from b.role and not (${automatic} and b.role='editor' and coalesce(m.role,'') in ('owner','admin','producer'))) or m.project<>${project} or i.expires<=now()
     or exists(select 1 from trust_revocations r where r.binding=b.id)) limit 1`
           : []
         return {
@@ -155,6 +159,18 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
           history,
           bindings,
           reviewer,
+          automatic,
+          producer,
+          assignment: member.part,
+          client: member.role === 'client',
+          confirmed: !!confirmation,
+          ready:
+            rows.length === 4 &&
+            rows.every(
+              (r) =>
+                r.membership === r.role ||
+                (r.role === 'editor' && ['owner', 'admin', 'producer'].includes(r.membership)),
+            ),
           available:
             !!authority &&
             authority.expires > Date.now() &&
@@ -175,8 +191,14 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
     if (input.id) invalid()
     const raw = JSON.parse(body)
     const { operationId, expectedRevision } = z.object(parent).parse(raw)
-    if (['policies', 'revocations', 'snapshots'].includes(action) && !reviewer) deny()
-    if (['challenges', 'bindings'].includes(action) && !['musician', 'editor'].includes(member.role)) deny()
+    const activate = automatic && producer && action === 'activate'
+    const withdraw = automatic && action === 'revocations'
+    const snapshot =
+      automatic && action === 'snapshots' && (producer || ['client', 'editor'].includes(member.role))
+    if (['policies', 'revocations', 'snapshots'].includes(action) && !reviewer && !snapshot && !withdraw)
+      deny()
+    if (['challenges', 'bindings'].includes(action) && !['musician', 'editor'].includes(enrollmentRole))
+      deny()
     const [prior] =
       await tx`select * from trust_events where project=${project} and actor=${actor} and action=${action} and operation=${operationId}`
     const conflict = (): never => {
@@ -188,7 +210,7 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
       if (action !== 'challenges') return prior.result
       const [saved] =
         await tx`select statement from trust_challenges where id=${prior.result.id} and session_digest=${digest(session)} and expires>now()`
-      if (!saved || saved.statement.role !== member.role) expired()
+      if (!saved || saved.statement.role !== enrollmentRole) expired()
       return challengeResponse(saved.statement, session)
     }
     if (expectedRevision !== current) conflict()
@@ -202,9 +224,45 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
       return result
     }
     const rows = await active(tx, project)
+    if (action === 'confirm') {
+      if (!automatic || member.role !== 'client') deny()
+      if (confirmation) conflict()
+      const { brief } = z
+        .strictObject({
+          ...parent,
+          brief: z.strictObject({
+            schema: z.literal('stemproof/brief/1'),
+            campaignId: hash,
+            recipientId: hash,
+            useCode: z.literal(1),
+            useAt: z.string().regex(/^[1-9][0-9]{0,11}$/),
+            label: z
+              .string()
+              .min(1)
+              .max(120)
+              .regex(/^[^\p{Cc}\p{Cf}]+$/u),
+          }),
+        })
+        .parse(raw)
+      await tx`insert into campaign_confirmations(project,actor,brief) values(${project},${actor},${canonical(brief)})`
+      return record({ id, revision })
+    }
     if (action === 'challenges') {
       const { operationId: operation, ...fields } = challenge.parse(raw)
-      if (member.role !== fields.role || (member.part && member.part!==fields.part.toLowerCase()) || actor === authority.reviewer) deny()
+      if (
+        enrollmentRole !== fields.role ||
+        (member.part && member.part !== fields.part.toLowerCase()) ||
+        actor === authority.reviewer
+      )
+        deny()
+      if (automatic && rows.some((r) => r.part.toLowerCase() === fields.part.toLowerCase())) conflict()
+      if (
+        automatic &&
+        (fields.role === 'editor'
+          ? fields.part !== 'Editor'
+          : !member.part || !['drums', 'bass', 'keys'].includes(member.part))
+      )
+        deny()
       if ((fields.role === 'musician') !== !!fields.payout) invalid()
       const destination =
         fields.payout && Buffer.from(StrKey.decodeEd25519PublicKey(fields.payout)).toString('hex')
@@ -247,7 +305,8 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
       if (
         s.issuer !== authority.issuer ||
         s.epoch !== deployment.epoch ||
-        member.role !== s.role || (member.part && member.part!==s.part.toLowerCase()) ||
+        enrollmentRole !== s.role ||
+        (member.part && member.part !== s.part.toLowerCase()) ||
         actor === authority.reviewer ||
         challengeResponse(s, session).subjectProof !== b.subjectProof
       )
@@ -278,12 +337,32 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
         conflict()
       await tx`insert into trust_bindings(id,project,actor,role,part,public_key,payout,revision)
    values(${id},${project},${actor},${s.role},${s.part},${s.publicKey},${s.payout},${revision})`
-      return record({ id, revision, status: 'pending' })
+      if (automatic)
+        await tx`insert into enrollment_proofs values(${id},${tx.json(s)},${b.keyProof},${b.payoutProof},${b.payoutFormat === 'sep53'})`
+      return record({ id, revision, status: automatic ? 'verified' : 'pending' })
     }
-    if (!reviewer) deny()
+    if (!reviewer && !activate && !withdraw && !snapshot) deny()
     const now = Date.now()
-    if (action === 'policies') {
-      const p = policy.parse(raw)
+    if (action === 'policies' || activate) {
+      if (activate) {
+        z.strictObject(parent).parse(raw)
+        if (
+          rows.length !== 4 ||
+          rows.filter((r) => r.role === 'editor').length !== 1 ||
+          !['drums', 'bass', 'keys'].every((part) =>
+            rows.some((r) => r.role === 'musician' && r.part.toLowerCase() === part),
+          )
+        )
+          invalid()
+      }
+      const p = activate
+        ? {
+            bindingIds: rows.map((r) => r.id),
+            validatorDigest: digest(authority.validators),
+            firstLedger: authority.firstLedger,
+            lastLedger: authority.lastLedger,
+          }
+        : policy.parse(raw)
       if (
         p.validatorDigest !== digest(authority.validators) ||
         p.firstLedger < authority.firstLedger ||
@@ -296,8 +375,9 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
         selected.length !== p.bindingIds.length ||
         selected.some(
           (r) =>
-            r.actor === actor ||
-            r.membership !== r.role ||
+            (!activate && r.actor === actor) ||
+            (r.membership !== r.role &&
+              !(activate && r.role === 'editor' && ['owner', 'admin', 'producer'].includes(r.membership))) ||
             (r.expires && r.expires.getTime() <= now) ||
             r.public_key === authority.publicKey,
         )
@@ -321,6 +401,8 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
         expires: authority.expires,
         validators: authority.validators,
         revocations: [],
+        ...(automatic && { enrollment: 'account' as const }),
+        ...(automatic && confirmation && { brief: confirmation.brief }),
         policy: policyBytes(id, now, p.firstLedger, p.lastLedger, p.validatorDigest, selected),
       })
       await tx`insert into trust_policies values(${id},${project},${revision},${authority.issuer},${actor},${p.bindingIds},${p.firstLedger},${p.lastLedger})`
@@ -329,9 +411,13 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
     }
     if (action !== 'revocations' && action !== 'snapshots') invalid()
     const r = action === 'revocations' ? revoke.parse(raw) : null
+    if (r && withdraw && r.reasonCode === 'withdrawn') r.effectiveAt = new Date(now).toISOString()
     const target = r ? null : refresh.parse(raw).policyId
     if (r) {
-      if (!rows.some((row) => row.id === r.bindingId && row.actor !== actor)) deny()
+      if (
+        !rows.some((row) => row.id === r.bindingId && (withdraw ? row.actor === actor : row.actor !== actor))
+      )
+        deny()
       if (Date.parse(r.effectiveAt) > now) invalid()
       await tx`insert into trust_revocations values(${id},${r.bindingId},${actor},${authority.issuer},${r.effectiveAt},${r.reasonCode})`
     }
@@ -339,6 +425,10 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
  (select packet from trust_snapshots where policy=p.id order by revision desc limit 1) s
  where p.project=${project} and (p.id=${target} or ${r?.bindingId ?? null}=any(p.bindings))`
     if (!r && !versions.length) deny()
+    if (snapshot && (rows.length !== 4 || rows.some(row =>
+      (row.expires && row.expires.getTime() <= now) ||
+      (row.membership !== row.role && !(row.role === 'editor' && ['owner','admin','producer'].includes(row.membership)))
+    ))) deny()
     const hashes: string[] = []
     for (const version of versions) {
       const previous = version.packet as Packet
@@ -358,7 +448,12 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
           effectiveAt: Date.parse(r.effectiveAt),
           reasonCode: r.reasonCode,
         })
-      const packet = await signed(authority, { ...old, asOf: now, revocations })
+      const packet = await signed(authority, {
+        ...old,
+        ...(automatic && confirmation && { brief: confirmation.brief }),
+        asOf: now,
+        revocations,
+      })
       await tx`insert into trust_snapshots values(${version.id},${revision},${tx.json(packet)})`
       hashes.push(digest(canonical(packet)))
     }

@@ -1,7 +1,7 @@
 import { Delivery } from './Delivery'
 import { takeDelivery } from '@stemproof/ui'
 import { Sharing, TopbarControls } from '@stemproof/studio-host'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { recordAction } from '@stemproof/ui'
 import { Mark } from '@stemproof/ui/site'
 import {
@@ -159,6 +159,7 @@ function ReviewPanel({
   )
 }
 
+import { openCampaign, replayPolicies } from './campaign'
 import { Listening } from './Listening'
 export function App({ example = false, brief = false } = {}) {
   const [delivery] = useState(() => example || brief ? undefined : takeDelivery())
@@ -178,6 +179,29 @@ function Review({ brief }: { brief: boolean }) {
   const a = completed(session, 'a')
   const b = completed(session, 'b')
   const [active, setActive] = useState<Slot>('a')
+  const [packageError, reportPackage] = useState('')
+  const request = useRef(0)
+  async function loadFiles(files:File[]) {
+    reportPackage('')
+    const previous = session.files
+    const id = ++request.current
+    const run = session.run.current
+    try {
+      const inputs = await openCampaign(files, session.roots.current)
+      if (request.current !== id || session.run.current !== run) return
+      const keep = files.length === 1 ? {
+        ...(previous['wav-a'] && {'wav-a':previous['wav-a']}),
+        ...(previous['wav-b'] && {'wav-b':previous['wav-b']}),
+      } : {}
+      session.replace({...keep,...inputs})
+      setActive('a')
+      flip(false)
+    } catch {
+      if (request.current !== id || session.run.current !== run) return
+      session.replace({})
+      reportPackage('Campaign could not be authenticated. Check the package, trusted issuer and selected recordings.')
+    }
+  }
   const [dragging, setDragging] = useState(false)
   const [reverse, flip] = useState(false)
 
@@ -272,6 +296,7 @@ function Review({ brief }: { brief: boolean }) {
                 type="button"
                 className="fc-btn fc-btn-secondary fc-btn-sm"
                 onClick={() => {
+                  reportPackage('')
                   session.select()
                   resetForm((n) => n + 1)
                   showCompare(false)
@@ -287,7 +312,11 @@ function Review({ brief }: { brief: boolean }) {
         ) : undefined
       }
     >
-      <main className="fc-frame">
+      <main className="fc-frame" onDragOver={e=>e.preventDefault()} onDrop={e=>{
+        e.preventDefault()
+        const files=Array.from(e.dataTransfer.files)
+        if (files.some(f=>/\.spcheck$/i.test(f.name))) void loadFiles(files)
+      }}>
         <section className="fc-band console-band">
           <GridTick className="fc-tick-bl" />
           <GridTick className="fc-tick-br" />
@@ -320,6 +349,15 @@ function Review({ brief }: { brief: boolean }) {
             )}
           </div>
 
+          <div className="flex flex-wrap items-center gap-3 mt-3">
+            <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
+              <input className="sr-only" aria-label="Open campaign and recordings" type="file" multiple accept=".spcheck,.wav"
+                onChange={e=>{const files=Array.from(e.target.files || []);e.target.value='';if(files.length)void loadFiles(files)}}/>
+              Open campaign
+            </label>
+            <span className="room-note">{policy && replayPolicies.has(policy) ? 'Historical testnet replay only' : 'Drop Campaign.spcheck and up to two WAVs together.'}</span>
+          </div>
+          {packageError && <p role="alert" className="sp-alert sp-alert-fail">{packageError}</p>}
           {!file && (
             <>
               <p className="room-note">
@@ -494,7 +532,7 @@ function Review({ brief }: { brief: boolean }) {
                 e.preventDefault()
                 setDragging(false)
                 const files = e.dataTransfer.files
-                if (files.length === 1 && files[0]) session.select('wav-a', files[0])
+                if (files.length === 1 && files[0] && !/\.spcheck$/i.test(files[0].name)) session.select('wav-a', files[0])
               }}
             >
               <span className="record-disc" aria-hidden="true">

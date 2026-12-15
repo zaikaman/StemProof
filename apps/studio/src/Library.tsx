@@ -1,4 +1,4 @@
-import { activity } from '@stemproof/ui'
+import { activity, provisionedRoots } from '@stemproof/ui'
 import { PeopleFields } from './orders/People'
 import type { Status } from './orders/state'
 import { Handoff } from './Handoff'
@@ -34,6 +34,7 @@ import { Studio } from './timeline/Studio'
 import { Progress, Artwork, approvals, orderAction } from './Progress'
 import { Room, LinkRow } from './Room'
 
+const SharedProjects = lazy(()=>import('./Team').then(m=>({default:m.SharedProjects})))
 const TeamSummary = lazy(() => import('./Team').then((m) => ({ default: m.TeamSummary })))
 
 export type Entry = { key: string; updatedAt: number; data: Draft; status?: Status | undefined }
@@ -418,6 +419,13 @@ export function Library({
             <p className="room-note">
               Your drafts stay in this browser. Keep your originals and save a recovery file for each order.
             </p>
+            <div className="flex flex-wrap gap-3 my-3">
+              <a className="sp-link-btn" href="#team">Team and invitations</a>
+              <a className="sp-link-btn" href="#workspace">Checkout and delivery</a>
+              <a className="sp-link-btn" href="#editor">Edit a licensed mix</a>
+              <a className="sp-link-btn" href="#templates">Library</a>
+            </div>
+            {principal && <Suspense><SharedProjects/></Suspense>}
             <div className="project-filters">
               <input
                 ref={searchBox}
@@ -496,6 +504,7 @@ function Sketch({
 }) {
   const [conflict, setConflict] = useState(false)
   const [renaming, setRenaming] = useState(false)
+  const managedSetup=!!principal && location.protocol==='https:' && provisionedRoots().length>0
   const [connectOpen, setConnectOpen] = useState(false)
   const [connectError, setConnectError] = useState('')
   const firstRecording = useRef<HTMLInputElement>(null)
@@ -680,6 +689,13 @@ function Sketch({
 
         {step === 2 ? (
           <>
+            {managedSetup && <Suspense><SharedProjects connect={(space,project)=>{
+              if(!confirm('Connect this mix to the selected project? Recordings stay local until you choose to sync.'))return
+              const url=new URL(location.href)
+              url.search=new URLSearchParams({space,project}).toString()
+              history.replaceState(history.state,'',url)
+              void proceed(false)
+            }}/></Suspense>}
             <PeopleFields
               title={draft.title ?? ''}
               people={draft.project.people}

@@ -6,6 +6,7 @@ export const changes = {
 }
 export type Change = keyof typeof changes
 export type DeliveryFile = {
+  scope?: import('./managedTrust').Scope
   file: File
   kind: 'private' | 'listening' | 'backup'
   edition: string

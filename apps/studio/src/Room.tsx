@@ -67,7 +67,7 @@ const tasks = [
     guide: {
       title: 'Check a delivery',
       description:
-        'Ask for the private StemProof WAV, the client’s brief and independent review files. A regular WAV alone cannot prove a license.',
+        'Open a private StemProof WAV and choose the client’s campaign. Offline, drop the WAV and Campaign.spcheck together.',
     },
     title: 'Check a mix I received',
     detail: 'Check a WAV against a campaign brief and inspect payments.',

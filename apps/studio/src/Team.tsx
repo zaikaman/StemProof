@@ -1,4 +1,13 @@
-import { changes, Dialog, IconInfo, IconX, reviewDelivery, type Change, projectScope, SymbolIcon } from '@stemproof/ui'
+import {
+  changes,
+  Dialog,
+  IconInfo,
+  IconX,
+  reviewDelivery,
+  type Change,
+  projectScope,
+  SymbolIcon,
+} from '@stemproof/ui'
 import { ContributorPayment } from './orders/PaymentStatus'
 import { readUpdate } from './orders/paymentUpdate'
 import { principal } from './orders/db'
@@ -6,7 +15,9 @@ import { LinkRow } from './Room'
 import { Collaboration } from './Sharing'
 import { isWebOrigin } from './webOrigin'
 import { useContext, useEffect, useState } from 'react'
-import { generate, identify, seal, unseal, checksum, vault } from './sealed'
+import { useSyncExternalStore } from 'react'
+import { rememberTransfer, forgetTransfer, rememberedTransfer, watchTransfer } from './transferMemory'
+import { generate, identify, seal, unseal, checksum, vault, transferKey } from './sealed'
 import { addresses, type Share, type ParcelKind } from './shareContext'
 
 type Space = { id: string; name: string; role: string; project: string | null }
@@ -244,21 +255,101 @@ function useTeam() {
     ),
   }
 }
+export function SharedProjects({ connect }: { connect?: (space: string, project: string) => void }) {
+  const { header, space, info, busy, run, path, refresh } = useTeam()
+  const producer = space && ['owner', 'producer', 'admin'].includes(space.role)
+  const [name, setName] = useState('')
+  return (
+    <section className="my-4">
+      <h2>Shared projects</h2>
+      {header}
+      {info && space && producer && (
+        <>
+          {info.projects.map((project) => (
+            <div className="room-list" key={project.id}>
+              <strong>
+                <bdi>{project.title}</bdi>
+              </strong>
+              <div className="flex gap-3 flex-wrap">
+                {connect ? (
+                  <button
+                    type="button"
+                    className="sp-link-btn"
+                    disabled={busy}
+                    onClick={() => connect(space.id, project.id)}
+                  >
+                    Use for this mix
+                  </button>
+                ) : (
+                  <a
+                    className="sp-link-btn"
+                    href={'?space=' + space.id + '&project=' + project.id + '#workspace'}
+                  >
+                    Open project
+                  </a>
+                )}
+                <a className="sp-link-btn" href={'?space=' + space.id + '&project=' + project.id + '#team'}>
+                  Manage team
+                </a>
+              </div>
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2 items-end mt-3">
+            <label className="sp-field">
+              Project code visible to members
+              <input
+                className="sp-input"
+                value={name}
+                maxLength={100}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary"
+              disabled={busy || !name.trim()}
+              onClick={() =>
+                void run(async () => {
+                  await api(path + 'project', { id: crypto.randomUUID(), name: name.trim(), version: 0 })
+                  setName('')
+                  await refresh()
+                })
+              }
+            >
+              Create shared project
+            </button>
+          </div>
+        </>
+      )}
+      {!busy && !producer && (
+        <a href="#team" className="sp-link-btn">
+          Open Inbox to manage access
+        </a>
+      )}
+    </section>
+  )
+}
+
 export function TeamSummary() {
   const { info, user, space, busy } = useTeam()
-  const unread = info?.parcels
-    .filter((p) => !p.opened && p.recipient === user?.id)
-    .sort((a, b) => Date.parse(a.expires) - Date.parse(b.expires)) ?? []
+  const unread =
+    info?.parcels
+      .filter((p) => !p.opened && p.recipient === user?.id)
+      .sort((a, b) => Date.parse(a.expires) - Date.parse(b.expires)) ?? []
   const first = unread[0]
   const count = unread.length + (info?.notices.filter((n) => !n.opened).length ?? 0)
   const next = first
-    ? [first.part, first.kind].filter(Boolean).join(' ') + ' expires ' + new Date(first.expires).toLocaleString()
+    ? [first.part, first.kind].filter(Boolean).join(' ') +
+      ' expires ' +
+      new Date(first.expires).toLocaleString()
     : 'Review invitations, payment updates and delivery history.'
   return (
     <LinkRow
       href="#team"
       title={info && space ? space.name + ' · ' + count + ' unread' : 'Team inbox'}
-      detail={busy ? 'Checking requests…' : info ? next : 'Open Team to check your session and project access.'}
+      detail={
+        busy ? 'Checking requests…' : info ? next : 'Open Team to check your session and project access.'
+      }
       icon={<SymbolIcon name="team" />}
     />
   )
@@ -416,7 +507,7 @@ export function Send({ file }: { file: Share }) {
                       : ['offer', 'request', 'payment', 'preview'].includes(file.kind)
                         ? m.role === 'musician'
                         : ['private', 'backup', 'listening'].includes(file.kind)
-                          ? ['editor', 'reviewer'].includes(m.role)
+                          ? ['editor', 'reviewer', 'client'].includes(m.role)
                           : true),
                 )
                 .map((m) => (
@@ -517,6 +608,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
       await api(path + route, body)
       await refresh()
     })
+  const [linkOnly, setLinkOnly] = useState(false)
+  const [inviteLink, setInviteLink] = useState<{ url: string; email: string; space: string }>()
   const [inviteRole, setInviteRole] = useState('musician')
   const [guest, setGuest] = useState(false)
   const [opened, displayItem] = useState<{
@@ -535,9 +628,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
   const [showProfile, setShowProfile] = useState(false)
   const [showDeliveries, setShowDeliveries] = useState(false)
   async function backup(data: FormData) {
-    const file = data.get('backup')
-    if (!(file instanceof File) || file.size > 65536) throw Error('Select your encrypted sharing key.')
-    return file.text()
+    return (await transferKey(data, principal)).backup
   }
   const available = useContext(Collaboration)
   if (!available)
@@ -612,6 +703,9 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
   return (
     <section className="room">
       <h1 className="fc-page-title">Team workspace</h1>
+      <a href="#contributor" className="sp-link-btn">
+        Respond to a producer
+      </a>
       <p className="room-note">
         Workspace names, project titles and membership are visible to the service. Use project codes for
         sensitive work. Files are encrypted on your device. Signing keys stay separate.
@@ -788,6 +882,14 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                             Set up signing and payout
                           </a>
                         )}
+                        {space.role === 'client' && (
+                          <a
+                            className="sp-link-btn"
+                            href={'?space=' + space.id + '&project=' + p.id + '#brief'}
+                          >
+                            Confirm campaign
+                          </a>
+                        )}
                         {producer && (
                           <a
                             className="sp-link-btn"
@@ -795,6 +897,9 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                           >
                             Open managed setup
                           </a>
+                        )}
+                        {(producer || space.role === 'musician') && (
+                          <BindingControls space={space.id} project={p.id} />
                         )}
                         <a
                           className="sp-link-btn"
@@ -863,75 +968,114 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                 ))}
                 {producer && (
                   <>
-                    {admin && (
-                      <Action
-                        label="Email invitation"
-                        submit={(d) =>
-                          change('invite', {
+                    <Action
+                      label={linkOnly ? 'Create private invitation link' : 'Email invitation'}
+                      submit={(d) =>
+                        void run(async () => {
+                          setInviteLink(undefined)
+                          const email = String(d.get('email'))
+                          const result = await api<{ fragment?: string }>(path + 'invite', {
                             access: d.get('role'),
                             part: d.get('part'),
                             verified: true,
-                            email: d.get('email'),
+                            email,
                             project: d.get('project') || null,
+                            ...(linkOnly && { link: true }),
                           })
-                        }
-                      >
+                          if (linkOnly && result.fragment && joinHash.test(result.fragment))
+                            setInviteLink({
+                              email,
+                              space: path,
+                              url: location.origin + '/' + result.fragment,
+                            })
+                          await refresh()
+                        })
+                      }
+                    >
+                      <input
+                        className="sp-input"
+                        type="email"
+                        name="email"
+                        aria-label="Invite address"
+                        placeholder="Email address"
+                        required
+                      />
+                      <label>
                         <input
-                          className="sp-input"
-                          type="email"
-                          name="email"
-                          aria-label="Invite address"
-                          placeholder="Email address"
-                          required
-                        />
+                          type="checkbox"
+                          disabled={!admin}
+                          checked={guest || !admin}
+                          onChange={(e) => {
+                            setGuest(e.target.checked)
+                            setLinkOnly(false)
+                            setInviteLink(undefined)
+                            setInviteRole('musician')
+                          }}
+                        />{' '}
+                        Limit access to one project
+                      </label>
+                      <select
+                        className="sp-select"
+                        name="role"
+                        aria-label="Role"
+                        value={inviteRole}
+                        onChange={(e) => setInviteRole(e.target.value)}
+                      >
+                        {[
+                          'musician',
+                          ...(admin ? ['reviewer'] : []),
+                          ...(guest || !admin
+                            ? ['client']
+                            : ['editor', 'producer', ...(space?.role === 'owner' ? ['admin'] : [])]),
+                        ].map((r) => (
+                          <option key={r}>{r}</option>
+                        ))}
+                      </select>
+                      {(guest || !admin) && inviteRole === 'musician' && (
+                        <select className="sp-select" name="part" aria-label="Assigned part" required>
+                          <option value="">Choose a part</option>
+                          <option>drums</option>
+                          <option>bass</option>
+                          <option>keys</option>
+                        </select>
+                      )}
+                      {(guest || !admin) && (
+                        <select required className="sp-select" aria-label="Guest project" name="project">
+                          <option value="">Choose a project</option>
+                          {info.projects.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.title}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {(guest || !admin) && (
                         <label>
                           <input
                             type="checkbox"
-                            checked={guest}
-                            onChange={(e) => {
-                              setGuest(e.target.checked)
-                              setInviteRole('musician')
-                            }}
+                            checked={linkOnly}
+                            onChange={(e) => setLinkOnly(e.target.checked)}
                           />{' '}
-                          Limit access to one project
+                          Create a private link instead of sending email
                         </label>
-                        <select
-                          className="sp-select"
-                          name="role"
-                          aria-label="Role"
-                          value={inviteRole}
-                          onChange={(e) => setInviteRole(e.target.value)}
-                        >
-                          {[
-                            'musician',
-                            'reviewer',
-                            ...(guest
-                              ? []
-                              : ['editor', 'producer', ...(space?.role === 'owner' ? ['admin'] : [])]),
-                          ].map((r) => (
-                            <option key={r}>{r}</option>
-                          ))}
-                        </select>
-                        {guest && inviteRole === 'musician' && (
-                          <select className="sp-select" name="part" aria-label="Assigned part" required>
-                            <option value="">Choose a part</option>
-                            <option>drums</option>
-                            <option>bass</option>
-                            <option>keys</option>
-                          </select>
-                        )}
-                        {guest && (
-                          <select required className="sp-select" aria-label="Guest project" name="project">
-                            <option value="">Choose a project</option>
-                            {info.projects.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.title}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </Action>
-                    )}
+                      )}
+                    </Action>
+                    {inviteLink?.space === path &&
+                      info.invitations.some(
+                        (i) => i.email === inviteLink.email.toLowerCase() && i.status === 'link created',
+                      ) && (
+                        <label className="sp-field">
+                          Share privately with {inviteLink.email}. Sign-in with this email is required within
+                          24 hours.
+                          <input
+                            aria-label="Private invitation link"
+                            className="sp-input"
+                            readOnly
+                            value={inviteLink.url}
+                            onFocus={(e) => e.target.select()}
+                          />
+                        </label>
+                      )}
                     {info.invitations.map((i) => (
                       <div key={i.email} className="room-list">
                         {i.email} · {i.role} {i.part} · {i.status}
@@ -986,7 +1130,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                   label="Register or rotate key"
                   submit={(d) =>
                     void run(async () => {
-                      const key = (await vault(await backup(d), String(d.get('pass')))).publicKey
+                      const encrypted = await backup(d)
+                      const key = (await vault(encrypted, String(d.get('pass')))).publicKey
                       const fp = await identify(key)
                       const current = info.members.find((m) => m.id === user.id)?.public_key
                       if (
@@ -995,13 +1140,20 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                         !confirm('Replace the registered key? Keep your old backup to read older transfers.')
                       )
                         return
+                      if (principal !== user.id) throw Error('Account changed. Sign in again.')
                       await api('key', { key })
+                      if (principal === user.id && d.has('remember')) rememberTransfer(user.id, encrypted)
+                      else forgetTransfer()
                       display(fp)
                       await refresh()
                     })
                   }
                 >
-                  <KeyInput />
+                  <KeyInput registering />
+                  <label>
+                    <input type="checkbox" name="remember" /> Keep the encrypted key in this tab until
+                    sign-out or reload. You’ll still need your passphrase.
+                  </label>
                 </Action>
                 {fingerprint && (
                   <p>
@@ -1025,6 +1177,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                   onClick={() =>
                     void run(async () => {
                       await api('key', { key: null })
+                      forgetTransfer()
                       display('')
                       await refresh()
                     })
@@ -1094,8 +1247,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                                     </p>
                                     {d.requests.map((r) => (
                                       <p key={r.request}>
-                                        Requested · {changes[r.request]} ·{' '}
-                                        {new Date(r.at).toLocaleString()}
+                                        Requested · {changes[r.request]} · {new Date(r.at).toLocaleString()}
                                       </p>
                                     ))}
                                     {d.requests.some((r) => r.request === 'shorter') && (
@@ -1239,6 +1391,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                               ) {
                                 const edition = p.edition
                                 reviewDelivery({
+                                  scope: { space: space!.id, project: p.project },
                                   file: new File(
                                     [data.slice()],
                                     'delivery-' +
@@ -1364,17 +1517,105 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
     </section>
   )
 }
-export function KeyInput() {
+function BindingControls({ space, project }: { space: string; project: string }) {
+  const [state, set] = useState<{ revision: number; id: string; part: string }>()
+  const [message, report] = useState('')
+  const base = '/api/v2/spaces/' + space + '/projects/' + project + '/'
+  async function manage() {
+    report('')
+    try {
+      const result = await fetch(base + 'trust', { redirect: 'error', cache: 'no-store' })
+      if (!result.ok) throw Error()
+      const info = await result.json()
+      if (!info.automatic || !info.bindings.length) {
+        report('No active automatic registration for this account.')
+        return
+      }
+      const binding = info.bindings[0]
+      set({ revision: info.revision, id: binding.id, part: binding.part })
+    } catch {
+      report('Sign in again to check your key.')
+    }
+  }
+  return (
+    <div>
+      {!state ? (
+        <button className="sp-link-btn" type="button" onClick={() => void manage()}>
+          My registration
+        </button>
+      ) : (
+        <button
+          className="sp-link-btn"
+          type="button"
+          onClick={async () => {
+            if (
+              !confirm(
+                'Withdraw your ' +
+                  state.part +
+                  ' key now? This stops new checkout under the current policy and preserves earlier payments.',
+              )
+            )
+              return
+            try {
+              const r = await fetch(base + 'revocations', {
+                method: 'POST',
+                redirect: 'error',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  operationId: crypto.randomUUID(),
+                  expectedRevision: state.revision,
+                  bindingId: state.id,
+                  effectiveAt: new Date().toISOString(),
+                  reasonCode: 'withdrawn',
+                }),
+              })
+              if (!r.ok) throw Error()
+              report('Registration withdrawn.')
+            } catch {
+              report('Withdrawal could not be confirmed. Check your registration again.')
+            } finally {
+              set(undefined)
+            }
+          }}
+        >
+          Withdraw {state.part} registration
+        </button>
+      )}
+      {message && (
+        <p className="room-note" role="status">
+          {message}
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function KeyInput({ registering = false }: { registering?: boolean }) {
+  const available = useSyncExternalStore(watchTransfer, () => !!rememberedTransfer(principal))
+  const [other, replace] = useState(false)
   return (
     <>
-      <input
-        type="file"
-        className="sp-input"
-        aria-label="Transfer key"
-        name="backup"
-        required
-        accept=".asc"
-      />
+      {!registering && available && !other ? (
+        <div className="flex flex-wrap gap-2">
+          <input name="remembered" type="hidden" value="yes" />
+          <span>Encrypted key in this tab</span>
+          <button className="sp-link-btn" type="button" onClick={() => replace(true)}>
+            Use another key
+          </button>
+          <button className="sp-link-btn" type="button" onClick={forgetTransfer}>
+            Forget key
+          </button>
+        </div>
+      ) : (
+        <input
+          type="file"
+          className="sp-input"
+          aria-label="Transfer key"
+          name="backup"
+          required
+          accept=".asc"
+        />
+      )}
       <input
         className="sp-input"
         type="password"

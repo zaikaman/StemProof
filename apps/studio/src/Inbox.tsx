@@ -56,7 +56,7 @@ export default function Inbox({
     wait(true)
     fail('')
     try {
-      const { backup, pass } = await transferKey(new FormData(form.current!))
+      const { backup, pass } = await transferKey(new FormData(form.current!),principal)
       const data = new Uint8Array(await api<ArrayBuffer>(path + 'download?id=' + p.id, undefined, true))
       if (!p.digest || (await checksum(data)) !== p.digest)
         throw Error('Check this transfer in Team. Ask for a fresh copy.')

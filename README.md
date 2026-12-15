@@ -6,7 +6,7 @@ Two ads can sound identical and have different licenses. StemProof lets an edito
 
 ## Start in the app
 
-Choose **Open app** for Home. **Try the example** plays two historical masters and checks each against the selected campaign. Switch briefs to see the result change. The example's reference files are for this exercise only. Starting your own review clears them.
+Choose **Try interactive demo** on the landing page to compare two historical masters without an account or wallet. **Open StemProof** takes you to Home, where **Try the example** starts the same replay. The example's reference files are for this exercise only. Starting your own review clears them.
 
 Use **Projects** to start with local recordings, **Requests** to review an offer and **Editor** to create a permitted shorter cut. **Help** works in the downloaded tools too. **Team** supports local handoffs and [optional hosted collaboration](apps/workspace-service/README.md). Local projects belong to the browser profile.
 
@@ -30,7 +30,9 @@ Start from the repository root.
 pnpm demo
 ~~~
 
-The guided comparison opens directly. Listen to **Master A** and **Master B**, then choose **Check both licenses**. Master A matches Campaign A. Choose **Try another campaign**, then **Campaign B**. Master B now matches. Both purchases still pass payment verification.
+The guided comparison opens directly. Listen to **Master A** and **Master B**. Choose **Inspect payments** to see one historical Stellar testnet checkout paying three musicians, then close the panel and choose **Check both licenses**. Master A matches Campaign A.
+
+Choose **Try another campaign**, then **Campaign B**. Master B now matches. Disconnect with the page open and switch campaigns again. Both purchases still pass payment verification. Choose **Change one sample** to edit a local copy of the matching WAV. Its audio check fails while both payments still pass. **Restore Master** returns to the original recording.
 
 ### Rehearse offline
 

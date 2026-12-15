@@ -1,8 +1,8 @@
 type Route = 'reviewer' | 'invited' | 'contributor'
 const directions: Record<Route, string> = {
   reviewer: 'StemProof → Settings → Independent reviewer',
-  invited: 'StemProof → Requests → I’ve been invited',
-  contributor: 'StemProof → Requests',
+  invited: 'StemProof → Inbox → Respond to a producer → I’ve been invited',
+  contributor: 'StemProof → Inbox → Respond to a producer',
 }
 
 // A link to the sender's own computer cannot open the app on another device.

@@ -40,6 +40,7 @@ function ascii(bytes: Uint8Array, offset: number) {
 }
 
 export interface AudioData {
+  masterOffset: number
   master: Int16Array
   stems: Int16Array[]
 }
@@ -49,12 +50,16 @@ export interface AudioData {
 export function samples(wav: Uint8Array, backup: Uint8Array | undefined, withStems: boolean): AudioData | undefined {
   const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength)
   let master: Int16Array | undefined
+  let masterOffset = 0
   let packet = backup
   for (let p = 12, chunks = 0; p + 8 <= wav.length && chunks < 64; chunks++) {
     const size = view.getUint32(p + 4, true)
     const end = p + 8 + size
     if (end > wav.length) return
-    if (ascii(wav, p) === 'data') master = new Int16Array(wav.slice(p + 8, end).buffer)
+    if (ascii(wav, p) === 'data') {
+      masterOffset = p + 8
+      master = new Int16Array(wav.slice(masterOffset, end).buffer)
+    }
     if (ascii(wav, p) === 'stpf') packet = wav.subarray(p + 8, end)
     p = end + (size & 1)
   }
@@ -69,7 +74,7 @@ export function samples(wav: Uint8Array, backup: Uint8Array | undefined, withSte
       p += 4 + size
     }
   }
-  return { master, stems }
+  return { masterOffset, master, stems }
 }
 
 export async function sha256(bytes: Uint8Array<ArrayBuffer>) {

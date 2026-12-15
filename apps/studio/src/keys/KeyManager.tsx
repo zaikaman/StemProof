@@ -16,12 +16,14 @@ function saveKey(role: KeyRole, fingerprint: string, encrypted: string) {
 export function KeyManager({
   onSession,
   invited = false,
+  editor = false,
 }: {
+  editor?: boolean
   invited?: boolean
   onSession: (session: KeySession | null) => void
 }) {
   const [creating, setCreating] = useState(true)
-  const [role, setRole] = useState<KeyRole>('musician')
+  const [role, setRole] = useState<KeyRole>(editor ? 'editor' : 'musician')
   const [expected, setExpected] = useState('')
   const [status, setStatus] = useState('Locked')
   const [active, setActive] = useState<KeySession | null>(null)
@@ -204,7 +206,7 @@ export function KeyManager({
       <div className="fc-band">
         {!active && (
           <fieldset disabled={busy} className="fieldset-reset key-fieldset">
-            {!invited && (
+            {!invited && !editor && (
               <label className="sp-field role-select-field">
                 Key role
                 <select

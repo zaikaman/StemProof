@@ -28,13 +28,27 @@ export function PayoutConnection({
   session,
   payout,
   select,
+  onAutomatic,
 }: {
+  onAutomatic?: (enabled:boolean)=>void
   session: KeySession | null
   payout: string
   select: (address: string) => void
 }) {
   const scope = projectScope()
   const globalWallet = useWallet()
+  const [part,assign]=useState('')
+  useEffect(()=>{
+    if(!scope || !principal)return
+    let active=true
+    void read('/api/v2/spaces/'+scope.space+'/projects/'+scope.project+'/trust').then(info=>{
+      if(active) {
+        onAutomatic?.(!!info.automatic)
+        if(info.automatic && info.assignment)assign(info.assignment)
+      }
+    }).catch(()=>{})
+    return ()=>{active=false}
+  },[scope?.space,scope?.project,onAutomatic])
   const wallet = useRef<PayoutWallet | null>(null)
   const generation = useRef(0)
   const [funded, setFunded] = useState(false)
@@ -146,7 +160,7 @@ export function PayoutConnection({
         !provisionedRoots().some((root) => root.issuer === issuer) ||
         canonical(statement) !== canonical(expected)
       )
-        throw Error('Enrollment details differ. Check the project and issuer with your reviewer.')
+        throw Error('Enrollment details differ. Check your project and verification authority.')
       function check() {
         if (id !== generation.current || end <= Date.now())
           throw Error('Challenge expired or wallet changed. Start again.')
@@ -166,6 +180,10 @@ export function PayoutConnection({
         payoutProof,
         payoutFormat: 'sep53',
       })
+      if (result.status === 'verified') {
+        if (id === generation.current) report('Signing key and payout verified. Unlock again to approve a quote.')
+        return
+      }
       if (result.status !== 'pending') throw Error('Check enrollment status with your reviewer.')
       if (id === generation.current)
         report('Ownership proven. Waiting for independent review. Unlock again to sign a quote.')
@@ -176,7 +194,7 @@ export function PayoutConnection({
             ? 'Wallet approval declined or changed. Reconnect and start again.'
             : error instanceof Error
               ? error.message
-              : 'Check enrollment with your reviewer before retrying.',
+              : 'Check your account and project access before retrying.',
         )
     } finally {
       if (id === generation.current) setBusy(false)
@@ -230,11 +248,11 @@ export function PayoutConnection({
         >
           <fieldset className="fieldset-reset flex flex-col items-start gap-3" disabled={busy}>
             <p className="room-note break-all">
-              Confirm project {scope.project} and your public key with the reviewer before enrolling.
+              Confirm project {scope.project} and your public key before enrolling.
             </p>
             <label className="sp-field">
               Part on roster
-              <input className="sp-input" name="part" required maxLength={100} />
+              <input className="sp-input" key={part} defaultValue={part} readOnly={!!part} name="part" required maxLength={100} />
             </label>
             <label className="sp-field">
               Enrollment

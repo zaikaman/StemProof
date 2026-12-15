@@ -21,7 +21,7 @@ export interface Storage {
 }
 const title = z.string().trim().min(1).max(100)
 const uuid = z.uuid()
-const role = z.enum(['producer', 'editor', 'musician', 'reviewer', 'admin'])
+const role = z.enum(['producer', 'editor', 'musician', 'reviewer', 'admin', 'client'])
 const denied = () => {
   throw new HTTPException(403, { message: 'This action is outside your workspace access.' })
 }
@@ -102,6 +102,17 @@ export function service(
     await sql`select 1`
     return c.json(capabilities)
   })
+  app.get('/campaigns', async (c) => {
+    const user = c.get('user')
+    if (!user.subject) return denied()
+    const saved = await sql`select c.id as project,c.space,s.name as workspace,c.title,f.brief::jsonb->>'label' as label
+      from campaign_confirmations f join campaigns c on c.id=f.project join spaces s on s.id=c.space
+      where exists(select 1 from members m where m.space=c.space and m.principal=${user.id}
+        and (m.project is null or m.project=c.id))
+      order by f.confirmed desc`
+    c.header('Cache-Control','no-store')
+    return c.json(saved)
+  })
   app.get('/me', async (c) => {
     const u = c.get('user')
     const spaces =
@@ -178,7 +189,7 @@ export function service(
           : sql`select e.action,e.at,i.email from events e join identities i on i.id=e.actor where space=${space} order by at desc limit 30`,
         sql`select p.id,p.project,p.sender,p.recipient,p.kind,p.bytes,p.expires,p.opened,p.part,p.digest,p.created,p.edition,p.parent_edition from parcels p join campaigns a on a.id=p.project where a.space=${space} and (${!m.project} or p.project=${m.project}) and (p.sender=${u.id} or p.recipient=${u.id}) and not revoked and expires>now() order by expires desc`,
         produce
-          ? sql`select email,role,part,project,i.expires,case when j.sent is not null then 'sent' when j.attempts>0 then 'unsent · retry scheduled' when j.id is null then 'sent' else 'queued' end as status from invites i left join notification_jobs j on i.job=j.id where space=${space} and i.expires>now() and (${admin} or issuer=${u.id})`
+          ? sql`select email,role,part,project,i.expires,case when j.sent is not null then 'sent' when j.attempts>0 then 'unsent · retry scheduled' when i.purpose='project' and i.job is null then 'link created' when j.id is null then 'sent' else 'queued' end as status from invites i left join notification_jobs j on i.job=j.id where space=${space} and i.expires>now() and (${admin} or issuer=${u.id})`
           : [],
       ])
       const notices = await sql`select * from inbox_events where space=${space} and recipient=${u.id}
@@ -214,7 +225,7 @@ export function service(
             ? produce
             : row.kind === 'brief'
               ? produce || m.role === 'editor'
-              : ['policy', 'validators'].includes(row.kind) || ['editor', 'reviewer'].includes(m.role)
+              : ['policy', 'validators'].includes(row.kind) || ['editor', 'reviewer', 'client'].includes(m.role)
         if (!permitted) return denied()
       }
       const data = new Uint8Array(await storage.get(row.object_id ? 'sealed-' + row.object_id : id))
@@ -281,7 +292,7 @@ export function service(
             ? admin
             : ['request', 'offer', 'preview', 'payment'].includes(kind)
               ? produce && target.role === 'musician'
-              : (produce || m.role === 'editor') && ['reviewer', 'editor'].includes(target.role)
+              : (produce || m.role === 'editor') && ['reviewer', 'editor', 'client'].includes(target.role)
       if (
         !allowed ||
         (['payment', 'preview'].includes(kind) && (!part || !hash)) ||
@@ -401,27 +412,31 @@ export function service(
         await sql`select count(*)::int as sent from events where actor=${u.id} and action='Invitation sent' and at>now()-interval '1 hour'`
       if (recent!.sent >= 30)
         return c.json({ error: 'Hourly invitation limit reached. Try again later.' }, 429)
-      const { email, access, project, verified, part } = z
+      const { email, access, project, verified, part, link } = z
         .strictObject({
           email: z.email().toLowerCase(),
           access: role,
           project: uuid.nullable(),
           verified: z.boolean().optional(),
+          link: z.literal(true).optional(),
           part: z.enum(['drums', 'bass', 'keys']).nullish(),
         })
         .parse(body)
       if (
         (access === 'admin' && m.role !== 'owner') ||
-        (project && !['reviewer', 'musician'].includes(access))
+        (access === 'client' && (!verified || !project)) ||
+        (project && !['reviewer', 'musician', 'client'].includes(access))
       )
         return denied()
       if (project && !(await sql`select id from campaigns where id=${project} and space=${space}`).length)
         return denied()
       if (verified && project && access === 'musician' && !part) return denied()
-      if (!admin && !(verified && project && access === 'musician' && part)) return denied()
+      if (!admin && !(verified && project && ((access === 'musician' && part) || access === 'client'))) return denied()
       if (part && (!verified || !project || access !== 'musician')) return denied()
+      if (link && (!verified || !project || !u.subject || c.req.header('X-StemProof-Account') !== u.id)) return denied()
       if (verified) {
-        const job = randomUUID()
+        const code = secret()
+        const job = link ? null : randomUUID()
         await sql.begin(async (tx) => {
           await tx`select id from spaces where id=${space} for update`
           if (
@@ -432,11 +447,15 @@ export function service(
           )
             return denied()
           await tx`delete from invites where space=${space} and email=${email}`
-          await tx`insert into invites values(${digest(secret())},${space},${email},${access},${project},
+          await tx`insert into invites values(${digest(code)},${space},${email},${access},${project},
             now()+interval '24 hours',${part ?? null},${project ? 'project' : 'team'},${u.id},${job})`
-          await tx`insert into notification_jobs(id,expires) values(${job},now()+interval '24 hours')`
+          if (job) await tx`insert into notification_jobs(id,expires) values(${job},now()+interval '24 hours')`
           await tx`insert into events(space,actor,action) values(${space},${u.id},'Invitation sent')`
         })
+        if (link) {
+          c.header('Cache-Control','no-store')
+          return c.json({ok:true,fragment:'#join/'+code})
+        }
         return c.json({ ok: true, mailStatus: 'queued' })
       }
       const token = secret()
@@ -470,7 +489,7 @@ export function service(
       await sql`delete from invites where space=${space} and email=${z.email().parse(body.email)} and (${admin} or issuer=${u.id})`
       await event('Invitation cancelled')
     } else if (op === 'role') {
-      const { id, access } = z.object({ id: uuid, access: role }).parse(body)
+      const { id, access } = z.object({ id: uuid, access: role.exclude(['client']) }).parse(body)
       if (m.role !== 'owner') return denied()
       const rows =
         await sql`update members set role=${access} where space=${space} and principal=${id} and role<>'owner' and project is null returning principal`

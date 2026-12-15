@@ -82,6 +82,19 @@ test('verified collaboration, encrypted history and recipient boundaries', async
       body: binary ? body.slice() : JSON.stringify(body),
     })
   }
+  const client=await user()
+  const byLink={email:client.email,project,access:'client',verified:true,link:true}
+  assert.equal((await call(owner,base+'invite',{...byLink,verified:false})).status,403)
+  const response=await call(owner,base+'invite',byLink)
+  assert.equal(response.status,200)
+  const {fragment}=await response.json()
+  assert.match(fragment,/^#join\/[a-f0-9]{64}$/)
+  const code={token:fragment.split('/')[1]}
+  assert.equal((await call(stranger,'v1/accept',code)).status,401)
+  assert.equal((await call(client,'v1/accept',code)).status,200)
+  assert.equal((await call(client,'v1/accept',code)).status,410)
+  assert.equal((await call(client,base+'invite',byLink)).status,403)
+  assert.equal(messages.length,0)
   const invite = async () => {
     assert.equal(
       (

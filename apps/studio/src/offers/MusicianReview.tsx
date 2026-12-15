@@ -315,7 +315,7 @@ export function MusicianReview({
       if (!deadline || Number(deadline) * 1000 <= Date.now())
         throw Error('Choose a future deadline for the producer to accept your quote.')
       if (!validPayout(payee))
-        throw Error('Enter the public Stellar payout address starting with G, as confirmed by your reviewer.')
+        throw Error('Enter the public Stellar payout address starting with G.')
       if (!agreement.trim()) throw Error('Describe your agreement with the producer.')
       if (!(flags & 64) && !terms?.initialRecipe)
         throw Error(
@@ -575,8 +575,8 @@ export function MusicianReview({
                 </p>
                 {account && intro?.musician && account.displayLabel !== intro.musician && (
                   <p className="room-note">
-                    The musician name differs from the selected account. Confirm the alias and public key with
-                    your reviewer before signing.
+                    The musician name differs from the selected account. Check the alias and public key against your
+                    registration before signing.
                   </p>
                 )}
                 {wrongKey && (
@@ -787,8 +787,8 @@ export function MusicianReview({
 
                       <div className="mt-3">
                         <p className="sp-field-hint mb-3">
-                          Copy your public address from your Stellar testnet wallet. Confirm it with the
-                          independent reviewer. Keep your wallet secret private.
+                          Copy the public address from your Stellar testnet wallet. Check it against
+                          your registered payout. Keep your wallet secret private.
                         </p>
                         <PayoutHelp />
                         <h3 id="permissions-input" tabIndex={-1}>

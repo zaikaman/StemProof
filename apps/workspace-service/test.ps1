@@ -21,8 +21,12 @@ try {
     if ($LASTEXITCODE){throw 'Delivery checks failed'}
     node "$PSScriptRoot/test/journey.test.ts" $port $token
     if ($LASTEXITCODE){throw 'Browser collaboration checks failed'}
+    node "$PSScriptRoot/test/journey.test.ts" $port $token automatic
+    if ($LASTEXITCODE){throw 'Automatic checkout review failed'}
     node "$PSScriptRoot/test/enrollment.test.ts" $port $token
     if ($LASTEXITCODE){throw 'Managed enrollment checks failed'}
+    node "$PSScriptRoot/test/automatic.test.ts" $port $token
+    if ($LASTEXITCODE){throw 'Automatic authority checks failed'}
 }finally{
     docker stop $container | Out-Null
 }

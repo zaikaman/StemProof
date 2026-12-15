@@ -2,12 +2,9 @@ import { useRef, useState } from 'react'
 import {
   IconChevronDown,
   IconFolder,
-  IconLayers,
   IconShieldCheck,
   IconSliders,
-  IconWallet,
   IconX,
-  IconFile,
 } from './Icons'
 import type { NavGroup } from './AppShell'
 
@@ -37,16 +34,17 @@ export function SymbolIcon({ name }: { name: keyof typeof symbols }) {
     </svg>
   )
 }
-export function navigation(active: string, connected = false): NavGroup[] {
+export function navigation(active: string, _connected = false): NavGroup[] {
+  const destination = ['workspace','editor','new','templates'].includes(active) ? 'projects'
+    : ['contributor','invited'].includes(active) ? 'team'
+    : active === 'reviewer' ? 'settings'
+    : active === 'examples' ? 'app' : active
   const item = (id: string, label: string, icon: React.ReactNode) => ({
     id,
     label,
     icon,
     href: '#' + id,
-    active:
-      id === active ||
-      (id === 'contributor' && active === 'invited') ||
-      (id === 'templates' && active === 'examples'),
+    active: id === destination,
   })
   return [
     {
@@ -54,17 +52,10 @@ export function navigation(active: string, connected = false): NavGroup[] {
       items: [
         item('app', 'Home', <SymbolIcon name="home" />),
         item('projects', 'Projects', <IconFolder />),
-        item('contributor', 'Requests', <IconFile />),
-        item('workspace', 'Orders & checkout', <IconWallet />),
-        item('team', connected ? 'Team inbox' : 'Team', <SymbolIcon name="team" />),
-        item('verify', 'Verify a file', <IconShieldCheck />),
-        item('editor', 'Editor', <SymbolIcon name="edit" />),
-        item('reviewer', 'Reviewer', <SymbolIcon name="reviewer" />),
+        item('team', 'Inbox', <SymbolIcon name="team" />),
+        item('verify', 'Verify', <IconShieldCheck />),
+        item('settings', 'Settings', <IconSliders />),
       ],
-    },
-    {
-      title: 'Resources',
-      items: [item('templates', 'Library', <IconLayers />), item('settings', 'Settings', <IconSliders />)],
     },
   ]
 }

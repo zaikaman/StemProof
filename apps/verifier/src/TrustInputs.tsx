@@ -1,12 +1,6 @@
 import { useRef, useState } from 'react'
-import {
-  authenticate,
-  ConnectedTrust,
-  projectScope,
-  Provenance,
-  provisionedRoots,
-  type Managed,
-} from '@stemproof/ui'
+import { authenticate, ConnectedTrust, projectScope, Provenance, type Managed } from '@stemproof/ui'
+import { managedInputs, saveCampaign } from './campaign'
 import { provenance } from './files'
 import {
   Dialog,
@@ -73,7 +67,15 @@ function PreviewChip({ kind, data }: { kind: External; data: Preview }) {
   )
 }
 
-export function TrustToolbar({ session, brief }: { session: Selection; brief?: boolean }) {
+export function TrustToolbar({
+  session,
+  brief,
+  deliveryScope,
+}: {
+  session: Selection
+  brief?: boolean
+  deliveryScope?: import('@stemproof/ui').Scope | undefined
+}) {
   const [error, fail] = useState('')
   const pick = (kind: External) => {
     const file = session.files[kind]
@@ -114,21 +116,26 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
     )
   }
   const { policy, validators } = session.files
-  const scope = projectScope()
-  const [connected, setConnected] = useState(!!scope)
+  type Saved = { project: string; space: string; title: string; workspace: string; label: string }
+  const [saved, list] = useState<Saved[]>()
+  const [selected, choose] = useState<Saved>()
+  const fixed = deliveryScope ?? projectScope()
+  const scope = fixed ?? selected
+  const [connected, setConnected] = useState(!!scope && (!deliveryScope || !!session.roots.current.length))
   const [showManaged, setShowManaged] = useState(false)
-  const roots = useRef(provisionedRoots())
+  const roots = session.roots
   const managed = policy && provenance.get(policy)
   const latest = useRef(session)
   latest.current = session
   const clear = () => {
     const { policy, validators, ...rest } = latest.current.files
+    if (policy && provenance.get(policy)?.packet.payload.brief) delete rest.brief
     latest.current.replace(rest)
     fail('')
   }
   const apply = (m: Managed) => {
     provenance.set(m.files.policy, m)
-    latest.current.replace({ ...latest.current.files, ...m.files })
+    latest.current.replace({ ...latest.current.files, ...managedInputs(m) })
     fail('')
   }
   function input(name: string, root: boolean) {
@@ -181,6 +188,54 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
           </p>
         </div>
         <div className="trust-toolbar">
+          {!fixed &&
+            import.meta.env.STEMPROOF_SITE &&
+            location.protocol === 'https:' &&
+            (saved?.length ? (
+              <select
+                className="sp-select"
+                aria-label="Saved campaign"
+                value={selected?.project || ''}
+                onChange={(e) => {
+                  const next = saved.find((s) => s.project === e.target.value)
+                  const { 'wav-a': a, 'wav-b': b } = session.files
+                  session.replace({ ...(a && { 'wav-a': a }), ...(b && { 'wav-b': b }) })
+                  fail('')
+                  choose(next)
+                  setConnected(!!next)
+                }}
+              >
+                <option value="">Choose a saved campaign</option>
+                {saved.map((s) => (
+                  <option key={s.project} value={s.project}>
+                    {s.workspace} · {s.title} · {s.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={async () => {
+                  try {
+                    const response = await fetch('/api/v1/campaigns', {
+                      cache: 'no-store',
+                      redirect: 'error',
+                      signal: AbortSignal.timeout(8000),
+                    })
+                    if (!response.ok) throw Error()
+                    const campaigns: Saved[] = await response.json()
+                    if (!Array.isArray(campaigns)) throw Error()
+                    list(campaigns)
+                    fail(campaigns.length ? '' : 'No client-confirmed campaigns yet.')
+                  } catch {
+                    fail('Sign in through Inbox to open a saved campaign.')
+                  }
+                }}
+              >
+                Saved campaigns
+              </button>
+            ))}
           {pick('brief')}
           <BriefBuilder
             existing={!!(session.files['wav-a'] || session.files['wav-b'])}
@@ -193,13 +248,15 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
         <div>
           <h3>3. Independent review</h3>
           <p className="sp-field-hint">
-            Get the policy and validator set directly from your independent reviewer.
+            {scope && connected
+              ? 'Check the signed project records and client confirmation.'
+              : 'Use a campaign package or obtain both files from your independent reviewer.'}
           </p>
         </div>
         <div className="trust-toolbar">
           {scope && connected ? (
             <div>
-              <ConnectedTrust scope={scope} historical onOpen={apply} onClear={clear} />
+              <ConnectedTrust key={scope.project} scope={scope} historical onOpen={apply} onClear={clear} />
               <button
                 type="button"
                 className="fc-btn fc-btn-secondary fc-btn-sm"
@@ -265,6 +322,15 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
             </>
           )}
           {managed && <Provenance managed={managed} />}
+          {managed?.packet.payload.brief && (
+            <button
+              className="fc-btn fc-btn-primary fc-btn-sm"
+              type="button"
+              onClick={() => saveCampaign(managed)}
+            >
+              Save Campaign.spcheck
+            </button>
+          )}
           {error && (
             <p role="alert" className="sp-alert sp-alert-fail w-full mt-2">
               {error}
@@ -290,11 +356,7 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
       )}
       {!!entries.length && (
         <>
-          <button
-            type="button"
-            className="fc-btn fc-btn-secondary fc-btn-sm"
-            onClick={() => setOpen(true)}
-          >
+          <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => setOpen(true)}>
             <IconFile size={13} />
             View file identifiers
           </button>

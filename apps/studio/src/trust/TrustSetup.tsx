@@ -1,3 +1,4 @@
+import { EditorEnrollment } from './EditorEnrollment'
 import { useState } from 'react'
 import { ConnectedTrust, projectScope } from '@stemproof/ui'
 import { Dialog, GridTick, IconChevronDown, IconFile, IconX, SoundField, readReviewKit } from '@stemproof/ui'
@@ -28,12 +29,14 @@ export function TrustSetup({
   const [validatorsName, setValidatorsName] = useState('')
   const [showSeparate, setShowSeparate] = useState(!guided || reviewer)
   const scope = projectScope()
+  const [attempt,retry]=useState(0)
   const [independent, selectIndependent] = useState(false)
   if (scope && !reviewer && !independent)
     return (
       <section className="fc-band">
         <h2 className="fc-page-title">Managed testnet setup</h2>
-        <ConnectedTrust
+        <EditorEnrollment scope={scope} refresh={()=>retry(a=>a+1)} />
+        <ConnectedTrust key={attempt}
           scope={scope}
           historical={false}
           onClear={() => setError('')}

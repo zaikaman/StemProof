@@ -155,7 +155,7 @@ export function Delivery({ delivery }: { delivery: DeliveryFile }) {
               </label>
             )}
             <p className="room-note">Use your own brief and independently authenticated review files.</p>
-            <TrustToolbar session={session} />
+            <TrustToolbar session={session} deliveryScope={delivery.scope} />
             <TrustDetailsBar session={session} />
           </div>
           {state && 'loading' in state && (

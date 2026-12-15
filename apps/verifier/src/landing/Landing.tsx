@@ -158,9 +158,14 @@ export function Landing() {
               How it works
             </button>
             <button onClick={() => faq.current?.showModal()}>FAQ</button>
-            <a className="open-tool" href={import.meta.env.STEMPROOF_SITE ? '#app' : '#verify'}>
-              {import.meta.env.STEMPROOF_SITE ? 'Open app' : 'Open verifier'} <Arrow />
-            </a>
+            {import.meta.env.STEMPROOF_SITE ? (
+              <>
+                <a className="open-tool studio-link" href="#app">Open StemProof</a>
+                <a className="open-tool" href="#listen">Try interactive demo <Arrow /></a>
+              </>
+            ) : (
+              <a className="open-tool" href="#verify">Open verifier <Arrow /></a>
+            )}
           </div>
         </div>
 
@@ -320,7 +325,7 @@ export function Landing() {
           <h2>StemProof</h2>
           <div>
             <a className="open-tool" href={import.meta.env.STEMPROOF_SITE ? '#app' : '#verify'}>
-              {import.meta.env.STEMPROOF_SITE ? 'Open app' : 'Verify a WAV'} <Arrow />
+                {import.meta.env.STEMPROOF_SITE ? 'Open StemProof' : 'Verify a WAV'} <Arrow />
             </a>
           </div>
         </section>

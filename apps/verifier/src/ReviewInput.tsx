@@ -38,7 +38,7 @@ export function ReviewInput({
         e.preventDefault()
         drag(false)
         const f = e.dataTransfer.files[0]
-        if (f && e.dataTransfer.files.length === 1) session.select(key, f)
+        if (f && !/\.spcheck$/i.test(f.name) && e.dataTransfer.files.length === 1) session.select(key, f)
       }}
     >
       <div className="master-slot-head">

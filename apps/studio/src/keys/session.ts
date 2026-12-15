@@ -69,7 +69,8 @@ function session({ role, publicKey }: KeyFile, key: CryptoKey | null, onLock?: (
     return authorize(message)
   }
   async function enroll(statement: unknown) {
-    if (role !== 'musician') throw Error('Unlock a musician key.')
+    if (!statement || typeof statement !== 'object' || !('role' in statement) || statement.role !== role)
+      throw Error('Use the signing key for this role.')
     return authorize(proofBytes('key', statement))
   }
   return Object.freeze({ role, publicKey, sign, enroll, lock })

@@ -30,7 +30,8 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
   const { order } = paid
   const { revision, render } = useStore(store)
   const [records, list] = useState<EditionRecord[]>([])
-  const [brief, select] = useState<Uint8Array>()
+  const confirmed = paid.trust.managed?.packet.payload.brief
+  const [brief, select] = useState<Uint8Array | undefined>(()=>confirmed ? new TextEncoder().encode(confirmed) : undefined)
   const [signed, setSigned] = useState<{ revision: number; signature: string }>()
   const [shown, show] = useState<{ prepared: Prepared; sizes?: ReturnType<typeof validate> }>()
   const [error, fail] = useState('')
@@ -183,7 +184,7 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
         Check the intended use and recipient against the client’s independent brief.
       </p>
       <div className="mix-line mt-3">
-        <label className="sp-field">
+        {confirmed ? <p className="room-note">Using the client-confirmed campaign from this project.</p> : <label className="sp-field">
           Client brief JSON
           <input
             className="sp-input"
@@ -195,7 +196,7 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
               if (file) void selectBrief(file)
             }}
           />
-        </label>
+        </label>}
         <label className="sp-field">
           Signed private WAV (optional)
           <input

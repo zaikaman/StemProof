@@ -12,6 +12,8 @@ export type Payload = Scope & {
   issuedAt: number
   asOf: number
   expires: number
+  enrollment?: 'account'
+  brief?: string
   policy: string
   validators: string
   revocations: { bindingId: string; effectiveAt: number; reasonCode: string }[]
@@ -65,6 +67,9 @@ export async function authenticate(
   const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/
   requireValid(
     p.version === 1 &&
+      (p.enrollment === undefined || p.enrollment === 'account') &&
+      (p.brief === undefined || (p.enrollment === 'account' && typeof p.brief === 'string' &&
+        p.brief.length <= 2048 && JSON.parse(p.brief).schema === 'stemproof/brief/1')) &&
       p.network === 'testnet' &&
       uuid.test(p.space) &&
       uuid.test(p.project) &&

@@ -6,7 +6,7 @@ import { digest } from './auth.ts'
 
 export const deploymentDigest = digest(canonical(deployment))
 export type Authority = Root & {
-  reviewer: string
+  reviewer: string | null
   validators: string
   firstLedger: number
   lastLedger: number
@@ -19,7 +19,7 @@ export function loadAuthority(env = process.env): Authority | undefined {
     .strictObject({
       issuer: z.string().trim().min(1).max(100),
       publicKey: z.string().regex(/^[a-f0-9]{64}$/),
-      reviewer: z.uuid(),
+      reviewer: z.uuid().nullable(),
       firstLedger: z.int().min(deployment.firstLedger),
       lastLedger: z.int().max(2147483647),
       deploymentDigest: z.literal(deploymentDigest),

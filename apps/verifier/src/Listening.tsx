@@ -12,6 +12,7 @@ import {
   SleevePrint,
 } from '@stemproof/ui'
 import { loadComparison, TopbarControls } from '@stemproof/studio-host'
+import { download, saveExample } from './campaign'
 import { useSession } from './session'
 import { usePlayer } from './Player'
 import { ReportActions } from './ReportActions'
@@ -60,10 +61,32 @@ export function Listening() {
   const left = a && 'result' in a ? a.result : undefined
   const right = b && 'result' in b ? b.result : undefined
   const current = side === 'a' ? left : right
-  const player = usePlayer(current)
+  const player = usePlayer(step === 0 ? current : undefined)
   const problem =
     error || session.error || [a, b].map((s) => (s && 'error' in s ? s.error : '')).find(Boolean)
   const campaign = files && session.files.brief === files.alternate ? 'B' : 'A'
+  const target = campaign === 'A' ? 'wav-a' : 'wav-b'
+  const candidate = campaign === 'A' ? left : right
+  const changed = files && session.files[target] !== files[target]
+
+  function showStep(index: number) {
+    if (changed && files && index !== 2) session.select(target, files[target])
+    next(index)
+  }
+
+  function toggleSample() {
+    if (!files) return
+    const original = files[target]
+    if (changed) return session.select(target, original)
+    const audio = candidate?.audio
+    if (!audio?.master.length) return
+    // Flip only the least significant bit of the first PCM16 sample.
+    const offset = audio.masterOffset
+    const byte = new Uint8Array([(audio.master[0]! & 255) ^ 1])
+    session.select(target, new File([
+      original.slice(0, offset), byte, original.slice(offset + 1),
+    ], 'Changed ' + original.name, { type: original.type }))
+  }
   const match = left?.report.overall === 'pass' ? 'A' : right?.report.overall === 'pass' ? 'B' : undefined
   const paymentReview = paymentSlot === 'a' ? left : paymentSlot === 'b' ? right : undefined
   const failReview = failReportSlot === 'a' ? left : failReportSlot === 'b' ? right : undefined
@@ -122,7 +145,7 @@ export function Listening() {
             <div>
               <h1 className="fc-page-title">{stepTitles[step]}</h1>
               <p className="room-note mt-1">
-                Historical testnet purchases · 15 December 2026 · Team-controlled accounts. Example trust files apply here only.
+                Historical Stellar testnet replay · 15 December 2026 · Team-controlled accounts. Trust files apply only to this demo.
               </p>
             </div>
             {!problem && left && right && files && (
@@ -132,7 +155,7 @@ export function Listening() {
                     key={label}
                     type="button"
                     aria-pressed={step === index}
-                    onClick={() => next(index)}
+                    onClick={() => showStep(index)}
                   >
                     {label}
                   </button>
@@ -157,7 +180,7 @@ export function Listening() {
               {step === 0 && (
                 <>
                   <p className="m-0">
-                    Listen to each master, or go straight to the evidence. Your client needs a mix for Campaign A.
+                    Your client needs a mix for Campaign {campaign}. Listen and inspect the three payouts. No account or wallet needed.
                   </p>
                   <div className="fc-console">
                     {([left, right] as const).map((review, i) => {
@@ -178,6 +201,10 @@ export function Listening() {
                   </div>
                   <div className="sp-section-pager">
                     <div className="flex flex-wrap items-center gap-2">
+                      <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => setPaymentSlot(side)}>
+                        <IconShieldCheck size={14} />
+                        Inspect payments · Master {side.toUpperCase()}
+                      </button>
                       <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#examples">
                         Offline example files
                       </a>
@@ -278,7 +305,12 @@ export function Listening() {
                             key={c}
                             type="button"
                             aria-pressed={campaign === c}
-                            onClick={() => session.select('brief', c === 'A' ? files.brief : files.alternate)}
+                            onClick={() => {
+                              if (campaign !== c) session.replace({
+                                ...session.files, [target]: files[target],
+                                brief: c === 'A' ? files.brief : files.alternate,
+                              })
+                            }}
                           >
                             Campaign {c}
                           </button>
@@ -309,6 +341,37 @@ export function Listening() {
                   </div>
 
                   {renderCheckTable()}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="m-0 room-note">
+                      {changed
+                        ? 'One sample changed in a local copy of Master ' + campaign + '. The payment evidence is untouched.'
+                        : 'Disconnect and switch campaigns again. Then test a one-sample edit on the matching WAV.'}
+                    </p>
+                    {(changed || (match === campaign && candidate?.audio?.master.length)) ? (
+                      <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={toggleSample}>
+                        {changed ? 'Restore Master ' : 'Change one sample in Master '}{campaign}
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <details>
+                    <summary className="sp-link-btn">Save this comparison for offline review</summary>
+                    <p className="room-note my-3">Open the offline verifier and drop all three files together. These reference files only cover the historical replay.</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(['a','b'] as const).map(id => (
+                        <button key={id} className="fc-btn fc-btn-secondary fc-btn-sm"
+                          onClick={() => download(files[`wav-${id}`], 'Master ' + id.toUpperCase() + '.wav')}>
+                          Master {id.toUpperCase()}.wav
+                        </button>
+                      ))}
+                      <button className="fc-btn fc-btn-secondary fc-btn-sm"
+                        onClick={() => void saveExample({...files,brief:campaign==='A'?files.brief:files.alternate}, campaign)}>
+                        Campaign {campaign}.spcheck
+                      </button>
+                      <a className="sp-link-btn" href="./downloads/verifier.html" download="verifier.html">Offline verifier</a>
+                    </div>
+                  </details>
 
                   <section className="study-report" key={campaign}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -347,7 +410,7 @@ export function Listening() {
                       <button
                         type="button"
                         className="fc-btn fc-btn-secondary"
-                        onClick={() => next(1)}
+                        onClick={() => showStep(1)}
                       >
                         <IconArrowLeft size={14} />
                         Compare checks

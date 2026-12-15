@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { provisionedRoots } from '@stemproof/ui'
+import { replayPolicies, pinned } from './campaign'
 import { provenance } from './files'
 import ReviewWorker from './worker?worker&inline'
 import type { Reply, Request, Result } from './worker'
@@ -65,6 +67,7 @@ async function preview(kind: External, bytes: Uint8Array<ArrayBuffer>): Promise<
 }
 
 export function useSession() {
+  const roots = useRef(provisionedRoots())
   const run = useRef(0)
   const [files, setFiles] = useState<Inputs>({})
   const [session, setSession] = useState<Session>(empty)
@@ -72,9 +75,15 @@ export function useSession() {
     run.current++
     setSession(empty())
     setFiles((previous) => {
-      if (!id) return {}
+      if (!id) { roots.current = provisionedRoots(); return {} }
       const next = { ...previous }
-      if ((id === 'policy' || id === 'validators') && previous.policy && provenance.has(previous.policy)) {
+      const policy = previous.policy
+      if (policy && (id === 'brief' || id === 'policy' || id === 'validators') &&
+          (replayPolicies.has(policy) || provenance.get(policy)?.packet.payload.brief)) {
+        delete next.brief
+        delete next.policy
+        delete next.validators
+      } else if ((id === 'policy' || id === 'validators') && previous.policy && provenance.has(previous.policy)) {
         delete next.policy
         delete next.validators
       }
@@ -113,6 +122,11 @@ export function useSession() {
         try {
           const wav = await read(file, 'wav', signal)
           const backup = sidecar ? await read(sidecar, 'backup', signal) : undefined
+          if (files.policy && replayPolicies.has(files.policy) &&
+            !(await pinned('masters/a.wav',wav)) && !(await pinned('masters/b.wav',wav))) {
+            update(slot,{error:'This recording differs from the original replay. Use independent trust for your own work.'})
+            continue
+          }
           const result = await verify({ wav, backup, ...trust }, signal)
           const managed = files.policy && provenance.get(files.policy)
           if (managed) {
@@ -139,6 +153,6 @@ export function useSession() {
     setSession(empty())
     setFiles(inputs)
   }
-  return { ...session, files, select, run, replace }
+  return { ...session, files, select, run, replace, roots }
 }
 export type Selection = ReturnType<typeof useSession>

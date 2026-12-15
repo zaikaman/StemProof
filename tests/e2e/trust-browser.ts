@@ -12,6 +12,7 @@ export async function connectedSetup(
   root: Root,
   cookie: string,
   request: (r: Request) => Promise<Response>,
+  automatic = false,
 ) {
   const outDir = await mkdtemp(join(tmpdir(), 'stemproof-site-'))
   const browser = await chromium.launch()
@@ -102,6 +103,33 @@ export async function connectedSetup(
     const [download] = await Promise.all([page.waitForEvent('download'), save.click()])
     const packet = JSON.parse(await readFile(await download.path(), 'utf8'))
     expect(packet.payload.project).toEqual(scope.project)
+    if (automatic) {
+      const [check] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: 'Save Campaign.spcheck' }).click(),
+      ])
+      const bytes = await readFile(await check.path())
+      expect(JSON.parse(bytes.toString()).packet.payload.brief).toBeTruthy()
+      await page.goto('https://localhost/#verify')
+      await page.getByRole('button', { name: 'Saved campaigns' }).click()
+      await page.getByLabel('Saved campaign', { exact: true }).selectOption(scope.project)
+      await expect(page.getByRole('button', { name: 'Save Campaign.spcheck' })).toBeVisible()
+      await page.reload()
+      await page.getByLabel('Open campaign and recordings').setInputFiles({
+        name: 'Campaign.spcheck',
+        mimeType: 'application/octet-stream',
+        buffer: bytes,
+      })
+      await expect(page.getByRole('button', { name: 'Save Campaign.spcheck' })).toBeVisible()
+      const forged = JSON.parse(bytes.toString())
+      forged.packet.payload.brief = '{}'
+      await page.getByLabel('Open campaign and recordings').setInputFiles({
+        name: 'Campaign.spcheck',
+        mimeType: 'application/octet-stream',
+        buffer: Buffer.from(JSON.stringify(forged)),
+      })
+      await expect(page.getByText(/could not be authenticated/)).toBeVisible()
+    }
     await page.screenshot({ path: 'target/trust-review.png' })
     await page.context().clearCookies()
     await page.goto(base + '#workspace')
