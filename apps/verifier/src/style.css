@@ -1156,3 +1156,17 @@
   font-size: 13px;
   font-weight: 580;
 }
+
+@media (max-width: 480px), (pointer: coarse) {
+  .viewer .review-first .sp-link-btn,
+  .viewer .console-masters .fc-btn,
+  .brief-dialog .fc-btn {
+    min-height: 44px;
+    height: auto;
+    white-space: normal;
+  }
+  .brief-dialog .brief-form input {
+    min-width: 0;
+    max-width: 100%;
+  }
+}

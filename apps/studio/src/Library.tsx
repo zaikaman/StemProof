@@ -1,8 +1,8 @@
 import { activity } from '@stemproof/ui'
 import { PeopleFields } from './orders/People'
-import { parts } from './offers/wire'
+import type { Status } from './orders/state'
 import { Handoff } from './Handoff'
-import { useEffect, useState, useRef } from 'react'
+import { lazy, Suspense, useEffect, useState, useRef } from 'react'
 import { liveQuery } from 'dexie'
 import {
   SoundField,
@@ -14,67 +14,43 @@ import {
   SleevePrint,
   SymbolIcon,
 } from '@stemproof/ui'
-import { db } from './orders/db'
+import { db, principal } from './orders/db'
 import { labels } from './orders/PaymentStatus'
-import { type Draft } from './orders/draft'
+import { copyDraft, type Draft } from './orders/draft'
 import { createProject, type Arrangement } from './orders/project'
 import { loadSource, storeSource } from './media/sourceStore'
 import type { MonoSource } from './media/import'
 import { Studio } from './timeline/Studio'
-import { Progress, Artwork } from './Progress'
+import { Progress, Artwork, approvals, orderAction } from './Progress'
 import { Room, LinkRow } from './Room'
 
-export type Entry = { key: string; updatedAt: number; data: Draft; status?: string | undefined }
+const TeamSummary = lazy(() => import('./Team').then((m) => ({ default: m.TeamSummary })))
+
+export type Entry = { key: string; updatedAt: number; data: Draft; status?: Status | undefined }
 type Mode = 'app' | 'projects' | 'templates' | 'new'
 const start = (title = '', digests = ['', '', '']): Entry => {
   const project = createProject()
   return { key: 'local/' + project.orderId, updatedAt: 0, data: { project, title, digests, setupOnly: true } }
 }
-function approvals(d: Draft) {
-  if (d.setupOnly || !d.digests.every(Boolean)) return
-  const frozen = d.round?.frozen
-  const states = parts.map((part, i) => {
-    const quote = d.round?.quotes[i]
-    const expired = quote && Number(quote.item.acceptBefore) * 1000 <= Date.now()
-    return {
-      part,
-      name: d.project.people?.musicians[i]?.name,
-      status: !quote
-        ? 'Awaiting quote'
-        : expired
-          ? 'Quote expired'
-          : !frozen
-            ? 'Quote received'
-            : d.round?.consents[i]
-              ? 'Signed'
-              : 'Awaiting consent',
-    }
-  })
-  const received = states.filter((s) => s.status === (frozen ? 'Signed' : 'Quote received')).length
-  const expired = states.some((s) => s.status === 'Quote expired')
-  const status = expired
-    ? 'Request updated quotes'
-    : received === 3
-      ? frozen
-        ? 'Ready for checkout'
-        : 'Confirm agreed terms'
-      : 'Waiting for ' + (frozen ? 'approvals' : 'quotes') + ' · ' + received + ' of 3 received'
-  return { states, status, action: received === 3 && frozen ? 'Review checkout' : 'Manage requests' }
-}
-function duplicate(entry: Entry) {
-  const copy = start((entry.data.title || 'Campaign').slice(0, 115) + ' copy', [...entry.data.digests])
-  copy.data.mix = entry.data.mix
-  return copy
+function duplicate(entry: Entry): Entry {
+  const data = copyDraft(entry.data)
+  data.title = (data.title || 'Campaign').slice(0, 115) + ' copy'
+  return { key: 'local/' + data.project.orderId, updatedAt: 0, data }
 }
 async function entries() {
-  const [rows, orders] = await Promise.all([db.projects.toArray(), db.orders.toArray()])
-  return rows
+  const [rows, orders, editions] = await Promise.all([
+    db.projects.toArray(),
+    db.orders.toArray(),
+    db.editions.toArray(),
+  ])
+  const projects = rows
     .flatMap((row) => {
       const data = row.data as Draft
       if (!data?.project?.orderId) return []
       const order = orders.find(
         (o) =>
           o.profile === row.profile &&
+          row.key.startsWith(o.profile + '/' + o.purchase.checkout + '/') &&
           o.purchase.orderId === data.project.orderId &&
           o.purchase.payer === data.project.payer,
       )
@@ -82,18 +58,23 @@ async function entries() {
         {
           ...row,
           data,
-          status: order ? labels[order.status] : undefined,
+          status: order?.status,
           updatedAt: Math.max(row.updatedAt, order?.updatedAt ?? 0),
         },
       ]
     })
     .sort((a, b) => b.updatedAt - a.updatedAt)
+  const latest = orders.sort((a, b) => b.updatedAt - a.updatedAt)[0]
+  const deliveries = editions.sort((a, b) => b.createdAt - a.createdAt).slice(0, 3)
+  return { projects, latest, deliveries }
 }
 
 export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) => void }) {
   const [note, write] = useState<'client' | 'musician'>()
   const [, refreshTime] = useState(0)
-  const [items, set] = useState<Entry[]>([])
+  const [library, set] = useState<Awaited<ReturnType<typeof entries>>>()
+  const items = library?.projects ?? []
+  const searchBox = useRef<HTMLInputElement>(null)
   const [error, fail] = useState('')
   const [query, search] = useState('')
   const [filter, change] = useState('All')
@@ -126,17 +107,44 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
     return () => clearTimeout(timer)
   }, [items])
   if (note) return <Handoff kind={note} close={() => write(undefined)} />
-  if (current) return <Sketch key={current.key} entry={current} resume={resume} />
-  const list = items.filter(
-    (item) =>
-      item.key.startsWith('template/') === (mode === 'templates') &&
-      (item.data.title ?? '').toLowerCase().includes(query.toLowerCase()) &&
-      (filter === 'All' || (filter === 'Drafts') === (!item.status && !approvals(item.data))),
-  )
+  if (current)
+    return (
+      <Sketch
+        key={current.key + ':' + current.updatedAt}
+        entry={current}
+        resume={resume}
+        reopen={open}
+        close={() => {
+          if (mode === 'projects') open(undefined)
+          else location.hash = 'projects'
+        }}
+      />
+    )
+  if (!library && !error)
+    return (
+      <p className="room" role="status">
+        Opening saved projects…
+      </p>
+    )
+  const now = Date.now()
+  const latest = library?.latest
+  const term = query.trim().toLowerCase()
+  const list = items.flatMap((item) => {
+    if (item.key.startsWith('template/') !== (mode === 'templates')) return []
+    if (!(item.data.title || 'Untitled campaign').toLowerCase().includes(term)) return []
+    const pending = !item.status && mode !== 'templates' ? approvals(item.data, now) : undefined
+    if (filter !== 'All' && (filter === 'Drafts') !== (!item.status && !pending)) return []
+    return [{ item, pending }]
+  })
+  // Keep the most recent update first among projects with the same urgency.
   if (mode === 'app')
-    list.sort((a, b) => Number(!b.status && !!approvals(b.data)) - Number(!a.status && !!approvals(a.data)))
-  const rows = list.slice(0, mode === 'app' ? 3 : undefined).map((item) => {
-    const pending = !item.status && mode !== 'templates' ? approvals(item.data) : undefined
+    list.sort(
+      (a, b) =>
+        Number(!!b.pending) - Number(!!a.pending) ||
+        (a.pending?.deadline ?? Infinity) - (b.pending?.deadline ?? Infinity) ||
+        b.item.updatedAt - a.item.updatedAt,
+    )
+  const rows = list.slice(0, mode === 'app' ? 3 : undefined).map(({ item, pending }) => {
     return (
       <div className="room-list" key={item.key}>
         <div className="flex items-center gap-3">
@@ -144,15 +152,23 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
           <div>
             <strong>{item.data.title || 'Untitled campaign'}</strong>
             <p className="sp-field-hint">
-              {item.status ??
-                pending?.status ??
-                (item.data.round
-                  ? 'Collecting approvals'
-                  : mode === 'templates'
-                    ? 'Project template'
-                    : 'Draft')}{' '}
+              {item.status
+                ? labels[item.status]
+                : (pending?.status ??
+                  (item.data.round
+                    ? 'Collecting approvals'
+                    : mode === 'templates'
+                      ? 'Project template'
+                      : 'Draft'))}{' '}
               · {new Date(item.updatedAt).toLocaleDateString()}
             </p>
+            {item.status && <p>{orderAction[item.status]}</p>}
+            {pending && (
+              <>
+                <p>{pending.next}</p>
+                {pending.timing && <p className="sp-field-hint">{pending.timing}</p>}
+              </>
+            )}
             {pending && (
               <div className="approval-list">
                 {pending.states.map(({ part, name, status }, i) => (
@@ -195,9 +211,17 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
   if (mode === 'app')
     return (
       <Room
+        returning={
+          !!(principal || items.length || latest || activity.request || activity.verification || error)
+        }
         recent={
           <>
             {error && <p role="alert">{error}</p>}
+            {principal && (
+              <Suspense fallback={<p role="status">Checking team requests…</p>}>
+                <TeamSummary />
+              </Suspense>
+            )}
             {activity.request && (
               <>
                 <h2>Last request in this tab</h2>
@@ -219,6 +243,40 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
                 <a className="sp-link-btn mt-3" href="#projects">
                   All projects
                 </a>
+              </>
+            )}
+            {latest && (
+              <>
+                <h2>{latest.status === 'ready' ? 'Latest delivery preparation' : 'Latest payment update'}</h2>
+                <LinkRow
+                  href="#workspace"
+                  title={
+                    labels[latest.status] +
+                    ' · ' +
+                    latest.purchase.orderId.slice(0, 8) +
+                    '…' +
+                    latest.purchase.orderId.slice(-8)
+                  }
+                  detail={orderAction[latest.status] + ' Open Orders to find this reference.'}
+                  icon={<IconFile />}
+                />
+              </>
+            )}
+            {!!library?.deliveries.length && (
+              <>
+                <h2>Recent delivery files</h2>
+                {library.deliveries.map((edition) => (
+                  <LinkRow
+                    key={edition.key}
+                    href="#workspace"
+                    icon={<IconFile />}
+                    title={'Edition ' + edition.digest.slice(0, 16)}
+                    detail={
+                      new Date(edition.createdAt).toLocaleString() +
+                      ' · Open Orders to review this saved edition. Saving does not confirm receipt.'
+                    }
+                  />
+                ))}
               </>
             )}
             {activity.verification && (
@@ -303,8 +361,9 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
             <p className="room-note">
               Your drafts stay in this browser. Keep your originals and save a recovery file for each order.
             </p>
-            <div className="flex gap-2 mb-4">
+            <div className="project-filters">
               <input
+                ref={searchBox}
                 className="sp-input"
                 aria-label="Find project"
                 type="search"
@@ -323,9 +382,22 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
                 ))}
               </select>
             </div>
-            {!rows.length &&
+            {!error &&
+              !rows.length &&
               (items.some((x) => !x.key.startsWith('template/')) ? (
-                <p>No projects match this search.</p>
+                <div role="status">
+                  No projects match this search.{' '}
+                  <button
+                    className="sp-link-btn"
+                    onClick={() => {
+                      search('')
+                      change('All')
+                      searchBox.current?.focus()
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                </div>
               ) : (
                 <LinkRow
                   href="#templates"
@@ -347,7 +419,28 @@ export function Library({ mode, resume }: { mode: Mode; resume: (item: Entry) =>
   )
 }
 
-function Sketch({ entry, resume }: { entry: Entry; resume: (item: Entry) => void }) {
+function Sketch({
+  entry,
+  resume,
+  reopen,
+  close,
+}: {
+  entry: Entry
+  resume: (item: Entry) => void
+  reopen: (item: Entry) => void
+  close: () => void
+}) {
+  const [conflict, setConflict] = useState(false)
+  const firstRecording = useRef<HTMLInputElement>(null)
+  async function reloadSaved() {
+    try {
+      const saved = await db.projects.get(entry.key)
+      if (!saved) throw Error()
+      reopen({ ...saved, data: saved.data as Draft })
+    } catch {
+      fail('Could not reopen this draft. Check storage and open Projects.')
+    }
+  }
   const [draft, set] = useState(entry.data)
   const [sources, attach] = useState<(MonoSource | null)[]>([null, null, null])
   const [busy, wait] = useState(true)
@@ -389,6 +482,7 @@ function Sketch({ entry, resume }: { entry: Entry; resume: (item: Entry) => void
     })
     const sequence = writes.current
     void writes.current.catch((e) => {
+      setConflict(true)
       report('Unsaved')
       fail(e instanceof Error ? e.message : 'Check local storage.')
     })
@@ -434,10 +528,13 @@ function Sketch({ entry, resume }: { entry: Entry; resume: (item: Entry) => void
   return (
     <>
       <section className="room">
+        <button className="sp-link-btn mb-4" onClick={close} disabled={busy || message === 'Saving…'}>
+          Back to projects
+        </button>
         <Progress step={step} />
         <div className="flex flex-wrap justify-between">
           <h2>{step === 2 ? 'Set up your team' : step ? 'Arrange your recordings' : 'Name your campaign'}</h2>
-          <small role="status">{message}</small>
+          <small role="status">{busy ? 'Preparing project…' : message}</small>
         </div>
 
         {step === 2 ? (
@@ -467,6 +564,7 @@ function Sketch({ entry, resume }: { entry: Entry; resume: (item: Entry) => void
               onSubmit={(e) => {
                 e.preventDefault()
                 move(1)
+                requestAnimationFrame(() => firstRecording.current?.focus())
               }}
             >
               <label className="sp-field">
@@ -507,6 +605,7 @@ function Sketch({ entry, resume }: { entry: Entry; resume: (item: Entry) => void
                 </div>
                 <label className="fc-btn fc-btn-secondary">
                   <input
+                    ref={i === 0 ? firstRecording : undefined}
                     type="file"
                     className="sr-only-file"
                     disabled={busy}
@@ -539,10 +638,24 @@ function Sketch({ entry, resume }: { entry: Entry; resume: (item: Entry) => void
             </div>
           </>
         )}
-        {error && (
-          <p className="sp-alert sp-alert-fail" role="alert">
+        {(error || conflict) && (
+          <div className="sp-alert sp-alert-fail" role="alert">
             {error}
-          </p>
+            {conflict && (
+              <>
+                <p>Reopening discards unsaved edits in this tab. You can keep them in a separate copy.</p>
+                <button className="fc-btn fc-btn-secondary" onClick={() => void reloadSaved()}>
+                  Reopen saved project
+                </button>{' '}
+                <button
+                  className="fc-btn fc-btn-secondary"
+                  onClick={() => reopen(duplicate({ ...entry, data: draft }))}
+                >
+                  Save edits as a copy
+                </button>
+              </>
+            )}
+          </div>
         )}
       </section>
       {files.length === 3 && step === 1 && (

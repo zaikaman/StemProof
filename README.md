@@ -30,7 +30,11 @@ Start from the repository root.
 pnpm demo
 ~~~
 
-The loopback studio opens Examples. The verifier and offline editor open from disk. Use desktop Chromium. If the default browser differs, open the two HTML files in dist/product/offline manually. Choose Load recordings, listen to each part, save Master A and Master B and pick a brief separately. For historical rehearsal use fixtures/trust/policy.json and validators.toml from an authenticated checkout. For client work obtain independent [trust inputs](docs/operations/trust.md) and release hashes before opening anything.
+The guided comparison opens directly. Listen to **Master A** and **Master B**, then choose **Check both licenses**. Master A matches Campaign A. Choose **Try another campaign**, then **Campaign B**. Master B now matches. Both purchases still pass payment verification.
+
+### Rehearse offline
+
+Follow the historical testnet downloads link in the terminal (`#examples`). Choose **Load recordings**, save both masters and pick a brief separately. Open `dist/product/offline/verifier.html` in desktop Chromium. The optional editor is alongside it in `studio-offline.html`. For historical rehearsal use fixtures/trust/policy.json and validators.toml from an authenticated checkout. For client work obtain independent [trust inputs](docs/operations/trust.md) and release hashes before opening anything.
 
 Disconnect. Open the verifier, supply the separate policy, validators and brief, then compare the WAVs. Both settlements pass. Only one campaign matches. Change briefs and export the failed report. Try fixtures/tampered/sample.wav and receipt.wav. Pair stripped.wav with a.stpf to recover evidence. Verify recut.wav with brief A. The pre-signed recut reuses the purchase. Creating a new edition requires the authorized editor key.
 
@@ -44,7 +48,7 @@ Use separate musician and editor keys. Privately return the three quotes and fin
 
 - [Testnet checkout and WASM](docs/release/deployments.md) and [transaction IDs and fees](docs/release/transactions.md). [Spending decision](docs/release/budget.md) records zero Phase 7 mainnet spend.
 - [Privacy](docs/operations/privacy.md). Private WAVs and backups contain plaintext recordings and agreements. Send only to the authorized recipient. Protect the journal and save encrypted keys separately. A listening WAV alone carries no evidence.
-- [Build and troubleshooting](specs/verify-music-licenses/quickstart.md). Run `pnpm typecheck` and `pnpm test` after setup. Use `pnpm demo -Check -Port 5307` to test downloads without opening windows. If a trust interval is missing or a snapshot has changed, stop and obtain the correct independent inputs.
+- [Build and troubleshooting](specs/verify-music-licenses/quickstart.md). Run `pnpm typecheck` and `pnpm test` after setup. Use `pnpm demo -Check -Port 5307` to check the guided comparison in headless Chromium and verify downloads. If a trust interval is missing or a snapshot has changed, stop and obtain the correct independent inputs.
 - [Performance](docs/acceptance/performance.md), [adversarial checks](docs/acceptance/adversarial.md), [trial results](docs/research/results.md), [release criteria](docs/release/criteria.md) and [notices](THIRD_PARTY_NOTICES.md). Hosted validation, participant trials and publication remain open.
 
 Signatures identify keys that signed these bytes. The payment evidence covers the listed transfers under the selected trust policy. Neither establishes copyright ownership, absence of undisclosed samples, or distributor acceptance.

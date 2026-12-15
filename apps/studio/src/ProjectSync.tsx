@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { liveQuery } from 'dexie'
 import type { Policy } from '@stemproof/stellar'
-import { randomId } from './orders/project'
 import { db, principal } from './orders/db'
-import { key, packDraft, unpackDraft, saveDraft, type Draft } from './orders/draft'
+import { copyDraft, key, packDraft, unpackDraft, saveDraft, type Draft } from './orders/draft'
 import { checksum, transferKey, vault } from './sealed'
 import { KeyInput } from './Team'
 
@@ -58,8 +57,7 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
         if (recovery.size > 42 * 1024 * 1024) throw Error('Choose a local encrypted project backup.')
         const bytes = await box.read(new Uint8Array(await recovery.arrayBuffer()))
         const draft = await unpackDraft(policy, bytes, scope, 0)
-        const copy = { ...draft, project: { ...draft.project, orderId: randomId() }, setupOnly: true }
-        delete copy.round
+        const copy = copyDraft(draft)
         const saved = await saveDraft(policy, copy, 0)
         await restore(copy, saved)
         tell('Recovered as a separate local draft. Request fresh approvals.')
@@ -184,7 +182,7 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
             <KeyInput />
             <details>
               <summary>Recover a local conflict backup</summary>
-              <p>Use the same transfer key. Recovery creates a new local order without approvals.</p>
+              <p>Use the same transfer key. Only the recordings, arrangement and title carry over. Review the new campaign and request fresh approvals.</p>
               <input
                 type="file"
                 accept=".pgp"

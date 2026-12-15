@@ -102,6 +102,8 @@ export async function approvals(
     await page.getByText('Share audio preview').first().click()
     await send(page, players[0]!)
     const drummer = musicians[0]!
+    await drummer.goto(base + '#app')
+    await expect(drummer.getByRole('link', { name: /drums preview expires/ })).toBeVisible()
     await drummer.goto(base + '#team')
     const preview = drummer.locator('form.room-list').filter({ hasText: 'Decrypt preview' })
     await decrypt(preview, players[0]!)
@@ -155,6 +157,11 @@ export async function approvals(
     await guest.getByRole('button', { name: final ? 'Sign consent' : 'Sign quote' }).click()
     await guest.getByText('Share signed response').click()
     await send(guest, producer)
+    if (local && i === 2 && final) {
+      await expect(page.getByText(/^Synced version/)).toBeVisible({ timeout: 15000 })
+      await page.getByText('Stop sync', { exact: true }).click()
+      await expect(page.getByText('Sync stopped.', { exact: true })).toBeVisible()
+    }
     const inbox = page.getByLabel('Project inbox')
     await expect(
       inbox.locator('.room-list').filter({ hasText: 'Unread' }).filter({ hasText: m.part }).first(),
@@ -193,6 +200,85 @@ export async function approvals(
   }
   for (let i = 0; i < 3; i++) await exchange(i, true)
   await expect(page.getByText('Review checkout', { exact: true })).toBeEnabled()
-  if (local) await page.getByLabel('Project inbox').screenshot({ path: 'target/phase6-inbox.png' })
+  if (local) {
+    await page.getByLabel('Project inbox').screenshot({ path: 'target/phase6-inbox.png' })
+    const campaign = await page.getByLabel('Campaign ID', { exact: true }).inputValue()
+    const orderId = await page.locator('details > summary:text-is("Order ID") + code').textContent()
+    expect(orderId).toMatch(/^[a-f0-9]{64}$/)
+    await page.goto(base + '#projects')
+    await page.getByLabel('Project status').selectOption('In progress')
+    await expect(page.getByText(/Ready for checkout/)).toBeVisible()
+    await page.getByRole('button', { name: 'Duplicate' }).click()
+    await expect(page.getByText('Saved on this device')).toBeVisible()
+    await page.getByRole('button', { name: 'Back to projects' }).click()
+    await page.getByLabel('Project status').selectOption('Drafts')
+    await expect(page.getByText('Winter copy', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Resume' }).click()
+    await page.getByText('Set up contributors').click()
+    await page.getByText('Continue with reviewed team').click()
+    await expect(page.getByLabel('Payment wallet address')).toHaveValue('')
+    await expect(page.getByLabel('Campaign ID', { exact: true })).not.toHaveValue(campaign)
+    await expect(page.getByText('Contributor approvals')).toHaveCount(0)
+    const panel = page.getByLabel('Private project sync')
+    await decrypt(panel, producer)
+    const download = page.waitForEvent('download')
+    page.once('dialog', async (prompt) => {
+      page.once('dialog', async (confirm) => {
+        await (await download).path()
+        await confirm.accept()
+      })
+      await prompt.accept()
+    })
+    await panel.getByText('Open latest version').click()
+    await expect(page.getByText('Consents 2/3')).toBeVisible()
+    await panel.getByText('Stop sync', { exact: true }).click()
+    await decrypt(panel, producer)
+    await panel.getByText('Recover a local conflict backup').click()
+    await panel.getByLabel('Encrypted conflict backup').setInputFiles(await (await download).path())
+    await expect(panel.getByText(/Recovered as a separate local draft/)).toBeVisible()
+    await expect(page.getByLabel('Campaign ID', { exact: true })).not.toHaveValue(campaign)
+    await expect(page.getByLabel('Payment wallet address')).toHaveValue('')
+    await expect(page.getByText('Contributor approvals')).toHaveCount(0)
+    const drafts = await page.evaluate(async (account) => {
+      function read<T>(request: IDBRequest<T>) {
+        return new Promise<T>((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+      }
+      const db = await read(indexedDB.open('stemproof-studio-' + account))
+      try {
+        const rows = await read(db.transaction('projects').objectStore('projects').getAll())
+        return rows
+          .map((row) => row.data)
+          .filter((draft) => draft.setupOnly)
+          .map((draft) => {
+            if (
+              draft.round ||
+              draft.project.people ||
+              draft.project.confirmedBrief ||
+              draft.project.payer ||
+              draft.project.editor ||
+              draft.project.recipe
+            )
+              throw Error('A new draft retained approval or licensing details.')
+            return draft.project.orderId
+          })
+      } finally {
+        db.close()
+      }
+    }, producer.id)
+    expect(drafts.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(drafts).size).toBe(drafts.length)
+    expect(drafts).not.toContain(orderId)
+    await page.goto(base + '#team')
+    await expect(page.getByText('Sign out', { exact: true })).toBeVisible()
+    await page.context().clearCookies()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByText('Sign in with email')).toBeVisible()
+    await page.goto(base + '#projects')
+    await expect(page.getByText('Start your first project')).toBeVisible()
+    await expect(page.getByText('Winter copy')).toHaveCount(0)
+  }
   await Promise.all(contexts.map((c) => c.close()))
 }

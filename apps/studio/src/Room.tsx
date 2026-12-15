@@ -115,8 +115,8 @@ function rememberVisit() {
   }
 }
 
-export function Room({ recent }: { recent: ReactNode }) {
-  const [show, setShow] = useState(showWelcome)
+export function Room({ recent, returning }: { recent: ReactNode; returning: boolean }) {
+  const [show, setShow] = useState(() => !returning && showWelcome())
   const tour = useRef<ReturnType<typeof startTour> | null>(null)
   const [preview, setPreview] = useState(true)
   const home = useRef<HTMLElement>(null)

@@ -82,6 +82,10 @@ test('signed edition replay, stripped recovery, recipient and campaign denials',
   await expect(button('listening WAV')).toBeDisabled()
   await expect(button('private WAV')).toBeDisabled()
   await expect(button('backup')).toBeDisabled()
+  await page.goto(pathToFileURL('dist/product/studio/index.html').href + '#app')
+  await expect(page.getByText('Latest delivery preparation')).toBeVisible()
+  await expect(page.getByText('Recent delivery files')).toBeVisible()
+  await expect(page.getByRole('link', { name: /Edition [a-f0-9]{16}/ })).toHaveCount(1)
 })
 
 test('private contents require every handoff and a matching edition', async ({ page }) => {

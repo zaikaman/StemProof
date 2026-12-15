@@ -27,7 +27,7 @@ export function SymbolIcon({ name }: { name: keyof typeof symbols }) {
     </svg>
   )
 }
-export function navigation(active: string,connected=false): NavGroup[] {
+export function navigation(active: string, connected = false): NavGroup[] {
   const item = (id: string, label: string, icon: React.ReactNode) => ({
     id,
     label,
@@ -37,7 +37,7 @@ export function navigation(active: string,connected=false): NavGroup[] {
       id === active ||
       (id === 'contributor' && active === 'invited') ||
       (id === 'templates' && active === 'examples') ||
-      (id === 'settings' && ['workspace', ...(connected?[]:['team']), 'reviewer'].includes(active)),
+      (id === 'settings' && ['workspace', ...(connected ? [] : ['team']), 'reviewer'].includes(active)),
   })
   return [
     {
@@ -46,7 +46,7 @@ export function navigation(active: string,connected=false): NavGroup[] {
         item('app', 'Home', <SymbolIcon name="home" />),
         item('projects', 'Projects', <IconFolder />),
         item('contributor', 'Requests', <IconFile />),
-        ...(connected?[item('team','Team inbox',<SymbolIcon name="team"/>)]:[]),
+        ...(connected ? [item('team', 'Team inbox', <SymbolIcon name="team" />)] : []),
         item('verify', 'Verify a file', <IconShieldCheck />),
         item('editor', 'Editor', <SymbolIcon name="edit" />),
       ],
@@ -59,6 +59,18 @@ export function navigation(active: string,connected=false): NavGroup[] {
 }
 
 const topics = [
+  [
+    'Resume a project',
+    'On this device, open Projects and choose Resume or Manage requests. For a hosted version, open the original team workspace, choose New project and use Open latest version with your transfer key. Wait for a synced version number before changing devices.',
+  ],
+  [
+    'Resolve conflicting edits',
+    'Keep a separate copy before reopening newer work. For a hosted conflict, confirm the encrypted backup finished downloading before replacing local changes. Recover a local conflict backup with the same transfer key. Copies need new campaign details and approvals.',
+  ],
+  [
+    'Continue an invitation',
+    'Sign in again with the invited address and reopen the original link. Restart interrupted enrollment. If you already downloaded a signing key, choose Use existing and unlock that file with its passphrase.',
+  ],
   [
     'Verify a delivery',
     'Start with the private WAV. For a listening copy, add its matching .stpf backup. Ask your client for the campaign brief and your independent reviewer for the team setup file (.spteam). Never use the recording itself to decide what to trust.',
@@ -110,7 +122,14 @@ export function Help() {
   const hits = topics.filter((t) => t.join(' ').toLowerCase().includes(query.toLowerCase().trim()))
   return (
     <>
-      <button className="fc-btn fc-btn-ghost fc-btn-sm" onClick={() => dialog.current?.showModal()}>
+      <button
+        className="fc-btn fc-btn-ghost fc-btn-sm"
+        onClick={() => {
+          set('')
+          dialog.current?.showModal()
+          dialog.current?.querySelector('input')?.focus()
+        }}
+      >
         Help
       </button>
       <dialog
@@ -148,7 +167,7 @@ export function Help() {
             <p>{body}</p>
           </details>
         ))}
-        {!hits.length && <p>No matching guide. Try “brief”, “WAV” or “key”.</p>}
+        {!hits.length && <p role="status">No matching guide. Try “brief”, “WAV” or “key”.</p>}
       </dialog>
     </>
   )

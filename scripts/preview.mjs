@@ -15,24 +15,36 @@ for (const [folder, allowed] of [['examples', examples], ['downloads', downloads
     return relative(resolve(root, folder), resolve(item.parentPath, item.name)).replaceAll('\\', '/')
   }).sort(), allowed)
 }
+const demoPath = '/#listen'
+const origin = 'http://127.0.0.1:' + port
 const server = await preview({
   appType: 'mpa',
   root: resolve('dist/product'),
   configFile: false,
   envDir: false,
   build: { outDir: root },
-  preview: { host: '127.0.0.1', strictPort: true, port: Number(port), open: mode === 'open' && '/#examples' },
+  preview: { host: '127.0.0.1', strictPort: true, port: Number(port), open: mode === 'open' && demoPath },
 })
-server.printUrls()
+console.log('Guided comparison:', origin + demoPath)
+console.log('Historical testnet downloads:', origin + '/#examples')
 if (mode === 'check') {
   try {
+    const { chromium } = await import('@playwright/test')
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage()
+      await page.goto(origin + demoPath)
+      await page.getByRole('button', { name: 'Check both licenses' }).waitFor({ timeout: 15000 })
+    } finally {
+      await browser.close()
+    }
     const hashes = await readFile(resolve(root, 'downloads/EXAMPLE-SHA256SUMS'), 'utf8')
     for (const path of [
       'index.html',
       ...examples.map(path => 'examples/' + path),
       ...downloads.map(path => 'downloads/' + path),
     ]) {
-      const response = await fetch('http://127.0.0.1:' + port + '/' + path)
+      const response = await fetch(origin + '/' + path)
       assert.equal(response.status, 200)
       const data = Buffer.from(await response.arrayBuffer())
       assert.ok(data.equals(await readFile(resolve(root, path))), path)

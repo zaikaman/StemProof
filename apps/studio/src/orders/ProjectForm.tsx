@@ -231,6 +231,7 @@ function ProjectEditor({ policy, onOrder, entry }: Props) {
     setUseTime(draft.clientUseTime ?? '')
     const restored = await Promise.all(draft.digests.map((digest) => loadSource(digest)))
     if (resume && draft.setupOnly) {
+      setLegacy(undefined)
       setPrepared(undefined)
       setFiles(restored)
       setMix(draft.mix)

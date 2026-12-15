@@ -86,7 +86,9 @@ function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefi
       .equals(policy.epoch)
       .filter(
         (o) =>
-          o.purchase.orderId === entry.data.project.orderId && o.purchase.payer === entry.data.project.payer,
+          o.purchase.checkout === policy.checkout &&
+          o.purchase.orderId === entry.data.project.orderId &&
+          o.purchase.payer === entry.data.project.payer,
       )
       .first()
       .then((o) => (o ? select(o.key) : setError('Reopen this order under the original workspace.')))
@@ -585,8 +587,9 @@ export function App({
                   <Progress step={2} />
                   <h2>{entry.data.title}</h2>
                   <p className="section-lead">
-                    Your mix is saved. Confirm the contributor list before choosing the editor and sending
-                    requests.
+                    {entry.data.setupOnly
+                      ? 'Your mix is saved. Confirm the contributor list before choosing the editor and sending requests.'
+                      : 'Reopen the original team setup to check saved responses and continue collecting approvals.'}
                   </p>
                 </div>
               )}

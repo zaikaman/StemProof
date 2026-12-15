@@ -243,6 +243,26 @@ function useTeam() {
     ),
   }
 }
+export function TeamSummary() {
+  const { info, user, space, busy } = useTeam()
+  const unread = info?.parcels
+    .filter((p) => !p.opened && p.recipient === user?.id)
+    .sort((a, b) => Date.parse(a.expires) - Date.parse(b.expires)) ?? []
+  const first = unread[0]
+  const count = unread.length + (info?.notices.filter((n) => !n.opened).length ?? 0)
+  const next = first
+    ? [first.part, first.kind].filter(Boolean).join(' ') + ' expires ' + new Date(first.expires).toLocaleString()
+    : 'Review invitations, payment updates and delivery history.'
+  return (
+    <LinkRow
+      href="#team"
+      title={info && space ? space.name + ' · ' + count + ' unread' : 'Team inbox'}
+      detail={busy ? 'Checking requests…' : info ? next : 'Open Team to check your session and project access.'}
+      icon={<SymbolIcon name="team" />}
+    />
+  )
+}
+
 export function HostedInvite({ email, part }: { email: string; part: string }) {
   const [open, setOpen] = useState(false)
   return open ? (

@@ -306,3 +306,32 @@
 .person-row .sp-field-hint {
   text-transform: none;
 }
+
+.project-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.project-filters > * {
+  min-width: 0;
+  width: 100%;
+}
+.room-list .sp-field-hint + p {
+  margin-top: 6px;
+}
+@media (max-width: 480px) {
+  .project-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .room .fc-btn,
+  .room .project-filters > * {
+    min-height: 44px;
+  }
+  .room-list > div:first-child {
+    align-items: flex-start;
+  }
+  .room-list .approval-list span {
+    flex-wrap: wrap;
+  }
+}

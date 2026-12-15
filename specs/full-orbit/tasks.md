@@ -169,12 +169,12 @@
 
 **Independent test** — Reopen an interrupted project, identify the outstanding person, resolve the issue using keyboard alone and complete the task at phone width. Measure independent folder and StemProof reviews with three people.
 
-- [ ] T074 [P] [US7] Cover keyboard order, focus return, error announcements, accessible playback, alternative trim controls, reduced motion and 200% reflow in both themes. — `tests/e2e/accessibility.spec.ts`
-- [ ] T075 [P] [US7] Exercise first entry, direct links, returning users, interrupted enrollment and expired sessions. Check task-specific actions and no duplicate tour choices. — `tests/e2e/onboarding.spec.ts`
-- [ ] T076 [US7] Prioritize current work, pending requests, deadlines, payment updates and recent deliveries. Derive the waiting person and next action from persisted state in apps/studio/src/Progress.tsx. — `apps/studio/src/Room.tsx`
-- [ ] T077 [US7] Verify filters, resume, recovery and safe duplication across local and hosted projects. Never carry signatures, authorization or order identity into a new project. — `apps/studio/src/Library.tsx`
-- [ ] T078 [US7] Apply Impeccable and the existing design system to task guidance, saving, empty, loading, conflict and recovery states. Keep material risks visible and technical data expandable. — `packages/ui/src/Journey.tsx`
-- [ ] T079 [US7] Inspect real Studio and verifier screens at 320, 375, 390, 768, 1024, 1440 and 1920px. Fix clipping, touch targets, contrast, scroll and dialog layout in apps/verifier/src/style.css and shared styles. — `apps/studio/src/room.css`
+- [X] T074 [P] [US7] Cover keyboard order, focus return, error announcements, accessible playback, alternative trim controls, reduced motion and 200% reflow in both themes. — `tests/e2e/accessibility.spec.ts`
+- [X] T075 [P] [US7] Exercise first entry, direct links, returning users, interrupted enrollment and expired sessions. Check task-specific actions and no duplicate tour choices. — `tests/e2e/onboarding.spec.ts`
+- [X] T076 [US7] Prioritize current work, pending requests, deadlines, payment updates and recent deliveries. Derive the waiting person and next action from persisted state in apps/studio/src/Progress.tsx. — `apps/studio/src/Room.tsx`
+- [X] T077 [US7] Verify filters, resume, recovery and safe duplication across local and hosted projects. Never carry signatures, authorization or order identity into a new project. — `apps/studio/src/Library.tsx`
+- [X] T078 [US7] Apply Impeccable and the existing design system to task guidance, saving, empty, loading, conflict and recovery states. Keep material risks visible and technical data expandable. — `packages/ui/src/Journey.tsx`
+- [X] T079 [US7] Inspect real Studio and verifier screens at 320, 375, 390, 768, 1024, 1440 and 1920px. Fix clipping, touch targets, contrast, scroll and dialog layout in apps/verifier/src/style.css and shared styles. — `apps/studio/src/room.css`
 - [ ] T080 [US7] With permission run three independent paired folder and app trials on the frozen candidate. Report sample size, task order, errors, incomplete runs, medians, percentage change, unaided choices and willingness against SC-05. — `docs/research/results.md`
 - [ ] T081 [US7] Triage observed friction, add failing regressions to tests/e2e/people.spec.ts and fix affected paths. Keep original observations and retests distinct and repeat affected release checks. — `docs/acceptance/usability.md`
 

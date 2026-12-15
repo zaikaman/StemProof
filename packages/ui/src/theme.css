@@ -952,3 +952,24 @@ label:has(> input[type="file"]:focus-visible) {
 }
 .fc-shell .fc-frame .sp-link-btn { display: inline-flex; align-items: center; min-height: 28px; }
 .fc-shell .sp-field-hint,.fc-shell .sp-alert { overflow-wrap: anywhere; }
+
+.sp-guide {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  scroll-padding-block: 16px;
+}
+.sp-guide input {
+  width: 100%;
+  min-width: 0;
+}
+.sp-input::placeholder {
+  color: var(--alpha-72);
+  opacity: 1;
+}
+@media (max-width: 480px), (pointer: coarse) {
+  .sp-guide { padding: 16px; }
+  .sp-guide .fc-btn,
+  .fc-shell .fc-topbar .fc-btn,
+  .fc-shell .fc-frame .sp-link-btn { min-height: 44px; }
+  .sp-guide .fc-btn { min-width: 44px; }
+}

@@ -28,7 +28,7 @@ pnpm typecheck
 pnpm test
 ~~~
 
-Run `pnpm demo` for the compiled examples and downloads. For source development use `pnpm bindings`, then `pnpm dev`. Open the Vite URL, choose **Open app** and use the sidebar to move between the studio and verifier. The [collector guide](../../apps/receipt-service/README.md) covers Docker and Windows configuration.
+Run `pnpm demo` for the guided comparison and a link to the example downloads. For source development use `pnpm bindings`, then `pnpm dev`. Open the Vite URL, choose **Open app** and use the sidebar to move between the studio and verifier. The [collector guide](../../apps/receipt-service/README.md) covers Docker and Windows configuration.
 
 The root test command runs Cargo offline, setup guards, Vitest, builds and Playwright. Select test:cargo, test:signing, test:replay, test:service or test:browser for individual checks. Exit 2 identifies prerequisites or blocked configuration and exit 1 identifies check failures. Run in an environment free of wallet, RPC, bypass and project secrets. Source checks catch common native network APIs. For hard isolation disconnect the machine after setup.
 
@@ -72,7 +72,7 @@ The deployment input uses the [policy fields](contracts/review.md) with schema `
 
 ## Phase 4 licensing studio
 
-After setup, run `pnpm demo`. **Examples** opens dated historical purchases. Choose **Try a new testnet purchase** and **Open testnet workspace** only for a separate approved session. For an offline rehearsal run `pnpm test:browser`. This includes isolated wallet and transport tests, genuine receipt replay and collector restart using local historical data.
+After setup, run `pnpm demo`. Follow the historical testnet downloads link in the terminal to open **Examples**. Choose **Try a new testnet purchase** and **Open testnet workspace** only for a separate approved session. For an offline rehearsal run `pnpm test:browser`. This includes isolated wallet and transport tests, genuine receipt replay and collector restart using local historical data.
 
 1. Use **Contributor** to create each musician or editor key privately. Save and reopen the encrypted file before signing. Compare public fingerprints and payout addresses independently. Keep the passphrase separate. Signing sessions lock after five minutes without signing.
 2. In **Workspace**, select **Reviewed policy** and **Validator snapshot**, then **Check trust files**. For a new policy, an independent reviewer must first confirm the deployment, roles, full key fingerprints and payouts over a separate channel. Use **Enroll a new testnet policy** and confirm each signer separately. The historical policy only covers its recorded interval. For new orders obtain a current independent roster and ledger interval. Select **New project**, enter campaign details and select three distinct mono PCM16 48 kHz WAV files. Agree on a fixed original if any musician denies recuts.
@@ -108,14 +108,14 @@ Run `pnpm build` and authenticate the files against `dist/SHA256SUMS` from a tru
 
 ## Phase 7 demo and local release
 
-After setup, use the first command for an unattended preview check. The second opens the historical examples in Vite on loopback and the two offline files from disk. Stop the preview with Ctrl+C before rebuilding.
+After setup, use the first command for an unattended preview check. The second opens the guided comparison on loopback. Choose **Check both licenses**, **Try another campaign** and **Campaign B** to see the matching master change. Stop the preview with Ctrl+C before rebuilding.
 
 ~~~powershell
 pnpm demo -Check -Port 5307
 pnpm demo
 ~~~
 
-Select **Load recordings** to check the manifest and hear each part. Save both masters and pick a brief separately. These December 15 testnet examples use controlled recipients. Opening Examples never approves a payment. Use the [offline handoff](#rehearse-the-offline-handoff) for verification.
+For separate offline review, follow the historical testnet downloads link in the terminal. Select **Load recordings** to check the manifest and hear each part. Save both masters and pick a brief separately. These December 15 testnet examples use controlled recipients. Opening Examples never approves a payment. Use the [offline handoff](#rehearse-the-offline-handoff) for verification.
 
 `pnpm build` stages the connected site in `dist/product/studio`, two HTML files and the Windows CLI in `dist/product/offline`, and the contract, WASM and service image inputs in sibling directories. The top-level dist copies support the earlier commands. Run `pnpm release` on main to rebuild, scan, generate the license inventory and check six local ZIPs in a fresh dist/release directory. Validate SHA256SUMS against the publisher's independent record. Keep the inputs archive separate. See the [release checklist](../../docs/release/checklist.md) for open gates and candidate hashes. No release is frozen or published.
 

@@ -3,7 +3,7 @@ import { storeSource } from '../media/sourceStore'
 import type { Policy } from '@stemproof/stellar'
 import type { Round } from '../offers/ConsentBoard'
 import { db, orderKey } from './db'
-import { randomId, type Project } from './project'
+import { createProject, randomId, type Project } from './project'
 
 export interface Draft {
   mix?: import('./project').Arrangement | undefined
@@ -13,6 +13,17 @@ export interface Draft {
   project: Project
   digests: string[]
   round?: Round
+}
+
+// Only reusable audio and arrangement data cross into a new licensing decision.
+export function copyDraft(source: Draft): Draft {
+  return {
+    title: source.title ?? '',
+    project: createProject(),
+    digests: [...source.digests],
+    mix: structuredClone(source.mix ?? source.project.recipe ?? undefined),
+    setupOnly: true,
+  }
 }
 
 function prefix(policy: Policy) {
