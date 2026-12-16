@@ -2,7 +2,7 @@ import { Mark } from '@stemproof/ui/site'
 import { useEffect, useRef, useState } from 'react'
 import { usePreview } from '@stemproof/ui/preview'
 import { useMotion } from './motion'
-import { pressRecord } from '@stemproof/ui/record'
+import { pressRecordUrl } from '@stemproof/ui/record'
 import './landing.css'
 
 import { chapters, instruments, lastChapter } from './chapters'
@@ -60,12 +60,22 @@ function Arrow() {
   )
 }
 
-function Vinyl({ index, side, action }: { index: number; side: string; action: () => void }) {
+function Vinyl({
+  index,
+  side,
+  faceUrl,
+  action,
+}: {
+  index: number
+  side: string
+  faceUrl: string
+  action: () => void
+}) {
   return (
     <div className="pressing">
       <div className="lp" onClick={action}>
         <div className="face">
-          <canvas width="1536" height="1536" />
+          {faceUrl && <img className="record-face" src={faceUrl} alt="" decoding="async" draggable={false} />}
           <div className="shine" />
           <div className="occlusion" />
           <div className="lp-label">
@@ -125,13 +135,12 @@ export function Landing() {
   const [brief, setBrief] = useState('A')
   const [showMismatch, setShowMismatch] = useState(false)
   const [privateCopy, setPrivateCopy] = useState(true)
+  const [faceUrl, setFaceUrl] = useState('')
   const music = usePreview()
   const { jump } = useMotion(root, setChapter, music)
   useEffect(() => {
-    const face = pressRecord()
-    root.current
-      ?.querySelectorAll<HTMLCanvasElement>('.lp canvas')
-      .forEach((c) => c.getContext('2d')!.drawImage(face, 0, 0))
+    const compact = window.innerWidth < 760 || matchMedia('(pointer: coarse)').matches
+    setFaceUrl(pressRecordUrl(compact ? 512 : 768))
   }, [])
   useEffect(() => {
     if (chapter !== 1 && music.solo !== -1) music.mix(-1)
@@ -142,6 +151,7 @@ export function Landing() {
   return (
     <div className="landing" ref={root} data-brief={brief}>
       <div className="stage">
+        <div className="stage-dark" aria-hidden="true" />
         <div className="mix-grid" aria-hidden="true">
           <Waveform />
         </div>
@@ -178,6 +188,7 @@ export function Landing() {
             <Vinyl
               key={name}
               index={i}
+              faceUrl={faceUrl}
               action={() => {
                 if (chapter === 7) setBrief(i === 0 ? 'A' : 'B')
                 else if (chapter === 1) music.audition(i)

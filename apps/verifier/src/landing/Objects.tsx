@@ -1,6 +1,6 @@
 import type { usePreview } from '@stemproof/ui/preview'
 import { Mark } from '@stemproof/ui/site'
-import session from '../session.png?inline'
+import session from '../session.webp?inline'
 import { instruments } from './chapters'
 
 export function Gatefold() {
@@ -114,14 +114,14 @@ export function Releases({ privateCopy }: { privateCopy: boolean }) {
               </div>
               {!i && (
                 <svg viewBox="0 0 300 300">
-                  {Array.from({ length: 56 }, (_, j) => (
+                  {Array.from({ length: 18 }, (_, j) => (
                     <ellipse
                       key={j}
                       cx="150"
                       cy="150"
                       rx="144"
                       ry="66"
-                      transform={'rotate(' + j * 3 + ' 150 150)'}
+                      transform={'rotate(' + j * 10 + ' 150 150)'}
                     />
                   ))}
                 </svg>
