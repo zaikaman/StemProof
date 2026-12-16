@@ -34,10 +34,22 @@ export function SymbolIcon({ name }: { name: keyof typeof symbols }) {
     </svg>
   )
 }
+export const teamLinks = {
+  inbox: '#team',
+  projects: '#team/projects',
+  people: '#team/people',
+  keys: '#team/keys',
+  account: '#team/account',
+} as const
+
+export function teamSection(hash: string) {
+  return (Object.keys(teamLinks) as (keyof typeof teamLinks)[]).find((key) => teamLinks[key] === hash)
+}
+
 export function navigation(active: string, _connected = false): NavGroup[] {
-  const destination = ['workspace','editor','new','templates'].includes(active) ? 'projects'
+  const destination = ['workspace', 'editor', 'new', 'templates', 'templates/musician', 'templates/client'].includes(active) ? 'projects'
     : ['contributor','invited'].includes(active) ? 'team'
-    : active === 'reviewer' ? 'settings'
+    : active === 'reviewer' || active === 'settings/keys' ? 'settings'
     : active === 'examples' ? 'app' : active
   const item = (id: string, label: string, icon: React.ReactNode) => ({
     id,

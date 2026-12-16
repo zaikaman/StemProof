@@ -1,19 +1,19 @@
 import { useState } from 'react'
-import { IconUpload, IconX } from '@stemproof/ui'
+import { Mark } from '@stemproof/ui/site'
+import { IconUpload, IconX, SoundField } from '@stemproof/ui'
 import type { Slot } from './files'
 import type { Selection } from './session'
-import { StatusWord } from './Findings'
 
 export function ReviewInput({
   slot,
   session,
   active,
-  onSelect,
+  opening,
 }: {
+  opening?: boolean
   slot: Slot
   session: Selection
   active?: boolean | undefined
-  onSelect?: (() => void) | undefined
 }) {
   const [over, drag] = useState(false)
   const key = `wav-${slot}` as const
@@ -25,6 +25,20 @@ export function ReviewInput({
   const missing = structure.some((f) => f.reason === 'EVIDENCE_MISSING')
   const unsupported = structure.some((f) => f.reason === 'UNSUPPORTED_VERSION')
   const label = 'Master ' + slot.toUpperCase()
+
+  const picker = (
+    <input
+      className="sr-only"
+      type="file"
+      data-testid={key}
+      aria-label={label}
+      accept=".wav,audio/wav"
+      onChange={(e) => {
+        if (e.target.files?.[0]) session.select(key, e.target.files[0])
+        e.target.value = ''
+      }}
+    />
+  )
 
   return (
     <div
@@ -41,48 +55,57 @@ export function ReviewInput({
         if (f && !/\.spcheck$/i.test(f.name) && e.dataTransfer.files.length === 1) session.select(key, f)
       }}
     >
-      <div className="master-slot-head">
-        <span className="master-art" aria-hidden="true">
-          {slot.toUpperCase()}
-        </span>
-        <div className="master-slot-info">
-          <span className="master-slot-title">{label}</span>
-          <span className="master-slot-file">
-            {file ? <bdi className="sp-mono">{file.name}</bdi> : slot === 'a' ? 'Primary WAV' : 'Compare WAV'}
-          </span>
-        </div>
-
-        <div className="master-slot-actions">
-          <label
-            className={`fc-btn ${slot === 'a' && !file ? 'fc-btn-primary' : 'fc-btn-secondary'} fc-btn-sm relative`}
-          >
-            <input
-              id={slot === 'a' ? 'primary-master' : undefined}
-              className="sr-only"
-              type="file"
-              data-testid={key}
-              aria-label={label}
-              accept=".wav,audio/wav"
-              onChange={(e) => {
-                if (e.target.files?.[0]) session.select(key, e.target.files[0])
-                e.target.value = ''
-              }}
-            />
-            <IconUpload size={13} />
-            <span>{file ? 'Replace' : slot === 'a' ? 'Open WAV' : 'Compare WAV'}</span>
+      {opening ? (
+        <SoundField scene="mix">
+          <label className={over ? 'record-drop over' : 'record-drop'}>
+            {picker}
+            <span className="record-disc" aria-hidden="true">
+              <Mark />
+            </span>
+            <span className="record-caption">
+              Drop a WAV here or <span className="fc-btn fc-btn-primary fc-btn-sm">Open WAV</span>
+            </span>
           </label>
-          {file && (
-            <button
-              type="button"
-              className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
-              aria-label={(result ? 'Remove ' : 'Cancel ') + label}
-              onClick={() => session.select(key)}
+        </SoundField>
+      ) : (
+        <div className="master-slot-head">
+          <span className="master-art" aria-hidden="true">
+            {slot.toUpperCase()}
+          </span>
+          <div className="master-slot-info">
+            <span className="master-slot-title">{label}</span>
+            <span className="master-slot-file">
+              {file ? (
+                <bdi className="sp-mono">{file.name}</bdi>
+              ) : slot === 'a' ? (
+                'Primary WAV'
+              ) : (
+                'Compare WAV'
+              )}
+            </span>
+          </div>
+
+          <div className="master-slot-actions">
+            <label
+              className={`fc-btn ${slot === 'a' && !file ? 'fc-btn-primary' : 'fc-btn-secondary'} fc-btn-sm relative`}
             >
-              <IconX size={14} />
-            </button>
-          )}
+              {picker}
+              <IconUpload size={13} />
+              <span>{file ? 'Replace' : slot === 'a' ? 'Open WAV' : 'Compare WAV'}</span>
+            </label>
+            {file && (
+              <button
+                type="button"
+                className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                aria-label={(result ? 'Remove ' : 'Cancel ') + label}
+                onClick={() => session.select(key)}
+              >
+                <IconX size={14} />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {file &&
         !session.error &&
@@ -97,23 +120,10 @@ export function ReviewInput({
           </p>
         ))}
 
-      {result && (
-        <div
-          className={'master-slot-status' + (!onSelect && !missing && !unsupported ? ' sr-only' : '')}
-          role="status"
-          data-testid={'status-' + slot}
-        >
-          <div className="flex items-center gap-2 flex-wrap">
-            <StatusWord status={result.report.overall} />
-            {missing && <span className="sp-field-hint">· Evidence missing</span>}
-            {unsupported && <span className="sp-field-hint">· Unsupported version</span>}
-          </div>
-          {onSelect && !active && (
-            <button type="button" className="sp-link-btn" onClick={onSelect}>
-              Inspect
-            </button>
-          )}
-        </div>
+      {(missing || unsupported) && (
+        <p className="sp-field-hint mt-2" role="status">
+          {missing ? 'Evidence missing' : 'Unsupported version'}
+        </p>
       )}
 
       {(session.files[sidecar] || missing || result?.audio) && (

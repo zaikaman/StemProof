@@ -19,7 +19,7 @@ import {
   IconKey,
   IconUpload,
   IconX,
-  Instrument,
+  StudioHeading,
   SleevePrint,
   StatusBadge,
   formatUtcSeconds,
@@ -331,757 +331,767 @@ export function MusicianReview({
   const matched = Boolean(source && expected && source.digest === expected)
 
   return (
-    <section className="fc-band musician-review" aria-label="Musician approval">
-      <GridTick className="fc-tick-bl" />
-      <GridTick className="fc-tick-br" />
-      <div className="fc-page-head">
-        <div>
-          <h2 className="fc-page-title flex items-center gap-2">
-            {file && <Instrument index={file.slot} />}
-            {file
-              ? (offer ? 'Final approval for ' : 'Invitation to play ') + parts[file.slot]
-              : 'Review a contribution'}
-          </h2>
-          <p className="section-lead">
-            {!file
-              ? 'Open the producer’s request or final offer with your original WAV. You can read everything before setting up a signing key.'
-              : offer
-                ? 'Check the entire order. Signing gives final consent to this version.'
-                : matched
-                  ? 'Choose your price and permissions. You’ll sign the final offer separately.'
-                  : 'Check the project and match your original WAV before quoting.'}
-          </p>
-        </div>
+    <>
+      <StudioHeading
+        artwork={file ? undefined : 'requests'}
+        title={
+          file
+            ? (offer ? 'Final approval for ' : 'Invitation to play ') + parts[file.slot]
+            : 'Review a contribution'
+        }
+      >
+        <p>
+          {!file
+            ? 'Open the producer’s request or final offer with your original WAV. You can read everything before setting up a signing key.'
+            : offer
+              ? 'Check the entire order. Signing gives final consent to this version.'
+              : matched
+                ? 'Choose your price and permissions. You’ll sign the final offer separately.'
+                : 'Check the project and match your original WAV before quoting.'}
+        </p>
         {file && (
           <StatusBadge tone="info">
             {parts[file.slot]} · {offer ? 'Final consent' : 'Preliminary quote'}
           </StatusBadge>
         )}
-      </div>
-
-      {!file && import.meta.env.STEMPROOF_SITE && (
-        <p className="room-note mt-3">
-          No request file yet?{' '}
-          <a className="sp-link-btn" href="#invited">
-            I’ve been invited
-          </a>{' '}
-          · Set up your key and test payment account.
-        </p>
-      )}
-      <form
-        className="mt-4"
-        onSubmit={(event) => {
-          event.preventDefault()
-          const values = new FormData(event.currentTarget)
-          void run(() => sign(values))
-        }}
-      >
-        <fieldset disabled={busy} className="fieldset-reset">
-          {offer && (
-            <Steps
-              label="Final approval checklist"
-              steps={[
-                ['Confirm recording', matched, 'recording-input'],
-                ['Signing key', !!key || signed?.kind === 'consent', 'signing-setup'],
-                [
-                  'Review full order',
-                  !!approved || signed?.kind === 'consent',
-                  matched ? 'final-order' : 'recording-input',
-                ],
-                ['Sign & return', signed?.kind === 'consent', matched ? 'quote-preview' : 'recording-input'],
-              ]}
-            />
-          )}
-          {request && (
-            <Steps
-              steps={[
-                ['Confirm recording', matched, 'recording-input'],
-                ['Signing key', !!key || signed?.kind === 'quote', 'signing-setup'],
-                ['Payment account', addressReady, matched ? 'payout-input' : 'recording-input'],
-                ['Choose price', priceReady, matched ? 'price-input' : 'recording-input'],
-                ['Review permissions', !!review, matched ? 'permissions-input' : 'recording-input'],
-                [
-                  'Sign & return',
-                  signed?.kind === 'quote',
-                  review ? 'quote-preview' : matched ? 'permissions-input' : 'recording-input',
-                ],
-              ]}
-            />
-          )}
-          <div className="fc-console">
-            <div className="console-masters">
-              <div className="master-slot">
-                <div className="master-slot-head">
-                  <div className="master-slot-info">
-                    <span className="master-slot-title">Request or offer</span>
-                    <span className="master-slot-file">{fileName || 'request.json / offer.json'}</span>
-                  </div>
-                  <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
-                    <input
-                      type="file"
-                      aria-label="Request or offer file"
-                      accept=".json"
-                      className="sr-only-file"
-                      onChange={(event) => {
-                        const input = event.target.files?.[0]
-                        if (!input) return
-                        event.target.value = ''
-                        openFile(input)
-                      }}
-                    />
-                    <IconFile size={13} />
-                    <span>{fileName ? 'Replace' : 'Browse'}</span>
-                  </label>
-                </div>
-              </div>
-
-              <div className="master-slot">
-                <div className="master-slot-head">
-                  <div className="master-slot-info">
-                    <span className="master-slot-title">Your source WAV</span>
-                    <span className="master-slot-file">{sourceName || 'Mono 48 kHz WAV'}</span>
-                  </div>
-                  <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
-                    <input
-                      type="file"
-                      id="recording-input"
-                      aria-label="Your original recording"
-                      accept=".wav"
-                      className="sr-only-file"
-                      onChange={(event) => {
-                        const input = event.target.files?.[0]
-                        if (!input) return
-                        event.target.value = ''
-                        priced(false)
-                        addressed(false)
-                        setReview(undefined)
-                        setFlags(0)
-                        play(undefined)
-                        setSource(undefined)
-                        setSourceName(input.name)
-                        void run(async () => {
-                          const { digest, frames, hasMetadata } = await importMonoFile(input)
-                          if (hasMetadata) setSourceName(input.name + ' · Extra WAV metadata ignored')
-                          play(input)
-                          setSource({ digest, frames })
-                        })
-                      }}
-                    />
-                    <IconUpload size={13} />
-                    <span>{sourceName ? 'Replace' : 'Browse'}</span>
-                  </label>
-                </div>
-              </div>
-            </div>
+        {!file && import.meta.env.STEMPROOF_SITE && (
+          <div className="mt-4">
+            <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#invited">
+              I’ve been invited <IconArrowRight size={14} />
+            </a>
           </div>
-
-          {url && (
-            <>
-              <p className="room-note mt-3">
-                Listen to your own export. Check the take and part against your session before approving.
-              </p>
-              <audio className="mt-3 w-full" aria-label="Listen to your recording" controls src={url} />
-            </>
-          )}
-          {source && (
-            <div className="mt-3 flex items-center gap-2 flex-wrap">
-              <span className="sp-field-hint">Recording</span>
-              <bdi>{sourceName}</bdi>
-              <span className="sp-mono">({(source.frames / 48000).toFixed(2)} s)</span>
-            </div>
-          )}
-
-          {file && context && terms && (
-            <div className="flex flex-col gap-4 mt-4">
-              {source && (
-                <div role="status" className={matched ? 'sp-alert sp-alert-pass' : 'sp-alert sp-alert-fail'}>
-                  {matched
-                    ? 'Recording matches.'
-                    : 'Recording mismatch. Ask the producer which original ' +
-                      parts[file.slot] +
-                      ' WAV they used. Replace your recording with that exact export to continue.'}
-                </div>
-              )}
-
-              <div className="sp-card-subtle musician-brief">
-                <div className="invitation-heading">
-                  <SleevePrint id={terms.campaignId} />
-                  <h3>
-                    <bdi>{intro?.project || 'Unnamed campaign'}</bdi>
-                  </h3>
-                </div>
-                <dl className="kv-grid mt-3">
-                  <dt>Requested by</dt>
-                  <dd>
-                    <bdi>{intro?.producer || 'Name not provided'}</bdi>
-                  </dd>
-                  <dt>Client</dt>
-                  <dd>
-                    <bdi>{intro?.client || 'Name not provided'}</bdi>
-                  </dd>
-                  <dt>Recording</dt>
-                  <dd>
-                    {parts[file.slot]}{' '}
-                    {intro?.musician && (
-                      <>
-                        {' '}
-                        · <bdi>{intro.musician}</bdi>
-                      </>
-                    )}
-                  </dd>
-                  {account !== undefined && (
-                    <>
-                      <dt>Producer’s selection</dt>
-                      <dd>
-                        {account ? (
-                          <span className="flex flex-wrap gap-2 items-center">
-                            <bdi>{account.displayLabel}</bdi>
-                            <Fingerprint label="Selected signing key" value={account.publicKey} />
-                          </span>
-                        ) : (
-                          'Open to the reviewed roster'
-                        )}
-                      </dd>
-                    </>
-                  )}
-                  <dt>Use</dt>
-                  <dd>Advertising</dd>
-                  {brief && (
-                    <>
-                      <dt>Forwarded brief</dt>
-                      <dd>
-                        <bdi>{brief.label}</bdi>
-                      </dd>
-                      <dt>Intended use</dt>
-                      <dd>{formatUtcSeconds(brief.useAt)}</dd>
-                    </>
-                  )}
-                  <dt>Starts</dt>
-                  <dd>{formatUtcSeconds(terms.validFrom)}</dd>
-                  <dt>Ends before</dt>
-                  <dd>{formatUtcSeconds(terms.validUntil)}</dd>
-                  {offer && (
-                    <>
-                      <dt>Your payment</dt>
-                      <dd>{formatXlm(offer.purchase.items[file.slot]!.price)} test XLM</dd>
-                      <dt>Your payout address</dt>
-                      <dd className="break-all">{offer.purchase.items[file.slot]!.payee}</dd>
-                    </>
-                  )}
-                </dl>
-                <p className="room-note">
-                  Names are unverified labels. Confirm who sent this and check the client and campaign
-                  independently before signing.
-                </p>
-                {account && intro?.musician && account.displayLabel !== intro.musician && (
-                  <p className="room-note">
-                    The musician name differs from the selected account. Check the alias and public key against your
-                    registration before signing.
-                  </p>
-                )}
-                {wrongKey && (
-                  <p className="sp-alert sp-alert-fail mb-3" role="alert">
-                    The unlocked key doesn’t match this part. Lock it and open the assigned key, or ask your
-                    producer to check the account.
-                  </p>
-                )}
-                {brief && (
-                  <div className="mb-3">
-                    <p className="sp-field-hint mb-3">
-                      The producer included this copy. The label and intended time are unsigned. Compare a
-                      separate copy from the client here.
-                    </p>
+        )}
+      </StudioHeading>
+      <section className="fc-band musician-review" aria-label="Musician approval">
+        <GridTick className="fc-tick-bl" />
+        <GridTick className="fc-tick-br" />
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            const values = new FormData(event.currentTarget)
+            void run(() => sign(values))
+          }}
+        >
+          <fieldset disabled={busy} className="fieldset-reset">
+            {offer && (
+              <Steps
+                label="Final approval checklist"
+                steps={[
+                  ['Confirm recording', matched, 'recording-input'],
+                  ['Signing key', !!key || signed?.kind === 'consent', 'signing-setup'],
+                  [
+                    'Review full order',
+                    !!approved || signed?.kind === 'consent',
+                    matched ? 'final-order' : 'recording-input',
+                  ],
+                  [
+                    'Sign & return',
+                    signed?.kind === 'consent',
+                    matched ? 'quote-preview' : 'recording-input',
+                  ],
+                ]}
+              />
+            )}
+            {request && (
+              <Steps
+                steps={[
+                  ['Confirm recording', matched, 'recording-input'],
+                  ['Signing key', !!key || signed?.kind === 'quote', 'signing-setup'],
+                  ['Payment account', addressReady, matched ? 'payout-input' : 'recording-input'],
+                  ['Choose price', priceReady, matched ? 'price-input' : 'recording-input'],
+                  ['Review permissions', !!review, matched ? 'permissions-input' : 'recording-input'],
+                  [
+                    'Sign & return',
+                    signed?.kind === 'quote',
+                    review ? 'quote-preview' : matched ? 'permissions-input' : 'recording-input',
+                  ],
+                ]}
+              />
+            )}
+            <div className="contribution-files">
+              <div className="console-masters">
+                <div className="master-slot">
+                  <div className="master-slot-head">
+                    <div className="master-slot-info">
+                      <span className="master-slot-title">Request or offer</span>
+                      <span className="master-slot-file">{fileName || 'request.json / offer.json'}</span>
+                    </div>
                     <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
-                      Compare my brief
                       <input
-                        className="sr-only-file"
                         type="file"
+                        aria-label="Request or offer file"
                         accept=".json"
-                        aria-label="Compare my brief"
-                        onChange={(e) => {
-                          const selected = e.target.files?.[0]
-                          e.target.value = ''
-                          if (!selected) return
-                          compare('blocked')
+                        className="sr-only-file"
+                        onChange={(event) => {
+                          const input = event.target.files?.[0]
+                          if (!input) return
+                          event.target.value = ''
+                          openFile(input)
+                        }}
+                      />
+                      <IconFile size={13} />
+                      <span>{fileName ? 'Replace' : 'Browse'}</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="master-slot">
+                  <div className="master-slot-head">
+                    <div className="master-slot-info">
+                      <span className="master-slot-title">Your source WAV</span>
+                      <span className="master-slot-file">{sourceName || 'Mono 48 kHz WAV'}</span>
+                    </div>
+                    <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
+                      <input
+                        type="file"
+                        id="recording-input"
+                        aria-label="Your original recording"
+                        accept=".wav"
+                        className="sr-only-file"
+                        onChange={(event) => {
+                          const input = event.target.files?.[0]
+                          if (!input) return
+                          event.target.value = ''
+                          priced(false)
+                          addressed(false)
+                          setReview(undefined)
+                          setFlags(0)
+                          play(undefined)
+                          setSource(undefined)
+                          setSourceName(input.name)
                           void run(async () => {
-                            const b = await readBrief(selected)
-                            if (
-                              b.label !== brief.label ||
-                              b.campaignId !== brief.campaignId ||
-                              b.recipientId !== brief.recipientId ||
-                              b.useAt !== brief.useAt
-                            )
-                              return
-                            compare('match')
+                            const { digest, frames, hasMetadata } = await importMonoFile(input)
+                            if (hasMetadata) setSourceName(input.name + ' · Extra WAV metadata ignored')
+                            play(input)
+                            setSource({ digest, frames })
                           })
                         }}
                       />
+                      <IconUpload size={13} />
+                      <span>{sourceName ? 'Replace' : 'Browse'}</span>
                     </label>
-                    {comparison === 'match' && (
-                      <p role="status" className="room-note">
-                        Both copies have the same label, IDs and intended use.
-                      </p>
-                    )}
-                    {comparison === 'blocked' && !busy && (
-                      <p role="alert" className="sp-alert sp-alert-fail mt-3">
-                        Couldn’t match the briefs. Check the file with the client or ask for a corrected
-                        invitation. Signing is paused.
-                      </p>
-                    )}
                   </div>
-                )}
-                <div>
-                  <button
-                    type="button"
-                    className="fc-btn fc-btn-secondary fc-btn-sm"
-                    onClick={() => setShowVerification(true)}
-                  >
-                    <IconInfo size={14} />
-                    <span>View verification details</span>
-                  </button>
-                  <Dialog.Root open={showVerification} onOpenChange={setShowVerification}>
-                    <Dialog.Portal>
-                      <Dialog.Overlay className="scrim" />
-                      <Dialog.Content className="inspector" aria-label="Verification details">
-                        <div className="sp-modal-head">
-                          <div>
-                            <Dialog.Title>Verification details</Dialog.Title>
-                            <Dialog.Description>
-                              Recording digest, network, and contract identifiers for this request.
-                            </Dialog.Description>
-                          </div>
-                          <Dialog.Close asChild>
-                            <button
-                              type="button"
-                              className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
-                              aria-label="Close"
-                            >
-                              <IconX size={15} />
-                            </button>
-                          </Dialog.Close>
-                        </div>
-                        {source && (
-                          <div className="mt-3">
-                            <Fingerprint label="Selected recording SHA-256" value={source.digest} />
-                          </div>
-                        )}
-                        <dl className="kv-grid mt-3">
-                          <dt>Expected recording</dt>
-                          <dd>
-                            <Fingerprint label="Expected recording" value={expected ?? ''} />
-                          </dd>
-                          <dt>Stellar testnet</dt>
-                          <dd>
-                            <Fingerprint label="Network ID" value={context.networkId} />
-                          </dd>
-                          <dt>Checkout contract</dt>
-                          <dd>
-                            <Fingerprint label="Checkout contract" value={context.checkout} />
-                          </dd>
-                          <dt>Payer</dt>
-                          <dd>
-                            <Fingerprint label="Payer G account" value={context.payer} />
-                          </dd>
-                          <dt>Order</dt>
-                          <dd>
-                            <Fingerprint label="Order ID" value={context.orderId} />
-                          </dd>
-                    <dt>Campaign</dt>
-                    <dd>
-                      <Fingerprint label="Campaign ID" value={terms.campaignId} />
-                    </dd>
-                    <dt>Recipient</dt>
-                    <dd>
-                      <Fingerprint label="Recipient ID" value={terms.recipientId} />
-                    </dd>
-                    <dt>Editor</dt>
-                    <dd>
-                      <Fingerprint label="Editor key" value={terms.editor} />
-                    </dd>
-                    <dt>Use period (UTC)</dt>
-                    <dd>
-                      {formatUtcSeconds(terms.validFrom)} to {formatUtcSeconds(terms.validUntil)}
-                    </dd>
-                        </dl>
-                      </Dialog.Content>
-                    </Dialog.Portal>
-                  </Dialog.Root>
                 </div>
               </div>
-              {!source && (
-                <p>
-                  A preview cannot confirm the recording. Choose your own original {parts[file.slot]} WAV
-                  above to compare its samples.
+            </div>
+
+            {url && (
+              <>
+                <p className="room-note mt-3">
+                  Listen to your own export. Check the take and part against your session before approving.
                 </p>
-              )}
-              {matched && (
-                <>
-                  <Arrangement recipe={terms.initialRecipe} />
+                <audio className="mt-3 w-full" aria-label="Listen to your recording" controls src={url} />
+              </>
+            )}
+            {source && (
+              <div className="mt-3 flex items-center gap-2 flex-wrap">
+                <span className="sp-field-hint">Recording</span>
+                <bdi>{sourceName}</bdi>
+                <span className="sp-mono">({(source.frames / 48000).toFixed(2)} s)</span>
+              </div>
+            )}
 
-                  {request && (
-                    <fieldset
-                      key={fileName}
-                      className="sp-card fieldset-reset quote-form"
-                      onChange={() => {
-                        setError('')
-                        approve(null)
-                        setReview(undefined)
-                        store(undefined)
-                        setStatus('')
-                      }}
-                    >
-                      <h3>What would you like to charge?</h3>
-                      <p className="room-note">
-                        Test XLM has no cash value. Set a deadline for the producer to accept this price.
-                        You’ll review the full order separately.
+            {file && context && terms && (
+              <div className="flex flex-col gap-4 mt-4">
+                {source && (
+                  <div
+                    role="status"
+                    className={matched ? 'sp-alert sp-alert-pass' : 'sp-alert sp-alert-fail'}
+                  >
+                    {matched
+                      ? 'Recording matches.'
+                      : 'Recording mismatch. Ask the producer which original ' +
+                        parts[file.slot] +
+                        ' WAV they used. Replace your recording with that exact export to continue.'}
+                  </div>
+                )}
+
+                <div className="sp-card-subtle musician-brief">
+                  <div className="invitation-heading">
+                    <SleevePrint id={terms.campaignId} />
+                    <h3>
+                      <bdi>{intro?.project || 'Unnamed campaign'}</bdi>
+                    </h3>
+                  </div>
+                  <dl className="kv-grid mt-3">
+                    <dt>Requested by</dt>
+                    <dd>
+                      <bdi>{intro?.producer || 'Name not provided'}</bdi>
+                    </dd>
+                    <dt>Client</dt>
+                    <dd>
+                      <bdi>{intro?.client || 'Name not provided'}</bdi>
+                    </dd>
+                    <dt>Recording</dt>
+                    <dd>
+                      {parts[file.slot]}{' '}
+                      {intro?.musician && (
+                        <>
+                          {' '}
+                          · <bdi>{intro.musician}</bdi>
+                        </>
+                      )}
+                    </dd>
+                    {account !== undefined && (
+                      <>
+                        <dt>Producer’s selection</dt>
+                        <dd>
+                          {account ? (
+                            <span className="flex flex-wrap gap-2 items-center">
+                              <bdi>{account.displayLabel}</bdi>
+                              <Fingerprint label="Selected signing key" value={account.publicKey} />
+                            </span>
+                          ) : (
+                            'Open to the reviewed roster'
+                          )}
+                        </dd>
+                      </>
+                    )}
+                    <dt>Use</dt>
+                    <dd>Advertising</dd>
+                    {brief && (
+                      <>
+                        <dt>Forwarded brief</dt>
+                        <dd>
+                          <bdi>{brief.label}</bdi>
+                        </dd>
+                        <dt>Intended use</dt>
+                        <dd>{formatUtcSeconds(brief.useAt)}</dd>
+                      </>
+                    )}
+                    <dt>Starts</dt>
+                    <dd>{formatUtcSeconds(terms.validFrom)}</dd>
+                    <dt>Ends before</dt>
+                    <dd>{formatUtcSeconds(terms.validUntil)}</dd>
+                    {offer && (
+                      <>
+                        <dt>Your payment</dt>
+                        <dd>{formatXlm(offer.purchase.items[file.slot]!.price)} test XLM</dd>
+                        <dt>Your payout address</dt>
+                        <dd className="break-all">{offer.purchase.items[file.slot]!.payee}</dd>
+                      </>
+                    )}
+                  </dl>
+                  <p className="room-note">
+                    Names are unverified labels. Confirm who sent this and check the client and campaign
+                    independently before signing.
+                  </p>
+                  {account && intro?.musician && account.displayLabel !== intro.musician && (
+                    <p className="room-note">
+                      The musician name differs from the selected account. Check the alias and public key
+                      against your registration before signing.
+                    </p>
+                  )}
+                  {wrongKey && (
+                    <p className="sp-alert sp-alert-fail mb-3" role="alert">
+                      The unlocked key doesn’t match this part. Lock it and open the assigned key, or ask your
+                      producer to check the account.
+                    </p>
+                  )}
+                  {brief && (
+                    <div className="mb-3">
+                      <p className="sp-field-hint mb-3">
+                        The producer included this copy. The label and intended time are unsigned. Compare a
+                        separate copy from the client here.
                       </p>
-                      <div className="grid-2">
-                        <label className="sp-field">
-                          Price in XLM
-                          <input
-                            name="price"
-                            id="price-input"
-                            onChange={(e) => {
-                              try {
-                                priced(parseXlm(e.target.value) > 0n)
-                              } catch {
-                                priced(false)
-                              }
-                            }}
-                            className="sp-input sp-input-mono"
-                            inputMode="decimal"
-                            placeholder="2"
-                            required
-                          />
-                        </label>
-                        <label className="sp-field">
-                          Accept before (UTC)
-                          <input
-                            name="deadline"
-                            type="datetime-local"
-                            step="1"
-                            className="sp-input"
-                            required
-                            value={deadlineInput}
-                            onChange={(e) => {
-                              setDeadlineInput(e.target.value)
-                              approve(null)
-                            }}
-                          />
-                        </label>
-                      </div>
-
-                      <label className="sp-field mt-3">
-                        Payout address (G...)
+                      <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
+                        Compare my brief
                         <input
-                          name="payee"
-                          id="payout-input"
-                          autoComplete="off"
-                          spellCheck={false}
-                          onChange={(e) => addressed(validPayout(e.target.value))}
-                          className="sp-input sp-input-mono"
-                          placeholder="G..."
-                          required
+                          className="sr-only-file"
+                          type="file"
+                          accept=".json"
+                          aria-label="Compare my brief"
+                          onChange={(e) => {
+                            const selected = e.target.files?.[0]
+                            e.target.value = ''
+                            if (!selected) return
+                            compare('blocked')
+                            void run(async () => {
+                              const b = await readBrief(selected)
+                              if (
+                                b.label !== brief.label ||
+                                b.campaignId !== brief.campaignId ||
+                                b.recipientId !== brief.recipientId ||
+                                b.useAt !== brief.useAt
+                              )
+                                return
+                              compare('match')
+                            })
+                          }}
                         />
                       </label>
-
-                      <div className="mt-3">
-                        <p className="sp-field-hint mb-3">
-                          Copy the public address from your Stellar testnet wallet. Check it against
-                          your registered payout. Keep your wallet secret private.
+                      {comparison === 'match' && (
+                        <p role="status" className="room-note">
+                          Both copies have the same label, IDs and intended use.
                         </p>
-                        <PayoutHelp />
-                        <h3 id="permissions-input" tabIndex={-1}>
-                          What can they do with your recording?
-                        </h3>
-                        {!terms.initialRecipe && (
-                          <p className="room-note">
-                            This request allows a flexible arrangement. If you don’t want shorter versions,
-                            ask for a locked arrangement before quoting.
+                      )}
+                      {comparison === 'blocked' && !busy && (
+                        <p role="alert" className="sp-alert sp-alert-fail mt-3">
+                          Couldn’t match the briefs. Check the file with the client or ask for a corrected
+                          invitation. Signing is paused.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <div>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-secondary fc-btn-sm"
+                      onClick={() => setShowVerification(true)}
+                    >
+                      <IconInfo size={14} />
+                      <span>View verification details</span>
+                    </button>
+                    <Dialog.Root open={showVerification} onOpenChange={setShowVerification}>
+                      <Dialog.Portal>
+                        <Dialog.Overlay className="scrim" />
+                        <Dialog.Content className="inspector" aria-label="Verification details">
+                          <div className="sp-modal-head">
+                            <div>
+                              <Dialog.Title>Verification details</Dialog.Title>
+                              <Dialog.Description>
+                                Recording digest, network, and contract identifiers for this request.
+                              </Dialog.Description>
+                            </div>
+                            <Dialog.Close asChild>
+                              <button
+                                type="button"
+                                className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                                aria-label="Close"
+                              >
+                                <IconX size={15} />
+                              </button>
+                            </Dialog.Close>
+                          </div>
+                          {source && (
+                            <div className="mt-3">
+                              <Fingerprint label="Selected recording SHA-256" value={source.digest} />
+                            </div>
+                          )}
+                          <dl className="kv-grid mt-3">
+                            <dt>Expected recording</dt>
+                            <dd>
+                              <Fingerprint label="Expected recording" value={expected ?? ''} />
+                            </dd>
+                            <dt>Stellar testnet</dt>
+                            <dd>
+                              <Fingerprint label="Network ID" value={context.networkId} />
+                            </dd>
+                            <dt>Checkout contract</dt>
+                            <dd>
+                              <Fingerprint label="Checkout contract" value={context.checkout} />
+                            </dd>
+                            <dt>Payer</dt>
+                            <dd>
+                              <Fingerprint label="Payer G account" value={context.payer} />
+                            </dd>
+                            <dt>Order</dt>
+                            <dd>
+                              <Fingerprint label="Order ID" value={context.orderId} />
+                            </dd>
+                            <dt>Campaign</dt>
+                            <dd>
+                              <Fingerprint label="Campaign ID" value={terms.campaignId} />
+                            </dd>
+                            <dt>Recipient</dt>
+                            <dd>
+                              <Fingerprint label="Recipient ID" value={terms.recipientId} />
+                            </dd>
+                            <dt>Editor</dt>
+                            <dd>
+                              <Fingerprint label="Editor key" value={terms.editor} />
+                            </dd>
+                            <dt>Use period (UTC)</dt>
+                            <dd>
+                              {formatUtcSeconds(terms.validFrom)} to {formatUtcSeconds(terms.validUntil)}
+                            </dd>
+                          </dl>
+                        </Dialog.Content>
+                      </Dialog.Portal>
+                    </Dialog.Root>
+                  </div>
+                </div>
+                {!source && (
+                  <p>
+                    A preview cannot confirm the recording. Choose your own original {parts[file.slot]} WAV
+                    above to compare its samples.
+                  </p>
+                )}
+                {matched && (
+                  <>
+                    <Arrangement recipe={terms.initialRecipe} />
+
+                    {request && (
+                      <fieldset
+                        key={fileName}
+                        className="sp-card fieldset-reset quote-form"
+                        onChange={() => {
+                          setError('')
+                          approve(null)
+                          setReview(undefined)
+                          store(undefined)
+                          setStatus('')
+                        }}
+                      >
+                        <h3>What would you like to charge?</h3>
+                        <p className="room-note">
+                          Test XLM has no cash value. Set a deadline for the producer to accept this price.
+                          You’ll review the full order separately.
+                        </p>
+                        <div className="grid-2">
+                          <label className="sp-field">
+                            Price in XLM
+                            <input
+                              name="price"
+                              id="price-input"
+                              onChange={(e) => {
+                                try {
+                                  priced(parseXlm(e.target.value) > 0n)
+                                } catch {
+                                  priced(false)
+                                }
+                              }}
+                              className="sp-input sp-input-mono"
+                              inputMode="decimal"
+                              placeholder="2"
+                              required
+                            />
+                          </label>
+                          <label className="sp-field">
+                            Accept before (UTC)
+                            <input
+                              name="deadline"
+                              type="datetime-local"
+                              step="1"
+                              className="sp-input"
+                              required
+                              value={deadlineInput}
+                              onChange={(e) => {
+                                setDeadlineInput(e.target.value)
+                                approve(null)
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        <label className="sp-field mt-3">
+                          Payout address (G...)
+                          <input
+                            name="payee"
+                            id="payout-input"
+                            autoComplete="off"
+                            spellCheck={false}
+                            onChange={(e) => addressed(validPayout(e.target.value))}
+                            className="sp-input sp-input-mono"
+                            placeholder="G..."
+                            required
+                          />
+                        </label>
+
+                        <div className="mt-3">
+                          <p className="sp-field-hint mb-3">
+                            Copy the public address from your Stellar testnet wallet. Check it against your
+                            registered payout. Keep your wallet secret private.
                           </p>
-                        )}
-                        <div className="rights-grid mt-2">
-                          {rights.map(([title, desc], i) => (
-                            <label key={title} className="right-toggle">
-                              <input
-                                type="checkbox"
-                                checked={!!(flags & (1 << i))}
-                                onChange={() => setFlags(flags ^ (1 << i))}
-                              />
-                              <div>
-                                <strong>{title}</strong>
-                                <span>{desc}</span>
-                              </div>
-                            </label>
+                          <PayoutHelp />
+                          <h3 id="permissions-input" tabIndex={-1}>
+                            What can they do with your recording?
+                          </h3>
+                          {!terms.initialRecipe && (
+                            <p className="room-note">
+                              This request allows a flexible arrangement. If you don’t want shorter versions,
+                              ask for a locked arrangement before quoting.
+                            </p>
+                          )}
+                          <div className="rights-grid mt-2">
+                            {rights.map(([title, desc], i) => (
+                              <label key={title} className="right-toggle">
+                                <input
+                                  type="checkbox"
+                                  checked={!!(flags & (1 << i))}
+                                  onChange={() => setFlags(flags ^ (1 << i))}
+                                />
+                                <div>
+                                  <strong>{title}</strong>
+                                  <span>{desc}</span>
+                                </div>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+
+                        <label className="sp-field mt-3">
+                          Agreement
+                          <textarea name="agreement" className="sp-textarea" required maxLength={16384} />
+                        </label>
+                        <p className="sp-field-hint mt-2">
+                          Describe what the client may use, where and for how long. Make sure the text agrees
+                          with the permissions above.
+                        </p>
+                        <button
+                          className="fc-btn fc-btn-primary mt-4"
+                          type="button"
+                          onClick={(e) => reviewQuote(e.currentTarget.form!)}
+                        >
+                          Review my quote
+                        </button>
+                      </fieldset>
+                    )}
+
+                    {offer && (
+                      <div className="sp-card" id="final-order" tabIndex={-1}>
+                        <p className="room-note">
+                          Signing consent approves the full order below. Check all three payments and your
+                          agreement against your quote.
+                        </p>
+                        <h4>Payments in this order</h4>
+                        <dl className="kv-grid my-3">
+                          {offer.purchase.items.map((item) => (
+                            <div key={item.slot} className="contents">
+                              <dt className="capitalize">{parts[item.slot]}</dt>
+                              <dd>
+                                {formatXlm(item.price)} test XLM · accept before{' '}
+                                {formatUtcSeconds(item.acceptBefore)}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                        <div>
+                          <button
+                            type="button"
+                            className="fc-btn fc-btn-secondary fc-btn-sm"
+                            onClick={() => setShowOfferTable(true)}
+                          >
+                            <IconInfo size={14} />
+                            <span>Check all signing keys and payment accounts</span>
+                          </button>
+                          <Dialog.Root open={showOfferTable} onOpenChange={setShowOfferTable}>
+                            <Dialog.Portal>
+                              <Dialog.Overlay className="scrim" />
+                              <Dialog.Content
+                                className="inspector inspector-wide"
+                                aria-label="Signing keys and payment accounts"
+                              >
+                                <div className="sp-modal-head">
+                                  <div>
+                                    <Dialog.Title>Order summary</Dialog.Title>
+                                    <Dialog.Description>
+                                      Check every musician key and payout destination before signing consent.
+                                    </Dialog.Description>
+                                  </div>
+                                  <Dialog.Close asChild>
+                                    <button
+                                      type="button"
+                                      className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                                      aria-label="Close"
+                                    >
+                                      <IconX size={15} />
+                                    </button>
+                                  </Dialog.Close>
+                                </div>
+                                <div className="mt-3">
+                                  <Fingerprint label="Order digest" value={hex(offerDigest(offer, 0))} />
+                                </div>
+                                <div className="overflow-x-auto mt-3">
+                                  <table className="sp-table">
+                                    <thead>
+                                      <tr>
+                                        <th>Part</th>
+                                        <th>Musician</th>
+                                        <th>Payout</th>
+                                        <th className="col-num">Price</th>
+                                        <th>Expires</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {offer.purchase.items.map((item) => (
+                                        <tr key={item.slot}>
+                                          <td>
+                                            <strong className="capitalize">{parts[item.slot]}</strong>
+                                          </td>
+                                          <td>
+                                            <Fingerprint
+                                              label={`${parts[item.slot]} key`}
+                                              value={item.musician}
+                                            />
+                                          </td>
+                                          <td>
+                                            <Fingerprint
+                                              label={`${parts[item.slot]} payout`}
+                                              value={item.payee}
+                                            />
+                                          </td>
+                                          <td className="sp-mono col-num">{formatXlm(item.price)} XLM</td>
+                                          <td>{formatUtcSeconds(item.acceptBefore)}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </Dialog.Content>
+                            </Dialog.Portal>
+                          </Dialog.Root>
+                        </div>
+                        <h4 className="mt-4">Your agreement</h4>
+                        <pre className="agreement-pre mt-2">{offer.privateTerms.agreement}</pre>
+                        <div className="rights-summary mt-2">
+                          {rights.map(([title], i) => (
+                            <StatusBadge
+                              key={title}
+                              tone={offer.privateTerms.flags & (1 << i) ? 'pass' : 'neutral'}
+                            >
+                              {title}: {offer.privateTerms.flags & (1 << i) ? 'Yes' : 'No'}
+                            </StatusBadge>
                           ))}
                         </div>
                       </div>
+                    )}
 
-                      <label className="sp-field mt-3">
-                        Agreement
-                        <textarea name="agreement" className="sp-textarea" required maxLength={16384} />
-                      </label>
-                      <p className="sp-field-hint mt-2">
-                        Describe what the client may use, where and for how long. Make sure the text agrees
-                        with the permissions above.
-                      </p>
-                      <button
-                        className="fc-btn fc-btn-primary mt-4"
-                        type="button"
-                        onClick={(e) => reviewQuote(e.currentTarget.form!)}
+                    {(offer || review) && (
+                      <div
+                        className="sp-card-subtle"
+                        id="quote-preview"
+                        tabIndex={-1}
+                        style={{ scrollMarginTop: 76 }}
                       >
-                        Review my quote
-                      </button>
-                    </fieldset>
-                  )}
-
-                  {offer && (
-                    <div className="sp-card" id="final-order" tabIndex={-1}>
-                      <p className="room-note">
-                        Signing consent approves the full order below. Check all three payments and your
-                        agreement against your quote.
-                      </p>
-                      <h4>Payments in this order</h4>
-                      <dl className="kv-grid my-3">
-                        {offer.purchase.items.map((item) => (
-                          <div key={item.slot} className="contents">
-                            <dt className="capitalize">{parts[item.slot]}</dt>
-                            <dd>
-                              {formatXlm(item.price)} test XLM · accept before{' '}
-                              {formatUtcSeconds(item.acceptBefore)}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                      <div>
-                        <button
-                          type="button"
-                          className="fc-btn fc-btn-secondary fc-btn-sm"
-                          onClick={() => setShowOfferTable(true)}
-                        >
-                          <IconInfo size={14} />
-                          <span>Check all signing keys and payment accounts</span>
-                        </button>
-                        <Dialog.Root open={showOfferTable} onOpenChange={setShowOfferTable}>
-                          <Dialog.Portal>
-                            <Dialog.Overlay className="scrim" />
-                            <Dialog.Content
-                              className="inspector inspector-wide"
-                              aria-label="Signing keys and payment accounts"
+                        {review && request && (
+                          <>
+                            <h3>
+                              {review.price} test XLM for {parts[file.slot]}
+                            </h3>
+                            <p className="room-note break-all">
+                              Pay to {review.payee} · Accept before {deadlineInput.replace('T', ' ')} UTC
+                            </p>
+                            <p>
+                              {rights
+                                .filter((_, i) => flags & (1 << i))
+                                .map(([name]) => name)
+                                .join(' · ') || 'No permissions selected'}
+                            </p>
+                            <pre className="agreement-pre my-3">{review.agreement}</pre>
+                          </>
+                        )}
+                        <label className="consent-check">
+                          <input
+                            type="checkbox"
+                            disabled={!key || comparison === 'blocked'}
+                            checked={approved}
+                            onChange={(event) =>
+                              approve(event.target.checked && key ? { key, snapshot: snapshot() } : null)
+                            }
+                          />
+                          <span>
+                            I approve this{' '}
+                            {offer ? 'entire order and my agreement' : 'recording, price and terms'}. I
+                            matched my own recording and confirmed the client and payout.
+                          </span>
+                        </label>
+                        {!key && !signed && (
+                          <div className="flex flex-wrap items-center gap-2 mt-2">
+                            <button
+                              className="fc-btn fc-btn-secondary fc-btn-sm"
+                              type="button"
+                              onClick={() => {
+                                if (onOpenKey) onOpenKey()
+                                else
+                                  document.getElementById('signing-setup')?.scrollIntoView({ block: 'start' })
+                              }}
                             >
-                              <div className="sp-modal-head">
-                                <div>
-                                  <Dialog.Title>Order summary</Dialog.Title>
-                                  <Dialog.Description>
-                                    Check every musician key and payout destination before signing consent.
-                                  </Dialog.Description>
-                                </div>
-                                <Dialog.Close asChild>
-                                  <button
-                                    type="button"
-                                    className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
-                                    aria-label="Close"
-                                  >
-                                    <IconX size={15} />
-                                  </button>
-                                </Dialog.Close>
-                              </div>
-                              <div className="mt-3">
-                                <Fingerprint label="Order digest" value={hex(offerDigest(offer, 0))} />
-                              </div>
-                              <div className="overflow-x-auto mt-3">
-                                <table className="sp-table">
-                                  <thead>
-                                    <tr>
-                                      <th>Part</th>
-                                      <th>Musician</th>
-                                      <th>Payout</th>
-                                      <th className="col-num">Price</th>
-                                      <th>Expires</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody>
-                                    {offer.purchase.items.map((item) => (
-                                      <tr key={item.slot}>
-                                        <td>
-                                          <strong className="capitalize">{parts[item.slot]}</strong>
-                                        </td>
-                                        <td>
-                                          <Fingerprint label={`${parts[item.slot]} key`} value={item.musician} />
-                                        </td>
-                                        <td>
-                                          <Fingerprint label={`${parts[item.slot]} payout`} value={item.payee} />
-                                        </td>
-                                        <td className="sp-mono col-num">{formatXlm(item.price)} XLM</td>
-                                        <td>{formatUtcSeconds(item.acceptBefore)}</td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </Dialog.Content>
-                          </Dialog.Portal>
-                        </Dialog.Root>
-                      </div>
-                      <h4 className="mt-4">Your agreement</h4>
-                      <pre className="agreement-pre mt-2">{offer.privateTerms.agreement}</pre>
-                      <div className="rights-summary mt-2">
-                        {rights.map(([title], i) => (
-                          <StatusBadge
-                            key={title}
-                            tone={offer.privateTerms.flags & (1 << i) ? 'pass' : 'neutral'}
-                          >
-                            {title}: {offer.privateTerms.flags & (1 << i) ? 'Yes' : 'No'}
-                          </StatusBadge>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {(offer || review) && (
-                    <div
-                      className="sp-card-subtle"
-                      id="quote-preview"
-                      tabIndex={-1}
-                      style={{ scrollMarginTop: 76 }}
-                    >
-                      {review && request && (
-                        <>
-                          <h3>
-                            {review.price} test XLM for {parts[file.slot]}
-                          </h3>
-                          <p className="room-note break-all">
-                            Pay to {review.payee} · Accept before {deadlineInput.replace('T', ' ')} UTC
-                          </p>
-                          <p>
-                            {rights
-                              .filter((_, i) => flags & (1 << i))
-                              .map(([name]) => name)
-                              .join(' · ') || 'No permissions selected'}
-                          </p>
-                          <pre className="agreement-pre my-3">{review.agreement}</pre>
-                        </>
-                      )}
-                      <label className="consent-check">
-                        <input
-                          type="checkbox"
-                          disabled={!key || comparison === 'blocked'}
-                          checked={approved}
-                          onChange={(event) =>
-                            approve(event.target.checked && key ? { key, snapshot: snapshot() } : null)
-                          }
-                        />
-                        <span>
-                          I approve this{' '}
-                          {offer ? 'entire order and my agreement' : 'recording, price and terms'}. I matched
-                          my own recording and confirmed the client and payout.
-                        </span>
-                      </label>
-                      {!key && !signed && (
-                        <div className="flex flex-wrap items-center gap-2 mt-2">
-                          <button
-                            className="fc-btn fc-btn-secondary fc-btn-sm"
-                            type="button"
-                            onClick={() => {
-                              if (onOpenKey) onOpenKey()
-                              else document.getElementById('signing-setup')?.scrollIntoView({ block: 'start' })
-                            }}
-                          >
-                            <IconKey size={13} />
-                            <span>
-                              {wrongKey
-                                ? 'Switch to the assigned signing key'
-                                : 'Set up or unlock my signing key'}
+                              <IconKey size={13} />
+                              <span>
+                                {wrongKey
+                                  ? 'Switch to the assigned signing key'
+                                  : 'Set up or unlock my signing key'}
+                              </span>
+                            </button>
+                            <span className="sp-field-hint">
+                              before signing. Keep your private key to yourself.
                             </span>
+                          </div>
+                        )}
+                        <div className="mt-3">
+                          <button
+                            type="submit"
+                            className="fc-btn fc-btn-primary"
+                            disabled={!approved || !key || !matched || comparison === 'blocked'}
+                          >
+                            {offer ? 'Sign consent' : 'Sign quote'}
                           </button>
-                          <span className="sp-field-hint">before signing. Keep your private key to yourself.</span>
                         </div>
-                      )}
-                      <div className="mt-3">
-                        <button
-                          type="submit"
-                          className="fc-btn fc-btn-primary"
-                          disabled={!approved || !key || !matched || comparison === 'blocked'}
-                        >
-                          {offer ? 'Sign consent' : 'Sign quote'}
-                        </button>
                       </div>
-                    </div>
-                  )}
-                </>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </fieldset>
+        </form>
+
+        {!file && !import.meta.env.STEMPROOF_SITE && (
+          <p className="section-lead mt-4">
+            Invited to join a roster? Create a musician key below and share only your public details.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="sp-alert sp-alert-fail mt-3">
+            {error}
+          </p>
+        )}
+        {status && (
+          <div role="status" className="sp-alert sp-alert-pass mt-3">
+            <p>
+              {status}{' '}
+              {!signed?.reply && (
+                <>Send only the downloaded {signed?.kind} file to the producer privately. </>
+              )}
+              {signed?.kind === 'quote'
+                ? 'Open the final offer here with your original WAV. Unlock again and review all three payments.'
+                : 'Ask for the delivery and check your payout under License & splits after checkout.'}
+            </p>
+            <div className="flex flex-wrap items-center gap-3 mt-3">
+              {signed?.reply && (
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  onClick={() =>
+                    savePrivate(
+                      signed.part + '-' + signed.kind,
+                      JSON.parse(new TextDecoder().decode(signed.read())),
+                    )
+                  }
+                >
+                  Download private copy
+                </button>
+              )}
+              <MessageCopy
+                text={
+                  'I’ve attached my signed ' +
+                  signed?.kind +
+                  ' for ' +
+                  (intro?.project || 'your campaign') +
+                  '. Please import it under contributor approvals.'
+                }
+                label="Copy reply"
+              />
+              {signed?.kind === 'consent' && import.meta.env.STEMPROOF_SITE && (
+                <a href="#verify" className="fc-btn fc-btn-secondary fc-btn-sm">
+                  <span>Check payment on a delivered WAV</span>
+                  <IconArrowRight size={14} />
+                </a>
+              )}
+              {share && signed && (
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  onClick={() => share(signed)}
+                >
+                  Share signed response
+                </button>
               )}
             </div>
-          )}
-        </fieldset>
-      </form>
-
-      {!file && (
-        <p className="section-lead mt-4">
-          {!import.meta.env.STEMPROOF_SITE &&
-            'Invited to join a roster? Create a musician key below and share only your public details.'}
-          {import.meta.env.STEMPROOF_SITE && (
-            <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#new">
-              <span>Prepare a request as a producer</span>
-              <IconArrowRight size={14} />
-            </a>
-          )}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="sp-alert sp-alert-fail mt-3">
-          {error}
-        </p>
-      )}
-      {status && (
-        <div role="status" className="sp-alert sp-alert-pass mt-3">
-          <p>
-            {status}{' '}
-            {!signed?.reply && (
-              <>Send only the downloaded {signed?.kind} file to the producer privately. </>
-            )}
-            {signed?.kind === 'quote'
-              ? 'Open the final offer here with your original WAV. Unlock again and review all three payments.'
-              : 'Ask for the delivery and check your payout under License & splits after checkout.'}
-          </p>
-          <div className="flex flex-wrap items-center gap-3 mt-3">
-            {signed?.reply && (
-              <button
-                type="button"
-                className="fc-btn fc-btn-secondary fc-btn-sm"
-                onClick={() =>
-                  savePrivate(
-                    signed.part + '-' + signed.kind,
-                    JSON.parse(new TextDecoder().decode(signed.read())),
-                  )
-                }
-              >
-                Download private copy
-              </button>
-            )}
-            <MessageCopy
-              text={
-                'I’ve attached my signed ' +
-                signed?.kind +
-                ' for ' +
-                (intro?.project || 'your campaign') +
-                '. Please import it under contributor approvals.'
-              }
-              label="Copy reply"
-            />
-            {signed?.kind === 'consent' && import.meta.env.STEMPROOF_SITE && (
-              <a href="#verify" className="fc-btn fc-btn-secondary fc-btn-sm">
-                <span>Check payment on a delivered WAV</span>
-                <IconArrowRight size={14} />
-              </a>
-            )}
-            {share && signed && (
-              <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => share(signed)}>
-                Share signed response
-              </button>
-            )}
           </div>
-        </div>
-      )}
-    </section>
+        )}
+      </section>
+    </>
   )
 }

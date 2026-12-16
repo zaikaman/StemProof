@@ -3,6 +3,7 @@ import {
   changes,
   type Change,
   type DeliveryFile,
+  StudioHeading,
   Fingerprint,
   formatUtcSeconds,
   openEditor,
@@ -105,14 +106,17 @@ export function Delivery({ delivery }: { delivery: DeliveryFile }) {
   }
   return (
     <main className="viewer fc-frame">
-      <section className="fc-band console-band">
-        <div className="fc-page-head">
-          <h1 className="fc-page-title">{delivery.project}</h1>
+      <StudioHeading
+        title={delivery.project}
+        actions={
           <a href="#team" className="sp-link-btn">
             Back to Team
           </a>
-        </div>
-        <p className="sp-field-hint my-3">Hosted until {new Date(delivery.expires).toLocaleString()}</p>
+        }
+      >
+        <p>Hosted until {new Date(delivery.expires).toLocaleString()}</p>
+      </StudioHeading>
+      <section className="fc-band">
         <dl className="delivery-parties">
           <div>
             <dt>Sender</dt>

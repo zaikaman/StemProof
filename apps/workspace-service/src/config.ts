@@ -11,9 +11,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     if (!value?.trim()) throw Error('Missing ' + key)
     return value
   }
-  function endpoint(key: string) {
+  function endpoint(key: string, loopback = false) {
     const url = URL.parse(required(key))
-    if (!url || url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
+    const host = url?.hostname
+    if (
+      !url ||
+      !(
+        url.protocol === 'https:' ||
+        (loopback && url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(host!))
+      ) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    )
       throw Error('Invalid HTTPS endpoint for ' + key)
     return url
   }
@@ -21,7 +32,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     WORKSPACE_NETWORK: TESTNET.network, WORKSPACE_PROFILE: TESTNET.profile, WORKSPACE_CHECKOUT: TESTNET.checkout,
   })) if (required(key) !== expected) throw Error('Unexpected ' + key)
 
-  const origin = endpoint('WORKSPACE_ORIGIN').origin
+  const origin = endpoint('WORKSPACE_ORIGIN', true).origin
   if (origin !== env.WORKSPACE_ORIGIN) throw Error('Use the exact HTTPS site origin.')
   const database = URL.parse(required('DATABASE_URL'))
   if (!database || !['postgres:', 'postgresql:'].includes(database.protocol) || !database.hostname ||

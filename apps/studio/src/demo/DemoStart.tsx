@@ -6,6 +6,7 @@ import {
   IconPause,
   IconPlay,
   Instrument,
+  StudioHeading,
   StatusBadge,
   Wave,
   formatAudioTime,
@@ -51,111 +52,118 @@ export function DemoStart() {
     }
   }
   return (
-    <section className="fc-band demo-library" aria-busy={busy}>
-      <div className="fc-page-head">
-        <h2 className="fc-page-title">Historical testnet purchases</h2>
-        <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge tone="neutral">Read-only</StatusBadge>
-          {import.meta.env.STEMPROOF_SITE && (
-            <a
-              className="fc-btn fc-btn-primary"
-              href={document.querySelector('meta[name="stemproof-root"]') ? homeHref + '#listen' : '#listen'}
-            >
-              Try the guided comparison
-            </a>
-          )}
-        </div>
-      </div>
-      <div className="demo-date">
-        <time dateTime="2026-12-15">15 December 2026</time>
-        <code>{epoch}</code>
-      </div>
-      <p>
-        Both campaigns use the same mix. The team controls the payer, all three recipients and the editor.
-      </p>
-      <div className="demo-parts">
-        {tracks.length ? (
-          tracks.map((track, i) => <Preview key={track.url} track={track} index={i} />)
-        ) : (
-          <div className="demo-load">
-            <div className="demo-instruments" aria-hidden="true">
-              {parts.map(({ path, slot }) => (
-                <Instrument key={path} index={slot!} />
-              ))}
-            </div>
-            <strong>Preview the individual recordings</strong>
-            <button className="fc-btn fc-btn-secondary" disabled={busy} onClick={() => void load()}>
-              <IconDownload /> Load recordings
-            </button>
-          </div>
-        )}
-      </div>
-      <div className="demo-review">
-        <div className="demo-guide">
-          <h3>Compare the two masters</h3>
-          <ol>
-            <li>Save both masters, both briefs, the sample policy, validators and offline verifier.</li>
-            <li>Confirm the checksums through a separate trusted channel before opening the verifier.</li>
-            <li>
-              Disconnect, open <code>verifier.html</code> and select both WAVs, the review files and Brief A.
-              Switch to Brief B to compare.
-            </li>
-          </ol>
-          <a
-            className="fc-btn fc-btn-primary"
-            href={new URL('downloads/verifier.html', demoBase).href}
-            download="verifier.html"
-          >
-            <IconDownload /> Offline verifier
-          </a>
-          <div className="demo-tools">
-            {[
-              ['Offline editor', 'studio-offline.html'],
-              ['Offline kit checksums', 'SHA256SUMS'],
-              ['Example checksums', 'EXAMPLE-SHA256SUMS'],
-            ].map(([label, name]) => (
+    <>
+      <StudioHeading
+        title="Historical testnet purchases"
+        actions={
+          <>
+            <StatusBadge tone="neutral">Read-only</StatusBadge>
+            {import.meta.env.STEMPROOF_SITE && (
               <a
-                key={name}
-                className="sp-link-btn"
-                href={new URL('downloads/' + name, demoBase).href}
-                download={name}
+                className="fc-btn fc-btn-primary"
+                href={
+                  document.querySelector('meta[name="stemproof-root"]') ? homeHref + '#listen' : '#listen'
+                }
               >
-                {label}
+                Try the guided comparison
               </a>
-            ))}
-          </div>
+            )}
+          </>
+        }
+      >
+        <p>
+          Both campaigns use the same mix. The team controls the payer, all three recipients and the editor.
+        </p>
+      </StudioHeading>
+      <section className="fc-band demo-library" aria-busy={busy}>
+        <div className="demo-date">
+          <time dateTime="2026-12-15">15 December 2026</time>
+          <code>{epoch}</code>
         </div>
-        <div className="demo-files">
-          {Object.entries(downloads).map(([group, files]) => (
-            <div className="demo-row" key={group} role="group" aria-label={group}>
-              <h4>{group}</h4>
-              <div>
-                {files.map(([label, path]) => (
-                  <button
-                    key={path}
-                    className="fc-btn fc-btn-secondary fc-btn-sm"
-                    disabled={busy}
-                    onClick={() => void load(path)}
-                  >
-                    <IconDownload size={14} /> {label}
-                  </button>
+        <div className="demo-parts">
+          {tracks.length ? (
+            tracks.map((track, i) => <Preview key={track.url} track={track} index={i} />)
+          ) : (
+            <div className="demo-load">
+              <div className="demo-instruments" aria-hidden="true">
+                {parts.map(({ path, slot }) => (
+                  <Instrument key={path} index={slot!} />
                 ))}
               </div>
+              <strong>Preview the individual recordings</strong>
+              <button className="fc-btn fc-btn-secondary" disabled={busy} onClick={() => void load()}>
+                <IconDownload /> Load recordings
+              </button>
             </div>
-          ))}
-          <p>Each master includes its proof. The listening WAV needs the backup for A.</p>
+          )}
         </div>
-      </div>
-      {message && (
-        <p className="sp-alert sp-alert-fail mt-3" role="alert">
-          {message}
-        </p>
-      )}
-      <footer>
-        These synthetic recordings and review files are for this testnet example only. For client work, obtain
-        the brief from the client and the review files from an independent reviewer.
-      </footer>
-    </section>
+        <div className="demo-review">
+          <div className="demo-guide">
+            <h3>Compare the two masters</h3>
+            <ol>
+              <li>Save both masters, both briefs, the sample policy, validators and offline verifier.</li>
+              <li>Confirm the checksums through a separate trusted channel before opening the verifier.</li>
+              <li>
+                Disconnect, open <code>verifier.html</code> and select both WAVs, the review files and Brief
+                A. Switch to Brief B to compare.
+              </li>
+            </ol>
+            <a
+              className="fc-btn fc-btn-primary"
+              href={new URL('downloads/verifier.html', demoBase).href}
+              download="verifier.html"
+            >
+              <IconDownload /> Offline verifier
+            </a>
+            <div className="demo-tools">
+              {[
+                ['Offline editor', 'studio-offline.html'],
+                ['Offline kit checksums', 'SHA256SUMS'],
+                ['Example checksums', 'EXAMPLE-SHA256SUMS'],
+              ].map(([label, name]) => (
+                <a
+                  key={name}
+                  className="sp-link-btn"
+                  href={new URL('downloads/' + name, demoBase).href}
+                  download={name}
+                >
+                  {label}
+                </a>
+              ))}
+            </div>
+          </div>
+          <div className="demo-files">
+            {Object.entries(downloads).map(([group, files]) => (
+              <div className="demo-row" key={group} role="group" aria-label={group}>
+                <h4>{group}</h4>
+                <div>
+                  {files.map(([label, path]) => (
+                    <button
+                      key={path}
+                      className="fc-btn fc-btn-secondary fc-btn-sm"
+                      disabled={busy}
+                      onClick={() => void load(path)}
+                    >
+                      <IconDownload size={14} /> {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <p>Each master includes its proof. The listening WAV needs the backup for A.</p>
+          </div>
+        </div>
+        {message && (
+          <p className="sp-alert sp-alert-fail mt-3" role="alert">
+            {message}
+          </p>
+        )}
+        <footer>
+          These synthetic recordings and review files are for this testnet example only. For client work,
+          obtain the brief from the client and the review files from an independent reviewer.
+        </footer>
+      </section>
+    </>
   )
 }
 

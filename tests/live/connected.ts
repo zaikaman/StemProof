@@ -141,7 +141,8 @@ export async function approvals(
     await revoke.click()
     await expect(revoke).toHaveCount(0)
     await drummer.reload()
-    await expect(drummer.getByText('Inbox · 0 unread')).toBeVisible()
+    await expect(drummer.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible()
+    await expect(drummer.getByRole('button', { name: 'Inbox', exact: true })).toBeVisible()
     await expect(preview).toHaveCount(0)
   } else await resume(page)
   async function exchange(i: number, final = false, price = '2') {
@@ -307,6 +308,7 @@ export async function approvals(
     expect(new Set(drafts).size).toBe(drafts.length)
     expect(drafts).not.toContain(orderId)
     await page.goto(base + '#team')
+    await page.getByRole('button', { name: 'Account', exact: true }).click()
     await expect(page.getByText('Sign out', { exact: true })).toBeVisible()
     await page.context().clearCookies()
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))

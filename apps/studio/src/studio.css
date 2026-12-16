@@ -57,7 +57,7 @@
 }
 
 .studio-app .kv-grid dt {
-  color: var(--alpha-56);
+  color: var(--muted);
   font-weight: 500;
 }
 
@@ -119,7 +119,7 @@
 
 .studio-app .trust-file-meta span {
   font-size: 12.5px;
-  color: var(--alpha-56);
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 
@@ -169,13 +169,13 @@
   border: 1px solid var(--border-faint);
   font-size: 12.5px;
   font-weight: 540;
-  color: var(--alpha-56);
+  color: var(--muted);
   text-align: center;
 }
 
 .studio-app .sp-stepper .step.active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-solid);
   border-color: var(--accent-border);
 }
 
@@ -372,7 +372,7 @@
   padding-top: 12px;
   border-top: 1px solid var(--border-faint);
   font-size: 13px;
-  color: var(--alpha-56);
+  color: var(--muted);
 }
 
 .studio-app .roster-list {
@@ -410,7 +410,7 @@
 .studio-app .roster-index {
   font-family: var(--font-mono);
   font-size: 12.5px;
-  color: var(--alpha-48);
+  color: var(--muted);
 }
 
 .studio-app .roster-role {
@@ -484,7 +484,7 @@
 
 .studio-app .stem-file-label {
   font-size: 12px;
-  color: var(--alpha-56);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -529,7 +529,7 @@
 .studio-app .consent-check input[type='checkbox'] {
   width: 15px;
   height: 15px;
-  accent-color: var(--accent);
+  accent-color: var(--accent-solid);
   flex: none;
 }
 
@@ -567,7 +567,7 @@
 
 .studio-app .deadline-text {
   font-size: 12px;
-  color: var(--alpha-56);
+  color: var(--muted);
   margin-top: 4px;
 }
 
@@ -635,7 +635,7 @@
 
 .studio-app .right-toggle input {
   margin-top: 3px;
-  accent-color: var(--accent);
+  accent-color: var(--accent-solid);
 }
 
 .studio-app .right-toggle strong {
@@ -646,7 +646,7 @@
 .studio-app .right-toggle span {
   display: block;
   font-size: 12px;
-  color: var(--alpha-56);
+  color: var(--muted);
 }
 
 .studio-app .rights-summary {
@@ -660,7 +660,7 @@
   margin-top: 8px;
   font-size: 12px;
   overflow-wrap: anywhere;
-  color: var(--alpha-56);
+  color: var(--muted);
 }
 
 /* Orders & Checkout */
@@ -749,7 +749,7 @@
 
 .studio-app .example-sub {
   font-size: 12.5px;
-  color: var(--alpha-56);
+  color: var(--muted);
 }
 
 .studio-app .example-total {
@@ -865,7 +865,7 @@
   min-width: 0;
 }
 .studio-app .sp-field-hint a {
-  color: var(--accent);
+  color: var(--accent-solid);
 }
 
 .studio-app .section-top .sp-field {
@@ -945,12 +945,34 @@
   gap: 8px;
   font-size: 15px;
 }
+.key-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.key-heading ~ .room-note {
+  margin: 8px 0 0;
+  color: var(--alpha-72);
+  line-height: 1.5;
+}
+.key-fieldset .key-backup {
+  margin: 10px 0 0;
+  color: var(--alpha-72);
+}
+.key-recovery {
+  margin-top: 16px;
+  border-top: 1px solid var(--border-faint);
+  padding-top: 12px;
+}
+.key-recovery .fc-btn { padding-inline: 0; }
 .studio-app .project-settings > summary,
 #signing-setup > summary,
 .studio-app .contributor-section-details > summary {
   display: list-item;
   list-style-position: inside;
-  color: var(--accent);
+  color: var(--accent-solid);
   font-weight: 550;
 }
 .studio-app .project-settings > summary:hover,
@@ -1153,13 +1175,13 @@
   transform: scale(0.99);
 }
 .quote-steps span {
-  color: var(--accent);
+  color: var(--accent-solid);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 .quote-steps button[aria-current],
 .quote-steps button:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-solid);
   background: var(--accent-soft);
 }
 @media (max-width: 540px) {
@@ -1235,4 +1257,45 @@
   min-width: 0;
   text-overflow: ellipsis;
 }
+}
+
+@layer components {
+.studio-app .recut-files, .studio-app .reviewer-guide { padding: 0; }
+.studio-app .recut-files :is(.console-header-bar, .console-footer-bar, .trust-console-row),
+.reviewer-guide :is(.review-steps-list li, .review-actions, .review-method) {
+  padding: 18px var(--studio-gutter);
+}
+.studio-app .recut-files .console-header-bar p {
+  flex: 1 1 320px;
+  max-width: 70ch;
+}
+.studio-app .recut-files .trust-file-meta span,
+.studio-app .setup-files .trust-file-meta span,
+.studio-app .recut-files .sp-field-hint {
+  color: var(--alpha-72);
+  font-size: 14px;
+}
+.studio-app .trust-file-meta strong { font-weight: 540; font-size: 15px; }
+.studio-app .setup-files {
+  margin-inline: calc(-1 * var(--studio-gutter));
+  border-top: 1px solid var(--border-faint);
+}
+.studio-app .setup-files :is(.console-footer-bar, .trust-console-row) {
+  padding: 18px var(--studio-gutter);
+}
+.studio-app .contribution-files .master-slot { padding: 20px 0; }
+.studio-app .contribution-files .master-slot-title { font-size: 15px; font-weight: 540; }
+.studio-app .musician-review:has(.contribution-files:first-child) { padding-top: 0; }
+.studio-app .musician-review:has(form:last-child .contribution-files:only-child) { padding-bottom: 0; }
+.studio-app .review-roster > * { padding-inline: 0; }
+.studio-app .local-team .room-link {
+  padding: 20px var(--studio-gutter);
+  margin: 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-faint);
+  border-radius: 0;
+}
+.studio-app .local-team .room-link:hover { background: var(--alpha-2); }
+.studio-app .local-team > div { padding-inline: var(--studio-gutter); }
 }

@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Dialog, Fingerprint, GridTick, IconCopy, IconFile, IconInfo, IconX, StatusBadge } from '@stemproof/ui'
+import {
+  Dialog,
+  Fingerprint,
+  GridTick,
+  IconCopy,
+  IconFile,
+  IconInfo,
+  IconX,
+  StatusBadge,
+} from '@stemproof/ui'
 import { createKeyFile, PASSPHRASE_HELP } from './crypto'
 import { encodeKeyFile, MAX_FILE_BYTES, parseKeyFile, type KeyRole } from './keyfile'
 import { unlock, type KeySession } from './session'
@@ -20,7 +29,7 @@ export function KeyManager({
 }: {
   editor?: boolean
   invited?: boolean
-  onSession: (session: KeySession | null) => void
+  onSession?: (session: KeySession | null) => void
 }) {
   const [creating, setCreating] = useState(true)
   const [role, setRole] = useState<KeyRole>(editor ? 'editor' : 'musician')
@@ -87,7 +96,7 @@ export function KeyManager({
         if (token !== operation.current && current.current !== session) return
         current.current = null
         setActive(null)
-        notify.current(null)
+        notify.current?.(null)
         setStatus('Locked')
       })
       if (token !== operation.current) {
@@ -102,7 +111,7 @@ export function KeyManager({
           ? 'Unlocked for one signature or five minutes.'
           : 'Unlocked. Locks after 5 minutes of inactivity.',
       )
-      notify.current(session)
+      notify.current?.(session)
     } catch (error) {
       if (token !== operation.current) return
       if (error instanceof DOMException && error.name === 'NotSupportedError') {
@@ -134,48 +143,8 @@ export function KeyManager({
       <div className="fc-band">
         <GridTick className="fc-tick-bl" />
         <GridTick className="fc-tick-br" />
-        <div className="section-top">
-          <div>
-            <h2>{invited ? '1. Set up your signing key' : 'Signing keys'}</h2>
-            <p className="room-note">
-              Your signing key proves you approved a specific agreement. Your payment wallet receives funds
-              separately. Never enter a wallet secret here.
-            </p>
-            {!active && (
-              <ol className="key-instructions">
-                {!invited && <li>Choose Musician to quote or approve a part. Editors sign the final mix.</li>}
-                <li>
-                  Save your encrypted key file and a backup. Keep the passphrase separately. Losing either can
-                  prevent you from signing.
-                </li>
-                <li>
-                  Reopen the saved file to unlock it. Give your reviewer only the public key and your public
-                  payout address.
-                </li>
-              </ol>
-            )}
-            {!active && (
-              <div className="mt-3">
-                <button
-                  type="button"
-                  className="fc-btn fc-btn-ghost fc-btn-sm"
-                  aria-expanded={helpOpen}
-                  onClick={() => setHelpOpen((v) => !v)}
-                >
-                  <IconInfo size={14} />
-                  Lost the file or passphrase?
-                </button>
-                {helpOpen && (
-                  <p className="sp-card-subtle room-note mt-2">
-                    Try your encrypted backup with Use existing. If it’s lost, ask your reviewer to revoke the
-                    old binding. Choose Create new, enroll the replacement and request fresh terms. Older
-                    offers need the original signing key. Earlier transfers need their separate transfer key.
-                    Signing in cannot restore either key.
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
+        <div className="key-heading">
+          <h2>{invited ? '1. Set up your signing key' : 'Signing keys'}</h2>
           <div className="flex items-center gap-3 flex-wrap">
             <StatusBadge tone={active ? 'pass' : 'neutral'}>
               {active ? `Unlocked (${role})` : 'Locked'}
@@ -201,6 +170,14 @@ export function KeyManager({
             )}
           </div>
         </div>
+        <p className="room-note">
+          Signing keys prove your approval. Your payment wallet is separate. Never enter a wallet secret here.
+        </p>
+        {!onSession && (
+          <p className="room-note">
+            Leaving this panel locks your key. Unlock it again in the tool where you sign.
+          </p>
+        )}
       </div>
 
       <div className="fc-band">
@@ -211,6 +188,7 @@ export function KeyManager({
                 Key role
                 <select
                   className="sp-select"
+                  aria-label="Key role"
                   value={role}
                   disabled={!!expected}
                   onChange={(event) => {
@@ -222,6 +200,9 @@ export function KeyManager({
                   <option value="musician">Musician</option>
                   <option value="editor">Editor</option>
                 </select>
+                <span className="sp-field-hint">
+                  {role === 'musician' ? 'Quote or approve a recording.' : 'Sign a final mix.'}
+                </span>
               </label>
             )}
 
@@ -250,6 +231,9 @@ export function KeyManager({
                   </label>
                 </div>
                 <p className="sp-field-hint mt-2">{PASSPHRASE_HELP}</p>
+                <p className="room-note key-backup">
+                  Back up the encrypted file and store the passphrase separately. You’ll need both to sign.
+                </p>
                 <div className="mt-4">
                   <button type="button" className="fc-btn fc-btn-primary" onClick={() => void run(true)}>
                     Create and download key
@@ -317,6 +301,7 @@ export function KeyManager({
 
         {(expected || active) && (
           <div className="sp-card-subtle mt-3">
+            <p className="room-note">Give your reviewer only your public key and public payout address.</p>
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="sp-field-hint">Public key</span>
@@ -361,6 +346,27 @@ export function KeyManager({
           <p role="status" className="sp-field-hint mt-3 status-line">
             {busy ? 'Checking key…' : status}
           </p>
+        )}
+        {!active && !expected && (
+          <div className="key-recovery">
+            <button
+              type="button"
+              className="fc-btn fc-btn-ghost fc-btn-sm"
+              aria-expanded={helpOpen}
+              onClick={() => setHelpOpen((v) => !v)}
+            >
+              <IconInfo size={14} />
+              Lost the file or passphrase?
+            </button>
+            {helpOpen && (
+              <p className="sp-card-subtle room-note mt-2">
+                Try your encrypted backup with Use existing. If it’s lost, ask your reviewer to revoke the old
+                binding. Choose Create new, enroll the replacement and request fresh terms. Older offers need
+                the original signing key. Earlier transfers need their separate transfer key. Signing in
+                cannot restore either key.
+              </p>
+            )}
+          </div>
         )}
       </div>
     </section>

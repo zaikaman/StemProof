@@ -3,7 +3,6 @@ import { takeDelivery } from '@stemproof/ui'
 import { Sharing, TopbarControls } from '@stemproof/studio-host'
 import { useEffect, useRef, useState } from 'react'
 import { recordAction } from '@stemproof/ui'
-import { Mark } from '@stemproof/ui/site'
 import {
   AppShell,
   MessageCopy,
@@ -18,13 +17,13 @@ import {
   IconKey,
   IconLayers,
   IconShieldCheck,
-  SoundField,
+  StudioHeading,
   SleevePrint,
   type NavGroup,
 } from '@stemproof/ui'
 import { useSession, type Selection } from './session'
 import { TrustDetailsBar, TrustToolbar } from './TrustInputs'
-import {projectScope} from '@stemproof/ui'
+import { projectScope } from '@stemproof/ui'
 import { ReviewInput } from './ReviewInput'
 import { Compare } from './Compare'
 import { Findings, recoveryFor, StatusWord } from './Findings'
@@ -180,6 +179,7 @@ function Review({ brief }: { brief: boolean }) {
   const b = completed(session, 'b')
   const [active, setActive] = useState<Slot>('a')
   const [packageError, reportPackage] = useState('')
+  const campaignPicker = useRef<HTMLInputElement>(null)
   const request = useRef(0)
   async function loadFiles(files:File[]) {
     reportPackage('')
@@ -202,7 +202,7 @@ function Review({ brief }: { brief: boolean }) {
       reportPackage('Campaign could not be authenticated. Check the package, trusted issuer and selected recordings.')
     }
   }
-  const [dragging, setDragging] = useState(false)
+  const opening = !compare && !session.files['wav-a'] && !session.files['wav-b']
   const [reverse, flip] = useState(false)
 
   const slot: Slot = a && b ? active : b ? 'b' : 'a'
@@ -257,7 +257,7 @@ function Review({ brief }: { brief: boolean }) {
     <div className="fc-side-status">
       <div className="flex items-center justify-between gap-2">
         <span className="mode-pill">{projectScope() ? 'Team review' : 'Offline'}</span>
-        <span className="sp-mono text-xs text-[var(--alpha-56)]">In memory</span>
+        <span className="sp-mono text-xs text-[var(--muted)]">In memory</span>
       </div>
       <div className="side-trust-dots">
         {(['brief', 'policy', 'validators'] as const).map((k) => (
@@ -277,7 +277,10 @@ function Review({ brief }: { brief: boolean }) {
       groups={import.meta.env.STEMPROOF_SITE ? navigation('verify') : groups}
       sidebarFooter={sidebarFooter}
       sidebarFooterCollapsed={
-        <div className="fc-rail-badge" title={projectScope()?'Team review · In memory':'Offline · In memory'}>
+        <div
+          className="fc-rail-badge"
+          title={projectScope() ? 'Team review · In memory' : 'Offline · In memory'}
+        >
           <span className="fc-rail-dot" />
         </div>
       }
@@ -288,154 +291,150 @@ function Review({ brief }: { brief: boolean }) {
           </span>
         </div>
       }
-      headerRight={
-        hasAnyFile || TopbarControls ? (
-          <>
-            {hasAnyFile && (
-              <button
-                type="button"
-                className="fc-btn fc-btn-secondary"
-                onClick={() => {
-                  reportPackage('')
-                  session.select()
-                  resetForm((n) => n + 1)
-                  showCompare(false)
-                  flip(false)
-                  setActive('a')
-                }}
-              >
-                Reset
-              </button>
-            )}
-            {TopbarControls && <TopbarControls />}
-          </>
-        ) : undefined
-      }
+      headerRight={TopbarControls ? <TopbarControls /> : undefined}
     >
-      <main className="fc-frame" onDragOver={e=>e.preventDefault()} onDrop={e=>{
-        e.preventDefault()
-        const files=Array.from(e.dataTransfer.files)
-        if (files.some(f=>/\.spcheck$/i.test(f.name))) void loadFiles(files)
-      }}>
+      <main
+        className="fc-frame"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault()
+          const files = Array.from(e.dataTransfer.files)
+          if (files.some((f) => /\.spcheck$/i.test(f.name))) void loadFiles(files)
+        }}
+      >
+        <StudioHeading
+          actions={
+            <div className="campaign-open">
+              <div className="flex items-center gap-2">
+                <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
+                  <input
+                    ref={campaignPicker}
+                    className="sr-only"
+                    aria-label="Open campaign and recordings"
+                    type="file"
+                    multiple
+                    accept=".spcheck,.wav"
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files || [])
+                      e.target.value = ''
+                      if (files.length) void loadFiles(files)
+                    }}
+                  />
+                  <IconFolder size={14} /> Open campaign
+                </label>
+                {hasAnyFile && (
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-ghost fc-btn-sm"
+                    onClick={() => {
+                      campaignPicker.current?.focus()
+                      reportPackage('')
+                      session.select()
+                      resetForm((n) => n + 1)
+                      showCompare(false)
+                      flip(false)
+                      setActive('a')
+                    }}
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+              <span className="room-note">
+                {policy && replayPolicies.has(policy)
+                  ? 'Historical testnet replay only'
+                  : 'Campaign.spcheck and up to two WAVs'}
+              </span>
+            </div>
+          }
+          title={
+            result && file ? (
+              <bdi>{title?.toLowerCase() === slot ? 'Master ' + slot.toUpperCase() : title}</bdi>
+            ) : (
+              'Review a mix'
+            )
+          }
+        >
+          {!file && <p>Check a WAV against the client’s brief and payment evidence on this device.</p>}
+          {result && (
+            <div className="review-verdict" role="status">
+              {!(a && b) && (
+                <span data-testid={'status-' + slot}>
+                  <StatusWord status={result.report.overall} />
+                </span>
+              )}
+              <span className="decision-reason">
+                {decisionHeadline(
+                  result.report.overall === 'fail'
+                    ? result.report.findings.filter((f) => f.status === 'fail').map((f) => f.reason)
+                    : reasons,
+                )}
+              </span>
+            </div>
+          )}
+          {a && b && (
+            <div className="fc-segmented master-switch mt-3" role="group" aria-label="Active master">
+              {(['a', 'b'] as const).map((s) => {
+                const item = s === 'a' ? a : b
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    className="switch"
+                    aria-pressed={slot === s}
+                    onClick={() => setActive(s)}
+                  >
+                    Master {s.toUpperCase()}
+                    <span data-testid={'status-' + s}>
+                      <StatusWord status={item.report.overall} />
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </StudioHeading>
         <section className="fc-band console-band">
           <GridTick className="fc-tick-bl" />
           <GridTick className="fc-tick-br" />
-
-          <div className="fc-page-head">
-            <h1 className="fc-page-title">
-              {result && file ? (
-                <bdi>{title?.toLowerCase() === slot ? 'Master ' + slot.toUpperCase() : title}</bdi>
-              ) : (
-                'Review a mix'
-              )}
-            </h1>
-            {a && b && (
-              <div className="fc-segmented" role="group" aria-label="Active master">
-                {(['a', 'b'] as const).map((s) => {
-                  const item = s === 'a' ? a : b
-                  return (
-                    <button
-                      key={s}
-                      type="button"
-                      className="switch"
-                      aria-pressed={slot === s}
-                      onClick={() => setActive(s)}
-                    >
-                      Master {s.toUpperCase()} · {item.report.overall}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 mt-3">
-            <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
-              <input className="sr-only" aria-label="Open campaign and recordings" type="file" multiple accept=".spcheck,.wav"
-                onChange={e=>{const files=Array.from(e.target.files || []);e.target.value='';if(files.length)void loadFiles(files)}}/>
-              Open campaign
-            </label>
-            <span className="room-note">{policy && replayPolicies.has(policy) ? 'Historical testnet replay only' : 'Drop Campaign.spcheck and up to two WAVs together.'}</span>
-          </div>
-          {packageError && <p role="alert" className="sp-alert sp-alert-fail">{packageError}</p>}
-          {!file && (
-            <>
-              <p className="room-note">
-                Start with the private StemProof WAV from your producer. A listening copy needs its matching
-                evidence backup. Checks run on this device.
-              </p>
-              {import.meta.env.STEMPROOF_SITE && (
-                <div className="flex flex-wrap items-center gap-2 mt-2">
-                  <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#listen">
-                    <span>Try the example</span>
-                    <IconArrowRight size={14} />
-                  </a>
-                  <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#examples">
-                    <span>Offline example files</span>
-                    <IconArrowRight size={14} />
-                  </a>
-                </div>
-              )}
-            </>
+          {packageError && (
+            <p role="alert" className="sp-alert sp-alert-fail">
+              {packageError}
+            </p>
           )}
-          <div className="fc-console mt-4">
-            <div className="review-first">
-              <h3>1. Producer’s mix</h3>
-              {!compare && !session.files['wav-b'] && (
-                <button
-                  type="button"
-                  className="fc-btn fc-btn-secondary fc-btn-sm"
-                  onClick={() => showCompare(true)}
-                >
-                  Compare another mix
-                </button>
-              )}
-            </div>
-            <div
-              className={'console-masters' + (!compare && !session.files['wav-b'] ? ' single-master' : '')}
-            >
-              <ReviewInput
-                slot="a"
-                session={session}
-                active={Boolean(a && slot === 'a')}
-                onSelect={a && b ? () => setActive('a') : undefined}
-              />
-              <div hidden={!compare && !session.files['wav-b']}>
-                <ReviewInput
-                  slot="b"
-                  session={session}
-                  active={Boolean(b && slot === 'b')}
-                  onSelect={a && b ? () => setActive('b') : undefined}
-                />
+          <div className={opening ? 'review-workspace opening' : 'review-workspace'}>
+            <section className="review-source">
+              <div className="review-first">
+                <h3>1. Producer’s mix</h3>
+                {!session.files['wav-b'] && (
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
+                    onClick={() => showCompare(!compare)}
+                  >
+                    {compare ? 'Use one mix' : 'Compare another mix'}
+                  </button>
+                )}
               </div>
-            </div>
+              <div
+                className={'console-masters' + (!compare && !session.files['wav-b'] ? ' single-master' : '')}
+              >
+                <ReviewInput opening={opening} slot="a" session={session} active={Boolean(a && slot === 'a')} />
+                <div hidden={!compare && !session.files['wav-b']}>
+                  <ReviewInput slot="b" session={session} active={Boolean(b && slot === 'b')} />
+                </div>
+              </div>
 
+              {opening && (
+                <p className="sp-field-hint review-guidance">
+                  Open the private WAV from your producer. A listening copy needs its matching evidence
+                  backup.
+                </p>
+              )}
+            </section>
             {needsFiles && checklist}
             {result && (
               <div key={slot + ':' + session.run.current} className="console-player">
-                <div className="console-verdict-row">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    {!missing && <StatusWord status={result.report.overall} />}
-                    <span className="decision-reason" role="status">
-                      {decisionHeadline(
-                        result.report.overall === 'fail'
-                          ? result.report.findings.filter((f) => f.status === 'fail').map((f) => f.reason)
-                          : reasons,
-                      )}
-                    </span>
-                  </div>
-                  {result.manifest && (
-                    <div className="fc-segmented" role="group" aria-label="Inspection view">
-                      <button type="button" aria-pressed={!reverse} onClick={() => flip(false)}>
-                        Listen
-                      </button>
-                      <button type="button" aria-pressed={reverse} onClick={() => flip(true)}>
-                        License &amp; splits
-                      </button>
-                    </div>
-                  )}
-                </div>
-
                 {missing ? (
                   <div className="review-next">
                     <p>
@@ -503,6 +502,16 @@ function Review({ brief }: { brief: boolean }) {
                     </div>
                   )
                 )}
+                {result.manifest && (
+                  <div className="fc-segmented self-start" role="group" aria-label="Inspection view">
+                    <button type="button" aria-pressed={!reverse} onClick={() => flip(false)}>
+                      Listen
+                    </button>
+                    <button type="button" aria-pressed={reverse} onClick={() => flip(true)}>
+                      License &amp; splits
+                    </button>
+                  </div>
+                )}
                 {!missing && player.controls}
 
                 {!missing && !reverse && player.tracks}
@@ -518,32 +527,19 @@ function Review({ brief }: { brief: boolean }) {
           </div>
 
           <TrustDetailsBar session={session} />
+          {!file && import.meta.env.STEMPROOF_SITE && (
+            <div className="review-examples">
+              <a href="#listen">
+                <span>Try the example</span>
+                <IconArrowRight size={14} />
+              </a>
+              <a href="#examples">
+                <span>Offline example files</span>
+                <IconArrowRight size={14} />
+              </a>
+            </div>
+          )}
         </section>
-
-        {!session.files['wav-a'] && !session.files['wav-b'] && (
-          <SoundField scene="mix">
-            <label
-              className={dragging ? 'record-drop over' : 'record-drop'}
-              htmlFor="primary-master"
-              onDragEnter={() => setDragging(true)}
-              onDragLeave={() => setDragging(false)}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDragging(false)
-                const files = e.dataTransfer.files
-                if (files.length === 1 && files[0] && !/\.spcheck$/i.test(files[0].name)) session.select('wav-a', files[0])
-              }}
-            >
-              <span className="record-disc" aria-hidden="true">
-                <Mark />
-              </span>
-              <span className="record-caption">
-                Drop a WAV here or <u>browse</u>
-              </span>
-            </label>
-          </SoundField>
-        )}
 
         {a && b && (
           <div className="fc-band fc-band-tight">

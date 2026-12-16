@@ -7,13 +7,12 @@ import {
   Fingerprint,
   MessageCopy,
   formatUtcSeconds,
-  GridTick,
   IconArrowRight,
   IconExternalLink,
   IconFile,
   IconInfo,
   IconX,
-  SoundField,
+  StudioHeading,
   StatusBadge,
   testnetTxUrl,
 } from '@stemproof/ui'
@@ -66,10 +65,13 @@ export function RecutPanel({
     worker.current?.terminate()
     worker.current = undefined
   }
-  useEffect(() => () => {
-    exampleAbort.current?.abort()
-    stop()
-  }, [])
+  useEffect(
+    () => () => {
+      exampleAbort.current?.abort()
+      stop()
+    },
+    [],
+  )
   async function loadExampleMaster() {
     if (!onLoadExample) return
     exampleAbort.current?.abort()
@@ -83,7 +85,8 @@ export function RecutPanel({
         setFiles(loaded)
       }
     } catch {
-      if (!controller.signal.aborted) setError('Could not load example files. Open Examples to download them.')
+      if (!controller.signal.aborted)
+        setError('Could not load example files. Open Examples to download them.')
     } finally {
       if (!controller.signal.aborted) setLoadingExample(false)
     }
@@ -156,17 +159,10 @@ export function RecutPanel({
   const context = original?.context
   return (
     <>
-      <section className="fc-band">
-        <GridTick className="fc-tick-bl" />
-        <GridTick className="fc-tick-br" />
-        <div className="fc-page-head">
-          <div>
-            <h2 className="fc-page-title">Recut a licensed master</h2>
-            <p className="section-lead">
-              Keep six seconds of the original mix. Reuse its payment and sign a new edition.
-            </p>
-          </div>
-          {original ? (
+      <StudioHeading
+        title="Recut a licensed master"
+        actions={
+          original ? (
             <button className="fc-btn fc-btn-secondary" disabled={signing} onClick={clear}>
               Change files
             </button>
@@ -187,11 +183,13 @@ export function RecutPanel({
                 </a>
               </div>
             )
-          )}
-        </div>
-      </section>
+          )
+        }
+      >
+        <p>Keep six seconds of the original mix. Reuse its payment and sign a new edition.</p>
+      </StudioHeading>
       {!original && (
-        <section className="fc-band">
+        <section className="fc-band recut-files">
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -200,7 +198,7 @@ export function RecutPanel({
               request({ action: 'open', files })
             }}
           >
-            <fieldset className="fieldset-reset fc-console" disabled={!!busy}>
+            <fieldset className="fieldset-reset" disabled={!!busy}>
               <div className="console-header-bar">
                 <p className="sp-field-hint">
                   Get the original and any backup from the producer, the brief from the client and the review
@@ -277,7 +275,6 @@ export function RecutPanel({
           </form>
         </section>
       )}
-      {!original && !busy && !error && <SoundField scene="studio" />}
       {original && context && (
         <>
           <section className="fc-band">

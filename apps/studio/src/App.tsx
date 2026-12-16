@@ -3,10 +3,11 @@ import { Progress } from './Progress'
 import { Sharing } from './Sharing'
 import { Library, type Entry } from './Library'
 import { RecutPanel } from './recut/RecutPanel'
+import { Handoff } from './Handoff'
 import { Settings } from './Settings'
 import { lazy, Suspense } from 'react'
 import { downloadBytes as downloadReview } from './trust/PolicyEnroll'
-import { navigation, reviewKit } from '@stemproof/ui'
+import { navigation, reviewKit, teamSection } from '@stemproof/ui'
 const Team = lazy(() => import('./Team'))
 import { useEffect, useState } from 'react'
 import { liveQuery } from 'dexie'
@@ -21,7 +22,7 @@ import {
   IconLayers,
   IconShieldCheck,
   IconX,
-  SoundField,
+  StudioHeading,
   StatusBadge,
   type NavGroup,
 } from '@stemproof/ui'
@@ -111,6 +112,7 @@ function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefi
 
   return (
     <>
+      <StudioHeading title="Orders and checkout" />
       {trust.managed && (
         <div className="fc-band fc-band-tight">
           <Provenance managed={trust.managed} />
@@ -384,9 +386,12 @@ const modes = [
   'projects',
   'new',
   'templates',
+  'templates/musician',
+  'templates/client',
   'editor',
   'team',
   'settings',
+  'settings/keys',
 ] as const
 type Mode = (typeof modes)[number]
 
@@ -400,15 +405,18 @@ const pageNames: Record<Mode, string> = {
   projects: 'Projects',
   new: 'New project',
   templates: 'Library',
+  'templates/musician': 'Library',
+  'templates/client': 'Library',
   editor: 'Editor',
   team: 'Team',
   settings: 'Settings',
+  'settings/keys': 'Settings',
 }
 
 function modeFromHash(): Mode {
   if (typeof window === 'undefined') return 'Workspace'
   const h = window.location.hash
-  if (h.startsWith('#join/')) return 'team'
+  if (teamSection(h) || h.startsWith('#join/')) return 'team'
   const page = modes.find((m) => h === '#' + m)
   if (page) return page
   if (h === '#contributor') return 'Contributor desk'
@@ -525,11 +533,16 @@ export function App({
     ],
   })
 
+  const mixedAccess = Boolean(account.id) && (mode === 'app' || mode === 'projects')
   const sidebarFooter = (
     <div className="fc-side-status">
       <div className="flex items-center justify-between gap-2">
         <span className="mode-pill">
-          {mode === 'team' && collaboration ? 'Workspace' : mode === 'Workspace' ? 'Live testnet' : 'Local files'}
+          {mixedAccess
+            ? 'Local drafts'
+            : mode === 'team' && collaboration
+              ? 'Workspace'
+              : mode === 'Workspace' ? 'Live testnet' : 'Local files'}
         </span>
       </div>
       {trust ? (
@@ -561,7 +574,10 @@ export function App({
   )
 
   const needsAccount =
+    mode !== 'templates/musician' &&
+    mode !== 'templates/client' &&
     mode !== 'settings' &&
+    mode !== 'settings/keys' &&
     mode !== 'reviewer' &&
     mode !== 'editor' &&
     mode !== 'Testnet examples'
@@ -613,17 +629,19 @@ export function App({
               {mode === 'Workspace' && entry ? 'Project' : pageNames[mode]}
             </span>
           )}
-          <span className="header-mode-tag">
-            {mode === 'team'
-              ? collaboration
-                ? 'Shared'
-                : 'Local'
-              : mode === 'Workspace' && trust && !homeTarget
-                ? trust.policy.epoch
-                : mode === 'Workspace'
-                  ? 'Testnet'
-                  : 'Local'}
-          </span>
+          {!mixedAccess && (
+            <span className="header-mode-tag">
+              {mode === 'team'
+                ? collaboration
+                  ? 'Shared'
+                  : 'Local'
+                : mode === 'Workspace' && trust && !homeTarget
+                  ? trust.policy.epoch
+                  : mode === 'Workspace'
+                    ? 'Testnet'
+                    : 'Local'}
+            </span>
+          )}
         </div>
       }
       headerRight={
@@ -676,6 +694,8 @@ export function App({
                 location.hash = 'workspace'
               }}
             />
+          ) : mode === 'templates/musician' || mode === 'templates/client' ? (
+            <Handoff key={mode} kind={mode === 'templates/client' ? 'client' : 'musician'} />
           ) : mode === 'reviewer' ? (
             <Reviewer />
           ) : mode === 'invited' ? (
@@ -703,8 +723,8 @@ export function App({
                   : undefined
               }
             />
-          ) : mode === 'settings' ? (
-            <Settings />
+          ) : mode === 'settings' || mode === 'settings/keys' ? (
+            <Settings keysOpen={mode === 'settings/keys'} connected={!!collaboration} />
           ) : mode === 'team' ? (
             <Suspense
               fallback={
@@ -722,7 +742,6 @@ export function App({
                   location.hash = 'contributor'
                 }}
               />
-              {!collaboration && <SoundField scene="team" />}
             </Suspense>
           ) : mode === 'Testnet examples' ? (
             <Examples start={() => {

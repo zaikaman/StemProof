@@ -9,7 +9,7 @@ import {
   IconArrowRight,
   IconCheck,
   IconFile,
-  IconShieldCheck,
+  IconChevronDown,
   IconX,
   formatUtcSeconds,
 } from '@stemproof/ui'
@@ -38,7 +38,7 @@ function PreviewChip({ kind, data }: { kind: External; data: Preview }) {
 
   return (
     <div className="trust-chip flex flex-wrap items-center gap-x-2 gap-y-1.5 py-2 border-b border-[var(--border-faint)] last:border-b-0 text-sm">
-      <strong className="trust-chip-kind text-xs uppercase tracking-wide text-[var(--alpha-56)]">
+      <strong className="trust-chip-kind text-xs uppercase tracking-wide text-[var(--muted)]">
         {shortLabels[kind]}
       </strong>
       {kind === 'brief' && field('campaignId') && (
@@ -77,6 +77,7 @@ export function TrustToolbar({
   deliveryScope?: import('@stemproof/ui').Scope | undefined
 }) {
   const [error, fail] = useState('')
+  const options = useRef<HTMLButtonElement>(null)
   const pick = (kind: External) => {
     const file = session.files[kind]
     return (
@@ -107,7 +108,12 @@ export function TrustToolbar({
             className="trust-pill-remove"
             data-testid={'remove-' + kind}
             aria-label={'Remove ' + labels[kind]}
-            onClick={() => session.select(kind)}
+            onClick={(event) => {
+              const hideFiles = kind !== 'brief' && !showOptions && !(kind === 'policy' ? validators : policy)
+              if (hideFiles) options.current?.focus()
+              else event.currentTarget.parentElement?.querySelector('input')?.focus()
+              session.select(kind)
+            }}
           >
             <IconX size={12} />
           </button>
@@ -122,7 +128,7 @@ export function TrustToolbar({
   const fixed = deliveryScope ?? projectScope()
   const scope = fixed ?? selected
   const [connected, setConnected] = useState(!!scope && (!deliveryScope || !!session.roots.current.length))
-  const [showManaged, setShowManaged] = useState(false)
+  const [showOptions, setShowOptions] = useState(false)
   const roots = session.roots
   const managed = policy && provenance.get(policy)
   const latest = useRef(session)
@@ -250,7 +256,7 @@ export function TrustToolbar({
           <p className="sp-field-hint">
             {scope && connected
               ? 'Check the signed project records and client confirmation.'
-              : 'Use a campaign package or obtain both files from your independent reviewer.'}
+              : 'Get the review kit or separate policy and validator files from your independent reviewer.'}
           </p>
         </div>
         <div className="trust-toolbar">
@@ -294,21 +300,24 @@ export function TrustToolbar({
                     }
                   }}
                 />
-                {policy && validators ? 'Replace review kit' : 'Open review kit'}
+                <IconFile size={13} /> {policy && validators ? 'Replace review kit' : 'Open review kit'}
               </label>
-              {pick('policy')}
-              {pick('validators')}
               <button
                 type="button"
-                className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
-                aria-expanded={showManaged}
-                onClick={() => setShowManaged((v) => !v)}
+                ref={options}
+                className="review-options-toggle"
+                aria-expanded={showOptions}
+                onClick={() => setShowOptions((open) => !open)}
               >
-                <IconShieldCheck size={13} />
-                Managed review
+                More review options <IconChevronDown size={14} />
               </button>
-              {showManaged && (
-                <div className="sp-card w-full mt-2">
+              <div className="trust-toolbar review-files" hidden={!showOptions && !policy && !validators}>
+                {pick('policy')}
+                {pick('validators')}
+              </div>
+              {showOptions && (
+                <div className="review-managed">
+                  <strong>Managed review</strong>
                   <p className="sp-field-hint">
                     Confirm the roots separately with your reviewer. Never use roots from the producer or the
                     WAV.

@@ -172,7 +172,7 @@ export function AccountMenu() {
               <div className="sp-modal-row-actions">
                 <a
                   className="fc-btn fc-btn-secondary fc-btn-sm"
-                  href="#contributor"
+                  href="#settings/keys"
                   onClick={() => setOpen(false)}
                 >
                   Manage keys

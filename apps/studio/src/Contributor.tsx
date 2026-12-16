@@ -1,5 +1,5 @@
 import { Registration } from './offers/Setup'
-import { IconArrowRight, IconChevronDown, IconKey, SoundField, StatusBadge } from '@stemproof/ui'
+import { IconArrowRight, IconChevronDown, IconKey, StudioHeading, StatusBadge } from '@stemproof/ui'
 import type { PayoutConnection } from './offers/PayoutConnection'
 import { useContext, useState } from 'react'
 import { ShareContext } from './shareContext'
@@ -37,9 +37,8 @@ export function Contributor({
   return (
     <>
       {invited ? (
-        <section className="fc-band">
-          <h2 className="fc-page-title">You’ve been invited to play</h2>
-          <p className="section-lead">
+        <StudioHeading title="You’ve been invited to play">
+          <p>
             First, get on the team’s roster. This step gives no permission to use your recording. The producer
             will send a separate request for your price and terms. Returning musicians can choose Use existing
             to reopen their encrypted backup.
@@ -50,7 +49,7 @@ export function Contributor({
               <IconArrowRight size={14} />
             </a>
           </div>
-        </section>
+        </StudioHeading>
       ) : (
         session?.role !== 'editor' && (
           <MusicianReview
@@ -66,13 +65,10 @@ export function Contributor({
         )
       )}
 
-      {connected && !invitation && (
-        <div className="fc-band fc-band-tight">
-          <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#team">
-            Open encrypted team requests
-            <IconArrowRight size={14} />
-          </a>
-        </div>
+      {!invited && session?.role === 'editor' && (
+        <StudioHeading title="Editor signing key">
+          <p>Share your public key with the producer for policy enrollment.</p>
+        </StudioHeading>
       )}
 
       {!invited && (
@@ -108,11 +104,21 @@ export function Contributor({
         </div>
       )}
 
-      {invited ? (
-        keys
-      ) : (
-        <div hidden={!showKeys && !session}>{keys}</div>
+      {!invitation && (connected || (!invited && import.meta.env.STEMPROOF_SITE)) && (
+        <nav className="project-shortcuts" aria-label="Related requests">
+          {connected && (
+            <a href="#team">
+              Open encrypted team requests <IconArrowRight size={14} />
+            </a>
+          )}
+          {!invited && import.meta.env.STEMPROOF_SITE && (
+            <a href="#new">
+              Prepare a request as a producer <IconArrowRight size={14} />
+            </a>
+          )}
+        </nav>
       )}
+      {invited ? keys : <div hidden={!showKeys && !session}>{keys}</div>}
 
       {!invited && import.meta.env.STEMPROOF_SITE && session?.role !== 'editor' && (
         <div hidden={!showWallet}>
@@ -130,7 +136,6 @@ export function Contributor({
           </p>
         </section>
       )}
-      {!invited && !session && !invitation && <SoundField scene="requests" />}
     </>
   )
 }

@@ -1,7 +1,6 @@
 import { activity, provisionedRoots } from '@stemproof/ui'
 import { PeopleFields } from './orders/People'
 import type { Status } from './orders/state'
-import { Handoff } from './Handoff'
 import { lazy, Suspense, useEffect, useState, useRef } from 'react'
 import { liveQuery } from 'dexie'
 import {
@@ -9,6 +8,7 @@ import {
   SoundField,
   IconArrowLeft,
   IconArrowRight,
+  IconPlus,
   IconEdit,
   IconFolder,
   IconFile,
@@ -20,6 +20,7 @@ import {
   Instrument,
   SleevePrint,
   StatusBadge,
+  StudioHeading,
   SymbolIcon,
 } from '@stemproof/ui'
 import { TrustSetup } from './trust/TrustSetup'
@@ -34,7 +35,7 @@ import { Studio } from './timeline/Studio'
 import { Progress, Artwork, approvals, orderAction } from './Progress'
 import { Room, LinkRow } from './Room'
 
-const SharedProjects = lazy(()=>import('./Team').then(m=>({default:m.SharedProjects})))
+const SharedProjects = lazy(() => import('./Team').then((m) => ({ default: m.SharedProjects })))
 const TeamSummary = lazy(() => import('./Team').then((m) => ({ default: m.TeamSummary })))
 
 export type Entry = { key: string; updatedAt: number; data: Draft; status?: Status | undefined }
@@ -91,7 +92,6 @@ export function Library({
   trust?: TrustBundle | undefined
   onConnectPolicy?: ((bundle: TrustBundle, item: Entry) => void) | undefined
 }) {
-  const [note, write] = useState<'client' | 'musician'>()
   const [, refreshTime] = useState(0)
   const [library, set] = useState<Awaited<ReturnType<typeof entries>>>()
   const items = library?.projects ?? []
@@ -128,7 +128,6 @@ export function Library({
     schedule()
     return () => clearTimeout(timer)
   }, [items])
-  if (note) return <Handoff kind={note} close={() => write(undefined)} />
   if (current)
     return (
       <Sketch
@@ -271,14 +270,14 @@ export function Library({
         returning={
           !!(principal || items.length || latest || activity.request || activity.verification || error)
         }
+        inbox={principal && (
+          <Suspense fallback={<p role="status">Checking team requests…</p>}>
+            <TeamSummary />
+          </Suspense>
+        )}
         recent={
           <>
             {error && <p role="alert" className="sp-alert sp-alert-fail mt-3">{error}</p>}
-            {principal && (
-              <Suspense fallback={<p role="status">Checking team requests…</p>}>
-                <TeamSummary />
-              </Suspense>
-            )}
             {activity.request && (
               <>
                 <h2>Last request in this tab</h2>
@@ -355,25 +354,22 @@ export function Library({
         }
       />
     )
-  return (
-    <>
-      <section className="room">
-        {mode === 'templates' ? (
-          <>
-            <h1 className="fc-page-title">Library</h1>
-            <LinkRow
-              href="#listen"
-              title="Guided comparison"
-              detail="Try two licenses with all the supporting files included."
-              icon={<SymbolIcon name="record" />}
-            />
-            <LinkRow
-              href="#examples"
-              title="Examples"
-              detail="Download the historical testnet recordings, briefs and review files."
-              icon={<IconFile />}
-            />
-            <h2>Start with a template</h2>
+  if (mode === 'templates')
+    return (
+      <>
+        <StudioHeading title="Library">
+          <p>Start a campaign, prepare a handoff or explore a licensed mix.</p>
+        </StudioHeading>
+        <section className="studio-home">
+          {error && <p role="alert" className="sp-alert sp-alert-fail">{error}</p>}
+          {!!rows.length && (
+            <section className="room home-recent">
+              <h2>Your templates</h2>
+              {rows}
+            </section>
+          )}
+          <div className="room home-task-heading"><h2>Start with a template</h2></div>
+          <div className="home-tasks">
             <LinkRow
               href="#new"
               title="Advertising campaign"
@@ -387,102 +383,136 @@ export function Library({
               detail="Prepare independent review instructions for a specific recipient and time."
             />
             <LinkRow
-              onSelect={() => write('musician')}
-              href="#contributor"
+              href="#templates/musician"
               title="Contributor request"
               icon={<IconKey />}
               detail="Write instructions for a musician to review and sign their part."
             />
             <LinkRow
-              onSelect={() => write('client')}
-              href="#workspace"
+              href="#templates/client"
               title="Client delivery"
               icon={<IconShieldCheck />}
               detail="Prepare a personalized verification checklist for a client."
             />
-            <h2>Your templates</h2>
-            {!rows.length && (
-              <p className="room-note">
-                Choose “Save as template” in a draft to reuse your recordings and arrangement. Each new
-                project starts with fresh IDs and approvals.
-              </p>
-            )}
-          </>
-        ) : (
-          <>
-            <div className="fc-page-head">
-              <h1 className="fc-page-title">Projects on this device</h1>
-              <a className="fc-btn fc-btn-primary" href="#new">
-                New project
-              </a>
-            </div>
-            <p className="room-note">
-              Your drafts stay in this browser. Keep your originals and save a recovery file for each order.
-            </p>
-            <div className="flex flex-wrap gap-3 my-3">
-              <a className="sp-link-btn" href="#team">Team and invitations</a>
-              <a className="sp-link-btn" href="#workspace">Checkout and delivery</a>
-              <a className="sp-link-btn" href="#editor">Edit a licensed mix</a>
-              <a className="sp-link-btn" href="#templates">Library</a>
-            </div>
-            {principal && <Suspense><SharedProjects/></Suspense>}
-            <div className="project-filters">
-              <input
-                ref={searchBox}
-                className="sp-input"
-                aria-label="Find project"
-                type="search"
-                placeholder="Find a project"
-                value={query}
-                onChange={(e) => search(e.target.value)}
-              />
-              <select
-                aria-label="Project status"
-                className="sp-select"
-                value={filter}
-                onChange={(e) => change(e.target.value)}
-              >
-                {['All', 'Drafts', 'In progress'].map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </div>
-            {!error &&
-              !rows.length &&
-              (items.some((x) => !x.key.startsWith('template/')) ? (
-                <div role="status" className="my-3 text-sm text-[var(--alpha-72)]">
-                  No projects match this search.{' '}
-                  <button
-                    className="sp-link-btn"
-                    onClick={() => {
-                      search('')
-                      change('All')
-                      searchBox.current?.focus()
-                    }}
-                  >
-                    Clear filters
-                  </button>
+            <aside className="library-examples" aria-label="Example recordings">
+              <SoundField scene="review" />
+              <a href="#listen">
+                <div>
+                  <strong>Guided comparison</strong>
+                  <p>Hear two mixes and check which license applies.</p>
                 </div>
-              ) : (
-                <LinkRow
-                  href="#templates"
-                  title="Start your first project"
-                  detail="Choose a template or create a new advertising campaign."
-                  icon={<SymbolIcon name="record" />}
-                />
-              ))}
-            <a href="#workspace" className="fc-btn fc-btn-secondary fc-btn-sm mb-3">
-              View orders or recover a payment
-              <IconArrowRight size={14} />
+                <IconArrowRight />
+              </a>
+              <a href="#examples">
+                <div>
+                  <strong>Examples</strong>
+                  <p>Download WAVs, briefs and historical testnet evidence.</p>
+                </div>
+                <IconArrowRight />
+              </a>
+            </aside>
+          </div>
+          {!rows.length && !error && (
+            <section className="room home-recent">
+              <h2>Your templates</h2>
+              <p className="room-note">
+                Choose “Save as template” in a draft to reuse your recordings and arrangement.
+                Each project starts with fresh IDs and approvals.
+              </p>
+            </section>
+          )}
+        </section>
+      </>
+    )
+  const hasLocalProjects = items.some((x) => !x.key.startsWith('template/'))
+  return (
+    <>
+      <StudioHeading
+        title={principal ? 'Projects' : 'Projects on this device'}
+        actions={
+          <>
+            <a className="fc-btn fc-btn-secondary" href="#templates">
+              <IconFolder size={15} /> Library
+            </a>
+            <a className="fc-btn fc-btn-primary" href="#new">
+              <IconPlus size={15} /> New project
             </a>
           </>
+        }
+      >
+        <p>Drafts stay in this browser. Keep your recordings and a recovery file for each order.</p>
+      </StudioHeading>
+      <div className="project-directory">
+        {principal && (
+          <Suspense fallback={<p role="status" className="fc-band room-note">Checking shared projects…</p>}>
+            <SharedProjects />
+          </Suspense>
         )}
-        {error && <p role="alert" className="sp-alert sp-alert-fail mt-3">{error}</p>}
-        {rows}
-      </section>
-      {!rows.length && !query && !error && (
-        <SoundField scene={mode === 'projects' ? 'projects' : 'keys'} />
-      )}
+        <section className="room" aria-label="Local projects">
+          {(principal || hasLocalProjects) && (
+            <div className="project-toolbar">
+              <h2>{principal ? 'Local projects' : 'Saved projects'}</h2>
+              {hasLocalProjects && (
+                <div className="project-filters">
+                  <input
+                    ref={searchBox}
+                    className="sp-input"
+                    aria-label="Find project"
+                    type="search"
+                    placeholder="Find a local project"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                  <select
+                    aria-label="Project status"
+                    className="sp-select"
+                    value={filter}
+                    onChange={(e) => change(e.target.value)}
+                  >
+                    {['All', 'Drafts', 'In progress'].map((x) => (
+                      <option key={x} value={x}>{x === 'All' ? 'All statuses' : x}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="sp-alert sp-alert-fail">
+              {error}
+            </p>
+          )}
+          {!error &&
+            !rows.length &&
+            (hasLocalProjects ? (
+              <div role="status" className="studio-empty">
+                <strong>No projects match this search.</strong>
+                <button
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  onClick={() => {
+                    search('')
+                    change('All')
+                    searchBox.current?.focus()
+                  }}
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : (
+              <div className="studio-empty project-start">
+                <SoundField scene="projects" />
+                <strong>{principal ? 'No local projects yet' : 'Start your first project'}</strong>
+                <p>Bring your drums, bass and keys as separate WAVs, or start with a saved template from the Library.</p>
+              </div>
+            ))}
+          {rows}
+        </section>
+        <nav className="project-shortcuts" aria-label="Related tools">
+          <a href="#workspace"><IconFile size={15} /> Checkout, delivery and payment recovery</a>
+          <a href="#editor"><IconEdit size={15} /> Edit a licensed mix</a>
+          <a href="#team"><SymbolIcon name="team" /> Team and invitations</a>
+        </nav>
+      </div>
     </>
   )
 }
@@ -639,13 +669,10 @@ function Sketch({
   }
   return (
     <>
-      <section className="room">
-        <div className="fc-page-head mb-4">
-          <h1 className="fc-page-title">
-            {step === 2 ? 'Set up your team' : step ? 'Arrange your recordings' : 'Name your campaign'}
-          </h1>
-          <div className="flex flex-wrap items-center gap-3">
-            <small role="status">{busy ? 'Preparing project…' : message}</small>
+      <StudioHeading
+        title={step === 2 ? 'Set up your team' : step ? 'Arrange your recordings' : 'Name your campaign'}
+        actions={
+          <>
             <button
               type="button"
               className="fc-btn fc-btn-secondary fc-btn-sm"
@@ -655,8 +682,11 @@ function Sketch({
               <IconArrowLeft size={14} />
               Back to projects
             </button>
-          </div>
-        </div>
+            <small role="status">{busy ? 'Preparing project…' : message}</small>
+          </>
+        }
+      />
+      <section className="room">
         <Progress step={step} />
         {(step > 0 || files.length > 0 || draft.title?.trim()) && (
           <div className="sp-section-nav my-3">
@@ -689,13 +719,24 @@ function Sketch({
 
         {step === 2 ? (
           <>
-            {managedSetup && <Suspense><SharedProjects connect={(space,project)=>{
-              if(!confirm('Connect this mix to the selected project? Recordings stay local until you choose to sync.'))return
-              const url=new URL(location.href)
-              url.search=new URLSearchParams({space,project}).toString()
-              history.replaceState(history.state,'',url)
-              void proceed(false)
-            }}/></Suspense>}
+            {managedSetup && (
+              <Suspense>
+                <SharedProjects
+                  connect={(space, project) => {
+                    if (
+                      !confirm(
+                        'Connect this mix to the selected project? Recordings stay local until you choose to sync.',
+                      )
+                    )
+                      return
+                    const url = new URL(location.href)
+                    url.search = new URLSearchParams({ space, project }).toString()
+                    history.replaceState(history.state, '', url)
+                    void proceed(false)
+                  }}
+                />
+              </Suspense>
+            )}
             <PeopleFields
               title={draft.title ?? ''}
               people={draft.project.people}
@@ -966,7 +1007,9 @@ function Sketch({
             {error}
             {conflict && (
               <>
-                <p className="mt-2">Reopening discards unsaved edits in this tab. You can keep them in a separate copy.</p>
+                <p className="mt-2">
+                  Reopening discards unsaved edits in this tab. You can keep them in a separate copy.
+                </p>
                 <div className="flex flex-wrap gap-2 mt-3">
                   <button className="fc-btn fc-btn-secondary" onClick={() => void reloadSaved()}>
                     Reopen saved project

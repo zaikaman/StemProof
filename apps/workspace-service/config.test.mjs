@@ -45,6 +45,17 @@ test('root template covers the required settings and pins the reviewed testnet',
   assert.equal(loadConfig(env).port, 8788)
 })
 
+test('allows an HTTP loopback studio origin only', () => {
+  const env = validConfig()
+  for (const origin of ['http://localhost:5173', 'http://127.0.0.1:5173']) {
+    assert.equal(loadConfig({ ...env, WORKSPACE_ORIGIN: origin }).origin, origin)
+  }
+  for (const value of ['http://studio.example.test', 'http://localhost.example.test']) {
+    assert.throws(() => loadConfig({ ...env, WORKSPACE_ORIGIN: value }), Error, value)
+  }
+  assert.throws(() => loadConfig({ ...env, OIDC_ISSUER: 'http://localhost:5173' }), Error)
+})
+
 test('R2 uses the selected Cloudflare account and explicit bucket credentials', () => {
   const env = validConfig()
   for (const jurisdiction of ['', 'eu', 'us', 'fedramp']) {

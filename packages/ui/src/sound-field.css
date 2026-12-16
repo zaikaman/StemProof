@@ -145,10 +145,6 @@
   filter: drop-shadow(0 3px #263231) drop-shadow(0 2px #555) drop-shadow(0 14px 10px #0004);
 }
 
-@container (height < 140px) {
-  .request-tape, .record-sleeve { display: none; }
-}
-
 .sleeve-vinyl,
 .sleeve-cover {
   position: absolute;
@@ -192,8 +188,8 @@
   html:not(.still) [data-scene='review'] .sleeve-vinyl {
     transition: transform 360ms cubic-bezier(.2, .8, .2, 1);
   }
-  html:not(.still) .fc-band:has(.review-actions button:is(:hover, :focus-visible))
-    + [data-scene='review'] .sleeve-vinyl {
+  html:not(.still) .studio-heading:has(+ .reviewer-guide .review-actions button:is(:hover, :focus-visible))
+    [data-scene='review'] .sleeve-vinyl {
     transform: translateX(12%) rotate(18deg);
   }
 }

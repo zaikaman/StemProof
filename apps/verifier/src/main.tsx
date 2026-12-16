@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 import { StudioHost } from '@stemproof/studio-host'
+import { teamSection } from '@stemproof/ui'
 import { App } from './App'
 import { Landing } from './landing/Landing'
 import { RecordSplit } from './landing/RecordSplit'
@@ -18,9 +19,11 @@ const studioHashes = new Set([
   '#app',
   '#projects',
   '#templates',
+  '#templates/musician',
+  '#templates/client',
   '#editor',
-  '#team',
   '#settings',
+  '#settings/keys',
   '#new',
 ])
 
@@ -28,7 +31,7 @@ function routeFromHash(): SiteRoute {
   const h = location.hash
   if (import.meta.env.STEMPROOF_SITE && (h === '#listen' || h === '#brief')) return h.slice(1) as SiteRoute
   if (h === '#verify') return 'verify'
-  if (import.meta.env.STEMPROOF_SITE && StudioHost && (studioHashes.has(h) || h.startsWith('#join/')))
+  if (import.meta.env.STEMPROOF_SITE && StudioHost && (studioHashes.has(h) || teamSection(h) || h.startsWith('#join/')))
     return 'studio'
   return 'landing'
 }

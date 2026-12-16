@@ -2,10 +2,19 @@ import {
   changes,
   Dialog,
   IconInfo,
+  IconPlus,
+  IconKey,
+  IconUser,
+  IconFolder,
+  IconArrowRight,
+  SleevePrint,
   IconX,
   reviewDelivery,
   type Change,
   projectScope,
+  StudioHeading,
+  teamLinks,
+  teamSection,
   SymbolIcon,
 } from '@stemproof/ui'
 import { ContributorPayment } from './orders/PaymentStatus'
@@ -14,7 +23,7 @@ import { principal } from './orders/db'
 import { LinkRow } from './Room'
 import { Collaboration } from './Sharing'
 import { isWebOrigin } from './webOrigin'
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useState, useRef } from 'react'
 import { useSyncExternalStore } from 'react'
 import { rememberTransfer, forgetTransfer, rememberedTransfer, watchTransfer } from './transferMemory'
 import { generate, identify, seal, unseal, checksum, vault, transferKey } from './sealed'
@@ -178,6 +187,7 @@ function useTeam() {
         set(undefined)
         show(undefined)
         enable(true)
+        return
       }
       fail(e instanceof Error ? e.message : 'Workspace unavailable.')
     } finally {
@@ -187,15 +197,51 @@ function useTeam() {
   useEffect(() => {
     if (available) void run(() => refresh())
   }, [available])
+  const controls = user && (
+    <div className="team-account-controls">
+      {!!user.spaces.length && (
+        <select
+          aria-label="Workspace"
+          disabled={busy}
+          className="sp-select team-workspace-select"
+          value={id}
+          onChange={(e) => void run(() => refresh(e.target.value))}
+        >
+          {user.spaces.map((s) => (
+            <option key={membership(s)} value={membership(s)}>
+              {s.name} · {s.role}
+              {s.project ? ' · ' + s.project.slice(0, 8) : ''}
+            </option>
+          ))}
+        </select>
+      )}
+      <button
+        type="button"
+        className="fc-btn fc-btn-secondary fc-btn-sm"
+        disabled={busy}
+        onClick={() => void run(() => refresh())}
+      >
+        Refresh
+      </button>
+    </div>
+  )
+  const feedback = (
+    <>
+      {error && <p role="alert" className="sp-alert sp-alert-fail">{error}</p>}
+      <p role="status" className="team-status">{busy ? 'Working…' : message}</p>
+    </>
+  )
   return {
     space,
     info,
     user,
+    feedback,
     run,
     tell,
     path,
     refresh,
     busy,
+    controls,
     header: (
       <>
         {!isWebOrigin() ? (
@@ -215,8 +261,7 @@ function useTeam() {
                 Sign in with email
               </a>
               <p className="room-note">
-                Use your provider to recover account access. Reopen the invitation if it doesn’t return here.
-                Signing and transfer keys still need their own backups.
+                Use the address that received the invitation. Keep your signing and transfer key backups separate.
               </p>
             </div>
           )
@@ -229,66 +274,120 @@ function useTeam() {
                 {space?.role ?? 'Personal account'}
               </span>
             </div>
-            <div className="team-account-controls">
-              {!!user.spaces.length && (
-                <select
-                  aria-label="Workspace"
-                  disabled={busy}
-                  className="sp-select team-workspace-select"
-                  value={id}
-                  onChange={(e) => void run(() => refresh(e.target.value))}
-                >
-                  {user.spaces.map((s) => (
-                    <option key={membership(s)} value={membership(s)}>
-                      {s.name} · {s.role}
-                      {s.project ? ' · ' + s.project.slice(0, 8) : ''}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <button
-                type="button"
-                className="fc-btn fc-btn-secondary fc-btn-sm"
-                disabled={busy}
-                onClick={() => void run(() => refresh())}
-              >
-                Refresh
-              </button>
-            </div>
+            {controls}
           </div>
         )}
-        {error && (
-          <p role="alert" className="sp-alert sp-alert-fail">
-            {error}
-          </p>
-        )}
-        <p role="status" className="team-status">
-          {busy ? 'Working…' : message}
-        </p>
+        {feedback}
       </>
     ),
   }
 }
+
+function useProjectCreation({ busy, path, run, refresh, tell }: ReturnType<typeof useTeam>) {
+  const [creatingIn, setCreatingIn] = useState<string>()
+  const creating = creatingIn === path
+  const add = useRef<HTMLButtonElement>(null)
+  function closeForm() {
+    setCreatingIn(undefined)
+    requestAnimationFrame(() => add.current?.focus())
+  }
+  return {
+    creating,
+    toggle: (
+      <button
+        ref={add}
+        type="button"
+        className="fc-btn fc-btn-secondary fc-btn-sm"
+        aria-expanded={creating}
+        disabled={busy}
+        onClick={() => setCreatingIn(creating ? undefined : path)}
+      >
+        <IconPlus size={14} /> New shared project
+      </button>
+    ),
+    form: creating && (
+      <form
+        key={path}
+        className="team-create"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const name = String(new FormData(event.currentTarget).get('name')).trim()
+          if (!name || busy) return
+          void run(async () => {
+            await api(path + 'project', { id: crypto.randomUUID(), name, version: 0 })
+            setCreatingIn(undefined)
+            await refresh()
+            requestAnimationFrame(() => add.current?.focus())
+            tell('Shared project created.')
+          })
+        }}
+      >
+        <label className="sp-field">
+          Project code
+          <span className="sp-field-hint">Members see this title. Use a code for sensitive work.</span>
+          <input
+            className="sp-input"
+            name="name"
+            aria-label="Project code"
+            autoFocus
+            required
+            pattern=".*\S.*"
+            maxLength={100}
+          />
+        </label>
+        <button type="submit" className="fc-btn fc-btn-primary" disabled={busy}>
+          Create shared project
+        </button>
+        <button type="button" className="fc-btn fc-btn-ghost" disabled={busy} onClick={closeForm}>
+          Cancel
+        </button>
+      </form>
+    ),
+  }
+}
+
 export function SharedProjects({ connect }: { connect?: (space: string, project: string) => void }) {
-  const { header, space, info, busy, run, path, refresh } = useTeam()
+  const team = useTeam()
+  const { space, info, user, controls, header, busy, feedback } = team
   const producer = space && ['owner', 'producer', 'admin'].includes(space.role)
-  const [name, setName] = useState('')
+  const creation = useProjectCreation(team)
   return (
-    <section className="my-4">
-      <h2>Shared projects</h2>
-      {header}
-      {info && space && producer && (
+    <section className="shared-projects team-workspace" aria-labelledby="shared-projects-title">
+      <div className="project-toolbar">
+        <h2 id="shared-projects-title">Shared projects</h2>
+        <div className="project-tools">
+          {controls}
+          {producer && creation.toggle}
+        </div>
+      </div>
+      {user ? feedback : header}
+      {space && producer && (
         <>
-          {info.projects.map((project) => (
-            <div className="room-list" key={project.id}>
-              <strong>
-                <bdi>{project.title}</bdi>
-              </strong>
-              <div className="flex gap-3 flex-wrap">
+          {creation.form}
+          {info && !info.projects.length && !creation.creating && (
+            <div className="studio-empty">
+              <SymbolIcon name="team" />
+              <strong>No shared projects yet</strong>
+              <p>Create a shared project to invite people and exchange encrypted files.</p>
+            </div>
+          )}
+          {info?.projects.map((project) => (
+            <div className="room-list team-row" key={project.id}>
+              <div className="team-row-main project-title">
+                <SleevePrint id={project.id} />
+                <strong><bdi>{project.title}</bdi></strong>
+              </div>
+              <div className="team-row-actions">
+                <a
+                  className="fc-btn fc-btn-ghost fc-btn-sm"
+                  href={'?space=' + space.id + '&project=' + project.id + teamLinks.people}
+                >
+                  Manage team
+                </a>
                 {connect ? (
                   <button
                     type="button"
-                    className="sp-link-btn"
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
                     disabled={busy}
                     onClick={() => connect(space.id, project.id)}
                   >
@@ -296,49 +395,19 @@ export function SharedProjects({ connect }: { connect?: (space: string, project:
                   </button>
                 ) : (
                   <a
-                    className="sp-link-btn"
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
                     href={'?space=' + space.id + '&project=' + project.id + '#workspace'}
                   >
-                    Open project
+                    Open project <IconArrowRight size={14} />
                   </a>
                 )}
-                <a className="sp-link-btn" href={'?space=' + space.id + '&project=' + project.id + '#team'}>
-                  Manage team
-                </a>
               </div>
             </div>
           ))}
-          <div className="flex flex-wrap gap-2 items-end mt-3">
-            <label className="sp-field">
-              Project code visible to members
-              <input
-                className="sp-input"
-                value={name}
-                maxLength={100}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className="fc-btn fc-btn-secondary"
-              disabled={busy || !name.trim()}
-              onClick={() =>
-                void run(async () => {
-                  await api(path + 'project', { id: crypto.randomUUID(), name: name.trim(), version: 0 })
-                  setName('')
-                  await refresh()
-                })
-              }
-            >
-              Create shared project
-            </button>
-          </div>
         </>
       )}
-      {!busy && !producer && (
-        <a href="#team" className="sp-link-btn">
-          Open Inbox to manage access
-        </a>
+      {!busy && user && !producer && (
+        <a href="#team" className="sp-link-btn">Open Inbox to manage access</a>
       )}
     </section>
   )
@@ -352,20 +421,28 @@ export function TeamSummary() {
       .sort((a, b) => Date.parse(a.expires) - Date.parse(b.expires)) ?? []
   const first = unread[0]
   const count = unread.length + (info?.notices.filter((n) => !n.opened).length ?? 0)
-  const next = first
-    ? [first.part, first.kind].filter(Boolean).join(' ') +
-      ' expires ' +
-      new Date(first.expires).toLocaleString()
-    : 'Review invitations, payment updates and delivery history.'
   return (
-    <LinkRow
-      href="#team"
-      title={info && space ? space.name + ' · ' + count + ' unread' : 'Team inbox'}
-      detail={
-        busy ? 'Checking requests…' : info ? next : 'Open Team to check your session and project access.'
-      }
-      icon={<SymbolIcon name="team" />}
-    />
+    <a className="home-inbox" href="#team">
+      <InboxIcon />
+      {busy ? 'Checking requests…' : space && info ? <bdi>{space.name} inbox</bdi> : 'Team inbox'}
+      {count > 0 && <span className="inbox-count">{count} unread</span>}
+      {first && (
+        <span>
+          {[first.part, first.kind].filter(Boolean).join(' ')} expires {new Date(first.expires).toLocaleString()}
+        </span>
+      )}
+      <IconArrowRight size={14} />
+    </a>
+  )
+}
+
+function InboxIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 13 7 4h10l4 9v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />
+      <path d="M3 13h5l1.5 3h5l1.5-3h5" />
+    </svg>
   )
 }
 
@@ -418,7 +495,7 @@ function GuestForm({ email, part }: { email: string; part: string }) {
         ) : (
           <p>Ask a workspace administrator to invite this guest.</p>
         ))}
-      <a href="#team" className="sp-link-btn">
+      <a href={teamLinks.projects} className="sp-link-btn">
         Manage Team projects
       </a>
     </div>
@@ -604,10 +681,45 @@ function Action({
     </form>
   )
 }
-type TeamTab = 'inbox' | 'projects' | 'people' | 'keys' | 'account'
+type TeamTab = keyof typeof teamLinks
+
+const sectionIcons = {
+  inbox: <InboxIcon />,
+  projects: <IconFolder />,
+  people: <SymbolIcon name="team" />,
+  keys: <IconKey />,
+  account: <IconUser />,
+}
+
+function LocalTeamTasks() {
+  return (
+    <>
+      <LinkRow
+        title="Prepare requests"
+        href="#projects"
+        detail="Open a project and download one request per musician."
+        icon={<SymbolIcon name="record" />}
+      />
+      <LinkRow
+        title="Respond to a producer"
+        href="#contributor"
+        detail="Review your recording and terms before signing."
+        icon={<SymbolIcon name="team" />}
+      />
+      <LinkRow
+        title="Prepare a client brief"
+        href="#brief"
+        detail="Confirm the intended campaign, recipient and date."
+        icon={<SymbolIcon name="edit" />}
+      />
+    </>
+  )
+}
 
 export default function Team({ onReview }: { onReview: (file: File) => void }) {
-  const { header, space, path, busy, run, tell, user, info, refresh } = useTeam()
+  const team = useTeam()
+  const { header, controls, feedback, space, path, busy, run, tell, user, info, refresh } = team
+  const creation = useProjectCreation(team)
   const [fingerprint, display] = useState('')
   useEffect(() => {
     if (location.search !== '?resume=join' || location.hash !== '#team') return
@@ -646,10 +758,18 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
     [opened],
   )
   const [filter, filterBy] = useState('all')
+  const inboxFilter = useRef<HTMLSelectElement>(null)
   const [showSignInHelp, setShowSignInHelp] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
   const [showDeliveries, setShowDeliveries] = useState(false)
-  const [tab, setTab] = useState<TeamTab>('inbox')
+  const [tab, setTab] = useState<TeamTab>(() => teamSection(location.hash) ?? 'inbox')
+  useEffect(() => {
+    function syncTab() {
+      setTab(teamSection(location.hash) ?? 'inbox')
+    }
+    window.addEventListener('hashchange', syncTab)
+    return () => window.removeEventListener('hashchange', syncTab)
+  }, [])
   const [renaming, setRenaming] = useState<string>()
   async function backup(data: FormData) {
     return (await transferKey(data, principal)).backup
@@ -657,72 +777,58 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
   const available = useContext(Collaboration)
   if (!available)
     return (
-      <section className="room">
-        <h1 className="fc-page-title">Collaborate with local files</h1>
-        <p className="room-note">
-          Team sign-in and sharing are unavailable. Exchange files privately or reopen Team when the connected
-          workspace is ready.
-        </p>
-        <LinkRow
-          title="Prepare requests"
-          href="#projects"
-          detail="Open a project and download one request per musician."
-          icon={<SymbolIcon name="record" />}
-        />
-        <LinkRow
-          title="Respond to a producer"
-          href="#contributor"
-          detail="Review your recording and terms before signing."
-          icon={<SymbolIcon name="team" />}
-        />
-        <LinkRow
-          title="Prepare a client brief"
-          href="#brief"
-          detail="Confirm the intended campaign, recipient and date."
-          icon={<SymbolIcon name="edit" />}
-        />
-        {isWebOrigin() && (
-          <div className="mt-4">
-            <button
-              type="button"
-              className="fc-btn fc-btn-secondary fc-btn-sm"
-              onClick={() => setShowSignInHelp(true)}
-            >
-              <IconInfo size={14} />
-              <span>How to enable Team sign-in on this host</span>
-            </button>
-            <Dialog.Root open={showSignInHelp} onOpenChange={setShowSignInHelp}>
-              <Dialog.Portal>
-                <Dialog.Overlay className="scrim" />
-                <Dialog.Content className="inspector" aria-label="How to enable Team sign-in on this host">
-                  <div className="sp-modal-head">
-                    <div>
-                      <Dialog.Title>How to enable Team sign-in on this host</Dialog.Title>
-                      <Dialog.Description>Local workspace service instructions.</Dialog.Description>
+      <>
+        <StudioHeading title="Collaborate with local files" artwork="team">
+          <p>
+            Team sign-in and sharing are unavailable. Exchange files privately or reopen Team when the
+            connected workspace is ready.
+          </p>
+        </StudioHeading>
+        <section className="local-team">
+          <LocalTeamTasks />
+          {isWebOrigin() && (
+            <div className="mt-4">
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={() => setShowSignInHelp(true)}
+              >
+                <IconInfo size={14} />
+                <span>How to enable Team sign-in on this host</span>
+              </button>
+              <Dialog.Root open={showSignInHelp} onOpenChange={setShowSignInHelp}>
+                <Dialog.Portal>
+                  <Dialog.Overlay className="scrim" />
+                  <Dialog.Content className="inspector" aria-label="How to enable Team sign-in on this host">
+                    <div className="sp-modal-head">
+                      <div>
+                        <Dialog.Title>How to enable Team sign-in on this host</Dialog.Title>
+                        <Dialog.Description>Local workspace service instructions.</Dialog.Description>
+                      </div>
+                      <Dialog.Close asChild>
+                        <button
+                          type="button"
+                          className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                          aria-label="Close"
+                        >
+                          <IconX size={15} />
+                        </button>
+                      </Dialog.Close>
                     </div>
-                    <Dialog.Close asChild>
-                      <button
-                        type="button"
-                        className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
-                        aria-label="Close"
-                      >
-                        <IconX size={15} />
-                      </button>
-                    </Dialog.Close>
-                  </div>
-                  <p className="room-note mt-3">
-                    This browser origin could not reach a compatible workspace backend at{' '}
-                    <code className="sp-mono">/api/v1/capabilities</code>. To enable OIDC email sign-in and
-                    encrypted team sharing locally, configure <code className="sp-mono">.env</code> and run{' '}
-                    <code className="sp-mono">pnpm --filter @stemproof/workspace-service start</code> on port
-                    8788, or open the deployed HTTPS site.
-                  </p>
-                </Dialog.Content>
-              </Dialog.Portal>
-            </Dialog.Root>
-          </div>
-        )}
-      </section>
+                    <p className="room-note mt-3">
+                      This browser origin could not reach a compatible workspace backend at{' '}
+                      <code className="sp-mono">/api/v1/capabilities</code>. To enable OIDC email sign-in and
+                      encrypted team sharing locally, configure <code className="sp-mono">.env</code> and run{' '}
+                      <code className="sp-mono">pnpm --filter @stemproof/workspace-service start</code> on
+                      port 8788, or open the deployed HTTPS site.
+                    </p>
+                  </Dialog.Content>
+                </Dialog.Portal>
+              </Dialog.Root>
+            </div>
+          )}
+        </section>
+      </>
     )
   const unreadCount =
     user && info
@@ -757,71 +863,27 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
     : []
   return (
     <>
-      <section className="fc-band team-workspace team-head">
-        <div className="fc-page-head">
-          <h1 className="fc-page-title">Team workspace</h1>
-          <div className="team-head-actions">
-            {user && !!info?.deliveries?.length && (
-              <button
-                type="button"
-                className="fc-btn fc-btn-secondary fc-btn-sm"
-                disabled={busy}
-                onClick={() => setShowDeliveries(true)}
-              >
-                Delivery history ({info.deliveries.length})
-              </button>
-            )}
-            {user && !user.guest && (
-              <button
-                type="button"
-                className="fc-btn fc-btn-secondary fc-btn-sm"
-                disabled={busy}
-                onClick={() => setShowProfile(true)}
-              >
-                Profile and setup progress
-              </button>
-            )}
-            {user && !user.guest && (
-              <button
-                type="button"
-                className="fc-btn fc-btn-ghost fc-btn-sm"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await api('renew', {})
-                    tell('Session renewed for 12 hours. Restart any pending enrollment.')
-                  })
-                }
-              >
-                Renew session
-              </button>
-            )}
-            {user && (
-              <button
-                type="button"
-                className="fc-btn fc-btn-ghost fc-btn-sm"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await api('logout', {})
-                    history.replaceState(null, '', '/#app')
-                    location.reload()
-                  })
-                }
-              >
-                Sign out
-              </button>
-            )}
+      <StudioHeading title="Team workspace" artwork={user ? undefined : 'team'} actions={user && <div className="team-workspace">{controls}</div>}>
+        {user ? (
+          <div className="team-workspace team-context">
+            <details className="team-privacy">
+              <summary><IconInfo size={15} /> What’s shared?</summary>
+              <p>
+                The service can see workspace names, project titles and membership. Use project codes for
+                sensitive work. Files are encrypted on your device. Signing keys stay separate.
+              </p>
+            </details>
           </div>
-        </div>
-        <div className="team-account">{header}</div>
-        <p className="room-note">
-          Workspace names, project titles and membership are visible to the service. Use project codes for
-          sensitive work. Files are encrypted on your device. Signing keys stay separate.
-        </p>
-      </section>
-      <section className="fc-band team-workspace team-body">
-        {token && location.protocol === 'https:' && (
+        ) : (
+          <>
+            <p>Sign in to open invitations, share encrypted files and manage your team.</p>
+            <div className="team-account">{header}</div>
+          </>
+        )}
+        {user && feedback}
+      </StudioHeading>
+      <section className="team-workspace team-body">
+        {token && isWebOrigin() && (
           <div className="sp-card team-token">
             <div className="team-row-main">
               <strong>Invitation to a workspace</strong>
@@ -864,6 +926,12 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
               )}
             </div>
           </div>
+        )}
+        {!user && !busy && !token && (
+          <section className="local-team" aria-label="Work with local files">
+            <h2 className="fc-band fc-band-tight">Work with local files</h2>
+            <LocalTeamTasks />
+          </section>
         )}
         {user && !user.guest && (
           <Dialog.Root open={showProfile} onOpenChange={setShowProfile}>
@@ -928,76 +996,106 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
             </Dialog.Portal>
           </Dialog.Root>
         )}
-        {user && (
+        {user && !(busy && space && !info) && (
           <fieldset disabled={busy} className="fieldset-reset team-fieldset">
-            {tabs.length > 0 && (
-              <div className="sp-section-nav team-toolbar">
-                <div className="fc-segmented" role="group" aria-label="Team sections">
-                  {tabs.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-pressed={activeTab === item.id}
-                      onClick={() => setTab(item.id)}
-                    >
-                      {item.label}
-                      {item.id === 'inbox' && unreadCount > 0 ? ` (${unreadCount})` : ''}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            {tabs.length > 1 && (
+              <nav className="team-toolbar" aria-label="Team sections">
+                {tabs.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={activeTab === item.id}
+                    onClick={() => {
+                      if (token) setTab(item.id)
+                      else location.hash = teamLinks[item.id]
+                    }}
+                  >
+                    {sectionIcons[item.id]}
+                    {item.id === 'keys' ? (
+                      <span>Keys<span className="team-tab-detail"> &amp; transfers</span></span>
+                    ) : item.label}
+                    {item.id === 'inbox' && unreadCount > 0 && (
+                      <span className="inbox-count">{unreadCount}<span className="team-tab-detail"> unread</span></span>
+                    )}
+                  </button>
+                ))}
+              </nav>
             )}
             {activeTab === 'inbox' && info && user && (
               <section className="team-panel" aria-labelledby="team-inbox-title">
                 <div className="sp-section-nav team-panel-head">
                   <div>
-                    <h2 id="team-inbox-title">{`Inbox · ${unreadCount} unread`}</h2>
-                    <p className="sp-field-hint">Encrypted transfers and invitations for {user.email}.</p>
+                    <h2 id="team-inbox-title">Inbox</h2>
+                    <p className="sp-field-hint">Invitations and encrypted transfers for {user.email}</p>
                   </div>
-                  <label className="team-filter">
-                    <span>Show</span>
-                    <select
-                      className="sp-select"
-                      aria-label="Filter inbox"
-                      value={filter}
-                      onChange={(e) => filterBy(e.target.value)}
-                    >
-                      {[
-                        'all',
-                        'unread',
-                        'sent',
-                        'declined',
-                        'preview',
-                        'payment',
-                        'request',
-                        'offer',
-                        'quote',
-                        'consent',
-                        'brief',
-                        'listening',
-                        'backup',
-                        'private',
-                        'policy',
-                        'validators',
-                      ].map((k) => (
-                        <option key={k}>{k}</option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="team-head-actions">
+                    <label className="team-filter">
+                      <select
+                        className="sp-select"
+                        aria-label="Filter inbox"
+                        ref={inboxFilter}
+                        value={filter}
+                        onChange={(e) => filterBy(e.target.value)}
+                      >
+                        {[
+                          'all',
+                          'unread',
+                          'sent',
+                          'declined',
+                          'preview',
+                          'payment',
+                          'request',
+                          'offer',
+                          'quote',
+                          'consent',
+                          'brief',
+                          'listening',
+                          'backup',
+                          'private',
+                          'policy',
+                          'validators',
+                        ].map((k) => (
+                          <option key={k} value={k}>
+                            {k === 'all' ? 'All messages' : k[0]!.toUpperCase() + k.slice(1)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {!!info.deliveries?.length && (
+                      <button
+                        type="button"
+                        className="fc-btn fc-btn-secondary fc-btn-sm"
+                        disabled={busy}
+                        onClick={() => setShowDeliveries(true)}
+                      >
+                        Delivery history ({info.deliveries.length})
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {!info.parcels.length && (
-                  <p className="sp-field-hint">
-                    No active transfers. Use Share beside a request, response or permitted delivery to send a
-                    file.
-                  </p>
-                )}
                 {notices.length + parcels.length === 0 ? (
-                  <div className="sp-card-subtle team-empty">
-                    <strong>Nothing in this view</strong>
-                    <p className="sp-field-hint">
-                      New invitations, requests, responses, payments and deliveries appear here. Use Share
-                      beside a request, response or permitted delivery to send a file.
-                    </p>
+                  <div className="studio-empty" role="status">
+                    <InboxIcon />
+                    {filter === 'all' ? (
+                      <>
+                        <strong>No active transfers.</strong>
+                        <p>Use Share on a request, response or permitted delivery to send a file.</p>
+                      </>
+                    ) : (
+                      <>
+                        <strong>No matching messages</strong>
+                        <button
+                          type="button"
+                          className="fc-btn fc-btn-secondary fc-btn-sm"
+                          onClick={() => {
+                            filterBy('all')
+                            inboxFilter.current?.focus()
+                          }}
+                        >
+                          Show all messages
+                        </button>
+                      </>
+                    )}
                   </div>
                 ) : (
                   <div className="sp-card team-card p-0 overflow-hidden">
@@ -1196,16 +1294,18 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                   <div>
                     <h2 id="team-projects-title">Projects</h2>
                     <p className="sp-field-hint">
-                      Shared titles and setup links for {space?.name ?? 'this workspace'}.
+                      Manage access and setup for {space?.name ?? 'this workspace'}.
                     </p>
                   </div>
+                  {producer && creation.toggle}
                 </div>
-                {info.projects.length === 0 ? (
-                  <div className="sp-card-subtle team-empty">
+                {producer && creation.form}
+                {info.projects.length === 0 && !creation.creating ? (
+                  <div className="studio-empty">
                     <strong>No shared projects yet</strong>
                     <p className="sp-field-hint">
                       {producer
-                        ? 'Create a shared project below to invite people and exchange encrypted files.'
+                        ? 'Create a shared project to invite people and exchange encrypted files.'
                         : 'Ask a workspace administrator to add a shared project.'}
                     </p>
                   </div>
@@ -1215,7 +1315,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                       const editing = renaming === p.id
                       return (
                         <div className="room-list team-row team-project" key={p.id + p.version}>
-                          <div className="team-row-main">
+                          <div className="team-row-main project-title">
+                            <SleevePrint id={p.id} />
                             <strong className="team-row-heading">
                               <bdi>{p.title}</bdi>
                             </strong>
@@ -1302,31 +1403,6 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                     })}
                   </div>
                 )}
-                {producer && (
-                  <Action
-                    className="sp-card team-create"
-                    label="Create shared project"
-                    primary
-                    submit={(d) =>
-                      change('project', { id: crypto.randomUUID(), version: 0, name: d.get('name') })
-                    }
-                  >
-                    <label className="sp-field">
-                      New shared project
-                      <span className="sp-field-hint">
-                        Members see this title. Use a code for sensitive work.
-                      </span>
-                      <input
-                        className="sp-input"
-                        required
-                        maxLength={100}
-                        name="name"
-                        placeholder="Project code"
-                        aria-label="Project code"
-                      />
-                    </label>
-                  </Action>
-                )}
               </section>
             )}
             {activeTab === 'people' && info && user && (
@@ -1340,7 +1416,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                   </div>
                 </div>
                 {info.members.length === 0 ? (
-                  <div className="sp-card-subtle team-empty">
+                  <div className="team-empty">
                     <strong>No members yet</strong>
                     <p className="sp-field-hint">Invite people to this workspace to collaborate.</p>
                   </div>
@@ -1401,7 +1477,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                 )}
                 {producer && (
                   <Action
-                    className="sp-card team-form team-invite"
+                    className="team-form team-invite"
                     label={linkOnly ? 'Create private invitation link' : 'Email invitation'}
                     primary
                     submit={(d) =>
@@ -1585,8 +1661,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                   </div>
                 </div>
                 <div className="team-key-grid">
-                  <div className="sp-card team-key-card">
-                    <h3>Download new key</h3>
+                  <div className="team-key-card">
+                    <h3>New transfer key</h3>
                     <Action
                       className="team-form"
                       label="Download new key"
@@ -1613,8 +1689,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                       </label>
                     </Action>
                   </div>
-                  <div className="sp-card team-key-card">
-                    <h3>Register or rotate key</h3>
+                  <div className="team-key-card">
+                    <h3>Use a saved key</h3>
                     <Action
                       className="team-form"
                       label="Register or rotate key"
@@ -1702,10 +1778,53 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                     <p className="sp-field-hint">Signed in as {user.email}.</p>
                   </div>
                 </div>
+                <div className="team-head-actions">
+                  {user && !user.guest && (
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-secondary fc-btn-sm"
+                      disabled={busy}
+                      onClick={() => setShowProfile(true)}
+                    >
+                      Profile and setup progress
+                    </button>
+                  )}
+                  {user && !user.guest && (
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-sm"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          await api('renew', {})
+                          tell('Session renewed for 12 hours. Restart any pending enrollment.')
+                        })
+                      }
+                    >
+                      Renew session
+                    </button>
+                  )}
+                  {user && (
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-sm"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          await api('logout', {})
+                          history.replaceState(null, '', '/#app')
+                          location.reload()
+                        })
+                      }
+                    >
+                      Sign out
+                    </button>
+                  )}
+                </div>
                 <div className="team-account-grid">
                   {!user.guest && (
-                    <div className="sp-card team-key-card">
-                      <h3>Create workspace</h3>
+                    <div className="team-key-card">
+                      <h3>New workspace</h3>
                       <Action
                         className="team-form"
                         label="Create workspace"
@@ -1724,13 +1843,13 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                             name="name"
                             required
                             maxLength={100}
-                            placeholder="Workspace name"
+                            placeholder="Name your workspace"
                           />
                         </label>
                       </Action>
                     </div>
                   )}
-                  <div className="sp-card team-key-card">
+                  <div className="team-key-card">
                     <h3>Notifications</h3>
                     <label className="consent-check">
                       <input
@@ -1765,10 +1884,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                         ))}
                       </div>
                     ) : (
-                      <div className="sp-card-subtle team-empty">
-                        <strong>No recent activity</strong>
-                        <p className="sp-field-hint">Workspace actions appear here.</p>
-                      </div>
+                      <p className="room-note">No recent activity in this workspace.</p>
                     )}
                   </>
                 )}
@@ -1951,24 +2067,15 @@ export function KeyInput({ registering = false }: { registering?: boolean }) {
           </button>
         </div>
       ) : (
-        <input
-          type="file"
-          className="sp-input"
-          aria-label="Transfer key"
-          name="backup"
-          required
-          accept=".asc"
-        />
+        <label className="sp-field">
+          Transfer key
+          <input type="file" className="sp-input" name="backup" required accept=".asc" />
+        </label>
       )}
-      <input
-        className="sp-input"
-        type="password"
-        name="pass"
-        required
-        placeholder="Transfer passphrase"
-        autoComplete="off"
-        aria-label="Transfer passphrase"
-      />
+      <label className="sp-field">
+        Transfer passphrase
+        <input className="sp-input" type="password" name="pass" required autoComplete="off" />
+      </label>
     </>
   )
 }

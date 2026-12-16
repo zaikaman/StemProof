@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   AppShell,
+  StudioHeading,
   Dialog,
   IconArrowLeft,
   IconArrowRight,
@@ -140,30 +141,29 @@ export function Listening() {
       headerRight={TopbarControls ? <TopbarControls /> : undefined}
     >
       <main className="fc-frame">
-        <section className="room">
-          <div className="sp-section-nav">
-            <div>
-              <h1 className="fc-page-title">{stepTitles[step]}</h1>
-              <p className="room-note mt-1">
-                Historical Stellar testnet replay · 15 December 2026 · Team-controlled accounts. Trust files apply only to this demo.
-              </p>
+        <StudioHeading
+          title={stepTitles[step]}
+          actions={!problem && left && right && files && (
+            <div className="fc-segmented study-steps" role="group" aria-label="Example steps">
+              {stepLabels.map((label, index) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={step === index}
+                  onClick={() => showStep(index)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-            {!problem && left && right && files && (
-              <div className="fc-segmented" role="group" aria-label="Example steps">
-                {stepLabels.map((label, index) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-pressed={step === index}
-                    onClick={() => showStep(index)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
+          )}
+        >
+          <p>
+            Historical Stellar testnet replay · 15 December 2026 · Team-controlled accounts. Trust files apply
+            only to this demo.
+          </p>
+        </StudioHeading>
+        <section className="room">
           {problem ? (
             <div role="alert" className="sp-alert sp-alert-fail flex flex-wrap items-center gap-3 my-3">
               <span>{problem}</span>
@@ -176,13 +176,14 @@ export function Listening() {
               Checking both masters…
             </p>
           ) : (
-            <div className="mt-4 flex flex-col gap-5">
+            <div className="flex flex-col gap-5">
               {step === 0 && (
                 <>
                   <p className="m-0">
-                    Your client needs a mix for Campaign {campaign}. Listen and inspect the three payouts. No account or wallet needed.
+                    Your client needs a mix for Campaign {campaign}. Listen and inspect the three payouts. No
+                    account or wallet needed.
                   </p>
-                  <div className="fc-console">
+                  <div className="study-player">
                     {([left, right] as const).map((review, i) => {
                       const slot = i ? 'b' : 'a'
                       return (
@@ -201,7 +202,10 @@ export function Listening() {
                   </div>
                   <div className="sp-section-pager">
                     <div className="flex flex-wrap items-center gap-2">
-                      <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => setPaymentSlot(side)}>
+                      <button
+                        className="fc-btn fc-btn-secondary fc-btn-sm"
+                        onClick={() => setPaymentSlot(side)}
+                      >
                         <IconShieldCheck size={14} />
                         Inspect payments · Master {side.toUpperCase()}
                       </button>
@@ -213,11 +217,7 @@ export function Listening() {
                         Return home
                       </a>
                     </div>
-                    <button
-                      type="button"
-                      className="fc-btn fc-btn-primary"
-                      onClick={() => next(1)}
-                    >
+                    <button type="button" className="fc-btn fc-btn-primary" onClick={() => next(1)}>
                       Check both licenses
                       <IconArrowRight size={14} />
                     </button>
@@ -275,19 +275,11 @@ export function Listening() {
                   </p>
 
                   <div className="sp-section-pager">
-                    <button
-                      type="button"
-                      className="fc-btn fc-btn-secondary"
-                      onClick={() => next(0)}
-                    >
+                    <button type="button" className="fc-btn fc-btn-secondary" onClick={() => next(0)}>
                       <IconArrowLeft size={14} />
                       Listen
                     </button>
-                    <button
-                      type="button"
-                      className="fc-btn fc-btn-primary"
-                      onClick={() => next(2)}
-                    >
+                    <button type="button" className="fc-btn fc-btn-primary" onClick={() => next(2)}>
                       Try another campaign
                       <IconArrowRight size={14} />
                     </button>
@@ -306,10 +298,12 @@ export function Listening() {
                             type="button"
                             aria-pressed={campaign === c}
                             onClick={() => {
-                              if (campaign !== c) session.replace({
-                                ...session.files, [target]: files[target],
-                                brief: c === 'A' ? files.brief : files.alternate,
-                              })
+                              if (campaign !== c)
+                                session.replace({
+                                  ...session.files,
+                                  [target]: files[target],
+                                  brief: c === 'A' ? files.brief : files.alternate,
+                                })
                             }}
                           >
                             Campaign {c}
@@ -345,31 +339,49 @@ export function Listening() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="m-0 room-note">
                       {changed
-                        ? 'One sample changed in a local copy of Master ' + campaign + '. The payment evidence is untouched.'
+                        ? 'One sample changed in a local copy of Master ' +
+                          campaign +
+                          '. The payment evidence is untouched.'
                         : 'Disconnect and switch campaigns again. Then test a one-sample edit on the matching WAV.'}
                     </p>
-                    {(changed || (match === campaign && candidate?.audio?.master.length)) ? (
+                    {changed || (match === campaign && candidate?.audio?.master.length) ? (
                       <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={toggleSample}>
-                        {changed ? 'Restore Master ' : 'Change one sample in Master '}{campaign}
+                        {changed ? 'Restore Master ' : 'Change one sample in Master '}
+                        {campaign}
                       </button>
                     ) : null}
                   </div>
 
                   <details>
                     <summary className="sp-link-btn">Save this comparison for offline review</summary>
-                    <p className="room-note my-3">Open the offline verifier and drop all three files together. These reference files only cover the historical replay.</p>
+                    <p className="room-note my-3">
+                      Open the offline verifier and drop all three files together. These reference files only
+                      cover the historical replay.
+                    </p>
                     <div className="flex flex-wrap items-center gap-2">
-                      {(['a','b'] as const).map(id => (
-                        <button key={id} className="fc-btn fc-btn-secondary fc-btn-sm"
-                          onClick={() => download(files[`wav-${id}`], 'Master ' + id.toUpperCase() + '.wav')}>
+                      {(['a', 'b'] as const).map((id) => (
+                        <button
+                          key={id}
+                          className="fc-btn fc-btn-secondary fc-btn-sm"
+                          onClick={() => download(files[`wav-${id}`], 'Master ' + id.toUpperCase() + '.wav')}
+                        >
                           Master {id.toUpperCase()}.wav
                         </button>
                       ))}
-                      <button className="fc-btn fc-btn-secondary fc-btn-sm"
-                        onClick={() => void saveExample({...files,brief:campaign==='A'?files.brief:files.alternate}, campaign)}>
+                      <button
+                        className="fc-btn fc-btn-secondary fc-btn-sm"
+                        onClick={() =>
+                          void saveExample(
+                            { ...files, brief: campaign === 'A' ? files.brief : files.alternate },
+                            campaign,
+                          )
+                        }
+                      >
                         Campaign {campaign}.spcheck
                       </button>
-                      <a className="sp-link-btn" href="./downloads/verifier.html" download="verifier.html">Offline verifier</a>
+                      <a className="sp-link-btn" href="./downloads/verifier.html" download="verifier.html">
+                        Offline verifier
+                      </a>
                     </div>
                   </details>
 
@@ -407,11 +419,7 @@ export function Listening() {
 
                   <div className="sp-section-pager">
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        className="fc-btn fc-btn-secondary"
-                        onClick={() => showStep(1)}
-                      >
+                      <button type="button" className="fc-btn fc-btn-secondary" onClick={() => showStep(1)}>
                         <IconArrowLeft size={14} />
                         Compare checks
                       </button>

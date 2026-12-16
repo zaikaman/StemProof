@@ -79,7 +79,10 @@ for (const [path, reason, guidance] of [
     const status = page.getByTestId('status-a')
     await expect(status).toContainText(unknown ? 'Unknown' : 'Fail')
     await expect(page.getByTestId('review-a')).toContainText(reason)
-    await expect(page.locator('.console-player')).toContainText(guidance)
+    const location = reason === 'EVIDENCE_MISSING' || reason === 'CAMPAIGN_MISMATCH'
+      ? page.locator('.console-player')
+      : page.locator('main header').getByRole('status')
+    await expect(location.getByText(guidance, { exact: false })).toBeVisible()
     if (reason === 'EVIDENCE_MISSING') {
       await page.getByTestId('backup-a').setInputFiles('fixtures/masters/a.stpf')
       await expect(page.locator('.console-player')).toContainText('Backup used')

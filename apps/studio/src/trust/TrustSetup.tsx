@@ -1,7 +1,7 @@
 import { EditorEnrollment } from './EditorEnrollment'
 import { useState } from 'react'
 import { ConnectedTrust, projectScope } from '@stemproof/ui'
-import { Dialog, GridTick, IconChevronDown, IconFile, IconX, SoundField, readReviewKit } from '@stemproof/ui'
+import { Dialog, IconChevronDown, IconFile, IconX, StudioHeading, readReviewKit } from '@stemproof/ui'
 import { validatePolicy } from '@stemproof/generated/stemproof.js'
 import { resolveProfile, type Policy } from '@stemproof/stellar'
 import { PolicyEnroll, type TrustBundle } from './PolicyEnroll'
@@ -29,29 +29,33 @@ export function TrustSetup({
   const [validatorsName, setValidatorsName] = useState('')
   const [showSeparate, setShowSeparate] = useState(!guided || reviewer)
   const scope = projectScope()
-  const [attempt,retry]=useState(0)
+  const [attempt, retry] = useState(0)
   const [independent, selectIndependent] = useState(false)
   if (scope && !reviewer && !independent)
     return (
-      <section className="fc-band">
-        <h2 className="fc-page-title">Managed testnet setup</h2>
-        <EditorEnrollment scope={scope} refresh={()=>retry(a=>a+1)} />
-        <ConnectedTrust key={attempt}
-          scope={scope}
-          historical={false}
-          onClear={() => setError('')}
-          onOpen={(managed) => {
-            const { policy, validators } = managed.packet.payload
-            const bytes = new TextEncoder().encode(policy)
-            const snapshot = new TextEncoder().encode(validators)
-            validatePolicy(bytes, snapshot)
-            onOpen({ bytes, validators: snapshot, policy: JSON.parse(policy), managed })
-          }}
-        />
-        <button type="button" className="sp-link-btn mt-3" onClick={() => selectIndependent(true)}>
-          Use independent review files
-        </button>
-      </section>
+      <>
+        {!guided && <StudioHeading title="Managed testnet setup" />}
+        <section className="fc-band">
+          {guided && <h2>Managed testnet setup</h2>}
+          <EditorEnrollment scope={scope} refresh={() => retry((a) => a + 1)} />
+          <ConnectedTrust
+            key={attempt}
+            scope={scope}
+            historical={false}
+            onClear={() => setError('')}
+            onOpen={(managed) => {
+              const { policy, validators } = managed.packet.payload
+              const bytes = new TextEncoder().encode(policy)
+              const snapshot = new TextEncoder().encode(validators)
+              validatePolicy(bytes, snapshot)
+              onOpen({ bytes, validators: snapshot, policy: JSON.parse(policy), managed })
+            }}
+          />
+          <button type="button" className="sp-link-btn mt-3" onClick={() => selectIndependent(true)}>
+            Use independent review files
+          </button>
+        </section>
+      </>
     )
 
   async function load(data: FormData | File) {
@@ -90,20 +94,15 @@ export function TrustSetup({
   return (
     <>
       {!guided && (
-        <div className="fc-band">
-          <GridTick className="fc-tick-bl" />
-          <GridTick className="fc-tick-br" />
-          <div className="fc-page-head">
-            <div>
-              <h2 className="fc-page-title">
-                {tab === 'open' ? 'Open a testnet workspace' : 'Enroll a new testnet policy'}
-              </h2>
-              <p className="section-lead">
-                {tab === 'open'
-                  ? 'Confirm who can sign and where payments go. Import files from your independent reviewer or enroll your contributors. Stellar testnet uses test funds.'
-                  : 'Bind the Protocol 30 contract, validator snapshot, and collaborator roster.'}
-              </p>
-            </div>
+        <>
+          <StudioHeading title={tab === 'open' ? 'Open a testnet workspace' : 'Enroll a new testnet policy'}>
+            <p>
+              {tab === 'open'
+                ? 'Confirm who can sign and where payments go. Stellar testnet uses test funds.'
+                : 'Bind the Protocol 30 contract, validator snapshot and collaborator roster.'}
+            </p>
+          </StudioHeading>
+          <div className="fc-band fc-band-tight">
             <div className="fc-segmented" role="group" aria-label="Trust setup method">
               <button type="button" aria-pressed={tab === 'open'} onClick={() => setTab('open')}>
                 Open existing workspace
@@ -113,7 +112,7 @@ export function TrustSetup({
               </button>
             </div>
           </div>
-        </div>
+        </>
       )}
 
       {tab === 'open' ? (
@@ -168,7 +167,7 @@ export function TrustSetup({
               }}
             >
               <fieldset disabled={busy} className="fieldset-reset">
-                <div className="fc-console">
+                <div className="setup-files">
                   <div className="trust-console-rows">
                     <label className="trust-console-row">
                       <div className="trust-file-meta">
@@ -240,7 +239,6 @@ export function TrustSetup({
       ) : (
         <PolicyEnroll onOpen={onOpen} />
       )}
-      {!guided && tab === 'open' && <SoundField scene="studio" />}
     </>
   )
 }

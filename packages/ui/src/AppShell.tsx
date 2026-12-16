@@ -1,5 +1,5 @@
 import { Help } from './Journey'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Mark } from './site'
 import { useSidebarCollapsed, useTheme } from './theme'
 import { IconMenu, IconMoon, IconPanelLeft, IconSun, IconX } from './Icons'
@@ -31,6 +31,8 @@ interface AppShellProps {
   className?: string | undefined
 }
 
+export const StudioTheme = createContext<ReturnType<typeof useTheme> | null>(null)
+
 export function AppShell({
   homeHref,
   homeLabel = 'StemProof home',
@@ -49,7 +51,8 @@ export function AppShell({
       /* Preferences are optional. */
     }
   }, [])
-  const { theme, toggle } = useTheme()
+  const appearance = useTheme()
+  const { theme, toggle } = appearance
   const { collapsed, setCollapsed } = useSidebarCollapsed()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawer = useRef<HTMLDialogElement>(null)
@@ -234,7 +237,9 @@ export function AppShell({
           </div>
         </header>
 
-        <div className="fc-scroll-area">{children}</div>
+        <div className="fc-scroll-area">
+          <StudioTheme.Provider value={appearance}>{children}</StudioTheme.Provider>
+        </div>
       </div>
     </div>
   )

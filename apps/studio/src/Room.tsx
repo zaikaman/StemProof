@@ -1,35 +1,22 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { SymbolIcon, IconShieldCheck, IconFolder, IconFile, IconPlay } from '@stemproof/ui'
+import { SymbolIcon, IconShieldCheck, IconFolder, IconFile, IconPlay, StudioHeading, SoundField } from '@stemproof/ui'
 import './room.css'
 import { Welcome } from './welcome/Welcome'
 import { startTour } from './welcome/tour'
 
 export function LinkRow({
-  onSelect,
   href,
   title,
   detail,
   icon,
 }: {
-  onSelect?: () => void
   href: string
   title: string
   detail: string
   icon: ReactNode
 }) {
   return (
-    <a
-      className="room-link"
-      href={href}
-      onClick={
-        onSelect
-          ? (e) => {
-              e.preventDefault()
-              onSelect()
-            }
-          : undefined
-      }
-    >
+    <a className="room-link" href={href}>
       <span>{icon}</span>
       <div>
         <strong>{title}</strong>
@@ -98,11 +85,12 @@ const tasks = [
 ]
 
 let visited = false
-function showWelcome() {
+function showWelcome(returning: boolean) {
   try {
-    return localStorage.getItem('sp-hide-guide') !== 'yes'
+    const guide = localStorage.getItem('sp-hide-guide')
+    return guide === 'restart' || (!returning && guide !== 'yes')
   } catch {
-    return !visited
+    return !returning && !visited
   }
 }
 
@@ -115,8 +103,8 @@ function rememberVisit() {
   }
 }
 
-export function Room({ recent, returning }: { recent: ReactNode; returning: boolean }) {
-  const [show, setShow] = useState(() => !returning && showWelcome())
+export function Room({ recent, returning, inbox }: { recent: ReactNode; returning: boolean; inbox: ReactNode }) {
+  const [show, setShow] = useState(() => showWelcome(returning))
   const tour = useRef<ReturnType<typeof startTour> | null>(null)
   const [preview, setPreview] = useState(true)
   const home = useRef<HTMLElement>(null)
@@ -144,7 +132,7 @@ export function Room({ recent, returning }: { recent: ReactNode; returning: bool
   }, [show])
 
   return (
-    <section className="room home-room" ref={home}>
+    <section className={show ? 'room home-room' : 'home-room studio-home'} ref={home}>
       {show ? (
         <Welcome
           tasks={tasks}
@@ -153,20 +141,32 @@ export function Room({ recent, returning }: { recent: ReactNode; returning: bool
           dismiss={dismiss}
         />
       ) : (
-        <div className="fc-page-head">
-          <h1 className="fc-page-title">Home</h1>
-          <button className="fc-btn fc-btn-secondary" ref={replay} onClick={() => setShow(true)}>
-            <SymbolIcon name="record" /> Choose a task
-          </button>
-        </div>
+        <StudioHeading title="Home" artwork="contour">
+          {inbox || <p>Work on a recording or check a delivery.</p>}
+        </StudioHeading>
       )}
-      {!show && recent}
-      <div className="home-directory" hidden={show && preview}>
-        <h2>What would you like to do?</h2>
+      {!show && <div className="room home-recent">{recent}</div>}
+      <div className="home-directory room" hidden={show && preview}>
+        <div className="home-task-heading">
+          <h2>{show ? 'What would you like to do?' : 'Studio tools'}</h2>
+          {!show && (
+            <button className="fc-btn fc-btn-secondary fc-btn-sm" ref={replay} onClick={() => setShow(true)}>
+              <SymbolIcon name="record" /> Choose a task
+            </button>
+          )}
+        </div>
         <div className="home-tasks">
-          {tasks.map((task) => (
-            <LinkRow key={task.href} {...task} />
-          ))}
+          {tasks.map((task) =>
+            !show && task.href === '#listen' ? (
+              <a key={task.href} href={task.href} className="home-comparison">
+                <SoundField scene="team" />
+                <strong>{task.icon}{task.title}</strong>
+                <p>{task.detail}</p>
+              </a>
+            ) : (
+              <LinkRow key={task.href} {...task} />
+            ),
+          )}
         </div>
       </div>
     </section>
