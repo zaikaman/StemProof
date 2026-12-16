@@ -29,6 +29,9 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'backend')) ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,16 +40,67 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Deploy workspace service to Heroku
+      - name: Detect backend changes
+        id: changes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "workflow_run" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          prev_sha=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=10" \
+            --jq "[.workflow_runs[] | select(.head_sha != \"${HEAD_SHA}\")][0].head_sha // \"\"")
+          if [ -z "$prev_sha" ] || ! git cat-file -e "${prev_sha}^{commit}" 2>/dev/null; then
+            echo "No prior successful deployment commit found; deploying backend."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          backend_pattern='^(apps/workspace-service/|apps/receipt-service/src/config\.ts$|packages/stellar/src/identity\.ts$|packages/ui/src/(managedTrust|reviewKit)\.ts$|fixtures/trust/validators\.toml$|Procfile$|\.env\.example$|\.slugignore$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|scripts/package-heroku\.mjs$|\.github/workflows/deploy\.yml$)'
+          changed=$(git diff --name-only "$prev_sha" "$HEAD_SHA" | grep -E "$backend_pattern" || true)
+          if [ -z "$changed" ]; then
+            echo "No backend files changed since ${prev_sha:0:7}; skipping Heroku push."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Backend changes detected since ${prev_sha:0:7}:"
+            echo "$changed"
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup pnpm
+        if: steps.changes.outputs.deploy == 'true'
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        if: steps.changes.outputs.deploy == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Package and push workspace service to Heroku
+        if: steps.changes.outputs.deploy == 'true'
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
           HEROKU_APP_NAME: ${{ vars.HEROKU_APP_NAME || 'stemproof-backend' }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
           if [ -z "$HEROKU_API_KEY" ]; then
             echo "::error::Missing HEROKU_API_KEY repository secret."
             exit 1
           fi
+          stage="${RUNNER_TEMP}/heroku-app"
+          node scripts/package-heroku.mjs "$stage"
+          pnpm --dir "$stage" install --lockfile-only --ignore-scripts --prefer-offline
+          git -C "$stage" init -b main
+          git -C "$stage" config user.name "StemProof CI"
+          git -C "$stage" config user.email "ci@stemproof.local"
+          git -C "$stage" add -A
+          git -C "$stage" commit -q -m "Deploy workspace-service (${HEAD_SHA:0:7})"
           umask 077
           cat > ~/.netrc <<EOF
           machine git.heroku.com
@@ -56,14 +110,14 @@ jobs:
             login _
             password ${HEROKU_API_KEY}
           EOF
-          git push --force "https://git.heroku.com/${HEROKU_APP_NAME}.git" HEAD:refs/heads/main
+          git -C "$stage" push --force "https://git.heroku.com/${HEROKU_APP_NAME}.git" HEAD:refs/heads/main
 
       - name: Clean up credentials
         if: always()
         run: rm -f ~/.netrc
 
       - name: Verify Heroku readiness
-        if: vars.WORKSPACE_API_ORIGIN != ''
+        if: vars.WORKSPACE_API_ORIGIN != '' && steps.changes.outputs.deploy == 'true'
         env:
           WORKSPACE_API_ORIGIN: ${{ vars.WORKSPACE_API_ORIGIN }}
         run: |
@@ -98,7 +152,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24.11.1
+          node-version: '24'
 
       - name: Download verified build artifacts
         uses: actions/download-artifact@v4
@@ -165,7 +219,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24.11.1
+          node-version: '24'
           cache: pnpm
 
       - name: Cache Rust toolchain
@@ -180,6 +234,7 @@ jobs:
         run: rustup toolchain install --no-self-update
 
       - name: Cache Cargo registry and build artifacts
+        id: rust-cache
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: windows-release
@@ -199,12 +254,18 @@ jobs:
           path: ~\AppData\Local\StemProof\vercel-cli
           key: vercel-cli-66.6.0-windows-v1
 
-      - name: Install locked tools and dependencies
+      - name: Fetch locked Cargo dependencies
+        if: steps.rust-cache.outputs.cache-hit != 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           rustup show active-toolchain
           cargo fetch --locked
+
+      - name: Install locked tools and dependencies
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           pnpm install --frozen-lockfile --prefer-offline
           $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
           if (!(Test-Path -LiteralPath "$tools/stellar.exe") -or !(Test-Path -LiteralPath "$tools/wasm-bindgen.exe")) {

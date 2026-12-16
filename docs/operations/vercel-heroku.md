@@ -31,7 +31,7 @@ Check `/api/v1/capabilities` through Vercel for an uncached response matching th
 
 The [deployment workflow](../../.github/workflows/deploy.yml) deploys after `Verify StemProof` succeeds on `main` (or via manual `workflow_dispatch`):
 
-- **Heroku backend**: Pushes `main` to Heroku app `stemproof-backend` (`https://stemproof-backend-aeb5366dd044.herokuapp.com`) using `HEROKU_API_KEY`, then checks `/ready`.
+- **Heroku backend**: When backend or workspace-service dependencies change on `main` (or via manual `workflow_dispatch`), stages a standalone bundle with `scripts/package-heroku.mjs` and pushes it to Heroku app `stemproof-backend` (`https://stemproof-backend-aeb5366dd044.herokuapp.com`) using `HEROKU_API_KEY`, then checks `/ready`. Skips the push on `workflow_run` when no backend files changed since the previous successful deployment.
 - **Vercel frontend**: Reuses the verified `Verify StemProof` build artifact on `ubuntu-latest` to package `dist/vercel` with `WORKSPACE_API_ORIGIN` when `VITE_RECEIPT_ORIGIN` and `VITE_STEMPROOF_ROOTS` are unset, and falls back to a cached `windows-2025` build on `workflow_dispatch` or when custom `VITE_*` variables are configured, then deploys to Vercel project `stemproof` (`https://stemproof.vercel.app`) using `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID`.
 
 Required repository variables: `HEROKU_APP_NAME`, `WORKSPACE_API_ORIGIN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (and optional `VITE_RECEIPT_ORIGIN`, `VITE_STEMPROOF_ROOTS`). Required repository secrets: `HEROKU_API_KEY`, `VERCEL_TOKEN`. Keep `NPM_CONFIG_PRODUCTION=false` set in Heroku Config Vars alongside the runtime provider settings from `.env.example`.

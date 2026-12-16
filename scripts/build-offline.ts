@@ -72,6 +72,7 @@ async function bundle(app: string, entry: string, title: string) {
 }
 
 const verifierOnly = process.argv.includes('--verifier-only')
+const cliName = process.platform === 'win32' ? 'stemproof.exe' : 'stemproof'
 await mkdir(dist, { recursive: true })
 if (verifierOnly) {
   const verifier = await bundle('verifier', 'src/main.tsx', 'Music licensing')
@@ -81,15 +82,15 @@ if (verifierOnly) {
   const [verifier, studio, binary] = await Promise.all([
     bundle('verifier', 'src/main.tsx', 'Music licensing'),
     bundle('studio', 'src/offline-entry.tsx', 'Offline studio'),
-    readFile(resolve(dist, 'stemproof.exe')),
+    readFile(resolve(dist, cliName)),
   ])
   await Promise.all([
     writeFile(resolve(dist, 'verifier.html'), verifier),
     writeFile(resolve(dist, 'studio-offline.html'), studio),
   ])
   const checksums = [
-    [hash(verifier), 'verifier.html'], [hash(studio), 'studio-offline.html'], [hash(binary), 'stemproof.exe'],
+    [hash(verifier), 'verifier.html'], [hash(studio), 'studio-offline.html'], [hash(binary), cliName],
   ] as const
   await writeFile(resolve(dist, 'SHA256SUMS'), checksums.map(([digest, name]) => digest.digest('hex') + '  ' + name + '\n').join(''))
-  console.log('Built dist/verifier.html, studio-offline.html, stemproof.exe and SHA256SUMS')
+  console.log(`Built dist/verifier.html, studio-offline.html, ${cliName} and SHA256SUMS`)
 }

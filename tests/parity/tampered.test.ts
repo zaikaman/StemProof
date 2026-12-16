@@ -78,8 +78,9 @@ function mutation(
         writeFileSync(path, b)
         return path
       }
+      const cli = process.platform === 'win32' ? 'dist/stemproof.exe' : 'dist/stemproof'
       const result = spawnSync(
-        'dist/stemproof.exe',
+        cli,
         [
           'verify',
           save('master.wav', wav),

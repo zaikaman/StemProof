@@ -72,7 +72,8 @@ test.each(cases)('$name — complete native / browser report parity', ({ wav, si
   if (sidecar) args.push('--backup', save('backup.stpf', sidecar))
   if (brief.length) args.push('--brief', save('brief.json', brief))
   if (trust.length) args.push('--policy', save('policy.json', trust), '--validators', save('validators.toml', validators))
-  const result = spawnSync('dist/stemproof.exe', args, { encoding: 'utf8', timeout: 30_000 })
+  const cli = process.platform === 'win32' ? 'dist/stemproof.exe' : 'dist/stemproof'
+  const result = spawnSync(cli, args, { encoding: 'utf8', timeout: 30_000 })
   if (result.error) throw result.error
   const native = JSON.parse(result.stdout)
   const { report } = JSON.parse(core.review(wav, sidecar, brief, trust, trust.length ? validators : new Uint8Array()))

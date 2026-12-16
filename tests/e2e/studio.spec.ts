@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+const cli = resolve(process.platform === 'win32' ? 'dist/stemproof.exe' : 'dist/stemproof')
+
 test('rapid timeline edits, native parity, saved position and teardown', async ({ page }, info) => {
   test.setTimeout(90000)
   await paidStudio(page)
@@ -60,7 +62,7 @@ test('rapid timeline edits, native parity, saved position and teardown', async (
   const out = info.outputPath('native.wav')
   const { masterDigest } = JSON.parse(
     execFileSync(
-      resolve('dist/stemproof.exe'),
+      cli,
       [
         'render',
         recipe.toString('hex'),
@@ -122,7 +124,7 @@ test('unsigned project sends exact native samples to Web Audio and closes the de
     await expect(page.getByText(/4,?800 frames/)).toHaveCount(i + 1)
   }
   const out = info.outputPath('reference.wav')
-  execFileSync(resolve('dist/stemproof.exe'), ['render', recipe.toString('hex'), ...files, out])
+  execFileSync(cli, ['render', recipe.toString('hex'), ...files, out])
   await page.getByRole('button', { name: 'Play mix', exact: true }).click()
   const node = await page.waitForFunction(
     () => (window as Window & { observedMix?: AudioBufferSourceNode }).observedMix,

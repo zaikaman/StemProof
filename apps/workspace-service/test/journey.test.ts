@@ -128,33 +128,41 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
     )
     return { id: u.id, password, backup, state, fingerprint: await identify(key.publicKey) }
   }
+  const preparedPlayers = await Promise.all(
+    ['drums', 'bass', 'keys'].map(async (part) => {
+      const u = await user(),
+        wallet = Keypair.random(),
+        unlock = secret()
+      const signingKey = join(dir, u.id + '.json')
+      const [signing, memberInfo] = await Promise.all([
+        createKeyFile('musician', unlock, unlock),
+        member(u),
+      ])
+      await writeFile(signingKey, JSON.stringify(signing))
+      return { part, u, wallet, unlock, signingKey, signing, memberInfo }
+    }),
+  )
   const players = []
-  for (const part of ['drums', 'bass', 'keys']) {
-    const u = await user(),
-      wallet = Keypair.random(),
-      unlock = secret()
-    const signingKey = join(dir, u.id + '.json')
-    const signing = await createKeyFile('musician', unlock, unlock)
-    await writeFile(signingKey, JSON.stringify(signing))
+  for (const p of preparedPlayers) {
     await post(owner, 'v1/spaces/' + space + '/invite', {
-      email: u.email,
+      email: p.u.email,
       access: 'musician',
       project,
-      part,
+      part: p.part,
       verified: true,
     })
     await dispatch(sql, origin, mail)
     players.push({
-      ...(await member(u)),
-      part,
+      ...p.memberInfo,
+      part: p.part,
       token: messages.at(-1)!.split('#join/')[1]!,
-      wav: resolve('fixtures/audio/' + part + '.wav'),
-      signingKey,
-      unlock,
-      payout: wallet.publicKey(),
-      wallet,
-      u,
-      signing,
+      wav: resolve('fixtures/audio/' + p.part + '.wav'),
+      signingKey: p.signingKey,
+      unlock: p.unlock,
+      payout: p.wallet.publicKey(),
+      wallet: p.wallet,
+      u: p.u,
+      signing: p.signing,
     })
   }
   const browser = await chromium.launch()
@@ -163,12 +171,13 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
   process.env.VITE_STEMPROOF_ROOTS = JSON.stringify([root])
   await build({ root: resolve('apps/verifier'), logLevel: 'error', build: { outDir } })
   let dropped = false
+  const [producerMember, clientMember] = await Promise.all([member(owner), member(reviewer)])
   await approvals(
     browser,
-    { origin, space, project, producer: await member(owner), players },
+    { origin, space, project, producer: producerMember, players },
     {
       automatic,
-      client: await member(reviewer),
+      client: clientMember,
       async route(page) {
         await page.route('**/*', async (route) => {
           const r = route.request(),

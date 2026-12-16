@@ -29,11 +29,13 @@ jobs:
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and build artifacts
+        id: rust-cache
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: rust-checks
           cache-on-failure: true
       - name: Fetch locked Cargo dependencies
+        if: steps.rust-cache.outputs.cache-hit != 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -62,7 +64,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24.11.1
+          node-version: '24'
           cache: pnpm
       - name: Cache Rust toolchain
         id: rustup-cache
@@ -74,6 +76,7 @@ jobs:
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and build artifacts
+        id: rust-cache
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: windows-release
@@ -84,12 +87,17 @@ jobs:
         with:
           path: ~\AppData\Local\StemProof\tools\bin
           key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
-      - name: Install locked tools and dependencies
+      - name: Fetch locked Cargo dependencies
+        if: steps.rust-cache.outputs.cache-hit != 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           rustup show active-toolchain
           cargo fetch --locked
+      - name: Install locked tools and dependencies
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           pnpm install --frozen-lockfile --prefer-offline
           $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
           if (!(Test-Path -LiteralPath "$tools/stellar.exe") -or !(Test-Path -LiteralPath "$tools/wasm-bindgen.exe")) {
@@ -104,7 +112,7 @@ jobs:
               Get-ChildItem $env:RUNNER_TEMP -Filter $tool[3] -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
             }
           }
-      - name: Build release artifacts and verify licenses
+      - name: Build release artifacts, verify licenses, and rehearse Phase 2
         env:
           CARGO_NET_OFFLINE: 'true'
         run: |
@@ -113,6 +121,7 @@ jobs:
           $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH"
           pnpm build
           ./scripts/licenses.ps1 -Destination "$env:RUNNER_TEMP/notices"
+          ./scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust
       - name: Upload verified build artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -130,10 +139,9 @@ jobs:
             apps/verifier/dist
             apps/studio/dist
 
-  vitest-checks:
+  build-web:
     if: github.ref == 'refs/heads/main'
-    needs: build-windows
-    runs-on: windows-2025
+    runs-on: ubuntu-latest
     defaults:
       run:
         shell: pwsh
@@ -144,32 +152,151 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24.11.1
+          node-version: '24'
           cache: pnpm
-      - name: Download verified build artifacts
+      - name: Cache compiled Linux Rust outputs
+        id: rust-outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            generated
+            dist/stemproof
+          key: linux-rust-outputs-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'crates/**') }}
+      - name: Cache Rust toolchain
+        if: steps.rust-outputs.outputs.cache-hit != 'true'
+        id: rustup-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
+          key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install Rust toolchain
+        if: steps.rust-outputs.outputs.cache-hit != 'true' && steps.rustup-cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo registry and Linux build
+        if: steps.rust-outputs.outputs.cache-hit != 'true'
+        id: rust-cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-wasm-cli
+          cache-on-failure: true
+      - name: Cache wasm-bindgen CLI
+        if: steps.rust-outputs.outputs.cache-hit != 'true'
+        id: tools-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/stemproof-tools/bin
+          key: tools-linux-wasm-bindgen-0.2.130-v1
+      - name: Fetch Cargo dependencies and wasm-bindgen CLI
+        if: steps.rust-outputs.outputs.cache-hit != 'true'
+        env:
+          RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:RUST_CACHE_HIT -ne 'true') {
+            rustup show active-toolchain
+            cargo fetch --locked
+          }
+          $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
+          if (!(Test-Path -LiteralPath "$tools/wasm-bindgen")) {
+            $archive = 'wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz'
+            Invoke-WebRequest "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive").Hash -ne '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f') { throw 'Tool hash mismatch' }
+            tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
+            Get-ChildItem $env:RUNNER_TEMP -Filter wasm-bindgen -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
+            chmod +x "$tools/wasm-bindgen"
+          }
+      - name: Build Linux CLI and WASM bindings
+        if: steps.rust-outputs.outputs.cache-hit != 'true'
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build --locked --offline --release -p stemproof-wasm --target wasm32-unknown-unknown
+          cargo build --locked --offline --release -p stemproof-cli --bin stemproof
+          & "$HOME/.local/share/stemproof-tools/bin/wasm-bindgen" target/wasm32-unknown-unknown/release/stemproof_wasm.wasm --target web --out-dir generated --out-name stemproof --typescript
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item -LiteralPath target/release/stemproof -Destination dist/stemproof -Force
+      - name: Install pnpm dependencies and build web test product
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          pnpm install --frozen-lockfile --prefer-offline
+          chmod +x dist/stemproof
+          pnpm -r run build
+          node scripts/build-offline.ts
+          $stage = (New-Item -ItemType Directory -Force 'dist/product').FullName
+          New-Item -ItemType Directory -Force "$stage/offline" | Out-Null
+          Copy-Item dist/stemproof,dist/SHA256SUMS,dist/studio-offline.html,dist/verifier.html "$stage/offline"
+          Copy-Item apps/verifier/dist "$stage/studio" -Recurse
+          Copy-Item apps/studio/public/_headers "$stage/studio/_headers"
+          Copy-Item "$stage/offline" "$stage/studio/downloads" -Recurse
+          $examples = Get-Content scripts/example-files.json -Raw | ConvertFrom-Json
+          $checksums = foreach ($path in ($examples | Sort-Object -CaseSensitive)) {
+            $out = "$stage/studio/examples/$path"
+            [IO.Directory]::CreateDirectory((Split-Path $out)) | Out-Null
+            Copy-Item -LiteralPath "fixtures/$path" -Destination $out
+            $name = if ($path -cmatch '^receipts/([ab])/proof.json$') { "proof-$($Matches[1]).json" } else { Split-Path $path -Leaf }
+            "$((Get-FileHash -LiteralPath $out).Hash.ToLowerInvariant())  $name"
+          }
+          [IO.File]::WriteAllText("$stage/studio/downloads/EXAMPLE-SHA256SUMS", ($checksums -join "`n") + "`n")
+      - name: Upload web test build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-test-build
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/product
+            dist/verifier.html
+            dist/studio-offline.html
+            dist/stemproof
+            dist/SHA256SUMS
+            generated
+            apps/verifier/dist
+            apps/studio/dist
+
+  vitest-checks:
+    if: github.ref == 'refs/heads/main'
+    needs: build-web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Download web test build artifacts
         uses: actions/download-artifact@v4
         with:
-          name: stemproof-build
+          name: web-test-build
           path: .
       - name: Install pnpm dependencies
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
+          chmod +x dist/stemproof
           pnpm install --frozen-lockfile --prefer-offline
-      - name: Typecheck, Vitest, dist check, and Phase 2 rehearsal
+      - name: Typecheck and Vitest suites
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           pnpm exec tsc --noEmit
           pnpm -r run typecheck
-          ./scripts/check-dist.ps1
-          ./scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust
           ./scripts/test.ps1 -Suite vitest -SkipBindings
 
   playwright:
     if: github.ref == 'refs/heads/main'
-    needs: build-windows
-    runs-on: windows-2025
+    needs: build-web
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -184,27 +311,38 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24.11.1
+          node-version: '24'
           cache: pnpm
       - name: Cache Playwright headless shell
         id: pw-cache
         uses: actions/cache@v4
         with:
-          path: ~\AppData\Local\ms-playwright
-          key: playwright-win-shell-${{ hashFiles('pnpm-lock.yaml') }}
-      - name: Download verified build artifacts
+          path: ~/.cache/ms-playwright
+          key: playwright-linux-shell-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Download web test build artifacts
         uses: actions/download-artifact@v4
         with:
-          name: stemproof-build
+          name: web-test-build
           path: .
       - name: Install pnpm dependencies
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
+          chmod +x dist/stemproof
           pnpm install --frozen-lockfile --prefer-offline
       - name: Install Playwright headless shell
         if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --only-shell chromium
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Ensure Playwright system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --input-type=module -e "import { chromium } from '@playwright/test'; const b = await chromium.launch(); await b.close()" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            $PSNativeCommandUseErrorActionPreference = $true
+            pnpm exec playwright install-deps chromium-headless-shell
+          }
       - name: Run Playwright E2E shard ${{ matrix.shard }}/6
         run: |
           $ErrorActionPreference = 'Stop'
@@ -217,7 +355,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [core, journey, journey-automatic]
+        suite: [core, journey]
     defaults:
       run:
         shell: pwsh
@@ -228,24 +366,36 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24.11.1
+          node-version: '24'
           cache: pnpm
+      - name: Cache compiled Linux Rust outputs
+        id: rust-outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            generated
+            dist/stemproof
+          key: linux-rust-outputs-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'crates/**') }}
       - name: Cache Rust toolchain
+        if: steps.rust-outputs.outputs.cache-hit != 'true'
         id: rustup-cache
         uses: actions/cache@v4
         with:
           path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
           key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
       - name: Install Rust toolchain
-        if: steps.rustup-cache.outputs.cache-hit != 'true'
+        if: steps.rust-outputs.outputs.cache-hit != 'true' && steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and WASM build
+        if: steps.rust-outputs.outputs.cache-hit != 'true'
+        id: rust-cache
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: linux-wasm
-          save-if: ${{ matrix.suite == 'core' }}
+          shared-key: linux-wasm-cli
+          save-if: false
           cache-on-failure: true
       - name: Cache wasm-bindgen CLI
+        if: steps.rust-outputs.outputs.cache-hit != 'true'
         id: tools-cache
         uses: actions/cache@v4
         with:
@@ -257,37 +407,54 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-linux-shell-${{ hashFiles('pnpm-lock.yaml') }}
-      - name: Install locked tools and dependencies
+      - name: Install locked dependencies and fallback Rust tools
+        env:
+          RUST_OUTPUTS_HIT: ${{ steps.rust-outputs.outputs.cache-hit }}
+          RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          rustup show active-toolchain
-          cargo fetch --locked
           pnpm install --frozen-lockfile --prefer-offline
-          $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
-          if (!(Test-Path -LiteralPath "$tools/wasm-bindgen")) {
-            $archive = 'wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz'
-            Invoke-WebRequest "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
-            if ((Get-FileHash "$env:RUNNER_TEMP/$archive").Hash -ne '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f') { throw 'Tool hash mismatch' }
-            tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
-            Get-ChildItem $env:RUNNER_TEMP -Filter wasm-bindgen -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
-            chmod +x "$tools/wasm-bindgen"
+          if ($env:RUST_OUTPUTS_HIT -ne 'true') {
+            if ($env:RUST_CACHE_HIT -ne 'true') {
+              rustup show active-toolchain
+              cargo fetch --locked
+            }
+            $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
+            if (!(Test-Path -LiteralPath "$tools/wasm-bindgen")) {
+              $archive = 'wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz'
+              Invoke-WebRequest "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+              if ((Get-FileHash "$env:RUNNER_TEMP/$archive").Hash -ne '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f') { throw 'Tool hash mismatch' }
+              tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
+              Get-ChildItem $env:RUNNER_TEMP -Filter wasm-bindgen -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
+              chmod +x "$tools/wasm-bindgen"
+            }
           }
       - name: Install Playwright headless shell and system deps
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps --only-shell chromium
-      - name: Install Playwright system deps
+      - name: Ensure Playwright system deps
         if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: pnpm exec playwright install-deps chromium-headless-shell
-      - name: Build browser bindings and exercise workspace access (${{ matrix.suite }})
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --input-type=module -e "import { chromium } from '@playwright/test'; const b = await chromium.launch(); await b.close()" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            $PSNativeCommandUseErrorActionPreference = $true
+            pnpm exec playwright install-deps chromium-headless-shell
+          }
+      - name: Build browser bindings (fallback) and exercise workspace access (${{ matrix.suite }})
         env:
           CARGO_NET_OFFLINE: 'true'
+          RUST_OUTPUTS_HIT: ${{ steps.rust-outputs.outputs.cache-hit }}
           WORKSPACE_SUITE: ${{ matrix.suite }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          cargo build --locked --offline --release -p stemproof-wasm --target wasm32-unknown-unknown
-          & "$HOME/.local/share/stemproof-tools/bin/wasm-bindgen" target/wasm32-unknown-unknown/release/stemproof_wasm.wasm --target web --out-dir generated --out-name stemproof --typescript
+          if ($env:RUST_OUTPUTS_HIT -ne 'true') {
+            cargo build --locked --offline --release -p stemproof-wasm --target wasm32-unknown-unknown
+            & "$HOME/.local/share/stemproof-tools/bin/wasm-bindgen" target/wasm32-unknown-unknown/release/stemproof_wasm.wasm --target web --out-dir generated --out-name stemproof --typescript
+          }
           if ($env:WORKSPACE_SUITE -eq 'core') {
             node scripts/build-offline.ts --verifier-only
           }

@@ -76,7 +76,7 @@ if ($Suite -in 'all','cargo') {
     Run-Check cargo @('test','--workspace','--locked','--offline')
 }
 if ($Suite -eq 'cargo') { exit 0 }
-if (!(Test-Path node_modules/.bin/vitest.cmd) -or !(Get-Command pnpm -ErrorAction SilentlyContinue)) {
+if ((!(Test-Path node_modules/.bin/vitest) -and !(Test-Path node_modules/.bin/vitest.cmd)) -or !(Get-Command pnpm -ErrorAction SilentlyContinue)) {
     Stop-Setup 'Install pnpm and run pnpm install --frozen-lockfile'
 }
 if ($Suite -in 'all','vitest','signing','service','replay') {
