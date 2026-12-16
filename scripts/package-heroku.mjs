@@ -7,6 +7,7 @@ const output = process.argv[2] ? resolve(process.argv[2]) : resolve(root, 'dist/
 const requiredPaths = [
   'Procfile',
   '.env.example',
+  'apps/workspace-service/certs',
   'apps/workspace-service/src',
   'apps/workspace-service/config.test.mjs',
   'apps/receipt-service/src/config.ts',
