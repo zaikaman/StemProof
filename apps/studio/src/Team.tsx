@@ -199,12 +199,14 @@ function useTeam() {
     header: (
       <>
         {!isWebOrigin() ? (
-          <p>Open the web installation to use shared workspaces. Local projects work without an account.</p>
+          <p className="room-note">
+            Open the web installation to use shared workspaces. Local projects work without an account.
+          </p>
         ) : (
           login &&
           !user &&
           !busy && (
-            <>
+            <div className="team-signin">
               <a
                 className="fc-btn fc-btn-primary"
                 onClick={rememberInvite}
@@ -216,33 +218,43 @@ function useTeam() {
                 Use your provider to recover account access. Reopen the invitation if it doesn’t return here.
                 Signing and transfer keys still need their own backups.
               </p>
-            </>
+            </div>
           )
         )}
         {user && (
-          <div className="room-list">
-            <span>
-              {user.email} · {space?.role ?? 'Personal account'}
-            </span>
-            {!!user.spaces.length && (
-              <select
-                aria-label="Workspace"
+          <div className="team-account-strip">
+            <div className="team-account-id">
+              <span className="team-account-email">{user.email}</span>
+              <span className="sp-badge sp-badge-neutral">
+                {space?.role ?? 'Personal account'}
+              </span>
+            </div>
+            <div className="team-account-controls">
+              {!!user.spaces.length && (
+                <select
+                  aria-label="Workspace"
+                  disabled={busy}
+                  className="sp-select team-workspace-select"
+                  value={id}
+                  onChange={(e) => void run(() => refresh(e.target.value))}
+                >
+                  {user.spaces.map((s) => (
+                    <option key={membership(s)} value={membership(s)}>
+                      {s.name} · {s.role}
+                      {s.project ? ' · ' + s.project.slice(0, 8) : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
                 disabled={busy}
-                className="sp-select"
-                value={id}
-                onChange={(e) => void run(() => refresh(e.target.value))}
+                onClick={() => void run(() => refresh())}
               >
-                {user.spaces.map((s) => (
-                  <option key={membership(s)} value={membership(s)}>
-                    {s.name} · {s.role}
-                    {s.project ? ' · ' + s.project.slice(0, 8) : ''}
-                  </option>
-                ))}
-              </select>
-            )}
-            <button className="sp-link-btn" onClick={() => void run(() => refresh())}>
-              Refresh
-            </button>
+                Refresh
+              </button>
+            </div>
           </div>
         )}
         {error && (
@@ -250,7 +262,9 @@ function useTeam() {
             {error}
           </p>
         )}
-        <p role="status">{busy ? 'Working…' : message}</p>
+        <p role="status" className="team-status">
+          {busy ? 'Working…' : message}
+        </p>
       </>
     ),
   }
@@ -566,24 +580,32 @@ function Action({
   label,
   children,
   submit,
+  className = 'room-list',
+  primary = false,
 }: {
   label: string
   children?: React.ReactNode
   submit: (data: FormData) => void
+  className?: string
+  primary?: boolean
 }) {
   return (
     <form
-      className="room-list"
+      className={className}
       onSubmit={(e) => {
         e.preventDefault()
         submit(new FormData(e.currentTarget))
       }}
     >
       {children}
-      <button className="fc-btn fc-btn-secondary">{label}</button>
+      <button className={'fc-btn ' + (primary ? 'fc-btn-primary' : 'fc-btn-secondary') + ' fc-btn-sm'}>
+        {label}
+      </button>
     </form>
   )
 }
+type TeamTab = 'inbox' | 'projects' | 'people' | 'keys' | 'account'
+
 export default function Team({ onReview }: { onReview: (file: File) => void }) {
   const { header, space, path, busy, run, tell, user, info, refresh } = useTeam()
   const [fingerprint, display] = useState('')
@@ -627,6 +649,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
   const [showSignInHelp, setShowSignInHelp] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
   const [showDeliveries, setShowDeliveries] = useState(false)
+  const [tab, setTab] = useState<TeamTab>('inbox')
+  const [renaming, setRenaming] = useState<string>()
   async function backup(data: FormData) {
     return (await transferKey(data, principal)).backup
   }
@@ -700,82 +724,978 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
         )}
       </section>
     )
+  const unreadCount =
+    user && info
+      ? info.parcels.filter((p) => !p.opened && p.recipient === user.id).length +
+        info.notices.filter((n) => !n.opened).length
+      : 0
+  const tabs: { id: TeamTab; label: string }[] = info
+    ? [
+        { id: 'inbox', label: 'Inbox' },
+        { id: 'projects', label: 'Projects' },
+        { id: 'people', label: 'People' },
+        { id: 'keys', label: 'Keys & transfers' },
+        { id: 'account', label: 'Account' },
+      ]
+    : user
+      ? [{ id: 'account', label: 'Account' }]
+      : []
+  const activeTab: TeamTab = tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id ?? 'account')
+  const notices = info
+    ? info.notices.filter(
+        (n) => filter === 'all' || filter === n.kind || (filter === 'unread' && !n.opened),
+      )
+    : []
+  const parcels = info
+    ? info.parcels.filter((p) =>
+        filter === 'all'
+          ? true
+          : filter === 'sent'
+            ? p.sender === user?.id
+            : p.recipient === user?.id && (filter === 'unread' ? !p.opened : filter === p.kind),
+      )
+    : []
   return (
-    <section className="room">
-      <h1 className="fc-page-title">Team workspace</h1>
-      <a href="#contributor" className="sp-link-btn">
-        Respond to a producer
-      </a>
-      <p className="room-note">
-        Workspace names, project titles and membership are visible to the service. Use project codes for
-        sensitive work. Files are encrypted on your device. Signing keys stay separate.
-      </p>
-      {header}
-      <fieldset disabled={busy} className="fieldset-reset">
-        {token && location.protocol === 'https:' && (
-          <Action
-            label="Accept invitation"
-            submit={() =>
-              void run(async () => {
-                const result = await api<{ guest: boolean }>('accept', { token })
-                history.replaceState(null, '', '/#team')
-                if (result.guest) location.reload()
-                else await refresh()
-              })
-            }
-          >
-            Sign in with the invited address. Legacy guest links expire after seven days and cannot enroll
-            keys.
+    <>
+      <section className="fc-band team-workspace team-head">
+        <div className="fc-page-head">
+          <h1 className="fc-page-title">Team workspace</h1>
+          <div className="team-head-actions">
             {user && !user.guest && (
               <button
                 type="button"
-                className="sp-link-btn"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                disabled={busy}
+                onClick={() => setShowProfile(true)}
+              >
+                Profile and setup progress
+              </button>
+            )}
+            {user && !user.guest && (
+              <button
+                type="button"
+                className="fc-btn fc-btn-ghost fc-btn-sm"
+                disabled={busy}
                 onClick={() =>
                   void run(async () => {
-                    await api('accept', { token, decline: true })
-                    history.replaceState(null, '', '/#team')
-                    tell('Invitation declined.')
+                    await api('renew', {})
+                    tell('Session renewed for 12 hours. Restart any pending enrollment.')
                   })
                 }
               >
-                Decline invitation
+                Renew session
               </button>
             )}
-          </Action>
+            {user && (
+              <button
+                type="button"
+                className="fc-btn fc-btn-ghost fc-btn-sm"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    await api('logout', {})
+                    history.replaceState(null, '', '/#app')
+                    location.reload()
+                  })
+                }
+              >
+                Sign out
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="team-account">{header}</div>
+        <p className="room-note">
+          Workspace names, project titles and membership are visible to the service. Use project codes for
+          sensitive work. Files are encrypted on your device. Signing keys stay separate.
+        </p>
+      </section>
+      <section className="fc-band team-workspace team-body">
+        {token && location.protocol === 'https:' && (
+          <div className="sp-card team-token">
+            <div className="team-row-main">
+              <strong>Invitation to a workspace</strong>
+              <p className="sp-field-hint">
+                Sign in with the invited address. Legacy guest links expire after seven days and cannot
+                enroll keys.
+              </p>
+            </div>
+            <div className="team-row-actions">
+              <button
+                type="button"
+                className="fc-btn fc-btn-primary fc-btn-sm"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const result = await api<{ guest: boolean }>('accept', { token })
+                    history.replaceState(null, '', '/#team')
+                    if (result.guest) location.reload()
+                    else await refresh()
+                  })
+                }
+              >
+                Accept invitation
+              </button>
+              {user && !user.guest && (
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-ghost fc-btn-sm"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await api('accept', { token, decline: true })
+                      history.replaceState(null, '', '/#team')
+                      tell('Invitation declined.')
+                    })
+                  }
+                >
+                  Decline invitation
+                </button>
+              )}
+            </div>
+          </div>
         )}
-        {user && (
-          <>
-            {!user.guest && (
-              <>
-                <div className="flex flex-wrap items-center gap-2 my-3">
-                  <button
-                    type="button"
-                    className="fc-btn fc-btn-secondary fc-btn-sm"
-                    onClick={() => setShowProfile(true)}
-                  >
-                    Profile and setup progress
-                  </button>
-                  <button
-                    type="button"
-                    className="fc-btn fc-btn-ghost fc-btn-sm"
-                    onClick={() =>
+        {user && !user.guest && (
+          <Dialog.Root open={showProfile} onOpenChange={setShowProfile}>
+            <Dialog.Portal>
+              <Dialog.Overlay className="scrim" />
+              <Dialog.Content className="inspector" aria-label="Profile and setup progress">
+                <div className="sp-modal-head">
+                  <div>
+                    <Dialog.Title>Profile and setup progress</Dialog.Title>
+                    <Dialog.Description>Update your display name and next step.</Dialog.Description>
+                  </div>
+                  <Dialog.Close asChild>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                      aria-label="Close"
+                    >
+                      <IconX size={15} />
+                    </button>
+                  </Dialog.Close>
+                </div>
+                <div className="mt-3">
+                  <Action
+                    key={user.id}
+                    className="team-form"
+                    label="Save profile"
+                    primary
+                    submit={(data) =>
                       void run(async () => {
-                        await api('renew', {})
-                        tell('Session renewed for 12 hours. Restart any pending enrollment.')
+                        await api('profile', {
+                          displayName: data.get('displayName'),
+                          setup: data.get('setup'),
+                        })
+                        await refresh()
+                        setShowProfile(false)
+                        tell('Profile saved.')
                       })
                     }
                   >
-                    Renew session
-                  </button>
+                    <label className="sp-field">
+                      Professional name
+                      <input
+                        className="sp-input"
+                        name="displayName"
+                        required
+                        maxLength={100}
+                        defaultValue={user.profile.displayName}
+                      />
+                    </label>
+                    <label className="sp-field">
+                      My next step
+                      <select className="sp-select" name="setup" defaultValue={user.profile.setup}>
+                        <option value="start">Create a key</option>
+                        <option value="backup">Check backup</option>
+                        <option value="wallet">Connect test wallet</option>
+                        <option value="review">Review requests</option>
+                      </select>
+                    </label>
+                  </Action>
                 </div>
-                <Dialog.Root open={showProfile} onOpenChange={setShowProfile}>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        )}
+        {user && (
+          <fieldset disabled={busy} className="fieldset-reset team-fieldset">
+            {tabs.length > 0 && (
+              <div className="sp-section-nav team-toolbar">
+                <div className="fc-segmented" role="group" aria-label="Team sections">
+                  {tabs.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={activeTab === item.id}
+                      onClick={() => setTab(item.id)}
+                    >
+                      {item.label}
+                      {item.id === 'inbox' && unreadCount > 0 ? ` (${unreadCount})` : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {activeTab === 'inbox' && info && user && (
+              <section className="team-panel" aria-labelledby="team-inbox-title">
+                <div className="sp-section-nav team-panel-head">
+                  <div>
+                    <h2 id="team-inbox-title">{`Inbox · ${unreadCount} unread`}</h2>
+                    <p className="sp-field-hint">Encrypted transfers and invitations for {user.email}.</p>
+                  </div>
+                  <label className="team-filter">
+                    <span>Show</span>
+                    <select
+                      className="sp-select"
+                      aria-label="Filter inbox"
+                      value={filter}
+                      onChange={(e) => filterBy(e.target.value)}
+                    >
+                      {[
+                        'all',
+                        'unread',
+                        'sent',
+                        'declined',
+                        'preview',
+                        'payment',
+                        'request',
+                        'offer',
+                        'quote',
+                        'consent',
+                        'brief',
+                        'listening',
+                        'backup',
+                        'private',
+                        'policy',
+                        'validators',
+                      ].map((k) => (
+                        <option key={k}>{k}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {notices.length + parcels.length === 0 ? (
+                  <div className="sp-card-subtle team-empty">
+                    <strong>Nothing in this view</strong>
+                    <p className="sp-field-hint">
+                      New invitations, requests, responses, payments and deliveries appear here. Use Share
+                      beside a request, response or permitted delivery to send a file.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="sp-card team-card p-0 overflow-hidden">
+                    {notices.map((n) => (
+                      <div className="room-list team-row" key={n.id}>
+                        <div className="team-row-main">
+                          <div className="team-row-title">
+                            <strong>Invitation</strong>
+                            <span className="sp-badge sp-badge-neutral">{n.kind}</span>
+                            {n.part && <span className="sp-badge sp-badge-neutral">{n.part}</span>}
+                            {!n.opened && <span className="sp-badge sp-badge-info">Unread</span>}
+                          </div>
+                        </div>
+                        {!n.opened && (
+                          <div className="team-row-actions">
+                            <button
+                              type="button"
+                              className="fc-btn fc-btn-secondary fc-btn-sm"
+                              onClick={() => change('opened', { id: n.id })}
+                            >
+                              Mark read
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {parcels.map((p) => {
+                      const project = info.projects.find((a) => a.id === p.project)
+                      const other = info.members.find(
+                        (m) => m.id === (p.sender === user.id ? p.recipient : p.sender),
+                      )
+                      return (
+                        <div key={p.id} className="room-list team-row team-parcel">
+                          <div className="team-row-main">
+                            <div className="team-row-title">
+                              <strong>{project?.title ?? 'Project'}</strong>
+                              <span className="sp-badge sp-badge-neutral">
+                                {[p.part, p.kind].filter(Boolean).join(' ')}
+                              </span>
+                              {!p.opened && p.recipient === user.id && (
+                                <span className="sp-badge sp-badge-info">Unread</span>
+                              )}
+                            </div>
+                            <p className="sp-field-hint">
+                              {`${p.sender === user.id ? 'Sent to' : 'From'} ${
+                                other?.email ?? 'Former participant'
+                              } · Expires ${new Date(p.expires).toLocaleString()}`}
+                            </p>
+                          </div>
+                          {opened?.id === p.id && opened.payment && (
+                            <div className="team-row-extra">
+                              <ContributorPayment update={opened.payment} />
+                            </div>
+                          )}
+                          {opened?.id === p.id && opened.url && (
+                            <div className="team-row-extra team-preview">
+                              <audio controls aria-label="Producer preview" src={opened.url} />
+                              <p className="sp-field-hint">
+                                Preview only. Match your own original WAV in Requests before signing.
+                              </p>
+                            </div>
+                          )}
+                          <div className="team-row-actions">
+                            {p.recipient === user.id &&
+                              ['quote', 'consent', 'brief'].includes(p.kind) && (
+                                <a
+                                  className="sp-link-btn"
+                                  href={'?space=' + space!.id + '&project=' + p.project + '#workspace'}
+                                >
+                                  Open project for review
+                                </a>
+                              )}
+                            <button
+                              type="button"
+                              className="sp-link-btn team-danger"
+                              onClick={() => {
+                                if (confirm('End access? Existing downloads will remain.'))
+                                  change('revoke', { id: p.id })
+                              }}
+                            >
+                              Revoke access
+                            </button>
+                          </div>
+                          {p.recipient === user.id && (
+                            <Action
+                              className="room-list team-decrypt"
+                              label={
+                                ['payment', 'preview', 'request', 'offer'].includes(p.kind)
+                                  ? 'Decrypt ' + p.kind
+                                  : p.edition
+                                    ? 'Open protected delivery'
+                                    : 'Decrypt and download'
+                              }
+                              submit={(d) =>
+                                void run(async () => {
+                                  const bytes = await api<ArrayBuffer>(
+                                    path + 'download?id=' + p.id + (p.edition ? '&edition=' + p.edition : ''),
+                                    undefined,
+                                    true,
+                                  )
+                                  if (p.digest && (await checksum(new Uint8Array(bytes))) !== p.digest)
+                                    throw Error('Transfer changed. Ask for a new copy.')
+                                  const data = await unseal(
+                                    new Uint8Array(bytes),
+                                    await backup(d),
+                                    String(d.get('pass')),
+                                  )
+                                  await api(path + 'opened', { id: p.id })
+                                  if (
+                                    p.edition &&
+                                    (p.kind === 'listening' || p.kind === 'private' || p.kind === 'backup')
+                                  ) {
+                                    const edition = p.edition
+                                    reviewDelivery({
+                                      scope: { space: space!.id, project: p.project },
+                                      file: new File(
+                                        [data.slice()],
+                                        'delivery-' +
+                                          edition.slice(0, 16) +
+                                          (p.kind === 'backup' ? '.stpf' : '.wav'),
+                                      ),
+                                      kind: p.kind,
+                                      edition,
+                                      parent: p.parent_edition,
+                                      expires: p.expires,
+                                      producer: info.members.find((m) => m.id === p.sender)?.email ?? p.sender,
+                                      client: user.email,
+                                      project: info.projects.find((a) => a.id === p.project)?.title ?? p.project,
+                                      request: async (request) => {
+                                        await api(path + 'feedback', { id: p.id, edition, request })
+                                      },
+                                    })
+                                    return
+                                  }
+                                  if (p.kind === 'payment') {
+                                    displayItem({ id: p.id, payment: readUpdate(data, p.part) })
+                                    return
+                                  }
+                                  if (p.kind === 'preview') {
+                                    const { importMonoFile } = await import('./media/import')
+                                    const file = new File([data.slice()], 'preview.wav', { type: 'audio/wav' })
+                                    const source = await importMonoFile(file)
+                                    if (source.frames > 240000 || source.hasMetadata)
+                                      throw Error('Invalid audio preview.')
+                                    displayItem({ id: p.id, url: URL.createObjectURL(file) })
+                                    return
+                                  }
+                                  if ((p.kind === 'request' || p.kind === 'offer') && d.has('review')) {
+                                    const file = new File([data.slice()], 'shared-' + p.kind + '.json', {
+                                      type: 'application/json',
+                                    })
+                                    addresses.set(file, {
+                                      space: space!.id,
+                                      project: p.project,
+                                      sender: p.sender,
+                                      kind: p.kind,
+                                      part: p.part,
+                                    })
+                                    onReview(file)
+                                    return
+                                  }
+                                  save(
+                                    'stemproof-' +
+                                      p.kind +
+                                      (['private', 'listening'].includes(p.kind)
+                                        ? '.wav'
+                                        : p.kind === 'backup'
+                                          ? '.stpf'
+                                          : p.kind === 'validators'
+                                            ? '.toml'
+                                            : '.json'),
+                                    data.slice(),
+                                  )
+                                })
+                              }
+                            >
+                              <KeyInput />
+                              {(p.kind === 'request' || p.kind === 'offer') && (
+                                <label className="consent-check">
+                                  <input type="checkbox" name="review" />
+                                  Open directly in Requests instead of saving a copy
+                                </label>
+                              )}
+                            </Action>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+            {activeTab === 'projects' && info && user && (
+              <section className="team-panel" aria-labelledby="team-projects-title">
+                <div className="sp-section-nav team-panel-head">
+                  <div>
+                    <h2 id="team-projects-title">Projects</h2>
+                    <p className="sp-field-hint">
+                      Shared titles and setup links for {space?.name ?? 'this workspace'}.
+                    </p>
+                  </div>
+                </div>
+                {info.projects.length === 0 ? (
+                  <div className="sp-card-subtle team-empty">
+                    <strong>No shared projects yet</strong>
+                    <p className="sp-field-hint">
+                      {producer
+                        ? 'Create a shared project below to invite people and exchange encrypted files.'
+                        : 'Ask a workspace administrator to add a shared project.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="sp-card team-card p-0 overflow-hidden">
+                    {info.projects.map((p) => {
+                      const editing = renaming === p.id
+                      return (
+                        <div className="room-list team-row team-project" key={p.id + p.version}>
+                          <div className="team-row-main">
+                            <strong className="team-row-heading">
+                              <bdi>{p.title}</bdi>
+                            </strong>
+                          </div>
+                          <div className="team-row-actions">
+                            {!user.guest && space && (
+                              <>
+                                {space.role === 'musician' && (
+                                  <a
+                                    className="sp-link-btn"
+                                    href={'?space=' + space.id + '&project=' + p.id + '#invited'}
+                                  >
+                                    Set up signing and payout
+                                  </a>
+                                )}
+                                {space.role === 'client' && (
+                                  <a
+                                    className="sp-link-btn"
+                                    href={'?space=' + space.id + '&project=' + p.id + '#brief'}
+                                  >
+                                    Confirm campaign
+                                  </a>
+                                )}
+                                {producer && (
+                                  <a
+                                    className="sp-link-btn"
+                                    href={'?space=' + space.id + '&project=' + p.id + '#workspace'}
+                                  >
+                                    Open managed setup
+                                  </a>
+                                )}
+                                {(producer || space.role === 'musician') && (
+                                  <BindingControls space={space.id} project={p.id} />
+                                )}
+                                <a
+                                  className="sp-link-btn"
+                                  href={'?space=' + space.id + '&project=' + p.id + '#verify'}
+                                >
+                                  Review project WAV
+                                </a>
+                              </>
+                            )}
+                            {producer && !editing && (
+                              <button
+                                type="button"
+                                className="sp-link-btn"
+                                onClick={() => setRenaming(p.id)}
+                              >
+                                Rename project
+                              </button>
+                            )}
+                          </div>
+                          {producer && editing && (
+                            <form
+                              className="team-rename"
+                              onSubmit={(e) => {
+                                e.preventDefault()
+                                const name = String(new FormData(e.currentTarget).get('name') ?? '')
+                                setRenaming(undefined)
+                                change('project', { id: p.id, version: p.version, name })
+                              }}
+                            >
+                              <input
+                                className="sp-input"
+                                name="name"
+                                aria-label="Project title"
+                                defaultValue={p.title}
+                                required
+                                maxLength={100}
+                                autoFocus
+                              />
+                              <button className="fc-btn fc-btn-primary fc-btn-sm">Save title</button>
+                              <button
+                                type="button"
+                                className="fc-btn fc-btn-ghost fc-btn-sm"
+                                onClick={() => setRenaming(undefined)}
+                              >
+                                Cancel
+                              </button>
+                            </form>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+                {producer && (
+                  <Action
+                    className="sp-card team-create"
+                    label="Create shared project"
+                    primary
+                    submit={(d) =>
+                      change('project', { id: crypto.randomUUID(), version: 0, name: d.get('name') })
+                    }
+                  >
+                    <label className="sp-field">
+                      New shared project
+                      <span className="sp-field-hint">
+                        Members see this title. Use a code for sensitive work.
+                      </span>
+                      <input
+                        className="sp-input"
+                        required
+                        maxLength={100}
+                        name="name"
+                        placeholder="Project code"
+                        aria-label="Project code"
+                      />
+                    </label>
+                  </Action>
+                )}
+              </section>
+            )}
+            {activeTab === 'people' && info && user && (
+              <section className="team-panel" aria-labelledby="team-people-title">
+                <div className="sp-section-nav team-panel-head">
+                  <div>
+                    <h2 id="team-people-title">People</h2>
+                    <p className="sp-field-hint">
+                      Members of {space?.name ?? 'this workspace'} and their transfer keys.
+                    </p>
+                  </div>
+                </div>
+                {info.members.length === 0 ? (
+                  <div className="sp-card-subtle team-empty">
+                    <strong>No members yet</strong>
+                    <p className="sp-field-hint">Invite people to this workspace to collaborate.</p>
+                  </div>
+                ) : (
+                  <div className="sp-card team-card p-0 overflow-hidden">
+                    {info.members.map((m) => (
+                      <div className="room-list team-row" key={m.id + (m.project ?? '')}>
+                        <div className="team-row-main">
+                          <div className="team-row-title">
+                            <strong>{m.email}</strong>
+                            <span className="sp-badge sp-badge-neutral">{m.role}</span>
+                            {m.project && (
+                              <span className="sp-badge sp-badge-neutral">
+                                {info.projects.find((p) => p.id === m.project)?.title ?? 'Project'}
+                              </span>
+                            )}
+                            <span
+                              className={
+                                'sp-badge ' + (m.public_key ? 'sp-badge-pass' : 'sp-badge-neutral')
+                              }
+                            >
+                              {m.public_key ? 'Transfer key registered' : 'No transfer key'}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="team-row-actions">
+                          {space?.role === 'owner' && m.role !== 'owner' && !m.project && (
+                            <select
+                              className="sp-select team-role-select"
+                              aria-label={'Change role for ' + m.email}
+                              value={m.role}
+                              onChange={(e) => {
+                                if (confirm('Change workspace permissions for ' + m.email + '?'))
+                                  change('role', { id: m.id, access: e.target.value })
+                              }}
+                            >
+                              {['admin', 'producer', 'editor', 'musician', 'reviewer'].map((r) => (
+                                <option key={r}>{r}</option>
+                              ))}
+                            </select>
+                          )}
+                          {admin && m.id !== user.id && m.role !== 'owner' && (
+                            <button
+                              type="button"
+                              className="sp-link-btn team-danger"
+                              onClick={() => {
+                                if (confirm('Remove access for ' + m.email + '?'))
+                                  change('remove', { id: m.id, project: m.project })
+                              }}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {producer && (
+                  <Action
+                    className="sp-card team-form team-invite"
+                    label={linkOnly ? 'Create private invitation link' : 'Email invitation'}
+                    primary
+                    submit={(d) =>
+                      void run(async () => {
+                        setInviteLink(undefined)
+                        const email = String(d.get('email'))
+                        const result = await api<{ fragment?: string }>(path + 'invite', {
+                          access: d.get('role'),
+                          part: d.get('part'),
+                          verified: true,
+                          email,
+                          project: d.get('project') || null,
+                          ...(linkOnly && { link: true }),
+                        })
+                        if (linkOnly && result.fragment && joinHash.test(result.fragment))
+                          setInviteLink({
+                            email,
+                            space: path,
+                            url: location.origin + '/' + result.fragment,
+                          })
+                        await refresh()
+                      })
+                    }
+                  >
+                    <h3>Invite someone</h3>
+                    <div className="team-field-grid">
+                      <label className="sp-field">
+                        Invite address
+                        <input
+                          className="sp-input"
+                          type="email"
+                          name="email"
+                          placeholder="Email address"
+                          required
+                        />
+                      </label>
+                      <label className="sp-field">
+                        Role
+                        <select
+                          className="sp-select"
+                          name="role"
+                          value={inviteRole}
+                          onChange={(e) => setInviteRole(e.target.value)}
+                        >
+                          {[
+                            'musician',
+                            ...(admin ? ['reviewer'] : []),
+                            ...(guest || !admin
+                              ? ['client']
+                              : ['editor', 'producer', ...(space?.role === 'owner' ? ['admin'] : [])]),
+                          ].map((r) => (
+                            <option key={r}>{r}</option>
+                          ))}
+                        </select>
+                      </label>
+                      {(guest || !admin) && inviteRole === 'musician' && (
+                        <label className="sp-field">
+                          Assigned part
+                          <select className="sp-select" name="part" required defaultValue="">
+                            <option value="">Choose a part</option>
+                            <option>drums</option>
+                            <option>bass</option>
+                            <option>keys</option>
+                          </select>
+                        </label>
+                      )}
+                      {(guest || !admin) && (
+                        <label className="sp-field">
+                          Guest project
+                          <select required className="sp-select" name="project" defaultValue="">
+                            <option value="">Choose a project</option>
+                            {info.projects.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.title}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                    <div className="team-check-row">
+                      <label className="consent-check">
+                        <input
+                          type="checkbox"
+                          disabled={!admin}
+                          checked={guest || !admin}
+                          onChange={(e) => {
+                            setGuest(e.target.checked)
+                            setLinkOnly(false)
+                            setInviteLink(undefined)
+                            setInviteRole('musician')
+                          }}
+                        />
+                        Limit access to one project
+                      </label>
+                      {(guest || !admin) && (
+                        <label className="consent-check">
+                          <input
+                            type="checkbox"
+                            checked={linkOnly}
+                            onChange={(e) => setLinkOnly(e.target.checked)}
+                          />
+                          Create a private link instead of sending email
+                        </label>
+                      )}
+                    </div>
+                  </Action>
+                )}
+                {inviteLink?.space === path &&
+                  info.invitations.some(
+                    (i) => i.email === inviteLink.email.toLowerCase() && i.status === 'link created',
+                  ) && (
+                    <div className="sp-card-subtle team-invite-link">
+                      <label className="sp-field">
+                        {`Share privately with ${inviteLink.email}. Sign-in with this email is required within 24 hours.`}
+                        <input
+                          aria-label="Private invitation link"
+                          className="sp-input sp-input-mono"
+                          readOnly
+                          value={inviteLink.url}
+                          onFocus={(e) => e.target.select()}
+                        />
+                      </label>
+                    </div>
+                  )}
+                {info.invitations.length > 0 && (
+                  <>
+                    <h3 className="team-subhead">Invitations</h3>
+                    <div className="sp-card team-card p-0 overflow-hidden">
+                      {info.invitations.map((i) => (
+                        <div key={i.email} className="room-list team-row">
+                          <div className="team-row-main">
+                            <div className="team-row-title">
+                              <strong>{i.email}</strong>
+                              <span className="sp-badge sp-badge-neutral">{i.role}</span>
+                              {i.part && <span className="sp-badge sp-badge-neutral">{i.part}</span>}
+                              <span className="sp-badge sp-badge-neutral">{i.status}</span>
+                            </div>
+                          </div>
+                          <div className="team-row-actions">
+                            <button
+                              type="button"
+                              className="sp-link-btn"
+                              onClick={() =>
+                                change('invite', {
+                                  email: i.email,
+                                  access: i.role,
+                                  part: i.part,
+                                  project: i.project,
+                                  verified: true,
+                                })
+                              }
+                            >
+                              Resend and cancel old link
+                            </button>
+                            <button
+                              type="button"
+                              className="sp-link-btn team-danger"
+                              onClick={() => change('cancel', { email: i.email })}
+                            >
+                              Cancel invitation
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
+            {activeTab === 'keys' && info && user && (
+              <section className="team-panel" aria-labelledby="team-keys-title">
+                <div className="sp-section-nav team-panel-head">
+                  <div>
+                    <h2 id="team-keys-title">Encrypted transfers</h2>
+                    <p className="sp-field-hint">
+                      Download an encrypted transfer key and keep a secure backup. Register its public
+                      fingerprint below. Reopen the same backup on other devices. A replacement key only
+                      works for new files.
+                    </p>
+                  </div>
+                  {!!info.deliveries?.length && (
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-secondary fc-btn-sm"
+                      onClick={() => setShowDeliveries(true)}
+                    >
+                      Delivery history ({info.deliveries.length})
+                    </button>
+                  )}
+                </div>
+                <div className="team-key-grid">
+                  <div className="sp-card team-key-card">
+                    <h3>Download new key</h3>
+                    <Action
+                      className="team-form"
+                      label="Download new key"
+                      submit={(d) =>
+                        void run(async () => {
+                          const key = await generate(String(d.get('pass')))
+                          save('stemproof-transfer.asc', key.privateKey)
+                          tell('Reopen your downloaded key to register it.')
+                        })
+                      }
+                    >
+                      <label className="sp-field">
+                        New transfer passphrase
+                        <input
+                          className="sp-input"
+                          type="password"
+                          name="pass"
+                          autoComplete="new-password"
+                          required
+                          minLength={16}
+                          placeholder="At least 16 characters"
+                          aria-label="New transfer passphrase"
+                        />
+                      </label>
+                    </Action>
+                  </div>
+                  <div className="sp-card team-key-card">
+                    <h3>Register or rotate key</h3>
+                    <Action
+                      className="team-form"
+                      label="Register or rotate key"
+                      primary
+                      submit={(d) =>
+                        void run(async () => {
+                          const encrypted = await backup(d)
+                          const key = (await vault(encrypted, String(d.get('pass')))).publicKey
+                          const fp = await identify(key)
+                          const current = info.members.find((m) => m.id === user.id)?.public_key
+                          if (
+                            current &&
+                            current !== key &&
+                            !confirm(
+                              'Replace the registered key? Keep your old backup to read older transfers.',
+                            )
+                          )
+                            return
+                          if (principal !== user.id) throw Error('Account changed. Sign in again.')
+                          await api('key', { key })
+                          if (principal === user.id && d.has('remember')) rememberTransfer(user.id, encrypted)
+                          else forgetTransfer()
+                          display(fp)
+                          await refresh()
+                        })
+                      }
+                    >
+                      <KeyInput registering />
+                      <label className="consent-check">
+                        <input type="checkbox" name="remember" /> Keep the encrypted key in this tab until
+                        sign-out or reload. You’ll still need your passphrase.
+                      </label>
+                    </Action>
+                  </div>
+                </div>
+                <div className="team-key-footer">
+                  <div className="team-row-actions">
+                    <button
+                      type="button"
+                      className="sp-link-btn"
+                      onClick={() =>
+                        void run(async () => {
+                          const key = info.members.find((m) => m.id === user.id)?.public_key
+                          if (key) display(await identify(key))
+                          else tell('Register an encryption key first.')
+                        })
+                      }
+                    >
+                      Show my fingerprint
+                    </button>
+                    <button
+                      type="button"
+                      className="sp-link-btn team-danger"
+                      onClick={() =>
+                        void run(async () => {
+                          await api('key', { key: null })
+                          forgetTransfer()
+                          display('')
+                          await refresh()
+                        })
+                      }
+                    >
+                      Unregister key
+                    </button>
+                  </div>
+                  {fingerprint && (
+                    <p className="team-fingerprint">
+                      Your transfer fingerprint <code>{fingerprint}</code>
+                    </p>
+                  )}
+                  {!info.parcels.length && (
+                    <p className="sp-field-hint">
+                      No active transfers. Use Share beside a request, response or permitted delivery to
+                      send a file.
+                    </p>
+                  )}
+                </div>
+                <Dialog.Root open={showDeliveries} onOpenChange={setShowDeliveries}>
                   <Dialog.Portal>
                     <Dialog.Overlay className="scrim" />
-                    <Dialog.Content className="inspector" aria-label="Profile and setup progress">
+                    <Dialog.Content className="inspector inspector-wide" aria-label="Delivery history">
                       <div className="sp-modal-head">
                         <div>
-                          <Dialog.Title>Profile and setup progress</Dialog.Title>
-                          <Dialog.Description>Update your display name and next step.</Dialog.Description>
+                          <Dialog.Title>Delivery history ({info.deliveries.length})</Dialog.Title>
+                          <Dialog.Description>
+                            Retrievals count encrypted transfers over the last 30 days. Saved copies cannot
+                            be recalled.
+                          </Dialog.Description>
                         </div>
                         <Dialog.Close asChild>
                           <button
@@ -788,735 +1708,151 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                         </Dialog.Close>
                       </div>
                       <div className="mt-3">
-                        <Action
-                          key={user.id}
-                          label="Save profile"
-                          submit={(data) =>
-                            void run(async () => {
-                              await api('profile', {
-                                displayName: data.get('displayName'),
-                                setup: data.get('setup'),
-                              })
-                              await refresh()
-                              setShowProfile(false)
-                              tell('Profile saved.')
-                            })
-                          }
-                        >
-                          <label className="sp-field">
-                            Professional name
-                            <input
-                              className="sp-input"
-                              name="displayName"
-                              required
-                              maxLength={100}
-                              defaultValue={user.profile.displayName}
-                            />
-                          </label>
-                          <label className="sp-field">
-                            My next step
-                            <select className="sp-select" name="setup" defaultValue={user.profile.setup}>
-                              <option value="start">Create a key</option>
-                              <option value="backup">Check backup</option>
-                              <option value="wallet">Connect test wallet</option>
-                              <option value="review">Review requests</option>
-                            </select>
-                          </label>
-                        </Action>
+                        {info.deliveries.map((d) => {
+                          const expired = Date.parse(d.expires) <= Date.now()
+                          return (
+                            <div key={d.id} className="room-list">
+                              <div className="break-all">
+                                <strong>
+                                  {info.projects.find((p) => p.id === d.project)?.title} · {d.kind}
+                                </strong>
+                                <p>
+                                  {info.members.find((m) => m.id === d.recipient)?.email ??
+                                    'Former participant'}
+                                </p>
+                                <p>Edition {d.edition}</p>
+                                {d.parent_edition && <p>Original {d.parent_edition}</p>}
+                                <p>
+                                  {d.revoked ? 'Revoked' : expired ? 'Expired' : 'Expires'}{' '}
+                                  {!d.revoked && new Date(d.expires).toLocaleString()}
+                                </p>
+                                <p>
+                                  {d.reads} retrievals{' '}
+                                  {d.last_read && '· Last ' + new Date(d.last_read).toLocaleString()}
+                                </p>
+                                {d.requests.map((r) => (
+                                  <p key={r.request}>
+                                    Requested · {changes[r.request]} · {new Date(r.at).toLocaleString()}
+                                  </p>
+                                ))}
+                                {d.requests.some((r) => r.request === 'shorter') && (
+                                  <a
+                                    href="#editor"
+                                    className="fc-btn fc-btn-secondary fc-btn-sm mt-2"
+                                    onClick={() => setShowDeliveries(false)}
+                                  >
+                                    Check original in Editor
+                                  </a>
+                                )}
+                              </div>
+                              {!expired && !d.revoked && (
+                                <button
+                                  type="button"
+                                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                                  onClick={() => {
+                                    if (confirm('End hosted access? Existing downloads will remain.'))
+                                      change('revoke', { id: d.id })
+                                  }}
+                                >
+                                  Revoke delivery
+                                </button>
+                              )}
+                            </div>
+                          )
+                        })}
                       </div>
                     </Dialog.Content>
                   </Dialog.Portal>
                 </Dialog.Root>
-              </>
+              </section>
             )}
-            {!user.guest && (
-              <Action
-                label="Create workspace"
-                submit={(data) =>
-                  void run(async () => {
-                    const id = crypto.randomUUID()
-                    await api('spaces', { id, name: data.get('name') })
-                    await refresh(id)
-                  })
-                }
-              >
-                <input
-                  className="sp-input"
-                  name="name"
-                  required
-                  maxLength={100}
-                  placeholder="Workspace name"
-                  aria-label="Workspace name"
-                />
-              </Action>
-            )}
-            {info && (
-              <>
-                <h2>Projects</h2>
-                {info.projects.map((p) => (
-                  <Action
-                    key={p.id + p.version}
-                    label={producer ? 'Rename project' : 'Refresh'}
-                    submit={(d) =>
-                      producer
-                        ? change('project', { id: p.id, version: p.version, name: d.get('name') })
-                        : void run(() => refresh())
-                    }
-                  >
-                    <input
-                      className="sp-input"
-                      name="name"
-                      aria-label="Project title"
-                      readOnly={!producer}
-                      defaultValue={p.title}
-                      required
-                      maxLength={100}
-                    />
-                    {!user?.guest && space && (
-                      <>
-                        {space.role === 'musician' && (
-                          <a
-                            className="sp-link-btn"
-                            href={'?space=' + space.id + '&project=' + p.id + '#invited'}
-                          >
-                            Set up signing and payout
-                          </a>
-                        )}
-                        {space.role === 'client' && (
-                          <a
-                            className="sp-link-btn"
-                            href={'?space=' + space.id + '&project=' + p.id + '#brief'}
-                          >
-                            Confirm campaign
-                          </a>
-                        )}
-                        {producer && (
-                          <a
-                            className="sp-link-btn"
-                            href={'?space=' + space.id + '&project=' + p.id + '#workspace'}
-                          >
-                            Open managed setup
-                          </a>
-                        )}
-                        {(producer || space.role === 'musician') && (
-                          <BindingControls space={space.id} project={p.id} />
-                        )}
-                        <a
-                          className="sp-link-btn"
-                          href={'?space=' + space.id + '&project=' + p.id + '#verify'}
-                        >
-                          Review project WAV
-                        </a>
-                      </>
-                    )}
-                  </Action>
-                ))}
-                {producer && (
-                  <Action
-                    label="Create shared project"
-                    submit={(d) =>
-                      change('project', { id: crypto.randomUUID(), version: 0, name: d.get('name') })
-                    }
-                  >
-                    <input
-                      className="sp-input"
-                      required
-                      maxLength={100}
-                      name="name"
-                      placeholder="Project code"
-                      aria-label="Project code"
-                    />
-                  </Action>
-                )}
-                <h2>People</h2>
-                {info.members.map((m) => (
-                  <div className="room-list" key={m.id + (m.project ?? '')}>
-                    <div>
-                      {m.email} · {m.role}
-                      {m.project && ' · ' + info.projects.find((p) => p.id === m.project)?.title}
-                      <p className="sp-field-hint">
-                        {m.public_key ? 'Transfer key registered' : 'No transfer key'}
-                      </p>
-                    </div>
-                    {space?.role === 'owner' && m.role !== 'owner' && !m.project && (
-                      <select
-                        className="sp-select"
-                        aria-label={'Change role for ' + m.email}
-                        value={m.role}
-                        onChange={(e) => {
-                          if (confirm('Change workspace permissions for ' + m.email + '?'))
-                            change('role', { id: m.id, access: e.target.value })
-                        }}
-                      >
-                        {['admin', 'producer', 'editor', 'musician', 'reviewer'].map((r) => (
-                          <option key={r}>{r}</option>
-                        ))}
-                      </select>
-                    )}
-                    {admin && m.id !== user.id && m.role !== 'owner' && (
-                      <button
-                        className="sp-link-btn"
-                        onClick={() => {
-                          if (confirm('Remove access for ' + m.email + '?'))
-                            change('remove', { id: m.id, project: m.project })
-                        }}
-                      >
-                        Remove
-                      </button>
-                    )}
+            {activeTab === 'account' && user && (
+              <section className="team-panel" aria-labelledby="team-account-title">
+                <div className="sp-section-nav team-panel-head">
+                  <div>
+                    <h2 id="team-account-title">Account</h2>
+                    <p className="sp-field-hint">Signed in as {user.email}.</p>
                   </div>
-                ))}
-                {producer && (
-                  <>
-                    <Action
-                      label={linkOnly ? 'Create private invitation link' : 'Email invitation'}
-                      submit={(d) =>
-                        void run(async () => {
-                          setInviteLink(undefined)
-                          const email = String(d.get('email'))
-                          const result = await api<{ fragment?: string }>(path + 'invite', {
-                            access: d.get('role'),
-                            part: d.get('part'),
-                            verified: true,
-                            email,
-                            project: d.get('project') || null,
-                            ...(linkOnly && { link: true }),
+                </div>
+                <div className="team-account-grid">
+                  {!user.guest && (
+                    <div className="sp-card team-key-card">
+                      <h3>Create workspace</h3>
+                      <Action
+                        className="team-form"
+                        label="Create workspace"
+                        submit={(data) =>
+                          void run(async () => {
+                            const id = crypto.randomUUID()
+                            await api('spaces', { id, name: data.get('name') })
+                            await refresh(id)
                           })
-                          if (linkOnly && result.fragment && joinHash.test(result.fragment))
-                            setInviteLink({
-                              email,
-                              space: path,
-                              url: location.origin + '/' + result.fragment,
-                            })
-                          await refresh()
-                        })
-                      }
-                    >
-                      <input
-                        className="sp-input"
-                        type="email"
-                        name="email"
-                        aria-label="Invite address"
-                        placeholder="Email address"
-                        required
-                      />
-                      <label>
-                        <input
-                          type="checkbox"
-                          disabled={!admin}
-                          checked={guest || !admin}
-                          onChange={(e) => {
-                            setGuest(e.target.checked)
-                            setLinkOnly(false)
-                            setInviteLink(undefined)
-                            setInviteRole('musician')
-                          }}
-                        />{' '}
-                        Limit access to one project
-                      </label>
-                      <select
-                        className="sp-select"
-                        name="role"
-                        aria-label="Role"
-                        value={inviteRole}
-                        onChange={(e) => setInviteRole(e.target.value)}
+                        }
                       >
-                        {[
-                          'musician',
-                          ...(admin ? ['reviewer'] : []),
-                          ...(guest || !admin
-                            ? ['client']
-                            : ['editor', 'producer', ...(space?.role === 'owner' ? ['admin'] : [])]),
-                        ].map((r) => (
-                          <option key={r}>{r}</option>
-                        ))}
-                      </select>
-                      {(guest || !admin) && inviteRole === 'musician' && (
-                        <select className="sp-select" name="part" aria-label="Assigned part" required>
-                          <option value="">Choose a part</option>
-                          <option>drums</option>
-                          <option>bass</option>
-                          <option>keys</option>
-                        </select>
-                      )}
-                      {(guest || !admin) && (
-                        <select required className="sp-select" aria-label="Guest project" name="project">
-                          <option value="">Choose a project</option>
-                          {info.projects.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.title}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      {(guest || !admin) && (
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={linkOnly}
-                            onChange={(e) => setLinkOnly(e.target.checked)}
-                          />{' '}
-                          Create a private link instead of sending email
-                        </label>
-                      )}
-                    </Action>
-                    {inviteLink?.space === path &&
-                      info.invitations.some(
-                        (i) => i.email === inviteLink.email.toLowerCase() && i.status === 'link created',
-                      ) && (
                         <label className="sp-field">
-                          Share privately with {inviteLink.email}. Sign-in with this email is required within
-                          24 hours.
+                          Workspace name
                           <input
-                            aria-label="Private invitation link"
                             className="sp-input"
-                            readOnly
-                            value={inviteLink.url}
-                            onFocus={(e) => e.target.select()}
+                            name="name"
+                            required
+                            maxLength={100}
+                            placeholder="Workspace name"
                           />
                         </label>
-                      )}
-                    {info.invitations.map((i) => (
-                      <div key={i.email} className="room-list">
-                        {i.email} · {i.role} {i.part} · {i.status}
-                        <button
-                          className="sp-link-btn"
-                          onClick={() =>
-                            change('invite', {
-                              email: i.email,
-                              access: i.role,
-                              part: i.part,
-                              project: i.project,
-                              verified: true,
-                            })
-                          }
-                        >
-                          Resend and cancel old link
-                        </button>
-                        <button className="sp-link-btn" onClick={() => change('cancel', { email: i.email })}>
-                          Cancel invitation
-                        </button>
-                      </div>
-                    ))}
-                  </>
-                )}
-                <h2>Encrypted transfers</h2>
-                <p className="room-note">
-                  Download an encrypted transfer key and keep a secure backup. Register its public fingerprint
-                  below. Reopen the same backup on other devices. A replacement key only works for new files.
-                </p>
-                <Action
-                  label="Download new key"
-                  submit={(d) =>
-                    void run(async () => {
-                      const key = await generate(String(d.get('pass')))
-                      save('stemproof-transfer.asc', key.privateKey)
-                      tell('Reopen your downloaded key to register it.')
-                    })
-                  }
-                >
-                  <input
-                    className="sp-input"
-                    type="password"
-                    name="pass"
-                    autoComplete="new-password"
-                    required
-                    minLength={16}
-                    placeholder="New passphrase, at least 16 characters"
-                    aria-label="New transfer passphrase"
-                  />
-                </Action>
-                <Action
-                  label="Register or rotate key"
-                  submit={(d) =>
-                    void run(async () => {
-                      const encrypted = await backup(d)
-                      const key = (await vault(encrypted, String(d.get('pass')))).publicKey
-                      const fp = await identify(key)
-                      const current = info.members.find((m) => m.id === user.id)?.public_key
-                      if (
-                        current &&
-                        current !== key &&
-                        !confirm('Replace the registered key? Keep your old backup to read older transfers.')
-                      )
-                        return
-                      if (principal !== user.id) throw Error('Account changed. Sign in again.')
-                      await api('key', { key })
-                      if (principal === user.id && d.has('remember')) rememberTransfer(user.id, encrypted)
-                      else forgetTransfer()
-                      display(fp)
-                      await refresh()
-                    })
-                  }
-                >
-                  <KeyInput registering />
-                  <label>
-                    <input type="checkbox" name="remember" /> Keep the encrypted key in this tab until
-                    sign-out or reload. You’ll still need your passphrase.
-                  </label>
-                </Action>
-                {fingerprint && (
-                  <p>
-                    Your transfer fingerprint <code>{fingerprint}</code>
-                  </p>
-                )}
-                <button
-                  className="sp-link-btn"
-                  onClick={() =>
-                    void run(async () => {
-                      const key = info.members.find((m) => m.id === user.id)?.public_key
-                      if (key) display(await identify(key))
-                      else tell('Register an encryption key first.')
-                    })
-                  }
-                >
-                  Show my fingerprint
-                </button>
-                <button
-                  className="sp-link-btn ml-3"
-                  onClick={() =>
-                    void run(async () => {
-                      await api('key', { key: null })
-                      forgetTransfer()
-                      display('')
-                      await refresh()
-                    })
-                  }
-                >
-                  Unregister key
-                </button>
-                {!info.parcels.length && (
-                  <p className="room-note">
-                    No active transfers. Use Share beside a request, response or permitted delivery to send a
-                    file.
-                  </p>
-                )}
-                {!!info.deliveries?.length && (
-                  <div className="my-4">
-                    <button
-                      type="button"
-                      className="fc-btn fc-btn-secondary fc-btn-sm"
-                      onClick={() => setShowDeliveries(true)}
-                    >
-                      Delivery history ({info.deliveries.length})
-                    </button>
-                    <Dialog.Root open={showDeliveries} onOpenChange={setShowDeliveries}>
-                      <Dialog.Portal>
-                        <Dialog.Overlay className="scrim" />
-                        <Dialog.Content className="inspector inspector-wide" aria-label="Delivery history">
-                          <div className="sp-modal-head">
-                            <div>
-                              <Dialog.Title>Delivery history ({info.deliveries.length})</Dialog.Title>
-                              <Dialog.Description>
-                                Retrievals count encrypted transfers over the last 30 days. Saved copies
-                                cannot be recalled.
-                              </Dialog.Description>
-                            </div>
-                            <Dialog.Close asChild>
-                              <button
-                                type="button"
-                                className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
-                                aria-label="Close"
-                              >
-                                <IconX size={15} />
-                              </button>
-                            </Dialog.Close>
-                          </div>
-                          <div className="mt-3">
-                            {info.deliveries.map((d) => {
-                              const expired = Date.parse(d.expires) <= Date.now()
-                              return (
-                                <div key={d.id} className="room-list">
-                                  <div className="break-all">
-                                    <strong>
-                                      {info.projects.find((p) => p.id === d.project)?.title} · {d.kind}
-                                    </strong>
-                                    <p>
-                                      {info.members.find((m) => m.id === d.recipient)?.email ??
-                                        'Former participant'}
-                                    </p>
-                                    <p>Edition {d.edition}</p>
-                                    {d.parent_edition && <p>Original {d.parent_edition}</p>}
-                                    <p>
-                                      {d.revoked ? 'Revoked' : expired ? 'Expired' : 'Expires'}{' '}
-                                      {!d.revoked && new Date(d.expires).toLocaleString()}
-                                    </p>
-                                    <p>
-                                      {d.reads} retrievals{' '}
-                                      {d.last_read && '· Last ' + new Date(d.last_read).toLocaleString()}
-                                    </p>
-                                    {d.requests.map((r) => (
-                                      <p key={r.request}>
-                                        Requested · {changes[r.request]} · {new Date(r.at).toLocaleString()}
-                                      </p>
-                                    ))}
-                                    {d.requests.some((r) => r.request === 'shorter') && (
-                                      <a
-                                        href="#editor"
-                                        className="fc-btn fc-btn-secondary fc-btn-sm mt-2"
-                                        onClick={() => setShowDeliveries(false)}
-                                      >
-                                        Check original in Editor
-                                      </a>
-                                    )}
-                                  </div>
-                                  {!expired && !d.revoked && (
-                                    <button
-                                      type="button"
-                                      className="fc-btn fc-btn-secondary fc-btn-sm"
-                                      onClick={() => {
-                                        if (confirm('End hosted access? Existing downloads will remain.'))
-                                          change('revoke', { id: d.id })
-                                      }}
-                                    >
-                                      Revoke delivery
-                                    </button>
-                                  )}
-                                </div>
-                              )
-                            })}
-                          </div>
-                        </Dialog.Content>
-                      </Dialog.Portal>
-                    </Dialog.Root>
-                  </div>
-                )}
-                <h2 id="inbox">
-                  Inbox ·{' '}
-                  {info.parcels.filter((p) => !p.opened && p.recipient === user.id).length +
-                    info.notices.filter((n) => !n.opened).length}{' '}
-                  unread
-                </h2>
-                <select
-                  className="sp-select"
-                  aria-label="Filter inbox"
-                  value={filter}
-                  onChange={(e) => filterBy(e.target.value)}
-                >
-                  {[
-                    'all',
-                    'unread',
-                    'sent',
-                    'declined',
-                    'preview',
-                    'payment',
-                    'request',
-                    'offer',
-                    'quote',
-                    'consent',
-                    'brief',
-                    'listening',
-                    'backup',
-                    'private',
-                    'policy',
-                    'validators',
-                  ].map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
-                </select>
-                {info.notices
-                  .filter((n) => filter === 'all' || filter === n.kind || (filter === 'unread' && !n.opened))
-                  .map((n) => (
-                    <div className="room-list" key={n.id}>
-                      Invitation {n.kind} · {n.part}
-                      {!n.opened && (
-                        <button className="sp-link-btn" onClick={() => change('opened', { id: n.id })}>
-                          Mark read
-                        </button>
-                      )}
+                      </Action>
                     </div>
-                  ))}
-                {info.parcels
-                  .filter(
-                    (p) =>
-                      filter === 'all' ||
-                      (filter === 'sent'
-                        ? p.sender === user.id
-                        : p.recipient === user.id && (filter === 'unread' ? !p.opened : filter === p.kind)),
-                  )
-                  .map((p) => (
-                    <div key={p.id} className="room-list">
-                      <div>
-                        {info.projects.find((a) => a.id === p.project)?.title} · {p.part} {p.kind}{' '}
-                        {!p.opened && p.recipient === user.id && '· Unread'} ·{' '}
-                        {p.sender === user.id ? 'Sent to ' : 'From '}
-                        {info.members.find((m) => m.id === (p.sender === user.id ? p.recipient : p.sender))
-                          ?.email ?? 'Former participant'}
-                        <p className="sp-field-hint">Expires {new Date(p.expires).toLocaleString()}</p>
-                      </div>
-                      {opened?.id === p.id && opened.payment && (
-                        <ContributorPayment update={opened.payment} />
-                      )}
-                      {opened?.id === p.id && opened.url && (
-                        <div>
-                          <audio controls aria-label="Producer preview" src={opened.url} />
-                          <p>Preview only. Match your own original WAV in Requests before signing.</p>
-                        </div>
-                      )}
-                      {p.recipient === user.id && ['quote', 'consent', 'brief'].includes(p.kind) && (
-                        <a
-                          className="sp-link-btn"
-                          href={'?space=' + space!.id + '&project=' + p.project + '#workspace'}
-                        >
-                          Open project for review
-                        </a>
-                      )}
-                      {p.recipient === user.id && (
-                        <Action
-                          label={
-                            ['payment', 'preview', 'request', 'offer'].includes(p.kind)
-                              ? 'Decrypt ' + p.kind
-                              : p.edition
-                                ? 'Open protected delivery'
-                                : 'Decrypt and download'
-                          }
-                          submit={(d) =>
-                            void run(async () => {
-                              const bytes = await api<ArrayBuffer>(
-                                path + 'download?id=' + p.id + (p.edition ? '&edition=' + p.edition : ''),
-                                undefined,
-                                true,
-                              )
-                              if (p.digest && (await checksum(new Uint8Array(bytes))) !== p.digest)
-                                throw Error('Transfer changed. Ask for a new copy.')
-                              const data = await unseal(
-                                new Uint8Array(bytes),
-                                await backup(d),
-                                String(d.get('pass')),
-                              )
-                              await api(path + 'opened', { id: p.id })
-                              if (
-                                p.edition &&
-                                (p.kind === 'listening' || p.kind === 'private' || p.kind === 'backup')
-                              ) {
-                                const edition = p.edition
-                                reviewDelivery({
-                                  scope: { space: space!.id, project: p.project },
-                                  file: new File(
-                                    [data.slice()],
-                                    'delivery-' +
-                                      edition.slice(0, 16) +
-                                      (p.kind === 'backup' ? '.stpf' : '.wav'),
-                                  ),
-                                  kind: p.kind,
-                                  edition,
-                                  parent: p.parent_edition,
-                                  expires: p.expires,
-                                  producer: info.members.find((m) => m.id === p.sender)?.email ?? p.sender,
-                                  client: user.email,
-                                  project: info.projects.find((a) => a.id === p.project)?.title ?? p.project,
-                                  request: async (request) => {
-                                    await api(path + 'feedback', { id: p.id, edition, request })
-                                  },
-                                })
-                                return
-                              }
-                              if (p.kind === 'payment') {
-                                displayItem({ id: p.id, payment: readUpdate(data, p.part) })
-                                return
-                              }
-                              if (p.kind === 'preview') {
-                                const { importMonoFile } = await import('./media/import')
-                                const file = new File([data.slice()], 'preview.wav', { type: 'audio/wav' })
-                                const source = await importMonoFile(file)
-                                if (source.frames > 240000 || source.hasMetadata)
-                                  throw Error('Invalid audio preview.')
-                                displayItem({ id: p.id, url: URL.createObjectURL(file) })
-                                return
-                              }
-                              if ((p.kind === 'request' || p.kind === 'offer') && d.has('review')) {
-                                const file = new File([data.slice()], 'shared-' + p.kind + '.json', {
-                                  type: 'application/json',
-                                })
-                                addresses.set(file, {
-                                  space: space!.id,
-                                  project: p.project,
-                                  sender: p.sender,
-                                  kind: p.kind,
-                                  part: p.part,
-                                })
-                                onReview(file)
-                                return
-                              }
-                              save(
-                                'stemproof-' +
-                                  p.kind +
-                                  (['private', 'listening'].includes(p.kind)
-                                    ? '.wav'
-                                    : p.kind === 'backup'
-                                      ? '.stpf'
-                                      : p.kind === 'validators'
-                                        ? '.toml'
-                                        : '.json'),
-                                data.slice(),
-                              )
-                            })
-                          }
-                        >
-                          <KeyInput />
-                          {(p.kind === 'request' || p.kind === 'offer') && (
-                            <label className="consent-check">
-                              <input type="checkbox" name="review" />
-                              Open directly in Requests instead of saving a copy
-                            </label>
-                          )}
-                        </Action>
-                      )}
-                      <button
-                        className="sp-link-btn"
-                        onClick={() => {
-                          if (confirm('End access? Existing downloads will remain.'))
-                            change('revoke', { id: p.id })
+                  )}
+                  <div className="sp-card team-key-card">
+                    <h3>Notifications</h3>
+                    <label className="consent-check">
+                      <input
+                        type="checkbox"
+                        checked={user.notifications}
+                        onChange={(e) => {
+                          const notifications = e.target.checked
+                          void run(async () => {
+                            await api('preferences', { notifications })
+                            await refresh()
+                          })
                         }}
-                      >
-                        Revoke access
-                      </button>
-                    </div>
-                  ))}
+                      />
+                      Email me about new transfers
+                    </label>
+                  </div>
+                </div>
                 {!user.guest && (
                   <>
-                    <h2>Recent activity</h2>
-                    {info.activity.map((a, i) => (
-                      <p className="room-note" key={i}>
-                        {a.action} · {a.email} · {new Date(a.at).toLocaleString()}
-                      </p>
-                    ))}
+                    <h3 className="team-subhead">Recent activity</h3>
+                    {info && info.activity.length > 0 ? (
+                      <div className="sp-card team-card p-0 overflow-hidden">
+                        {info.activity.map((a, i) => (
+                          <div className="room-list team-row" key={i}>
+                            <div className="team-row-main">
+                              <strong className="team-row-heading">{a.action}</strong>
+                              <p className="sp-field-hint">
+                                {`${a.email} · ${new Date(a.at).toLocaleString()}`}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="sp-card-subtle team-empty">
+                        <strong>No recent activity</strong>
+                        <p className="sp-field-hint">Workspace actions appear here.</p>
+                      </div>
+                    )}
                   </>
                 )}
-              </>
+              </section>
             )}
-            <label className="room-list">
-              <input
-                type="checkbox"
-                checked={user.notifications}
-                onChange={(e) => {
-                  const notifications = e.target.checked
-                  void run(async () => {
-                    await api('preferences', { notifications })
-                    await refresh()
-                  })
-                }}
-              />
-              Email me about new transfers
-            </label>
-            <button
-              className="fc-btn fc-btn-secondary"
-              onClick={() =>
-                void run(async () => {
-                  await api('logout', {})
-                  history.replaceState(null, '', '/#app')
-                  location.reload()
-                })
-              }
-            >
-              Sign out
-            </button>
-          </>
+          </fieldset>
         )}
-      </fieldset>
-    </section>
+      </section>
+    </>
   )
 }
+
 function BindingControls({ space, project }: { space: string; project: string }) {
   const [state, set] = useState<{ revision: number; id: string; part: string }>()
   const [message, report] = useState('')
