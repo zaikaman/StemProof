@@ -47,6 +47,7 @@ import { LiveOrder, PilotSetup } from './demo/LiveOrder'
 import { checkedFile, orders } from './demo/Fixtures'
 import { formatXlm, totalStroops } from './orders/money'
 import { WalletProvider, WalletTopbarButton } from './wallet/WalletContext'
+import { useAccount } from './AccountBoundary'
 import { AccountMenu } from './AccountMenu'
 import { isLiveSite } from './webOrigin'
 
@@ -424,6 +425,7 @@ export function App({
   homeTarget?: string | undefined
   verifyTarget?: string | undefined
 } = {}) {
+  const account = useAccount()
   const [mode, setMode] = useState<Mode>(modeFromHash)
   const [invitation, receive] = useState<File>()
   const [entry, resume] = useState<Entry>()
@@ -558,6 +560,12 @@ export function App({
     </div>
   )
 
+  const needsAccount =
+    mode !== 'settings' &&
+    mode !== 'reviewer' &&
+    mode !== 'editor' &&
+    mode !== 'Testnet examples'
+
   return (
     <WalletProvider>
     <AppShell
@@ -629,7 +637,13 @@ export function App({
     >
       <Sharing key={mode} collaboration={collaboration}>
         <main className="fc-frame">
-          {mode === 'app' || mode === 'projects' || mode === 'templates' || mode === 'new' ? (
+          {needsAccount && !account.checked ? (
+            <section className="room">
+              <p role="status" className="room-note">
+                {mode === 'team' ? 'Opening team…' : 'Opening your workspace…'}
+              </p>
+            </section>
+          ) : mode === 'app' || mode === 'projects' || mode === 'templates' || mode === 'new' ? (
             <Library
               key={mode}
               mode={mode}

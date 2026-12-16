@@ -25,7 +25,7 @@ const defaultAccount: AccountInfo = {
   email: '',
   guest: false,
   spacesCount: 0,
-  checked: false,
+  checked: true,
   refresh: async () => {},
   logout: async () => {},
 }

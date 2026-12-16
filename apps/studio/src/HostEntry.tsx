@@ -36,7 +36,7 @@ export function StudioHost() {
     )
   }
   return (
-    <AccountBoundary>
+    <AccountBoundary inline>
       <App collaboration={available} homeTarget="#home" verifyTarget="#verify" />
     </AccountBoundary>
   )
