@@ -1,17 +1,19 @@
 [CmdletBinding()]
 param(
     [string]$Context='.',
-    [string]$CacheFrom='',
-    [string]$CacheTo=''
+    [string[]]$CacheFrom=@(),
+    [string[]]$CacheTo=@()
 )
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 $id='stemproof-check-'+[guid]::NewGuid().ToString('N')
 $profile=(Get-Content fixtures/trust/deployment.json -Raw|ConvertFrom-Json).profile
-if ($CacheFrom -or $CacheTo) {
+$cacheFromSpec = ($CacheFrom -join ',').Trim()
+$cacheToSpec = ($CacheTo -join ',').Trim()
+if ($cacheFromSpec -or $cacheToSpec) {
     $buildArgs = @('buildx','build','--load','--platform','linux/amd64','-t',$id,'-f',"$Context/apps/receipt-service/Dockerfile")
-    if ($CacheFrom) { $buildArgs += @('--cache-from',$CacheFrom) }
-    if ($CacheTo) { $buildArgs += @('--cache-to',$CacheTo) }
+    if ($cacheFromSpec) { $buildArgs += @('--cache-from',$cacheFromSpec) }
+    if ($cacheToSpec) { $buildArgs += @('--cache-to',$cacheToSpec) }
     $buildArgs += $Context
     docker @buildArgs
 } else {

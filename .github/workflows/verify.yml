@@ -303,4 +303,4 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Build and restart isolated collector
         shell: pwsh
-        run: ./scripts/smoke-collector.ps1 -CacheFrom type=gha,scope=collector -CacheTo type=gha,mode=max,scope=collector
+        run: ./scripts/smoke-collector.ps1 -CacheFrom 'type=gha,scope=collector' -CacheTo 'type=gha,mode=max,scope=collector'

@@ -35,3 +35,4 @@ Work only on the `main` branch. Do not create, switch to, or use feature, releas
 - Do not commit anything yourself, unless the user asks for it or approves.
 - Do not use subagents yourself, unless the user asks for it or approves.
 - The database in the .env is the production database, do not delete any data in it.
+- Make sure everything passes CI before finishing.
