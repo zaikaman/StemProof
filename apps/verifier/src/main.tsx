@@ -43,7 +43,8 @@ function Site() {
       if (
         enteringOrLeavingHome &&
         !document.documentElement.classList.contains('still') &&
-        !matchMedia('(prefers-reduced-motion: reduce)').matches
+        !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+        !matchMedia('(max-width: 759px), (pointer: coarse)').matches
       ) {
         setSplit('close')
         return

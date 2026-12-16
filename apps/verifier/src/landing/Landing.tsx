@@ -1,14 +1,28 @@
 import { Mark } from '@stemproof/ui/site'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { usePreview } from '@stemproof/ui/preview'
 import { useMotion } from './motion'
 import { pressRecordUrl } from '@stemproof/ui/record'
 import './landing.css'
+import './objects.css'
 
 import { chapters, instruments, lastChapter } from './chapters'
 import { ChapterArt } from './ChapterArt'
+import { MobileLanding } from './MobileLanding'
 import { Gatefold, Recorder, Releases, Report, Waveform } from './Objects'
-import './objects.css'
+
+const COMPACT_QUERY = '(max-width: 759px), (pointer: coarse)'
+
+function useCompactLanding() {
+  const [compact, setCompact] = useState(() => matchMedia(COMPACT_QUERY).matches)
+  useEffect(() => {
+    const mql = matchMedia(COMPACT_QUERY)
+    const update = () => setCompact(mql.matches)
+    mql.addEventListener('change', update)
+    return () => mql.removeEventListener('change', update)
+  }, [])
+  return compact
+}
 const questions = [
   [
     'Who is StemProof for?',
@@ -128,19 +142,33 @@ function Vinyl({
   )
 }
 
-export function Landing() {
+function DesktopLanding({
+  music,
+  brief,
+  setBrief,
+  showMismatch,
+  setShowMismatch,
+  privateCopy,
+  setPrivateCopy,
+  onOpenFaq,
+  faqDialog,
+}: {
+  music: ReturnType<typeof usePreview>
+  brief: string
+  setBrief: (value: string) => void
+  showMismatch: boolean
+  setShowMismatch: (value: boolean) => void
+  privateCopy: boolean
+  setPrivateCopy: (value: boolean) => void
+  onOpenFaq: () => void
+  faqDialog: ReactNode
+}) {
   const root = useRef<HTMLDivElement>(null)
-  const faq = useRef<HTMLDialogElement>(null)
   const [chapter, setChapter] = useState(0)
-  const [brief, setBrief] = useState('A')
-  const [showMismatch, setShowMismatch] = useState(false)
-  const [privateCopy, setPrivateCopy] = useState(true)
   const [faceUrl, setFaceUrl] = useState('')
-  const music = usePreview()
   const { jump } = useMotion(root, setChapter, music)
   useEffect(() => {
-    const compact = window.innerWidth < 760 || matchMedia('(pointer: coarse)').matches
-    setFaceUrl(pressRecordUrl(compact ? 448 : 768, compact))
+    setFaceUrl(pressRecordUrl(768))
   }, [])
   useEffect(() => {
     if (chapter !== 1 && music.solo !== -1) music.mix(-1)
@@ -167,7 +195,7 @@ export function Landing() {
             <button className="how" onClick={() => jump(1)}>
               How it works
             </button>
-            <button onClick={() => faq.current?.showModal()}>FAQ</button>
+            <button onClick={onOpenFaq}>FAQ</button>
             {import.meta.env.STEMPROOF_SITE ? (
               <>
                 <a className="open-tool studio-link" href="#app">Open StemProof</a>
@@ -397,48 +425,75 @@ export function Landing() {
           </button>
         </div>
       </div>
-      <dialog
-        ref={faq}
-        className="faq"
-        aria-labelledby="faq-title"
-        onClick={(e) => {
-          if (e.target === faq.current) faq.current.close()
-        }}
-      >
-        <div>
-          <button className="close-faq" aria-label="Close FAQ" onClick={() => faq.current?.close()}>
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M18 6 6 18" />
-              <path d="m6 6 12 12" />
-            </svg>
-          </button>
-          <h2 id="faq-title">FAQ</h2>
-          {questions.map(([q, a]) => (
-            <details key={q}>
-              <summary>{q}</summary>
-              <p>{a}</p>
-            </details>
-          ))}
-          <details>
-            <summary>Credits</summary>
-            <p>
-              The session photos are AI-generated illustrations. We synthesized the drums, bass and keys for
-              StemProof. The prices, campaigns and reports on this page are examples. Open the verifier to
-              check your own files.
-            </p>
-          </details>
-        </div>
-      </dialog>
+      {faqDialog}
     </div>
   )
+}
+
+export function Landing() {
+  const faq = useRef<HTMLDialogElement>(null)
+  const [brief, setBrief] = useState('A')
+  const [showMismatch, setShowMismatch] = useState(false)
+  const [privateCopy, setPrivateCopy] = useState(true)
+  const compact = useCompactLanding()
+  const music = usePreview()
+
+  const faqDialog = (
+    <dialog
+      ref={faq}
+      className="faq"
+      aria-labelledby="faq-title"
+      onClick={(e) => {
+        if (e.target === faq.current) faq.current.close()
+      }}
+    >
+      <div>
+        <button className="close-faq" aria-label="Close FAQ" onClick={() => faq.current?.close()}>
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+        <h2 id="faq-title">FAQ</h2>
+        {questions.map(([q, a]) => (
+          <details key={q}>
+            <summary>{q}</summary>
+            <p>{a}</p>
+          </details>
+        ))}
+        <details>
+          <summary>Credits</summary>
+          <p>
+            The session photos are AI-generated illustrations. We synthesized the drums, bass and keys for
+            StemProof. The prices, campaigns and reports on this page are examples. Open the verifier to
+            check your own files.
+          </p>
+        </details>
+      </div>
+    </dialog>
+  )
+
+  const props = {
+    music,
+    brief,
+    setBrief,
+    showMismatch,
+    setShowMismatch,
+    privateCopy,
+    setPrivateCopy,
+    onOpenFaq: () => faq.current?.showModal(),
+    faqDialog,
+  }
+
+  return compact ? <MobileLanding {...props} /> : <DesktopLanding {...props} />
 }

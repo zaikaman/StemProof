@@ -90,8 +90,6 @@ export function useMotion(
       height = 0,
       span = 0,
       mobile = false,
-      compactLayout = false,
-      wasCompact: boolean | null = null,
       lastTrace = -1
     let gateW = 1,
       gateH = 1,
@@ -105,47 +103,7 @@ export function useMotion(
     let prevDark = -1,
       prevDarkClass = false,
       prevScrollY = -1
-    let lastStaticState = '',
-      lastMobileState = ''
-
-    function clearInlineStyles() {
-      for (const el of [mast, promise, waveform, art, traces, gate, deck, cases, papers, shadow]) {
-        el.style.transform = ''
-        el.style.opacity = ''
-        el.style.visibility = ''
-        el.style.display = ''
-      }
-      darkLayer.style.opacity = ''
-      for (let i = 0; i < verses.length; i++) {
-        const v = verses[i]!
-        v.style.opacity = ''
-        v.style.visibility = ''
-        v.style.transform = ''
-        v.style.removeProperty('--reveal')
-        verseHidden[i] = false
-      }
-      for (const { el, photo, price } of prints) {
-        el.style.transform = ''
-        photo.style.transform = ''
-        price.style.opacity = ''
-      }
-      for (const { el, label, light, shade } of discs) {
-        el.style.transform = ''
-        el.style.opacity = ''
-        el.style.visibility = ''
-        el.style.display = ''
-        el.style.zIndex = ''
-        label.style.transform = ''
-        light.style.transform = ''
-        shade.style.opacity = ''
-      }
-      visibilityState.delete(gate)
-      visibilityState.delete(deck)
-      visibilityState.delete(cases)
-      visibilityState.delete(papers)
-      visibilityState.delete(shadow)
-      for (const { el } of discs) visibilityState.delete(el)
-    }
+    let lastStaticState = ''
 
     function wake() {
       if (!frame && !document.hidden) {
@@ -158,12 +116,6 @@ export function useMotion(
       width = stage.clientWidth
       height = stage.clientHeight
       mobile = (width < 760 || width / height < 0.97) && !(height <= 550 && width > height)
-      compactLayout = width < 760 || coarse.matches
-      if (wasCompact !== null && wasCompact !== compactLayout) {
-        clearInlineStyles()
-        prevDark = -1
-      }
-      wasCompact = compactLayout
       span = Math.max(1, scene.offsetHeight - innerHeight)
       if (width !== prevStageWidth || height !== prevStageHeight) {
         prevStageWidth = width
@@ -190,18 +142,7 @@ export function useMotion(
       discPerspective = Math.round(hero * 3.8)
       shadow.style.width = hero * 0.85 + 'px'
 
-      if (compactLayout) {
-        stage.style.setProperty('--disc-hero', String(Math.min(width * 0.58, height * 0.34) / 400))
-        stage.style.setProperty('--disc-stem', String(Math.min(width * 0.44, height * 0.24) / 400))
-        stage.style.setProperty('--disc-cmp', String(Math.min(width * 0.42, height * 0.23) / 400))
-        stage.style.setProperty('--disc-outro', String(Math.max(width * 1.08, height * 0.68) / 400))
-        stage.style.setProperty('--obj-scale', String(area / 583))
-        stage.style.setProperty('--rel-scale', String(area / 520))
-        stage.style.setProperty('--pap-scale', String(area / 525))
-      }
-
       lastStaticState = ''
-      lastMobileState = ''
       if (mast.offsetWidth > 0) {
         mast.style.setProperty('--fit', String(Math.min(width * 0.925, height * 1.65) / mast.offsetWidth))
       }
@@ -231,50 +172,6 @@ export function useMotion(
       const currentScrollY = scrollY
       const scroll = clamp(currentScrollY / span) * lastChapter
       const { playing, analyser, solo } = live.current
-
-      if (compactLayout) {
-        const chapter = Math.round(scroll)
-        if (chapter === 4) {
-          const position = live.current.position()
-          playhead.style.transform = 'translateX(' + (still ? 0 : (position / 15) * 100) + '%)'
-          const elapsed = String(Math.floor(position)).padStart(2, '0')
-          if (counter.textContent !== elapsed) counter.textContent = elapsed
-        }
-        const mobileState = [chapter, solo, scene.dataset.brief, still ? 1 : 0].join('/')
-        if (mobileState !== lastMobileState) {
-          lastMobileState = mobileState
-          if (index !== chapter) {
-            index = chapter
-            stage.dataset.chapter = String(chapter)
-            select(chapter)
-            const darkClass = chapter === 2 || chapter === 5 || chapter === 9
-            if (darkClass !== prevDarkClass) {
-              prevDarkClass = darkClass
-              stage.classList.toggle('dark', darkClass)
-            }
-            if (chapter === 5 && lastTrace <= 0) {
-              levels.fill(0)
-              traceSound(traces, 2.8, 1, levels, true)
-              lastTrace = now
-            } else if (chapter !== 5) {
-              lastTrace = 0
-            }
-          }
-          discs.forEach(({ el }, i) => {
-            const choice = scene.dataset.brief === (i === 0 ? 'A' : 'B')
-            const active = chapter === 7 ? choice : solo === -1 || solo === i
-            el.classList.toggle('dimmed', !active)
-            el.classList.toggle('forward', solo === i || (chapter === 7 && choice))
-          })
-        }
-        if (!still && playing && chapter === 4) {
-          last = now
-          frame = requestAnimationFrame(draw)
-        } else {
-          last = 0
-        }
-        return
-      }
 
       const dt = last > 0 ? Math.min(50, now - last) : 16
       last = now
@@ -399,23 +296,13 @@ export function useMotion(
         const gy = lerp(height * 0.5, height * (mobile ? 0.313 : 0.49), fold)
         const gs = lerp(gateCoverScale, 1, fold)
         gate.style.opacity = String(1 - ease(photoOut, 0.26, 0.86))
-        if (compactLayout) {
-          gate.style.transform = `translate3d(${gx}px,${gy - photoOut * height * 0.66}px,0) rotate(${fold * -5 - photoOut * 12}deg) scale3d(${gs},${gs},1) translate(-50%,-50%)`
-          prints.forEach(({ el, photo, price }, i) => {
-            const reveal = ease(p, 1.19 + i * 0.1, 1.72 + i * 0.1)
-            el.style.transform = `translate3d(0,${(1 - reveal) * 115}%,0)`
-            photo.style.transform = `scale(${1 + (1 - fold) * 0.09}) translate3d(0,${(1 - reveal) * 18}%,0)`
-            price.style.opacity = String(ease(fold, 0.45, 0.96))
-          })
-        } else {
-          gate.style.transform = `translate3d(${gx}px,${gy - photoOut * height * 0.66}px,0) perspective(${gateW * 2}px) rotateZ(${fold * (-5 + px * 5) - photoOut * 20}deg) rotateX(${fold * (9 + py * 9) + photoOut * 52}deg) rotateY(${fold * (-8 + px * 12)}deg) scale3d(${gs},${gs},1) translate(-50%,-50%)`
-          prints.forEach(({ el, photo, price }, i) => {
-            const reveal = ease(p, 1.19 + i * 0.1, 1.72 + i * 0.1)
-            el.style.transform = `translate3d(0,${(1 - reveal) * 115}%,0) rotateY(${i === 1 ? 0 : fold * (31 + px * 8)}deg)`
-            photo.style.transform = `scale(${1 + (1 - fold) * 0.09}) translate3d(${px * 5}%,${py * 5 + (1 - reveal) * 18}%,0)`
-            price.style.opacity = String(ease(fold, 0.45, 0.96))
-          })
-        }
+        gate.style.transform = `translate3d(${gx}px,${gy - photoOut * height * 0.66}px,0) perspective(${gateW * 2}px) rotateZ(${fold * (-5 + px * 5) - photoOut * 20}deg) rotateX(${fold * (9 + py * 9) + photoOut * 52}deg) rotateY(${fold * (-8 + px * 12)}deg) scale3d(${gs},${gs},1) translate(-50%,-50%)`
+        prints.forEach(({ el, photo, price }, i) => {
+          const reveal = ease(p, 1.19 + i * 0.1, 1.72 + i * 0.1)
+          el.style.transform = `translate3d(0,${(1 - reveal) * 115}%,0) rotateY(${i === 1 ? 0 : fold * (31 + px * 8)}deg)`
+          photo.style.transform = `scale(${1 + (1 - fold) * 0.09}) translate3d(${px * 5}%,${py * 5 + (1 - reveal) * 18}%,0)`
+          price.style.opacity = String(ease(fold, 0.45, 0.96))
+        })
       }
 
       // Each object travels on a separate arc through the camera's focal plane.
@@ -430,9 +317,7 @@ export function useMotion(
         // Keep the transport still under the pointer while the reels move.
         const drift = el === deck || mobile ? 0 : Math.sin(clock + at) * 3
         el.style.opacity = String(opacity)
-        el.style.transform = compactLayout
-          ? `translate3d(${ox + width * 0.12 * travel}px,${oy - height * 0.95 * travel}px,0) rotate(${turn + 18 * travel}deg) scale3d(${scale},${scale},1) translate(-50%,-50%)`
-          : `translate3d(${ox + width * 0.12 * travel}px,${oy - height * 0.95 * travel + drift}px,0) perspective(${Math.round(scale * 1750)}px) rotateZ(${turn + px * 6 + 25 * travel}deg) rotateY(${(right ? -15 : 12) + px * 13 - d * 54}deg) rotateX(${9 + py * 11 + d * 40}deg) scale3d(${scale},${scale},${scale}) translate(-50%,-50%)`
+        el.style.transform = `translate3d(${ox + width * 0.12 * travel}px,${oy - height * 0.95 * travel + drift}px,0) perspective(${Math.round(scale * 1750)}px) rotateZ(${turn + px * 6 + 25 * travel}deg) rotateY(${(right ? -15 : 12) + px * 13 - d * 54}deg) rotateX(${9 + py * 11 + d * 40}deg) scale3d(${scale},${scale},${scale}) translate(-50%,-50%)`
         return true
       }
 
