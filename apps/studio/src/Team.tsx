@@ -761,6 +761,16 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
         <div className="fc-page-head">
           <h1 className="fc-page-title">Team workspace</h1>
           <div className="team-head-actions">
+            {user && !!info?.deliveries?.length && (
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                disabled={busy}
+                onClick={() => setShowDeliveries(true)}
+              >
+                Delivery history ({info.deliveries.length})
+              </button>
+            )}
             {user && !user.guest && (
               <button
                 type="button"
@@ -975,6 +985,12 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                     </select>
                   </label>
                 </div>
+                {!info.parcels.length && (
+                  <p className="sp-field-hint">
+                    No active transfers. Use Share beside a request, response or permitted delivery to send a
+                    file.
+                  </p>
+                )}
                 {notices.length + parcels.length === 0 ? (
                   <div className="sp-card-subtle team-empty">
                     <strong>Nothing in this view</strong>
@@ -1567,15 +1583,6 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                       works for new files.
                     </p>
                   </div>
-                  {!!info.deliveries?.length && (
-                    <button
-                      type="button"
-                      className="fc-btn fc-btn-secondary fc-btn-sm"
-                      onClick={() => setShowDeliveries(true)}
-                    >
-                      Delivery history ({info.deliveries.length})
-                    </button>
-                  )}
                 </div>
                 <div className="team-key-grid">
                   <div className="sp-card team-key-card">
@@ -1685,85 +1692,6 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                     </p>
                   )}
                 </div>
-                <Dialog.Root open={showDeliveries} onOpenChange={setShowDeliveries}>
-                  <Dialog.Portal>
-                    <Dialog.Overlay className="scrim" />
-                    <Dialog.Content className="inspector inspector-wide" aria-label="Delivery history">
-                      <div className="sp-modal-head">
-                        <div>
-                          <Dialog.Title>Delivery history ({info.deliveries.length})</Dialog.Title>
-                          <Dialog.Description>
-                            Retrievals count encrypted transfers over the last 30 days. Saved copies cannot
-                            be recalled.
-                          </Dialog.Description>
-                        </div>
-                        <Dialog.Close asChild>
-                          <button
-                            type="button"
-                            className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
-                            aria-label="Close"
-                          >
-                            <IconX size={15} />
-                          </button>
-                        </Dialog.Close>
-                      </div>
-                      <div className="mt-3">
-                        {info.deliveries.map((d) => {
-                          const expired = Date.parse(d.expires) <= Date.now()
-                          return (
-                            <div key={d.id} className="room-list">
-                              <div className="break-all">
-                                <strong>
-                                  {info.projects.find((p) => p.id === d.project)?.title} · {d.kind}
-                                </strong>
-                                <p>
-                                  {info.members.find((m) => m.id === d.recipient)?.email ??
-                                    'Former participant'}
-                                </p>
-                                <p>Edition {d.edition}</p>
-                                {d.parent_edition && <p>Original {d.parent_edition}</p>}
-                                <p>
-                                  {d.revoked ? 'Revoked' : expired ? 'Expired' : 'Expires'}{' '}
-                                  {!d.revoked && new Date(d.expires).toLocaleString()}
-                                </p>
-                                <p>
-                                  {d.reads} retrievals{' '}
-                                  {d.last_read && '· Last ' + new Date(d.last_read).toLocaleString()}
-                                </p>
-                                {d.requests.map((r) => (
-                                  <p key={r.request}>
-                                    Requested · {changes[r.request]} · {new Date(r.at).toLocaleString()}
-                                  </p>
-                                ))}
-                                {d.requests.some((r) => r.request === 'shorter') && (
-                                  <a
-                                    href="#editor"
-                                    className="fc-btn fc-btn-secondary fc-btn-sm mt-2"
-                                    onClick={() => setShowDeliveries(false)}
-                                  >
-                                    Check original in Editor
-                                  </a>
-                                )}
-                              </div>
-                              {!expired && !d.revoked && (
-                                <button
-                                  type="button"
-                                  className="fc-btn fc-btn-secondary fc-btn-sm"
-                                  onClick={() => {
-                                    if (confirm('End hosted access? Existing downloads will remain.'))
-                                      change('revoke', { id: d.id })
-                                  }}
-                                >
-                                  Revoke delivery
-                                </button>
-                              )}
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </Dialog.Content>
-                  </Dialog.Portal>
-                </Dialog.Root>
               </section>
             )}
             {activeTab === 'account' && user && (
@@ -1847,6 +1775,86 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
               </section>
             )}
           </fieldset>
+        )}
+        {user && info && (
+          <Dialog.Root open={showDeliveries} onOpenChange={setShowDeliveries}>
+            <Dialog.Portal>
+              <Dialog.Overlay className="scrim" />
+              <Dialog.Content className="inspector inspector-wide" aria-label="Delivery history">
+                <div className="sp-modal-head">
+                  <div>
+                    <Dialog.Title>Delivery history ({info.deliveries.length})</Dialog.Title>
+                    <Dialog.Description>
+                      Retrievals count encrypted transfers over the last 30 days. Saved copies cannot be
+                      recalled.
+                    </Dialog.Description>
+                  </div>
+                  <Dialog.Close asChild>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                      aria-label="Close"
+                    >
+                      <IconX size={15} />
+                    </button>
+                  </Dialog.Close>
+                </div>
+                <div className="mt-3">
+                  {info.deliveries.map((d) => {
+                    const expired = Date.parse(d.expires) <= Date.now()
+                    return (
+                      <div key={d.id} className="room-list">
+                        <div className="break-all">
+                          <strong>
+                            {info.projects.find((p) => p.id === d.project)?.title} · {d.kind}
+                          </strong>
+                          <p>
+                            {info.members.find((m) => m.id === d.recipient)?.email ?? 'Former participant'}
+                          </p>
+                          <p>Edition {d.edition}</p>
+                          {d.parent_edition && <p>Original {d.parent_edition}</p>}
+                          <p>
+                            {d.revoked ? 'Revoked' : expired ? 'Expired' : 'Expires'}{' '}
+                            {!d.revoked && new Date(d.expires).toLocaleString()}
+                          </p>
+                          <p>
+                            {d.reads} retrievals{' '}
+                            {d.last_read && '· Last ' + new Date(d.last_read).toLocaleString()}
+                          </p>
+                          {d.requests.map((r) => (
+                            <p key={r.request}>
+                              Requested · {changes[r.request]} · {new Date(r.at).toLocaleString()}
+                            </p>
+                          ))}
+                          {d.requests.some((r) => r.request === 'shorter') && (
+                            <a
+                              href="#editor"
+                              className="fc-btn fc-btn-secondary fc-btn-sm mt-2"
+                              onClick={() => setShowDeliveries(false)}
+                            >
+                              Check original in Editor
+                            </a>
+                          )}
+                        </div>
+                        {!expired && !d.revoked && (
+                          <button
+                            type="button"
+                            className="fc-btn fc-btn-secondary fc-btn-sm"
+                            onClick={() => {
+                              if (confirm('End hosted access? Existing downloads will remain.'))
+                                change('revoke', { id: d.id })
+                            }}
+                          >
+                            Revoke delivery
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
         )}
       </section>
     </>
