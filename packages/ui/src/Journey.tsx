@@ -20,12 +20,12 @@ const symbols = {
 export function SymbolIcon({ name }: { name: keyof typeof symbols }) {
   return (
     <svg
-      width="17"
-      height="17"
+      width="16"
+      height="16"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.65"
+      strokeWidth="1.7"
       strokeLinejoin="round"
       strokeLinecap="round"
       aria-hidden="true"
@@ -126,7 +126,7 @@ export function Help() {
   return (
     <>
       <button
-        className="fc-btn fc-btn-ghost fc-btn-sm"
+        className="fc-btn fc-btn-secondary"
         onClick={() => {
           set('')
           dialog.current?.showModal()

@@ -2,7 +2,7 @@
   container-type: inline-size;
 }
 .welcome {
-  --mint: #75f1cf;
+  --mint: #34d399;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -12,8 +12,9 @@
   padding: clamp(24px, 5cqw, 48px);
   gap: 3cqw;
   color: #f6f5e9;
-  background: radial-gradient(ellipse at 83% 20%, #215148, transparent 64%), #0c302d;
-  border-radius: var(--radius-18);
+  background: radial-gradient(ellipse at 83% 20%, #0d3b30, transparent 64%), #071b16;
+  border: 1px solid rgba(52, 211, 153, 0.16);
+  border-radius: var(--radius-20);
 }
 .welcome[aria-hidden='true'] {
   opacity: 0.25;
@@ -58,21 +59,31 @@
   min-height: 44px;
   color: #f6f5e9;
   text-align: left;
-  padding: 10px 4px;
-  font-weight: 540;
+  padding: 10px 8px;
+  font-weight: 500;
   line-height: 1.25;
-  border-top: 1px solid #d2e8df38;
+  border-top: 1px solid #d2e8df2e;
+  border-radius: var(--radius-6);
+  transition: background-color var(--ease), color var(--ease), transform 100ms ease;
 }
 .intent-list button svg {
   color: var(--mint);
   flex: none;
+  transition: transform var(--ease);
 }
 .intent-list button svg:last-child {
   margin-left: auto;
 }
 .intent-list button:hover {
-  background: #ffffff10;
+  background: rgba(255, 255, 255, 0.06);
   color: var(--mint);
+}
+.intent-list button:hover svg:last-child {
+  transform: translateX(3px);
+}
+.intent-list button:active {
+  transition-duration: 200ms, 200ms, 50ms;
+  transform: scale(0.99);
 }
 .skip-intro {
   margin-top: 10px;
@@ -81,11 +92,14 @@
   border-radius: var(--radius-8);
   color: #d2e8df;
   font-size: 14px;
-  transition: background 150ms ease, color 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease, transform 100ms ease;
 }
 .skip-intro:hover {
   background: rgba(255, 255, 255, 0.08);
   color: var(--mint);
+}
+.skip-intro:active {
+  transform: scale(0.985);
 }
 .welcome button:focus-visible {
   outline-color: #fcfbea;
@@ -120,19 +134,23 @@
   font-size: 14px;
   line-height: 1;
   color: #d2e8df;
-  font-weight: 530;
+  font-weight: 500;
   border-radius: 20px;
   display: grid;
   place-items: center;
   transition:
     background-color var(--ease),
-    color var(--ease);
+    color var(--ease),
+    transform 100ms ease;
 }
 .welcome-transport button:hover {
   background: #ffffff1c;
 }
+.welcome-transport button:active {
+  transform: scale(0.97);
+}
 .welcome-transport button[aria-pressed='true'] {
-  background: #315953;
+  background: #1a4d3f;
   color: white;
 }
 .welcome-transport button:first-child {
@@ -140,10 +158,10 @@
   margin-right: 5px;
   padding: 0;
   background: var(--mint);
-  color: #082927;
+  color: #022c22;
 }
 .welcome-transport button:first-child:hover {
-  background: #acffe6;
+  background: #6ee7b7;
 }
 .welcome-transport svg {
   fill: currentColor;

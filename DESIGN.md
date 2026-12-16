@@ -2,30 +2,31 @@
 name: StemProof
 description: Music licensing and offline WAV review in The Listening Room.
 colors:
-  primary: "#0f766e"
-  primary-hover: "#115e59"
-  primary-dark: "#14b8a6"
+  primary: "#059669"
+  primary-bright: "#10b981"
+  primary-hover: "#047857"
+  primary-dark: "#34d399"
   primary-dark-hover: "#2dd4bf"
-  primary-dark-ink: "#042f2e"
-  playback: "#5eead4"
+  primary-dark-ink: "#022c22"
+  playback: "#34d399"
   vinyl-black: "#101817"
   paper: "#efefeb"
   base: "#f9f9f9"
   surface: "#ffffff"
-  ink: "#171717"
+  ink: "#262626"
   rule: "#ededed"
   base-dark: "#0a0a0a"
-  surface-dark: "#161616"
+  surface-dark: "#171717"
   ink-dark: "#f5f5f5"
-  rule-dark: "#232323"
-  pass: "#15803d"
-  fail: "#dc2626"
-  unknown: "#b45309"
-  info: "#2563eb"
-  pass-dark: "#4ade80"
-  fail-dark: "#f87171"
-  unknown-dark: "#fbbf24"
-  info-dark: "#60a5fa"
+  rule-dark: "#2a2a2a"
+  pass: "#047857"
+  fail: "#bc2020"
+  unknown: "#984506"
+  info: "#1d4ed8"
+  pass-dark: "#5cd47f"
+  fail-dark: "#f05545"
+  unknown-dark: "#f0c550"
+  info-dark: "#5a8ffc"
 typography:
   display:
     fontFamily: "Tight, Arial, sans-serif"
@@ -35,10 +36,10 @@ typography:
     letterSpacing: "-0.03em"
   headline:
     fontFamily: "Tight, system-ui, sans-serif"
-    fontSize: "clamp(1.45rem, 2.2vw, 1.95rem)"
-    fontWeight: 580
+    fontSize: "32px"
+    fontWeight: 500
     lineHeight: 1.15
-    letterSpacing: "-0.03em"
+    letterSpacing: "-0.02em"
   title:
     fontFamily: "Tight, system-ui, sans-serif"
     fontSize: "18px"
@@ -52,12 +53,12 @@ typography:
   label:
     fontFamily: "Tight, system-ui, sans-serif"
     fontSize: "13.5px"
-    fontWeight: 540
+    fontWeight: 500
     lineHeight: 1
   compact:
     fontFamily: "Tight, system-ui, sans-serif"
     fontSize: "13px"
-    fontWeight: 540
+    fontWeight: 500
   fingerprint:
     fontFamily: "PlexMono, ui-monospace, monospace"
     fontSize: "12px"
@@ -71,8 +72,8 @@ rounded:
   badge: "6px"
   field: "8px"
   control: "10px"
-  card: "12px"
-  console: "18px"
+  card: "16px"
+  console: "20px"
   pill: "999px"
   landing: "40px"
 spacing:
@@ -179,25 +180,25 @@ Give the music physical presence. The landing page follows a vinyl pressing thro
 
 ### Primary
 
-- **Oscilloscope Teal** (#0f766e) marks the primary action, current selection and focus. Use the brighter dark-theme variant (#14b8a6) with dark lettering. Reserve luminous mint (#5eead4) for the played portion of audio, the transport and vinyl labels.
+- **Mint Emerald** (`#059669` light / `#10b981` bright) marks the primary action, current selection and focus. Use `#34d399` (hover `#2dd4bf`) with `#022c22` lettering in dark mode. Reserve luminous mint (`#34d399`) for the played portion of audio, the transport and vinyl labels.
 
 ### Neutral
 
 - **Vinyl Black** (#101817) anchors the player, sleeve prints and project banners in either theme.
 - **Paper** (#efefeb) gives the landing page its warm cast. In the workspace, separate surfaces from the base with faint one-pixel rules.
 
-**The Status Rule.** Pair every outcome with a word. Green means Pass, red means Fail and amber means Unknown. Blue carries information. Keep teal for interaction and illustration.
+**The Status Rule.** Pair every outcome with a word. Green means Pass, red means Fail and amber means Unknown. Blue carries information. Keep mint emerald for interaction and illustration.
 
 ### Theme pairs
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Workspace and console | #f9f9f9 and #ffffff | #0a0a0a and #161616 |
-| Ink and hairline | #171717 and #ededed | #f5f5f5 and #232323 |
-| Action and hover | #0f766e and #115e59 | #14b8a6 and #2dd4bf |
-| Action lettering | #ffffff | #042f2e |
-| Pass and Fail | #15803d and #dc2626 | #4ade80 and #f87171 |
-| Unknown and information | #b45309 and #2563eb | #fbbf24 and #60a5fa |
+| Workspace and console | #f9f9f9 and #ffffff | #0a0a0a and #171717 |
+| Ink and hairline | #262626 and #ededed | #f5f5f5 and #2a2a2a |
+| Action and hover | #059669 and #047857 | #34d399 and #2dd4bf |
+| Action lettering | #ffffff | #022c22 |
+| Pass and Fail | #047857 and #bc2020 | #5cd47f and #f05545 |
+| Unknown and information | #984506 and #1d4ed8 | #f0c550 and #5a8ffc |
 
 The workspace follows the theme preference. The landing page changes tone with the story. Keep the playback deck dark in either theme.
 
@@ -233,17 +234,17 @@ The workspace follows the theme preference. The landing page changes tone with t
 
 ### Controls and fields
 
-Use a rounded primary button (36px high, 10px corners) for the main action. Secondary controls use a faint fill. Ghost buttons keep their surroundings visible. Compact controls (32px high, 8px corners) suit file rows. Apply the teal hover state, a visible focus outline and a subtle pressed scale (0.99). Disabled controls use 45% opacity.
+Use a rounded primary button (36px high, 10px corners) with a top vertical sheen, layered mint contact shadow, hover glow lift, and dual-speed press scale (0.995 in 50ms) for the main action. Secondary controls use a faint fill (`alpha-4` to `alpha-6`) with an inset 1px border (`inside-border`). Ghost buttons keep their surroundings visible. Compact controls (32px high, 8px corners) suit file rows. Disabled controls use quiet flat `alpha-3` fill and `alpha-48` text.
 
-Keep field labels above inputs with a small gap (5px). Give inputs a fine border, teal focus and room for the value (8px by 11px padding). Pair file drops with keyboard-accessible pickers. Use compact badges (6px corners) for named states.
+Keep field labels above inputs with a small gap (5px). Give inputs a fine border (`alpha-8`), hover tint (`alpha-2`), crisp mint focus ring, and room for the value (8px by 12px padding). Pair file drops with keyboard-accessible pickers. Use compact badges (6px corners) with crisp micro-icons for named states.
 
 ### Navigation and layout
 
-Keep the top bar (56px) above a centered workspace (1120px maximum). The sidebar (248px) collapses to a rail. At 900px and below, use the mobile drawer. Give desktop bands 24px by 28px padding and narrow bands 18px by 14px. Use cards (12px corners) for independent items and consoles (18px corners) for grouped tools.
+Keep the top bar (64px) above a centered workspace (1130px maximum). The sidebar (256px) collapses to a rail. At 900px and below, use the mobile drawer. Give desktop bands 24px by 28px padding and narrow bands 18px by 14px. Use cards (16px corners) for independent items and consoles (20px corners) for grouped tools.
 
 Start each workspace destination with `fc-page-title` in the first band. Keep adjacent actions in `fc-page-head` and put progress below the title. Limit the width of supporting paragraphs within the band so the heading stays aligned when switching pages. Reserve the larger welcome composition for the first visit and task guide.
 
-- **Expanded sidebar** uses 36px rows. The current destination gets teal lettering, a waveform and a teal tint at 10% in light mode or 14% in dark mode.
+- **Expanded sidebar** uses 36px rows. The current destination gets mint emerald lettering, a compact waveform, and an 8% (light) or 12% (dark) mint tint, with `0.98` active press scale.
 - **Collapsed rail** centers 40px icon targets in 60px. Keep accessible names when hiding labels. The mobile drawer retains text labels and closes with Escape.
 - **Touch navigation** gives each destination at least 44px of height. Keep keyboard focus inside the open drawer and return it to the menu button on dismissal.
 - **Responsive consoles** stack the studio stem columns at 960px, the verifier masters at 760px and the two-column studio form fields at 720px. Keep the project steps in two columns on phones.
@@ -267,7 +268,7 @@ Use the three-loop mark on records and the signature. Draw decorative curves in 
 
 ### Motion
 
-Keep routine feedback quick (150ms). The vinyl split closes in 530ms and opens in 670ms when crossing between the landing page and workspace. Swap the route under the closed record. Skip the split for reduced motion and keep navigation between tools immediate.
+Keep routine feedback crisp (`200ms ease` for colors/borders, `100ms` resting / `50ms` active for tactile press scale, and `320ms cubic-bezier(0.165, 0.84, 0.44, 1)` for spring reveals). The vinyl split closes in 530ms and opens in 670ms when crossing between the landing page and workspace. Swap the route under the closed record. Skip the split for reduced motion and keep navigation between tools immediate.
 
 The seam tilts by 12 degrees. Hold the closed position for the first 12% of the opening phase, within the 1.2-second total. If motion is cancelled, release navigation. Under reduced motion, keep chapter selection, file picking and playback available without decorative movement.
 

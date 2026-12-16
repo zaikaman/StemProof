@@ -17,7 +17,7 @@
 }
 
 .fc-frame {
-  background: radial-gradient(circle, var(--alpha-8) .8px, transparent 1px) center top / 18px 18px;
+  background: radial-gradient(circle, var(--alpha-4) .8px, transparent 1px) center top / 18px 18px;
 }
 
 .fc-sidebar-nav {
@@ -30,17 +30,18 @@
   content: '';
   position: absolute;
   inset: auto 0 0;
-  height: min(32%, 240px);
+  height: min(28%, 220px);
   z-index: -1;
   background: repeating-radial-gradient(circle at 18% 120%, var(--accent) 0 1px, transparent 1px 6px);
   mask-image: linear-gradient(transparent, #000);
-  opacity: .15;
+  opacity: .09;
 }
 
 .fc-nav-item.active::after {
   content: '';
-  width: 15px;
-  height: 16px;
+  width: 12px;
+  height: 12px;
+  opacity: 0.85;
   background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px);
   clip-path: polygon(0 33%, 26% 33%, 26% 0, 50% 0, 50% 21%, 78% 21%, 78% 38%, 100% 38%, 100% 62%, 78% 62%, 78% 79%, 50% 79%, 50% 100%, 26% 100%, 26% 67%, 0 67%);
 }
@@ -78,13 +79,13 @@
 .record-disc {
   border-radius: 50%;
   background:
-    radial-gradient(circle, var(--label-color, #5eead4) 0 32%, #080808 32.4% 34%, transparent 34.5%),
+    radial-gradient(circle, var(--label-color, #34d399) 0 32%, #080808 32.4% 34%, transparent 34.5%),
     conic-gradient(from -28deg, #0008, #fff5 32deg, #0004 54deg, #0007 91deg, #fff3 138deg, #0006 152deg, #0008 180deg, #fff5 212deg, #0004 234deg, #0007 271deg, #fff3 318deg, #0006 332deg, #0008),
     repeating-radial-gradient(circle, transparent 0 8%, #070708 8.5% 9%, #555 9.3%),
     repeating-radial-gradient(circle, #141414, #303030 1px, #101010 2px);
   display: grid;
   place-items: center;
-  color: #061f1c;
+  color: #022c22;
   box-shadow: inset 0 0 0 1px #666, 0 2px 3px #0003;
 }
 
@@ -170,9 +171,9 @@
   height: 100%;
   display: grid;
   place-items: center;
-  color: #063f39;
-  background: linear-gradient(135deg, #cefff2, #5eead4 40%, #2bb4a4);
-  box-shadow: inset 1px 1px #fff9, inset -1px -1px #013b3466, 0 3px #186459, 6px 6px 10px #0008;
+  color: #022c22;
+  background: linear-gradient(135deg, #a7f3d0, #34d399 40%, #10b981);
+  box-shadow: inset 1px 1px #fff9, inset -1px -1px #022c2266, 0 3px #047857, 6px 6px 10px #0008;
   border-radius: 2px;
 }
 
@@ -184,7 +185,7 @@
 
 .sleeve-cover svg + svg {
   width: 23%;
-  color: #aefff1;
+  color: #d1fae5;
 }
 
 @media (prefers-reduced-motion: no-preference) {

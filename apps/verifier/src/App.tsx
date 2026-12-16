@@ -294,7 +294,7 @@ function Review({ brief }: { brief: boolean }) {
             {hasAnyFile && (
               <button
                 type="button"
-                className="fc-btn fc-btn-secondary fc-btn-sm"
+                className="fc-btn fc-btn-secondary"
                 onClick={() => {
                   reportPackage('')
                   session.select()

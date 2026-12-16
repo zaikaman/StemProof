@@ -39,66 +39,73 @@ export function Settings() {
         {usage && usage + '. '}Clearing site data deletes your drafts and order history. Save recovery files
         first. Keep your key and its passphrase separately.
       </p>
-      <div className="room-list">
-        <div>
-          <strong>Appearance</strong>
-          <p className="sp-field-hint">Use the theme button at the top to switch between light and dark.</p>
+      <div className="sp-card p-0 overflow-hidden divide-y divide-[var(--border-faint)]">
+        <div className="room-list border-t-0 px-4">
+          <div>
+            <strong>Appearance</strong>
+            <p className="sp-field-hint">Use the theme button at the top to switch between light and dark.</p>
+          </div>
         </div>
-      </div>
-      <div className="room-list">
-        <div>
-          <strong>Keep project storage</strong>
-          <p className="sp-field-hint">Request protection from automatic browser cleanup.</p>
+        <div className="room-list border-t-0 px-4">
+          <div>
+            <strong>Keep project storage</strong>
+            <p className="sp-field-hint">Request protection from automatic browser cleanup.</p>
+          </div>
+          <button
+            className="fc-btn fc-btn-secondary"
+            onClick={async () => {
+              try {
+                tell(
+                  (await navigator.storage.persist())
+                    ? 'Persistent storage enabled.'
+                    : 'Your browser declined persistent storage. Keep external backups.',
+                )
+              } catch {
+                tell('Storage controls unavailable in this browser.')
+              }
+            }}
+          >
+            Request persistence
+          </button>
         </div>
-        <button
-          className="fc-btn fc-btn-secondary"
-          onClick={async () => {
-            try {
-              tell(
-                (await navigator.storage.persist())
-                  ? 'Persistent storage enabled.'
-                  : 'Your browser declined persistent storage. Keep external backups.',
-              )
-            } catch {
-              tell('Storage controls unavailable in this browser.')
-            }
-          }}
-        >
-          Request persistence
-        </button>
-      </div>
-      <div className="room-list">
-        <strong>Task guide</strong>
-        <button
-          className="fc-btn fc-btn-secondary"
-          onClick={() => {
-            try {
-              localStorage.removeItem('sp-hide-guide')
-              tell('The tour will start on your next visit to Home.')
-            } catch {
-              tell('Browser preferences unavailable.')
-            }
-          }}
-        >
-          Restart on Home
-        </button>
-      </div>
-      <div className="room-list">
-        <strong>Reduce motion</strong>
-        <input
-          type="checkbox"
-          aria-label="Reduce motion"
-          className="w-[18px] h-[18px] accent-[var(--accent)] cursor-pointer"
-          defaultChecked={document.documentElement.classList.contains('still')}
-          onChange={(e) => {
-            document.documentElement.classList.toggle('still', e.target.checked)
-            try {
-              localStorage.setItem('sp-still', String(e.target.checked))
-            } catch {
-              tell('Applied to this session only.')
-            }
-          }}
-        />
+        <div className="room-list border-t-0 px-4">
+          <strong>Task guide</strong>
+          <button
+            className="fc-btn fc-btn-secondary"
+            onClick={() => {
+              try {
+                localStorage.removeItem('sp-hide-guide')
+                tell('The tour will start on your next visit to Home.')
+              } catch {
+                tell('Browser preferences unavailable.')
+              }
+            }}
+          >
+            Restart on Home
+          </button>
+        </div>
+        <div className="room-list border-t-0 px-4">
+          <div>
+            <strong>Reduce motion</strong>
+            <p className="sp-field-hint">Disable decorative animations across studio tools.</p>
+          </div>
+          <label className="fc-switch">
+            <input
+              type="checkbox"
+              aria-label="Reduce motion"
+              defaultChecked={document.documentElement.classList.contains('still')}
+              onChange={(e) => {
+                document.documentElement.classList.toggle('still', e.target.checked)
+                try {
+                  localStorage.setItem('sp-still', String(e.target.checked))
+                } catch {
+                  tell('Applied to this session only.')
+                }
+              }}
+            />
+            <span className="fc-switch-track" aria-hidden="true" />
+          </label>
+        </div>
       </div>
       {message && (
         <p role="status" className="sp-field-hint mt-3">
@@ -106,14 +113,21 @@ export function Settings() {
         </p>
       )}
       <h2>Sharing and account</h2>
-      {isLiveSite() && <div className="room-list">
-        <div><strong>Stellar testnet wallet</strong>
-          <p className="sp-field-hint break-all">{wallet.wallet?.account || 'Only needed to receive a payout or pay for a license.'}</p>
+      {isLiveSite() && (
+        <div className="sp-card p-0 overflow-hidden mb-3">
+          <div className="room-list border-t-0 px-4">
+            <div>
+              <strong>Stellar testnet wallet</strong>
+              <p className="sp-field-hint break-all">
+                {wallet.wallet?.account || 'Only needed to receive a payout or pay for a license.'}
+              </p>
+            </div>
+            <button type="button" className="fc-btn fc-btn-secondary" onClick={() => wallet.openModal()}>
+              {wallet.wallet ? 'Manage wallet' : 'Connect wallet'}
+            </button>
+          </div>
         </div>
-        <button type="button" className="fc-btn fc-btn-secondary" onClick={()=>wallet.openModal()}>
-          {wallet.wallet?'Manage wallet':'Connect wallet'}
-        </button>
-      </div>}
+      )}
       <LinkRow
         href="#team"
         title="Team settings"

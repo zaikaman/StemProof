@@ -208,13 +208,13 @@ export function AppShell({
             {collapsed && (
               <button
                 type="button"
-                className="fc-btn fc-btn-secondary fc-btn-icon fc-btn-sm fc-sidebar-expand"
+                className="fc-btn fc-btn-secondary fc-btn-icon fc-sidebar-expand"
                 aria-label="Expand sidebar"
                 title="Expand sidebar"
                 aria-expanded={false}
                 onClick={() => setCollapsed(false)}
               >
-                <IconPanelLeft size={15} />
+                <IconPanelLeft size={16} />
               </button>
             )}
             {headerLeft}

@@ -54,7 +54,7 @@
   width: 18px;
   transform-origin: left;
   transform: rotateY(90deg);
-  background: linear-gradient(90deg, #ccfbf1, #2dd4bf 14%, #0f766e 35%, #042f2e 70%, #101010);
+  background: linear-gradient(90deg, #d1fae5, #34d399 14%, #059669 35%, #022c22 70%, #101010);
 }
 
 .split-label {
@@ -65,8 +65,8 @@
   aspect-ratio: 1;
   transform: translate(-50%, -50%) rotate(12deg);
   border-radius: 50%;
-  background: #2dd4bf;
-  color: #042f2e;
+  background: #34d399;
+  color: #022c22;
   box-shadow: 0 0 0 5px #080909, 0 0 0 6px #777, 0 0 0 1.8vmin #090909;
   display: grid;
   place-items: center;

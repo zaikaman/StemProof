@@ -274,13 +274,13 @@ export function WalletTopbarButton() {
     return (
       <button
         type="button"
-        className="fc-btn fc-btn-secondary fc-btn-sm sp-topbar-pill"
+        className="fc-btn fc-btn-secondary sp-topbar-pill"
         aria-label={'Stellar wallet ' + wallet.account}
         title={wallet.walletName + ' · ' + wallet.account}
         onClick={() => openModal()}
       >
         <span className="sp-wallet-dot" data-funded={funded ? 'true' : 'false'} aria-hidden="true" />
-        <IconWallet size={14} />
+        <IconWallet size={15} />
         <span className="sp-mono sp-topbar-label">{shortAddress(wallet.account)}</span>
       </button>
     )
@@ -288,11 +288,11 @@ export function WalletTopbarButton() {
   return (
     <button
       type="button"
-      className="fc-btn fc-btn-secondary fc-btn-sm sp-topbar-pill"
+      className="fc-btn fc-btn-secondary sp-topbar-pill"
       aria-label="Connect Stellar wallet"
       onClick={() => openModal()}
     >
-      <IconWallet size={14} />
+      <IconWallet size={15} />
       <span className="sp-topbar-label">Connect wallet</span>
     </button>
   )

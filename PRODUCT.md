@@ -18,7 +18,7 @@ Precise, musical, playful. Speak like a trusted studio engineer. Name the record
 
 ## Anti-references
 
-Avoid generic SaaS layouts, wordy instructions and dashboards that resemble crypto trading terminals. Firecrawl is a reference for careful spacing and fine detail. StemProof gets its identity from records, sleeves, studio equipment and the music itself.
+Avoid generic SaaS layouts, wordy instructions and dashboards that resemble crypto trading terminals. StemProof gets its identity from records, sleeves, studio equipment and the music itself.
 
 ## Design Principles
 

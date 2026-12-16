@@ -10,8 +10,8 @@ export const SleevePrint = memo(function SleevePrint({ id }: { id: string }) {
   return (
     <svg className="sleeve-print" viewBox="0 0 100 100" aria-hidden="true">
       <rect width="100" height="100" fill="#101817" />
-      <circle cx={50 + offset} cy={50 - offset} r="29" fill="#2dd4bf" />
-      <g transform={`rotate(${angle} 50 50)`} stroke="#dcfffa" strokeWidth=".85" fill="none">
+      <circle cx={50 + offset} cy={50 - offset} r="29" fill="#34d399" />
+      <g transform={`rotate(${angle} 50 50)`} stroke="#d1fae5" strokeWidth=".85" fill="none">
         {Array.from({ length: 24 }, (_, i) => (
           <ellipse key={i} cx="50" cy={27 + 2 * i} rx="45" ry="17"
             transform={`rotate(${(i - 12) * twist} 50 50)`} />

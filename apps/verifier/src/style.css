@@ -218,8 +218,8 @@
 }
 
 .viewer .transport {
-  --accent: #5eead4;
-  --accent-ink: #042f2e;
+  --accent: #34d399;
+  --accent-ink: #022c22;
   --played: var(--accent);
   color: #f3fffd;
   display: flex;
@@ -230,8 +230,8 @@
     repeating-radial-gradient(circle at 35px 50%, #ffffff0c 0 1px, transparent 1px 4px) left / 76px 100%
       no-repeat,
     #101817;
-  border: 1px solid #30423f;
-  border-radius: var(--radius-10);
+  border: 1px solid #233834;
+  border-radius: var(--radius-12);
 }
 
 .viewer .play {
@@ -244,6 +244,18 @@
   place-items: center;
   flex: none;
   border: 0;
+  box-shadow: 0 2px 8px rgba(52, 211, 153, 0.28);
+  transition: transform 150ms ease, box-shadow var(--ease), background-color var(--ease);
+}
+
+.viewer .play:hover {
+  background: #6ee7b7;
+  box-shadow: 0 4px 14px rgba(52, 211, 153, 0.42);
+  transform: scale(1.03);
+}
+
+.viewer .play:active {
+  transform: scale(0.97);
 }
 
 .viewer .play::before {
@@ -323,6 +335,16 @@
   color: #c0d2cf;
   display: grid;
   place-items: center;
+  transition: background-color var(--ease), color var(--ease), border-color var(--ease), transform 100ms ease;
+}
+
+.viewer .loop:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3fffd;
+}
+
+.viewer .loop:active {
+  transform: scale(0.95);
 }
 
 .viewer .loop[aria-pressed='true'] {
@@ -638,14 +660,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 11px 14px;
+  padding: 12px 14px;
   border: 0;
   background: transparent;
   color: var(--ink);
   font-size: 13.5px;
-  font-weight: 540;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--ease);
 }
 
 .viewer .check-group-btn:hover {

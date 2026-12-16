@@ -30,12 +30,12 @@ export function AccountMenu() {
           type="button"
           className={
             available && !signedIn
-              ? 'fc-btn fc-btn-primary fc-btn-sm sp-topbar-pill'
-              : 'fc-btn fc-btn-secondary fc-btn-sm sp-topbar-pill'
+              ? 'fc-btn fc-btn-primary sp-topbar-pill'
+              : 'fc-btn fc-btn-secondary sp-topbar-pill'
           }
           aria-label={signedIn ? 'Workspace account ' + account.email : available ? 'Sign in to Team' : 'Account and workspace mode'}
         >
-          <IconUser size={14} />
+          <IconUser size={15} />
           <span className="sp-topbar-label">{label}</span>
         </button>
       </Dialog.Trigger>

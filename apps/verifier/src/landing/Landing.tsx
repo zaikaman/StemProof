@@ -396,7 +396,20 @@ export function Landing() {
       >
         <div>
           <button className="close-faq" aria-label="Close FAQ" onClick={() => faq.current?.close()}>
-            ×
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
           </button>
           <h2 id="faq-title">FAQ</h2>
           {questions.map(([q, a]) => (
