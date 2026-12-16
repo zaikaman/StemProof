@@ -5,6 +5,7 @@ import type postgres from 'postgres'
 import { z } from 'zod'
 import { canonical, proofBytes, verifyPacket, type Packet } from '../../../packages/ui/src/managedTrust.ts'
 import { TESTNET_IDENTITY as deployment } from '../../../packages/stellar/src/identity.ts'
+import { briefSchema } from './profile.ts'
 import { digest, secret } from './auth.ts'
 import { deploymentDigest, policyBytes, signed, type Authority } from './trust.ts'
 
@@ -230,18 +231,7 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
       const { brief } = z
         .strictObject({
           ...parent,
-          brief: z.strictObject({
-            schema: z.literal('stemproof/brief/1'),
-            campaignId: hash,
-            recipientId: hash,
-            useCode: z.literal(1),
-            useAt: z.string().regex(/^[1-9][0-9]{0,11}$/),
-            label: z
-              .string()
-              .min(1)
-              .max(120)
-              .regex(/^[^\p{Cc}\p{Cf}]+$/u),
-          }),
+          brief: briefSchema,
         })
         .parse(raw)
       await tx`insert into campaign_confirmations(project,actor,brief) values(${project},${actor},${canonical(brief)})`
@@ -388,7 +378,7 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
           .length
       )
         conflict()
-      const packet = await signed(authority, {
+      const packet = await issue(authority, {
         version: 1,
         network: 'testnet',
         space,
@@ -448,7 +438,7 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
           effectiveAt: Date.parse(r.effectiveAt),
           reasonCode: r.reasonCode,
         })
-      const packet = await signed(authority, {
+      const packet = await issue(authority, {
         ...old,
         ...(automatic && confirmation && { brief: confirmation.brief }),
         asOf: now,
@@ -459,4 +449,13 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
     }
     return record({ id, revision, snapshotDigest: digest(canonical(hashes)) })
   })
+}
+
+
+async function issue(...args: Parameters<typeof signed>) {
+  try {
+    return await signed(...args)
+  } catch {
+    throw new HTTPException(503, { message: 'Independent signing failed. Check authority access and retry.' })
+  }
 }

@@ -1,0 +1,1 @@
+web: node apps/workspace-service/src/signing-server.ts

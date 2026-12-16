@@ -14,7 +14,7 @@ import { resolve } from 'node:path'
 import { Keypair } from '@stellar/stellar-sdk'
 import { approvals } from '../../../tests/live/connected.ts'
 import { createKeyFile, openSigningKey } from '../../studio/src/keys/crypto.ts'
-import { authorize } from '../src/authority.ts'
+import { localAuthority } from './local-authority.mjs'
 import { deploymentDigest } from '../src/trust.ts'
 import { TESTNET_IDENTITY as network } from '../../../packages/stellar/src/identity.ts'
 import { proofBytes } from '../../../packages/ui/src/managedTrust.ts'
@@ -37,6 +37,7 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
     await rm(dir, { recursive: true, force: true })
   })
   await migrate(sql)
+  if (automatic) await sql.unsafe(await readFile('apps/signing-service/grants.sql', 'utf8')).simple()
   const origin = 'https://localhost',
     space = randomUUID(),
     project = randomUUID()
@@ -56,9 +57,13 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
     firstLedger: network.firstLedger,
     lastLedger: network.firstLedger + 100,
     sign: async (bytes: Uint8Array):Promise<string> => {
-      if(automatic)await authorize(sql,authority,Buffer.from(bytes).toString())
+
       return Buffer.from(issuer.sign(Buffer.from(bytes))).toString('hex')
     },
+  }
+  if (automatic) {
+    await localAuthority(t, port, password, authority)
+    root.publicKey = authority.publicKey
   }
   const api = service(
     sql,

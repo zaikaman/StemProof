@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { spawnSync } from 'node:child_process'
 import { connectedSetup } from '../../../tests/e2e/trust-browser.ts'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -7,7 +8,7 @@ import postgres from 'postgres'
 import { Keypair } from '@stellar/stellar-sdk'
 import { digest, secret } from '../src/auth.ts'
 import { migrate, service } from '../src/service.ts'
-import { signingService } from '../src/authority.ts'
+import { localAuthority } from './local-authority.mjs'
 import { authenticate, proofBytes, canonical } from '../../../packages/ui/src/managedTrust.ts'
 import { TESTNET_IDENTITY as network } from '../../../packages/stellar/src/identity.ts'
 
@@ -23,6 +24,7 @@ test('isolated authority verifies four accounts and three destinations before si
   })
   t.after(() => sql.end())
   await migrate(sql)
+  await sql.unsafe(await readFile('apps/signing-service/grants.sql', 'utf8')).simple()
   const space = randomUUID(),
     project = randomUUID(),
     origin = 'https://localhost'
@@ -40,25 +42,20 @@ test('isolated authority verifies four accounts and three destinations before si
   }
   const owner = await member('owner'),
     client = await member('client')
-  const keys = await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify'])
-  const token = secret()
   const profile = {
     issuer: 'test-' + randomUUID(),
-    publicKey: Buffer.from(await crypto.subtle.exportKey('raw', keys.publicKey)).toString('hex'),
+    publicKey: '',
     reviewer: null,
     validators: await readFile('fixtures/trust/validators.toml', 'utf8'),
     expires: Date.now() + 3600000,
     firstLedger: network.firstLedger,
     lastLedger: network.firstLedger + 100,
-    async sign(bytes: Uint8Array): Promise<string> {
-      const result = await send(Buffer.from(bytes).toString())
-      assert.equal(result.status, 200)
-      return (await result.json()).signature
-    },
   }
-  const signer = signingService(sql, profile, keys.privateKey, token)
-  const send = (body: string) =>
-    signer.request('/sign', { method: 'POST', headers: { authorization: 'Bearer ' + token }, body })
+  const { send, configure } = await localAuthority(t, port, password, profile)
+  assert.equal((await send('{}', '')).status, 403)
+  assert.equal((await send('{}', secret())).status, 403)
+  assert.equal((await send('{')).status, 403)
+  assert.equal((await send('x'.repeat(32769))).status, 413)
   const api = service(sql, origin, undefined!, undefined!, undefined!, profile)
   let revision = 0
   const path = origin + '/api/v2/spaces/' + space + '/projects/' + project + '/'
@@ -75,7 +72,6 @@ test('isolated authority verifies four accounts and three destinations before si
     if (status === 200 && data.revision) revision = data.revision
     return data
   }
-  assert.equal((await signer.request('/sign', { method: 'POST', body: '{}' })).status, 403)
   assert.equal((await send('{}')).status, 403)
   await request(owner, 'activate', {}, 400)
   const brief = JSON.parse(await readFile('fixtures/briefs/a.json', 'utf8'))
@@ -115,20 +111,48 @@ test('isolated authority verifies four accounts and three destinations before si
   await request(drums, 'activate', {}, 403)
   // A valid workspace session must not rescue a corrupted wallet proof.
   const [proof] = await sql`select payout_proof from enrollment_proofs where binding=${bindingId}`
-  await sql`update enrollment_proofs set payout_proof=${secret()+secret()} where binding=${bindingId}`
+  await sql`update enrollment_proofs set payout_proof=${secret() + secret()} where binding=${bindingId}`
   await request(owner, 'activate', {}, 503)
   const pending = await request(owner, 'trust')
   assert.equal(pending.history.length, 0)
   assert.equal(pending.revision, 5)
   await sql`update enrollment_proofs set payout_proof=${proof!.payout_proof} where binding=${bindingId}`
+  const [key] = await sql`select key_proof from enrollment_proofs where binding=${bindingId}`
+  await sql`update enrollment_proofs set key_proof=${secret() + secret()} where binding=${bindingId}`
+  await request(owner, 'activate', {}, 503)
+  await sql`update enrollment_proofs set key_proof=${key.key_proof} where binding=${bindingId}`
+  for (const change of [{ publicKey: secret() }, { expires: new Date(Date.now() - 1000).toISOString() }]) {
+    await configure(change)
+    await request(owner, 'activate', {}, 503)
+  }
+  assert.throws(() => configure({ validatorDigest: secret() }))
+  assert.throws(() => configure({ deploymentDigest: secret() }))
+  await configure({}, true)
+  await request(owner, 'activate', {}, 503)
+  await configure({})
   const result = await request(owner, 'activate', {})
   const route = 'policies/' + result.id + '?revision=' + result.revision
   const packet = await request(client, route)
   const managed = await authenticate(packet, [profile], { space, project }, false)
+  const verify = (input: unknown, mode = 'current') =>
+    spawnSync(
+      process.execPath,
+      ['apps/signing-service/verify.mjs', profile.issuer, profile.publicKey, space, project, mode],
+      { input: JSON.stringify(input) },
+    ).status
+  assert.equal(verify(packet), 0)
+  assert.equal(verify({ ...packet, signature: secret() + secret() }), 1)
   assert.equal(managed.packet.payload.brief, canonical(brief))
   assert.equal(JSON.parse(packet.payload.policy).signers.length, 4)
   assert.equal((await send(canonical({ ...packet.payload, brief: '{}' }))).status, 403)
   assert.equal((await send(canonical({ ...packet.payload, policy: '{}' }))).status, 403)
+  for (const change of [
+    { network: 'mainnet' },
+    { project: randomUUID() },
+    { revision: 99 },
+    { validators: '' },
+  ])
+    assert.equal((await send(canonical({ ...packet.payload, ...change }))).status, 403)
   await connectedSetup(
     { space, project },
     { issuer: profile.issuer, publicKey: profile.publicKey },
@@ -149,9 +173,11 @@ test('isolated authority verifies four accounts and three destinations before si
     effectiveAt: new Date().toISOString(),
     reasonCode: 'withdrawn',
   })
-  await request(client,'snapshots',{policyId:result.id},403)
+  await request(client, 'snapshots', { policyId: result.id }, 403)
   const closed = await request(owner, route)
-  assert.equal((await send(canonical({...closed.payload,asOf:Date.now()}))).status,403)
+  assert.equal((await send(canonical({ ...closed.payload, asOf: Date.now() }))).status, 403)
+  assert.equal(verify(closed), 1)
+  assert.equal(verify(closed, 'historical'), 0)
   await assert.rejects(authenticate(closed, [profile], { space, project }, false))
   assert.equal((await request(owner, 'trust')).available, false)
 })
