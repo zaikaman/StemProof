@@ -1,8 +1,8 @@
 // A pressed face is shared by all three discs. Draw the fine radial variations once,
 // then let the browser project the faces and the independent moving reflections in 3D.
-const faceUrls = new Map<number, string>()
+const faceUrls = new Map<string, string>()
 
-export function pressRecord(size = 768) {
+export function pressRecord(size = 768, withShine = false) {
   const surface = document.createElement('canvas')
   surface.width = surface.height = size
   const ctx = surface.getContext('2d')!
@@ -36,6 +36,11 @@ export function pressRecord(size = 768) {
       } else if (d > 0.32) {
         l = 10 + 4 * Math.sin(nr * 0.6)
       }
+      if (withShine && d > 0.33 && d < 0.985) {
+        const theta = Math.atan2(v, u)
+        const glare = Math.max(0, Math.cos(2 * (theta - 0.52))) ** 4
+        l += glare * 32
+      }
       const value = l + grain() * 8
       pixels.data[i++] = value
       pixels.data[i++] = value
@@ -55,11 +60,12 @@ export function pressRecord(size = 768) {
   return surface
 }
 
-export function pressRecordUrl(size = 768) {
-  let url = faceUrls.get(size)
+export function pressRecordUrl(size = 768, withShine = false) {
+  const key = `${size}:${withShine ? 1 : 0}`
+  let url = faceUrls.get(key)
   if (!url) {
-    url = pressRecord(size).toDataURL('image/png')
-    faceUrls.set(size, url)
+    url = pressRecord(size, withShine).toDataURL('image/png')
+    faceUrls.set(key, url)
   }
   return url
 }

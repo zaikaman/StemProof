@@ -536,6 +536,36 @@
   letter-spacing: 0.08em;
 }
 @media (max-width: 759px), (pointer: coarse) {
+  .gatefold,
+  .recorder,
+  .releases,
+  .papers,
+  .chassis,
+  .case-wrap,
+  .jewel {
+    transform-style: flat;
+  }
+  .spool,
+  .head-block,
+  .transport-keys {
+    transform: none;
+  }
+  .case-wrap:last-child .jewel {
+    transform: translate3d(80px, 212px, 0) rotate(9deg);
+  }
+  [data-private='true'] .case-wrap:first-child .jewel {
+    transform: translate3d(14px, 42px, 0) rotate(-7deg);
+  }
+  .compact {
+    transform: translate3d(17%, 0, 0);
+  }
+  [data-private='true'] .case-wrap:first-child .compact,
+  [data-private='false'] .case-wrap:last-child .compact {
+    transform: translate3d(47%, 0, 0) rotate(120deg);
+  }
+  .page-proof[data-front='true'] {
+    transform: translate3d(-12%, 0, 0) rotate(-6deg);
+  }
   .chassis {
     box-shadow:
       inset 0 0 0 2px #fff9,

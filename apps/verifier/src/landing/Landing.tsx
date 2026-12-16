@@ -140,7 +140,7 @@ export function Landing() {
   const { jump } = useMotion(root, setChapter, music)
   useEffect(() => {
     const compact = window.innerWidth < 760 || matchMedia('(pointer: coarse)').matches
-    setFaceUrl(pressRecordUrl(compact ? 512 : 768))
+    setFaceUrl(pressRecordUrl(compact ? 448 : 768, compact))
   }, [])
   useEffect(() => {
     if (chapter !== 1 && music.solo !== -1) music.mix(-1)

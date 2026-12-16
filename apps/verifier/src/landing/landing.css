@@ -24,7 +24,7 @@
   position: sticky;
   top: 0;
   height: 100vh;
-  height: 100dvh;
+  height: 100svh;
   overflow: hidden;
   isolation: isolate;
   contain: layout style;
@@ -47,7 +47,7 @@
 }
 .landing .mix-grid {
   --cell: clamp(56px, 7.5vw, 132px);
-  --axis: calc(50% + 9dvh);
+  --axis: calc(50% + 9svh);
   --rule: rgb(24 60 54 / 8%);
   --point: rgb(24 60 54 / 19%);
   position: absolute;
@@ -76,7 +76,7 @@
 .chapter-art svg {
   position: absolute;
   top: 49%;
-  width: min(54%, 88dvh);
+  width: min(54%, 88svh);
   transform: translate(-50%, -50%);
   opacity: 0.36;
   overflow: visible;
@@ -91,7 +91,7 @@
   .chapter-art svg:is(.art-left, .art-right) {
     left: 50%;
     top: 30.7%;
-    width: min(95%, 46dvh);
+    width: min(95%, 46svh);
   }
 }
 .gatefold::after {
@@ -121,7 +121,7 @@
 }
 @media (orientation: portrait) {
   .landing .mix-grid {
-    --axis: calc(50% + 2dvh);
+    --axis: calc(50% + 2svh);
   }
 }
 .landing :focus-visible {
@@ -361,7 +361,6 @@
     #0004 339deg,
     #fff0
   );
-  mask-image: radial-gradient(closest-side, transparent 31%, #000 34%, #000 96%, #0004 98%, #000 99%);
 }
 .occlusion {
   background: radial-gradient(ellipse 64% 63% at 54% 14%, #000 35%, #000c 62%, transparent 100%);
@@ -659,16 +658,37 @@ body:has(.faq[open]) {
   overflow: hidden;
 }
 @media (max-width: 759px), (pointer: coarse) {
+  .pressing,
+  .lp {
+    transform-style: flat;
+  }
+  .lp {
+    width: 400px;
+    height: 400px;
+    left: -200px;
+    top: -200px;
+  }
   .lp::before,
-  .lp::after {
+  .lp::after,
+  .shine {
     display: none;
+  }
+  .face,
+  .forward .lp,
+  .stage[data-chapter='7'] .forward .lp {
+    transform: none;
+  }
+  .landing .mix-grid,
+  .chapter-art,
+  .landing .traces {
+    mask-image: none;
+  }
+  .chapter-art svg {
+    opacity: 0.22;
   }
   .mix-grid svg {
     mask-image: linear-gradient(transparent, black 46% 54%, transparent);
     mask-composite: add;
-  }
-  .landing .traces {
-    mask-image: none;
   }
   .stage[data-chapter='7'] .forward .lp {
     box-shadow: 0 14px 28px #0005;
@@ -1038,16 +1058,37 @@ body:has(.faq[open]) {
   }
 }
 @media (max-width: 759px), (pointer: coarse) {
+  .pressing,
+  .lp {
+    transform-style: flat;
+  }
+  .lp {
+    width: 400px;
+    height: 400px;
+    left: -200px;
+    top: -200px;
+  }
   .lp::before,
-  .lp::after {
+  .lp::after,
+  .shine {
     display: none;
+  }
+  .face,
+  .forward .lp,
+  .stage[data-chapter='7'] .forward .lp {
+    transform: none;
+  }
+  .landing .mix-grid,
+  .chapter-art,
+  .landing .traces {
+    mask-image: none;
+  }
+  .chapter-art svg {
+    opacity: 0.22;
   }
   .mix-grid svg {
     mask-image: linear-gradient(transparent, black 46% 54%, transparent);
     mask-composite: add;
-  }
-  .landing .traces {
-    mask-image: none;
   }
   .stage[data-chapter='7'] .forward .lp {
     box-shadow: 0 14px 28px #0005;
@@ -1118,16 +1159,37 @@ body:has(.faq[open]) {
   }
 }
 @media (max-width: 759px), (pointer: coarse) {
+  .pressing,
+  .lp {
+    transform-style: flat;
+  }
+  .lp {
+    width: 400px;
+    height: 400px;
+    left: -200px;
+    top: -200px;
+  }
   .lp::before,
-  .lp::after {
+  .lp::after,
+  .shine {
     display: none;
+  }
+  .face,
+  .forward .lp,
+  .stage[data-chapter='7'] .forward .lp {
+    transform: none;
+  }
+  .landing .mix-grid,
+  .chapter-art,
+  .landing .traces {
+    mask-image: none;
+  }
+  .chapter-art svg {
+    opacity: 0.22;
   }
   .mix-grid svg {
     mask-image: linear-gradient(transparent, black 46% 54%, transparent);
     mask-composite: add;
-  }
-  .landing .traces {
-    mask-image: none;
   }
   .stage[data-chapter='7'] .forward .lp {
     box-shadow: 0 14px 28px #0005;
@@ -1200,16 +1262,37 @@ body:has(.faq[open]) {
   }
 }
 @media (max-width: 759px), (pointer: coarse) {
+  .pressing,
+  .lp {
+    transform-style: flat;
+  }
+  .lp {
+    width: 400px;
+    height: 400px;
+    left: -200px;
+    top: -200px;
+  }
   .lp::before,
-  .lp::after {
+  .lp::after,
+  .shine {
     display: none;
+  }
+  .face,
+  .forward .lp,
+  .stage[data-chapter='7'] .forward .lp {
+    transform: none;
+  }
+  .landing .mix-grid,
+  .chapter-art,
+  .landing .traces {
+    mask-image: none;
+  }
+  .chapter-art svg {
+    opacity: 0.22;
   }
   .mix-grid svg {
     mask-image: linear-gradient(transparent, black 46% 54%, transparent);
     mask-composite: add;
-  }
-  .landing .traces {
-    mask-image: none;
   }
   .stage[data-chapter='7'] .forward .lp {
     box-shadow: 0 14px 28px #0005;
