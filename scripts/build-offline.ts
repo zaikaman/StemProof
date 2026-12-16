@@ -73,14 +73,20 @@ async function bundle(app: string, entry: string, title: string) {
 
 const verifierOnly = process.argv.includes('--verifier-only')
 await mkdir(dist, { recursive: true })
-const verifier = await bundle('verifier', 'src/main.tsx', 'Music licensing')
-await writeFile(resolve(dist, 'verifier.html'), verifier)
 if (verifierOnly) {
+  const verifier = await bundle('verifier', 'src/main.tsx', 'Music licensing')
+  await writeFile(resolve(dist, 'verifier.html'), verifier)
   console.log('Built dist/verifier.html')
 } else {
-  const studio = await bundle('studio', 'src/offline-entry.tsx', 'Offline studio')
-  const binary = await readFile(resolve(dist, 'stemproof.exe'))
-  await writeFile(resolve(dist, 'studio-offline.html'), studio)
+  const [verifier, studio, binary] = await Promise.all([
+    bundle('verifier', 'src/main.tsx', 'Music licensing'),
+    bundle('studio', 'src/offline-entry.tsx', 'Offline studio'),
+    readFile(resolve(dist, 'stemproof.exe')),
+  ])
+  await Promise.all([
+    writeFile(resolve(dist, 'verifier.html'), verifier),
+    writeFile(resolve(dist, 'studio-offline.html'), studio),
+  ])
   const checksums = [
     [hash(verifier), 'verifier.html'], [hash(studio), 'studio-offline.html'], [hash(binary), 'stemproof.exe'],
   ] as const

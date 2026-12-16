@@ -1,6 +1,13 @@
 [CmdletBinding()]
-param([ValidateSet('all','cargo','signing','replay','service','browser','testnet')]
-      [string]$Suite = 'all')
+param(
+    [ValidateSet('all','cargo','vitest','signing','replay','service','browser','testnet')]
+    [string]$Suite = 'all',
+    [switch]$SkipBindings,
+    [switch]$SkipBuild,
+    [string]$Shard = '',
+    [ValidateRange(1,16)]
+    [int]$Workers = 3
+)
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot/.."
 
@@ -72,10 +79,10 @@ if ($Suite -eq 'cargo') { exit 0 }
 if (!(Test-Path node_modules/.bin/vitest.cmd) -or !(Get-Command pnpm -ErrorAction SilentlyContinue)) {
     Stop-Setup 'Install pnpm and run pnpm install --frozen-lockfile'
 }
-if ($Suite -in 'all','signing','service','replay') {
-    if ($Suite -ne 'service') { Run-Check pnpm @('bindings') }
+if ($Suite -in 'all','vitest','signing','service','replay') {
+    if ($Suite -ne 'service' -and !$SkipBindings) { Run-Check pnpm @('bindings') }
     $options = @('exec','vitest','run')
-    if ($Suite -ne 'all') { $options += @('--project',$Suite) }
+    if ($Suite -notin 'all','vitest') { $options += @('--project',$Suite) }
     $report="target/vitest-$Suite.json"
     New-Item -ItemType Directory -Force target | Out-Null
     Run-Check pnpm ($options + @('--reporter=default','--reporter=json',"--outputFile.json=$report"))
@@ -85,9 +92,11 @@ if ($Suite -in 'all','signing','service','replay') {
 if ($Suite -in 'all','browser') {
     node --input-type=module -e "import { chromium } from '@playwright/test'; const b = await chromium.launch(); await b.close()"
     if ($LASTEXITCODE) { Stop-Setup 'Run pnpm exec playwright install chromium' }
-    Run-Check pnpm @('build')
+    if (!$SkipBuild) { Run-Check pnpm @('build') }
     $env:PLAYWRIGHT_JSON_OUTPUT_NAME='target/playwright.json'
-    Run-Check pnpm @('exec','playwright','test','--workers=3','--reporter=dot,json')
+    $pwArgs = @('exec','playwright','test',"--workers=$Workers",'--reporter=dot,json')
+    if ($Shard) { $pwArgs += "--shard=$Shard" }
+    Run-Check pnpm $pwArgs
     $stats=(Get-Content target/playwright.json -Raw | ConvertFrom-Json -AsHashtable).stats
     if(!$stats.expected -or $stats.skipped -or $stats.flaky -or $stats.unexpected){throw 'Empty, skipped or unstable browser cases'}
 }

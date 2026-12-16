@@ -1,12 +1,24 @@
 [CmdletBinding()]
-param([string]$Context='.')
+param(
+    [string]$Context='.',
+    [string]$CacheFrom='',
+    [string]$CacheTo=''
+)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 $id='stemproof-check-'+[guid]::NewGuid().ToString('N')
 $profile=(Get-Content fixtures/trust/deployment.json -Raw|ConvertFrom-Json).profile
-docker build --platform linux/amd64 -t $id -f "$Context/apps/receipt-service/Dockerfile" $Context
+if ($CacheFrom -or $CacheTo) {
+    $buildArgs = @('buildx','build','--load','--platform','linux/amd64','-t',$id,'-f',"$Context/apps/receipt-service/Dockerfile")
+    if ($CacheFrom) { $buildArgs += @('--cache-from',$CacheFrom) }
+    if ($CacheTo) { $buildArgs += @('--cache-to',$CacheTo) }
+    $buildArgs += $Context
+    docker @buildArgs
+} else {
+    docker build --platform linux/amd64 -t $id -f "$Context/apps/receipt-service/Dockerfile" $Context
+}
 try {
-    docker run -d --network none --name $id --read-only --tmpfs /tmp --mount type=volume,destination=/data --env "RECEIPT_PROFILE=$profile" --env RECEIPT_ORIGINS=http://127.0.0.1:5173 $id
+    docker run -d --network none --name $id --read-only --tmpfs /tmp --mount type=volume,destination=/data --health-interval=2s --health-start-period=1s --env "RECEIPT_PROFILE=$profile" --env RECEIPT_ORIGINS=http://127.0.0.1:5173 $id
     try {
         foreach($phase in 'startup','restart'){
             if($phase -eq 'restart'){docker restart $id}

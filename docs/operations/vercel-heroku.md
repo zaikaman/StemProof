@@ -26,3 +26,12 @@ Link the reserved project with the Other preset and default root directory. Depl
 ## Verify
 
 Check `/api/v1/capabilities` through Vercel for an uncached response matching the reviewed testnet checkout. Test sign-in, logout and a representative encrypted upload through the proxy, including the largest intended file. Follow the [connected rehearsal](../acceptance/full-orbit-connected.md) before enabling access. Check both campaign briefs on the homepage and verify a downloaded WAV offline. If collaboration fails, restore the last working deployment and keep the offline demo available.
+
+## GitHub Actions CD
+
+The [deployment workflow](../../.github/workflows/deploy.yml) deploys after `Verify StemProof` succeeds on `main` (or via manual `workflow_dispatch`):
+
+- **Heroku backend**: Pushes `main` to Heroku app `stemproof-backend` (`https://stemproof-backend-aeb5366dd044.herokuapp.com`) using `HEROKU_API_KEY`, then checks `/ready`.
+- **Vercel frontend**: Reuses the verified `Verify StemProof` build artifact on `ubuntu-latest` to package `dist/vercel` with `WORKSPACE_API_ORIGIN` when `VITE_RECEIPT_ORIGIN` and `VITE_STEMPROOF_ROOTS` are unset, and falls back to a cached `windows-2025` build on `workflow_dispatch` or when custom `VITE_*` variables are configured, then deploys to Vercel project `stemproof` (`https://stemproof.vercel.app`) using `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID`.
+
+Required repository variables: `HEROKU_APP_NAME`, `WORKSPACE_API_ORIGIN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (and optional `VITE_RECEIPT_ORIGIN`, `VITE_STEMPROOF_ROOTS`). Required repository secrets: `HEROKU_API_KEY`, `VERCEL_TOKEN`. Keep `NPM_CONFIG_PRODUCTION=false` set in Heroku Config Vars alongside the runtime provider settings from `.env.example`.

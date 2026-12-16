@@ -1,0 +1,258 @@
+name: Deploy StemProof
+
+on:
+  workflow_run:
+    workflows: ["Verify StemProof"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - backend
+          - frontend
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-heroku:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'backend')) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Deploy workspace service to Heroku
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP_NAME: ${{ vars.HEROKU_APP_NAME || 'stemproof-backend' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$HEROKU_API_KEY" ]; then
+            echo "::error::Missing HEROKU_API_KEY repository secret."
+            exit 1
+          fi
+          umask 077
+          cat > ~/.netrc <<EOF
+          machine git.heroku.com
+            login _
+            password ${HEROKU_API_KEY}
+          machine api.heroku.com
+            login _
+            password ${HEROKU_API_KEY}
+          EOF
+          git push --force "https://git.heroku.com/${HEROKU_APP_NAME}.git" HEAD:refs/heads/main
+
+      - name: Clean up credentials
+        if: always()
+        run: rm -f ~/.netrc
+
+      - name: Verify Heroku readiness
+        if: vars.WORKSPACE_API_ORIGIN != ''
+        env:
+          WORKSPACE_API_ORIGIN: ${{ vars.WORKSPACE_API_ORIGIN }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 15); do
+            if curl -fsS "${WORKSPACE_API_ORIGIN}/ready"; then
+              echo ""
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Heroku /ready check did not pass at ${WORKSPACE_API_ORIGIN}/ready"
+          exit 1
+
+  deploy-vercel:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      vars.VITE_RECEIPT_ORIGIN == '' &&
+      vars.VITE_STEMPROOF_ROOTS == ''
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/package-vercel.mjs
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.11.1
+
+      - name: Download verified build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: stemproof-build
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+          path: .
+
+      - name: Verify checksums and package Vercel bundle
+        env:
+          WORKSPACE_API_ORIGIN: ${{ vars.WORKSPACE_API_ORIGIN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WORKSPACE_API_ORIGIN" ]; then
+            echo "::error::Missing WORKSPACE_API_ORIGIN repository variable."
+            exit 1
+          fi
+          (cd dist/product/offline && sha256sum -c SHA256SUMS)
+          (cd dist/product/studio/downloads && sha256sum -c SHA256SUMS)
+          node scripts/package-vercel.mjs
+
+      - name: Cache Vercel CLI
+        id: vercel-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm-vercel-cli
+          key: vercel-cli-66.6.0-linux-v1
+
+      - name: Install Vercel CLI
+        if: steps.vercel-cache.outputs.cache-hit != 'true'
+        run: npm install --prefix ~/.npm-vercel-cli --no-audit --no-fund vercel@66.6.0
+
+      - name: Deploy static site to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing ${name} configuration."
+              exit 1
+            fi
+          done
+          ~/.npm-vercel-cli/node_modules/.bin/vercel deploy --cwd dist/vercel --prod --yes --non-interactive --token "$VERCEL_TOKEN"
+
+  deploy-vercel-build:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'frontend')) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && (vars.VITE_RECEIPT_ORIGIN != '' || vars.VITE_STEMPROOF_ROOTS != ''))
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.11.1
+          cache: pnpm
+
+      - name: Cache Rust toolchain
+        id: rustup-cache
+        uses: actions/cache@v4
+        with:
+          path: ~\.rustup\toolchains\1.93.0-x86_64-pc-windows-msvc
+          key: rustup-windows-${{ hashFiles('rust-toolchain.toml') }}
+
+      - name: Install Rust toolchain
+        if: steps.rustup-cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install --no-self-update
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-release
+          cache-on-failure: true
+
+      - name: Cache pinned build tools
+        id: tools-cache
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\StemProof\tools\bin
+          key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
+
+      - name: Cache Vercel CLI
+        id: vercel-cache
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\StemProof\vercel-cli
+          key: vercel-cli-66.6.0-windows-v1
+
+      - name: Install locked tools and dependencies
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup show active-toolchain
+          cargo fetch --locked
+          pnpm install --frozen-lockfile --prefer-offline
+          $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
+          if (!(Test-Path -LiteralPath "$tools/stellar.exe") -or !(Test-Path -LiteralPath "$tools/wasm-bindgen.exe")) {
+            foreach ($tool in @(
+              @('stellar/stellar-cli', 'v30.0.1', 'stellar-cli-30.0.1', 'stellar.exe', '5511d1c40f733b936bb6cd61d9296c318581b2fffc534402d0be0aea3a2427e3'),
+              @('wasm-bindgen/wasm-bindgen', '0.2.130', 'wasm-bindgen-0.2.130', 'wasm-bindgen.exe', '844d23f1b56097549b936dd2e0d561fadebc1e8c9e985d5068b6b919654104ad')
+            )) {
+              $archive = "$($tool[2])-x86_64-pc-windows-msvc.tar.gz"
+              Invoke-WebRequest "https://github.com/$($tool[0])/releases/download/$($tool[1])/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+              if ((Get-FileHash "$env:RUNNER_TEMP/$archive").Hash -ne $tool[4]) { throw 'Tool hash mismatch' }
+              tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
+              Get-ChildItem $env:RUNNER_TEMP -Filter $tool[3] -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
+            }
+          }
+
+      - name: Install Vercel CLI
+        if: steps.vercel-cache.outputs.cache-hit != 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm install --prefix "$env:LOCALAPPDATA/StemProof/vercel-cli" --no-audit --no-fund vercel@66.6.0
+
+      - name: Package Vercel bundle
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          WORKSPACE_API_ORIGIN: ${{ vars.WORKSPACE_API_ORIGIN }}
+          VITE_RECEIPT_ORIGIN: ${{ vars.VITE_RECEIPT_ORIGIN }}
+          VITE_STEMPROOF_ROOTS: ${{ vars.VITE_STEMPROOF_ROOTS }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ([string]::IsNullOrWhiteSpace($env:WORKSPACE_API_ORIGIN)) {
+            throw 'Missing WORKSPACE_API_ORIGIN repository variable.'
+          }
+          $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH"
+          pnpm build:vercel
+
+      - name: Deploy static site to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($name in 'VERCEL_TOKEN', 'VERCEL_ORG_ID', 'VERCEL_PROJECT_ID') {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Missing $name configuration."
+            }
+          }
+          & "$env:LOCALAPPDATA/StemProof/vercel-cli/node_modules/.bin/vercel.cmd" deploy --cwd dist/vercel --prod --yes --non-interactive --token "$env:VERCEL_TOKEN"
