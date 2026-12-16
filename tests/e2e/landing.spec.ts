@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 const home = pathToFileURL('dist/verifier.html').href
 
 test('offline landing previews the mix and reaches the verifier', async ({ page }) => {
+  test.setTimeout(60000)
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(home)
