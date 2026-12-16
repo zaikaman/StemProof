@@ -62,6 +62,8 @@ test('review files and offline downloads match the cleared kit', async ({ page }
       page.getByRole('button', { name: label, exact: true }).click()])
     expect(readFileSync(await file.path()).equals(readFileSync('fixtures/' + path))).toBe(true)
   }
+  // Reload resets Chromium's 10-download-per-navigation limiter before the 4 offline kit downloads.
+  await page.reload()
   for (const name of ['verifier.html', 'studio-offline.html', 'SHA256SUMS', 'EXAMPLE-SHA256SUMS']) {
     const [file] = await Promise.all([page.waitForEvent('download'),
       page.locator('a[download="' + name + '"]').click()])

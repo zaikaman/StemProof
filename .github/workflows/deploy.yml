@@ -234,7 +234,6 @@ jobs:
         run: rustup toolchain install --no-self-update
 
       - name: Cache Cargo registry and build artifacts
-        id: rust-cache
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: windows-release
@@ -255,7 +254,6 @@ jobs:
           key: vercel-cli-66.6.0-windows-v1
 
       - name: Fetch locked Cargo dependencies
-        if: steps.rust-cache.outputs.cache-hit != 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true

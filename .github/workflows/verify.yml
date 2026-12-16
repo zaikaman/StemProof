@@ -29,13 +29,11 @@ jobs:
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and build artifacts
-        id: rust-cache
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: rust-checks
           cache-on-failure: true
       - name: Fetch locked Cargo dependencies
-        if: steps.rust-cache.outputs.cache-hit != 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -76,7 +74,6 @@ jobs:
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and build artifacts
-        id: rust-cache
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: windows-release
@@ -88,7 +85,6 @@ jobs:
           path: ~\AppData\Local\StemProof\tools\bin
           key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
       - name: Fetch locked Cargo dependencies
-        if: steps.rust-cache.outputs.cache-hit != 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -174,7 +170,6 @@ jobs:
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and Linux build
         if: steps.rust-outputs.outputs.cache-hit != 'true'
-        id: rust-cache
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: linux-wasm-cli
@@ -188,15 +183,11 @@ jobs:
           key: tools-linux-wasm-bindgen-0.2.130-v1
       - name: Fetch Cargo dependencies and wasm-bindgen CLI
         if: steps.rust-outputs.outputs.cache-hit != 'true'
-        env:
-          RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          if ($env:RUST_CACHE_HIT -ne 'true') {
-            rustup show active-toolchain
-            cargo fetch --locked
-          }
+          rustup show active-toolchain
+          cargo fetch --locked
           $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
           if (!(Test-Path -LiteralPath "$tools/wasm-bindgen")) {
             $archive = 'wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz'
@@ -388,7 +379,6 @@ jobs:
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and WASM build
         if: steps.rust-outputs.outputs.cache-hit != 'true'
-        id: rust-cache
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: linux-wasm-cli
@@ -410,16 +400,13 @@ jobs:
       - name: Install locked dependencies and fallback Rust tools
         env:
           RUST_OUTPUTS_HIT: ${{ steps.rust-outputs.outputs.cache-hit }}
-          RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           pnpm install --frozen-lockfile --prefer-offline
           if ($env:RUST_OUTPUTS_HIT -ne 'true') {
-            if ($env:RUST_CACHE_HIT -ne 'true') {
-              rustup show active-toolchain
-              cargo fetch --locked
-            }
+            rustup show active-toolchain
+            cargo fetch --locked
             $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
             if (!(Test-Path -LiteralPath "$tools/wasm-bindgen")) {
               $archive = 'wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz'
