@@ -545,6 +545,77 @@
   .jewel {
     transform-style: flat;
   }
+  .gatefold,
+  .recorder,
+  .releases,
+  .papers {
+    transform-origin: center;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.28s ease,
+      transform 0.34s cubic-bezier(0.22, 0.8, 0.2, 1),
+      visibility 0s linear 0.28s;
+  }
+  .gatefold {
+    left: var(--obj-left-x);
+    top: var(--obj-y);
+    transform: translate3d(-50%, -44%, 0) scale(0.96);
+  }
+  .gatefold .price {
+    opacity: 1;
+  }
+  .stage[data-chapter='2'] .gatefold {
+    opacity: 1;
+    visibility: visible;
+    transform: translate3d(-50%, -50%, 0) scale(1);
+    transition:
+      opacity 0.28s ease,
+      transform 0.34s cubic-bezier(0.22, 0.8, 0.2, 1),
+      visibility 0s;
+  }
+  .recorder {
+    left: var(--obj-x);
+    top: var(--obj-y);
+    transform: translate3d(-50%, -44%, 0) scale(var(--obj-scale, 0.52));
+  }
+  .stage[data-chapter='4'] .recorder {
+    opacity: 1;
+    visibility: visible;
+    transform: translate3d(-50%, -50%, 0) scale(var(--obj-scale, 0.52));
+    transition:
+      opacity 0.28s ease,
+      transform 0.34s cubic-bezier(0.22, 0.8, 0.2, 1),
+      visibility 0s;
+  }
+  .releases {
+    left: var(--obj-left-x);
+    top: var(--obj-y);
+    transform: translate3d(-50%, -44%, 0) scale(var(--rel-scale, 0.56));
+  }
+  .stage[data-chapter='6'] .releases {
+    opacity: 1;
+    visibility: visible;
+    transform: translate3d(-50%, -50%, 0) scale(var(--rel-scale, 0.56));
+    transition:
+      opacity 0.28s ease,
+      transform 0.34s cubic-bezier(0.22, 0.8, 0.2, 1),
+      visibility 0s;
+  }
+  .papers {
+    left: var(--obj-left-x);
+    top: var(--obj-y);
+    transform: translate3d(-50%, -44%, 0) scale(var(--pap-scale, 0.55));
+  }
+  .stage[data-chapter='8'] .papers {
+    opacity: 1;
+    visibility: visible;
+    transform: translate3d(-50%, -50%, 0) scale(var(--pap-scale, 0.55));
+    transition:
+      opacity 0.28s ease,
+      transform 0.34s cubic-bezier(0.22, 0.8, 0.2, 1),
+      visibility 0s;
+  }
   .spool,
   .head-block,
   .transport-keys {

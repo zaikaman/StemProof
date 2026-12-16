@@ -91,7 +91,7 @@ export function useMotion(
       span = 0,
       mobile = false,
       compactLayout = false,
-      lpBase = 800,
+      wasCompact: boolean | null = null,
       lastTrace = -1
     let gateW = 1,
       gateH = 1,
@@ -105,7 +105,47 @@ export function useMotion(
     let prevDark = -1,
       prevDarkClass = false,
       prevScrollY = -1
-    let lastStaticState = ''
+    let lastStaticState = '',
+      lastMobileState = ''
+
+    function clearInlineStyles() {
+      for (const el of [mast, promise, waveform, art, traces, gate, deck, cases, papers, shadow]) {
+        el.style.transform = ''
+        el.style.opacity = ''
+        el.style.visibility = ''
+        el.style.display = ''
+      }
+      darkLayer.style.opacity = ''
+      for (let i = 0; i < verses.length; i++) {
+        const v = verses[i]!
+        v.style.opacity = ''
+        v.style.visibility = ''
+        v.style.transform = ''
+        v.style.removeProperty('--reveal')
+        verseHidden[i] = false
+      }
+      for (const { el, photo, price } of prints) {
+        el.style.transform = ''
+        photo.style.transform = ''
+        price.style.opacity = ''
+      }
+      for (const { el, label, light, shade } of discs) {
+        el.style.transform = ''
+        el.style.opacity = ''
+        el.style.visibility = ''
+        el.style.display = ''
+        el.style.zIndex = ''
+        label.style.transform = ''
+        light.style.transform = ''
+        shade.style.opacity = ''
+      }
+      visibilityState.delete(gate)
+      visibilityState.delete(deck)
+      visibilityState.delete(cases)
+      visibilityState.delete(papers)
+      visibilityState.delete(shadow)
+      for (const { el } of discs) visibilityState.delete(el)
+    }
 
     function wake() {
       if (!frame && !document.hidden) {
@@ -119,7 +159,11 @@ export function useMotion(
       height = stage.clientHeight
       mobile = (width < 760 || width / height < 0.97) && !(height <= 550 && width > height)
       compactLayout = width < 760 || coarse.matches
-      lpBase = compactLayout ? 400 : 800
+      if (wasCompact !== null && wasCompact !== compactLayout) {
+        clearInlineStyles()
+        prevDark = -1
+      }
+      wasCompact = compactLayout
       span = Math.max(1, scene.offsetHeight - innerHeight)
       if (width !== prevStageWidth || height !== prevStageHeight) {
         prevStageWidth = width
@@ -131,7 +175,7 @@ export function useMotion(
         lastTrace = -1
       }
 
-      gateW = Math.min(width * (mobile ? 0.86 : 0.5), height * (mobile ? 0.51 : 0.87))
+      gateW = Math.min(width * (mobile ? 0.86 : 0.5), height * (mobile ? 0.46 : 0.87))
       gateH = gateW / 1.6
       gateCoverScale = Math.max((width * 1.025) / Math.max(1, gateW), (height * 1.04) / Math.max(1, gateH))
       gate.style.width = gateW + 'px'
@@ -146,7 +190,18 @@ export function useMotion(
       discPerspective = Math.round(hero * 3.8)
       shadow.style.width = hero * 0.85 + 'px'
 
+      if (compactLayout) {
+        stage.style.setProperty('--disc-hero', String(Math.min(width * 0.58, height * 0.34) / 400))
+        stage.style.setProperty('--disc-stem', String(Math.min(width * 0.44, height * 0.24) / 400))
+        stage.style.setProperty('--disc-cmp', String(Math.min(width * 0.42, height * 0.23) / 400))
+        stage.style.setProperty('--disc-outro', String(Math.max(width * 1.08, height * 0.68) / 400))
+        stage.style.setProperty('--obj-scale', String(area / 583))
+        stage.style.setProperty('--rel-scale', String(area / 520))
+        stage.style.setProperty('--pap-scale', String(area / 525))
+      }
+
       lastStaticState = ''
+      lastMobileState = ''
       if (mast.offsetWidth > 0) {
         mast.style.setProperty('--fit', String(Math.min(width * 0.925, height * 1.65) / mast.offsetWidth))
       }
@@ -173,14 +228,59 @@ export function useMotion(
         return
       }
       const still = reduced.matches || document.documentElement.classList.contains('still')
-      const dt = last > 0 ? Math.min(50, now - last) : 16
-      last = now
       const currentScrollY = scrollY
       const scroll = clamp(currentScrollY / span) * lastChapter
+      const { playing, analyser, solo } = live.current
+
+      if (compactLayout) {
+        const chapter = Math.round(scroll)
+        if (chapter === 4) {
+          const position = live.current.position()
+          playhead.style.transform = 'translateX(' + (still ? 0 : (position / 15) * 100) + '%)'
+          const elapsed = String(Math.floor(position)).padStart(2, '0')
+          if (counter.textContent !== elapsed) counter.textContent = elapsed
+        }
+        const mobileState = [chapter, solo, scene.dataset.brief, still ? 1 : 0].join('/')
+        if (mobileState !== lastMobileState) {
+          lastMobileState = mobileState
+          if (index !== chapter) {
+            index = chapter
+            stage.dataset.chapter = String(chapter)
+            select(chapter)
+            const darkClass = chapter === 2 || chapter === 5 || chapter === 9
+            if (darkClass !== prevDarkClass) {
+              prevDarkClass = darkClass
+              stage.classList.toggle('dark', darkClass)
+            }
+            if (chapter === 5 && lastTrace <= 0) {
+              levels.fill(0)
+              traceSound(traces, 2.8, 1, levels, true)
+              lastTrace = now
+            } else if (chapter !== 5) {
+              lastTrace = 0
+            }
+          }
+          discs.forEach(({ el }, i) => {
+            const choice = scene.dataset.brief === (i === 0 ? 'A' : 'B')
+            const active = chapter === 7 ? choice : solo === -1 || solo === i
+            el.classList.toggle('dimmed', !active)
+            el.classList.toggle('forward', solo === i || (chapter === 7 && choice))
+          })
+        }
+        if (!still && playing && chapter === 4) {
+          last = now
+          frame = requestAnimationFrame(draw)
+        } else {
+          last = 0
+        }
+        return
+      }
+
+      const dt = last > 0 ? Math.min(50, now - last) : 16
+      last = now
       // Leave a short hold on each chapter without intercepting wheel or touch events.
       const section = Math.floor(scroll)
       const target = section + ease(scroll - section, 0, 1)
-      const { playing, analyser, solo } = live.current
       if (index === 4 || Math.round(target) === 4) {
         const position = live.current.position()
         playhead.style.transform = 'translateX(' + (still ? 0 : (position / 15) * 100) + '%)'
@@ -413,17 +513,15 @@ export function useMotion(
         }
         const diameter =
           p > 8 ? Math.max(width * 1.16, height * 1.35) : lerp(size * (1 + open * 0.35), finalSize, enter)
-        const lpScale = diameter / lpBase
+        const lpScale = diameter / 800
         el.style.zIndex = String(enter > 0.3 ? (choice ? 5 : 2) : 4 - i)
         el.style.opacity = String(opacity)
-        el.style.transform = `translate3d(${left}px,${top}px,0) perspective(${discPerspective}px) rotateZ(${roll}deg) rotateX(${tilt}deg) scale3d(${lpScale},${lpScale},${compactLayout ? 1 : lpScale})`
+        el.style.transform = `translate3d(${left}px,${top}px,0) perspective(${discPerspective}px) rotateZ(${roll}deg) rotateX(${tilt}deg) scale3d(${lpScale},${lpScale},${lpScale})`
         const active = chapter === 7 ? choice : solo === -1 || soloed
         el.classList.toggle('dimmed', !active)
         el.classList.toggle('forward', soloed || (chapter === 7 && choice))
-        if (!compactLayout) {
-          label.style.transform = `rotate(${angle * (i % 2 ? -1 : 1) + p * 360 + i * 24 - enter * (i * 24 + side * 16)}deg)`
-          light.style.transform = `rotate(${14 + (mobile ? 0 : Math.sin(clock * 0.45 + i * 0.6) * 6) + px * 34 + py * 18 + layer * 60 + open * 85 + enter * 100 + outro * 90}deg)`
-        }
+        label.style.transform = `rotate(${angle * (i % 2 ? -1 : 1) + p * 360 + i * 24 - enter * (i * 24 + side * 16)}deg)`
+        light.style.transform = `rotate(${14 + (mobile ? 0 : Math.sin(clock * 0.45 + i * 0.6) * 6) + px * 34 + py * 18 + layer * 60 + open * 85 + enter * 100 + outro * 90}deg)`
         shade.style.opacity = String(i === 0 ? 0 : (1 - open) * (0.88 - layer * 0.42))
       })
 

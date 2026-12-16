@@ -72,7 +72,7 @@ function Vinyl({
   action: () => void
 }) {
   return (
-    <div className="pressing">
+    <div className="pressing" data-disc={index}>
       <div className="lp" onClick={action}>
         <div className="face">
           {faceUrl && <img className="record-face" src={faceUrl} alt="" decoding="async" draggable={false} />}
