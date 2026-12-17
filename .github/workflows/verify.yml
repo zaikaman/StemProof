@@ -157,7 +157,7 @@ jobs:
           path: |
             generated
             dist/stemproof
-          key: linux-rust-outputs-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'crates/**') }}
+          key: linux-rust-outputs-v2-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'crates/**') }}
       - name: Cache Rust toolchain
         if: steps.rust-outputs.outputs.cache-hit != 'true'
         id: rustup-cache
@@ -361,12 +361,12 @@ jobs:
           cache: pnpm
       - name: Cache compiled Linux Rust outputs
         id: rust-outputs
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             generated
             dist/stemproof
-          key: linux-rust-outputs-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'crates/**') }}
+          key: linux-rust-outputs-v2-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'crates/**') }}
       - name: Cache Rust toolchain
         if: steps.rust-outputs.outputs.cache-hit != 'true'
         id: rustup-cache

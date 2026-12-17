@@ -105,7 +105,14 @@ fn self_owned_slots_allow_zero_price_and_require_at_least_one_paid_external_slot
     let settled = client.checkout(&self_payer, &f.oid, &one_self);
     assert_eq!(f.e.events().all().events().len(), 3);
     assert_eq!(
-        f.e.as_contract(&f.id, || hash::order(&f.e, &f.asset, &self_payer, &f.oid, &one_self).unwrap()),
+        f.e.as_contract(&f.id, || hash::order(
+            &f.e,
+            &f.asset,
+            &self_payer,
+            &f.oid,
+            &one_self
+        )
+        .unwrap()),
         settled
     );
     CALLS.with_borrow(|c| assert_eq!(c.as_slice(), [40_000_000, 20_000_000]));

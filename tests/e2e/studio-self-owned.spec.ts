@@ -254,7 +254,7 @@ test('1-click Testnet Session Wallet, self-owned stem publish, and non-destructi
 
   // Activate 1-click Testnet Session Wallet from the topbar.
   await page.goto('http://localhost/#studio')
-  await page.getByRole('button', { name: 'Testnet wallet' }).click()
+  await page.getByRole('button', { name: 'Testnet wallet', exact: true }).click()
   const accountCode = page.locator('.sg-account-bar code')
   await expect(accountCode).toBeVisible()
   const sessionAccount = (await accountCode.textContent())!.trim()
@@ -303,7 +303,7 @@ test('rejects checkout when all three stems belong to the paying wallet', async 
   await mountOfflineStudioHost(page, stems)
 
   await page.goto('http://localhost/#publish')
-  await page.getByRole('button', { name: 'Testnet wallet' }).click()
+  await page.getByRole('button', { name: 'Testnet wallet', exact: true }).click()
   await expect(page.locator('.sg-account-bar code')).toBeVisible()
 
   await publishSelfStem(page, 0, 'Self Drums', 170)
@@ -337,7 +337,7 @@ test('mobile 390px viewport fits Testnet wallet bar and Studio controls without 
   await expect(page.getByRole('button', { name: 'Testnet wallet' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
-  await page.getByRole('button', { name: 'Testnet wallet' }).click()
+  await page.getByRole('button', { name: 'Testnet wallet', exact: true }).click()
   await expect(page.locator('.sg-account-bar code')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })

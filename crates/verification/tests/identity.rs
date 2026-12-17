@@ -316,6 +316,14 @@ fn self_owned_slots_pass_recognition_while_external_duplicates_fail() {
     m.purchase.items[1].musician = m.purchase.items[2].musician;
     m.purchase.items[1].price = m.purchase.items[2].min_price;
     let dup_ext = recognize(&m, &p);
-    assert!(dup_ext.iter().any(|f| f["reason"] == "DUPLICATE_MUSICIAN" && f["status"] == "fail"));
-    assert!(dup_ext.iter().any(|f| f["reason"] == "DUPLICATE_PAYOUT" && f["status"] == "fail"));
+    assert!(
+        dup_ext
+            .iter()
+            .any(|f| f["reason"] == "DUPLICATE_MUSICIAN" && f["status"] == "fail")
+    );
+    assert!(
+        dup_ext
+            .iter()
+            .any(|f| f["reason"] == "DUPLICATE_PAYOUT" && f["status"] == "fail")
+    );
 }

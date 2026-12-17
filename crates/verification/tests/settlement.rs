@@ -166,7 +166,13 @@ fn self_owned_envelope_and_expected_events_match_paid_external_count() {
     p.items[0].price.0 = 0;
 
     let one_self_invoke = envelope::invocation(&p);
-    assert_eq!(one_self_invoke.auth[0].root_invocation.sub_invocations.len(), 2);
+    assert_eq!(
+        one_self_invoke.auth[0]
+            .root_invocation
+            .sub_invocations
+            .len(),
+        2
+    );
     let one_self_events = transfers::expected(&p);
     assert_eq!(one_self_events.len(), 3);
     assert!(transfers::check(&p, &one_self_events).is_ok());
@@ -174,7 +180,13 @@ fn self_owned_envelope_and_expected_events_match_paid_external_count() {
     p.items[1].payee = p.payer;
     p.items[1].price.0 = 0;
     let two_self_invoke = envelope::invocation(&p);
-    assert_eq!(two_self_invoke.auth[0].root_invocation.sub_invocations.len(), 1);
+    assert_eq!(
+        two_self_invoke.auth[0]
+            .root_invocation
+            .sub_invocations
+            .len(),
+        1
+    );
     let two_self_events = transfers::expected(&p);
     assert_eq!(two_self_events.len(), 2);
     assert!(transfers::check(&p, &two_self_events).is_ok());

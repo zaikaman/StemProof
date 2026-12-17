@@ -179,7 +179,14 @@ fn self_owned_checkout_requires_exact_external_sub_invocations_and_rolls_back_at
     let digest = client.checkout(&self_payer, &f.oid, &items);
     assert_eq!(f.e.events().all().events().len(), 3);
     assert_eq!(
-        f.e.as_contract(&f.id, || hash::order(&f.e, &f.asset, &self_payer, &f.oid, &items).unwrap()),
+        f.e.as_contract(&f.id, || hash::order(
+            &f.e,
+            &f.asset,
+            &self_payer,
+            &f.oid,
+            &items
+        )
+        .unwrap()),
         digest
     );
     assert_eq!(balance(&self_payer), 0);

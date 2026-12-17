@@ -53,7 +53,10 @@ fn field_lengths_before_copy() {
     }
     let buf = vec![0; limits::EVIDENCE + 1];
     for n in [limits::EVIDENCE - 1, limits::EVIDENCE, limits::EVIDENCE + 1] {
-        assert_eq!(riff::write(&[0; 4], Some(&buf[..n])).is_ok(), n <= limits::EVIDENCE);
+        assert_eq!(
+            riff::write(&[0; 4], Some(&buf[..n])).is_ok(),
+            n <= limits::EVIDENCE
+        );
     }
     for n in [limits::MONO - 1, limits::MONO, limits::MONO + 1] {
         assert_eq!(mono(&buf[..n], 48000, 1).is_ok(), n == limits::MONO);
