@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { IconChevronDown, StatusBadge } from '@stemproof/ui'
+import { ActionDialog, StatusBadge } from '@stemproof/ui'
 import type { Check, Finding, Report, Status } from './types'
 
 const names: Record<Check, string> = {
@@ -21,12 +20,27 @@ const actions: Record<Check, string> = {
 }
 
 const recovery = new Map([
-  ['TERMS_CHANGED', 'The agreement differs from the signed terms. Ask the musician for the signed agreement and request a corrected WAV.'],
-  ['WRONG_ORDER', 'This receipt belongs to a different purchase. Request the receipt for this order from the producer.'],
-  ['INVALID_PROOF', 'The payment proof could not be verified. Ask the producer for the complete settlement bundle.'],
+  [
+    'TERMS_CHANGED',
+    'The agreement differs from the signed terms. Ask the musician for the signed agreement and request a corrected WAV.',
+  ],
+  [
+    'WRONG_ORDER',
+    'This receipt belongs to a different purchase. Request the receipt for this order from the producer.',
+  ],
+  [
+    'INVALID_PROOF',
+    'The payment proof could not be verified. Ask the producer for the complete settlement bundle.',
+  ],
   ['PCM_MISMATCH', 'Audio differs from the signed mix. Request the original file.'],
-  ['SOURCE_MISMATCH', 'A source differs from the approved recording. Ask the editor to restore the approved source.'],
-  ['UNSUPPORTED_VERSION', 'This verifier cannot read the evidence version. Obtain a compatible verifier from a trusted source.'],
+  [
+    'SOURCE_MISMATCH',
+    'A source differs from the approved recording. Ask the editor to restore the approved source.',
+  ],
+  [
+    'UNSUPPORTED_VERSION',
+    'This verifier cannot read the evidence version. Obtain a compatible verifier from a trusted source.',
+  ],
   ['NO_POLICY', 'Add an independently verified review kit.'],
   ['NO_VALIDATORS', 'Add the independently verified validator snapshot that matches the policy.'],
 ])
@@ -74,7 +88,6 @@ function Row({ finding: f }: { finding: Finding }) {
 }
 
 export function Findings({ report }: { report: Report }) {
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   return (
     <section className="checks" aria-label="Verification findings">
       <h3>Verification checks</h3>
@@ -86,41 +99,45 @@ export function Findings({ report }: { report: Report }) {
             : rows.length && rows.every((f) => f.status === 'pass')
               ? 'pass'
               : 'unknown'
+          const reasons = [...new Set(rows.filter((f) => f.status !== 'pass').map((f) => f.reason))]
           const repeated =
             rows.length > 1 && rows.every((f) => f.status === 'unknown' && f.reason === rows[0]!.reason)
-          const open = expanded[check] ?? (status !== 'pass' && !repeated)
           return (
             <div key={check} className="check-group">
-              <button
-                type="button"
-                className="check-group-btn sp-chevron-toggle"
-                aria-expanded={open}
-                onClick={() => setExpanded((prev) => ({ ...prev, [check]: !open }))}
-              >
-                <span>{names[check]}</span>
-                <span className="check-summary-right">
-                  <StatusWord status={status} />
-                  <IconChevronDown size={14} />
-                </span>
-              </button>
-              {open && (
-                <div className="check-body">
-                  {status !== 'pass' && (
-                    <p className={status === 'fail' ? 'sp-alert sp-alert-fail' : 'sp-alert sp-alert-warn'}>
-                      {recoveryFor(rows.filter((f) => f.status !== 'pass').map((f) => f.reason)) ??
-                        actions[check]}
-                    </p>
+              <div className="check-group-row">
+                <div className="min-w-0">
+                  {names[check]}
+                  {reasons.length > 0 && (
+                    <code className="block break-all text-xs text-[var(--muted)]">{reasons.join(' · ')}</code>
                   )}
-                  {repeated && (
-                    <p className="sp-field-hint">{rows.length} checks need the same missing evidence.</p>
-                  )}
-                  <ul>
-                    {rows.map((f, i) => (
-                      <Row key={i} finding={f} />
-                    ))}
-                  </ul>
                 </div>
-              )}
+                <div className="check-summary-right">
+                  <StatusWord status={status} />
+                  <ActionDialog
+                    label="Details"
+                    title={names[check]}
+                    description={rows.length + (rows.length === 1 ? ' check · ' : ' checks · ') + status}
+                  >
+                    <div className="viewer">
+                      {status !== 'pass' && (
+                        <p
+                          className={status === 'fail' ? 'sp-alert sp-alert-fail' : 'sp-alert sp-alert-warn'}
+                        >
+                          {recoveryFor(reasons) ?? actions[check]}
+                        </p>
+                      )}
+                      {repeated && (
+                        <p className="sp-field-hint">{rows.length} checks need the same missing evidence.</p>
+                      )}
+                      <ul>
+                        {rows.map((f, i) => (
+                          <Row key={i} finding={f} />
+                        ))}
+                      </ul>
+                    </div>
+                  </ActionDialog>
+                </div>
+              </div>
             </div>
           )
         })}

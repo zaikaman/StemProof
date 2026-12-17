@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { IconChevronDown, IconSliders, Instrument } from '@stemproof/ui'
+import { IconSliders, Instrument } from '@stemproof/ui'
 import { transport } from '../audio/transport'
 import { parts } from '../export/wire'
 import { duration, RATE, clamp } from '../timeline/units'
@@ -280,13 +280,12 @@ export function Selection({
       <div className="mt-4">
         <button
           type="button"
-          className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
+          className="fc-btn fc-btn-secondary fc-btn-sm"
           aria-expanded={showAdvanced}
           onClick={() => setShowAdvanced((v) => !v)}
         >
           <IconSliders size={14} />
-          Advanced timing and levels
-          <IconChevronDown size={14} />
+          {showAdvanced ? 'Hide precision controls' : 'Advanced timing and levels'}
         </button>
       </div>
       <div className="sp-card mt-3" hidden={!showAdvanced}>

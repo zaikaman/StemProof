@@ -211,12 +211,23 @@ function DesktopLanding({
             <button onClick={onOpenFaq}>FAQ</button>
             {import.meta.env.STEMPROOF_SITE ? (
               <>
-                <a className="open-tool studio-link" href="#studio">Open Licensing Studio</a>
-                {<a className="open-tool studio-link" href="#publish">Publish a Stem</a>}
-                <a className="open-tool" href="#listen">Try 60s offline demo <Arrow /></a>
+                <a className="open-tool studio-link" href="#studio">
+                  Studio
+                </a>
+                <a className="open-tool studio-link" href="#publish">
+                  Publish
+                </a>
+                <a className="open-tool studio-link" href="#verify">
+                  Verify
+                </a>
+                <a className="open-tool" href="#listen">
+                  Try 60s offline demo <Arrow />
+                </a>
               </>
             ) : (
-              <a className="open-tool" href="#verify">Open verifier <Arrow /></a>
+              <a className="open-tool" href="#verify">
+                Open verifier <Arrow />
+              </a>
             )}
           </div>
         </div>
@@ -266,7 +277,8 @@ function DesktopLanding({
             Their terms.
           </h2>
           <p>
-            Each musician sets a price and decides which edits and uses to allow. Each signs once so you can license the mix in one checkout.
+            Each musician sets a price and decides which edits and uses to allow. Each signs once so you can
+            license the mix in one checkout.
           </p>
         </section>
         <section className="verse payment-story right-copy" inert={chapter !== 3}>
@@ -287,8 +299,8 @@ function DesktopLanding({
         <section className="verse recut" inert={chapter !== 4}>
           <h2>Shorter cuts</h2>
           <p>
-            When the license allows it, the producer can cut a six-second ad and sign it with the paying wallet without
-            buying the music again.
+            When the license allows it, the producer can cut a six-second ad and sign it with the paying
+            wallet without buying the music again.
           </p>
           <div className="cut-wave" data-short={music.duration === 6} aria-hidden="true">
             <Waveform />
@@ -306,8 +318,8 @@ function DesktopLanding({
         <section className="verse imprint" inert={chapter !== 5}>
           <h2>Proof in the WAV</h2>
           <p>
-            Your private WAV holds the stems, signed agreements and receipts. StemProof rebuilds the mix
-            from those stems to check that the audio matches.
+            Your private WAV holds the stems, signed agreements and receipts. StemProof rebuilds the mix from
+            those stems to check that the audio matches.
           </p>
         </section>
         <section className="verse copies right-copy" inert={chapter !== 6}>
@@ -335,8 +347,8 @@ function DesktopLanding({
             license
           </h2>
           <p>
-            Two masters can sound identical but have different licenses. Check each one against your
-            client’s brief offline.
+            Two masters can sound identical but have different licenses. Check each one against your client’s
+            brief offline.
           </p>
           <div className="brief-choice">
             {['A', 'B'].map((s) => (
@@ -345,7 +357,9 @@ function DesktopLanding({
               </button>
             ))}
           </div>
-          <p aria-live="polite">In this example, Master {brief} matches Campaign {brief}.</p>
+          <p aria-live="polite">
+            In this example, Master {brief} matches Campaign {brief}.
+          </p>
           <a className="open-tool" href="#verify">
             Check your WAV <Arrow />
           </a>
@@ -377,7 +391,7 @@ function DesktopLanding({
           <h2>StemProof</h2>
           <div>
             <a className="open-tool" href={import.meta.env.STEMPROOF_SITE ? '#studio' : '#verify'}>
-                {import.meta.env.STEMPROOF_SITE ? 'Open Licensing Studio' : 'Verify a WAV'} <Arrow />
+              {import.meta.env.STEMPROOF_SITE ? 'Open Licensing Studio' : 'Verify a WAV'} <Arrow />
             </a>
           </div>
         </section>
@@ -444,6 +458,7 @@ function DesktopLanding({
 }
 
 export function Landing() {
+  const [topic, setTopic] = useState<number>()
   const faq = useRef<HTMLDialogElement>(null)
   const [brief, setBrief] = useState('A')
   const [showMismatch, setShowMismatch] = useState(false)
@@ -454,6 +469,7 @@ export function Landing() {
   const faqDialog = (
     <dialog
       ref={faq}
+      onClose={() => setTopic(undefined)}
       className="faq"
       aria-labelledby="faq-title"
       onClick={(e) => {
@@ -478,20 +494,46 @@ export function Landing() {
           </svg>
         </button>
         <h2 id="faq-title">FAQ</h2>
-        {questions.map(([q, a]) => (
-          <details key={q}>
-            <summary>{q}</summary>
-            <p>{a}</p>
-          </details>
-        ))}
-        <details>
-          <summary>Credits</summary>
-          <p>
-            The session photos are AI-generated illustrations. We synthesized the drums, bass and keys for
-            StemProof. The prices, campaigns and reports on this page are examples. Open the verifier to
-            check your own files.
-          </p>
-        </details>
+        {topic === undefined ? (
+          [...questions.map(([q]) => q), 'Credits'].map((q, i) => (
+            <button
+              key={q}
+              className="faq-question"
+              onClick={() => {
+                setTopic(i)
+                requestAnimationFrame(() =>
+                  faq.current?.querySelector<HTMLButtonElement>('.faq-back')?.focus(),
+                )
+              }}
+            >
+              {q}
+            </button>
+          ))
+        ) : (
+          <>
+            <button
+              className="faq-back"
+              onClick={() => {
+                setTopic(undefined)
+                requestAnimationFrame(() =>
+                  faq.current?.querySelectorAll<HTMLButtonElement>('.faq-question')[topic]?.focus(),
+                )
+              }}
+            >
+              All questions
+            </button>
+            <h3>{questions[topic]?.[0] ?? 'Credits'}</h3>
+            <p>
+              {questions[topic]?.[1] ?? (
+                <>
+                  The session photos are AI-generated illustrations. We synthesized the drums, bass and keys
+                  for StemProof. The prices, campaigns and reports on this page are examples. Open the
+                  verifier to check your own files.
+                </>
+              )}
+            </p>
+          </>
+        )}
       </div>
     </dialog>
   )

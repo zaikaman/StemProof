@@ -78,6 +78,7 @@ for (const [master, brief, status, reason] of [
       expect(text).toContain(new Date(+report.context.purchasedAt * 1000).toISOString().slice(0, 10))
       for(const price of [2,3,4])expect(text).toContain(price+'0000000stroops')
     }
+    await page.getByRole('button', { name: 'Save agreements' }).click()
     for (const slot of [0, 1, 2]) {
       const file = await download(page, 'original-a-' + slot)
       const expected = Buffer.from(data.privateTerms[slot].agreement)

@@ -23,6 +23,19 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
   const [error, fail] = useState(''),
     [busy, wait] = useState(false),
     [id, done] = useState('')
+  const [terms, showTerms] = useState(false)
+  const recordingHeading = useRef<HTMLHeadingElement>(null)
+  const player = useRef<HTMLAudioElement>(null)
+  const termsHeading = useRef<HTMLHeadingElement>(null)
+  function switchPanel(next: boolean) {
+    player.current?.pause()
+    showTerms(next)
+    requestAnimationFrame(() => {
+      const heading = next ? termsHeading : recordingHeading
+      heading.current?.focus({ preventScroll: true })
+      window.scrollTo(0, 0)
+    })
+  }
   const seq = useRef(0)
   useEffect(() => {
     if (!audio) return
@@ -33,6 +46,7 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
   async function load(file?: File) {
     if (!file || busy) return
     const n = ++seq.current
+    showTerms(false)
     setAudio(undefined)
     fail('')
     done('')
@@ -77,7 +91,7 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
       throw Error('Enter a positive price and a valid license window.')
     return { grant, digest: hex(standingGrantDigest(enc(grant))) }
   }
-  let ready, problem
+  let ready: ReturnType<typeof prepare>, problem
   try {
     ready = prepare()
   } catch (e) {
@@ -109,6 +123,7 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
             : 'Your recording is in the catalog.'}
         </p>
         <a
+          className="fc-btn fc-btn-primary sg-demo-link"
           href={'?stem=' + encodeURIComponent(id) + '#studio'}
           onClick={(e) => {
             e.preventDefault()
@@ -124,12 +139,18 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        void submit()
+        if (!termsHeading.current?.getClientRects().length) {
+          if (audio && title.trim() && artistName.trim()) switchPanel(true)
+          return
+        }
+        if (ready && title.trim() && artistName.trim() && !busy) void submit()
       }}
     >
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy} className="sg-publish" data-terms={terms}>
         <section className="fc-band sg-form">
-          <h2>Recording</h2>
+          <h2 ref={recordingHeading} tabIndex={-1}>
+            Recording
+          </h2>
           <label
             className="sg-drop"
             onDragOver={(e) => e.preventDefault()}
@@ -153,7 +174,7 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
                 <span className="sp-field-hint">Up to 30 seconds · 48 kHz mono · 16-bit PCM</span>
               </>
             )}
-            <span className="fc-btn fc-btn-secondary">
+            <span className="fc-btn fc-btn-secondary fc-btn-sm">
               {audio ? 'Replace recording' : 'Choose recording'}
             </span>
             <input
@@ -161,16 +182,20 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
               aria-label="Choose WAV"
               type="file"
               accept=".wav"
-              onChange={(e) => void load(e.target.files?.[0])}
+              onChange={(e) => {
+                void load(e.target.files?.[0])
+                e.target.value = ''
+              }}
             />
           </label>
+          {!audio && error && <p role="alert">{error}</p>}
           {audio && (
             <>
-              <audio controls src={src} />
+              <audio ref={player} controls src={src} aria-label="Preview recording" />
               <Fingerprint label="PCM SHA-256" value={audio.pcmDigest} />
             </>
           )}
-          <div className="sg-grid">
+          <div className="sg-metadata">
             <label>
               Instrument
               <select value={slot} onChange={(e) => choose(Number(e.target.value))}>
@@ -190,9 +215,31 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
               <input required maxLength={120} value={artistName} onChange={(e) => artist(e.target.value)} />
             </label>
           </div>
+          <button
+            type="button"
+            className="fc-btn fc-btn-primary sg-next"
+            disabled={!audio || !title.trim() || !artistName.trim()}
+            onClick={() => switchPanel(true)}
+          >
+            Set license terms
+          </button>
         </section>
         <section className="fc-band sg-form">
-          <h2>Standing terms</h2>
+          <div className="sg-row">
+            <h2 ref={termsHeading} tabIndex={-1}>
+              License terms
+            </h2>
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-sm sg-next"
+              onClick={() => switchPanel(false)}
+            >
+              Edit recording
+            </button>
+          </div>
+          <p className="sg-current">
+            {title} · {artistName} · {parts[slot]}
+          </p>
           <div className="sg-grid">
             <label>
               Minimum XLM
@@ -207,7 +254,8 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
               <input type="datetime-local" required value={end} onChange={(e) => until(e.target.value)} />
             </label>
           </div>
-          <div className="sg-row">
+          <fieldset className="sg-permissions">
+            <legend>Allowed uses and edits</legend>
             {labels.map((s, i) => (
               <label key={s}>
                 <input
@@ -218,7 +266,7 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
                 {s}
               </label>
             ))}
-          </div>
+          </fieldset>
           <label>
             License agreement
             <textarea rows={3} required value={agreement} onChange={(e) => edit(e.target.value)} />
@@ -234,7 +282,7 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
             signature authorizes repeat purchases until expiry.
           </p>
           {ready && <Fingerprint label="Standing grant" value={ready.digest} />}
-          {(problem || error) && <p role="alert">{problem || error}</p>}
+          {(problem || (error && audio)) && <p role="alert">{problem || error}</p>}
           <div className="sg-row">
             <button
               className="fc-btn fc-btn-primary"

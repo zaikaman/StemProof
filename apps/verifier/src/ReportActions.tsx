@@ -1,5 +1,5 @@
 import { useState, type RefObject } from 'react'
-import { IconDownload, Spinner } from '@stemproof/ui'
+import { ActionDialog, IconDownload, Spinner } from '@stemproof/ui'
 import type { Slot } from './files'
 import type { Review } from './types'
 import { isVerified, original } from './report/originals'
@@ -99,27 +99,32 @@ export function ReportActions({
             {error}
           </span>
         )}
+        {privateReport && manifest && (
+          <ActionDialog
+            label="Save agreements"
+            title="Original agreements"
+            description="Download each musician’s text file. Share only with the licensed recipient."
+          >
+            <div className="action-list">
+              {manifest.privateTerms.map((grant, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                  data-testid={`original-${slot}-${i}`}
+                  onClick={() => {
+                    const file = original(i, grant.agreement, isVerified(report, i))
+                    download(file.name, 'text/plain;charset=utf-8', file.bytes)
+                  }}
+                >
+                  <IconDownload size={14} /> {stems[i]}
+                  {!isVerified(report, i) && ' (unverified)'}
+                </button>
+              ))}
+            </div>
+          </ActionDialog>
+        )}
       </div>
-      {privateReport && manifest && (
-        <div className="originals-row">
-          <span className="originals-label">Agreements:</span>
-          {manifest.privateTerms.map((grant, i) => (
-            <button
-              key={i}
-              type="button"
-              className="fc-btn fc-btn-ghost fc-btn-sm"
-              data-testid={`original-${slot}-${i}`}
-              onClick={() => {
-                const file = original(i, grant.agreement, isVerified(report, i))
-                download(file.name, 'text/plain;charset=utf-8', file.bytes)
-              }}
-            >
-              {stems[i]}
-              {!isVerified(report, i) && ' (unverified)'} ↓
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   )
 }

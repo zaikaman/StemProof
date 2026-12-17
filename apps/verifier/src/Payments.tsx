@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Fingerprint, IconChevronDown, IconExternalLink, IconInfo, StatusBadge } from '@stemproof/ui'
+import { Fingerprint, IconExternalLink, IconInfo, StatusBadge } from '@stemproof/ui'
 import type { Review } from './types'
 import { date } from './files'
 
@@ -62,13 +62,12 @@ export function Payments({ review }: { review: Review }) {
       <div>
         <button
           type="button"
-          className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
+          className="fc-btn fc-btn-secondary fc-btn-sm"
           aria-expanded={showNetwork}
           onClick={() => setShowNetwork((v) => !v)}
         >
           <IconInfo size={13} />
-          Network and transaction details
-          <IconChevronDown size={14} />
+          {showNetwork ? 'Hide network details' : 'Network and transaction details'}
         </button>
         {showNetwork && (
           <div className="sp-card mt-3">
@@ -91,7 +90,7 @@ export function Payments({ review }: { review: Review }) {
                 </p>
                 <div className="flex flex-wrap gap-2 mt-2">
                   <a
-                    className="sp-explorer-link"
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
                     href={'https://stellar.expert/explorer/testnet/tx/' + tx}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -100,7 +99,7 @@ export function Payments({ review }: { review: Review }) {
                     <IconExternalLink size={12} />
                   </a>
                   <a
-                    className="sp-explorer-link"
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
                     href={'https://lab.stellar.org/r/testnet/contract/' + checkout}
                     target="_blank"
                     rel="noopener noreferrer"

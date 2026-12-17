@@ -175,13 +175,11 @@ export function App() {
           </Suspense>
         ) : (
           <>
-            <StudioHeading title={publish ? 'Publish a stem' : 'Licensing studio'} artwork="contour">
-              <p className="section-lead">
-                {publish
-                  ? 'Set the price and edits for every purchase of this recording.'
-                  : 'Build a mix, check the terms and pay three musicians in one transaction.'}
-              </p>
-            </StudioHeading>
+            {publish && (
+              <StudioHeading title="Publish a stem">
+                <p>Upload a recording and set the terms for each purchase.</p>
+              </StudioHeading>
+            )}
             {wallet && <p className="sp-mono sg-account">{wallet.account}</p>}
             {wallet && balance === '0' && (
               <button

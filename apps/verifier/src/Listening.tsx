@@ -1,3 +1,4 @@
+import { ActionDialog } from '@stemproof/ui'
 import { Scenarios } from './Scenarios'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -232,21 +233,27 @@ export function Listening() {
                         <IconShieldCheck size={14} />
                         Inspect payments · Master {side.toUpperCase()}
                       </button>
-                      <details>
-                        <summary>Offline example files</summary>
+                      <ActionDialog
+                        label="Offline example files"
+                        description="Download files from the historical demo."
+                      >
                         {Object.entries(downloads).map(([group, files]) => (
                           <section key={group}>
                             <h3>{group}</h3>
                             {files.map(([name, path]) => (
-                              <p key={path}>
-                                <a download href={new URL('examples/' + path, document.baseURI).href}>
+                              <div key={path} className="mb-2">
+                                <a
+                                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                                  download
+                                  href={new URL('examples/' + path, document.baseURI).href}
+                                >
                                   {name}
                                 </a>
-                              </p>
+                              </div>
                             ))}
                           </section>
                         ))}
-                      </details>
+                      </ActionDialog>
                       <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#home">
                         <IconArrowLeft size={14} />
                         Return home
@@ -394,10 +401,12 @@ export function Listening() {
                       loadExtras={extrasRef.current ? () => extrasRef.current! : undefined}
                     />
                   )}
-                  <details>
-                    <summary className="sp-link-btn">
-                      {changed ? 'Download original replay files' : 'Save this comparison for offline review'}
-                    </summary>
+                  <ActionDialog
+                    label={
+                      changed ? 'Download original replay files' : 'Save this comparison for offline review'
+                    }
+                    description="Historical testnet replay"
+                  >
                     <p className="room-note my-3">
                       {changed &&
                         'These downloads contain the unchanged originals. The one-sample edit stays in this tab. '}
@@ -425,11 +434,15 @@ export function Listening() {
                       >
                         Campaign {campaign}.spcheck
                       </button>
-                      <a className="sp-link-btn" href="./downloads/verifier.html" download="verifier.html">
+                      <a
+                        className="fc-btn fc-btn-secondary fc-btn-sm"
+                        href="./downloads/verifier.html"
+                        download="verifier.html"
+                      >
                         Offline verifier
                       </a>
                     </div>
-                  </details>
+                  </ActionDialog>
 
                   <section className="study-report" key={campaign}>
                     <div className="flex flex-wrap items-center justify-between gap-2">

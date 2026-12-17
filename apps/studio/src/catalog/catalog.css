@@ -73,9 +73,8 @@
 .sg audio {
   max-width: 100%;
 }
-.sg a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.sg .sg-demo-link {
+  justify-self: start;
 }
 @media (max-width: 800px) {
   .sg .sg-grid {
@@ -129,9 +128,7 @@
 }
 .sg-rules strong {
   color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--accent);
-  text-underline-offset: 3px;
+  color: var(--unknown);
 }
 .sg-checkout {
   display: grid;
@@ -139,15 +136,12 @@
   gap: 36px;
   align-items: start;
 }
-.sg-pay code,
-.sg-pay details {
+.sg-pay code {
   grid-column: 1/-1;
   font-size: 12px;
   color: var(--alpha-72);
 }
-.sg summary {
-  cursor: pointer;
-}
+
 .sg-drop {
   cursor: pointer;
   justify-items: center;
@@ -194,10 +188,7 @@
 .sg-option span {
   font-size: 13px;
 }
-.sg-rules span + span:before {
-  content: '·';
-  margin-right: 8px;
-}
+
 @media (max-width: 480px) {
   .studio-app .fc-topbar-title {
     font-size: 12px;
@@ -210,4 +201,279 @@
   padding: 10px var(--studio-gutter);
   color: var(--alpha-72);
   background: var(--alpha-2);
+}
+
+.sg [hidden] {
+  display: none;
+}
+.sg .studio-heading {
+  align-items: center;
+  padding-block: 18px;
+}
+.sg .studio-heading .sg-row strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.sg .mix {
+  --credit: 250px;
+  padding-block: 14px;
+}
+.sg .mix-deck {
+  margin: 10px 0;
+}
+.sg .mix-ruler {
+  margin-top: 8px;
+}
+.sg .mix-wave {
+  height: 46px;
+}
+.sg .mix-track {
+  padding-block: 12px;
+}
+.sg .mix-credit {
+  min-width: 0;
+}
+.sg .mix-signal {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sg-part select {
+  padding: 7px;
+  font-size: 13px;
+}
+.sg-rules:empty {
+  display: none;
+}
+
+.mix-timing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.mix-timing p {
+  width: 100%;
+}
+.sg .sg-pay {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.sg .sg-pay code {
+  overflow-wrap: anywhere;
+}
+.sg .sg-publish {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.sg-publish .sg-form {
+  align-content: start;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sg-publish .sg-form + .sg-form {
+  border-left: 1px solid var(--border-faint);
+}
+.sg-publish label {
+  min-width: 0;
+}
+.sg-publish .sg-drop {
+  padding: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sg-publish audio {
+  height: 36px;
+  width: 100%;
+}
+.sg-publish .sg-wave svg {
+  height: 42px;
+}
+.sg-metadata {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.sg-metadata label:first-child {
+  grid-column: 1/-1;
+}
+.sg-publish .sg-grid {
+  grid-template-columns: minmax(80px, 0.6fr) repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.sg-publish input[type='datetime-local'] {
+  width: 100%;
+  font-size: 13px;
+  padding-inline: 5px;
+}
+.sg-permissions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.sg-permissions legend {
+  margin-bottom: 6px;
+  font-weight: 550;
+  font-size: 14px;
+}
+.sg .sg-permissions label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  cursor: pointer;
+  font-weight: 400;
+}
+.sg-publish .sp-field-hint {
+  margin: 0;
+}
+@container workspace (max-width: 1080px) {
+  .sg-publish .sg-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sg-publish .sg-grid label:first-child {
+    grid-column: 1/-1;
+  }
+}
+@container workspace (max-width: 880px) {
+  .sg .sg-publish,
+  .sg .sg-checkout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sg-publish .sg-form + .sg-form {
+    border-left: 0;
+  }
+  .sg .sg-part {
+    flex: 1 1 215px;
+  }
+}
+@container workspace (max-width: 520px) {
+  .sg .studio-actions,
+  .sg .studio-actions .sg-row {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .sg .mix-toolbar {
+    gap: 6px;
+  }
+  .sg .mix-vol input[type='range'] {
+    width: 72px;
+  }
+  .sg .mix-track-btns button {
+    padding-inline: 8px;
+  }
+  .sg .sg-permissions label {
+    min-height: 40px;
+  }
+  .sg-publish .sg-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sg-publish .sg-drop {
+    padding: 12px;
+  }
+}
+
+.sg .sg-next,
+.sg-current {
+  display: none;
+}
+.sg-publish .sg-row:has(h2) {
+  justify-content: space-between;
+}
+@container workspace (max-width: 880px) {
+  .sg .sg-next {
+    display: inline-flex;
+  }
+  .sg-current {
+    display: block;
+    color: var(--alpha-72);
+  }
+  .sg-publish[data-terms='false'] > section:last-child,
+  .sg-publish[data-terms='true'] > section:first-child {
+    display: none;
+  }
+  .sg .sg-publish .sg-form {
+    padding-block: 14px;
+  }
+}
+@container workspace (max-width: 520px) {
+  .sg .mix-track {
+    padding-block: 8px;
+    gap: 6px;
+  }
+  .sg .mix-credit {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+  .sg .mix-credit strong {
+    font-size: 14px;
+  }
+  .sg .mix-credit .mix-line {
+    gap: 4px;
+  }
+  .sg .mix-credit .instrument {
+    width: 18px;
+    height: 18px;
+  }
+  .sg .mix-credit .mix-signal[data-signal='active'] {
+    display: none;
+  }
+  .sg .mix-wave {
+    height: 34px;
+  }
+  .sg .mix-toolbar {
+    margin-top: 4px;
+  }
+  .sg .studio-heading {
+    padding-block: 12px;
+    gap: 8px;
+  }
+  .sg .mix-deck .sp-field {
+    margin-left: auto;
+  }
+  .sg .mix-deck .sp-input {
+    width: 68px;
+  }
+}
+
+.sg-checkout .sg-pay {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+}
+.sg-checkout .sg-pay:last-of-type {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.sg-checkout .sg-pay strong {
+  font-size: 14px;
+}
+
+.sg .sg-pay span {
+  font-variant-numeric: tabular-nums;
+}
+@container workspace (max-width: 550px) {
+  .sg .sg-checkout {
+    gap: 16px;
+    padding-block: 14px;
+  }
+  .sg-checkout .sg-form {
+    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sg-checkout .sg-form > :not(label),
+  .sg-checkout label:has(input[type='datetime-local']) {
+    grid-column: 1/-1;
+  }
+  .sg-checkout .sg-pay {
+    gap: 3px 8px;
+    padding-block: 8px;
+  }
+  .sg-checkout .sg-pay button {
+    padding-inline: 8px;
+  }
+  .sg-checkout .sg-pay strong {
+    font-size: 13px;
+  }
+  .sg-checkout .sg-pay p {
+    margin: 2px 0 0;
+    font-size: 12px;
+  }
 }

@@ -23,13 +23,15 @@ test('a recording can be reviewed alone after opening comparison', async ({ page
 
 test('separate review files remain accessible when other options are closed', async ({ page }) => {
   await page.goto(pathToFileURL('dist/verifier.html').href + '#verify')
-  const options = page.getByRole('button', { name: 'More review options' })
+  const options = page.getByRole('button', { name: /^(More|Hide) review options$/ })
   await expect(page.getByTestId('policy')).toBeHidden()
   await options.press('Enter')
   await expect(page.getByTestId('policy')).toBeVisible()
-  await page.getByTestId('policy').setInputFiles('fixtures/trust/policy.json')
   await options.press('Space')
-  await expect(page.getByText('Managed review', { exact: true })).toBeHidden()
+  await expect(page.getByTestId('policy')).toBeHidden()
+  await options.press('Enter')
+  await page.getByTestId('policy').setInputFiles('fixtures/trust/policy.json')
+  await expect(options).toBeHidden()
   await expect(page.getByTestId('remove-policy')).toBeVisible()
   await expect(page.getByTestId('validators')).toBeVisible()
   await page.getByTestId('remove-policy').press('Enter')

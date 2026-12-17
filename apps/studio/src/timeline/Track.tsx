@@ -61,13 +61,14 @@ type Props = {
   source: MonoSource
   flags: number
   locked: boolean
-  credit: string
+  credit: React.ReactNode
 }
 export const Track = memo(function Track({ store, slot, source, flags, locked, credit }: Props) {
   const track = useStore(store, (s) => s.recipe.tracks[slot]!)
   const masterFrames = useStore(store, (s) => s.recipe.masterFrames)
   const renderSignal = useStore(store, (s) => s.render?.signals[slot])
   const edit = useStore(store, (s) => s.edit)
+  const [editing, expand] = useState(false)
   const part = parts[slot]!
   const signal = track.mute ? 'muted' : (renderSignal ?? 'rendering')
   return (
@@ -76,14 +77,12 @@ export const Track = memo(function Track({ store, slot, source, flags, locked, c
         <div className="mix-line">
           <Instrument index={slot} />
           <strong>{part}</strong>
-          <span className="mix-signal">
-
+          <span className="mix-signal" data-signal={signal}>
             {signal[0]?.toUpperCase()}
             {signal.slice(1)}
           </span>
         </div>
-        {credit && <span>{credit}</span>}
-
+        {credit}
       </div>
       <div>
         <Waveform
@@ -108,20 +107,6 @@ export const Track = memo(function Track({ store, slot, source, flags, locked, c
             />
             <span className="sp-mono">{Number(percent(track.gainQ16).toFixed(1))}%</span>
           </label>
-          <div className="mix-scrubber-pills">
-            {(['inFrame', 'outFrame', 'startFrame'] as const).map((key, i) => (
-              <FrameInput
-                key={key}
-                seconds
-                inline
-                name={part + ' ' + ['trim start', 'trim end', 'mix entrance'][i] + ' (seconds)'}
-                label={['In', 'Out', 'At'][i]!}
-                disabled={locked || !(flags & [4, 4, 8][i]!)}
-                value={track[key]}
-                change={(n) => edit(slot, { [key]: n })}
-              />
-            ))}
-          </div>
           <div className="mix-track-btns">
             <button
               type="button"
@@ -136,6 +121,36 @@ export const Track = memo(function Track({ store, slot, source, flags, locked, c
             <button
               type="button"
               className="fc-btn fc-btn-sm fc-btn-secondary"
+              aria-expanded={editing}
+              aria-label={'Edit ' + part + ' timing'}
+              onClick={() => expand(!editing)}
+            >
+              {editing ? 'Done' : 'Timing'}
+            </button>
+          </div>
+        </div>
+        {editing && (
+          <div className="mix-timing">
+            <p className="sp-field-hint">
+              Drag the waveform edges or enter trim points and start time in seconds.
+            </p>
+            <div className="mix-scrubber-pills">
+              {(['inFrame', 'outFrame', 'startFrame'] as const).map((key, i) => (
+                <FrameInput
+                  key={key}
+                  seconds
+                  inline
+                  name={part + ' ' + ['trim start', 'trim end', 'mix entrance'][i] + ' (seconds)'}
+                  label={['In', 'Out', 'Start'][i]!}
+                  disabled={locked || !(flags & [4, 4, 8][i]!)}
+                  value={track[key]}
+                  change={(n) => edit(slot, { [key]: n })}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              className="fc-btn fc-btn-sm fc-btn-secondary"
               disabled={locked}
               aria-label={'Reset ' + part}
               onClick={() => edit(slot, 'reset')}
@@ -143,7 +158,7 @@ export const Track = memo(function Track({ store, slot, source, flags, locked, c
               Reset
             </button>
           </div>
-        </div>
+        )}
       </div>
     </section>
   )

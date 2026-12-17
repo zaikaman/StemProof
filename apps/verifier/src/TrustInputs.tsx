@@ -6,7 +6,6 @@ import {
   IconArrowRight,
   IconCheck,
   IconFile,
-  IconChevronDown,
   IconX,
   formatUtcSeconds,
 } from '@stemproof/ui'
@@ -98,9 +97,11 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
             data-testid={'remove-' + kind}
             aria-label={'Remove ' + labels[kind]}
             onClick={(event) => {
-              const hideFiles = kind !== 'brief' && !showOptions && !(kind === 'policy' ? validators : policy)
-              if (hideFiles) options.current?.focus()
-              else event.currentTarget.parentElement?.querySelector('input')?.focus()
+              const hideFiles = kind !== 'brief' && !(kind === 'policy' ? validators : policy)
+              if (hideFiles) {
+                setShowOptions(false)
+                requestAnimationFrame(() => options.current?.focus())
+              } else event.currentTarget.parentElement?.querySelector('input')?.focus()
               session.select(kind)
             }}
           >
@@ -164,15 +165,17 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
             />
             <IconFile size={13} /> {policy && validators ? 'Replace review kit' : 'Open review kit'}
           </label>
-          <button
-            type="button"
-            ref={options}
-            className="review-options-toggle"
-            aria-expanded={showOptions}
-            onClick={() => setShowOptions((open) => !open)}
-          >
-            More review options <IconChevronDown size={14} />
-          </button>
+          {!policy && !validators && (
+            <button
+              type="button"
+              ref={options}
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              aria-expanded={showOptions}
+              onClick={() => setShowOptions((open) => !open)}
+            >
+              {showOptions ? 'Hide review options' : 'More review options'}
+            </button>
+          )}
           <div className="trust-toolbar review-files" hidden={!showOptions && !policy && !validators}>
             {pick('policy')}
             {pick('validators')}

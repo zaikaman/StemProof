@@ -1447,8 +1447,9 @@ label:has(> input[type="file"]:focus-visible) {
 }
 @media (max-width: 480px), (pointer: coarse) {
   .sp-guide { padding: 16px; }
+  .fc-shell .fc-topbar .fc-btn-icon { padding: 0; min-height: 40px; }
   .sp-guide .fc-btn,
-  .fc-shell .fc-topbar .fc-btn,
+  .fc-shell .fc-topbar .fc-btn:not(.fc-btn-icon),
   .fc-shell .fc-frame .fc-btn:not(.fc-btn-icon),
   .fc-shell .fc-frame .fc-btn.fc-btn-sm:not(.fc-btn-icon),
   .fc-shell .fc-nav-item,
@@ -2105,3 +2106,11 @@ html.dark.still .sp-skeleton {
   animation: none !important;
   background: var(--alpha-6);
 }
+
+.action-dialog { overflow-wrap: anywhere; }
+.action-dialog .sp-modal-head { border-bottom: 1px solid var(--border-muted); padding-bottom: 16px; }
+.action-dialog .sp-modal-head button { flex-shrink: 0; }
+.action-dialog h3 { font-size: 14px; font-weight: 600; margin-block: 14px 6px; }
+.action-dialog .action-list { display: grid; gap: 10px; }
+.action-dialog .action-list .fc-btn { width: fit-content; white-space: normal; height: auto; min-height: 36px; }
+.action-dialog .terms-copy { white-space: pre-wrap; line-height: 1.6; }

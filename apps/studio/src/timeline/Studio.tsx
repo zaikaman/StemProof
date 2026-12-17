@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
-import { Instrument, Fingerprint, IconChevronDown, IconSliders, SleevePrint, StatusBadge } from '@stemproof/ui'
+import { Instrument, Fingerprint, ActionDialog } from '@stemproof/ui'
 import { loadWasmModule } from '@stemproof/wasm-source'
 import RenderWorker from '../audio/renderWorker?worker&inline'
 import { unhex } from '../keys/keyfile'
@@ -10,16 +10,6 @@ import { createTimeline, type Render, type TimelineStore } from './store'
 import { Track, parts, FrameInput } from './Track'
 import { Transport } from './Transport'
 import './timeline.css'
-
-const RenderSummary = memo(function RenderSummary({ store }: { store: TimelineStore }) {
-  const render = useStore(store, (s) => s.render)
-  if (!render) return null
-  return (
-    <span className="sp-field-hint sp-mono">
-      SHA-256 {render.hash.slice(0, 10)}…{render.hash.slice(-8)} · {render.clipped} clipped
-    </span>
-  )
-})
 
 const PrecisionMatrix = memo(function PrecisionMatrix({
   store,
@@ -91,8 +81,8 @@ const PrecisionMatrix = memo(function PrecisionMatrix({
         <Fingerprint label="Preview session" value={orderId} />
         {render && (
           <p className="sp-field-hint">
-            Master SHA-256 <code className="sp-mono break-all">{render.hash}</code> · {render.clipped}{' '}
-            clipped frames
+            Master SHA-256 <code className="sp-mono break-all">{render.hash}</code> · {render.clipped} clipped
+            frames
           </p>
         )}
       </div>
@@ -104,11 +94,13 @@ export function Studio({
   sources,
   orderId,
   credits,
+  reviewing,
   onChange,
 }: {
   sources: MonoSource[]
   orderId: string
-  credits: string[]
+  credits: React.ReactNode[]
+  reviewing: boolean
   onChange: (value: Arrangement) => void
 }) {
   const [store] = useState(() => createTimeline(sources, originalMix(sources)))
@@ -125,7 +117,6 @@ export function Studio({
   const [error, fail] = useState('')
   const [zoom, setZoom] = useState(1)
   const [message, report] = useState('')
-  const [showAdvanced, setShowAdvanced] = useState(false)
   const root = useRef<HTMLElement>(null)
   const worker = useRef<Worker | null>(null)
   const workerReady = useRef(false)
@@ -207,16 +198,7 @@ export function Studio({
       }}
     >
       <div className="section-top">
-        <div className="project-identity">
-          <SleevePrint id={orderId} />
-          <div>
-            <h2>Arrangement</h2>
-            <p className="sp-field-hint">
-              Trim each recording, then set when it enters the mix. Drag the waveform edges or enter seconds
-              below.
-            </p>
-          </div>
-        </div>
+        <h2>Arrangement</h2>
         <div className="flex flex-wrap items-center gap-3">
           <label className="mix-line">
             <span>Zoom</span>
@@ -229,12 +211,11 @@ export function Studio({
             />
             <span className="sp-mono">{zoom}×</span>
           </label>
-          <StatusBadge tone="neutral">{'Preview only'}</StatusBadge>
         </div>
       </div>
       <div className="overflow-x-auto">
         <div style={{ width: zoom * 100 + '%' }}>
-          <Transport store={store} locked={locked} root={root} />
+          {!reviewing && <Transport store={store} locked={locked} root={root} />}
           {sources.map((source, i) => (
             <Track
               key={source.digest}
@@ -248,61 +229,67 @@ export function Studio({
           ))}
         </div>
       </div>
-      <div className="mix-line mt-3">
-        <button
-          type="button"
-          className="fc-btn fc-btn-secondary fc-btn-sm"
-          onClick={undo}
-          disabled={!canUndo}
-        >
-          Undo
-        </button>
-        <button
-          type="button"
-          className="fc-btn fc-btn-secondary fc-btn-sm"
-          onClick={redo}
-          disabled={!canRedo}
-        >
-          Redo
-        </button>
-        <button
-          type="button"
-          className="fc-btn fc-btn-secondary fc-btn-sm"
-          onClick={restore}
-          disabled={!dirty}
-        >
-          {'Restore checkpoint'}
-        </button>
-        <button
-          type="button"
-          className="fc-btn fc-btn-secondary fc-btn-sm"
-          onClick={() => void save()}
-          disabled={!dirty}
-        >
-          Set checkpoint
-        </button>
-        <span role="status">{dirty ? 'Changes since checkpoint' : message}</span>
-      </div>
       {(storeError || error) && (
         <p className="sp-alert sp-alert-fail mt-2" role="alert">
           {storeError || error}
         </p>
       )}
-      <div className="mix-advanced-bar mt-4">
-        <button
-          type="button"
-          className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
-          aria-expanded={showAdvanced}
-          onClick={() => setShowAdvanced((v) => !v)}
+      <div className="mix-line mt-3">
+        <ActionDialog
+          wide
+          label="Mix tools"
+          title="History and precision"
+          description="Set a checkpoint or edit the exact frames and levels."
         >
-          <IconSliders size={14} />
-          Advanced timing and levels
-          <IconChevronDown size={14} />
-        </button>
-        <RenderSummary store={store} />
-      </div>
-      <div className="sp-card mix-advanced-panel mt-3" hidden={!showAdvanced}>
-        <PrecisionMatrix store={store} orderId={orderId} locked={locked} />
+          <div className="mix-line mt-3">
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              onClick={undo}
+              disabled={!canUndo}
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              onClick={redo}
+              disabled={!canRedo}
+            >
+              Redo
+            </button>
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              onClick={restore}
+              disabled={!dirty}
+            >
+              {'Restore checkpoint'}
+            </button>
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              onClick={() => void save()}
+              disabled={!dirty}
+            >
+              Set checkpoint
+            </button>
+            <span role="status">{dirty ? 'Changes since checkpoint' : message}</span>
+          </div>
+          {(storeError || error) && (
+            <p className="sp-alert sp-alert-fail mt-2" role="alert">
+              {storeError || error}
+            </p>
+          )}
+          <div className="mix-advanced-panel mt-3">
+            <PrecisionMatrix store={store} orderId={orderId} locked={locked} />
+          </div>
+        </ActionDialog>
+        {dirty && (
+          <button type="button" className="fc-btn fc-btn-ghost fc-btn-sm" onClick={undo} disabled={!canUndo}>
+            Undo edit
+          </button>
+        )}
       </div>
     </section>
   )

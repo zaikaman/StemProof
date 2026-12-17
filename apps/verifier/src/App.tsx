@@ -1,4 +1,4 @@
-import {takeVerifierFile} from '@stemproof/ui'
+import { takeVerifierFile } from '@stemproof/ui'
 import { Decision } from './Decision'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { recordAction, WorkspaceShellSkeleton } from '@stemproof/ui'
@@ -10,9 +10,7 @@ import {
   formatUtcSeconds,
   navigation,
   Fingerprint,
-  GridTick,
   IconArrowRight,
-  IconChevronDown,
   IconFolder,
   IconKey,
   IconLayers,
@@ -91,12 +89,11 @@ function ReviewPanel({
         <div className="review-more-bar">
           <button
             type="button"
-            className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
+            className="fc-btn fc-btn-secondary fc-btn-sm"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
           >
-            <IconChevronDown size={14} className={open ? 'rotate-180' : ''} />
-            View detailed checks
+            {open ? 'Hide detailed checks' : 'View detailed checks'}
           </button>
         </div>
         <div className="review-more-body mt-4" hidden={!open}>
@@ -173,14 +170,17 @@ function Review({ brief }: { brief: boolean }) {
   const [reset, resetForm] = useState(0)
   const [compare, showCompare] = useState(false)
   const session = useSession()
-  useEffect(()=>{const file=takeVerifierFile();if(file)session.replace({"wav-a":file})},[])
+  useEffect(() => {
+    const file = takeVerifierFile()
+    if (file) session.replace({ 'wav-a': file })
+  }, [])
   const a = completed(session, 'a')
   const b = completed(session, 'b')
   const [active, setActive] = useState<Slot>('a')
   const [packageError, reportPackage] = useState('')
   const campaignPicker = useRef<HTMLInputElement>(null)
   const request = useRef(0)
-  async function loadFiles(files:File[]) {
+  async function loadFiles(files: File[]) {
     reportPackage('')
     const previous = session.files
     const id = ++request.current
@@ -188,13 +188,17 @@ function Review({ brief }: { brief: boolean }) {
     try {
       const inputs = await openCampaign(files)
       if (request.current !== id || session.run.current !== run) return
-      const keep = files.length === 1 ? {
-        ...(previous['wav-a'] && {'wav-a':previous['wav-a']}),
-        ...(previous['wav-b'] && {'wav-b':previous['wav-b']}),
-        ...(previous['backup-a'] && {'backup-a':previous['backup-a']}),
-        ...(previous['backup-b'] && {'backup-b':previous['backup-b']}),
-      } : {}
-      session.replace({...keep,...inputs})
+      const keep =
+        files.length === 1
+          ? {
+              ...(previous['wav-a'] && { 'wav-a': previous['wav-a'] }),
+              ...(previous['wav-b'] && { 'wav-b': previous['wav-b'] }),
+              ...(previous['backup-a'] && { 'backup-a': previous['backup-a'] }),
+              ...(previous['backup-b'] && { 'backup-b': previous['backup-b'] }),
+            }
+          : {}
+      editFiles(undefined)
+      session.replace({ ...keep, ...inputs })
       setActive('a')
       flip(false)
     } catch {
@@ -220,7 +224,6 @@ function Review({ brief }: { brief: boolean }) {
             : 'More evidence needed',
       )
   }, [result])
-  const player = usePlayer(result)
   const file = session.files[`wav-${slot}`]
   const title = file?.name.replace(/\.wav$/i, '') || file?.name
   const reasons = result?.report.findings.filter((f) => f.status !== 'pass').map((f) => f.reason) ?? []
@@ -231,11 +234,28 @@ function Review({ brief }: { brief: boolean }) {
   const original = result?.manifest?.edition.recipe.slice(2, 4) === '00'
   const hasAnyFile = Object.keys(session.files).length > 0
 
+  const [editingRun, editFiles] = useState<number>()
+  const editingFiles = editingRun === session.run.current
+  const complete = Boolean(
+    campaign &&
+      policy &&
+      validators &&
+      !session.error &&
+      !packageError &&
+      (a || b) &&
+      (!session.files['wav-a'] || a) &&
+      (!session.files['wav-b'] || b) &&
+      [a, b].every((item) => !item || (item.manifest && item.report.overall !== 'unknown')),
+  )
+  const resultsOnly = complete && !editingFiles
+  const filesOnly = complete && editingFiles
+  const player = usePlayer(filesOnly ? undefined : result)
+
   const checklist = (
     <div
       key="checklist"
       className="console-toolbar"
-      hidden={!!missing && !brief && !campaign && !policy && !validators}
+      hidden={resultsOnly || (!!missing && !brief && !campaign && !policy && !validators)}
     >
       <TrustToolbar key={reset} session={session} brief={brief && reset === 0} />
     </div>
@@ -279,10 +299,7 @@ function Review({ brief }: { brief: boolean }) {
       groups={import.meta.env.STEMPROOF_SITE ? navigation('verify') : groups}
       sidebarFooter={sidebarFooter}
       sidebarFooterCollapsed={
-        <div
-          className="fc-rail-badge"
-          title={'Offline · In memory'}
-        >
+        <div className="fc-rail-badge" title={'Offline · In memory'}>
           <span className="fc-rail-dot" />
         </div>
       }
@@ -306,8 +323,18 @@ function Review({ brief }: { brief: boolean }) {
         <StudioHeading
           actions={
             <div className="campaign-open">
-              <div className="flex items-center gap-2">
-                <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
+              <div className="flex flex-wrap items-center gap-2">
+                {complete && (
+                  <button
+                    className="fc-btn fc-btn-secondary fc-btn-sm"
+                    type="button"
+                    onClick={() => editFiles(filesOnly ? undefined : session.run.current)}
+                  >
+                    <IconFolder size={14} />
+                    {filesOnly ? 'Show results' : 'Manage files'}
+                  </button>
+                )}
+                <label hidden={resultsOnly} className="fc-btn fc-btn-secondary fc-btn-sm relative">
                   <input
                     ref={campaignPicker}
                     className="sr-only"
@@ -328,7 +355,8 @@ function Review({ brief }: { brief: boolean }) {
                     type="button"
                     className="fc-btn fc-btn-ghost fc-btn-sm"
                     onClick={() => {
-                      campaignPicker.current?.focus()
+                      editFiles(undefined)
+                      requestAnimationFrame(() => campaignPicker.current?.focus())
                       reportPackage('')
                       session.select()
                       resetForm((n) => n + 1)
@@ -341,7 +369,7 @@ function Review({ brief }: { brief: boolean }) {
                   </button>
                 )}
               </div>
-              <span className="room-note">
+              <span className="room-note" hidden={resultsOnly && !(policy && replayPolicies.has(policy))}>
                 {policy && replayPolicies.has(policy)
                   ? 'Historical testnet replay only'
                   : 'Campaign.spcheck and up to two WAVs'}
@@ -396,15 +424,13 @@ function Review({ brief }: { brief: boolean }) {
           )}
         </StudioHeading>
         <section className="fc-band console-band">
-          <GridTick className="fc-tick-bl" />
-          <GridTick className="fc-tick-br" />
           {packageError && (
             <p role="alert" className="sp-alert sp-alert-fail">
               {packageError}
             </p>
           )}
           <div className={opening ? 'review-workspace opening' : 'review-workspace'}>
-            <section className="review-source">
+            <section className="review-source" hidden={resultsOnly}>
               <div className="review-first">
                 <h3>1. Producer’s mix</h3>
                 {!session.files['wav-b'] && (
@@ -420,7 +446,12 @@ function Review({ brief }: { brief: boolean }) {
               <div
                 className={'console-masters' + (!compare && !session.files['wav-b'] ? ' single-master' : '')}
               >
-                <ReviewInput opening={opening} slot="a" session={session} active={Boolean(a && slot === 'a')} />
+                <ReviewInput
+                  opening={opening}
+                  slot="a"
+                  session={session}
+                  active={Boolean(a && slot === 'a')}
+                />
                 <div hidden={!compare && !session.files['wav-b']}>
                   <ReviewInput slot="b" session={session} active={Boolean(b && slot === 'b')} />
                 </div>
@@ -434,7 +465,7 @@ function Review({ brief }: { brief: boolean }) {
               )}
             </section>
             {needsFiles && checklist}
-            {result && (
+            {result && !filesOnly && (
               <div key={slot + ':' + session.run.current} className="console-player">
                 {missing ? (
                   <div className="review-next">
@@ -530,11 +561,11 @@ function Review({ brief }: { brief: boolean }) {
           <TrustDetailsBar session={session} />
           {!file && import.meta.env.STEMPROOF_SITE && (
             <div className="review-examples">
-              <a href="#listen">
+              <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#listen">
                 <span>Try the example</span>
                 <IconArrowRight size={14} />
               </a>
-              <a href="#studio">
+              <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#studio">
                 <span>Open licensing studio</span>
                 <IconArrowRight size={14} />
               </a>
@@ -542,15 +573,13 @@ function Review({ brief }: { brief: boolean }) {
           )}
         </section>
 
-        {a && b && (
+        {a && b && !filesOnly && (
           <div className="fc-band fc-band-tight">
-            <GridTick className="fc-tick-bl" />
-            <GridTick className="fc-tick-br" />
             <Compare a={a} b={b} />
           </div>
         )}
 
-        {(a || b) && (
+        {(a || b) && !filesOnly && (
           <div className="reports">
             {a && (
               <ReviewPanel

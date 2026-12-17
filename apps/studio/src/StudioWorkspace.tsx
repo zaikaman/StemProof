@@ -1,21 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { Instrument, PageSkeleton, testnetTxUrl } from '@stemproof/ui'
+import { lazy, Suspense, useEffect, useState, useRef } from 'react'
+import { ActionDialog, StudioHeading, PageSkeleton, testnetTxUrl } from '@stemproof/ui'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { Studio } from './timeline/Studio'
 import { originalMix, randomId, type Arrangement } from './orders/project'
 import { formatXlm, totalStroops } from './orders/money'
 import type { MonoSource } from './media/import'
-import {
-  audio,
-  history,
-  issue,
-  labels,
-  list,
-  parts,
-  seconds,
-  utc,
-  type Stem,
-} from './catalog/api'
+import { audio, history, issue, labels, list, parts, seconds, utc, type Stem } from './catalog/api'
 import { blocked } from './catalog/rules'
 import type { Journal } from './catalog/payment'
 
@@ -23,6 +13,9 @@ const Delivery = lazy(() => import('./catalog/Delivery').then((m) => ({ default:
 
 type Props = { wallet: PayoutWallet | undefined }
 export function StudioWorkspace({ wallet }: Props) {
+  const focusPart = useRef<number | null>(null)
+  const [ordersOpen, showOrders] = useState(location.hash === '#orders')
+  const [review, setReview] = useState(false)
   const [catalog, set] = useState<Stem[]>([])
   const [selected, choose] = useState<Stem[]>([])
   const [sources, load] = useState<MonoSource[]>([])
@@ -37,6 +30,9 @@ export function StudioWorkspace({ wallet }: Props) {
   const [recuts, toggle] = useState(true)
   const [busy, wait] = useState(false)
   const [active, open] = useState<Journal>()
+  useEffect(() => {
+    if (active) window.scrollTo(0, 0)
+  }, [active])
   const [local, recent] = useState<Journal[]>([])
   const [remote, more] = useState<Awaited<ReturnType<typeof history>>>([])
   const [session] = useState(randomId)
@@ -46,6 +42,9 @@ export function StudioWorkspace({ wallet }: Props) {
   useEffect(() => {
     let closed = false
     fail('')
+    load([])
+    change(undefined)
+    setReview(false)
     list(retry > 0)
       .then((data) => {
         const requested = new URLSearchParams(location.search).get('stem')
@@ -116,9 +115,7 @@ export function StudioWorkspace({ wallet }: Props) {
     more([])
     if (wallet) {
       void import('./catalog/payment')
-        .then(({ orders }) =>
-          orders.where('account').equals(wallet.account).reverse().sortBy('created'),
-        )
+        .then(({ orders }) => orders.where('account').equals(wallet.account).reverse().sortBy('created'))
         .then((rows) => {
           if (!closed) recent(rows)
         })
@@ -140,12 +137,13 @@ export function StudioWorkspace({ wallet }: Props) {
   const warnings = mix ? blocked(selected, mix) : []
 
   if (
-    selected.some(
+    review &&
+    (selected.some(
       (s) =>
         Number(s.grant.validFrom) > Number(seconds(start)) ||
         Number(s.grant.validUntil) < Number(seconds(end)),
     ) ||
-    !(Number(seconds(start)) < Number(seconds(end)))
+      !(Number(seconds(start)) < Number(seconds(end))))
   )
     warnings.push('Choose dates within every signed license window.')
   if (
@@ -162,6 +160,41 @@ export function StudioWorkspace({ wallet }: Props) {
     warnings.push('The combined price exceeds the checkout limit.')
   }
   const pending = local.find((j) => !j.attempt && !j.expired)
+  const pickers = selected.map((s, i) => (
+    <div className="sg-part" key={s.id}>
+      <select
+        ref={(node) => {
+          if (node && focusPart.current === i && !audioBusy) {
+            if (document.activeElement === document.body) node.focus({ preventScroll: true })
+            focusPart.current = null
+          }
+        }}
+        aria-label={parts[i]}
+        value={s.id}
+        onChange={(e) => {
+          focusPart.current = i
+          load([])
+          change(undefined)
+          setAudioBusy(true)
+          fail('')
+          choose(selected.map((x, k) => (k === i ? catalog.find((y) => y.id === e.target.value)! : x)))
+        }}
+      >
+        {catalog
+          .filter((x) => x.grant.slot === i)
+          .map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.title} · {x.artistName} · {formatXlm(x.grant.minPrice)} XLM
+            </option>
+          ))}
+      </select>
+      <div className="sg-rules">
+        {labels.map((name, k) =>
+          s.grant.allowedFlags & (1 << k) ? null : <strong key={name}>{name} locked</strong>,
+        )}
+      </div>
+    </div>
+  ))
   const notice = error && (
     <div className="fc-band">
       <p role="alert">{error}</p>
@@ -172,211 +205,227 @@ export function StudioWorkspace({ wallet }: Props) {
   )
   return (
     <>
-      {active ? (
+      {active && (
         <Suspense fallback={<PageSkeleton variant="panel" label="Loading order…" />}>
           <Delivery key={active.txHash} entry={active} wallet={wallet} close={() => open(undefined)} />
         </Suspense>
-      ) : (
-        <>
-          {notice}
-          {!selected.length && !error && (
-            <p className="fc-band" role="status">
-              Loading recordings…
-            </p>
-          )}
-          {!!selected.length && (
-            <fieldset disabled={busy}>
-              <section className="fc-band sg-grid" aria-label="Catalog">
-                {selected.map((s, i) => (
-                  <div className="sg-part" key={i}>
-                    <label>
-                      <span className="sg-row">
-                        <Instrument index={i} />
-                        {parts[i]}
-                        <span className="sp-mono">{formatXlm(s.grant.minPrice)} XLM</span>
-                      </span>
-                      <select
-                        aria-label={parts[i]}
-                        value={s.id}
-                        onChange={(e) => {
-                          fail('')
-                          choose(
-                            selected.map((x, k) =>
-                              k === i ? catalog.find((y) => y.id === e.target.value)! : x,
-                            ),
-                          )
-                        }}
-                      >
-                        {catalog
-                          .filter((x) => x.grant.slot === i)
-                          .map((x) => (
-                            <option key={x.id} value={x.id}>
-                              {x.title} · {x.artistName} · {formatXlm(x.grant.minPrice)} XLM
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <div className="sg-rules">
-                      {labels
-                        .slice(2)
-                        .map((name, k) =>
-                          s.grant.allowedFlags & (4 << k) ? (
-                            <span key={name}>{name}</span>
-                          ) : (
-                            <strong key={name}>{name} locked</strong>
-                          ),
-                        )}
-                    </div>
-                  </div>
-                ))}
-              </section>
+      )}
+      <div hidden={!!active}>
+        <StudioHeading
+          title={review ? 'Review license' : 'Licensing studio'}
+          actions={
+            !!selected.length && (
+              <div className="sg-row">
+                {!review && <strong>{total} XLM</strong>}
+                <button
+                  type="button"
+                  className={'fc-btn ' + (review ? 'fc-btn-secondary' : 'fc-btn-primary')}
+                  disabled={busy || (!review && (!mix || audioBusy))}
+                  onClick={() => {
+                    setReview(!review)
+                    window.scrollTo(0, 0)
+                  }}
+                >
+                  {review ? 'Back to mix' : 'Review license'}
+                </button>
+              </div>
+            )
+          }
+        >
+          {!review && <p>Choose stems and preview your mix.</p>}
+        </StudioHeading>
+        {notice}
+        {!selected.length && !error && (
+          <p className="fc-band" role="status">
+            Loading recordings…
+          </p>
+        )}
+        {!!selected.length && (
+          <fieldset disabled={busy}>
+            <div hidden={review}>
+              {audioBusy && (
+                <p role="status" className="fc-band">
+                  Loading recordings…
+                </p>
+              )}
+              {!audioBusy && !sources.length && <div className="fc-band sg-grid">{pickers}</div>}
               {sources.length === 3 && (
                 <Studio
                   key={selected.map((x) => x.id).join()}
                   sources={sources}
                   orderId={session}
-                  credits={selected.map((s) => s.artistName + ' · ' + s.title)}
+                  reviewing={review || !!active}
+                  credits={pickers}
                   onChange={change}
                 />
               )}
-              {warnings.map((w) => (
-                <p role="alert" key={w}>
-                  {w}
-                </p>
-              ))}
-              <section className="fc-band sg-checkout">
-                <div className="sg-form">
-                  <h2>Campaign brief</h2>
-                  <label>
-                    Client
-                    <input maxLength={40} value={client} onChange={(e) => setClient(e.target.value)} />
-                  </label>
-                  <label>
-                    Campaign
-                    <input maxLength={60} value={campaign} onChange={(e) => setCampaign(e.target.value)} />
-                  </label>
-                  <label>
-                    Starts · UTC
-                    <input type="datetime-local" value={start} onChange={(e) => from(e.target.value)} />
-                  </label>
-                  <label>
-                    Ends · UTC
-                    <input type="datetime-local" value={end} onChange={(e) => until(e.target.value)} />
-                  </label>
-                  <div className="sg-row">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={canCut && recuts}
-                        disabled={!canCut}
-                        onChange={(e) => toggle(e.target.checked)}
-                      />
-                      Allow 6s recuts
-                    </label>
-                  </div>
-                </div>
-                <div>
-                  <h2>Musician payouts</h2>
-                  {selected.map((s, i) => (
-                    <div className="sg-pay" key={s.id}>
-                      <strong>
-                        {s.artistName} · {parts[i]}
-                      </strong>
-                      <span>{formatXlm(s.grant.minPrice)} XLM</span>
-                      <details>
-                        <summary>Agreement & dates</summary>
-                        <p>{s.agreement}</p>
-                        <p>
-                          {utc(Number(s.grant.validFrom) * 1000)} – {utc(Number(s.grant.validUntil) * 1000)}{' '}
-                          UTC
-                        </p>
-                      </details>
-                      <code className="sp-mono">{s.grant.payee}</code>
-                    </div>
-                  ))}
-                  <div className="sg-pay">
-                    <strong>Total before network fee</strong>
-                    <b>{total} XLM</b>
-                  </div>
-                  <button
-                    className="fc-btn fc-btn-primary mt-4"
-                    disabled={
-                      preview ||
-                      audioBusy ||
-                      !wallet ||
-                      !mix ||
-                      !!warnings.length ||
-                      !campaign.trim() ||
-                      !client.trim() ||
-                      !!pending
-                    }
-                    onClick={async () => {
-                      if (!wallet || !mix) return
-                      wait(true)
-                      fail('')
-                      try {
-                        const { checkout } = await import('./catalog/payment')
-                        open(
-                          await checkout(
-                            wallet,
-                            selected,
-                            sources,
-                            mix,
-                            client,
-                            campaign,
-                            seconds(start),
-                            seconds(end),
-                            canCut && recuts,
-                          ),
-                        )
-                      } catch (e) {
-                        fail(issue(e))
-                      } finally {
-                        wait(false)
-                      }
-                    }}
-                  >
-                    {busy ? 'Checking transaction…' : 'Pay 3 musicians on Stellar Testnet'}
-                  </button>
-                  {(!wallet || preview) && (
-                    <p className="sp-field-hint">
-                      {preview
-                        ? 'Open the hosted Studio to connect a wallet.'
-                        : 'Connect a wallet to pay. Playback is free.'}
-                    </p>
-                  )}
-                  {pending && (
-                    <button className="fc-btn fc-btn-secondary" onClick={() => open(pending)}>
-                      Resume pending transaction
-                    </button>
-                  )}
-                  {error && <p role="alert">{error}</p>}
-                </div>
-              </section>
-            </fieldset>
-          )}
-        </>
-      )}
-      {wallet && (
-        <details className="fc-band" open={location.hash === '#orders'}>
-          <summary>Recent orders</summary>
-          {local.map((j) => (
-            <p key={j.txHash}>
-              <button className="fc-btn fc-btn-secondary" onClick={() => open(j)}>
-                {j.brief.label} · {j.txHash.slice(0, 10)}
-              </button>
-            </p>
-          ))}
-          {remote
-            .filter((r) => !local.some((j) => j.txHash === r.tx_hash))
-            .map((r) => (
-              <p key={r.tx_hash}>
-                <a href={testnetTxUrl(r.tx_hash)}>Ledger {r.ledger}</a> · Open the original browser for
-                private terms.
+            </div>
+            {warnings.map((w) => (
+              <p role="alert" key={w}>
+                {w}
               </p>
             ))}
-          {!local.length && !remote.length && <p>No saved orders for this wallet.</p>}
-        </details>
+            <section hidden={!review} className="fc-band sg-checkout">
+              <div className="sg-form">
+                <h2>Campaign brief</h2>
+                <label>
+                  Client
+                  <input maxLength={40} value={client} onChange={(e) => setClient(e.target.value)} />
+                </label>
+                <label>
+                  Campaign
+                  <input maxLength={60} value={campaign} onChange={(e) => setCampaign(e.target.value)} />
+                </label>
+                <label>
+                  Starts · UTC
+                  <input type="datetime-local" value={start} onChange={(e) => from(e.target.value)} />
+                </label>
+                <label>
+                  Ends · UTC
+                  <input type="datetime-local" value={end} onChange={(e) => until(e.target.value)} />
+                </label>
+                <div className="sg-row">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={canCut && recuts}
+                      disabled={!canCut}
+                      onChange={(e) => toggle(e.target.checked)}
+                    />
+                    Allow 6s recuts
+                  </label>
+                </div>
+              </div>
+              <div>
+                <h2>Musician payouts</h2>
+                {selected.map((s, i) => (
+                  <div className="sg-pay" key={s.id}>
+                    <div>
+                      <strong>
+                        {parts[i]} · {s.title}
+                      </strong>
+                      <p className="sp-field-hint">
+                        {s.artistName} · {s.grant.payee.slice(0, 5)}…{s.grant.payee.slice(-5)}
+                      </p>
+                    </div>
+                    <span>{formatXlm(s.grant.minPrice)} XLM</span>
+                    <ActionDialog
+                      label="View terms"
+                      title={s.title + ' · ' + s.artistName}
+                      description={parts[i] + ' · ' + formatXlm(s.grant.minPrice) + ' XLM'}
+                    >
+                      <h3>License period · UTC</h3>
+                      <p>
+                        {utc(Number(s.grant.validFrom) * 1000).replace('T', ' ')} to{' '}
+                        {utc(Number(s.grant.validUntil) * 1000).replace('T', ' ')}
+                      </p>
+                      <h3>Permissions</h3>
+                      <p>{labels.filter((_, k) => s.grant.allowedFlags & (1 << k)).join(', ') || 'None'}</p>
+                      <h3>Agreement</h3>
+                      <p className="terms-copy">{s.agreement}</p>
+                      <h3>Payout address</h3>
+                      <code>{s.grant.payee}</code>
+                    </ActionDialog>
+                  </div>
+                ))}
+                <div className="sg-pay">
+                  <strong>Total before network fee</strong>
+                  <b>{total} XLM</b>
+                </div>
+                <button
+                  className="fc-btn fc-btn-primary mt-4"
+                  disabled={
+                    preview ||
+                    audioBusy ||
+                    !wallet ||
+                    !review ||
+                    !mix ||
+                    !!warnings.length ||
+                    !campaign.trim() ||
+                    !client.trim() ||
+                    !!pending
+                  }
+                  onClick={async () => {
+                    if (!wallet || !mix) return
+                    wait(true)
+                    fail('')
+                    try {
+                      const { checkout } = await import('./catalog/payment')
+                      open(
+                        await checkout(
+                          wallet,
+                          selected,
+                          sources,
+                          mix,
+                          client,
+                          campaign,
+                          seconds(start),
+                          seconds(end),
+                          canCut && recuts,
+                        ),
+                      )
+                    } catch (e) {
+                      fail(issue(e))
+                    } finally {
+                      wait(false)
+                    }
+                  }}
+                >
+                  {busy ? 'Checking transaction…' : 'Pay 3 musicians on Stellar Testnet'}
+                </button>
+                {(!wallet || preview) && (
+                  <p className="sp-field-hint">
+                    {preview
+                      ? 'Open the hosted Studio to connect a wallet.'
+                      : 'Connect a wallet to pay. Playback is free.'}
+                  </p>
+                )}
+                {pending && (
+                  <button className="fc-btn fc-btn-secondary" onClick={() => open(pending)}>
+                    Resume pending transaction
+                  </button>
+                )}
+              </div>
+            </section>
+          </fieldset>
+        )}
+      </div>
+      {wallet && (
+        <div className="fc-band">
+          <ActionDialog
+            label="Recent orders"
+            description="Orders for the connected wallet."
+            open={ordersOpen}
+            onOpenChange={showOrders}
+          >
+            <div className="action-list">
+              {local.map((j) => (
+                <p key={j.txHash}>
+                  <button
+                    className="fc-btn fc-btn-secondary"
+                    onClick={() => {
+                      showOrders(false)
+                      open(j)
+                    }}
+                  >
+                    {j.brief.label} · {j.txHash.slice(0, 10)}
+                  </button>
+                </p>
+              ))}
+              {remote
+                .filter((r) => !local.some((j) => j.txHash === r.tx_hash))
+                .map((r) => (
+                  <p key={r.tx_hash}>
+                    <a className="fc-btn fc-btn-secondary fc-btn-sm" href={testnetTxUrl(r.tx_hash)}>
+                      Ledger {r.ledger}
+                    </a>{' '}
+                    · Open the original browser for private terms.
+                  </p>
+                ))}
+              {!local.length && !remote.length && <p>No saved orders for this wallet.</p>}
+            </div>
+          </ActionDialog>
+        </div>
       )}
     </>
   )

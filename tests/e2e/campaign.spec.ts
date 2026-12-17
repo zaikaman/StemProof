@@ -16,6 +16,7 @@ test('three-file offline review authenticates the package, switches campaign and
       page.waitForEvent('download'),
       page.getByRole('button', { name: 'Campaign ' + id + '.spcheck' }).click(),
     ])
+    await page.keyboard.press('Escape')
     packages.push({
       name: file.suggestedFilename(),
       mimeType: 'application/octet-stream',

@@ -1,3 +1,4 @@
+export { ActionDialog } from './ActionDialog'
 export { StudioHeading } from './StudioHeading'
 export { activity, recordAction } from './activity'
 export { openEditor, takeEditorFiles } from './editorFiles'

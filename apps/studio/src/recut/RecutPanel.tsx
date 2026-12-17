@@ -190,8 +190,8 @@ export function RecutPanel({
                   {loadingExample && <Spinner size={13} />}
                   {loadingExample ? 'Loading example…' : 'Load example master'}
                 </button>
-                <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#examples">
-                  <span>Offline example files</span>
+                <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#listen">
+                  <span>Open guided demo</span>
                   <IconArrowRight size={14} />
                 </a>
               </div>
@@ -214,7 +214,7 @@ export function RecutPanel({
             <fieldset className="fieldset-reset" disabled={!!busy || loadingExample}>
               <div className="console-header-bar">
                 <p className="sp-field-hint">
-                  Get the original and any backup from the producer, the brief from the client and a review kit or separate policy and validator files. Confirm their source independently.
+                  Get the WAV and backup from the producer and the brief from the client. Use a separate reviewer’s kit or policy and validator files.
                 </p>
                 <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
                   <input
@@ -273,7 +273,7 @@ export function RecutPanel({
               </div>
               <div className="console-footer-bar">
                 <span className="sp-field-hint">
-                  The brief, policy and validator file can each be up to 128 KiB.
+                  Brief, policy and validators · 128 KiB each.
                 </span>
                 <button
                   type="submit"

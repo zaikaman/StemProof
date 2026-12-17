@@ -618,6 +618,9 @@ export function MobileLanding({
               <path d="M16 4v24M7 18l9 10 9-10" />
             </svg>
           </button>
+          {import.meta.env.STEMPROOF_SITE && chapter === 0 && (
+            <a className="m-listen" href="#verify">Verify WAV</a>
+          )}
           <button
             type="button"
             className="m-listen"

@@ -625,7 +625,7 @@
   letter-spacing: -0.03em;
   margin: 0 0 16px;
 }
-.m-landing .faq summary {
+.m-landing .faq .faq-question {
   border-top: 1px solid #ededed;
   padding: 1em 0;
   font-size: 1rem;
