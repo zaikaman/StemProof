@@ -21,8 +21,10 @@
   --signal-hover: #03573c;
   --signal-ink: #ffffff;
   background: radial-gradient(ellipse at 50% 36%, #fff9, transparent 80%), #ecece8;
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   height: 100vh;
   height: 100svh;
   overflow: hidden;
