@@ -4,7 +4,7 @@ import { TESTNET } from './deployment.ts'
 import { checkNetwork, rpcServer } from './network.ts'
 import { CheckoutError, type WalletNetworkInfo } from './errors.ts'
 
-export type WalletId = 'varial' | 'xbull' | 'lobstr' | 'hana' | 'albedo'
+export type WalletId = 'session' | 'varial' | 'xbull' | 'lobstr' | 'hana' | 'albedo'
 
 export interface WalletOption {
   id: WalletId
@@ -30,12 +30,22 @@ export interface Wallet {
 }
 
 export interface PayoutWallet extends Wallet {
-  signApproval(action: 'publish stem' | 'sign edition', digest: string): Promise<string>
+  signMessage(message: string): Promise<string>
+  signApproval(action: 'publish stem' | 'sign edition' | 'manage listing', digest: string): Promise<string>
   funded(): Promise<boolean>
   balance(): Promise<string | null>
 }
 
 const walletCatalog: readonly Omit<WalletOption, 'available'>[] = [
+  {
+    id: 'session',
+    name: '1-Click Testnet Session Wallet',
+    summary: 'Browser-local non-extractable Testnet wallet, auto-funded by Friendbot with zero extensions.',
+    url: 'https://friendbot.stellar.org/',
+    supportsMessageSign: true,
+    supportsNetworkCheck: true,
+    recommended: true,
+  },
   {
     id: 'varial',
     name: 'Freighter / Varial',
@@ -79,7 +89,7 @@ const walletCatalog: readonly Omit<WalletOption, 'available'>[] = [
   },
 ]
 
-async function loadModule(walletId: WalletId) {
+async function loadModule(walletId: Exclude<WalletId, 'session'>) {
   switch (walletId) {
     case 'varial': {
       const { VarialModule, VARIAL_ID } = await import('@creit.tech/stellar-wallets-kit/modules/varial')
@@ -151,6 +161,14 @@ async function readModuleNetwork(module: unknown): Promise<WalletNetworkInfo | n
 }
 
 async function probeWallet(meta: Omit<WalletOption, 'available'>): Promise<WalletOption> {
+  if (meta.id === 'session') {
+    const available = typeof crypto !== 'undefined' && typeof crypto.subtle !== 'undefined'
+    return {
+      ...meta,
+      available,
+      network: available ? describeWalletNetwork('TESTNET', Networks.TESTNET) : null,
+    }
+  }
   try {
     const { module } = await loadModule(meta.id)
     const available = await Promise.race([
@@ -166,6 +184,9 @@ async function probeWallet(meta: Omit<WalletOption, 'available'>): Promise<Walle
 
 /** Read the active wallet network silently without requesting account access. */
 export async function readWalletNetwork(walletId: WalletId = 'varial'): Promise<WalletNetworkInfo | null> {
+  if (walletId === 'session') {
+    return describeWalletNetwork('TESTNET', Networks.TESTNET)
+  }
   const meta = walletCatalog.find((entry) => entry.id === walletId)
   if (!meta?.supportsNetworkCheck) return null
   try {
@@ -203,6 +224,10 @@ export async function connectWallet(
   onChange: () => void,
   walletId: WalletId = 'varial',
 ): Promise<PayoutWallet> {
+  if (walletId === 'session') {
+    const { connectSessionWallet } = await import('./sessionWallet.ts')
+    return connectSessionWallet(onChange)
+  }
   const id = ++generation
   const [{ StellarWalletsKit: kit, Networks: kitNetworks }, { module, selectedWalletId }] = await Promise.all(
     [import('@creit.tech/stellar-wallets-kit'), loadModule(walletId)],
@@ -286,6 +311,7 @@ export async function connectWallet(
 
   return {
     account,
+    signMessage,
     ...walletMessages(signMessage),
     walletId,
     walletName: meta.name,

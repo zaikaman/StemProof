@@ -44,23 +44,32 @@ pub struct Terms {
     pub agreement: String,
 }
 pub fn public(p: &Purchase) -> Result<(), &'static str> {
+    let mut paid_count = 0u8;
     let mut total = 0u64;
     for (i, x) in p.items.iter().enumerate() {
+        let self_owned = x.payee == p.payer;
         if x.slot as usize != i
-            || x.payee == p.payer
-            || x.min_price.0 == 0
-            || x.price.0 < x.min_price.0
+            || (self_owned && x.price.0 != 0)
+            || (!self_owned && (x.min_price.0 == 0 || x.price.0 < x.min_price.0))
             || x.allowed_flags > 255
             || x.granted_flags & !x.allowed_flags != 0
             || x.use_code != 1
             || x.valid_from.0 >= x.valid_until.0
-            || p.items[..i]
-                .iter()
-                .any(|y| x.musician == y.musician || x.payee == y.payee || x.source == y.source)
+            || p.items[..i].iter().any(|y| {
+                x.source == y.source
+                    || (!(self_owned && y.payee == p.payer)
+                        && (x.musician == y.musician || x.payee == y.payee))
+            })
         {
             return Err("INVALID_ITEMS");
         }
-        total = total.checked_add(x.price.0).ok_or("PRICE_OVERFLOW")?;
+        if !self_owned {
+            paid_count += 1;
+            total = total.checked_add(x.price.0).ok_or("PRICE_OVERFLOW")?;
+        }
+    }
+    if paid_count == 0 || total == 0 {
+        return Err("INVALID_ITEMS");
     }
     Ok(())
 }
@@ -94,7 +103,7 @@ pub fn validate(p: &Purchase, terms: &[Terms; 3]) -> Result<(), &'static str> {
         {
             return Err("ARRANGEMENT_MISMATCH");
         }
-        if !x.matches_terms(t) {
+        if !x.matches_terms(p.payer, t) {
             return Err("TERMS_CHANGED");
         }
     }
@@ -102,8 +111,13 @@ pub fn validate(p: &Purchase, terms: &[Terms; 3]) -> Result<(), &'static str> {
 }
 
 impl Item {
-    pub fn matches_terms(&self, t: &Terms) -> bool {
-        self.price.0 >= self.min_price.0
+    pub fn matches_terms(&self, payer: Address<false>, t: &Terms) -> bool {
+        let valid_price = if self.payee == payer {
+            self.price.0 == 0
+        } else {
+            self.min_price.0 > 0 && self.price.0 >= self.min_price.0
+        };
+        valid_price
             && self.granted_flags & !self.allowed_flags == 0
             && t.flags == self.granted_flags
             && t.use_code == self.use_code

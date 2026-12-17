@@ -1,0 +1,267 @@
+import { execFile } from 'node:child_process'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import postgres from 'postgres'
+import type { Storage } from '../src/catalog.ts'
+
+const execFileAsync = promisify(execFile)
+
+async function findLocalPgServerDir(): Promise<string | null> {
+  const candidates: string[] = []
+  if (process.env.PG_BIN_DIR) candidates.push(process.env.PG_BIN_DIR)
+  const programFiles = process.env['ProgramFiles'] ?? 'C:\\Program Files'
+  const pgRoot = join(programFiles, 'PostgreSQL')
+  if (existsSync(pgRoot)) {
+    const entries = await readdir(pgRoot, { withFileTypes: true })
+    const versions = entries
+      .filter((e) => e.isDirectory() && /^\d+$/.test(e.name))
+      .map((e) => Number(e.name))
+      .sort((a, b) => b - a)
+    for (const v of versions) {
+      candidates.push(join(pgRoot, String(v), 'bin'))
+    }
+  }
+  const ext = process.platform === 'win32' ? '.exe' : ''
+  for (const binDir of candidates) {
+    const shareBki = resolve(binDir, '..', 'share', 'postgres.bki')
+    if (
+      existsSync(join(binDir, 'initdb' + ext)) &&
+      existsSync(join(binDir, 'pg_ctl' + ext)) &&
+      existsSync(shareBki)
+    ) {
+      return binDir
+    }
+  }
+  return null
+}
+
+async function allocateLoopbackPort(): Promise<number> {
+  return await new Promise((resolvePort, reject) => {
+    const srv = createServer()
+    srv.unref()
+    srv.on('error', reject)
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address()
+      const port = typeof addr === 'object' && addr ? addr.port : 0
+      srv.close((err) => {
+        if (err) reject(err)
+        else if (!port || port === 5432) reject(new Error('Failed to allocate disposable port'))
+        else resolvePort(port)
+      })
+    })
+  })
+}
+
+export interface DisposablePostgres {
+  sql: postgres.Sql
+  port: number
+  password: string
+  dataDir: string
+  databaseUrl: string
+  createIsolatedSchema(): Promise<{ sql: postgres.Sql; schema: string; cleanup(): Promise<void> }>
+  applySchemas(targetSql?: postgres.Sql): Promise<void>
+  stop(): Promise<void>
+}
+
+export async function startDisposablePostgres(): Promise<DisposablePostgres> {
+  const localBin = await findLocalPgServerDir()
+  const port = await allocateLoopbackPort()
+  const password = randomBytes(16).toString('hex')
+  let stopBackend: () => Promise<void>
+  let dataDir = ''
+
+  if (localBin) {
+    const ext = process.platform === 'win32' ? '.exe' : ''
+    const initdb = join(localBin, 'initdb' + ext)
+    const pgCtl = join(localBin, 'pg_ctl' + ext)
+    dataDir = await mkdtemp(join(tmpdir(), 'stemproof-pg-'))
+    const pwFile = join(tmpdir(), `stemproof-pg-pw-${randomUUID()}.txt`)
+    const logFile = join(dataDir, 'postgres.log')
+    let started = false
+    try {
+      await writeFile(pwFile, password + '\n', { mode: 0o600 })
+      await execFileAsync(initdb, [
+        '-D',
+        dataDir,
+        '-U',
+        'postgres',
+        '--auth=scram-sha-256',
+        '--pwfile=' + pwFile,
+        '-E',
+        'UTF8',
+        '--no-locale',
+      ])
+    } finally {
+      await rm(pwFile, { force: true })
+    }
+    try {
+      await execFileAsync(pgCtl, [
+        '-D',
+        dataDir,
+        '-o',
+        `-h 127.0.0.1 -p ${port} -k ${dataDir}`,
+        '-l',
+        logFile,
+        '-w',
+        'start',
+      ])
+      started = true
+    } catch (error) {
+      await rm(dataDir, { recursive: true, force: true })
+      throw error
+    }
+    stopBackend = async () => {
+      if (started) {
+        await execFileAsync(pgCtl, ['-D', dataDir, '-m', 'immediate', '-w', 'stop']).catch(() => {})
+      }
+      await rm(dataDir, { recursive: true, force: true })
+    }
+  } else {
+    const containerName = `stemproof-pg-${randomUUID().slice(0, 12)}`
+    dataDir = '/var/lib/postgresql/data'
+    await execFileAsync('docker', [
+      'run',
+      '--rm',
+      '-d',
+      '--name',
+      containerName,
+      '-p',
+      `127.0.0.1:${port}:5432`,
+      '-e',
+      'POSTGRES_USER=postgres',
+      '-e',
+      `POSTGRES_PASSWORD=${password}`,
+      '-e',
+      'POSTGRES_DB=postgres',
+      'postgres:17-alpine',
+    ])
+    stopBackend = async () => {
+      await execFileAsync('docker', ['rm', '-f', containerName]).catch(() => {})
+    }
+  }
+
+  const databaseUrl = `postgres://postgres:${password}@127.0.0.1:${port}/postgres?sslmode=disable`
+  let sql: postgres.Sql | undefined
+  try {
+    sql = postgres({
+      host: '127.0.0.1',
+      port,
+      username: 'postgres',
+      password,
+      database: 'postgres',
+      max: 4,
+      idle_timeout: 5,
+      connect_timeout: 5,
+      onnotice: () => {},
+    })
+
+    let info: { version: number; path: string } | undefined
+    for (let attempt = 0; attempt < 40; attempt++) {
+      try {
+        const rows = await sql.unsafe(
+          "select current_setting('server_version_num')::int as version, current_setting('data_directory') as path",
+        )
+        info = rows[0] as { version: number; path: string } | undefined
+        if (info) break
+      } catch {
+        await delay(250)
+      }
+    }
+    if (!info || Number(info.version) < 170000) {
+      throw new Error('Disposable PostgreSQL 17+ failed to become ready')
+    }
+    if (localBin && !String(info.path).includes('stemproof-pg-')) {
+      throw new Error('Unexpected local PostgreSQL data directory')
+    }
+
+    const activeSql = sql
+    const applySchemas = async (targetSql: postgres.Sql = activeSql) => {
+      const catalogSqlPath = fileURLToPath(new URL('../src/catalog-schema.sql', import.meta.url))
+      await targetSql.file(catalogSqlPath)
+      const marketplaceSqlPath = fileURLToPath(
+        new URL('../src/marketplace-schema.sql', import.meta.url),
+      )
+      if (existsSync(marketplaceSqlPath)) {
+        await targetSql.file(marketplaceSqlPath)
+      }
+    }
+
+    const createIsolatedSchema = async () => {
+      const schema = 'test_' + randomUUID().replaceAll('-', '')
+      await activeSql.unsafe(`CREATE SCHEMA ${schema}`)
+      const scoped = postgres({
+        host: '127.0.0.1',
+        port,
+        username: 'postgres',
+        password,
+        database: 'postgres',
+        max: 2,
+        idle_timeout: 5,
+        onnotice: () => {},
+        connection: { search_path: schema },
+      })
+      return {
+        sql: scoped,
+        schema,
+        async cleanup() {
+          await scoped.end({ timeout: 2 })
+          await activeSql.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`)
+        },
+      }
+    }
+
+    return {
+      sql: activeSql,
+      port,
+      password,
+      dataDir,
+      databaseUrl,
+      createIsolatedSchema,
+      applySchemas,
+      async stop() {
+        await activeSql.end({ timeout: 2 }).catch(() => {})
+        await stopBackend()
+      },
+    }
+  } catch (error) {
+    await sql?.end({ timeout: 2 }).catch(() => {})
+    await stopBackend()
+    throw error
+  }
+}
+
+export async function createTempStorage(): Promise<Storage & { dir: string; cleanup(): Promise<void> }> {
+  const dir = await mkdtemp(join(tmpdir(), 'stemproof-r2-'))
+  function safePath(key: string): string {
+    const clean = key.replace(/^\/+/, '')
+    const full = resolve(dir, clean)
+    if (!full.startsWith(resolve(dir) + (process.platform === 'win32' ? '\\' : '/')) && full !== resolve(dir)) {
+      throw new Error('Invalid storage key')
+    }
+    return full
+  }
+  return {
+    dir,
+    async get(key) {
+      return new Uint8Array(await readFile(safePath(key)))
+    },
+    async put(key, bytes) {
+      const target = safePath(key)
+      await mkdir(dirname(target), { recursive: true })
+      await writeFile(target, bytes, { flag: 'wx' })
+    },
+    async remove(key) {
+      await unlink(safePath(key))
+    },
+    async cleanup() {
+      await rm(dir, { recursive: true, force: true })
+    },
+  }
+}

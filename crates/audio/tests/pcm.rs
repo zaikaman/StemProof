@@ -1,11 +1,11 @@
 use stemproof_audio::pcm::*;
 #[test]
 fn boundaries() {
-    for n in [1, 1440000] {
+    for n in [1, 1_440_000, 5_760_000] {
         let bytes = vec![0; n * 2];
         assert_eq!(mono(&bytes, 48000, 1).unwrap().frames(), n as u32);
     }
-    for n in [0, 1, 3, 2880002] {
+    for n in [0, 1, 3, 11_520_002] {
         assert!(mono(&vec![0; n], 48000, 1).is_err())
     }
     assert!(mono(&[0, 0], 44100, 1).is_err());

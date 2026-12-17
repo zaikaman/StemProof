@@ -75,7 +75,7 @@ fn exact_bounds() {
     assert!(read(&w).is_err());
     assert!(Manifest::decode(&[255]).is_err());
     assert!(Manifest::decode(&vec![32; 131073]).is_err());
-    let long = vec![0; 2880001];
+    let long = vec![0; stemproof_package::limits::MONO + 1];
     assert!(
         Evidence {
             manifest: b"{}",

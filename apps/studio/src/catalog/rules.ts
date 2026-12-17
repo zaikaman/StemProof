@@ -1,5 +1,101 @@
+import { termsDigest } from '@stemproof/generated/stemproof.js'
 import type { Stem } from './api'
+import { totalStroops } from '../orders/money'
 import type { Arrangement } from '../orders/project'
+
+const encJson = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
+const toHex = (bytes: Uint8Array) => Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')
+
+export function isSelfOwned(stem: Pick<Stem, 'grant'>, payer?: string): boolean {
+  return Boolean(payer && stem.grant.payee === payer)
+}
+
+export function effectivePriceStroops(stem: Pick<Stem, 'grant'>, payer?: string): string {
+  return isSelfOwned(stem, payer) ? '0' : stem.grant.minPrice
+}
+
+export interface PricingSummary {
+  slots: { slot: number; selfOwned: boolean; priceStroops: string }[]
+  paidCount: number
+  selfCount: number
+  totalStroops: bigint
+  overflow: boolean
+}
+
+export function pricingSummary(stems: readonly Pick<Stem, 'grant'>[], payer?: string): PricingSummary {
+  let paidCount = 0
+  let selfCount = 0
+  const slots = stems.map((stem, index) => {
+    const selfOwned = isSelfOwned(stem, payer)
+    const priceStroops = selfOwned ? '0' : stem.grant.minPrice
+    if (selfOwned) selfCount++
+    else paidCount++
+    return {
+      slot: index,
+      selfOwned,
+      priceStroops,
+    }
+  })
+  try {
+    const total = totalStroops(slots.map((s) => s.priceStroops))
+    return { slots, paidCount, selfCount, totalStroops: total, overflow: false }
+  } catch {
+    return { slots, paidCount, selfCount, totalStroops: 0n, overflow: true }
+  }
+}
+
+export function selectionWarnings(stems: readonly Pick<Stem, 'grant'>[], payer?: string): string[] {
+  const messages: string[] = []
+  if (new Set(stems.map((s) => s.grant.source)).size !== stems.length) {
+    messages.push('Choose three different recordings.')
+  }
+  let duplicateExternal = false
+  for (let i = 0; i < stems.length && !duplicateExternal; i++) {
+    const current = stems[i]!
+    const currentSelf = isSelfOwned(current, payer)
+    for (let j = 0; j < i; j++) {
+      const prior = stems[j]!
+      const priorSelf = isSelfOwned(prior, payer)
+      if (
+        !(currentSelf && priorSelf) &&
+        (current.grant.payee === prior.grant.payee || current.grant.musician === prior.grant.musician)
+      ) {
+        duplicateExternal = true
+        break
+      }
+    }
+  }
+  if (duplicateExternal) {
+    messages.push('Choose different payees and musicians for external stems.')
+  }
+  const summary = pricingSummary(stems, payer)
+  if (stems.length === 3 && (summary.paidCount === 0 || (!summary.overflow && summary.totalStroops <= 0n))) {
+    messages.push('Include at least one external paid stem. All three stems cannot belong to the paying wallet.')
+  }
+  if (summary.overflow) {
+    messages.push('The combined price exceeds the checkout limit.')
+  }
+  return messages
+}
+
+export function buildCheckoutItems(
+  stems: readonly Stem[],
+  flags: readonly number[],
+  privateTerms: readonly unknown[],
+  payer: string,
+) {
+  const issues = selectionWarnings(stems, payer)
+  if (issues.length) {
+    throw Error(issues[0]!)
+  }
+  return stems.map(({ grant: { networkId, checkout, nativeSac, ...item }, grantSignature }, i) => ({
+    ...item,
+    grantSignature,
+    grantedFlags: flags[i]!,
+    price: effectivePriceStroops(stems[i]!, payer),
+    terms: toHex(termsDigest(encJson(privateTerms[i]))),
+  }))
+}
 
 export function blocked(stems: Stem[], mix: Arrangement) {
   return stems.flatMap(({ grant: g, title, artistName, frames }, i) => {

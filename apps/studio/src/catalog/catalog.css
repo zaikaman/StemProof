@@ -173,10 +173,27 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   width: 100%;
-  padding: 16px 0;
+  padding: 14px 0;
   border-top: 1px solid var(--border-muted);
   cursor: pointer;
+  text-align: left;
+}
+.sg-option-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.sg-option-meta .sp-field-hint {
+  margin: 0;
+  font-size: 12px;
+}
+.sg-option-status {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  font-weight: 540;
+  color: var(--accent);
 }
 .sg-option:hover:enabled {
   color: var(--accent);
@@ -188,12 +205,71 @@
 .sg-option span {
   font-size: 13px;
 }
+.sg-wallet-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-6, 6px);
+  border: 1px solid var(--border-faint);
+  background: var(--alpha-4);
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.sg-wallet-balance {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 540;
+  white-space: nowrap;
+}
+.sg-account-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  padding: 10px var(--studio-gutter);
+  border-bottom: 1px solid var(--border-faint);
+  background: var(--alpha-2);
+}
+.sg-account-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.sg-account-meta .sg-account {
+  padding: 0;
+  background: transparent;
+}
+.sg-self-price {
+  color: var(--pass, #047857);
+  font-weight: 600;
+}
+.sg-self-note {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--alpha-72);
+}
+.sg-wallet-cta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
 
-@media (max-width: 480px) {
+@media (max-width: 520px) {
   .studio-app .fc-topbar-title {
+    display: none;
+  }
+  .sg-wallet {
+    gap: 6px;
     font-size: 12px;
   }
-  .sg-wallet span {
+  .sg-wallet-pill {
     display: none;
   }
 }

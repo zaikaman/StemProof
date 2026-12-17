@@ -115,3 +115,75 @@ fn reused_id_cannot_replace_another_digest() {
     f.check_balances(60_000_000, false);
     CALLS.with_borrow(|c| assert!(c.is_empty()));
 }
+
+#[test]
+fn self_owned_checkout_requires_exact_external_sub_invocations_and_rolls_back_atomically() {
+    let f = fixture(0);
+    let self_payer = f.items.get(0).unwrap().payee;
+    let mut items = f.items.clone();
+    let mut s0 = items.get(0).unwrap();
+    s0.price = 0;
+    items.set(0, s0);
+
+    f.e.as_contract(&f.asset, || {
+        f.e.storage().persistent().set(&self_payer, &40_000_000i128)
+    });
+    let auth_for = |external_count: usize| -> SorobanAuthorizationEntry {
+        let transfers: std::vec::Vec<_> = items
+            .iter()
+            .filter(|x| x.payee != self_payer)
+            .take(external_count)
+            .map(|x| MockAuthInvoke {
+                contract: &f.asset,
+                fn_name: "transfer",
+                args: (self_payer.clone(), x.payee, i128::from(x.price)).into_val(&f.e),
+                sub_invokes: &[],
+            })
+            .collect();
+        SorobanAuthorizationEntry {
+            credentials: SorobanCredentials::SourceAccount,
+            root_invocation: MockAuthInvoke {
+                contract: &f.id,
+                fn_name: "checkout",
+                args: (self_payer.clone(), f.oid.clone(), items.clone()).into_val(&f.e),
+                sub_invokes: &transfers,
+            }
+            .into(),
+        }
+    };
+
+    f.e.host()
+        .set_source_account((&self_payer).try_into().unwrap())
+        .unwrap();
+    let client = f.client();
+
+    // Missing the 2nd external transfer authorization must roll back the 1st transfer atomically.
+    f.e.set_auths(&[auth_for(1)]);
+    assert!(client.try_checkout(&self_payer, &f.oid, &items).is_err());
+    assert!(f.e.events().all().events().is_empty());
+    CALLS.with_borrow_mut(|c| {
+        assert_eq!(c.as_slice(), [40_000_000]);
+        c.clear();
+    });
+    assert_eq!(client.settled(&self_payer, &f.oid), None);
+    let balance = |addr: &Address| {
+        f.e.as_contract(&f.asset, || {
+            f.e.storage().persistent().get::<_, i128>(addr).unwrap_or(0)
+        })
+    };
+    assert_eq!(balance(&self_payer), 40_000_000);
+    assert_eq!(balance(&items.get(1).unwrap().payee), 0);
+
+    // Exact 2 external transfer authorizations succeed with 3 events (2 transfers + 1 settled).
+    f.e.set_auths(&[auth_for(2)]);
+    let digest = client.checkout(&self_payer, &f.oid, &items);
+    assert_eq!(f.e.events().all().events().len(), 3);
+    assert_eq!(
+        f.e.as_contract(&f.id, || hash::order(&f.e, &f.asset, &self_payer, &f.oid, &items).unwrap()),
+        digest
+    );
+    assert_eq!(balance(&self_payer), 0);
+    assert_eq!(balance(&items.get(1).unwrap().payee), 20_000_000);
+    assert_eq!(balance(&items.get(2).unwrap().payee), 20_000_000);
+    CALLS.with_borrow(|c| assert_eq!(c.len(), 2));
+}

@@ -97,7 +97,8 @@ fn bind(p: &Purchase, tx: Hash, proof: &Authenticated, n: &Network) -> Result<()
     if return_value.0 != transfers::bytes(&digest::order(p).0) {
         return Err("WRONG_RETURN");
     }
-    if events.len() != 4 {
+    let paid_count = p.items.iter().filter(|x| x.payee != p.payer).count();
+    if events.len() != paid_count + 1 {
         return Err("PAYOUT_MISMATCH");
     }
     transfers::check(p, &events.iter().map(|x| x.0.clone()).collect::<Vec<_>>())

@@ -25,7 +25,9 @@ pub fn pay(
     );
     let sac = soroban_sdk::token::Client::new(e, asset);
     for x in items.iter() {
-        sac.transfer(payer, &x.payee, &i128::from(x.price))
+        if x.payee != *payer {
+            sac.transfer(payer, &x.payee, &i128::from(x.price));
+        }
     }
     Ok(())
 }

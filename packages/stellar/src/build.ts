@@ -24,6 +24,12 @@ function positive(value: string) {
   return BigInt(value)
 }
 
+function nonNegative(value: string) {
+  if (!/^(0|[1-9]\d{0,19})$/.test(value) || BigInt(value) > 0xffffffffffffffffn)
+    throw new CheckoutError('InvalidItems')
+  return BigInt(value)
+}
+
 function authorize(call: xdr.InvokeContractArgs, children: xdr.SorobanAuthorizedInvocation[] = []) {
   return new xdr.SorobanAuthorizedInvocation({
     function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(call),
@@ -37,11 +43,20 @@ export function checkoutOperation(p: Purchase, profile: Profile) {
   if (
     !StrKey.isValidEd25519PublicKey(p.payer) ||
     p.items.length !== 3 ||
-    (['musician', 'source', 'payee'] as const).some((k) => new Set(p.items.map((i) => i[k])).size !== 3)
+    new Set(p.items.map((i) => i.source)).size !== 3
   )
     throw new CheckoutError('InvalidItems')
+  let paidCount = 0
+  let total = 0n
   const items: StandingItem[] = p.items.map((i, slot) => {
-    if (i.slot !== slot || !StrKey.isValidEd25519PublicKey(i.payee) || i.payee === p.payer)
+    if (i.slot !== slot || !StrKey.isValidEd25519PublicKey(i.payee))
+      throw new CheckoutError('InvalidItems')
+    const selfOwned = i.payee === p.payer
+    if (
+      p.items
+        .slice(0, slot)
+        .some((y) => !(selfOwned && y.payee === p.payer) && (y.payee === i.payee || y.musician === i.musician))
+    )
       throw new CheckoutError('InvalidItems')
     if (
       !/^(0|[1-9]\d{0,19})$/.test(i.validFrom) ||
@@ -50,7 +65,19 @@ export function checkoutOperation(p: Purchase, profile: Profile) {
       ![i.allowedFlags, i.grantedFlags].every((f) => Number.isInteger(f) && f >= 0 && f <= 255)
     )
       throw new CheckoutError('InvalidItems')
-    if (positive(i.price) < positive(i.minPrice)) throw new CheckoutError('PriceTooLow')
+    let price: bigint
+    let minPrice: bigint
+    if (selfOwned) {
+      minPrice = nonNegative(i.minPrice)
+      price = nonNegative(i.price)
+      if (price !== 0n) throw new CheckoutError('InvalidItems')
+    } else {
+      minPrice = positive(i.minPrice)
+      price = positive(i.price)
+      if (price < minPrice) throw new CheckoutError('PriceTooLow')
+      paidCount++
+      total += price
+    }
     if (i.grantedFlags & ~i.allowedFlags) throw new CheckoutError('PermissionExceeded')
     return {
       slot,
@@ -58,8 +85,8 @@ export function checkoutOperation(p: Purchase, profile: Profile) {
       source: bytes(i.source),
       terms: bytes(i.terms),
       payee: i.payee,
-      price: positive(i.price),
-      min_price: positive(i.minPrice),
+      price,
+      min_price: minPrice,
       allowed_flags: i.allowedFlags,
       granted_flags: i.grantedFlags,
       use_code: i.useCode,
@@ -69,7 +96,7 @@ export function checkoutOperation(p: Purchase, profile: Profile) {
       grant_signature: bytes(i.grantSignature, 64),
     }
   })
-  if (items.reduce((n, i) => n + i.price, 0n) > 0xffffffffffffffffn) throw new CheckoutError('InvalidItems')
+  if (paidCount === 0 || total <= 0n || total > 0xffffffffffffffffn) throw new CheckoutError('InvalidItems')
   const { spec } = new Client({
     contractId: p.checkout,
     networkPassphrase: profile.networkPassphrase,
@@ -80,19 +107,21 @@ export function checkoutOperation(p: Purchase, profile: Profile) {
     functionName: 'checkout',
     args: spec.funcArgsToScVals('checkout', { payer: p.payer, order_id: bytes(p.orderId), items }),
   })
-  const transfers = items.map((i) =>
-    authorize(
-      new xdr.InvokeContractArgs({
-        contractAddress: new Address(p.nativeSac).toScAddress(),
-        functionName: 'transfer',
-        args: [
-          new Address(p.payer).toScVal(),
-          new Address(i.payee).toScVal(),
-          nativeToScVal(i.price, { type: 'i128' }),
-        ],
-      }),
-    ),
-  )
+  const transfers = items
+    .filter((i) => i.payee !== p.payer)
+    .map((i) =>
+      authorize(
+        new xdr.InvokeContractArgs({
+          contractAddress: new Address(p.nativeSac).toScAddress(),
+          functionName: 'transfer',
+          args: [
+            new Address(p.payer).toScVal(),
+            new Address(i.payee).toScVal(),
+            nativeToScVal(i.price, { type: 'i128' }),
+          ],
+        }),
+      ),
+    )
   return Operation.invokeHostFunction({
     func: xdr.HostFunction.hostFunctionTypeInvokeContract(root),
     auth: [

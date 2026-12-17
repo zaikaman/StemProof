@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][ValidateSet('a','b')][string]$Order,
 $ErrorActionPreference='Stop'
 $exe="$env:LOCALAPPDATA/StemProof/tools/bin/exnode.exe"
 if ((Get-FileHash $exe).Hash -ne 'D71E8BC57DAFABA1B03349D65DBCF452444E27C06AB58F1AB71CAADE14978C10') {throw 'Unexpected exnode'}
-$rpc=& "$PSScriptRoot/../assert-testnet.ps1" -NetworkProfile testnet-p30-20261217-v2
+$rpc=& "$PSScriptRoot/../assert-testnet.ps1" -NetworkProfile testnet-p30-20261218-v2-1
 $folder="fixtures/receipts/$Order"
 $dest="$folder/proof.json"
 if (Test-Path $dest) {throw 'Refusing to overwrite saved proof'}

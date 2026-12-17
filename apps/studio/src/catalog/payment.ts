@@ -15,7 +15,6 @@ import {
 } from '@stemproof/stellar'
 import {
   checkRecipe,
-  termsDigest,
   validateOrder,
   renderMix,
   editionDigest,
@@ -28,7 +27,14 @@ import { ReceiptClient } from '../receipts/client'
 import { verifyReceipt } from '../receipts/verify'
 import { enc, hex, record, TESTNET, trust, type Stem } from './api'
 import type { MonoSource } from '../media/import'
-export { blocked } from './rules'
+export {
+  blocked,
+  buildCheckoutItems,
+  isSelfOwned,
+  effectivePriceStroops,
+  pricingSummary,
+  selectionWarnings,
+} from './rules'
 
 type Brief = {
   schema: string
@@ -58,7 +64,7 @@ const db = new Dexie('stemproof-standing')
 db.version(1).stores({ orders: 'txHash,account,created' })
 export const orders: Table<Journal, string> = db.table('orders')
 export type { Journal }
-import { blocked } from './rules'
+import { blocked, buildCheckoutItems, selectionWarnings } from './rules'
 
 export async function checkout(
   wallet: PayoutWallet,
@@ -74,8 +80,9 @@ export async function checkout(
   const account = wallet.account,
     editor = hex(StrKey.decodeEd25519PublicKey(account))
   const { networkId, checkout, nativeSac, epoch: profile } = TESTNET
-  if (blocked(stems, mix).length || /[\p{Cc}\p{Cf}]/u.test(client + campaign))
-    throw Error('Check the grant restrictions and campaign text.')
+  const violations = [...blocked(stems, mix), ...selectionWarnings(stems, account)]
+  if (violations.length || /[\p{Cc}\p{Cf}]/u.test(client + campaign))
+    throw Error(violations[0] ?? 'Check the grant restrictions and campaign text.')
   const setup = await trust()
   const brief = {
     schema: 'stemproof/brief/1',
@@ -104,13 +111,7 @@ export async function checkout(
     initialRecipe: flags.every((f) => f & 64) ? null : hex(recipe),
     agreement: s.agreement,
   }))
-  const items = stems.map(({ grant: { networkId, checkout, nativeSac, ...item }, grantSignature }, i) => ({
-    ...item,
-    grantSignature,
-    grantedFlags: flags[i]!,
-    price: item.minPrice,
-    terms: hex(termsDigest(enc(privateTerms[i]))),
-  }))
+  const items = buildCheckoutItems(stems, flags, privateTerms, account)
   const purchase = { networkId, checkout, nativeSac, orderId: randomId(), payer: account, items }
   const order = { profile, purchase, privateTerms }
   const digest = validateOrder(enc(order), setup.policy)

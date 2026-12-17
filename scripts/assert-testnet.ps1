@@ -2,7 +2,7 @@
 param([string]$NetworkProfile)
 $ErrorActionPreference = 'Stop'
 # Local epoch identifier. Re-enrol the profile and trust snapshot after a reset.
-if (![string]::Equals($NetworkProfile, 'testnet-p30-20261217-v2', [StringComparison]::Ordinal)) { throw 'Unknown or non-testnet profile' }
+if (![string]::Equals($NetworkProfile, 'testnet-p30-20261218-v2-1', [StringComparison]::Ordinal)) { throw 'Unknown or non-testnet profile' }
 $uri = 'https://soroban-testnet.stellar.org'
 $reply = Invoke-RestMethod -Uri $uri -Method Post -ContentType 'application/json' `
     -TimeoutSec 10 -MaximumRedirection 0 `

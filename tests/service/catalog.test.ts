@@ -30,3 +30,13 @@ test('catalog migration contains only additive table definitions', () => {
   for (const statement of statements)
     expect(statement).toMatch(/^CREATE TABLE IF NOT EXISTS (catalog_stems|license_orders) \(/)
 })
+
+test('marketplace migration is strictly additive and defines v2.1 marketplace tables', () => {
+  const sql = readFileSync('apps/workspace-service/src/marketplace-schema.sql', 'utf8')
+  expect(sql).not.toMatch(/\b(DROP\s+TABLE|DELETE\s+FROM|TRUNCATE)\b/i)
+  expect(sql).toMatch(/CHECK\s*\(frames\s*>\s*0\s*AND\s*frames\s*<=\s*5760000\)/i)
+  for (const table of ['musician_profiles', 'action_nonces', 'review_links', 'review_versions', 'review_comments']) {
+    expect(sql).toContain(`CREATE TABLE IF NOT EXISTS ${table}`)
+  }
+  expect(sql).toContain('ADD COLUMN IF NOT EXISTS item_payouts jsonb')
+})

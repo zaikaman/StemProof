@@ -4,25 +4,32 @@ pub fn items(e: &Env, payer: &Address, items: &Vec<StandingItem>) -> Result<(), 
     if items.len() != 3 {
         return Err(Error::InvalidItems);
     }
+    let mut paid_count = 0u32;
     let mut total = 0u64;
     for (i, x) in items.iter().enumerate() {
         hash::account(&x.payee)?;
+        let self_owned = x.payee == *payer;
         if x.slot != i as u32
-            || x.min_price == 0
             || x.allowed_flags > 255
             || x.granted_flags > 255
             || x.use_code != 1
             || x.valid_from >= x.valid_until
-            || x.payee == *payer
-            || items
-                .iter()
-                .take(i)
-                .any(|y| x.source == y.source || x.payee == y.payee || x.musician == y.musician)
+            || (self_owned && x.price != 0)
+            || (!self_owned && x.min_price == 0)
+            || items.iter().take(i).any(|y| {
+                x.source == y.source
+                    || (!(self_owned && y.payee == *payer)
+                        && (x.payee == y.payee || x.musician == y.musician))
+            })
         {
             return Err(Error::InvalidItems);
         }
-        if x.price < x.min_price {
-            return Err(Error::PriceTooLow);
+        if !self_owned {
+            if x.price < x.min_price {
+                return Err(Error::PriceTooLow);
+            }
+            paid_count += 1;
+            total = total.checked_add(x.price).ok_or(Error::InvalidItems)?;
         }
         if x.granted_flags & !x.allowed_flags != 0 {
             return Err(Error::PermissionExceeded);
@@ -33,7 +40,9 @@ pub fn items(e: &Env, payer: &Address, items: &Vec<StandingItem>) -> Result<(), 
         if e.ledger().timestamp() >= x.valid_until {
             return Err(Error::Expired);
         }
-        total = total.checked_add(x.price).ok_or(Error::InvalidItems)?;
+    }
+    if paid_count == 0 || total == 0 {
+        return Err(Error::InvalidItems);
     }
     Ok(())
 }

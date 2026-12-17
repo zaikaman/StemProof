@@ -8,7 +8,7 @@ const {TransactionBuilder,Networks,Keypair,Asset,Address,rpc}=createRequire(
   new URL('../../packages/stellar/package.json',import.meta.url))('@stellar/stellar-sdk')
 const [stage,hash]=process.argv.slice(2)
 assert(['upload','constructor'].includes(stage))
-const url=execFileSync('pwsh',['-NoProfile','-File','scripts/assert-testnet.ps1','-NetworkProfile','testnet-p30-20261217-v2'],{encoding:'utf8'}).trim()
+const url=execFileSync('pwsh',['-NoProfile','-File','scripts/assert-testnet.ps1','-NetworkProfile','testnet-p30-20261218-v2-1'],{encoding:'utf8'}).trim()
 assert.equal(url,'https://soroban-testnet.stellar.org')
 const file='.local/'+stage
 const review=JSON.parse(readFileSync(file+'.json','utf8'))
@@ -18,9 +18,9 @@ assert.equal(review.hash,hash)
 assert.equal(tx.source,review.payer)
 assert.equal(tx.operations.length,1)
 assert(!tx.operations[0].source)
-assert(BigInt(tx.fee)<=(stage==='upload'?20000000n:30000000n))
+assert(BigInt(tx.fee)<=(stage==='upload'?100000000n:100000000n))
 assert(Number(tx.timeBounds.maxTime)>Date.now()/1000)
-const wasmHash='a8e7e17dd1c33e1feb0961e812fe976211fc8290c4c4a625ab75f97218307d87'
+const wasmHash='b8501c885aab74800352a375f35df7e986be45db091f3977dddd0a29643b8115'
 const op=tx.operations[0].func
 if(stage==='upload'){
   assert.equal(createHash('sha256').update(op.value).digest('hex'),wasmHash)

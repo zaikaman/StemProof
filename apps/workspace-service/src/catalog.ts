@@ -11,6 +11,7 @@ import { z } from 'zod'
 import * as wasm from '../../../generated/stemproof.js'
 import { TESTNET as net } from '../../../packages/stellar/src/deployment.ts'
 import { lookup } from '../../../packages/stellar/src/lookup.ts'
+import { mountAuthNonceRoutes } from './authNonce.ts'
 import type { Purchase } from '../../../packages/stellar/src/types.ts'
 
 export interface Storage {
@@ -85,7 +86,7 @@ export function validateStem(data: unknown, audio: Uint8Array) {
   const { grant: g, agreement, grantSignature } = stem
   const { frames, digest } = JSON.parse(wasm.importMono(audio))
   if (
-    frames > 1440000 ||
+    frames > 5760000 ||
     digest !== g.source ||
     BigInt(g.validUntil) > 253402300799n ||
     hex(wasm.agreementDigest(agreement)) !== g.agreementDigest ||
@@ -116,8 +117,12 @@ values(${id},${g.slot},${title},${artistName},${g.musician},${g.payee},${g.sourc
   }
   return id
 }
+export async function applyMarketplaceSchema(sql: postgres.Sql) {
+  await sql.file(fileURLToPath(new URL('./marketplace-schema.sql', import.meta.url)))
+}
 export async function seedDefaultStems(sql: postgres.Sql, storage: Storage) {
   await sql.file(fileURLToPath(new URL('./catalog-schema.sql', import.meta.url)))
+  await applyMarketplaceSchema(sql)
   await sql`create index if not exists catalog_stems_active_idx on catalog_stems (checkout_contract, network_id, slot, created_at desc)`
   await sql`create index if not exists license_orders_payer_created_idx on license_orders (payer_wallet, created_at desc)`
   const seeds = submission.array().parse(JSON.parse(file('fixtures/catalog.json').toString()))
@@ -166,6 +171,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     deploymentWasmHash,
     firstLedger,
     validatorsSha256,
+    maxDurationSeconds: 120,
     catalogReady: true,
   })
   const capabilitiesEtag = '"' + createHash('sha256').update(capabilitiesJson).digest('hex').slice(0, 32) + '"'
@@ -271,6 +277,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     await sql`select 1`
     return c.json({ ready: true })
   })
+  mountAuthNonceRoutes(app, sql)
   app.get('/api/v2/capabilities', (c) => {
     c.header('Cache-Control', 'public, max-age=300')
     c.header('ETag', capabilitiesEtag)

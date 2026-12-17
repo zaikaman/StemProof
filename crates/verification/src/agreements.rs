@@ -7,7 +7,7 @@ pub(crate) fn grants(m: &Manifest) -> Vec<Finding> {
     let mut rows = Vec::with_capacity(7);
     for (slot, (item, grant)) in m.purchase.items.iter().zip(&m.private_terms).enumerate() {
         let terms = digest::terms(grant);
-        let commitment = if item.matches_terms(grant) {
+        let commitment = if item.matches_terms(m.purchase.payer, grant) {
             Finding::new(Check::Signatures, Some(slot), Status::Pass, "TERMS_MATCH")
                 .detail("The original UTF-8 agreement and permissions match the committed terms.")
         } else {

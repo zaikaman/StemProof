@@ -1,19 +1,38 @@
-import { lazy, Suspense, useEffect, useState, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, useRef } from 'react'
 import { ActionDialog, StudioHeading, PageSkeleton, testnetTxUrl } from '@stemproof/ui'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { Studio } from './timeline/Studio'
-import { originalMix, randomId, type Arrangement } from './orders/project'
-import { formatXlm, totalStroops } from './orders/money'
+import { originalMix, randomId, replaceTrack, type Arrangement } from './orders/project'
+import { formatXlm } from './orders/money'
 import type { MonoSource } from './media/import'
-import { audio, history, issue, labels, list, parts, seconds, utc, type Stem } from './catalog/api'
+import {
+  audio,
+  history,
+  isSelfOwned,
+  issue,
+  labels,
+  list,
+  parts,
+  pricingSummary,
+  seconds,
+  selectionWarnings,
+  utc,
+  type Stem,
+} from './catalog/api'
 import { blocked } from './catalog/rules'
 import type { Journal } from './catalog/payment'
+import { useWallet } from './wallet/WalletContext'
 
 const Delivery = lazy(() => import('./catalog/Delivery').then((m) => ({ default: m.Delivery })))
 
 type Props = { wallet: PayoutWallet | undefined }
 export function StudioWorkspace({ wallet }: Props) {
+  const { busy: walletBusy, connectSession, setPickerOpen } = useWallet()
   const focusPart = useRef<number | null>(null)
+  const prevSelectedRef = useRef<Stem[]>([])
+  const mixRef = useRef<Arrangement | undefined>(undefined)
+  const walletAccountRef = useRef(wallet?.account)
+  walletAccountRef.current = wallet?.account
   const [ordersOpen, showOrders] = useState(location.hash === '#orders')
   const [review, setReview] = useState(false)
   const [catalog, set] = useState<Stem[]>([])
@@ -36,14 +55,19 @@ export function StudioWorkspace({ wallet }: Props) {
   const [local, recent] = useState<Journal[]>([])
   const [remote, more] = useState<Awaited<ReturnType<typeof history>>>([])
   const [session] = useState(randomId)
+  const updateMix = useCallback((next: Arrangement | undefined) => {
+    mixRef.current = next
+    change(next)
+  }, [])
   useEffect(() => {
     if (active && active.account !== wallet?.account) open(undefined)
   }, [wallet, active])
   useEffect(() => {
     let closed = false
     fail('')
+    prevSelectedRef.current = []
     load([])
-    change(undefined)
+    updateMix(undefined)
     setReview(false)
     list(retry > 0)
       .then((data) => {
@@ -51,8 +75,11 @@ export function StudioWorkspace({ wallet }: Props) {
         const choices = parts.map((_, i) => {
           const rows = data.filter((s) => s.grant.slot === i)
           const item =
-            rows.find((s) => s.id === requested) ??
-            rows.find((s) => s.seeded && s.grant.allowedFlags === 127) ??
+            (requested ? rows.find((s) => s.id === requested) : undefined) ??
+            rows.find(
+              (s) => s.seeded && s.grant.allowedFlags === 127 && s.grant.payee !== walletAccountRef.current,
+            ) ??
+            rows.find((s) => s.grant.payee !== walletAccountRef.current) ??
             rows[0]
           if (!item) throw Error('No active ' + parts[i] + ' recording.')
           return item
@@ -81,12 +108,13 @@ export function StudioWorkspace({ wallet }: Props) {
     return () => {
       closed = true
     }
-  }, [retry])
+  }, [retry, updateMix])
   useEffect(() => {
     let closed = false
     if (!selected.length) {
+      prevSelectedRef.current = []
       load([])
-      change(undefined)
+      updateMix(undefined)
       setAudioBusy(false)
       return
     }
@@ -94,8 +122,21 @@ export function StudioWorkspace({ wallet }: Props) {
     Promise.all(selected.map(audio))
       .then((data) => {
         if (!closed) {
+          let nextMix: Arrangement
+          if (prevSelectedRef.current.length === selected.length && mixRef.current) {
+            let merged = mixRef.current
+            for (let i = 0; i < selected.length; i++) {
+              if (prevSelectedRef.current[i]?.id !== selected[i]?.id) {
+                merged = replaceTrack(merged, i, data[i]!.frames)
+              }
+            }
+            nextMix = merged
+          } else {
+            nextMix = originalMix(data)
+          }
+          prevSelectedRef.current = selected
+          updateMix(nextMix)
           load(data)
-          change(originalMix(data))
           setAudioBusy(false)
         }
       })
@@ -108,7 +149,7 @@ export function StudioWorkspace({ wallet }: Props) {
     return () => {
       closed = true
     }
-  }, [selected])
+  }, [selected, updateMix])
   useEffect(() => {
     let closed = false
     recent([])
@@ -134,7 +175,8 @@ export function StudioWorkspace({ wallet }: Props) {
   }, [wallet, active])
   const preview = selected.some((s) => s.id === s.grantSignature)
   const canCut = selected.every((s) => s.grant.allowedFlags & 64)
-  const warnings = mix ? blocked(selected, mix) : []
+  const pricing = pricingSummary(selected, wallet?.account)
+  const warnings = [...(mix ? blocked(selected, mix) : []), ...selectionWarnings(selected, wallet?.account)]
 
   if (
     review &&
@@ -146,19 +188,16 @@ export function StudioWorkspace({ wallet }: Props) {
       !(Number(seconds(start)) < Number(seconds(end))))
   )
     warnings.push('Choose dates within every signed license window.')
-  if (
-    new Set(selected.map((s) => s.grant.payee)).size !== selected.length ||
-    new Set(selected.map((s) => s.grant.source)).size !== selected.length ||
-    new Set(selected.map((s) => s.grant.musician)).size !== selected.length ||
-    selected.some((s) => s.grant.payee === wallet?.account)
-  )
-    warnings.push('Choose three different recordings and payees, separate from the paying wallet.')
-  let total = ''
-  try {
-    total = formatXlm(totalStroops(selected.map((s) => s.grant.minPrice)))
-  } catch {
-    warnings.push('The combined price exceeds the checkout limit.')
-  }
+  const total = pricing.overflow ? '' : formatXlm(pricing.totalStroops)
+  const payLabel = busy
+    ? 'Checking transaction…'
+    : pricing.paidCount === 3
+      ? 'Pay 3 musicians on Stellar Testnet'
+      : pricing.paidCount === 2
+        ? 'Pay 2 musicians on Stellar Testnet'
+        : pricing.paidCount === 1
+          ? 'Pay 1 musician on Stellar Testnet'
+          : 'Pay musicians on Stellar Testnet'
   const pending = local.find((j) => !j.attempt && !j.expired)
   const pickers = selected.map((s, i) => (
     <div className="sg-part" key={s.id}>
@@ -174,7 +213,6 @@ export function StudioWorkspace({ wallet }: Props) {
         onChange={(e) => {
           focusPart.current = i
           load([])
-          change(undefined)
           setAudioBusy(true)
           fail('')
           choose(selected.map((x, k) => (k === i ? catalog.find((y) => y.id === e.target.value)! : x)))
@@ -184,7 +222,8 @@ export function StudioWorkspace({ wallet }: Props) {
           .filter((x) => x.grant.slot === i)
           .map((x) => (
             <option key={x.id} value={x.id}>
-              {x.title} · {x.artistName} · {formatXlm(x.grant.minPrice)} XLM
+              {x.title} · {x.artistName} ·{' '}
+              {isSelfOwned(x, wallet?.account) ? '0 XLM (Your stem)' : formatXlm(x.grant.minPrice) + ' XLM'}
             </option>
           ))}
       </select>
@@ -216,7 +255,7 @@ export function StudioWorkspace({ wallet }: Props) {
           actions={
             !!selected.length && (
               <div className="sg-row">
-                {!review && <strong>{total} XLM</strong>}
+                {!review && <strong>{total || '0'} XLM</strong>}
                 <button
                   type="button"
                   className={'fc-btn ' + (review ? 'fc-btn-secondary' : 'fc-btn-primary')}
@@ -249,14 +288,15 @@ export function StudioWorkspace({ wallet }: Props) {
                 </p>
               )}
               {!audioBusy && !sources.length && <div className="fc-band sg-grid">{pickers}</div>}
-              {sources.length === 3 && (
+              {sources.length === 3 && mix && (
                 <Studio
                   key={selected.map((x) => x.id).join()}
                   sources={sources}
+                  initialArrangement={mix}
                   orderId={session}
                   reviewing={review || !!active}
                   credits={pickers}
-                  onChange={change}
+                  onChange={updateMix}
                 />
               )}
             </div>
@@ -298,40 +338,50 @@ export function StudioWorkspace({ wallet }: Props) {
               </div>
               <div>
                 <h2>Musician payouts</h2>
-                {selected.map((s, i) => (
-                  <div className="sg-pay" key={s.id}>
-                    <div>
-                      <strong>
-                        {parts[i]} · {s.title}
-                      </strong>
-                      <p className="sp-field-hint">
-                        {s.artistName} · {s.grant.payee.slice(0, 5)}…{s.grant.payee.slice(-5)}
-                      </p>
+                {selected.map((s, i) => {
+                  const self = isSelfOwned(s, wallet?.account)
+                  const priceText = self ? '0 XLM (Your stem)' : formatXlm(s.grant.minPrice) + ' XLM'
+                  return (
+                    <div className="sg-pay" key={s.id}>
+                      <div>
+                        <strong>
+                          {parts[i]} · {s.title}
+                        </strong>
+                        <p className="sp-field-hint">
+                          {s.artistName} · {s.grant.payee.slice(0, 5)}…{s.grant.payee.slice(-5)}
+                        </p>
+                      </div>
+                      <span className={self ? 'sg-self-price' : undefined}>{priceText}</span>
+                      <ActionDialog
+                        label="View terms"
+                        title={s.title + ' · ' + s.artistName}
+                        description={parts[i] + ' · ' + priceText}
+                      >
+                        <h3>License period · UTC</h3>
+                        <p>
+                          {utc(Number(s.grant.validFrom) * 1000).replace('T', ' ')} to{' '}
+                          {utc(Number(s.grant.validUntil) * 1000).replace('T', ' ')}
+                        </p>
+                        <h3>Permissions</h3>
+                        <p>{labels.filter((_, k) => s.grant.allowedFlags & (1 << k)).join(', ') || 'None'}</p>
+                        <h3>Agreement</h3>
+                        <p className="terms-copy">{s.agreement}</p>
+                        <h3>Payout address</h3>
+                        <code>{s.grant.payee}</code>
+                      </ActionDialog>
                     </div>
-                    <span>{formatXlm(s.grant.minPrice)} XLM</span>
-                    <ActionDialog
-                      label="View terms"
-                      title={s.title + ' · ' + s.artistName}
-                      description={parts[i] + ' · ' + formatXlm(s.grant.minPrice) + ' XLM'}
-                    >
-                      <h3>License period · UTC</h3>
-                      <p>
-                        {utc(Number(s.grant.validFrom) * 1000).replace('T', ' ')} to{' '}
-                        {utc(Number(s.grant.validUntil) * 1000).replace('T', ' ')}
-                      </p>
-                      <h3>Permissions</h3>
-                      <p>{labels.filter((_, k) => s.grant.allowedFlags & (1 << k)).join(', ') || 'None'}</p>
-                      <h3>Agreement</h3>
-                      <p className="terms-copy">{s.agreement}</p>
-                      <h3>Payout address</h3>
-                      <code>{s.grant.payee}</code>
-                    </ActionDialog>
-                  </div>
-                ))}
+                  )
+                })}
                 <div className="sg-pay">
                   <strong>Total before network fee</strong>
-                  <b>{total} XLM</b>
+                  <b>{total || '0'} XLM</b>
                 </div>
+                {pricing.selfCount > 0 && pricing.paidCount > 0 && (
+                  <p className="sg-self-note">
+                    Self-owned {pricing.selfCount === 1 ? 'stem is' : 'stems are'} included at 0 XLM with zero
+                    self-transfer.
+                  </p>
+                )}
                 <button
                   className="fc-btn fc-btn-primary mt-4"
                   disabled={
@@ -371,14 +421,30 @@ export function StudioWorkspace({ wallet }: Props) {
                     }
                   }}
                 >
-                  {busy ? 'Checking transaction…' : 'Pay 3 musicians on Stellar Testnet'}
+                  {payLabel}
                 </button>
-                {(!wallet || preview) && (
-                  <p className="sp-field-hint">
-                    {preview
-                      ? 'Open the hosted Studio to connect a wallet.'
-                      : 'Connect a wallet to pay. Playback is free.'}
-                  </p>
+                {preview && (
+                  <p className="sp-field-hint">Open the hosted Studio to connect a wallet.</p>
+                )}
+                {!wallet && !preview && (
+                  <div className="sg-wallet-cta">
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-secondary fc-btn-sm"
+                      disabled={walletBusy}
+                      onClick={() => void connectSession()}
+                    >
+                      {walletBusy ? 'Activating…' : 'Use Testnet wallet'}
+                    </button>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-sm"
+                      onClick={() => setPickerOpen(true)}
+                    >
+                      Connect wallet
+                    </button>
+                    <span className="sp-field-hint">Playback is free.</span>
+                  </div>
                 )}
                 {pending && (
                   <button className="fc-btn fc-btn-secondary" onClick={() => open(pending)}>

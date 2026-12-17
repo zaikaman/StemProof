@@ -106,10 +106,10 @@ fn return_mutation() {
 
 const POLICY: &[u8] = include_bytes!("../../../fixtures/trust/policy.json");
 const VALIDATORS: &[u8] = include_bytes!("../../../fixtures/trust/validators.toml");
-const EPOCH: &str = "testnet-p30-20261217-v2";
+const EPOCH: &str = "testnet-p30-20261218-v2-1";
 #[test]
 fn certified_pair() {
-    for (name, other, ledger) in [("a", "b", 6297829), ("b", "a", 6297831)] {
+    for (name, other, ledger) in [("a", "b", 6301558), ("b", "a", 6301576)] {
         let load = |slot: &str, f: &str| {
             std::fs::read(format!("../../fixtures/receipts/{slot}/{f}.json")).unwrap()
         };
@@ -155,4 +155,27 @@ fn certified_pair() {
         events.swap(0, 1);
         assert_eq!(test(&b), "INVALID_PROOF");
     }
+}
+
+#[test]
+fn self_owned_envelope_and_expected_events_match_paid_external_count() {
+    use stemproof_verification::transfers;
+
+    let mut p = purchase();
+    p.items[0].payee = p.payer;
+    p.items[0].price.0 = 0;
+
+    let one_self_invoke = envelope::invocation(&p);
+    assert_eq!(one_self_invoke.auth[0].root_invocation.sub_invocations.len(), 2);
+    let one_self_events = transfers::expected(&p);
+    assert_eq!(one_self_events.len(), 3);
+    assert!(transfers::check(&p, &one_self_events).is_ok());
+
+    p.items[1].payee = p.payer;
+    p.items[1].price.0 = 0;
+    let two_self_invoke = envelope::invocation(&p);
+    assert_eq!(two_self_invoke.auth[0].root_invocation.sub_invocations.len(), 1);
+    let two_self_events = transfers::expected(&p);
+    assert_eq!(two_self_events.len(), 2);
+    assert!(transfers::check(&p, &two_self_events).is_ok());
 }

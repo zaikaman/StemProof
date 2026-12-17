@@ -107,7 +107,7 @@ test('detectWallets probes availability without requesting account access and fu
     networkPassphrase: Networks.PUBLIC,
   })
   const wallets = await detectWallets()
-  expect(wallets.map((w) => w.id)).toEqual(['varial', 'xbull', 'lobstr', 'hana', 'albedo'])
+  expect(wallets.map((w) => w.id)).toEqual(['session', 'varial', 'xbull', 'lobstr', 'hana', 'albedo'])
   expect(wallets.find((w) => w.id === 'varial')?.available).toBe(true)
   expect(wallets.find((w) => w.id === 'varial')?.network).toEqual({
     network: 'PUBLIC',

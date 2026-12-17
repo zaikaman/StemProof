@@ -24,7 +24,7 @@ test('one durable registration survives missing RPC data and interrupted assembl
       const port = await Promise.race([started, exit.then(() => 0)])
       expect(port).toBeGreaterThan(0)
       const base = 'http://127.0.0.1:' + port
-      const job = base + '/v1/receipts/testnet-p30-20261217-v2/' + hash
+      const job = base + '/v1/receipts/testnet-p30-20261218-v2-1/' + hash
       const state = async () => (await (await fetch(job)).json()).state
       expect((await fetch(base + '/ready')).ok).toBe(true)
       if (stage === 'invisible') {

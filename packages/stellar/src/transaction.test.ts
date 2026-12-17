@@ -8,7 +8,7 @@ import { inspect } from './inspect.ts'
 import { preflight, spendable } from './simulate.ts'
 import { simulationError } from './errors.ts'
 
-const profile = resolveProfile('testnet-p30-20261217-v2')
+const profile = resolveProfile('testnet-p30-20261218-v2-1')
 const p = order.purchase
 const historic = new Transaction(capture.envelopeXdr, Networks.TESTNET)
 const envelope = historic.toEnvelope()
@@ -92,4 +92,84 @@ test('explicit contract errors are distinguishable from unknown simulation failu
   expect(simulationError('HostError: Error(Contract, #5)').code).toBe('AlreadySettled')
   expect(simulationError('HostError: Error(Contract, #6)').code).toBe('OrderConflict')
   expect(simulationError('diagnostics unavailable').code).toBe('SimulationFailed')
+})
+
+describe('v2.1 self-owned slot encoding and preflight', () => {
+  test('encodes 1 or 2 self-owned slots with zero price and only external transfer auths', () => {
+    const account = new Account(p.payer, '7')
+    const oneSelf = {
+      ...p,
+      items: p.items.map((item, idx) =>
+        idx === 0 ? { ...item, payee: p.payer, price: '0' } : item,
+      ),
+    }
+    const txOne = build(oneSelf, account, profile, Number(p.items[0]!.validFrom))
+    const rawOne = txOne.toEnvelope()
+    if (rawOne.type !== 'envelopeTypeTx') throw Error('Unexpected envelope')
+    const assembledOne = xdr.TransactionEnvelope.envelopeTypeTx(
+      new xdr.TransactionV1Envelope({
+        tx: new xdr.Transaction({ ...rawOne.value.tx, ext: tx.ext }),
+        signatures: [],
+      }),
+    ).toXDR('base64')
+    const decodedOne = inspect(oneSelf, assembledOne, profile, false)
+    expect(decodedOne.txHash).toMatch(/^[a-f0-9]{64}$/)
+    const opOne = txOne.operations[0]
+    expect(opOne?.type).toBe('invokeHostFunction')
+    if (opOne?.type === 'invokeHostFunction') {
+      expect(opOne.auth?.[0]?.rootInvocation.subInvocations).toHaveLength(2)
+    }
+    // Self-owned slot marked fresh does not trigger TransferFailed reserve check.
+    expect(() => preflight(oneSelf, [true, false, false], 80_000_000n, 5_000_000n, 100n)).not.toThrow()
+
+    // 2 self-owned slots with same payee/musician and distinct sources encode 1 external transfer.
+    const twoSelf = {
+      ...p,
+      items: p.items.map((item, idx) =>
+        idx < 2
+          ? {
+              ...item,
+              payee: p.payer,
+              musician: p.items[0]!.musician,
+              minPrice: '0',
+              price: '0',
+            }
+          : item,
+      ),
+    }
+    const txTwo = build(twoSelf, account, profile, Number(p.items[0]!.validFrom))
+    const opTwo = txTwo.operations[0]
+    if (opTwo?.type === 'invokeHostFunction') {
+      expect(opTwo.auth?.[0]?.rootInvocation.subInvocations).toHaveLength(1)
+    }
+
+    // Reject self-owned with price > 0, duplicate source across self-owned, external minPrice == 0, and 3 self-owned.
+    const badPrice = {
+      ...p,
+      items: p.items.map((item, idx) => (idx === 0 ? { ...item, payee: p.payer, price: '100' } : item)),
+    }
+    expect(() => build(badPrice, account, profile, Number(p.items[0]!.validFrom))).toThrow(/InvalidItems/)
+
+    const dupSource = {
+      ...twoSelf,
+      items: twoSelf.items.map((item, idx) =>
+        idx === 1 ? { ...item, source: twoSelf.items[0]!.source } : item,
+      ),
+    }
+    expect(() => build(dupSource, account, profile, Number(p.items[0]!.validFrom))).toThrow(/InvalidItems/)
+
+    const threeSelf = {
+      ...twoSelf,
+      items: twoSelf.items.map((item, idx) =>
+        idx === 2 ? { ...item, payee: p.payer, musician: p.items[0]!.musician, minPrice: '0', price: '0' } : item,
+      ),
+    }
+    expect(() => build(threeSelf, account, profile, Number(p.items[0]!.validFrom))).toThrow(/InvalidItems/)
+
+    const zeroExternalMin = {
+      ...p,
+      items: p.items.map((item, idx) => (idx === 2 ? { ...item, minPrice: '0' } : item)),
+    }
+    expect(() => build(zeroExternalMin, account, profile, Number(p.items[0]!.validFrom))).toThrow(/InvalidItems/)
+  })
 })

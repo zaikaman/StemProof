@@ -92,18 +92,20 @@ const PrecisionMatrix = memo(function PrecisionMatrix({
 
 export function Studio({
   sources,
+  initialArrangement,
   orderId,
   credits,
   reviewing,
   onChange,
 }: {
   sources: MonoSource[]
+  initialArrangement?: Arrangement
   orderId: string
   credits: React.ReactNode[]
   reviewing: boolean
   onChange: (value: Arrangement) => void
 }) {
-  const [store] = useState(() => createTimeline(sources, originalMix(sources)))
+  const [store] = useState(() => createTimeline(sources, initialArrangement ?? originalMix(sources)))
   const recipe = useStore(store, (s) => s.recipe)
   const revision = useStore(store, (s) => s.revision)
   const dirty = useStore(store, (s) => s.dirty)
@@ -218,7 +220,7 @@ export function Studio({
           {!reviewing && <Transport store={store} locked={locked} root={root} />}
           {sources.map((source, i) => (
             <Track
-              key={source.digest}
+              key={i + ':' + source.digest}
               source={source}
               slot={i}
               store={store}

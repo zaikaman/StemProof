@@ -1,6 +1,6 @@
 //! Byte budgets apply before allocating decoded records or copying field data.
-pub const WAV: usize = 40 << 20;
-pub const EVIDENCE: usize = 32 << 20;
+pub const WAV: usize = 96 << 20;
+pub const EVIDENCE: usize = 60 << 20;
 pub const PROOF: usize = 20 << 20;
 pub const RECORD: usize = 128 << 10;
 pub const MONO: usize = stemproof_audio::pcm::MAX * 2;

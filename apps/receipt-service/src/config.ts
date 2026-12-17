@@ -10,8 +10,8 @@ export const TESTNET = Object.freeze({
   nativeSac: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
   archive: 'https://history.stellar.org/prd/core-testnet/core_testnet_001',
 
-  profile: 'testnet-p30-20261217-v2',
-  checkout: 'CCVS2KKPBXL7MNUITYYMWUTF3QA2DHXMZ47PMPBPQEQ7VFHCN3OI3PHP',
+  profile: 'testnet-p30-20261218-v2-1',
+  checkout: 'CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ',
 })
 
 export type Profile = Readonly<{

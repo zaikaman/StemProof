@@ -1,5 +1,5 @@
 use sha2::{Digest, Sha256};
-pub const MAX: usize = 1440000;
+pub const MAX: usize = 5_760_000;
 #[derive(Clone, Copy, Debug)]
 pub struct Pcm<'a, const CHANNELS: usize>(&'a [u8]);
 pub fn mono(bytes: &[u8], rate: u32, channels: u16) -> Result<Pcm<'_, 1>, &'static str> {

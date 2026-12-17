@@ -1,43 +1,43 @@
 {
   "schema": "stemproof/policy/2",
-  "policyId": "3125b7e8d83774c18015f8a109033f514bab265d876849863145cb8d3a1d746d",
-  "issuedAt": "1797512838",
+  "policyId": "5224d09004b3354008055c5991526fe74d8903a61e643b017db40ffa71a1e9d5",
+  "issuedAt": "1797531437",
   "networkPassphrase": "Test SDF Network ; September 2015",
-  "epoch": "testnet-p30-20261217-v2",
-  "firstLedger": 6297780,
-  "lastLedger": 6299280,
+  "epoch": "testnet-p30-20261218-v2-1",
+  "firstLedger": 6301544,
+  "lastLedger": 6303044,
   "protocol": 30,
   "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-  "checkout": "CCVS2KKPBXL7MNUITYYMWUTF3QA2DHXMZ47PMPBPQEQ7VFHCN3OI3PHP",
-  "deploymentWasmHash": "a8e7e17dd1c33e1feb0961e812fe976211fc8290c4c4a625ab75f97218307d87",
+  "checkout": "CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ",
+  "deploymentWasmHash": "b8501c885aab74800352a375f35df7e986be45db091f3977dddd0a29643b8115",
   "validatorFileSha256": "786131630c44fa78204ca057a24f6d32d01ed619de87a10f50d242174bcafecb",
   "signers": [
     {
       "participantId": "02552e8e009b3552afec1501f914f173180b01a41a46058a2be89a8b1a7e01ad",
-      "role": "musician",
       "publicKey": "02552e8e009b3552afec1501f914f173180b01a41a46058a2be89a8b1a7e01ad",
+      "role": "musician",
       "displayLabel": "Controlled demo Maya",
       "payout": "GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A"
     },
     {
       "participantId": "d92977612716c36e445cf1a4e8ae0614a3dffbf89d2ad28a559d612898223537",
-      "role": "musician",
       "publicKey": "d92977612716c36e445cf1a4e8ae0614a3dffbf89d2ad28a559d612898223537",
+      "role": "musician",
       "displayLabel": "Controlled demo James",
       "payout": "GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM"
     },
     {
       "participantId": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
-      "role": "musician",
       "publicKey": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
+      "role": "musician",
       "displayLabel": "Controlled demo Sofia",
       "payout": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY"
     },
     {
       "participantId": "c68723d4d13104df66a0f3a1d49e0080fdb07e289ab0043541c10e809b7118b8",
-      "role": "editor",
       "publicKey": "c68723d4d13104df66a0f3a1d49e0080fdb07e289ab0043541c10e809b7118b8",
-      "displayLabel": "Controlled demo editor"
+      "role": "editor",
+      "displayLabel": "Controlled demo producer"
     }
   ]
 }

@@ -176,9 +176,9 @@ fn session_enrollment_requires_explicit_roster_and_preserves_history() {
             Err("NO_COVERAGE")
         );
     }
-    old.check(&m.purchase, &old.epoch, 6297829, 30).unwrap();
+    old.check(&m.purchase, &old.epoch, 6301558, 30).unwrap();
     assert_eq!(
-        current.check(&m.purchase, &current.epoch, 6297829, 30),
+        current.check(&m.purchase, &current.epoch, 6301558, 30),
         Err("NO_COVERAGE")
     );
     for invalid in [POLICY, &serde_json::to_vec(&m).unwrap(), b"{}"] {
@@ -285,4 +285,37 @@ fn wallet_binding_requires_policy_and_matching_key() {
             .count(),
         2
     );
+}
+
+#[test]
+fn self_owned_slots_pass_recognition_while_external_duplicates_fail() {
+    let mut m = manifest();
+    let mut p = snapshot();
+    p.as_object_mut().unwrap().remove("signers");
+
+    // 1 self-owned slot (slot 0 musician & payee equal payer) passes recognition cleanly.
+    let payer_key = stemproof_package::scalars::Fixed(m.purchase.payer.0);
+    m.purchase.items[0].musician = payer_key;
+    m.purchase.items[0].payee = m.purchase.payer;
+    m.purchase.items[0].price.0 = 0;
+    let one_self = recognize(&m, &p);
+    assert_eq!(one_self.len(), 4);
+    assert!(one_self.iter().all(|f| f["status"] == "pass"));
+
+    // 2 self-owned slots (slot 0 & slot 1) with distinct source digests also pass recognition.
+    m.purchase.items[1].musician = payer_key;
+    m.purchase.items[1].payee = m.purchase.payer;
+    m.purchase.items[1].price.0 = 0;
+    m.purchase.items[1].source.0[0] ^= 1;
+    let two_self = recognize(&m, &p);
+    assert_eq!(two_self.len(), 4);
+    assert!(two_self.iter().all(|f| f["status"] == "pass"));
+
+    // External duplicate payout still fails even when slot 0 is self-owned.
+    m.purchase.items[1].payee = m.purchase.items[2].payee;
+    m.purchase.items[1].musician = m.purchase.items[2].musician;
+    m.purchase.items[1].price = m.purchase.items[2].min_price;
+    let dup_ext = recognize(&m, &p);
+    assert!(dup_ext.iter().any(|f| f["reason"] == "DUPLICATE_MUSICIAN" && f["status"] == "fail"));
+    assert!(dup_ext.iter().any(|f| f["reason"] == "DUPLICATE_PAYOUT" && f["status"] == "fail"));
 }

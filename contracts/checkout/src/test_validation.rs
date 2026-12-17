@@ -78,3 +78,91 @@ fn largest_representable_sum_is_valid_before_signature_checks() {
     items.set(2, x);
     assert_eq!(validate::items(&f.e, &f.payer, &items), Ok(()));
 }
+
+#[test]
+fn self_owned_slots_allow_zero_price_and_require_at_least_one_paid_external_slot() {
+    let f = fixture(0);
+    f.e.mock_all_auths();
+    let client = f.client();
+
+    // 1 self-owned slot (using slot 0's musician/payee as payer with price = 0, keeping signed min_price > 0)
+    let self_payer = f.items.get(0).unwrap().payee;
+    f.e.as_contract(&f.asset, || {
+        f.e.storage().persistent().set(&self_payer, &40_000_000i128)
+    });
+    let mut one_self = f.items.clone();
+    let mut slot0 = one_self.get(0).unwrap();
+    slot0.price = 0;
+    one_self.set(0, slot0);
+
+    // Self-owned slot with non-zero price must be rejected.
+    assert_eq!(
+        client.try_checkout(&self_payer, &f.oid, &f.items),
+        Err(Ok(Error::InvalidItems))
+    );
+
+    assert_eq!(validate::items(&f.e, &self_payer, &one_self), Ok(()));
+    let settled = client.checkout(&self_payer, &f.oid, &one_self);
+    assert_eq!(f.e.events().all().events().len(), 3);
+    assert_eq!(
+        f.e.as_contract(&f.id, || hash::order(&f.e, &f.asset, &self_payer, &f.oid, &one_self).unwrap()),
+        settled
+    );
+    CALLS.with_borrow(|c| assert_eq!(c.as_slice(), [40_000_000, 20_000_000]));
+    let balance = |addr: &Address| {
+        f.e.as_contract(&f.asset, || {
+            f.e.storage().persistent().get::<_, i128>(addr).unwrap_or(0)
+        })
+    };
+    assert_eq!(balance(&self_payer), 0);
+    assert_eq!(balance(&one_self.get(1).unwrap().payee), 20_000_000);
+    assert_eq!(balance(&one_self.get(2).unwrap().payee), 20_000_000);
+
+    // Validation with min_price == 0 and price == 0 on 1 or 2 self-owned slots passes.
+    let mut two_self = one_self.clone();
+    let mut s0 = two_self.get(0).unwrap();
+    s0.min_price = 0;
+    two_self.set(0, s0.clone());
+    assert_eq!(validate::items(&f.e, &self_payer, &two_self), Ok(()));
+
+    let mut s1 = two_self.get(1).unwrap();
+    s1.payee = self_payer.clone();
+    s1.musician = s0.musician.clone();
+    s1.min_price = 0;
+    s1.price = 0;
+    two_self.set(1, s1);
+    assert_eq!(validate::items(&f.e, &self_payer, &two_self), Ok(()));
+
+    // Duplicate source across 2 self-owned slots must fail.
+    let mut dup_source = two_self.clone();
+    let mut s1_dup = dup_source.get(1).unwrap();
+    s1_dup.source = s0.source.clone();
+    dup_source.set(1, s1_dup);
+    assert_eq!(
+        validate::items(&f.e, &self_payer, &dup_source),
+        Err(Error::InvalidItems)
+    );
+
+    // 3 self-owned slots (0 paid external slots) must fail.
+    let mut three_self = two_self.clone();
+    let mut s2 = three_self.get(2).unwrap();
+    s2.payee = self_payer.clone();
+    s2.musician = s0.musician.clone();
+    s2.min_price = 0;
+    s2.price = 0;
+    three_self.set(2, s2);
+    assert_eq!(
+        validate::items(&f.e, &self_payer, &three_self),
+        Err(Error::InvalidItems)
+    );
+
+    // External slot with min_price == 0 must fail.
+    let mut bad_ext = f.items.clone();
+    let mut ext2 = bad_ext.get(2).unwrap();
+    ext2.min_price = 0;
+    bad_ext.set(2, ext2);
+    assert_eq!(
+        validate::items(&f.e, &f.payer, &bad_ext),
+        Err(Error::InvalidItems)
+    );
+}

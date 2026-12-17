@@ -1,10 +1,10 @@
 {
   "purchase": {
     "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-    "checkout": "CCVS2KKPBXL7MNUITYYMWUTF3QA2DHXMZ47PMPBPQEQ7VFHCN3OI3PHP",
+    "checkout": "CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ",
     "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
     "payer": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
-    "orderId": "36027bf6f4126a8df727ba0aa4d4e3621852536eeb4b1c3f99ec8a32645ef8e0",
+    "orderId": "4c3ce2742b4aba5261d456ddcfa47be7e77d663f811b51f8ff7f1bc57f18076f",
     "items": [
       {
         "slot": 0,
@@ -14,13 +14,13 @@
         "minPrice": "20000000",
         "allowedFlags": 127,
         "useCode": 1,
-        "validFrom": "1797512491",
-        "validUntil": "1860584791",
+        "validFrom": "1797531137",
+        "validUntil": "1860603437",
         "agreementDigest": "6c455894ae3945b0111f691bbb60325ee419b91b1e4d7233cdc23406fb74fe46",
-        "grantSignature": "141daddfe167396b86029dbc4f5c2bd337ad46983ebe07021f49a1cf3ae194e09c21a9fa8ca0ef9a6b3fdd198fd35c081be1c2b8a74d414c75ec6545c40b4500",
+        "grantSignature": "7f443babe30972cd8eccc5553c653689b23dca8bb22a8e7644a334955d1eee79beaf0be7afa18cf006401d3c7c1a21012acf6b2f98c0e60b39030ff090a4ec05",
         "price": "20000000",
         "grantedFlags": 127,
-        "terms": "02890fb149d8a342c057a1935d5d05e9c45640f740111786fc663b4ff348748f"
+        "terms": "1b76ecb7cebee44db6293491d1574e6e1f2fb6f4ebcfe57eb22915cd7b6164b8"
       },
       {
         "slot": 1,
@@ -30,13 +30,13 @@
         "minPrice": "30000000",
         "allowedFlags": 127,
         "useCode": 1,
-        "validFrom": "1797512491",
-        "validUntil": "1860584791",
+        "validFrom": "1797531137",
+        "validUntil": "1860603437",
         "agreementDigest": "9113853d2d25a7b5c2716d9b63700498a51706e560f8cb221844c17d27d863cf",
-        "grantSignature": "2a095d0f8636d5c12c5b1bc113302c05a3163581fb18c4230ce506cbeb101f3fa4d1671a594dc280854e975ef5380fda948288b73ffa015390177638dcb2480e",
+        "grantSignature": "ac01d2ab079fca50d926fb5c18f83394c441a1ea23a9dfe39f035da6965d83e44462cc3d2fa4abf4ccc7c4275ed1c65cf3631cf662e065cc5df16ee97f064003",
         "price": "30000000",
         "grantedFlags": 127,
-        "terms": "dd2dd4f662242b0dd5ae334a3ed10afeecfb1efdd1bc2ad089059643c05b9155"
+        "terms": "2687e16666bc6b6695dbc62b69bd8125eebc1249010b898a55869050eec8efd6"
       },
       {
         "slot": 2,
@@ -46,15 +46,15 @@
         "minPrice": "40000000",
         "allowedFlags": 127,
         "useCode": 1,
-        "validFrom": "1797512491",
-        "validUntil": "1860584791",
+        "validFrom": "1797531137",
+        "validUntil": "1860603437",
         "agreementDigest": "3ca1d3593c3423443be64c399984154b743125676c2fd9cf8b7e6629bd5795f9",
-        "grantSignature": "f3b34b15370e6e40140784607621f417c27b72a76c910f94b868c9e1b19cd2db4a509411a5de83cf00bc3900e2247274ad08e31391ff725fdb6e77914cd33b03",
+        "grantSignature": "f4cfc3663d773316c344427679e1dc72d6748818f353e60a15e790d8299e3ccad62a686701e25cb24d5c047fe2e5d428132677b649892eed1c2dcf3f4307680e",
         "price": "40000000",
         "grantedFlags": 127,
-        "terms": "9c0d030a72c741dedf788651c4d035db1ea2e3cd3ef7d609b7b8ed56596e7465"
+        "terms": "945ababe52e7084a20fe91e470c12cda13e8287fbc857bdd28fd2a16a1a9955e"
       }
     ]
   },
-  "transactionHash": "678cc734586c5fc3dbed50af2e1c952f3d7c2a6505bee90e2ca51b05d809150d"
+  "transactionHash": "699aa323efd447f51ada8d731e6cf9755496382c66a6f7afca11b49d916b72ee"
 }

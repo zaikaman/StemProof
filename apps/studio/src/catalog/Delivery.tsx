@@ -63,16 +63,28 @@ export function Delivery({ entry, wallet, close }: Props & { entry: Journal; clo
             <div>
               <StatusBadge tone="pass">Settled · Ledger {j.attempt.ledger}</StatusBadge>
             </div>
-            {paymentSummary(j.order, j.attempt, j.digest).transfers.map((t) => (
-              <div className="sg-pay" key={t.slot}>
-                <span>{j.stems[t.slot]?.artistName}</span>
-                <b>+{formatXlm(t.price)} XLM</b>
-                <code>{t.payee}</code>
-                <span className="sp-mono">
-                  {formatXlm(t.before)} → {formatXlm(t.after)} XLM
-                </span>
-              </div>
-            ))}
+            {paymentSummary(j.order, j.attempt, j.digest).transfers.map((t) => {
+              const selfOwned = t.payee === j.order.purchase.payer
+              return (
+                <div className="sg-pay" key={t.slot}>
+                  <span>
+                    {j.stems[t.slot]?.artistName}
+                    {selfOwned && j.stems[t.slot]?.title ? ' · ' + j.stems[t.slot]?.title : ''}
+                  </span>
+                  {selfOwned ? (
+                    <b className="sg-self-price">0 XLM (Your stem)</b>
+                  ) : (
+                    <b>+{formatXlm(t.price)} XLM</b>
+                  )}
+                  <code>{t.payee}</code>
+                  <span className="sp-mono">
+                    {selfOwned
+                      ? 'No self-transfer · bound in signed license'
+                      : formatXlm(t.before) + ' → ' + formatXlm(t.after) + ' XLM'}
+                  </span>
+                </div>
+              )
+            })}
           </>
         )}
         <p role="status">{status}</p>

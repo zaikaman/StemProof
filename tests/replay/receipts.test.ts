@@ -20,10 +20,10 @@ beforeAll(() => { initSync({module: readFileSync('generated/stemproof_bg.wasm')}
 
 test('authenticate real receipt and reject borrowed proof, changed terms and stale trust', () => {
   const order = orderA()
-  expect(verifyReceipt(order, txHash, proof, policy, validators)).toMatchObject({ledger:6297829,txHash})
+  expect(verifyReceipt(order, txHash, proof, policy, validators)).toMatchObject({ledger:6301558,txHash})
   expect(() => verifyReceipt(order, txHash, other, policy, validators)).toThrow()
   expect(() => verifyReceipt(order, txHash, proof, policy, new Uint8Array())).toThrow()
-  const expired = Buffer.from(JSON.stringify({...JSON.parse(policy.toString()),lastLedger:6297828}))
+  const expired = Buffer.from(JSON.stringify({...JSON.parse(policy.toString()),lastLedger:6301557}))
   expect(() => verifyReceipt(order, txHash, proof, expired, validators)).toThrow()
   order.privateTerms[0].agreement += '!'
   expect(() => verifyReceipt(order, txHash, proof, policy, validators)).toThrow()

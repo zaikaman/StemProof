@@ -27,7 +27,7 @@ fn event(id: [u8; 32], topics: Vec<ScVal>, data: ScVal) -> ContractEvent {
 }
 pub fn expected(p: &Purchase) -> Vec<ContractEvent> {
     let mut events = Vec::with_capacity(4);
-    for x in &p.items {
+    for x in p.items.iter().filter(|x| x.payee != p.payer) {
         events.push(event(
             p.native_sac.0,
             vec![

@@ -9,7 +9,7 @@ if(!StrKey.isValidEd25519PublicKey(payer)||!['upload','constructor'].includes(st
   throw Error('Invalid testnet simulation profile')
 const wasm=readFileSync('target/wasm32v1-none/release/stemproof_checkout.wasm')
 const wasmHash=createHash('sha256').update(wasm).digest()
-if(wasmHash.toString('hex')!=='a8e7e17dd1c33e1feb0961e812fe976211fc8290c4c4a625ab75f97218307d87')
+if(wasmHash.toString('hex')!=='b8501c885aab74800352a375f35df7e986be45db091f3977dddd0a29643b8115')
   throw Error('Re-review changed contract before simulation')
 const server=new rpc.Server(url,{timeout:10000})
 const account=await server.getAccount(payer)

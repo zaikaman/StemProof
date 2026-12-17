@@ -31,7 +31,10 @@ pub fn order(
         // Reusing that key or destination across slots is independently visible,
         // even if the roster is missing or the receipt cannot be checked.
         let prior = &purchase.items[..i];
-        if prior.iter().any(|x| x.musician == item.musician) {
+        if prior.iter().any(|x| {
+            x.musician == item.musician
+                && !(x.payee == purchase.payer && item.payee == purchase.payer)
+        }) {
             findings.push(
                 Finding::new(
                     Check::Recognition,
@@ -45,7 +48,10 @@ pub fn order(
                 ),
             );
         }
-        if prior.iter().any(|x| x.payee == item.payee) {
+        if prior
+            .iter()
+            .any(|x| x.payee == item.payee && item.payee != purchase.payer)
+        {
             findings.push(Finding::new(Check::Recognition, Some(i), Status::Fail, "DUPLICATE_PAYOUT")
                 .values("distinct payout account", item.payee)
                 .detail("An earlier slot pays this account. Request independently confirmed destinations."));

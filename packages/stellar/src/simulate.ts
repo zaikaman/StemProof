@@ -13,7 +13,7 @@ export function spendable(balance:bigint, reserve:bigint, subentries:number,
 
 export function preflight(p:Purchase, fresh:boolean[], available:bigint, reserve:bigint, fee:bigint) {
   if (reserve<=0n || fee<=0n || fee>10_000_000n) throw new CheckoutError('SimulationFailed')
-  if (p.items.some((i,n)=>fresh[n] && BigInt(i.price)<2n*reserve)) throw new CheckoutError('TransferFailed')
+  if (p.items.some((i,n)=>i.payee!==p.payer && fresh[n] && BigInt(i.price)<2n*reserve)) throw new CheckoutError('TransferFailed')
   if (p.items.reduce((total,i)=>total+BigInt(i.price),fee)>available) throw new CheckoutError('InsufficientFunds')
 }
 
@@ -28,10 +28,15 @@ async function balances(server:rpc.Server,p:Purchase,profile:Profile) {
   }))
   const payerKey = accountKey(p.payer)
   const destinations = p.items.map(i=>accountKey(i.payee))
+  const uniqueKeys = new Map<string, xdr.LedgerKey>()
+  for (const key of [instanceKey, payerKey, ...destinations]) {
+    const encoded = key.toXDR('base64')
+    if (!uniqueKeys.has(encoded)) uniqueKeys.set(encoded, key)
+  }
   const [network, head, rows] = await Promise.all([
     server.getNetwork(),
     server.getLatestLedger(),
-    server.getLedgerEntries(instanceKey,payerKey,...destinations),
+    server.getLedgerEntries(...uniqueKeys.values()),
   ])
   if (network.passphrase !== profile.networkPassphrase || String(network.protocolVersion) !== String(profile.protocol))
     throw new CheckoutError('UntrustedNetwork')
@@ -76,7 +81,10 @@ export async function simulate(p:Purchase,digest:string,profile:Profile):Promise
   assertProfile(profile,p)
   const server = rpcServer(profile)
   const {ledger,account,available,reserve,fresh} = await balances(server,p,profile)
-  const tx = build(p,account,profile)
+  const now = Math.floor(Date.now()/1000)
+  if (p.items.some((i)=>Number(i.validFrom)>now)) throw new CheckoutError('NotYetValid')
+  const txNow = Math.max(now-15,...p.items.map((i)=>Number(i.validFrom)))
+  const tx = build(p,account,profile,txNow)
   const sim = await server.simulateTransaction(tx)
   if (rpc.Api.isSimulationError(sim)) throw simulationError(sim.error)
   if (rpc.Api.isSimulationRestore(sim)) throw new CheckoutError('RestoreRequired')

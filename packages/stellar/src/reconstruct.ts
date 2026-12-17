@@ -40,6 +40,16 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
     && call.args[0]?.type === 'scvAddress' && Address.fromScAddress(call.args[0].address).toString() === tx.source
     && call.args[1]?.type === 'scvBytes' && call.args[1].bytes.value.length === 32
     && call.args[2]?.type === 'scvVec' && call.args[2].vec?.length === 3, 'Unexpected checkout arguments')
+  let paidCount = 0
+  for (const item of call.args[2].vec) {
+    checked(item.type === 'scvMap' && item.map, 'Unexpected checkout item')
+    const payeeEntry = item.map.find(
+      entry => entry.key.type === 'scvSymbol' && entry.key.sym.toString() === 'payee',
+    )
+    checked(payeeEntry?.val.type === 'scvAddress', 'Unexpected checkout payee')
+    if (Address.fromScAddress(payeeEntry.val.address).toString() !== tx.source) paidCount++
+  }
+  checked(paidCount >= 1 && paidCount <= 3, 'Unexpected paid item count')
   const result = decoded(resultXdr, value => xdr.TransactionResult.fromXDR(value, 'base64'))
   checked(result.result.type === 'txSuccess' && result.result.results.length === 1 && result.feeCharged >= 0n,
     'Missing successful transaction result')
@@ -50,7 +60,7 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
   checked(meta.type === 'v4' && meta.v4.operations.length === 1, 'Unsupported transaction metadata')
   const events = meta.v4.operations[0]!.events
   const returnValue = meta.v4.sorobanMeta?.returnValue
-  checked(events.length === 4 && events.every(event => event.type.name === 'contract')
+  checked(events.length === paidCount + 1 && events.every(event => event.type.name === 'contract')
     && returnValue?.type === 'scvBytes' && returnValue.bytes.value.length === 32, 'Incomplete checkout metadata')
   const preimage = new xdr.InvokeHostFunctionSuccessPreImage({ events, returnValue })
   checked(Buffer.from(hash(preimage.toXDR())).toString('hex') === operation.tr.invokeHostFunctionResult.success.toXDR('hex'),

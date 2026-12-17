@@ -24,13 +24,15 @@ function event(contract: string, topics: xdr.ScVal[], data: xdr.ScVal) {
 // metadata. A transaction status string alone cannot establish this binding.
 function expectedResult(purchase: Purchase, digest: string) {
   const payer = new Address(purchase.payer).toScVal()
-  const events = purchase.items.map((item) =>
-    event(
-      purchase.nativeSac,
-      [symbol('transfer'), payer, new Address(item.payee).toScVal(), nativeToScVal('native')],
-      nativeToScVal(BigInt(item.price), { type: 'i128' }),
-    ),
-  )
+  const events = purchase.items
+    .filter((item) => item.payee !== purchase.payer)
+    .map((item) =>
+      event(
+        purchase.nativeSac,
+        [symbol('transfer'), payer, new Address(item.payee).toScVal(), nativeToScVal('native')],
+        nativeToScVal(BigInt(item.price), { type: 'i128' }),
+      ),
+    )
   events.push(event(purchase.checkout, [symbol('settled'), bytes(purchase.orderId)], bytes(digest)))
   return new xdr.InvokeHostFunctionSuccessPreImage({ returnValue: bytes(digest), events })
 }
@@ -56,6 +58,19 @@ function balances(purchase: Purchase, changes: xdr.LedgerEntryChange[], ledger: 
     if (change.type === 'ledgerEntryCreated') created.add(key)
   }
   return purchase.items.map(({ slot, payee, price }) => {
+    if (payee === purchase.payer) {
+      requireResult(price === '0')
+      const beforeBalance = (before.get(payee) ?? 0n).toString()
+      const afterBalance = (after.get(payee) ?? before.get(payee) ?? 0n).toString()
+      return {
+        slot,
+        payee,
+        price,
+        created: false,
+        before: beforeBalance,
+        after: afterBalance,
+      }
+    }
     requireResult(created.has(payee) !== before.has(payee))
     requireResult(after.get(payee) === (before.get(payee) ?? 0n) + BigInt(price))
     return {

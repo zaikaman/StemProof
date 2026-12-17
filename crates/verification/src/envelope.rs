@@ -57,6 +57,7 @@ pub fn invocation(p: &Purchase) -> InvokeHostFunctionOp {
     let children = p
         .items
         .iter()
+        .filter(|x| x.payee != p.payer)
         .map(|x| {
             auth(
                 call(

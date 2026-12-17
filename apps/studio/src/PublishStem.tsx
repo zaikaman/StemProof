@@ -6,8 +6,10 @@ import { unhex } from './keys/keyfile'
 import { parseXlm } from './orders/money'
 import { normalize } from './catalog/audioConvert'
 import { parts, labels, publish, TESTNET, utc, seconds, enc, hex, issue } from './catalog/api'
+import { useWallet } from './wallet/WalletContext'
 
 export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
+  const { busy: walletBusy, connectSession } = useWallet()
   const [audio, setAudio] = useState<Awaited<ReturnType<typeof normalize>>>()
   const [src, url] = useState('')
   const [title, name] = useState(''),
@@ -120,19 +122,34 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
         <p>
           {Number(seconds(start)) > Date.now() / 1000
             ? 'Your recording will appear when its license starts.'
-            : 'Your recording is in the catalog.'}
+            : 'Your recording is in the catalog. Open it in Studio with two external stems at 0 XLM (zero self-transfer).'}
         </p>
-        <a
-          className="fc-btn fc-btn-primary sg-demo-link"
-          href={'?stem=' + encodeURIComponent(id) + '#studio'}
-          onClick={(e) => {
-            e.preventDefault()
-            history.replaceState(null, '', '?stem=' + encodeURIComponent(id) + '#publish')
-            location.hash = 'studio'
-          }}
-        >
-          Open in Studio
-        </a>
+        <div className="sg-row">
+          <a
+            className="fc-btn fc-btn-primary sg-demo-link"
+            href={'?stem=' + encodeURIComponent(id) + '#studio'}
+            onClick={(e) => {
+              e.preventDefault()
+              history.replaceState(null, '', '?stem=' + encodeURIComponent(id) + '#publish')
+              location.hash = 'studio'
+            }}
+          >
+            Open in Studio
+          </a>
+          <button
+            type="button"
+            className="fc-btn fc-btn-secondary"
+            onClick={() => {
+              done('')
+              setAudio(undefined)
+              name('')
+              showTerms(false)
+              fail('')
+            }}
+          >
+            Publish another stem
+          </button>
+        </div>
       </section>
     )
   return (
@@ -290,6 +307,16 @@ export function PublishStem({ wallet }: { wallet: PayoutWallet | undefined }) {
             >
               {busy ? 'Publishing…' : 'Sign standing grant & publish'}
             </button>
+            {!wallet && location.protocol !== 'file:' && (
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                disabled={walletBusy}
+                onClick={() => void connectSession()}
+              >
+                {walletBusy ? 'Activating…' : 'Use Testnet wallet'}
+              </button>
+            )}
             {!wallet && 'Connect a wallet to sign.'}
           </div>
         </section>

@@ -19,7 +19,7 @@ vi.mock('./network.ts', async importOriginal => ({
 }))
 afterEach(() => vi.resetAllMocks())
 
-const order: SignedOrder = { profile: 'testnet-p30-20261217-v2', purchase, privateTerms: [] }
+const order: SignedOrder = { profile: 'testnet-p30-20261218-v2-1', purchase, privateTerms: [] }
 const digest = index.artifacts.find(a=>a.parentEdition)!.cli!.orderDigest
 const row = { ...capture, txHash: capture.hash, feeBump: false, applicationOrder: 1, latestLedger: capture.ledger+1, oldestLedger: capture.ledger-20 }
 const page = { latestLedger: capture.ledger+1, oldestLedger: capture.ledger-20, transactions: [row], cursor: 'next' }

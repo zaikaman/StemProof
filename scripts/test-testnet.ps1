@@ -13,7 +13,7 @@ function Stop-PilotSetup([string]$Reason) {
 $deployment = Get-Content -LiteralPath fixtures/trust/deployment.json -Raw | ConvertFrom-Json
 if ($env:STEMPROOF_TEST_WALLET_APPROVED -cne 'yes' -or
     $env:STEMPROOF_FRESH_KEYS -cne 'confirmed' -or
-    $env:STEMPROOF_PROFILE -cne 'testnet-p30-20261217-v2' -or
+    $env:STEMPROOF_PROFILE -cne 'testnet-p30-20261218-v2-1' -or
     $env:STELLAR_RPC_URL -cne 'https://soroban-testnet.stellar.org' -or
     $env:STEMPROOF_CHECKOUT -cne $deployment.checkout -or
     !$env:STEMPROOF_PILOT_DIR -or

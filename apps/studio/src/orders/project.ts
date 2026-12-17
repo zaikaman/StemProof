@@ -18,6 +18,35 @@ export function originalMix(sources: Source[]): Arrangement {
   }
 }
 
+/** Replace one slot's track with default bounds while preserving all untouched slots. */
+export function replaceTrack(arrangement: Arrangement, slot: number, nextFrames: number): Arrangement {
+  if (!Number.isInteger(slot) || slot < 0 || slot >= arrangement.tracks.length) {
+    throw new Error('Invalid track slot.')
+  }
+  if (!Number.isInteger(nextFrames) || nextFrames <= 0) {
+    throw new Error('Invalid track frame count.')
+  }
+  const tracks = arrangement.tracks.map((track, i) =>
+    i === slot
+      ? {
+          inFrame: 0,
+          outFrame: nextFrames,
+          startFrame: 0,
+          gainQ16: 65_536,
+          mute: false,
+        }
+      : { ...track },
+  )
+  const requiredMaster = Math.max(
+    arrangement.masterFrames,
+    ...tracks.map((t) => t.startFrame + t.outFrame - t.inFrame),
+  )
+  return {
+    masterFrames: requiredMaster,
+    tracks,
+  }
+}
+
 export function encodeRecipe(masterFrames: number, tracks: Track[], sources: Source[]): string {
   if (tracks.length !== 3 || sources.length !== 3) throw new Error('Select all three tracks.')
   const bytes = encodeArrangement({ masterFrames, tracks }, 0)

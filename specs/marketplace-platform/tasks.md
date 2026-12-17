@@ -19,10 +19,10 @@
 
 **Purpose**: Verify baseline toolchain, offline caches, and disposable local database testing setup before touching contract or application code.
 
-- [ ] T001 Verify pinned Rust 1.93, wasm-bindgen 0.2.130, Node 24, pnpm 10.22.0, and Stellar CLI 30.0.1 prerequisites via `scripts/check-tools.ps1`
-- [ ] T002 [P] Audit current v2 checkout contract hash, WASM bindings, and fixture manifest integrity in `scripts/build.ps1` and `fixtures/index.json`
-- [ ] T003 [P] Create reusable disposable PostgreSQL 17 cluster bootstrap helper for backend tests in `apps/workspace-service/test/pg-harness.ts`
-- [ ] T004 [P] Add deterministic multi-format audio sample generators (44.1 kHz stereo and 60s/120s canonical mono WAVs) for automated tests in `tests/setup/audio-fixtures.ts`
+- [X] T001 Verify pinned Rust 1.93, wasm-bindgen 0.2.130, Node 24, pnpm 10.22.0, and Stellar CLI 30.0.1 prerequisites via `scripts/check-tools.ps1`
+- [X] T002 [P] Audit current v2 checkout contract hash, WASM bindings, and fixture manifest integrity in `scripts/build.ps1` and `fixtures/index.json`
+- [X] T003 [P] Create reusable disposable PostgreSQL 17 cluster bootstrap helper for backend tests in `apps/workspace-service/test/pg-harness.ts`
+- [X] T004 [P] Add deterministic multi-format audio sample generators (44.1 kHz stereo and 60s/120s canonical mono WAVs) for automated tests in `tests/setup/audio-fixtures.ts`
 
 ---
 
@@ -32,20 +32,20 @@
 
 **CRITICAL**: Complete this phase before implementing user stories US1–US8.
 
-- [ ] T005 Update self-owned slot validation (`payee == payer` requires `min_price == 0 && price == 0`, `paid_count >= 1`, `total > 0`, distinct `source` across all 3 slots) in `contracts/checkout/src/validate.rs`
-- [ ] T006 Skip redundant `sac.transfer` when `x.payee == *payer` while preserving `Settled` marker and paid transfers in `contracts/checkout/src/settle.rs`
-- [ ] T007 Update Soroban contract unit tests covering 1 or 2 self-owned slots, 3-self-slot rejection, and atomic 3rd-transfer rollback in `contracts/checkout/src/test_validation.rs` and `contracts/checkout/src/test_atomicity.rs`
-- [ ] T008 Raise canonical PCM frame cap from 30s (`1,440,000`) to 120s (`5,760,000`) and adjust size limits across `crates/audio/src/pcm.rs` and `crates/package/src/limits.rs`
-- [ ] T009 [P] Mirror v2.1 self-owned slot rules in `crates/package/src/grant.rs` (`public()` and `validate()`) and `crates/verification/src/identity.rs` (`order()`)
-- [ ] T010 [P] Update `crates/verification/src/envelope.rs`, `crates/verification/src/settlement.rs`, and `crates/verification/src/transfers.rs` to verify `paid_count + 1` events and non-self SAC sub-invocations
-- [ ] T011 Update `packages/stellar/src/build.ts`, `packages/stellar/src/inspect.ts`, `packages/stellar/src/simulate.ts`, and `packages/stellar/src/reconstruct.ts` for zero-transfer self-owned slots
-- [ ] T012 Compile `contracts/checkout`, deploy v2.1 `Checkout` contract to Stellar Testnet, update `TESTNET_IDENTITY` in `packages/stellar/src/identity.ts`, and regenerate bindings via `scripts/build-bindings.ps1`
-- [ ] T013 Regenerate bundled v2.1 Testnet demo fixtures (`fixtures/masters/*`, `fixtures/receipts/*`, `fixtures/trust/policy.json`, `fixtures/tampered/*`, `fixtures/index.json`) and update `scripts/check-fixtures.ps1`
-- [ ] T014 Create strictly additive PostgreSQL schema extensions (`catalog_stems` discovery/lifecycle columns, `120s` frame constraint, `item_payouts`, `musician_profiles`, `action_nonces`, `review_links`, `review_versions`, `review_comments`) in `apps/workspace-service/src/marketplace-schema.sql`
-- [ ] T015 [P] Implement single-use 5-minute SEP-53 wallet challenge creation, consumption, and Ed25519 signature verification (`POST /api/v2/auth/nonce`) in `apps/workspace-service/src/authNonce.ts`
-- [ ] T016 [P] Implement single-account browser-local non-extractable Testnet Session Wallet with on-demand Friendbot funding (`WalletId = 'session'`) in `packages/stellar/src/sessionWallet.ts` and wire into `packages/stellar/src/wallet.ts`
-- [ ] T017 Update `apps/workspace-service/src/index.ts` and `apps/workspace-service/src/catalog.ts` startup to apply `marketplace-schema.sql` additively without altering or deleting existing rows in `.env`
-- [ ] T018 Verify Phase 2 foundation passes `pnpm typecheck`, `pnpm test:cargo`, and `pnpm test:signing`
+- [X] T005 Update self-owned slot validation (`payee == payer` requires `min_price == 0 && price == 0`, `paid_count >= 1`, `total > 0`, distinct `source` across all 3 slots) in `contracts/checkout/src/validate.rs`
+- [X] T006 Skip redundant `sac.transfer` when `x.payee == *payer` while preserving `Settled` marker and paid transfers in `contracts/checkout/src/settle.rs`
+- [X] T007 Update Soroban contract unit tests covering 1 or 2 self-owned slots, 3-self-slot rejection, and atomic 3rd-transfer rollback in `contracts/checkout/src/test_validation.rs` and `contracts/checkout/src/test_atomicity.rs`
+- [X] T008 Raise canonical PCM frame cap from 30s (`1,440,000`) to 120s (`5,760,000`) and adjust size limits across `crates/audio/src/pcm.rs` and `crates/package/src/limits.rs`
+- [X] T009 [P] Mirror v2.1 self-owned slot rules in `crates/package/src/grant.rs` (`public()` and `validate()`) and `crates/verification/src/identity.rs` (`order()`)
+- [X] T010 [P] Update `crates/verification/src/envelope.rs`, `crates/verification/src/settlement.rs`, and `crates/verification/src/transfers.rs` to verify `paid_count + 1` events and non-self SAC sub-invocations
+- [X] T011 Update `packages/stellar/src/build.ts`, `packages/stellar/src/inspect.ts`, `packages/stellar/src/simulate.ts`, and `packages/stellar/src/reconstruct.ts` for zero-transfer self-owned slots
+- [X] T012 Compile `contracts/checkout`, deploy v2.1 `Checkout` contract to Stellar Testnet, update `TESTNET_IDENTITY` in `packages/stellar/src/identity.ts`, and regenerate bindings via `scripts/build-bindings.ps1`
+- [X] T013 Regenerate bundled v2.1 Testnet demo fixtures (`fixtures/masters/*`, `fixtures/receipts/*`, `fixtures/trust/policy.json`, `fixtures/tampered/*`, `fixtures/index.json`) and update `scripts/check-fixtures.ps1`
+- [X] T014 Create strictly additive PostgreSQL schema extensions (`catalog_stems` discovery/lifecycle columns, `120s` frame constraint, `item_payouts`, `musician_profiles`, `action_nonces`, `review_links`, `review_versions`, `review_comments`) in `apps/workspace-service/src/marketplace-schema.sql`
+- [X] T015 [P] Implement single-use 5-minute SEP-53 wallet challenge creation, consumption, and Ed25519 signature verification (`POST /api/v2/auth/nonce`) in `apps/workspace-service/src/authNonce.ts`
+- [X] T016 [P] Implement single-account browser-local non-extractable Testnet Session Wallet with on-demand Friendbot funding (`WalletId = 'session'`) in `packages/stellar/src/sessionWallet.ts` and wire into `packages/stellar/src/wallet.ts`
+- [X] T017 Update `apps/workspace-service/src/index.ts` and `apps/workspace-service/src/catalog.ts` startup to apply `marketplace-schema.sql` additively without altering or deleting existing rows in `.env`
+- [X] T018 Verify Phase 2 foundation passes `pnpm typecheck`, `pnpm test:cargo`, and `pnpm test:signing`
 
 **Checkpoint**: Soroban v2.1 contract, 120s Rust engine, additive Postgres schema, SEP-53 challenge auth, and single-account Testnet Session Wallet ready.
 
@@ -59,19 +59,19 @@
 
 ### Tests for User Story 1
 
-- [ ] T019 [P] [US1] Add unit tests verifying self-owned slot zero-stroop encoding, 3-self-slot rejection, and non-destructive track merge in `tests/signing/self-owned-checkout.test.ts`
-- [ ] T020 [P] [US1] Add E2E Playwright test for 1-click Testnet Session Wallet activation, non-destructive slot swap, and self-owned checkout review in `tests/e2e/studio-self-owned.spec.ts`
+- [X] T019 [P] [US1] Add unit tests verifying self-owned slot zero-stroop encoding, 3-self-slot rejection, and non-destructive track merge in `tests/signing/self-owned-checkout.test.ts`
+- [X] T020 [P] [US1] Add E2E Playwright test for 1-click Testnet Session Wallet activation, non-destructive slot swap, and self-owned checkout review in `tests/e2e/studio-self-owned.spec.ts`
 
 ### Implementation for User Story 1
 
-- [ ] T021 [P] [US1] Add non-destructive `replaceTrack(arrangement, slot, nextFrames)` helper preserving untouched slots in `apps/studio/src/orders/project.ts`
-- [ ] T022 [P] [US1] Update `apps/studio/src/catalog/rules.ts` and `apps/studio/src/catalog/api.ts` so `payee === wallet.account` slots price at `0` stroops while requiring at least 1 external paid slot
-- [ ] T023 [US1] Refactor `apps/studio/src/wallet/WalletContext.tsx` and wallet bar UI to support 1-click auto-funded `sessionWallet` alongside Freighter/Varial, xBull, LOBSTR, Hana, and Albedo
-- [ ] T024 [US1] Update `apps/studio/src/StudioWorkspace.tsx` to preserve existing `Arrangement` edits on untouched slots when swapping any stem
-- [ ] T025 [US1] Update `apps/studio/src/StudioWorkspace.tsx` payout ledger and Soroban checkout builder (`apps/studio/src/catalog/payment.ts`) to display `0 XLM (Your stem)` for self-owned slots and submit external transfers atomically
-- [ ] T026 [US1] Update `apps/studio/src/catalog/Delivery.tsx` to display zero-transfer self-owned stem status cleanly alongside settled external musician balance deltas
-- [ ] T027 [US1] Update `apps/studio/src/PublishStem.tsx` post-publish `Open in Studio` flow so a musician can immediately license their own stem alongside external catalog stems
-- [ ] T028 [US1] Verify US1 tests pass via `pnpm test:signing` and `pnpm test:browser`
+- [X] T021 [P] [US1] Add non-destructive `replaceTrack(arrangement, slot, nextFrames)` helper preserving untouched slots in `apps/studio/src/orders/project.ts`
+- [X] T022 [P] [US1] Update `apps/studio/src/catalog/rules.ts` and `apps/studio/src/catalog/api.ts` so `payee === wallet.account` slots price at `0` stroops while requiring at least 1 external paid slot
+- [X] T023 [US1] Refactor `apps/studio/src/wallet/WalletContext.tsx` and wallet bar UI to support 1-click auto-funded `sessionWallet` alongside Freighter/Varial, xBull, LOBSTR, Hana, and Albedo
+- [X] T024 [US1] Update `apps/studio/src/StudioWorkspace.tsx` to preserve existing `Arrangement` edits on untouched slots when swapping any stem
+- [X] T025 [US1] Update `apps/studio/src/StudioWorkspace.tsx` payout ledger and Soroban checkout builder (`apps/studio/src/catalog/payment.ts`) to display `0 XLM (Your stem)` for self-owned slots and submit external transfers atomically
+- [X] T026 [US1] Update `apps/studio/src/catalog/Delivery.tsx` to display zero-transfer self-owned stem status cleanly alongside settled external musician balance deltas
+- [X] T027 [US1] Update `apps/studio/src/PublishStem.tsx` post-publish `Open in Studio` flow so a musician can immediately license their own stem alongside external catalog stems
+- [X] T028 [US1] Verify US1 tests pass via `pnpm test:signing` and `pnpm test:browser`
 
 **Checkpoint**: One judge can go from zero extensions -> Publish -> Studio -> Live Testnet Settlement without hitting self-payment blocks or losing mix edits.
 
