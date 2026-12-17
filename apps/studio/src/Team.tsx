@@ -362,6 +362,11 @@ export function SharedProjects({ connect }: { connect?: (space: string, project:
         <div className="project-tools">
           {controls}
           {producer && creation.toggle}
+          {!busy && user && !producer && (
+            <a href="#team" className="fc-btn fc-btn-secondary fc-btn-sm">
+              Manage access in Inbox <IconArrowRight size={14} />
+            </a>
+          )}
         </div>
       </div>
       {user ? (busy && !info ? null : feedback) : header}
@@ -412,9 +417,6 @@ export function SharedProjects({ connect }: { connect?: (space: string, project:
             </div>
           ))}
         </>
-      )}
-      {!busy && user && !producer && (
-        <a href="#team" className="sp-link-btn">Open Inbox to manage access</a>
       )}
     </section>
   )

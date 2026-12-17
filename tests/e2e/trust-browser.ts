@@ -54,7 +54,13 @@ export async function connectedSetup(
     await expect(page.locator('a[href="#reviewer"]')).toHaveCount(0)
     await page.goto('https://localhost/#app')
     await page.getByRole('button', { name: 'Skip tour' }).click()
-    await expect(page.getByRole('button', { name: 'Connect Stellar wallet' })).toHaveCount(0)
+    const homeHeader = page.locator('header').filter({ has: page.getByRole('button', { name: 'Sign in to Team' }) })
+    for (const width of [1536, 375]) {
+      await page.setViewportSize({ width, height: 812 })
+      await expect(homeHeader).toContainText('Home')
+      await expect(homeHeader.getByRole('button', { name: 'Sign in to Team' })).toBeVisible()
+      await expect(homeHeader.getByRole('button', { name: /connect (stellar )?wallet/i })).toHaveCount(0)
+    }
     await page.getByRole('button', { name: 'Sign in to Team' }).click()
     const accountMenu = page.getByRole('dialog', { name: 'Sign in with Stellar' })
     await expect(accountMenu.getByRole('button', { name: /Freighter/ })).toBeVisible()
