@@ -1,6 +1,6 @@
 import { editionDigest } from '@stemproof/generated/stemproof.js'
 import { eligibility, type Decision } from '../export/eligibility'
-import { bytes, hex, unhex } from '../offers/wire'
+import { bytes, hex, unhex } from '../export/wire'
 import { decodeArrangement, encodeArrangement } from '../timeline/recipe'
 import { cut, SIX_SECONDS } from './cut'
 import { describe, equalBytes, inspect, type Original } from './open'

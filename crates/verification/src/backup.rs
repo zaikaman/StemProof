@@ -27,7 +27,7 @@ pub fn select<'a>(
                     .ok()
                     .and_then(|v| {
                         v["schema"].as_str().map(|s| {
-                            s.starts_with("stemproof/package/") && s != "stemproof/package/1"
+                            s.starts_with("stemproof/manifest/") && s != "stemproof/manifest/2"
                         })
                     })
                     == Some(true)

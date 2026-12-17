@@ -61,7 +61,7 @@ reasons! {
     NoBrief=>"NO_BRIEF", NoPolicy=>"NO_POLICY", NoCoverage=>"NO_COVERAGE",
     MissingProof=>"PROOF_INCOMPLETE", Unavailable=>"UNAVAILABLE",
     MissingSigner=>"UNKNOWN_SIGNER", ManualReview=>"REVIEW_TERMS",
-    ChangedTerms=>"TERMS_CHANGED", BadConsent=>"BAD_CONSENT", BadEdition=>"BAD_EDITION_SIGNATURE",
+    ChangedTerms=>"TERMS_CHANGED", BadGrant=>"BAD_GRANT", BadEdition=>"BAD_EDITION_SIGNATURE",
     SourceMismatch=>"SOURCE_MISMATCH", SampleMismatch=>"PCM_MISMATCH", MasterMismatch=>"MASTER_MISMATCH",
     CampaignMismatch=>"CAMPAIGN_MISMATCH", RecipientMismatch=>"RECIPIENT_MISMATCH",
     PermissionDenied=>"PERMISSION_DENIED", ArrangementMismatch=>"ARRANGEMENT_MISMATCH",

@@ -67,6 +67,8 @@ export async function loadComparison(signal: AbortSignal) {
     'briefs/b.json',
     'trust/policy.json',
     'trust/validators.toml',
+    'masters/recut.wav',
+    'masters/stripped.wav',
   ]
   const files = await Promise.all(
     paths.map(async (path) => new File([(await checkedFile(path, signal)).file], path.split('/')[1]!)),
@@ -78,29 +80,7 @@ export async function loadComparison(signal: AbortSignal) {
     alternate: files[3]!,
     policy: files[4]!,
     validators: files[5]!,
+    recut: files[6]!,
+    stripped: files[7]!,
   }
 }
-
-export const downloads = {
-  Masters: [
-    ['Master A', 'masters/a.wav'],
-    ['Master B', 'masters/b.wav'],
-  ],
-  Briefs: [
-    ['Brief A', 'briefs/a.json'],
-    ['Brief B', 'briefs/b.json'],
-  ],
-  'Review files': [
-    ['Sample policy', 'trust/policy.json'],
-    ['Sample validators', 'trust/validators.toml'],
-  ],
-  'Separate proofs': [
-    ['Proof A', 'receipts/a/proof.json'],
-    ['Proof B', 'receipts/b/proof.json'],
-  ],
-  'Other versions': [
-    ['Six-second recut', 'masters/recut.wav'],
-    ['Listening WAV', 'masters/stripped.wav'],
-    ['Backup', 'masters/a.stpf'],
-  ],
-} as const

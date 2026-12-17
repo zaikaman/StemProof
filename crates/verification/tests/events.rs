@@ -61,7 +61,15 @@ fn captured_abi() {
             capture["hash"]
         );
         assert!(stemproof_verification::envelope::matches(
-            &p, &tx, 1797271500
+            &p,
+            &tx,
+            match &tx {
+                TransactionEnvelope::Tx(t) => match &t.tx.cond {
+                    Preconditions::Time(b) => b.min_time.0,
+                    _ => panic!(),
+                },
+                _ => panic!(),
+            }
         ));
         let TransactionMeta::V4(meta) = TransactionMeta::from_xdr_base64(
             capture["resultMetaXdr"].as_str().unwrap(),

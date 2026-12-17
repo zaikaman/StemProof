@@ -68,7 +68,6 @@ export function Track({ store, slot, source, flags, locked, credit }: Props) {
   const track = recipe.tracks[slot]!
   const part = parts[slot]!
   const signal = track.mute ? 'muted' : (render?.signals[slot] ?? 'rendering')
-  const permitted = ['trim', 'offset', 'gain', 'mute'].filter((_, i) => flags & (4 << i))
   return (
     <section aria-label={part + ' track'} className="mix-track">
       <div className="mix-credit">
@@ -76,21 +75,13 @@ export function Track({ store, slot, source, flags, locked, credit }: Props) {
           <Instrument index={slot} />
           <strong>{part}</strong>
           <span className="mix-signal">
-            {credit ? 'Paid · ' : ''}
+
             {signal[0]?.toUpperCase()}
             {signal.slice(1)}
           </span>
         </div>
         {credit && <span>{credit}</span>}
-        <small>
-          {locked
-            ? 'Fixed original'
-            : credit
-              ? permitted.length
-                ? 'Allows ' + permitted.join(', ')
-                : 'No edits'
-              : source.file.name}
-        </small>
+
       </div>
       <div>
         <Waveform

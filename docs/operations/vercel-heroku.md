@@ -1,41 +1,15 @@
-# Vercel site and Heroku workspace
+# Vercel and Heroku
 
-For hosted wallet enrollment, deploy the [isolated testnet signer](../../apps/signing-service/README.md) separately from the workspace API. Configure the workspace authority and supply independently verified public roots to the frontend build. Provision the issuer separately before deploying. A code release does not rotate its key.
-
-Use one stable HTTPS frontend origin for the verifier, Studio and wallet sign-in. Vercel proxies both workspace API versions to Heroku. The separate receipt collector and the offline demo keep their existing setup.
+Host the frontend on one HTTPS origin and proxy /api/v2 and /v1/receipts to the backend. There is one web process. The API has no signing key.
 
 ## Heroku
 
-1. Reserve the Vercel project domain. Create a Heroku Cedar app with the classic Node.js buildpack and use the repository root. The [buildpack](https://devcenter.heroku.com/articles/nodejs-classic-buildpack-builds) runs `heroku-postbuild` to check the workspace service without compiling the Windows downloads. Keep development dependencies available during the build.
-2. In Heroku Config Vars set the required values from [the workspace guide](../../apps/workspace-service/README.md#run) and [.env.example](../../.env.example). Use the Vercel HTTPS origin for `WORKSPACE_ORIGIN`. Omit `PORT` and `WORKSPACE_BIND`. Heroku assigns the port and the Procfile binds all interfaces.
-3. Use a dedicated PostgreSQL database with a trusted certificate and `sslmode=verify-full`. Check the provider URL and [wallet migration steps](../../apps/workspace-service/README.md#wallet-migration) before deployment. Keep R2 private. Review router and application logs for sensitive query parameters, restrict access and configure rate limits before admitting users. The Heroku URL remains directly reachable.
-4. Deploy the reviewed main branch including the workspace sources and template. Start one non-sleeping web dyno. Startup applies the schema and starts cleanup jobs. Check `/ready` on the Heroku URL for database connectivity.
+Use Node 24 and pnpm 10.22.0. Build the shared WASM bindings first. Set EXNODE_LINUX to the pinned Linux amd64 collector binary from the collector stage of apps/receipt-service/Dockerfile. Run **node scripts/package-heroku.mjs** to stage the backend under dist/heroku. The deployment workflow installs the staged dependencies and includes the approved audio, grant metadata, policy and validator file.
+
+Supply WORKSPACE_ORIGIN, WORKSPACE_NETWORK, WORKSPACE_PROFILE and WORKSPACE_CHECKOUT from the frontend origin and [deployment](../../fixtures/trust/deployment.json). Set DATABASE_URL with sslmode=verify-full, R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY through private runtime configuration. See [.env.example](../../.env.example). Restrict R2 access to the designated bucket. Configure request limits for the public upload endpoint. No legacy issuer or Playground variables are required.
+
+Start one web dyno. Verify /ready and /api/v2/capabilities. Check all four signed recordings through /api/v2/stems. Check /api/v2/trust against the independently approved contract, validator hash and epoch. Every live policy uses the current Testnet head plus the reviewed coverage span as its upper ledger bound. Keep the downloaded policy for historical verification. Pause new orders and recheck deployment and quorum after a reset.
 
 ## Vercel
 
-Use the [Windows build prerequisites](../../README.md) and Vercel CLI. Run from the repository root. Enter the actual Heroku web origin, including HTTPS and without a trailing slash. Only the public backend address goes into the [rewrite rules](https://vercel.com/docs/rewrites).
-
-~~~powershell
-$env:WORKSPACE_API_ORIGIN = Read-Host 'Heroku HTTPS origin'
-$env:VITE_STEMPROOF_ROOTS = Read-Host 'Verified public issuer roots (JSON array)'
-pnpm build:vercel
-if ($LASTEXITCODE) { throw 'Build failed' }
-vercel link --cwd dist/vercel
-vercel deploy --cwd dist/vercel --prod
-~~~
-
-Link the reserved project with the Other preset and default root directory. Deploy only `dist/vercel`. The local build supplies the WASM, Windows CLI, offline HTML, examples and translated security headers. Rebuild after any backend URL change. Keep provider secrets off Vercel. Preview domains cannot sign in against the production origin.
-
-## Verify
-
-Check `/api/v1/capabilities` through Vercel for an uncached response matching the reviewed testnet checkout. Test sign-in, logout and a representative encrypted upload through the proxy, including the largest intended file. Follow the [connected rehearsal](../acceptance/full-orbit-connected.md) before enabling access. Check both campaign briefs on the homepage and verify a downloaded WAV offline. If collaboration fails, restore the last working deployment and keep the offline demo available.
-
-## GitHub Actions CD
-
-The [deployment workflow](../../.github/workflows/deploy.yml) checks that the revision is still current on `main`, that the two Heroku apps differ and that the public issuer list is present. A successful push verification releases all three targets. Manual runs can select `all`, `signer`, `backend` or `frontend`.
-
-1. Package and deploy the isolated signer to `HEROKU_SIGNER_APP_NAME` and check `/health`.
-2. Release the workspace bundle to `HEROKU_APP_NAME` (default `stemproof-backend`) and check `/ready`.
-3. Build the Vercel bundle on Windows with `pnpm build:vercel` and deploy it after the Heroku job succeeds.
-
-Set repository variables `HEROKU_SIGNER_APP_NAME`, `VITE_STEMPROOF_ROOTS`, `WORKSPACE_API_ORIGIN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. Override `HEROKU_APP_NAME` and `VITE_RECEIPT_ORIGIN` as needed. Set repository secrets `HEROKU_API_KEY` and `VERCEL_TOKEN`. Keep `NPM_CONFIG_PRODUCTION=false` in the backend Config Vars alongside the runtime settings from `.env.example`.
+Set WORKSPACE_API_ORIGIN to the exact HTTPS backend origin without a trailing slash, then run **pnpm build:vercel**. The staged public directory contains static assets and downloads. The proxy routes only the catalog and receipt endpoints. Check the offline demo and a wallet-free preview before switching traffic. Use the [isolated live test](../../apps/workspace-service/README.md) before a release. Preserve all existing database tables and R2 objects on rollback.

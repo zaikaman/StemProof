@@ -133,3 +133,8 @@ export class Store {
       job.capture ? 'waiting_archive' : 'pending_rpc', reason, due)
   }
 }
+
+// Hosted stores can persist leases and responses asynchronously.
+export type ReceiptStore = {
+  [K in keyof Store]: (...args: Parameters<Store[K]>) => ReturnType<Store[K]> | Promise<ReturnType<Store[K]>>
+}

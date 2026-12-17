@@ -5,7 +5,7 @@ const site = pathToFileURL('dist/product/studio/index.html').href
 
 test('offline replay isolates a one-sample edit from both historical settlements', async ({ page }) => {
   await page.goto(site)
-  await page.getByRole('link', { name: 'Try interactive demo' }).click()
+  await page.getByRole('link', { name: 'Try 60s offline demo' }).click()
   await expect(page.getByText(/Historical Stellar testnet replay/)).toBeVisible()
   await page.getByRole('button', { name: 'Inspect payments · Master A' }).click()
   const dialog = page.getByRole('dialog')
@@ -14,6 +14,13 @@ test('offline replay isolates a one-sample edit from both historical settlements
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Check both licenses' }).click()
   await page.getByRole('button', { name: 'Try another campaign' }).click()
+  await page.getByRole('button',{name:'Check a six-second cut'}).click()
+  await expect(page.getByText(/shorter edition uses the original purchase/)).toBeVisible()
+  await page.getByRole('button',{name:'Change the source recipient'}).click()
+  await expect(page.getByText(/Keep the private WAV/)).toBeVisible()
+  await page.getByRole('button',{name:'Remove embedded evidence'}).click()
+  await expect(page.getByText(/Recover the matching backup/)).toBeVisible()
+  await page.getByRole('button',{name:'Restore original'}).click()
   for (const id of ['A', 'B']) {
     await page.getByRole('button', { name: 'Campaign ' + id, exact: true }).click()
     await page.getByRole('button', { name: 'Change one sample in Master ' + id }).click()
@@ -28,12 +35,8 @@ test('offline replay isolates a one-sample edit from both historical settlements
 test('judges can start without login and keep reviewing when collaboration is unavailable', async ({ page }) => {
   await page.goto(site + '#listen')
   await expect(page.getByRole('button', { name: 'Check both licenses' })).toBeVisible()
-  await page.goto(site + '#team')
-  await expect(page.getByText('Collaborate with local files')).toBeVisible()
-  await expect(page.getByText(/Team sign-in and sharing are unavailable/)).toBeVisible()
-  await expect(page.getByText('Sign in with wallet')).toHaveCount(0)
-  await page.getByRole('link', { name: /Prepare requests/ }).click()
-  await expect(page).toHaveURL(/#projects$/)
+  await page.getByRole('link',{name:'Verify',exact:true}).first().click()
+  await expect(page.getByTestId('wav-a')).toBeAttached()
 })
 
 test('standalone download checks a real purchase with no site or account', async ({ page }) => {
@@ -44,22 +47,4 @@ test('standalone download checks a real purchase with no site or account', async
     brief: 'briefs/a.json', 'wav-a': 'masters/a.wav',
   })) await page.getByTestId(id).setInputFiles('dist/product/studio/examples/' + path)
   await expect(page.getByTestId('status-a')).toContainText('Pass', { timeout: 15000 })
-})
-
-test('five independent profiles open the real build without shared storage', async ({ browser }) => {
-  const { withProfiles } = await import('./full-orbit-profiles')
-  await withProfiles(browser, { offline: true }, async (pages, home) => {
-    for (const [role, page] of Object.entries(pages)) {
-      await page.goto(home + '#verify')
-      await expect(page.getByTestId('wav-a')).toBeAttached()
-      expect(await page.evaluate(name => {
-        const prior = localStorage.getItem('profile-test')
-        localStorage.setItem('profile-test', name)
-        return prior
-      }, role)).toBeNull()
-    }
-    await pages.client.getByTestId('wav-a').setInputFiles('fixtures/masters/a.wav')
-    await expect(pages.client.getByTestId('status-a')).toContainText('Unknown')
-    await expect(pages.reviewer.getByTestId('wav-a')).toHaveValue('')
-  })
 })

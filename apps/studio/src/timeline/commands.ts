@@ -36,7 +36,7 @@ export function command(
   slot: number,
   patch: Partial<Track> | 'reset' | number,
 ) {
-  if (license?.fixed) throw Error('This original is locked. Start a new consent round to change it.')
+  if (license?.fixed) throw Error('This original is locked. License a new arrangement to change it.')
   if (typeof patch === 'number') return { ...r, masterFrames: clamp(patch, minLength(r), RATE * 30) }
   const old = r.tracks[slot],
     source = sources[slot]

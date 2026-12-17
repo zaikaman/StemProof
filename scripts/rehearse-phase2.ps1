@@ -31,7 +31,7 @@ function Test-PhaseTwoResult($Arguments,$Code,$Check,$Reason){
         $payments=$report.context.transfers
         if ($Check -eq 'settlement' -and $Reason -ne 'PASS') {
             if ($null -ne $payments) {throw 'Unexpected settlement'}
-        } elseif ($payments.Count -ne 3 -or @($payments | Where-Object stroops -ne '20000000').Count) {
+        } elseif ($payments.Count -ne 3 -or ($payments.stroops -join ',') -ne '20000000,30000000,40000000') {
             throw 'Wrong payments'
         }
         return
@@ -43,7 +43,7 @@ function Test-PhaseTwoResult($Arguments,$Code,$Check,$Reason){
             if ($field -ne $Check -and $report.$field -cne 'PASS'){throw "Unexpected $field"}
         }
         if ($report.settlement -eq 'PASS' -and ($report.audit.transfers.Count -ne 3 -or
-            @($report.audit.transfers | Where-Object stroops -ne '20000000').Count)) {throw 'Wrong payments'}
+            ($report.audit.transfers.stroops -join ',') -ne '20000000,30000000,40000000')) {throw 'Wrong payments'}
     }
 }
 foreach ($slot in 'a','b'){

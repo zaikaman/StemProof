@@ -43,7 +43,7 @@ fn independent_policy() {
         "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
     ))
     .unwrap();
-    let raw=serde_json::json!({"schema":"stemproof/policy/1","policyId":"23".repeat(32),"issuedAt":"1","networkPassphrase":Network::TESTNET,"epoch":"unit-test","firstLedger":12,"lastLedger":14,"protocol":30,"nativeSac":p.native_sac,"checkout":p.checkout,"deploymentWasmHash":"ab".repeat(32),"validatorFileSha256":hex::encode(Sha256::digest(trust)),"signers":[]}).to_string();
+    let raw=serde_json::json!({"schema":"stemproof/policy/2","policyId":"23".repeat(32),"issuedAt":"1","networkPassphrase":Network::TESTNET,"epoch":"unit-test","firstLedger":12,"lastLedger":14,"protocol":30,"nativeSac":p.native_sac,"checkout":p.checkout,"deploymentWasmHash":"ab".repeat(32),"validatorFileSha256":hex::encode(Sha256::digest(trust)),"signers":[]}).to_string();
     let pol = read(raw.as_bytes(), trust).unwrap();
     pol.check(&p, "unit-test", 14, 30).unwrap();
     assert_eq!(pol.check(&p, "unit-test", 15, 30), Err("NO_COVERAGE"));
@@ -106,10 +106,10 @@ fn return_mutation() {
 
 const POLICY: &[u8] = include_bytes!("../../../fixtures/trust/policy.json");
 const VALIDATORS: &[u8] = include_bytes!("../../../fixtures/trust/validators.toml");
-const EPOCH: &str = "testnet-p30-20261215";
+const EPOCH: &str = "testnet-p30-20261217-v2";
 #[test]
 fn certified_pair() {
-    for (name, other, ledger) in [("a", "b", 6249523), ("b", "a", 6249541)] {
+    for (name, other, ledger) in [("a", "b", 6297829), ("b", "a", 6297831)] {
         let load = |slot: &str, f: &str| {
             std::fs::read(format!("../../fixtures/receipts/{slot}/{f}.json")).unwrap()
         };
@@ -121,7 +121,7 @@ fn certified_pair() {
         assert_eq!(result.ledger, ledger);
         for (i, (to, price)) in result.transfers.iter().enumerate() {
             assert_eq!(*to, p.items[i].payee);
-            assert_eq!(*price, 20000000)
+            assert_eq!(*price, (i as u64 + 2) * 10_000_000)
         }
         assert_eq!(
             verify(&p, tx, &load(other, "proof"), POLICY, VALIDATORS, EPOCH).unwrap_err(),

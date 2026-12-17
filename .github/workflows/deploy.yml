@@ -14,7 +14,6 @@ on:
         type: choice
         options:
           - all
-          - signer
           - backend
           - frontend
 
@@ -40,7 +39,6 @@ jobs:
       HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       TARGET: ${{ inputs.target || 'all' }}
       BACKEND: ${{ vars.HEROKU_APP_NAME || 'stemproof-backend' }}
-      SIGNER: ${{ vars.HEROKU_SIGNER_APP_NAME }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,22 +48,11 @@ jobs:
       - name: Check deployment targets and verified revision
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PUBLIC_ROOTS: ${{ vars.VITE_STEMPROOF_ROOTS }}
         shell: pwsh
         run: |
           if ((gh api "repos/$env:GITHUB_REPOSITORY/commits/main" --jq .sha) -ne $env:HEAD_SHA) {
             throw 'Refusing to deploy a superseded revision.'
           }
-          if (!$env:SIGNER -or $env:SIGNER -eq $env:BACKEND) { throw 'Require a separate signer app.' }
-          $roots = ConvertFrom-Json -InputObject $env:PUBLIC_ROOTS -NoEnumerate
-          if ($roots -isnot [array] -or !$roots.Count) { throw 'Missing VITE_STEMPROOF_ROOTS.' }
-          $issuers = [Collections.Generic.HashSet[string]]::new()
-          foreach ($root in $roots) {
-            if ($root.issuer -isnot [string] -or !$root.issuer.Trim() -or !$issuers.Add($root.issuer) -or
-                $root.publicKey -isnot [string] -or $root.publicKey -cnotmatch '^[a-f0-9]{64}$' -or
-                $root.PSObject.Properties.Name.Count -ne 2) { throw 'Invalid or duplicate public issuer.' }
-          }
-
       - uses: pnpm/action-setup@v4
         if: env.TARGET == 'all' || env.TARGET == 'backend'
 
@@ -75,10 +62,13 @@ jobs:
           node-version: '24'
           cache: pnpm
 
-      - name: Package isolated signer
-        if: env.TARGET == 'all' || env.TARGET == 'signer'
-        shell: pwsh
-        run: ./apps/signing-service/package.ps1
+      - name: Build pinned verifier bindings for the catalog
+        if: env.TARGET == 'all' || env.TARGET == 'backend'
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          cargo build --release --locked -p stemproof-wasm --target wasm32-unknown-unknown
+          wasm-bindgen target/wasm32-unknown-unknown/release/stemproof_wasm.wasm --target web --out-dir generated --out-name stemproof --typescript
 
       - name: Package workspace backend
         if: env.TARGET == 'all' || env.TARGET == 'backend'
@@ -87,16 +77,14 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $stage = Join-Path $env:RUNNER_TEMP 'heroku-app'
           New-Item -ItemType Directory -Force .local | Out-Null
+          docker build --target collector -t stemproof-collector -f apps/receipt-service/Dockerfile .
+          $container = docker create stemproof-collector
+          $env:EXNODE_LINUX = Join-Path $env:RUNNER_TEMP 'exnode'
+          docker cp "${container}:/exnode" $env:EXNODE_LINUX
+          docker rm $container
           node scripts/package-heroku.mjs $stage
           pnpm --dir $stage install --lockfile-only --ignore-scripts --prefer-offline
           tar -czf .local/backend.tar.gz -C $stage .
-
-      - name: Release signer and check health
-        if: env.TARGET == 'all' || env.TARGET == 'signer'
-        shell: pwsh
-        env:
-          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
-        run: ./scripts/deploy-heroku.ps1 -App $env:SIGNER -Archive .local/authority.tar.gz -HealthPath /health
 
       - name: Release backend and check readiness
         if: env.TARGET == 'all' || env.TARGET == 'backend'
@@ -194,7 +182,6 @@ jobs:
           CARGO_NET_OFFLINE: 'true'
           WORKSPACE_API_ORIGIN: ${{ vars.WORKSPACE_API_ORIGIN }}
           VITE_RECEIPT_ORIGIN: ${{ vars.VITE_RECEIPT_ORIGIN }}
-          VITE_STEMPROOF_ROOTS: ${{ vars.VITE_STEMPROOF_ROOTS }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true

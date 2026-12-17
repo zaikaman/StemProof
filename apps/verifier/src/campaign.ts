@@ -1,13 +1,22 @@
+export function canonical(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>
+    return (
+      '{' +
+      Object.keys(obj)
+        .sort()
+        .map((k) => JSON.stringify(k) + ':' + canonical(obj[k]))
+        .join(',') +
+      '}'
+    )
+  }
+  if (typeof value !== 'string' && !Number.isSafeInteger(value) && value !== null)
+    throw Error('Invalid campaign')
+  return JSON.stringify(value)
+}
 import index from '../../../fixtures/index.json'
-import {
-  authenticate,
-  canonical,
-  projectScope,
-  provisionedRoots,
-  type Managed,
-  type Root,
-} from '@stemproof/ui'
-import { provenance, sha256, type Inputs } from './files'
+import { sha256, type Inputs } from './files'
 
 const schema = 'stemproof/check/1'
 export const replayPolicies = new WeakSet<File>()
@@ -35,25 +44,12 @@ export async function saveExample(
   download(new Blob([canonical(data)]), 'Campaign ' + campaign + '.spcheck')
 }
 
-export function saveCampaign(managed: Managed) {
-  if (!managed.packet.payload.brief) throw Error('Missing client confirmation')
-  download(new Blob([canonical({ schema, kind: 'managed', packet: managed.packet })]), 'Campaign.spcheck')
-}
-
-export function managedInputs(m: Managed) {
-  provenance.set(m.files.policy, m)
-  return {
-    ...m.files,
-    ...(m.packet.payload.brief && { brief: new File([m.packet.payload.brief], 'Client campaign.json') }),
-  }
-}
-
 export async function pinned(path: string, bytes: Uint8Array<ArrayBuffer>) {
   const expected = index.artifacts.find((entry) => entry.path === path)
   return !!expected && expected.sha256 === (await sha256(bytes))
 }
 
-export async function openCampaign(files: File[], roots: Root[] = provisionedRoots()): Promise<Inputs> {
+export async function openCampaign(files: File[]): Promise<Inputs> {
   const checks = files.filter((f) => /\.spcheck$/i.test(f.name))
   const wavs = files.filter((f) => /\.wav$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name))
   const file = checks[0]
@@ -69,17 +65,7 @@ export async function openCampaign(files: File[], roots: Root[] = provisionedRoo
   const data = JSON.parse(text)
   if (data.schema !== schema || canonical(data) !== text) throw Error('Invalid campaign')
   const audio = { ...(wavs[0] && { 'wav-a': wavs[0] }), ...(wavs[1] && { 'wav-b': wavs[1] }) }
-  if (data.kind === 'managed' && Object.keys(data).length === 3) {
-    const managed = await authenticate(data.packet, roots, projectScope(), true)
-    if (!managed.packet.payload.brief) throw Error('Unconfirmed campaign')
-    return { ...managedInputs(managed), ...audio }
-  }
-  if (
-    data.kind !== 'replay' ||
-    projectScope() ||
-    Object.keys(data).length !== 6 ||
-    !['A', 'B'].includes(data.campaign)
-  )
+  if (data.kind !== 'replay' || Object.keys(data).length !== 6 || !['A', 'B'].includes(data.campaign))
     throw Error('Unknown campaign')
   const result: Inputs = { ...audio }
   for (const [key, path] of [

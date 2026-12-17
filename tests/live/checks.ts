@@ -11,7 +11,7 @@ export function checkPair(negative: Purchase, purchase: Purchase, historicalKeys
     const invalid = negative.items[slot]!
     assert.equal(item.slot, slot)
     assert.equal(invalid.slot, slot)
-    assert.equal(item.price, '20000000')
+    assert.equal(item.price,item.minPrice)
     assert.equal(invalid.price, slot === 2 ? '1' : item.price)
     assert(!historicalKeys.includes(item.musician))
     for (const key of ['musician', 'payee', 'source'] as const) assert.equal(item[key], invalid[key])
@@ -19,8 +19,8 @@ export function checkPair(negative: Purchase, purchase: Purchase, historicalKeys
 }
 
 export function requireThirdRejection(error: unknown) {
-  // Protocol 30 native SAC under-minimum rejection recorded in T046.
-  assert(typeof error === 'string' && /^HostError:\s*Error\(Contract,\s*#14\)/.test(error.trim()))
+  // The standing grant rejects a below-minimum third payment.
+  assert(typeof error === 'string' && /^HostError:\s*Error\(Contract,\s*#8\)/.test(error.trim()))
 }
 
 type Balances = (string | null)[]

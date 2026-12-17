@@ -8,7 +8,7 @@ $wasm = 'target/wasm32v1-none/release/stemproof_checkout.wasm'
 stellar contract build --locked --optimize --manifest-path contracts/checkout/Cargo.toml
 $spec = stellar contract info interface --wasm $wasm --output json | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 $expected = Get-Content contracts/checkout/abi.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
-if ($spec -cne $expected) { throw 'Checkout v1 ABI drift' }
+if ($spec -cne $expected) { throw 'Checkout v2 ABI drift' }
 node -e "const m=new WebAssembly.Module(require('fs').readFileSync(process.argv[1]));require('assert').deepStrictEqual(WebAssembly.Module.exports(m).filter(x=>x.kind==='function').map(x=>x.name).sort(),['__constructor','checkout','settled'])" $wasm
 stellar contract bindings typescript --wasm $wasm --output-dir target/checkout-ts --overwrite
 # CLI emits value imports for types. Preserve verbatimModuleSyntax.
@@ -16,7 +16,7 @@ $source = Get-Content target/checkout-ts/src/index.ts -Raw
 # Node 24 strips types in the service and operator scripts. The base client already keeps options.
 $source = $source.Replace('constructor(public readonly options:', 'constructor(options:')
 $source = $source -creplace '(?m)^  (ClientOptions as ContractClientOptions|MethodOptions|Result),','  type $1,'
-if ($source -cnotmatch 'slot: u32;' -or $source -cnotmatch 'price: u64;' -or $source -cnotmatch 'accept_before: u64;' -or $source -cnotmatch 'items: Array<Item>') { throw 'Binding drift' }
+if ($source -cnotmatch 'slot: u32;' -or $source -cnotmatch 'price: u64;' -or $source -cnotmatch 'valid_until: u64;' -or $source -cnotmatch 'items: Array<StandingItem>') { throw 'Binding drift' }
 New-Item -ItemType Directory -Force packages/stellar/src/generated | Out-Null
 if ($Check) {
     $saved=Get-Content packages/stellar/src/generated/checkout.ts -Raw

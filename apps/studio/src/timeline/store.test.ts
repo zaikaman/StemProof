@@ -47,7 +47,7 @@ test('fixed arrangement and mute-equivalent zero gain', () => {
   const fixed = createTimeline(sources, recipe, { flags: [63, 127, 127], fixed: recipe }).getState
   fixed().edit(0, { mute: true })
   expect(fixed().recipe).toEqual(recipe)
-  expect(fixed().error).toMatch(/consent/i)
+  expect(fixed().error).toMatch(/locked/i)
 })
 test('display conversions preserve the frame and Q16 units', () => {
   expect(duration(720000)).toBe('0:15.000')

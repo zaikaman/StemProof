@@ -3,20 +3,15 @@ import { isAbsolute } from 'node:path'
 
 // Re-enrol after a reset. These values must match the independently checked
 // deployments in packages/stellar/src/identity.ts, never caller-supplied URLs.
-export const LEGACY_TESTNET = Object.freeze({
-  profile: 'testnet-p30-20261215',
+export const TESTNET = Object.freeze({
   network: 'testnet' as const,
   rpc: 'https://soroban-testnet.stellar.org',
   passphrase: 'Test SDF Network ; September 2015',
-  checkout: 'CARJ4FWJ6TUOP5HY4JV2XTK3BXIMAEDOCCK4DKLAR5YIGFMBW3VBBXUJ',
   nativeSac: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
   archive: 'https://history.stellar.org/prd/core-testnet/core_testnet_001',
-})
 
-export const TESTNET = Object.freeze({
-  ...LEGACY_TESTNET,
-  profile: 'testnet-p30-20261217',
-  checkout: 'CAOVXXJVZ5LMXMO6S2YRCVTW6FNKNLXHSQ7UVS3LLO5AY5IRHCSTPF7V',
+  profile: 'testnet-p30-20261217-v2',
+  checkout: 'CCVS2KKPBXL7MNUITYYMWUTF3QA2DHXMZ47PMPBPQEQ7VFHCN3OI3PHP',
 })
 
 export type Profile = Readonly<{
@@ -47,7 +42,7 @@ function origin(value: string) {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const deployment = env.RECEIPT_PROFILE === LEGACY_TESTNET.profile ? LEGACY_TESTNET : TESTNET
+  const deployment = TESTNET
   if (env.RECEIPT_PROFILE !== deployment.profile ||
       (env.RECEIPT_RPC ?? deployment.rpc) !== deployment.rpc ||
       (env.RECEIPT_ARCHIVE ?? deployment.archive) !== deployment.archive ||

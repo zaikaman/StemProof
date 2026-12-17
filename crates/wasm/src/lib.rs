@@ -38,37 +38,6 @@ fn fixed<const N: usize>(bytes: &[u8]) -> Result<Fixed<N>, BindingError> {
     Ok(Fixed(bytes.try_into().map_err(|_| "INVALID_LENGTH")?))
 }
 
-fn index(slot: u32) -> Result<usize, BindingError> {
-    if slot >= 3 {
-        return Err("INVALID_SLOT".into());
-    }
-    Ok(slot as usize)
-}
-
-#[wasm_bindgen(js_name = verifyMusician)]
-pub fn verify_musician(
-    key: &[u8],
-    payout: &str,
-    message: &[u8],
-    signature: &[u8],
-    quote: bool,
-) -> Result<bool, BindingError> {
-    let key = fixed(key)?;
-    let message = fixed(message)?;
-    let signature = fixed(signature)?;
-    let address = stemproof_package::scalars::Address::<false>(key.0);
-    if address.encoded() == payout {
-        let action = if quote {
-            "sign quote"
-        } else {
-            "approve license"
-        };
-        return Ok(
-            signatures::verify(key, signatures::wallet_message(message, action), signature).is_ok(),
-        );
-    }
-    Ok(signatures::verify(key, message, signature).is_ok())
-}
 #[wasm_bindgen(js_name = verifySignature)]
 pub fn verify_signature(
     key: &[u8],
@@ -90,20 +59,30 @@ pub fn order_digest(purchase: &[u8]) -> Result<Vec<u8>, BindingError> {
     Ok(digest::order(&p).0.to_vec())
 }
 
-#[wasm_bindgen(js_name = quoteDigest)]
-pub fn quote_digest(purchase: &[u8], slot: u32) -> Result<Vec<u8>, BindingError> {
-    let p: Purchase = record(purchase)?;
-    grant::public(&p)?;
-    Ok(digest::quote(&p, &p.items[index(slot)?]).0.to_vec())
+#[wasm_bindgen(js_name=agreementDigest)]
+pub fn agreement_digest(text: &str) -> Vec<u8> {
+    digest::agreement(text).0.to_vec()
 }
-
-#[wasm_bindgen(js_name = consentDigest)]
-pub fn consent_digest(order: &[u8], slot: u32) -> Result<Vec<u8>, BindingError> {
-    Ok(digest::consent(fixed(order)?, index(slot)? as u8)
-        .0
-        .to_vec())
+fn standing(raw: &[u8]) -> Result<grant::StandingGrantInput, BindingError> {
+    let g: grant::StandingGrantInput = record(raw)?;
+    if g.slot > 2
+        || g.min_price.0 == 0
+        || g.allowed_flags > 255
+        || g.use_code != 1
+        || g.valid_from.0 >= g.valid_until.0
+    {
+        return Err("INVALID_GRANT".into());
+    }
+    Ok(g)
 }
-
+#[wasm_bindgen(js_name=standingGrantDigest)]
+pub fn standing_grant_digest(raw: &[u8]) -> Result<Vec<u8>, BindingError> {
+    Ok(standing(raw)?.digest().0.to_vec())
+}
+#[wasm_bindgen(js_name=verifyStandingGrant)]
+pub fn verify_standing_grant(raw: &[u8], sig: &[u8]) -> Result<bool, BindingError> {
+    Ok(standing(raw)?.verify(fixed(sig)?).is_ok())
+}
 #[wasm_bindgen(js_name = editionDigest)]
 pub fn edition_digest(manifest: &[u8]) -> Result<Vec<u8>, BindingError> {
     let m = Manifest::decode(manifest)?;

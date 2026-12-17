@@ -23,10 +23,10 @@ impl Trust {
         };
         let policy = load("--policy")?;
         let validators = load("--validators")?;
-        let epoch = opts
-            .get("--epoch")
-            .cloned()
-            .unwrap_or_else(|| "testnet-p30-20261215".into());
+        let epoch = match opts.get("--epoch") {
+            Some(epoch) => epoch.clone(),
+            None => stemproof_verification::policy::read(&policy, &validators)?.epoch,
+        };
         Ok(Self {
             policy,
             validators,

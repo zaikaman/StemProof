@@ -2,7 +2,7 @@
 // per restart. Only the external RPC and archive adapters use saved inputs.
 import { readFileSync } from 'node:fs'
 import { Socket } from 'node:net'
-import { LEGACY_TESTNET as TESTNET } from '../../apps/receipt-service/src/config.ts'
+import { TESTNET } from '../../apps/receipt-service/src/config.ts'
 import { startServer } from '../../apps/receipt-service/src/server.ts'
 
 const [, , directory, stage] = process.argv

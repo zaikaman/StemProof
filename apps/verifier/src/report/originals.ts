@@ -1,10 +1,10 @@
 import type { Report } from '../types'
 
-// A valid consent signs a commitment. The text must also open that exact commitment.
+// A standing grant signs an agreement digest. The text must also open that exact commitment.
 export function isVerified(report: Report, slot: number): boolean {
   const checks = report.findings.filter(f => f.check === 'signatures' && f.target === 'slot:' + slot)
   return checks.every(f => f.status === 'pass') &&
-    ['TERMS_MATCH', 'CONSENT_VALID'].every(reason => checks.some(f => f.reason === reason))
+    ['TERMS_MATCH', 'GRANT_VALID'].every(reason => checks.some(f => f.reason === reason))
 }
 
 export function original(slot: number, text: string, verified: boolean) {

@@ -39,7 +39,7 @@ fn containers() {
         );
         assert!(
             Manifest::decode(
-                raw.replacen("{", "{\"schema\":\"stemproof/package/1\",", 1)
+                raw.replacen("{", "{\"schema\":\"stemproof/manifest/2\",", 1)
                     .as_bytes()
             )
             .is_err()

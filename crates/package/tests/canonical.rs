@@ -25,34 +25,21 @@ fn answers() {
             .unwrap()
         };
         assert_eq!(d, expected("order", 0));
-        for i in 0..3 {
-            assert_eq!(terms(&t[i]), expected("terms", i));
-            assert_eq!(item(&p.items[i]), expected("item", i));
-            assert_eq!(quote(&p, &p.items[i]), expected("quote", i));
-            assert_eq!(consent(d, i as u8), expected("consent", i));
-            verify(
-                p.items[i].musician,
-                quote(&p, &p.items[i]),
-                serde_json::from_value(c["quotes"][i].clone()).unwrap(),
-            )
-            .unwrap();
+        for (i, term) in t.iter().enumerate() {
+            assert_eq!(terms(term), expected("terms", i));
+            assert_eq!(item(&p, &p.items[i]), expected("item", i));
+            assert_eq!(
+                standing_grant(&p, &p.items[i]),
+                expected("standing_grant", i)
+            );
         }
-        verify_consents(&p).unwrap();
+        verify_standing_grants(&p).unwrap();
         let mut changed = p.clone();
         changed.items[2].price.0 += 1;
-        for i in 0..3 {
-            assert!(
-                verify(
-                    p.items[i].musician,
-                    consent(order(&changed), i as u8),
-                    p.items[i].signature
-                )
-                .is_err()
-            )
-        }
-        changed = p.clone();
-        changed.items[1].signature = serde_json::from_value(c["quotes"][1].clone()).unwrap();
-        assert_eq!(verify_consents(&changed), Err(1));
+        assert_ne!(order(&changed), d);
+        verify_standing_grants(&changed).unwrap();
+        changed.items[1].agreement_digest.0[0] ^= 1;
+        assert_eq!(verify_standing_grants(&changed), Err(1));
     }
 }
 #[test]
@@ -97,7 +84,7 @@ fn reject_ambiguous() {
     assert!(serde_json::from_value::<Terms>(x).is_err());
     let duplicate = t.to_string().replacen("{", "{\"flags\":63,", 1);
     assert!(serde_json::from_str::<Terms>(&duplicate).is_err());
-    assert!(serde_json::from_str::<Schema>("\"stemproof/package/2\"").is_err());
+    assert!(serde_json::from_str::<Schema>("\"stemproof/manifest/3\"").is_err());
 }
 
 #[test]

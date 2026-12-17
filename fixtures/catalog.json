@@ -1,0 +1,86 @@
+[
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CCVS2KKPBXL7MNUITYYMWUTF3QA2DHXMZ47PMPBPQEQ7VFHCN3OI3PHP",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "slot": 0,
+      "musician": "02552e8e009b3552afec1501f914f173180b01a41a46058a2be89a8b1a7e01ad",
+      "payee": "GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A",
+      "source": "054e87c48b736805380d972cfa65862b1c47d68dc57bd5afbefb60ba1238fe73",
+      "minPrice": "20000000",
+      "allowedFlags": 127,
+      "useCode": 1,
+      "validFrom": "1797512491",
+      "validUntil": "1860584791",
+      "agreementDigest": "6c455894ae3945b0111f691bbb60325ee419b91b1e4d7233cdc23406fb74fe46"
+    },
+    "agreement": "Controlled testnet demonstration. Permission to publish this synthetic drums fixture and its demo agreement, distribute the finished mix and deliver sources to the licensed recipient within the signed window. Only the signed edits are permitted.",
+    "grantSignature": "141daddfe167396b86029dbc4f5c2bd337ad46983ebe07021f49a1cf3ae194e09c21a9fa8ca0ef9a6b3fdd198fd35c081be1c2b8a74d414c75ec6545c40b4500",
+    "title": "Tight Kit",
+    "artistName": "Maya"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CCVS2KKPBXL7MNUITYYMWUTF3QA2DHXMZ47PMPBPQEQ7VFHCN3OI3PHP",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "slot": 1,
+      "musician": "d92977612716c36e445cf1a4e8ae0614a3dffbf89d2ad28a559d612898223537",
+      "payee": "GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM",
+      "source": "a7f0009fffe272fe03c07895982650c1d7ccd5c3c50855fb82009e530136696f",
+      "minPrice": "30000000",
+      "allowedFlags": 127,
+      "useCode": 1,
+      "validFrom": "1797512491",
+      "validUntil": "1860584791",
+      "agreementDigest": "9113853d2d25a7b5c2716d9b63700498a51706e560f8cb221844c17d27d863cf"
+    },
+    "agreement": "Controlled testnet demonstration. Permission to publish this synthetic bass fixture and its demo agreement, distribute the finished mix and deliver sources to the licensed recipient within the signed window. Only the signed edits are permitted.",
+    "grantSignature": "2a095d0f8636d5c12c5b1bc113302c05a3163581fb18c4230ce506cbeb101f3fa4d1671a594dc280854e975ef5380fda948288b73ffa015390177638dcb2480e",
+    "title": "Warm Sub",
+    "artistName": "James"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CCVS2KKPBXL7MNUITYYMWUTF3QA2DHXMZ47PMPBPQEQ7VFHCN3OI3PHP",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "slot": 2,
+      "musician": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
+      "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
+      "source": "f38b942da1e6a37685c2f99c908bd79088d6c4a0e3942a61ef1b84805bfe58f7",
+      "minPrice": "40000000",
+      "allowedFlags": 127,
+      "useCode": 1,
+      "validFrom": "1797512491",
+      "validUntil": "1860584791",
+      "agreementDigest": "3ca1d3593c3423443be64c399984154b743125676c2fd9cf8b7e6629bd5795f9"
+    },
+    "agreement": "Controlled testnet demonstration. Permission to publish this synthetic keys fixture and its demo agreement, distribute the finished mix and deliver sources to the licensed recipient within the signed window. Only the signed edits are permitted.",
+    "grantSignature": "f3b34b15370e6e40140784607621f417c27b72a76c910f94b868c9e1b19cd2db4a509411a5de83cf00bc3900e2247274ad08e31391ff725fdb6e77914cd33b03",
+    "title": "Rhodes Pulse",
+    "artistName": "Sofia"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CCVS2KKPBXL7MNUITYYMWUTF3QA2DHXMZ47PMPBPQEQ7VFHCN3OI3PHP",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "slot": 1,
+      "musician": "e42073d3ea5efe94a05911460e72372c2bfe27f5358ced3634e13d8d7afd6536",
+      "payee": "GDSCA46T5JPP5FFALEIUMDTSG4WCX7RH6U2YZ3JWGTQT3DL27VSTN6VB",
+      "source": "a7f0009fffe272fe03c07895982650c1d7ccd5c3c50855fb82009e530136696f",
+      "minPrice": "30000000",
+      "allowedFlags": 111,
+      "useCode": 1,
+      "validFrom": "1797512491",
+      "validUntil": "1860584791",
+      "agreementDigest": "9113853d2d25a7b5c2716d9b63700498a51706e560f8cb221844c17d27d863cf"
+    },
+    "agreement": "Controlled testnet demonstration. Permission to publish this synthetic bass fixture and its demo agreement, distribute the finished mix and deliver sources to the licensed recipient within the signed window. Only the signed edits are permitted.",
+    "grantSignature": "cd77b798f58351e65333aa0a5bc24c2790c595d7cb939ac7948a60185757ec3e65379ff7130e90d9424885bc357fd94e499244831627f6f5f027ac078054de0b",
+    "title": "Locked Gain",
+    "artistName": "Devon"
+  }
+]

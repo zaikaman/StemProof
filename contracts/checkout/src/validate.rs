@@ -1,5 +1,5 @@
 use super::*;
-pub fn items(e: &Env, payer: &Address, items: &Vec<Item>) -> Result<(), Error> {
+pub fn items(e: &Env, payer: &Address, items: &Vec<StandingItem>) -> Result<(), Error> {
     hash::account(payer)?;
     if items.len() != 3 {
         return Err(Error::InvalidItems);
@@ -8,7 +8,11 @@ pub fn items(e: &Env, payer: &Address, items: &Vec<Item>) -> Result<(), Error> {
     for (i, x) in items.iter().enumerate() {
         hash::account(&x.payee)?;
         if x.slot != i as u32
-            || x.price == 0
+            || x.min_price == 0
+            || x.allowed_flags > 255
+            || x.granted_flags > 255
+            || x.use_code != 1
+            || x.valid_from >= x.valid_until
             || x.payee == *payer
             || items
                 .iter()
@@ -17,20 +21,32 @@ pub fn items(e: &Env, payer: &Address, items: &Vec<Item>) -> Result<(), Error> {
         {
             return Err(Error::InvalidItems);
         }
-        if e.ledger().timestamp() >= x.accept_before {
+        if x.price < x.min_price {
+            return Err(Error::PriceTooLow);
+        }
+        if x.granted_flags & !x.allowed_flags != 0 {
+            return Err(Error::PermissionExceeded);
+        }
+        if e.ledger().timestamp() < x.valid_from {
+            return Err(Error::NotYetValid);
+        }
+        if e.ledger().timestamp() >= x.valid_until {
             return Err(Error::Expired);
         }
         total = total.checked_add(x.price).ok_or(Error::InvalidItems)?;
     }
     Ok(())
 }
-pub fn consents(e: &Env, digest: &BytesN<32>, items: &Vec<Item>) {
+pub fn grants(e: &Env, asset: &Address, items: &Vec<StandingItem>) -> Result<(), Error> {
     for x in items.iter() {
-        let mut message = hash::consent(e, digest, x.slot as u8);
-        if hash::account(&x.payee).unwrap() == x.musician {
-            message = hash::wallet_consent(e, &message);
-        }
+        let digest = hash::standing_grant(e, asset, &x)?;
+        let message = if hash::account(&x.payee)? == x.musician {
+            hash::wallet_grant(e, &digest)
+        } else {
+            digest.into()
+        };
         e.crypto()
-            .ed25519_verify(&x.musician, &message, &x.signature)
+            .ed25519_verify(&x.musician, &message, &x.grant_signature)
     }
+    Ok(())
 }

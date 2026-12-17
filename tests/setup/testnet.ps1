@@ -7,7 +7,7 @@ function Invoke-RestMethod {
     if ($offline) { throw 'timeout' }
     return $reply
 }
-$valid = 'testnet-p30-20261215'
+$valid = 'testnet-p30-20261217-v2'
 function Require-Rejection($profile) {
     try { & $guard -NetworkProfile $profile } catch { return }
     throw "accepted $profile"
@@ -15,7 +15,7 @@ function Require-Rejection($profile) {
 $offline = $false
 $reply = @{jsonrpc='2.0'; id=1; result=@{passphrase=$phrase; protocolVersion=30}}
 & $guard -NetworkProfile $valid
-foreach ($name in 'public','mainnet','testnet','TESTNET-P30-20261215',"$valid ", 'testnet-p30-20261216') { Require-Rejection $name }
+foreach ($name in 'public','mainnet','testnet','TESTNET-P30-20261217-V2',"$valid ", 'testnet-p30-20261216') { Require-Rejection $name }
 $reply.result.passphrase = 'Public Global Stellar Network ; September 2015'
 Require-Rejection $valid
 $reply.result.passphrase = $phrase
@@ -29,4 +29,3 @@ Require-Rejection $valid
 $reply.Remove('error')
 $offline = $true
 Require-Rejection $valid
-

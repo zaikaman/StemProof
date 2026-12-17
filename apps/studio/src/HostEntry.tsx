@@ -1,13 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AccountBoundary, useAccount } from './AccountBoundary'
 import { initSync } from '@stemproof/generated/stemproof.js'
 import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
 import './studio.css'
-import { useCollaboration } from './Sharing'
 import { App } from './App'
-import { WalletProvider } from './wallet/WalletContext'
-import { AccountMenu } from './AccountMenu'
-import { isLiveSite } from './webOrigin'
 
 let wasmReady = false
 
@@ -24,7 +19,6 @@ function ensureStudioWasm(): boolean {
 }
 
 export function StudioHost() {
-  const available = useCollaboration()
   const [ready] = useState(ensureStudioWasm)
   if (!ready) {
     return (
@@ -35,35 +29,6 @@ export function StudioHost() {
       </div>
     )
   }
-  return (
-    <AccountBoundary inline>
-      <App collaboration={available} homeTarget="#home" verifyTarget="#verify" />
-    </AccountBoundary>
-  )
+  return <App />
 }
-
-type Counts = { onPending: (count: number) => void }
-
-function InvitationCount({ onPending }: Counts) {
-  const count = useAccount().invitations.length
-  useEffect(() => onPending(count), [count, onPending])
-  return null
-}
-
-export function TopbarControls({ onPending }: Counts) {
-  const available = useCollaboration()
-  if (!isLiveSite()) return null
-  return (
-    <AccountBoundary inline>
-      <InvitationCount onPending={onPending} />
-      <WalletProvider>
-        <AccountMenu available={available} />
-      </WalletProvider>
-    </AccountBoundary>
-  )
-}
-
 export { loadComparison } from './demo/Fixtures'
-export { WalletProvider }
-export { Sharing } from './Sharing'
-export { ShareContext } from './shareContext'

@@ -9,8 +9,14 @@ fn item(x: &Item) -> ScVal {
         ("terms", bytes(&x.terms.0)),
         ("payee", account(x.payee.0)),
         ("price", ScVal::U64(x.price.0)),
-        ("accept_before", ScVal::U64(x.accept_before.0)),
-        ("signature", bytes(&x.signature.0)),
+        ("valid_until", ScVal::U64(x.valid_until.0)),
+        ("grant_signature", bytes(&x.grant_signature.0)),
+        ("min_price", ScVal::U64(x.min_price.0)),
+        ("agreement_digest", bytes(&x.agreement_digest.0)),
+        ("valid_from", ScVal::U64(x.valid_from.0)),
+        ("use_code", ScVal::U32(x.use_code.into())),
+        ("allowed_flags", ScVal::U32(x.allowed_flags.into())),
+        ("granted_flags", ScVal::U32(x.granted_flags.into())),
     ];
     ScMap::sorted_from_pairs(
         pairs
@@ -96,7 +102,7 @@ pub fn matches(p: &Purchase, tx: &TransactionEnvelope, close: u64) -> bool {
         && close < bounds.max_time.0
         && p.items
             .iter()
-            .all(|x| bounds.max_time.0 <= x.accept_before.0)
+            .all(|x| x.valid_from.0 <= close && bounds.max_time.0 <= x.valid_until.0)
         && op.source_account.is_none()
         && op.body == OperationBody::InvokeHostFunction(invocation(p))
 }

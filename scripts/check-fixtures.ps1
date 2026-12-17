@@ -31,7 +31,7 @@ try {
         $start=52+[BitConverter]::ToUInt32($wav,40)
         $manifest=[Text.Encoding]::UTF8.GetString($wav,$start+10,[BitConverter]::ToUInt32($wav,$start+6))|ConvertFrom-Json
         $order=Get-Content "fixtures/receipts/$campaign/order.json" -Raw|ConvertFrom-Json
-        if($manifest.edition.transactionHash -ne $order.transactionHash -or $manifest.privateTerms.Count -ne 3){throw 'Order mismatch'}
+        if($manifest.schema -cne 'stemproof/manifest/2' -or $manifest.edition.transactionHash -ne $order.transactionHash -or $manifest.privateTerms.Count -ne 3){throw 'Order mismatch'}
         foreach($grant in $manifest.privateTerms){
             if($grant.agreement -cnotmatch '^Controlled testnet demonstration\. Permission to publish this synthetic (drums|bass|keys) fixture and its demo agreement,'){throw 'Demo agreement clearance missing'}
         }

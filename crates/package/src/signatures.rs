@@ -1,4 +1,4 @@
-use crate::{digest, grant::Purchase, scalars::*};
+use crate::{grant::Purchase, scalars::*};
 use ed25519_dalek::{Signature, VerifyingKey};
 pub fn verify(
     key: Hash,
@@ -16,35 +16,15 @@ pub fn wallet_message(message: Hash, action: &str) -> Hash {
     Fixed(Sha256::digest(text.as_bytes()).into())
 }
 
-pub fn verify_musician(
-    item: &crate::grant::Item,
-    message: Hash,
-    sig: Fixed<64>,
-    quote: bool,
+pub fn verify_standing_grant(
+    p: &Purchase,
+    x: &crate::grant::Item,
 ) -> Result<(), ed25519_dalek::SignatureError> {
-    verify(item.musician, message, sig).or_else(|err| {
-        if item.musician.0 != item.payee.0 {
-            return Err(err);
-        }
-        verify(
-            item.musician,
-            wallet_message(
-                message,
-                if quote {
-                    "sign quote"
-                } else {
-                    "approve license"
-                },
-            ),
-            sig,
-        )
-    })
+    crate::grant::StandingGrantInput::new(p, x).verify(x.grant_signature)
 }
-pub fn verify_consents(p: &Purchase) -> Result<(), u8> {
-    let order = digest::order(p);
+pub fn verify_standing_grants(p: &Purchase) -> Result<(), u8> {
     for x in &p.items {
-        verify_musician(x, digest::consent(order, x.slot), x.signature, false)
-            .map_err(|_| x.slot)?;
+        verify_standing_grant(p, x).map_err(|_| x.slot)?;
     }
     Ok(())
 }

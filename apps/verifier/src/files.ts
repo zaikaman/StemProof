@@ -2,7 +2,6 @@ export type Slot = 'a' | 'b'
 export type External = 'brief' | 'policy' | 'validators'
 export type Kind = External | 'wav' | 'backup'
 export type Inputs = Partial<Record<External | `${'wav' | 'backup'}-${Slot}`, File>>
-export const provenance = new WeakMap<File,import('@stemproof/ui').Managed>()
 
 export function read(file: File, kind: Kind, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
   const limit = kind === 'wav' ? 40 : kind === 'backup' ? 32 : 1 / 8
@@ -87,4 +86,3 @@ export function date(input: unknown) {
   const time = new Date(Number(input) * 1000)
   return Number.isNaN(time.valueOf()) ? input + ' UTC seconds' : time.toISOString().replace('T', ' ').replace('.000Z', ' UTC')
 }
-

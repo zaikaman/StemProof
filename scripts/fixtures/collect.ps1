@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][ValidateSet('a','b')][string]$Order,
 $ErrorActionPreference='Stop'
 $exe="$env:LOCALAPPDATA/StemProof/tools/bin/exnode.exe"
 if ((Get-FileHash $exe).Hash -ne 'D71E8BC57DAFABA1B03349D65DBCF452444E27C06AB58F1AB71CAADE14978C10') {throw 'Unexpected exnode'}
-$rpc=& "$PSScriptRoot/../assert-testnet.ps1" -NetworkProfile testnet-p30-20261215
+$rpc=& "$PSScriptRoot/../assert-testnet.ps1" -NetworkProfile testnet-p30-20261217-v2
 $folder="fixtures/receipts/$Order"
 $dest="$folder/proof.json"
 if (Test-Path $dest) {throw 'Refusing to overwrite saved proof'}
@@ -23,7 +23,7 @@ try {
                 $b.claims.Count -ne 1 -or $b.claims[0].kind -cne 'invocation' -or
                 $b.claims[0].tx_hash -cne $TxHash -or $b.claims[0].op_index -ne 0) {throw 'Unexpected proof shape'}
             Move-Item -LiteralPath $temp -Destination $dest
-            (Get-FileHash $dest).Hash | Set-Content "$dest.sha256"
+            [IO.File]::WriteAllText("$PWD/$dest.sha256",(Get-FileHash $dest).Hash+[char]10)
             Write-Output "Saved unverified evidence in $dest"
             return
         }

@@ -5,7 +5,10 @@ const reasons = {
   Unauthorized: 'Unauthorized payer or unexpected authorization.',
   InvalidItems: 'Check the three signed items and their destinations.',
   Expired: 'An acceptance deadline or approval window has expired.',
-  InvalidConsent: 'A musician signature is invalid.',
+  PriceTooLow: 'The payment is below the signed minimum.',
+  PermissionExceeded: 'The selected permissions exceed the standing grant.',
+  NotYetValid: 'A standing grant has not started yet.',
+  InvalidGrant: 'A musician signature is invalid.',
   AlreadySettled: 'This order is already settled. Recover the original receipt.',
   OrderConflict: 'This order ID is bound to a different digest.',
   TransferFailed: 'A transfer cannot be completed. Check destination reserves.',
@@ -39,9 +42,9 @@ export class CheckoutError extends Error {
 
 // Classify only the leading host diagnostic. Nested logs can contain unrelated errors.
 export function simulationError(message: string) {
-  const codes = ['Unauthorized','InvalidItems','Expired','InvalidConsent',
-    'AlreadySettled','OrderConflict','TransferFailed'] as const
-  const match = /^(?:HostError:\s*)?Error\(Contract, #([1-7])\)/.exec(message)
+  const codes = ['Unauthorized','InvalidItems','Expired','InvalidGrant',
+    'AlreadySettled','OrderConflict','TransferFailed','PriceTooLow','PermissionExceeded','NotYetValid'] as const
+  const match = /^(?:HostError:\s*)?Error\(Contract, #([1-9]|10)\)/.exec(message)
   if (match) return new CheckoutError(codes[Number(match[1])-1]!)
   if (/^(?:HostError:\s*)?Error\(Auth,/.test(message)) return new CheckoutError('Unauthorized')
   return new CheckoutError('SimulationFailed')

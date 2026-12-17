@@ -1,11 +1,12 @@
+import index from '../../../fixtures/index.json'
 import { expect, test, vi } from 'vitest'
 import { Networks, SorobanDataBuilder, Transaction, xdr } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import capture from '../../../fixtures/receipts/a/capture.json'
 import { purchase } from '../../../fixtures/receipts/a/order.json'
 import { resolveProfile } from './network.ts'
-import { LEGACY_TESTNET_IDENTITY } from './identity.ts'
-const TESTNET = resolveProfile(LEGACY_TESTNET_IDENTITY.epoch)
+import { TESTNET_IDENTITY } from './identity.ts'
+const TESTNET = resolveProfile(TESTNET_IDENTITY.epoch)
 import { checkFunding, simulate } from './simulate.ts'
 
 const server = vi.hoisted(()=>({
@@ -18,7 +19,7 @@ vi.mock('./network.ts',async original=>({
 test('simulation matches saved resources, and stops for restoration, failed preflight, invalid authorization or fee',async()=>{
   vi.useFakeTimers()
   try {
-    vi.setSystemTime(1797272000000)
+    vi.setSystemTime(Number(purchase.items[0]!.validFrom)*1000)
     const envelope = new Transaction(capture.envelopeXdr,Networks.TESTNET).toEnvelope()
     const meta = xdr.TransactionMeta.fromXDR(capture.resultMetaXdr,'base64')
     if (envelope.type!=='envelopeTypeTx' || envelope.value.tx.ext.type!=='sorobanData' ||
@@ -33,10 +34,10 @@ test('simulation matches saved resources, and stops for restoration, failed pref
       _parsed:true,latestLedger:ledger,transactionData:new SorobanDataBuilder(sorobanData),
       result:{retval,auth:[]},minResourceFee:sorobanData.resourceFee.toString(),
     }
-    const digest = '98e59e42438097493e1170c31c945e58768f19c07ba89743a21e8de93f32ee84'
+    const digest = index.artifacts.find(a=>a.parentEdition)!.cli!.orderDigest
     const run = () => simulate(purchase,digest,TESTNET)
     server.getNetwork.mockResolvedValue({passphrase:Networks.TESTNET,protocolVersion:30})
-    server.getLatestLedger.mockResolvedValue({sequence:ledger,protocolVersion:30,closeTime:1797272000,
+    server.getLatestLedger.mockResolvedValue({sequence:ledger,protocolVersion:30,closeTime:Number(purchase.items[0]!.validFrom),
       headerXdr:{ledgerSeq:ledger,ledgerVersion:30,baseReserve:5000000}})
     const contract = xdr.ScVal.scvContractInstance(new xdr.ScContractInstance({
       executable:xdr.ContractExecutable.contractExecutableWasm(Buffer.from(TESTNET.deploymentWasmHash,'hex')),storage:null,
@@ -50,7 +51,7 @@ test('simulation matches saved resources, and stops for restoration, failed pref
       ]}
     })
     server.simulateTransaction.mockResolvedValue(sim)
-    await expect(run()).resolves.toMatchObject({digest,feeStroops:'115846',fresh:[true,true,true]})
+    await expect(run()).resolves.toMatchObject({digest,feeStroops:String(envelope.value.tx.fee),fresh:[true,true,true]})
     const candidate = await run()
     expect(candidate.availableStroops).toMatch(/^\d+$/)
     expect(await checkFunding(purchase,candidate,TESTNET)).toEqual({ledger,availableStroops:candidate.availableStroops})

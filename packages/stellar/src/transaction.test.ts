@@ -8,7 +8,7 @@ import { inspect } from './inspect.ts'
 import { preflight, spendable } from './simulate.ts'
 import { simulationError } from './errors.ts'
 
-const profile = resolveProfile('testnet-p30-20261215')
+const profile = resolveProfile('testnet-p30-20261217-v2')
 const p = order.purchase
 const historic = new Transaction(capture.envelopeXdr, Networks.TESTNET)
 const envelope = historic.toEnvelope()
@@ -59,9 +59,11 @@ describe('checkout XDR inspection', () => {
   })
   test('bounds are finite, within fifteen minutes and strictly before acceptance', () => {
     const make=(now:number)=>build(p,new Account(p.payer,'7'),profile,now)
-    expect(make(1797270000).timeBounds?.maxTime).toBe('1797270900')
-    expect(make(1801439998).timeBounds?.maxTime).toBe('1801439999')
-    expect(()=>make(1801439999)).toThrow(/Expired/)
+    const start=Number(p.items[0]!.validFrom),end=Number(p.items[0]!.validUntil)
+    expect(()=>make(start-1)).toThrow(/NotYetValid/)
+    expect(make(start).timeBounds?.maxTime).toBe(String(start+900))
+    expect(make(end-2).timeBounds?.maxTime).toBe(String(end-1))
+    expect(()=>make(end-1)).toThrow(/Expired/)
   })
   test('a different payer signature cannot authorize the same hash', () => {
     const wrong = new Transaction(unsigned,Networks.TESTNET)
@@ -83,8 +85,8 @@ test('profile and current ledger must match the approved testnet deployment',asy
 test('reserve, sponsorship and liabilities reduce funds available for the three transfers',()=>{
   expect(spendable(80000000n,5000000n,2,1,2,1000000n)).toBe(64000000n)
   expect(()=>preflight(p,[false,false,true],60000000n,5000000n,100n)).toThrow(/InsufficientFunds/)
-  expect(()=>preflight({...p,items:p.items.map(i=>i.slot===2?{...i,price:'1'}:i)},[false,false,true],70000000n,5000000n,100n)).toThrow(/TransferFailed/)
-  expect(()=>preflight(p,[false,false,true],70000000n,5000000n,100n)).not.toThrow()
+  expect(()=>preflight({...p,items:p.items.map(i=>i.slot===2?{...i,price:'1'}:i)},[false,false,true],100000000n,5000000n,100n)).toThrow(/TransferFailed/)
+  expect(()=>preflight(p,[false,false,true],100000000n,5000000n,100n)).not.toThrow()
 })
 test('explicit contract errors are distinguishable from unknown simulation failures',()=>{
   expect(simulationError('HostError: Error(Contract, #5)').code).toBe('AlreadySettled')

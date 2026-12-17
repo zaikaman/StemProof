@@ -10,11 +10,14 @@ const requiredPaths = [
   'apps/workspace-service/certs',
   'apps/workspace-service/src',
   'apps/workspace-service/config.test.mjs',
-  'apps/receipt-service/src/config.ts',
-  'packages/stellar/src/identity.ts',
-  'packages/ui/src/managedTrust.ts',
-  'packages/ui/src/reviewKit.ts',
+  'apps/receipt-service/src',
+  'packages/stellar/src',
+  'generated/stemproof.js',
+  'generated/stemproof_bg.wasm',
+  'fixtures/audio',
+  'fixtures/catalog.json',
   'fixtures/trust/validators.toml',
+  'fixtures/trust/policy.json',
 ]
 
 rmSync(output, { recursive: true, force: true })
@@ -30,6 +33,27 @@ for (const rel of requiredPaths) {
   cpSync(src, dest, { recursive: true })
 }
 
+for (const name of ['capture', 'recover']) {
+  const file = resolve(output, 'apps/receipt-service/src/' + name + '.ts')
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace(
+      '@stemproof/stellar/reconstruct',
+      '../../../packages/stellar/src/reconstruct.ts',
+    ),
+  )
+}
+if (process.env.EXNODE_LINUX) {
+  const { createHash } = await import('node:crypto')
+  const binary = readFileSync(process.env.EXNODE_LINUX)
+  if (
+    createHash('sha256').update(binary).digest('hex') !==
+    '5edf58e46f59420819d81c8ae88da04164f3fddcf8c60359182efd487c5a8186'
+  )
+    throw Error('Invalid Linux exnode')
+  mkdirSync(resolve(output, 'bin'), { recursive: true })
+  writeFileSync(resolve(output, 'bin/exnode'), binary, { mode: 0o755 })
+}
 const rootPkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
 const workspacePkg = JSON.parse(readFileSync(resolve(root, 'apps/workspace-service/package.json'), 'utf8'))
 
@@ -42,7 +66,9 @@ const herokuPkg = {
     node: rootPkg.engines.node,
   },
   scripts: {
-    'heroku-postbuild': 'node --test apps/workspace-service/config.test.mjs',
+    'heroku-postbuild':
+      (process.env.EXNODE_LINUX ? 'chmod 755 bin/exnode && ' : '') +
+      'node --test apps/workspace-service/config.test.mjs',
   },
   dependencies: { ...workspacePkg.dependencies },
 }

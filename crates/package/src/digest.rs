@@ -2,7 +2,7 @@ use crate::{grant::*, scalars::*};
 use sha2::{Digest, Sha256};
 pub fn hash(label: &str, fields: &[&[u8]]) -> Hash {
     let mut h = Sha256::new();
-    h.update(b"StemProof/v1/");
+    h.update(b"StemProof/v2/");
     h.update(label);
     h.update([0]);
     for field in fields {
@@ -33,30 +33,21 @@ pub fn terms(t: &Terms) -> Hash {
         ],
     )
 }
-pub fn item(x: &Item) -> Hash {
+pub fn agreement(text: &str) -> Hash {
+    Fixed(Sha256::digest(text.as_bytes()).into())
+}
+pub fn standing_grant(p: &Purchase, x: &Item) -> Hash {
+    StandingGrantInput::new(p, x).digest()
+}
+pub fn item(p: &Purchase, x: &Item) -> Hash {
     hash(
         "item",
         &[
             &[x.slot],
-            &x.musician.0,
-            &x.source.0,
+            &standing_grant(p, x).0,
             &x.terms.0,
-            &x.payee.0,
             &x.price.0.to_be_bytes(),
-            &x.accept_before.0.to_be_bytes(),
-        ],
-    )
-}
-pub fn quote(p: &Purchase, x: &Item) -> Hash {
-    hash(
-        "quote",
-        &[
-            &p.network_id.0,
-            &p.checkout.0,
-            &p.native_sac.0,
-            &p.payer.0,
-            &p.order_id.0,
-            &item(x).0,
+            &x.granted_flags.to_be_bytes(),
         ],
     )
 }
@@ -69,12 +60,9 @@ pub fn order(p: &Purchase) -> Hash {
             &p.native_sac.0,
             &p.payer.0,
             &p.order_id.0,
-            &item(&p.items[0]).0,
-            &item(&p.items[1]).0,
-            &item(&p.items[2]).0,
+            &item(p, &p.items[0]).0,
+            &item(p, &p.items[1]).0,
+            &item(p, &p.items[2]).0,
         ],
     )
-}
-pub fn consent(order: Hash, slot: u8) -> Hash {
-    hash("consent", &[&order.0, &[slot]])
 }

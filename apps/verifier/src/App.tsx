@@ -1,6 +1,5 @@
-import { Delivery } from './Delivery'
-import { takeDelivery } from '@stemproof/ui'
-import { Sharing, TopbarControls } from '@stemproof/studio-host'
+import {takeVerifierFile} from '@stemproof/ui'
+import { Decision } from './Decision'
 import { useEffect, useRef, useState } from 'react'
 import { recordAction } from '@stemproof/ui'
 import {
@@ -23,7 +22,6 @@ import {
 } from '@stemproof/ui'
 import { useSession, type Selection } from './session'
 import { TrustDetailsBar, TrustToolbar } from './TrustInputs'
-import { projectScope } from '@stemproof/ui'
 import { ReviewInput } from './ReviewInput'
 import { Compare } from './Compare'
 import { Findings, recoveryFor, StatusWord } from './Findings'
@@ -86,6 +84,7 @@ function ReviewPanel({
           </div>
         </div>
       )}
+      {!hidePayments && <Decision review={result} />}
       {!missing && (!single || report.overall !== 'pass') && download}
       <div className="review-more">
         <div className="review-more-bar">
@@ -161,21 +160,17 @@ function ReviewPanel({
 import { openCampaign, replayPolicies } from './campaign'
 import { Listening } from './Listening'
 export function App({ example = false, brief = false } = {}) {
-  const [delivery] = useState(() => example || brief ? undefined : takeDelivery())
-  if (delivery) return <Delivery delivery={delivery} />
   return example ? (
     <Listening />
   ) : (
-    <Sharing>
       <Review brief={brief} />
-    </Sharing>
   )
 }
 function Review({ brief }: { brief: boolean }) {
-  const [pending, setPending] = useState(0)
   const [reset, resetForm] = useState(0)
   const [compare, showCompare] = useState(false)
   const session = useSession()
+  useEffect(()=>{const file=takeVerifierFile();if(file)session.replace({"wav-a":file})},[])
   const a = completed(session, 'a')
   const b = completed(session, 'b')
   const [active, setActive] = useState<Slot>('a')
@@ -188,7 +183,7 @@ function Review({ brief }: { brief: boolean }) {
     const id = ++request.current
     const run = session.run.current
     try {
-      const inputs = await openCampaign(files, session.roots.current)
+      const inputs = await openCampaign(files)
       if (request.current !== id || session.run.current !== run) return
       const keep = files.length === 1 ? {
         ...(previous['wav-a'] && {'wav-a':previous['wav-a']}),
@@ -203,7 +198,7 @@ function Review({ brief }: { brief: boolean }) {
       if (request.current !== id || session.run.current !== run) return
       const { brief, policy, validators, ...recordings } = previous
       session.replace(recordings, true)
-      reportPackage('Campaign could not be authenticated. Check the package, trusted issuer and selected recordings.')
+      reportPackage('Campaign could not be authenticated. Check the example package and selected recordings.')
     }
   }
   const opening = !compare && !session.files['wav-a'] && !session.files['wav-b']
@@ -260,7 +255,7 @@ function Review({ brief }: { brief: boolean }) {
   const sidebarFooter = (
     <div className="fc-side-status">
       <div className="flex items-center justify-between gap-2">
-        <span className="mode-pill">{projectScope() ? 'Team review' : 'Offline'}</span>
+        <span className="mode-pill">{'Offline'}</span>
         <span className="sp-mono text-xs text-[var(--muted)]">In memory</span>
       </div>
       <div className="side-trust-dots">
@@ -278,12 +273,12 @@ function Review({ brief }: { brief: boolean }) {
     <AppShell
       className="viewer"
       homeHref="#home"
-      groups={import.meta.env.STEMPROOF_SITE ? navigation('verify', true, pending) : groups}
+      groups={import.meta.env.STEMPROOF_SITE ? navigation('verify') : groups}
       sidebarFooter={sidebarFooter}
       sidebarFooterCollapsed={
         <div
           className="fc-rail-badge"
-          title={projectScope() ? 'Team review · In memory' : 'Offline · In memory'}
+          title={'Offline · In memory'}
         >
           <span className="fc-rail-dot" />
         </div>
@@ -295,7 +290,6 @@ function Review({ brief }: { brief: boolean }) {
           </span>
         </div>
       }
-      headerRight={TopbarControls ? <TopbarControls onPending={setPending} /> : undefined}
     >
       <main
         className="fc-frame"
@@ -537,8 +531,8 @@ function Review({ brief }: { brief: boolean }) {
                 <span>Try the example</span>
                 <IconArrowRight size={14} />
               </a>
-              <a href="#examples">
-                <span>Offline example files</span>
+              <a href="#studio">
+                <span>Open licensing studio</span>
                 <IconArrowRight size={14} />
               </a>
             </div>

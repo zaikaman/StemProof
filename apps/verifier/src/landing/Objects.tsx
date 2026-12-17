@@ -13,7 +13,7 @@ export function Gatefold() {
             style={{ backgroundImage: 'url(' + session + ')', backgroundPositionX: i * 50 + '%' }}
           />
           <div className="price">
-            <span>{part}</span>2 XLM
+            <span>{part}</span>{i+2} XLM
           </div>
         </div>
       ))}

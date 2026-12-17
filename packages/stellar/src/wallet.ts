@@ -22,16 +22,15 @@ export interface Wallet {
   account: string
   walletId: WalletId
   walletName: string
-  sign(envelopeXdr: string): Promise<string>
+  sign(
+    envelopeXdr: string,
+    reviewed?: { purchase: import('./types.ts').Purchase; candidate: import('./inspect.ts').Candidate },
+  ): Promise<string>
   disconnect(): Promise<void>
 }
 
 export interface PayoutWallet extends Wallet {
-  signApproval(action: 'sign quote' | 'approve license' | 'sign edition', digest: string): Promise<string>
-  unlockTransfer(subject: string, nonce: string, salt: string): Promise<string>
-  signLogin(nonce: string): Promise<string>
-  proveEditor(message: string): Promise<string>
-  provePayout(message: string): Promise<string>
+  signApproval(action: 'publish stem' | 'sign edition', digest: string): Promise<string>
   funded(): Promise<boolean>
   balance(): Promise<string | null>
 }
@@ -139,7 +138,9 @@ async function readModuleNetwork(module: unknown): Promise<WalletNetworkInfo | n
   }
   try {
     const info = await Promise.race([
-      (module as { getNetwork: () => Promise<{ network?: string; networkPassphrase?: string }> }).getNetwork(),
+      (
+        module as { getNetwork: () => Promise<{ network?: string; networkPassphrase?: string }> }
+      ).getNetwork(),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200)),
     ])
     if (!info || (!info.network && !info.networkPassphrase)) return null
@@ -203,11 +204,9 @@ export async function connectWallet(
   walletId: WalletId = 'varial',
 ): Promise<PayoutWallet> {
   const id = ++generation
-  const [{ StellarWalletsKit: kit, Networks: kitNetworks }, { module, selectedWalletId }] =
-    await Promise.all([
-      import('@creit.tech/stellar-wallets-kit'),
-      loadModule(walletId),
-    ])
+  const [{ StellarWalletsKit: kit, Networks: kitNetworks }, { module, selectedWalletId }] = await Promise.all(
+    [import('@creit.tech/stellar-wallets-kit'), loadModule(walletId)],
+  )
   if (id !== generation) throw new CheckoutError('WalletChanged')
   const meta = walletCatalog.find((entry) => entry.id === walletId) ?? walletCatalog[0]!
   kit.init({ modules: [module], network: kitNetworks.TESTNET, selectedWalletId })
@@ -262,17 +261,9 @@ export async function connectWallet(
 
   async function balance(): Promise<string | null> {
     await check()
-    const server = rpcServer(TESTNET)
-    await checkNetwork(server, TESTNET)
-    const key = xdr.LedgerKey.account(
-      new xdr.LedgerKeyAccount({
-        accountId: Keypair.fromPublicKey(account).xdrAccountId(),
-      }),
-    )
-    const { entries } = await server.getLedgerEntries(key)
+    const value = await testnetBalance(account)
     await check()
-    const entry = entries[0]?.val
-    return entry?.type === 'account' ? entry.account.balance.toString() : null
+    return value
   }
 
   async function signMessage(message: string) {
@@ -295,51 +286,13 @@ export async function connectWallet(
 
   return {
     account,
-    async signApproval(action, digest) {
-      if (!/^[a-f0-9]{64}$/.test(digest)) throw new CheckoutError('WalletRefused')
-      return signMessage('StemProof: ' + action + '\n' + digest)
-    },
-    async unlockTransfer(subject, nonce, salt) {
-      const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
-      if (!uuid.test(subject) || !uuid.test(nonce) || !/^[a-f0-9]{64}$/.test(salt))
-        throw new CheckoutError('WalletRefused')
-      const message = [
-        'StemProof: unlock private team files',
-        'Only sign on ' + location.origin + '. Never share this signature.',
-        'Workspace account ' + subject, 'Wallet ' + account, 'Transfer ID ' + nonce,
-      ].join('\n')
-      // This signature is private key material. Never reuse an enrollment or license proof.
-      const material = Buffer.from(await signMessage(message), 'hex')
-      try {
-        const key = await crypto.subtle.importKey('raw', new Uint8Array(material), 'HKDF', false, ['deriveBits'])
-        const bits = await crypto.subtle.deriveBits({
-          name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(Buffer.from(salt, 'hex')),
-          info: new TextEncoder().encode('stemproof/transfer-vault/1'),
-        }, key, 256)
-        await check()
-        return Buffer.from(bits).toString('hex')
-      } finally {
-        material.fill(0)
-      }
-    },
-    async signLogin(nonce) {
-      if (!/^[a-f0-9]{64}$/.test(nonce)) throw new CheckoutError('WalletRefused')
-      return signMessage(['StemProof: sign in', location.origin, 'Stellar Testnet', account, nonce].join('\n'))
-    },
-    async proveEditor(message) {
-      if (!message.startsWith('stemproof/enrollment/1/key\n')) throw new CheckoutError('WalletRefused')
-      return signMessage(message)
-    },
+    ...walletMessages(signMessage),
     walletId,
     walletName: meta.name,
     balance,
     async funded() {
       const value = await balance()
       return value !== null && BigInt(value) > 0n
-    },
-    async provePayout(message) {
-      if (!message.startsWith('stemproof/enrollment/1/payout\n')) throw new CheckoutError('WalletRefused')
-      return signMessage(message)
     },
     async sign(envelopeXdr) {
       await check()
@@ -360,6 +313,31 @@ export async function connectWallet(
       if (id !== generation) return
       generation++
       await kit.disconnect()
+    },
+  }
+}
+
+export async function testnetBalance(account: string) {
+  const server = rpcServer(TESTNET)
+  await checkNetwork(server, TESTNET)
+  const key = xdr.LedgerKey.account(
+    new xdr.LedgerKeyAccount({
+      accountId: Keypair.fromPublicKey(account).xdrAccountId(),
+    }),
+  )
+  const { entries } = await server.getLedgerEntries(key)
+
+  const entry = entries[0]?.val
+  return entry?.type === 'account' ? entry.account.balance.toString() : null
+}
+
+export function walletMessages(
+  signMessage: (message: string) => Promise<string>,
+): Pick<PayoutWallet, 'signApproval'> {
+  return {
+    async signApproval(action, digest) {
+      if (!/^[a-f0-9]{64}$/.test(digest)) throw new CheckoutError('WalletRefused')
+      return signMessage('StemProof: ' + action + '\n' + digest)
     },
   }
 }

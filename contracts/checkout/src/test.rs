@@ -41,7 +41,7 @@ pub(crate) struct Fixture {
     pub id: Address,
     pub payer: Address,
     pub oid: BytesN<32>,
-    pub items: Vec<Item>,
+    pub items: Vec<StandingItem>,
     pub digest: BytesN<32>,
 }
 
@@ -57,6 +57,7 @@ pub(crate) fn fixture(fixed: usize) -> Fixture {
     let b = |x: &serde_json::Value| BytesN::<32>::from_array(&e, &raw(x).try_into().unwrap());
     e.ledger().set_network_id(b(&p["networkId"]).to_array());
     e.ledger().set_sequence_number(101);
+    e.ledger().set_timestamp(1);
     let (asset, id, payer, oid) = (
         addr(&p["nativeSac"]),
         addr(&p["checkout"]),
@@ -68,15 +69,21 @@ pub(crate) fn fixture(fixed: usize) -> Fixture {
 
     let mut items = Vec::new(&e);
     for x in p["items"].as_array().unwrap() {
-        items.push_back(Item {
+        items.push_back(StandingItem {
             slot: items.len(),
             musician: b(&x["musician"]),
             source: b(&x["source"]),
             terms: b(&x["terms"]),
             price: 20000000,
-            accept_before: u64::MAX - 1,
+            valid_until: u64::MAX - 1,
             payee: addr(&x["payee"]),
-            signature: BytesN::from_array(&e, &raw(&x["signature"]).try_into().unwrap()),
+            min_price: 20000000,
+            allowed_flags: 127,
+            granted_flags: x["grantedFlags"].as_u64().unwrap() as u32,
+            use_code: 1,
+            valid_from: 1,
+            agreement_digest: b(&x["agreementDigest"]),
+            grant_signature: BytesN::from_array(&e, &raw(&x["grantSignature"]).try_into().unwrap()),
         });
     }
     let digest = b(&case["vectors"]
@@ -140,7 +147,7 @@ fn run(fixed: usize) {
             })
         );
     };
-    let fail = |list: &Vec<Item>| {
+    let fail = |list: &Vec<StandingItem>| {
         assert!(client.try_checkout(payer, oid, list).is_err());
         assert!(e.events().all().events().is_empty());
     };
@@ -162,7 +169,7 @@ fn run(fixed: usize) {
     e.mock_all_auths();
     let mut bad = items.clone();
     let mut x = bad.get(2).unwrap();
-    x.signature = BytesN::from_array(e, &[0; 64]);
+    x.grant_signature = BytesN::from_array(e, &[0; 64]);
     bad.set(2, x);
     fail(&bad);
     check(50000000, false);

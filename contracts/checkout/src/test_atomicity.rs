@@ -37,7 +37,7 @@ fn exact_source_authorization_required_through_third_transfer() {
     let f = fixture(0);
     f.fund(60_000_000);
     let client = f.client();
-    let reject = |items: &Vec<Item>, calls: &[i128]| {
+    let reject = |items: &Vec<StandingItem>, calls: &[i128]| {
         assert!(client.try_checkout(&f.payer, &f.oid, items).is_err());
         assert!(f.e.events().all().events().is_empty());
         CALLS.with_borrow_mut(|c| {
@@ -66,7 +66,18 @@ fn exact_source_authorization_required_through_third_transfer() {
     f.e.set_auths(&[authorization(&f, 3)]);
     reject(&changed, &[]);
     f.e.mock_all_auths();
-    reject(&changed, &[]);
+    for source in [true, false] {
+        let mut altered = f.items.clone();
+        let mut x = altered.get(2).unwrap();
+        let digest = BytesN::from_array(&f.e, &[23; 32]);
+        if source {
+            x.source = digest;
+        } else {
+            x.agreement_digest = digest;
+        }
+        altered.set(2, x);
+        reject(&altered, &[]);
+    }
     f.e.set_auths(&[authorization(&f, 3)]);
     assert_eq!(client.checkout(&f.payer, &f.oid, &f.items), f.digest);
     f.check_balances(0, true);

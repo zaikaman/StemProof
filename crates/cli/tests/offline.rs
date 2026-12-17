@@ -67,11 +67,11 @@ fn unknown_is_never_paid() {
     std::fs::remove_file(path).unwrap();
 }
 #[test]
-fn quote_preflight() {
+fn grant_preflight() {
     let c: serde_json::Value =
         serde_json::from_str(include_str!("../../../fixtures/vectors/signing.json")).unwrap();
     let m = &c[0]["manifest"];
-    let mut order = serde_json::json!({"purchase":m["purchase"],"privateTerms":m["privateTerms"],"quotes":c[0]["quotes"]});
+    let mut order = serde_json::json!({"purchase":m["purchase"],"privateTerms":m["privateTerms"]});
     let path = std::env::temp_dir().join(format!("stemproof-quotes-{}.json", std::process::id()));
     for code in [0, 1] {
         std::fs::write(&path, order.to_string()).unwrap();
@@ -81,7 +81,8 @@ fn quote_preflight() {
             .output()
             .unwrap();
         assert_eq!(out.status.code(), Some(code));
-        order["quotes"][1] = c[1]["quotes"][1].clone();
+        order["purchase"]["items"][1]["grantSignature"] =
+            c[1]["manifest"]["purchase"]["items"][1]["grantSignature"].clone();
     }
     std::fs::remove_file(path).unwrap();
 }

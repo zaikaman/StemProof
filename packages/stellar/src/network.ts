@@ -1,4 +1,3 @@
-import { LEGACY_TESTNET_IDENTITY } from './identity.ts'
 import { Asset, Networks, hash, rpc } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { TESTNET } from './deployment.ts'
@@ -8,7 +7,6 @@ import type { Purchase } from './types.ts'
 export type Profile = Readonly<{[K in keyof typeof TESTNET]: typeof TESTNET[K] extends number ? number : string}>
 
 export function resolveProfile(epoch: string): Profile {
-  if (epoch === LEGACY_TESTNET_IDENTITY.epoch) return { ...LEGACY_TESTNET_IDENTITY, rpcUrl: TESTNET.rpcUrl }
   if (epoch !== TESTNET.epoch || Networks.TESTNET !== TESTNET.networkPassphrase ||
       Asset.native().contractId(Networks.TESTNET) !== TESTNET.nativeSac ||
       Buffer.from(hash(Buffer.from(Networks.TESTNET))).toString('hex') !== TESTNET.networkId)

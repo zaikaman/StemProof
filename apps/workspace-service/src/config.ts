@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { TESTNET } from '../../receipt-service/src/config.ts'
 
 export const capabilities = Object.freeze({
-  network: TESTNET.network, profile: TESTNET.profile, checkout: TESTNET.checkout, collaboration: true,
+  network: TESTNET.network, profile: TESTNET.profile, checkout: TESTNET.checkout, catalogReady: true,
 })
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env) {

@@ -2,7 +2,7 @@ import {createRequire} from 'node:module'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const {rpc,Address,xdr,Networks}=createRequire(new URL('../../packages/stellar/package.json',import.meta.url))('@stellar/stellar-sdk')
-const roster=JSON.parse(readFileSync(process.env.LOCALAPPDATA+'/StemProof/phase2-20261215/roster.json','utf8'))
+const roster=JSON.parse(readFileSync('fixtures/trust/policy.json','utf8')).signers.filter(s=>s.role==='musician')
 const server=new rpc.Server('https://soroban-testnet.stellar.org',{timeout:15000})
 assert.equal((await server.getNetwork()).passphrase,Networks.TESTNET)
 const keys=roster.slice(0,3).map(r=>xdr.LedgerKey.account(new xdr.LedgerKeyAccount({

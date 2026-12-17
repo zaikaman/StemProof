@@ -77,31 +77,6 @@ pub fn strict_json(raw: &[u8]) -> Result<String, BindingError> {
     String::from_utf8(raw.to_vec()).map_err(|_| "INVALID_RECORD".into())
 }
 
-#[wasm_bindgen(js_name=singleQuoteDigest)]
-pub fn single_quote_digest(raw: &[u8]) -> Result<Vec<u8>, BindingError> {
-    let text = strict_json(raw)?;
-    let mut data: serde_json::Value = serde_json::from_str(&text).map_err(|_| "INVALID_RECORD")?;
-    let obj = data.as_object_mut().ok_or("INVALID_RECORD")?;
-    let mut item = obj.remove("item").ok_or("INVALID_ITEMS")?;
-    if obj.contains_key("items")
-        || item
-            .as_object_mut()
-            .ok_or("INVALID_ITEMS")?
-            .insert("signature".into(), json!(Fixed([0u8; 64])))
-            .is_some()
-    {
-        return Err("INVALID_ITEMS".into());
-    }
-    // Only the quoted slot enters this digest. Reuse the strict public wire decoder.
-    obj.insert("items".into(), json!([item, item, item]));
-    let p: Purchase = record(&serde_json::to_vec(&data).map_err(|_| "INVALID_RECORD")?)?;
-    let x = &p.items[0];
-    if x.slot > 2 || x.payee == p.payer || x.price.0 == 0 || x.accept_before.0 == 0 {
-        return Err("INVALID_ITEMS".into());
-    }
-    Ok(digest::quote(&p, x).0.to_vec())
-}
-
 #[wasm_bindgen(js_name=monoWav)]
 pub fn mono_wav(pcm: &[u8]) -> Result<Vec<u8>, BindingError> {
     Ok(wav::mono_file(pcm)?)
@@ -110,7 +85,7 @@ pub fn mono_wav(pcm: &[u8]) -> Result<Vec<u8>, BindingError> {
 #[wasm_bindgen(js_name=checkRecipe)]
 pub fn check_recipe(bytes: &[u8], frames: &[u32], flags: &[u32]) -> Result<(), BindingError> {
     let recipe = stemproof_audio::recipe::Recipe::parse(bytes)?;
-    if recipe.kind != 0
+    if (recipe.kind == 1 && flags.iter().any(|f| f & 64 == 0))
         || flags.len() != 3
         || frames.iter().any(|&n| n > stemproof_audio::pcm::MAX as u32)
     {
@@ -138,10 +113,10 @@ struct Order {
 }
 fn validated(bytes: &[u8], policy_bytes: &[u8]) -> Result<Order, BindingError> {
     let o: Order = record(bytes)?;
-    let p = policy::validate_roster(record(policy_bytes)?)?;
+    let p = policy::validate_roster(policy::decode(policy_bytes)?)?;
     p.check(&o.purchase, &o.profile, p.first_ledger, 30)?;
     grant::validate(&o.purchase, &o.private_terms)?;
-    signatures::verify_consents(&o.purchase).map_err(|_| "BAD_CONSENT")?;
+    signatures::verify_standing_grants(&o.purchase).map_err(|_| "BAD_GRANT")?;
     if identity::order(&o.purchase, o.private_terms[0].editor, Some(&p))
         .iter()
         .any(|f| f.status != Status::Pass)

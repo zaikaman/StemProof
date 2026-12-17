@@ -27,9 +27,9 @@ impl<'a, const C: usize> Pcm<'a, C> {
     pub fn digest(self) -> [u8; 32] {
         let mut h = Sha256::new();
         if C == 1 {
-            h.update(b"StemProof/v1/mono48\0")
+            h.update(b"StemProof/v2/mono48\0")
         } else {
-            h.update(b"StemProof/v1/stereo48\0")
+            h.update(b"StemProof/v2/stereo48\0")
         }
         h.update(self.frames().to_be_bytes());
         h.update(self.0);

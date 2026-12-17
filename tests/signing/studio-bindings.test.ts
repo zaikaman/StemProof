@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { initSync, strictJson, singleQuoteDigest, quoteDigest, checkRecipe, validatePolicy } from '@stemproof/generated/stemproof.js'
+import { initSync, strictJson, standingGrantDigest, verifyStandingGrant, checkRecipe, validatePolicy } from '@stemproof/generated/stemproof.js'
 
 initSync({module:readFileSync('generated/stemproof_bg.wasm')})
 test('reject duplicate keys, depth overflow and unsafe numeric values before JS parsing', () => {
@@ -9,15 +9,21 @@ test('reject duplicate keys, depth overflow and unsafe numeric values before JS 
     expect(() => strictJson(Buffer.from(input))).toThrow()
 })
 
-test('isolated quote and fixed arrangement use canonical Rust rules', () => {
+test('isolated standing grant and fixed arrangement use canonical Rust rules', () => {
   const {purchase,privateTerms} = JSON.parse(readFileSync('fixtures/vectors/signing.json','utf8'))[1].manifest
-  const {items,...context} = purchase
-  const {signature,...item} = items[0]
-  expect(singleQuoteDigest(Buffer.from(JSON.stringify({...context,item})))).toEqual(quoteDigest(Buffer.from(JSON.stringify(purchase)),0))
+  const {items,networkId,checkout,nativeSac}=purchase
+  const {grantSignature,price,grantedFlags,terms,...item}=items[0]
+  const input=Buffer.from(JSON.stringify({networkId,checkout,nativeSac,...item}))
+  const vector=JSON.parse(readFileSync('fixtures/vectors/signing.json','utf8'))[1].vectors.find((v:{label:string})=>v.label==='standing_grant')
+  expect(Buffer.from(standingGrantDigest(input)).toString('hex')).toBe(vector.digest)
+  expect(verifyStandingGrant(input,Buffer.from(grantSignature,'hex'))).toBe(true)
   const recipe = Buffer.from(privateTerms[0].initialRecipe,'hex')
   const frames = new Uint32Array([1440000,1440000,1440000])
   checkRecipe(recipe,frames,new Uint32Array([127,127,127]))
   expect(() => checkRecipe(recipe,frames,new Uint32Array(3))).toThrow()
+  recipe[1]=1
+  checkRecipe(recipe,frames,[127,127,127])
+  expect(()=>checkRecipe(recipe,frames,[127,63,127])).toThrow()
 })
 
 test('authenticate the supplied validator file before displaying the roster', () => {

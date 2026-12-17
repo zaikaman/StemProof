@@ -42,7 +42,7 @@ fn three_musicians_and_an_editor_have_independent_roles() {
     assert_eq!(
         wrong
             .iter()
-            .filter(|f| f["reason"] == "UNKNOWN_SIGNER")
+            .filter(|f| f["reason"] == "WALLET_VERIFIED")
             .count(),
         2
     );
@@ -50,7 +50,7 @@ fn three_musicians_and_an_editor_have_independent_roles() {
         assert!(
             wrong
                 .iter()
-                .any(|f| f["status"] == "unknown" && f["actual"] == json!(key))
+                .any(|f| f["status"] == "pass" && f["actual"] == json!(key))
         );
     }
 }
@@ -76,12 +76,12 @@ fn rotating_a_key_does_not_break_the_saved_signatures() {
     let fresh = ed25519_dalek::SigningKey::from_bytes(&[17; 32]).verifying_key();
     p["signers"][1]["publicKey"] = json!(hex::encode(fresh.as_bytes()));
     let findings = recognize(&m, &p);
-    assert_eq!(findings.iter().filter(|f| f["status"] == "pass").count(), 3);
+    assert_eq!(findings.iter().filter(|f| f["status"] == "pass").count(), 4);
     assert!(
-        findings.iter().any(|f| f["reason"] == "UNKNOWN_SIGNER"
+        findings.iter().any(|f| f["reason"] == "WALLET_VERIFIED"
             && f["actual"] == json!(m.purchase.items[1].musician))
     );
-    signatures::verify_consents(&m.purchase).unwrap();
+    signatures::verify_standing_grants(&m.purchase).unwrap();
     m.edition.verify(&m.purchase).unwrap();
     let missing = identity::check(&m, None);
     for key in [m.purchase.items[2].musician, m.edition.editor] {
@@ -176,9 +176,9 @@ fn session_enrollment_requires_explicit_roster_and_preserves_history() {
             Err("NO_COVERAGE")
         );
     }
-    old.check(&m.purchase, &old.epoch, 6249523, 30).unwrap();
+    old.check(&m.purchase, &old.epoch, 6297829, 30).unwrap();
     assert_eq!(
-        current.check(&m.purchase, &current.epoch, 6249523, 30),
+        current.check(&m.purchase, &current.epoch, 6297829, 30),
         Err("NO_COVERAGE")
     );
     for invalid in [POLICY, &serde_json::to_vec(&m).unwrap(), b"{}"] {
@@ -209,7 +209,7 @@ fn independent_brief_uses_bounded_canonical_fields() {
         ("useAt", json!("01")),
         ("useAt", json!(1234)),
         ("useAt", json!("18446744073709551615")),
-        ("schema", json!("stemproof/package/1")),
+        ("schema", json!("stemproof/manifest/2")),
     ] {
         let mut invalid = b.clone();
         invalid[field] = x;
@@ -238,20 +238,20 @@ fn wallet_approvals_bind_action_slot_destination_and_master_offline() {
         item.musician = Fixed(key.verifying_key().to_bytes());
         item.payee = Address(item.musician.0);
     }
-    let order = digest::order(&m.purchase);
+    let p = m.purchase.clone();
     for (item, key) in m.purchase.items.iter_mut().zip(&keys) {
-        let digest = digest::consent(order, item.slot);
+        let digest = digest::standing_grant(&p, item);
         let payload = format!(
-            "Stellar Signed Message:\nStemProof: approve license\n{}",
+            "Stellar Signed Message:\nStemProof: publish stem\n{}",
             hex::encode(digest.0)
         );
-        item.signature = Fixed(key.sign(&Sha256::digest(payload)).to_bytes());
-        assert!(signatures::verify_musician(item, digest, item.signature, true).is_err());
+        item.grant_signature = Fixed(key.sign(&Sha256::digest(payload)).to_bytes());
+        assert!(signatures::verify(item.musician, digest, item.grant_signature).is_err());
         let mut redirected = item.clone();
         redirected.payee = Address(generate().verifying_key().to_bytes());
-        assert!(signatures::verify_musician(&redirected, digest, item.signature, false).is_err());
+        assert!(signatures::verify_standing_grant(&p, &redirected).is_err());
     }
-    signatures::verify_consents(&m.purchase).unwrap();
+    signatures::verify_standing_grants(&m.purchase).unwrap();
     let editor = generate();
     m.edition.editor = Fixed(editor.verifying_key().to_bytes());
     let payload = format!(
@@ -262,6 +262,27 @@ fn wallet_approvals_bind_action_slot_destination_and_master_offline() {
     m.edition.verify(&m.purchase).unwrap();
     m.edition.master_digest.0[0] ^= 1;
     assert!(m.edition.verify(&m.purchase).is_err());
-    m.purchase.items[1].signature = m.purchase.items[0].signature;
-    assert_eq!(signatures::verify_consents(&m.purchase), Err(1));
+    m.purchase.items[1].grant_signature = m.purchase.items[0].grant_signature;
+    assert_eq!(signatures::verify_standing_grants(&m.purchase), Err(1));
+}
+
+#[test]
+fn wallet_binding_requires_policy_and_matching_key() {
+    let mut m = manifest();
+    let mut p = snapshot();
+    p.as_object_mut().unwrap().remove("signers");
+    assert!(
+        recognize(&m, &p)
+            .iter()
+            .all(|r| r["reason"] == "WALLET_VERIFIED")
+    );
+    m.purchase.items[0].musician.0[0] ^= 1;
+    m.edition.editor.0[0] ^= 1;
+    assert_eq!(
+        recognize(&m, &p)
+            .iter()
+            .filter(|r| r["reason"] == "UNKNOWN_SIGNER")
+            .count(),
+        2
+    );
 }

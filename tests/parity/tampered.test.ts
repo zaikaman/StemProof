@@ -96,7 +96,7 @@ function mutation(
       )
       const native = JSON.parse(result.stdout)
       const { report } = JSON.parse(review(wav, undefined, brief, policy, validators))
-      expect(result.status).toBe(expected === 'unknown' ? 2 : 1)
+      expect(result.status).toBe(expected === 'unknown' ? 2 : expected==='pass'?0:1)
       expect(report).toStrictEqual(native)
       expect(report.overall).toBe(expected)
       expect(report.findings).toContainEqual(expect.objectContaining({ check, reason, status: expected }))
@@ -123,9 +123,9 @@ for (const slot of [0, 1, 2]) {
     pcm[0] = pcm[0]! ^ 1
     x.sources[slot] = pcm
   })
-  mutation('consent ' + slot, 'signatures', 'BAD_CONSENT', (x) => {
+  mutation('standing grant ' + slot, 'signatures', 'BAD_GRANT', (x) => {
     const i = x.manifest.purchase.items[slot]
-    i.signature = flip(i.signature)
+    i.grantSignature = flip(i.grantSignature)
   })
   mutation(
     'agreement ' + slot,
@@ -147,6 +147,8 @@ for (const slot of [0, 1, 2]) {
       (x) => (x.manifest.privateTerms[slot].flags ^= 1 << bit),
     )
 }
+mutation('below minimum','scope','INVALID_ITEMS',x=>{x.manifest.purchase.items[0].price='1'})
+mutation('exceeds grant','scope','INVALID_ITEMS',x=>{x.manifest.purchase.items[1].grantedFlags=255})
 mutation('master sample', 'audio', 'PCM_MISMATCH', (x) => {
   x.master = Buffer.from(x.master)
   x.master[44] = x.master[44]! ^ 1
@@ -196,7 +198,7 @@ mutation(
   (x) => (x.policy.validatorFileSha256 = flip(x.policy.validatorFileSha256)),
 )
 mutation('protocol', 'settlement', 'BAD_POLICY', (x) => x.policy.protocol++)
-mutation('unknown editor', 'recognition', 'UNKNOWN_SIGNER', (x) => x.policy.signers.pop(), 'unknown')
+mutation('wallet editor without label', 'recognition', 'WALLET_VERIFIED', (x) => x.policy.signers.pop(), 'pass')
 mutation(
   'coverage',
   'settlement',

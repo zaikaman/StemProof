@@ -1,3 +1,4 @@
+import { Scenarios } from './Scenarios'
 import { useEffect, useState } from 'react'
 import {
   AppShell,
@@ -13,7 +14,8 @@ import {
   PageSkeleton,
   SleevePrint,
 } from '@stemproof/ui'
-import { loadComparison, TopbarControls } from '@stemproof/studio-host'
+import { downloads } from './exampleDownloads'
+import { loadComparison } from '@stemproof/studio-host'
 import { download, saveExample } from './campaign'
 import { useSession } from './session'
 import { usePlayer } from './Player'
@@ -27,7 +29,6 @@ const stepTitles = ['Can you hear a difference?', 'Which license matches?', 'Cha
 const stepLabels = ['1. Listen', '2. Compare', '3. Switch campaign']
 
 export function Listening() {
-  const [pending, setPending] = useState(0)
   const session = useSession()
   const [files, set] = useState<Awaited<ReturnType<NonNullable<typeof loadComparison>>>>()
   const [error, fail] = useState('')
@@ -86,9 +87,12 @@ export function Listening() {
     // Flip only the least significant bit of the first PCM16 sample.
     const offset = audio.masterOffset
     const byte = new Uint8Array([(audio.master[0]! & 255) ^ 1])
-    session.select(target, new File([
-      original.slice(0, offset), byte, original.slice(offset + 1),
-    ], 'Changed ' + original.name, { type: original.type }))
+    session.select(
+      target,
+      new File([original.slice(0, offset), byte, original.slice(offset + 1)], 'Changed ' + original.name, {
+        type: original.type,
+      }),
+    )
   }
   const match = left?.report.overall === 'pass' ? 'A' : right?.report.overall === 'pass' ? 'B' : undefined
   const paymentReview = paymentSlot === 'a' ? left : paymentSlot === 'b' ? right : undefined
@@ -137,31 +141,35 @@ export function Listening() {
   return (
     <AppShell
       className="viewer"
-      homeHref="#app"
-      groups={navigation('examples', true, pending)}
+      homeHref="#home"
+      groups={navigation('listen')}
       headerLeft={<span className="fc-topbar-title">Guided example</span>}
-      headerRight={TopbarControls ? <TopbarControls onPending={setPending} /> : undefined}
     >
       <main className="fc-frame">
         <StudioHeading
           title={stepTitles[step]}
-          actions={!problem && left && right && files && (
-            <div className="fc-segmented study-steps" role="group" aria-label="Example steps">
-              {stepLabels.map((label, index) => (
-                <button
-                  key={label}
-                  type="button"
-                  aria-pressed={step === index}
-                  onClick={() => showStep(index)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
+          actions={
+            !problem &&
+            left &&
+            right &&
+            files && (
+              <div className="fc-segmented study-steps" role="group" aria-label="Example steps">
+                {stepLabels.map((label, index) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={step === index}
+                    onClick={() => showStep(index)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )
+          }
         >
           <p>
-            Historical Stellar testnet replay · 15 December 2026 · Team-controlled accounts. Trust files apply
+            Historical Stellar testnet replay · 17 December 2026 · Team-controlled accounts. Trust files apply
             only to this demo.
           </p>
         </StudioHeading>
@@ -209,10 +217,22 @@ export function Listening() {
                         <IconShieldCheck size={14} />
                         Inspect payments · Master {side.toUpperCase()}
                       </button>
-                      <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#examples">
-                        Offline example files
-                      </a>
-                      <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#app">
+                      <details>
+                        <summary>Offline example files</summary>
+                        {Object.entries(downloads).map(([group, files]) => (
+                          <section key={group}>
+                            <h3>{group}</h3>
+                            {files.map(([name, path]) => (
+                              <p key={path}>
+                                <a download href={new URL('examples/' + path, document.baseURI).href}>
+                                  {name}
+                                </a>
+                              </p>
+                            ))}
+                          </section>
+                        ))}
+                      </details>
+                      <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#home">
                         <IconArrowLeft size={14} />
                         Return home
                       </a>
@@ -352,10 +372,15 @@ export function Listening() {
                     ) : null}
                   </div>
 
+                  {!changed && match && <Scenarios files={files} order={left.report.context.orderDigest} />}
                   <details>
-                    <summary className="sp-link-btn">{changed ? 'Download original replay files' : 'Save this comparison for offline review'}</summary>
+                    <summary className="sp-link-btn">
+                      {changed ? 'Download original replay files' : 'Save this comparison for offline review'}
+                    </summary>
                     <p className="room-note my-3">
-                      {changed && 'These downloads contain the unchanged originals. The one-sample edit stays in this tab. '}Open the offline verifier and drop all three files together. These reference files only
+                      {changed &&
+                        'These downloads contain the unchanged originals. The one-sample edit stays in this tab. '}
+                      Open the offline verifier and drop all three files together. These reference files only
                       cover the historical replay.
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
@@ -433,8 +458,8 @@ export function Listening() {
                       </button>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <a className="fc-btn fc-btn-secondary" href="#new">
-                        Start a project
+                      <a className="fc-btn fc-btn-secondary" href="#studio">
+                        Open licensing studio
                       </a>
                       <a className="fc-btn fc-btn-primary" href="#verify">
                         Verify my own WAV
@@ -534,11 +559,14 @@ export function Listening() {
                 backup.
               </li>
               <li>Get the approved campaign brief from the client.</li>
-              <li>Use a signed package with independently verified issuer roots or a review kit from a trusted independent source.</li>
+              <li>
+                Use a review kit from a trusted independent source. Check the Testnet contract and validator
+                set.
+              </li>
             </ol>
             <div className="sp-modal-footer">
-              <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#new">
-                Start a project
+              <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#studio">
+                Open licensing studio
               </a>
               <a className="fc-btn fc-btn-primary fc-btn-sm" href="#verify">
                 Verify my own WAV

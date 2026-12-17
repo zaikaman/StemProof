@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { provisionedRoots } from '@stemproof/ui'
 import { replayPolicies, pinned } from './campaign'
-import { provenance } from './files'
 import ReviewWorker from './worker?worker&inline'
 import type { Reply, Request, Result } from './worker'
 import { read, sha256, type External, type Inputs, type Slot } from './files'
@@ -67,7 +65,6 @@ async function preview(kind: External, bytes: Uint8Array<ArrayBuffer>): Promise<
 }
 
 export function useSession() {
-  const roots = useRef(provisionedRoots())
   const run = useRef(0)
   const paused = useRef(false)
   const [files, setFiles] = useState<Inputs>({})
@@ -77,15 +74,12 @@ export function useSession() {
     run.current++
     setSession(empty())
     setFiles((previous) => {
-      if (!id) { roots.current = provisionedRoots(); return {} }
+      if (!id) { return {} }
       const next = { ...previous }
       const policy = previous.policy
       if (policy && (id === 'brief' || id === 'policy' || id === 'validators') &&
-          (replayPolicies.has(policy) || provenance.get(policy)?.packet.payload.brief)) {
+          (replayPolicies.has(policy))) {
         delete next.brief
-        delete next.policy
-        delete next.validators
-      } else if ((id === 'policy' || id === 'validators') && previous.policy && provenance.has(previous.policy)) {
         delete next.policy
         delete next.validators
       }
@@ -131,14 +125,6 @@ export function useSession() {
             continue
           }
           const result = await verify({ wav, backup, ...trust }, signal)
-          const managed = files.policy && provenance.get(files.policy)
-          if (managed) {
-            const purchase = Number(result.report.context.purchasedAt) * 1000
-            if (!purchase || purchase < managed.from || purchase >= managed.until) {
-              update(slot, { error: 'Review required. Obtain a signed snapshot covering the purchase date.' })
-              continue
-            }
-          }
           update(slot, { result })
         } catch (e) {
           update(slot, { error: e instanceof Error ? e.message : 'Review failed. Select the file again.' })
@@ -157,6 +143,6 @@ export function useSession() {
     setSession(empty())
     setFiles(inputs)
   }
-  return { ...session, paused: paused.current, files, select, run, replace, roots }
+  return { ...session, paused: paused.current, files, select, run, replace }
 }
 export type Selection = ReturnType<typeof useSession>

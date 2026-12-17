@@ -1,11 +1,5 @@
 import { useRef, useState } from 'react'
-import {
-  IconChevronDown,
-  IconFolder,
-  IconShieldCheck,
-  IconSliders,
-  IconX,
-} from './Icons'
+import { IconChevronDown, IconFolder, IconShieldCheck, IconSliders, IconX } from './Icons'
 import type { NavGroup } from './AppShell'
 
 const symbols = {
@@ -34,100 +28,31 @@ export function SymbolIcon({ name }: { name: keyof typeof symbols }) {
     </svg>
   )
 }
-export const teamLinks = {
-  inbox: '#team',
-  projects: '#team/projects',
-  people: '#team/people',
-  keys: '#team/keys',
-  account: '#team/account',
-} as const
-
-export function teamSection(hash: string) {
-  return (Object.keys(teamLinks) as (keyof typeof teamLinks)[]).find((key) => teamLinks[key] === hash)
-}
-
-export function navigation(active: string, _connected = false, pending = 0): NavGroup[] {
-  const destination = ['workspace', 'editor', 'new', 'templates', 'templates/musician', 'templates/client'].includes(active) ? 'projects'
-    : ['contributor','invited'].includes(active) ? 'team'
-    : active === 'reviewer' || active === 'settings/keys' ? 'settings'
-    : active === 'examples' ? 'app' : active
-  const item = (id: string, label: string, icon: React.ReactNode) => ({
-    id,
-    label,
-    icon,
-    href: '#' + id,
-    active: id === destination,
-  })
+export function navigation(active: string): NavGroup[] {
   return [
     {
-      title: 'Studio',
+      title: 'Workspace',
       items: [
-        item('app', 'Home', <SymbolIcon name="home" />),
-        item('projects', 'Projects', <IconFolder />),
-        { ...item('team', 'Inbox', <SymbolIcon name="team" />), badge: pending ? String(pending) : undefined },
-        item('verify', 'Verify', <IconShieldCheck />),
-        item('settings', 'Settings', <IconSliders />),
-      ],
+        { id: 'studio', label: 'Studio', icon: <IconSliders /> },
+        { id: 'publish', label: 'Publish', icon: <SymbolIcon name="record" /> },
+        { id: 'verify', label: 'Verify', icon: <IconShieldCheck /> },
+        { id: 'listen', label: 'Demo', icon: <SymbolIcon name="edit" /> },
+      ].map((item) => ({ ...item, active: item.id === active, href: '#' + item.id })),
     },
   ]
 }
-
 const topics = [
   [
-    'Resume a project',
-    'On this device, open Projects and choose Resume or Manage requests. For a hosted version, open the original team workspace, choose New project and use Open latest version with your connected wallet. Wait for a synced version number before changing devices.',
+    'Publish a stem',
+    'Upload a WAV, check its preview and set your price, edit permissions and dates. Sign once with the Stellar wallet that receives payment. Published audio is public.',
   ],
   [
-    'Resolve conflicting edits',
-    'Keep a separate copy before reopening newer work. For a hosted conflict, confirm the encrypted backup finished downloading before replacing local changes. Recover a local conflict backup with the same wallet. Copies need new campaign details and approvals.',
+    'Mix and pay',
+    'Choose drums, bass and keys. Check the arrangement against each signed rule. Enter the campaign, review three payouts and approve one Testnet transaction. Keep this browser for recovery while the archive catches up.',
   ],
   [
-    'Continue an invitation',
-    'Sign in with the invited Stellar wallet and open Inbox, or open a shareable link and sign in. Review the role before accepting. For wallet enrollment, reconnect the same Stellar wallet and sign the request to join the roster.',
-  ],
-  [
-    'Verify a delivery',
-    'Start with the private WAV. For a listening copy, add its matching .stpf backup. Get the brief from the client. Use the signed project package with independently verified issuer roots, or independently confirm the source of a local review kit. Never use the recording itself to decide what to trust.',
-  ],
-  [
-    'Understand the results',
-    'Pass means the supplied evidence matches the selected checks. Fail means something contradicts the evidence or is invalid. Unknown means a check remains unresolved. Expand the affected check before making a decision. A pass cannot establish copyright ownership.',
-  ],
-  [
-    'Prepare a campaign brief',
-    'Confirm the campaign and recipient IDs with your client separately. Enter the exact intended use time in UTC. The start of a license window may differ from the release time.',
-  ],
-  [
-    'Set up a workspace',
-    'Open your shared project in Inbox. Invite musicians for drums, bass and keys. Each musician verifies their Stellar wallet for signing and payouts. Register the editor wallet and confirm the client brief. For local file setup, use Settings → Independent reviewer in the offline Studio.',
-  ],
-  [
-    'Prepare recordings',
-    'Export drums, bass and keys as three different mono WAVs, 48 kHz, 16-bit PCM, up to 30 seconds each. Keep the originals. Send each musician their matching request and confirm the recording fingerprint.',
-  ],
-  [
-    'Review a request',
-    'Open the request and your original recording. A quote proposes terms. Final consent signs the complete offer. Check the destination, deadline, price and each permission again. Return the signed response privately.',
-  ],
-  [
-    'Protect signing keys',
-    'For hosted projects, keep access to the wallet used to enroll. For local projects, create the key for your role. Reopen the downloaded encrypted file before signing. Keep a second secure copy and store the passphrase separately. Share only the public fingerprint. A lost secret cannot be recovered from a wallet or team invitation.',
-  ],
-  [
-    'Recover an order',
-    'Open Orders and check the original transaction. If the browser was reset, import your private recovery journal. A confirmed payment may still need evidence. Keep its transaction reference and wait for verification before delivery. Never pay again to resolve a missing reply.',
-  ],
-  [
-    'Edit a mix',
-    'Verify the original and check edit permissions. Select six seconds and listen before signing with the authorized editor key. The recut keeps the original purchase. Keep the original WAV as well.',
-  ],
-  [
-    'Share files safely',
-    'Listening WAVs contain the mix alone. Private WAVs and evidence backups can expose individual recordings and agreements. Only share them with the approved recipient. PDFs can include private terms. JSON omits agreement text.',
-  ],
-  [
-    'Keyboard controls',
-    'Use Tab and Shift + Tab to move between controls. Press Enter to activate a link, Space to toggle a button, and arrow keys to adjust sliders. Escape closes this guide.',
+    'Verify offline',
+    'Use the private WAV or listening WAV with its matching .stpf file. Get the brief and trust inputs independently. A pass confirms the evidence for that use. It cannot establish copyright ownership.',
   ],
 ]
 export function Help() {

@@ -27,8 +27,12 @@
   ],
   "artifacts": [
     {
+      "path": "catalog.json",
+      "sha256": "9ffe9ddce43e4b740369c5fb72b80a0c0315949d31b088783e7f4b34555fa869"
+    },
+    {
       "path": "masters/a.stpf",
-      "sha256": "376bd23ed9497be5c77e66dc1068f140c978e5067e33c043aa7c1f31c0c50538"
+      "sha256": "ce28795c38f8badaa83cf74c23b1dc8fe3492f4750225f0cd3d0540f17fb1652"
     },
     {
       "path": "masters/stripped.wav",
@@ -36,15 +40,15 @@
     },
     {
       "path": "vectors/signing.json",
-      "sha256": "87bf3b7fef7b06330db40da4aa6e73d4293ebc07f24b8fa1b8ddd7dc48dec97a"
+      "sha256": "acd04d0802dcbe4f6bda59adc5d6fb175b6a2ae7e09b68860d66b8b204f0f72f"
     },
     {
       "path": "trust/policy.json",
-      "sha256": "8efd32ebbd7f32c16090844f7a4effce87be1477e0a254085ddb13af1daea451"
+      "sha256": "c1ea2d653f1078ae6cfb2bbba4d5d3958065d65026b11e206873dc630e155fd3"
     },
     {
       "path": "trust/deployment.json",
-      "sha256": "42e658fd632787eec1391da2cefaac84b8e60a10815c28d993b94c503fe06a68"
+      "sha256": "3125b7e8d83774c18015f8a109033f514bab265d876849863145cb8d3a1d746d"
     },
     {
       "path": "trust/validators.toml",
@@ -64,60 +68,60 @@
     },
     {
       "path": "tampered/sample.wav",
-      "sha256": "9b8bbea2934abb7c868c7c82728dc0b9a60485f90c0dd1a7c77c4d8472a59fc7"
+      "sha256": "da1179258208d9c3c3190c44b8fc94b0d90d3f0ba33422b8509ead208a12fe49"
     },
     {
       "path": "tampered/receipt.wav",
-      "sha256": "4c6d50189c9d873a3655d47ed616ea86a27270a184ac04c14386710069fc08f9"
+      "sha256": "1461a6ffa27441f117c7c0cfb05dc153dbfe0b90b904138be54098fdb41d2b23"
     },
     {
       "path": "tampered/index.json",
-      "sha256": "8bf529bf6adb2bfda378899bf03d4187d85540bae5c594e7861903fe682ccc1e"
+      "sha256": "916c0da84c84553dd6620eb56786d96eeab0d1bc8bf5be5b0607ee20740369d2"
     },
     {
       "path": "briefs/a.json",
-      "sha256": "02516420f3a389ead3136d6b00eed391b103e5f14e41d741e992c5e8fff22920"
+      "sha256": "b10bae55b65cdd7594e2011c1ba15696a2a4ae77f6aa351dd4863d7ead494a86"
     },
     {
       "path": "masters/a.wav",
-      "sha256": "5100c07adced2c2e125143e5159a5f2be9ac4034098a1f2cead0c091473dcb46"
+      "sha256": "5e1f0ef54b46baa11873ba7574e11714ff999229c75f50c011b9f93e50f1d23f"
     },
     {
       "path": "receipts/a/order.json",
-      "sha256": "15872cc64795ef6472d58d208649c6a85032dcbbdbd12724c31d484a13f5db69"
+      "sha256": "0bcc721a4da919e30a6da31af9f53da50d7c943cd6b42705ac358e25fee3ff75"
     },
     {
       "path": "receipts/a/capture.json",
-      "sha256": "2acef1c5e81ef5dafcd0d8d821498a61d90c3fa9d194e1f833aaf924f20f9323"
+      "sha256": "1bdb72d04c0d479f230d0dc1b884e731ca10b4ee2e7f3027e69b8bd5533b4f08"
     },
     {
       "path": "receipts/a/proof.json",
-      "sha256": "338dc7f652cfe0fff0ba30c9ab3528cec675c3d42e29466f838db567c8f62de5"
+      "sha256": "cceb7677bea12dee2912870b34e83a532ef20e7ea6789a49cef1d016a88601e0"
     },
     {
       "path": "briefs/b.json",
-      "sha256": "efdc142f377749483b4c858086525f1841fcc6a4d96641f5c1d5d8c31bb12e41"
+      "sha256": "56d738a2a5ddc0027a0ffa69dfa1448eed84a708731bff5a8d0390b98dea65a2"
     },
     {
       "path": "masters/b.wav",
-      "sha256": "3dbc1fe155a38cb22d3837709f97daa0f9e91b82a6bcfb54604e9ab92b4b8161"
+      "sha256": "852ef68853ba1aad55a4d2a57f9f68b436fdaf404e05a7cc87fd451318d35243"
     },
     {
       "path": "receipts/b/order.json",
-      "sha256": "c4328184346ae480d819817d4372aa2e1f0acdbc852f2ca65b4ce805a3e9108a"
+      "sha256": "d7b8d230c64d555cefb7d91ef8f2a92008e04842a66ac753d024afcf4876f341"
     },
     {
       "path": "receipts/b/capture.json",
-      "sha256": "318e30ee6872dbbc9fc5058142090e42867d0ace9c2e4d634ab4eb78343fd057"
+      "sha256": "2969132918d2bc4107340102e7a5ec4c1ec4b371d1f0c384aa7611ba1af1095c"
     },
     {
       "path": "receipts/b/proof.json",
-      "sha256": "6d4fdf1e4f9312fcc14105a9008d334d10ca782df2431ac45928db363e457eee"
+      "sha256": "0dd3b2ceaf4b48bdb00b721db0c462166c274faf2c045fb53a7c69588288cb65"
     },
     {
       "path": "masters/recut.wav",
-      "sha256": "b1a52affc9784e078bb35c215d8f7f8e2da8067c6e600f225fe69ede16a9327d",
-      "parentEdition": "8b1cbf87d84e2cec4093264aa5f80ed63202eedf560f2ce8ff861d77a6ee6671",
+      "sha256": "11a6a8305f683858d172c8df9ebe975f1d6cd45aafffb96c45c2be339e224ef4",
+      "parentEdition": "9e2bbc59773c804fdcf42f0de7feb6c3a90b3fe73ce1565447c9313949844d43",
       "startFrame": 0,
       "frames": 288000,
       "rate": 48000,
@@ -129,29 +133,29 @@
         "campaignId": "2ac5c96398ba07581cd3d609d22922d3f74ef9cca653b9dbe1a4d5c27b2a65c6",
         "recipientId": "d6e8e4583f8d00717927a0aadbf4b39c6d477a25baf1507df775dc3243363bf4",
         "useCode": 1,
-        "useAt": "1798761600",
-        "policyId": "f8b77fb0c85538dc7ebe27363f6c9e370ca8da82670d4598247c014c0c70b00a",
-        "policyHash": "8efd32ebbd7f32c16090844f7a4effce87be1477e0a254085ddb13af1daea451",
-        "policyDate": "1797270898",
-        "editionDigest": "7a4230eab82f839072a7091e0b974a38ffe4d5bed1f0fdbaf2842faafdb957a2",
-        "masterDigest": "3c8a8c51f6bae61dcf023d2de172ba9834be1e19d555c2fc152d1bdd9153ef68",
-        "orderDigest": "98e59e42438097493e1170c31c945e58768f19c07ba89743a21e8de93f32ee84",
-        "txHash": "3bd8c72bc139426afdf3022e9fdc4e052757731b4dd5798c9a3e01b10553d8b5",
+        "useAt": "1797599191",
+        "policyId": "3125b7e8d83774c18015f8a109033f514bab265d876849863145cb8d3a1d746d",
+        "policyHash": "c1ea2d653f1078ae6cfb2bbba4d5d3958065d65026b11e206873dc630e155fd3",
+        "policyDate": "1797512838",
+        "editionDigest": "34baa9a484fc7017c169d8476ad3396ddb5ab4a168d11a3f953cf3b96f0a6f0b",
+        "masterDigest": "1162c271f1f0001958df3e7eb4b62fb6391b7c47aaa20d2c527fd7412b54a207",
+        "orderDigest": "451d1e7f0c217f778b2d9e3a87967724fb30061db1c9f57021dff4a4ab3909af",
+        "txHash": "368cb4f49993ae388c93f38b18fd292e49c1c04b6999960fb993b7fd24884e72",
         "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-        "ledger": 6249523,
-        "purchasedAt": "1797271268",
+        "ledger": 6297829,
+        "purchasedAt": "1797512799",
         "transfers": [
           {
-            "payee": "GA6XTZBMS5IU3EFY3B4Q63QJWXSGIWIF5DSUVOK6QAMHU23FDKGFTAUZ",
+            "payee": "GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A",
             "stroops": "20000000"
           },
           {
-            "payee": "GC4U52IRJ4CFZD43T7JUOL27IONE7YSEWWZAGQI5AKBHJIAGBCNM7Z4G",
-            "stroops": "20000000"
+            "payee": "GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM",
+            "stroops": "30000000"
           },
           {
-            "payee": "GBXAEAKFK7MWGPHRQR5DJEKFLHETX6IWZQYJ74LUUAIAQ23XK5B5RHKV",
-            "stroops": "20000000"
+            "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
+            "stroops": "40000000"
           }
         ],
         "backupUsed": false,
@@ -196,7 +200,7 @@
             "check": "signatures",
             "target": "slot:0",
             "status": "pass",
-            "reason": "CONSENT_VALID"
+            "reason": "GRANT_VALID"
           },
           {
             "check": "signatures",
@@ -208,7 +212,7 @@
             "check": "signatures",
             "target": "slot:1",
             "status": "pass",
-            "reason": "CONSENT_VALID"
+            "reason": "GRANT_VALID"
           },
           {
             "check": "signatures",
@@ -220,7 +224,7 @@
             "check": "signatures",
             "target": "slot:2",
             "status": "pass",
-            "reason": "CONSENT_VALID"
+            "reason": "GRANT_VALID"
           },
           {
             "check": "signatures",
@@ -271,53 +275,53 @@
   "purchases": [
     {
       "path": "masters/a.wav",
-      "profile": "testnet-p30-20261215",
+      "profile": "testnet-p30-20261217-v2",
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CARJ4FWJ6TUOP5HY4JV2XTK3BXIMAEDOCCK4DKLAR5YIGFMBW3VBBXUJ",
-      "transactionHash": "3bd8c72bc139426afdf3022e9fdc4e052757731b4dd5798c9a3e01b10553d8b5",
-      "ledger": 6249523,
-      "feeStroops": "99076",
+      "checkout": "CCVS2KKPBXL7MNUITYYMWUTF3QA2DHXMZ47PMPBPQEQ7VFHCN3OI3PHP",
+      "transactionHash": "368cb4f49993ae388c93f38b18fd292e49c1c04b6999960fb993b7fd24884e72",
+      "ledger": 6297829,
+      "feeStroops": "160555",
       "campaignId": "2ac5c96398ba07581cd3d609d22922d3f74ef9cca653b9dbe1a4d5c27b2a65c6",
-      "masterDigest": "9045c001927a8db95600517e9f230c5a74de77f5081cd71ed50ccd24f037dbbc",
-      "payer": "GBF2DRYZSGISQQM4FVSJMYG7TZ3B7HSC6UCNFQXYHCOOZYFWSPXOB72P",
+      "masterDigest": "26d2a50e93b230656051a74820ff1959ba4bf4e5e8d35a410b8c077dcde9db89",
+      "payer": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
       "transfers": [
         {
-          "payee": "GA6XTZBMS5IU3EFY3B4Q63QJWXSGIWIF5DSUVOK6QAMHU23FDKGFTAUZ",
+          "payee": "GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A",
           "stroops": "20000000"
         },
         {
-          "payee": "GC4U52IRJ4CFZD43T7JUOL27IONE7YSEWWZAGQI5AKBHJIAGBCNM7Z4G",
-          "stroops": "20000000"
+          "payee": "GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM",
+          "stroops": "30000000"
         },
         {
-          "payee": "GBXAEAKFK7MWGPHRQR5DJEKFLHETX6IWZQYJ74LUUAIAQ23XK5B5RHKV",
-          "stroops": "20000000"
+          "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
+          "stroops": "40000000"
         }
       ]
     },
     {
       "path": "masters/b.wav",
-      "profile": "testnet-p30-20261215",
+      "profile": "testnet-p30-20261217-v2",
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CARJ4FWJ6TUOP5HY4JV2XTK3BXIMAEDOCCK4DKLAR5YIGFMBW3VBBXUJ",
-      "transactionHash": "de16bf294312d0cff7948343748c5de11302d1bf4635fe670f5aa26232a35f00",
-      "ledger": 6249541,
-      "feeStroops": "99347",
+      "checkout": "CCVS2KKPBXL7MNUITYYMWUTF3QA2DHXMZ47PMPBPQEQ7VFHCN3OI3PHP",
+      "transactionHash": "678cc734586c5fc3dbed50af2e1c952f3d7c2a6505bee90e2ca51b05d809150d",
+      "ledger": 6297831,
+      "feeStroops": "160555",
       "campaignId": "0d5510a599508866ed8d390bf9ad885739b042da05459146e791af3fdf523356",
-      "masterDigest": "9045c001927a8db95600517e9f230c5a74de77f5081cd71ed50ccd24f037dbbc",
-      "payer": "GBF2DRYZSGISQQM4FVSJMYG7TZ3B7HSC6UCNFQXYHCOOZYFWSPXOB72P",
+      "masterDigest": "26d2a50e93b230656051a74820ff1959ba4bf4e5e8d35a410b8c077dcde9db89",
+      "payer": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
       "transfers": [
         {
-          "payee": "GA6XTZBMS5IU3EFY3B4Q63QJWXSGIWIF5DSUVOK6QAMHU23FDKGFTAUZ",
+          "payee": "GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A",
           "stroops": "20000000"
         },
         {
-          "payee": "GC4U52IRJ4CFZD43T7JUOL27IONE7YSEWWZAGQI5AKBHJIAGBCNM7Z4G",
-          "stroops": "20000000"
+          "payee": "GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM",
+          "stroops": "30000000"
         },
         {
-          "payee": "GBXAEAKFK7MWGPHRQR5DJEKFLHETX6IWZQYJ74LUUAIAQ23XK5B5RHKV",
-          "stroops": "20000000"
+          "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
+          "stroops": "40000000"
         }
       ]
     }

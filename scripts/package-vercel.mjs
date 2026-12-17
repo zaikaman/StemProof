@@ -7,19 +7,30 @@ if (!backend || backend.protocol !== 'https:' || backend.origin !== process.env.
 
 const site = resolve(import.meta.dirname, '../dist/product/studio')
 const output = resolve(import.meta.dirname, '../dist/vercel')
-const rules = readFileSync(resolve(site, '_headers'), 'utf8').trim().split(/\r?\n\s*\r?\n/)
-const headers = rules.map(rule => {
+const rules = readFileSync(resolve(site, '_headers'), 'utf8')
+  .trim()
+  .split(/\r?\n\s*\r?\n/)
+const headers = rules.map((rule) => {
   const [pattern, ...lines] = rule.split(/\r?\n/)
   if (!pattern.endsWith('/*') || !lines.length) throw Error('Unsupported site header rule')
   return {
     source: pattern.replace('/*', '/:path*'),
-    headers: lines.map(line => {
+    headers: lines.map((line) => {
       const match = line.trim().match(/^([\w-]+): (.+)$/)
       if (!match) throw Error('Invalid site header')
       return { key: match[1], value: match[2] }
     }),
   }
 })
+for (const rule of headers) {
+  for (const header of rule.headers) {
+    if (header.key === 'Content-Security-Policy')
+      header.value = header.value.replace(
+        "connect-src 'self'",
+        "connect-src 'self' https://friendbot.stellar.org",
+      )
+  }
+}
 headers.push({ source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] })
 const config = {
   framework: null,
@@ -28,15 +39,15 @@ const config = {
   outputDirectory: 'public',
   headers,
   redirects: [{ source: '/studio', destination: '/studio/', permanent: true }],
-  rewrites: ['v1', 'v2'].map(version => {
-    const source = '/api/' + version + '/:path*'
-    return { source, destination: backend.origin + source }
-  }),
+  rewrites: [
+    {source:'/v1/receipts/:path*',destination:backend.origin+'/v1/receipts/:path*'},
+    {source:'/api/v2/:path*',destination:backend.origin+'/api/v2/:path*'},
+  ],
 }
 
 // Keep CLI project linking across builds, but never retain old public files.
 mkdirSync(output, { recursive: true })
 const assets = resolve(output, 'public')
 rmSync(assets, { recursive: true, force: true })
-cpSync(site, assets, { recursive: true, filter: path => path !== resolve(site, '_headers') })
+cpSync(site, assets, { recursive: true, filter: (path) => path !== resolve(site, '_headers') })
 writeFileSync(resolve(output, 'vercel.json'), JSON.stringify(config, null, 2) + '\n')

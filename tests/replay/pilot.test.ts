@@ -17,15 +17,15 @@ test('pilot compares order roles, amounts and fresh key inventory before queryin
   expect(() => checkPair(negative, purchase, [purchase.items[1]!.musician])).toThrow()
 })
 
-test('only the expected SAC rejection counts as the negative control', () => {
-  requireThirdRejection('HostError: Error(Contract, #14)')
+test('only the expected minimum-price rejection counts as the negative control', () => {
+  requireThirdRejection('HostError: Error(Contract, #8)')
   for (const error of [undefined, 'timeout', 'HostError: Error(Contract, #4)', 'HostError: Error(Contract, #140)'])
     expect(() => requireThirdRejection(error)).toThrow()
 })
 
 test('balance checks require all three exact credits and the fee separately on payer', () => {
   const before = ['100000000', null, null, null]
-  const after = [String(40000000n - BigInt(capture.fee)), '20000000', '20000000', '20000000']
+  const after = [String(10000000n - BigInt(capture.fee)), ...purchase.items.map(i=>i.price)]
   checkDeltas(purchase, before, after, capture.fee)
   for (const index of [0, 1, 2, 3]) {
     const changed = [...after]

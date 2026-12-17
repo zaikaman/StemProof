@@ -60,7 +60,7 @@ for (const [path, reason, guidance] of [
   ['masters/b.wav', 'CAMPAIGN_MISMATCH', 'Confirm the brief with the client'],
   ['masters/a.wav', 'TERMS_CHANGED', 'Ask the musician for the signed agreement'],
   ['tampered/receipt.wav', 'WRONG_ORDER', 'Request the receipt for this order'],
-  ['masters/a.wav', 'NO_POLICY', 'Add a signed package with trusted issuer roots'],
+  ['masters/a.wav', 'NO_POLICY', 'Add an independently verified review kit'],
 ] as const) {
   test('independent review recovers from ' + path + ' ' + reason, async ({ page }) => {
     await page.goto(pathToFileURL('dist/verifier.html').href + '#verify')

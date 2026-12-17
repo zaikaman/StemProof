@@ -4,11 +4,10 @@ use crate::findings::{Check, Finding, Status};
 use stemproof_package::{digest, manifest::Manifest, signatures};
 
 pub(crate) fn grants(m: &Manifest) -> Vec<Finding> {
-    let order = digest::order(&m.purchase);
     let mut rows = Vec::with_capacity(7);
     for (slot, (item, grant)) in m.purchase.items.iter().zip(&m.private_terms).enumerate() {
         let terms = digest::terms(grant);
-        let commitment = if terms == item.terms {
+        let commitment = if item.matches_terms(grant) {
             Finding::new(Check::Signatures, Some(slot), Status::Pass, "TERMS_MATCH")
                 .detail("The original UTF-8 agreement and permissions match the committed terms.")
         } else {
@@ -16,17 +15,16 @@ pub(crate) fn grants(m: &Manifest) -> Vec<Finding> {
                 .detail("The private grant differs from the order. Request the original agreement and permissions.")
         };
         rows.push(commitment.values(item.terms, terms));
-        let msg = digest::consent(order, slot as u8);
-        let valid = signatures::verify_musician(item, msg, item.signature, false).is_ok();
-        let consent = if valid {
-            Finding::new(Check::Signatures, Some(slot), Status::Pass, "CONSENT_VALID")
-                .detail("The musician signed this ordered purchase and slot.")
+        let valid = signatures::verify_standing_grant(&m.purchase, item).is_ok();
+        let signature = if valid {
+            Finding::new(Check::Signatures, Some(slot), Status::Pass, "GRANT_VALID")
+                .detail("The musician signed this standing grant.")
         } else {
-            Finding::new(Check::Signatures, Some(slot), Status::Fail, "BAD_CONSENT").detail(
-                "The musician signature does not verify. Request consent for this exact order.",
+            Finding::new(Check::Signatures, Some(slot), Status::Fail, "BAD_GRANT").detail(
+                "The musician signature does not verify. Request the original standing grant.",
             )
         };
-        rows.push(consent.values(true, valid));
+        rows.push(signature.values(true, valid));
     }
     rows
 }

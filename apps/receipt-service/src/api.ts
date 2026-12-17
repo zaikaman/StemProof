@@ -1,6 +1,6 @@
 import { createApp } from './app.ts'
 import { logRequest, type Logger } from './logging.ts'
-import { MAX_BUNDLE, type Job, type State, type Store } from './store.ts'
+import { MAX_BUNDLE, type Job, type State, type ReceiptStore } from './store.ts'
 
 type Options = { now?: () => number, limit?: number, log?: Logger, ready?: () => boolean }
 
@@ -26,7 +26,7 @@ function rateLimit(limit: number) {
   }
 }
 
-export function createApi(store: Store, profile: string, origins: string[], options: Options = {}) {
+export function createApi(store: ReceiptStore, profile: string, origins: string[], options: Options = {}) {
   const app = createApp<State>()
   const checkLimit = rateLimit(options.limit ?? 120)
   const log = options.log ?? console.info
@@ -50,7 +50,7 @@ export function createApi(store: Store, profile: string, origins: string[], opti
     const time = now()
     const url = new URL(c.req.url)
     if (url.pathname === '/ready' && method === 'GET') {
-      if (!store.ready() || options.ready?.() === false) return c.json({ ready:false }, 503)
+      if (!(await store.ready()) || options.ready?.() === false) return c.json({ ready:false }, 503)
       return c.json({ ready:true })
     }
     // Never trust a caller-provided forwarding header.
@@ -83,14 +83,14 @@ export function createApi(store: Store, profile: string, origins: string[], opti
         return c.json({ error:'invalid_request' }, 400)
       }
     }
-    const job = method === 'PUT' ? store.register(profile, txHash, time) : store.get(profile, txHash)
+    const job = method === 'PUT' ? await store.register(profile, txHash, time) : await store.get(profile, txHash)
     if (!job) return c.notFound()
     c.set('state', job.state)
     const view = status(job, time)
     if (view.retryAfterSeconds !== null) c.header('Retry-After', String(view.retryAfterSeconds))
     if (suffix) {
       if (job.state !== 'available') return c.json(view, 409)
-      const bundle = store.bundle(profile, txHash)
+      const bundle = await store.bundle(profile, txHash)
       if (!bundle || Buffer.byteLength(bundle) > MAX_BUNDLE) throw new Error('Invalid stored bundle')
       return c.body(bundle, 200, { 'Content-Type':'application/json' })
     }

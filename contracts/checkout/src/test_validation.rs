@@ -10,7 +10,7 @@ fn only_three_ordered_distinct_items_from_a_plain_account() {
     f.fund(60_000_000);
     f.e.mock_all_auths();
     let client = f.client();
-    let reject = |payer: &Address, list: &Vec<Item>, error| {
+    let reject = |payer: &Address, list: &Vec<StandingItem>, error| {
         assert_eq!(client.try_checkout(payer, &f.oid, list), Err(Ok(error)));
         assert!(f.e.events().all().events().is_empty());
         f.check_balances(60_000_000, false);
@@ -39,7 +39,7 @@ fn only_three_ordered_distinct_items_from_a_plain_account() {
     swapped.set(1, f.items.get(0).unwrap());
     reject(&f.payer, &swapped, Error::InvalidItems);
     let first = f.items.get(0).unwrap();
-    let change = |mutate: &dyn Fn(&mut Item), error| {
+    let change = |mutate: &dyn Fn(&mut StandingItem), error| {
         let mut list = f.items.clone();
         let mut x = list.get(2).unwrap();
         mutate(&mut x);
@@ -47,7 +47,13 @@ fn only_three_ordered_distinct_items_from_a_plain_account() {
         reject(&f.payer, &list, error);
     };
     change(&|x| x.slot = 256, Error::InvalidItems);
-    change(&|x| x.price = 0, Error::InvalidItems);
+    change(&|x| x.min_price = 0, Error::InvalidItems);
+    change(&|x| x.price = x.min_price - 1, Error::PriceTooLow);
+    change(&|x| x.allowed_flags &= !16, Error::PermissionExceeded);
+    change(&|x| x.valid_from = 2, Error::NotYetValid);
+    change(&|x| x.use_code = 2, Error::InvalidItems);
+    change(&|x| x.valid_from = x.valid_until, Error::InvalidItems);
+    change(&|x| x.granted_flags = 256, Error::InvalidItems);
     change(&|x| x.price = u64::MAX - 39_999_999, Error::InvalidItems);
     change(&|x| x.payee = f.payer.clone(), Error::InvalidItems);
     change(&|x| x.payee = f.asset.clone(), Error::InvalidItems);
@@ -57,9 +63,9 @@ fn only_three_ordered_distinct_items_from_a_plain_account() {
         Error::InvalidItems,
     );
     change(&|x| x.source = first.source.clone(), Error::InvalidItems);
-    f.e.ledger().set_timestamp(first.accept_before);
+    f.e.ledger().set_timestamp(first.valid_until);
     reject(&f.payer, &f.items, Error::Expired);
-    f.e.ledger().set_timestamp(first.accept_before - 1);
+    f.e.ledger().set_timestamp(first.valid_until - 1);
     assert_eq!(client.checkout(&f.payer, &f.oid, &f.items), f.digest);
 }
 

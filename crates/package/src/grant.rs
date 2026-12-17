@@ -19,8 +19,14 @@ pub struct Item {
     pub terms: Hash,
     pub payee: Address<false>,
     pub price: Decimal,
-    pub accept_before: Decimal,
-    pub signature: Fixed<64>,
+    pub valid_until: Decimal,
+    pub min_price: Decimal,
+    pub allowed_flags: u16,
+    pub granted_flags: u16,
+    pub use_code: u8,
+    pub valid_from: Decimal,
+    pub agreement_digest: Hash,
+    pub grant_signature: Fixed<64>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -42,8 +48,12 @@ pub fn public(p: &Purchase) -> Result<(), &'static str> {
     for (i, x) in p.items.iter().enumerate() {
         if x.slot as usize != i
             || x.payee == p.payer
-            || x.price.0 == 0
-            || x.accept_before.0 == 0
+            || x.min_price.0 == 0
+            || x.price.0 < x.min_price.0
+            || x.allowed_flags > 255
+            || x.granted_flags & !x.allowed_flags != 0
+            || x.use_code != 1
+            || x.valid_from.0 >= x.valid_until.0
             || p.items[..i]
                 .iter()
                 .any(|y| x.musician == y.musician || x.payee == y.payee || x.source == y.source)
@@ -84,9 +94,91 @@ pub fn validate(p: &Purchase, terms: &[Terms; 3]) -> Result<(), &'static str> {
         {
             return Err("ARRANGEMENT_MISMATCH");
         }
-        if digest::terms(t) != x.terms {
+        if !x.matches_terms(t) {
             return Err("TERMS_CHANGED");
         }
     }
     Ok(())
+}
+
+impl Item {
+    pub fn matches_terms(&self, t: &Terms) -> bool {
+        self.price.0 >= self.min_price.0
+            && self.granted_flags & !self.allowed_flags == 0
+            && t.flags == self.granted_flags
+            && t.use_code == self.use_code
+            && t.valid_from.0 >= self.valid_from.0
+            && t.valid_until.0 <= self.valid_until.0
+            && digest::agreement(&t.agreement) == self.agreement_digest
+            && digest::terms(t) == self.terms
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StandingGrantInput {
+    pub network_id: Hash,
+    pub checkout: Address<true>,
+    pub native_sac: Address<true>,
+    pub slot: u8,
+    pub musician: Hash,
+    pub payee: Address<false>,
+    pub source: Hash,
+    pub min_price: Decimal,
+    pub allowed_flags: u16,
+    pub use_code: u8,
+    pub valid_from: Decimal,
+    pub valid_until: Decimal,
+    pub agreement_digest: Hash,
+}
+impl StandingGrantInput {
+    pub fn new(p: &Purchase, x: &Item) -> Self {
+        Self {
+            network_id: p.network_id,
+            checkout: p.checkout,
+            native_sac: p.native_sac,
+            slot: x.slot,
+            musician: x.musician,
+            payee: x.payee,
+            source: x.source,
+            min_price: x.min_price,
+            allowed_flags: x.allowed_flags,
+            use_code: x.use_code,
+            valid_from: x.valid_from,
+            valid_until: x.valid_until,
+            agreement_digest: x.agreement_digest,
+        }
+    }
+    pub fn digest(&self) -> Hash {
+        digest::hash(
+            "standing_grant",
+            &[
+                &self.network_id.0,
+                &self.checkout.0,
+                &self.native_sac.0,
+                &[self.slot],
+                &self.musician.0,
+                &self.payee.0,
+                &self.source.0,
+                &self.min_price.0.to_be_bytes(),
+                &self.allowed_flags.to_be_bytes(),
+                &[self.use_code],
+                &self.valid_from.0.to_be_bytes(),
+                &self.valid_until.0.to_be_bytes(),
+                &self.agreement_digest.0,
+            ],
+        )
+    }
+    pub fn verify(&self, sig: Fixed<64>) -> Result<(), ed25519_dalek::SignatureError> {
+        use crate::signatures::{verify, wallet_message};
+        let d = self.digest();
+        verify(
+            self.musician,
+            if self.musician.0 == self.payee.0 {
+                wallet_message(d, "publish stem")
+            } else {
+                d
+            },
+            sig,
+        )
+    }
 }

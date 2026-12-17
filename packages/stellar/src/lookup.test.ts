@@ -1,3 +1,4 @@
+import index from '../../../fixtures/index.json'
 import { afterEach, expect, it, vi } from 'vitest'
 import { rpc, xdr, TransactionBuilder, Networks, SorobanDataBuilder } from '@stellar/stellar-sdk'
 import capture from '../../../fixtures/receipts/a/capture.json'
@@ -14,14 +15,14 @@ const rpcMock = vi.hoisted(() => ({
 vi.mock('./network.ts', async importOriginal => ({
   ...await importOriginal<typeof import('./network.ts')>(),
   rpcServer: () => rpcMock,
-  checkNetwork: async () => 6249524,
+  checkNetwork: async () => capture.ledger+1,
 }))
 afterEach(() => vi.resetAllMocks())
 
-const order: SignedOrder = { profile: 'testnet-p30-20261215', purchase, privateTerms: [] }
-const digest = '98e59e42438097493e1170c31c945e58768f19c07ba89743a21e8de93f32ee84'
-const row = { ...capture, txHash: capture.hash, feeBump: false, applicationOrder: 1, latestLedger: 6249524, oldestLedger: 6249500 }
-const page = { latestLedger: 6249524, oldestLedger: 6249500, transactions: [row], cursor: 'next' }
+const order: SignedOrder = { profile: 'testnet-p30-20261217-v2', purchase, privateTerms: [] }
+const digest = index.artifacts.find(a=>a.parentEdition)!.cli!.orderDigest
+const row = { ...capture, txHash: capture.hash, feeBump: false, applicationOrder: 1, latestLedger: capture.ledger+1, oldestLedger: capture.ledger-20 }
+const page = { latestLedger: capture.ledger+1, oldestLedger: capture.ledger-20, transactions: [row], cursor: 'next' }
 
 it('matches saved operation, fee, events and ledger changes, never a borrowed result', async () => {
   rpcMock._getTransaction.mockResolvedValue(row)
@@ -29,8 +30,9 @@ it('matches saved operation, fee, events and ledger changes, never a borrowed re
   expect(attempt?.stage).toBe('confirmed')
   expect(paymentSummary(order, attempt!, digest)).toEqual({
     feeStroops: capture.fee,
-    transfers: purchase.items.map(({ slot, price, payee }) => ({ slot, price, payee, created: true })),
+    transfers: purchase.items.map(({ slot, price, payee }) => expect.objectContaining({ slot, price, payee, created: false })),
   })
+  for(const t of paymentSummary(order,attempt!,digest).transfers)expect(BigInt(t.after)-BigInt(t.before)).toBe(BigInt(t.price))
   for (const change of [{ ledger: 1 }, { resultMetaXdr: other.resultMetaXdr },
     { resultXdr: other.resultXdr }, { feeStroops: '1' }, { stage: 'failed' as const }]) {
     expect(() => validateApplied(order, { ...attempt!, ...change }, digest)).toThrow()
@@ -83,14 +85,14 @@ it('requires a successful settled simulation with no restoration and a matching 
   const entry = meta.v4.operations[0]!.changes.find(c => c.type === 'ledgerEntryCreated' && c.created.data.type === 'contractData')
   if (entry?.type !== 'ledgerEntryCreated' || entry.created.data.type !== 'contractData') throw Error()
   const data = new SorobanDataBuilder().setReadOnly(tx.v1.tx.ext.sorobanData.resources.footprint.readWrite)
-  const sim = { latestLedger: 6249524, transactionData: data, result: { retval: entry.created.data.contractData.val } }
+  const sim = { latestLedger: capture.ledger+1, transactionData: data, result: { retval: entry.created.data.contractData.val } }
   rpcMock.simulateTransaction.mockResolvedValue(sim)
   expect(await marker(order, digest)).toEqual({ state: 'matching', ledger: row.ledger })
   expect(await marker(order, '0'.repeat(64))).toEqual({ state: 'conflict' })
   rpcMock.simulateTransaction.mockResolvedValue({ ...sim, restorePreamble: { transactionData: data } })
   expect(await marker(order, digest)).toEqual({ state: 'unknown' })
   rpcMock.simulateTransaction.mockResolvedValue({ ...sim, result: { retval: xdr.ScVal.scvVoid() } })
-  rpcMock._getLedgers.mockResolvedValue({ ledgers: [{ sequence: 6249524, ledgerCloseTime: '1797272000' }] })
+  rpcMock._getLedgers.mockResolvedValue({ ledgers: [{ sequence: capture.ledger+1, ledgerCloseTime: '1797272000' }] })
   expect(await marker(order, digest)).toEqual({ state: 'absent', closeTime: 1797272000 })
   rpcMock._getLedgers.mockResolvedValue({ ledgers: [] })
   expect(await marker(order, digest)).toEqual({ state: 'unknown' })

@@ -1,9 +1,8 @@
 import { initSync } from '@stemproof/generated/stemproof.js'
 import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
-import { parts, reason } from '../offers/wire'
+import { parts, reason } from '../export/wire'
 import { openOriginal, type Original } from './open'
 import { prepareRecut, type Recut } from './session'
-import { signRecut } from './sign'
 import { saveRecut } from './save'
 
 initSync({ module: Uint8Array.from(atob(wasm.slice(wasm.indexOf(',') + 1)), c => c.charCodeAt(0)) })
@@ -13,7 +12,6 @@ export type Request =
   | { action: 'open'; files: Selection }
   | { action: 'cut'; start: number }
   | { action: 'wallet'; digest: string; signature: string }
-  | { action: 'sign'; digest: string; key: File; password: string }
 
 async function read(file: File | undefined, limit = 131072) {
   if (!file?.size || file.size > limit) throw Error('Choose a nonempty file within the indicated size limit.')
@@ -50,7 +48,7 @@ async function run(request: Request) {
   }
   const current = draft
   if (!current || request.digest !== current.digest) throw Error('Review the current selection again.')
-  const signature = request.action === 'wallet' ? request.signature : await signRecut(parent, current, request.key, request.password, () => draft === current)
+  const signature = request.signature
   const outputs = saveRecut(parent, current, signature)
   return { action: 'saved' as const, outputs }
 }

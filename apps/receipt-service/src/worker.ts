@@ -1,7 +1,7 @@
 import { recover } from './recover.ts'
 import type { Capture } from './capture.ts'
 import type { Profile } from './config.ts'
-import { Store, MAX_BUNDLE, LEASE_MS } from './store.ts'
+import { type ReceiptStore, MAX_BUNDLE, LEASE_MS } from './store.ts'
 import { CollectionError, temporary } from './backoff.ts'
 
 export type Adapters = {
@@ -9,10 +9,10 @@ export type Adapters = {
   archive(profile: Profile, txHash: string, capture: Capture, signal: AbortSignal): Promise<string>
 }
 
-export async function workOnce(store: Store, profile: Profile, adapters: Adapters,
+export async function workOnce(store: ReceiptStore, profile: Profile, adapters: Adapters,
   shutdown: AbortSignal, now = Date.now): Promise<boolean> {
   if (shutdown.aborted) return false
-  const job = store.claim(now())
+  const job = await store.claim(now())
   if (!job) return false
   const signal = AbortSignal.any([shutdown, AbortSignal.timeout(LEASE_MS - 5000)])
   try {
@@ -24,20 +24,20 @@ export async function workOnce(store: Store, profile: Profile, adapters: Adapter
       if (job.capture.txHash !== job.txHash) throw new CollectionError('contradiction')
       // Recheck adapter output against the durable capture, including after restart.
       recover(bundle, job.capture, profile.passphrase, 'invocation')
-      store.publish(job, bundle, now())
+      await store.publish(job, bundle, now())
     } else {
       const record = await adapters.capture(profile, job.txHash, signal)
       // Save a resolved capture even during shutdown to avoid losing metadata.
-      if (record) store.captured(job, record, now())
-      else if (shutdown.aborted) store.release(job)
-      else store.retry(job, null, now())
+      if (record) await store.captured(job, record, now())
+      else if (shutdown.aborted) await store.release(job)
+      else await store.retry(job, null, now())
     }
   } catch (failure) {
-    if (shutdown.aborted) store.release(job)
+    if (shutdown.aborted) await store.release(job)
     else {
       const error = failure instanceof CollectionError ? failure : new CollectionError('unavailable')
-      if (temporary(error.reason)) store.retry(job, error.reason, now(), error.retryAfterSeconds)
-      else store.block(job, error.reason, now())
+      if (temporary(error.reason)) await store.retry(job, error.reason, now(), error.retryAfterSeconds)
+      else await store.block(job, error.reason, now())
     }
   }
   return true

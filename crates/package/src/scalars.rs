@@ -68,7 +68,7 @@ impl<'de, const C: bool> Deserialize<'de> for Address<C> {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Schema {
-    #[serde(rename = "stemproof/package/1")]
+    #[serde(rename = "stemproof/manifest/2")]
     Package,
 }
 

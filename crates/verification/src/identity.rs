@@ -20,7 +20,13 @@ pub fn order(
 ) -> Vec<Finding> {
     let mut findings = Vec::with_capacity(4);
     for (i, item) in purchase.items.iter().enumerate() {
-        findings.push(resolve(policy, Some(i), item.musician, Some(item.payee)));
+        findings.push(resolve(
+            policy,
+            Some(i),
+            item.musician,
+            Some(item.payee),
+            item.payee,
+        ));
         // Each key resolves to at most one musician in a validated snapshot.
         // Reusing that key or destination across slots is independently visible,
         // even if the roster is missing or the receipt cannot be checked.
@@ -45,7 +51,7 @@ pub fn order(
                 .detail("An earlier slot pays this account. Request independently confirmed destinations."));
         }
     }
-    findings.push(resolve(policy, None, editor, None));
+    findings.push(resolve(policy, None, editor, None, purchase.payer));
     findings
 }
 
@@ -54,6 +60,7 @@ fn resolve(
     slot: Option<usize>,
     key: Hash,
     payee: Option<Address<false>>,
+    wallet: Address<false>,
 ) -> Finding {
     let role = if slot.is_some() {
         Role::Musician
@@ -66,6 +73,15 @@ fn resolve(
             .find(|s| s.role == role && s.public_key == key)
     });
     match signer {
+        None if policy.is_some() && key.0 == wallet.0 => {
+            Finding::new(Check::Recognition, slot, Status::Pass, "WALLET_VERIFIED")
+                .values(wallet, key)
+                .detail(if slot.is_some() {
+                    "Musician key matches the on-chain payout Stellar account"
+                } else {
+                    "Editor key matches the paying Stellar account"
+                })
+        }
         None => {
             let code = if policy.is_none() {
                 "NO_POLICY"

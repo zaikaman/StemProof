@@ -14,9 +14,17 @@ export interface Item {
   terms: string
   payee: string
   price: string
-  acceptBefore: string
-  signature: string
+  minPrice: string
+  allowedFlags: number
+  grantedFlags: number
+  useCode: number
+  validFrom: string
+  validUntil: string
+  agreementDigest: string
+  grantSignature: string
 }
+
+export type StandingGrantInput = Pick<Context, 'networkId' | 'checkout' | 'nativeSac'> & Omit<Item, 'terms' | 'price' | 'grantedFlags' | 'grantSignature'>
 
 export interface Purchase extends Context {
   items: Item[]
@@ -44,7 +52,7 @@ export interface Signer {
 }
 
 export interface Policy {
-  schema: 'stemproof/policy/1'
+  schema: 'stemproof/policy/2'
   policyId: string
   issuedAt: string
   networkPassphrase: string
@@ -56,7 +64,7 @@ export interface Policy {
   checkout: string
   deploymentWasmHash: string
   validatorFileSha256: string
-  signers: Signer[]
+  signers?: Signer[]
 }
 
 export interface SignedOrder {

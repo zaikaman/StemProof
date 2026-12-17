@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateSet('all','core','journey','journey-automatic')]
+param([ValidateSet('all','core','journey')]
       [string]$Suite = 'all')
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$false
@@ -20,32 +20,11 @@ try {
         Start-Sleep -Milliseconds 150
     }
     if ($LASTEXITCODE){throw 'Test database unavailable'}
-    "create role stemproof_signer login password '$token';" | docker exec -i $container psql -U postgres -v ON_ERROR_STOP=1
-    if ($LASTEXITCODE) { throw 'Cannot create disposable reader' }
-    if ($Suite -in 'all','core') {
-        docker exec $container createdb -U postgres migration_test
-        if ($LASTEXITCODE) { throw 'Cannot create disposable migration database' }
-        node "$PSScriptRoot/test/migration.test.mjs" $port $token
-        if ($LASTEXITCODE) { throw 'Wallet migration checks failed' }
-        node "$PSScriptRoot/test.mjs" $port $token
-        if ($LASTEXITCODE){throw 'Workspace service integration checks failed'}
-        node "$PSScriptRoot/test/collaboration.test.ts" $port $token
-        if ($LASTEXITCODE){throw 'Collaboration checks failed'}
-        node "$PSScriptRoot/test/deliveries.test.ts" $port $token
-        if ($LASTEXITCODE){throw 'Delivery checks failed'}
-        node "$PSScriptRoot/test/enrollment.test.ts" $port $token
-        if ($LASTEXITCODE){throw 'Managed enrollment checks failed'}
-        node "$PSScriptRoot/test/automatic.test.ts" $port $token
-        if ($LASTEXITCODE){throw 'Automatic authority checks failed'}
-    }
-    if ($Suite -in 'all','journey') {
-        node "$PSScriptRoot/test/journey.test.ts" $port $token
-        if ($LASTEXITCODE){throw 'Browser collaboration checks failed'}
-    }
-    if ($Suite -in 'all','journey-automatic') {
-        node "$PSScriptRoot/test/journey.test.ts" $port $token automatic
-        if ($LASTEXITCODE){throw 'Automatic checkout review failed'}
-    }
+    $env:PGTESTPASSWORD=$token
+    node "$PSScriptRoot/test/catalog.live.mjs" $port --docker --check
+    if ($LASTEXITCODE){throw 'Catalog tests failed'}
+    node "$PSScriptRoot/test/hosted-receipts.test.ts" $port $token
+    if ($LASTEXITCODE){throw 'Hosted receipt checks failed'}
 }finally{
     docker stop $container | Out-Null
 }

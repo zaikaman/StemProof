@@ -1,186 +1,36 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { DeliveryPanel } from '../export/DeliveryPanel'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
-import { Fingerprint, IconChevronDown, IconSliders, IconUpload, Instrument, SleevePrint, StatusBadge } from '@stemproof/ui'
+import { Instrument, Fingerprint, IconChevronDown, IconSliders, SleevePrint, StatusBadge } from '@stemproof/ui'
 import RenderWorker from '../audio/renderWorker?worker&inline'
 import { unhex } from '../keys/keyfile'
 import type { MonoSource } from '../media/import'
-import { attachGrant, loadGrants } from '../media/sourceStore'
-import { db, type OrderRecord } from '../orders/db'
-import { formatXlm } from '../orders/money'
 import { encodeRecipe, originalMix, type Arrangement } from '../orders/project'
-import { verifyReceipt } from '../receipts/verify'
-import type { TrustBundle } from '../trust/PolicyEnroll'
-import { decodeOriginal, type License } from './commands'
-import { draftSession } from './save'
 import { createTimeline, type Render } from './store'
 import { Track, parts, FrameInput } from './Track'
 import { Transport } from './Transport'
 import './timeline.css'
 
-export type PurchaseSession = { order: OrderRecord; proof: Uint8Array; trust: TrustBundle }
-type Props = {
-  profile: string
-  orderId: string
-  sources: MonoSource[]
-  edition?: string | undefined
-  paid?: PurchaseSession
-  initial?: Arrangement | null
-  onSave?: () => Promise<void>
-  onChange?: (value: Arrangement) => void
-}
-
-export function PurchasedStudio({ order, trust, edition }: { order: OrderRecord; trust: TrustBundle; edition?: string | undefined }) {
-  const [paid, set] = useState<PurchaseSession>()
-  const [files, update] = useState<(MonoSource | null)[]>([])
-  const [error, fail] = useState('')
-  const [busy, wait] = useState(false)
-  useEffect(() => {
-    let closed = false
-    async function load() {
-      if (!order.txHash) throw Error()
-      const saved = await db.proofs.get([order.profile, order.txHash])
-      if (!saved) throw Error()
-      verifyReceipt(order, order.txHash, saved.bundle, trust.bytes, trust.validators)
-      const values = await loadGrants(order)
-      if (!closed) {
-        set({ order, proof: saved.bundle, trust })
-        update(values)
-      }
-    }
-    void load().catch(() => {
-      if (!closed) fail('Cannot verify this purchase. Reopen the order and check its evidence.')
-    })
-    return () => {
-      closed = true
-    }
-  }, [order, trust])
-  const sources = files.filter((v): v is MonoSource => !!v)
-  if (paid?.order === order && paid.trust === trust && sources.length === 3)
-    return <Studio profile={order.profile} orderId={order.purchase.orderId} sources={sources} paid={paid} edition={edition} />
-  return (
-    <section className="fc-band">
-      <h2>{paid ? 'Restore recordings' : 'Checking purchase'}</h2>
-      {error && (
-        <p role="alert" className="sp-alert sp-alert-fail">
-          {error}
-        </p>
-      )}
-      {paid && (
-        <p className="section-lead">
-          Choose the original WAV for each missing part. Only matching audio can be attached.
-        </p>
-      )}
-      {files.map(
-        (file, i) =>
-          !file && (
-            <div key={i} className="mix-line mt-3">
-              <label className="fc-btn fc-btn-secondary">
-                <IconUpload size={14} />
-                Attach {parts[i]}
-                <input
-                  type="file"
-                  accept=".wav"
-                  disabled={busy}
-                  aria-label={'Attach ' + parts[i]}
-                  className="sr-only-file"
-                  onChange={(e) => {
-                    const selected = e.target.files?.[0]
-                    e.target.value = ''
-                    if (!selected) return
-                    fail('')
-                    wait(true)
-                    void attachGrant(order, i, selected)
-                      .then((s) => update((prev) => prev.map((v, j) => (j === i ? s : v))))
-                      .catch((e) =>
-                        fail(
-                          e instanceof Error ? e.message : 'Cannot save this recording. Check local storage.',
-                        ),
-                      )
-                      .finally(() => wait(false))
-                  }}
-                />
-              </label>
-              <Fingerprint label={parts[i] + ' source'} value={order.purchase.items[i]!.source} />
-            </div>
-          ),
-      )}
-    </section>
-  )
-}
-
-export function Studio(props: Props) {
-  const { profile, orderId, sources, paid, initial } = props
-  const [ready, set] = useState<{
-    initial: Arrangement
-    session: ReturnType<typeof draftSession>
-    license: License | undefined
-  }>()
-  const [warning, warn] = useState('')
-  useEffect(() => {
-    let closed = false
-    const terms = paid?.order.privateTerms
-    const fixed = terms?.[0]?.initialRecipe
-    const license = terms
-      ? { flags: terms.map((t) => t.flags), fixed: fixed ? decodeOriginal(fixed) : null }
-      : undefined
-    const session = draftSession(profile, orderId, sources, license)
-    const fallback = license?.fixed ?? initial ?? originalMix(sources)
-    void session
-      .load()
-      .catch(() => {
-        if (!closed)
-          warn(
-            'Saved arrangement unavailable. Check the recordings and permissions before saving a replacement.',
-          )
-      })
-      .then((value) => {
-        if (!closed) set({ session, license, initial: !paid && initial ? initial : (value ?? fallback) })
-      })
-    return () => {
-      closed = true
-    }
-  }, [orderId, profile])
-  return (
-    <>
-      {warning && <p role="alert">{warning}</p>}
-      {ready && <Timeline {...props} {...ready} />}
-    </>
-  )
-}
-
-function Timeline({
-  edition,
+export function Studio({
   sources,
   orderId,
-  initial,
-  license,
-  session,
-  paid,
-  onSave,
+  credits,
   onChange,
-}: Props & { initial: Arrangement; license: License | undefined; session: ReturnType<typeof draftSession> }) {
-  const [store] = useState(() => createTimeline(sources, initial, license))
+}: {
+  sources: MonoSource[]
+  orderId: string
+  credits: string[]
+  onChange: (value: Arrangement) => void
+}) {
+  const [store] = useState(() => createTimeline(sources, originalMix(sources)))
   const state = useStore(store)
   const { recipe, render, revision } = state
   const [error, fail] = useState('')
   const [zoom, setZoom] = useState(1)
-  const [saving, setSaving] = useState(false)
   const [message, report] = useState('')
   const [showAdvanced, setShowAdvanced] = useState(false)
   const root = useRef<HTMLElement>(null)
   const worker = useRef<Worker | null>(null)
-  const locked = !!license?.fixed
-  const credits = useMemo(
-    () =>
-      paid?.order.purchase.items.map((item) => {
-        const musician = paid.trust.policy.signers.find(
-          (s) => s.role === 'musician' && s.publicKey === item.musician,
-        )
-        return (musician?.displayLabel || item.musician) + ' · ' + formatXlm(item.price) + ' XLM'
-      }),
-    [paid],
-  )
+  const locked = false
   useEffect(() => {
     try {
       const w = (worker.current = new RenderWorker())
@@ -216,22 +66,9 @@ function Timeline({
     }, 35)
     return () => clearTimeout(timer)
   }, [recipe, revision])
-  async function save() {
-    try {
-      setSaving(true)
-      fail('')
-      await session.save(recipe, onSave)
-      state.savePoint(recipe)
-      report('Arrangement saved')
-    } catch (e) {
-      fail(
-        e instanceof Error && e.name === 'Error'
-          ? e.message
-          : 'Cannot save. Check local storage space and reopen the draft.',
-      )
-    } finally {
-      setSaving(false)
-    }
+  function save() {
+    state.savePoint(recipe)
+    report('Checkpoint set')
   }
   return (
     <section
@@ -264,19 +101,18 @@ function Timeline({
         <div className="flex flex-wrap items-center gap-3">
           <label className="mix-line">
             <span>Zoom</span>
-            <input type="range" min="1" max="4" value={zoom} onChange={(e) => setZoom(e.target.valueAsNumber)} />
+            <input
+              type="range"
+              min="1"
+              max="4"
+              value={zoom}
+              onChange={(e) => setZoom(e.target.valueAsNumber)}
+            />
             <span className="sp-mono">{zoom}×</span>
           </label>
-          <StatusBadge tone={paid ? 'pass' : 'neutral'}>
-            {paid ? 'Verified purchase' : 'Preview only'}
-          </StatusBadge>
+          <StatusBadge tone="neutral">{'Preview only'}</StatusBadge>
         </div>
       </div>
-      {locked && (
-        <p className="sp-alert sp-alert-info mt-3">
-          This original is fixed. To change it, start a new project and collect new consents.
-        </p>
-      )}
       <div className="overflow-x-auto">
         <div style={{ width: zoom * 100 + '%' }}>
           <Transport store={store} locked={locked} root={root} />
@@ -287,7 +123,7 @@ function Timeline({
               slot={i}
               store={store}
               locked={locked}
-              flags={license?.flags[i] ?? 127}
+              flags={127}
               credit={credits?.[i] ?? ''}
             />
           ))}
@@ -316,17 +152,17 @@ function Timeline({
           onClick={state.restore}
           disabled={!state.dirty}
         >
-          {onChange ? 'Restore checkpoint' : 'Restore saved'}
+          {'Restore checkpoint'}
         </button>
         <button
           type="button"
           className="fc-btn fc-btn-secondary fc-btn-sm"
           onClick={() => void save()}
-          disabled={saving || locked || (!!paid && !state.dirty)}
+          disabled={!state.dirty}
         >
-          Save arrangement
+          Set checkpoint
         </button>
-        <span role="status">{state.dirty ? (onChange ? 'Changes since checkpoint' : 'Unsaved edits') : message}</span>
+        <span role="status">{state.dirty ? 'Changes since checkpoint' : message}</span>
       </div>
       {(state.error || error) && (
         <p className="sp-alert sp-alert-fail mt-2" role="alert">
@@ -351,69 +187,68 @@ function Timeline({
         )}
       </div>
       <div className="sp-card mix-advanced-panel mt-3" hidden={!showAdvanced}>
-          <div className="mix-advanced-head">
-            <div>
-              <strong>Precision frame &amp; gain matrix</strong>
-              <p className="sp-field-hint">Sample-accurate 48 kHz frame positions and Q16 gain multipliers.</p>
-            </div>
-            <div className="mix-master-frame-box">
-              <FrameInput
-                name="Master frames"
-                label="Master frames"
-                value={recipe.masterFrames}
-                disabled={locked}
-                change={(n) => state.edit(0, n)}
-              />
-            </div>
+        <div className="mix-advanced-head">
+          <div>
+            <strong>Precision frame &amp; gain matrix</strong>
+            <p className="sp-field-hint">Sample-accurate 48 kHz frame positions and Q16 gain multipliers.</p>
           </div>
-          <div className="overflow-x-auto mt-3">
-            <table className="sp-table mix-matrix-table">
-              <thead>
-                <tr>
-                  <th>Part</th>
-                  <th>In frame</th>
-                  <th>Out frame</th>
-                  <th>Start frame</th>
-                  <th>Gain Q16</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recipe.tracks.map((track, slot) => (
-                  <tr key={parts[slot]}>
-                    <td>
-                      <span className="flex items-center gap-2">
-                        <Instrument index={slot} />
-                        <strong>{parts[slot]}</strong>
-                      </span>
-                    </td>
-                    {(['inFrame', 'outFrame', 'startFrame', 'gainQ16'] as const).map((key, i) => (
-                      <td key={key}>
-                        <FrameInput
-                          hideLabel
-                          name={parts[slot] + ' ' + ['in', 'out', 'start', 'gain Q16'][i]}
-                          label={['In frame', 'Out frame', 'Start frame', 'Gain Q16'][i]!}
-                          disabled={locked || !((license?.flags[slot] ?? 127) & [4, 4, 8, 16][i]!)}
-                          value={track[key]}
-                          change={(n) => state.edit(slot, { [key]: n })}
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="mix-hash mt-3 pt-3 border-t border-[var(--border-faint)]">
-            <Fingerprint label="Arrangement order" value={orderId} />
-            {render && (
-              <p className="sp-field-hint">
-                Master SHA-256 <code className="sp-mono break-all">{render.hash}</code> · {render.clipped}{' '}
-                clipped frames
-              </p>
-            )}
+          <div className="mix-master-frame-box">
+            <FrameInput
+              name="Master frames"
+              label="Master frames"
+              value={recipe.masterFrames}
+              disabled={locked}
+              change={(n) => state.edit(0, n)}
+            />
           </div>
         </div>
-      {paid && <DeliveryPanel edition={edition} paid={paid} sources={sources} store={store} />}
+        <div className="overflow-x-auto mt-3">
+          <table className="sp-table mix-matrix-table">
+            <thead>
+              <tr>
+                <th>Part</th>
+                <th>In frame</th>
+                <th>Out frame</th>
+                <th>Start frame</th>
+                <th>Gain Q16</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recipe.tracks.map((track, slot) => (
+                <tr key={parts[slot]}>
+                  <td>
+                    <span className="flex items-center gap-2">
+                      <Instrument index={slot} />
+                      <strong>{parts[slot]}</strong>
+                    </span>
+                  </td>
+                  {(['inFrame', 'outFrame', 'startFrame', 'gainQ16'] as const).map((key, i) => (
+                    <td key={key}>
+                      <FrameInput
+                        hideLabel
+                        name={parts[slot] + ' ' + ['in', 'out', 'start', 'gain Q16'][i]}
+                        label={['In frame', 'Out frame', 'Start frame', 'Gain Q16'][i]!}
+                        disabled={locked || !(127 & [4, 4, 8, 16][i]!)}
+                        value={track[key]}
+                        change={(n) => state.edit(slot, { [key]: n })}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="mix-hash mt-3 pt-3 border-t border-[var(--border-faint)]">
+          <Fingerprint label="Preview session" value={orderId} />
+          {render && (
+            <p className="sp-field-hint">
+              Master SHA-256 <code className="sp-mono break-all">{render.hash}</code> · {render.clipped}{' '}
+              clipped frames
+            </p>
+          )}
+        </div>
+      </div>
     </section>
   )
 }

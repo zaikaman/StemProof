@@ -4,6 +4,7 @@ Push-Location "$PSScriptRoot/.."
 try {
     $out=New-Item -ItemType Directory -Path "target/enroll-$([guid]::NewGuid())" -Force
     $policy=Get-Content fixtures/trust/policy.json -Raw|ConvertFrom-Json
+    if ($policy.schema -cne 'stemproof/policy/2') {throw 'Expected standing-grant policy'}
     @{schema='stemproof/roster/1';signers=$policy.signers}|ConvertTo-Json -Depth 8|Set-Content "$out/roster.json"
     $policy.schema='stemproof/deployment/1'
     $policy|Select-Object * -ExcludeProperty signers,validatorFileSha256|ConvertTo-Json|Set-Content "$out/deployment.json"

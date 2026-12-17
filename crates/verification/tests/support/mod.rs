@@ -12,11 +12,14 @@ pub fn sign_grants(m: &mut Manifest, editor: &SigningKey) {
     let musicians = [key(), key(), key()];
     for (i, item) in m.purchase.items.iter_mut().enumerate() {
         item.musician = Fixed(musicians[i].verifying_key().to_bytes());
+        item.allowed_flags |= m.private_terms[i].flags;
+        item.granted_flags = m.private_terms[i].flags;
+        item.agreement_digest = digest::agreement(&m.private_terms[i].agreement);
         item.terms = digest::terms(&m.private_terms[i]);
     }
-    let order = digest::order(&m.purchase);
+    let p = m.purchase.clone();
     for (item, key) in m.purchase.items.iter_mut().zip(musicians) {
-        item.signature = Fixed(key.sign(&digest::consent(order, item.slot).0).to_bytes());
+        item.grant_signature = Fixed(key.sign(&digest::standing_grant(&p, item).0).to_bytes());
     }
     sign_edition(m, editor);
 }

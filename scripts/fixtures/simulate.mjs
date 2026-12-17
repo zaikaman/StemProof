@@ -9,7 +9,7 @@ if(!StrKey.isValidEd25519PublicKey(payer)||!['upload','constructor'].includes(st
   throw Error('Invalid testnet simulation profile')
 const wasm=readFileSync('target/wasm32v1-none/release/stemproof_checkout.wasm')
 const wasmHash=createHash('sha256').update(wasm).digest()
-if(wasmHash.toString('hex')!=='e6127ff386324180ddfb259d72d3d463dae7ab82e4761b058e3a235c341e58a1')
+if(wasmHash.toString('hex')!=='a8e7e17dd1c33e1feb0961e812fe976211fc8290c4c4a625ab75f97218307d87')
   throw Error('Re-review changed contract before simulation')
 const server=new rpc.Server(url,{timeout:10000})
 const account=await server.getAccount(payer)
@@ -30,5 +30,3 @@ const review={stage,payer,nativeSac,wasmHash:wasmHash.toString('hex'),network:Ne
   proposedFeeStroops:built.fee,hash:Buffer.from(built.hash()).toString("hex"),submitted:false}
 writeFileSync(".local/"+stage+".json",JSON.stringify({...review,xdr:built.toXDR()}),{flush:true})
 console.log(review)
-
-

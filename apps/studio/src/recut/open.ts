@@ -1,6 +1,6 @@
 import { packageRanges, review } from '@stemproof/generated/stemproof.js'
 import type { Inputs, Manifest, Decision } from '../export/eligibility'
-import { parts, unhex } from '../offers/wire'
+import { parts, unhex } from '../export/wire'
 import { decodeArrangement } from '../timeline/recipe'
 
 type Files = Pick<Inputs, 'brief' | 'policy' | 'validators'> & { wav: Uint8Array; backup?: Uint8Array }

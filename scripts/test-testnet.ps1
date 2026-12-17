@@ -9,25 +9,22 @@ function Stop-PilotSetup([string]$Reason) {
 }
 
 # Check deployment, explicit approval and separate session files before even
-# checking the network. The only signing and submission controls are in Studio.
+# checking the network. The operator runner uses dedicated local CLI keys.
 $deployment = Get-Content -LiteralPath fixtures/trust/deployment.json -Raw | ConvertFrom-Json
 if ($env:STEMPROOF_TEST_WALLET_APPROVED -cne 'yes' -or
     $env:STEMPROOF_FRESH_KEYS -cne 'confirmed' -or
-    $env:STEMPROOF_PROFILE -cne 'testnet-p30-20261215' -or
+    $env:STEMPROOF_PROFILE -cne 'testnet-p30-20261217-v2' -or
     $env:STELLAR_RPC_URL -cne 'https://soroban-testnet.stellar.org' -or
     $env:STEMPROOF_CHECKOUT -cne $deployment.checkout -or
     !$env:STEMPROOF_PILOT_DIR -or
-    ($env:STEMPROOF_TX_HASH -and $env:STEMPROOF_TX_HASH -cnotmatch '\A[a-f0-9]{64}\z')) {
-    Stop-PilotSetup 'Confirm fresh keys, approved wallet, testnet deployment and private pilot directory. See docs/acceptance/us2.md.'
+    $env:STEMPROOF_TX_HASH) {
+    Stop-PilotSetup 'Confirm fresh keys, approved wallet, testnet deployment and local run name. See apps/workspace-service/README.md.'
 }
-foreach ($name in 'negative.json','order.json','policy.json','validators.toml') {
-    $file = Join-Path $env:STEMPROOF_PILOT_DIR $name
-    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { Stop-PilotSetup "Supply $name in the private pilot directory." }
+$port=$env:PGTESTPORT
+if ($port -notmatch '^\d{4,5}$' -or $env:STEMPROOF_PILOT_DIR -notmatch '^[A-Za-z0-9-]{1,48}$') {
+    Stop-PilotSetup 'Supply a disposable PostgreSQL port and a unique local run name.'
 }
-& ./scripts/check-tools.ps1
 & ./scripts/assert-testnet.ps1 -NetworkProfile $env:STEMPROOF_PROFILE
 & ./scripts/build-bindings.ps1
-& cargo test --locked --offline -p stemproof-checkout test::atomic_checkout -- --exact | Tee-Object -Variable output | Out-Host
-if ($LASTEXITCODE -or $output -cnotcontains 'test test::atomic_checkout ... ok') { throw 'Controlled host rollback test failed or absent.' }
-& node --experimental-transform-types tests/live/testnet.mjs
+node apps/workspace-service/test/catalog.live.mjs $port --settle $env:STEMPROOF_PILOT_DIR
 exit $LASTEXITCODE

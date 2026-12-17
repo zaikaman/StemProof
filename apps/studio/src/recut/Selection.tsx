@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { IconChevronDown, IconSliders, Instrument } from '@stemproof/ui'
 import { transport } from '../audio/transport'
-import { parts } from '../offers/wire'
+import { parts } from '../export/wire'
 import { duration, RATE, clamp } from '../timeline/units'
 import { SIX_SECONDS } from './cut'
 import type { Response } from './worker'

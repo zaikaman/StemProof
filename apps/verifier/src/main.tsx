@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 
-import { applyStoredTheme, teamSection, WorkspaceShellSkeleton } from '@stemproof/ui'
+import { applyStoredTheme, WorkspaceShellSkeleton } from '@stemproof/ui'
 
 import { Landing } from './landing/Landing'
 import { RecordSplit } from './landing/RecordSplit'
@@ -12,30 +12,13 @@ const Workspace = lazy(loadWorkspace)
 
 type SiteRoute = 'landing' | 'verify' | 'studio' | 'listen' | 'brief'
 
-const studioHashes = new Set([
-  '#studio',
-  '#workspace',
-  '#contributor',
-  '#reviewer',
-  '#invited',
-  '#examples',
-  '#app',
-  '#projects',
-  '#payments',
-  '#templates',
-  '#templates/musician',
-  '#templates/client',
-  '#editor',
-  '#settings',
-  '#settings/keys',
-  '#new',
-])
+const studioHashes = new Set(['#studio','#publish','#orders','#editor'])
 
 function routeFromHash(): SiteRoute {
   const h = location.hash
   if (import.meta.env.STEMPROOF_SITE && (h === '#listen' || h === '#brief')) return h.slice(1) as SiteRoute
   if (h === '#verify') return 'verify'
-  if (import.meta.env.STEMPROOF_SITE && (studioHashes.has(h) || teamSection(h) || h.startsWith('#join/')))
+  if (import.meta.env.STEMPROOF_SITE && (studioHashes.has(h)))
     return 'studio'
   return 'landing'
 }
@@ -45,12 +28,6 @@ function Site() {
   const [split, setSplit] = useState<'close' | 'open' | null>(null)
   useEffect(() => {
     function onHashChange() {
-      if (['#home','#app','#new','#projects','#payments'].includes(location.hash) && location.search) {
-        const url = new URL(location.href)
-        url.searchParams.delete('project')
-        url.searchParams.delete('space')
-        history.replaceState(history.state, '', url)
-      }
       const next = routeFromHash()
       if (next !== 'landing') {
         applyStoredTheme()

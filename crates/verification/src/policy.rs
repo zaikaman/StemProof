@@ -37,6 +37,7 @@ pub struct Policy {
     checkout: Address<true>,
     pub deployment_wasm_hash: Hash,
     pub validator_file_sha256: Hash,
+    #[serde(default)]
     pub signers: Vec<Signer>,
 }
 fn valid_key(raw: &[u8; 32]) -> bool {
@@ -66,6 +67,27 @@ fn check_validators(validators: &[u8], network: &Network) -> Result<(), &'static
     Ok(())
 }
 
+/// Preserve strict object and duplicate-key validation while allowing policy/2
+/// snapshots to omit the optional display roster.
+pub fn decode(raw: &[u8]) -> Result<Policy, &'static str> {
+    stemproof_package::limits::json(
+        raw,
+        stemproof_package::limits::RECORD,
+        stemproof_package::limits::RECORD,
+    )
+    .map_err(|_| "BAD_POLICY")?;
+    let p: Policy = serde_json::from_slice(raw).map_err(|_| "BAD_POLICY")?;
+    let mut value: serde_json::Value = serde_json::from_slice(raw).map_err(|_| "BAD_POLICY")?;
+    value
+        .as_object_mut()
+        .ok_or("BAD_POLICY")?
+        .entry("signers")
+        .or_insert_with(|| serde_json::json!([]));
+    if serde_json::to_value(&p).map_err(|_| "BAD_POLICY")? != value {
+        return Err("BAD_POLICY");
+    }
+    Ok(p)
+}
 pub fn read(raw: &[u8], validators: &[u8]) -> Result<Policy, &'static str> {
     if raw.is_empty() || validators.is_empty() {
         return Err("NO_POLICY");
@@ -75,7 +97,7 @@ pub fn read(raw: &[u8], validators: &[u8]) -> Result<Policy, &'static str> {
     {
         return Err("LIMIT");
     }
-    let p: Policy = stemproof_package::scalars::record(raw).map_err(|_| "BAD_POLICY")?;
+    let p = decode(raw)?;
     if p.validator_file_sha256.0 != <[u8; 32]>::from(Sha256::digest(validators)) {
         return Err("VALIDATOR_MISMATCH");
     }
@@ -85,7 +107,7 @@ pub fn read(raw: &[u8], validators: &[u8]) -> Result<Policy, &'static str> {
 
 /// Check a roster for signing or journal import. Settlement still requires read().
 pub fn validate_roster(p: Policy) -> Result<Policy, &'static str> {
-    if p.schema != "stemproof/policy/1"
+    if p.schema != "stemproof/policy/2"
         || p.protocol != 30
         || p.issued_at.0 > crate::brief::MAX_UTC_SECOND
         || p.checkout.0 == [0; 32]
@@ -180,7 +202,7 @@ pub fn enroll(
         return Err("BAD_ROSTER");
     }
     let p = Policy {
-        schema: "stemproof/policy/1".into(),
+        schema: "stemproof/policy/2".into(),
         policy_id: d.policy_id,
         issued_at: d.issued_at,
         network_passphrase: d.network_passphrase,

@@ -5,7 +5,7 @@ pub fn pay(
     payer: &Address,
     id: &BytesN<32>,
     digest: &BytesN<32>,
-    items: &Vec<Item>,
+    items: &Vec<StandingItem>,
 ) -> Result<(), Error> {
     let key = Key::Order(payer.clone(), id.clone());
     let store = e.storage().persistent();

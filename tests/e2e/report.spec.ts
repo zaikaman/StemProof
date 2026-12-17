@@ -44,7 +44,7 @@ for (const [master, brief, status, reason] of [
   test('offline report ' + master + '/' + brief + ' ' + status + ' ' + reason, async ({ page }) => {
     test.setTimeout(90_000)
     const altered = reason === 'TERMS_CHANGED'
-    const unicode = 'CRLF\r\nA中فe\u0301🎙\u202e' + 'Ж'.repeat(800) + 'End'
+    const unicode = 'CRLF\r\nA中فe\u0301音\u202e' + 'Ж'.repeat(800) + 'End'
     const { wav, data } = sample(await readFile('fixtures/masters/' + master + '.wav'), altered ? unicode : undefined)
     const policy = await readFile('fixtures/trust/policy.json')
     await page.goto(pathToFileURL(resolve('dist/verifier.html')).href)
@@ -76,7 +76,7 @@ for (const [master, brief, status, reason] of [
       expect(text).toContain(report.context.networkId)
       expect(text).toContain(String(report.context.ledger))
       expect(text).toContain(new Date(+report.context.purchasedAt * 1000).toISOString().slice(0, 10))
-      expect(text.match(/20000000stroops/g)?.length).toBeGreaterThanOrEqual(3)
+      for(const price of [2,3,4])expect(text).toContain(price+'0000000stroops')
     }
     for (const slot of [0, 1, 2]) {
       const file = await download(page, 'original-a-' + slot)

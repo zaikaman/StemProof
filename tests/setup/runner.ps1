@@ -16,7 +16,7 @@ foreach ($name in 'STELLAR_SECRET_KEY','STEMPROOF_RPC_URL','STEMPROOF_SKIP_VERIF
 $guard = Join-Path $PSScriptRoot '../../scripts/test-testnet.ps1'
 $valid = @{
     STEMPROOF_TEST_WALLET_APPROVED = 'yes'
-    STEMPROOF_PROFILE = 'testnet-p30-20261215'
+    STEMPROOF_PROFILE = 'testnet-p30-20261217-v2'
     STELLAR_RPC_URL = 'https://soroban-testnet.stellar.org'
     STEMPROOF_CHECKOUT = (Get-Content "$PSScriptRoot/../../fixtures/trust/deployment.json" -Raw | ConvertFrom-Json).checkout
     STEMPROOF_FRESH_KEYS = 'confirmed'

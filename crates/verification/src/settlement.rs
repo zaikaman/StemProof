@@ -47,14 +47,17 @@ fn reason(e: Problem) -> &'static str {
 }
 fn bind(p: &Purchase, tx: Hash, proof: &Authenticated, n: &Network) -> Result<(), &'static str> {
     grant::public(p)?;
-    signatures::verify_consents(p).map_err(|_| "BAD_CONSENT")?;
+    signatures::verify_standing_grants(p).map_err(|_| "BAD_GRANT")?;
     if complete(proof).map_err(reason)? != tx.0 {
         return Err("WRONG_ORDER");
     }
     let ledger = proof.ledger();
+    if p.items.iter().any(|x| ledger.close_time() < x.valid_from.0) {
+        return Err("NOT_YET_VALID");
+    }
     if p.items
         .iter()
-        .any(|x| ledger.close_time() >= x.accept_before.0)
+        .any(|x| ledger.close_time() >= x.valid_until.0)
     {
         return Err("EXPIRED");
     }

@@ -59,7 +59,7 @@ fn purchase_deadline_and_requested_use_are_separate() {
     let (m, mut b) = fixture();
     let start = m.private_terms[0].valid_from.0;
     let end = m.private_terms[0].valid_until.0;
-    let deadline = m.purchase.items[0].accept_before.0;
+    let deadline = m.purchase.items[0].valid_until.0;
     for (at, allowed) in [
         (start - 1, false),
         (start, true),
@@ -84,7 +84,7 @@ fn private_text_mismatch_preserves_valid_math_and_prevents_permission() {
     assert!(has(&sigs, Status::Fail, "TERMS_CHANGED"));
     assert_eq!(
         sigs.iter()
-            .filter(|x| x.reason.as_str() == "CONSENT_VALID")
+            .filter(|x| x.reason.as_str() == "GRANT_VALID")
             .count(),
         3
     );
@@ -94,15 +94,15 @@ fn private_text_mismatch_preserves_valid_math_and_prevents_permission() {
         Status::Fail,
         "INVALID_GRANT"
     ));
-    m.purchase.items[0].signature.0[0] ^= 1;
+    m.purchase.items[0].grant_signature.0[0] ^= 1;
     m.edition.signature.0[63] ^= 1;
     let sigs = agreements::check(&m);
-    for reason in ["TERMS_CHANGED", "BAD_CONSENT", "BAD_EDITION_SIGNATURE"] {
+    for reason in ["TERMS_CHANGED", "BAD_GRANT", "BAD_EDITION_SIGNATURE"] {
         assert!(has(&sigs, Status::Fail, reason));
     }
     assert_eq!(
         sigs.iter()
-            .filter(|x| x.reason.as_str() == "CONSENT_VALID")
+            .filter(|x| x.reason.as_str() == "GRANT_VALID")
             .count(),
         2
     );

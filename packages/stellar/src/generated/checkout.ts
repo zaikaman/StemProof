@@ -34,32 +34,41 @@ if (typeof window !== "undefined") {
 
 
 
-
-export interface Item {
-  accept_before: u64;
-  musician: Buffer;
-  payee: string;
-  price: u64;
-  signature: Buffer;
-  slot: u32;
-  source: Buffer;
-  terms: Buffer;
-}
-
 export const Errors = {
   1: {message:"Unauthorized"},
   2: {message:"InvalidItems"},
   3: {message:"Expired"},
-  4: {message:"InvalidConsent"},
+  4: {message:"InvalidGrant"},
   5: {message:"AlreadySettled"},
   6: {message:"OrderConflict"},
-  7: {message:"TransferFailed"}
+  7: {message:"TransferFailed"},
+  8: {message:"PriceTooLow"},
+  9: {message:"PermissionExceeded"},
+  10: {message:"NotYetValid"}
 }
 
 
 export interface Marker {
   digest: Buffer;
   ledger: u32;
+}
+
+
+export interface StandingItem {
+  agreement_digest: Buffer;
+  allowed_flags: u32;
+  grant_signature: Buffer;
+  granted_flags: u32;
+  min_price: u64;
+  musician: Buffer;
+  payee: string;
+  price: u64;
+  slot: u32;
+  source: Buffer;
+  terms: Buffer;
+  use_code: u32;
+  valid_from: u64;
+  valid_until: u64;
 }
 
 export interface Client {
@@ -71,7 +80,7 @@ export interface Client {
   /**
    * Construct and simulate a checkout transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
    */
-  checkout: ({payer, order_id, items}: {payer: string, order_id: Buffer, items: Array<Item>}, options?: MethodOptions) => Promise<AssembledTransaction<Result<Buffer>>>
+  checkout: ({payer, order_id, items}: {payer: string, order_id: Buffer, items: Array<StandingItem>}, options?: MethodOptions) => Promise<AssembledTransaction<Result<Buffer>>>
 
 }
 export class Client extends ContractClient {
@@ -95,11 +104,11 @@ export class Client extends ContractClient {
     super(
       new ContractSpec([ "AAAABQAAAAAAAAAAAAAAB1NldHRsZWQAAAAAAQAAAAdzZXR0bGVkAAAAAAIAAAAAAAAACG9yZGVyX2lkAAAD7gAAACAAAAABAAAAAAAAAAZkaWdlc3QAAAAAA+4AAAAgAAAAAAAAAAA=",
         "AAAAAAAAAAAAAAAHc2V0dGxlZAAAAAACAAAAAAAAAAVwYXllcgAAAAAAABMAAAAAAAAACG9yZGVyX2lkAAAD7gAAACAAAAABAAAD6AAAB9AAAAAGTWFya2VyAAA=",
-        "AAAAAAAAAAAAAAAIY2hlY2tvdXQAAAADAAAAAAAAAAVwYXllcgAAAAAAABMAAAAAAAAACG9yZGVyX2lkAAAD7gAAACAAAAAAAAAABWl0ZW1zAAAAAAAD6gAAB9AAAAAESXRlbQAAAAEAAAPpAAAD7gAAACAAAAfQAAAABUVycm9yAAAA",
+        "AAAAAAAAAAAAAAAIY2hlY2tvdXQAAAADAAAAAAAAAAVwYXllcgAAAAAAABMAAAAAAAAACG9yZGVyX2lkAAAD7gAAACAAAAAAAAAABWl0ZW1zAAAAAAAD6gAAB9AAAAAMU3RhbmRpbmdJdGVtAAAAAQAAA+kAAAPuAAAAIAAAB9AAAAAFRXJyb3IAAAA=",
         "AAAAAAAAAAAAAAANX19jb25zdHJ1Y3RvcgAAAAAAAAEAAAAAAAAACm5hdGl2ZV9zYWMAAAAAABMAAAABAAAD6QAAAAIAAAfQAAAABUVycm9yAAAA",
-        "AAAAAQAAAAAAAAAAAAAABEl0ZW0AAAAIAAAAAAAAAA1hY2NlcHRfYmVmb3JlAAAAAAAABgAAAAAAAAAIbXVzaWNpYW4AAAPuAAAAIAAAAAAAAAAFcGF5ZWUAAAAAAAATAAAAAAAAAAVwcmljZQAAAAAAAAYAAAAAAAAACXNpZ25hdHVyZQAAAAAAA+4AAABAAAAAAAAAAARzbG90AAAABAAAAAAAAAAGc291cmNlAAAAAAPuAAAAIAAAAAAAAAAFdGVybXMAAAAAAAPuAAAAIA==",
-        "AAAABAAAAAAAAAAAAAAABUVycm9yAAAAAAAABwAAAAAAAAAMVW5hdXRob3JpemVkAAAAAQAAAAAAAAAMSW52YWxpZEl0ZW1zAAAAAgAAAAAAAAAHRXhwaXJlZAAAAAADAAAAAAAAAA5JbnZhbGlkQ29uc2VudAAAAAAABAAAAAAAAAAOQWxyZWFkeVNldHRsZWQAAAAAAAUAAAAAAAAADU9yZGVyQ29uZmxpY3QAAAAAAAAGAAAAAAAAAA5UcmFuc2ZlckZhaWxlZAAAAAAABw==",
-        "AAAAAQAAAAAAAAAAAAAABk1hcmtlcgAAAAAAAgAAAAAAAAAGZGlnZXN0AAAAAAPuAAAAIAAAAAAAAAAGbGVkZ2VyAAAAAAAE" ]),
+        "AAAABAAAAAAAAAAAAAAABUVycm9yAAAAAAAACgAAAAAAAAAMVW5hdXRob3JpemVkAAAAAQAAAAAAAAAMSW52YWxpZEl0ZW1zAAAAAgAAAAAAAAAHRXhwaXJlZAAAAAADAAAAAAAAAAxJbnZhbGlkR3JhbnQAAAAEAAAAAAAAAA5BbHJlYWR5U2V0dGxlZAAAAAAABQAAAAAAAAANT3JkZXJDb25mbGljdAAAAAAAAAYAAAAAAAAADlRyYW5zZmVyRmFpbGVkAAAAAAAHAAAAAAAAAAtQcmljZVRvb0xvdwAAAAAIAAAAAAAAABJQZXJtaXNzaW9uRXhjZWVkZWQAAAAAAAkAAAAAAAAAC05vdFlldFZhbGlkAAAAAAo=",
+        "AAAAAQAAAAAAAAAAAAAABk1hcmtlcgAAAAAAAgAAAAAAAAAGZGlnZXN0AAAAAAPuAAAAIAAAAAAAAAAGbGVkZ2VyAAAAAAAE",
+        "AAAAAQAAAAAAAAAAAAAADFN0YW5kaW5nSXRlbQAAAA4AAAAAAAAAEGFncmVlbWVudF9kaWdlc3QAAAPuAAAAIAAAAAAAAAANYWxsb3dlZF9mbGFncwAAAAAAAAQAAAAAAAAAD2dyYW50X3NpZ25hdHVyZQAAAAPuAAAAQAAAAAAAAAANZ3JhbnRlZF9mbGFncwAAAAAAAAQAAAAAAAAACW1pbl9wcmljZQAAAAAAAAYAAAAAAAAACG11c2ljaWFuAAAD7gAAACAAAAAAAAAABXBheWVlAAAAAAAAEwAAAAAAAAAFcHJpY2UAAAAAAAAGAAAAAAAAAARzbG90AAAABAAAAAAAAAAGc291cmNlAAAAAAPuAAAAIAAAAAAAAAAFdGVybXMAAAAAAAPuAAAAIAAAAAAAAAAIdXNlX2NvZGUAAAAEAAAAAAAAAAp2YWxpZF9mcm9tAAAAAAAGAAAAAAAAAAt2YWxpZF91bnRpbAAAAAAG" ]),
       options
     )
   }

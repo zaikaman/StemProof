@@ -35,7 +35,7 @@ export function inspect(p:Purchase, envelopeXdr:string, profile:Profile, signed=
       tx.operations.length !== 1 || tx.operations[0]?.toXDR('base64') !== operation.toXDR('base64') ||
       signatures.length !== Number(signed) || tx.fee<=0 || tx.fee>10_000_000) throw mismatch
   const {minTime,maxTime} = tx.cond.value
-  if (minTime>=maxTime || p.items.some(i=>maxTime>=BigInt(i.acceptBefore))) throw mismatch
+  if (minTime>=maxTime || p.items.some(i=>maxTime>BigInt(i.validUntil) || minTime<BigInt(i.validFrom))) throw mismatch
   const hash = transaction.hash()
   const payer = Keypair.fromPublicKey(p.payer)
   if (signed && (!payer.verify(hash, signatures[0]!.signature) ||

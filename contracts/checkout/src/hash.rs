@@ -12,14 +12,44 @@ pub fn account(a: &Address) -> Result<BytesN<32>, Error> {
         _ => Err(Error::InvalidItems),
     }
 }
+pub fn standing_grant(e: &Env, asset: &Address, x: &StandingItem) -> Result<BytesN<32>, Error> {
+    let mut b = Bytes::from_slice(e, b"StemProof/v2/standing_grant\0");
+    for v in [
+        e.ledger().network_id(),
+        contract_id(&e.current_contract_address())?,
+        contract_id(asset)?,
+    ] {
+        b.append(v.as_bytes())
+    }
+    b.push_back(x.slot as u8);
+    b.append(x.musician.as_bytes());
+    b.append(account(&x.payee)?.as_bytes());
+    b.append(x.source.as_bytes());
+    b.extend_from_slice(&x.min_price.to_be_bytes());
+    b.extend_from_slice(&(x.allowed_flags as u16).to_be_bytes());
+    b.push_back(x.use_code as u8);
+    b.extend_from_slice(&x.valid_from.to_be_bytes());
+    b.extend_from_slice(&x.valid_until.to_be_bytes());
+    b.append(x.agreement_digest.as_bytes());
+    Ok(e.crypto().sha256(&b).to_bytes())
+}
+pub fn item(e: &Env, grant: &BytesN<32>, x: &StandingItem) -> BytesN<32> {
+    let mut b = Bytes::from_slice(e, b"StemProof/v2/item\0");
+    b.push_back(x.slot as u8);
+    b.append(grant.as_bytes());
+    b.append(x.terms.as_bytes());
+    b.extend_from_slice(&x.price.to_be_bytes());
+    b.extend_from_slice(&(x.granted_flags as u16).to_be_bytes());
+    e.crypto().sha256(&b).to_bytes()
+}
 pub fn order(
     e: &Env,
     asset: &Address,
     payer: &Address,
     id: &BytesN<32>,
-    items: &Vec<Item>,
+    items: &Vec<StandingItem>,
 ) -> Result<BytesN<32>, Error> {
-    let mut b = Bytes::from_slice(e, b"StemProof/v1/order\0");
+    let mut b = Bytes::from_slice(e, b"StemProof/v2/order\0");
     for v in [
         e.ledger().network_id(),
         contract_id(&e.current_contract_address())?,
@@ -30,31 +60,16 @@ pub fn order(
         b.append(v.as_bytes())
     }
     for x in items.iter() {
-        let mut i = Bytes::from_slice(e, b"StemProof/v1/item\0");
-        i.push_back(x.slot as u8);
-        for v in [x.musician, x.source, x.terms, account(&x.payee)?] {
-            i.append(v.as_bytes())
-        }
-        i.extend_from_slice(&x.price.to_be_bytes());
-        i.extend_from_slice(&x.accept_before.to_be_bytes());
-        b.append(e.crypto().sha256(&i).to_bytes().as_bytes())
+        b.append(item(e, &standing_grant(e, asset, &x)?, &x).as_bytes())
     }
     Ok(e.crypto().sha256(&b).to_bytes())
 }
-pub fn consent(e: &Env, digest: &BytesN<32>, slot: u8) -> Bytes {
-    let mut b = Bytes::from_slice(e, b"StemProof/v1/consent\0");
-    b.append(digest.as_bytes());
-    b.push_back(slot);
-    e.crypto().sha256(&b).to_bytes().into()
-}
-
-/// SEP-53 over the UTF-8 action and lowercase hex consent digest.
-pub fn wallet_consent(e: &Env, digest: &Bytes) -> Bytes {
-    let mut payload =
-        Bytes::from_slice(e, b"Stellar Signed Message:\nStemProof: approve license\n");
+/// SEP-53 over the UTF-8 action and lowercase hex grant digest.
+pub fn wallet_grant(e: &Env, digest: &BytesN<32>) -> Bytes {
+    let mut payload = Bytes::from_slice(e, b"Stellar Signed Message:\nStemProof: publish stem\n");
     let digits = b"0123456789abcdef";
     let mut hex = [0u8; 64];
-    for (i, b) in digest.iter().enumerate() {
+    for (i, b) in digest.as_bytes().iter().enumerate() {
         hex[2 * i] = digits[(b >> 4) as usize];
         hex[2 * i + 1] = digits[(b & 15) as usize];
     }

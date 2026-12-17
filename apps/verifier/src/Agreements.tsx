@@ -6,15 +6,7 @@ import { isVerified } from './report/originals'
 import { permissions } from './report/model'
 import { amount, stems } from './Payments'
 
-const rightLabels = [
-  'Distribution',
-  'Source handoff',
-  'Trim',
-  'Offset',
-  'Gain',
-  'Mute',
-  'Recut',
-]
+const rightLabels = ['Distribution', 'Source handoff', 'Trim', 'Offset', 'Gain', 'Mute', 'Recut']
 
 export function Agreements({ review }: { review: Review }) {
   const { manifest, report } = review
@@ -69,9 +61,7 @@ export function Agreements({ review }: { review: Review }) {
               ) : (
                 <span className="perm-chip muted">No edit/distribution bits</span>
               )}
-              {Boolean(grant.flags & 128) && (
-                <StatusBadge tone="warn">Human review required</StatusBadge>
-              )}
+              {Boolean(grant.flags & 128) && <StatusBadge tone="warn">Human review required</StatusBadge>}
             </div>
           </div>
         )
@@ -94,7 +84,11 @@ export function Agreements({ review }: { review: Review }) {
                   </Dialog.Description>
                 </div>
                 <Dialog.Close asChild>
-                  <button type="button" className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm" aria-label="Close">
+                  <button
+                    type="button"
+                    className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                    aria-label="Close"
+                  >
                     <IconX size={15} />
                   </button>
                 </Dialog.Close>
@@ -120,6 +114,18 @@ export function Agreements({ review }: { review: Review }) {
                 <dd>{date(activeGrant.validUntil)}</dd>
                 <dt>Permissions</dt>
                 <dd>{permissions(activeGrant.flags)}</dd>
+                <dt>Signed minimum</dt>
+                <dd>{amount(activeItem.minPrice)}</dd>
+                <dt>Allowed edits and use</dt>
+                <dd>{permissions(activeItem.allowedFlags)}</dd>
+                <dt>Standing grant window</dt>
+                <dd>
+                  {date(activeItem.validFrom)} – {date(activeItem.validUntil)}
+                </dd>
+                <dt>Agreement digest</dt>
+                <dd>
+                  <Fingerprint label="Agreement SHA-256" value={activeItem.agreementDigest} />
+                </dd>
               </dl>
               <pre dir="auto" className="agreement-pre mt-4">
                 {activeGrant.agreement}

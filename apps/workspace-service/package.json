@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start:authority": "node src/signing-server.ts",
     "typecheck": "tsc --noEmit",
     "check:env": "node --env-file-if-exists=../../.env check-env.mjs",
     "start": "node --env-file-if-exists=../../.env src/index.ts"

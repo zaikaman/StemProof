@@ -1,11 +1,11 @@
 import { DeliveryContext, permissions, renderMix } from '@stemproof/generated/stemproof.js'
 import type { SignedOrder } from '@stemproof/stellar'
 import { decodeArrangement, encodeArrangement } from '../timeline/recipe'
-import { bytes, unhex } from '../offers/wire'
+import { bytes, unhex } from '../export/wire'
 
 export type Mode = 'listening' | 'private' | 'backup'
 export interface Manifest extends Pick<SignedOrder, 'purchase' | 'privateTerms'> {
-  schema: 'stemproof/package/1'
+  schema: 'stemproof/manifest/2'
   edition: {
     transactionHash: string
     editor: string

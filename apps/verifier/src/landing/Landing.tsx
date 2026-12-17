@@ -25,12 +25,24 @@ function useCompactLanding() {
 }
 const questions = [
   [
+    'Can I use this music for another campaign?',
+    'Check the new brief against the signed grants. A payment for one campaign does not cover another. Ask the producer for a new agreement when the campaign changes.',
+  ],
+  [
+    'Can I create a shorter version without paying again?',
+    'The authorized editor can reuse the purchase if all three grants cover the recut and each edit. Check the new edition against the client’s brief.',
+  ],
+  [
+    'Can I send the original recordings to another editor?',
+    'Check source handoff permission and the named recipient for every recording. A private WAV and its recovery backup both contain the original recordings.',
+  ],
+  [
     'Who is StemProof for?',
-    'Producers use StemProof to license music for short ads. Musicians quote a price and sign off on how their recordings can be used. Editors and clients can check the finished mix against the campaign brief.',
+    'StemProof helps music studios check which recordings, edits and source files a client’s license covers. Verify contributor approvals, payments and the exact music, even offline.',
   ],
   [
     'What recordings can I use?',
-    'Bring three separate recordings for drums, bass and keys. Each stem must be a mono, 48 kHz, 16-bit PCM WAV up to 30 seconds long.',
+    'Pick drums, bass and keys from the catalog. To publish your own WAV, preview the first 30 seconds converted to 48 kHz mono PCM16.',
   ],
   [
     'Can I pay musicians with real money?',
@@ -42,7 +54,7 @@ const questions = [
   ],
   [
     'What do I need to check a mix offline?',
-    'Save the standalone verifier. Get the private StemProof WAV from the producer, the approved brief from your client and the signed project package. Verify the issuer roots independently. For local projects, confirm the review kit’s source separately. Open the verifier on your device to check the files without uploading them.',
+    'Save the standalone verifier. Get the private StemProof WAV from the producer, the approved brief from your client and an independently verified review kit. Open the verifier on your device to check the files without uploading them.',
   ],
   [
     'Can I check a listening copy?',
@@ -198,8 +210,9 @@ function DesktopLanding({
             <button onClick={onOpenFaq}>FAQ</button>
             {import.meta.env.STEMPROOF_SITE ? (
               <>
-                <a className="open-tool studio-link" href="#app">Open StemProof</a>
-                <a className="open-tool" href="#listen">Try interactive demo <Arrow /></a>
+                <a className="open-tool studio-link" href="#studio">Open Licensing Studio</a>
+                {<a className="open-tool studio-link" href="#publish">Publish a Stem</a>}
+                <a className="open-tool" href="#listen">Try 60s offline demo <Arrow /></a>
               </>
             ) : (
               <a className="open-tool" href="#verify">Open verifier <Arrow /></a>
@@ -252,8 +265,7 @@ function DesktopLanding({
             Their terms.
           </h2>
           <p>
-            Each musician sets a price and decides which edits and uses to allow. All three review and sign
-            the same order before checkout.
+            Each musician sets a price and decides which edits and uses to allow. Each signs once so you can license the mix in one checkout.
           </p>
         </section>
         <section className="verse payment-story right-copy" inert={chapter !== 3}>
@@ -266,7 +278,7 @@ function DesktopLanding({
             succeed together or none do. Funds have no cash value.
           </p>
           {import.meta.env.STEMPROOF_SITE && (
-            <a className="open-tool" href="#examples">
+            <a className="open-tool" href="#listen">
               See example payments <Arrow />
             </a>
           )}
@@ -274,7 +286,7 @@ function DesktopLanding({
         <section className="verse recut" inert={chapter !== 4}>
           <h2>Shorter cuts</h2>
           <p>
-            When the license allows it, your editor can cut a six-second ad and sign it offline without
+            When the license allows it, the producer can cut a six-second ad and sign it with the paying wallet without
             buying the music again.
           </p>
           <div className="cut-wave" data-short={music.duration === 6} aria-hidden="true">
@@ -363,8 +375,8 @@ function DesktopLanding({
         <section className="verse finale" inert={chapter !== 9}>
           <h2>StemProof</h2>
           <div>
-            <a className="open-tool" href={import.meta.env.STEMPROOF_SITE ? '#app' : '#verify'}>
-                {import.meta.env.STEMPROOF_SITE ? 'Open StemProof' : 'Verify a WAV'} <Arrow />
+            <a className="open-tool" href={import.meta.env.STEMPROOF_SITE ? '#studio' : '#verify'}>
+                {import.meta.env.STEMPROOF_SITE ? 'Open Licensing Studio' : 'Verify a WAV'} <Arrow />
             </a>
           </div>
         </section>
@@ -372,9 +384,9 @@ function DesktopLanding({
           <p className="promise">
             {import.meta.env.STEMPROOF_SITE ? (
               <>
-                License music for ads.
+                Know exactly what you can deliver.
                 <br />
-                Send a WAV your client can verify offline.
+                License music for ads. Verify the WAV offline.
               </>
             ) : (
               <>

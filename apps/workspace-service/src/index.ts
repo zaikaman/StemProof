@@ -7,10 +7,10 @@ import {
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3'
 import postgres from 'postgres'
-import { migrate, service, prune, type Storage } from './service.ts'
+import { catalog, seedDefaultStems, type Storage } from './catalog.ts'
+import { hostedReceipts } from './hostedReceipts.ts'
 
 import { loadConfig } from './config.ts'
-import { loadAuthority } from './trust.ts'
 
 const config = loadConfig()
 const { origin, bucket: Bucket, port, hostname } = config
@@ -25,30 +25,19 @@ const storage: Storage = {
     return data.Body.transformToByteArray()
   },
   async put(Key, Body) {
-    await r2.send(new PutObjectCommand({ Key, Body, Bucket, ContentType: 'application/octet-stream' }))
+    await r2.send(new PutObjectCommand({ Key, Body, Bucket, ContentType: 'audio/wav', IfNoneMatch: '*' }))
   },
   async remove(Key) {
     await r2.send(new DeleteObjectCommand({ Key, Bucket }))
   },
 }
-await migrate(sql)
-let authority
-try {
-  authority = loadAuthority()
-} catch {
-  console.error('Managed trust disabled. Check authority configuration.')
-}
-const app = service(sql, origin, storage, authority)
-const timer = setInterval(
-  () => void prune(sql, storage).catch(() => console.error('Retention cleanup failed')),
-  60000,
-)
-const server = serve({
-  fetch: app.fetch,
-  port,
-  hostname,
-})
+await seedDefaultStems(sql, storage)
+const app = catalog(sql, storage, origin)
+const receiptShutdown = new AbortController()
+const collector = await hostedReceipts(sql, origin, receiptShutdown.signal)
+app.all('/v1/receipts/*', (c) => collector.fetch(c.req.raw))
+const server = serve({ fetch: app.fetch, port, hostname })
 process.once('SIGTERM', () => {
-  clearInterval(timer)
+  receiptShutdown.abort()
   server.close(() => void sql.end())
 })

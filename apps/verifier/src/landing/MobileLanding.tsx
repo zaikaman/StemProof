@@ -45,6 +45,7 @@ function VinylSvg({
         stroke={selected ? '#059669' : '#2a2e2d'}
         strokeWidth={selected ? 3.5 : 1.5}
       />
+      {Array.from({length:38},(_,i)=><circle key={i} cx="100" cy="100" r={41+i*1.4} fill="none" stroke="#d6ddd9" strokeWidth=".35" opacity={i%7===0?.2:.085}/>)}
       <circle cx="100" cy="100" r="88" fill="none" stroke="#222a28" strokeWidth="1" />
       <circle cx="100" cy="100" r="78" fill="none" stroke="#1c2322" strokeWidth="1" />
       <circle cx="100" cy="100" r="68" fill="none" stroke="#242c2a" strokeWidth="1" />
@@ -59,7 +60,7 @@ function VinylSvg({
           <text x="100" y="88" textAnchor="middle" fill="#101817" fontSize="11" fontWeight="700" letterSpacing="-0.4">
             StemProof
           </text>
-          <text x="100" y="114" textAnchor="middle" fill="#101817" fontSize="15" fontWeight="700">
+          <text x="100" y="116" textAnchor="middle" fill="#101817" fontSize="13" fontWeight="700">
             {code}
           </text>
           <text x="100" y="126" textAnchor="middle" fill="#4b504e" fontSize="7.5" fontWeight="600">
@@ -107,7 +108,7 @@ function PayoutDiagram() {
               {name}
             </text>
             <text x={cx} y="142" textAnchor="middle" fill="#059669" fontSize="10.5" fontWeight="600">
-              2 XLM
+              {i+2} XLM
             </text>
           </g>
         )
@@ -243,11 +244,12 @@ export function MobileLanding({
             </button>
             {import.meta.env.STEMPROOF_SITE ? (
               <>
-                <a className="m-pill m-pill-ghost" href="#app">
-                  Open StemProof
+                <a className="m-text-btn" aria-label="Publish a Stem" href="#publish">Publish</a>
+                <a className="m-pill m-pill-ghost" aria-label="Open Licensing Studio" href="#studio">
+                  Studio
                 </a>
-                <a className="m-pill m-pill-primary" href="#listen">
-                  Try interactive demo
+                <a className="m-pill m-pill-primary" aria-label="Try 60s offline demo" href="#listen">
+                  60s demo
                 </a>
               </>
             ) : (
@@ -273,9 +275,9 @@ export function MobileLanding({
             <p className="promise m-promise">
               {import.meta.env.STEMPROOF_SITE ? (
                 <>
-                  License music for ads.
+                  Know exactly what you can deliver.
                   <br />
-                  Send a WAV your client can verify offline.
+                  License music for ads. Verify the WAV offline.
                 </>
               ) : (
                 <>
@@ -285,6 +287,7 @@ export function MobileLanding({
                 </>
               )}
             </p>
+
           </section>
 
           <section
@@ -338,7 +341,7 @@ export function MobileLanding({
                     style={{ backgroundImage: `url(${session})`, backgroundPositionX: `${i * 50}%` }}
                   />
                   <div className="m-panel-price">
-                    <span>{part}</span>2 XLM
+                    <span>{part}</span>{i+2} XLM
                   </div>
                 </div>
               ))}
@@ -349,8 +352,7 @@ export function MobileLanding({
               Their terms.
             </h2>
             <p>
-              Each musician sets a price and decides which edits and uses to allow. All three review and sign the
-              same order before checkout.
+              Each musician sets a price and decides which edits and uses to allow. Each signs once so you can license the mix in one checkout.
             </p>
           </section>
 
@@ -372,7 +374,7 @@ export function MobileLanding({
               together or none do. Funds have no cash value.
             </p>
             {import.meta.env.STEMPROOF_SITE && (
-              <a className="m-cta" href="#examples">
+              <a className="m-cta" href="#listen">
                 See example payments <Arrow />
               </a>
             )}
@@ -414,7 +416,7 @@ export function MobileLanding({
             </div>
             <h2>Shorter cuts</h2>
             <p>
-              When the license allows it, your editor can cut a six-second ad and sign it offline without buying the
+              When the license allows it, the producer can cut a six-second ad and sign it with the paying wallet without buying the
               music again.
             </p>
             <div className="m-tabs">
@@ -590,7 +592,7 @@ export function MobileLanding({
             }}
           >
             <p className="m-finale-title">StemProof</p>
-            <a className="m-cta m-cta-dark" href={import.meta.env.STEMPROOF_SITE ? '#app' : '#verify'}>
+            <a className="m-cta m-cta-dark" href={import.meta.env.STEMPROOF_SITE ? '#studio' : '#verify'}>
               {import.meta.env.STEMPROOF_SITE ? 'Launch StemProof' : 'Verify a WAV'} <Arrow />
             </a>
           </section>

@@ -5,7 +5,7 @@ mod settle;
 mod types;
 mod validate;
 use types::Key;
-pub use types::{Error, Item, Marker};
+pub use types::{Error, Marker, StandingItem};
 #[contract]
 pub struct Checkout;
 #[contractevent(data_format = "single-value")]
@@ -28,7 +28,7 @@ impl Checkout {
         e: Env,
         payer: Address,
         order_id: BytesN<32>,
-        items: Vec<Item>,
+        items: Vec<StandingItem>,
     ) -> Result<BytesN<32>, Error> {
         payer.require_auth();
         let asset: Address = e
@@ -37,8 +37,9 @@ impl Checkout {
             .get(&Key::Native)
             .ok_or(Error::InvalidItems)?;
         validate::items(&e, &payer, &items)?;
+        validate::grants(&e, &asset, &items)?;
         let digest = hash::order(&e, &asset, &payer, &order_id, &items)?;
-        validate::consents(&e, &digest, &items);
+
         settle::pay(&e, &asset, &payer, &order_id, &digest, &items)?;
         Settled {
             order_id,

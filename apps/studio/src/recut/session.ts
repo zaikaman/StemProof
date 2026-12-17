@@ -1,5 +1,5 @@
 import { editionDigest, renderMix } from '@stemproof/generated/stemproof.js'
-import { bytes, hex } from '../offers/wire'
+import { bytes, hex } from '../export/wire'
 import { encodeArrangement } from '../timeline/recipe'
 import { eligibility } from '../export/eligibility'
 import { cut, SIX_SECONDS } from './cut'

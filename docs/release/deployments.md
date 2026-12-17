@@ -1,9 +1,9 @@
-# Checked deployment
+# Standing grants deployment
 
-Testnet Protocol 30, testnet-p30-20261215. The [independent deployment readback](../build/hour-24.md) and [deployment record](../../fixtures/trust/deployment.json) identify ledger 6249449 and deployment transaction df0441fdb3d9a6f7abda09fb0da78acfd76959d7a48ad4b599ec409020c84dcd.
+Stellar Testnet Protocol 30, testnet-p30-20261217-v2. [Deployment transaction](https://stellar.expert/explorer/testnet/tx/6f5ff627296477da24b6a5cd6749172cf6e602347185420f1ac98628cfb1452f) at ledger 6297780. The [deployment record](../../fixtures/trust/deployment.json) pins the instance used by both fixture purchases.
 
-- Checkout CARJ4FWJ6TUOP5HY4JV2XTK3BXIMAEDOCCK4DKLAR5YIGFMBW3VBBXUJ
+- Checkout CCVS2KKPBXL7MNUITYYMWUTF3QA2DHXMZ47PMPBPQEQ7VFHCN3OI3PHP
 - Native SAC CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC
-- WASM SHA-256 e6127ff386324180ddfb259d72d3d463dae7ab82e4761b058e3a235c341e58a1
+- Optimized WASM SHA-256 a8e7e17dd1c33e1feb0961e812fe976211fc8290c4c4a625ab75f97218307d87
 
-The 15 December rebuild matched the recorded digest, ABI, public methods and checked-in bindings. No fresh network readback or mainnet transaction was made. Recheck the active deployment independently before new use.
+Run ./scripts/build-contract.ps1 -Check and compare the resulting hash. Recheck the instance after a network reset. The archived demo uses its original policy and validators.

@@ -64,7 +64,7 @@ test('only explicit connect requests wallet access, account and network changes 
   expect(controls.fetchAddress).toHaveBeenCalledOnce()
   expect(controls.getAddress).toHaveBeenCalledWith({skipRequestAccess:true})
   controls.signMessage.mockRejectedValueOnce(Error('declined'))
-  await expect(wallet.provePayout('stemproof/enrollment/1/payout\n{}')).rejects.toThrow(/WalletRefused/)
+  await expect(wallet.signApproval('publish stem','00'.repeat(32))).rejects.toThrow(/WalletRefused/)
   controls.getNetwork.mockResolvedValueOnce({networkPassphrase:Networks.PUBLIC})
   await expect(connectWallet(changed)).rejects.toThrow(/WalletChanged/)
   const restored = await connectWallet(changed)
@@ -87,15 +87,15 @@ test('only explicit connect requests wallet access, account and network changes 
   expect(controls.signTransaction).toHaveBeenCalledTimes(2)
   expect(controls.disconnect).toHaveBeenCalledOnce()
   const pair = Keypair.random()
-  const message = 'stemproof/enrollment/1/payout\n' + JSON.stringify({ nonce: crypto.randomUUID() })
+  const message = 'StemProof: publish stem\n' + 'ab'.repeat(32)
   const signature = Buffer.from(pair.signMessage(Buffer.from(message)))
   controls.fetchAddress.mockResolvedValue({ address: pair.publicKey() })
   controls.getAddress.mockResolvedValue({ address: pair.publicKey() })
   controls.signMessage.mockResolvedValue({ signedMessage: signature.toString('base64'), signerAddress: pair.publicKey() })
   const payout = await connectWallet(changed)
   try {
-    await expect(payout.provePayout(message)).resolves.toBe(signature.toString('hex'))
-    await expect(payout.provePayout(message + ' ')).rejects.toThrow(/WalletChanged/)
+    await expect(payout.signApproval('publish stem','ab'.repeat(32))).resolves.toBe(signature.toString('hex'))
+    await expect(payout.signApproval('sign edition','ab'.repeat(32))).rejects.toThrow(/WalletChanged/)
   } finally { await payout.disconnect() }
 })
 
@@ -208,46 +208,6 @@ test('connectWallet attaches detected wrong-network details to CheckoutError on 
       },
     })
   } finally {
-    await wallet.disconnect()
-  }
-})
-
-test('transfer unlock is stable only for the same wallet, site, account, transfer and salt', async () => {
-  const pair = Keypair.random()
-  const address = pair.publicKey()
-  const subject = crypto.randomUUID()
-  const nonce = crypto.randomUUID()
-  const salt = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')
-  controls.fetchAddress.mockResolvedValue({address})
-  controls.getAddress.mockResolvedValue({address})
-  controls.getNetwork.mockResolvedValue({networkPassphrase:Networks.TESTNET})
-  controls.signMessage.mockImplementation(async (text: string) => ({
-    signerAddress: address,
-    signedMessage: Buffer.from(pair.signMessage(Buffer.from(text))).toString('base64'),
-  }))
-  const wallet = await connectWallet(vi.fn())
-  vi.stubGlobal('location', {origin:'https://studio.example.test'})
-  try {
-    const login = await wallet.signLogin(salt)
-    const statement = ['StemProof: sign in', location.origin, 'Stellar Testnet', address, salt].join('\n')
-    expect(pair.verifyMessage(Buffer.from(statement), Buffer.from(login,'hex'))).toBe(true)
-    await expect(wallet.signLogin(nonce)).rejects.toThrow(/WalletRefused/)
-    const unlock = () => wallet.unlockTransfer(subject, nonce, salt)
-    const first = await unlock()
-    expect(first).toMatch(/^[0-9a-f]{64}$/)
-    expect(await unlock()).toBe(first)
-    expect(await wallet.unlockTransfer(crypto.randomUUID(), nonce, salt)).not.toBe(first)
-    expect(await wallet.unlockTransfer(subject, crypto.randomUUID(), salt)).not.toBe(first)
-    expect(await wallet.unlockTransfer(subject, nonce, '00'.repeat(32))).not.toBe(first)
-    vi.stubGlobal('location', {origin:'https://other.example.test'})
-    expect(await unlock()).not.toBe(first)
-    await expect(wallet.unlockTransfer(subject + '\n', nonce, salt)).rejects.toThrow(/WalletRefused/)
-    controls.signMessage.mockRejectedValueOnce(Error('declined'))
-    await expect(unlock()).rejects.toThrow(/WalletRefused/)
-    controls.getAddress.mockResolvedValueOnce({address:Keypair.random().publicKey()})
-    await expect(unlock()).rejects.toThrow(/WalletChanged/)
-  } finally {
-    vi.unstubAllGlobals()
     await wallet.disconnect()
   }
 })

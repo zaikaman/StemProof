@@ -1,7 +1,6 @@
 // Local acceptance for the cleared original A only. No wallet or network access.
-// Omit the digest for immutable replay. Signing requires separate operator approval.
+// Omit the digest for immutable replay. This replay never signs.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
@@ -59,16 +58,7 @@ console.log({ digest, master: edition.masterDigest, ledger: report.context.ledge
 const out = resolve(destination)
 mkdirSync(out)
 try {
-  if (approval) {
-    assert.equal(approval, digest)
-    const signed = execFileSync(
-      'pwsh',
-      ['-NoProfile', '-File', 'scripts/fixtures/demo-keys.ps1', 'sign', 'editor', digest],
-      { encoding: 'utf8' },
-    ).trim()
-    assert.equal(signed, edition.signature)
-    edition.signature = signed
-  }
+  if (approval) assert.equal(approval,digest)
   assert(check().private)
   const clean = build('listening'),
     wav = build('private'),

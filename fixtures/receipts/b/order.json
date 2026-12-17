@@ -1,42 +1,60 @@
 {
   "purchase": {
-    "checkout": "CARJ4FWJ6TUOP5HY4JV2XTK3BXIMAEDOCCK4DKLAR5YIGFMBW3VBBXUJ",
+    "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+    "checkout": "CCVS2KKPBXL7MNUITYYMWUTF3QA2DHXMZ47PMPBPQEQ7VFHCN3OI3PHP",
+    "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "payer": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
+    "orderId": "36027bf6f4126a8df727ba0aa4d4e3621852536eeb4b1c3f99ec8a32645ef8e0",
     "items": [
       {
-        "acceptBefore": "1801440000",
-        "musician": "71fe0d2aa64ccb18259ba13dbc988bb770a66d1ff7fb839bc26254840e452dff",
-        "payee": "GA6XTZBMS5IU3EFY3B4Q63QJWXSGIWIF5DSUVOK6QAMHU23FDKGFTAUZ",
-        "price": "20000000",
-        "signature": "f1c8371c8b25a9435545e6022c083d84c032ea813356b91de2d76bb29e01dccd43b4579bfeb585d57efcf1a08a56dbe15705f4528b0f139e9fb50aaf3f803703",
         "slot": 0,
-        "source": "968f7e148dd07e1d4c63b8572cb0978f7938e6a06f34d27b2edc002f0276ce76",
-        "terms": "97c75b779996c887b91f63426c0557159f8c05f6a94c34adb88e832de6820e43"
+        "musician": "02552e8e009b3552afec1501f914f173180b01a41a46058a2be89a8b1a7e01ad",
+        "payee": "GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A",
+        "source": "054e87c48b736805380d972cfa65862b1c47d68dc57bd5afbefb60ba1238fe73",
+        "minPrice": "20000000",
+        "allowedFlags": 127,
+        "useCode": 1,
+        "validFrom": "1797512491",
+        "validUntil": "1860584791",
+        "agreementDigest": "6c455894ae3945b0111f691bbb60325ee419b91b1e4d7233cdc23406fb74fe46",
+        "grantSignature": "141daddfe167396b86029dbc4f5c2bd337ad46983ebe07021f49a1cf3ae194e09c21a9fa8ca0ef9a6b3fdd198fd35c081be1c2b8a74d414c75ec6545c40b4500",
+        "price": "20000000",
+        "grantedFlags": 127,
+        "terms": "02890fb149d8a342c057a1935d5d05e9c45640f740111786fc663b4ff348748f"
       },
       {
-        "acceptBefore": "1801440000",
-        "musician": "8ad52b92ec64de296404f955a09c418fb8085590874eaf6a5d33cf57c7bd0153",
-        "payee": "GC4U52IRJ4CFZD43T7JUOL27IONE7YSEWWZAGQI5AKBHJIAGBCNM7Z4G",
-        "price": "20000000",
-        "signature": "b696a809702087c1a12bc063d591e24b6b4959ad7ba7ab9a2da08753b54fddec7169f88ba51f4adadaa18a90f3cb21a450bf6341b81a748defed54dafb10550e",
         "slot": 1,
-        "source": "e40f4daa97a274b87bba2518d3498b208d7ce6f0a43f91d703d760b6ac9d4cb3",
-        "terms": "9e24d3502cd3d4040bb0ef445c8a6f20e7b3d22c6e0dc9c5a7d2422e1e97914c"
+        "musician": "d92977612716c36e445cf1a4e8ae0614a3dffbf89d2ad28a559d612898223537",
+        "payee": "GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM",
+        "source": "a7f0009fffe272fe03c07895982650c1d7ccd5c3c50855fb82009e530136696f",
+        "minPrice": "30000000",
+        "allowedFlags": 127,
+        "useCode": 1,
+        "validFrom": "1797512491",
+        "validUntil": "1860584791",
+        "agreementDigest": "9113853d2d25a7b5c2716d9b63700498a51706e560f8cb221844c17d27d863cf",
+        "grantSignature": "2a095d0f8636d5c12c5b1bc113302c05a3163581fb18c4230ce506cbeb101f3fa4d1671a594dc280854e975ef5380fda948288b73ffa015390177638dcb2480e",
+        "price": "30000000",
+        "grantedFlags": 127,
+        "terms": "dd2dd4f662242b0dd5ae334a3ed10afeecfb1efdd1bc2ad089059643c05b9155"
       },
       {
-        "acceptBefore": "1801440000",
-        "musician": "5b5c8b4b6aa7724660db87ccd7f332b4e673a470b4aa1a3e174e53c973aa9e93",
-        "payee": "GBXAEAKFK7MWGPHRQR5DJEKFLHETX6IWZQYJ74LUUAIAQ23XK5B5RHKV",
-        "price": "20000000",
-        "signature": "8c3de2ee437de62fb721e6f5e996926359b8eb52bfcd5e906ab9cd37937825d23ebc69315796c7aee5fb7b51ea8dab69143f02e53c59aeab331c19cdf8101904",
         "slot": 2,
-        "source": "6bba0e121de7858bb61bf41bfb43e115225120db3f134d55dcea6741822f0866",
-        "terms": "c65416ef811377b562f2f34a32f6aa88d072edc2025b2104a1c898ec407d1902"
+        "musician": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
+        "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
+        "source": "f38b942da1e6a37685c2f99c908bd79088d6c4a0e3942a61ef1b84805bfe58f7",
+        "minPrice": "40000000",
+        "allowedFlags": 127,
+        "useCode": 1,
+        "validFrom": "1797512491",
+        "validUntil": "1860584791",
+        "agreementDigest": "3ca1d3593c3423443be64c399984154b743125676c2fd9cf8b7e6629bd5795f9",
+        "grantSignature": "f3b34b15370e6e40140784607621f417c27b72a76c910f94b868c9e1b19cd2db4a509411a5de83cf00bc3900e2247274ad08e31391ff725fdb6e77914cd33b03",
+        "price": "40000000",
+        "grantedFlags": 127,
+        "terms": "9c0d030a72c741dedf788651c4d035db1ea2e3cd3ef7d609b7b8ed56596e7465"
       }
-    ],
-    "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-    "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-    "orderId": "a84c349c4993d73dea833dbee11259646bdb3ea5450d6ef9296d2c32cad10a54",
-    "payer": "GBF2DRYZSGISQQM4FVSJMYG7TZ3B7HSC6UCNFQXYHCOOZYFWSPXOB72P"
+    ]
   },
-  "transactionHash": "de16bf294312d0cff7948343748c5de11302d1bf4635fe670f5aa26232a35f00"
+  "transactionHash": "678cc734586c5fc3dbed50af2e1c952f3d7c2a6505bee90e2ca51b05d809150d"
 }

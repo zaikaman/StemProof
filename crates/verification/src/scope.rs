@@ -55,7 +55,7 @@ pub(crate) fn evaluate(
     signatures: &[Finding],
 ) -> Vec<Finding> {
     let mut rows = permissions::check(m, frames, mode);
-    if let Err(reason) = grant::public(&m.purchase) {
+    if let Err(reason) = grant::validate(&m.purchase, &m.private_terms) {
         rows.push(Finding::error(Check::Scope, reason));
     }
     for row in signatures.iter().filter(|x| x.status != Status::Pass) {
@@ -79,7 +79,10 @@ pub(crate) fn evaluate(
     let first = &m.private_terms[0];
     for (slot, g) in m.private_terms.iter().enumerate() {
         let fail = |reason| Finding::new(Check::Scope, Some(slot), Status::Fail, reason);
-        let deadline = m.purchase.items[slot].accept_before;
+        if purchased_at.is_some_and(|at| at < m.purchase.items[slot].valid_from.0) {
+            rows.push(fail("NOT_YET_VALID"));
+        }
+        let deadline = m.purchase.items[slot].valid_until;
         if let Some(at) = purchased_at
             && at >= deadline.0
         {

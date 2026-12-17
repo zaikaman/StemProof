@@ -1,24 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { test, expect } from './offline'
 import { fixture, jsonFile, offlineStudio, selectFiles } from './recut-fixture'
-import { createKeyFile } from '../../apps/studio/src/keys/crypto'
 
-test('recognized but unapproved editor, changing recipient, campaign and end of use', async ({ page }) => {
+test('wrong scope, changing recipient, campaign and end of use', async ({ page }) => {
   const check = await offlineStudio(page)
-  const secret = crypto.randomUUID()
-  const other = await createKeyFile('editor', secret, secret)
-  const policy = fixture('trust/policy.json')
-  policy.signers.push({ ...policy.signers[3], participantId: other.publicKey, publicKey: other.publicKey, displayLabel: 'Other editor' })
-  await selectFiles(page, policy)
+  await selectFiles(page)
   const verify = page.getByRole('button', { name: 'Verify original' })
   const noOutput = async () => expect(page.getByRole('button', { name: /Download/ })).toHaveCount(0)
-  await verify.click()
-  await page.getByLabel('Encrypted editor key').setInputFiles(jsonFile(other))
-  await page.getByLabel('Passphrase').fill(secret)
-  await page.getByRole('button', { name: 'Sign recut' }).click()
-  await expect(page.getByRole('alert')).toContainText(/fingerprint/)
-  await noOutput()
-  await page.getByRole('button', { name: 'Change files' }).click()
   const brief = fixture('briefs/a.json')
   for (const [change, reason] of [
     [{ recipientId: '0'.repeat(64) }, 'RECIPIENT_MISMATCH'],

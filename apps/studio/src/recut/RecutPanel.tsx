@@ -1,7 +1,5 @@
 import { TESTNET_IDENTITY } from '../../../../packages/stellar/src/identity'
 import { readReviewKit, takeEditorFiles } from '@stemproof/ui'
-import { useContext } from 'react'
-import { ShareContext } from '../shareContext'
 import { useEffect, useRef, useState } from 'react'
 import {
   Dialog,
@@ -35,7 +33,7 @@ const fields = [
   ['wav', 'Production WAV', '.wav', 'Private or stripped WAV · 40 MiB max'],
   ['backup', 'Evidence backup', '.stpf', 'Optional for a private WAV · 32 MiB max'],
   ['brief', 'Client brief', '.json', 'Campaign, recipient and use date'],
-  ['policy', 'Trust policy', '.json', 'Independently reviewed signer roster'],
+  ['policy', 'Trust policy', '.json', 'Independently confirmed deployment'],
   ['validators', 'Validators', '.toml', 'Matching validator snapshot'],
 ] as const
 
@@ -48,7 +46,6 @@ export function RecutPanel({
   active: boolean
   onLoadExample?: ((signal: AbortSignal) => Promise<Files>) | undefined
 }) {
-  const share = useContext(ShareContext)
   const [files, setFiles] = useState<Files>(() => takeEditorFiles() ?? {})
   const [original, setOriginal] = useState<Extract<Response, { action: 'opened' }>>()
   const [preview, setPreview] = useState<Extract<Response, { action: 'preview' }>>()
@@ -226,7 +223,7 @@ export function RecutPanel({
                         if (id === version.current) setFiles({ ...files, ...kit })
                       } catch {
                         if (id === version.current)
-                          setError('Choose a valid team setup file from an independently verified source.')
+                          setError('Choose a valid review kit from an independently verified source.')
                       }
                     }}
                   />
@@ -292,7 +289,7 @@ export function RecutPanel({
             {!original.blocked && (
               <p className="section-lead">
                 All three musicians allow shorter versions. Only the authorized editor can sign the new mix.
-                The original approvals and settlement cover the licensed use. The editor signs this cut
+                The original grants and settlement cover the licensed use. The editor signs this cut
                 separately.
               </p>
             )}
@@ -406,26 +403,6 @@ export function RecutPanel({
                         {mode !== 'backup' && ' WAV'}
                       </button>
                     ))}
-                    {share &&
-                      (['private', 'backup', 'listening'] as const).map((mode) => (
-                        <button
-                          key={'share-' + mode}
-                          type="button"
-                          className="sp-link-btn"
-                          onClick={() =>
-                            share({
-                              kind: mode,
-                              parent: context.editionDigest,
-                              edition: preview.digest,
-                              size: saved.outputs[mode].length,
-                              recipientId: context.recipientId,
-                              read: () => saved.outputs[mode],
-                            })
-                          }
-                        >
-                          Share {mode}
-                        </button>
-                      ))}
                   </div>
                 </>
               ) : (
@@ -442,45 +419,10 @@ export function RecutPanel({
                       } catch {
                         if (id !== version.current) return
                         setBusy(undefined)
-                        setError('Connect the registered editor wallet and approve this recut.')
+                        setError('Connect the paying wallet and approve this recut.')
                       }
-                    }}>Sign recut with wallet</button> : <p>Open Studio with the registered editor wallet to sign a new recut.</p>
-                ) : (
-                  <form
-                    key={preview.digest}
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      const form = new FormData(e.currentTarget)
-                      const key = form.get('key')
-                      const password = String(form.get('password') ?? '')
-                      if (!(key instanceof File) || !key.size || !password || signing) return
-                      e.currentTarget.reset()
-                      setBusy('sign')
-                      request({ action: 'sign', digest: preview.digest, key, password })
-                    }}
-                  >
-                    <fieldset className="fieldset-reset grid-2" disabled={signing}>
-                      <label className="sp-field">
-                        Encrypted editor key
-                        <input className="sp-input" type="file" accept=".json" name="key" required />
-                      </label>
-                      <label className="sp-field">
-                        Passphrase
-                        <input
-                          className="sp-input"
-                          type="password"
-                          autoComplete="off"
-                          name="password"
-                          required
-                        />
-                      </label>
-                    </fieldset>
-                    <button className="fc-btn fc-btn-primary mt-3" disabled={signing}>
-                      {signing && <Spinner size={13} />}
-                      {signing ? 'Signing recut…' : 'Sign recut'}
-                    </button>
-                  </form>
-                ))
+                    }}>Sign recut with wallet</button> : <p>Open Studio with the paying wallet to sign a new recut.</p>
+                ) : <p>Use the matching Testnet deployment to sign.</p>)
               )}
             </section>
           )}
@@ -510,27 +452,7 @@ export function RecutPanel({
                 error,
               ) && (
                 <div className="space-y-2">
-                  <p>
-                    Ask the producer to collect new quotes and approvals for the revised scope before
-                    checkout.
-                  </p>
-                  <MessageCopy
-                    label="Copy approval request"
-                    text={
-                      'Please review the client brief and collect new musician approvals for a six-second cut before checkout.' +
-                      (context
-                        ? ' Original edition ' +
-                          context.editionDigest +
-                          '. Transaction ' +
-                          context.txHash +
-                          '.'
-                        : '')
-                    }
-                  />
-                  {import.meta.env.STEMPROOF_SITE ? <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#new">
-                    <span>Start a new approval round</span>
-                    <IconArrowRight size={14} />
-                  </a> : <p>Send the request privately. The producer can start a new approval round in Projects on the web.</p>}
+                  <p>Check the requested use with your client. Choose stems that permit this cut before paying for another license.</p>
                 </div>
               )}
               <div className="mt-2">

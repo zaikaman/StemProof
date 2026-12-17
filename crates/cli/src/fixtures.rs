@@ -58,7 +58,6 @@ pub fn package(path: &str, opts: &Options) -> Result<(String, u8), &'static str>
 struct Approval {
     purchase: grant::Purchase,
     private_terms: [grant::Terms; 3],
-    quotes: [stemproof_package::scalars::Fixed<64>; 3],
 }
 pub fn order(path: &str) -> Result<Value, &'static str> {
     use stellar_xdr::{Limits, Operation, OperationBody, WriteXdr};
@@ -67,10 +66,7 @@ pub fn order(path: &str) -> Result<Value, &'static str> {
         stemproof_package::scalars::record(&read(path, SMALL)?).map_err(|_| "BAD_ORDER")?;
     let p = &approved.purchase;
     grant::validate(p, &approved.private_terms)?;
-    for (x, q) in p.items.iter().zip(approved.quotes) {
-        signatures::verify_musician(x, digest::quote(p, x), q, true).map_err(|_| "BAD_QUOTE")?;
-    }
-    signatures::verify_consents(p).map_err(|_| "BAD_CONSENT")?;
+    signatures::verify_standing_grants(p).map_err(|_| "BAD_GRANT")?;
     let operation = Operation {
         source_account: None,
         body: OperationBody::InvokeHostFunction(stemproof_verification::envelope::invocation(p)),

@@ -44,8 +44,14 @@ export interface Item {
   terms: string
   payee: string
   price: string
-  acceptBefore: string
-  signature: string
+  minPrice: string
+  allowedFlags: number
+  grantedFlags: number
+  validFrom: string
+  validUntil: string
+  useCode: number
+  agreementDigest: string
+  grantSignature: string
 }
 export interface Terms {
   salt: string
@@ -60,7 +66,7 @@ export interface Terms {
   agreement: string
 }
 export interface Manifest {
-  schema: 'stemproof/package/1'
+  schema: 'stemproof/manifest/2'
   purchase: {
     networkId: string
     checkout: string
