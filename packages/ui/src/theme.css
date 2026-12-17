@@ -423,6 +423,15 @@ html:has(.fc-shell) {
   flex-direction: column;
 }
 
+.fc-mobile-trigger, .sidebar-collapsed .fc-nav-item { position: relative; }
+.fc-mobile-trigger .fc-nav-badge,
+.sidebar-collapsed .fc-sidebar:not(.fc-sidebar-drawer) .fc-nav-badge {
+  position: absolute;
+  inset: -5px -5px auto auto;
+  background: var(--ink);
+  color: var(--bg-base);
+}
+
 .fc-drawer {
   margin: 0;
   padding: 0;
@@ -772,8 +781,7 @@ html.dark .solid:disabled {
 
 .fc-shell.sidebar-collapsed .fc-sidebar:not(.fc-sidebar-drawer) .fc-brand-name,
 .fc-shell.sidebar-collapsed .fc-sidebar:not(.fc-sidebar-drawer) .fc-nav-group-title,
-.fc-shell.sidebar-collapsed .fc-sidebar:not(.fc-sidebar-drawer) .fc-nav-label,
-.fc-shell.sidebar-collapsed .fc-sidebar:not(.fc-sidebar-drawer) .fc-nav-badge {
+.fc-shell.sidebar-collapsed .fc-sidebar:not(.fc-sidebar-drawer) .fc-nav-label {
   display: none;
 }
 

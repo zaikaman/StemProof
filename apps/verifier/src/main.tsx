@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
-import { StudioHost } from '@stemproof/studio-host'
+
 import { teamSection } from '@stemproof/ui'
-import { App } from './App'
+
 import { Landing } from './landing/Landing'
 import { RecordSplit } from './landing/RecordSplit'
+
+const Workspace = lazy(() => import('./Workspace'))
 
 type SiteRoute = 'landing' | 'verify' | 'studio' | 'listen' | 'brief'
 
@@ -31,7 +33,7 @@ function routeFromHash(): SiteRoute {
   const h = location.hash
   if (import.meta.env.STEMPROOF_SITE && (h === '#listen' || h === '#brief')) return h.slice(1) as SiteRoute
   if (h === '#verify') return 'verify'
-  if (import.meta.env.STEMPROOF_SITE && StudioHost && (studioHashes.has(h) || teamSection(h) || h.startsWith('#join/')))
+  if (import.meta.env.STEMPROOF_SITE && (studioHashes.has(h) || teamSection(h) || h.startsWith('#join/')))
     return 'studio'
   return 'landing'
 }
@@ -41,6 +43,12 @@ function Site() {
   const [split, setSplit] = useState<'close' | 'open' | null>(null)
   useEffect(() => {
     function onHashChange() {
+      if (['#home','#app','#new'].includes(location.hash) && location.search) {
+        const url = new URL(location.href)
+        url.searchParams.delete('project')
+        url.searchParams.delete('space')
+        history.replaceState(history.state, '', url)
+      }
       const next = routeFromHash()
       const enteringOrLeavingHome = (route === 'landing') !== (next === 'landing')
       if (
@@ -78,10 +86,10 @@ function Site() {
   }, [route])
   return (
     <>
-      {route === 'verify' || route === 'listen' || route === 'brief' ? (
-        <App key={route} example={route === 'listen'} brief={route === 'brief'} />
-      ) : route === 'studio' && StudioHost ? (
-        <StudioHost />
+      {route !== 'landing' ? (
+        <Suspense fallback={<p role="status">Opening StemProof…</p>}>
+          <Workspace route={route} />
+        </Suspense>
       ) : (
         <Landing />
       )}

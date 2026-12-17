@@ -17,8 +17,8 @@
 .landing .stage {
   --paper: #efefeb;
   --ink: #111110;
-  --signal: #059669;
-  --signal-hover: #047857;
+  --signal: #046646;
+  --signal-hover: #03573c;
   --signal-ink: #ffffff;
   background: radial-gradient(ellipse at 50% 36%, #fff9, transparent 80%), #ecece8;
   position: sticky;

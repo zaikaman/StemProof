@@ -354,9 +354,9 @@ export function Listening() {
                   </div>
 
                   <details>
-                    <summary className="sp-link-btn">Save this comparison for offline review</summary>
+                    <summary className="sp-link-btn">{changed ? 'Download original replay files' : 'Save this comparison for offline review'}</summary>
                     <p className="room-note my-3">
-                      Open the offline verifier and drop all three files together. These reference files only
+                      {changed && 'These downloads contain the unchanged originals. The one-sample edit stays in this tab. '}Open the offline verifier and drop all three files together. These reference files only
                       cover the historical replay.
                     </p>
                     <div className="flex flex-wrap items-center gap-2">

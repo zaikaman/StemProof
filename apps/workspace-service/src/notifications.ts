@@ -29,7 +29,7 @@ export async function dispatch(
           '/#join/' +
           token
       } else {
-        const [recipient] = await tx`select i.email from parcels p join identities i on i.id=p.recipient
+        const [recipient] = await tx`select i.email,c.space,p.project from parcels p join identities i on i.id=p.recipient
           join campaigns c on c.id=p.project join members m on m.space=c.space and m.principal=i.id
           where p.id=${job.id} and not p.revoked and p.expires>now() and i.notifications
           and (m.project is null or m.project=p.project)`
@@ -38,7 +38,7 @@ export async function dispatch(
           return true
         }
         email = recipient.email
-        text = 'An encrypted file is ready in your StemProof inbox. ' + origin + '/#team'
+        text = 'An encrypted file is ready in your StemProof inbox. ' + origin + '/?space=' + recipient.space + '&project=' + recipient.project + '#team'
       }
       try {
         await mail(email, text)

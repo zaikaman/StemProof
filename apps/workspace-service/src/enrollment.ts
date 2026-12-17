@@ -165,6 +165,7 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
           assignment: member.part,
           client: member.role === 'client',
           confirmed: !!confirmation,
+          ...(member.role === 'client' && confirmation && { confirmedBrief: confirmation.brief }),
           ready:
             rows.length === 4 &&
             rows.every(

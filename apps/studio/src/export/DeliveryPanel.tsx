@@ -18,14 +18,14 @@ import { download } from './download'
 import { listEditions, saveEdition, type EditionRecord } from './editions'
 import type { Mode } from './eligibility'
 
-type Props = { paid: PurchaseSession; sources: MonoSource[]; store: TimelineStore }
+type Props = { edition?: string | undefined; paid: PurchaseSession; sources: MonoSource[]; store: TimelineStore }
 const outputs = [
   ['listening', 'listening WAV', 'Stereo mix only. Excludes individual tracks, agreements and proof.'],
   ['private', 'private WAV', 'Playable mix with recoverable recordings, agreements and proof.'],
   ['backup', 'backup', 'The same private evidence. Keep it with the matching listening WAV.'],
 ] as const
 
-export function DeliveryPanel({ paid, sources, store }: Props) {
+export function DeliveryPanel({ paid, sources, store, edition }: Props) {
   const share = useContext(ShareContext)
   const { order } = paid
   const { revision, render } = useStore(store)
@@ -39,7 +39,7 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
   const [busy, wait] = useState(false)
   const [committing, commit] = useState(false)
   const [confirm, prompt] = useState(false)
-  const [showEditions, setShowEditions] = useState(false)
+  const [showEditions, setShowEditions] = useState(!!edition)
   const [showInstructions, setShowInstructions] = useState(false)
   const briefTicket = useRef(0)
   const ticket = useRef(0)
@@ -244,10 +244,13 @@ export function DeliveryPanel({ paid, sources, store }: Props) {
                   </Dialog.Close>
                 </div>
                 <div className="sp-modal-list">
+                  {edition && !records.some(r => r.digest === edition) && (
+                    <p role="status">The selected edition is no longer available on this device.</p>
+                  )}
                   {records.map((r) => (
                     <div key={r.key} className="sp-modal-row">
                       <div className="sp-modal-row-main">
-                        <div className="sp-modal-row-title sp-mono">{r.digest.slice(0, 16)}…</div>
+                        <div className="sp-modal-row-title sp-mono">{r.digest === edition && <strong>Selected edition · </strong>}{r.digest.slice(0, 16)}…</div>
                         <p className="sp-field-hint mt-1">{new Date(r.createdAt).toLocaleString()}</p>
                       </div>
                       <button

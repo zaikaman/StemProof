@@ -193,13 +193,16 @@ function Review({ brief }: { brief: boolean }) {
       const keep = files.length === 1 ? {
         ...(previous['wav-a'] && {'wav-a':previous['wav-a']}),
         ...(previous['wav-b'] && {'wav-b':previous['wav-b']}),
+        ...(previous['backup-a'] && {'backup-a':previous['backup-a']}),
+        ...(previous['backup-b'] && {'backup-b':previous['backup-b']}),
       } : {}
       session.replace({...keep,...inputs})
       setActive('a')
       flip(false)
     } catch {
       if (request.current !== id || session.run.current !== run) return
-      session.replace({})
+      const { brief, policy, validators, ...recordings } = previous
+      session.replace(recordings, true)
       reportPackage('Campaign could not be authenticated. Check the package, trusted issuer and selected recordings.')
     }
   }

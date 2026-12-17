@@ -56,6 +56,11 @@ function shortAddress(address: string): string {
 }
 
 export function WalletProvider({ children }: { children: ReactNode }) {
+  const existing = useContext(WalletContext)
+  return existing ? children : <WalletSession>{children}</WalletSession>
+}
+
+function WalletSession({ children }: { children: ReactNode }) {
   const [wallet, setWallet] = useState<PayoutWallet | null>(null)
   const [balanceStroops, setBalanceStroops] = useState<string | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
@@ -104,6 +109,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const value = await target.balance()
       if (id === generation.current && activeWallet.current === target) {
         setBalanceStroops(value)
+        setNotice('Balance updated.')
       }
     } catch {
       if (id === generation.current && activeWallet.current === target) {
@@ -175,7 +181,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setError('')
     setNotice('Checking Testnet balance...')
     await loadBalance(current, id)
-    if (id === generation.current) setNotice('Balance updated.')
+
   }, [loadBalance])
 
   const fundTestnet = useCallback(async () => {

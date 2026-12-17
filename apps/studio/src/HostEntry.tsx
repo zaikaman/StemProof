@@ -65,5 +65,6 @@ export function TopbarControls({ onPending }: Counts) {
 }
 
 export { loadComparison } from './demo/Fixtures'
+export { WalletProvider }
 export { Sharing } from './Sharing'
 export { ShareContext } from './shareContext'

@@ -54,6 +54,7 @@ export function AppShell({
   const appearance = useTheme()
   const { theme, toggle } = appearance
   const { collapsed, setCollapsed } = useSidebarCollapsed()
+  const pending = groups.flatMap(g => g.items).find(item => item.id === 'team')?.badge
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawer = useRef<HTMLDialogElement>(null)
 
@@ -79,6 +80,7 @@ export function AppShell({
 
   function renderSidebar(isDrawer: boolean) {
     const rail = !isDrawer && collapsed
+    const project = new URLSearchParams(location.search).get('project')
     const footerNode = rail ? sidebarFooterCollapsed : sidebarFooter
     return (
       <div className="fc-sidebar-inner">
@@ -170,6 +172,12 @@ export function AppShell({
           ))}
         </nav>
 
+        {project && (
+          <a className="fc-nav-item" href={location.pathname + '#app'} aria-label="Leave project" title={'Leave project ' + project}>
+            <span className="fc-nav-icon"><IconX size={16} /></span>
+            <span className="fc-nav-label">Leave project · {project.slice(0, 8)}</span>
+          </a>
+        )}
         {footerNode && <div className="fc-sidebar-footer">{footerNode}</div>}
       </div>
     )
@@ -204,10 +212,12 @@ export function AppShell({
               type="button"
               className="fc-btn fc-btn-secondary fc-btn-icon fc-btn-sm fc-mobile-trigger"
               aria-label="Toggle menu"
+              aria-description={pending ? pending + ' pending invitations' : undefined}
               aria-expanded={drawerOpen}
               onClick={() => setDrawerOpen((open) => !open)}
             >
               <IconMenu size={16} />
+              {pending && <span className="fc-nav-badge">{pending}</span>}
             </button>
             {collapsed && (
               <button

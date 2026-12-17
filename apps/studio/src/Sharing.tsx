@@ -7,6 +7,17 @@ import { isWebOrigin } from './webOrigin'
 export const Collaboration = createContext(false)
 
 export function useCollaboration(provided?: boolean) {
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    if (provided !== undefined || !isWebOrigin()) return
+    const refresh = () => retry(n => n + 1)
+    window.addEventListener('retry-workspace', refresh)
+    window.addEventListener('online', refresh)
+    return () => {
+      window.removeEventListener('retry-workspace', refresh)
+      window.removeEventListener('online', refresh)
+    }
+  }, [provided])
   const [available, setAvailable] = useState(false)
   useEffect(() => {
     if (provided !== undefined || !isWebOrigin()) return
@@ -32,8 +43,11 @@ export function useCollaboration(provided?: boolean) {
       .catch(() => {
         /* Local work remains available during an outage. */
       })
+      .finally(() => {
+        if (!controller.signal.aborted) window.dispatchEvent(new Event('workspace-checked'))
+      })
     return () => controller.abort()
-  }, [provided])
+  }, [provided, attempt])
   return provided ?? available
 }
 

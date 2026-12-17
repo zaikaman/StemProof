@@ -170,6 +170,8 @@ test('verified collaboration, encrypted history and recipient boundaries', async
   assert.equal(failed?.sent, null)
   const failedInbox = await inbox(stranger)
   assert.equal(failedInbox.length, 1)
+  assert.equal((await call(owner, base + 'invite', { ...pending, replaces: null })).status, 409)
+  assert.deepEqual(await inbox(stranger), failedInbox)
   await sql`update notification_jobs set due=now() where id in (select job from invites where space=${space})`
   await Promise.all([dispatch(sql, origin, mail), dispatch(sql, origin, mail)])
   assert.equal(messages.length, 1)

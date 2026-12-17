@@ -79,7 +79,7 @@ export function Contributor({
               <button
                 type="button"
                 className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
-                aria-expanded={showKeys || !!session}
+                aria-expanded={showKeys}
                 onClick={() => setShowKeys((v) => !v)}
               >
                 <IconKey size={14} />
@@ -119,7 +119,7 @@ export function Contributor({
           )}
         </nav>
       )}
-      {invited ? keys : <div hidden={!showKeys && !session}>{keys}</div>}
+      {invited ? keys : <div hidden={!showKeys}>{keys}</div>}
 
       {!invited && import.meta.env.STEMPROOF_SITE && session?.role !== 'editor' && (
         <div hidden={!showWallet}>

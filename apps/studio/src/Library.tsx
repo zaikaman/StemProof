@@ -82,12 +82,14 @@ async function entries() {
 }
 
 export function Library({
+  selectOrder,
   mode,
   resume,
   trust,
   onConnectPolicy,
 }: {
   mode: Mode
+  selectOrder: (key: string, edition?: string) => void
   resume: (item: Entry) => void
   trust?: TrustBundle | undefined
   onConnectPolicy?: ((bundle: TrustBundle, item: Entry) => void) | undefined
@@ -206,7 +208,7 @@ export function Library({
           </div>
         </div>
         <div className="flex gap-2 flex-wrap">
-          {mode !== 'templates' && !item.status && (
+          {!item.status && (
             confirmDelete === item.key ? (
               <>
                 <button
@@ -307,6 +309,7 @@ export function Library({
                 <h2>{latest.status === 'ready' ? 'Latest delivery preparation' : 'Latest payment update'}</h2>
                 <LinkRow
                   href="#workspace"
+                  onOpen={() => selectOrder(latest.key)}
                   title={
                     labels[latest.status] +
                     ' · ' +
@@ -314,7 +317,7 @@ export function Library({
                     '…' +
                     latest.purchase.orderId.slice(-8)
                   }
-                  detail={orderAction[latest.status] + ' Open Orders to find this reference.'}
+                  detail={orderAction[latest.status] + ' Open this order.'}
                   icon={<IconFile />}
                 />
               </>
@@ -325,12 +328,13 @@ export function Library({
                 {library.deliveries.map((edition) => (
                   <LinkRow
                     key={edition.key}
+                    onOpen={() => selectOrder(edition.orderKey, edition.digest)}
                     href="#workspace"
                     icon={<IconFile />}
                     title={'Edition ' + edition.digest.slice(0, 16)}
                     detail={
                       new Date(edition.createdAt).toLocaleString() +
-                      ' · Open Orders to review this saved edition. Saving does not confirm receipt.'
+                      ' · Recheck the order to review this edition. Saving does not confirm receipt.'
                     }
                   />
                 ))}
@@ -613,6 +617,8 @@ function Sketch({
     }
   }
   async function loadSampleStems() {
+    const occupied = sources.flatMap((source, i) => source ? ['Drums', 'Bass', 'Keys'][i] : [])
+    if (occupied.length && !confirm('Replace ' + occupied.join(' and ') + ' with samples and reset the arrangement? This draft will autosave.')) return
     sampleAbort.current?.abort()
     const controller = new AbortController()
     sampleAbort.current = controller
@@ -682,6 +688,7 @@ function Sketch({
               <IconArrowLeft size={14} />
               Back to projects
             </button>
+            {message === 'Saved in Templates' && <a className="sp-link-btn" href="#templates">Open Library</a>}
             <small role="status">{busy ? 'Preparing project…' : message}</small>
           </>
         }

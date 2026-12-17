@@ -116,6 +116,7 @@ create table if not exists inbox_events (
  kind text not null, part text, expires timestamptz not null, opened timestamptz,
  foreign key(space,project) references campaigns(space,id)
 );
+alter table inbox_events add column if not exists parcel uuid references parcels(id) on delete cascade;
 create index if not exists inbox_scope on inbox_events(space,project,recipient,expires);
 create table if not exists notification_jobs (
  id uuid primary key, expires timestamptz not null, attempts int not null default 0,

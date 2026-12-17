@@ -1,6 +1,6 @@
 import { ShareContext } from '@stemproof/studio-host'
-import { useContext, useState, type FormEvent } from 'react'
-import { projectScope, Dialog, IconSliders, SleevePrint, utcInputToUnixSeconds } from '@stemproof/ui'
+import { useContext, useEffect, useState, type FormEvent } from 'react'
+import { projectScope, Dialog, IconSliders, SleevePrint, utcInputToUnixSeconds, formatUtcSeconds } from '@stemproof/ui'
 
 interface Props {
   existing?: boolean
@@ -15,7 +15,9 @@ const hex64 = /^[a-f0-9]{64}$/
 export function BriefBuilder({ onApply, initial, existing }: Props) {
   const scope = projectScope()
   const [saving, save] = useState(false)
-  const [confirmed, showConfirmation] = useState(false)
+  const [confirmed, showConfirmation] = useState<{ label: string; campaignId: string; recipientId: string; useAt: string }>()
+  const [reviewer, allowShare] = useState(false)
+  const [clientProject, setClientProject] = useState('')
   const share = useContext(ShareContext)
   const [open, setOpen] = useState(!!initial)
   const [fresh, setFresh] = useState(!existing)
@@ -27,6 +29,32 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
   const [recipientId, setRecipientId] = useState('')
   const [useDate, setUseDate] = useState('')
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!open || !import.meta.env.STEMPROOF_SITE || location.protocol !== 'https:') return
+    const controller = new AbortController()
+    const options = { signal: controller.signal, cache: 'no-store' as const }
+    async function checkRole() {
+      const me = await fetch('/api/v1/me', options)
+      if (!me.ok) return
+      const { spaces } = await me.json() as { spaces: { id: string; project: string | null; role: string; projectTitle?: string }[] }
+      const matches = spaces.filter(s => !scope || (s.id === scope.space && (!s.project || s.project === scope.project)))
+      allowShare(matches.some(s => s.role === 'reviewer'))
+      const membership = matches.find(s => s.role === 'client')
+      if (!scope || !membership) return
+      const response = await fetch('/api/v2/spaces/' + scope.space + '/projects/' + scope.project + '/trust', options)
+      if (!response.ok) throw Error()
+      const info = await response.json()
+      if (info.automatic && info.client) {
+        setClientProject(membership.projectTitle || scope.project)
+        if (info.confirmedBrief) showConfirmation(JSON.parse(info.confirmedBrief))
+      }
+    }
+    void checkRole().catch(() => {
+      if (scope && !controller.signal.aborted) setError('Could not check campaign status. Reopen the brief to retry.')
+    })
+    return () => controller.abort()
+  }, [open, scope?.space, scope?.project])
 
   function build(): { file: File; json: string } {
     if (fresh && (!label.trim() || !client.trim())) throw Error('Enter a campaign name and client.')
@@ -76,7 +104,7 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
       if (info.confirmed) throw Error('This project already has a confirmed campaign.')
       if (
         !confirm(
-          'Confirm this campaign for the project? The workspace will store the campaign and client names, identifiers and use date. Project members can read these details. This confirmation cannot be edited.',
+          'Confirm this campaign for ' + clientProject + '? The workspace will store the campaign and client names, identifiers and use date. Project members can read these details. This confirmation cannot be edited.',
         )
       )
         return
@@ -93,7 +121,7 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
       if (!response.ok) throw Error('Could not confirm the campaign. Check the project and retry.')
       onApply(file)
       markIssued(true)
-      showConfirmation(true)
+      showConfirmation(JSON.parse(json))
       setError('')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Check your project access.')
@@ -159,6 +187,19 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
               ? 'Before licensing an ad, send this brief to your producer. Keep a copy to check the finished mix. Each new brief has unique campaign and client IDs.'
               : 'For an existing delivery, ask the client for both IDs independently. Never use IDs taken from the WAV.'}
           </Dialog.Description>
+          {clientProject && <p className="room-note">Project · {clientProject}</p>}
+          {confirmed && (
+            <div role="status" className="sp-card-subtle break-all">
+              <strong>Campaign confirmed. The producer can now use it in this project.</strong>
+              <p>{confirmed.label} · {formatUtcSeconds(confirmed.useAt)}</p>
+              <details>
+                <summary>Confirmed identifiers</summary>
+                <p>Campaign <code>{confirmed.campaignId}</code></p>
+                <p>Recipient <code>{confirmed.recipientId}</code></p>
+              </details>
+              <p>The fields below create a separate brief. They cannot change the confirmed campaign.</p>
+            </div>
+          )}
           <div className="fc-segmented mt-3">
             <button
               type="button"
@@ -257,7 +298,7 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
               </p>
             )}
             <div className="flex flex-wrap gap-2 mt-2">
-              {scope && !confirmed && (
+              {clientProject && !confirmed && (
                 <button
                   type="button"
                   disabled={saving}
@@ -266,9 +307,6 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
                 >
                   Confirm campaign for this project
                 </button>
-              )}
-              {confirmed && (
-                <p role="status">Campaign confirmed. The producer can now use it in this project.</p>
               )}
               <button type="submit" className="fc-btn fc-btn-primary">
                 {fresh ? 'Download campaign brief' : 'Apply brief'}
@@ -293,7 +331,7 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
                   Download JSON
                 </button>
               )}
-              {share && (
+              {share && reviewer && (
                 <button
                   className="fc-btn fc-btn-secondary"
                   type="button"

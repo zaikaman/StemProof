@@ -57,7 +57,12 @@ export async function access(
   if (request) {
     await sql.begin(async (tx) => {
       if (!(await current(tx)).length) return denied()
-      await tx`insert into revision_requests(parcel,request) values(${id},${request}) on conflict do nothing`
+      const inserted = await tx`insert into revision_requests(parcel,request) values(${id},${request}) on conflict do nothing returning parcel`
+      if (inserted.length) {
+        await tx`insert into inbox_events(id,space,project,recipient,kind,part,expires,parcel)
+          select gen_random_uuid(),${space},project,sender,'revision',${request},now()+interval '30 days',id
+          from parcels where id=${id}`
+      }
     })
     return
   }

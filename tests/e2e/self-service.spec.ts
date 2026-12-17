@@ -105,6 +105,16 @@ test('create a local mix before trust, save a template and bind to a validated w
     await expect(page.getByText('Replace', { exact: true })).toHaveCount(
       ['Drums', 'Bass', 'Keys'].indexOf(name) + 1,
     )
+    if (name === 'Drums') {
+      const prompt = page.waitForEvent('dialog')
+      const click = page.getByRole('button', { name: 'Load sample stems' }).click()
+      const dialog = await prompt
+      const message = dialog.message()
+      await dialog.dismiss()
+      await click
+      expect(message).toContain('Replace Drums')
+      await expect(page.getByText('Replace', { exact: true })).toHaveCount(1)
+    }
   }
   await page.getByRole('button', { name: 'Mute bass' }).click()
   await page.getByRole('button', { name: 'Save as template' }).click()
@@ -141,6 +151,12 @@ test('create a local mix before trust, save a template and bind to a validated w
   await expect(page.getByLabel('Campaign ID', { exact: true })).not.toHaveValue(id)
   await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByLabel('Payment wallet address')).toHaveValue('')
+  await page.goto(home + '#templates')
+  await page.getByRole('button', { name: 'Delete Field recording' }).click()
+  await page.getByRole('button', { name: 'Confirm delete' }).click()
+  await expect(page.getByText('Use template')).toHaveCount(0)
+  await page.goto(home + '#projects')
+  await expect(page.getByText('Revised campaign')).toBeVisible()
 })
 test('task routes fit all release widths and help is searchable', async ({ page }) => {
   test.setTimeout(90000)

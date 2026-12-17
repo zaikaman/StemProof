@@ -23,14 +23,14 @@ import { readUpdate } from './orders/paymentUpdate'
 import { principal } from './orders/db'
 import { LinkRow } from './Room'
 import { Collaboration } from './Sharing'
-import { isWebOrigin } from './webOrigin'
+import { isWebOrigin, joinHash, loginPath, rememberDestination } from './webOrigin'
 import { useContext, useEffect, useState, useRef } from 'react'
 import { useSyncExternalStore } from 'react'
 import { rememberTransfer, forgetTransfer, rememberedTransfer, watchTransfer } from './transferMemory'
 import { generate, identify, seal, unseal, checksum, vault, transferKey } from './sealed'
 import { addresses, type Share, type ParcelKind } from './shareContext'
 
-type Space = { id: string; name: string; role: string; project: string | null }
+type Space = { projectTitle?: string; id: string; name: string; role: string; project: string | null }
 type User = {
   id: string
   email: string
@@ -40,15 +40,6 @@ type User = {
   profile: { displayName: string; setup: string }
 }
 const membership = (s: Space) => s.id + (s.project ? '/' + s.project : '')
-const joinHash = /^#join\/[a-f0-9]{64}$/
-function rememberInvite() {
-  if (!joinHash.test(location.hash)) return
-  try {
-    sessionStorage.setItem('sp-join', JSON.stringify({ hash: location.hash, until: Date.now() + 600000 }))
-  } catch {
-    /* Reopen the original invitation if tab storage is disabled. */
-  }
-}
 type Member = {
   setup: string
   part: string | null
@@ -82,12 +73,12 @@ export type Overview = {
     last_read: string | null
     requests: { request: Change; at: string }[]
   })[]
-  notices: { id: string; kind: string; part: string | null; opened: string | null }[]
+  notices: { project: string; edition?: string; id: string; kind: string; part: string | null; opened: string | null }[]
   projects: Project[]
   members: Member[]
   activity: { action: string; email: string; at: string }[]
   parcels: Parcel[]
-  invitations: { email: string; role: string; part: string | null; project: string | null; status: string }[]
+  invitations: { id: string; expires: string; email: string; role: string; part: string | null; project: string | null; status: string }[]
 }
 const base = '/api/v1/'
 export async function api<T = unknown>(path: string, body?: unknown, bytes = false): Promise<T> {
@@ -208,12 +199,21 @@ function useTeam() {
           disabled={busy}
           className="sp-select team-workspace-select"
           value={id}
-          onChange={(e) => void run(() => refresh(e.target.value))}
+          onChange={(e) => {
+            const next = e.target.value
+            if (teamSection(location.hash)) {
+              const [space, project] = next.split('/')
+              const query = new URLSearchParams({ space: space! })
+              if (project) query.set('project', project)
+              history.replaceState(null, '', '?' + query + location.hash)
+            }
+            void run(() => refresh(next))
+          }}
         >
           {user.spaces.map((s) => (
             <option key={membership(s)} value={membership(s)}>
               {s.name} · {s.role}
-              {s.project ? ' · ' + s.project.slice(0, 8) : ''}
+              {s.project ? ' · ' + (s.projectTitle || s.project.slice(0, 8)) : ''}
             </option>
           ))}
         </select>
@@ -258,13 +258,13 @@ function useTeam() {
             <div className="team-signin">
               <a
                 className="fc-btn fc-btn-primary"
-                onClick={rememberInvite}
-                href={base + (joinHash.test(location.hash) ? 'login?resume=join' : 'login')}
+                onClick={rememberDestination}
+                href={base + loginPath()}
               >
                 Sign in with email
               </a>
               <p className="room-note">
-                Use the address that received the invitation. Keep your signing and transfer key backups separate.
+                Use the address that received the invitation. Sign out to return to signed-out drafts on this browser. Keep your signing and transfer key backups separate.
               </p>
             </div>
           )
@@ -462,7 +462,7 @@ export function HostedInvite({ email, part }: { email: string; part: string }) {
   )
 }
 function GuestForm({ email, part }: { email: string; part: string }) {
-  const { header, space, info, path, run, busy, tell } = useTeam()
+  const { header, space, info, path, run, busy, tell, refresh } = useTeam()
   return (
     <div className="w-full">
       {header}
@@ -472,8 +472,12 @@ function GuestForm({ email, part }: { email: string; part: string }) {
             onSubmit={(e) => {
               e.preventDefault()
               const project = new FormData(e.currentTarget).get('project')
+              const prior = info?.invitations.find(i => i.email === email.toLowerCase())
+              if (prior &&
+                  !confirm('Replace the pending invitation for ' + email + '? The old link will stop working.')) return
               void run(async () => {
-                await api(path + 'invite', { email, project, access: 'musician', part, verified: true })
+                await api(path + 'invite', { email, project, access: 'musician', part, verified: true, replaces: prior?.id ?? null })
+                await refresh()
                 tell(
                   'Invitation queued for ' +
                     email +
@@ -507,7 +511,7 @@ function GuestForm({ email, part }: { email: string; part: string }) {
   )
 }
 export function Send({ file }: { file: Share }) {
-  const { header, busy, info, user, path, run, tell } = useTeam()
+  const { header, busy, info, user, path, run, tell, space } = useTeam()
   const [project, choose] = useState(file.reply?.project ?? projectScope()?.project ?? '')
   return (
     <>
@@ -598,7 +602,9 @@ export function Send({ file }: { file: Share }) {
                     (!m.part || m.part === file.part) &&
                     m.public_key &&
                     (!m.project || m.project === project) &&
-                    (['quote', 'consent'].includes(file.kind)
+                    (file.kind === 'brief'
+                      ? space?.role === 'reviewer' && ['owner','admin','producer','editor'].includes(m.role)
+                      : ['quote', 'consent'].includes(file.kind)
                       ? ['owner', 'admin', 'producer'].includes(m.role)
                       : ['offer', 'request', 'payment', 'preview'].includes(file.kind)
                         ? m.role === 'musician'
@@ -721,6 +727,14 @@ function LocalTeamTasks() {
   )
 }
 
+function openMembership(result: { space: string; project: string | null; role: string }) {
+  const query = new URLSearchParams({ space: result.space })
+  if (result.project) query.set('project', result.project)
+  const hash = !result.project ? '#team' : result.role === 'musician' ? '#invited'
+    : result.role === 'client' ? '#brief' : '#verify'
+  location.assign('?' + query + hash)
+}
+
 function invitationTask(invite: Invitation) {
   const title = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
   const task = invite.part ? title(invite.part) : invite.role === 'client' ? 'Campaign confirmation'
@@ -751,11 +765,7 @@ function PendingInvitations() {
       } else {
         announce('Invitation accepted. Opening ' + (invite.project || invite.workspace) + '…')
         await account.refresh()
-        const query = new URLSearchParams({ space: result.space })
-        if (result.project) query.set('project', result.project)
-        const hash = !result.project ? '#team' : result.role === 'musician' ? '#invited'
-          : result.role === 'client' ? '#brief' : '#verify'
-        location.assign('?' + query + hash)
+        openMembership(result)
       }
     } catch (e) {
       announce('')
@@ -814,20 +824,43 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
   const { header, controls, feedback, space, path, busy, run, tell, user, info, refresh } = team
   const creation = useProjectCreation(team)
   const [fingerprint, display] = useState('')
+  const [fragment, setFragment] = useState(location.hash)
   useEffect(() => {
     if (location.search !== '?resume=join' || location.hash !== '#team') return
     let hash = '#team'
     try {
       const saved = JSON.parse(sessionStorage.getItem('sp-join') ?? 'null')
       sessionStorage.removeItem('sp-join')
-      if (saved?.until > Date.now() && joinHash.test(saved.hash)) hash = saved.hash
+      if (saved?.until > Date.now()) {
+        if (joinHash.test(saved.hash)) hash = saved.hash
+        else if (saved.search) {
+          const scope = projectScope(saved.search)
+          if (scope) {
+            location.replace('/?' + new URLSearchParams({ ...scope }) + '#team')
+            return
+          }
+        }
+      }
     } catch {
       /* Only a validated local fragment can be restored. */
     }
     history.replaceState(null, '', '/' + hash)
+    setFragment(hash)
     if (hash === '#team') tell('Reopen your invitation to continue.')
   }, [])
-  const token = location.hash.match(/^#join\/([a-f0-9]{64})$/)?.[1]
+  const token = fragment.match(/^#join\/([a-f0-9]{64})$/)?.[1]
+  const [preview, setPreview] = useState<{ token: string; id: string | null }>()
+  useEffect(() => {
+    if (!token || !user || user.guest) return
+    let active = true
+    void api<{ id: string | null }>('invitation-preview', { token })
+      .then(({ id }) => { if (active) setPreview({ token, id }) })
+      .catch(() => { if (active) setPreview({ token, id: null }) })
+    return () => { active = false }
+  }, [token, user?.id])
+  const linked = preview && preview.token === token
+    ? account.invitations.find(invite => invite.id === preview.id)
+    : undefined
   const admin = space && ['admin', 'owner'].includes(space.role)
   const producer = admin || space?.role === 'producer'
   const change = (route: string, body: unknown) =>
@@ -838,7 +871,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
   const [linkOnly, setLinkOnly] = useState(false)
   const [inviteLink, setInviteLink] = useState<{ url: string; email: string; space: string }>()
   const [inviteRole, setInviteRole] = useState('musician')
-  const [guest, setGuest] = useState(false)
+  const targetProject = info?.projects.find(p => p.id === projectScope()?.project)?.id
+  const [guest, setGuest] = useState(!!projectScope())
   const [opened, displayItem] = useState<{
     id: string
     url?: string
@@ -852,12 +886,19 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
   )
   const [filter, filterBy] = useState('all')
   const inboxFilter = useRef<HTMLSelectElement>(null)
+  const [checkingService, checkService] = useState(false)
+  useEffect(() => {
+    const done = () => checkService(false)
+    window.addEventListener('workspace-checked', done)
+    return () => window.removeEventListener('workspace-checked', done)
+  }, [])
   const [showSignInHelp, setShowSignInHelp] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
   const [showDeliveries, setShowDeliveries] = useState(false)
   const [tab, setTab] = useState<TeamTab>(() => teamSection(location.hash) ?? 'inbox')
   useEffect(() => {
     function syncTab() {
+      setFragment(location.hash)
       setTab(teamSection(location.hash) ?? 'inbox')
     }
     window.addEventListener('hashchange', syncTab)
@@ -878,14 +919,18 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
       <>
         <StudioHeading title="Collaborate with local files" artwork="team">
           <p>
-            Team sign-in and sharing are unavailable. Exchange files privately or reopen Team when the
-            connected workspace is ready.
+            Team sign-in and sharing are unavailable. Exchange files privately or retry when you’re connected.
           </p>
         </StudioHeading>
         <section className="local-team">
           <LocalTeamTasks />
           {isWebOrigin() && (
-            <div className="mt-4">
+            <div className="mt-4 flex gap-3 flex-wrap">
+              <button className="fc-btn fc-btn-primary fc-btn-sm" disabled={checkingService}
+                onClick={() => {
+                  checkService(true)
+                  window.dispatchEvent(new Event('retry-workspace'))
+                }}>{checkingService ? 'Checking connection…' : 'Retry connection'}</button>
               <button
                 type="button"
                 className="fc-btn fc-btn-secondary fc-btn-sm"
@@ -979,13 +1024,15 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
             <div className="team-account">{header}</div>
           </>
         )}
-        {user && feedback}
+        {user && !showProfile && feedback}
       </StudioHeading>
       <section className="team-workspace team-body">
         {token && isWebOrigin() && (
           <div className="sp-card team-token">
             <div className="team-row-main">
-              <strong>Invitation to a workspace</strong>
+              <strong>{linked?.project || linked?.workspace || 'Invitation to a workspace'}</strong>
+              {linked && <p>{linked.workspace} · {invitationTask(linked)} · Invited by {linked.inviter} · Expires {new Date(linked.expires).toLocaleString()}</p>}
+              {user && !user.guest && <a href="#team" className="sp-link-btn" onClick={() => setTab('inbox')}>Review project, role and inviter in Inbox</a>}
               <p className="sp-field-hint">
                 Sign in with the invited address. Legacy guest links expire after seven days and cannot
                 enroll keys.
@@ -998,10 +1045,10 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
-                    const result = await api<{ guest: boolean }>('accept', { token })
+                    const result = await api<{ guest: boolean; space: string; project: string | null; role: string }>('accept', { token })
                     history.replaceState(null, '', '/#team')
                     if (result.guest) location.reload()
-                    else await Promise.all([refresh(), account.refresh()])
+                    else openMembership(result)
                   })
                 }
               >
@@ -1015,6 +1062,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                   onClick={() =>
                     void run(async () => {
                       await api('accept', { token, decline: true })
+                      setFragment('#team')
                       history.replaceState(null, '', '/#team')
                       await account.refreshInvitations()
                       tell('Invitation declined.')
@@ -1054,6 +1102,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                   </Dialog.Close>
                 </div>
                 <div className="mt-3">
+                  {feedback}
+                  <fieldset disabled={busy} className="fieldset-reset">
                   <Action
                     key={user.id}
                     className="team-form"
@@ -1091,6 +1141,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                       </select>
                     </label>
                   </Action>
+                  </fieldset>
                 </div>
               </Dialog.Content>
             </Dialog.Portal>
@@ -1124,6 +1175,9 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
             {activeTab === 'inbox' && (
               <div className="team-panel">
                 {!user.guest && !token && <PendingInvitations />}
+                {!user.guest && !token && !user.spaces.length && account.invitationState === 'ready' && !account.invitations.length && (
+                  <a className="fc-btn fc-btn-secondary" href={teamLinks.account}>Create your first workspace</a>
+                )}
             {info && (
               <section className="team-panel" aria-labelledby="team-inbox-title">
                 <div className="sp-section-nav team-panel-head">
@@ -1145,6 +1199,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                           'unread',
                           'sent',
                           'declined',
+                          'revision',
                           'preview',
                           'payment',
                           'request',
@@ -1206,9 +1261,10 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                       <div className="room-list team-row" key={n.id}>
                         <div className="team-row-main">
                           <div className="team-row-title">
-                            <strong>Invitation</strong>
+                            <strong>{n.kind === 'revision' ? 'Revision requested' : 'Invitation'} · {info.projects.find(p => p.id === n.project)?.title}</strong>
+                              {n.edition && <span className="break-all">Edition {n.edition}</span>}
                             <span className="sp-badge sp-badge-neutral">{n.kind}</span>
-                            {n.part && <span className="sp-badge sp-badge-neutral">{n.part}</span>}
+                            {n.part && <span className="sp-badge sp-badge-neutral">{n.kind === 'revision' ? changes[n.part as Change] : n.part}</span>}
                             {!n.opened && <span className="sp-badge sp-badge-info">Unread</span>}
                           </div>
                         </div>
@@ -1587,9 +1643,13 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                     primary
                     submit={(d) =>
                       void run(async () => {
-                        setInviteLink(undefined)
                         const email = String(d.get('email'))
+                        const prior = info.invitations.find(i => i.email === email.toLowerCase())
+                        if (prior && !confirm('Replace the pending invitation for ' + email + ' to ' +
+                          (info.projects.find(p => p.id === prior.project)?.title ?? 'the whole workspace') +
+                          '? The previous link will stop working.')) return
                         const result = await api<{ fragment?: string }>(path + 'invite', {
+                          replaces: prior?.id ?? null,
                           access: d.get('role'),
                           part: d.get('part'),
                           verified: true,
@@ -1597,6 +1657,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                           project: d.get('project') || null,
                           ...(linkOnly && { link: true }),
                         })
+                        setInviteLink(undefined)
                         if (linkOnly && result.fragment && joinHash.test(result.fragment))
                           setInviteLink({
                             email,
@@ -1652,7 +1713,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                       {(guest || !admin) && (
                         <label className="sp-field">
                           Guest project
-                          <select required className="sp-select" name="project" defaultValue="">
+                          <select required className="sp-select" name="project" defaultValue={targetProject ?? ''}>
                             <option value="">Choose a project</option>
                             {info.projects.map((p) => (
                               <option key={p.id} value={p.id}>
@@ -1721,6 +1782,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                           <div className="team-row-main">
                             <div className="team-row-title">
                               <strong>{i.email}</strong>
+                              <span>{info.projects.find(p => p.id === i.project)?.title ?? 'Whole workspace'} · {i.status === 'link created' ? 'Private link' : 'Email'} · Expires {new Date(i.expires).toLocaleString()}</span>
                               <span className="sp-badge sp-badge-neutral">{i.role}</span>
                               {i.part && <span className="sp-badge sp-badge-neutral">{i.part}</span>}
                               <span className="sp-badge sp-badge-neutral">{i.status}</span>
@@ -1731,16 +1793,24 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                               type="button"
                               className="sp-link-btn"
                               onClick={() =>
-                                change('invite', {
-                                  email: i.email,
-                                  access: i.role,
-                                  part: i.part,
-                                  project: i.project,
-                                  verified: true,
+                                void run(async () => {
+                                  const link = i.status === 'link created'
+                                  const result = await api<{ fragment?: string }>(path + 'invite', {
+                                    ...(link && { link: true }),
+                                    replaces: i.id,
+                                    email: i.email,
+                                    access: i.role,
+                                    part: i.part,
+                                    project: i.project,
+                                    verified: true,
+                                  })
+                                  if (result.fragment && joinHash.test(result.fragment))
+                                    setInviteLink({ email: i.email, space: path, url: location.origin + '/' + result.fragment })
+                                  await refresh()
                                 })
                               }
                             >
-                              Resend and cancel old link
+                              {i.status === 'link created' ? 'Replace private link' : 'Resend and cancel old link'}
                             </button>
                             <button
                               type="button"
@@ -1920,7 +1990,6 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                       disabled={busy}
                       onClick={() =>
                         void run(async () => {
-                          history.replaceState(null, '', '/#app')
                           await account.logout()
                         })
                       }
@@ -1940,7 +2009,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                           void run(async () => {
                             const id = crypto.randomUUID()
                             await api('spaces', { id, name: data.get('name') })
-                            await refresh(id)
+                            await Promise.all([refresh(id), account.refresh()])
+                            location.hash = teamLinks.projects
                           })
                         }
                       >

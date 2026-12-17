@@ -116,7 +116,7 @@ export function ReviewInput({
           </p>
         ) : (
           <p role="status" className="sp-field-hint mt-2">
-            Checking {label}…
+            {session.paused ? 'Review paused. Choose a valid campaign or independent review files.' : 'Checking ' + label + '…'}
           </p>
         ))}
 

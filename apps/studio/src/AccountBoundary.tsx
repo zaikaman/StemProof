@@ -134,7 +134,7 @@ export function AccountBoundary({
           id = data.id
           nextEmail = typeof data.email === 'string' ? data.email : ''
           nextGuest = Boolean(data.guest)
-          nextSpaces = Array.isArray(data.spaces) ? data.spaces.length : 0
+          nextSpaces = Array.isArray(data.spaces) ? new Set(data.spaces.map((s: { id: string }) => s.id)).size : 0
           const query = new URLSearchParams(location.search)
           if (nextSpaces && query.has('project')) {
             nextPart = data.spaces.find((s: { id: string; project: string }) =>
@@ -164,14 +164,18 @@ export function AccountBoundary({
 
   const logout = useCallback(async () => {
     if (!web) return
-    clear()
-    await fetch('/api/v1/logout', {
+    const response = await fetch('/api/v1/logout', {
+      signal: AbortSignal.timeout(8000),
       method: 'POST',
       credentials: 'same-origin',
       redirect: 'error',
       cache: 'no-store',
       headers: { 'X-StemProof-Account': principal || 'anonymous' },
-    }).catch(() => {})
+    }).catch(() => null)
+    if (!response?.ok || !(await response.json().catch(() => null))?.ok)
+      throw Error('Sign-out could not be confirmed. Check your connection and try again.')
+    clear()
+    history.replaceState(null, '', '/#app')
     location.reload()
   }, [web, clear])
 

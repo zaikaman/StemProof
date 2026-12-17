@@ -204,8 +204,8 @@ export function TrustToolbar({
                 value={selected?.project || ''}
                 onChange={(e) => {
                   const next = saved.find((s) => s.project === e.target.value)
-                  const { 'wav-a': a, 'wav-b': b } = session.files
-                  session.replace({ ...(a && { 'wav-a': a }), ...(b && { 'wav-b': b }) })
+                  const { brief, policy, validators, ...recordings } = session.files
+                  session.replace(recordings)
                   fail('')
                   choose(next)
                   setConnected(!!next)

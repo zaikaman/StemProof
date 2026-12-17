@@ -6,17 +6,21 @@ import { startTour } from './welcome/tour'
 
 export function LinkRow({
   href,
+  onOpen,
   title,
   detail,
   icon,
 }: {
   href: string
+  onOpen?: () => void
   title: string
   detail: string
   icon: ReactNode
 }) {
   return (
-    <a className="room-link" href={href}>
+    <a className="room-link" href={href} onClick={e => {
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) onOpen?.()
+    }}>
       <span>{icon}</span>
       <div>
         <strong>{title}</strong>

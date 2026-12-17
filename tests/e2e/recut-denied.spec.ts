@@ -29,6 +29,7 @@ test('recognized but unapproved editor, changing recipient, campaign and end of 
     await expect(page.getByLabel('Start frame', { exact: true })).toHaveCount(0)
     await verify.click()
     await expect(page.getByRole('alert')).toContainText(reason)
+    await expect(page.getByRole('link', { name: 'Start a new approval round' })).toHaveCount(0)
     await noOutput()
   }
   check()
@@ -46,6 +47,7 @@ test('changed grants cannot authorize export, including manual review and prohib
     await page.getByLabel('Evidence backup').setInputFiles({ name: 'changed.stpf', mimeType: 'application/octet-stream', buffer })
     await page.getByRole('button', { name: 'Verify original' }).click()
     await expect(page.getByRole('alert')).toContainText(reason)
+    await expect(page.getByRole('link', { name: 'Start a new approval round' })).toHaveCount(0)
     await expect(page.getByRole('alert')).toContainText('TERMS_CHANGED')
     await expect(page.getByRole('button', { name: /Sign recut|Download/ })).toHaveCount(0)
   }

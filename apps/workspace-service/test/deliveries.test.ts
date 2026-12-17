@@ -120,6 +120,14 @@ test('delivery scope, revision feedback and in-flight revocation', async (t) => 
     403,
   )
   assert.equal((await call(player, base + 'feedback', feedback)).status, 200)
+  assert.equal((await call(player, base + 'feedback', feedback)).status, 200)
+  const { notices } = await (await call(owner, base + 'overview')).json() as { notices: { id: string; kind: string; project: string; edition: string; opened: string | null }[] }
+  assert.equal(notices.length, 1)
+  assert.equal(notices[0]!.kind, 'revision')
+  assert.equal(notices[0]!.project, project)
+  assert.equal(notices[0]!.edition, edition)
+  assert.equal(notices[0]!.opened, null)
+  assert.equal((await call(owner, base + 'opened', { id: notices[0]!.id })).status, 200)
   const [record] = await sql`select * from delivery_access where parcel=${id}`
   assert.deepEqual(Object.keys(record!).sort(), ['actor', 'at', 'outcome', 'parcel'])
   await sql`update parcels set expires=now() where id=${id}`

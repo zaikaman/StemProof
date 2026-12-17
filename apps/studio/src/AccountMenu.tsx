@@ -3,12 +3,13 @@ import { Dialog, IconUser, IconX, StatusBadge } from '@stemproof/ui'
 import { useAccount } from './AccountBoundary'
 import { useWallet } from './wallet/WalletContext'
 import { formatXlm } from './orders/money'
-import { isLiveSite } from './webOrigin'
+import { isLiveSite, loginPath, rememberDestination } from './webOrigin'
 
 export function AccountMenu({ available }: { available: boolean }) {
   const account = useAccount()
   const { wallet, balanceStroops, openModal: openWalletModal } = useWallet()
   const [open, setOpen] = useState(false)
+  const [problem, report] = useState('')
   const [signingOut, setSigningOut] = useState(false)
 
   if (!isLiveSite()) return null
@@ -76,7 +77,7 @@ export function AccountMenu({ available }: { available: boolean }) {
                 ) : available ? (
                   <p className="sp-field-hint mt-1">
                     Sign in with a verified email to join team workspaces, invite musicians, and exchange
-                    encrypted files.
+                    encrypted files. Signed-out drafts and orders stay separate. Sign out again on this browser to return to them.
                   </p>
                 ) : (
                   <p className="sp-field-hint mt-1">
@@ -101,15 +102,21 @@ export function AccountMenu({ available }: { available: boolean }) {
                       className="fc-btn fc-btn-ghost fc-btn-sm"
                       disabled={signingOut}
                       onClick={() => {
+                        report('')
                         setSigningOut(true)
-                        void account.logout()
+                        void account.logout().catch((error: Error) => {
+                          setSigningOut(false)
+                          report(error.message)
+                        })
                       }}
                     >
                       {signingOut ? 'Signing out...' : 'Sign out'}
                     </button>
+                    {problem && <p role="alert">{problem}</p>}
                   </>
                 ) : available ? (
-                  <a className="fc-btn fc-btn-primary fc-btn-sm" href="/api/v1/login">
+                  <a className="fc-btn fc-btn-primary fc-btn-sm" onClick={rememberDestination}
+                    href={'/api/v1/' + loginPath()}>
                     Sign in with email
                   </a>
                 ) : (

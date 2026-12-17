@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { formatUtcSeconds } from './time'
 import { authenticate, type Managed, type Root, type Scope } from './managedTrust'
 
-export function projectScope(): Scope | undefined {
+export function projectScope(search = location.search): Scope | undefined {
   if (location.protocol !== 'https:') return
-  const query = new URLSearchParams(location.search)
+  const query = new URLSearchParams(search)
   const space = query.get('space'),
     project = query.get('project')
   const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/

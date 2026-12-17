@@ -23,13 +23,14 @@ type Props = {
   profile: string
   orderId: string
   sources: MonoSource[]
+  edition?: string | undefined
   paid?: PurchaseSession
   initial?: Arrangement | null
   onSave?: () => Promise<void>
   onChange?: (value: Arrangement) => void
 }
 
-export function PurchasedStudio({ order, trust }: { order: OrderRecord; trust: TrustBundle }) {
+export function PurchasedStudio({ order, trust, edition }: { order: OrderRecord; trust: TrustBundle; edition?: string | undefined }) {
   const [paid, set] = useState<PurchaseSession>()
   const [files, update] = useState<(MonoSource | null)[]>([])
   const [error, fail] = useState('')
@@ -56,7 +57,7 @@ export function PurchasedStudio({ order, trust }: { order: OrderRecord; trust: T
   }, [order, trust])
   const sources = files.filter((v): v is MonoSource => !!v)
   if (paid?.order === order && paid.trust === trust && sources.length === 3)
-    return <Studio profile={order.profile} orderId={order.purchase.orderId} sources={sources} paid={paid} />
+    return <Studio profile={order.profile} orderId={order.purchase.orderId} sources={sources} paid={paid} edition={edition} />
   return (
     <section className="fc-band">
       <h2>{paid ? 'Restore recordings' : 'Checking purchase'}</h2>
@@ -149,6 +150,7 @@ export function Studio(props: Props) {
 }
 
 function Timeline({
+  edition,
   sources,
   orderId,
   initial,
@@ -314,7 +316,7 @@ function Timeline({
           onClick={state.restore}
           disabled={!state.dirty}
         >
-          Restore saved
+          {onChange ? 'Restore checkpoint' : 'Restore saved'}
         </button>
         <button
           type="button"
@@ -324,7 +326,7 @@ function Timeline({
         >
           Save arrangement
         </button>
-        <span role="status">{state.dirty ? 'Unsaved edits' : message}</span>
+        <span role="status">{state.dirty ? (onChange ? 'Changes since checkpoint' : 'Unsaved edits') : message}</span>
       </div>
       {(state.error || error) && (
         <p className="sp-alert sp-alert-fail mt-2" role="alert">
@@ -411,7 +413,7 @@ function Timeline({
             )}
           </div>
         </div>
-      {paid && <DeliveryPanel paid={paid} sources={sources} store={store} />}
+      {paid && <DeliveryPanel edition={edition} paid={paid} sources={sources} store={store} />}
     </section>
   )
 }

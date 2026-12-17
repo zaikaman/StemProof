@@ -245,6 +245,7 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
       }
       await expect(pending).toContainText(part ? new RegExp(part, 'i') : 'Campaign confirmation')
       if (!narrow) await expect(page.locator('.fc-sidebar .fc-nav-badge')).toHaveText('1')
+      else await expect(page.locator('.fc-mobile-trigger .fc-nav-badge')).toHaveText('1')
       if (part === 'drums') {
         const alternate = await user()
         await context.addCookies([cookie(alternate)])
@@ -273,7 +274,12 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       expect(await accept.evaluate(button => button.matches(':focus-visible'))).toBe(true)
       if (process.env.SP_INBOX_PREVIEW) await page.screenshot({ path: join(process.env.SP_INBOX_PREVIEW, (part ?? 'client') + '.png') })
-      await page.keyboard.press('Enter')
+      if (part === 'keys') {
+        const { fragment } = await invite.json() as { fragment: string }
+        await page.goto(origin + '/' + fragment)
+        await expect(page.locator('.team-token')).toContainText('Orbit Pilot')
+        await page.locator('.team-token').getByRole('button', { name: 'Accept invitation' }).click()
+      } else await page.keyboard.press('Enter')
       await expect(page).toHaveURL(origin + '/?space=' + space + '&project=' + rehearsal + (part ? '#invited' : '#brief'))
       if (part) {
         await expect(page.getByText('You’ve been invited to play ' + part)).toBeVisible()

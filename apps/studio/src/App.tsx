@@ -1,6 +1,6 @@
 import { Reviewer } from './trust/Reviewer'
 import { Progress } from './Progress'
-import { Sharing } from './Sharing'
+import { Sharing, useCollaboration } from './Sharing'
 import { Library, type Entry } from './Library'
 import { RecutPanel } from './recut/RecutPanel'
 import { Handoff } from './Handoff'
@@ -36,7 +36,7 @@ import { ProjectForm } from './orders/ProjectForm'
 import { db, type OrderRecord } from './orders/db'
 import { saveOrder } from './orders/journal'
 import { OrderHistory } from './orders/OrderHistory'
-import { CheckoutReview } from './orders/CheckoutReview'
+import { CheckoutReview, signedOrder } from './orders/CheckoutReview'
 import { ReceiptPanel } from './receipts/ReceiptPanel'
 import { ReceiptClient } from './receipts/client'
 import { resumeCollection } from './receipts/collect'
@@ -54,7 +54,9 @@ import { isLiveSite } from './webOrigin'
 
 const collector = new ReceiptClient(import.meta.env.VITE_RECEIPT_ORIGIN || 'http://127.0.0.1:8787')
 
-function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefined }) {
+type OrderTarget = { key: string; edition?: string | undefined }
+
+function Workspace({ trust, entry, target }: { target: OrderTarget | undefined; trust: TrustBundle; entry: Entry | undefined }) {
   const { policy, bytes, validators } = trust
   const [view, setView] = useState<'history' | 'project' | 'review' | 'mix'>(
     entry && !entry.status ? 'project' : 'history',
@@ -91,6 +93,19 @@ function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefi
   }
 
   useEffect(() => {
+    if (target) {
+      let active = true
+      void db.orders.get(target.key).then(row => {
+        if (!active) return
+        if (!row || row.profile !== policy.epoch ||
+            validateOrder(new TextEncoder().encode(JSON.stringify(signedOrder(row))), bytes) !== row.digest)
+          throw Error()
+        select(row.key)
+      }).catch(() => {
+        if (active) setError('Could not open this order. Check the original workspace and policy.')
+      })
+      return () => { active = false }
+    }
     if (!entry?.status) return
     void db.orders
       .where('profile')
@@ -103,7 +118,7 @@ function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefi
       )
       .first()
       .then((o) => (o ? select(o.key) : setError('Reopen this order under the original workspace.')))
-  }, [entry, policy])
+  }, [entry, policy, target, bytes])
   async function save(value: SignedOrder) {
     const digest = validateOrder(new TextEncoder().encode(JSON.stringify(value)), bytes)
     const saved = await saveOrder(value, digest)
@@ -228,7 +243,7 @@ function Workspace({ trust, entry }: { trust: TrustBundle; entry: Entry | undefi
       )}
 
       {view === 'mix' && order?.key === key && order.profile === policy.epoch && (
-        <PurchasedStudio key={key} order={order} trust={trust} />
+        <PurchasedStudio key={key} order={order} trust={trust} edition={target?.key === key ? target.edition : undefined} />
       )}
       {view === 'review' && order && order.key === key && order.profile === policy.epoch && (
         <>
@@ -425,7 +440,7 @@ function modeFromHash(): Mode {
 }
 
 export function App({
-  collaboration,
+  collaboration: provided,
   homeTarget,
   verifyTarget,
 }: {
@@ -434,9 +449,12 @@ export function App({
   verifyTarget?: string | undefined
 } = {}) {
   const account = useAccount()
+  const collaboration = useCollaboration(provided)
   const [mode, setMode] = useState<Mode>(modeFromHash)
   const [invitation, receive] = useState<File>()
   const [entry, resume] = useState<Entry>()
+  const [target, setTarget] = useState<OrderTarget>()
+  const [interrupted, setInterrupted] = useState(false)
   const [pilot, setPilot] = useState(false)
   const [trust, setTrust] = useState<TrustBundle>()
   useEffect(() => {
@@ -446,12 +464,18 @@ export function App({
     const controller = new AbortController()
     const refresh = async () => {
       const ok = await stillCurrent(managed, controller.signal).catch(() => false)
-      if (!ok && !controller.signal.aborted) setTrust(undefined)
+      if (!ok && !controller.signal.aborted) {
+        setInterrupted(true)
+        setTrust(undefined)
+      }
     }
     const check = setInterval(refresh, 30000)
     window.addEventListener('focus', refresh)
     const timer = setInterval(() => {
-      if (Date.now() >= expires) setTrust(undefined)
+      if (Date.now() >= expires) {
+        setInterrupted(true)
+        setTrust(undefined)
+      }
     }, 1000)
     return () => {
       controller.abort()
@@ -473,6 +497,8 @@ export function App({
       setMode(modeFromHash())
       if (modeFromHash() !== 'Workspace') {
         resume(undefined)
+        setTarget(undefined)
+        setInterrupted(false)
         setTrust((t) => (t?.managed ? undefined : t))
       }
       if (modeFromHash() !== 'Contributor desk') receive(undefined)
@@ -664,6 +690,7 @@ export function App({
             </section>
           ) : mode === 'app' || mode === 'projects' || mode === 'templates' || mode === 'new' ? (
             <Library
+              selectOrder={(key, edition) => setTarget({key, edition})}
               key={mode}
               mode={mode}
               trust={trust}
@@ -755,11 +782,13 @@ export function App({
           ) : mode === 'Contributor desk' ? (
             <Contributor invitation={invitation} Connect={PayoutConnection} />
           ) : trust ? (
-            <Workspace trust={trust} entry={entry} />
+            <Workspace target={target} trust={trust} entry={entry} />
           ) : pilot ? (
             <PilotSetup onOpen={setTrust} />
           ) : (
             <>
+              {interrupted && <p role="alert" className="sp-alert sp-alert-warn">Checkout paused. Project access or policy validity could not be confirmed. Recheck the project below before continuing.</p>}
+              {target && <p className="fc-band">Open the original workspace policy to review the selected {target.edition ? 'edition' : 'order'}.</p>}
               {entry && !entry.status && (
                 <div className="fc-band">
                   <Progress step={2} />

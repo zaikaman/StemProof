@@ -116,7 +116,7 @@ export function service(
   app.get('/me', async (c) => {
     const u = c.get('user')
     const spaces =
-      await sql`select s.id,s.name,m.role,m.project,m.part from members m join spaces s on m.space=s.id where principal=${u.id} order by name`
+      await sql`select s.id,s.name,m.role,m.project,m.part,c.title as "projectTitle" from members m join spaces s on m.space=s.id left join campaigns c on c.id=m.project where m.principal=${u.id} order by name`
     return c.json({
       id: u.id,
       email: u.email,
@@ -189,11 +189,11 @@ export function service(
           : sql`select e.action,e.at,i.email from events e join identities i on i.id=e.actor where space=${space} order by at desc limit 30`,
         sql`select p.id,p.project,p.sender,p.recipient,p.kind,p.bytes,p.expires,p.opened,p.part,p.digest,p.created,p.edition,p.parent_edition from parcels p join campaigns a on a.id=p.project where a.space=${space} and (${!m.project} or p.project=${m.project}) and (p.sender=${u.id} or p.recipient=${u.id}) and not revoked and expires>now() order by expires desc`,
         produce
-          ? sql`select email,role,part,project,i.expires,case when j.sent is not null then 'sent' when j.attempts>0 then 'unsent · retry scheduled' when i.purpose='project' and i.job is null then 'link created' when j.id is null then 'sent' else 'queued' end as status from invites i left join notification_jobs j on i.job=j.id where space=${space} and i.expires>now() and (${admin} or issuer=${u.id})`
+          ? sql`select i.id,email,role,part,project,i.expires,case when j.sent is not null then 'sent' when j.attempts>0 then 'unsent · retry scheduled' when i.purpose='project' and i.job is null then 'link created' when j.id is null then 'sent' else 'queued' end as status from invites i left join notification_jobs j on i.job=j.id where space=${space} and i.expires>now() and (${admin} or issuer=${u.id})`
           : [],
       ])
-      const notices = await sql`select * from inbox_events where space=${space} and recipient=${u.id}
-        and (${!m.project} or project=${m.project}) and expires>now()`
+      const notices = await sql`select e.*,p.edition from inbox_events e left join parcels p on p.id=e.parcel where e.space=${space} and e.recipient=${u.id}
+        and (${!m.project} or e.project=${m.project}) and e.expires>now()`
       const deliveries = produce || m.role === 'editor' ? await history(sql, space, u.id, admin) : []
       return c.json({ members, projects, activity, parcels, invitations, notices, deliveries })
     }
@@ -366,7 +366,7 @@ export function service(
       if (target.notifications)
         await mail(
           target.email,
-          'A new encrypted file is available in StemProof. Open ' + origin + '/#team',
+          'A new encrypted file is available in StemProof. Open ' + origin + '/?space=' + space + '&project=' + project + '#team',
         ).catch(() => console.warn('Notification delivery failed'))
       return c.json({ id })
     }
@@ -412,13 +412,14 @@ export function service(
         await sql`select count(*)::int as sent from events where actor=${u.id} and action='Invitation sent' and at>now()-interval '1 hour'`
       if (recent!.sent >= 30)
         return c.json({ error: 'Hourly invitation limit reached. Try again later.' }, 429)
-      const { email, access, project, verified, part, link } = z
+      const { email, access, project, verified, part, link, replaces } = z
         .strictObject({
           email: z.email().toLowerCase(),
           access: role,
           project: uuid.nullable(),
           verified: z.boolean().optional(),
           link: z.literal(true).optional(),
+          replaces: uuid.nullable().optional(),
           part: z.enum(['drums', 'bass', 'keys']).nullish(),
         })
         .parse(body)
@@ -446,6 +447,11 @@ export function service(
             ).length
           )
             return denied()
+          if (replaces !== undefined) {
+            const [pending] = await tx`select id from invites where space=${space} and email=${email} and expires>now() for update`
+            if ((pending?.id ?? null) !== replaces)
+              throw new HTTPException(409, { message: 'The pending invitation changed. Refresh Team and review it before sending.' })
+          }
           await tx`delete from invites where space=${space} and email=${email}`
           await tx`insert into invites values(${digest(code)},${space},${email},${access},${project},
             now()+interval '24 hours',${part ?? null},${project ? 'project' : 'team'},${u.id},${job})`

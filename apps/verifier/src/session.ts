@@ -69,9 +69,11 @@ async function preview(kind: External, bytes: Uint8Array<ArrayBuffer>): Promise<
 export function useSession() {
   const roots = useRef(provisionedRoots())
   const run = useRef(0)
+  const paused = useRef(false)
   const [files, setFiles] = useState<Inputs>({})
   const [session, setSession] = useState<Session>(empty)
   function select(id?: keyof Inputs, file?: File) {
+    paused.current = false
     run.current++
     setSession(empty())
     setFiles((previous) => {
@@ -95,6 +97,7 @@ export function useSession() {
     })
   }
   useEffect(() => {
+    if (paused.current) return
     const id = ++run.current
     const controller = new AbortController()
     const { signal } = controller
@@ -148,11 +151,12 @@ export function useSession() {
     })
     return () => controller.abort()
   }, [files])
-  function replace(inputs: Inputs) {
+  function replace(inputs: Inputs, pause = false) {
+    paused.current = pause
     run.current++
     setSession(empty())
     setFiles(inputs)
   }
-  return { ...session, files, select, run, replace, roots }
+  return { ...session, paused: paused.current, files, select, run, replace, roots }
 }
 export type Selection = ReturnType<typeof useSession>

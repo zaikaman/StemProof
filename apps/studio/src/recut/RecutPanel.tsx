@@ -198,7 +198,7 @@ export function RecutPanel({
               request({ action: 'open', files })
             }}
           >
-            <fieldset className="fieldset-reset" disabled={!!busy}>
+            <fieldset className="fieldset-reset" disabled={!!busy || loadingExample}>
               <div className="console-header-bar">
                 <p className="sp-field-hint">
                   Get the original and any backup from the producer, the brief from the client and the review
@@ -505,10 +505,10 @@ export function RecutPanel({
                         : '')
                     }
                   />
-                  <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#new">
+                  {import.meta.env.STEMPROOF_SITE ? <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#new">
                     <span>Start a new approval round</span>
                     <IconArrowRight size={14} />
-                  </a>
+                  </a> : <p>Send the request privately. The producer can start a new approval round in Projects on the web.</p>}
                 </div>
               )}
               <div className="mt-2">

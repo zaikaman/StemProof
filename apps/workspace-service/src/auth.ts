@@ -172,13 +172,23 @@ export function authenticated(
       if (result === 'signin')
         return c.json({ error: 'Sign in with the invited address, then reopen the invitation.' }, 401)
       if (result.guest) await session(c, result.person, true)
-      return c.json({ guest: result.guest })
+      return c.json({ guest: result.guest, ...('space' in result && !result.guest
+        ? { space: result.space, project: result.project, role: result.role } : {}) })
     }
     if (!identity)
       return c.json({ error: 'Sign in to continue.', ...(trustOnly ? { code: 'sign_in' } : {}) }, 401)
     c.set('user', identity)
     return next()
   })
+  if (!trustOnly)
+    app.post('/invitation-preview', async (c) => {
+      const user = c.get('user')
+      if (!user.subject) return c.json({ error: 'Verified account required.' }, 403)
+      const { token } = z.strictObject({ token: z.string().regex(/^[a-f0-9]{64}$/) }).parse(await c.req.json())
+      const [invite] = await sql`select id from invites where digest=${digest(token)}
+        and email=${user.email} and expires>now()`
+      return c.json({ id: invite?.id ?? null })
+    })
   if (!trustOnly)
     app.get('/invitations', async (c) => {
       const user = c.get('user')
