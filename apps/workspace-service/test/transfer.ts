@@ -28,6 +28,11 @@ export async function attachWallet(page:Page, wallet:Keypair, origin:string, pro
       assert.equal(statement.payout, address)
       assert.equal(statement.publicKey, Buffer.from(wallet.rawPublicKey()).toString('hex'))
       assert.equal(statement.project, project)
+    } else if (message.startsWith('StemProof: sign in\n')) {
+      const lines = message.split('\n')
+      assert.deepEqual(lines.slice(0,4), ['StemProof: sign in',origin,'Stellar Testnet',address])
+      assert.equal(lines.length,5)
+      assert.match(lines[4]!, /^[a-f0-9]{64}$/)
     } else if (message.startsWith('StemProof: unlock private team files\n')) {
       assert.ok(message.includes('Wallet ' + address))
       assert.ok(message.includes('Only sign on ' + origin + '.'))

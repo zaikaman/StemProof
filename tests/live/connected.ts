@@ -317,7 +317,7 @@ export async function approvals(
     await expect(page.getByText('Sign out', { exact: true })).toBeVisible()
     await page.context().clearCookies()
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect(page.getByText('Sign in with email')).toBeVisible()
+    await expect(page.getByText('Connect wallet to sign in')).toBeVisible()
     await page.goto(base + '#projects')
     await expect(page.getByText('Start your first project')).toBeVisible()
     await expect(page.getByText('Winter copy')).toHaveCount(0)

@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import postgres from 'postgres'
-import { Configuration } from 'openid-client'
+import { Keypair } from '@stellar/stellar-sdk'
 import { service, migrate, prune } from './src/service.ts'
 import { digest, secret } from './src/auth.ts'
 import { seal, identify, unseal } from '../studio/src/sealed.ts'
@@ -29,30 +29,14 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
   })
   await migrate(sql)
   await migrate(sql)
-  const outbox = []
   const storage = {
     put: (id, b) => writeFile(join(dir, id), b),
     get: (id) => readFile(join(dir, id)),
     remove: (id) => rm(join(dir, id), { force: true }),
   }
   const origin = 'https://localhost'
-  const provider = new Configuration({
-    issuer: origin, authorization_endpoint: origin + '/authorize',
-  }, randomUUID())
-  const createApi = () => service(sql, origin, async () => provider, storage, async (address, message) =>
-    outbox.push({ address, message }),
-  )
+  const createApi = () => service(sql, origin, storage)
   let api = createApi()
-  async function user() {
-    const key = secret()
-    const [row] =
-      await sql`insert into identities(subject,email) values(${randomUUID()},${randomUUID() + '@example.test'}) returning id`
-    await sql`insert into sessions values(${digest(key)},${row.id},now()+interval '1 hour')`
-    return '__Host-sp-session=' + key
-  }
-  const initial = await user()
-  const owner = await user(),
-    other = await user()
   const call = (cookie, path, body, source = origin, account) =>
     api.request(origin + '/api/v1/' + path, {
       method: body ? 'POST' : 'GET',
@@ -68,17 +52,27 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
     project = randomUUID(),
     prefix = 'spaces/' + id + '/'
   assert.equal((await call('', 'me')).status, 401)
-  for (const resume of ['join', 'https://example.test']) {
-    const response = await call('', 'login?resume=' + encodeURIComponent(resume))
-    const url = new URL(response.headers.get('location'))
-    assert.equal(url.searchParams.get('redirect_uri'), origin + '/api/v1/callback')
-    assert.equal(url.searchParams.get('code_challenge_method'), 'S256')
+  async function user(pair = Keypair.random(), signer = pair, expire = false) {
+    const wallet = pair.publicKey()
+    const response = await call('', 'login/challenge', {wallet})
+    assert.equal(response.status,200)
+    const { nonce } = await response.json()
     const flow = response.headers.get('set-cookie').split(';')[0]
-    const digestValue = digest(flow.split('=')[1])
-    const [saved] = await sql`update logins set expires=now() where digest=${digestValue} returning resume_join`
-    assert.equal(saved.resume_join, resume === 'join')
-    assert.equal((await call(flow, 'callback')).status, 401)
+    const signature = Buffer.from(signer.signMessage(Buffer.from(['StemProof: sign in',origin,'Stellar Testnet',wallet,nonce].join('\n')))).toString('hex')
+    if (expire) await sql`update wallet_logins set expires=now() where nonce=${nonce}`
+    const login = await call(flow,'login',{signature})
+    assert.equal((await call(flow,'login',{signature})).status,401)
+    if (expire || signer !== pair) return assert.equal(login.status,401)
+    assert.equal(login.status,200)
+    return login.headers.getSetCookie().find(v=>v.startsWith('__Host-sp-session=')).split(';')[0]
   }
+  assert.equal((await call('', 'login/challenge',{wallet:'invalid'})).status,400)
+  await user(Keypair.random(),Keypair.random())
+  const pair = Keypair.random()
+  await user(pair,pair,true)
+  const initial = await user(pair), owner = await user(), other = await user()
+  const me = async cookie => (await call(cookie,'me')).json()
+  assert.equal((await me(initial)).id,(await me(await user(pair))).id)
   const renewed = await call(initial, 'renew', {})
   assert.equal(renewed.status, 200)
   const rotated = renewed.headers.get('set-cookie').split(';')[0]
@@ -110,36 +104,25 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
     (await call(owner, prefix + 'project', { id: randomUUID(), version: 0, name: 'Other' })).status,
     200,
   )
-  assert.equal(
-    (await call(owner, prefix + 'invite', { access: 'musician', project, email: 'guest@example.test' }))
-      .status,
-    200,
-  )
-  const matching = await user()
-  const matchingId = (await (await call(matching, 'me')).json()).id
-  await sql`update identities set email='guest@example.test' where id=${matchingId}`
-  assert.deepEqual(await (await call(matching, 'invitations')).json(), { invitations: [] })
-  const [legacy] = await sql`select id from invites where project=${project}`
-  assert.equal((await call(matching, 'invitations/' + legacy.id + '/respond', { decision: 'accept' })).status, 410)
-  const token = outbox[0].message.split('#join/')[1]
-  const result = await call('', 'accept', { token })
-  assert.equal(result.status, 200)
-  const guest = result.headers.get('set-cookie').split(';')[0]
-  assert.equal((await call('', 'accept', { token })).status, 410)
+  const guest = await user()
+  const {fragment} = await (await call(owner,prefix+'invite',{access:'musician',project,part:'drums',link:true})).json()
+  const token = fragment.slice(6)
+  assert.equal((await call('', 'accept', {token})).status,401)
+  assert.equal((await call(guest, 'accept', {token})).status,200)
+  assert.equal((await call(guest, 'accept', {token})).status,410)
   assert.equal((await call(guest, prefix + 'overview').then((r) => r.json())).projects.length, 1)
   assert.equal(
     (await call(guest, prefix + 'project', { id: project, version: 1, name: 'Changed' })).status,
     403,
   )
   const player = await user()
-  const email = (await (await call(player, 'me')).json()).email
+  const wallet = (await (await call(player, 'me')).json()).wallet
   const second = randomUUID()
   await call(owner, prefix + 'project', { id: second, name: 'Second', version: 0 })
-  assert.equal((await call(owner, prefix + 'invite', { email, access: 'reviewer', project: second })).status, 400)
+  assert.equal((await call(owner, prefix + 'invite', { wallet, access: 'reviewer', project: second })).status, 400)
   for (const scope of [project, second]) {
-    await call(owner, prefix + 'invite', { email, access: 'musician', project: scope })
-    const token = outbox.at(-1).message.split('#join/')[1]
-    assert.equal((await call(player, 'accept', { token })).status, 200)
+    const invitation = await (await call(owner, prefix+'invite',{wallet, access:'musician',part:'bass',project:scope})).json()
+    assert.equal((await call(player,'invitations/'+invitation.id+'/respond',{decision:'accept'})).status,200)
   }
   assert.equal((await (await call(player, 'me')).json()).spaces.length, 2)
   assert.equal((await call(player, prefix + 'overview')).status, 403)
@@ -154,11 +137,12 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
     headers: { cookie: owner, 'X-StemProof-Account': playerId }
   })).status, 412)
   const account = await call(other, 'me').then((r) => r.json())
-  const invite = { access: 'editor', project: null, email: account.email }
+  const invite = { access: 'editor', project: null, wallet: account.wallet }
   assert.equal((await call(owner, prefix + 'invite', invite)).status, 200)
-  const memberToken = outbox.at(-1).message.split('#join/')[1]
-  assert.equal((await call(owner, 'accept', { token: memberToken })).status, 401)
-  assert.equal((await call(other, 'accept', { token: memberToken })).status, 200)
+  const [invitation] = (await (await call(other,'invitations')).json()).invitations
+  const respond = cookie => call(cookie,'invitations/'+invitation.id+'/respond',{decision:'accept'})
+  assert.equal((await respond(owner)).status,410)
+  assert.equal((await respond(other)).status,200)
   assert.equal((await call(other, prefix + 'invite', invite)).status, 403)
   assert.equal((await call(owner, prefix + 'role', { id: account.id, access: 'producer' })).status, 200)
   assert.equal(
@@ -166,7 +150,6 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
     200,
   )
   assert.equal((await call(other, prefix + 'role', { id: account.id, access: 'admin' })).status, 403)
-  assert.equal((await call(guest, 'spaces', { id: randomUUID(), name: 'Forbidden' })).status, 403)
   const recipient = (await call(guest, 'me').then(r => r.json())).id
   const {pass, record} = await transferFixture(origin, recipient)
   const key = record.key
@@ -176,10 +159,8 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
   await assert.rejects(seal(bytes, key, secret()))
   const cipher = await seal(bytes, key, fp)
   await assert.rejects(unseal(cipher, key, guest))
-  assert.equal((await call(guest, 'renew', {})).status, 403)
-  assert.equal((await call(guest, 'profile', profile)).status, 403)
   const parcel = randomUUID()
-  const query = new URLSearchParams({ id: parcel, recipient, project, kind: 'request', key: digest(key) })
+  const query = new URLSearchParams({ id: parcel, recipient, project, part:'drums', kind: 'request', key: digest(key) })
   const invalid = new URLSearchParams(query)
   invalid.set('kind', 'private')
   assert.equal((await call(owner, prefix + 'share?' + invalid, cipher)).status, 403)

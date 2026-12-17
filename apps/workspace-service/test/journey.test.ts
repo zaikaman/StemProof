@@ -17,7 +17,6 @@ import { approvals } from '../../../tests/live/connected.ts'
 import { localAuthority } from './local-authority.mjs'
 import { TESTNET_IDENTITY as network } from '../../../packages/stellar/src/identity.ts'
 import { proofBytes } from '../../../packages/ui/src/managedTrust.ts'
-import { dispatch } from '../src/notifications.ts'
 
 const checkoutOnly = process.argv[4]==='automatic'
 test(checkoutOnly?'automatic project enrollment and connected checkout review':'isolated browser collaboration', async (t) => {
@@ -40,10 +39,6 @@ test(checkoutOnly?'automatic project enrollment and connected checkout review':'
   const origin = 'https://localhost',
     space = randomUUID(),
     project = randomUUID()
-  const messages: string[] = []
-  const mail = async (_: string, text: string) => {
-    messages.push(text)
-  }
   const client = await user()
   const validators = await readFile(resolve('fixtures/trust/validators.toml'), 'utf8')
   const root = { issuer: 'trial', publicKey: '' }
@@ -59,22 +54,20 @@ test(checkoutOnly?'automatic project enrollment and connected checkout review':'
   const api = service(
     sql,
     origin,
-    undefined!,
     {
       put: (id, data) => writeFile(join(dir, id), data),
       get: (id) => readFile(join(dir, id)),
       remove: (id) => rm(join(dir, id)),
     },
-    mail,
     authority,
   )
-  async function user() {
+  async function user(pair = Keypair.random()) {
     const id = randomUUID(),
       token = secret(),
-      email = id + '@example.test'
-    await sql`insert into identities(id,subject,email) values(${id},${randomUUID()},${email})`
+      wallet = pair.publicKey()
+    await sql`insert into identities(id,wallet) values(${id},${wallet})`
     await sql`insert into sessions values(${digest(token)},${id},now()+interval '1 hour')`
-    return { id, email, cookie: '__Host-sp-session=' + token }
+    return { id, wallet, cookie: '__Host-sp-session=' + token }
   }
   const owner = await user(),
     editor = await user()
@@ -136,18 +129,16 @@ test(checkoutOnly?'automatic project enrollment and connected checkout review':'
   )
   const players = []
   for (const p of preparedPlayers) {
-    await post(owner, 'v1/spaces/' + space + '/invite', {
-      email: p.u.email,
+    const invitation = await post(owner, 'v1/spaces/' + space + '/invite', { link:true,
       access: 'musician',
       project,
       part: p.part,
-      verified: true,
+
     })
-    await dispatch(sql, origin, mail)
     players.push({
       ...p.memberInfo,
       part: p.part,
-      token: messages.at(-1)!.split('#join/')[1]!,
+      token: invitation.fragment.slice(6),
       wav: resolve('fixtures/audio/' + p.part + '.wav'),
       payout: p.wallet.publicKey(),
       wallet: p.wallet,
@@ -196,20 +187,38 @@ test(checkoutOnly?'automatic project enrollment and connected checkout review':'
     await sql`insert into campaigns values(${rehearsal},${space},'Orbit Pilot')`
     const producer = await user()
     await sql`insert into members values(${space},${producer.id},'producer',null)`
+    const sender = await browser.newPage({ viewport: {width: 390, height: 844} })
+    await sender.context().addCookies([{name:'__Host-sp-session', value:producer.cookie.split('=')[1]!, url:origin, secure:true}])
+    await route(sender)
+    await sender.goto(origin + '/?space=' + space + '&project=' + rehearsal + '#team/people')
+    const form = sender.locator('.team-invite')
+    await expect(form.getByLabel('Invitation method')).toHaveValue('link')
+    await form.getByLabel('Assigned part').selectOption('keys')
+    await form.getByRole('button',{name:'Create shareable link'}).click()
+    const link = sender.getByLabel('Shareable invitation link')
+    await expect(link).toHaveValue(/#join\/[a-f0-9]{64}$/)
+    const sharedURL = await link.inputValue()
+    await expect(sender.getByRole('button',{name:'Copy invitation link'})).toBeVisible()
+    expect(await sender.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    if (process.env.SP_INBOX_PREVIEW) await sender.screenshot({path:join(process.env.SP_INBOX_PREVIEW,'invite.png'),fullPage:true})
     const roster = []
     for (const part of ['drums', 'bass', 'keys', null]) {
-      const recipient = await user()
+      const recipientKey = Keypair.random()
+      const recipient = await user(recipientKey)
       const role = part ? 'musician' : 'client'
       if (part === 'keys') {
         const prior = randomUUID()
         await post(recipient, 'v1/spaces', { id: prior, name: 'Other workspace' })
       }
-      const invite = await api.request(origin + '/api/v1/spaces/' + space + '/invite', {
-        method: 'POST',
-        headers: { origin, cookie: producer.cookie, 'X-StemProof-Account': producer.id, 'content-type': 'application/json' },
-        body: JSON.stringify({ email: recipient.email, access: role, project: rehearsal, part, verified: true, link: true }),
-      })
-      assert.equal(invite.status, 200)
+      await form.getByLabel('Invitation method').selectOption('wallet')
+      await form.getByLabel('Stellar wallet address').fill(recipient.wallet)
+      await form.getByLabel('Role').selectOption(role)
+      if (part) await form.getByLabel('Assigned part').selectOption(part)
+      await form.getByRole('combobox', {name:'Project',exact:true}).selectOption(rehearsal)
+      const sent = sender.waitForResponse(r => new URL(r.url()).pathname.endsWith('/invite'))
+      await form.getByRole('button',{name:'Send invitation'}).click()
+      const invite = await sent
+      assert.equal(invite.status(),200)
       const narrow = part === 'bass' || !part
       const context = await browser.newContext({
         viewport: { width: narrow ? 360 : 1366, height: 900 },
@@ -236,7 +245,7 @@ test(checkoutOnly?'automatic project enrollment and connected checkout review':'
         await page.evaluate(() => window.dispatchEvent(new Event('focus')))
         await expect(pending).toContainText('No pending invitations')
         await post(producer, 'v1/spaces/' + space + '/invite', {
-          email: alternate.email, access: 'client', project: rehearsal, verified: true,
+          wallet: alternate.wallet, access: 'client', project: rehearsal,
         })
         await page.getByRole('button', { name: 'Refresh', exact: true }).click()
         await expect(pending).toContainText('Campaign confirmation')
@@ -259,8 +268,15 @@ test(checkoutOnly?'automatic project enrollment and connected checkout review':'
       expect(await accept.evaluate(button => button.matches(':focus-visible'))).toBe(true)
       if (process.env.SP_INBOX_PREVIEW) await page.screenshot({ path: join(process.env.SP_INBOX_PREVIEW, (part ?? 'client') + '.png') })
       if (part === 'keys') {
-        const { fragment } = await invite.json() as { fragment: string }
-        await page.goto(origin + '/' + fragment)
+        const { id } = await invite.json() as { id: string }
+        await post(producer, 'v1/spaces/' + space + '/cancel', { id })
+        await context.clearCookies()
+        await attachWallet(page, recipientKey, origin, rehearsal)
+        await page.goto(sharedURL)
+        await page.reload()
+        await page.getByRole('button', { name:'Connect wallet to sign in' }).click()
+        await page.getByRole('dialog').locator('.sp-modal-row').filter({hasText:'Varial'}).getByRole('button',{name:'Connect',exact:true}).click()
+        await page.getByRole('button',{name:/^Sign in with G/}).click()
         await expect(page.locator('.team-token')).toContainText('Orbit Pilot')
         await page.locator('.team-token').getByRole('button', { name: 'Accept invitation' }).click()
       } else await page.keyboard.press('Enter')
@@ -274,6 +290,7 @@ test(checkoutOnly?'automatic project enrollment and connected checkout review':'
       roster.push({ id: recipient.id, role, part })
       await context.close()
     }
+    await sender.close()
     const overview = await api.request(origin + '/api/v1/spaces/' + space + '/overview', { headers: { cookie: producer.cookie } })
     const { members } = await overview.json() as { members: Record<string, unknown>[] }
     for (const entry of roster) assert.ok(members.some(m => m.project === rehearsal && m.id === entry.id && m.role === entry.role && m.part === entry.part))

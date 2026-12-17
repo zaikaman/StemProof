@@ -23,6 +23,10 @@ try {
     "create role stemproof_signer login password '$token';" | docker exec -i $container psql -U postgres -v ON_ERROR_STOP=1
     if ($LASTEXITCODE) { throw 'Cannot create disposable reader' }
     if ($Suite -in 'all','core') {
+        docker exec $container createdb -U postgres migration_test
+        if ($LASTEXITCODE) { throw 'Cannot create disposable migration database' }
+        node "$PSScriptRoot/test/migration.test.mjs" $port $token
+        if ($LASTEXITCODE) { throw 'Wallet migration checks failed' }
         node "$PSScriptRoot/test.mjs" $port $token
         if ($LASTEXITCODE){throw 'Workspace service integration checks failed'}
         node "$PSScriptRoot/test/collaboration.test.ts" $port $token

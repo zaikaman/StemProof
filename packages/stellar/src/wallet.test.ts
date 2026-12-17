@@ -228,6 +228,10 @@ test('transfer unlock is stable only for the same wallet, site, account, transfe
   const wallet = await connectWallet(vi.fn())
   vi.stubGlobal('location', {origin:'https://studio.example.test'})
   try {
+    const login = await wallet.signLogin(salt)
+    const statement = ['StemProof: sign in', location.origin, 'Stellar Testnet', address, salt].join('\n')
+    expect(pair.verifyMessage(Buffer.from(statement), Buffer.from(login,'hex'))).toBe(true)
+    await expect(wallet.signLogin(nonce)).rejects.toThrow(/WalletRefused/)
     const unlock = () => wallet.unlockTransfer(subject, nonce, salt)
     const first = await unlock()
     expect(first).toMatch(/^[0-9a-f]{64}$/)

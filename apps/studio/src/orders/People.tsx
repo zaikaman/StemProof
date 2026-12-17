@@ -33,15 +33,12 @@ export function PeopleFields({
   const team: People = people ?? {
     producer: '',
     client: '',
-    musicians: parts.map(() => ({ name: '', email: '' })),
+    musicians: parts.map(() => ({ name: '', wallet: '' })),
   }
   const [reviewerOpen, setReviewerOpen] = useState(false)
   const [reviewerInfoOpen, setReviewerInfoOpen] = useState(false)
-  const reviewer = team.reviewer ?? { name: '', email: '' }
-  const validEmail = (email: string) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)
-  const contact = [reviewer.name.trim(), validEmail(reviewer.email) ? reviewer.email : '']
-    .filter(Boolean)
-    .join(' · ')
+  const reviewer = team.reviewer ?? { name: '' }
+  const contact = reviewer.name.trim()
   const message =
     'Hi ' +
     (reviewer.name.trim() || 'there') +
@@ -181,35 +178,10 @@ export function PeopleFields({
                     onChange={(e) => change({ ...team, reviewer: { ...reviewer, name: e.target.value } })}
                   />
                 </label>
-                <label className="sp-field">
-                  Reviewer email
-                  <input
-                    className="sp-input"
-                    type="email"
-                    value={reviewer.email}
-                    maxLength={254}
-                    onChange={(e) => change({ ...team, reviewer: { ...reviewer, email: e.target.value } })}
-                  />
-                </label>
               </div>
               <div className="sp-modal-footer">
                 <div className="flex flex-wrap items-center gap-2">
                   <MessageCopy label="Copy request for reviewer" text={message} />
-                  {validEmail(reviewer.email) && (
-                    <a
-                      className="fc-btn fc-btn-secondary fc-btn-sm"
-                      href={
-                        'mailto:' +
-                        encodeURIComponent(reviewer.email) +
-                        '?subject=' +
-                        encodeURIComponent('Independent review for ' + title.replace(/[\r\n]/g, ' ')) +
-                        '&body=' +
-                        encodeURIComponent(message)
-                      }
-                    >
-                      Draft reviewer email
-                    </a>
-                  )}
                 </div>
                 <Dialog.Close asChild>
                   <button type="button" className="fc-btn fc-btn-primary fc-btn-sm">
@@ -246,7 +218,7 @@ export function PeopleFields({
       )}
       <p className="sp-field-hint">
         Each request includes the project, producer, client, musician and any selected signer’s label and
-        public key. Email addresses stay in this draft unless you choose to use them.
+        public key. Use Team to create a shareable link if you don’t know their wallet address.
       </p>
       <div className="people-musicians-grid">
       {parts.map((part, i) => {
@@ -256,7 +228,7 @@ export function PeopleFields({
         const signer = policy && musicianAccount(policy, person.signer)
         const approved = policy && confirmed(policy, i, person)
         const text = connected ?
-          'You’re invited to play ' + part + ' on ' + title + '. Open your private StemProof invitation, sign in with the invited email and connect your Stellar testnet wallet. You’ll approve the final agreement separately.' :
+          'You’re invited to play ' + part + ' on ' + title + '. Open your private StemProof invitation, sign in with your Stellar testnet wallet. You’ll approve the final agreement separately.' :
           'Hi ' +
           (person.name.trim() || 'there') +
           ', ' +
@@ -304,13 +276,12 @@ export function PeopleFields({
                   />
                 </label>
                 <label className="sp-field">
-                  Email for {part} (optional)
+                  Stellar wallet for {part} (optional)
                   <input
                     className="sp-input"
-                    type="email"
-                    maxLength={254}
-                    value={person.email}
-                    onChange={(e) => edit({ email: e.target.value, confirmation: null })}
+                    maxLength={56}
+                    value={person.wallet}
+                    onChange={(e) => edit({ wallet: e.target.value, confirmation: null })}
                   />
                 </label>
               </div>
@@ -319,24 +290,11 @@ export function PeopleFields({
             {setup && (
               <div className="flex flex-wrap gap-2 items-center">
                 <MessageCopy label="Copy invitation" text={text} />
-                {validEmail(person.email) && (
+                {/^G[A-Z2-7]{55}$/.test(person.wallet) && (
                   <>
-                    <a
-                      className="fc-btn fc-btn-secondary fc-btn-sm"
-                      href={
-                        'mailto:' +
-                        encodeURIComponent(person.email) +
-                        '?subject=' +
-                        encodeURIComponent('Recording invitation for ' + title.replace(/[\r\n]/g, ' ')) +
-                        '&body=' +
-                        encodeURIComponent(text)
-                      }
-                    >
-                      Draft email
-                    </a>
                     {portableSite() && globalThis.location?.protocol === 'https:' && (
                       <Suspense fallback={<LoadingNote as="span" compact label="Opening team…" />}>
-                        <HostedInvite part={part} key={person.email} email={person.email} />
+                        <HostedInvite part={part} key={person.wallet} wallet={person.wallet} />
                       </Suspense>
                     )}
                   </>

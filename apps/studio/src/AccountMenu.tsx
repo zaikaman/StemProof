@@ -1,9 +1,10 @@
+import { WalletSignIn } from './WalletSignIn'
 import { useState } from 'react'
 import { Dialog, IconUser, IconX, Spinner, StatusBadge } from '@stemproof/ui'
 import { useAccount } from './AccountBoundary'
 import { useWallet } from './wallet/WalletContext'
 import { formatXlm } from './orders/money'
-import { isLiveSite, loginPath, rememberDestination } from './webOrigin'
+import { isLiveSite } from './webOrigin'
 
 export function AccountMenu({ available }: { available: boolean }) {
   const account = useAccount()
@@ -16,7 +17,7 @@ export function AccountMenu({ available }: { available: boolean }) {
 
   const signedIn = Boolean(account.id)
   const label = signedIn
-    ? account.email.split('@')[0] || 'Account'
+    ? account.wallet.slice(0,5) + '…' + account.wallet.slice(-4)
     : available
       ? 'Sign in'
       : 'Account'
@@ -32,7 +33,7 @@ export function AccountMenu({ available }: { available: boolean }) {
               ? 'fc-btn fc-btn-primary sp-topbar-pill'
               : 'fc-btn fc-btn-secondary sp-topbar-pill'
           }
-          aria-label={signedIn ? 'Workspace account ' + account.email : available ? 'Sign in to Team' : 'Account and workspace mode'}
+          aria-label={signedIn ? 'Workspace account ' + account.wallet : available ? 'Sign in to Team' : 'Account and workspace mode'}
         >
           <IconUser size={15} />
           <span className="sp-topbar-label">{label}</span>
@@ -45,7 +46,7 @@ export function AccountMenu({ available }: { available: boolean }) {
             <div>
               <Dialog.Title>Account and identity</Dialog.Title>
               <Dialog.Description>
-                Use your workspace account for team access and your Stellar wallet for signatures and payments.
+                Your Stellar wallet identifies your workspace account. Payments and agreements require separate approval.
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -61,7 +62,7 @@ export function AccountMenu({ available }: { available: boolean }) {
                 <div className="sp-modal-row-title">
                   <span>Workspace account</span>
                   {signedIn ? (
-                    <StatusBadge tone="pass">{account.guest ? 'Guest session' : 'Signed in'}</StatusBadge>
+                    <StatusBadge tone="pass">Signed in</StatusBadge>
                   ) : available ? (
                     <StatusBadge tone="info">Ready</StatusBadge>
                   ) : (
@@ -70,18 +71,18 @@ export function AccountMenu({ available }: { available: boolean }) {
                 </div>
                 {signedIn ? (
                   <p className="sp-field-hint mt-1">
-                    {account.email} · {account.spacesCount}{' '}
+                    {account.wallet} · {account.spacesCount}{' '}
                     {account.spacesCount === 1 ? 'workspace' : 'workspaces'}
                   </p>
                 ) : available ? (
                   <p className="sp-field-hint mt-1">
-                    Sign in with a verified email to join team workspaces, invite musicians, and exchange
+                    Sign in with your Stellar wallet to join team workspaces, invite musicians, and exchange
                     encrypted files. Signed-out drafts and orders stay separate. Sign out again on this browser to return to them.
                   </p>
                 ) : (
                   <p className="sp-field-hint mt-1">
                     Drafts and WAV verification run locally in this browser. Connect{' '}
-                    <span className="sp-mono">@stemproof/workspace-service</span> to enable email sign-in and
+                    <span className="sp-mono">@stemproof/workspace-service</span> to enable wallet sign-in and
                     encrypted team handoffs.
                   </p>
                 )}
@@ -115,10 +116,7 @@ export function AccountMenu({ available }: { available: boolean }) {
                     {problem && <p role="alert">{problem}</p>}
                   </>
                 ) : available ? (
-                  <a className="fc-btn fc-btn-primary fc-btn-sm" onClick={rememberDestination}
-                    href={'/api/v1/' + loginPath()}>
-                    Sign in with email
-                  </a>
+                  <WalletSignIn />
                 ) : (
                   <a
                     className="fc-btn fc-btn-secondary fc-btn-sm"

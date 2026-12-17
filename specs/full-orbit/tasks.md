@@ -27,7 +27,7 @@
 **Purpose** — Establish a dated baseline and list external dependencies. Preserve the existing working tree on main.
 
 - [X] T001 [P] Inventory the current main revision and uncommitted changes. Map each FR to existing behavior, missing tests, new work and evidence. Distinguish historical purchases from new development. — `docs/acceptance/full-orbit-baseline.md`
-- [X] T002 [P] Inventory OIDC, PostgreSQL, object storage, SMTP, authority custody, wallet, collector and archive prerequisites. Name missing approvals, owners, disabled states and independent work for each. — `docs/operations/full-orbit-dependencies.md`
+- [X] T002 [P] Inventory Stellar wallet sign-in, PostgreSQL, object storage, authority custody, wallet, collector and archive prerequisites. Name missing approvals, owners, disabled states and independent work for each. — `docs/operations/full-orbit-dependencies.md`
 - [X] T003 [P] Prepare neutral equivalent campaign tasks for three producers or editors, two offline reviewers, two machines and two players. Alternate order and obtain permission before recruiting. — `docs/research/trial-plan.md`
 - [X] T004 Run the quickstart baseline against a clean build. Record versions, fixture provenance, failing suites, performance and unavailable checks before changing behavior. — `docs/acceptance/full-orbit-baseline.md`
 
@@ -90,7 +90,7 @@
 
 - [X] T029 [P] [US3] Test a first-time phone user, existing user, lost device, mismatched source, wrong signing account, wrong network, declined wallet prompt and separate quote and final approval. — `tests/e2e/full-orbit-musician.spec.ts`
 - [X] T030 [P] [US3] Prove backwards-compatible unlock, invalid recovery rejection, fresh authorization per signature, immutable reviewed bytes and historical verification after replacement. — `apps/studio/src/keys/keyfile.test.ts`
-- [X] T031 [US3] Extend verified email OIDC sign-in with safe invitation return, expiry, logout, session renewal and recovery. Test that a restored session alone cannot sign or decrypt prior transfers. — `apps/workspace-service/src/auth.ts`
+- [X] T031 [US3] Implement signed wallet challenges with safe invitation return, expiry, logout, session renewal and a key-loss warning. Test that a restored session alone cannot sign or decrypt prior transfers. — `apps/workspace-service/src/auth.ts`
 - [X] T032 [US3] Persist minimal professional profile and setup status with multiple project memberships. Apply server-side role checks in apps/workspace-service/src/service.ts and isolate browser data across account changes. — `apps/workspace-service/src/schema.sql`
 - [X] T033 [US3] Evaluate supported passkey-assisted protection against Ed25519 compatibility, device loss and offline needs. Record the chosen protections, device matrix and encrypted-file fallback before implementing. — `docs/operations/signing.md`
 - [X] T034 [US3] Implement the supported protected local key lifecycle with explicit unlock, lock and replacement. Keep encrypted export and import via apps/studio/src/keys/keyfile.ts. Never substitute login for consent. — `apps/studio/src/keys/session.ts`
@@ -113,15 +113,15 @@
 - [X] T042 [US4] Persist encrypted project revisions, participant scopes, invitation purpose and status, object references, inbox events and idempotent notification jobs. Index by tenant and project. — `apps/workspace-service/src/schema.sql`
 - [X] T043 [US4] Implement scoped snapshot and revision operations, expected-version conflicts, resumable object references and deduplicated events. Never overwrite a divergent edit or accept an unvalidated response as consent. — `apps/workspace-service/src/projects.ts`
 - [X] T044 [US4] Expose project, transfer and inbox operations with per-request recipient checks. Bind expiring invitation redemption to verified identity, role, part and project. Support decline, cancellation and resend invalidation. — `apps/workspace-service/src/service.ts`
-- [X] T045 [US4] Use the configured SMTP transport with durable retries, expiry and duplicate suppression. Keep secrets out of logs and expose an honest unsent state when delivery is unavailable. — `apps/workspace-service/src/notifications.ts`
+- [X] T045 [US4] Support wallet-addressed Inbox invitations and single-use shareable links with expiry and cancellation. — `apps/workspace-service/src/service.ts`
 - [X] T046 [US4] Use apps/studio/src/sealed.ts for consent-based migration and authenticated encrypted transfers of arrangements, sources, briefs, terms, responses and delivery metadata. Support retry, digest validation and key recovery. — `apps/studio/src/Sharing.tsx`
 - [X] T047 [US4] Implement connected autosave, version-aware resume and explicit conflict resolution. Preserve untouched local originals and prevent another account inheriting an open draft. — `apps/studio/src/orders/draft.ts`
-- [X] T048 [US4] Integrate role-specific links and email, setup progress, cancellation and resend. Keep local menu directions, named versus open roster choice and re-confirmation on any assignment change. — `apps/studio/src/orders/People.tsx`
+- [X] T048 [US4] Integrate role-specific links and wallet invitations, setup progress, cancellation and resend. Keep local menu directions, named versus open roster choice and re-confirmation on any assignment change. — `apps/studio/src/orders/People.tsx`
 - [X] T049 [US4] Share a separately approved client brief with the producer. Reconcile campaign, recipient and dates in apps/studio/src/orders/BriefComparison.tsx before requests and retain the original on discard. — `apps/verifier/src/BriefBuilder.tsx`
 - [X] T050 [US4] Add scoped unread items, filters, deadlines, automatic updates and direct actions for requests, revised offers, declines, approvals, payments and deliveries. Wire navigation in packages/ui/src/AppShell.tsx. — `apps/studio/src/Inbox.tsx`
 - [X] T051 [US4] Route validated encrypted requests and replies through the connected inbox. Recheck assigned key, payout, recording, terms and revision on import. Invalidate affected approvals on revisions and reject expired replies. — `apps/studio/src/offers/ConsentBoard.tsx`
 - [X] T052 [US4] Open the scoped inbox item, distinguish streamed preview from independently matched original, submit signed responses and display receipt or retry. Retain manual export and import offline. — `apps/studio/src/Contributor.tsx`
-- [X] T053 [US4] Run approved isolated service and browser trials with real OIDC, storage and mail where configured. Record cross-device resume, revocation, revision, three approvals and an offline exchange separately. — `docs/acceptance/full-orbit-connected.md`
+- [X] T053 [US4] Run approved isolated service and browser trials with wallet sessions and isolated storage. Record cross-device resume, revocation, revision, three approvals and an offline exchange separately. — `docs/acceptance/full-orbit-connected.md`
 
 **Checkpoint** — SC-02 passed in isolated Chromium profiles on one host. See the [Phase 6 rehearsal and provider limits](../../docs/acceptance/full-orbit-connected.md).
 
@@ -184,7 +184,7 @@
 
 **Purpose** — Make each claim reproducible. Start independent documentation early, then validate the frozen candidate.
 
-- [ ] T082 [P] Document testnet hosting, OIDC callbacks, SMTP, encrypted object storage, database upgrades, collector persistence, authority provisioning, health, rollback, retention and secret-free failure diagnostics. — `docs/operations/deployment.md`
+- [ ] T082 [P] Document testnet hosting, wallet sign-in, encrypted object storage, database upgrades, collector persistence, authority provisioning, health, rollback, retention and secret-free failure diagnostics. — `docs/operations/deployment.md`
 - [ ] T083 [P] Write a two-to-three-minute script and shot list with a timed 90-second core. Show identical audio, approvals, settlement, export, visible disconnect, reversed campaign and public Stellar proof. — `docs/demo/rehearsal.md`
 - [ ] T084 [P] Map the four judging categories to concrete checks and limitations. Document the existing baseline and actual competition work, tradeoffs and judge reproduction steps without claiming an unmeasured score. — `docs/release/criteria.md`
 - [ ] T085 Apply least-privilege deployed asset, WASM, worker, wallet and service policies. Verify headers reach the built site and standalone HTML remains disconnected. Check scripts/build.ps1 artifacts. — `apps/studio/public/_headers`
@@ -221,7 +221,7 @@ T001–T003 can start together. T005–T007 follow setup. T082–T084 can start 
 ## Implementation strategy
 
 1. Protect the no-account proof first. Run US1 in the first 48 hours and repeat on the final build. If independent settlement or audio reproduction fails, resolve it before expanding scope.
-2. Deliver the connected journey incrementally. Use existing OIDC, PostgreSQL, encrypted transfers, receipt service and v1 formats. Keep external failures isolated from offline functionality.
+2. Deliver the connected journey incrementally. Use existing Stellar wallet sign-in, PostgreSQL, encrypted transfers, receipt service and v1 formats. Keep external failures isolated from offline functionality.
 3. Apply the [December schedule](plan.md). Stop expanding scope by December 26. Reserve December 27–28 for fixes, verification and submission preparation. Keep December 29 as contingency.
 4. Preserve the previous checklist. Its remaining IDs map to follow-up work below. Check the original acceptance evidence before changing any historical status.
 

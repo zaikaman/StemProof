@@ -51,7 +51,7 @@ export async function access(
     where p.id=${id} and c.space=${space} and p.recipient=${actor} and p.edition=${edition}
     and p.kind in ('listening','backup','private') and not p.revoked and not p.removed
     and p.expires>clock_timestamp() and s.digest=${session} and s.expires>clock_timestamp()
-    and i.subject is not null and (i.expires is null or i.expires>clock_timestamp())
+    and i.wallet is not null and (i.expires is null or i.expires>clock_timestamp())
     and (m.project is null or m.project=p.project) and m.role in ('editor','client')
     and issuer.project is null and issuer.role in ('owner','admin','producer','editor') for share`
   if (request) {

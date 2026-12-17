@@ -10,6 +10,8 @@ Choose **Try interactive demo** on the landing page to compare two historical ma
 
 Use **Projects** to start with local recordings, **Requests** to review an offer and **Editor** to create a permitted shorter cut. **Help** works in the downloaded tools too. **Team** supports local handoffs and [optional hosted collaboration](apps/workspace-service/README.md). Local projects belong to the browser profile.
 
+Hosted Team uses a Stellar Testnet wallet with message signing. Connect and sign in, then open **Team → People** to create a single-use link. Send it privately through your usual messaging app. Anyone with the link can claim the role once within 24 hours. Choose **Wallet address** to restrict acceptance to a specific wallet and tell the recipient to check **Inbox**. Keep your wallet safe. StemProof cannot recover lost accounts.
+
 For hosted Team features, copy [`.env.example`](.env.example) to `.env` in the repository root and follow the [workspace setup](apps/workspace-service/README.md#run). The offline demo needs no credentials.
 
 See [Vercel and Heroku deployment](docs/operations/vercel-heroku.md) for the combined site and workspace API.

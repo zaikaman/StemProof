@@ -29,6 +29,7 @@ export interface Wallet {
 export interface PayoutWallet extends Wallet {
   signApproval(action: 'sign quote' | 'approve license' | 'sign edition', digest: string): Promise<string>
   unlockTransfer(subject: string, nonce: string, salt: string): Promise<string>
+  signLogin(nonce: string): Promise<string>
   proveEditor(message: string): Promise<string>
   provePayout(message: string): Promise<string>
   funded(): Promise<boolean>
@@ -320,6 +321,10 @@ export async function connectWallet(
       } finally {
         material.fill(0)
       }
+    },
+    async signLogin(nonce) {
+      if (!/^[a-f0-9]{64}$/.test(nonce)) throw new CheckoutError('WalletRefused')
+      return signMessage(['StemProof: sign in', location.origin, 'Stellar Testnet', account, nonce].join('\n'))
     },
     async proveEditor(message) {
       if (!message.startsWith('stemproof/enrollment/1/key\n')) throw new CheckoutError('WalletRefused')

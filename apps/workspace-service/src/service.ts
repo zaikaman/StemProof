@@ -12,7 +12,6 @@ import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import type postgres from 'postgres'
 import { authenticated, secret, digest } from './auth.ts'
-import type { Configuration } from 'openid-client'
 import { readFile } from 'node:fs/promises'
 
 export interface Storage {
@@ -28,7 +27,15 @@ const denied = () => {
 }
 const limit = 42 * 1024 * 1024
 export async function migrate(sql: postgres.Sql) {
-  await sql.unsafe(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'))
+  const scripts = await Promise.all(['wallet-migration.sql', 'schema.sql'].map(
+    file => readFile(new URL(file, import.meta.url), 'utf8'),
+  ))
+  await sql.begin(async tx => {
+    await tx`set local lock_timeout = '5s'`
+    await tx`set local search_path = public`
+    await tx`select pg_advisory_xact_lock(hashtext('stemproof.workspace.schema'))`
+    for (const script of scripts) await tx.unsafe(script).simple()
+  })
 }
 export async function prune(sql: postgres.Sql, storage: Storage) {
   await sql.begin(async (tx) => {
@@ -40,12 +47,11 @@ export async function prune(sql: postgres.Sql, storage: Storage) {
     }
   })
   await sql`delete from delivery_access where at<=now()-interval '30 days'`
-  await sql`delete from notification_jobs where expires<=now()`
   await sql`delete from inbox_events where expires<=now()`
   await sql`delete from trust_challenges where expires<=now()`
   await sql`delete from trust_events where at<=now()-interval '30 days'`
   await sql`delete from sessions where expires<=now()`
-  await sql`delete from logins where expires<=now()`
+  await sql`delete from wallet_logins where expires<=now()`
   await sql`delete from invites where expires<=now()`
   await sql`delete from members using identities where principal=identities.id and identities.expires<=now()`
   const rows =
@@ -58,13 +64,11 @@ export async function prune(sql: postgres.Sql, storage: Storage) {
 export function service(
   sql: postgres.Sql,
   origin: string,
-  provider: () => Promise<Configuration>,
   storage: Storage,
-  mail: (email: string, text: string) => Promise<void>,
   authority?: Authority,
 ) {
   const root = new Hono()
-  const app = authenticated(sql, origin, provider)
+  const app = authenticated(sql, origin)
   root.use('*', bodyLimit({ maxSize: limit }))
   root.onError((e, c) => {
     if (c.req.path.startsWith('/api/v2/')) {
@@ -105,7 +109,6 @@ export function service(
   })
   app.get('/campaigns', async (c) => {
     const user = c.get('user')
-    if (!user.subject) return denied()
     const saved = await sql`select c.id as project,c.space,s.name as workspace,c.title,f.brief::jsonb->>'label' as label
       from campaign_confirmations f join campaigns c on c.id=f.project join spaces s on s.id=c.space
       where exists(select 1 from members m where m.space=c.space and m.principal=${user.id}
@@ -120,16 +123,13 @@ export function service(
       await sql`select s.id,s.name,m.role,m.project,m.part,c.title as "projectTitle" from members m join spaces s on m.space=s.id left join campaigns c on c.id=m.project where m.principal=${u.id} order by name`
     return c.json({
       id: u.id,
-      email: u.email,
-      guest: !u.subject,
-      notifications: u.notifications,
+      wallet: u.wallet,
       spaces,
       profile: { displayName: u.display_name ?? '', setup: u.setup },
     })
   })
   app.post('/profile', async (c) => {
     const user = c.get('user')
-    if (!user.subject) return denied()
     const { displayName, setup } = z
       .strictObject({
         displayName: title.regex(/^[^\p{Cc}\p{Cf}]+$/u),
@@ -137,11 +137,6 @@ export function service(
       })
       .parse(await c.req.json())
     await sql`update identities set display_name=${displayName}, setup=${setup} where id=${user.id}`
-    return c.json({ ok: true })
-  })
-  app.post('/preferences', async (c) => {
-    const value = z.boolean().parse((await c.req.json<Record<string, unknown>>()).notifications)
-    await sql`update identities set notifications=${value} where id=${c.get('user').id}`
     return c.json({ ok: true })
   })
   app.get('/transfer-vault', async (c) => {
@@ -172,7 +167,6 @@ export function service(
   })
   app.post('/spaces', async (c) => {
     const u = c.get('user')
-    if (!u.subject) return denied()
     const { id, name } = z
       .object({ id: uuid, name: title })
       .parse(await c.req.json<Record<string, unknown>>())
@@ -199,14 +193,14 @@ export function service(
     }
     if (c.req.method === 'GET' && op === 'overview') {
       const [members, projects, activity, parcels, invitations] = await Promise.all([
-        sql`select i.id,i.public_key,i.email,m.role,m.project,m.part,i.setup from members m join identities i on i.id=m.principal where space=${space} and (i.expires is null or i.expires>now()) and (${!m.project} or i.id=${u.id} or (m.project is null and m.role in ('owner','admin','producer'))) order by email`,
+        sql`select i.id,i.public_key,i.wallet,m.role,m.project,m.part,i.setup from members m join identities i on i.id=m.principal where space=${space} and (i.expires is null or i.expires>now()) and (${!m.project} or i.id=${u.id} or (m.project is null and m.role in ('owner','admin','producer'))) order by wallet`,
         sql`select * from campaigns where space=${space} and (${!m.project} or id=${m.project}) order by title`,
         m.project
           ? []
-          : sql`select e.action,e.at,i.email from events e join identities i on i.id=e.actor where space=${space} order by at desc limit 30`,
+          : sql`select e.action,e.at,i.wallet from events e join identities i on i.id=e.actor where space=${space} order by at desc limit 30`,
         sql`select p.id,p.project,p.sender,p.recipient,p.kind,p.bytes,p.expires,p.opened,p.part,p.digest,p.created,p.edition,p.parent_edition from parcels p join campaigns a on a.id=p.project where a.space=${space} and (${!m.project} or p.project=${m.project}) and (p.sender=${u.id} or p.recipient=${u.id}) and not revoked and expires>now() order by expires desc`,
         produce
-          ? sql`select i.id,email,role,part,project,i.expires,case when j.sent is not null then 'sent' when j.attempts>0 then 'unsent · retry scheduled' when i.purpose='project' and i.job is null then 'link created' when j.id is null then 'sent' else 'queued' end as status from invites i left join notification_jobs j on i.job=j.id where space=${space} and i.expires>now() and (${admin} or issuer=${u.id})`
+          ? sql`select i.id,wallet,role,part,project,i.expires,case when purpose='link' then 'link created' else 'inbox' end as status from invites i where purpose in ('wallet','link') and space=${space} and i.expires>now() and (${admin} or issuer=${u.id})`
           : [],
       ])
       const notices = await sql`select e.*,p.edition from inbox_events e left join parcels p on p.id=e.parcel where e.space=${space} and e.recipient=${u.id}
@@ -215,7 +209,7 @@ export function service(
       return c.json({ members, projects, activity, parcels, invitations, notices, deliveries })
     }
     const sessionHash = digest(getCookie(c, '__Host-sp-session') ?? '')
-    const verified = u.subject && c.req.header('X-StemProof-Account') === u.id
+    const verified = c.req.header('X-StemProof-Account') === u.id
     if (c.req.method === 'POST' && op === 'feedback' && verified) {
       const { id, edition, request } = feedback.parse(await c.req.json())
       await access(sql, storage, space, u.id, sessionHash, id, edition, request)
@@ -295,7 +289,7 @@ export function service(
       if (!hash && usage!.sent >= 60)
         return c.json({ error: 'Hourly transfer limit reached. Try again later.' }, 429)
       const [target] =
-        await sql`select i.*,m.role,m.part from members m join identities i on i.id=m.principal join campaigns a on m.space=a.space where m.space=${space} and a.id=${project} and i.id=${recipient} and (m.project is null or m.project=a.id) and (i.expires is null or i.expires>now())`
+        await sql`select i.public_key,m.role,m.part from members m join identities i on i.id=m.principal join campaigns a on m.space=a.space where m.space=${space} and a.id=${project} and i.id=${recipient} and (m.project is null or m.project=a.id) and (i.expires is null or i.expires>now())`
       if (!target?.public_key || digest(target.public_key) !== key || recipient === u.id) return denied()
       const response = ['quote', 'consent'].includes(kind)
       const allowed = response
@@ -321,7 +315,6 @@ export function service(
         return denied()
       if (hash && checksum(data) !== hash) return denied()
       if (hash) {
-        if (!u.subject || !target.subject) return denied()
         const object = await reserve(sql)
         return sql.begin(async (tx) => {
           await tx`select id from campaigns where id=${project} for update`
@@ -363,23 +356,16 @@ export function service(
           await tx`insert into parcels(id,project,sender,recipient,kind,bytes,expires,digest,part,object_id,edition,parent_edition,hours)
             values(${id},${project},${u.id},${recipient},${kind},${data.length},now()+make_interval(hours=>${delivery?.hours ?? 168}),${hash},${part ?? null},${object},${delivery?.edition ?? null},${delivery?.parent ?? null},${delivery?.hours ?? null})`
           await publish(tx, storage, object, data)
-          if (target.notifications)
-            await tx`insert into notification_jobs(id,expires) select id,expires from parcels where id=${id}`
           await tx`insert into events(space,actor,action) values(${space},${u.id},'Encrypted file shared')`
           return c.json({ id })
         })
       }
       const inserted =
-        await sql`insert into parcels(id,project,sender,recipient,kind,bytes,expires,revoked) values(${id},${project},${u.id},${recipient},${kind},${data.length},now()+interval '7 days',true) on conflict do nothing returning id`
+        await sql`insert into parcels(id,project,sender,recipient,kind,part,bytes,expires,revoked) values(${id},${project},${u.id},${recipient},${kind},${part ?? null},${data.length},now()+interval '7 days',true) on conflict do nothing returning id`
       if (!inserted.length) return c.json({ error: 'Transfer already submitted. Refresh the inbox.' }, 409)
       await storage.put(id, data)
       await sql`update parcels set revoked=false where id=${id}`
       await event('Encrypted file shared')
-      if (target.notifications)
-        await mail(
-          target.email,
-          'A new encrypted file is available in StemProof. Open ' + origin + '/?space=' + space + '&project=' + project + '#team',
-        ).catch(() => console.warn('Notification delivery failed'))
       return c.json({ id })
     }
     const body = await c.req.json<Record<string, unknown>>()
@@ -424,85 +410,40 @@ export function service(
         await sql`select count(*)::int as sent from events where actor=${u.id} and action='Invitation sent' and at>now()-interval '1 hour'`
       if (recent!.sent >= 30)
         return c.json({ error: 'Hourly invitation limit reached. Try again later.' }, 429)
-      const { email, access, project, verified, part, link, replaces } = z
-        .strictObject({
-          email: z.email().toLowerCase(),
-          access: role,
-          project: uuid.nullable(),
-          verified: z.boolean().optional(),
-          link: z.literal(true).optional(),
-          replaces: uuid.nullable().optional(),
-          part: z.enum(['drums', 'bass', 'keys']).nullish(),
-        })
-        .parse(body)
-      if (
-        (access === 'admin' && m.role !== 'owner') ||
-        (access === 'client' && (!verified || !project)) ||
-        (project && !['musician', 'client'].includes(access))
-      )
-        return denied()
+      const { wallet, access, project, part, link, replaces } = z.strictObject({
+        wallet: z.string().refine(StrKey.isValidEd25519PublicKey).nullish(),
+        access: role,
+        project: uuid.nullable(),
+        link: z.literal(true).optional(),
+        replaces: uuid.nullable().optional(),
+        part: z.enum(['drums', 'bass', 'keys']).nullish(),
+      }).parse(body)
+      if (!!wallet === !!link) return c.json({error:'Choose a wallet or a shareable link.'},400)
+      if ((access === 'admin' && m.role !== 'owner') ||
+          (!project && (!admin || access === 'client')) ||
+          (project && !['musician','client'].includes(access)) ||
+          (!!part !== (!!project && access === 'musician'))) return denied()
       if (project && !(await sql`select id from campaigns where id=${project} and space=${space}`).length)
         return denied()
-      if (verified && project && access === 'musician' && !part) return denied()
-      if (!admin && !(verified && project && ((access === 'musician' && part) || access === 'client'))) return denied()
-      if (part && (!verified || !project || access !== 'musician')) return denied()
-      if (link && (!verified || !project || !u.subject || c.req.header('X-StemProof-Account') !== u.id)) return denied()
-      if (verified) {
-        const code = secret()
-        const job = link ? null : randomUUID()
-        await sql.begin(async (tx) => {
-          await tx`select id from spaces where id=${space} for update`
-          if (
-            !admin &&
-            (
-              await tx`select job from invites where space=${space} and email=${email} and issuer is distinct from ${u.id}`
-            ).length
-          )
-            return denied()
-          if (replaces !== undefined) {
-            const [pending] = await tx`select id from invites where space=${space} and email=${email} and expires>now() for update`
-            if ((pending?.id ?? null) !== replaces)
-              throw new HTTPException(409, { message: 'The pending invitation changed. Refresh Team and review it before sending.' })
-          }
-          await tx`delete from invites where space=${space} and email=${email}`
-          await tx`insert into invites values(${digest(code)},${space},${email},${access},${project},
-            now()+interval '24 hours',${part ?? null},${project ? 'project' : 'team'},${u.id},${job})`
-          if (job) await tx`insert into notification_jobs(id,expires) values(${job},now()+interval '24 hours')`
-          await tx`insert into events(space,actor,action) values(${space},${u.id},'Invitation sent')`
-        })
-        if (link) {
-          c.header('Cache-Control','no-store')
-          return c.json({ok:true,fragment:'#join/'+code})
-        }
-        return c.json({ ok: true, mailStatus: 'queued' })
-      }
-      const token = secret()
-      await sql.begin(async (tx) => {
-        await tx`delete from invites where space=${space} and email=${email}`
-        await tx`insert into invites values(${digest(token)},${space},${email},${access},${project},now()+interval '24 hours')`
+      const code = secret()
+      const id = await sql.begin(async tx => {
+        await tx`select id from spaces where id=${space} for update`
+        const [pending] = await tx`select id,issuer from invites where space=${space}
+          and ${wallet ? tx`purpose='wallet' and wallet=${wallet}` : tx`purpose='link' and id=${replaces ?? null}`}
+          and expires>now() for update`
+        if (pending && !admin && pending.issuer !== u.id) return denied()
+        if (replaces !== undefined && (pending?.id ?? null) !== replaces)
+          throw new HTTPException(409, {message:'Invitation changed. Refresh Team and review it.'})
+        if (pending) await tx`delete from invites where id=${pending.id}`
+        const [row] = await tx`insert into invites(digest,space,wallet,role,project,expires,part,purpose,issuer)
+          values(${digest(code)},${space},${wallet ?? null},${access},${project},
+          now()+interval '24 hours',${part ?? null},${link ? 'link' : 'wallet'},${u.id}) returning id`
+        await tx`insert into events(space,actor,action) values(${space},${u.id},'Invitation sent')`
+        return row!.id
       })
-      try {
-        await mail(
-          email,
-          'You have been invited to StemProof as ' +
-            access +
-            '. ' +
-            (project ? 'This guest link is private.' : 'Sign in with this email before accepting.') +
-            (project && access === 'musician'
-              ? ' Guest access cannot enroll a wallet. Ask the producer for a verified invitation to join the roster.'
-              : '') +
-            ' Open within 24 hours. ' +
-            origin +
-            '/#join/' +
-            token,
-        )
-      } catch {
-        await sql`delete from invites where digest=${digest(token)}`
-        throw Error('Mail unavailable')
-      }
-      await event('Invitation sent')
+      return c.json({id,...(link ? {fragment:'#join/'+code} : {})})
     } else if (op === 'cancel') {
-      await sql`delete from invites where space=${space} and email=${z.email().parse(body.email)} and (${admin} or issuer=${u.id})`
+      await sql`delete from invites where space=${space} and id=${uuid.parse(body.id)} and (${admin} or issuer=${u.id})`
       await event('Invitation cancelled')
     } else if (op === 'role') {
       const { id, access } = z.object({ id: uuid, access: role.exclude(['client']) }).parse(body)
@@ -528,10 +469,10 @@ export function service(
     return c.json({ ok: true })
   })
   root.route('/api/v1', app)
-  const trust = authenticated(sql, origin, provider, true)
+  const trust = authenticated(sql, origin, true)
   trust.on(['GET', 'POST'], '/spaces/:space/projects/:project/revisions/:version?', async (c) => {
     const user = c.get('user')
-    if (!user.subject || c.req.header('X-StemProof-Account') !== user.id) return denied()
+    if (c.req.header('X-StemProof-Account') !== user.id) return denied()
     const post = c.req.method === 'POST'
     if (post && c.req.header('content-type') !== 'application/octet-stream') return denied()
     const result = await snapshot(

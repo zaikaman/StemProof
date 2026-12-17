@@ -348,7 +348,7 @@ function ProjectEditor({ policy, onOrder, entry, confirmedBrief, automatic=false
     const names = briefNames(brief)
     const people = project.people ?? {
       producer: '',
-      musicians: instruments.map(() => ({ name: '', email: '' })),
+      musicians: instruments.map(() => ({ name: '', wallet: '' })),
     }
     edit({
       people: { ...people, client: names.client },

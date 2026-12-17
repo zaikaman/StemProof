@@ -31,7 +31,7 @@ test('judges can start without login and keep reviewing when collaboration is un
   await page.goto(site + '#team')
   await expect(page.getByText('Collaborate with local files')).toBeVisible()
   await expect(page.getByText(/Team sign-in and sharing are unavailable/)).toBeVisible()
-  await expect(page.getByText('Sign in with email')).toHaveCount(0)
+  await expect(page.getByText('Connect wallet to sign in')).toHaveCount(0)
   await page.getByRole('link', { name: /Prepare requests/ }).click()
   await expect(page).toHaveURL(/#projects$/)
 })

@@ -1,3 +1,4 @@
+import { Keypair } from '@stellar/stellar-sdk'
 import { transferFixture, attachWallet } from './transfer.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -33,15 +34,10 @@ test('delivery scope, revision feedback and in-flight revocation', async (t) => 
   const origin = 'https://localhost',
     space = randomUUID(),
     project = randomUUID()
-  const messages: string[] = []
-  const mail = async (_: string, text: string) => {
-    messages.push(text)
-  }
   let beforeRead = async () => {}
   const api = service(
     sql,
     origin,
-    undefined!,
     {
       put: (id, data) => writeFile(join(dir, id), data),
       get: async (id) => {
@@ -50,15 +46,14 @@ test('delivery scope, revision feedback and in-flight revocation', async (t) => 
       },
       remove: (id) => rm(join(dir, id)),
     },
-    mail,
   )
   async function user() {
     const id = randomUUID(),
       token = secret(),
-      email = id + '@example.test'
-    await sql`insert into identities(id,subject,email) values(${id},${randomUUID()},${email})`
+      wallet = Keypair.random().publicKey()
+    await sql`insert into identities(id,wallet) values(${id},${wallet})`
     await sql`insert into sessions values(${digest(token)},${id},now()+interval '1 hour')`
-    return { id, email, cookie: '__Host-sp-session=' + token }
+    return { id, wallet, cookie: '__Host-sp-session=' + token }
   }
   const owner = await user(),
     player = await user(),

@@ -4,7 +4,7 @@
 
 ## Existing system and design
 
-Use the [v1 architecture and pinned toolchain](../verify-music-licenses/plan.md), [data model](../verify-music-licenses/data-model.md) and [research](../verify-music-licenses/research.md). Preserve the Rust CLI/WASM, Soroban checkout, receipt collector, React/TypeScript Studio and verifier, shared UI and standalone HTML. Extend the [workspace service](../../apps/workspace-service/README.md) with Node 24, PostgreSQL, verified OIDC, SMTP and private object storage. Its existing titles, invitations and encrypted transfers are a starting point. Connected project sync and managed trust require separate evidence.
+Use the [v1 architecture and pinned toolchain](../verify-music-licenses/plan.md), [data model](../verify-music-licenses/data-model.md) and [research](../verify-music-licenses/research.md). Preserve the Rust CLI/WASM, Soroban checkout, receipt collector, React/TypeScript Studio and verifier, shared UI and standalone HTML. Extend the [workspace service](../../apps/workspace-service/README.md) with Node 24, PostgreSQL, Stellar wallet authentication and private object storage. Its existing titles, invitations and encrypted transfers are a starting point. Connected project sync and managed trust require separate evidence.
 
 Keep local drafts local until explicit migration. Preserve client-side encryption. Keep signing, transfer, authentication, wallet and trust authority separate. See [handoff boundaries](contracts/connected.md). Reuse the existing renderer and v1 evidence. No format change is assumed.
 

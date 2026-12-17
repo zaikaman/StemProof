@@ -28,7 +28,7 @@ test('scoped enrollment, withdrawal and renewal', async (t) => {
   async function identity() {
     const id = randomUUID(),
       token = secret()
-    await sql`insert into identities(id,subject,email) values(${id},${randomUUID()},${id + '@example.test'})`
+    await sql`insert into identities(id,wallet) values(${id},${Keypair.random().publicKey()})`
     await sql`insert into sessions values(${digest(token)},${id},now()+interval '1 hour')`
     return { id, cookie: '__Host-sp-session=' + token }
   }
@@ -57,7 +57,7 @@ test('scoped enrollment, withdrawal and renewal', async (t) => {
     lastLedger: network.firstLedger + 100,
     sign: async (bytes: Uint8Array) => Buffer.from(issuer.sign(Buffer.from(bytes))).toString('hex'),
   }
-  const api = service(sql, origin, undefined!, undefined!, undefined!, authority)
+  const api = service(sql, origin, undefined!, authority)
   const path = origin + '/api/v2/spaces/' + space + '/projects/' + project + '/'
   async function request(user: typeof owner, op: string, body?: object, status = 200, url = path) {
     const r = await api.request(url + op, {
@@ -174,7 +174,7 @@ test('scoped enrollment, withdrawal and renewal', async (t) => {
     ...proofs(renewal),
     keyProof: Buffer.from(fresh.sign(Buffer.from(proofBytes('key', renewal.statement)))).toString('hex'),
   })
-  const disabled = service(sql, origin, undefined!, undefined!, undefined!)
+  const disabled = service(sql, origin, undefined!)
   const offline = await disabled.request(path + 'trust', { headers: { cookie: owner.cookie } })
   assert.equal(((await offline.json()) as { available: boolean }).available, false)
   authority.expires = Date.now() - 1

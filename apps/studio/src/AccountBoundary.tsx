@@ -27,8 +27,7 @@ export interface AccountInfo {
   removeInvitation: (id: string) => void
   refreshInvitations: () => Promise<void>
   id: string
-  email: string
-  guest: boolean
+  wallet: string
   instrument: string | null
   spacesCount: number
   checked: boolean
@@ -42,8 +41,7 @@ const defaultAccount: AccountInfo = {
   removeInvitation: () => {},
   refreshInvitations: async () => {},
   id: '',
-  email: '',
-  guest: false,
+  wallet: '',
   instrument: null,
   spacesCount: 0,
   checked: true,
@@ -66,8 +64,7 @@ export function AccountBoundary({
 }) {
   const web = isWebOrigin()
   const [account, setAccount] = useState<string | null>(web ? null : '')
-  const [email, setEmail] = useState('')
-  const [guest, setGuest] = useState(false)
+  const [wallet, setWallet] = useState('')
   const [instrument, setInstrument] = useState<string | null>(null)
   const [spacesCount, setSpacesCount] = useState(0)
   const [invitations, setInvitations] = useState<Invitation[]>([])
@@ -119,8 +116,7 @@ export function AccountBoundary({
     if (!web || leaving.current) return
     const request = ++checkingRef.current
     let id = ''
-    let nextEmail = ''
-    let nextGuest = false
+    let nextWallet = ''
     let nextSpaces = 0
     let nextPart = null
     try {
@@ -133,8 +129,7 @@ export function AccountBoundary({
         const data = await response.json()
         if (/^[a-f0-9-]{36}$/.test(data.id)) {
           id = data.id
-          nextEmail = typeof data.email === 'string' ? data.email : ''
-          nextGuest = Boolean(data.guest)
+          nextWallet = typeof data.wallet === 'string' ? data.wallet : ''
           nextSpaces = Array.isArray(data.spaces) ? new Set(data.spaces.map((s: { id: string }) => s.id)).size : 0
           const query = new URLSearchParams(location.search)
           if (nextSpaces && query.has('project')) {
@@ -156,11 +151,10 @@ export function AccountBoundary({
     }
     selectPrincipal(id)
     setAccount(id)
-    setEmail(nextEmail)
-    setGuest(nextGuest)
+    setWallet(nextWallet)
     setInstrument(nextPart)
     setSpacesCount(nextSpaces)
-    if (id && !nextGuest) await load(id)
+    if (id) await load(id)
   }, [web, clear, load])
 
   const logout = useCallback(async () => {
@@ -205,8 +199,7 @@ export function AccountBoundary({
     <AccountContext.Provider
       value={{
         id: account ?? '',
-        email,
-        guest,
+        wallet,
         instrument,
         spacesCount,
         checked: account !== null,

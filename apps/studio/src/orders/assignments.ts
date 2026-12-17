@@ -13,7 +13,7 @@ export type Confirmation = {
 }
 export type Musician = {
   name: string
-  email: string
+  wallet: string
   signer?: string
   confirmation?: Confirmation | null
 }

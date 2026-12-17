@@ -19,7 +19,7 @@ beforeAll(() => { initSync({module: readFileSync('generated/stemproof_bg.wasm')}
 
 test('binds a random project and order to a verified policy, payer and distinct sources', async () => {
   const musicians = [0,1,2].map(slot=>{
-    const person={name:'', email:'',signer:policy.signers[slot].publicKey}
+    const person={name:'', wallet:'',signer:policy.signers[slot].publicKey}
     return {...person,confirmation:confirmAssignment(policy,slot,person)}
   })
   const draft = { ...createProject(), people:{producer:'',client:'',musicians}, payer:purchase.payer, editor:policy.signers[3].publicKey,

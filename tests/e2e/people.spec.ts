@@ -53,17 +53,13 @@ test('client brief, producer invitation, saved progress and independent musician
   await page.getByLabel('Producer name').fill('Alex')
   await page.getByLabel('Client name').fill('Sound Room')
   await page.getByLabel('Who played drums').fill('River')
-  await page.getByLabel('Email for drums').fill('river@example.com')
+  await expect(page.getByLabel('Stellar wallet for drums')).toBeVisible()
   await page.getByLabel('Who played bass').fill('Other musician')
   await page.getByRole('button', { name: 'Invite a reviewer' }).click()
   await page.getByLabel('Reviewer name').fill('Sam')
-  await page.getByLabel('Reviewer email').fill('sam@example.com')
-  await expect(page.getByText('Draft reviewer email')).toHaveAttribute('href', /Independent%20reviewer/)
+  await expect(page.getByText('Copy request for reviewer')).toBeVisible()
   await page.getByRole('button', { name: 'Done' }).click()
-  expect(decodeURIComponent((await page.getByText('Draft email').getAttribute('href')) ?? '')).toContain(
-    'Sam · sam@example.com',
-  )
-  await expect(page.getByText('Draft email')).toHaveAttribute('href', /^mailto:/)
+  await expect(page.getByText('Copy invitation').first()).toBeVisible()
   await page.getByText('Review team and payouts').click()
   const guest = await browser.newPage({ viewport: { width: 375, height: 812 }, offline: true })
   try {

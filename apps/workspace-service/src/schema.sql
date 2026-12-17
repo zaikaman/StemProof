@@ -1,6 +1,5 @@
 create table if not exists identities (
- id uuid primary key default gen_random_uuid(), subject text unique, email text not null,
- notifications boolean not null default true, public_key text, expires timestamptz
+ id uuid primary key default gen_random_uuid(), wallet text not null unique, public_key text, expires timestamptz
 );
 -- Only the owning session can read the encrypted OpenPGP secret key.
 create table if not exists transfer_vaults (
@@ -10,8 +9,8 @@ create table if not exists transfer_vaults (
 create table if not exists sessions (
  digest text primary key, principal uuid references identities on delete cascade, expires timestamptz not null
 );
-create table if not exists logins (
- digest text primary key, state text not null, verifier text not null, nonce text not null, expires timestamptz not null
+create table if not exists wallet_logins (
+ digest text primary key, wallet text not null, nonce text not null, expires timestamptz not null
 );
 create table if not exists spaces (
  id uuid primary key, name text not null, owner uuid not null references identities
@@ -26,7 +25,9 @@ create table if not exists members (
  project uuid, foreign key(space,project) references campaigns(space,id), primary key(space,principal)
 );
 create table if not exists invites (
- digest text primary key, space uuid references spaces, email text not null, role text not null,
+ digest text primary key, space uuid not null references spaces, wallet text, role text not null,
+ id uuid not null unique default gen_random_uuid(), part text, issuer uuid not null references identities,
+ purpose text not null check ((purpose='wallet' and wallet is not null) or (purpose='link' and wallet is null)),
  project uuid, foreign key(space,project) references campaigns(space,id), expires timestamptz not null
 );
 create table if not exists parcels (
@@ -86,6 +87,8 @@ do $$ begin
    alter table members drop constraint if exists members_role_check;
    alter table members drop constraint if exists members_role_v2;
    alter table members add constraint members_role_v3 check(role in ('owner','admin','producer','editor','musician','client'));
+ end if;
+ if not exists(select 1 from pg_constraint where conrelid='invites'::regclass and conname='invites_role_check') then
    alter table invites add constraint invites_role_check check(role in ('admin','producer','editor','musician','client'));
  end if;
 end $$;
@@ -96,7 +99,7 @@ create table if not exists campaign_confirmations (
 create index if not exists trust_expiry on trust_challenges(expires);
 create index if not exists trust_audit on trust_events(at);
 
-alter table logins add column if not exists resume_join boolean not null default false;
+
 alter table identities add column if not exists display_name text;
 alter table identities add column if not exists setup text not null default 'start';
 -- Preserve existing grants while permitting distinct project roles in one space.
@@ -112,18 +115,21 @@ create table if not exists project_revisions (
  primary key(space,project,actor,revision), unique(project,actor,operation)
 );
 alter table members add column if not exists part text;
-alter table invites add column if not exists part text;
-alter table invites add column if not exists purpose text not null default 'legacy';
-alter table invites add column if not exists issuer uuid references identities;
-alter table invites add column if not exists job uuid unique;
-alter table invites add column if not exists id uuid not null default gen_random_uuid();
-create unique index if not exists invite_id on invites(id);
-create index if not exists invite_recipient on invites(email,expires);
+-- Keep auth tables private on installations that protect identities with RLS.
+do $$
+begin
+  if (select relrowsecurity from pg_class where oid='identities'::regclass) then
+    alter table sessions enable row level security;
+    alter table invites enable row level security;
+    alter table wallet_logins enable row level security;
+  end if;
+end $$;
+create index if not exists wallet_recipient on invites(wallet,expires);
 alter table parcels add column if not exists part text;
 alter table parcels add column if not exists digest text;
 alter table parcels add column if not exists opened timestamptz;
 alter table parcels add column if not exists created timestamptz not null default now();
-create index if not exists invite_scope on invites(space,project,email);
+create index if not exists wallet_scope on invites(space,project,wallet);
 create table if not exists inbox_events (
  id uuid primary key, space uuid not null, project uuid not null, recipient uuid not null references identities,
  kind text not null, part text, expires timestamptz not null, opened timestamptz,
@@ -131,11 +137,6 @@ create table if not exists inbox_events (
 );
 alter table inbox_events add column if not exists parcel uuid references parcels(id) on delete cascade;
 create index if not exists inbox_scope on inbox_events(space,project,recipient,expires);
-create table if not exists notification_jobs (
- id uuid primary key, expires timestamptz not null, attempts int not null default 0,
- due timestamptz not null default now(), sent timestamptz
-);
-create index if not exists pending_mail on notification_jobs(due) where sent is null;
 
 -- S3 PUT cannot roll back with PostgreSQL. Reserve a unique object key before
 -- the write and clear the reservation in the transaction that publishes it.

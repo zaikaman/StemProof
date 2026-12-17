@@ -83,7 +83,7 @@ const topics = [
   ],
   [
     'Continue an invitation',
-    'Sign in with the invited Google account and open Inbox. Email invitations also arrive by email. Private links appear in Inbox without an email. Accept to join or decline to dismiss the invitation. For wallet enrollment, reconnect the same Stellar wallet and sign the request to join the roster.',
+    'Sign in with the invited Stellar wallet and open Inbox, or open a shareable link and sign in. Review the role before accepting. For wallet enrollment, reconnect the same Stellar wallet and sign the request to join the roster.',
   ],
   [
     'Verify a delivery',

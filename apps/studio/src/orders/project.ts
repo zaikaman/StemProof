@@ -9,7 +9,7 @@ export type Arrangement = { masterFrames: number; tracks: Track[] }
 export type People = {
   producer: string
   client: string
-  reviewer?: { name: string; email: string }
+  reviewer?: { name: string }
   musicians: Musician[]
 }
 export type Project = {

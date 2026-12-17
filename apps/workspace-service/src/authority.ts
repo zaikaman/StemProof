@@ -77,7 +77,7 @@ export async function authorize(sql: postgres.Sql, authority: Profile, text: str
       join identities i on i.id=b.actor
       left join enrollment_proofs e on e.binding=b.id
       where b.project=c.id and (t.id is null or b.id=any(t.bindings))
-        and i.subject is not null and (i.expires is null or i.expires>now())
+        and (i.expires is null or i.expires>now())
         and not exists(select 1 from trust_revocations where binding=b.id)
       order by b.id limit 5
     ) roster on true

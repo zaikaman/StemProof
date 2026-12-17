@@ -31,7 +31,7 @@ test('isolated authority verifies four accounts and three destinations before si
   async function member(role: string, part: string | null = null) {
     const id = randomUUID(),
       token = secret()
-    await sql`insert into identities(id,subject,email) values(${id},${randomUUID()},${id + '@example.test'})`
+    await sql`insert into identities(id,wallet) values(${id},${Keypair.random().publicKey()})`
     await sql`insert into sessions values(${digest(token)},${id},now()+interval '1 hour')`
     if (role === 'owner') {
       await sql`insert into spaces values(${space},'Studio',${id})`
@@ -55,7 +55,7 @@ test('isolated authority verifies four accounts and three destinations before si
   assert.equal((await send('{}', secret())).status, 403)
   assert.equal((await send('{')).status, 403)
   assert.equal((await send('x'.repeat(32769))).status, 413)
-  const api = service(sql, origin, undefined!, undefined!, undefined!, profile)
+  const api = service(sql, origin, undefined!, profile)
   let revision = 0
   const path = origin + '/api/v2/spaces/' + space + '/projects/' + project + '/'
   async function request(cookie: string, op: string, fields?: object, status = 200) {
@@ -184,7 +184,7 @@ test('isolated authority verifies four accounts and three destinations before si
   assert.equal((await send(canonical({ ...closed.payload, asOf: Date.now() }))).status, 403)
   assert.equal(verify(closed), 1)
   assert.equal(verify(closed, 'historical'), 0)
-  const disabled = service(sql, origin, undefined!, undefined!, undefined!)
+  const disabled = service(sql, origin, undefined!)
   const historical = await disabled.request(path + route, { headers: { cookie: owner } })
   assert.deepEqual(await historical.json(), closed)
   await assert.rejects(authenticate(closed, [profile], { space, project }, false))

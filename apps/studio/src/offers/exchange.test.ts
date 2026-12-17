@@ -211,7 +211,7 @@ test('fixed arrangement and restored consent states display the exact reviewed i
   const response = await signConsent(makeOffer(round, 1), sources[1]!, keys[1]!)
   round = acceptConsent(round, encode(response))
   const musicians = keys.map(({ publicKey }, slot) => {
-    const person = { name: '', email: '', signer: publicKey }
+    const person = { name: '', wallet: '', signer: publicKey }
     return { ...person, confirmation: confirmAssignment(policy, slot, person) }
   })
   const render = (confirmed = true) =>

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import type { Root, Scope } from '../../packages/ui/src/managedTrust.ts'
 
 // Exercise the real compiled site against the in-process Hono application and
-// disposable database. A test session replaces only the external OIDC login.
+// disposable database with a pre-authenticated wallet session.
 export async function connectedSetup(
   scope: Scope,
   root: Root,
@@ -57,10 +57,7 @@ export async function connectedSetup(
     await page.getByRole('button', { name: 'Sign in to Team' }).click()
     const accountMenu = page.getByRole('dialog', { name: 'Account and identity' })
     await expect(accountMenu.getByText('Ready', { exact: true })).toBeVisible()
-    await expect(accountMenu.getByRole('link', { name: 'Sign in with email' })).toHaveAttribute(
-      'href',
-      '/api/v1/login',
-    )
+    await expect(accountMenu.getByRole('button', { name: 'Connect wallet to sign in' })).toBeVisible()
     await page.context().addCookies([
       {
         name: '__Host-sp-session',
@@ -71,24 +68,10 @@ export async function connectedSetup(
       },
     ])
     const base = 'https://localhost/?' + new URLSearchParams(scope)
-    const resume = 'https://localhost/?resume=join#team'
     const invitation = '#join/' + crypto.randomUUID().replaceAll('-', '').repeat(2)
-    await page.goto(base + '#team')
-    await page.evaluate(
-      (hash) =>
-        sessionStorage.setItem(
-          'sp-join',
-          JSON.stringify({
-            hash,
-            until: Date.now() + 60000,
-          }),
-        ),
-      invitation,
-    )
-    await page.goto(resume)
+    await page.goto('https://localhost/' + invitation)
     await expect(page.getByRole('button', { name: 'Accept invitation' })).toBeVisible()
     expect(new URL(page.url()).hash).toEqual(invitation)
-    expect(await page.evaluate(() => sessionStorage.getItem('sp-join'))).toBeNull()
     await page.goto(base + '#team')
     const sections = page.getByRole('navigation', { name: 'Team sections' })
     await expect(sections.getByRole('button', { name: 'Inbox', exact: true })).toBeVisible()

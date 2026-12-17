@@ -2,14 +2,14 @@
 
 For hosted wallet enrollment, deploy the [isolated testnet signer](../../apps/signing-service/README.md) separately from the workspace API. Configure the workspace authority and supply independently verified public roots to the frontend build. Provision the issuer separately before deploying. A code release does not rotate its key.
 
-Use one stable HTTPS frontend origin for the verifier, Studio and login callback. Vercel proxies both workspace API versions to Heroku. The separate receipt collector and the offline demo keep their existing setup.
+Use one stable HTTPS frontend origin for the verifier, Studio and wallet sign-in. Vercel proxies both workspace API versions to Heroku. The separate receipt collector and the offline demo keep their existing setup.
 
 ## Heroku
 
 1. Reserve the Vercel project domain. Create a Heroku Cedar app with the classic Node.js buildpack and use the repository root. The [buildpack](https://devcenter.heroku.com/articles/nodejs-classic-buildpack-builds) runs `heroku-postbuild` to check the workspace service without compiling the Windows downloads. Keep development dependencies available during the build.
-2. In Heroku Config Vars set the required values from [the workspace guide](../../apps/workspace-service/README.md#run) and [.env.example](../../.env.example). Use the Vercel HTTPS origin for `WORKSPACE_ORIGIN` and register that origin plus `/api/v1/callback` with the identity provider. Omit `PORT` and `WORKSPACE_BIND`. Heroku assigns the port and the Procfile binds all interfaces.
-3. Use dedicated PostgreSQL with a trusted certificate and `sslmode=verify-full`. Check the provider URL before deployment. Keep R2 private. Review router and application logs for sensitive query parameters including callback codes, restrict access and configure rate limits before admitting users. The Heroku URL remains directly reachable.
-4. Deploy the reviewed main branch including the workspace sources and template. Start one non-sleeping web dyno. Startup applies the schema and starts notification and cleanup jobs. Check `/ready` on the Heroku URL for database connectivity.
+2. In Heroku Config Vars set the required values from [the workspace guide](../../apps/workspace-service/README.md#run) and [.env.example](../../.env.example). Use the Vercel HTTPS origin for `WORKSPACE_ORIGIN`. Omit `PORT` and `WORKSPACE_BIND`. Heroku assigns the port and the Procfile binds all interfaces.
+3. Use a dedicated PostgreSQL database with a trusted certificate and `sslmode=verify-full`. Check the provider URL and [wallet migration steps](../../apps/workspace-service/README.md#wallet-migration) before deployment. Keep R2 private. Review router and application logs for sensitive query parameters, restrict access and configure rate limits before admitting users. The Heroku URL remains directly reachable.
+4. Deploy the reviewed main branch including the workspace sources and template. Start one non-sleeping web dyno. Startup applies the schema and starts cleanup jobs. Check `/ready` on the Heroku URL for database connectivity.
 
 ## Vercel
 

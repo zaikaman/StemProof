@@ -65,7 +65,7 @@ async function signOrder(payer: string) {
     return { publicKey: wrapped.publicKey, reopen }
   }))
   const musicians=sessions.map((session,slot)=>{
-    const person={name:policy.signers[slot]!.displayLabel,email:'',signer:session.publicKey}
+    const person={name:policy.signers[slot]!.displayLabel,wallet:'',signer:session.publicKey}
     return {...person,confirmation:confirmAssignment(policy,slot,person)}
   })
   const {context, terms} = await prepareProject({
