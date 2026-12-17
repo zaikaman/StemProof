@@ -1,11 +1,12 @@
+import { useWallet } from './wallet/WalletContext'
 import { useEffect, useRef, useState } from 'react'
 import { liveQuery } from 'dexie'
 import { IconChevronDown } from '@stemproof/ui'
 import type { Policy } from '@stemproof/stellar'
 import { db, principal } from './orders/db'
 import { copyDraft, key, packDraft, unpackDraft, saveDraft, type Draft } from './orders/draft'
-import { checksum, transferKey, vault } from './sealed'
-import { KeyInput } from './Team'
+import { checksum } from './sealed'
+import { KeyInput, unlockFiles } from './Team'
 
 type Props = {
   policy: Policy
@@ -29,8 +30,13 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
   }, [active, policy, project])
   const path = '/api/v2/spaces/' + space + '/projects/' + remote + '/revisions'
   const scope = principal + path
+  const {wallet, openModal} = useWallet()
   const form = useRef<HTMLFormElement>(null)
-  useEffect(() => () => stop.current(), [scope])
+  const session = useRef(0)
+  useEffect(() => () => {
+    session.current++
+    stop.current()
+  }, [scope, wallet])
   async function request(suffix: string, bytes?: Uint8Array) {
     const r = await fetch(path + suffix, {
       cache: 'no-store',
@@ -49,12 +55,14 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
     return r
   }
   async function connect(load: boolean, recovery?: File) {
+    const startSession = session.current
     wait(true)
     fail('')
     tell('')
     try {
-      const { backup, pass } = await transferKey(new FormData(form.current!),principal)
-      const box = await vault(backup, pass)
+      if (!wallet) return openModal({autoClose:true})
+      const box = await unlockFiles(wallet, !load && !recovery)
+      if (session.current !== startSession) return
       if (recovery) {
         if (recovery.size > 42 * 1024 * 1024) throw Error('Choose a local encrypted project backup.')
         const bytes = await box.read(new Uint8Array(await recovery.arrayBuffer()))
@@ -93,7 +101,7 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
           if (!confirm('Confirm the encrypted backup finished downloading before replacing the local draft.'))
             return
         }
-        if (!form.current) return
+        if (!form.current || session.current !== startSession) return
         previous = await saveDraft(policy, draft, local?.updatedAt ?? 0)
         await restore(draft, previous)
         tell('Synced version ' + version)
@@ -103,7 +111,7 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
         if (!(await db.projects.get(id))) throw Error('Save the project with three recordings first.')
       }
       form.current?.reset()
-      if (!form.current) return
+      if (!form.current || session.current !== startSession) return
       watching.current = id
       let closed = false,
         queue = Promise.resolve()
@@ -116,6 +124,7 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
             .then(async () => {
               if (closed) return
               const bytes = await box.write(await packDraft(policy, row.data as Draft, scope, version + 1))
+              if (closed) return
               const query =
                 '?' +
                 new URLSearchParams({
@@ -155,7 +164,7 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
       }
       start(true)
     } catch (e) {
-      fail(e instanceof Error ? e.message : 'Check your transfer key and try again.')
+      fail(e instanceof Error ? e.message : 'Check your wallet and try again.')
     } finally {
       wait(false)
     }
@@ -165,7 +174,7 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
       <h3>Private project sync</h3>
       <p className="room-note">
         Only you can reopen this encrypted copy. Sync includes the three recordings, arrangement, brief, team
-        details and approvals. Keep your transfer key backup. It stays unlocked until you stop sync or leave
+        details and approvals. Your wallet unlocks this copy until you stop sync or leave
         this project.
       </p>
       {active ? (
@@ -195,7 +204,7 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
               {recoveryOpen && (
                 <div className="sp-card-subtle mt-2">
                   <p>
-                    Use the same transfer key. Only the recordings, arrangement and title carry over. Review the
+                    Use the same wallet. Only the recordings, arrangement and title carry over. Review the
                     new campaign and request fresh approvals.
                   </p>
                   <input

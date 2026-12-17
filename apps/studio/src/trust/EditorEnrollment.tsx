@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import { canonical, provisionedRoots, type Scope } from '@stemproof/ui'
 import { TESTNET_IDENTITY } from '../../../../packages/stellar/src/identity'
 import { principal } from '../orders/db'
-import { KeyManager } from '../keys/KeyManager'
+import { useWallet } from '../wallet/WalletContext'
+import { StrKey } from '@stemproof/stellar'
+import { proofBytes } from '@stemproof/ui'
 import { hex } from '../keys/keyfile'
-import type { KeySession } from '../keys/session'
+
 
 export function EditorEnrollment({ scope, refresh }: { scope: Scope; refresh: () => void }) {
-  const [session, setSession] = useState<KeySession | null>(null)
+  const { wallet, openModal } = useWallet()
   const [needed, show] = useState(false)
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
@@ -46,10 +48,13 @@ export function EditorEnrollment({ scope, refresh }: { scope: Scope; refresh: ()
   }, [base])
   if (!needed) return null
   async function register() {
-    if (!session?.enroll || !principal || session.role !== 'editor') return
+    if (!wallet) return openModal({ autoClose: true })
+    if (!principal) return
     wait(true)
     fail('')
     try {
+      const {prepareTransfers} = await import('../Team')
+      await prepareTransfers(wallet)
       const { revision } = await request('trust')
       const fields = {
         expectedRevision: revision,
@@ -58,7 +63,7 @@ export function EditorEnrollment({ scope, refresh }: { scope: Scope; refresh: ()
         role: 'editor',
         part: 'Editor',
         payout: null,
-        publicKey: session.publicKey,
+        publicKey: hex(StrKey.decodeEd25519PublicKey(wallet.account)),
       }
       const { statement, id, expires, nonce, subjectProof } = await request('challenges', fields)
       const end = Date.parse(expires)
@@ -87,14 +92,14 @@ export function EditorEnrollment({ scope, refresh }: { scope: Scope; refresh: ()
         expectedRevision: revision,
         challengeId: id,
         subjectProof,
-        keyProof: hex(await session.enroll(statement)),
+        keyProof: await wallet.proveEditor(new TextDecoder().decode(proofBytes('key', statement))),
+        payoutFormat: 'sep53',
         payoutProof: null,
       })
-      session.lock()
       show(false)
       refresh()
     } catch {
-      fail('Could not verify the editor key. Check your project and account, then try again.')
+      fail('Could not verify the editor wallet. Check your project and account, then try again.')
     } finally {
       wait(false)
     }
@@ -103,15 +108,14 @@ export function EditorEnrollment({ scope, refresh }: { scope: Scope; refresh: ()
     <section className="my-4">
       <h3>Who signs the final mix?</h3>
       <p className="room-note">
-        Use your editor key to register for this project. Your key stays on this device.
+        Use the same Stellar wallet to register and sign the finished WAV. First setup asks for two signatures to protect private files.
       </p>
-      <KeyManager editor onSession={setSession} />
       <button
         className="fc-btn fc-btn-primary mt-3"
-        disabled={!session || busy}
+        disabled={busy}
         onClick={() => void register()}
       >
-        Verify my editor key
+        {wallet ? 'Sign as editor' : 'Connect wallet'}
       </button>
       {error && <p role="alert">{error}</p>}
     </section>

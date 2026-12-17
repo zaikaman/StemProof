@@ -1,8 +1,9 @@
+import { useWallet } from './wallet/WalletContext'
 import { useEffect, useRef, useState } from 'react'
 import { projectScope } from '@stemproof/ui'
 import { principal } from './orders/db'
-import { api, KeyInput, type Overview, type Parcel } from './Team'
-import { checksum, transferKey, unseal } from './sealed'
+import { api, KeyInput, unlockFiles, type Overview, type Parcel } from './Team'
+import { checksum } from './sealed'
 import { parts } from './offers/wire'
 
 export default function Inbox({
@@ -19,6 +20,7 @@ export default function Inbox({
   const [items, setItems] = useState<Parcel[]>([])
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
+  const {wallet, openModal} = useWallet()
   const form = useRef<HTMLFormElement>(null)
   const current = useRef(review)
   current.current = review
@@ -56,11 +58,12 @@ export default function Inbox({
     wait(true)
     fail('')
     try {
-      const { backup, pass } = await transferKey(new FormData(form.current!),principal)
+      if (!wallet) return openModal({autoClose:true})
+      const box = await unlockFiles(wallet)
       const data = new Uint8Array(await api<ArrayBuffer>(path + 'download?id=' + p.id, undefined, true))
       if (!p.digest || (await checksum(data)) !== p.digest)
         throw Error('Check this transfer in Team. Ask for a fresh copy.')
-      const bytes = await unseal(data, backup, pass)
+      const bytes = await box.open(data)
       const kind = p.kind
       if (kind !== 'brief' && kind !== 'quote' && kind !== 'consent') return
       if (kind !== 'brief') {
@@ -74,7 +77,7 @@ export default function Inbox({
       setItems((rows) => rows.map((r) => (r.id === p.id ? { ...r, opened: new Date().toISOString() } : r)))
       form.current?.reset()
     } catch (e) {
-      fail(e instanceof Error ? e.message : 'Check the transfer key and retry.')
+      fail(e instanceof Error ? e.message : 'Check your wallet and retry.')
     } finally {
       wait(false)
     }
@@ -88,7 +91,7 @@ export default function Inbox({
     >
       <h3>{brief ? 'Client briefs' : 'Returned approvals'}</h3>
       <p className="room-note">
-        Unlock a response with your transfer key. Review it against the current project before continuing.
+        Unlock a response with your wallet. Review it against the current project before continuing.
       </p>
       <fieldset disabled={busy || disabled} className="fieldset-reset">
         <div className="room-list">

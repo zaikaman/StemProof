@@ -1,5 +1,5 @@
 import { AccountBoundary } from './AccountBoundary'
-import deployment from '../../../fixtures/trust/deployment.json'
+import { TESTNET_IDENTITY as deployment } from '../../../packages/stellar/src/identity'
 import { createContext, useEffect, lazy, Suspense, useState, type ReactNode } from 'react'
 import { ShareContext, type Share } from './shareContext'
 import { Dialog } from '@stemproof/ui'
@@ -35,7 +35,7 @@ export function useCollaboration(provided?: boolean) {
           !controller.signal.aborted &&
           info?.collaboration === true &&
           info.network === 'testnet' &&
-          info.profile === deployment.profile &&
+          info.profile === deployment.epoch &&
           info.checkout === deployment.checkout
         )
           setAvailable(true)

@@ -178,9 +178,12 @@ export async function authorize(sql: postgres.Sql, authority: Profile, text: str
         Date.parse(s.expires) > r.proven.getTime() &&
         parts.delete(r.part.toLowerCase()),
     )
+    check(!keys.has(r.public_key))
     keys.add(r.public_key)
     check(/^[0-9a-f]{64}$/.test(r.public_key))
-    await verify(Buffer.from(r.public_key, 'hex'), proofBytes('key', s), r.key_proof)
+    const combined = r.role === 'musician' && r.payout === StrKey.encodeEd25519PublicKey(Buffer.from(r.public_key, 'hex'))
+    if (combined) check(r.sep53 && r.key_proof === r.payout_proof)
+    else await verify(Buffer.from(r.public_key, 'hex'), proofBytes('key', s), r.key_proof, r.role === 'editor' && r.sep53)
     if (r.role === 'editor') {
       check(
         r.part === 'Editor' && !r.payout && ['editor', 'owner', 'producer', 'admin'].includes(r.membership),
@@ -189,11 +192,12 @@ export async function authorize(sql: postgres.Sql, authority: Profile, text: str
       check(r.role === 'musician' && r.membership === 'musician' && r.assignment === r.part.toLowerCase())
       check(StrKey.isValidEd25519PublicKey(r.payout))
       const wallet = StrKey.decodeEd25519PublicKey(r.payout)
-      keys.add(Buffer.from(wallet).toString('hex'))
+      const destination = Buffer.from(wallet).toString('hex')
+      check(combined || !keys.has(destination))
+      keys.add(destination)
       await verify(wallet, proofBytes('payout', s), r.payout_proof, r.sep53)
     }
   }
-  check(keys.size === 8)
   const policy = policyBytes(
     p.id,
     p.issuedAt,

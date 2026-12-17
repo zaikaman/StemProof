@@ -2,6 +2,11 @@ create table if not exists identities (
  id uuid primary key default gen_random_uuid(), subject text unique, email text not null,
  notifications boolean not null default true, public_key text, expires timestamptz
 );
+-- Only the owning session can read the encrypted OpenPGP secret key.
+create table if not exists transfer_vaults (
+ principal uuid primary key references identities on delete cascade,
+ wallet text not null, nonce uuid not null, salt text not null, encrypted text not null
+);
 create table if not exists sessions (
  digest text primary key, principal uuid references identities on delete cascade, expires timestamptz not null
 );

@@ -1,6 +1,16 @@
 # Staging and rollback
 
-15 December 2026. The reviewed profile is [testnet-p30-20261215](../../fixtures/trust/deployment.json). Only local staging has been exercised. No provider credentials belong in the build or browser.
+## Wallet checkout
+
+The December 17 Stellar testnet [upload](https://stellar.expert/explorer/testnet/tx/784ebcd7ab64f0b8fe5e709c57fcb71adcf2d8781352e25bc324993f20b7b1ab) and [deployment](https://stellar.expert/explorer/testnet/tx/cb8b6dfd129efeac502b89b64287d92d501696974cbae372a95d11107837e575) created the checkout in [testnet-p30-20261217](../../packages/stellar/src/identity.ts) at ledger 6290062. These transactions provide deployment evidence only. The [December 15 deployment](../../fixtures/trust/deployment.json) remains the source of the two historical purchases.
+
+Before publishing the updated site, coordinate the workspace API, authority and collector. Use WORKSPACE_PROFILE and WORKSPACE_CHECKOUT from [.env.example](../../.env.example) and RECEIPT_PROFILE=testnet-p30-20261217. Provision the [signing authority](full-orbit-trust.md) with the new deployment digest and a reviewed ledger interval starting at or after deployment. Keep the previous collector available for outstanding jobs. Never move existing orders to a different contract. Start a fresh roster and request new approvals for a new purchase. Existing WAVs retain their original policy, validator snapshot and brief. For CLI proof checks pass the corresponding --epoch explicitly.
+
+A musician registers with one SEP-53 proof covering the challenge, public key and matching payout. The issuer checks both fields and excludes wallets already assigned to another participant. Each approval signs UTF-8 text consisting of the exact action, a line feed and the lowercase 64-character hex digest. Actions are `StemProof: sign quote`, `StemProof: approve license` and `StemProof: sign edition`. The digest already commits to the reviewed inputs. Check those details in Studio before approving the digest in the wallet. The contract checks final consent and the offline verifier checks the signed order and edition. The downloaded legacy signing tool remains available for earlier keys.
+
+## Release checks
+
+No provider credentials belong in the build or browser.
 
 1. Confirm operator authorization, exact HTTPS studio and collector origins, reset checkpoint, current validator membership, code and SAC. Review [wallet dependency advisories](../build/dependencies.md). Pin the release source and keep the prior studio archive, collector image digest and consistent volume snapshot.
 2. Build from main using [the Windows toolchain](../build/toolchain.md). Set only the public VITE_RECEIPT_ORIGIN to the approved bare HTTPS origin before `pnpm release`. The default loopback configuration is for local use. Never upload that configuration to Pages. Confirm the studio _headers allows that origin and testnet RPC. Varial uses the local extension. No wildcard wallet host is needed. Downloaded HTML has its own offline policy.

@@ -219,3 +219,49 @@ fn independent_brief_uses_bounded_canonical_fields() {
         );
     }
 }
+
+#[test]
+fn wallet_approvals_bind_action_slot_destination_and_master_offline() {
+    use ed25519_dalek::{Signer, SigningKey};
+    use stemproof_package::{
+        digest,
+        scalars::{Address, Fixed},
+    };
+    let generate = || {
+        let mut bytes = [0; 32];
+        getrandom::fill(&mut bytes).unwrap();
+        SigningKey::from_bytes(&bytes)
+    };
+    let mut m = manifest();
+    let keys = [generate(), generate(), generate()];
+    for (item, key) in m.purchase.items.iter_mut().zip(&keys) {
+        item.musician = Fixed(key.verifying_key().to_bytes());
+        item.payee = Address(item.musician.0);
+    }
+    let order = digest::order(&m.purchase);
+    for (item, key) in m.purchase.items.iter_mut().zip(&keys) {
+        let digest = digest::consent(order, item.slot);
+        let payload = format!(
+            "Stellar Signed Message:\nStemProof: approve license\n{}",
+            hex::encode(digest.0)
+        );
+        item.signature = Fixed(key.sign(&Sha256::digest(payload)).to_bytes());
+        assert!(signatures::verify_musician(item, digest, item.signature, true).is_err());
+        let mut redirected = item.clone();
+        redirected.payee = Address(generate().verifying_key().to_bytes());
+        assert!(signatures::verify_musician(&redirected, digest, item.signature, false).is_err());
+    }
+    signatures::verify_consents(&m.purchase).unwrap();
+    let editor = generate();
+    m.edition.editor = Fixed(editor.verifying_key().to_bytes());
+    let payload = format!(
+        "Stellar Signed Message:\nStemProof: sign edition\n{}",
+        hex::encode(m.edition.digest(&m.purchase).0)
+    );
+    m.edition.signature = Fixed(editor.sign(&Sha256::digest(payload)).to_bytes());
+    m.edition.verify(&m.purchase).unwrap();
+    m.edition.master_digest.0[0] ^= 1;
+    assert!(m.edition.verify(&m.purchase).is_err());
+    m.purchase.items[1].signature = m.purchase.items[0].signature;
+    assert_eq!(signatures::verify_consents(&m.purchase), Err(1));
+}

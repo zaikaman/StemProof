@@ -1,6 +1,6 @@
-import { checkRecipe, singleQuoteDigest, termsDigest, verifySignature } from '@stemproof/generated/stemproof.js'
+import { checkRecipe, singleQuoteDigest, termsDigest, verifyMusician } from '@stemproof/generated/stemproof.js'
 import type { Context, Item, Policy, Terms } from '@stemproof/stellar'
-import { TESTNET_IDENTITY as TESTNET } from '../../../../packages/stellar/src/identity'
+import { LEGACY_TESTNET_IDENTITY, TESTNET_IDENTITY } from '../../../../packages/stellar/src/identity'
 import type { KeySession } from '../keys/session'
 import { bytes, contextKeys, contextOf, encode, fields, hex, now, read, slotIndex, unhex } from './wire'
 
@@ -102,7 +102,7 @@ function validateQuote(value: Quote, request: RequestFile, source: Source, time:
   if (commitment(privateTerms) !== item.terms) throw new Error('Agreement commitment changed.')
   if (BigInt(item.acceptBefore) <= BigInt(time)) throw new Error('Quote expired.')
   matchSource(item, privateTerms, source)
-  if (!verifySignature(unhex(item.musician), message, unhex(value.quoteSignature, 64)))
+  if (!verifyMusician(unhex(item.musician), item.payee, message, unhex(value.quoteSignature, 64), true))
     throw new Error('Invalid quote signature.')
   return value
 }
@@ -116,6 +116,8 @@ export async function createQuote(
   const request = parseRequest(encode(input))
   if (key.role !== 'musician') throw new Error('Unlock a musician key.')
   const { agreement, flags, payee, price, acceptBefore } = proposal
+  if (key.payout && request.checkout !== TESTNET_IDENTITY.checkout) throw Error('Request a new wallet-enabled offer from the producer.')
+  if (key.payout && key.payout !== payee) throw Error('Wallet changed. Review the payout again.')
   const privateTerms = {
     ...request.terms,
     agreement,
@@ -134,7 +136,7 @@ export async function createQuote(
   matchSource(item, privateTerms, source)
   const message = quoteMessage(request, item)
   if (BigInt(acceptBefore) <= BigInt(now())) throw new Error('Choose a future acceptance deadline.')
-  const quoteSignature = hex(await key.sign(message))
+  const quoteSignature = hex(await key.sign(message, 'sign quote'))
   if (reviewed !== encode([input, proposal, source.digest, source.frames])) throw Error('Quote changed. Review again.')
   const value: Quote = { schema: 'stemproof/quote/1', ...contextOf(request), item, privateTerms, quoteSignature }
   return validateQuote(value, request, source, now())
@@ -148,12 +150,14 @@ export function importQuote(
 ): Quote {
   const quote = validateQuote(read(raw) as Quote, parseRequest(encode(request)), source, time)
   const { musician, payee } = quote.item
+  const TESTNET = policy.epoch === LEGACY_TESTNET_IDENTITY.epoch ? LEGACY_TESTNET_IDENTITY : TESTNET_IDENTITY
   if (
     policy.epoch !== TESTNET.epoch ||
     policy.networkPassphrase !== TESTNET.networkPassphrase ||
     policy.protocol !== TESTNET.protocol ||
     policy.deploymentWasmHash !== TESTNET.deploymentWasmHash ||
     policy.checkout !== request.checkout ||
+    policy.checkout !== TESTNET.checkout ||
     policy.nativeSac !== request.nativeSac ||
     !policy.signers.some((s) => s.role === 'editor' && s.publicKey === request.terms.editor) ||
     !policy.signers.some((s) => s.role === 'musician' && s.publicKey === musician && s.payout === payee)

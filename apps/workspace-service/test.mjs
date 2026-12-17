@@ -1,3 +1,4 @@
+import { transferFixture } from './test/transfer.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -5,7 +6,7 @@ import postgres from 'postgres'
 import { Configuration } from 'openid-client'
 import { service, migrate, prune } from './src/service.ts'
 import { digest, secret } from './src/auth.ts'
-import { generate, seal, identify, unseal } from '../studio/src/sealed.ts'
+import { seal, identify, unseal } from '../studio/src/sealed.ts'
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -52,12 +53,13 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
   const initial = await user()
   const owner = await user(),
     other = await user()
-  const call = (cookie, path, body, source = origin) =>
+  const call = (cookie, path, body, source = origin, account) =>
     api.request(origin + '/api/v1/' + path, {
       method: body ? 'POST' : 'GET',
       headers: {
         cookie,
         origin: source,
+        ...(account && { 'X-StemProof-Account': account }),
         'content-type': body instanceof Uint8Array ? 'application/octet-stream' : 'application/json',
       },
       body: body instanceof Uint8Array ? body : JSON.stringify(body),
@@ -164,10 +166,10 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
   )
   assert.equal((await call(other, prefix + 'role', { id: account.id, access: 'admin' })).status, 403)
   assert.equal((await call(guest, 'spaces', { id: randomUUID(), name: 'Forbidden' })).status, 403)
-  const pass = secret()
-  const keys = await generate(pass)
-  const key = keys.publicKey
-  assert.equal((await call(guest, 'key', { key })).status, 200)
+  const recipient = (await call(guest, 'me').then(r => r.json())).id
+  const {pass, record} = await transferFixture(origin, recipient)
+  const key = record.key
+  assert.equal((await call(guest, 'transfer-vault', record, origin, recipient)).status, 200)
   const bytes = await readFile(new URL('../../fixtures/briefs/a.json', import.meta.url))
   const fp = await identify(key)
   await assert.rejects(seal(bytes, key, secret()))
@@ -175,7 +177,6 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
   await assert.rejects(unseal(cipher, key, guest))
   assert.equal((await call(guest, 'renew', {})).status, 403)
   assert.equal((await call(guest, 'profile', profile)).status, 403)
-  const recipient = (await call(guest, 'me').then((r) => r.json())).id
   const parcel = randomUUID()
   const query = new URLSearchParams({ id: parcel, recipient, project, kind: 'request', key: digest(key) })
   const invalid = new URLSearchParams(query)
@@ -189,10 +190,10 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
   const url = prefix + 'download?id=' + parcel
   assert.equal((await call(other, url)).status, 403)
   const received = new Uint8Array(await call(guest, url).then((r) => r.arrayBuffer()))
-  await assert.rejects(unseal(received, keys.privateKey, secret()))
-  assert.deepEqual(Buffer.from(await unseal(received, keys.privateKey, pass)), bytes)
+  await assert.rejects(unseal(received, record.encrypted, secret()))
+  assert.deepEqual(Buffer.from(await unseal(received, record.encrypted, pass)), bytes)
   received[received.length - 4] ^= 1
-  await assert.rejects(unseal(received, keys.privateKey, pass))
+  await assert.rejects(unseal(received, record.encrypted, pass))
   assert.equal((await call(owner, prefix + 'revoke', { id: parcel })).status, 200)
   assert.equal((await call(guest, url)).status, 403)
   await sql`update parcels set expires=now()-interval '1 second'`

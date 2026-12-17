@@ -75,11 +75,11 @@ export function navigation(active: string, _connected = false, pending = 0): Nav
 const topics = [
   [
     'Resume a project',
-    'On this device, open Projects and choose Resume or Manage requests. For a hosted version, open the original team workspace, choose New project and use Open latest version with your transfer key. Wait for a synced version number before changing devices.',
+    'On this device, open Projects and choose Resume or Manage requests. For a hosted version, open the original team workspace, choose New project and use Open latest version with your connected wallet. Wait for a synced version number before changing devices.',
   ],
   [
     'Resolve conflicting edits',
-    'Keep a separate copy before reopening newer work. For a hosted conflict, confirm the encrypted backup finished downloading before replacing local changes. Recover a local conflict backup with the same transfer key. Copies need new campaign details and approvals.',
+    'Keep a separate copy before reopening newer work. For a hosted conflict, confirm the encrypted backup finished downloading before replacing local changes. Recover a local conflict backup with the same wallet. Copies need new campaign details and approvals.',
   ],
   [
     'Continue an invitation',

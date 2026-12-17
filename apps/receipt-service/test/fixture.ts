@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach } from 'vitest'
 import { Store } from '../src/store.ts'
-import { TESTNET } from '../src/config.ts'
+import { LEGACY_TESTNET as TESTNET } from '../src/config.ts'
 
 const read = (name: string) => readFileSync(new URL('../../../fixtures/receipts/a/' + name, import.meta.url), 'utf8')
 const { hash, fee, status, ...record } = JSON.parse(read('capture.json'))

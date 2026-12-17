@@ -25,9 +25,9 @@ import { LinkRow } from './Room'
 import { Collaboration } from './Sharing'
 import { isWebOrigin, joinHash, loginPath, rememberDestination } from './webOrigin'
 import { useContext, useEffect, useState, useRef } from 'react'
-import { useSyncExternalStore } from 'react'
-import { rememberTransfer, forgetTransfer, rememberedTransfer, watchTransfer } from './transferMemory'
-import { generate, identify, seal, unseal, checksum, vault, transferKey } from './sealed'
+import { useWallet } from './wallet/WalletContext'
+import type { PayoutWallet } from '@stemproof/stellar'
+import { generate, identify, seal, checksum, vault } from './sealed'
 import { addresses, type Share, type ParcelKind } from './shareContext'
 
 type Space = { projectTitle?: string; id: string; name: string; role: string; project: string | null }
@@ -264,7 +264,7 @@ function useTeam() {
                 Sign in with email
               </a>
               <p className="room-note">
-                Use the address that received the invitation. Sign out to return to signed-out drafts on this browser. Keep your signing and transfer key backups separate.
+                Use the address that received the invitation. Sign out to return to signed-out drafts on this browser.
               </p>
             </div>
           )
@@ -481,7 +481,7 @@ function GuestForm({ email, part }: { email: string; part: string }) {
                 tell(
                   'Invitation queued for ' +
                     email +
-                    '. They can also accept in Inbox. Share the request after confirming their transfer key.',
+                    '. They can also accept in Inbox. Share the request after confirming their recipient fingerprint.',
                 )
               })
             }}
@@ -512,7 +512,18 @@ function GuestForm({ email, part }: { email: string; part: string }) {
 }
 export function Send({ file }: { file: Share }) {
   const { header, busy, info, user, path, run, tell, space } = useTeam()
+  const [recipient, setRecipient] = useState('')
+  const [fingerprint, setFingerprint] = useState('')
   const [project, choose] = useState(file.reply?.project ?? projectScope()?.project ?? '')
+  const publicKey = info?.members.find(m => m.id === recipient && (!m.project || m.project === project))?.public_key
+  useEffect(() => {
+    let current = true
+    setFingerprint('')
+    if (publicKey) void identify(publicKey).then(value => {
+      if (current) setFingerprint(value)
+    }).catch(() => { if (current) setFingerprint('') })
+    return () => { current = false }
+  }, [publicKey, recipient, project])
   return (
     <>
       {header}
@@ -540,7 +551,7 @@ export function Send({ file }: { file: Share }) {
               const member = info.members.find(
                 (m) => m.id === form.get('person') && (!m.project || m.project === project),
               )
-              if (!member?.public_key) throw Error('Choose a recipient with an encryption key.')
+              if (!member?.public_key) throw Error('Ask the recipient to enable private transfers in Team.')
               const key = await checksum(new TextEncoder().encode(member.public_key))
               const bytes = file.read()
               const encrypted = await seal(bytes, member.public_key, String(form.get('fingerprint')))
@@ -592,7 +603,7 @@ export function Send({ file }: { file: Share }) {
           </label>
           <label className="sp-field">
             Recipient
-            <select className="sp-select" name="person" required>
+            <select className="sp-select" name="person" required value={recipient} onChange={event => setRecipient(event.target.value)}>
               <option value="">Choose a verified recipient</option>
               {info.members
                 .filter(
@@ -651,11 +662,13 @@ export function Send({ file }: { file: Share }) {
               />
             </label>
           )}
-          <label className="sp-field">
-            Recipient fingerprint from a separate channel
-            <input required name="fingerprint" className="sp-input" autoComplete="off" />
-          </label>
-          <button disabled={busy} className="fc-btn fc-btn-primary">
+          {fingerprint && <label className="consent-check" key={project + recipient + fingerprint}>
+            <input required name="fingerprint" value={fingerprint} type="checkbox" />
+            <span>I confirmed this fingerprint with the recipient
+              <code className="block break-all">{fingerprint}</code>
+            </span>
+          </label>}
+          <button disabled={busy || !fingerprint} className="fc-btn fc-btn-primary">
             Encrypt and share
           </button>
         </form>
@@ -823,6 +836,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
   const team = useTeam()
   const { header, controls, feedback, space, path, busy, run, tell, user, info, refresh } = team
   const creation = useProjectCreation(team)
+  const {wallet, openModal} = useWallet()
   const [fingerprint, display] = useState('')
   const [fragment, setFragment] = useState(location.hash)
   useEffect(() => {
@@ -910,9 +924,6 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
     }
   }, [user, account.invitations.length, token, tab])
   const [renaming, setRenaming] = useState<string>()
-  async function backup(data: FormData) {
-    return (await transferKey(data, principal)).backup
-  }
   const available = useContext(Collaboration)
   if (!available)
     return (
@@ -983,7 +994,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
         { id: 'inbox', label: 'Inbox' },
         { id: 'projects', label: 'Projects' },
         { id: 'people', label: 'People' },
-        { id: 'keys', label: 'Keys & transfers' },
+        { id: 'keys', label: 'Transfers' },
         { id: 'account', label: 'Account' },
       ]
     : user
@@ -1014,7 +1025,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
               <summary><IconInfo size={15} /> What’s shared?</summary>
               <p>
                 The service can see workspace names, project titles and membership. Use project codes for
-                sensitive work. Files are encrypted on your device. Signing keys stay separate.
+                sensitive work. Files are encrypted on your device. Your wallet signs agreements.
               </p>
             </details>
           </div>
@@ -1135,7 +1146,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                       My next step
                       <select className="sp-select" name="setup" defaultValue={user.profile.setup}>
                         <option value="start">Create a key</option>
-                        <option value="backup">Check backup</option>
+                        <option value="backup">Enable private transfers</option>
                         <option value="wallet">Connect test wallet</option>
                         <option value="review">Review requests</option>
                       </select>
@@ -1162,9 +1173,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                     }}
                   >
                     {sectionIcons[item.id]}
-                    {item.id === 'keys' ? (
-                      <span>Keys<span className="team-tab-detail"> &amp; transfers</span></span>
-                    ) : item.label}
+                    {item.label}
                     {item.id === 'inbox' && unreadCount > 0 && (
                       <span className="inbox-count">{unreadCount}<span className="team-tab-detail"> unread</span></span>
                     )}
@@ -1350,6 +1359,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                               }
                               submit={(d) =>
                                 void run(async () => {
+                                  if (!wallet) return openModal({autoClose:true})
                                   const bytes = await api<ArrayBuffer>(
                                     path + 'download?id=' + p.id + (p.edition ? '&edition=' + p.edition : ''),
                                     undefined,
@@ -1357,11 +1367,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                                   )
                                   if (p.digest && (await checksum(new Uint8Array(bytes))) !== p.digest)
                                     throw Error('Transfer changed. Ask for a new copy.')
-                                  const data = await unseal(
-                                    new Uint8Array(bytes),
-                                    await backup(d),
-                                    String(d.get('pass')),
-                                  )
+                                  const box = await unlockFiles(wallet)
+                                  const data = await box.open(new Uint8Array(bytes))
                                   await api(path + 'opened', { id: p.id })
                                   if (
                                     p.edition &&
@@ -1572,7 +1579,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                   <div>
                     <h2 id="team-people-title">People</h2>
                     <p className="sp-field-hint">
-                      Members of {space?.name ?? 'this workspace'} and their transfer keys.
+                      Members of {space?.name ?? 'this workspace'} and their private transfer access.
                     </p>
                   </div>
                 </div>
@@ -1599,7 +1606,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                                 'sp-badge ' + (m.public_key ? 'sp-badge-pass' : 'sp-badge-neutral')
                               }
                             >
-                              {m.public_key ? 'Transfer key registered' : 'No transfer key'}
+                              {m.public_key ? 'Private transfers ready' : 'Transfers not enabled'}
                             </span>
                           </div>
                         </div>
@@ -1833,108 +1840,36 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                   <div>
                     <h2 id="team-keys-title">Encrypted transfers</h2>
                     <p className="sp-field-hint">
-                      Download an encrypted transfer key and keep a secure backup. Register its public
-                      fingerprint below. Reopen the same backup on other devices. A replacement key only
-                      works for new files.
+                      Connect the wallet you’ll use to open private files on all your devices.
+                      Only approve the unlock message on this site. Losing this wallet means losing access.
                     </p>
-                  </div>
-                </div>
-                <div className="team-key-grid">
-                  <div className="team-key-card">
-                    <h3>New transfer key</h3>
-                    <Action
-                      className="team-form"
-                      label="Download new key"
-                      submit={(d) =>
-                        void run(async () => {
-                          const key = await generate(String(d.get('pass')))
-                          save('stemproof-transfer.asc', key.privateKey)
-                          tell('Reopen your downloaded key to register it.')
-                        })
-                      }
-                    >
-                      <label className="sp-field">
-                        New transfer passphrase
-                        <input
-                          className="sp-input"
-                          type="password"
-                          name="pass"
-                          autoComplete="new-password"
-                          required
-                          minLength={16}
-                          placeholder="At least 16 characters"
-                          aria-label="New transfer passphrase"
-                        />
-                      </label>
-                    </Action>
-                  </div>
-                  <div className="team-key-card">
-                    <h3>Use a saved key</h3>
-                    <Action
-                      className="team-form"
-                      label="Register or rotate key"
-                      primary
-                      submit={(d) =>
-                        void run(async () => {
-                          const encrypted = await backup(d)
-                          const key = (await vault(encrypted, String(d.get('pass')))).publicKey
-                          const fp = await identify(key)
-                          const current = info.members.find((m) => m.id === user.id)?.public_key
-                          if (
-                            current &&
-                            current !== key &&
-                            !confirm(
-                              'Replace the registered key? Keep your old backup to read older transfers.',
-                            )
-                          )
-                            return
-                          if (principal !== user.id) throw Error('Account changed. Sign in again.')
-                          await api('key', { key })
-                          if (principal === user.id && d.has('remember')) rememberTransfer(user.id, encrypted)
-                          else forgetTransfer()
-                          display(fp)
-                          await refresh()
-                        })
-                      }
-                    >
-                      <KeyInput registering />
-                      <label className="consent-check">
-                        <input type="checkbox" name="remember" /> Keep the encrypted key in this tab until
-                        sign-out or reload. You’ll still need your passphrase.
-                      </label>
-                    </Action>
                   </div>
                 </div>
                 <div className="team-key-footer">
                   <div className="team-row-actions">
-                    <button
-                      type="button"
-                      className="sp-link-btn"
-                      onClick={() =>
-                        void run(async () => {
-                          const key = info.members.find((m) => m.id === user.id)?.public_key
-                          if (key) display(await identify(key))
-                          else tell('Register an encryption key first.')
-                        })
-                      }
-                    >
-                      Show my fingerprint
-                    </button>
-                    <button
-                      type="button"
-                      className="sp-link-btn team-danger"
-                      onClick={() =>
-                        void run(async () => {
-                          await api('key', { key: null })
-                          forgetTransfer()
-                          display('')
+                    {!wallet ? (
+                      <button type="button" className="fc-btn fc-btn-primary" onClick={() => openModal({autoClose:true})}>
+                        Connect wallet
+                      </button>
+                    ) : (
+                      <button type="button" disabled={busy} className="fc-btn fc-btn-primary"
+                        onClick={() => void run(async () => {
+                          const {publicKey: key} = await unlockFiles(wallet, true)
+                          display(await identify(key))
                           await refresh()
-                        })
-                      }
-                    >
-                      Unregister key
-                    </button>
+                          tell('Private transfers are ready.')
+                        })}>
+                        {info.members.some(m => m.id === user.id && m.public_key) ? 'Verify access with wallet' : 'Enable private transfers'}
+                      </button>
+                    )}
                   </div>
+                  <p className="sp-field-hint">First setup asks you to sign twice to confirm this wallet can reopen your files. No payment is sent.</p>
+                  {info.members.some(m => m.id === user.id && m.public_key) && (
+                    <button type="button" className="sp-link-btn" onClick={() => void run(async () => {
+                      const key = info.members.find(m => m.id === user.id)?.public_key
+                      if (key) display(await identify(key))
+                    })}>Show my fingerprint</button>
+                  )}
                   {fingerprint && (
                     <p className="team-fingerprint">
                       Your transfer fingerprint <code>{fingerprint}</code>
@@ -2228,32 +2163,56 @@ function BindingControls({ space, project }: { space: string; project: string })
   )
 }
 
-export function KeyInput({ registering = false }: { registering?: boolean }) {
-  const available = useSyncExternalStore(watchTransfer, () => !!rememberedTransfer(principal))
-  const [other, replace] = useState(false)
-  return (
-    <>
-      {!registering && available && !other ? (
-        <div className="flex flex-wrap gap-2">
-          <input name="remembered" type="hidden" value="yes" />
-          <span>Encrypted key in this tab</span>
-          <button className="sp-link-btn" type="button" onClick={() => replace(true)}>
-            Use another key
-          </button>
-          <button className="sp-link-btn" type="button" onClick={forgetTransfer}>
-            Forget key
-          </button>
-        </div>
-      ) : (
-        <label className="sp-field">
-          Transfer key
-          <input type="file" className="sp-input" name="backup" required accept=".asc" />
-        </label>
-      )}
-      <label className="sp-field">
-        Transfer passphrase
-        <input className="sp-input" type="password" name="pass" required autoComplete="off" />
-      </label>
-    </>
+export function KeyInput() {
+  const {wallet, openModal} = useWallet()
+  return wallet ? (
+    <p className="sp-field-hint">Sign in {wallet.walletName} to unlock this file. Never share the signature.</p>
+  ) : (
+    <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => openModal({autoClose:true})}>
+      Connect wallet
+    </button>
   )
+}
+
+type TransferVault = { wallet: string; nonce: string; salt: string; key: string; encrypted: string }
+
+// Unlock signatures and derived secrets stay in the browser. Only the encrypted
+// OpenPGP backup and its public parameters can leave this function for storage.
+export async function unlockFiles(wallet: PayoutWallet, create = false) {
+  const subject = principal
+  const check = () => {
+    if (!subject || subject !== principal) throw Error('Sign in to the same workspace account and retry.')
+  }
+  check()
+  const {vault: saved} = await api<{vault: TransferVault | null}>('transfer-vault')
+  check()
+  if (saved && saved.wallet !== wallet.account)
+    throw Error('Connect the original transfer wallet ending in ' + saved.wallet.slice(-6) + '.')
+  if (!saved && !create) throw Error('Enable private transfers in Team first.')
+  const nonce = saved?.nonce ?? crypto.randomUUID()
+  const salt = saved?.salt ?? await checksum(crypto.getRandomValues(new Uint8Array(32)))
+  const pass = await wallet.unlockTransfer(subject, nonce, salt)
+  check()
+  if (saved) {
+    const opened = await vault(saved.encrypted, pass)
+    if (await identify(opened.publicKey) !== await identify(saved.key)) throw Error('Transfer account mismatch.')
+    check()
+    return opened
+  }
+  // Wallet implementations which randomize signatures cannot recover this secret.
+  if (pass !== await wallet.unlockTransfer(subject, nonce, salt))
+    throw Error('This wallet cannot reproduce the unlock signature. Choose a different wallet.')
+  const {privateKey: encrypted, publicKey: key} = await generate(pass)
+  const opened = await vault(encrypted, pass)
+  if (await identify(opened.publicKey) !== await identify(key)) throw Error('Could not verify the transfer key.')
+  check()
+  await api('transfer-vault', { wallet:wallet.account, nonce, salt, key, encrypted })
+  check()
+  return opened
+}
+
+export async function prepareTransfers(wallet: PayoutWallet) {
+  const {vault: saved} = await api<{vault: TransferVault | null}>('transfer-vault')
+  if (!saved) await unlockFiles(wallet, true)
+  else if (saved.wallet !== wallet.account) throw Error('Use your registered private transfer wallet.')
 }

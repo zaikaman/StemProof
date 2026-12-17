@@ -1,3 +1,4 @@
+import { transferFixture, attachWallet } from './transfer.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
@@ -7,7 +8,7 @@ import { join } from 'node:path'
 import postgres from 'postgres'
 import { digest, secret } from '../src/auth.ts'
 import { migrate, service } from '../src/service.ts'
-import { generate, identify, seal } from '../../studio/src/sealed.ts'
+import { identify, seal } from '../../studio/src/sealed.ts'
 import { chromium, expect } from '@playwright/test'
 import { paidStudio } from '../../../tests/e2e/studio-fixture.ts'
 import { build } from 'vite'
@@ -81,9 +82,13 @@ test('delivery scope, revision feedback and in-flight revocation', async (t) => 
   }
   for (const u of [player, stranger])
     await sql`insert into members values(${space},${u.id},'reviewer',${project})`
-  const pass = secret()
-  const { publicKey, privateKey } = await generate(pass)
-  await call(player, 'v1/key', { key: publicKey })
+  const {record: transfer, wallet} = await transferFixture(origin, player.id)
+  const publicKey = transfer.key
+  assert.equal((await call(player, 'v1/transfer-vault', transfer)).status, 200)
+  assert.equal((await call(player, 'v1/transfer-vault', transfer)).status, 409)
+  assert.deepEqual(await (await call(stranger, 'v1/transfer-vault')).json(), {vault:null})
+  assert.equal((await call(stranger, 'v1/transfer-vault', undefined, player.id)).status, 412)
+  assert.ok(!JSON.stringify(await (await call(owner, base+'overview')).json()).includes(transfer.encrypted))
   const data = await seal(
     new Uint8Array(await readFile('fixtures/masters/a.wav')),
     publicKey,
@@ -175,6 +180,12 @@ test('delivery scope, revision feedback and in-flight revocation', async (t) => 
   }
   const producer = await profile(owner),
     client = await profile(player)
+  await attachWallet(client, wallet, origin, project)
+  async function connectRecipient() {
+    await form.getByRole('button', {name:'Connect wallet'}).click()
+    await client.getByRole('dialog').locator('.sp-modal-row').filter({hasText:'Varial'}).getByRole('button',{name:'Connect',exact:true}).click()
+    await expect(form.locator('input[type=password], input[type=file]')).toHaveCount(0)
+  }
   await paidStudio(producer, origin + '/#workspace')
   const brief = 'fixtures/briefs/a.json'
   await producer.getByLabel('Client brief JSON').setInputFiles(brief)
@@ -186,15 +197,13 @@ test('delivery scope, revision feedback and in-flight revocation', async (t) => 
   await dialog.getByLabel('Project', { exact: true }).selectOption(project)
   await dialog.locator('[name=person]').selectOption(player.id)
   await dialog.locator('[name=recipientId]').fill(JSON.parse(await readFile(brief, 'utf8')).recipientId)
-  await dialog.locator('[name=fingerprint]').fill(await identify(publicKey))
+  await expect(dialog.locator('[name=fingerprint]')).toHaveValue(await identify(publicKey))
+  await dialog.locator('[name=fingerprint]').check()
   await dialog.getByRole('button', { name: 'Encrypt and share' }).click()
   await dialog.getByText(/Shared with/).waitFor()
   await client.goto(origin + '/#team')
   const form = client.locator('form').filter({ hasText: 'Open protected delivery' })
-  await form
-    .getByLabel('Transfer key')
-    .setInputFiles({ name: 'key.asc', mimeType: 'text/plain', buffer: Buffer.from(privateKey) })
-  await form.getByLabel('Transfer passphrase').fill(pass)
+  await connectRecipient()
   await form.getByRole('button', { name: 'Open protected delivery' }).click()
   await client.getByTestId('policy').setInputFiles('fixtures/trust/policy.json')
   await client.getByTestId('validators').setInputFiles('fixtures/trust/validators.toml')
@@ -254,10 +263,7 @@ test('delivery scope, revision feedback and in-flight revocation', async (t) => 
     assert.equal((await call(owner, base + 'share?' + query, cipher)).status, 200)
     await client.goto(origin + '/#team')
     await client.reload()
-    await form
-      .getByLabel('Transfer key')
-      .setInputFiles({ name: 'key.asc', mimeType: 'text/plain', buffer: Buffer.from(privateKey) })
-    await form.getByLabel('Transfer passphrase').fill(pass)
+    await connectRecipient()
     await form.getByRole('button', { name: 'Open protected delivery' }).click()
     if (kind === 'listening') {
       await client.getByText(/Missing evidence\. This listening/).waitFor()

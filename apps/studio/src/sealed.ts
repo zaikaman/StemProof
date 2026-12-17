@@ -11,7 +11,7 @@ import {
 
 export async function generate(passphrase: string) {
   if (passphrase.length < 16)
-    throw Error('Use at least 16 characters. Store the backup and passphrase separately.')
+    throw Error('Missing transfer protection.')
   return generateKey({
     type: 'ecc',
     curve: 'curve25519Legacy',
@@ -38,6 +38,10 @@ export async function unseal(bytes: Uint8Array, backup: string, passphrase: stri
   const privateKey = await readPrivateKey({ armoredKey: backup })
   if (privateKey.isDecrypted()) throw Error('Select an encrypted transfer key.')
   const key = await decryptKey({ privateKey, passphrase })
+  return openTransfer(bytes, key)
+}
+
+async function openTransfer(bytes: Uint8Array, key: Awaited<ReturnType<typeof decryptKey>>) {
   const result = await decrypt({
     message: await readMessage({ binaryMessage: bytes }),
     decryptionKeys: key,
@@ -53,16 +57,6 @@ export async function checksum(bytes: Uint8Array) {
   ).join('')
 }
 
-import { rememberedTransfer } from './transferMemory.ts'
-export async function transferKey(data: FormData,principal:string) {
-  const remembered = data.has('remembered') && rememberedTransfer(principal)
-  if(remembered)return {backup:remembered,pass:String(data.get('pass'))}
-  const file = data.get('backup')
-  if (!(file instanceof File) || !file.size || file.size > 65536)
-    throw Error('Select your encrypted transfer key.')
-  return { backup: await file.text(), pass: String(data.get('pass')) }
-}
-
 // A snapshot must be signed by the same private transfer key used to recover it.
 // Keep the unlocked key only for the duration of this operation.
 export async function vault(backup: string, passphrase: string) {
@@ -71,6 +65,7 @@ export async function vault(backup: string, passphrase: string) {
   const key = await decryptKey({ privateKey, passphrase })
   return {
     publicKey: key.toPublic().armor(),
+    open: (bytes: Uint8Array) => openTransfer(bytes, key),
     write: async (bytes: Uint8Array) =>
       encrypt({
         message: await createMessage({ binary: bytes }),

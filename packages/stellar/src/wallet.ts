@@ -26,6 +26,9 @@ export interface Wallet {
 }
 
 export interface PayoutWallet extends Wallet {
+  signApproval(action: 'sign quote' | 'approve license' | 'sign edition', digest: string): Promise<string>
+  unlockTransfer(subject: string, nonce: string, salt: string): Promise<string>
+  proveEditor(message: string): Promise<string>
   provePayout(message: string): Promise<string>
   funded(): Promise<boolean>
   balance(): Promise<string | null>
@@ -204,8 +207,57 @@ export async function connectWallet(
     return entry?.type === 'account' ? entry.account.balance.toString() : null
   }
 
+  async function signMessage(message: string) {
+    if (!meta.supportsMessageSign) throw new CheckoutError('WalletRefused')
+    await check()
+    const signed = await module
+      .signMessage(message, { address: account, networkPassphrase: Networks.TESTNET })
+      .catch(() => {
+        throw new CheckoutError('WalletRefused')
+      })
+    await check()
+    const signature = Buffer.from(signed.signedMessage, 'base64')
+    if (
+      (signed.signerAddress && signed.signerAddress !== account) ||
+      !Keypair.fromPublicKey(account).verifyMessage(Buffer.from(message), signature)
+    )
+      throw new CheckoutError('WalletChanged')
+    return signature.toString('hex')
+  }
+
   return {
     account,
+    async signApproval(action, digest) {
+      if (!/^[a-f0-9]{64}$/.test(digest)) throw new CheckoutError('WalletRefused')
+      return signMessage('StemProof: ' + action + '\n' + digest)
+    },
+    async unlockTransfer(subject, nonce, salt) {
+      const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
+      if (!uuid.test(subject) || !uuid.test(nonce) || !/^[a-f0-9]{64}$/.test(salt))
+        throw new CheckoutError('WalletRefused')
+      const message = [
+        'StemProof: unlock private team files',
+        'Only sign on ' + location.origin + '. Never share this signature.',
+        'Workspace account ' + subject, 'Wallet ' + account, 'Transfer ID ' + nonce,
+      ].join('\n')
+      // This signature is private key material. Never reuse an enrollment or license proof.
+      const material = Buffer.from(await signMessage(message), 'hex')
+      try {
+        const key = await crypto.subtle.importKey('raw', new Uint8Array(material), 'HKDF', false, ['deriveBits'])
+        const bits = await crypto.subtle.deriveBits({
+          name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(Buffer.from(salt, 'hex')),
+          info: new TextEncoder().encode('stemproof/transfer-vault/1'),
+        }, key, 256)
+        await check()
+        return Buffer.from(bits).toString('hex')
+      } finally {
+        material.fill(0)
+      }
+    },
+    async proveEditor(message) {
+      if (!message.startsWith('stemproof/enrollment/1/key\n')) throw new CheckoutError('WalletRefused')
+      return signMessage(message)
+    },
     walletId,
     walletName: meta.name,
     balance,
@@ -215,21 +267,7 @@ export async function connectWallet(
     },
     async provePayout(message) {
       if (!message.startsWith('stemproof/enrollment/1/payout\n')) throw new CheckoutError('WalletRefused')
-      if (!meta.supportsMessageSign) throw new CheckoutError('WalletRefused')
-      await check()
-      const signed = await module
-        .signMessage(message, { address: account, networkPassphrase: Networks.TESTNET })
-        .catch(() => {
-          throw new CheckoutError('WalletRefused')
-        })
-      await check()
-      const signature = Buffer.from(signed.signedMessage, 'base64')
-      if (
-        (signed.signerAddress && signed.signerAddress !== account) ||
-        !Keypair.fromPublicKey(account).verifyMessage(Buffer.from(message), signature)
-      )
-        throw new CheckoutError('WalletChanged')
-      return signature.toString('hex')
+      return signMessage(message)
     },
     async sign(envelopeXdr) {
       await check()

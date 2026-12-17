@@ -134,9 +134,11 @@ export function MusicianReview({
   session,
   invitation,
   onOpenKey,
+  walletMode = false,
 }: {
   session: KeySession | null
   invitation?: File | undefined
+  walletMode?: boolean
   onOpenKey?: () => void
 }) {
   const [showVerification, setShowVerification] = useState(false)
@@ -249,7 +251,7 @@ export function MusicianReview({
       !matched ||
       (request && !review)
     ) {
-      throw new Error('Review the recording and unlock a musician key first.')
+      throw new Error('Review the recording and confirm your account first.')
     }
     const value = (name: string) => String(values.get(name) ?? '')
     if (
@@ -315,7 +317,7 @@ export function MusicianReview({
       if (!deadline || Number(deadline) * 1000 <= Date.now())
         throw Error('Choose a future deadline for the producer to accept your quote.')
       if (!validPayout(payee))
-        throw Error('Enter the public Stellar payout address starting with G.')
+        throw Error(walletMode ? 'Connect the assigned wallet first.' : 'Enter the public Stellar payout address starting with G.')
       if (!agreement.trim()) throw Error('Describe your agreement with the producer.')
       if (!(flags & 64) && !terms?.initialRecipe)
         throw Error(
@@ -342,7 +344,7 @@ export function MusicianReview({
       >
         <p>
           {!file
-            ? 'Open the producer’s request or final offer with your original WAV. You can read everything before setting up a signing key.'
+            ? 'Open the producer’s request or final offer with your original WAV. You can read everything before signing.'
             : offer
               ? 'Check the entire order. Signing gives final consent to this version.'
               : matched
@@ -378,7 +380,7 @@ export function MusicianReview({
                 label="Final approval checklist"
                 steps={[
                   ['Confirm recording', matched, 'recording-input'],
-                  ['Signing key', !!key || signed?.kind === 'consent', 'signing-setup'],
+                  [walletMode ? 'Wallet' : 'Signing key', !!key || signed?.kind === 'consent', 'signing-setup'],
                   [
                     'Review full order',
                     !!approved || signed?.kind === 'consent',
@@ -396,8 +398,8 @@ export function MusicianReview({
               <Steps
                 steps={[
                   ['Confirm recording', matched, 'recording-input'],
-                  ['Signing key', !!key || signed?.kind === 'quote', 'signing-setup'],
-                  ['Payment account', addressReady, matched ? 'payout-input' : 'recording-input'],
+                  [walletMode ? 'Wallet' : 'Signing key', !!key || signed?.kind === 'quote', 'signing-setup'],
+                  ...(walletMode ? [] : [['Payment account', addressReady, matched ? 'payout-input' : 'recording-input'] as [string, boolean, string]]),
                   ['Choose price', priceReady, matched ? 'price-input' : 'recording-input'],
                   ['Review permissions', !!review, matched ? 'permissions-input' : 'recording-input'],
                   [
@@ -584,8 +586,7 @@ export function MusicianReview({
                   )}
                   {wrongKey && (
                     <p className="sp-alert sp-alert-fail mb-3" role="alert">
-                      The unlocked key doesn’t match this part. Lock it and open the assigned key, or ask your
-                      producer to check the account.
+                      {walletMode ? 'This account doesn’t match the assigned part. Switch wallets or ask your producer to check the account.' : 'The unlocked key doesn’t match this part. Open the assigned key or ask your producer to check the account.'}
                     </p>
                   )}
                   {brief && (
@@ -774,7 +775,7 @@ export function MusicianReview({
                           </label>
                         </div>
 
-                        <label className="sp-field mt-3">
+                        {walletMode ? <input name="payee" type="hidden" value={key?.payout ?? ''} /> : <label className="sp-field mt-3">
                           Payout address (G...)
                           <input
                             name="payee"
@@ -786,14 +787,14 @@ export function MusicianReview({
                             placeholder="G..."
                             required
                           />
-                        </label>
+                        </label>}
 
                         <div className="mt-3">
-                          <p className="sp-field-hint mb-3">
+                          {!walletMode && <><p className="sp-field-hint mb-3">
                             Copy the public address from your Stellar testnet wallet. Check it against your
                             registered payout. Keep your wallet secret private.
                           </p>
-                          <PayoutHelp />
+                          <PayoutHelp /></>}
                           <h3 id="permissions-input" tabIndex={-1}>
                             What can they do with your recording?
                           </h3>
@@ -863,7 +864,7 @@ export function MusicianReview({
                             onClick={() => setShowOfferTable(true)}
                           >
                             <IconInfo size={14} />
-                            <span>Check all signing keys and payment accounts</span>
+                            <span>{walletMode ? 'Check musician wallets' : 'Check all signing keys and payment accounts'}</span>
                           </button>
                           <Dialog.Root open={showOfferTable} onOpenChange={setShowOfferTable}>
                             <Dialog.Portal>
@@ -999,14 +1000,12 @@ export function MusicianReview({
                             >
                               <IconKey size={13} />
                               <span>
-                                {wrongKey
+                                {walletMode ? (wrongKey ? 'Switch wallet' : 'Connect wallet') : wrongKey
                                   ? 'Switch to the assigned signing key'
                                   : 'Set up or unlock my signing key'}
                               </span>
                             </button>
-                            <span className="sp-field-hint">
-                              before signing. Keep your private key to yourself.
-                            </span>
+                            {!walletMode && <span className="sp-field-hint">before signing. Keep your private key to yourself.</span>}
                           </div>
                         )}
                         <div className="mt-3">
@@ -1045,7 +1044,7 @@ export function MusicianReview({
                 <>Send only the downloaded {signed?.kind} file to the producer privately. </>
               )}
               {signed?.kind === 'quote'
-                ? 'Open the final offer here with your original WAV. Unlock again and review all three payments.'
+                ? 'Open the final offer here with your original WAV. Review all three payments.'
                 : 'Ask for the delivery and check your payout under License & splits after checkout.'}
             </p>
             <div className="flex flex-wrap items-center gap-3 mt-3">

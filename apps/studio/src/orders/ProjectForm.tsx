@@ -1,3 +1,5 @@
+import { useWallet } from '../wallet/WalletContext'
+import { isLiveSite } from '../webOrigin'
 import { checkAssignment, pendingAssignments } from './assignments'
 import { PeopleFields } from './People'
 import { parts as instruments } from '../offers/wire'
@@ -104,6 +106,8 @@ export function ProjectForm(props: Props) {
 
 function ProjectEditor({ policy, onOrder, entry, confirmedBrief, automatic=false }: Props) {
   const scope = useContext(Collaboration) && principal && projectScope()
+  const { wallet: connectedWallet, openModal, modalOpen } = useWallet()
+  const choosingPayer = useRef(false)
   const [generation, reset] = useState(0)
   const [useTime, setUseTime] = useState('')
   const [mix, setMix] = useState<ReturnType<typeof originalMix>>()
@@ -170,6 +174,14 @@ function ProjectEditor({ policy, onOrder, entry, confirmedBrief, automatic=false
       setMix(draft.mix)
     }).finally(() => setOpening(false))
   }, [entry])
+  useEffect(() => {
+    if (!modalOpen && !connectedWallet) choosingPayer.current = false
+    // Connecting to decrypt a draft must never select its payer.
+    if (connectedWallet && (choosingPayer.current || (!entry && !revision.current)) && !opening && !prepared && !locked) {
+      choosingPayer.current = false
+      setProject(current => current.payer ? current : { ...current, payer: connectedWallet.account })
+    }
+  }, [connectedWallet, modalOpen, entry, opening, prepared, locked])
   const [saveLabel, setSaveLabel] = useState('')
   useEffect(() => {
     if (
@@ -312,6 +324,14 @@ function ProjectEditor({ policy, onOrder, entry, confirmedBrief, automatic=false
   }
 
   async function fillPayerFromWallet() {
+    if (isLiveSite()) {
+      if (connectedWallet && connectedWallet.account !== project.payer) edit({ payer: connectedWallet.account })
+      else {
+        choosingPayer.current = !connectedWallet
+        openModal({ autoClose: true })
+      }
+      return
+    }
     let wallet = null as Awaited<ReturnType<typeof connectWallet>> | null
     try {
       wallet = await connectWallet(() => {})
@@ -766,7 +786,7 @@ function ProjectEditor({ policy, onOrder, entry, confirmedBrief, automatic=false
                         onClick={() => void run(fillPayerFromWallet)}
                       >
                         <IconWallet size={13} />
-                        <span>Connect wallet</span>
+                        <span>{connectedWallet ? (connectedWallet.account === project.payer ? 'Manage wallet' : 'Use connected wallet') : 'Connect wallet'}</span>
                       </button>
                     </div>
                     <input

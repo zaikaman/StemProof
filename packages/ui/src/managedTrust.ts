@@ -1,4 +1,4 @@
-import { TESTNET_IDENTITY as deployment } from '../../stellar/src/identity.ts'
+import { TESTNET_IDENTITY, LEGACY_TESTNET_IDENTITY } from '../../stellar/src/identity.ts'
 import { readReviewKit, reviewKit } from './reviewKit.ts'
 
 export type Root = { issuer: string; publicKey: string }
@@ -92,6 +92,7 @@ export async function authenticate(
   }
   requireValid(historical ? until > p.issuedAt : now < p.expires && !p.revocations.length)
   const policy = JSON.parse(p.policy)
+  const deployment = policy.epoch === LEGACY_TESTNET_IDENTITY.epoch ? LEGACY_TESTNET_IDENTITY : TESTNET_IDENTITY
   for (const [k, v] of Object.entries(deployment)) {
     if (k !== 'networkId' && k !== 'firstLedger') requireValid(policy[k] === v)
   }

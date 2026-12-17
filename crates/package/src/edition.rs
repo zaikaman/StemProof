@@ -29,6 +29,13 @@ impl Edition {
     }
     pub fn verify(&self, p: &Purchase) -> Result<(), &'static str> {
         signatures::verify(self.editor, self.digest(p), self.signature)
+            .or_else(|_| {
+                signatures::verify(
+                    self.editor,
+                    signatures::wallet_message(self.digest(p), "sign edition"),
+                    self.signature,
+                )
+            })
             .map_err(|_| "BAD_EDITION_SIGNATURE")
     }
     pub fn matches_initial(&self, terms: &[Terms; 3]) -> bool {

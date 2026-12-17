@@ -1,3 +1,4 @@
+import { StrKey } from '@stellar/stellar-sdk'
 import { access, artifact, grant, feedback, history } from './deliveries.ts'
 import { snapshot, checksum, reserve, publish } from './projects.ts'
 import { randomUUID } from 'node:crypto'
@@ -143,14 +144,30 @@ export function service(
     await sql`update identities set notifications=${value} where id=${c.get('user').id}`
     return c.json({ ok: true })
   })
-  app.post('/key', async (c) => {
-    const key = z
-      .string()
-      .max(16384)
-      .regex(/^-----BEGIN PGP PUBLIC KEY BLOCK-----[\s\S]+-----END PGP PUBLIC KEY BLOCK-----\s*$/)
-      .nullable()
-      .parse((await c.req.json<Record<string, unknown>>()).key)
-    await sql`update identities set public_key=${key} where id=${c.get('user').id}`
+  app.get('/transfer-vault', async (c) => {
+    const user = c.get('user')
+    if (c.req.header('X-StemProof-Account') !== user.id) return denied()
+    const [row] = await sql`select v.wallet,v.nonce,v.salt,v.encrypted,i.public_key as key
+      from transfer_vaults v join identities i on i.id=v.principal where v.principal=${user.id}`
+    return c.json({ vault: row ?? null })
+  })
+  app.post('/transfer-vault', async (c) => {
+    const user = c.get('user')
+    if (c.req.header('X-StemProof-Account') !== user.id) return denied()
+    const v = z.strictObject({
+      wallet: z.string().refine(v => StrKey.isValidEd25519PublicKey(v)),
+      nonce: uuid,
+      salt: z.string().regex(/^[a-f0-9]{64}$/),
+      key: z.string().max(16384).regex(/^-----BEGIN PGP PUBLIC KEY BLOCK-----[\s\S]+-----END PGP PUBLIC KEY BLOCK-----\s*$/),
+      encrypted: z.string().max(65536).regex(/^-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]+-----END PGP PRIVATE KEY BLOCK-----\s*$/),
+    }).parse(await c.req.json())
+    await sql.begin(async tx => {
+      const [updated] = await tx`update identities set public_key=${v.key}
+        where id=${user.id} and public_key is null returning id`
+      if (!updated) throw new HTTPException(409, { message: 'Private transfers already configured. Reopen Team.' })
+      await tx`insert into transfer_vaults(principal,wallet,nonce,salt,encrypted)
+        values(${user.id},${v.wallet},${v.nonce},${v.salt},${v.encrypted})`
+    })
     return c.json({ ok: true })
   })
   app.post('/spaces', async (c) => {

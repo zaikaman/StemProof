@@ -1,6 +1,6 @@
 import { BindingError, strictJson } from '@stemproof/generated/stemproof.js'
 import type { Context } from '@stemproof/stellar'
-import { TESTNET_IDENTITY as TESTNET } from '../../../../packages/stellar/src/identity'
+import { LEGACY_TESTNET_IDENTITY, TESTNET_IDENTITY as TESTNET } from '../../../../packages/stellar/src/identity'
 
 export const parts = ['drums', 'bass', 'keys'] as const
 export const now = () => Math.floor(Date.now() / 1000)
@@ -55,7 +55,7 @@ export function slotIndex(slot: number) {
 export const contextKeys = ['networkId', 'checkout', 'nativeSac', 'payer', 'orderId'] as const
 export function contextOf(value: Context): Context {
   const { networkId, checkout, nativeSac, payer, orderId } = value
-  if (networkId !== TESTNET.networkId || checkout !== TESTNET.checkout || nativeSac !== TESTNET.nativeSac)
+  if (networkId !== TESTNET.networkId || (checkout !== TESTNET.checkout && checkout !== LEGACY_TESTNET_IDENTITY.checkout) || nativeSac !== TESTNET.nativeSac)
     throw new Error('Unrecognized testnet deployment.')
   unhex(orderId)
   if (typeof payer !== 'string' || !/^G[A-Z2-7]{55}$/.test(payer)) throw new Error('Invalid payer.')

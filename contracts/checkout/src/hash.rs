@@ -47,3 +47,17 @@ pub fn consent(e: &Env, digest: &BytesN<32>, slot: u8) -> Bytes {
     b.push_back(slot);
     e.crypto().sha256(&b).to_bytes().into()
 }
+
+/// SEP-53 over the UTF-8 action and lowercase hex consent digest.
+pub fn wallet_consent(e: &Env, digest: &Bytes) -> Bytes {
+    let mut payload =
+        Bytes::from_slice(e, b"Stellar Signed Message:\nStemProof: approve license\n");
+    let digits = b"0123456789abcdef";
+    let mut hex = [0u8; 64];
+    for (i, b) in digest.iter().enumerate() {
+        hex[2 * i] = digits[(b >> 4) as usize];
+        hex[2 * i + 1] = digits[(b & 15) as usize];
+    }
+    payload.extend_from_slice(&hex);
+    e.crypto().sha256(&payload).to_bytes().into()
+}

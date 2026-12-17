@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
-import { canonical, proofBytes, projectScope, provisionedRoots } from '@stemproof/ui'
-import { connectWallet, type PayoutWallet } from '@stemproof/stellar'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { canonical, proofBytes, projectScope, provisionedRoots, StudioHeading } from '@stemproof/ui'
+import { StrKey } from '@stemproof/stellar'
 import { TESTNET_IDENTITY } from '../../../../packages/stellar/src/identity'
 import { principal } from '../orders/db'
 import type { KeySession } from '../keys/session'
-import { hex } from '../keys/keyfile'
+import { hex, unhex, savePrivate } from './wire'
 import { useWallet } from '../wallet/WalletContext'
-import { isLiveSite } from '../webOrigin'
+import { MusicianReview } from './MusicianReview'
 
 async function read(path: string, body?: object) {
   const response = await fetch(path, {
@@ -24,109 +24,61 @@ async function read(path: string, body?: object) {
   return value
 }
 
-export function PayoutConnection({
-  session,
-  payout,
-  select,
-  onAutomatic,
-}: {
-  onAutomatic?: (enabled:boolean)=>void
-  session: KeySession | null
-  payout: string
-  select: (address: string) => void
+export function PayoutConnection({ invited, instrument, invitation }: {
+  invited?: boolean
+  instrument?: string | null
+  invitation?: File | undefined
 }) {
   const scope = projectScope()
-  const globalWallet = useWallet()
-  const [part,assign]=useState('')
-  useEffect(()=>{
-    if(!scope || !principal)return
-    let active=true
-    void read('/api/v2/spaces/'+scope.space+'/projects/'+scope.project+'/trust').then(info=>{
-      if(active) {
-        onAutomatic?.(!!info.automatic)
-        if(info.automatic && info.assignment)assign(info.assignment)
-      }
-    }).catch(()=>{})
-    return ()=>{active=false}
-  },[scope?.space,scope?.project,onAutomatic])
-  const wallet = useRef<PayoutWallet | null>(null)
+  const { wallet: activeWallet, openModal, disconnect } = useWallet()
+  const payout = activeWallet?.account ?? ''
+  const session = useMemo<KeySession | null>(() => activeWallet && ({
+    publicKey: hex(StrKey.decodeEd25519PublicKey(activeWallet.account)),
+    payout: activeWallet.account,
+    role: 'musician',
+    async sign(bytes, action) {
+      if (!action) throw Error('Choose a quote or license to sign.')
+      return unhex(await activeWallet.signApproval(action, hex(bytes)), 64)
+    },
+    lock() { void disconnect() },
+  }), [activeWallet, disconnect])
   const generation = useRef(0)
-  const [funded, setFunded] = useState(false)
+  const [assignment, assign] = useState('')
+  const part = assignment || instrument || ''
   const [status, report] = useState('')
   const [busy, setBusy] = useState(false)
-  const activeWallet = wallet.current ?? globalWallet.wallet
-
+  const [verified, setVerified] = useState(false)
   useEffect(() => {
-    if (wallet.current || !globalWallet.wallet) return
-    const next = globalWallet.wallet
-    select(next.account)
-    let alive = true
-    void next.funded().then(
-      (active) => {
-        if (!alive) return
-        setFunded(active)
-        report(
-          active
-            ? next.walletName + ' · Funded Stellar testnet account'
-            : next.walletName + ' · Fund the account on testnet, then reconnect.',
-        )
-      },
-      () => {
-        if (alive) report('Funding unknown. Check testnet availability and reconnect.')
-      },
-    )
-    return () => {
-      alive = false
-    }
-  }, [globalWallet.wallet, select])
-
-  function disconnect() {
-    generation.current++
-    void wallet.current?.disconnect().catch(() => {})
-    wallet.current = null
-    setFunded(false)
+    const id = ++generation.current
+    report('')
     setBusy(false)
-  }
-  useEffect(() => disconnect, [])
-  async function connect() {
-    disconnect()
-    const id = generation.current
-    setBusy(true)
-    report('Check the connection in Varial.')
-    try {
-      const next = await connectWallet(() => {
+    assign('')
+    setVerified(false)
+    if (invited && scope && principal) {
+      void read('/api/v2/spaces/' + scope.space + '/projects/' + scope.project + '/trust').then(info => {
         if (id !== generation.current) return
-        disconnect()
-        report('Wallet changed. Select Stellar testnet and reconnect.')
-      })
-      if (id !== generation.current) return void next.disconnect().catch(() => {})
-      wallet.current = next
-      select(next.account)
-      report('Stellar testnet connected. Checking account funding…')
-      const active = await next.funded()
-      if (id !== generation.current) return
-      setFunded(active)
-      report(
-        active ? 'Stellar testnet · Funded account' : 'Stellar testnet · Fund the account, then reconnect.',
-      )
-    } catch {
-      if (id === generation.current)
-        report(
-          wallet.current
-            ? 'Funding unknown. Check testnet availability and reconnect.'
-            : 'Connection declined or unavailable. Open Varial, select Stellar testnet and reconnect.',
-        )
-    } finally {
-      if (id === generation.current) setBusy(false)
+        if (info.assignment) assign(info.assignment)
+        if (info.automatic && info.bindings?.some((b: { payout: string; publicKey: string }) =>
+          b.payout === payout && b.publicKey === session?.publicKey)) {
+          setVerified(true)
+          report('Wallet verified. Look for the producer’s request in Inbox.')
+        }
+      }).catch(() => { if (id === generation.current) report('Open the project from Inbox to verify your wallet.') })
     }
-  }
+    return () => { generation.current++ }
+  }, [scope?.space, scope?.project, session, invited, payout])
+
   async function enroll(form: FormData) {
     const current = activeWallet
-    if (!scope || !principal || !session?.enroll || !funded || current?.account !== payout) return
+    if (!scope || !principal || !session || current?.account !== payout) return
     const id = generation.current
     setBusy(true)
     report('Checking enrollment with your workspace…')
     try {
+      report('Approve private transfers in your wallet. Initial setup requires two matching signatures.')
+      const {prepareTransfers} = await import('../Team')
+      await prepareTransfers(current)
+      if (id !== generation.current) return
       const base = '/api/v2/spaces/' + scope.space + '/projects/' + scope.project + '/'
       const { revision } = await read(base + 'trust')
       const fields = {
@@ -166,11 +118,10 @@ export function PayoutConnection({
           throw Error('Challenge expired or wallet changed. Start again.')
       }
       check()
-      report('Approve the payout ownership message in Varial. No payment will be sent.')
+      report('Confirm your wallet in the extension. This sends no payment.')
       const payoutProof = await current.provePayout(new TextDecoder().decode(proofBytes('payout', statement)))
       check()
-      const keyProof = hex(await session.enroll(statement))
-      check()
+      const keyProof = payoutProof
       const result = await read(base + 'bindings', {
         expectedRevision: revision,
         operationId: crypto.randomUUID(),
@@ -180,13 +131,15 @@ export function PayoutConnection({
         payoutProof,
         payoutFormat: 'sep53',
       })
+      if (id !== generation.current) return
       if (result.status === 'verified') {
-        if (id === generation.current) report('Signing key and payout verified. Unlock again to approve a quote.')
+        setVerified(true)
+        if (id === generation.current) report('Wallet verified. Look for the producer’s request in Inbox.')
         return
       }
       if (result.status !== 'pending') throw Error('Check enrollment status with your reviewer.')
       if (id === generation.current)
-        report('Ownership proven. Waiting for independent review. Unlock again to sign a quote.')
+        report('Ownership proven. Waiting for independent review.')
     } catch (error) {
       if (id === generation.current)
         report(
@@ -200,91 +153,48 @@ export function PayoutConnection({
       if (id === generation.current) setBusy(false)
     }
   }
-  return (
-    <div className="my-4 flex flex-col gap-3">
-      <p className="sp-field-hint">
-        Connect a Stellar wallet (Freighter / Varial, xBull, LOBSTR, or Hana) to check your testnet address.
-        Connecting gives no permission to use your music.
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="fc-btn fc-btn-secondary" disabled={busy} onClick={connect}>
-          {wallet.current ? 'Reconnect Varial' : 'Connect Varial'}
-        </button>
-        {isLiveSite() && (
-          <button
-            type="button"
-            className="fc-btn fc-btn-secondary"
-            disabled={busy}
-            onClick={() => globalWallet.openModal({ autoClose: true })}
-          >
-            {globalWallet.wallet ? 'Switch Stellar wallet' : 'Other Stellar wallets'}
-          </button>
-        )}
-        {activeWallet && (
-          <button
-            type="button"
-            className="sp-link-btn"
-            onClick={() => {
-              disconnect()
-              if (globalWallet.wallet) void globalWallet.disconnect()
-              report('Disconnected. Check the address before sharing it.')
-            }}
-          >
-            Disconnect
-          </button>
-        )}
-      </div>
-      {funded && activeWallet?.account !== payout && (
-        <p role="alert" className="sp-alert sp-alert-fail">
-          Address differs from the wallet. Reconnect to enroll.
-        </p>
-      )}
-      {scope && funded && (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            void enroll(new FormData(event.currentTarget))
-          }}
-        >
-          <fieldset className="fieldset-reset flex flex-col items-start gap-3" disabled={busy}>
-            <p className="room-note break-all">
-              Confirm project {scope.project} and your public key before enrolling.
-            </p>
-            <label className="sp-field">
-              Part on roster
-              <input className="sp-input" key={part} defaultValue={part} readOnly={!!part} name="part" required maxLength={100} />
+
+  const connect = () => openModal({ autoClose: true })
+  return <>
+    {invited && <StudioHeading title={instrument ? 'You’ve been invited to play ' + instrument : 'You’ve been invited to play'}>
+      <p>Join the roster with your Stellar wallet. You’ll review the recording, price and rights before approving any use of your music.</p>
+    </StudioHeading>}
+    <section className="fc-band fc-band-tight" id="signing-setup">
+      <h2>{session ? 'Your Stellar wallet' : 'Connect your Stellar wallet'}</h2>
+      <p className="room-note">Use this wallet to sign offers and receive test XLM. Test XLM has no cash value.</p>
+      {session && <p className="sp-mono break-all my-3">{payout}</p>}
+      {!session && <button type="button" className="fc-btn fc-btn-primary" onClick={connect}>
+        Connect wallet
+      </button>}
+      {invited && scope && session && !verified && <form onSubmit={event => {
+        event.preventDefault()
+        void enroll(new FormData(event.currentTarget))
+      }}>
+        <fieldset className="fieldset-reset flex flex-col items-start gap-3" disabled={busy}>
+          {part ? <input type="hidden" name="part" value={part} /> : (
+            <label className="sp-field">Part on roster
+              <input className="sp-input" name="part" required maxLength={100} />
             </label>
-            <label className="sp-field">
-              Enrollment
-              <select className="sp-select" name="purpose">
-                <option value="enroll">First enrollment</option>
-                <option value="replace">Replace a revoked key or payout</option>
-                <option value="renew">Renew after revocation</option>
-              </select>
-            </label>
-            <button
-              className="fc-btn fc-btn-primary"
-              disabled={!principal || !session || activeWallet?.account !== payout}
-            >
-              Sign enrollment and confirm wallet
-            </button>
-          </fieldset>
-        </form>
-      )}
-      {!scope && (
-        <p className="sp-field-hint">
-          For managed enrollment, open your project from{' '}
-          <a className="sp-link-btn" href="#team">
-            Team
-          </a>
-          .
-        </p>
-      )}
-      {status && (
-        <p role="status" className="room-note m-0">
-          {status}
-        </p>
-      )}
-    </div>
-  )
+          )}
+          <details>
+            <summary className="sp-field-hint">Previously revoked access?</summary>
+            <select aria-label="Enrollment" className="sp-select" name="purpose">
+              <option value="enroll">First enrollment</option>
+              <option value="replace">Replace a revoked wallet</option>
+              <option value="renew">Renew a revoked wallet</option>
+            </select>
+          </details>
+          <p className="sp-field-hint">First setup uses two wallet signatures for private files, then one to join the roster. Keep this wallet to reopen your files.</p>
+          <button className="fc-btn fc-btn-primary" disabled={!principal}>Sign to join the roster</button>
+        </fieldset>
+      </form>}
+      {invited && !scope && session && <button className="fc-btn fc-btn-secondary" onClick={() =>
+        savePrivate('musician-public', {schema:'stemproof/musician-public/1',publicKey:session.publicKey,payout})}>
+        Download public details for reviewer
+      </button>}
+      {status && <p role="status" className="room-note">{status}</p>}
+      {invited && <nav className="project-shortcuts"><a href="#team">Open Inbox</a><a href="#contributor">Review a request or offer</a></nav>}
+    </section>
+    {!invited && <MusicianReview walletMode session={session} invitation={invitation} onOpenKey={connect} />}
+  </>
 }

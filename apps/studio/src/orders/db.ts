@@ -71,13 +71,11 @@ export class StudioDB extends Dexie {
 }
 
 export let db = new StudioDB()
-import { forgetTransfer } from '../transferMemory'
 export let principal = ''
 
 // Select the local store before mounting Studio. Never migrate anonymous work implicitly.
 export function selectPrincipal(id: string) {
   if (id === principal) return
-  forgetTransfer()
   db.close()
   principal = id
   db = new StudioDB(id ? 'stemproof-studio-' + id : 'stemproof-studio')

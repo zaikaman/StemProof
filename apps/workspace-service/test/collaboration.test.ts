@@ -1,3 +1,4 @@
+import { transferFixture } from './transfer.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
@@ -7,7 +8,7 @@ import { join } from 'node:path'
 import postgres from 'postgres'
 import { digest, secret } from '../src/auth.ts'
 import { migrate, service, prune } from '../src/service.ts'
-import { generate, identify, seal } from '../../studio/src/sealed.ts'
+import { identify, seal } from '../../studio/src/sealed.ts'
 import { dispatch } from '../src/notifications.ts'
 
 test('verified collaboration, encrypted history and recipient boundaries', async (t) => {
@@ -193,7 +194,8 @@ test('verified collaboration, encrypted history and recipient boundaries', async
   assert.equal((await call(player, 'v1/accept', last)).status, 200)
   assert.equal((await call(player, 'v1/accept', last)).status, 410)
   assert.equal((await call(owner, revisions, undefined, player.id)).status, 412)
-  const { publicKey } = await generate(secret())
+  const {record} = await transferFixture(origin, player.id)
+  const publicKey = record.key
   const data = await seal(new TextEncoder().encode(project), publicKey, await identify(publicKey))
   const hash = createHash('sha256').update(data).digest('hex')
   const post = revisions + '?operationId=' + randomUUID() + '&expectedRevision=0&digest=' + hash
@@ -210,7 +212,7 @@ test('verified collaboration, encrypted history and recipient boundaries', async
   const [saved] = await sql`select object_id from project_revisions where project=${project}`
   await writeFile(join(dir, 'sealed-' + saved!.object_id), secret())
   assert.equal((await call(owner, revisions + '/1')).status, 503)
-  await call(player, 'v1/key', { key: publicKey })
+  assert.equal((await call(player, 'v1/transfer-vault', record)).status, 200)
   const id = randomUUID()
   const share =
     base +

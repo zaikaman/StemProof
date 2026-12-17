@@ -1,3 +1,6 @@
+import { useWallet } from '../wallet/WalletContext'
+import { signWalletEdition } from '../wallet/edition'
+import { TESTNET_IDENTITY } from '../../../../packages/stellar/src/identity'
 import { useContext } from 'react'
 import { ShareContext } from '../shareContext'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -28,6 +31,8 @@ const outputs = [
 export function DeliveryPanel({ paid, sources, store, edition }: Props) {
   const share = useContext(ShareContext)
   const { order } = paid
+  const { wallet, openModal } = useWallet()
+  const walletEdition = order.profile === TESTNET_IDENTITY.epoch
   const { revision, render } = useStore(store)
   const [records, list] = useState<EditionRecord[]>([])
   const confirmed = paid.trust.managed?.packet.payload.brief
@@ -122,7 +127,10 @@ export function DeliveryPanel({ paid, sources, store, edition }: Props) {
     try {
       let signature: string
       if (file) signature = await reopen(file, prepared)
-      else {
+      else if (walletEdition) {
+        if (!wallet) return openModal({ autoClose: true })
+        signature = await signWalletEdition(wallet, prepared.input.manifest.edition.editor, prepared.digest)
+      } else {
         const selected = key.current?.files?.[0]
         if (!selected || !password.current) throw Error('Choose the authorized editor key.')
         const secret = password.current.value
@@ -325,7 +333,7 @@ export function DeliveryPanel({ paid, sources, store, edition }: Props) {
                   Your key stays on this device.
                 </p>
                 <div className="mix-line items-end mt-3">
-                  <label className="sp-field">
+                  {!walletEdition && <><label className="sp-field">
                     Encrypted editor key
                     <input ref={key} type="file" className="sp-input" disabled={busy} />
                   </label>
@@ -338,14 +346,14 @@ export function DeliveryPanel({ paid, sources, store, edition }: Props) {
                       className="sp-input"
                       disabled={busy}
                     />
-                  </label>
+                  </label></>}
                   <button
                     type="button"
                     className="fc-btn fc-btn-primary"
                     disabled={busy}
                     onClick={() => void complete()}
                   >
-                    Sign original edition
+                    {walletEdition && !wallet ? 'Connect editor wallet' : 'Sign original edition'}
                   </button>
                   <button
                     type="button"

@@ -5,7 +5,8 @@ import type { KeyFile, KeyRole } from './keyfile'
 export type KeySession = Readonly<{
   role: KeyRole
   publicKey: string
-  sign(bytes: Uint8Array): Promise<Uint8Array>
+  payout?: string
+  sign(bytes: Uint8Array, action?: 'sign quote' | 'approve license'): Promise<Uint8Array>
   enroll?(statement: unknown): Promise<Uint8Array>
   lock(): void
 }>

@@ -5,7 +5,7 @@ services:
       context: .
       dockerfile: apps/receipt-service/Dockerfile
     environment:
-      RECEIPT_PROFILE: testnet-p30-20261215
+      RECEIPT_PROFILE: testnet-p30-20261217
       RECEIPT_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
     ports:
       - "127.0.0.1:8787:8787"

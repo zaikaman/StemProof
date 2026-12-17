@@ -7,8 +7,7 @@ import type { Candidate, Policy } from '@stemproof/stellar'
 import { ReceiptClient, ReceiptError } from '../receipts/client'
 import { CheckoutReview, OrderDetails, signedOrder, reviewCurrent } from './CheckoutReview'
 import { OrderHistory, readRegistration } from './OrderHistory'
-import { generate, identify, seal, unseal, transferKey } from '../sealed'
-import { rememberTransfer, forgetTransfer } from '../transferMemory'
+import { generate, identify, seal, unseal } from '../sealed'
 import { encodeUpdate, readUpdate, progress } from './paymentUpdate'
 import { ContributorPayment, PaymentStatus } from './PaymentStatus'
 import type { OrderRecord } from './db'
@@ -119,16 +118,6 @@ test('only the selected musician can decrypt the payout notice and inspect its l
   const pass = crypto.randomUUID()
   const recipient = await generate(pass)
   const other = await generate(pass)
-  const form=new FormData()
-  form.set('remembered','yes')
-  form.set('pass',pass)
-  const account=crypto.randomUUID()
-  rememberTransfer(account,recipient.privateKey)
-  try {
-    await expect(transferKey(form,crypto.randomUUID())).rejects.toThrow()
-    expect((await transferKey(form,account)).backup===recipient.privateKey).toBe(true)
-  } finally {forgetTransfer()}
-  await expect(transferKey(form,account)).rejects.toThrow()
   const data = encodeUpdate({...order,status:'paid'},2)
   const sealed = await seal(data,recipient.publicKey,await identify(recipient.publicKey))
   await expect(unseal(sealed,other.privateKey,pass)).rejects.toThrow()

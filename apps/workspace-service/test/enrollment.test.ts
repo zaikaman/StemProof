@@ -84,7 +84,13 @@ test('scoped enrollment and signed historical records', async (t) => {
   }
   await request(musician, 'challenges', { ...op(), ...fields, network: 'public' }, 400)
   await request(owner, 'challenges', { ...op(), ...fields }, 403)
-  await request(musician, 'challenges', { ...op(), ...fields, payout: key.publicKey() }, 403)
+  const combined = await request(musician, 'challenges', { ...op(), ...fields, payout: key.publicKey() })
+  // Sharing the address is allowed only with a valid SEP-53 proof by that wallet.
+  const wrong = Buffer.from(wallet.signMessage(Buffer.from(proofBytes('payout', combined.statement)))).toString('hex')
+  await request(musician, 'bindings', {
+    ...op(), challengeId: combined.id, subjectProof: combined.subjectProof,
+    keyProof: wrong, payoutProof: wrong, payoutFormat: 'sep53',
+  }, 403)
   await request(musician, 'challenges', { ...op(), ...fields, payout: issuer.publicKey() }, 403)
   await request(owner, 'trust', undefined, 403, path.replace(space, randomUUID()))
   const challenge = await request(musician, 'challenges', { ...op(), ...fields })

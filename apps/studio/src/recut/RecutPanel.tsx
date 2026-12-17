@@ -1,3 +1,4 @@
+import { TESTNET_IDENTITY } from '../../../../packages/stellar/src/identity'
 import { readReviewKit, takeEditorFiles } from '@stemproof/ui'
 import { useContext } from 'react'
 import { ShareContext } from '../shareContext'
@@ -39,7 +40,9 @@ const fields = [
 export function RecutPanel({
   active,
   onLoadExample,
+  signWithWallet,
 }: {
+  signWithWallet?: (editor: string, digest: string) => Promise<string | undefined>
   active: boolean
   onLoadExample?: ((signal: AbortSignal) => Promise<Files>) | undefined
 }) {
@@ -424,7 +427,23 @@ export function RecutPanel({
                   </div>
                 </>
               ) : (
-                active && (
+                active && (original.epoch === TESTNET_IDENTITY.epoch ? (
+                  signWithWallet ? <button className="fc-btn fc-btn-primary mt-3" disabled={signing}
+                    onClick={async () => {
+                      const id = ++version.current
+                      setBusy('sign')
+                      try {
+                        const signature = await signWithWallet(original.editor, preview.digest)
+                        if (id !== version.current) return
+                        if (!signature) return setBusy(undefined)
+                        request({ action: 'wallet', digest: preview.digest, signature })
+                      } catch {
+                        if (id !== version.current) return
+                        setBusy(undefined)
+                        setError('Connect the registered editor wallet and approve this recut.')
+                      }
+                    }}>Sign recut with wallet</button> : <p>Open Studio with the registered editor wallet to sign a new recut.</p>
+                ) : (
                   <form
                     key={preview.digest}
                     onSubmit={(e) => {
@@ -458,7 +477,7 @@ export function RecutPanel({
                       Sign recut
                     </button>
                   </form>
-                )
+                ))
               )}
             </section>
           )}

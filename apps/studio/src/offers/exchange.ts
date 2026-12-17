@@ -1,4 +1,4 @@
-import { consentDigest, orderDigest, verifySignature } from '@stemproof/generated/stemproof.js'
+import { consentDigest, orderDigest, verifyMusician } from '@stemproof/generated/stemproof.js'
 import type { Context, Purchase, Terms } from '@stemproof/stellar'
 import { unsigned } from './freeze'
 import { commitment, type PublicItem } from './quote'
@@ -60,7 +60,7 @@ export function checkConsent(offer: Offer, consent: Consent, time = now()) {
     throw new Error('Stale consent. Request approval of the current order.')
   const item = offer.purchase.items[offer.slot]!
   if (commitment(consent.privateTerms) !== item.terms) throw new Error('Changed terms in consent.')
-  if (!verifySignature(unhex(item.musician), consentDigest(digest, offer.slot), unhex(consent.signature, 64)))
+  if (!verifyMusician(unhex(item.musician), item.payee, consentDigest(digest, offer.slot), unhex(consent.signature, 64), false))
     throw new Error('Invalid consent signature. Return the final approval for this order.')
 }
 export function acceptConsent(round: Round, raw: string, time = now()): Round {

@@ -17,7 +17,7 @@ pub(crate) fn grants(m: &Manifest) -> Vec<Finding> {
         };
         rows.push(commitment.values(item.terms, terms));
         let msg = digest::consent(order, slot as u8);
-        let valid = signatures::verify(item.musician, msg, item.signature).is_ok();
+        let valid = signatures::verify_musician(item, msg, item.signature, false).is_ok();
         let consent = if valid {
             Finding::new(Check::Signatures, Some(slot), Status::Pass, "CONSENT_VALID")
                 .detail("The musician signed this ordered purchase and slot.")

@@ -1,3 +1,4 @@
+import { transferFixture, attachWallet } from './transfer.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -7,13 +8,12 @@ import { join } from 'node:path'
 import postgres from 'postgres'
 import { digest, secret } from '../src/auth.ts'
 import { migrate, service } from '../src/service.ts'
-import { generate, identify } from '../../studio/src/sealed.ts'
+import { identify } from '../../studio/src/sealed.ts'
 import { chromium, expect, type Page } from '@playwright/test'
 import { build } from 'vite'
 import { resolve } from 'node:path'
 import { Keypair } from '@stellar/stellar-sdk'
 import { approvals } from '../../../tests/live/connected.ts'
-import { createKeyFile, openSigningKey } from '../../studio/src/keys/crypto.ts'
 import { localAuthority } from './local-authority.mjs'
 import { deploymentDigest } from '../src/trust.ts'
 import { TESTNET_IDENTITY as network } from '../../../packages/stellar/src/identity.ts'
@@ -99,20 +99,23 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
   async function post(u: User, path: string, body: unknown) {
     const res = await api.request(origin + '/api/' + path, {
       method: 'POST',
-      headers: { origin, cookie: u.cookie, 'content-type': 'application/json' },
+      headers: { origin, cookie: u.cookie, 'X-StemProof-Account': u.id, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
     const result = (await res.json()) as Record<string, any>
     assert.equal(res.status, 200, path + ' ' + result.error)
     return result
   }
-  async function member(u: User) {
-    const password = secret(),
-      backup = join(dir, u.id + '.asc'),
-      state = join(dir, u.id + '.state')
-    const key = await generate(password)
-    await writeFile(backup, key.privateKey)
-    await post(u, 'v1/key', { key: key.publicKey })
+  const wallets = new Map<string,Keypair>()
+  async function member(u: User, wallet = Keypair.random(), setupInBrowser = false) {
+    wallets.set(u.id, wallet)
+    const state = join(dir, u.id + '.state')
+    let fingerprint = ''
+    if (!setupInBrowser) {
+      const {record} = await transferFixture(origin, u.id, wallet)
+      await post(u, 'v1/transfer-vault', record)
+      fingerprint = await identify(record.key)
+    }
     await writeFile(
       state,
       JSON.stringify({
@@ -131,20 +134,13 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
         origins: [],
       }),
     )
-    return { id: u.id, password, backup, state, fingerprint: await identify(key.publicKey) }
+    return { id: u.id, state, fingerprint }
   }
   const preparedPlayers = await Promise.all(
     ['drums', 'bass', 'keys'].map(async (part) => {
-      const u = await user(),
-        wallet = Keypair.random(),
-        unlock = secret()
-      const signingKey = join(dir, u.id + '.json')
-      const [signing, memberInfo] = await Promise.all([
-        createKeyFile('musician', unlock, unlock),
-        member(u),
-      ])
-      await writeFile(signingKey, JSON.stringify(signing))
-      return { part, u, wallet, unlock, signingKey, signing, memberInfo }
+      const u = await user()
+      const wallet = Keypair.random()
+      return { part, u, wallet, memberInfo: await member(u, wallet, automatic) }
     }),
   )
   const players = []
@@ -162,12 +158,9 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
       part: p.part,
       token: messages.at(-1)!.split('#join/')[1]!,
       wav: resolve('fixtures/audio/' + p.part + '.wav'),
-      signingKey: p.signingKey,
-      unlock: p.unlock,
       payout: p.wallet.publicKey(),
       wallet: p.wallet,
       u: p.u,
-      signing: p.signing,
     })
   }
   const browser = await chromium.launch()
@@ -283,7 +276,8 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
       await expect(page).toHaveURL(origin + '/?space=' + space + '&project=' + rehearsal + (part ? '#invited' : '#brief'))
       if (part) {
         await expect(page.getByText('You’ve been invited to play ' + part)).toBeVisible()
-        await expect(page.getByText('1. Set up your signing key')).toBeVisible()
+        await expect(page.locator('#signing-setup').getByRole('button', { name: 'Connect wallet' })).toBeVisible()
+        await expect(page.getByLabel('Public testnet address')).toHaveCount(0)
       }
       else await expect(page.getByLabel('Campaign label')).toBeVisible()
       roster.push({ id: recipient.id, role, part })
@@ -300,41 +294,45 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
       automatic,
       client: clientMember,
       route,
+      async attachWallet(page, id) {
+        await attachWallet(page, wallets.get(id)!, origin, project)
+      },
       async enroll() {
+        if (automatic) {
+          for (const player of players) {
+            const [registered] = await sql`select public_key from identities where id=${player.id}`
+            player.fingerprint = await identify(registered!.public_key)
+          }
+        }
         const path = 'v2/spaces/' + space + '/projects/' + project + '/'
         const ids: string[] = []
-        const op = () => ({ operationId: randomUUID(), expectedRevision: ids.length })
-        const pass = secret()
+        const op = () => ({ operationId: randomUUID(), expectedRevision: ids.length + (automatic ? players.length : 0) })
         for (const p of [
-          ...players,
+          ...(automatic ? [] : players),
           {
             part: automatic?'Editor':'editor',
             u: automatic?owner:editor,
-            unlock: pass,
-            signing: await createKeyFile('editor', pass, pass),
-            wallet: null,
+            wallet: Keypair.random(),
           },
         ]) {
           const c = await post(p.u, path + 'challenges', {
             ...op(),
             purpose: 'enroll',
-            role: p.signing.role,
+            role: p.part.toLowerCase() === 'editor' ? 'editor' : 'musician',
             part: p.part,
-            publicKey: p.signing.publicKey,
-            payout: p.wallet?.publicKey() ?? null,
+            publicKey: Buffer.from(p.wallet.rawPublicKey()).toString('hex'),
+            payout: p.part.toLowerCase() === 'editor' ? null : p.wallet.publicKey(),
             network: 'testnet',
           })
-          const key = await openSigningKey(p.signing, p.unlock)
+          const musician = p.part.toLowerCase() !== 'editor'
+          const proof = Buffer.from(p.wallet.signMessage(Buffer.from(proofBytes(musician ? 'payout' : 'key', c.statement)))).toString('hex')
           const result = await post(p.u, path + 'bindings', {
             ...op(),
             challengeId: c.id,
             subjectProof: c.subjectProof,
-            keyProof: Buffer.from(
-              await crypto.subtle.sign('Ed25519', key, proofBytes('key', c.statement)),
-            ).toString('hex'),
-            payoutProof: p.wallet
-              ? Buffer.from(p.wallet.sign(Buffer.from(proofBytes('payout', c.statement)))).toString('hex')
-              : null,
+            keyProof: proof,
+            payoutFormat: 'sep53',
+            payoutProof: musician ? proof : null,
           })
           ids.push(result.id)
         }

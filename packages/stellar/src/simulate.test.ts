@@ -3,7 +3,9 @@ import { Networks, SorobanDataBuilder, Transaction, xdr } from '@stellar/stellar
 import { Buffer } from 'buffer'
 import capture from '../../../fixtures/receipts/a/capture.json'
 import { purchase } from '../../../fixtures/receipts/a/order.json'
-import { TESTNET } from './deployment.ts'
+import { resolveProfile } from './network.ts'
+import { LEGACY_TESTNET_IDENTITY } from './identity.ts'
+const TESTNET = resolveProfile(LEGACY_TESTNET_IDENTITY.epoch)
 import { checkFunding, simulate } from './simulate.ts'
 
 const server = vi.hoisted(()=>({

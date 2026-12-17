@@ -55,7 +55,7 @@ export function Settings({ keysOpen, connected }: { keysOpen: boolean; connected
   return (
     <>
       <StudioHeading title="Studio settings">
-        <p>Control how Studio works on this device and manage your signing keys.</p>
+        <p>Control how Studio works on this device and manage your Stellar wallet.</p>
       </StudioHeading>
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Studio settings">
@@ -63,9 +63,9 @@ export function Settings({ keysOpen, connected }: { keysOpen: boolean; connected
             <a href="#settings" aria-current={!keysOpen ? 'page' : undefined}>
               <IconLayers /> On this device
             </a>
-            <a href="#settings/keys" aria-current={keysOpen ? 'page' : undefined}>
+            {!isLiveSite() && <a href="#settings/keys" aria-current={keysOpen ? 'page' : undefined}>
               <IconKey /> Signing keys
-            </a>
+            </a>}
           </div>
           <div className="settings-links">
             <a href="#workspace">
@@ -80,7 +80,7 @@ export function Settings({ keysOpen, connected }: { keysOpen: boolean; connected
             </a>
           </div>
         </nav>
-        {keysOpen ? (
+        {keysOpen && !isLiveSite() ? (
           <div className="settings-keys">
             <KeyManager />
           </div>
@@ -182,8 +182,7 @@ export function Settings({ keysOpen, connected }: { keysOpen: boolean; connected
               )}
             </div>
             <p className="room-note">
-              Clearing site data deletes drafts and order history. Save recovery files first. Keep your key
-              and passphrase separate.
+              Clearing site data deletes drafts and order history. Save recovery files first.
             </p>
             {isLiveSite() && (
               <div className="preference">

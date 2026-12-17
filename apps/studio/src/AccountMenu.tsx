@@ -45,8 +45,7 @@ export function AccountMenu({ available }: { available: boolean }) {
             <div>
               <Dialog.Title>Account and identity</Dialog.Title>
               <Dialog.Description>
-                StemProof keeps your workspace login, Stellar payment wallet, and agreement signing keys
-                separate.
+                Use your workspace account for team access and your Stellar wallet for signatures and payments.
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -81,7 +80,7 @@ export function AccountMenu({ available }: { available: boolean }) {
                   </p>
                 ) : (
                   <p className="sp-field-hint mt-1">
-                    Drafts, signing keys, and WAV verification run locally in this browser. Connect{' '}
+                    Drafts and WAV verification run locally in this browser. Connect{' '}
                     <span className="sp-mono">@stemproof/workspace-service</span> to enable email sign-in and
                     encrypted team handoffs.
                   </p>
@@ -134,7 +133,7 @@ export function AccountMenu({ available }: { available: boolean }) {
             <div className="sp-modal-row">
               <div className="sp-modal-row-main">
                 <div className="sp-modal-row-title">
-                  <span>Stellar payment wallet</span>
+                  <span>Stellar wallet</span>
                   {wallet ? (
                     <StatusBadge tone={funded ? 'pass' : 'warn'}>
                       {funded ? formatXlm(balanceStroops) + ' XLM' : 'Testnet'}
@@ -146,7 +145,7 @@ export function AccountMenu({ available }: { available: boolean }) {
                 <p className="sp-field-hint mt-1">
                   {wallet
                     ? wallet.walletName + ' · ' + wallet.account.slice(0, 6) + '...' + wallet.account.slice(-6)
-                    : 'Connect Freighter / Varial, xBull, LOBSTR, Hana, or Albedo for Soroban testnet checkout and payout proofs.'}
+                    : 'Connect Freighter / Varial, xBull, LOBSTR, Hana, or Albedo for testnet payments. Signing licenses requires message support.'}
                 </p>
               </div>
               <div className="sp-modal-row-actions">
@@ -163,27 +162,6 @@ export function AccountMenu({ available }: { available: boolean }) {
               </div>
             </div>
 
-            <div className="sp-modal-row">
-              <div className="sp-modal-row-main">
-                <div className="sp-modal-row-title">
-                  <span>Agreement signing keys</span>
-                  <StatusBadge tone="neutral">Local Ed25519</StatusBadge>
-                </div>
-                <p className="sp-field-hint mt-1">
-                  Encrypted key files sign quotes, offers, and recuts offline. Never recovered from a wallet
-                  or email login.
-                </p>
-              </div>
-              <div className="sp-modal-row-actions">
-                <a
-                  className="fc-btn fc-btn-secondary fc-btn-sm"
-                  href="#settings/keys"
-                  onClick={() => setOpen(false)}
-                >
-                  Manage keys
-                </a>
-              </div>
-            </div>
           </div>
 
           <div className="sp-modal-footer">

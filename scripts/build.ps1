@@ -6,8 +6,8 @@ Set-Location "$PSScriptRoot/.."
 $env:CARGO_NET_OFFLINE='true'
 ./scripts/build-contract.ps1 -Check
 $wasm='target/wasm32v1-none/release/stemproof_checkout.wasm'
-$profile=Get-Content fixtures/trust/deployment.json -Raw|ConvertFrom-Json
-if((Get-FileHash $wasm).Hash -ne $profile.wasmHash){throw 'Deployment hash mismatch'}
+$profile=node --input-type=module -e "import {TESTNET_IDENTITY} from './packages/stellar/src/identity.ts'; console.log(JSON.stringify(TESTNET_IDENTITY))" | ConvertFrom-Json
+if((Get-FileHash $wasm).Hash -ne $profile.deploymentWasmHash){throw 'Deployment hash mismatch'}
 ./scripts/build-bindings.ps1
 pnpm -r run build
 node scripts/build-offline.ts

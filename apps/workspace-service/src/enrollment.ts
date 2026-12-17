@@ -259,8 +259,7 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
         fields.payout && Buffer.from(StrKey.decodeEd25519PublicKey(fields.payout)).toString('hex')
       if (
         fields.publicKey === authority.publicKey ||
-        destination === authority.publicKey ||
-        destination === fields.publicKey
+        destination === authority.publicKey
       )
         deny()
       const [previous] =
@@ -303,7 +302,16 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
       )
         deny()
       const key = Keypair.fromPublicKey(StrKey.encodeEd25519PublicKey(Buffer.from(s.publicKey, 'hex')))
-      if (!key.verify(Buffer.from(proofBytes('key', s)), Buffer.from(b.keyProof, 'hex'))) deny()
+      const combined = s.payout === key.publicKey()
+      if (combined) {
+        // The signed challenge commits to both the participant key and payout.
+        if (b.payoutFormat !== 'sep53' || b.keyProof !== b.payoutProof) deny()
+      } else {
+        const message = Buffer.from(proofBytes('key', s))
+        const proof = Buffer.from(b.keyProof, 'hex')
+        if (!(s.role === 'editor' && b.payoutFormat === 'sep53'
+          ? key.verifyMessage(message, proof) : key.verify(message, proof))) deny()
+      }
       if (s.payout) {
         const wallet = Keypair.fromPublicKey(s.payout)
         const message = Buffer.from(proofBytes('payout', s))
@@ -315,12 +323,14 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
             : wallet.verify(message, signature))
         )
           deny()
-      } else if (b.payoutProof !== null || b.payoutFormat) deny()
+      } else if (b.payoutProof !== null) deny()
       if (
         rows.some(
           (r) =>
             r.actor === actor ||
             r.public_key === s.publicKey ||
+            r.payout === key.publicKey() ||
+            (s.payout && StrKey.encodeEd25519PublicKey(Buffer.from(r.public_key, 'hex')) === s.payout) ||
             r.part === s.part ||
             (s.payout && r.payout === s.payout),
         )

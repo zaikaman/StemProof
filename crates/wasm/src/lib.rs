@@ -45,6 +45,30 @@ fn index(slot: u32) -> Result<usize, BindingError> {
     Ok(slot as usize)
 }
 
+#[wasm_bindgen(js_name = verifyMusician)]
+pub fn verify_musician(
+    key: &[u8],
+    payout: &str,
+    message: &[u8],
+    signature: &[u8],
+    quote: bool,
+) -> Result<bool, BindingError> {
+    let key = fixed(key)?;
+    let message = fixed(message)?;
+    let signature = fixed(signature)?;
+    let address = stemproof_package::scalars::Address::<false>(key.0);
+    if address.encoded() == payout {
+        let action = if quote {
+            "sign quote"
+        } else {
+            "approve license"
+        };
+        return Ok(
+            signatures::verify(key, signatures::wallet_message(message, action), signature).is_ok(),
+        );
+    }
+    Ok(signatures::verify(key, message, signature).is_ok())
+}
 #[wasm_bindgen(js_name = verifySignature)]
 pub fn verify_signature(
     key: &[u8],

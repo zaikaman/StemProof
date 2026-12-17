@@ -12,7 +12,8 @@ export async function signConsent(offer: Offer, source: Source, key: KeySession)
   matchSource(item, privateTerms, source)
   if (key.role !== 'musician' || key.publicKey !== item.musician)
     throw new Error('Unlock the quoted musician key.')
-  const signature = hex(await key.sign(consentDigest(digest, slot)))
+  if (key.payout && key.payout !== item.payee) throw Error('This offer pays a different wallet.')
+  const signature = hex(await key.sign(consentDigest(digest, slot), 'approve license'))
   if (reviewed !== encode([offer, source.digest, source.frames])) throw Error('Offer changed. Review again.')
   const consent: Consent = {
     schema: 'stemproof/consent/1',

@@ -26,10 +26,11 @@ pub fn items(e: &Env, payer: &Address, items: &Vec<Item>) -> Result<(), Error> {
 }
 pub fn consents(e: &Env, digest: &BytesN<32>, items: &Vec<Item>) {
     for x in items.iter() {
-        e.crypto().ed25519_verify(
-            &x.musician,
-            &hash::consent(e, digest, x.slot as u8),
-            &x.signature,
-        )
+        let mut message = hash::consent(e, digest, x.slot as u8);
+        if hash::account(&x.payee).unwrap() == x.musician {
+            message = hash::wallet_consent(e, &message);
+        }
+        e.crypto()
+            .ed25519_verify(&x.musician, &message, &x.signature)
     }
 }

@@ -1,3 +1,6 @@
+import { Contributor } from './Contributor'
+import { useWallet } from './wallet/WalletContext'
+import { signWalletEdition } from './wallet/edition'
 import { Reviewer } from './trust/Reviewer'
 import { Progress } from './Progress'
 import { Sharing, useCollaboration } from './Sharing'
@@ -29,7 +32,6 @@ import {
 import { homeHref } from '@stemproof/ui/site'
 import { testnetAccountUrl, testnetContractUrl, testnetTxUrl, type SignedOrder } from '@stemproof/stellar'
 import { validateOrder } from '@stemproof/generated/stemproof.js'
-import { Contributor } from './Contributor'
 import { PayoutConnection } from './offers/PayoutConnection'
 import { PurchasedStudio } from './timeline/Studio'
 import { ProjectForm } from './orders/ProjectForm'
@@ -727,9 +729,9 @@ export function App({
           ) : mode === 'reviewer' ? (
             <Reviewer />
           ) : mode === 'invited' ? (
-            <Contributor invited instrument={account.instrument} Connect={PayoutConnection} />
+            isLiveSite() ? <PayoutConnection invited instrument={account.instrument} /> : <Contributor invited instrument={account.instrument} />
           ) : mode === 'editor' ? (
-            <RecutPanel
+            <WalletRecutPanel
               active
               onLoadExample={
                 import.meta.env.STEMPROOF_SITE
@@ -780,7 +782,7 @@ export function App({
               window.scrollTo(0, 0)
             }} />
           ) : mode === 'Contributor desk' ? (
-            <Contributor invitation={invitation} Connect={PayoutConnection} />
+            isLiveSite() ? <PayoutConnection invitation={invitation} /> : <Contributor invitation={invitation} />
           ) : trust ? (
             <Workspace target={target} trust={trust} entry={entry} />
           ) : pilot ? (
@@ -828,4 +830,13 @@ export function App({
     </AppShell>
     </WalletProvider>
   )
+}
+
+function WalletRecutPanel(props: React.ComponentProps<typeof RecutPanel>) {
+  const { wallet, openModal } = useWallet()
+  return <RecutPanel {...props} signWithWallet={async (editor, digest) => {
+    if (wallet) return signWalletEdition(wallet, editor, digest)
+    openModal({ autoClose: true })
+    return undefined
+  }} />
 }

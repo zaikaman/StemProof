@@ -84,7 +84,7 @@ test('isolated authority verifies four accounts and three destinations before si
     const editor = part === 'Editor',
       cookie = editor ? owner : await member('musician', part)
     const key = Keypair.random(),
-      wallet = Keypair.random()
+      wallet = part === 'bass' ? Keypair.random() : key
     const c = await request(cookie, 'challenges', {
       network: 'testnet',
       role: editor ? 'editor' : 'musician',
@@ -96,11 +96,13 @@ test('isolated authority verifies four accounts and three destinations before si
     const b = await request(cookie, 'bindings', {
       challengeId: c.id,
       subjectProof: c.subjectProof,
-      keyProof: Buffer.from(key.sign(Buffer.from(proofBytes('key', c.statement)))).toString('hex'),
+      keyProof: Buffer.from(key === wallet
+        ? key.signMessage(Buffer.from(proofBytes(editor ? 'key' : 'payout', c.statement)))
+        : key.sign(Buffer.from(proofBytes('key', c.statement)))).toString('hex'),
       payoutProof: editor
         ? null
         : Buffer.from(wallet.signMessage(Buffer.from(proofBytes('payout', c.statement)))).toString('hex'),
-      ...(!editor && { payoutFormat: 'sep53' }),
+      payoutFormat: 'sep53',
     })
     assert.equal(b.status, 'verified')
     if (part === 'drums') {

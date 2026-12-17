@@ -69,7 +69,7 @@ export function PeopleFields({
       {setup && connected ? (
         <div className="mb-4">
           <h3>Verify your team</h3>
-          <p className="room-note">Each musician verifies a signing key and testnet payout. You sign the final mix with your editor key.</p>
+          <p className="room-note">Musicians sign offers and receive test XLM with their Stellar wallets. Sign the final mix with your editor wallet.</p>
           <a className="sp-link-btn" href="#team">{projectScope()?'Manage invitations':'Choose a shared project in Inbox'}</a>
         </div>
       ) : setup && (
@@ -256,7 +256,7 @@ export function PeopleFields({
         const signer = policy && musicianAccount(policy, person.signer)
         const approved = policy && confirmed(policy, i, person)
         const text = connected ?
-          'You’re invited to play ' + part + ' on ' + title + '. Open your private StemProof invitation, sign in with the invited email and verify your signing key and testnet wallet. You’ll approve the final agreement separately.' :
+          'You’re invited to play ' + part + ' on ' + title + '. Open your private StemProof invitation, sign in with the invited email and connect your Stellar testnet wallet. You’ll approve the final agreement separately.' :
           'Hi ' +
           (person.name.trim() || 'there') +
           ', ' +
@@ -268,13 +268,13 @@ export function PeopleFields({
           (team.client.trim() ? ' for ' + team.client.trim() : '') +
           '. This is a team setup invitation. You’ll receive a separate request for your price and permissions.\nOpen ' +
           destination('invited') +
-          '\nSet up your musician key and test payment account. ' +
+          '\nConnect your Stellar testnet wallet. ' +
           (contact
             ? 'Your independent reviewer is ' +
               contact +
               '. Confirm their contact details with me separately.'
             : 'Ask me for the reviewer’s contact details before sharing anything.') +
-          ' Send only your public details to the reviewer. Keep your private file and passphrase secret.'
+          ' Send only your public details to the reviewer.'
         return (
           <div key={part} className="person-row">
             <div className="flex gap-2 items-center capitalize">

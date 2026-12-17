@@ -1,6 +1,5 @@
 import { Registration } from './offers/Setup'
 import { IconArrowRight, IconChevronDown, IconKey, StudioHeading, StatusBadge } from '@stemproof/ui'
-import type { PayoutConnection } from './offers/PayoutConnection'
 import { useContext, useState } from 'react'
 import { ShareContext } from './shareContext'
 import { KeyManager } from './keys/KeyManager'
@@ -9,10 +8,9 @@ import { MusicianReview } from './offers/MusicianReview'
 
 export function Contributor({
   invitation,
-  Connect,
   invited = false,
   instrument,
-}: { instrument?: string | null; invited?: boolean; invitation?: File | undefined; Connect?: typeof PayoutConnection } = {}) {
+}: { instrument?: string | null; invited?: boolean; invitation?: File | undefined } = {}) {
   const connected = useContext(ShareContext)
   const [session, setSession] = useState<KeySession | null>(null)
   const [showKeys, setShowKeys] = useState(!import.meta.env.STEMPROOF_SITE)
@@ -123,11 +121,11 @@ export function Contributor({
 
       {!invited && import.meta.env.STEMPROOF_SITE && session?.role !== 'editor' && (
         <div hidden={!showWallet}>
-          <Registration session={session} Connect={Connect} />
+          <Registration session={session} />
         </div>
       )}
       {(invited || !import.meta.env.STEMPROOF_SITE) && session?.role !== 'editor' && (
-        <Registration session={session} Connect={Connect} />
+        <Registration session={session} />
       )}
       {session?.role === 'editor' && (
         <section className="fc-band fc-band-tight">

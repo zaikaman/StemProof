@@ -1,9 +1,7 @@
 import { expect, type Browser, type Page, type Locator } from '@playwright/test'
-type Member = { id: string; state: string; fingerprint: string; backup: string; password: string }
+type Member = { id: string; state: string; fingerprint: string }
 type Player = Member & {
   token: string
-  signingKey: string
-  unlock: string
   wav: string
   payout: string
   part: string
@@ -18,6 +16,7 @@ export async function approvals(
     client: Member
     route: (page: Page) => Promise<void>
     enroll: () => Promise<string>
+    attachWallet: (page: Page, address: string) => Promise<void>
   },
 ) {
   const { origin, space, project, producer, players } = trial
@@ -31,17 +30,25 @@ export async function approvals(
     const page = await context.newPage()
     page.setDefaultTimeout(13000)
     await local?.route(page)
+    await local?.attachWallet(page, member.id)
     return page
   }
-  async function decrypt(scope: Locator, m: Member) {
-    await scope.getByLabel('Transfer key', { exact: true }).setInputFiles(m.backup)
-    await scope.getByLabel('Transfer passphrase').fill(m.password)
+  async function decrypt(scope: Locator, _member: Member) {
+    await expect(scope).toBeVisible()
+    await expect(scope.locator('input[type=password]')).toHaveCount(0)
+    const connect = scope.getByRole('button',{name:'Connect wallet'})
+    if (await connect.isVisible()) {
+      await connect.click()
+      await scope.page().getByRole('dialog').locator('.sp-modal-row').filter({hasText:'Varial'}).getByRole('button',{name:'Connect',exact:true}).click()
+      await expect(connect).toHaveCount(0)
+    }
   }
   async function send(page: Page, m: Member) {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Project', { exact: true }).selectOption(project)
     await dialog.locator('[name=person]').selectOption(m.id)
-    await dialog.locator('[name=fingerprint]').fill(m.fingerprint)
+    await expect(dialog.locator('[name=fingerprint]')).toHaveValue(m.fingerprint)
+    await dialog.locator('[name=fingerprint]').check()
     await dialog.getByText('Encrypt and share').click()
     await expect(dialog.getByText(/Encrypted file shared/)).toBeVisible()
     await dialog.getByText('Close', { exact: true }).click()
@@ -65,6 +72,15 @@ export async function approvals(
     }),
   )
   if (local) {
+    if (local.automatic) {
+      for (const guest of musicians) {
+        await guest.goto(base + '#invited')
+        await guest.locator('#signing-setup').getByRole('button', {name:'Connect wallet'}).click()
+        await guest.getByRole('dialog').locator('.sp-modal-row').filter({hasText:'Varial'}).getByRole('button',{name:'Connect',exact:true}).click()
+        await guest.getByRole('button', {name:'Sign to join the roster'}).click()
+        await expect(guest.getByRole('status').filter({hasText:'Wallet verified.'})).toBeVisible()
+      }
+    }
     const payer = await local.enroll()
     const date = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 16)
     const client = await session(local.client)
@@ -163,19 +179,15 @@ export async function approvals(
     await decrypt(row, m)
     await row.getByLabel(/Open directly/).check()
     await row.getByText('Decrypt ' + kind).click()
+    await expect(guest.locator('#signing-setup')).toContainText(m.payout)
+    await expect(guest.getByLabel('Payout address')).toHaveCount(0)
     await guest.getByLabel('Your original recording').setInputFiles(m.wav)
     if (!final) {
       await guest.getByLabel('Price in XLM').fill(price)
-      await guest.getByLabel('Payout address').fill(m.payout)
       await guest.getByLabel('Agreement', { exact: true }).fill('One short ad')
       await guest.getByRole('checkbox', { name: /Make shorter versions/ }).check()
       await guest.getByText('Review my quote').click()
     }
-    await guest.getByText('Set up or unlock my signing key').click()
-    await guest.getByRole('button', { name: 'Use existing' }).click()
-    await guest.getByLabel('Encrypted key file').setInputFiles(m.signingKey)
-    await guest.getByLabel('Passphrase', { exact: true }).fill(m.unlock)
-    await guest.getByRole('button', { name: 'Unlock key', exact: true }).click()
     await guest.getByRole('checkbox', { name: /I approve/ }).check()
     await guest.getByRole('button', { name: final ? 'Sign consent' : 'Sign quote' }).click()
     await guest.getByText('Share signed response').click()
@@ -206,6 +218,7 @@ export async function approvals(
   await exchange(0, false, '3')
   await page.getByText('Replace quote', { exact: true }).click()
   await exchange(1)
+  await expect(page.getByText('Quotes 2/3')).toBeVisible()
   await exchange(2)
   await page.getByText('Confirm agreed terms').click()
   if (local) {
@@ -221,7 +234,10 @@ export async function approvals(
     await expect(page.getByText(/Stale consent\. Request approval/).first()).toBeVisible()
     await expect(page.getByText('Consents 0/3')).toBeVisible()
   }
-  for (let i = 0; i < 3; i++) await exchange(i, true)
+  for (let i = 0; i < 3; i++) {
+    await exchange(i, true)
+    if (i < 2) await expect(page.getByText('Consents ' + (i + 1) + '/3')).toBeVisible()
+  }
   await expect(page.getByText('Review checkout', { exact: true })).toBeEnabled()
   if (local) {
     if (local.automatic) {

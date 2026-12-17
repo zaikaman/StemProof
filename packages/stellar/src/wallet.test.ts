@@ -106,3 +106,39 @@ test('detectWallets probes availability without requesting account access and fu
   expect(spy).not.toHaveBeenCalled()
   spy.mockRestore()
 })
+
+test('transfer unlock is stable only for the same wallet, site, account, transfer and salt', async () => {
+  const pair = Keypair.random()
+  const address = pair.publicKey()
+  const subject = crypto.randomUUID()
+  const nonce = crypto.randomUUID()
+  const salt = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')
+  controls.fetchAddress.mockResolvedValue({address})
+  controls.getAddress.mockResolvedValue({address})
+  controls.getNetwork.mockResolvedValue({networkPassphrase:Networks.TESTNET})
+  controls.signMessage.mockImplementation(async (text: string) => ({
+    signerAddress: address,
+    signedMessage: Buffer.from(pair.signMessage(Buffer.from(text))).toString('base64'),
+  }))
+  const wallet = await connectWallet(vi.fn())
+  vi.stubGlobal('location', {origin:'https://studio.example.test'})
+  try {
+    const unlock = () => wallet.unlockTransfer(subject, nonce, salt)
+    const first = await unlock()
+    expect(first).toMatch(/^[0-9a-f]{64}$/)
+    expect(await unlock()).toBe(first)
+    expect(await wallet.unlockTransfer(crypto.randomUUID(), nonce, salt)).not.toBe(first)
+    expect(await wallet.unlockTransfer(subject, crypto.randomUUID(), salt)).not.toBe(first)
+    expect(await wallet.unlockTransfer(subject, nonce, '00'.repeat(32))).not.toBe(first)
+    vi.stubGlobal('location', {origin:'https://other.example.test'})
+    expect(await unlock()).not.toBe(first)
+    await expect(wallet.unlockTransfer(subject + '\n', nonce, salt)).rejects.toThrow(/WalletRefused/)
+    controls.signMessage.mockRejectedValueOnce(Error('declined'))
+    await expect(unlock()).rejects.toThrow(/WalletRefused/)
+    controls.getAddress.mockResolvedValueOnce({address:Keypair.random().publicKey()})
+    await expect(unlock()).rejects.toThrow(/WalletChanged/)
+  } finally {
+    vi.unstubAllGlobals()
+    await wallet.disconnect()
+  }
+})

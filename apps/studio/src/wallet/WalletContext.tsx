@@ -352,7 +352,7 @@ function WalletModal() {
               <Dialog.Description>
                 {wallet
                   ? 'Connected on Stellar Testnet. Test XLM has no cash value.'
-                  : 'Choose a Stellar Testnet wallet for Soroban checkout and payout proofs. Agreement signing keys stay separate.'}
+                  : 'Use a Stellar testnet wallet to sign licenses and receive payments. Albedo supports checkout only.'}
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>

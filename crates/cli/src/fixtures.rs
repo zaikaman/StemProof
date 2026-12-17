@@ -68,7 +68,7 @@ pub fn order(path: &str) -> Result<Value, &'static str> {
     let p = &approved.purchase;
     grant::validate(p, &approved.private_terms)?;
     for (x, q) in p.items.iter().zip(approved.quotes) {
-        signatures::verify(x.musician, digest::quote(p, x), q).map_err(|_| "BAD_QUOTE")?;
+        signatures::verify_musician(x, digest::quote(p, x), q, true).map_err(|_| "BAD_QUOTE")?;
     }
     signatures::verify_consents(p).map_err(|_| "BAD_CONSENT")?;
     let operation = Operation {
