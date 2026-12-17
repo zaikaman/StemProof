@@ -577,13 +577,14 @@ export function App({
   })
 
   const mixedAccess = Boolean(account.id) && (mode === 'app' || mode === 'projects')
+  const teamView = mode === 'team' || (mode === 'invited' && !!projectScope())
   const sidebarFooter = (
     <div className="fc-side-status">
       <div className="flex items-center justify-between gap-2">
         <span className="mode-pill">
           {mixedAccess
             ? 'Local drafts'
-            : mode === 'team' && collaboration
+            : teamView && collaboration
               ? 'Workspace'
               : mode === 'Workspace' ? 'Live testnet' : 'Local files'}
         </span>
@@ -608,8 +609,8 @@ export function App({
         <span className="sp-field-hint">
           {mode === 'Workspace'
             ? 'No policy loaded'
-            : mode === 'team' && collaboration
-              ? 'Invitation access'
+            : teamView && collaboration
+              ? account.instrument ? 'Musician · ' + account.instrument : 'Invitation access'
               : 'On this device'}
         </span>
       )}
@@ -658,7 +659,7 @@ export function App({
               ? trust.policy.epoch
               : mode === 'Workspace'
                 ? 'Live testnet · No policy loaded'
-                : 'Local files'
+                : teamView && collaboration ? 'Workspace' : 'Local files'
           }
         >
           <span className="fc-rail-dot" />
@@ -675,7 +676,7 @@ export function App({
           )}
           {!mixedAccess && (
             <span className="header-mode-tag">
-              {mode === 'team'
+              {teamView
                 ? collaboration
                   ? 'Shared'
                   : 'Local'

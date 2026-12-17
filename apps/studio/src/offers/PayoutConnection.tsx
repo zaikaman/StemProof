@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { canonical, proofBytes, projectScope, provisionedRoots, StudioHeading } from '@stemproof/ui'
+import { canonical, proofBytes, projectScope, provisionedRoots, StudioHeading, teamLinks } from '@stemproof/ui'
 import { StrKey } from '@stemproof/stellar'
 import { TESTNET_IDENTITY } from '../../../../packages/stellar/src/identity'
 import { principal } from '../orders/db'
@@ -7,6 +7,7 @@ import type { KeySession } from '../keys/session'
 import { hex, unhex } from './wire'
 import { useWallet } from '../wallet/WalletContext'
 import { MusicianReview } from './MusicianReview'
+import { musicianRoster } from './roster'
 
 const CLOCK_SKEW_MS = 60_000
 
@@ -49,23 +50,23 @@ export function PayoutConnection({ invited, instrument, invitation }: {
   const part = assignment || instrument || ''
   const [status, report] = useState('')
   const [busy, setBusy] = useState(false)
-  const [verified, setVerified] = useState(false)
+  const [checking, setChecking] = useState(true)
   useEffect(() => {
     const id = ++generation.current
     report('')
     setBusy(false)
     assign('')
-    setVerified(false)
+    setChecking(true)
     if (invited && scope && principal) {
-      void read('/api/v2/spaces/' + scope.space + '/projects/' + scope.project + '/trust').then(info => {
+      void musicianRoster(scope.space, scope.project, payout).then(info => {
         if (id !== generation.current) return
         if (info.assignment) assign(info.assignment)
-        if (info.automatic && info.bindings?.some((b: { payout: string; publicKey: string }) =>
-          b.payout === payout && b.publicKey === session?.publicKey)) {
-          setVerified(true)
-          report('Wallet verified. Look for the producer’s request in Inbox.')
-        }
-      }).catch(() => { if (id === generation.current) report('Open the project from Inbox to verify your wallet.') })
+        if (info.verified) location.replace(teamLinks.inbox)
+      }).catch(() => {
+        if (id === generation.current) report('Couldn’t check your roster status. Refresh or open Team to check your access.')
+      }).finally(() => {
+        if (id === generation.current) setChecking(false)
+      })
     }
     return () => { generation.current++ }
   }, [scope?.space, scope?.project, session, invited, payout])
@@ -135,8 +136,7 @@ export function PayoutConnection({ invited, instrument, invitation }: {
       })
       if (id !== generation.current) return
       if (result.status !== 'verified') throw Error('Check your enrollment status in Inbox.')
-      setVerified(true)
-      report('Wallet verified. Look for the producer’s request in Inbox.')
+      location.replace(teamLinks.inbox)
     } catch (error) {
       if (id === generation.current)
         report(
@@ -153,7 +153,7 @@ export function PayoutConnection({ invited, instrument, invitation }: {
 
   const connect = () => openModal({ autoClose: true })
   return <>
-    {invited && <StudioHeading title={instrument ? 'You’ve been invited to play ' + instrument : 'You’ve been invited to play'}>
+    {invited && <StudioHeading title={part ? 'You’ve been invited to play ' + part : 'You’ve been invited to play'}>
       <p>Join the roster with your Stellar wallet. You’ll review the recording, price and rights before approving any use of your music.</p>
     </StudioHeading>}
     <section className="fc-band fc-band-tight" id="signing-setup">
@@ -163,7 +163,8 @@ export function PayoutConnection({ invited, instrument, invitation }: {
       {!session && <button type="button" className="fc-btn fc-btn-primary" onClick={connect}>
         Connect wallet
       </button>}
-      {invited && scope && session && !verified && <form onSubmit={event => {
+      {invited && scope && session && checking && <p role="status">Checking your roster…</p>}
+      {invited && scope && session && !checking && <form onSubmit={event => {
         event.preventDefault()
         void enroll(new FormData(event.currentTarget))
       }}>
@@ -187,7 +188,7 @@ export function PayoutConnection({ invited, instrument, invitation }: {
       </form>}
       {invited && !scope && <p className="room-note">Open your project invitation in Inbox to join the roster.</p>}
       {status && <p role="status" className="room-note">{status}</p>}
-      {invited && <nav className="project-shortcuts"><a href="#team">Open Inbox</a><a href="#contributor">Review a request or offer</a></nav>}
+      {invited && <nav className="project-shortcuts"><a href={teamLinks.inbox}>Open Inbox</a>{scope && <a href={teamLinks.people}>View team</a>}</nav>}
     </section>
     {!invited && <MusicianReview walletMode session={session} invitation={invitation} onOpenKey={connect} />}
   </>

@@ -467,7 +467,8 @@
 .team-body:empty {
   display: none;
 }
-.team-token {
+.team-token,
+.team-membership {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -477,7 +478,8 @@
   border-color: var(--accent-24);
   background: var(--accent-4);
 }
-.team-token .team-row-main {
+.team-token .team-row-main,
+.team-membership .team-row-main {
   flex: 1 1 260px;
   min-width: 0;
 }

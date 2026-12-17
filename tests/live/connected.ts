@@ -78,6 +78,20 @@ export async function approvals(
       await guest.getByRole('dialog').getByRole('button',{name:/Varial/}).click()
       await guest.getByRole('button', {name:'Sign to join the roster'}).click()
       await expect(guest.getByRole('status').filter({hasText:'Wallet verified.'})).toBeVisible()
+      await expect(guest).toHaveURL(base + '#team')
+      await expect(guest.getByText(/Joining the roster doesn’t create a request/)).toBeVisible()
+      await expect(guest.getByRole('navigation', {name: 'Team sections'})).toBeVisible()
+      if (guest === musicians[0]) {
+        await expect(guest.getByText('Release · drums')).toBeVisible()
+        await guest.screenshot({path: 'target/musician-team.png'})
+        await guest.setViewportSize({width: 390, height: 844})
+        await guest.screenshot({path: 'target/musician-team-mobile.png', fullPage: true})
+        await guest.getByRole('link', {name: 'View team'}).click()
+        await expect(guest.getByRole('heading', {name: 'People', exact: true})).toBeVisible()
+        await guest.setViewportSize({width: 1280, height: 720})
+        await guest.goto(base + '#invited')
+        await expect(guest).toHaveURL(base + '#team')
+      }
     }
     const payer = await local.enroll()
     const date = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 16)

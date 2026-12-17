@@ -31,11 +31,12 @@ import { Collaboration } from './Sharing'
 import { isWebOrigin, joinHash } from './webOrigin'
 import { useContext, useEffect, useState, useRef } from 'react'
 import { useWallet } from './wallet/WalletContext'
+import { musicianRoster } from './offers/roster'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { generate, identify, seal, checksum, vault } from './sealed'
 import { addresses, type Share, type ParcelKind } from './shareContext'
 
-type Space = { projectTitle?: string; id: string; name: string; role: string; project: string | null }
+type Space = { projectTitle?: string; part?: string | null; id: string; name: string; role: string; project: string | null }
 type User = {
   id: string
   wallet: string
@@ -147,9 +148,7 @@ function useTeam() {
     const data = await api<User>('me')
     const selected =
       data.spaces.find((s) => membership(s) === next) ??
-      data.spaces.find(
-        (s) => s.id === projectScope()?.space && (!s.project || s.project === projectScope()?.project),
-      ) ??
+      data.spaces.find((s) => s.id === projectScope()?.space && s.project === projectScope()?.project) ??
       data.spaces.find(s => !s.project && s.id === new URLSearchParams(location.search).get('space')) ??
       data.spaces[0]
     set(data)
@@ -759,7 +758,7 @@ function invitationTask(invite: Invitation) {
   return title(invite.role) + ' · ' + task
 }
 
-function PendingInvitations() {
+function PendingInvitations({ hideEmpty = false }: { hideEmpty?: boolean }) {
   const account = useAccount()
   const { invitations, invitationState } = account
   const [working, setWorking] = useState('')
@@ -795,6 +794,7 @@ function PendingInvitations() {
       setWorking('')
     }
   }
+  if (hideEmpty && invitationState === 'ready' && !invitations.length && !status && !error) return null
   return (
     <section className="team-panel team-invitations" aria-labelledby="pending-title">
       <div className="sp-section-nav team-panel-head">
@@ -834,6 +834,39 @@ function PendingInvitations() {
         ))}
       </div>
     </section>
+  )
+}
+
+function MusicianMembership({ space, wallet }: { space: Space; wallet: string }) {
+  const [status, setStatus] = useState<'checking' | 'verified' | 'setup' | 'unavailable'>('checking')
+  useEffect(() => {
+    let active = true
+    if (!space.project) return
+    setStatus('checking')
+    void musicianRoster(space.id, space.project, wallet)
+      .then(({ verified }) => {
+        if (active) setStatus(verified ? 'verified' : 'setup')
+      })
+      .catch(() => { if (active) setStatus('unavailable') })
+    return () => { active = false }
+  }, [space.id, space.project, wallet])
+  return (
+    <div className="sp-card team-membership">
+      <div className="team-row-main">
+        <strong className="team-row-heading"><bdi>{space.projectTitle || space.name}</bdi> · {space.part || 'Musician'}</strong>
+        <p role="status" className="sp-field-hint">
+          {status === 'verified' ? 'Wallet verified. You’re on the roster.'
+            : status === 'checking' ? 'Checking your roster…'
+            : status === 'setup' ? 'Invitation accepted. Verify your wallet to sign offers and receive payouts.'
+            : 'Couldn’t check wallet verification. Refresh to try again.'}
+        </p>
+      </div>
+      <div className="team-row-actions">
+        {status === 'setup' && <a className="fc-btn fc-btn-primary fc-btn-sm"
+          href={'?space=' + space.id + '&project=' + space.project + '#invited'}>Verify wallet</a>}
+        <a className="fc-btn fc-btn-secondary fc-btn-sm" href={teamLinks.people}>View team</a>
+      </div>
+    </div>
   )
 }
 
@@ -1151,7 +1184,10 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
             )}
             {activeTab === 'inbox' && (
               <div className="team-panel">
-                {!token && <PendingInvitations />}
+                {!token && space?.role === 'musician' && space.project && (
+                  <MusicianMembership key={membership(space)} space={space} wallet={wallet?.account ?? user.wallet} />
+                )}
+                {!token && <PendingInvitations hideEmpty={space?.role === 'musician'} />}
                 {!token && !user.spaces.length && account.invitationState === 'ready' && !account.invitations.length && (
                   <a className="fc-btn fc-btn-secondary" href={teamLinks.account}>Create your first workspace</a>
                 )}
@@ -1210,7 +1246,12 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                 {notices.length + parcels.length === 0 ? (
                   <div className="studio-empty" role="status">
                     <InboxIcon />
-                    {filter === 'all' ? (
+                    {filter === 'all' && space?.role === 'musician' ? (
+                      <>
+                        <strong>No active transfers.</strong>
+                        <p>Joining the roster doesn’t create a request. When the producer shares a recording or an offer, it will appear here.</p>
+                      </>
+                    ) : filter === 'all' ? (
                       <>
                         <strong>No active transfers.</strong>
                         <p>Use Share on a request, response or permitted delivery to send a file.</p>
