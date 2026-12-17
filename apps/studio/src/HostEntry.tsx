@@ -5,7 +5,7 @@ import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
 import './studio.css'
 import { useCollaboration } from './Sharing'
 import { App } from './App'
-import { WalletProvider, WalletTopbarButton } from './wallet/WalletContext'
+import { WalletProvider } from './wallet/WalletContext'
 import { AccountMenu } from './AccountMenu'
 import { isLiveSite } from './webOrigin'
 
@@ -57,7 +57,6 @@ export function TopbarControls({ onPending }: Counts) {
     <AccountBoundary inline>
       <InvitationCount onPending={onPending} />
       <WalletProvider>
-        <WalletTopbarButton />
         <AccountMenu available={available} />
       </WalletProvider>
     </AccountBoundary>

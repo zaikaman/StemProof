@@ -54,10 +54,15 @@ export async function connectedSetup(
     await expect(page.locator('a[href="#reviewer"]')).toHaveCount(0)
     await page.goto('https://localhost/#app')
     await page.getByRole('button', { name: 'Skip tour' }).click()
+    await expect(page.getByRole('button', { name: 'Connect Stellar wallet' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Sign in to Team' }).click()
-    const accountMenu = page.getByRole('dialog', { name: 'Account and identity' })
-    await expect(accountMenu.getByText('Ready', { exact: true })).toBeVisible()
-    await expect(accountMenu.getByRole('button', { name: 'Connect wallet to sign in' })).toBeVisible()
+    const accountMenu = page.getByRole('dialog', { name: 'Sign in with Stellar' })
+    await expect(accountMenu.getByRole('button', { name: /Freighter/ })).toBeVisible()
+    await expect(accountMenu.getByText('Albedo')).toHaveCount(0)
+    await expect(accountMenu.getByRole('button', { name: /Connect wallet/ })).toHaveCount(0)
+    expect(await accountMenu.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true)
+    await accountMenu.screenshot({path:'target/wallet-picker-mobile.png'})
+    await accountMenu.getByRole('button', {name:'Close'}).click()
     await page.context().addCookies([
       {
         name: '__Host-sp-session',

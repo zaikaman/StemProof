@@ -1,4 +1,3 @@
-import { WalletSignIn } from './WalletSignIn'
 import { useAccount, type Invitation } from './AccountBoundary'
 import {
   changes,
@@ -132,6 +131,7 @@ function save(name: string, value: BlobPart) {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
 function useTeam() {
+  const { openModal } = useWallet()
   const account = useAccount()
   const available = useContext(Collaboration)
   const [login, enable] = useState(false)
@@ -265,10 +265,8 @@ function useTeam() {
           !user &&
           !busy && (
             <div className="team-signin">
-              <WalletSignIn />
-              <p className="room-note">
-                For an inbox invitation, use the invited wallet.
-              </p>
+              <button type="button" className="fc-btn fc-btn-primary fc-btn-sm"
+                onClick={() => openModal({ signIn: true })}>Sign in with wallet</button>
             </div>
           )
         )}
@@ -1003,7 +1001,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
     : []
   return (
     <>
-      <StudioHeading title="Team workspace" artwork={user ? undefined : 'team'} actions={user && <div className="team-workspace">{controls}</div>}>
+      <StudioHeading title={token && !user ? 'Team invitation' : 'Team workspace'} artwork={user ? undefined : 'team'} actions={user && <div className="team-workspace">{controls}</div>}>
         {user ? (
           <div className="team-workspace team-context">
             <details className="team-privacy">
@@ -1015,21 +1013,18 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
             </details>
           </div>
         ) : (
-          <>
-            <p>Sign in to open invitations, share encrypted files and manage your team.</p>
-            <div className="team-account">{header}</div>
-          </>
+          <div className="team-account">{header}</div>
         )}
         {user && !showProfile && feedback}
       </StudioHeading>
       <section className="team-workspace team-body">
-        {token && isWebOrigin() && (
+        {token && user && isWebOrigin() && (
           <div className="sp-card team-token">
             <div className="team-row-main">
               <strong>{linked?.project || linked?.workspace || 'Invitation to a workspace'}</strong>
               {linked && <p>{linked.workspace} · {invitationTask(linked)} · Invited by {linked.inviter} · Expires {new Date(linked.expires).toLocaleString()}</p>}
               <p className="sp-field-hint">
-                {!user ? 'Sign in to review this invitation.' : linked ? 'Accept with ' + user.wallet : preview?.token === token ? 'Invitation unavailable. Ask for a new link.' : 'Checking invitation…'}
+                {linked ? 'Accept with ' + user.wallet : preview?.token === token ? 'Invitation unavailable. Ask for a new link.' : 'Checking invitation…'}
               </p>
             </div>
             <div className="team-row-actions">

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useWallet } from './wallet/WalletContext'
+import type { PayoutWallet } from '@stemproof/stellar'
 import { joinHash } from './webOrigin'
 
 async function post(path: string, body: Record<string,string>) {
@@ -11,12 +11,13 @@ async function post(path: string, body: Record<string,string>) {
   return response.json()
 }
 
-export function WalletSignIn() {
-  const { wallet, openModal } = useWallet()
+export function WalletSignIn({ wallet, switchWallet }: {
+  wallet: PayoutWallet
+  switchWallet: () => void
+}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function login() {
-    if (!wallet) return openModal({ autoClose: true })
     setBusy(true)
     setError('')
     try {
@@ -27,14 +28,22 @@ export function WalletSignIn() {
       location.reload()
     } catch {
       setBusy(false)
-      setError('Sign-in failed. Use a wallet that supports message signing on Stellar Testnet and try again.')
+      setError('Sign-in failed. Check your wallet and try again.')
     }
   }
-  return <div>
-    <p className="sp-field-hint">Your wallet is your account. If you lose access to it, StemProof cannot recover your account.</p>
-    <button type="button" className="fc-btn fc-btn-primary fc-btn-sm" disabled={busy} onClick={login}>
-      {busy ? 'Approve in your wallet…' : wallet ? 'Sign in with ' + wallet.account.slice(0,6) + '…' + wallet.account.slice(-5) : 'Connect wallet to sign in'}
-    </button>
-    {error && <p role="alert">{error}</p>}
-  </div>
+  return (
+    <div className="sp-login-confirm">
+      <code className="break-all">{wallet.account}</code>
+      <p className="sp-field-hint">If you lose this wallet, we can’t recover your account.</p>
+      {error && <p role="alert">{error}</p>}
+      <div className="sp-modal-footer">
+        <button type="button" className="fc-btn fc-btn-ghost fc-btn-sm" disabled={busy} onClick={switchWallet}>
+          Switch wallet
+        </button>
+        <button type="button" className="fc-btn fc-btn-primary fc-btn-sm" disabled={busy} onClick={login}>
+          {busy ? 'Approve in your wallet…' : 'Sign in'}
+        </button>
+      </div>
+    </div>
+  )
 }

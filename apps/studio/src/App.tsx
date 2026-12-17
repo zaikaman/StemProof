@@ -50,7 +50,7 @@ import { DemoStart } from './demo/DemoStart'
 import { LiveOrder, PilotSetup } from './demo/LiveOrder'
 import { checkedFile, orders } from './demo/Fixtures'
 import { formatXlm, totalStroops } from './orders/money'
-import { WalletProvider, WalletTopbarButton } from './wallet/WalletContext'
+import { WalletProvider } from './wallet/WalletContext'
 import { useAccount } from './AccountBoundary'
 import { AccountMenu } from './AccountMenu'
 import { isLiveSite } from './webOrigin'
@@ -689,12 +689,9 @@ export function App({
         </div>
       }
       headerRight={
-        isLiveSite() ? (
-          <>
-            <WalletTopbarButton />
-            <AccountMenu available={!!collaboration} />
-          </>
-        ) : undefined
+        isLiveSite() && !(mode === 'team' && collaboration && !account.id)
+          ? <AccountMenu available={!!collaboration} />
+          : undefined
       }
     >
       <Sharing key={mode} collaboration={collaboration}>

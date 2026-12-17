@@ -39,7 +39,7 @@ export async function approvals(
     const connect = scope.getByRole('button',{name:'Connect wallet'})
     if (await connect.isVisible()) {
       await connect.click()
-      await scope.page().getByRole('dialog').locator('.sp-modal-row').filter({hasText:'Varial'}).getByRole('button',{name:'Connect',exact:true}).click()
+      await scope.page().getByRole('dialog').getByRole('button',{name:/Varial/}).click()
       await expect(connect).toHaveCount(0)
     }
   }
@@ -75,7 +75,7 @@ export async function approvals(
     for (const guest of musicians) {
       await guest.goto(base + '#invited')
       await guest.locator('#signing-setup').getByRole('button', {name:'Connect wallet'}).click()
-      await guest.getByRole('dialog').locator('.sp-modal-row').filter({hasText:'Varial'}).getByRole('button',{name:'Connect',exact:true}).click()
+      await guest.getByRole('dialog').getByRole('button',{name:/Varial/}).click()
       await guest.getByRole('button', {name:'Sign to join the roster'}).click()
       await expect(guest.getByRole('status').filter({hasText:'Wallet verified.'})).toBeVisible()
     }
@@ -317,7 +317,7 @@ export async function approvals(
     await expect(page.getByText('Sign out', { exact: true })).toBeVisible()
     await page.context().clearCookies()
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect(page.getByText('Connect wallet to sign in')).toBeVisible()
+    await expect(page.getByText('Sign in with wallet')).toBeVisible()
     await page.goto(base + '#projects')
     await expect(page.getByText('Start your first project')).toBeVisible()
     await expect(page.getByText('Winter copy')).toHaveCount(0)

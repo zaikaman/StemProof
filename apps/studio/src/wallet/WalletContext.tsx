@@ -22,6 +22,7 @@ import {
 import {
   Dialog,
   IconArrowLeft,
+  IconArrowRight,
   IconCopy,
   IconExternalLink,
   IconWallet,
@@ -30,6 +31,8 @@ import {
   Spinner,
   StatusBadge,
 } from '@stemproof/ui'
+import { WalletSignIn } from '../WalletSignIn'
+import './account.css'
 import { formatXlm } from '../orders/money'
 import { isLiveSite } from '../webOrigin'
 
@@ -40,6 +43,7 @@ export interface NetworkMismatch {
 }
 
 interface OpenOptions {
+  signIn?: boolean
   autoClose?: boolean
   networkGuide?: NetworkMismatch
 }
@@ -100,6 +104,7 @@ function WalletSession({ children }: { children: ReactNode }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
+  const [signIn, setSignIn] = useState(false)
   const [autoCloseOnConnect, setAutoCloseOnConnect] = useState(false)
   const [options, setOptions] = useState<WalletOption[]>([])
   const [detecting, setDetecting] = useState(false)
@@ -369,6 +374,7 @@ function WalletSession({ children }: { children: ReactNode }) {
   const openModal = useCallback((opts?: OpenOptions) => {
     setError('')
     setNotice('')
+    setSignIn(Boolean(opts?.signIn))
     setAutoCloseOnConnect(Boolean(opts?.autoClose))
     setNetworkMismatch(opts?.networkGuide ?? null)
     setModalOpen(true)
@@ -405,7 +411,7 @@ function WalletSession({ children }: { children: ReactNode }) {
       }}
     >
       {children}
-      {isLiveSite() && <WalletModal />}
+      {isLiveSite() && <WalletModal signIn={signIn} />}
     </WalletContext.Provider>
   )
 }
@@ -567,75 +573,31 @@ export function WalletOptionRow({
   onSwitchToTestnet,
 }: WalletOptionRowProps) {
   const wrongNetwork = option.available && option.network != null && !option.network.isTestnet
-  const testnetReady = option.available && option.network?.isTestnet === true
-
+  const install = !option.available && option.id !== 'albedo'
   return (
-    <div className="sp-modal-row">
-      <div className="sp-modal-row-main">
-        <div className="sp-modal-row-title">
-          <span>{option.name}</span>
-          {option.recommended && <StatusBadge tone="info">Recommended</StatusBadge>}
-          {option.id === 'albedo' ? (
-            <StatusBadge tone="neutral">Web</StatusBadge>
-          ) : wrongNetwork && option.network ? (
-            <StatusBadge tone="warn">On {option.network.label}</StatusBadge>
-          ) : testnetReady ? (
-            <StatusBadge tone="pass">Testnet ready</StatusBadge>
-          ) : option.available ? (
-            <StatusBadge tone="pass">Detected</StatusBadge>
-          ) : (
-            <StatusBadge tone="neutral">Not detected</StatusBadge>
-          )}
-        </div>
-        <p className="sp-field-hint mt-1">{option.summary}</p>
-      </div>
-      <div className="sp-modal-row-actions">
-        {wrongNetwork ? (
-          <button
-            type="button"
-            className="fc-btn fc-btn-primary fc-btn-sm"
-            disabled={busy}
-            onClick={() => onSwitchToTestnet(option)}
-          >
-            Switch to Testnet
-          </button>
-        ) : option.available || option.id === 'albedo' ? (
-          <button
-            type="button"
-            className="fc-btn fc-btn-primary fc-btn-sm"
-            disabled={busy}
-            onClick={() => onConnect(option.id)}
-          >
-            {connecting && <Spinner size={13} />}
-            {connecting ? 'Connecting...' : 'Connect'}
-          </button>
-        ) : (
-          <>
-            <a
-              className="fc-btn fc-btn-secondary fc-btn-sm"
-              href={option.url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Install <IconExternalLink size={12} />
-            </a>
-            <button
-              type="button"
-              className="fc-btn fc-btn-ghost fc-btn-sm"
-              disabled={busy}
-              onClick={() => onConnect(option.id)}
-            >
-              {connecting && <Spinner size={13} />}
-              {connecting ? 'Connecting...' : 'Try'}
-            </button>
-          </>
-        )}
-      </div>
+    <div className="sp-login-option">
+      <button
+        type="button"
+        className="sp-account-action"
+        disabled={busy}
+        onClick={() => wrongNetwork ? onSwitchToTestnet(option) : onConnect(option.id)}
+      >
+        <span>{option.name}</span>
+        {connecting ? <Spinner size={15} /> : wrongNetwork ? (
+          <span className="sp-field-hint">Switch to Testnet</span>
+        ) : install ? null : <IconArrowRight size={16} />}
+      </button>
+      {install && (
+        <a className="sp-wallet-install" href={option.url} target="_blank" rel="noopener noreferrer"
+          aria-label={'Install ' + option.name}>
+          Install <IconExternalLink size={12} />
+        </a>
+      )}
     </div>
   )
 }
 
-function WalletModal() {
+function WalletModal({ signIn }: { signIn: boolean }) {
   const {
     wallet,
     balanceStroops,
@@ -690,22 +652,17 @@ function WalletModal() {
     >
       <Dialog.Portal>
         <Dialog.Overlay className="scrim" />
-        <Dialog.Content className="inspector" aria-label="Stellar wallet">
+        <Dialog.Content className={signIn || (!networkMismatch && !wallet) ? 'inspector sp-account-dialog' : 'inspector'}
+          aria-label={signIn ? 'Sign in with Stellar' : 'Stellar wallet'}>
           <div className="sp-modal-head">
             <div>
               <Dialog.Title>
-                {wallet
-                  ? wallet.walletName
-                  : networkMismatch
-                    ? 'Switch wallet to Stellar Testnet'
-                    : 'Connect Stellar wallet'}
+                {networkMismatch ? 'Switch to Stellar Testnet' : wallet?.walletName ??
+                  (signIn ? 'Sign in with Stellar' : 'Connect wallet')}
               </Dialog.Title>
               <Dialog.Description>
-                {wallet
-                  ? 'Connected on Stellar Testnet. Test XLM has no cash value.'
-                  : networkMismatch
-                    ? 'StemProof uses Stellar Testnet so test XLM has no cash value. Browser wallets require switching networks inside the extension.'
-                    : 'Use a Stellar testnet wallet to sign licenses and receive payments. Albedo supports checkout only.'}
+                {networkMismatch ? 'Switch networks in your wallet to continue.'
+                  : signIn ? 'Stellar Testnet' : wallet ? 'Test XLM has no cash value.' : 'Stellar Testnet · Albedo supports checkout only.'}
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -720,13 +677,24 @@ function WalletModal() {
               {error}
             </p>
           )}
-          {notice && (
+          {notice && (!signIn || !wallet) && (
             <p role="status" className="sp-alert sp-alert-info mt-3">
               {notice}
             </p>
           )}
 
-          {wallet ? (
+          {signIn && wallet ? (
+            wallet.walletId === 'albedo' ? (
+              <div className="sp-modal-footer">
+                <p>Albedo can’t sign messages.</p>
+                <button type="button" className="fc-btn fc-btn-primary fc-btn-sm" onClick={() => void disconnect()}>
+                  Switch wallet
+                </button>
+              </div>
+            ) : (
+              <WalletSignIn key={wallet.account} wallet={wallet} switchWallet={() => void disconnect()} />
+            )
+          ) : wallet ? (
             <>
               <div className="sp-modal-summary-card">
                 <div className="sp-modal-kv">
@@ -843,7 +811,6 @@ function WalletModal() {
               </div>
             </>
           ) : (
-            <>
               <div className="sp-modal-list" aria-busy={detecting}>
                 {detecting && !options.length ? (
                   <ListRowsSkeleton
@@ -853,29 +820,23 @@ function WalletModal() {
                     label="Checking installed Stellar wallets..."
                   />
                 ) : (
-                  options.map((option) => (
-                    <WalletOptionRow
-                      key={option.id}
-                      option={option}
-                      busy={busy}
-                      connecting={connectingId === option.id}
-                      onConnect={(walletId) => void connect(walletId)}
-                      onSwitchToTestnet={(opt) => {
-                        if (opt.network) openNetworkGuide(opt.id, opt.name, opt.network)
-                      }}
-                    />
-                  ))
+                  options
+                    .filter(option => !signIn || option.supportsMessageSign)
+                    .sort((a, b) => Number(b.available) - Number(a.available))
+                    .map(option => (
+                      <WalletOptionRow
+                        key={option.id}
+                        option={option}
+                        busy={busy}
+                        connecting={connectingId === option.id}
+                        onConnect={(walletId) => void connect(walletId)}
+                        onSwitchToTestnet={(opt) => {
+                          if (opt.network) openNetworkGuide(opt.id, opt.name, opt.network)
+                        }}
+                      />
+                    ))
                 )}
               </div>
-              <div className="sp-modal-footer">
-                <span className="sp-field-hint">Network: Stellar Testnet</span>
-                <Dialog.Close asChild>
-                  <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm">
-                    Cancel
-                  </button>
-                </Dialog.Close>
-              </div>
-            </>
           )}
         </Dialog.Content>
       </Dialog.Portal>

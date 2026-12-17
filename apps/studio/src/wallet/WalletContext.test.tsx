@@ -97,7 +97,7 @@ test('WalletOptionRow surfaces wrong-network Switch to Testnet and Testnet-ready
       onSwitchToTestnet={() => {}}
     />,
   )
-  expect(mainnetHtml).toContain('On Mainnet (Public)')
+  expect(mainnetHtml).toContain('Freighter / Varial')
   expect(mainnetHtml).toContain('Switch to Testnet')
   expect(mainnetHtml).not.toContain('>Connect<')
 
@@ -113,8 +113,9 @@ test('WalletOptionRow surfaces wrong-network Switch to Testnet and Testnet-ready
       onSwitchToTestnet={() => {}}
     />,
   )
-  expect(testnetHtml).toContain('Testnet ready')
-  expect(testnetHtml).toContain('>Connect<')
+  expect(testnetHtml).not.toContain('Switch to Testnet')
+  expect(testnetHtml).toContain('Freighter / Varial')
+  expect(testnetHtml).not.toContain('Install')
 
   const missingHtml = renderToStaticMarkup(
     <WalletOptionRow
@@ -125,7 +126,7 @@ test('WalletOptionRow surfaces wrong-network Switch to Testnet and Testnet-ready
       onSwitchToTestnet={() => {}}
     />,
   )
-  expect(missingHtml).toContain('Not detected')
+  expect(missingHtml).toContain('Install LOBSTR')
   expect(missingHtml).toContain('Install')
-  expect(missingHtml).toContain('>Try<')
+  expect(missingHtml).toContain('href="https://lobstr.co/"')
 })

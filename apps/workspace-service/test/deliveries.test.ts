@@ -178,7 +178,7 @@ test('delivery scope, revision feedback and in-flight revocation', async (t) => 
   await attachWallet(client, wallet, origin, project)
   async function connectRecipient() {
     await form.getByRole('button', {name:'Connect wallet'}).click()
-    await client.getByRole('dialog').locator('.sp-modal-row').filter({hasText:'Varial'}).getByRole('button',{name:'Connect',exact:true}).click()
+    await client.getByRole('dialog').getByRole('button',{name:/Varial/}).click()
     await expect(form.locator('input[type=password], input[type=file]')).toHaveCount(0)
   }
   await paidStudio(producer, origin + '/#workspace')
