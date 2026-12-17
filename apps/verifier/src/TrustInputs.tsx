@@ -256,7 +256,7 @@ export function TrustToolbar({
           <p className="sp-field-hint">
             {scope && connected
               ? 'Check the signed project records and client confirmation.'
-              : 'Get the review kit or separate policy and validator files from your independent reviewer.'}
+              : 'Open an independently verified review kit, or choose More review options for a signed package or separate files.'}
           </p>
         </div>
         <div className="trust-toolbar">
@@ -295,7 +295,7 @@ export function TrustToolbar({
                       if (run === session.run.current) {
                         const { policy, validators, ...rest } = session.files
                         session.replace(rest)
-                        fail('This kit could not be opened. Ask the reviewer to export it again.')
+                        fail('This kit could not be opened. Get a fresh copy from a trusted source.')
                       }
                     }
                   }}
@@ -319,7 +319,7 @@ export function TrustToolbar({
                 <div className="review-managed">
                   <strong>Managed review</strong>
                   <p className="sp-field-hint">
-                    Confirm the roots separately with your reviewer. Never use roots from the producer or the
+                    Confirm the issuer roots through a separate trusted channel. Never use roots from the producer or the
                     WAV.
                   </p>
                   <div className="trust-toolbar mt-3">

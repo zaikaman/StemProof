@@ -83,11 +83,11 @@ const topics = [
   ],
   [
     'Continue an invitation',
-    'Sign in with the invited Google account and open Inbox. Email invitations also arrive by email. Private links appear in Inbox without an email. Accept to join or decline to dismiss the invitation. Restart interrupted enrollment. If you already downloaded a signing key, choose Use existing and unlock that file with its passphrase.',
+    'Sign in with the invited Google account and open Inbox. Email invitations also arrive by email. Private links appear in Inbox without an email. Accept to join or decline to dismiss the invitation. For wallet enrollment, reconnect the same Stellar wallet and sign the request to join the roster.',
   ],
   [
     'Verify a delivery',
-    'Start with the private WAV. For a listening copy, add its matching .stpf backup. Ask your client for the campaign brief and your independent reviewer for the team setup file (.spteam). Never use the recording itself to decide what to trust.',
+    'Start with the private WAV. For a listening copy, add its matching .stpf backup. Get the brief from the client. Use the signed project package with independently verified issuer roots, or independently confirm the source of a local review kit. Never use the recording itself to decide what to trust.',
   ],
   [
     'Understand the results',
@@ -99,7 +99,7 @@ const topics = [
   ],
   [
     'Set up a workspace',
-    'Choose a reviewer both sides trust. A studio administrator or client representative can do this if independent of the transaction. StemProof doesn’t assign one. In Projects, invite them during contributor setup. In Settings, the reviewer opens Independent reviewer to check each person and send the team file directly to the producer and client. Solo producers can keep arranging locally while they find a reviewer.',
+    'Open your shared project in Inbox. Invite musicians for drums, bass and keys. Each musician verifies their Stellar wallet for signing and payouts. Register the editor wallet and confirm the client brief. For local file setup, use Settings → Independent reviewer in the offline Studio.',
   ],
   [
     'Prepare recordings',
@@ -111,7 +111,7 @@ const topics = [
   ],
   [
     'Protect signing keys',
-    'Create the key for your role. Reopen the downloaded encrypted file before signing. Keep a second secure copy and store the passphrase separately. Share only the public fingerprint. A lost secret cannot be recovered from a wallet or team invitation.',
+    'For hosted projects, keep access to the wallet used to enroll. For local projects, create the key for your role. Reopen the downloaded encrypted file before signing. Keep a second secure copy and store the passphrase separately. Share only the public fingerprint. A lost secret cannot be recovered from a wallet or team invitation.',
   ],
   [
     'Recover an order',

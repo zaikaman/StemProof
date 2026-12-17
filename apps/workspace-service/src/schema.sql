@@ -22,7 +22,7 @@ create table if not exists campaigns (
 );
 create table if not exists members (
  space uuid references spaces, principal uuid references identities on delete cascade,
- role text not null check(role in ('owner','admin','producer','editor','musician','reviewer')),
+ role text not null,
  project uuid, foreign key(space,project) references campaigns(space,id), primary key(space,principal)
 );
 create table if not exists invites (
@@ -55,7 +55,7 @@ create table if not exists trust_bindings (
 );
 create table if not exists trust_policies (
  id uuid primary key, project uuid not null references campaigns, revision integer not null,
- issuer text not null, reviewer uuid not null references identities, bindings uuid[] not null,
+ issuer text not null, actor uuid not null references identities, bindings uuid[] not null,
  first_ledger integer not null, last_ledger integer not null, unique(project,revision)
 );
 create table if not exists trust_snapshots (
@@ -64,7 +64,7 @@ create table if not exists trust_snapshots (
 );
 create table if not exists trust_revocations (
  id uuid primary key, binding uuid unique not null references trust_bindings,
- reviewer uuid not null references identities, issuer text not null, effective timestamptz not null, reason text not null
+ actor uuid not null references identities, issuer text not null, effective timestamptz not null, reason text not null
 );
 create table if not exists trust_events (
  project uuid references campaigns, actor uuid references identities, action text, operation uuid,
@@ -76,9 +76,17 @@ create table if not exists enrollment_proofs (
  key_proof text not null, payout_proof text, sep53 boolean not null
 );
 do $$ begin
- if not exists(select 1 from pg_constraint where conrelid='members'::regclass and conname='members_role_v2') then
+ if not exists(select 1 from pg_constraint where conrelid='members'::regclass and conname='members_role_v3') then
+   if exists(select 1 from pg_attribute where attrelid='trust_policies'::regclass and attname='reviewer') then
+     alter table trust_policies rename column reviewer to actor;
+   end if;
+   if exists(select 1 from pg_attribute where attrelid='trust_revocations'::regclass and attname='reviewer') then
+     alter table trust_revocations rename column reviewer to actor;
+   end if;
    alter table members drop constraint if exists members_role_check;
-   alter table members add constraint members_role_v2 check(role in ('owner','admin','producer','editor','musician','reviewer','client'));
+   alter table members drop constraint if exists members_role_v2;
+   alter table members add constraint members_role_v3 check(role in ('owner','admin','producer','editor','musician','client'));
+   alter table invites add constraint invites_role_check check(role in ('admin','producer','editor','musician','client'));
  end if;
 end $$;
 create table if not exists campaign_confirmations (

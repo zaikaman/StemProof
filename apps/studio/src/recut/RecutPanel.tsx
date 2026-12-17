@@ -204,8 +204,7 @@ export function RecutPanel({
             <fieldset className="fieldset-reset" disabled={!!busy || loadingExample}>
               <div className="console-header-bar">
                 <p className="sp-field-hint">
-                  Get the original and any backup from the producer, the brief from the client and the review
-                  kit or two separate files from your independent reviewer.
+                  Get the original and any backup from the producer, the brief from the client and a review kit or separate policy and validator files. Confirm their source independently.
                 </p>
                 <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
                   <input
@@ -224,7 +223,7 @@ export function RecutPanel({
                         if (id === version.current) setFiles({ ...files, ...kit })
                       } catch {
                         if (id === version.current)
-                          setError('Ask your independent reviewer for a valid setup file.')
+                          setError('Choose a valid team setup file from an independently verified source.')
                       }
                     }}
                   />

@@ -12,7 +12,6 @@ export async function connectedSetup(
   root: Root,
   cookie: string,
   request: (r: Request) => Promise<Response>,
-  automatic = false,
 ) {
   const outDir = await mkdtemp(join(tmpdir(), 'stemproof-site-'))
   const browser = await chromium.launch()
@@ -46,6 +45,13 @@ export async function connectedSetup(
       const path = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
       return route.fulfill({ path: join(outDir, path) })
     })
+    await page.goto('https://localhost/#reviewer')
+    await expect(page.getByRole('heading', { name: 'Studio settings' })).toBeVisible()
+    await expect(page.locator('a[href="#reviewer"], a[href="#settings/keys"]')).toHaveCount(0)
+    await page.screenshot({ path: 'target/settings-hosted-mobile.png' })
+    await page.goto('https://localhost/#examples')
+    await expect(page.getByRole('heading', { name: 'Historical testnet purchases' })).toBeVisible()
+    await expect(page.locator('a[href="#reviewer"]')).toHaveCount(0)
     await page.goto('https://localhost/#app')
     await page.getByRole('button', { name: 'Skip tour' }).click()
     await page.getByRole('button', { name: 'Sign in to Team' }).click()
@@ -100,6 +106,14 @@ export async function connectedSetup(
     await expect(sections.getByRole('button', { name: 'Account' })).toHaveAttribute('aria-pressed', 'true')
     await sections.getByRole('button', { name: 'People' }).click()
     await expect(page).toHaveURL(/#team\/people$/)
+    const roles = page.locator('select[name="role"]')
+    await expect(roles).toBeVisible()
+    await expect(page.locator('option[value="reviewer"]')).toHaveCount(0)
+    const projectOnly = page.getByLabel('Limit access to one project')
+    await projectOnly.check()
+    await expect(roles.locator('option')).toHaveText(['musician', 'client'])
+    await expect(page.locator('option[value="reviewer"]')).toHaveCount(0)
+    await page.screenshot({ path: 'target/people-hosted-mobile.png', fullPage: true })
     await page.goBack()
     await expect(sections.getByRole('button', { name: 'Account' })).toHaveAttribute('aria-pressed', 'true')
     await sections.getByRole('button', { name: 'Transfers' }).click()
@@ -169,33 +183,31 @@ export async function connectedSetup(
     const [download] = await Promise.all([page.waitForEvent('download'), save.click()])
     const packet = JSON.parse(await readFile(await download.path(), 'utf8'))
     expect(packet.payload.project).toEqual(scope.project)
-    if (automatic) {
-      const [check] = await Promise.all([
-        page.waitForEvent('download'),
-        page.getByRole('button', { name: 'Save Campaign.spcheck' }).click(),
-      ])
-      const bytes = await readFile(await check.path())
-      expect(JSON.parse(bytes.toString()).packet.payload.brief).toBeTruthy()
-      await page.goto('https://localhost/#verify')
-      await page.getByRole('button', { name: 'Saved campaigns' }).click()
-      await page.getByLabel('Saved campaign', { exact: true }).selectOption(scope.project)
-      await expect(page.getByRole('button', { name: 'Save Campaign.spcheck' })).toBeVisible()
-      await page.reload()
-      await page.getByLabel('Open campaign and recordings').setInputFiles({
-        name: 'Campaign.spcheck',
-        mimeType: 'application/octet-stream',
-        buffer: bytes,
-      })
-      await expect(page.getByRole('button', { name: 'Save Campaign.spcheck' })).toBeVisible()
-      const forged = JSON.parse(bytes.toString())
-      forged.packet.payload.brief = '{}'
-      await page.getByLabel('Open campaign and recordings').setInputFiles({
-        name: 'Campaign.spcheck',
-        mimeType: 'application/octet-stream',
-        buffer: Buffer.from(JSON.stringify(forged)),
-      })
-      await expect(page.getByText(/could not be authenticated/)).toBeVisible()
-    }
+    const [check] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Save Campaign.spcheck' }).click(),
+    ])
+    const bytes = await readFile(await check.path())
+    expect(JSON.parse(bytes.toString()).packet.payload.brief).toBeTruthy()
+    await page.goto('https://localhost/#verify')
+    await page.getByRole('button', { name: 'Saved campaigns' }).click()
+    await page.getByLabel('Saved campaign', { exact: true }).selectOption(scope.project)
+    await expect(page.getByRole('button', { name: 'Save Campaign.spcheck' })).toBeVisible()
+    await page.reload()
+    await page.getByLabel('Open campaign and recordings').setInputFiles({
+      name: 'Campaign.spcheck',
+      mimeType: 'application/octet-stream',
+      buffer: bytes,
+    })
+    await expect(page.getByRole('button', { name: 'Save Campaign.spcheck' })).toBeVisible()
+    const forged = JSON.parse(bytes.toString())
+    forged.packet.payload.brief = '{}'
+    await page.getByLabel('Open campaign and recordings').setInputFiles({
+      name: 'Campaign.spcheck',
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from(JSON.stringify(forged)),
+    })
+    await expect(page.getByText(/could not be authenticated/)).toBeVisible()
     await page.screenshot({ path: 'target/trust-review.png' })
     await page.context().clearCookies()
     await page.goto(base + '#workspace')

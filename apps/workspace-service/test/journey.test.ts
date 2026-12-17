@@ -15,13 +15,12 @@ import { resolve } from 'node:path'
 import { Keypair } from '@stellar/stellar-sdk'
 import { approvals } from '../../../tests/live/connected.ts'
 import { localAuthority } from './local-authority.mjs'
-import { deploymentDigest } from '../src/trust.ts'
 import { TESTNET_IDENTITY as network } from '../../../packages/stellar/src/identity.ts'
 import { proofBytes } from '../../../packages/ui/src/managedTrust.ts'
 import { dispatch } from '../src/notifications.ts'
 
-const automatic = process.argv[4]==='automatic'
-test(automatic?'automatic project enrollment and connected checkout review':'isolated browser collaboration', async (t) => {
+const checkoutOnly = process.argv[4]==='automatic'
+test(checkoutOnly?'automatic project enrollment and connected checkout review':'isolated browser collaboration', async (t) => {
   const [port, password] = process.argv.slice(2)
   assert.match(password!, /^[a-f0-9]{32}$/)
   const sql = postgres({
@@ -37,7 +36,7 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
     await rm(dir, { recursive: true, force: true })
   })
   await migrate(sql)
-  if (automatic) await sql.unsafe(await readFile('apps/signing-service/grants.sql', 'utf8')).simple()
+  await sql.unsafe(await readFile('apps/signing-service/grants.sql', 'utf8')).simple()
   const origin = 'https://localhost',
     space = randomUUID(),
     project = randomUUID()
@@ -45,26 +44,18 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
   const mail = async (_: string, text: string) => {
     messages.push(text)
   }
-  const reviewer = await user(),
-    issuer = Keypair.random()
+  const client = await user()
   const validators = await readFile(resolve('fixtures/trust/validators.toml'), 'utf8')
-  const root = { issuer: 'trial', publicKey: Buffer.from(issuer.rawPublicKey()).toString('hex') }
+  const root = { issuer: 'trial', publicKey: '' }
   const authority = {
     ...root,
-    reviewer: automatic?null:reviewer.id,
     validators,
     expires: Date.now() + 3600000,
     firstLedger: network.firstLedger,
     lastLedger: network.firstLedger + 100,
-    sign: async (bytes: Uint8Array):Promise<string> => {
-
-      return Buffer.from(issuer.sign(Buffer.from(bytes))).toString('hex')
-    },
   }
-  if (automatic) {
-    await localAuthority(t, port, password, authority)
-    root.publicKey = authority.publicKey
-  }
+  await localAuthority(t, port, password, authority)
+  root.publicKey = authority.publicKey
   const api = service(
     sql,
     origin,
@@ -92,7 +83,7 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
   for (const [u, role] of [
     [owner, 'owner'],
     [editor, 'editor'],
-    [reviewer, automatic?'client':'reviewer'],
+    [client, 'client'],
   ] as const)
     await sql`insert into members values(${space},${u.id},${role},${role==='client'?project:null})`
   type User = typeof owner
@@ -140,7 +131,7 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
     ['drums', 'bass', 'keys'].map(async (part) => {
       const u = await user()
       const wallet = Keypair.random()
-      return { part, u, wallet, memberInfo: await member(u, wallet, automatic) }
+      return { part, u, wallet, memberInfo: await member(u, wallet, true) }
     }),
   )
   const players = []
@@ -169,7 +160,7 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
   process.env.VITE_STEMPROOF_ROOTS = JSON.stringify([root])
   await build({ root: resolve('apps/verifier'), logLevel: 'error', build: { outDir } })
   let dropped = false
-  const [producerMember, clientMember] = await Promise.all([member(owner), member(reviewer)])
+  const [producerMember, clientMember] = await Promise.all([member(owner), member(client)])
   async function route(page: Page) {
     await page.route('**/*', async (route) => {
       const r = route.request(),
@@ -198,7 +189,7 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
       })
     })
   }
-  if (!automatic) {
+  if (!checkoutOnly) {
     const rehearsal = randomUUID()
     const space = randomUUID()
     await sql`insert into spaces values(${space},'Northbound Studio',${owner.id})`
@@ -291,59 +282,36 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
     browser,
     { origin, space, project, producer: producerMember, players },
     {
-      automatic,
+      checkoutOnly,
       client: clientMember,
       route,
       async attachWallet(page, id) {
         await attachWallet(page, wallets.get(id)!, origin, project)
       },
       async enroll() {
-        if (automatic) {
-          for (const player of players) {
-            const [registered] = await sql`select public_key from identities where id=${player.id}`
-            player.fingerprint = await identify(registered!.public_key)
-          }
+        for (const player of players) {
+          const [registered] = await sql`select public_key from identities where id=${player.id}`
+          player.fingerprint = await identify(registered!.public_key)
         }
         const path = 'v2/spaces/' + space + '/projects/' + project + '/'
-        const ids: string[] = []
-        const op = () => ({ operationId: randomUUID(), expectedRevision: ids.length + (automatic ? players.length : 0) })
-        for (const p of [
-          ...(automatic ? [] : players),
-          {
-            part: automatic?'Editor':'editor',
-            u: automatic?owner:editor,
-            wallet: Keypair.random(),
-          },
-        ]) {
-          const c = await post(p.u, path + 'challenges', {
-            ...op(),
-            purpose: 'enroll',
-            role: p.part.toLowerCase() === 'editor' ? 'editor' : 'musician',
-            part: p.part,
-            publicKey: Buffer.from(p.wallet.rawPublicKey()).toString('hex'),
-            payout: p.part.toLowerCase() === 'editor' ? null : p.wallet.publicKey(),
-            network: 'testnet',
-          })
-          const musician = p.part.toLowerCase() !== 'editor'
-          const proof = Buffer.from(p.wallet.signMessage(Buffer.from(proofBytes(musician ? 'payout' : 'key', c.statement)))).toString('hex')
-          const result = await post(p.u, path + 'bindings', {
-            ...op(),
-            challengeId: c.id,
-            subjectProof: c.subjectProof,
-            keyProof: proof,
-            payoutFormat: 'sep53',
-            payoutProof: musician ? proof : null,
-          })
-          ids.push(result.id)
-        }
-        if(!automatic)await post(reviewer, path + 'policies', {
+        const op = () => ({ operationId: randomUUID(), expectedRevision: players.length })
+        const wallet = Keypair.random()
+        const c = await post(owner, path + 'challenges', {
           ...op(),
-          epoch: network.epoch,
-          firstLedger: authority.firstLedger,
-          lastLedger: authority.lastLedger,
-          bindingIds: ids,
-          validatorDigest: digest(validators),
-          deploymentDigest,
+          purpose: 'enroll',
+          role: 'editor',
+          part: 'Editor',
+          publicKey: Buffer.from(wallet.rawPublicKey()).toString('hex'),
+          payout: null,
+          network: 'testnet',
+        })
+        await post(owner, path + 'bindings', {
+          ...op(),
+          challengeId: c.id,
+          subjectProof: c.subjectProof,
+          keyProof: Buffer.from(wallet.signMessage(Buffer.from(proofBytes('key', c.statement)))).toString('hex'),
+          payoutFormat: 'sep53',
+          payoutProof: null,
         })
         return Keypair.random().publicKey()
       },

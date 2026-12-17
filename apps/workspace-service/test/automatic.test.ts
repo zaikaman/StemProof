@@ -45,7 +45,6 @@ test('isolated authority verifies four accounts and three destinations before si
   const profile = {
     issuer: 'test-' + randomUUID(),
     publicKey: '',
-    reviewer: null,
     validators: await readFile('fixtures/trust/validators.toml', 'utf8'),
     expires: Date.now() + 3600000,
     firstLedger: network.firstLedger,
@@ -127,6 +126,7 @@ test('isolated authority verifies four accounts and three destinations before si
     await configure(change)
     await request(owner, 'activate', {}, 503)
   }
+  assert.throws(() => configure({ reviewer: randomUUID() }))
   assert.throws(() => configure({ validatorDigest: secret() }))
   assert.throws(() => configure({ deploymentDigest: secret() }))
   await configure({}, true)
@@ -142,6 +142,8 @@ test('isolated authority verifies four accounts and three destinations before si
       ['apps/signing-service/verify.mjs', profile.issuer, profile.publicKey, space, project, mode],
       { input: JSON.stringify(input) },
     ).status
+  await assert.rejects(authenticate(packet, [{ ...profile, publicKey: secret() }], { space, project }, false))
+  await assert.rejects(authenticate(packet, [profile], { space, project: randomUUID() }, false))
   assert.equal(verify(packet), 0)
   assert.equal(verify({ ...packet, signature: secret() + secret() }), 1)
   assert.equal(managed.packet.payload.brief, canonical(brief))
@@ -160,10 +162,12 @@ test('isolated authority verifies four accounts and three destinations before si
     { issuer: profile.issuer, publicKey: profile.publicKey },
     owner,
     async (r) => api.request(r),
-    true,
   )
   revision = (await request(owner, 'trust')).revision
   await request(client, 'snapshots', { policyId: result.id })
+  const refreshed = await request(client, route)
+  assert.equal(refreshed.payload.policy, packet.payload.policy)
+  assert.ok(refreshed.payload.asOf > packet.payload.asOf)
   await request(
     owner,
     'revocations',
@@ -180,6 +184,9 @@ test('isolated authority verifies four accounts and three destinations before si
   assert.equal((await send(canonical({ ...closed.payload, asOf: Date.now() }))).status, 403)
   assert.equal(verify(closed), 1)
   assert.equal(verify(closed, 'historical'), 0)
+  const disabled = service(sql, origin, undefined!, undefined!, undefined!)
+  const historical = await disabled.request(path + route, { headers: { cookie: owner } })
+  assert.deepEqual(await historical.json(), closed)
   await assert.rejects(authenticate(closed, [profile], { space, project }, false))
   assert.equal((await request(owner, 'trust')).available, false)
 })

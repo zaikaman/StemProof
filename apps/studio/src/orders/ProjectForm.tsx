@@ -11,7 +11,6 @@ import { projectScope } from '@stemproof/ui'
 import { lazy, Suspense, useContext } from 'react'
 import { Collaboration } from '../Sharing'
 const ProjectSync = lazy(() => import('../ProjectSync'))
-const Inbox = lazy(() => import('../Inbox'))
 import { Studio } from '../timeline/Studio'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -601,13 +600,6 @@ function ProjectEditor({ policy, onOrder, entry, confirmedBrief, automatic=false
               reset((n) => n + 1)
             }}
           />
-          {!prepared && (
-            <Inbox
-              brief
-              disabled={busy || locked}
-              review={async (file) => edit({ pendingBrief: await readBrief(file) })}
-            />
-          )}
         </Suspense>
       )}
       {!prepared && (

@@ -89,9 +89,7 @@ export function ConnectedTrust({
       if (!historical && !info.available) throw Error()
       if (!list.length || (!historical && info.pending)) {
         status(
-          info.automatic
-            ? 'Waiting for the editor and three musicians to verify their keys and payouts.'
-            : 'Pending approval. Ask your independent reviewer to confirm the project roster.',
+          'Waiting for the editor and three musicians to verify their keys and payouts.',
         )
         return
       }

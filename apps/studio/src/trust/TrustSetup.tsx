@@ -1,3 +1,4 @@
+import { isLiveSite } from '../webOrigin'
 import { EditorEnrollment } from './EditorEnrollment'
 import { useState } from 'react'
 import { ConnectedTrust, projectScope } from '@stemproof/ui'
@@ -102,7 +103,7 @@ export function TrustSetup({
                 : 'Bind the Protocol 30 contract, validator snapshot and collaborator roster.'}
             </p>
           </StudioHeading>
-          <div className="fc-band fc-band-tight">
+          {!isLiveSite() && <div className="fc-band fc-band-tight">
             <div className="fc-segmented" role="group" aria-label="Trust setup method">
               <button type="button" aria-pressed={tab === 'open'} onClick={() => setTab('open')}>
                 Open existing workspace
@@ -111,16 +112,21 @@ export function TrustSetup({
                 Enroll a new testnet policy
               </button>
             </div>
-          </div>
+          </div>}
         </>
       )}
 
       {tab === 'open' ? (
         <div className="fc-band">
-          <h3>{reviewer ? 'Open the original review files' : 'Use your reviewer’s setup file'}</h3>
+          <h3>{reviewer ? 'Open the original review files' : 'Open a team setup file'}</h3>
           <p className="room-note">
             {reviewer ? (
               'Select a team file or open the original pair below. You’ll check the roster before sharing.'
+            ) : isLiveSite() ? (
+              <>
+                For wallet enrollment, <a className="sp-link-btn" href="#team">open a shared project in Inbox</a>.
+                For a separate file, confirm its source, signing keys and payout accounts independently.
+              </>
             ) : (
               <>
                 Get this file directly from your independent reviewer. It lists approved signing keys and
@@ -220,7 +226,7 @@ export function TrustSetup({
                     <span className="sp-field-hint">
                       {reviewer
                         ? 'Check both originals together.'
-                        : 'Checked on this device. Ask your independent reviewer for both files.'}
+                        : 'Checked on this device. Verify the source of both files independently.'}
                     </span>
                     <button type="submit" className="fc-btn fc-btn-primary">
                       Check trust files

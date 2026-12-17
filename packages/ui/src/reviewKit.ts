@@ -13,7 +13,7 @@ export function reviewKit(policy: Uint8Array, validators: Uint8Array) {
 export async function readReviewKit(file: File) {
   const offset = magic.length + 4
   const error = Error(
-    'Choose the setup file from your independent reviewer, or use the two separate review files.',
+    'Choose an independently verified setup file or use the two separate review files.',
   )
   if (file.size <= offset || file.size > offset + 2 * max) throw error
   const bytes = new Uint8Array(await file.arrayBuffer())

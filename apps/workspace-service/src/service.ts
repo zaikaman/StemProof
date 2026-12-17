@@ -22,7 +22,7 @@ export interface Storage {
 }
 const title = z.string().trim().min(1).max(100)
 const uuid = z.uuid()
-const role = z.enum(['producer', 'editor', 'musician', 'reviewer', 'admin', 'client'])
+const role = z.enum(['producer', 'editor', 'musician', 'admin', 'client'])
 const denied = () => {
   throw new HTTPException(403, { message: 'This action is outside your workspace access.' })
 }
@@ -240,9 +240,7 @@ export function service(
           ? m.role === 'musician'
           : ['quote', 'consent'].includes(row.kind)
             ? produce
-            : row.kind === 'brief'
-              ? produce || m.role === 'editor'
-              : ['policy', 'validators'].includes(row.kind) || ['editor', 'reviewer', 'client'].includes(m.role)
+            : ['policy', 'validators'].includes(row.kind) || ['editor', 'client'].includes(m.role)
         if (!permitted) return denied()
       }
       const data = new Uint8Array(await storage.get(row.object_id ? 'sealed-' + row.object_id : id))
@@ -283,7 +281,6 @@ export function service(
             'listening',
             'backup',
             'private',
-            'brief',
             'policy',
             'validators',
           ]),
@@ -303,13 +300,11 @@ export function service(
       const response = ['quote', 'consent'].includes(kind)
       const allowed = response
         ? m.role === 'musician' && ['owner', 'admin', 'producer'].includes(target.role)
-        : kind === 'brief'
-          ? m.role === 'reviewer' && ['owner', 'admin', 'producer', 'editor'].includes(target.role)
-          : ['policy', 'validators'].includes(kind)
-            ? admin
-            : ['request', 'offer', 'preview', 'payment'].includes(kind)
-              ? produce && target.role === 'musician'
-              : (produce || m.role === 'editor') && ['reviewer', 'editor', 'client'].includes(target.role)
+        : ['policy', 'validators'].includes(kind)
+          ? admin
+          : ['request', 'offer', 'preview', 'payment'].includes(kind)
+            ? produce && target.role === 'musician'
+            : (produce || m.role === 'editor') && ['editor', 'client'].includes(target.role)
       if (
         !allowed ||
         (['payment', 'preview'].includes(kind) && (!part || !hash)) ||
@@ -443,7 +438,7 @@ export function service(
       if (
         (access === 'admin' && m.role !== 'owner') ||
         (access === 'client' && (!verified || !project)) ||
-        (project && !['reviewer', 'musician', 'client'].includes(access))
+        (project && !['musician', 'client'].includes(access))
       )
         return denied()
       if (project && !(await sql`select id from campaigns where id=${project} and space=${space}`).length)
@@ -494,9 +489,7 @@ export function service(
             '. ' +
             (project ? 'This guest link is private.' : 'Sign in with this email before accepting.') +
             (project && access === 'musician'
-              ? ' Set up your musician key and test payment account at ' +
-                origin +
-                '/#invited before reviewing a licensing request. Confirm reviewer contact details with the producer separately.'
+              ? ' Guest access cannot enroll a wallet. Ask the producer for a verified invitation to join the roster.'
               : '') +
             ' Open within 24 hours. ' +
             origin +

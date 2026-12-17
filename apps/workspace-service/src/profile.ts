@@ -6,7 +6,6 @@ import { canonical, type Root } from '../../../packages/ui/src/managedTrust.ts'
 export const digest = (s: string) => createHash('sha256').update(s).digest('hex')
 export const deploymentDigest = digest(canonical(deployment))
 export type Profile = Root & {
-  reviewer: string | null
   validators: string
   firstLedger: number
   lastLedger: number
@@ -16,7 +15,7 @@ export type Profile = Root & {
 const configuration = z.strictObject({
   issuer: z.string().trim().min(1).max(100),
   publicKey: z.string().regex(/^[a-f0-9]{64}$/),
-  reviewer: z.uuid().nullable(),
+  reviewer: z.null().optional(),
   firstLedger: z.int().min(deployment.firstLedger),
   lastLedger: z.int().max(2147483647),
   deploymentDigest: z.literal(deploymentDigest),
@@ -38,8 +37,8 @@ export function parseProfile(config: string, validators: string) {
     digest(validators) !== cfg.validatorDigest
   )
     throw Error('Invalid authority configuration')
-  const { validatorDigest, deploymentDigest: identity, endpoint: url, expires, ...rest } = cfg
-  return { endpoint, profile: { ...rest, validators, expires: Date.parse(expires) } }
+  const { issuer, publicKey, firstLedger, lastLedger, expires } = cfg
+  return { endpoint, profile: { issuer, publicKey, firstLedger, lastLedger, validators, expires: Date.parse(expires) } }
 }
 export function policyBytes(
   id: string,

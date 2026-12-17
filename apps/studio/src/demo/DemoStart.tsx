@@ -160,7 +160,7 @@ export function DemoStart() {
         )}
         <footer>
           These synthetic recordings and review files are for this testnet example only. For client work,
-          obtain the brief from the client and the review files from an independent reviewer.
+          get the brief from the client and verify the source of the project records independently.
         </footer>
       </section>
     </>

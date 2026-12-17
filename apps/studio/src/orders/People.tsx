@@ -2,7 +2,8 @@ import { confirmAssignment, confirmed, musicianAccount, type Musician } from './
 import { destination, portableSite } from '../offers/links'
 import type { Policy } from '@stemproof/stellar'
 import { lazy, Suspense, useState } from 'react'
-import { projectScope, provisionedRoots, Dialog, Fingerprint, IconEdit, IconInfo, IconX, MessageCopy, Instrument } from '@stemproof/ui'
+import { isLiveSite } from '../webOrigin'
+import { projectScope, Dialog, Fingerprint, IconEdit, IconInfo, IconX, MessageCopy, Instrument } from '@stemproof/ui'
 import type { People } from './project'
 import { parts } from '../offers/wire'
 
@@ -28,7 +29,7 @@ export function PeopleFields({
   onContinue?: () => void
   policy?: Policy
 }) {
-  const connected = provisionedRoots().length>0 && location.protocol==='https:'
+  const connected = isLiveSite()
   const team: People = people ?? {
     producer: '',
     client: '',
@@ -240,8 +241,7 @@ export function PeopleFields({
         </p>
       ) : (
         <p className="sp-field-hint">
-          Choose who can sign each part. Compare the musician’s name, signing key and payout with your
-          reviewer before confirming. Choose open access only if any reviewed musician may reply.
+          Choose who can sign each part. Confirm the musician’s name, signing key and payout independently. Choose open access only if any reviewed musician may reply.
         </p>
       )}
       <p className="sp-field-hint">
@@ -431,7 +431,7 @@ function PartAssignment({
           </dl>
           {mismatch && (
             <p className="account-warning" role="alert">
-              The names differ. Check with your reviewer that both names belong to the same person, or select
+              The names differ. Check that both names belong to the same person, or select
               a different account.
             </p>
           )}
@@ -453,7 +453,7 @@ function PartAssignment({
                   I confirmed that <bdi>{name}</bdi> uses <bdi>{account.displayLabel}</bdi> for {part}.
                 </>
               ) : (
-                <>I checked the account and payout{automatic ? '' : ' with the reviewer'} for {part}.</>
+                <>I checked the account and payout{automatic || isLiveSite() ? '' : ' with the reviewer'} for {part}.</>
               )}
             </span>
           </label>

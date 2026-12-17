@@ -7,13 +7,11 @@ import { checksum } from './sealed'
 import { parts } from './offers/wire'
 
 export default function Inbox({
-  brief = false,
   disabled,
   review,
 }: {
-  brief?: boolean
   disabled: boolean
-  review: (file: File, kind: 'brief' | 'quote' | 'consent') => Promise<void>
+  review: (file: File, kind: 'quote' | 'consent') => Promise<void>
 }) {
   const scope = projectScope()
   const path = 'spaces/' + scope?.space + '/'
@@ -36,7 +34,7 @@ export default function Inbox({
               (p) =>
                 p.project === scope?.project &&
                 p.recipient === principal &&
-                (brief ? p.kind === 'brief' : ['quote', 'consent'].includes(p.kind)),
+                ['quote', 'consent'].includes(p.kind),
             ),
           )
       } catch {
@@ -52,7 +50,7 @@ export default function Inbox({
       active = false
       clearInterval(timer)
     }
-  }, [path, scope?.project, brief])
+  }, [path, scope?.project])
   if (!items.length && !error) return null
   async function open(p: Parcel) {
     wait(true)
@@ -65,12 +63,10 @@ export default function Inbox({
         throw Error('Check this transfer in Team. Ask for a fresh copy.')
       const bytes = await box.open(data)
       const kind = p.kind
-      if (kind !== 'brief' && kind !== 'quote' && kind !== 'consent') return
-      if (kind !== 'brief') {
-        const reply = JSON.parse(new TextDecoder().decode(bytes))
-        const slot = kind === 'quote' ? reply.item.slot : reply.slot
-        if (!p.part || parts[slot] !== p.part) throw Error('The signed part differs from the invitation.')
-      }
+      if (kind !== 'quote' && kind !== 'consent') return
+      const reply = JSON.parse(new TextDecoder().decode(bytes))
+      const slot = kind === 'quote' ? reply.item.slot : reply.slot
+      if (!p.part || parts[slot] !== p.part) throw Error('The signed part differs from the invitation.')
       if (!form.current) return
       await current.current(new File([bytes.slice()], kind + '.json'), kind)
       await api(path + 'opened', { id: p.id })
@@ -89,7 +85,7 @@ export default function Inbox({
       aria-label="Project inbox"
       onSubmit={(e) => e.preventDefault()}
     >
-      <h3>{brief ? 'Client briefs' : 'Returned approvals'}</h3>
+      <h3>Returned approvals</h3>
       <p className="room-note">
         Unlock a response with your wallet. Review it against the current project before continuing.
       </p>

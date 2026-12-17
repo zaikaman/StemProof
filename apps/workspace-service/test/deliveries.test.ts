@@ -81,7 +81,7 @@ test('delivery scope, revision feedback and in-flight revocation', async (t) => 
     })
   }
   for (const u of [player, stranger])
-    await sql`insert into members values(${space},${u.id},'reviewer',${project})`
+    await sql`insert into members values(${space},${u.id},'client',${project})`
   const {record: transfer, wallet} = await transferFixture(origin, player.id)
   const publicKey = transfer.key
   assert.equal((await call(player, 'v1/transfer-vault', transfer)).status, 200)

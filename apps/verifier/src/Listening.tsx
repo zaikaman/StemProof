@@ -535,7 +535,7 @@ export function Listening() {
                 backup.
               </li>
               <li>Get the approved campaign brief from the client.</li>
-              <li>Get the review kit or both review files directly from your independent reviewer.</li>
+              <li>Use a signed package with independently verified issuer roots or a review kit from a trusted independent source.</li>
             </ol>
             <div className="sp-modal-footer">
               <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#new">

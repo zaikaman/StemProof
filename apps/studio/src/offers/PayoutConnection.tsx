@@ -4,7 +4,7 @@ import { StrKey } from '@stemproof/stellar'
 import { TESTNET_IDENTITY } from '../../../../packages/stellar/src/identity'
 import { principal } from '../orders/db'
 import type { KeySession } from '../keys/session'
-import { hex, unhex, savePrivate } from './wire'
+import { hex, unhex } from './wire'
 import { useWallet } from '../wallet/WalletContext'
 import { MusicianReview } from './MusicianReview'
 
@@ -132,14 +132,9 @@ export function PayoutConnection({ invited, instrument, invitation }: {
         payoutFormat: 'sep53',
       })
       if (id !== generation.current) return
-      if (result.status === 'verified') {
-        setVerified(true)
-        if (id === generation.current) report('Wallet verified. Look for the producer’s request in Inbox.')
-        return
-      }
-      if (result.status !== 'pending') throw Error('Check enrollment status with your reviewer.')
-      if (id === generation.current)
-        report('Ownership proven. Waiting for independent review.')
+      if (result.status !== 'verified') throw Error('Check your enrollment status in Inbox.')
+      setVerified(true)
+      report('Wallet verified. Look for the producer’s request in Inbox.')
     } catch (error) {
       if (id === generation.current)
         report(
@@ -188,10 +183,7 @@ export function PayoutConnection({ invited, instrument, invitation }: {
           <button className="fc-btn fc-btn-primary" disabled={!principal}>Sign to join the roster</button>
         </fieldset>
       </form>}
-      {invited && !scope && session && <button className="fc-btn fc-btn-secondary" onClick={() =>
-        savePrivate('musician-public', {schema:'stemproof/musician-public/1',publicKey:session.publicKey,payout})}>
-        Download public details for reviewer
-      </button>}
+      {invited && !scope && <p className="room-note">Open your project invitation in Inbox to join the roster.</p>}
       {status && <p role="status" className="room-note">{status}</p>}
       {invited && <nav className="project-shortcuts"><a href="#team">Open Inbox</a><a href="#contributor">Review a request or offer</a></nav>}
     </section>

@@ -1,5 +1,4 @@
-import { ShareContext } from '@stemproof/studio-host'
-import { useContext, useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { projectScope, Dialog, IconSliders, SleevePrint, utcInputToUnixSeconds, formatUtcSeconds } from '@stemproof/ui'
 
 interface Props {
@@ -16,9 +15,7 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
   const scope = projectScope()
   const [saving, save] = useState(false)
   const [confirmed, showConfirmation] = useState<{ label: string; campaignId: string; recipientId: string; useAt: string }>()
-  const [reviewer, allowShare] = useState(false)
   const [clientProject, setClientProject] = useState('')
-  const share = useContext(ShareContext)
   const [open, setOpen] = useState(!!initial)
   const [fresh, setFresh] = useState(!existing)
   const [issued, markIssued] = useState(false)
@@ -39,7 +36,6 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
       if (!me.ok) return
       const { spaces } = await me.json() as { spaces: { id: string; project: string | null; role: string; projectTitle?: string }[] }
       const matches = spaces.filter(s => !scope || (s.id === scope.space && (!s.project || s.project === scope.project)))
-      allowShare(matches.some(s => s.role === 'reviewer'))
       const membership = matches.find(s => s.role === 'client')
       if (!scope || !membership) return
       const response = await fetch('/api/v2/spaces/' + scope.space + '/projects/' + scope.project + '/trust', options)
@@ -329,30 +325,6 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
               ) : (
                 <button type="button" className="fc-btn fc-btn-secondary" onClick={handleDownload}>
                   Download JSON
-                </button>
-              )}
-              {share && reviewer && (
-                <button
-                  className="fc-btn fc-btn-secondary"
-                  type="button"
-                  onClick={() => {
-                    try {
-                      const { json } = build()
-                      if (
-                        !confirm(
-                          'Approve this campaign, recipient and intended use time for the producer? Keep your own copy for independent review.',
-                        )
-                      )
-                        return
-                      if (fresh) markIssued(true)
-                      setOpen(false)
-                      share({ kind: 'brief', read: () => new TextEncoder().encode(json) })
-                    } catch (e) {
-                      setError(e instanceof Error ? e.message : 'Check brief fields.')
-                    }
-                  }}
-                >
-                  Share brief
                 </button>
               )}
               <Dialog.Close asChild>

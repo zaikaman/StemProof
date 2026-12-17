@@ -95,9 +95,15 @@ test('verified collaboration, encrypted history and recipient boundaries', async
   const other = randomUUID()
   await sql`insert into spaces values(${other},'Other',${recipient.id})`
   await sql`insert into members values(${other},${recipient.id},'owner',null)`
+  const retired = { email: recipient.email, project, access: 'reviewer', verified: true, link: true }
+  assert.equal((await call(owner, base + 'invite', retired)).status, 400)
+  assert.equal((await call(owner, base + 'role', { id: recipient.id, access: 'reviewer' })).status, 400)
+  await assert.rejects(sql`insert into members values(${space},${recipient.id},'reviewer',${project})`, { code: '23514' })
+  await assert.rejects(sql`insert into invites(digest,space,email,role,expires)
+    values(${digest(secret())},${space},${recipient.email},'reviewer',now()+interval '1 hour')`, { code: '23514' })
   const privateInvite = async () => {
     const res = await call(owner, base + 'invite', {
-      email: recipient.email, project, access: 'reviewer', verified: true, link: true,
+      email: recipient.email, project, access: 'client', verified: true, link: true,
     })
     assert.equal(res.status, 200)
     const token = (await res.json() as { fragment: string }).fragment.slice(6)
@@ -129,7 +135,7 @@ test('verified collaboration, encrypted history and recipient boundaries', async
   const current = await privateInvite()
   const responses = await Promise.all([respond(recipient,current.id), respond(recipient,current.id)])
   assert.deepEqual(responses.map(r => r.status).sort(), [200,410])
-  assert.deepEqual(await responses.find(r => r.ok)!.json(), { space, project, role: 'reviewer' })
+  assert.deepEqual(await responses.find(r => r.ok)!.json(), { space, project, role: 'client' })
   assert.deepEqual(await inbox(recipient), [])
   assert.equal((await call(recipient,'v1/accept',{token:current.token})).status,410)
   const byLink={email:client.email,project,access:'client',verified:true,link:true}

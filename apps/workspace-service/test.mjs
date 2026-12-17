@@ -135,8 +135,9 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
   const email = (await (await call(player, 'me')).json()).email
   const second = randomUUID()
   await call(owner, prefix + 'project', { id: second, name: 'Second', version: 0 })
-  for (const [scope, access] of [[project, 'musician'], [second, 'reviewer']]) {
-    await call(owner, prefix + 'invite', { email, access, project: scope })
+  assert.equal((await call(owner, prefix + 'invite', { email, access: 'reviewer', project: second })).status, 400)
+  for (const scope of [project, second]) {
+    await call(owner, prefix + 'invite', { email, access: 'musician', project: scope })
     const token = outbox.at(-1).message.split('#join/')[1]
     assert.equal((await call(player, 'accept', { token })).status, 200)
   }

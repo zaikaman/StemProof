@@ -27,8 +27,8 @@ const recovery = new Map([
   ['PCM_MISMATCH', 'Audio differs from the signed mix. Request the original file.'],
   ['SOURCE_MISMATCH', 'A source differs from the approved recording. Ask the editor to restore the approved source.'],
   ['UNSUPPORTED_VERSION', 'This verifier cannot read the evidence version. Obtain a compatible verifier from a trusted source.'],
-  ['NO_POLICY', 'Add the files from your independent reviewer.'],
-  ['NO_VALIDATORS', 'Ask your independent reviewer for the validator snapshot that matches the policy.'],
+  ['NO_POLICY', 'Add a signed package with trusted issuer roots or an independently verified review kit.'],
+  ['NO_VALIDATORS', 'Add the independently verified validator snapshot that matches the policy.'],
 ])
 
 export function recoveryFor(reasons: string[]) {

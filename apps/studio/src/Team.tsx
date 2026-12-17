@@ -613,14 +613,12 @@ export function Send({ file }: { file: Share }) {
                     (!m.part || m.part === file.part) &&
                     m.public_key &&
                     (!m.project || m.project === project) &&
-                    (file.kind === 'brief'
-                      ? space?.role === 'reviewer' && ['owner','admin','producer','editor'].includes(m.role)
-                      : ['quote', 'consent'].includes(file.kind)
+                    (['quote', 'consent'].includes(file.kind)
                       ? ['owner', 'admin', 'producer'].includes(m.role)
                       : ['offer', 'request', 'payment', 'preview'].includes(file.kind)
                         ? m.role === 'musician'
                         : ['private', 'backup', 'listening'].includes(file.kind)
-                          ? ['editor', 'reviewer', 'client'].includes(m.role)
+                          ? ['editor', 'client'].includes(m.role)
                           : true),
                 )
                 .map((m) => (
@@ -1215,7 +1213,6 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                           'offer',
                           'quote',
                           'consent',
-                          'brief',
                           'listening',
                           'backup',
                           'private',
@@ -1328,7 +1325,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                           )}
                           <div className="team-row-actions">
                             {p.recipient === user.id &&
-                              ['quote', 'consent', 'brief'].includes(p.kind) && (
+                              ['quote', 'consent'].includes(p.kind) && (
                                 <a
                                   className="sp-link-btn"
                                   href={'?space=' + space!.id + '&project=' + p.project + '#workspace'}
@@ -1621,7 +1618,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                                   change('role', { id: m.id, access: e.target.value })
                               }}
                             >
-                              {['admin', 'producer', 'editor', 'musician', 'reviewer'].map((r) => (
+                              {['admin', 'producer', 'editor', 'musician'].map((r) => (
                                 <option key={r}>{r}</option>
                               ))}
                             </select>
@@ -1697,7 +1694,6 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                         >
                           {[
                             'musician',
-                            ...(admin ? ['reviewer'] : []),
                             ...(guest || !admin
                               ? ['client']
                               : ['editor', 'producer', ...(space?.role === 'owner' ? ['admin'] : [])]),

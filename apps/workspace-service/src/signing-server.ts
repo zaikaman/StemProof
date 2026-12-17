@@ -10,7 +10,6 @@ async function start() {
     process.env
   if (
     !profile ||
-    profile.reviewer !== null ||
     !AUTHORITY_READ_DATABASE ||
     !WORKSPACE_AUTHORITY_TOKEN ||
     !!AUTHORITY_PKCS8_FILE === !!AUTHORITY_PKCS8 ||

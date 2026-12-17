@@ -9,7 +9,6 @@ export type ParcelKind =
   | 'offer'
   | 'quote'
   | 'consent'
-  | 'brief'
   | 'policy'
   | 'validators'
 export type ReturnAddress = {

@@ -84,7 +84,7 @@ test('real historical walkthrough switches briefs and leaves an empty personal r
   await page.keyboard.press('Escape')
   await page.getByText('Checking your own mix').click()
   await modalFitsViewport()
-  await expect(page.getByRole('dialog')).toContainText('independent reviewer')
+  await expect(page.getByRole('dialog')).toContainText('independently verified issuer roots')
   await page.keyboard.press('Escape')
   await page.getByText('Verify my own WAV').click()
   await expect(page.getByTestId('wav-a')).toHaveValue('')

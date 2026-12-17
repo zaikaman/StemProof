@@ -42,7 +42,7 @@ const questions = [
   ],
   [
     'What do I need to check a mix offline?',
-    'Save the standalone verifier. Get the private StemProof WAV from the producer, the approved brief from your client and a review kit or both review files from an independent reviewer. Open the verifier on your device to check the files without uploading them.',
+    'Save the standalone verifier. Get the private StemProof WAV from the producer, the approved brief from your client and the signed project package. Verify the issuer roots independently. For local projects, confirm the review kit’s source separately. Open the verifier on your device to check the files without uploading them.',
   ],
   [
     'Can I check a listening copy?',

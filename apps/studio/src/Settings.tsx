@@ -71,9 +71,9 @@ export function Settings({ keysOpen, connected }: { keysOpen: boolean; connected
             <a href="#workspace">
               <SymbolIcon name="home" /> Workspace <IconArrowRight />
             </a>
-            <a href="#reviewer">
+            {!isLiveSite() && <a href="#reviewer">
               <IconShieldCheck /> Independent reviewer <IconArrowRight />
-            </a>
+            </a>}
             <a href={connected ? teamLinks.account : teamLinks.inbox}>
               <SymbolIcon name="team" /> {connected ? 'Team account' : 'Local collaboration'}{' '}
               <IconArrowRight />

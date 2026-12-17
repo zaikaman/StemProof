@@ -12,7 +12,7 @@ export async function approvals(
   browser: Browser,
   trial: Trial,
   local?: {
-    automatic?: boolean
+    checkoutOnly: boolean
     client: Member
     route: (page: Page) => Promise<void>
     enroll: () => Promise<string>
@@ -72,14 +72,12 @@ export async function approvals(
     }),
   )
   if (local) {
-    if (local.automatic) {
-      for (const guest of musicians) {
-        await guest.goto(base + '#invited')
-        await guest.locator('#signing-setup').getByRole('button', {name:'Connect wallet'}).click()
-        await guest.getByRole('dialog').locator('.sp-modal-row').filter({hasText:'Varial'}).getByRole('button',{name:'Connect',exact:true}).click()
-        await guest.getByRole('button', {name:'Sign to join the roster'}).click()
-        await expect(guest.getByRole('status').filter({hasText:'Wallet verified.'})).toBeVisible()
-      }
+    for (const guest of musicians) {
+      await guest.goto(base + '#invited')
+      await guest.locator('#signing-setup').getByRole('button', {name:'Connect wallet'}).click()
+      await guest.getByRole('dialog').locator('.sp-modal-row').filter({hasText:'Varial'}).getByRole('button',{name:'Connect',exact:true}).click()
+      await guest.getByRole('button', {name:'Sign to join the roster'}).click()
+      await expect(guest.getByRole('status').filter({hasText:'Wallet verified.'})).toBeVisible()
     }
     const payer = await local.enroll()
     const date = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 16)
@@ -93,20 +91,14 @@ export async function approvals(
       client.once('dialog', (d) => void d.accept())
       return dialog
     }
-    if (local.automatic) {
-      const dialog = await enterBrief()
-      await dialog.getByText('Confirm campaign for this project').click()
-      await expect(dialog.getByText(/Campaign confirmed/)).toBeVisible()
-    }
+    const dialog = await enterBrief()
+    await dialog.getByText('Confirm campaign for this project').click()
+    await expect(dialog.getByText(/Campaign confirmed/)).toBeVisible()
     await page.goto(base + '#workspace')
     await page.getByRole('button', { name: 'New project', exact: true }).click()
     await page.getByLabel('Project name for invitations').fill('Winter')
     await page.getByRole('button', { name: /2\. Team & roster/ }).click()
-    if (local.automatic) await page.getByText('Use verified musicians').click()
-    else
-      for (const m of players) {
-        await page.getByLabel('Reviewed ' + m.part + ' musician').selectOption('open')
-      }
+    await page.getByText('Use verified musicians').click()
     await page.getByRole('button', { name: /3\. Recordings & mix/ }).click()
     for (const m of players) {
       await page.getByLabel(new RegExp('^' + m.part + ' WAV$', 'i')).setInputFiles(m.wav)
@@ -116,14 +108,6 @@ export async function approvals(
     await page.getByLabel('Who can edit').selectOption({ index: 1 })
     await page.getByLabel('Use from').fill(date(0))
     await page.getByLabel('Use until').fill(date(30))
-    if (!local.automatic) {
-      const dialog = await enterBrief()
-      await dialog.getByText('Share brief').click()
-      await send(client, producer)
-      const briefs = page.getByLabel('Project inbox')
-      await decrypt(briefs, producer)
-      await briefs.getByText('Review brief').click()
-    }
     await page.getByRole('button', { name: /3\. Recordings & mix/ }).click()
     await expect(page.getByText('Save and prepare requests')).toBeDisabled()
     await page.getByText('Resolve the client brief first').click()
@@ -240,7 +224,7 @@ export async function approvals(
   }
   await expect(page.getByText('Review checkout', { exact: true })).toBeEnabled()
   if (local) {
-    if (local.automatic) {
+    if (local.checkoutOnly) {
       await page.getByRole('button', { name: 'Review checkout', exact: true }).click()
       await expect(page.getByRole('heading', { name: 'Review checkout', exact: true })).toBeVisible()
       await Promise.all(contexts.map((c) => c.close()))

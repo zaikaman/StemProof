@@ -43,7 +43,6 @@ export async function authorize(sql: postgres.Sql, authority: Profile, text: str
       p.revision > 0 &&
       typeof p.policy === 'string' &&
       p.enrollment === 'account' &&
-      authority.reviewer === null &&
       p.issuer === authority.issuer &&
       p.network === 'testnet' &&
       p.version === 1 &&

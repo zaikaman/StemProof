@@ -230,9 +230,7 @@ export function ConsentBoard(p: Props) {
         <Suspense fallback={null}>
           <Inbox
             disabled={busy || p.locked || !!replacement}
-            review={async (file, kind) => {
-              if (kind !== 'brief') await uploadFile(file, kind)
-            }}
+            review={uploadFile}
           />
         </Suspense>
       )}

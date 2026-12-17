@@ -12,7 +12,6 @@ const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toSt
 const profile = JSON.stringify({
   issuer: 'stemproof-' + TESTNET_IDENTITY.epoch + '-' + raw.slice(0, 16),
   publicKey: raw,
-  reviewer: null,
   endpoint,
   firstLedger: Number(first),
   lastLedger: Number(last),

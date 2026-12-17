@@ -216,7 +216,7 @@ function Workspace({ trust, entry, target }: { target: OrderTarget | undefined; 
                     Download review kit
                   </button>
                   <p className="sp-field-hint mt-2">
-                    Share only as an independent reviewer. Confirm the source of both files separately.
+                    Confirm both files independently before sharing. This kit does not include the issuer signature.
                   </p>
                 </div>
               )}
@@ -388,7 +388,7 @@ function Examples({ start }: { start: () => void }) {
           </div>
         </div>
       </div>
-      <LiveOrder start={start} />
+      {isLiveSite() ? <a className="sp-link-btn" href="#projects">Open Projects</a> : <LiveOrder start={start} />}
     </section>
   )
 }
@@ -433,6 +433,7 @@ const pageNames: Record<Mode, string> = {
 function modeFromHash(): Mode {
   if (typeof window === 'undefined') return 'Workspace'
   const h = window.location.hash
+  if (isLiveSite() && (h === '#reviewer' || h === '#settings/keys')) return 'settings'
   if (teamSection(h) || h.startsWith('#join/')) return 'team'
   const page = modes.find((m) => h === '#' + m)
   if (page) return page
