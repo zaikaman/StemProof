@@ -1,7 +1,14 @@
 import { expect, test, vi } from 'vitest'
 import { Networks, Keypair } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
-import { connectWallet, detectWallets, fundTestnetAccount } from './wallet.ts'
+import {
+  connectWallet,
+  describeWalletNetwork,
+  detectWallets,
+  fundTestnetAccount,
+  readWalletNetwork,
+} from './wallet.ts'
+import { CheckoutError } from './errors.ts'
 import { purchase } from '../../../fixtures/receipts/a/order.json'
 
 const controls = vi.hoisted(()=>({
@@ -95,9 +102,19 @@ test('only explicit connect requests wallet access, account and network changes 
 test('detectWallets probes availability without requesting account access and fundTestnetAccount validates address', async () => {
   controls.fetchAddress.mockClear()
   controls.isAvailable.mockResolvedValueOnce(true)
+  controls.getNetwork.mockResolvedValueOnce({
+    network: 'PUBLIC',
+    networkPassphrase: Networks.PUBLIC,
+  })
   const wallets = await detectWallets()
   expect(wallets.map((w) => w.id)).toEqual(['varial', 'xbull', 'lobstr', 'hana', 'albedo'])
   expect(wallets.find((w) => w.id === 'varial')?.available).toBe(true)
+  expect(wallets.find((w) => w.id === 'varial')?.network).toEqual({
+    network: 'PUBLIC',
+    networkPassphrase: Networks.PUBLIC,
+    isTestnet: false,
+    label: 'Mainnet (Public)',
+  })
   expect(wallets.find((w) => w.id === 'albedo')?.available).toBe(true)
   expect(controls.fetchAddress).not.toHaveBeenCalled()
 
@@ -105,6 +122,94 @@ test('detectWallets probes availability without requesting account access and fu
   await expect(fundTestnetAccount('invalid')).rejects.toThrow(/WalletRefused/)
   expect(spy).not.toHaveBeenCalled()
   spy.mockRestore()
+})
+
+test('describeWalletNetwork and readWalletNetwork classify networks silently', async () => {
+  expect(describeWalletNetwork('TESTNET', Networks.TESTNET)).toEqual({
+    network: 'TESTNET',
+    networkPassphrase: Networks.TESTNET,
+    isTestnet: true,
+    label: 'Stellar Testnet',
+  })
+  expect(describeWalletNetwork('PUBLIC', Networks.PUBLIC)).toEqual({
+    network: 'PUBLIC',
+    networkPassphrase: Networks.PUBLIC,
+    isTestnet: false,
+    label: 'Mainnet (Public)',
+  })
+  expect(describeWalletNetwork('FUTURENET', Networks.FUTURENET).label).toBe('Futurenet')
+  expect(describeWalletNetwork('STANDALONE', Networks.STANDALONE).label).toBe('Standalone')
+  expect(describeWalletNetwork('LOCAL_DEV', '').label).toBe('LOCAL_DEV')
+  expect(describeWalletNetwork('', '').label).toBe('Custom network')
+
+  controls.fetchAddress.mockClear()
+  controls.isAvailable.mockResolvedValueOnce(true)
+  controls.getNetwork.mockResolvedValueOnce({
+    network: 'TESTNET',
+    networkPassphrase: Networks.TESTNET,
+  })
+  await expect(readWalletNetwork('varial')).resolves.toMatchObject({
+    isTestnet: true,
+    label: 'Stellar Testnet',
+  })
+  expect(controls.fetchAddress).not.toHaveBeenCalled()
+
+  controls.isAvailable.mockResolvedValueOnce(false)
+  await expect(readWalletNetwork('varial')).resolves.toBeNull()
+  await expect(readWalletNetwork('xbull')).resolves.toBeNull()
+
+  controls.isAvailable.mockResolvedValueOnce(true)
+  controls.getNetwork.mockRejectedValueOnce(new Error('not ready'))
+  await expect(readWalletNetwork('varial')).resolves.toBeNull()
+})
+
+test('connectWallet attaches detected wrong-network details to CheckoutError on initial and mid-session checks', async () => {
+  const pair = Keypair.random()
+  controls.fetchAddress.mockResolvedValue({ address: pair.publicKey() })
+  controls.getAddress.mockResolvedValue({ address: pair.publicKey() })
+  controls.getNetwork.mockResolvedValueOnce({
+    network: 'PUBLIC',
+    networkPassphrase: Networks.PUBLIC,
+  })
+
+  try {
+    await connectWallet(vi.fn())
+    expect.unreachable('expected connectWallet to reject on Mainnet')
+  } catch (err) {
+    expect(err).toBeInstanceOf(CheckoutError)
+    expect((err as CheckoutError).code).toBe('WalletChanged')
+    expect((err as CheckoutError).details?.network).toMatchObject({
+      isTestnet: false,
+      label: 'Mainnet (Public)',
+      networkPassphrase: Networks.PUBLIC,
+    })
+  }
+
+  controls.getNetwork.mockResolvedValueOnce({
+    network: 'TESTNET',
+    networkPassphrase: Networks.TESTNET,
+  })
+  const wallet = await connectWallet(vi.fn())
+  try {
+    controls.signTransaction.mockImplementationOnce(async () => {
+      controls.getNetwork.mockResolvedValueOnce({
+        network: 'PUBLIC',
+        networkPassphrase: Networks.PUBLIC,
+      })
+      return { signedTxXdr: 'stale' }
+    })
+    await expect(wallet.sign('unsigned')).rejects.toMatchObject({
+      code: 'WalletChanged',
+      details: {
+        network: {
+          isTestnet: false,
+          label: 'Mainnet (Public)',
+        },
+      },
+    })
+  } finally {
+    await wallet.disconnect()
+  }
 })
 
 test('transfer unlock is stable only for the same wallet, site, account, transfer and salt', async () => {

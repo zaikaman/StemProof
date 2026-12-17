@@ -8,16 +8,20 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  CheckoutError,
   connectWallet,
   detectWallets,
   fundTestnetAccount,
+  readWalletNetwork,
   testnetAccountUrl,
   type PayoutWallet,
   type WalletId,
+  type WalletNetworkInfo,
   type WalletOption,
 } from '@stemproof/stellar'
 import {
   Dialog,
+  IconArrowLeft,
   IconCopy,
   IconExternalLink,
   IconWallet,
@@ -29,26 +33,51 @@ import {
 import { formatXlm } from '../orders/money'
 import { isLiveSite } from '../webOrigin'
 
+export interface NetworkMismatch {
+  walletId: WalletId
+  walletName: string
+  network: WalletNetworkInfo
+}
+
 interface OpenOptions {
   autoClose?: boolean
+  networkGuide?: NetworkMismatch
 }
 
 interface WalletContextValue {
   wallet: PayoutWallet | null
   balanceStroops: string | null | undefined
   busy: boolean
+  connectingId: WalletId | null
   funding: boolean
+  checkingNetwork: boolean
   error: string
   notice: string
   modalOpen: boolean
   options: WalletOption[]
   detecting: boolean
+  networkMismatch: NetworkMismatch | null
   openModal: (opts?: OpenOptions) => void
   closeModal: () => void
   connect: (walletId: WalletId) => Promise<PayoutWallet | null>
   disconnect: () => Promise<void>
   refreshBalance: () => Promise<void>
   fundTestnet: () => Promise<void>
+  openNetworkGuide: (walletId: WalletId, walletName: string, network: WalletNetworkInfo) => void
+  dismissNetworkGuide: () => void
+  checkNetworkAndConnect: () => Promise<void>
+}
+
+export function extractNetworkMismatch(
+  err: unknown,
+  walletId: WalletId,
+  options: readonly WalletOption[],
+): NetworkMismatch | null {
+  if (!(err instanceof CheckoutError) || err.code !== 'WalletChanged') return null
+  const network = err.details?.network
+  if (!network || network.isTestnet) return null
+  const walletName = options.find((entry) => entry.id === walletId)?.name ?? 'Freighter / Varial'
+  return { walletId, walletName, network }
 }
 
 const WalletContext = createContext<WalletContextValue | null>(null)
@@ -65,16 +94,20 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 function WalletSession({ children }: { children: ReactNode }) {
   const [wallet, setWallet] = useState<PayoutWallet | null>(null)
   const [balanceStroops, setBalanceStroops] = useState<string | null | undefined>(undefined)
-  const [busy, setBusy] = useState(false)
+  const [connectingId, setConnectingId] = useState<WalletId | null>(null)
   const [funding, setFunding] = useState(false)
+  const [checkingNetwork, setCheckingNetwork] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [autoCloseOnConnect, setAutoCloseOnConnect] = useState(false)
   const [options, setOptions] = useState<WalletOption[]>([])
   const [detecting, setDetecting] = useState(false)
+  const [networkMismatch, setNetworkMismatch] = useState<NetworkMismatch | null>(null)
   const activeWallet = useRef<PayoutWallet | null>(null)
   const generation = useRef(0)
+  const autoConnecting = useRef(false)
+  const busy = connectingId !== null
 
   const clearState = useCallback(() => {
     activeWallet.current = null
@@ -90,21 +123,24 @@ function WalletSession({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const refreshOptions = useCallback(async (isActive?: () => boolean) => {
+    setDetecting(true)
+    try {
+      const list = await detectWallets()
+      if (!isActive || isActive()) setOptions(list)
+    } finally {
+      if (!isActive || isActive()) setDetecting(false)
+    }
+  }, [])
+
   useEffect(() => {
     if (!modalOpen || wallet) return
     let active = true
-    setDetecting(true)
-    void detectWallets()
-      .then((list) => {
-        if (active) setOptions(list)
-      })
-      .finally(() => {
-        if (active) setDetecting(false)
-      })
+    void refreshOptions(() => active)
     return () => {
       active = false
     }
-  }, [modalOpen, wallet])
+  }, [modalOpen, wallet, refreshOptions])
 
   const loadBalance = useCallback(async (target: PayoutWallet, id: number) => {
     try {
@@ -127,10 +163,11 @@ function WalletSession({ children }: { children: ReactNode }) {
     clearState()
     setError('')
     setNotice('')
+    setNetworkMismatch(null)
     if (current) {
       await current.disconnect().catch(() => {})
     }
-    if (id === generation.current) setBusy(false)
+    if (id === generation.current) setConnectingId(null)
   }, [clearState])
 
   const connect = useCallback(
@@ -138,16 +175,24 @@ function WalletSession({ children }: { children: ReactNode }) {
       const id = ++generation.current
       const previous = activeWallet.current
       clearState()
-      setBusy(true)
+      setConnectingId(walletId)
       setError('')
       setNotice('Check your wallet prompt to approve the Stellar Testnet connection.')
       if (previous) await previous.disconnect().catch(() => {})
+      const walletName =
+        options.find((entry) => entry.id === walletId)?.name ??
+        (walletId === 'varial' ? 'Freighter / Varial' : walletId)
       try {
         const next = await connectWallet(() => {
           if (id !== generation.current) return
           generation.current++
           clearState()
           setNotice('Wallet disconnected or switched off Stellar Testnet. Reconnect to continue.')
+          void readWalletNetwork(walletId).then((info) => {
+            if (info && !info.isTestnet) {
+              setNetworkMismatch({ walletId, walletName, network: info })
+            }
+          })
         }, walletId)
         if (id !== generation.current) {
           await next.disconnect().catch(() => {})
@@ -155,26 +200,135 @@ function WalletSession({ children }: { children: ReactNode }) {
         }
         activeWallet.current = next
         setWallet(next)
+        setNetworkMismatch(null)
         setNotice('Connected on Stellar Testnet.')
         void loadBalance(next, id)
         if (autoCloseOnConnect) setModalOpen(false)
         return next
       } catch (err) {
         if (id === generation.current) {
-          setNotice('')
-          setError(
-            err instanceof Error && err.message.includes('WalletChanged')
-              ? 'Switch your wallet network to Stellar Testnet and try again.'
-              : 'Connection cancelled or wallet unavailable. Make sure the extension is unlocked on Stellar Testnet.',
-          )
+          const mismatch = extractNetworkMismatch(err, walletId, options)
+          if (mismatch) {
+            setNotice('')
+            setError('')
+            setNetworkMismatch(mismatch)
+          } else {
+            setNetworkMismatch(null)
+            setNotice('')
+            setError(
+              err instanceof Error && err.message.includes('WalletChanged')
+                ? 'Wallet account or network changed. Confirm Stellar Testnet in your extension and try again.'
+                : 'Connection cancelled or wallet unavailable. Unlock the extension on Stellar Testnet and try again.',
+            )
+          }
         }
         return null
       } finally {
-        if (id === generation.current) setBusy(false)
+        if (id === generation.current) setConnectingId(null)
       }
     },
-    [autoCloseOnConnect, clearState, loadBalance],
+    [autoCloseOnConnect, clearState, loadBalance, options],
   )
+
+  useEffect(() => {
+    if (!modalOpen || wallet || !networkMismatch) return
+    let active = true
+    let inFlight = false
+    const target = networkMismatch
+
+    const checkLive = async () => {
+      if (!active || inFlight || autoConnecting.current || busy) return
+      inFlight = true
+      try {
+        const info = await readWalletNetwork(target.walletId)
+        if (!active || !info) return
+        if (info.isTestnet) {
+          autoConnecting.current = true
+          setError('')
+          setNotice('Stellar Testnet detected. Connecting...')
+          try {
+            await connect(target.walletId)
+          } finally {
+            autoConnecting.current = false
+          }
+        } else if (
+          info.label !== target.network.label ||
+          info.networkPassphrase !== target.network.networkPassphrase
+        ) {
+          setNetworkMismatch({ ...target, network: info })
+        }
+      } finally {
+        inFlight = false
+      }
+    }
+
+    const onFocus = () => {
+      void checkLive()
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void checkLive()
+      }
+    }
+
+    const timer = setInterval(() => {
+      void checkLive()
+    }, 1500)
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      active = false
+      clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [modalOpen, wallet, networkMismatch, busy, connect])
+
+  const checkNetworkAndConnect = useCallback(async () => {
+    if (!networkMismatch || busy || checkingNetwork) return
+    setCheckingNetwork(true)
+    setError('')
+    try {
+      const info = await readWalletNetwork(networkMismatch.walletId)
+      if (info?.isTestnet) {
+        setNotice('Stellar Testnet detected. Connecting...')
+        setCheckingNetwork(false)
+        await connect(networkMismatch.walletId)
+        return
+      }
+      if (info && !info.isTestnet) {
+        setNetworkMismatch({ ...networkMismatch, network: info })
+        setError(
+          'Still on ' +
+            info.label +
+            '. Select Test Net in ' +
+            networkMismatch.walletName +
+            ', then check again.',
+        )
+        return
+      }
+      setCheckingNetwork(false)
+      await connect(networkMismatch.walletId)
+    } finally {
+      setCheckingNetwork(false)
+    }
+  }, [networkMismatch, busy, checkingNetwork, connect])
+
+  const openNetworkGuide = useCallback(
+    (walletId: WalletId, walletName: string, network: WalletNetworkInfo) => {
+      setError('')
+      setNotice('')
+      setNetworkMismatch({ walletId, walletName, network })
+    },
+    [],
+  )
+
+  const dismissNetworkGuide = useCallback(() => {
+    setError('')
+    setNotice('')
+    setNetworkMismatch(null)
+    void refreshOptions()
+  }, [refreshOptions])
 
   const refreshBalance = useCallback(async () => {
     const current = activeWallet.current
@@ -183,7 +337,6 @@ function WalletSession({ children }: { children: ReactNode }) {
     setError('')
     setNotice('Checking Testnet balance...')
     await loadBalance(current, id)
-
   }, [loadBalance])
 
   const fundTestnet = useCallback(async () => {
@@ -217,6 +370,7 @@ function WalletSession({ children }: { children: ReactNode }) {
     setError('')
     setNotice('')
     setAutoCloseOnConnect(Boolean(opts?.autoClose))
+    setNetworkMismatch(opts?.networkGuide ?? null)
     setModalOpen(true)
   }, [])
 
@@ -230,18 +384,24 @@ function WalletSession({ children }: { children: ReactNode }) {
         wallet,
         balanceStroops,
         busy,
+        connectingId,
         funding,
+        checkingNetwork,
         error,
         notice,
         modalOpen,
         options,
         detecting,
+        networkMismatch,
         openModal,
         closeModal,
         connect,
         disconnect,
         refreshBalance,
         fundTestnet,
+        openNetworkGuide,
+        dismissNetworkGuide,
+        checkNetworkAndConnect,
       }}
     >
       {children}
@@ -257,18 +417,24 @@ export function useWallet(): WalletContextValue {
       wallet: null,
       balanceStroops: undefined,
       busy: false,
+      connectingId: null,
       funding: false,
+      checkingNetwork: false,
       error: '',
       notice: '',
       modalOpen: false,
       options: [],
       detecting: false,
+      networkMismatch: null,
       openModal: () => {},
       closeModal: () => {},
       connect: async () => null,
       disconnect: async () => {},
       refreshBalance: async () => {},
       fundTestnet: async () => {},
+      openNetworkGuide: () => {},
+      dismissNetworkGuide: () => {},
+      checkNetworkAndConnect: async () => {},
     }
   }
   return ctx
@@ -306,22 +472,191 @@ export function WalletTopbarButton() {
   )
 }
 
+export interface NetworkSwitchGuideProps {
+  mismatch: NetworkMismatch
+  busy: boolean
+  checking: boolean
+  alternateWallet?: WalletOption | null | undefined
+  onCheckAndConnect: () => void
+  onUseAlternate?: (walletId: WalletId) => void
+}
+
+export function NetworkSwitchGuide({
+  mismatch,
+  busy,
+  checking,
+  alternateWallet,
+  onCheckAndConnect,
+  onUseAlternate,
+}: NetworkSwitchGuideProps) {
+  return (
+    <div className="sp-modal-summary-card sp-network-guide">
+      <div className="sp-modal-kv">
+        <StatusBadge tone="warn">Current: {mismatch.network.label}</StatusBadge>
+        <StatusBadge tone="info">Required: Stellar Testnet</StatusBadge>
+      </div>
+      <ol className="sp-network-steps">
+        <li>
+          <span className="sp-network-step-num" aria-hidden="true">
+            1
+          </span>
+          <span>
+            Click the <strong>{mismatch.walletName}</strong> icon in your browser toolbar.
+          </span>
+        </li>
+        <li>
+          <span className="sp-network-step-num" aria-hidden="true">
+            2
+          </span>
+          <span>
+            Open the <strong>Account</strong> menu (top left), then go to <strong>Settings</strong> and{' '}
+            <strong>Network</strong>.
+          </span>
+        </li>
+        <li>
+          <span className="sp-network-step-num" aria-hidden="true">
+            3
+          </span>
+          <span>
+            Select <strong>Test Net</strong>. StemProof detects the change and connects automatically.
+          </span>
+        </li>
+      </ol>
+      <div className="sp-network-live" aria-live="polite">
+        <Spinner size={13} />
+        <span>Waiting for Stellar Testnet in {mismatch.walletName}...</span>
+      </div>
+      <div className="sp-network-actions">
+        <button
+          type="button"
+          className="fc-btn fc-btn-primary fc-btn-sm"
+          disabled={busy || checking}
+          onClick={onCheckAndConnect}
+        >
+          {(busy || checking) && <Spinner size={13} />}
+          {checking ? 'Checking network...' : busy ? 'Connecting...' : 'Check network & connect'}
+        </button>
+        {alternateWallet && onUseAlternate && (
+          <button
+            type="button"
+            className="fc-btn fc-btn-secondary fc-btn-sm"
+            disabled={busy || checking}
+            onClick={() => onUseAlternate(alternateWallet.id)}
+          >
+            Connect {alternateWallet.name} instead
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export interface WalletOptionRowProps {
+  option: WalletOption
+  busy: boolean
+  connecting: boolean
+  onConnect: (walletId: WalletId) => void
+  onSwitchToTestnet: (option: WalletOption) => void
+}
+
+export function WalletOptionRow({
+  option,
+  busy,
+  connecting,
+  onConnect,
+  onSwitchToTestnet,
+}: WalletOptionRowProps) {
+  const wrongNetwork = option.available && option.network != null && !option.network.isTestnet
+  const testnetReady = option.available && option.network?.isTestnet === true
+
+  return (
+    <div className="sp-modal-row">
+      <div className="sp-modal-row-main">
+        <div className="sp-modal-row-title">
+          <span>{option.name}</span>
+          {option.recommended && <StatusBadge tone="info">Recommended</StatusBadge>}
+          {option.id === 'albedo' ? (
+            <StatusBadge tone="neutral">Web</StatusBadge>
+          ) : wrongNetwork && option.network ? (
+            <StatusBadge tone="warn">On {option.network.label}</StatusBadge>
+          ) : testnetReady ? (
+            <StatusBadge tone="pass">Testnet ready</StatusBadge>
+          ) : option.available ? (
+            <StatusBadge tone="pass">Detected</StatusBadge>
+          ) : (
+            <StatusBadge tone="neutral">Not detected</StatusBadge>
+          )}
+        </div>
+        <p className="sp-field-hint mt-1">{option.summary}</p>
+      </div>
+      <div className="sp-modal-row-actions">
+        {wrongNetwork ? (
+          <button
+            type="button"
+            className="fc-btn fc-btn-primary fc-btn-sm"
+            disabled={busy}
+            onClick={() => onSwitchToTestnet(option)}
+          >
+            Switch to Testnet
+          </button>
+        ) : option.available || option.id === 'albedo' ? (
+          <button
+            type="button"
+            className="fc-btn fc-btn-primary fc-btn-sm"
+            disabled={busy}
+            onClick={() => onConnect(option.id)}
+          >
+            {connecting && <Spinner size={13} />}
+            {connecting ? 'Connecting...' : 'Connect'}
+          </button>
+        ) : (
+          <>
+            <a
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              href={option.url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Install <IconExternalLink size={12} />
+            </a>
+            <button
+              type="button"
+              className="fc-btn fc-btn-ghost fc-btn-sm"
+              disabled={busy}
+              onClick={() => onConnect(option.id)}
+            >
+              {connecting && <Spinner size={13} />}
+              {connecting ? 'Connecting...' : 'Try'}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function WalletModal() {
   const {
     wallet,
     balanceStroops,
     busy,
+    connectingId,
     funding,
+    checkingNetwork,
     error,
     notice,
     modalOpen,
     options,
     detecting,
+    networkMismatch,
     closeModal,
     connect,
     disconnect,
     refreshBalance,
     fundTestnet,
+    openNetworkGuide,
+    dismissNetworkGuide,
+    checkNetworkAndConnect,
   } = useWallet()
   const [copied, setCopied] = useState(false)
 
@@ -337,6 +672,14 @@ function WalletModal() {
 
   const funded = typeof balanceStroops === 'string' && BigInt(balanceStroops) > 0n
   const needsFunding = balanceStroops === null || balanceStroops === '0'
+  const alternateWallet = networkMismatch
+    ? options.find(
+        (option) =>
+          option.id !== networkMismatch.walletId &&
+          option.available &&
+          option.supportsMessageSign,
+      ) ?? null
+    : null
 
   return (
     <Dialog.Root
@@ -350,11 +693,19 @@ function WalletModal() {
         <Dialog.Content className="inspector" aria-label="Stellar wallet">
           <div className="sp-modal-head">
             <div>
-              <Dialog.Title>{wallet ? wallet.walletName : 'Connect Stellar wallet'}</Dialog.Title>
+              <Dialog.Title>
+                {wallet
+                  ? wallet.walletName
+                  : networkMismatch
+                    ? 'Switch wallet to Stellar Testnet'
+                    : 'Connect Stellar wallet'}
+              </Dialog.Title>
               <Dialog.Description>
                 {wallet
                   ? 'Connected on Stellar Testnet. Test XLM has no cash value.'
-                  : 'Use a Stellar testnet wallet to sign licenses and receive payments. Albedo supports checkout only.'}
+                  : networkMismatch
+                    ? 'StemProof uses Stellar Testnet so test XLM has no cash value. Browser wallets require switching networks inside the extension.'
+                    : 'Use a Stellar testnet wallet to sign licenses and receive payments. Albedo supports checkout only.'}
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -464,6 +815,33 @@ function WalletModal() {
                 </Dialog.Close>
               </div>
             </>
+          ) : networkMismatch ? (
+            <>
+              <NetworkSwitchGuide
+                mismatch={networkMismatch}
+                busy={busy}
+                checking={checkingNetwork}
+                alternateWallet={alternateWallet}
+                onCheckAndConnect={() => void checkNetworkAndConnect()}
+                onUseAlternate={(walletId) => void connect(walletId)}
+              />
+              <div className="sp-modal-footer">
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-ghost fc-btn-sm"
+                  disabled={busy || checkingNetwork}
+                  onClick={dismissNetworkGuide}
+                >
+                  <IconArrowLeft size={13} />
+                  All wallets
+                </button>
+                <Dialog.Close asChild>
+                  <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm">
+                    Cancel
+                  </button>
+                </Dialog.Close>
+              </div>
+            </>
           ) : (
             <>
               <div className="sp-modal-list" aria-busy={detecting}>
@@ -476,54 +854,16 @@ function WalletModal() {
                   />
                 ) : (
                   options.map((option) => (
-                    <div key={option.id} className="sp-modal-row">
-                      <div className="sp-modal-row-main">
-                        <div className="sp-modal-row-title">
-                          <span>{option.name}</span>
-                          {option.recommended && <StatusBadge tone="info">Recommended</StatusBadge>}
-                          {option.id === 'albedo' ? (
-                            <StatusBadge tone="neutral">Web</StatusBadge>
-                          ) : option.available ? (
-                            <StatusBadge tone="pass">Detected</StatusBadge>
-                          ) : (
-                            <StatusBadge tone="neutral">Not detected</StatusBadge>
-                          )}
-                        </div>
-                        <p className="sp-field-hint mt-1">{option.summary}</p>
-                      </div>
-                      <div className="sp-modal-row-actions">
-                        {option.available || option.id === 'albedo' ? (
-                          <button
-                            type="button"
-                            className="fc-btn fc-btn-primary fc-btn-sm"
-                            disabled={busy}
-                            onClick={() => void connect(option.id)}
-                          >
-                            {busy && <Spinner size={13} />}
-                            {busy ? 'Connecting...' : 'Connect'}
-                          </button>
-                        ) : (
-                          <>
-                            <a
-                              className="fc-btn fc-btn-secondary fc-btn-sm"
-                              href={option.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              Install <IconExternalLink size={12} />
-                            </a>
-                            <button
-                              type="button"
-                              className="fc-btn fc-btn-ghost fc-btn-sm"
-                              disabled={busy}
-                              onClick={() => void connect(option.id)}
-                            >
-                              Try
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
+                    <WalletOptionRow
+                      key={option.id}
+                      option={option}
+                      busy={busy}
+                      connecting={connectingId === option.id}
+                      onConnect={(walletId) => void connect(walletId)}
+                      onSwitchToTestnet={(opt) => {
+                        if (opt.network) openNetworkGuide(opt.id, opt.name, opt.network)
+                      }}
+                    />
                   ))
                 )}
               </div>

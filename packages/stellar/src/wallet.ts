@@ -2,7 +2,7 @@ import { Keypair, Networks, StrKey, xdr } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { TESTNET } from './deployment.ts'
 import { checkNetwork, rpcServer } from './network.ts'
-import { CheckoutError } from './errors.ts'
+import { CheckoutError, type WalletNetworkInfo } from './errors.ts'
 
 export type WalletId = 'varial' | 'xbull' | 'lobstr' | 'hana' | 'albedo'
 
@@ -15,6 +15,7 @@ export interface WalletOption {
   supportsMessageSign: boolean
   supportsNetworkCheck: boolean
   recommended?: boolean
+  network?: WalletNetworkInfo | null
 }
 
 export interface Wallet {
@@ -103,25 +104,84 @@ async function loadModule(walletId: WalletId) {
   }
 }
 
-async function probeAvailable(walletId: WalletId): Promise<boolean> {
+export function describeWalletNetwork(
+  network?: string | null,
+  networkPassphrase?: string | null,
+): WalletNetworkInfo {
+  const raw = (network ?? '').trim()
+  const passphrase = (networkPassphrase ?? '').trim()
+  const upper = raw.toUpperCase()
+  const isTestnet = passphrase === Networks.TESTNET || (!passphrase && upper === 'TESTNET')
+  let label: string
+  if (isTestnet) {
+    label = 'Stellar Testnet'
+  } else if (passphrase === Networks.PUBLIC || upper === 'PUBLIC' || upper === 'MAINNET') {
+    label = 'Mainnet (Public)'
+  } else if (passphrase === Networks.FUTURENET || upper === 'FUTURENET') {
+    label = 'Futurenet'
+  } else if (passphrase === Networks.STANDALONE || upper === 'STANDALONE') {
+    label = 'Standalone'
+  } else {
+    label = raw || 'Custom network'
+  }
+  return {
+    network: raw || (isTestnet ? 'TESTNET' : ''),
+    networkPassphrase: passphrase,
+    isTestnet,
+    label,
+  }
+}
+
+async function readModuleNetwork(module: unknown): Promise<WalletNetworkInfo | null> {
+  if (!module || typeof (module as { getNetwork?: unknown }).getNetwork !== 'function') {
+    return null
+  }
   try {
-    const { module } = await loadModule(walletId)
-    return await Promise.race([
+    const info = await Promise.race([
+      (module as { getNetwork: () => Promise<{ network?: string; networkPassphrase?: string }> }).getNetwork(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200)),
+    ])
+    if (!info || (!info.network && !info.networkPassphrase)) return null
+    return describeWalletNetwork(info.network, info.networkPassphrase)
+  } catch {
+    return null
+  }
+}
+
+async function probeWallet(meta: Omit<WalletOption, 'available'>): Promise<WalletOption> {
+  try {
+    const { module } = await loadModule(meta.id)
+    const available = await Promise.race([
       module.isAvailable().catch(() => false),
       new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1000)),
     ])
+    const network = available && meta.supportsNetworkCheck ? await readModuleNetwork(module) : null
+    return { ...meta, available, network }
   } catch {
-    return false
+    return { ...meta, available: false, network: null }
+  }
+}
+
+/** Read the active wallet network silently without requesting account access. */
+export async function readWalletNetwork(walletId: WalletId = 'varial'): Promise<WalletNetworkInfo | null> {
+  const meta = walletCatalog.find((entry) => entry.id === walletId)
+  if (!meta?.supportsNetworkCheck) return null
+  try {
+    const { module } = await loadModule(walletId)
+    const available = await Promise.race([
+      module.isAvailable().catch(() => false),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1000)),
+    ])
+    if (!available) return null
+    return await readModuleNetwork(module)
+  } catch {
+    return null
   }
 }
 
 /** Check which Stellar wallet modules are available without requesting account access. */
 export async function detectWallets(): Promise<WalletOption[]> {
-  const states = await Promise.all(walletCatalog.map((meta) => probeAvailable(meta.id)))
-  return walletCatalog.map((meta, index) => ({
-    ...meta,
-    available: states[index] ?? false,
-  }))
+  return Promise.all(walletCatalog.map((meta) => probeWallet(meta)))
 }
 
 export async function fundTestnetAccount(account: string): Promise<boolean> {
@@ -155,22 +215,28 @@ export async function connectWallet(
   })
 
   const isVarial = walletId === 'varial'
-  const current = async () => {
+  const verifyActive = async (): Promise<CheckoutError | null> => {
     if (!isVarial) {
       return id === generation && StrKey.isValidEd25519PublicKey(account)
+        ? null
+        : new CheckoutError('WalletChanged')
     }
     const [{ address }, network] = await Promise.all([
       module.getAddress({ skipRequestAccess: true }),
       module.getNetwork(),
     ])
-    return (
-      id === generation &&
-      StrKey.isValidEd25519PublicKey(account) &&
-      address === account &&
-      network.networkPassphrase === Networks.TESTNET
-    )
+    if (id !== generation || !StrKey.isValidEd25519PublicKey(account) || address !== account) {
+      return new CheckoutError('WalletChanged')
+    }
+    if (network.networkPassphrase !== Networks.TESTNET) {
+      return new CheckoutError('WalletChanged', {
+        network: describeWalletNetwork(network.network, network.networkPassphrase),
+      })
+    }
+    return null
   }
-  if (!(await current())) throw new CheckoutError('WalletChanged')
+  const initialFailure = await verifyActive()
+  if (initialFailure) throw initialFailure
 
   // Kit state alone cannot see changes made directly in the extension.
   let timer: ReturnType<typeof setInterval> | undefined
@@ -181,9 +247,10 @@ export async function connectWallet(
     onChange()
   }
   const check = async () => {
-    if (!(await current().catch(() => false))) {
+    const failure = await verifyActive().catch(() => new CheckoutError('WalletChanged'))
+    if (failure) {
       invalidate()
-      throw new CheckoutError('WalletChanged')
+      throw failure
     }
   }
   if (isVarial) {

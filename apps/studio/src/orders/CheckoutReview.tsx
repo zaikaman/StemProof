@@ -15,6 +15,7 @@ import {
 } from '@stemproof/ui'
 import { checkRecipe, validateOrder } from '@stemproof/generated/stemproof.js'
 import {
+  CheckoutError,
   checkFunding,
   checkNetwork,
   connectWallet,
@@ -464,9 +465,27 @@ export function CheckoutReview({ order, policy, client }: Props) {
     } catch (error) {
       if (id === operation.current) {
         setReview(null)
-        setMessage(
-          error instanceof Error ? error.message : 'Unable to check payment. Recheck the original order.',
-        )
+        if (
+          isLiveSite() &&
+          error instanceof CheckoutError &&
+          error.code === 'WalletChanged' &&
+          error.details?.network &&
+          !error.details.network.isTestnet
+        ) {
+          globalWallet.openModal({
+            autoClose: true,
+            networkGuide: {
+              walletId: 'varial',
+              walletName: 'Freighter / Varial',
+              network: error.details.network,
+            },
+          })
+          setMessage('Switch your wallet to Stellar Testnet to continue.')
+        } else {
+          setMessage(
+            error instanceof Error ? error.message : 'Unable to check payment. Recheck the original order.',
+          )
+        }
       }
     } finally {
       if (id === operation.current) setBusy(false)

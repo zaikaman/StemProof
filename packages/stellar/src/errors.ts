@@ -16,11 +16,24 @@ const reasons = {
   ChangedTransaction: 'The transaction does not match the reviewed checkout.',
 } as const
 
+export interface WalletNetworkInfo {
+  network: string
+  networkPassphrase: string
+  isTestnet: boolean
+  label: string
+}
+
+export interface CheckoutErrorDetails {
+  network?: WalletNetworkInfo
+}
+
 export class CheckoutError extends Error {
   readonly code: keyof typeof reasons
-  constructor(code: keyof typeof reasons) {
+  readonly details?: CheckoutErrorDetails
+  constructor(code: keyof typeof reasons, details?: CheckoutErrorDetails) {
     super(code + ': ' + reasons[code])
     this.code = code
+    if (details) this.details = details
   }
 }
 
