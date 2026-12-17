@@ -649,7 +649,7 @@ export function App({
         isLiveSite() ? (
           <>
             <WalletTopbarButton />
-            <AccountMenu />
+            <AccountMenu available={!!collaboration} />
           </>
         ) : undefined
       }

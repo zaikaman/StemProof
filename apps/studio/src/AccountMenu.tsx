@@ -1,13 +1,11 @@
-import { useContext, useState } from 'react'
+import { useState } from 'react'
 import { Dialog, IconUser, IconX, StatusBadge } from '@stemproof/ui'
 import { useAccount } from './AccountBoundary'
-import { Collaboration } from './Sharing'
 import { useWallet } from './wallet/WalletContext'
 import { formatXlm } from './orders/money'
 import { isLiveSite } from './webOrigin'
 
-export function AccountMenu() {
-  const available = useContext(Collaboration)
+export function AccountMenu({ available }: { available: boolean }) {
   const account = useAccount()
   const { wallet, balanceStroops, openModal: openWalletModal } = useWallet()
   const [open, setOpen] = useState(false)

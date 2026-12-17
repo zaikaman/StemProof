@@ -3,7 +3,7 @@ import { AccountBoundary, useAccount } from './AccountBoundary'
 import { initSync } from '@stemproof/generated/stemproof.js'
 import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
 import './studio.css'
-import { Collaboration, useCollaboration } from './Sharing'
+import { useCollaboration } from './Sharing'
 import { App } from './App'
 import { WalletProvider, WalletTopbarButton } from './wallet/WalletContext'
 import { AccountMenu } from './AccountMenu'
@@ -56,12 +56,10 @@ export function TopbarControls({ onPending }: Counts) {
   return (
     <AccountBoundary inline>
       <InvitationCount onPending={onPending} />
-      <Collaboration.Provider value={available}>
-        <WalletProvider>
-          <WalletTopbarButton />
-          <AccountMenu />
-        </WalletProvider>
-      </Collaboration.Provider>
+      <WalletProvider>
+        <WalletTopbarButton />
+        <AccountMenu available={available} />
+      </WalletProvider>
     </AccountBoundary>
   )
 }

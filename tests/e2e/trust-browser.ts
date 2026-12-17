@@ -25,15 +25,6 @@ export async function connectedSetup(
       build: { outDir },
     })
     const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 375, height: 812 } })
-    await page.context().addCookies([
-      {
-        name: '__Host-sp-session',
-        value: cookie.split('=')[1]!,
-        secure: true,
-        httpOnly: true,
-        url: 'https://localhost/',
-      },
-    ])
     await page.route('**/*', async (route) => {
       const r = route.request(),
         url = new URL(r.url())
@@ -55,6 +46,24 @@ export async function connectedSetup(
       const path = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
       return route.fulfill({ path: join(outDir, path) })
     })
+    await page.goto('https://localhost/#app')
+    await page.getByRole('button', { name: 'Skip tour' }).click()
+    await page.getByRole('button', { name: 'Sign in to Team' }).click()
+    const accountMenu = page.getByRole('dialog', { name: 'Account and identity' })
+    await expect(accountMenu.getByText('Ready', { exact: true })).toBeVisible()
+    await expect(accountMenu.getByRole('link', { name: 'Sign in with email' })).toHaveAttribute(
+      'href',
+      '/api/v1/login',
+    )
+    await page.context().addCookies([
+      {
+        name: '__Host-sp-session',
+        value: cookie.split('=')[1]!,
+        secure: true,
+        httpOnly: true,
+        url: 'https://localhost/',
+      },
+    ])
     const base = 'https://localhost/?' + new URLSearchParams(scope)
     const resume = 'https://localhost/?resume=join#team'
     const invitation = '#join/' + crypto.randomUUID().replaceAll('-', '').repeat(2)
