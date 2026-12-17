@@ -212,7 +212,7 @@ export async function connectedSetup(
     await page.context().clearCookies()
     await page.goto(base + '#workspace')
     await expect(page.getByText(/Review required/).first()).toBeVisible()
-    await page.getByText('Use independent review files').click()
+    await page.getByText('Advanced options · Import review files').click()
     await expect(page.getByRole('button', { name: 'Check trust files' })).toBeVisible()
   } finally {
     if (previous === undefined) delete process.env.VITE_STEMPROOF_ROOTS

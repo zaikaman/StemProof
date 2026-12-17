@@ -42,13 +42,15 @@ Disconnect. Open the verifier, supply the separate policy, validators and brief,
 
 ## Licensing a new project
 
+In the web studio, open **Projects → New project** to name a campaign and arrange three WAVs. You can save a local draft and use **Preview mix** in Projects before connecting a wallet. At **Contributors**, choose the shared project for this mix or import a team file you verified independently. Keep your original recordings and recovery journal.
+
 The studio is testnet only. Read [checkout setup](specs/verify-music-licenses/quickstart.md#phase-4-licensing-studio), [collector operations](docs/operations/collector.md) and [operator acceptance](docs/acceptance/us2.md) first. Docker or the pinned Go-built exnode is needed for live collection. Default service origin is http://127.0.0.1:8787. Configure a reviewed HTTPS VITE_RECEIPT_ORIGIN for an authorized hosted build. Keep credentials outside the source tree.
 
 In the hosted Studio, connect a Stellar testnet wallet that supports SEP-53 messages, such as Varial. Each musician signs once to join the roster, then signs a quote and a separate final approval. The same wallet receives that musician’s payout. Connecting alone grants no rights. The editor signs the master with their registered wallet. Only the payer signs a payment transaction. Private transfers use the same wallet. First setup asks for two matching signatures to check that the wallet can unlock files again. Later opens require one signature. Only sign unlock requests on the original Studio site. Never share the signature. You need the same wallet and workspace account to reopen your files.
 
 The [wallet checkout on testnet](https://stellar.expert/explorer/testnet/contract/CAOVXXJVZ5LMXMO6S2YRCVTW6FNKNLXHSQ7UVS3LLO5AY5IRHCSTPF7V) is separate from the December 15 demo. See [deployment and compatibility](docs/operations/deployment.md) before switching a workspace. The updated offline verifier checks both generations of WAVs without connecting to a wallet. Keep earlier editor key files for signing new cuts of earlier purchases.
 
-Privately return the three quotes and final consents. Review the exact payer, destinations, prices and fee in the workspace. Only approve an authorized purchase. If interrupted, reopen Orders and check the original hash. Never pay again to recover a receipt.
+Privately return the three quotes and final consents. Review the exact payer, destinations, prices and fee before approving a purchase. If interrupted, open **Projects → Payment history and recovery** on the web or **Orders** in the standalone studio. Check the original transaction hash. If the order is missing on the web, choose **Recover an order from files** and confirm the original team before importing the journal. Never pay again to recover a receipt.
 
 ## Evidence and limits
 

@@ -107,6 +107,8 @@ export function OrderHistory({ policy, client, onSelect }: Props) {
     // One startup pass only. A live subscription must never trigger resubmission
     // or invalidate a wallet request in progress in another tab.
     async function restore() {
+      // Offline review uses the saved journal and independently supplied receipt.
+      if (navigator.onLine === false) return
       for (const row of await read()) {
         if (!active) break
         if (row.status === 'pending' || row.status === 'reconciling') {

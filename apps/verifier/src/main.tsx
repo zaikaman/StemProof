@@ -20,6 +20,7 @@ const studioHashes = new Set([
   '#examples',
   '#app',
   '#projects',
+  '#payments',
   '#templates',
   '#templates/musician',
   '#templates/client',
@@ -43,7 +44,7 @@ function Site() {
   const [split, setSplit] = useState<'close' | 'open' | null>(null)
   useEffect(() => {
     function onHashChange() {
-      if (['#home','#app','#new'].includes(location.hash) && location.search) {
+      if (['#home','#app','#new','#projects','#payments'].includes(location.hash) && location.search) {
         const url = new URL(location.href)
         url.searchParams.delete('project')
         url.searchParams.delete('space')

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { extract } from './pdf-text'
 import { selectFiles } from './recut-fixture'
+import { restoreJournal } from './studio-fixture'
 import { test, expect } from './offline'
 import { pathToFileURL } from 'node:url'
 const home = pathToFileURL('dist/product/studio/index.html').href
@@ -121,10 +122,16 @@ test('create a local mix before trust, save a template and bind to a validated w
   await expect(page.getByText('Saved in Templates')).toBeVisible()
   await page.goto(home + '#projects')
   await page.reload()
+  await page.getByRole('button', { name: 'Preview mix' }).click()
+  await expect(page.locator('.draft-preview path')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Pause preview' }).click()
+  await expect(page.getByRole('button', { name: 'Play preview' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close preview' }).click()
   await page.getByRole('button', { name: 'Resume' }).click()
   await expect(page.getByRole('button', { name: 'Unmute bass' })).toBeVisible()
   await page.getByRole('button', { name: 'Set up contributors' }).click()
-  await page.getByText('Continue with reviewed team').click()
+  await page.getByText('Review team and payouts').click()
+  await expect(page.getByRole('heading', { name: 'Set up your team' })).toBeVisible()
   await page.getByText('Use separate review files').click()
   await page.getByLabel('Reviewed policy').setInputFiles('fixtures/trust/policy.json')
   await page.getByLabel('Validator snapshot').setInputFiles('fixtures/trust/validators.toml')
@@ -145,7 +152,7 @@ test('create a local mix before trust, save a template and bind to a validated w
   await page.goto(home + '#templates')
   await page.getByText('Use template').click()
   await page.getByText('Set up contributors').click()
-  await page.getByText('Continue with reviewed team').click()
+  await page.getByText('Review team and payouts').click()
   await expect(page.getByLabel('Project name for invitations')).toHaveValue('Field recording copy')
   await page.getByRole('button', { name: 'Edit identifiers' }).click()
   await expect(page.getByLabel('Campaign ID', { exact: true })).not.toHaveValue(id)
@@ -264,4 +271,35 @@ test('example report keeps artwork and actions clear at every layout breakpoint'
     expect(gaps[2]).toBeGreaterThanOrEqual(16)
     expect(gaps[3]).toBeGreaterThanOrEqual(8)
   }
+})
+
+test('a bare workspace opens projects and keeps recovery available on demand', async ({ page }) => {
+  await page.goto(home + '#workspace')
+  await expect(page.getByRole('heading', { name: 'Projects on this device' })).toBeVisible()
+  await expect(page.getByLabel('Team setup file')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Payment history and recovery' }).click()
+  await expect(page.getByText('No orders on this device')).toBeVisible()
+  await expect(page.getByLabel('Team setup file')).toBeHidden()
+  await page.getByText('Recover an order from files').press('Enter')
+  await page.getByText('Use separate review files').click()
+  await page.getByLabel('Reviewed policy').setInputFiles('fixtures/trust/policy.json')
+  await page.getByLabel('Validator snapshot').setInputFiles('fixtures/trust/validators.toml')
+  await page.getByRole('button', { name: 'Check trust files' }).click()
+  await expect(page.getByText('Import recovery journal')).toBeVisible()
+})
+
+test('payment history reopens the original pending transaction after a reload', async ({ page }) => {
+  await restoreJournal(page, home + '#workspace')
+  await page.goto(home + '#payments')
+  await page.reload()
+  const payment = page.getByRole('link', { name: /Reconciling payment/ })
+  await expect(payment).toContainText('Do not pay again')
+  await payment.click()
+  await expect(page.getByRole('heading', { name: 'Review payment' })).toBeVisible()
+  await page.getByText('Use separate review files').click()
+  await page.getByLabel('Reviewed policy').setInputFiles('fixtures/trust/policy.json')
+  await page.getByLabel('Validator snapshot').setInputFiles('fixtures/trust/validators.toml')
+  await page.getByRole('button', { name: 'Check trust files' }).click()
+  await expect(page.getByText('Reconciling payment', { exact: true })).toBeVisible()
+  await expect(page.getByText('Recover evidence from a file')).toBeVisible()
 })

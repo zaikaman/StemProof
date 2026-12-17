@@ -251,7 +251,12 @@ export async function approvals(
     await expect(page.getByText('Winter copy', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Resume' }).click()
     await page.getByText('Set up contributors').click()
-    await page.getByText('Continue with reviewed team').click()
+    // A copy starts without a team. Explicitly select the original shared project.
+    const shared = page.locator('.shared-projects .team-row').filter({
+      has: page.locator('a[href*="project=' + project + '"]'),
+    })
+    page.once('dialog', prompt => prompt.accept())
+    await shared.getByRole('button', { name: 'Use for this mix' }).click()
     await expect(page.getByLabel('Payment wallet address')).toHaveValue('')
     expect(await fingerprint('Campaign ID value')).not.toEqual(campaign)
     await expect(page.getByText('Contributor approvals')).toHaveCount(0)

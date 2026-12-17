@@ -1,11 +1,13 @@
 import { isLiveSite } from '../webOrigin'
 import { EditorEnrollment } from './EditorEnrollment'
-import { useState } from 'react'
-import { ConnectedTrust, projectScope } from '@stemproof/ui'
-import { Dialog, IconChevronDown, IconFile, IconX, StudioHeading, readReviewKit } from '@stemproof/ui'
+import { lazy, Suspense, useState } from 'react'
+import { ConnectedTrust, projectScope, provisionedRoots } from '@stemproof/ui'
+import { IconChevronDown, IconFile, StudioHeading, readReviewKit } from '@stemproof/ui'
 import { validatePolicy } from '@stemproof/generated/stemproof.js'
 import { resolveProfile, type Policy } from '@stemproof/stellar'
 import { PolicyEnroll, type TrustBundle } from './PolicyEnroll'
+
+const SharedProjects = lazy(() => import('../Team').then(m => ({ default: m.SharedProjects })))
 
 async function read(file: FormDataEntryValue | null) {
   if (!(file instanceof File) || !file.size || file.size > 131_072) {
@@ -17,9 +19,11 @@ async function read(file: FormDataEntryValue | null) {
 export function TrustSetup({
   onOpen,
   guided = false,
+  chooseProject = false,
   reviewer = false,
 }: {
   guided?: boolean
+  chooseProject?: boolean
   reviewer?: boolean
   onOpen: (trust: TrustBundle) => void
 }) {
@@ -32,12 +36,30 @@ export function TrustSetup({
   const scope = projectScope()
   const [attempt, retry] = useState(0)
   const [independent, selectIndependent] = useState(false)
+  if (!scope && chooseProject && !independent && location.protocol === 'https:' && provisionedRoots().length)
+    return (
+      <section className="fc-band">
+        <p className="room-note">Choose the shared project that approved this mix. We’ll check its signing and payout details.</p>
+        <Suspense fallback={<p role="status">Opening shared projects…</p>}>
+          <SharedProjects connect={(space, project) => {
+            const url = new URL(location.href)
+            url.searchParams.set('space', space)
+            url.searchParams.set('project', project)
+            history.replaceState(history.state, '', url)
+            retry(value => value + 1)
+          }} />
+        </Suspense>
+        <button type="button" className="sp-link-btn mt-3" onClick={() => selectIndependent(true)}>
+          Import a reviewed team instead
+        </button>
+      </section>
+    )
   if (scope && !reviewer && !independent)
     return (
       <>
-        {!guided && <StudioHeading title="Managed testnet setup" />}
+        {!guided && <StudioHeading title="Signing and payouts" />}
         <section className="fc-band">
-          {guided && <h2>Managed testnet setup</h2>}
+          {guided && <h2>Signing and payouts</h2>}
           <EditorEnrollment scope={scope} refresh={() => retry((a) => a + 1)} />
           <ConnectedTrust
             key={attempt}
@@ -53,7 +75,7 @@ export function TrustSetup({
             }}
           />
           <button type="button" className="sp-link-btn mt-3" onClick={() => selectIndependent(true)}>
-            Use independent review files
+            Advanced options · Import review files
           </button>
         </section>
       </>
@@ -124,8 +146,8 @@ export function TrustSetup({
               'Select a team file or open the original pair below. You’ll check the roster before sharing.'
             ) : isLiveSite() ? (
               <>
-                For wallet enrollment, <a className="sp-link-btn" href="#team">open a shared project in Inbox</a>.
-                For a separate file, confirm its source, signing keys and payout accounts independently.
+                <a className="sp-link-btn" href="#projects">Open a shared project</a> to use team wallets.
+                For an imported file, independently confirm its source, signing keys and payout accounts.
               </>
             ) : (
               <>

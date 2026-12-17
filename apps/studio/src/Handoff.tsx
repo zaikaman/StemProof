@@ -121,9 +121,9 @@ export function Handoff({ kind }: { kind: 'client' | 'musician' }) {
             </p>
           )}
           <LinkRow
-            href={client ? '#workspace' : '#projects'}
+            href={client ? '#payments' : '#projects'}
             icon={<IconFolder />}
-            title={client ? 'Open orders' : 'Open projects'}
+            title={client ? 'Payment history' : 'Open projects'}
             detail={
               client
                 ? 'Check which files the recipient is allowed to receive.'

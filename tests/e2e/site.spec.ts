@@ -22,7 +22,8 @@ for (const width of [320, 820, 1024, 1440]) {
       ['contributor', 'Review a contribution'],
       ['invited', 'You’ve been invited to play'],
       ['team', 'Collaborate with local files'],
-      ['workspace', 'Open a testnet workspace'],
+      ['workspace', 'Projects on this device'],
+      ['payments', 'Payment history'],
       ['editor', 'Recut a licensed master'],
       ['settings', 'Studio settings'],
       ['settings/keys', 'Studio settings'],
@@ -129,9 +130,9 @@ for (const width of [320, 1280]) {
 
     if (width < 900) await page.getByRole('button', { name: 'Toggle menu' }).click()
     await page.getByRole('link', { name: 'Settings' }).click()
-    await page.getByRole('link', { name: /Workspace/ }).click()
-    await expect(page).toHaveURL(/#workspace$/)
-    await expect(page.getByRole('heading', { name: 'Open a testnet workspace' })).toBeVisible()
+    await page.getByRole('link', { name: 'Payment history' }).click()
+    await expect(page).toHaveURL(/#payments$/)
+    await expect(page.getByRole('heading', { name: 'Payment history' })).toBeVisible()
     expect(await page.evaluate(() => (window as unknown as { __spa?: boolean }).__spa)).toBe(true)
 
     if (width >= 900) {

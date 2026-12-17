@@ -68,8 +68,8 @@ export function Settings({ keysOpen, connected }: { keysOpen: boolean; connected
             </a>}
           </div>
           <div className="settings-links">
-            <a href="#workspace">
-              <SymbolIcon name="home" /> Workspace <IconArrowRight />
+            <a href="#payments">
+              <SymbolIcon name="home" /> Payment history <IconArrowRight />
             </a>
             {!isLiveSite() && <a href="#reviewer">
               <IconShieldCheck /> Independent reviewer <IconArrowRight />

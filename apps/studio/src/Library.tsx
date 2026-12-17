@@ -1,4 +1,4 @@
-import { activity, provisionedRoots } from '@stemproof/ui'
+import { activity, projectScope, provisionedRoots } from '@stemproof/ui'
 import { PeopleFields } from './orders/People'
 import type { Status } from './orders/state'
 import { lazy, Suspense, useEffect, useState, useRef } from 'react'
@@ -33,13 +33,14 @@ import { loadSource, storeSource } from './media/sourceStore'
 import type { MonoSource } from './media/import'
 import { Studio } from './timeline/Studio'
 import { Progress, Artwork, approvals, orderAction } from './Progress'
+import { DraftPreview } from './DraftPreview'
 import { Room, LinkRow } from './Room'
 
 const SharedProjects = lazy(() => import('./Team').then((m) => ({ default: m.SharedProjects })))
 const TeamSummary = lazy(() => import('./Team').then((m) => ({ default: m.TeamSummary })))
 
 export type Entry = { key: string; updatedAt: number; data: Draft; status?: Status | undefined }
-type Mode = 'app' | 'projects' | 'templates' | 'new'
+type Mode = 'payments' | 'app' | 'projects' | 'templates' | 'new'
 const start = (title = '', digests = ['', '', '']): Entry => {
   const project = createProject()
   return { key: 'local/' + project.orderId, updatedAt: 0, data: { project, title, digests, setupOnly: true } }
@@ -70,6 +71,7 @@ async function entries() {
         {
           ...row,
           data,
+          orderKey: order?.key,
           status: order?.status,
           updatedAt: Math.max(row.updatedAt, order?.updatedAt ?? 0),
         },
@@ -78,21 +80,21 @@ async function entries() {
     .sort((a, b) => b.updatedAt - a.updatedAt)
   const latest = orders.sort((a, b) => b.updatedAt - a.updatedAt)[0]
   const deliveries = editions.sort((a, b) => b.createdAt - a.createdAt).slice(0, 3)
-  return { projects, latest, deliveries }
+  return { projects, orders, latest, deliveries }
 }
 
 export function Library({
+  recover,
   selectOrder,
   mode,
   resume,
   trust,
-  onConnectPolicy,
 }: {
+  recover: (bundle: TrustBundle) => void
   mode: Mode
   selectOrder: (key: string, edition?: string) => void
-  resume: (item: Entry) => void
+  resume: (item: Entry, bundle?: TrustBundle) => void
   trust?: TrustBundle | undefined
-  onConnectPolicy?: ((bundle: TrustBundle, item: Entry) => void) | undefined
 }) {
   const [, refreshTime] = useState(0)
   const [library, set] = useState<Awaited<ReturnType<typeof entries>>>()
@@ -101,6 +103,7 @@ export function Library({
   const [error, fail] = useState('')
   const [query, search] = useState('')
   const [filter, change] = useState('All')
+  const [preview, setPreview] = useState('')
   const [confirmDelete, setConfirmDelete] = useState('')
   const [current, open] = useState<Entry | undefined>(() => (mode === 'new' ? start() : undefined))
   useEffect(() => {
@@ -137,7 +140,6 @@ export function Library({
         entry={current}
         resume={resume}
         trust={trust}
-        onConnectPolicy={onConnectPolicy}
         reopen={open}
         close={() => {
           if (mode === 'projects') open(undefined)
@@ -151,12 +153,51 @@ export function Library({
         Opening saved projects…
       </p>
     )
+  if (mode === 'payments')
+    return (
+      <>
+        <StudioHeading title="Payment history" actions={
+          <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#projects">Back to projects</a>
+        }>
+          <p>Review testnet payments and deliveries saved on this device. Stellar testnet uses test funds.</p>
+        </StudioHeading>
+        <section className="room" aria-label="Saved orders">
+          {error ? <p role="alert" className="sp-alert sp-alert-fail">{error}</p> :
+            !library?.orders.length ? (
+              <div className="studio-empty">
+                <IconFile />
+                <strong>No orders on this device</strong>
+                <p>Once your musicians approve the terms, you can review the payment here.</p>
+                <a className="fc-btn fc-btn-primary" href="#new">New project</a>
+              </div>
+            ) : library.orders.map(order => {
+              const item = items.find(p => p.orderKey === order.key)
+              return (
+                <LinkRow key={order.key} href="#workspace" icon={<IconFile />}
+                  onOpen={() => selectOrder(order.key)}
+                  title={(item?.data.title || 'Order') + ' · ' + order.purchase.orderId.slice(0, 12)}
+                  detail={new Date(order.updatedAt).toLocaleDateString() + ' · ' + labels[order.status] + ' · ' + orderAction[order.status]}
+                />
+              )
+            })}
+          <details className="payment-recovery">
+            <summary>Recover an order from files</summary>
+            <p className="room-note">Confirm the original team first, then import your recovery file. Check the existing transaction before paying again.</p>
+            <TrustSetup guided onOpen={recover} />
+          </details>
+        </section>
+      </>
+    )
+
   const now = Date.now()
   const latest = library?.latest
   const term = query.trim().toLowerCase()
   const list = items.flatMap((item) => {
     if (item.key.startsWith('template/') !== (mode === 'templates')) return []
-    if (!(item.data.title || 'Untitled campaign').toLowerCase().includes(term)) return []
+    const people = item.data.project.people
+    if (![item.data.title || 'Untitled campaign', people?.client, people?.producer,
+      ...(people?.musicians.map(person => person.name) ?? [])]
+      .some(name => name?.toLowerCase().includes(term))) return []
     const pending = !item.status && mode !== 'templates' ? approvals(item.data, now) : undefined
     if (filter !== 'All' && (filter === 'Drafts') !== (!item.status && !pending)) return []
     return [{ item, pending }]
@@ -176,6 +217,7 @@ export function Library({
           <SleevePrint id={item.data.project.campaignId} />
           <div>
             <strong>{item.data.title || 'Untitled campaign'}</strong>
+            {item.data.project.people?.client && <p className="sp-field-hint">{item.data.project.people.client}</p>}
             <p className="sp-field-hint">
               {item.status
                 ? labels[item.status]
@@ -207,7 +249,15 @@ export function Library({
             )}
           </div>
         </div>
-        <div className="flex gap-2 flex-wrap">
+        <div className="project-actions flex gap-2 flex-wrap">
+          {mode === 'projects' && item.key.startsWith('local/') &&
+            item.data.digests.length === 3 && item.data.digests.every(Boolean) && (
+              <button type="button" className="fc-btn fc-btn-secondary"
+                aria-expanded={preview === item.key}
+                onClick={() => setPreview(preview === item.key ? '' : item.key)}>
+                {preview === item.key ? 'Close preview' : 'Preview mix'}
+              </button>
+            )}
           {!item.status && (
             confirmDelete === item.key ? (
               <>
@@ -247,7 +297,7 @@ export function Library({
             </button>
           )}
           <button
-            className="fc-btn fc-btn-secondary"
+            className="fc-btn fc-btn-primary"
             onClick={() =>
               mode === 'templates'
                 ? open(duplicate(item))
@@ -263,6 +313,7 @@ export function Library({
                 : (pending?.action ?? 'Resume')}
           </button>
         </div>
+        {preview === item.key && <DraftPreview key={item.updatedAt} draft={item.data} />}
       </div>
     )
   })
@@ -444,7 +495,7 @@ export function Library({
           </>
         }
       >
-        <p>Drafts stay in this browser. Keep your recordings and a recovery file for each order.</p>
+        <p>Arrange your mix, collect approvals and deliver the licensed WAV. Drafts stay in this browser.</p>
       </StudioHeading>
       <div className="project-directory">
         {principal && (
@@ -463,15 +514,15 @@ export function Library({
                     className="sp-input"
                     aria-label="Find project"
                     type="search"
-                    placeholder="Find a local project"
+                    placeholder="Project, client or musician"
                     value={query}
-                    onChange={(e) => search(e.target.value)}
+                    onChange={(e) => { setPreview(''); search(e.target.value) }}
                   />
                   <select
                     aria-label="Project status"
                     className="sp-select"
                     value={filter}
-                    onChange={(e) => change(e.target.value)}
+                    onChange={(e) => { setPreview(''); change(e.target.value) }}
                   >
                     {['All', 'Drafts', 'In progress'].map((x) => (
                       <option key={x} value={x}>{x === 'All' ? 'All statuses' : x}</option>
@@ -512,7 +563,7 @@ export function Library({
           {rows}
         </section>
         <nav className="project-shortcuts" aria-label="Related tools">
-          <a href="#workspace"><IconFile size={15} /> Checkout, delivery and payment recovery</a>
+          <a href="#payments"><IconFile size={15} /> Payment history and recovery</a>
           <a href="#editor"><IconEdit size={15} /> Edit a licensed mix</a>
           <a href="#team"><SymbolIcon name="team" /> Team and invitations</a>
         </nav>
@@ -525,22 +576,25 @@ function Sketch({
   entry,
   resume,
   trust,
-  onConnectPolicy,
   reopen,
   close,
 }: {
   entry: Entry
-  resume: (item: Entry) => void
+  resume: (item: Entry, bundle?: TrustBundle) => void
   trust?: TrustBundle | undefined
-  onConnectPolicy?: ((bundle: TrustBundle, item: Entry) => void) | undefined
   reopen: (item: Entry) => void
   close: () => void
 }) {
   const [conflict, setConflict] = useState(false)
   const [renaming, setRenaming] = useState(false)
-  const managedSetup=!!principal && location.protocol==='https:' && provisionedRoots().length>0
-  const [connectOpen, setConnectOpen] = useState(false)
-  const [connectError, setConnectError] = useState('')
+  const managedSetup = !!principal && location.protocol === 'https:' && provisionedRoots().length > 0
+  const [reviewOpen, showReview] = useState(false)
+  const review = useRef<HTMLDivElement>(null)
+  function reviewTeam() {
+    if (trust || projectScope()) return void proceed(false)
+    showReview(true)
+    requestAnimationFrame(() => review.current?.focus())
+  }
   const firstRecording = useRef<HTMLInputElement>(null)
   async function reloadSaved() {
     try {
@@ -651,7 +705,7 @@ function Sketch({
       }
     }
   }
-  async function proceed(template: boolean) {
+  async function proceed(template: boolean, bundle?: TrustBundle) {
     wait(true)
     try {
       await writes.current
@@ -666,7 +720,7 @@ function Sketch({
           data: copy.data,
         })
         report('Saved in Templates')
-      } else resume({ ...entry, data: draft, updatedAt: revision.current })
+      } else resume({ ...entry, data: draft, updatedAt: revision.current }, bundle)
     } catch {
       fail('Could not save this draft. Check storage and reopen Projects.')
     } finally {
@@ -748,97 +802,25 @@ function Sketch({
               title={draft.title ?? ''}
               people={draft.project.people}
               setup
-              onContinue={() => void proceed(false)}
+              onContinue={reviewTeam}
               busy={busy}
               change={(people) => save({ ...draft, project: { ...draft.project, people } })}
             />
             <div className="flex items-center flex-wrap gap-3 mt-4">
-              <button className="fc-btn fc-btn-primary" disabled={busy} onClick={() => void proceed(false)}>
-                Continue with reviewed team
+              <button type="button" className={managedSetup && !projectScope() && !trust ? 'fc-btn fc-btn-ghost' : 'fc-btn fc-btn-primary'}
+                disabled={busy} onClick={reviewTeam}>
+                {managedSetup && !projectScope() && !trust ? 'Import a reviewed team' : 'Review team and payouts'}
               </button>
-              {onConnectPolicy && (
-                <button
-                  type="button"
-                  className="fc-btn fc-btn-secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    if (trust) {
-                      void (async () => {
-                        await writes.current
-                        try {
-                          onConnectPolicy(trust, {
-                            ...entry,
-                            data: draft,
-                            updatedAt: revision.current || Date.now(),
-                          })
-                        } catch (e) {
-                          setConnectError(e instanceof Error ? e.message : 'Policy mismatch.')
-                        }
-                      })()
-                    } else {
-                      setConnectError('')
-                      setConnectOpen(true)
-                    }
-                  }}
-                >
-                  <IconShieldCheck size={14} />
-                  {trust ? `Connect policy (${trust.policy.epoch})` : 'Connect policy when ready for quotes'}
-                </button>
-              )}
-
               <button type="button" className="fc-btn fc-btn-secondary" onClick={() => move(1)}>
                 <IconArrowLeft size={14} />
                 Back to recordings
               </button>
             </div>
-            {connectError && (
-              <p role="alert" className="sp-alert sp-alert-fail mt-3">
-                {connectError}
-              </p>
+            {reviewOpen && (
+              <div ref={review} tabIndex={-1} className="mt-4">
+                <TrustSetup guided onOpen={bundle => void proceed(false, bundle)} />
+              </div>
             )}
-            <Dialog.Root open={connectOpen} onOpenChange={setConnectOpen}>
-              <Dialog.Portal>
-                <Dialog.Overlay className="scrim" />
-                <Dialog.Content className="inspector inspector-wide">
-                  <div className="sp-modal-head">
-                    <div>
-                      <Dialog.Title>Connect workspace policy</Dialog.Title>
-                      <Dialog.Description>
-                        Keep your campaign name, recordings, mix, and contributors in this workspace while
-                        connecting your reviewed policy.
-                      </Dialog.Description>
-                    </div>
-                    <Dialog.Close asChild>
-                      <button
-                        type="button"
-                        className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
-                        aria-label="Close"
-                      >
-                        <IconX size={15} />
-                      </button>
-                    </Dialog.Close>
-                  </div>
-                  <div className="mt-4">
-                    <TrustSetup
-                      guided
-                      onOpen={async (bundle) => {
-                        await writes.current
-                        try {
-                          onConnectPolicy?.(bundle, {
-                            ...entry,
-                            data: draft,
-                            updatedAt: revision.current || Date.now(),
-                          })
-                          setConnectOpen(false)
-                        } catch (e) {
-                          setConnectError(e instanceof Error ? e.message : 'Could not connect policy.')
-                        }
-                      }}
-                    />
-                  </div>
-                </Dialog.Content>
-              </Dialog.Portal>
-            </Dialog.Root>
           </>
         ) : !step ? (
           <div className="start-project">

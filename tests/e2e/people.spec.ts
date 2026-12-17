@@ -64,7 +64,7 @@ test('client brief, producer invitation, saved progress and independent musician
     'Sam · sam@example.com',
   )
   await expect(page.getByText('Draft email')).toHaveAttribute('href', /^mailto:/)
-  await page.getByText('Continue with reviewed team').click()
+  await page.getByText('Review team and payouts').click()
   const guest = await browser.newPage({ viewport: { width: 375, height: 812 }, offline: true })
   try {
     await guest.goto(app + '#invited')

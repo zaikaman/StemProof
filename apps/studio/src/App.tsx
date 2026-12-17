@@ -129,7 +129,13 @@ function Workspace({ trust, entry, target }: { target: OrderTarget | undefined; 
 
   return (
     <>
-      <StudioHeading title="Orders and checkout" />
+      <StudioHeading
+        title={view === 'project' ? 'License your mix' : view === 'mix' ? 'Prepare delivery' :
+          view === 'review' ? 'Review payment' : 'Orders and checkout'}
+        actions={import.meta.env.STEMPROOF_SITE && (
+          <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#projects">Back to projects</a>
+        )}
+      />
       {trust.managed && (
         <div className="fc-band fc-band-tight">
           <Provenance managed={trust.managed} />
@@ -401,6 +407,7 @@ const modes = [
   'Testnet examples',
   'app',
   'projects',
+  'payments',
   'new',
   'templates',
   'templates/musician',
@@ -413,13 +420,14 @@ const modes = [
 type Mode = (typeof modes)[number]
 
 const pageNames: Record<Mode, string> = {
-  Workspace: 'Orders & checkout',
+  Workspace: 'Project',
   'Contributor desk': 'Requests',
   reviewer: 'Reviewer',
   invited: 'Invitation',
   'Testnet examples': 'Examples',
   app: 'Home',
   projects: 'Projects',
+  payments: 'Payment history',
   new: 'New project',
   templates: 'Library',
   'templates/musician': 'Library',
@@ -453,7 +461,7 @@ export function App({
 } = {}) {
   const account = useAccount()
   const collaboration = useCollaboration(provided)
-  const [mode, setMode] = useState<Mode>(modeFromHash)
+  const [route, setMode] = useState<Mode>(modeFromHash)
   const [invitation, receive] = useState<File>()
   const [entry, resume] = useState<Entry>()
   const [target, setTarget] = useState<OrderTarget>()
@@ -487,6 +495,11 @@ export function App({
       window.removeEventListener('focus', refresh)
     }
   }, [trust])
+
+  // Bare web bookmarks have no selected campaign. Keep scoped invitations and
+  // the standalone enrollment tool on their original paths.
+  const mode = route === 'Workspace' && homeTarget && !projectScope() &&
+    !entry && !target && !pilot && !trust && !interrupted ? 'projects' : route
 
   const resolvedHome = homeTarget ?? (import.meta.env.STEMPROOF_SITE ? homeHref : undefined)
   const resolvedVerify = verifyTarget ?? homeHref + '#verify'
@@ -627,7 +640,7 @@ export function App({
                   ? 'contributor'
                   : mode === 'Testnet examples'
                     ? 'examples'
-                    : mode === 'new'
+                    : mode === 'new' || mode === 'payments'
                       ? 'projects'
                       : mode,
                 collaboration,
@@ -691,37 +704,26 @@ export function App({
                 {mode === 'team' ? 'Opening team…' : 'Opening your workspace…'}
               </p>
             </section>
-          ) : mode === 'app' || mode === 'projects' || mode === 'templates' || mode === 'new' ? (
+          ) : mode === 'app' || mode === 'projects' || mode === 'payments' || mode === 'templates' || mode === 'new' ? (
             <Library
               selectOrder={(key, edition) => setTarget({key, edition})}
               key={mode}
               mode={mode}
               trust={trust}
-              onConnectPolicy={(bundle, value) => {
-                if (
-                  !value.key.startsWith('local/') &&
-                  !value.key.startsWith(
-                    [bundle.policy.epoch, bundle.policy.checkout, bundle.policy.policyId, ''].join('/'),
-                  )
-                )
-                  throw Error('This project needs its original workspace policy.')
-                resume(value)
+              recover={(bundle) => {
                 setTrust(bundle)
                 location.hash = 'workspace'
               }}
-              resume={(value) => {
+              resume={(value, bundle) => {
                 resume(value)
                 const scope = projectScope()
-                if (scope && (scope.project!==trust?.managed?.packet.payload.project ||
-                    scope.space!==trust?.managed?.packet.payload.space))setTrust(undefined)
-                if (
-                  trust &&
-                  !value.key.startsWith('local/') &&
-                  !value.key.startsWith(
-                    [trust.policy.epoch, trust.policy.checkout, trust.policy.policyId, ''].join('/'),
-                  )
-                )
-                  setTrust(undefined)
+                const team = bundle ?? trust
+                const managed = team?.managed?.packet.payload
+                const matchesScope = !scope || (scope.project === managed?.project && scope.space === managed.space)
+                const matchesDraft = value.key.startsWith('local/') || (team && value.key.startsWith(
+                  [team.policy.epoch, team.policy.checkout, team.policy.policyId, ''].join('/'),
+                ))
+                setTrust(matchesScope && matchesDraft ? team : undefined)
                 location.hash = 'workspace'
               }}
             />
@@ -791,17 +793,22 @@ export function App({
           ) : (
             <>
               {interrupted && <p role="alert" className="sp-alert sp-alert-warn">Checkout paused. Project access or policy validity could not be confirmed. Recheck the project below before continuing.</p>}
-              {target && <p className="fc-band">Open the original workspace policy to review the selected {target.edition ? 'edition' : 'order'}.</p>}
-              {entry && !entry.status && (
+              {target && (
+                <StudioHeading title={target.edition ? 'Review delivery' : 'Review payment'}
+                  actions={<a className="fc-btn fc-btn-secondary fc-btn-sm" href="#payments">Payment history</a>}>
+                  <p>Confirm the original team before opening this order.</p>
+                </StudioHeading>
+              )}
+              {entry && (
                 <div className="fc-band">
-                  <Progress step={2} />
+                  {!entry.status && <Progress step={2} />}
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2>{entry.data.title || 'Untitled campaign'}</h2>
                       <p className="section-lead m-0">
-                        {entry.data.setupOnly
-                          ? `${entry.data.digests.filter(Boolean).length}/3 stems and contributors saved. Connect your reviewed team setup file to request quotes.`
-                          : 'Reopen the original team setup to check saved responses and continue collecting approvals.'}
+                        {entry.status ? 'Confirm the original team to review payment and delivery.' : entry.data.setupOnly
+                          ? `${entry.data.digests.filter(Boolean).length}/3 recordings saved. Confirm who can sign and receive payments before requesting quotes.`
+                          : 'Confirm your team to review responses and collect approvals.'}
                       </p>
                     </div>
                     <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#projects">
@@ -811,7 +818,8 @@ export function App({
                 </div>
               )}
               <TrustSetup
-                guided={!!entry}
+                guided={!!entry || !!target}
+                chooseProject={!!account.id && !!(entry || target)}
                 onOpen={(t) => {
                   if (
                     entry &&

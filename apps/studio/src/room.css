@@ -1355,3 +1355,36 @@
   .preferences { padding-block: 18px; }
 }
 }
+
+.payment-recovery {
+  margin-top: 24px;
+  border-top: 1px solid var(--border-faint);
+}
+.payment-recovery summary {
+  padding-block: 18px;
+  font-weight: 540;
+  cursor: pointer;
+}
+.payment-recovery summary:hover { color: var(--accent-hover); }
+.draft-preview {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  flex: 1 0 100%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.draft-preview > svg { width: 100%; height: 32px; }
+
+@container workspace (max-width: 440px) {
+  .project-actions:has([aria-expanded]) {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .project-actions:has([aria-expanded]) .fc-btn {
+    white-space: normal;
+    padding-inline: 6px;
+  }
+}

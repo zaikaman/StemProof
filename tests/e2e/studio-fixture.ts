@@ -21,6 +21,11 @@ export async function restoreJournal(page: import('@playwright/test').Page, url?
   })
   async function open(bytes: Buffer) {
     await page.goto(url ?? pathToFileURL(resolve('apps/studio/dist/index.html')).href)
+    if (url) {
+      await page.getByRole('link', { name: 'Payment history and recovery' }).click()
+      await page.getByText('Recover an order from files').click()
+      await page.getByText('Use separate review files').click()
+    }
     await page
       .getByLabel('Reviewed policy')
       .setInputFiles({ name: 'policy.json', mimeType: 'application/json', buffer: bytes })
