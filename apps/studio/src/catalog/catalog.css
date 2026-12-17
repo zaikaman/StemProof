@@ -553,3 +553,514 @@
     font-size: 12px;
   }
 }
+
+/* Marketplace Discovery & Musician Profile */
+.mp-page {
+  display: grid;
+  gap: 0;
+}
+
+.mp-view-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mp-filters {
+  display: grid;
+  gap: 14px;
+}
+
+.mp-filter-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mp-slot-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mp-slot-pills .instrument {
+  width: 15px;
+  height: 15px;
+}
+
+.mp-search-wrap {
+  flex: 1 1 240px;
+  max-width: 340px;
+  min-width: 0;
+}
+
+.mp-search-wrap .sp-input {
+  width: 100%;
+}
+
+.mp-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.mp-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.mp-field span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mp-field :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-loud);
+  border-radius: var(--radius-8);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-filter-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-faint);
+}
+
+.mp-perm-filter {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+
+.mp-perm-filter legend {
+  float: left;
+  margin-right: 6px;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--muted);
+}
+
+.mp-perm-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 450;
+  cursor: pointer;
+}
+
+.mp-filter-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.mp-collections-bar {
+  display: grid;
+  gap: 12px;
+}
+
+.mp-collection-create {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mp-collection-create .sp-input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.mp-collection-pills {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mp-collection-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 18px var(--studio-gutter, 24px);
+}
+
+.mp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  margin: 0;
+  border: 1px solid var(--border-faint);
+  border-radius: var(--radius-12);
+  background: var(--surface);
+  min-width: 0;
+  transition: border-color var(--ease);
+}
+
+.mp-card:hover {
+  border-color: var(--border-loud);
+}
+
+.mp-card-head {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+}
+
+.mp-card-sleeve-wrap {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-8);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.mp-card-sleeve-wrap .sleeve-print {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.mp-play-btn {
+  position: absolute;
+  inset: auto 4px 4px auto;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+}
+
+.mp-card-heading {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mp-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mp-card-title-row h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.mp-slot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-faint);
+  background: var(--bg-subtle);
+  font-size: 12px;
+  font-weight: 520;
+  color: var(--ink);
+}
+
+.mp-slot-pill .instrument {
+  width: 13px;
+  height: 13px;
+}
+
+.mp-card-artist-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.mp-artist-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 550;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.mp-artist-link:hover {
+  color: var(--accent-hover);
+}
+
+.mp-wallet-short {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.mp-card-price {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mp-card-price strong {
+  font-size: 15px;
+  font-weight: 620;
+}
+
+.mp-duration {
+  font-size: 12px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.mp-card-specs {
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--alpha-88);
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-card-badges,
+.mp-card-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mp-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-6);
+  background: var(--alpha-4);
+  border: 1px solid var(--border-faint);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.mp-audition-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-8);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-faint);
+}
+
+.mp-audition-track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--alpha-12);
+  overflow: hidden;
+}
+
+.mp-audition-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 100ms linear;
+}
+
+.mp-audition-time {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.mp-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-faint);
+}
+
+.mp-add-studio-btn {
+  margin-left: auto;
+}
+
+.mp-empty,
+.mp-error-band {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.mp-collect-dialog {
+  display: grid;
+  gap: 12px;
+}
+
+.mp-collect-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.mp-profile-body {
+  display: grid;
+  gap: 18px;
+}
+
+.mp-profile-summary {
+  display: grid;
+  gap: 10px;
+}
+
+.mp-profile-bio {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink);
+  max-width: 68ch;
+}
+
+.mp-profile-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mp-profile-catalog h3 {
+  margin: 0 0 10px;
+}
+
+.mp-profile-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.mp-profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border: 1px solid var(--border-faint);
+  border-radius: var(--radius-8);
+  background: var(--bg-subtle);
+}
+
+.mp-profile-row-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.mp-profile-row-main .sleeve-print {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-6);
+  flex-shrink: 0;
+}
+
+.mp-profile-row-info {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mp-profile-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@container workspace (max-width: 920px) {
+  .mp-filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mp-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container workspace (max-width: 580px) {
+  .mp-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mp-search-wrap {
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+  .mp-grid {
+    padding: 14px 12px;
+  }
+  .mp-card {
+    padding: 14px;
+  }
+  .mp-card-head {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+  .mp-card-sleeve-wrap {
+    width: 48px;
+    height: 48px;
+  }
+  .mp-card-price {
+    grid-column: 1 / -1;
+    grid-auto-flow: column;
+    justify-content: space-between;
+    justify-items: start;
+    width: 100%;
+  }
+  .mp-add-studio-btn {
+    margin-left: 0;
+    width: 100%;
+    justify-content: center;
+  }
+}

@@ -10,6 +10,10 @@ const symbols = {
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   record:
     'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Zm-7 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM5 12a7 7 0 0 1 7-7m7 7a7 7 0 0 1-7 7',
+  marketplace:
+    'M3 7h18l-1.5 11.5a2 2 0 0 1-2 1.5h-11a2 2 0 0 1-2-1.5L3 7Zm4 0V5a5 5 0 0 1 10 0v2',
+  dashboard:
+    'M4 19h16M7 16V9m5 7V5m5 11v-4',
 }
 export function SymbolIcon({ name }: { name: keyof typeof symbols }) {
   return (
@@ -33,8 +37,10 @@ export function navigation(active: string): NavGroup[] {
     {
       title: 'Workspace',
       items: [
+        { id: 'marketplace', label: 'Marketplace', icon: <SymbolIcon name="marketplace" /> },
         { id: 'studio', label: 'Studio', icon: <IconSliders /> },
         { id: 'publish', label: 'Publish', icon: <SymbolIcon name="record" /> },
+        { id: 'dashboard', label: 'Dashboard', icon: <SymbolIcon name="dashboard" /> },
         { id: 'verify', label: 'Verify', icon: <IconShieldCheck /> },
         { id: 'listen', label: 'Demo', icon: <SymbolIcon name="edit" /> },
       ].map((item) => ({ ...item, active: item.id === active, href: '#' + item.id })),

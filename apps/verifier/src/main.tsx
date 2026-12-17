@@ -12,13 +12,18 @@ const Workspace = lazy(loadWorkspace)
 
 type SiteRoute = 'landing' | 'verify' | 'studio' | 'listen' | 'brief'
 
-const studioHashes = new Set(['#studio','#publish','#orders','#editor'])
+const studioHashes = new Set(['#studio', '#marketplace', '#publish', '#dashboard', '#orders', '#editor'])
+
+function baseHash(hash: string): string {
+  return hash.split('?')[0] ?? hash
+}
 
 function routeFromHash(hash = location.hash): SiteRoute {
-  if (import.meta.env.STEMPROOF_SITE && (hash === '#listen' || hash === '#brief')) return hash.slice(1) as SiteRoute
-  if (hash === '#verify') return 'verify'
-  if (import.meta.env.STEMPROOF_SITE && (studioHashes.has(hash)))
-    return 'studio'
+  const clean = baseHash(hash)
+  if (import.meta.env.STEMPROOF_SITE && (clean === '#listen' || clean === '#brief'))
+    return clean.slice(1) as SiteRoute
+  if (clean === '#verify') return 'verify'
+  if (import.meta.env.STEMPROOF_SITE && studioHashes.has(clean)) return 'studio'
   return 'landing'
 }
 
@@ -90,10 +95,15 @@ function Site() {
     }
   }
   useEffect(() => {
+    const clean = baseHash(location.hash)
     document.title = ['verify', 'listen', 'brief'].includes(route)
       ? 'StemProof verifier'
       : route === 'studio'
-        ? 'StemProof studio'
+        ? clean === '#marketplace'
+          ? 'StemProof marketplace'
+          : clean === '#dashboard'
+            ? 'StemProof dashboard'
+            : 'StemProof studio'
         : 'StemProof — Music licensing'
   }, [route])
   return (

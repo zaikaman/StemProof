@@ -28,7 +28,7 @@
   "artifacts": [
     {
       "path": "catalog.json",
-      "sha256": "bc9eac8de4aca52e59580c51734979e29d8587cd637bacfc709aaf62e7e76cb5"
+      "sha256": "957fab36e3aecb32e208f2bb78ac1c016d2a58f1f8d92fa81694c04eba31c6b4"
     },
     {
       "path": "masters/a.stpf",

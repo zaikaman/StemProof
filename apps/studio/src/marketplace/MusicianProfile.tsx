@@ -1,0 +1,229 @@
+import { useEffect, useState } from 'react'
+import {
+  Dialog,
+  Fingerprint,
+  IconPause,
+  IconPlay,
+  Instrument,
+  ListRowsSkeleton,
+  SleevePrint,
+  StatusBadge,
+  formatAudioTime,
+} from '@stemproof/ui'
+import {
+  camelotForKey,
+  getMusicianProfile,
+  isSelfOwned,
+  issue,
+  parts,
+  type MusicianProfileData,
+  type Stem,
+} from '../catalog/api'
+import { formatXlm } from '../orders/money'
+import type { AuditionController } from './useAudition'
+
+interface MusicianProfileProps {
+  wallet: string | null
+  viewerWallet?: string | undefined
+  favoriteIds: ReadonlySet<string>
+  audition: AuditionController
+  onClose: () => void
+  onToggleFavorite: (stemId: string) => void
+  onAddToStudio: (stem: Stem) => void
+}
+
+export function MusicianProfile({
+  wallet,
+  viewerWallet,
+  favoriteIds,
+  audition,
+  onClose,
+  onToggleFavorite,
+  onAddToStudio,
+}: MusicianProfileProps) {
+  const [data, setData] = useState<MusicianProfileData | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
+
+  useEffect(() => {
+    if (!wallet) {
+      setData(null)
+      setError('')
+      setLoading(false)
+      return
+    }
+    let closed = false
+    setLoading(true)
+    setError('')
+    getMusicianProfile(wallet)
+      .then((res) => {
+        if (!closed) {
+          setData(res)
+          setLoading(false)
+        }
+      })
+      .catch((err) => {
+        if (!closed) {
+          setError(issue(err))
+          setLoading(false)
+        }
+      })
+    return () => {
+      closed = true
+    }
+  }, [wallet, retryCount])
+
+  return (
+    <Dialog.Root
+      open={Boolean(wallet)}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="scrim" />
+        <Dialog.Content className="inspector inspector-wide mp-profile-dialog">
+          <div className="sp-modal-head">
+            <div>
+              <Dialog.Title>{data ? data.profile.displayName : 'Musician profile'}</Dialog.Title>
+              <Dialog.Description>
+                {data
+                  ? `${data.stats.activeCount} active ${data.stats.activeCount === 1 ? 'stem' : 'stems'} · ${data.stats.totalSalesCount} ${data.stats.totalSalesCount === 1 ? 'sale' : 'sales'}`
+                  : 'Verified payout catalog and recordings.'}
+              </Dialog.Description>
+            </div>
+            <Dialog.Close className="fc-btn fc-btn-secondary fc-btn-sm">Close</Dialog.Close>
+          </div>
+
+          {loading && <ListRowsSkeleton rows={3} label="Loading musician profile…" />}
+
+          {!loading && error && (
+            <div className="mp-profile-error">
+              <p role="alert">{error}</p>
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={() => setRetryCount((n) => n + 1)}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {!loading && data && (
+            <div className="mp-profile-body">
+              <div className="mp-profile-summary">
+                <Fingerprint label="Payout wallet" value={data.profile.wallet} />
+                {data.profile.bio ? (
+                  <p className="mp-profile-bio">{data.profile.bio}</p>
+                ) : (
+                  <p className="sp-field-hint">
+                    Independent StemProof recording artist publishing standing license grants.
+                  </p>
+                )}
+                <div className="mp-profile-stats">
+                  <StatusBadge tone="neutral">{data.stats.activeCount} active listings</StatusBadge>
+                  <StatusBadge tone="pass">{data.stats.totalSalesCount} verified sales</StatusBadge>
+                  {data.profile.genres.map((genre) => (
+                    <span key={genre} className="mp-tag">
+                      {genre}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mp-profile-catalog">
+                <h3>Published stems</h3>
+                {data.stems.length === 0 ? (
+                  <p className="sp-field-hint">No active listings for this wallet right now.</p>
+                ) : (
+                  <ul className="mp-profile-list">
+                    {data.stems.map((stem) => {
+                      const self = isSelfOwned(stem, viewerWallet)
+                      const isActive = audition.activeId === stem.id
+                      const isPlaying = isActive && audition.playing
+                      const isLoading = audition.loadingId === stem.id
+                      const saved = favoriteIds.has(stem.id)
+                      const camelot = camelotForKey(stem.musicalKey)
+                      const durationSec = stem.durationSeconds ?? Number((stem.frames / 48000).toFixed(1))
+
+                      return (
+                        <li key={stem.id} className="mp-profile-row">
+                          <div className="mp-profile-row-main">
+                            <SleevePrint id={stem.grant.source} />
+                            <div className="mp-profile-row-info">
+                              <div className="mp-card-title-row">
+                                <strong>{stem.title}</strong>
+                                <span className="mp-slot-pill">
+                                  <Instrument index={stem.grant.slot} />
+                                  <span>{parts[stem.grant.slot]}</span>
+                                </span>
+                              </div>
+                              <div className="mp-card-specs">
+                                <span>{stem.genre ?? 'Electronic'}</span>
+                                {stem.bpm ? <span>{stem.bpm} BPM</span> : null}
+                                {stem.musicalKey ? (
+                                  <span>
+                                    {stem.musicalKey}
+                                    {camelot ? ` (${camelot})` : ''}
+                                  </span>
+                                ) : null}
+                                <span>{durationSec.toFixed(1)}s</span>
+                                <span className={self ? 'sg-self-price' : undefined}>
+                                  {self ? '0 XLM (Your stem)' : `${formatXlm(stem.grant.minPrice)} XLM`}
+                                </span>
+                              </div>
+                              {isActive && (
+                                <p className="mp-audition-time" role="status">
+                                  {isLoading
+                                    ? 'Loading preview…'
+                                    : `${formatAudioTime(audition.currentTime)} / ${formatAudioTime(audition.duration || durationSec)}`}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mp-profile-row-actions">
+                            <button
+                              type="button"
+                              className="fc-btn fc-btn-secondary fc-btn-sm"
+                              aria-label={isPlaying ? `Pause ${stem.title}` : `Play ${stem.title}`}
+                              aria-pressed={isPlaying}
+                              onClick={() => audition.toggle(stem)}
+                            >
+                              {isPlaying ? <IconPause size={14} /> : <IconPlay size={14} />}
+                              <span>{isPlaying ? 'Pause' : 'Play'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="fc-btn fc-btn-ghost fc-btn-sm"
+                              aria-pressed={saved}
+                              onClick={() => onToggleFavorite(stem.id)}
+                            >
+                              {saved ? 'Saved' : 'Save'}
+                            </button>
+                            <button
+                              type="button"
+                              className="fc-btn fc-btn-primary fc-btn-sm"
+                              onClick={() => {
+                                onAddToStudio(stem)
+                                onClose()
+                              }}
+                            >
+                              Add to Studio
+                            </button>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

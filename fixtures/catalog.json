@@ -18,7 +18,12 @@
     "agreement": "Controlled testnet demonstration. Permission to publish this synthetic drums fixture and its demo agreement, distribute the finished mix and deliver sources to the licensed recipient within the signed window. Only the signed edits are permitted.",
     "grantSignature": "7f443babe30972cd8eccc5553c653689b23dca8bb22a8e7644a334955d1eee79beaf0be7afa18cf006401d3c7c1a21012acf6b2f98c0e60b39030ff090a4ec05",
     "title": "Tight Kit",
-    "artistName": "Maya"
+    "artistName": "Maya",
+    "genre": "Electronic",
+    "bpm": 120,
+    "musicalKey": "A minor",
+    "energy": 0.78,
+    "tags": ["drums", "tight", "club", "punchy"]
   },
   {
     "grant": {
@@ -39,7 +44,12 @@
     "agreement": "Controlled testnet demonstration. Permission to publish this synthetic bass fixture and its demo agreement, distribute the finished mix and deliver sources to the licensed recipient within the signed window. Only the signed edits are permitted.",
     "grantSignature": "ac01d2ab079fca50d926fb5c18f83394c441a1ea23a9dfe39f035da6965d83e44462cc3d2fa4abf4ccc7c4275ed1c65cf3631cf662e065cc5df16ee97f064003",
     "title": "Warm Sub",
-    "artistName": "James"
+    "artistName": "James",
+    "genre": "Electronic",
+    "bpm": 120,
+    "musicalKey": "A minor",
+    "energy": 0.72,
+    "tags": ["bass", "sub", "analog", "warm"]
   },
   {
     "grant": {
@@ -60,7 +70,12 @@
     "agreement": "Controlled testnet demonstration. Permission to publish this synthetic keys fixture and its demo agreement, distribute the finished mix and deliver sources to the licensed recipient within the signed window. Only the signed edits are permitted.",
     "grantSignature": "f4cfc3663d773316c344427679e1dc72d6748818f353e60a15e790d8299e3ccad62a686701e25cb24d5c047fe2e5d428132677b649892eed1c2dcf3f4307680e",
     "title": "Rhodes Pulse",
-    "artistName": "Sofia"
+    "artistName": "Sofia",
+    "genre": "Lo-Fi",
+    "bpm": 120,
+    "musicalKey": "A minor",
+    "energy": 0.61,
+    "tags": ["keys", "rhodes", "chords", "warm"]
   },
   {
     "grant": {
@@ -81,6 +96,11 @@
     "agreement": "Controlled testnet demonstration. Permission to publish this synthetic bass fixture and its demo agreement, distribute the finished mix and deliver sources to the licensed recipient within the signed window. Only the signed edits are permitted.",
     "grantSignature": "abda8d50020943764419919a6dcc3129ba98b89b56e5d5790b96e2a9c7bc98a85935f0be31124cf548c666e23e59a2e8232b2d9dc36667e86eb363864cb89d01",
     "title": "Locked Gain",
-    "artistName": "Devon"
+    "artistName": "Devon",
+    "genre": "Synthwave",
+    "bpm": 118,
+    "musicalKey": "C major",
+    "energy": 0.65,
+    "tags": ["bass", "synth", "locked-gain", "retro"]
   }
 ]

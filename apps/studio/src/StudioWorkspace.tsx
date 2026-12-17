@@ -25,8 +25,13 @@ import { useWallet } from './wallet/WalletContext'
 
 const Delivery = lazy(() => import('./catalog/Delivery').then((m) => ({ default: m.Delivery })))
 
-type Props = { wallet: PayoutWallet | undefined }
-export function StudioWorkspace({ wallet }: Props) {
+type Props = {
+  wallet: PayoutWallet | undefined
+  inactive?: boolean
+  pendingStem?: Stem | null
+  onPendingStemApplied?: () => void
+}
+export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendingStemApplied }: Props) {
   const { busy: walletBusy, connectSession, setPickerOpen } = useWallet()
   const focusPart = useRef<number | null>(null)
   const prevSelectedRef = useRef<Stem[]>([])
@@ -109,6 +114,69 @@ export function StudioWorkspace({ wallet }: Props) {
       closed = true
     }
   }, [retry, updateMix])
+  useEffect(() => {
+    if (!pendingStem || !selected.length) return
+    fail('')
+    setReview(false)
+    open(undefined)
+    set((prev) => (prev.some((s) => s.id === pendingStem.id) ? prev : [pendingStem, ...prev]))
+    if (selected[pendingStem.grant.slot]?.id !== pendingStem.id) {
+      load([])
+      setAudioBusy(true)
+      choose((prev) => prev.map((x, idx) => (idx === pendingStem.grant.slot ? pendingStem : x)))
+    }
+    const url = new URL(location.href)
+    if (url.searchParams.has('stem')) {
+      url.searchParams.delete('stem')
+      window.history.replaceState(null, '', url)
+    }
+    onPendingStemApplied?.()
+  }, [pendingStem, selected, onPendingStemApplied])
+
+  useEffect(() => {
+    if (inactive || pendingStem || !selected.length) return
+    const requested = new URLSearchParams(location.search).get('stem')
+    if (!requested) return
+    let closed = false
+    const applyStem = (target: Stem) => {
+      if (closed) return
+      fail('')
+      setReview(false)
+      open(undefined)
+      if (selected[target.grant.slot]?.id !== target.id) {
+        load([])
+        setAudioBusy(true)
+        choose((prev) => prev.map((x, idx) => (idx === target.grant.slot ? target : x)))
+      }
+      const url = new URL(location.href)
+      url.searchParams.delete('stem')
+      window.history.replaceState(null, '', url)
+    }
+    const existing = catalog.find((s) => s.id === requested)
+    if (existing) {
+      applyStem(existing)
+    } else {
+      void list(true)
+        .then((fresh) => {
+          if (closed) return
+          set(fresh)
+          const found = fresh.find((s) => s.id === requested)
+          if (found) {
+            applyStem(found)
+          } else {
+            const url = new URL(location.href)
+            url.searchParams.delete('stem')
+            window.history.replaceState(null, '', url)
+            fail('This recording is not active. Check the start and end dates.')
+          }
+        })
+        .catch(() => {})
+    }
+    return () => {
+      closed = true
+    }
+  }, [inactive, pendingStem, selected.length, catalog])
+
   useEffect(() => {
     let closed = false
     if (!selected.length) {
@@ -294,7 +362,7 @@ export function StudioWorkspace({ wallet }: Props) {
                   sources={sources}
                   initialArrangement={mix}
                   orderId={session}
-                  reviewing={review || !!active}
+                  reviewing={review || !!active || inactive}
                   credits={pickers}
                   onChange={updateMix}
                 />

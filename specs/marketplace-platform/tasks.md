@@ -85,21 +85,21 @@
 
 ### Tests for User Story 2
 
-- [ ] T029 [P] [US2] Add backend query filter tests (`slot`, `genre`, `bpmMin/Max`, `key`, `priceMax`, `flags`, `payee`, `q`) and musician profile endpoint tests in `tests/service/marketplace-catalog.test.ts`
-- [ ] T030 [P] [US2] Add E2E Playwright test for Marketplace filtering, inline preview playback, musician profile view, favorites/collections persistence, and Add to Studio in `tests/e2e/marketplace.spec.ts`
+- [X] T029 [P] [US2] Add backend query filter tests (`slot`, `genre`, `bpmMin/Max`, `key`, `priceMax`, `flags`, `payee`, `q`) and musician profile endpoint tests in `tests/service/marketplace-catalog.test.ts`
+- [X] T030 [P] [US2] Add E2E Playwright test for Marketplace filtering, inline preview playback, musician profile view, favorites/collections persistence, and Add to Studio in `tests/e2e/marketplace.spec.ts`
 
 ### Implementation for User Story 2
 
-- [ ] T031 [P] [US2] Extend `GET /api/v2/stems` with filter query parameters and add `GET /api/v2/musicians/:wallet` in `apps/workspace-service/src/catalog.ts`
-- [ ] T032 [P] [US2] Enrich `fixtures/catalog.json` seeded stems with realistic `genre`, `bpm`, `musicalKey`, `energy`, and `tags` metadata and ensure `seedDefaultStems()` populates them cleanly
-- [ ] T033 [P] [US2] Update `apps/studio/src/catalog/api.ts` with typed `StemFilter`, `searchStems()`, and `getMusicianProfile()` client methods
-- [ ] T034 [P] [US2] Implement Dexie/localStorage persistence for Favorites and named Stem Collections in `apps/studio/src/marketplace/favorites.ts`
-- [ ] T035 [US2] Build `apps/studio/src/marketplace/MusicianProfile.tsx` displaying musician bio, genres, total active listings, sales count, and inline playable catalog
-- [ ] T036 [US2] Build `apps/studio/src/marketplace/Marketplace.tsx` with search/filter bar (instrument, genre, BPM range, musical key, max XLM, required permissions), stem cards, inline audio preview player, favorite/collection toggles, and 1-click Add to Studio
-- [ ] T037 [US2] Update `packages/ui/src/Journey.tsx` and `apps/verifier/src/main.tsx` navigation and hash routing to expose `Marketplace` (`#marketplace`), `Studio` (`#studio`), `Publish` (`#publish`), `Dashboard` (`#dashboard`), `Verify` (`#verify`), and `Demo` (`#listen`)
-- [ ] T038 [US2] Wire `#marketplace` route and query-param Studio handoff (`?stem=<id>` / pending slot merge) inside `apps/studio/src/App.tsx` and `apps/studio/src/StudioWorkspace.tsx`
-- [ ] T039 [US2] Style Marketplace grid, filter controls, permission badges, and inline transport using existing StemProof tokens in `apps/studio/src/catalog/catalog.css`
-- [ ] T040 [US2] Verify US2 tests pass via `pnpm test:service` and `pnpm test:browser`
+- [X] T031 [P] [US2] Extend `GET /api/v2/stems` with filter query parameters and add `GET /api/v2/musicians/:wallet` in `apps/workspace-service/src/catalog.ts`
+- [X] T032 [P] [US2] Enrich `fixtures/catalog.json` seeded stems with realistic `genre`, `bpm`, `musicalKey`, `energy`, and `tags` metadata and ensure `seedDefaultStems()` populates them cleanly
+- [X] T033 [P] [US2] Update `apps/studio/src/catalog/api.ts` with typed `StemFilter`, `searchStems()`, and `getMusicianProfile()` client methods
+- [X] T034 [P] [US2] Implement Dexie/localStorage persistence for Favorites and named Stem Collections in `apps/studio/src/marketplace/favorites.ts`
+- [X] T035 [US2] Build `apps/studio/src/marketplace/MusicianProfile.tsx` displaying musician bio, genres, total active listings, sales count, and inline playable catalog
+- [X] T036 [US2] Build `apps/studio/src/marketplace/Marketplace.tsx` with search/filter bar (instrument, genre, BPM range, musical key, max XLM, required permissions), stem cards, inline audio preview player, favorite/collection toggles, and 1-click Add to Studio
+- [X] T037 [US2] Update `packages/ui/src/Journey.tsx` and `apps/verifier/src/main.tsx` navigation and hash routing to expose `Marketplace` (`#marketplace`), `Studio` (`#studio`), `Publish` (`#publish`), `Dashboard` (`#dashboard`), `Verify` (`#verify`), and `Demo` (`#listen`)
+- [X] T038 [US2] Wire `#marketplace` route and query-param Studio handoff (`?stem=<id>` / pending slot merge) inside `apps/studio/src/App.tsx` and `apps/studio/src/StudioWorkspace.tsx`
+- [X] T039 [US2] Style Marketplace grid, filter controls, permission badges, and inline transport using existing StemProof tokens in `apps/studio/src/catalog/catalog.css`
+- [X] T040 [US2] Verify US2 tests pass via `pnpm test:service` and `pnpm test:browser`
 
 **Checkpoint**: Producers can discover, filter, audition, bookmark, inspect musician catalogs, and send stems directly into Studio.
 

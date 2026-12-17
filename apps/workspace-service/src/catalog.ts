@@ -54,8 +54,60 @@ const label = z
   .min(1)
   .max(120)
   .regex(/^\P{Cc}+$/u)
+const shortText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .regex(/^\P{Cc}+$/u)
 const decimal = z.string().regex(/^(0|[1-9]\d{0,19})$/)
 const wallet = z.string().refine(wasm.validPayout)
+
+const CAMELOT_KEYS: ReadonlyArray<{ canonical: string; camelot: string; aliases: readonly string[] }> = [
+  { canonical: 'Ab minor', camelot: '1A', aliases: ['ab minor', 'ab min', 'abm', 'g# minor', 'g# min', 'g#m'] },
+  { canonical: 'Eb minor', camelot: '2A', aliases: ['eb minor', 'eb min', 'ebm', 'd# minor', 'd# min', 'd#m'] },
+  { canonical: 'Bb minor', camelot: '3A', aliases: ['bb minor', 'bb min', 'bbm', 'a# minor', 'a# min', 'a#m'] },
+  { canonical: 'F minor', camelot: '4A', aliases: ['f minor', 'f min', 'fm'] },
+  { canonical: 'C minor', camelot: '5A', aliases: ['c minor', 'c min', 'cm'] },
+  { canonical: 'G minor', camelot: '6A', aliases: ['g minor', 'g min', 'gm'] },
+  { canonical: 'D minor', camelot: '7A', aliases: ['d minor', 'd min', 'dm'] },
+  { canonical: 'A minor', camelot: '8A', aliases: ['a minor', 'a min', 'am'] },
+  { canonical: 'E minor', camelot: '9A', aliases: ['e minor', 'e min', 'em'] },
+  { canonical: 'B minor', camelot: '10A', aliases: ['b minor', 'b min', 'bm'] },
+  { canonical: 'F# minor', camelot: '11A', aliases: ['f# minor', 'f# min', 'f#m', 'gb minor', 'gb min', 'gbm'] },
+  { canonical: 'C# minor', camelot: '12A', aliases: ['c# minor', 'c# min', 'c#m', 'db minor', 'db min', 'dbm'] },
+  { canonical: 'B major', camelot: '1B', aliases: ['b major', 'b maj', 'b'] },
+  { canonical: 'F# major', camelot: '2B', aliases: ['f# major', 'f# maj', 'f#', 'gb major', 'gb maj', 'gb'] },
+  { canonical: 'Db major', camelot: '3B', aliases: ['db major', 'db maj', 'db', 'c# major', 'c# maj', 'c#'] },
+  { canonical: 'Ab major', camelot: '4B', aliases: ['ab major', 'ab maj', 'ab', 'g# major', 'g# maj', 'g#'] },
+  { canonical: 'Eb major', camelot: '5B', aliases: ['eb major', 'eb maj', 'eb', 'd# major', 'd# maj', 'd#'] },
+  { canonical: 'Bb major', camelot: '6B', aliases: ['bb major', 'bb maj', 'bb', 'a# major', 'a# maj', 'a#'] },
+  { canonical: 'F major', camelot: '7B', aliases: ['f major', 'f maj', 'f'] },
+  { canonical: 'C major', camelot: '8B', aliases: ['c major', 'c maj', 'c'] },
+  { canonical: 'G major', camelot: '9B', aliases: ['g major', 'g maj', 'g'] },
+  { canonical: 'D major', camelot: '10B', aliases: ['d major', 'd maj', 'd'] },
+  { canonical: 'A major', camelot: '11B', aliases: ['a major', 'a maj', 'a'] },
+  { canonical: 'E major', camelot: '12B', aliases: ['e major', 'e maj', 'e'] },
+]
+
+const KEY_LOOKUP = new Map<string, string>()
+for (const entry of CAMELOT_KEYS) {
+  KEY_LOOKUP.set(entry.camelot.toLowerCase(), entry.canonical)
+  KEY_LOOKUP.set(entry.canonical.toLowerCase(), entry.canonical)
+  for (const alias of entry.aliases) KEY_LOOKUP.set(alias, entry.canonical)
+}
+
+export function normalizeMusicalKey(input: string): string | null {
+  const cleaned = input.trim().replace(/\s+/g, ' ').toLowerCase()
+  if (!cleaned) return null
+  return KEY_LOOKUP.get(cleaned) ?? null
+}
+
+function escapeLike(input: string): string {
+  return input.replace(/[\\%_]/g, (ch) => '\\' + ch)
+}
+
 const grantSchema = z.strictObject({
   networkId: z.literal(networkId),
   checkout: z.literal(checkout),
@@ -74,6 +126,11 @@ const grantSchema = z.strictObject({
 const submission = z.strictObject({
   title: label,
   artistName: label,
+  genre: shortText(40).optional().default('Electronic'),
+  bpm: z.int().min(40).max(240).nullable().optional(),
+  musicalKey: shortText(32).nullable().optional(),
+  energy: z.number().min(0).max(1).nullable().optional(),
+  tags: z.array(shortText(24)).max(8).optional().default([]),
   grant: grantSchema,
   agreement: z
     .string()
@@ -102,13 +159,15 @@ async function insert(
   audio: Uint8Array,
   seeded: boolean,
 ) {
-  const { grant: g, grantSignature, frames, title, artistName, agreement } = stem
+  const { grant: g, grantSignature, frames, title, artistName, agreement, genre, bpm, musicalKey, energy, tags } =
+    stem
+  const normalizedKey = musicalKey ? (normalizeMusicalKey(musicalKey) ?? musicalKey) : null
   const id = randomUUID(),
     key = 'catalog/' + id + '.wav'
   await storage.put(key, audio)
   try {
-    await sql`insert into catalog_stems(id,slot,title,artist_name,musician_key,payee_wallet,source_digest,frames,min_price_stroops,allowed_flags,use_code,valid_from,valid_until,agreement_text,agreement_digest,grant_signature,network_id,checkout_contract,object_key,seeded)
-values(${id},${g.slot},${title},${artistName},${g.musician},${g.payee},${g.source},${frames},${g.minPrice},${g.allowedFlags},1,${g.validFrom},${g.validUntil},${agreement},${g.agreementDigest},${grantSignature},${networkId},${checkout},${key},${seeded})`
+    await sql`insert into catalog_stems(id,slot,title,artist_name,genre,bpm,musical_key,energy,tags,musician_key,payee_wallet,source_digest,frames,min_price_stroops,allowed_flags,use_code,valid_from,valid_until,agreement_text,agreement_digest,grant_signature,network_id,checkout_contract,object_key,seeded)
+values(${id},${g.slot},${title},${artistName},${genre},${bpm ?? null},${normalizedKey},${energy ?? null},${tags}::text[],${g.musician},${g.payee},${g.source},${frames},${g.minPrice},${g.allowedFlags},1,${g.validFrom},${g.validUntil},${agreement},${g.agreementDigest},${grantSignature},${networkId},${checkout},${key},${seeded})`
   } catch (error) {
     // Only remove our fresh upload after confirming that no commit references it.
     const linked = await sql`select 1 from catalog_stems where object_key=${key}`
@@ -132,7 +191,21 @@ export async function seedDefaultStems(sql: postgres.Sql, storage: Storage) {
   `
   const seen = new Set(existing.map((r) => r.grant_signature))
   for (const stem of seeds) {
-    if (seen.has(stem.grantSignature)) continue
+    if (seen.has(stem.grantSignature)) {
+      const normalizedKey = stem.musicalKey ? (normalizeMusicalKey(stem.musicalKey) ?? stem.musicalKey) : null
+      await sql`
+        update catalog_stems
+        set genre = ${stem.genre},
+            bpm = ${stem.bpm ?? null},
+            musical_key = ${normalizedKey},
+            energy = ${stem.energy ?? null},
+            tags = ${stem.tags}::text[]
+        where grant_signature = ${stem.grantSignature}
+          and seeded = true
+          and bpm is null
+      `
+      continue
+    }
     const audio = file('fixtures/audio/' + ['drums', 'bass', 'keys'][stem.grant.slot] + '.wav')
     try {
       await insert(sql, storage, validateStem(stem, audio), audio, true)
@@ -151,6 +224,85 @@ function etagMatches(header: string | undefined, etag: string): boolean {
     const token = part.trim()
     return token === '*' || token.replace(/^W\//, '') === target
   })
+}
+
+const stemQuerySchema = z
+  .strictObject({
+    slot: z.enum(['0', '1', '2']).transform(Number).optional(),
+    genre: shortText(40).optional(),
+    bpmMin: z.coerce.number().int().min(40).max(240).optional(),
+    bpmMax: z.coerce.number().int().min(40).max(240).optional(),
+    key: shortText(32).optional(),
+    priceMax: decimal.optional(),
+    flags: z.coerce.number().int().min(0).max(255).optional(),
+    payee: wallet.optional(),
+    q: shortText(80).optional(),
+    includeInactive: z.enum(['0', '1']).optional(),
+  })
+  .refine(
+    (v) => v.bpmMin === undefined || v.bpmMax === undefined || v.bpmMin <= v.bpmMax,
+    'bpmMin must not exceed bpmMax',
+  )
+
+type RawStemRow = {
+  id: string
+  title: string
+  artistName: string
+  genre?: string | null
+  bpm?: number | string | null
+  musicalKey?: string | null
+  energy?: number | string | null
+  tags?: string[] | null
+  seeded: boolean
+  active?: boolean | null
+  frames: number
+  agreement: string
+  grantSignature: string
+  replacesStemId?: string | null
+  createdAt?: Date | string | null
+  grant: {
+    networkId: string
+    checkout: string
+    nativeSac: string
+    slot: number
+    musician: string
+    payee: string
+    source: string
+    minPrice: string
+    allowedFlags: number
+    useCode: number
+    validFrom: string
+    validUntil: string
+    agreementDigest: string
+  }
+}
+
+function formatStemRow(row: RawStemRow) {
+  const frames = Number(row.frames)
+  return {
+    id: row.id,
+    title: row.title,
+    artistName: row.artistName,
+    genre: row.genre ?? 'Electronic',
+    bpm: row.bpm === null || row.bpm === undefined ? null : Number(row.bpm),
+    musicalKey: row.musicalKey ?? null,
+    energy: row.energy === null || row.energy === undefined ? null : Number(row.energy),
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    seeded: Boolean(row.seeded),
+    active: row.active ?? true,
+    frames,
+    durationSeconds: Number((frames / 48000).toFixed(2)),
+    agreement: row.agreement,
+    grantSignature: row.grantSignature,
+    replacesStemId: row.replacesStemId ?? null,
+    createdAt:
+      row.createdAt instanceof Date
+        ? row.createdAt.toISOString()
+        : typeof row.createdAt === 'string'
+          ? row.createdAt
+          : new Date(0).toISOString(),
+    grant: row.grant,
+  }
 }
 
 export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
@@ -202,15 +354,16 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     if (!stemsInFlight) {
       stemsInFlight = (async () => {
         const fetchedAt = Date.now()
-        const rows = await sql`select id,title,artist_name as "artistName",seeded,frames,agreement_text as agreement,grant_signature as "grantSignature",
+        const rawRows = await sql<RawStemRow[]>`select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
  json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
- from catalog_stems where checkout_contract=${checkout} and network_id=${networkId} and valid_from<=extract(epoch from now()) and valid_until>extract(epoch from now()) order by slot,created_at desc`
+ from catalog_stems where checkout_contract=${checkout} and network_id=${networkId} and active = true and valid_from<=extract(epoch from now()) and valid_until>extract(epoch from now()) order by slot,created_at desc`
+        const rows = rawRows.map(formatStemRow)
         const json = JSON.stringify(rows)
         const etag = '"' + createHash('sha256').update(json).digest('hex').slice(0, 32) + '"'
         let ttl = 3000
         const nowSec = fetchedAt / 1000
         for (const r of rows) {
-          const until = Number((r as { grant?: { validUntil?: string } }).grant?.validUntil ?? Infinity)
+          const until = Number(r.grant.validUntil ?? Infinity)
           const remainingMs = (until - nowSec) * 1000
           if (remainingMs > 0 && remainingMs < ttl) ttl = Math.max(0, Math.floor(remainingMs))
         }
@@ -289,11 +442,105 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     return c.json({ policy: await cachedPolicy(), validators })
   })
   app.get('/api/v2/stems', async (c) => {
-    const entry = await queryStemsCached()
-    c.header('ETag', entry.etag)
+    const rawQuery: Record<string, string> = {}
+    for (const key of ['slot', 'genre', 'bpmMin', 'bpmMax', 'key', 'priceMax', 'flags', 'payee', 'q', 'includeInactive']) {
+      const val = c.req.query(key)
+      if (val !== undefined && val !== '') rawQuery[key] = val
+    }
+    if (Object.keys(rawQuery).length === 0) {
+      const entry = await queryStemsCached()
+      c.header('ETag', entry.etag)
+      c.header('Cache-Control', 'public, max-age=3')
+      if (etagMatches(c.req.header('if-none-match'), entry.etag)) return c.body(null, 304)
+      return c.body(entry.json, 200, { 'Content-Type': 'application/json' })
+    }
+
+    const parsed = stemQuerySchema.parse(rawQuery)
+    const includeInactive = parsed.includeInactive === '1' && Boolean(parsed.payee)
+    const normalizedKey = parsed.key ? (normalizeMusicalKey(parsed.key) ?? parsed.key) : null
+    const qPattern = parsed.q ? `%${escapeLike(parsed.q)}%` : null
+
+    const rawRows = await sql<RawStemRow[]>`
+      select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
+        json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
+      from catalog_stems
+      where checkout_contract=${checkout}
+        and network_id=${networkId}
+        and valid_from<=extract(epoch from now())
+        and valid_until>extract(epoch from now())
+        and (${includeInactive}::boolean or active = true)
+        and (${parsed.slot ?? null}::smallint is null or slot = ${parsed.slot ?? null}::smallint)
+        and (${parsed.genre ?? null}::text is null or lower(genre) = lower(${parsed.genre ?? null}::text))
+        and (${parsed.bpmMin ?? null}::smallint is null or bpm >= ${parsed.bpmMin ?? null}::smallint)
+        and (${parsed.bpmMax ?? null}::smallint is null or bpm <= ${parsed.bpmMax ?? null}::smallint)
+        and (${normalizedKey}::text is null or lower(musical_key) = lower(${normalizedKey}::text))
+        and (${parsed.priceMax ?? null}::numeric is null or min_price_stroops <= ${parsed.priceMax ?? null}::numeric)
+        and (${parsed.flags ?? null}::integer is null or (allowed_flags & ${parsed.flags ?? null}::integer) = ${parsed.flags ?? null}::integer)
+        and (${parsed.payee ?? null}::text is null or payee_wallet = ${parsed.payee ?? null}::text)
+        and (${qPattern}::text is null or title ilike ${qPattern}::text or artist_name ilike ${qPattern}::text or exists (select 1 from unnest(tags) as t where t ilike ${qPattern}::text))
+      order by slot,created_at desc
+    `
     c.header('Cache-Control', 'public, max-age=3')
-    if (etagMatches(c.req.header('if-none-match'), entry.etag)) return c.body(null, 304)
-    return c.body(entry.json, 200, { 'Content-Type': 'application/json' })
+    return c.json(rawRows.map(formatStemRow))
+  })
+  app.get('/api/v2/musicians/:wallet', async (c) => {
+    const targetWallet = wallet.parse(c.req.param('wallet'))
+    const [profileRow] = await sql<{
+      wallet: string
+      displayName: string
+      bio: string
+      genres: string[]
+      updatedAt: Date | string
+    }[]>`
+      select wallet, display_name as "displayName", bio, genres, updated_at as "updatedAt"
+      from musician_profiles
+      where wallet = ${targetWallet}
+    `
+    const rawStems = await sql<RawStemRow[]>`
+      select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
+        json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
+      from catalog_stems
+      where checkout_contract=${checkout}
+        and network_id=${networkId}
+        and payee_wallet=${targetWallet}
+        and active = true
+        and valid_from<=extract(epoch from now())
+        and valid_until>extract(epoch from now())
+      order by created_at desc
+    `
+    const stems = rawStems.map(formatStemRow)
+    if (!profileRow && stems.length === 0) {
+      return c.json({ error: 'Musician not found' }, 404)
+    }
+    const [salesAgg] = await sql<{ count: string | number }[]>`
+      select count(*)::int as count
+      from license_orders o
+      join catalog_stems s on s.id = any(o.stem_ids)
+      where s.payee_wallet = ${targetWallet}
+        and o.payer_wallet <> ${targetWallet}
+    `
+    const genres = profileRow?.genres?.length
+      ? profileRow.genres
+      : Array.from(new Set(stems.map((s) => s.genre).filter(Boolean)))
+    c.header('Cache-Control', 'public, max-age=3')
+    return c.json({
+      profile: {
+        wallet: targetWallet,
+        displayName: profileRow?.displayName ?? stems[0]?.artistName ?? 'Musician',
+        bio: profileRow?.bio ?? '',
+        genres,
+        updatedAt: profileRow?.updatedAt
+          ? profileRow.updatedAt instanceof Date
+            ? profileRow.updatedAt.toISOString()
+            : String(profileRow.updatedAt)
+          : null,
+      },
+      stems,
+      stats: {
+        activeCount: stems.length,
+        totalSalesCount: Number(salesAgg?.count ?? 0),
+      },
+    })
   })
   app.get('/api/v2/stems/:id/audio', async (c) => {
     const id = uuid.parse(c.req.param('id'))

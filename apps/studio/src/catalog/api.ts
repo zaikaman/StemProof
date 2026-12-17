@@ -13,8 +13,91 @@ export type Metadata = {
   title: string
   artistName: string
   agreement: string
+  genre?: string
+  bpm?: number | null
+  musicalKey?: string | null
+  energy?: number | null
+  tags?: string[]
+  replacesStemId?: string | null
 }
-export type Stem = Metadata & { id: string; seeded: boolean; frames: number }
+export type Stem = Metadata & {
+  id: string
+  seeded: boolean
+  active?: boolean
+  frames: number
+  durationSeconds?: number
+  createdAt?: string
+}
+export type StemFilter = {
+  slot?: number
+  genre?: string
+  bpmMin?: number
+  bpmMax?: number
+  key?: string
+  priceMax?: string
+  flags?: number
+  payee?: string
+  q?: string
+  includeInactive?: boolean
+}
+export type MusicianProfileData = {
+  profile: {
+    wallet: string
+    displayName: string
+    bio: string
+    genres: string[]
+    updatedAt: string | null
+  }
+  stems: Stem[]
+  stats: {
+    activeCount: number
+    totalSalesCount: number
+  }
+}
+
+export const MUSICAL_KEYS: ReadonlyArray<{ canonical: string; camelot: string; aliases: readonly string[] }> = [
+  { canonical: 'Ab minor', camelot: '1A', aliases: ['ab minor', 'ab min', 'abm', 'g# minor', 'g# min', 'g#m'] },
+  { canonical: 'Eb minor', camelot: '2A', aliases: ['eb minor', 'eb min', 'ebm', 'd# minor', 'd# min', 'd#m'] },
+  { canonical: 'Bb minor', camelot: '3A', aliases: ['bb minor', 'bb min', 'bbm', 'a# minor', 'a# min', 'a#m'] },
+  { canonical: 'F minor', camelot: '4A', aliases: ['f minor', 'f min', 'fm'] },
+  { canonical: 'C minor', camelot: '5A', aliases: ['c minor', 'c min', 'cm'] },
+  { canonical: 'G minor', camelot: '6A', aliases: ['g minor', 'g min', 'gm'] },
+  { canonical: 'D minor', camelot: '7A', aliases: ['d minor', 'd min', 'dm'] },
+  { canonical: 'A minor', camelot: '8A', aliases: ['a minor', 'a min', 'am'] },
+  { canonical: 'E minor', camelot: '9A', aliases: ['e minor', 'e min', 'em'] },
+  { canonical: 'B minor', camelot: '10A', aliases: ['b minor', 'b min', 'bm'] },
+  { canonical: 'F# minor', camelot: '11A', aliases: ['f# minor', 'f# min', 'f#m', 'gb minor', 'gb min', 'gbm'] },
+  { canonical: 'C# minor', camelot: '12A', aliases: ['c# minor', 'c# min', 'c#m', 'db minor', 'db min', 'dbm'] },
+  { canonical: 'B major', camelot: '1B', aliases: ['b major', 'b maj', 'b'] },
+  { canonical: 'F# major', camelot: '2B', aliases: ['f# major', 'f# maj', 'f#', 'gb major', 'gb maj', 'gb'] },
+  { canonical: 'Db major', camelot: '3B', aliases: ['db major', 'db maj', 'db', 'c# major', 'c# maj', 'c#'] },
+  { canonical: 'Ab major', camelot: '4B', aliases: ['ab major', 'ab maj', 'ab', 'g# major', 'g# maj', 'g#'] },
+  { canonical: 'Eb major', camelot: '5B', aliases: ['eb major', 'eb maj', 'eb', 'd# major', 'd# maj', 'd#'] },
+  { canonical: 'Bb major', camelot: '6B', aliases: ['bb major', 'bb maj', 'bb', 'a# major', 'a# maj', 'a#'] },
+  { canonical: 'F major', camelot: '7B', aliases: ['f major', 'f maj', 'f'] },
+  { canonical: 'C major', camelot: '8B', aliases: ['c major', 'c maj', 'c'] },
+  { canonical: 'G major', camelot: '9B', aliases: ['g major', 'g maj', 'g'] },
+  { canonical: 'D major', camelot: '10B', aliases: ['d major', 'd maj', 'd'] },
+  { canonical: 'A major', camelot: '11B', aliases: ['a major', 'a maj', 'a'] },
+  { canonical: 'E major', camelot: '12B', aliases: ['e major', 'e maj', 'e'] },
+]
+
+const KEY_BY_ALIAS = new Map<string, { canonical: string; camelot: string }>()
+for (const entry of MUSICAL_KEYS) {
+  const pair = { canonical: entry.canonical, camelot: entry.camelot }
+  KEY_BY_ALIAS.set(entry.camelot.toLowerCase(), pair)
+  KEY_BY_ALIAS.set(entry.canonical.toLowerCase(), pair)
+  for (const alias of entry.aliases) KEY_BY_ALIAS.set(alias, pair)
+}
+
+export function normalizeMusicalKey(input: string): string | null {
+  return KEY_BY_ALIAS.get(input.trim().replace(/\s+/g, ' ').toLowerCase())?.canonical ?? null
+}
+
+export function camelotForKey(input?: string | null): string | null {
+  if (!input) return null
+  return KEY_BY_ALIAS.get(input.trim().replace(/\s+/g, ' ').toLowerCase())?.camelot ?? null
+}
 export const enc = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 export const hex = (bytes: Uint8Array) => Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')
 export const parts = ['Drums', 'Bass', 'Keys']
@@ -52,9 +135,113 @@ async function previewStems(): Promise<Stem[]> {
         'audio/' + parts[s.grant.slot]!.toLowerCase() + '.wav',
         new AbortController().signal,
       )
-      return { ...s, seeded: true, id: s.grantSignature, frames: pcm!.length }
+      const frames = pcm!.length
+      return {
+        ...s,
+        seeded: true,
+        active: true,
+        id: s.grantSignature,
+        frames,
+        durationSeconds: Number((frames / 48000).toFixed(2)),
+      }
     }),
   )
+}
+
+export function filterStemsLocally(stems: readonly Stem[], filter: StemFilter): Stem[] {
+  const needle = filter.q?.trim().toLowerCase() ?? ''
+  const keyTarget = filter.key ? (normalizeMusicalKey(filter.key) ?? filter.key).toLowerCase() : ''
+  const includeInactive = Boolean(filter.includeInactive && filter.payee)
+  return stems.filter((stem) => {
+    if (!includeInactive && stem.active === false) return false
+    if (filter.slot !== undefined && stem.grant.slot !== filter.slot) return false
+    if (filter.genre && (stem.genre ?? 'Electronic').toLowerCase() !== filter.genre.trim().toLowerCase()) return false
+    if (filter.bpmMin !== undefined && (stem.bpm === null || stem.bpm === undefined || stem.bpm < filter.bpmMin))
+      return false
+    if (filter.bpmMax !== undefined && (stem.bpm === null || stem.bpm === undefined || stem.bpm > filter.bpmMax))
+      return false
+    if (keyTarget && (stem.musicalKey ?? '').toLowerCase() !== keyTarget) return false
+    if (filter.priceMax !== undefined && BigInt(stem.grant.minPrice) > BigInt(filter.priceMax)) return false
+    if (filter.flags !== undefined && (stem.grant.allowedFlags & filter.flags) !== filter.flags) return false
+    if (filter.payee && stem.grant.payee !== filter.payee) return false
+    if (needle) {
+      const hay = [stem.title, stem.artistName, ...(stem.tags ?? [])].join(' ').toLowerCase()
+      if (!hay.includes(needle)) return false
+    }
+    return true
+  })
+}
+
+async function resolveCapabilities(): Promise<Capabilities | null> {
+  if (location.protocol === 'file:') return null
+  if (!capsPromise) {
+    capsPromise = fetchCapabilities().catch((err) => {
+      capsPromise = undefined
+      throw err
+    })
+  }
+  const caps = await capsPromise
+  if (!caps) return null
+  if (
+    caps.profile !== TESTNET.epoch ||
+    caps.checkout !== TESTNET.checkout ||
+    caps.deploymentWasmHash !== TESTNET.deploymentWasmHash
+  )
+    throw Error('Testnet deployment mismatch.')
+  return caps
+}
+
+export async function searchStems(filter: StemFilter = {}): Promise<Stem[]> {
+  const params = new URLSearchParams()
+  if (filter.slot !== undefined) params.set('slot', String(filter.slot))
+  if (filter.genre?.trim()) params.set('genre', filter.genre.trim())
+  if (filter.bpmMin !== undefined) params.set('bpmMin', String(filter.bpmMin))
+  if (filter.bpmMax !== undefined) params.set('bpmMax', String(filter.bpmMax))
+  if (filter.key?.trim()) params.set('key', filter.key.trim())
+  if (filter.priceMax !== undefined) params.set('priceMax', filter.priceMax)
+  if (filter.flags !== undefined && filter.flags > 0) params.set('flags', String(filter.flags))
+  if (filter.payee?.trim()) params.set('payee', filter.payee.trim())
+  if (filter.q?.trim()) params.set('q', filter.q.trim())
+  if (filter.includeInactive && filter.payee?.trim()) params.set('includeInactive', '1')
+
+  if (![...params.keys()].length) {
+    return list()
+  }
+  const caps = await resolveCapabilities()
+  if (!caps) {
+    return filterStemsLocally(await previewStems(), filter)
+  }
+  return request('stems?' + params.toString()) as Promise<Stem[]>
+}
+
+export async function getMusicianProfile(walletAddress: string): Promise<MusicianProfileData> {
+  const caps = await resolveCapabilities()
+  if (!caps) {
+    const matching = (await previewStems()).filter((s) => s.grant.payee === walletAddress)
+    if (!matching.length) throw Error('Musician profile not found.')
+    return {
+      profile: {
+        wallet: walletAddress,
+        displayName: matching[0]!.artistName,
+        bio: '',
+        genres: Array.from(new Set(matching.map((s) => s.genre ?? 'Electronic'))),
+        updatedAt: null,
+      },
+      stems: matching,
+      stats: {
+        activeCount: matching.length,
+        totalSalesCount: 0,
+      },
+    }
+  }
+  const response = await fetch('/api/v2/musicians/' + encodeURIComponent(walletAddress), {
+    redirect: 'error',
+    credentials: 'omit',
+  })
+  if (response.status === 404) throw Error('Musician profile not found.')
+  if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json'))
+    throw Error('Catalog unavailable. Check your connection and retry.')
+  return response.json() as Promise<MusicianProfileData>
 }
 
 async function fetchCapabilities(): Promise<Capabilities | null> {
