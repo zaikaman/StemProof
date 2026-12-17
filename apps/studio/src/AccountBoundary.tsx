@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { PageSkeleton } from '@stemproof/ui'
 import { principal, selectPrincipal } from './orders/db'
 import { isWebOrigin } from './webOrigin'
 
@@ -221,9 +222,7 @@ export function AccountBoundary({
       }}
     >
       {account === null && !inline ? (
-        <p className="room room-note" role="status">
-          Opening your workspace…
-        </p>
+        <PageSkeleton variant="panel" label="Opening your workspace…" />
       ) : (
         children
       )}

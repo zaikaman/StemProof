@@ -1,6 +1,6 @@
 import { liveQuery } from 'dexie'
 import { useEffect, useMemo, useState } from 'react'
-import { Fingerprint, IconDownload, SleevePrint, StatusBadge } from '@stemproof/ui'
+import { Fingerprint, IconDownload, SleevePrint, Spinner, StatusBadge } from '@stemproof/ui'
 import { db, type OrderRecord } from '../orders/db'
 import { SharePayment } from '../orders/PaymentStatus'
 import { formatXlm } from '../orders/money'
@@ -164,10 +164,13 @@ export function ReceiptPanel(props: Props) {
             <span className="sp-field-hint">Transaction</span>
             <code className="sp-mono text-xs break-all">{txHash}</code>
           </div>
-          <p role="status" className="sp-alert sp-alert-info mt-3">
-            {bundle
-              ? 'Saved evidence failed verification under the current trust files. Check the policy and validator snapshot.'
-              : (job && messages[job.state]) || 'Checking for locally verifiable evidence…'}
+          <p role="status" className="sp-alert sp-alert-info sp-alert-loading mt-3">
+            {!bundle && job?.state !== 'blocked' && <Spinner size={14} />}
+            <span>
+              {bundle
+                ? 'Saved evidence failed verification under the current trust files. Check the policy and validator snapshot.'
+                : (job && messages[job.state]) || 'Checking for locally verifiable evidence…'}
+            </span>
           </p>
           {job && now - job.startedAt >= stalledAfter && (
             <p className="sp-alert sp-alert-warn mt-2">

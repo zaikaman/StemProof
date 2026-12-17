@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog, IconUser, IconX, StatusBadge } from '@stemproof/ui'
+import { Dialog, IconUser, IconX, Spinner, StatusBadge } from '@stemproof/ui'
 import { useAccount } from './AccountBoundary'
 import { useWallet } from './wallet/WalletContext'
 import { formatXlm } from './orders/money'
@@ -109,6 +109,7 @@ export function AccountMenu({ available }: { available: boolean }) {
                         })
                       }}
                     >
+                      {signingOut && <Spinner size={13} />}
                       {signingOut ? 'Signing out...' : 'Sign out'}
                     </button>
                     {problem && <p role="alert">{problem}</p>}

@@ -3,7 +3,7 @@ import { destination, portableSite } from '../offers/links'
 import type { Policy } from '@stemproof/stellar'
 import { lazy, Suspense, useState } from 'react'
 import { isLiveSite } from '../webOrigin'
-import { projectScope, Dialog, Fingerprint, IconEdit, IconInfo, IconX, MessageCopy, Instrument } from '@stemproof/ui'
+import { projectScope, Dialog, Fingerprint, IconEdit, IconInfo, IconX, LoadingNote, MessageCopy, Instrument } from '@stemproof/ui'
 import type { People } from './project'
 import { parts } from '../offers/wire'
 
@@ -335,7 +335,7 @@ export function PeopleFields({
                       Draft email
                     </a>
                     {portableSite() && globalThis.location?.protocol === 'https:' && (
-                      <Suspense fallback="Opening team…">
+                      <Suspense fallback={<LoadingNote as="span" compact label="Opening team…" />}>
                         <HostedInvite part={part} key={person.email} email={person.email} />
                       </Suspense>
                     )}

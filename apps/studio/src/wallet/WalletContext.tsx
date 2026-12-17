@@ -22,6 +22,8 @@ import {
   IconExternalLink,
   IconWallet,
   IconX,
+  ListRowsSkeleton,
+  Spinner,
   StatusBadge,
 } from '@stemproof/ui'
 import { formatXlm } from '../orders/money'
@@ -402,6 +404,7 @@ function WalletModal() {
                     disabled={busy || funding}
                     onClick={() => void refreshBalance()}
                   >
+                    {busy && <Spinner size={13} />}
                     Refresh balance
                   </button>
                   <a
@@ -426,6 +429,7 @@ function WalletModal() {
                     disabled={funding || busy}
                     onClick={() => void fundTestnet()}
                   >
+                    {funding && <Spinner size={13} />}
                     {funding ? 'Funding with Friendbot...' : 'Fund with Friendbot (Testnet)'}
                   </button>
                 </div>
@@ -464,9 +468,12 @@ function WalletModal() {
             <>
               <div className="sp-modal-list" aria-busy={detecting}>
                 {detecting && !options.length ? (
-                  <p role="status" className="sp-field-hint py-4">
-                    Checking installed Stellar wallets...
-                  </p>
+                  <ListRowsSkeleton
+                    rows={3}
+                    compact
+                    thumb={false}
+                    label="Checking installed Stellar wallets..."
+                  />
                 ) : (
                   options.map((option) => (
                     <div key={option.id} className="sp-modal-row">
@@ -492,6 +499,7 @@ function WalletModal() {
                             disabled={busy}
                             onClick={() => void connect(option.id)}
                           >
+                            {busy && <Spinner size={13} />}
                             {busy ? 'Connecting...' : 'Connect'}
                           </button>
                         ) : (

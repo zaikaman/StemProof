@@ -9,6 +9,7 @@ import {
   IconX,
   Instrument,
   SleevePrint,
+  Spinner,
   StatusBadge,
   formatUtcSeconds,
 } from '@stemproof/ui'
@@ -697,8 +698,9 @@ export function CheckoutReview({ order, policy, client }: Props) {
         </div>
         <p className="sp-field-hint mt-2">Keep the signed order private.</p>
         {busy && (
-          <p role="status" className="sp-alert sp-alert-info mt-2">
-            Checking payment…
+          <p role="status" className="sp-alert sp-alert-info sp-alert-loading mt-2">
+            <Spinner size={14} />
+            <span>Checking payment…</span>
           </p>
         )}
         {message && (

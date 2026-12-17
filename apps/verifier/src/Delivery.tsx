@@ -5,6 +5,8 @@ import {
   type DeliveryFile,
   StudioHeading,
   Fingerprint,
+  LoadingNote,
+  WaveformSkeleton,
   formatUtcSeconds,
   openEditor,
   reviewKit,
@@ -163,9 +165,10 @@ export function Delivery({ delivery }: { delivery: DeliveryFile }) {
             <TrustDetailsBar session={session} />
           </div>
           {state && 'loading' in state && (
-            <p role="status" className="px-[18px] py-3 sp-field-hint">
-              Checking the signed edition and payment…
-            </p>
+            <div className="console-player">
+              <LoadingNote label="Checking the signed edition and payment…" />
+              <WaveformSkeleton label="" dark />
+            </div>
           )}
           {state && 'error' in state && (
             <p role="alert" className="mx-[18px] my-3 sp-alert sp-alert-fail">

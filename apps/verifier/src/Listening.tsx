@@ -10,6 +10,7 @@ import {
   IconShieldCheck,
   IconX,
   navigation,
+  PageSkeleton,
   SleevePrint,
 } from '@stemproof/ui'
 import { loadComparison, TopbarControls } from '@stemproof/studio-host'
@@ -173,9 +174,7 @@ export function Listening() {
               </button>
             </div>
           ) : !left || !right || !files ? (
-            <p role="status" className="mt-4">
-              Checking both masters…
-            </p>
+            <PageSkeleton variant="listening" label="Checking both masters…" />
           ) : (
             <div className="flex flex-col gap-5">
               {step === 0 && (

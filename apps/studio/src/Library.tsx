@@ -18,7 +18,11 @@ import {
   IconUpload,
   IconX,
   Instrument,
+  ListRowsSkeleton,
+  LoadingNote,
+  PageSkeleton,
   SleevePrint,
+  Spinner,
   StatusBadge,
   StudioHeading,
   SymbolIcon,
@@ -149,9 +153,10 @@ export function Library({
     )
   if (!library && !error)
     return (
-      <p className="room" role="status">
-        Opening saved projects…
-      </p>
+      <PageSkeleton
+        variant={mode === 'payments' ? 'panel' : 'projects'}
+        label="Opening saved projects…"
+      />
     )
   if (mode === 'payments')
     return (
@@ -324,7 +329,7 @@ export function Library({
           !!(principal || items.length || latest || activity.request || activity.verification || error)
         }
         inbox={principal && (
-          <Suspense fallback={<p role="status">Checking team requests…</p>}>
+          <Suspense fallback={<ListRowsSkeleton rows={1} compact thumb={false} label="Checking team requests…" />}>
             <TeamSummary />
           </Suspense>
         )}
@@ -499,7 +504,13 @@ export function Library({
       </StudioHeading>
       <div className="project-directory">
         {principal && (
-          <Suspense fallback={<p role="status" className="fc-band room-note">Checking shared projects…</p>}>
+          <Suspense
+            fallback={
+              <div className="fc-band">
+                <ListRowsSkeleton rows={2} label="Checking shared projects…" />
+              </div>
+            }
+          >
             <SharedProjects />
           </Suspense>
         )}
@@ -743,7 +754,11 @@ function Sketch({
               Back to projects
             </button>
             {message === 'Saved in Templates' && <a className="sp-link-btn" href="#templates">Open Library</a>}
-            <small role="status">{busy ? 'Preparing project…' : message}</small>
+            {busy || message === 'Saving…' ? (
+              <LoadingNote as="span" compact label={busy ? 'Preparing project…' : message} />
+            ) : (
+              <small role="status">{message}</small>
+            )}
           </>
         }
       />
@@ -781,7 +796,7 @@ function Sketch({
         {step === 2 ? (
           <>
             {managedSetup && (
-              <Suspense>
+              <Suspense fallback={<ListRowsSkeleton rows={2} compact label="Checking shared projects…" />}>
                 <SharedProjects
                   connect={(space, project) => {
                     if (
@@ -879,6 +894,7 @@ function Sketch({
                     disabled={busy || loadingSample}
                     onClick={() => void loadSampleStems()}
                   >
+                    {loadingSample && <Spinner size={13} />}
                     {loadingSample ? 'Loading sample stems…' : 'Load sample stems'}
                   </button>
                 )}

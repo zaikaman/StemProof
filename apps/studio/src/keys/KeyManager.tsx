@@ -7,6 +7,7 @@ import {
   IconFile,
   IconInfo,
   IconX,
+  LoadingNote,
   StatusBadge,
 } from '@stemproof/ui'
 import { createKeyFile, PASSPHRASE_HELP } from './crypto'
@@ -343,9 +344,13 @@ export function KeyManager({
         )}
 
         {(busy || status !== 'Locked') && (
-          <p role="status" className="sp-field-hint mt-3 status-line">
-            {busy ? 'Checking key…' : status}
-          </p>
+          busy ? (
+            <LoadingNote as="p" compact className="mt-3 status-line" label="Checking key…" />
+          ) : (
+            <p role="status" className="sp-field-hint mt-3 status-line">
+              {status}
+            </p>
+          )
         )}
         {!active && !expected && (
           <div className="key-recovery">

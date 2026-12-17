@@ -25,6 +25,7 @@ import {
   IconLayers,
   IconShieldCheck,
   IconX,
+  PageSkeleton,
   StudioHeading,
   StatusBadge,
   type NavGroup,
@@ -699,11 +700,10 @@ export function App({
       <Sharing key={mode} collaboration={collaboration}>
         <main className="fc-frame">
           {needsAccount && !account.checked ? (
-            <section className="room">
-              <p role="status" className="room-note">
-                {mode === 'team' ? 'Opening team…' : 'Opening your workspace…'}
-              </p>
-            </section>
+            <PageSkeleton
+              variant={mode === 'team' ? 'team' : 'workspace'}
+              label={mode === 'team' ? 'Opening team…' : 'Opening your workspace…'}
+            />
           ) : mode === 'app' || mode === 'projects' || mode === 'payments' || mode === 'templates' || mode === 'new' ? (
             <Library
               selectOrder={(key, edition) => setTarget({key, edition})}
@@ -759,15 +759,7 @@ export function App({
           ) : mode === 'settings' || mode === 'settings/keys' ? (
             <Settings keysOpen={mode === 'settings/keys'} connected={!!collaboration} />
           ) : mode === 'team' ? (
-            <Suspense
-              fallback={
-                <section className="room">
-                  <p role="status" className="room-note">
-                    Opening team…
-                  </p>
-                </section>
-              }
-            >
+            <Suspense fallback={<PageSkeleton variant="team" label="Opening team…" />}>
               <Team
                 onReview={(file) => {
                   if (modeFromHash() !== 'team') return

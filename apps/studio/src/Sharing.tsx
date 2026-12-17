@@ -2,7 +2,7 @@ import { AccountBoundary } from './AccountBoundary'
 import { TESTNET_IDENTITY as deployment } from '../../../packages/stellar/src/identity'
 import { createContext, useEffect, lazy, Suspense, useState, type ReactNode } from 'react'
 import { ShareContext, type Share } from './shareContext'
-import { Dialog } from '@stemproof/ui'
+import { Dialog, ListRowsSkeleton } from '@stemproof/ui'
 import { isWebOrigin } from './webOrigin'
 export const Collaboration = createContext(false)
 
@@ -79,7 +79,7 @@ export function Sharing({
                 Verify the recipient’s encryption fingerprint over a separate channel first.
               </Dialog.Description>
               {file && (
-                <Suspense fallback={<p>Opening team…</p>}>
+                <Suspense fallback={<ListRowsSkeleton rows={2} compact thumb={false} label="Opening team…" />}>
                   {collaboration === undefined ? (
                     <AccountBoundary>
                       <Send file={file} />

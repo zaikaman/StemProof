@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Mark } from '@stemproof/ui/site'
-import { IconUpload, IconX, SoundField } from '@stemproof/ui'
+import { IconUpload, IconX, LoadingNote, SoundField } from '@stemproof/ui'
 import type { Slot } from './files'
 import type { Selection } from './session'
 
@@ -114,10 +114,12 @@ export function ReviewInput({
           <p role="alert" className="sp-alert sp-alert-fail mt-2">
             {state.error}
           </p>
-        ) : (
+        ) : session.paused ? (
           <p role="status" className="sp-field-hint mt-2">
-            {session.paused ? 'Review paused. Choose a valid campaign or independent review files.' : 'Checking ' + label + '…'}
+            Review paused. Choose a valid campaign or independent review files.
           </p>
+        ) : (
+          <LoadingNote as="p" compact className="mt-2" label={'Checking ' + label + '…'} />
         ))}
 
       {(missing || unsupported) && (

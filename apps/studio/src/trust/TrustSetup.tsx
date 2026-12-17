@@ -2,7 +2,7 @@ import { isLiveSite } from '../webOrigin'
 import { EditorEnrollment } from './EditorEnrollment'
 import { lazy, Suspense, useState } from 'react'
 import { ConnectedTrust, projectScope, provisionedRoots } from '@stemproof/ui'
-import { IconChevronDown, IconFile, StudioHeading, readReviewKit } from '@stemproof/ui'
+import { IconChevronDown, IconFile, ListRowsSkeleton, StudioHeading, readReviewKit } from '@stemproof/ui'
 import { validatePolicy } from '@stemproof/generated/stemproof.js'
 import { resolveProfile, type Policy } from '@stemproof/stellar'
 import { PolicyEnroll, type TrustBundle } from './PolicyEnroll'
@@ -40,7 +40,7 @@ export function TrustSetup({
     return (
       <section className="fc-band">
         <p className="room-note">Choose the shared project that approved this mix. We’ll check its signing and payout details.</p>
-        <Suspense fallback={<p role="status">Opening shared projects…</p>}>
+        <Suspense fallback={<ListRowsSkeleton rows={2} compact label="Opening shared projects…" />}>
           <SharedProjects connect={(space, project) => {
             const url = new URL(location.href)
             url.searchParams.set('space', space)

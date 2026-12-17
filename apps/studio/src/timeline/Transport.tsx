@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
 import { useStore } from 'zustand'
-import { IconPause, IconPlay } from '@stemproof/ui'
+import { IconPause, IconPlay, LoadingNote } from '@stemproof/ui'
 import { transport } from '../audio/transport'
 import { duration } from './units'
 import { FrameInput } from './Track'
@@ -76,7 +76,11 @@ export function Transport({
           {duration(frame)} / {duration(masterFrames)}
         </span>
         <span className={render?.clipped ? 'mix-clip' : ''}>
-          {render ? (render.clipped ? 'Clipping detected. Lower the volume.' : 'No clipping') : 'Rendering…'}
+          {render ? (
+            render.clipped ? 'Clipping detected. Lower the volume.' : 'No clipping'
+          ) : (
+            <LoadingNote as="span" compact label="Rendering…" />
+          )}
         </span>
         <FrameInput
           seconds

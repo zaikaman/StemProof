@@ -1,10 +1,12 @@
 import { AccountBoundary } from './AccountBoundary'
 import { createRoot } from 'react-dom/client'
+import { applyStoredTheme } from '@stemproof/ui'
 import './style.css'
 import { App } from './App'
 import { initSync } from '@stemproof/generated/stemproof.js'
 import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
 
+applyStoredTheme()
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root')
 try {

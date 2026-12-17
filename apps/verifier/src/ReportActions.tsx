@@ -1,5 +1,5 @@
 import { useState, type RefObject } from 'react'
-import { IconDownload } from '@stemproof/ui'
+import { IconDownload, Spinner } from '@stemproof/ui'
 import type { Slot } from './files'
 import type { Review } from './types'
 import { isVerified, original } from './report/originals'
@@ -76,7 +76,7 @@ export function ReportActions({
             disabled={busy}
             onClick={pdf}
           >
-            <IconDownload size={13} />
+            {busy ? <Spinner size={13} /> : <IconDownload size={13} />}
             <span>
               {busy
                 ? 'Preparing…'

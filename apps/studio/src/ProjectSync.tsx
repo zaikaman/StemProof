@@ -1,7 +1,7 @@
 import { useWallet } from './wallet/WalletContext'
 import { useEffect, useRef, useState } from 'react'
 import { liveQuery } from 'dexie'
-import { IconChevronDown } from '@stemproof/ui'
+import { IconChevronDown, LoadingNote } from '@stemproof/ui'
 import type { Policy } from '@stemproof/stellar'
 import { db, principal } from './orders/db'
 import { copyDraft, key, packDraft, unpackDraft, saveDraft, type Draft } from './orders/draft'
@@ -229,9 +229,13 @@ export default function ProjectSync({ policy, project, space, remote, restore, d
         </form>
       )}
       {(busy || message) && (
-        <p role="status" className="sp-field-hint mt-3">
-          {busy ? 'Checking version…' : message}
-        </p>
+        busy ? (
+          <LoadingNote as="p" compact className="mt-3" label="Checking version…" />
+        ) : (
+          <p role="status" className="sp-field-hint mt-3">
+            {message}
+          </p>
+        )
       )}
       {error && (
         <p role="alert" className="sp-alert sp-alert-fail mt-3">

@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AppShell, IconKey, IconLayers } from '@stemproof/ui'
+import { applyStoredTheme, AppShell, IconKey, IconLayers } from '@stemproof/ui'
 import { initSync } from '@stemproof/generated/stemproof.js'
 import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
 import { Contributor } from './Contributor'
 import { RecutPanel } from './recut/RecutPanel'
 import './style.css'
+
+applyStoredTheme()
 
 function OfflineStudio() {
   const [editing, setEditing] = useState(true)

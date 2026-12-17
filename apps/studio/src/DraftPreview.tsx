@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { IconPause, IconPlay } from '@stemproof/ui'
+import { IconPause, IconPlay, WaveformSkeleton } from '@stemproof/ui'
 import RenderWorker from './audio/renderWorker?worker&inline'
 import { transport } from './audio/transport'
 import { loadSource } from './media/sourceStore'
@@ -66,7 +66,7 @@ export function DraftPreview({ draft }: { draft: Draft }) {
     }
   }, [snapshot, player])
   if (error) return <p role="alert">{error}</p>
-  if (!mix) return <p role="status">Preparing mix…</p>
+  if (!mix) return <WaveformSkeleton label="Preparing mix…" />
   return (
     <div className="draft-preview">
       <button type="button" className="fc-btn fc-btn-secondary fc-btn-icon"

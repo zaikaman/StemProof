@@ -29,6 +29,8 @@ import {
   IconWallet,
   IconX,
   Instrument,
+  ListRowsSkeleton,
+  PageSkeleton,
   SleevePrint,
   StatusBadge,
   unixSecondsToUtcInput,
@@ -416,12 +418,7 @@ function ProjectEditor({ policy, onOrder, entry, confirmedBrief, automatic=false
     }
   }
 
-  if (opening)
-    return (
-      <p className="fc-band" role="status">
-        Opening your saved mix…
-      </p>
-    )
+  if (opening) return <PageSkeleton variant="mix" label="Opening your saved mix…" />
   if (legacy)
     return (
       <section className="fc-band">
@@ -588,7 +585,7 @@ function ProjectEditor({ policy, onOrder, entry, confirmedBrief, automatic=false
       </div>
 
       {scope && (
-        <Suspense fallback={<p role="status">Opening project sync…</p>}>
+        <Suspense fallback={<ListRowsSkeleton rows={1} compact thumb={false} label="Opening project sync…" />}>
           <ProjectSync
             policy={policy}
             project={project}

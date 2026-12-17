@@ -8,7 +8,11 @@ import {
   IconUser,
   IconFolder,
   IconArrowRight,
+  ListRowsSkeleton,
+  LoadingNote,
+  PageSkeleton,
   SleevePrint,
+  Spinner,
   IconX,
   reviewDelivery,
   type Change,
@@ -224,6 +228,7 @@ function useTeam() {
         disabled={busy}
         onClick={() => void run(async () => { await Promise.all([refresh(), account.refresh()]) })}
       >
+        {busy && <Spinner size={13} />}
         Refresh
       </button>
     </div>
@@ -231,7 +236,11 @@ function useTeam() {
   const feedback = (
     <>
       {error && <p role="alert" className="sp-alert sp-alert-fail">{error}</p>}
-      <p role="status" className="team-status">{busy ? 'Working…' : message}</p>
+      {busy ? (
+        <LoadingNote as="p" compact className="team-status" label="Working…" />
+      ) : (
+        <p role="status" className="team-status">{message}</p>
+      )}
     </>
   )
   return {
@@ -363,7 +372,10 @@ export function SharedProjects({ connect }: { connect?: (space: string, project:
           {producer && creation.toggle}
         </div>
       </div>
-      {user ? feedback : header}
+      {user ? (busy && !info ? null : feedback) : header}
+      {user && busy && !info && (
+        <ListRowsSkeleton rows={2} compact label="Checking shared projects…" />
+      )}
       {space && producer && (
         <>
           {creation.form}
@@ -427,7 +439,7 @@ export function TeamSummary() {
   const count = unread.length + (info?.notices.filter((n) => !n.opened).length ?? 0)
   return (
     <a className="home-inbox" href="#team">
-      <InboxIcon />
+      {busy ? <Spinner size={14} /> : <InboxIcon />}
       {busy ? 'Checking requests…' : space && info ? <bdi>{space.name} inbox</bdi> : 'Team inbox'}
       {pending > 0 && <span className="inbox-count">{pending} pending {pending === 1 ? 'invitation' : 'invitations'}</span>}
       {count > 0 && <span className="inbox-count">{count} unread</span>}
@@ -796,9 +808,11 @@ function PendingInvitations() {
         {invitations.length > 0 && <span className="inbox-count">{invitations.length}</span>}
       </div>
       <div role="status" aria-live="polite">
-        {status || (invitationState === 'loading' ? 'Checking invitations…'
-          : invitationState === 'ready' && !invitations.length ? 'No pending invitations.' : '')}
+        {status || (invitationState === 'ready' && !invitations.length ? 'No pending invitations.' : '')}
       </div>
+      {invitationState === 'loading' && !invitations.length && (
+        <ListRowsSkeleton rows={2} compact thumb={false} label="Checking invitations…" />
+      )}
       {error && <p role="alert" className="sp-alert sp-alert-fail">{error}</p>}
       {invitationState === 'error' && (
         <p role="alert">Couldn’t refresh invitations.{' '}
@@ -939,7 +953,10 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                 onClick={() => {
                   checkService(true)
                   window.dispatchEvent(new Event('retry-workspace'))
-                }}>{checkingService ? 'Checking connection…' : 'Retry connection'}</button>
+                }}>
+                {checkingService && <Spinner size={13} />}
+                {checkingService ? 'Checking connection…' : 'Retry connection'}
+              </button>
               <button
                 type="button"
                 className="fc-btn fc-btn-secondary fc-btn-sm"
@@ -1155,6 +1172,9 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
+        )}
+        {user && busy && space && !info && (
+          <PageSkeleton variant="team" compact label="Opening workspace…" />
         )}
         {user && !(busy && space && !info) && (
           <fieldset disabled={busy} className="fieldset-reset team-fieldset">

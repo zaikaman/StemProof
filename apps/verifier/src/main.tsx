@@ -2,12 +2,13 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 
-import { teamSection } from '@stemproof/ui'
+import { applyStoredTheme, teamSection, WorkspaceShellSkeleton } from '@stemproof/ui'
 
 import { Landing } from './landing/Landing'
 import { RecordSplit } from './landing/RecordSplit'
 
-const Workspace = lazy(() => import('./Workspace'))
+const loadWorkspace = () => import('./Workspace')
+const Workspace = lazy(loadWorkspace)
 
 type SiteRoute = 'landing' | 'verify' | 'studio' | 'listen' | 'brief'
 
@@ -51,6 +52,10 @@ function Site() {
         history.replaceState(history.state, '', url)
       }
       const next = routeFromHash()
+      if (next !== 'landing') {
+        applyStoredTheme()
+        void loadWorkspace()
+      }
       const enteringOrLeavingHome = (route === 'landing') !== (next === 'landing')
       if (
         enteringOrLeavingHome &&
@@ -88,7 +93,7 @@ function Site() {
   return (
     <>
       {route !== 'landing' ? (
-        <Suspense fallback={<p role="status">Opening StemProof…</p>}>
+        <Suspense fallback={<WorkspaceShellSkeleton route={route} />}>
           <Workspace route={route} />
         </Suspense>
       ) : (
@@ -104,6 +109,7 @@ try {
 } catch {
   /* Private browsing */
 }
+if (routeFromHash() !== 'landing') applyStoredTheme()
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root')
 createRoot(root).render(<Site />)

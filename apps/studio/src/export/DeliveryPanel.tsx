@@ -5,7 +5,7 @@ import { useContext } from 'react'
 import { ShareContext } from '../shareContext'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
-import { Dialog, Fingerprint, IconCopy, IconDownload, IconFile, IconInfo, IconX, StatusBadge } from '@stemproof/ui'
+import { Dialog, Fingerprint, IconCopy, IconDownload, IconFile, IconInfo, IconX, LoadingNote, StatusBadge } from '@stemproof/ui'
 import { liveQuery } from 'dexie'
 import type { PurchaseSession } from '../timeline/Studio'
 import type { TimelineStore } from '../timeline/store'
@@ -489,7 +489,7 @@ export function DeliveryPanel({ paid, sources, store, edition }: Props) {
         Send private files only to the authorized recipient. Anyone with the backup can recover the individual
         recordings and agreements.
       </p>
-      <p role="status">{busy ? 'Checking edition…' : notice}</p>
+      {busy ? <LoadingNote as="p" compact label="Checking edition…" /> : <p role="status">{notice}</p>}
     </section>
   )
 }

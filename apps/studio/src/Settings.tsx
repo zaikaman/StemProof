@@ -6,6 +6,7 @@ import {
   IconShieldCheck,
   IconSun,
   IconMoon,
+  Spinner,
   StudioHeading,
   StudioTheme,
   teamLinks,
@@ -177,6 +178,7 @@ export function Settings({ keysOpen, connected }: { keysOpen: boolean; connected
                   disabled={requesting}
                   onClick={requestPersistence}
                 >
+                  {requesting && <Spinner size={13} />}
                   {requesting ? 'Requesting…' : 'Request persistence'}
                 </button>
               )}

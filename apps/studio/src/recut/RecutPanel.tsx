@@ -13,6 +13,8 @@ import {
   IconFile,
   IconInfo,
   IconX,
+  LoadingNote,
+  Spinner,
   StudioHeading,
   StatusBadge,
   testnetTxUrl,
@@ -178,6 +180,7 @@ export function RecutPanel({
                   disabled={!!busy || loadingExample}
                   onClick={() => void loadExampleMaster()}
                 >
+                  {loadingExample && <Spinner size={13} />}
                   {loadingExample ? 'Loading example…' : 'Load example master'}
                 </button>
                 <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#examples">
@@ -473,7 +476,8 @@ export function RecutPanel({
                       </label>
                     </fieldset>
                     <button className="fc-btn fc-btn-primary mt-3" disabled={signing}>
-                      Sign recut
+                      {signing && <Spinner size={13} />}
+                      {signing ? 'Signing recut…' : 'Sign recut'}
                     </button>
                   </form>
                 ))
@@ -483,9 +487,9 @@ export function RecutPanel({
         </>
       )}
       {busy && (
-        <p role="status" className="fc-band">
-          {progress[busy]}
-        </p>
+        <div className="fc-band">
+          <LoadingNote label={progress[busy]} />
+        </div>
       )}
       {error && (
         <div role="alert" className="sp-alert sp-alert-fail whitespace-pre-line break-words m-4 space-y-3">

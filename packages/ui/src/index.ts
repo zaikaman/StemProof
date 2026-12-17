@@ -9,7 +9,24 @@ export { SoundField } from './SoundField'
 export { SleevePrint, Instrument } from './SleevePrint'
 export { StatusBadge, type BadgeTone } from './StatusBadge'
 export { AppShell, StudioTheme, type NavGroup, type NavItem } from './AppShell'
-export { useTheme, useSidebarCollapsed, type Theme } from './theme'
+export {
+  useTheme,
+  useSidebarCollapsed,
+  applyStoredTheme,
+  getStoredTheme,
+  getStoredSidebarCollapsed,
+  type Theme,
+} from './theme'
+export {
+  Spinner,
+  LoadingNote,
+  Skeleton,
+  ListRowsSkeleton,
+  WaveformSkeleton,
+  PageSkeleton,
+  WorkspaceShellSkeleton,
+  type PageSkeletonVariant,
+} from './Loading'
 export * from './Icons'
 export {
   formatUtcSeconds,

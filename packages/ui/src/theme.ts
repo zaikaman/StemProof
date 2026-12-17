@@ -8,7 +8,7 @@ const SIDEBAR_KEY = 'stemproof-sidebar'
 let rememberedTheme: Theme | undefined
 let rememberedCollapsed: boolean | undefined
 
-function initialTheme(): Theme {
+export function getStoredTheme(): Theme {
   if (rememberedTheme) return rememberedTheme
   if (typeof window === 'undefined') return 'light'
   try {
@@ -20,8 +20,19 @@ function initialTheme(): Theme {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
+export function applyStoredTheme(): Theme {
+  const theme = getStoredTheme()
+  rememberedTheme = theme
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement
+    root.classList.toggle('dark', theme === 'dark')
+    root.style.colorScheme = theme
+  }
+  return theme
+}
+
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(initialTheme)
+  const [theme, setTheme] = useState<Theme>(getStoredTheme)
 
   useEffect(() => {
     rememberedTheme = theme
@@ -51,7 +62,7 @@ export function useTheme() {
   return { theme, setTheme, toggle }
 }
 
-function initialSidebarCollapsed(): boolean {
+export function getStoredSidebarCollapsed(): boolean {
   if (rememberedCollapsed !== undefined) return rememberedCollapsed
   if (typeof window === 'undefined') return false
   try {
@@ -65,7 +76,7 @@ function initialSidebarCollapsed(): boolean {
 }
 
 export function useSidebarCollapsed() {
-  const [collapsed, setCollapsed] = useState<boolean>(initialSidebarCollapsed)
+  const [collapsed, setCollapsed] = useState<boolean>(getStoredSidebarCollapsed)
 
   useEffect(() => {
     rememberedCollapsed = collapsed
