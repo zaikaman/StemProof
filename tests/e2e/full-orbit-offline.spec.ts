@@ -3,12 +3,42 @@ import { test, expect } from './offline'
 
 const site = pathToFileURL('dist/product/studio/index.html').href
 
+test('records fit beside each other and switch mid-play by keyboard with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(site + '#listen')
+  await page.getByRole('button', { name: 'Play Master A' }).waitFor()
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    const fits = await page.locator('.demo-records').evaluate((records) => {
+      const discs = [...records.querySelectorAll('.demo-disc')].map((el) => el.getBoundingClientRect())
+      const cues = [...records.querySelectorAll('.demo-cue')].map((el) => el.getBoundingClientRect())
+      const player = document.querySelector('.transport')!.getBoundingClientRect()
+      return discs.length === 2 && cues.length === 2 && discs.every((disc, i) =>
+        disc.left >= player.left && disc.right <= player.right &&
+        disc.bottom <= cues[i]!.top && cues[i]!.bottom <= player.top)
+    })
+    expect(fits, 'record and play label bounds at ' + width).toBe(true)
+  }
+  const position = page.getByRole('slider', { name: 'Playback position' })
+  await position.fill('5')
+  await page.getByRole('button', { name: 'Play Master A' }).press('Enter')
+  await expect.poll(async () => Number(await position.inputValue())).toBeGreaterThan(5)
+  await page.getByRole('button', { name: 'Play Master B' }).press('Space')
+  await expect(page.getByRole('button', { name: 'Pause Master B' })).toBeVisible()
+  expect(Number(await position.inputValue())).toBeGreaterThan(5)
+  await expect(page.locator('.demo-track[data-playing=true] img')).toHaveCSS('animation-name', 'none')
+})
+
 test('offline replay isolates a one-sample edit from both historical settlements', async ({ page }) => {
   await page.goto(site)
   await page.getByRole('link', { name: 'Try 60s offline demo' }).click()
-  await expect(page.getByText(/Historical Stellar testnet replay/)).toBeVisible()
-  await page.getByRole('button', { name: 'Inspect payments · Master A' }).click()
+  await expect(page.getByRole('heading', { name: 'Which mix can you send?' })).toBeVisible()
+  await expect(page.getByText('One purchase, 3 payouts')).toBeVisible()
+  await expect(page.getByText(/9 XLM.*Stellar testnet/)).toBeVisible()
+  await page.getByRole('button', { name: 'View receipt for Master A' }).click()
   const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('saved receipt')
+  await expect(dialog).toContainText('accounts we control')
   await expect(dialog.getByText('Matched transfers')).toBeVisible()
   await expect(dialog.locator('tbody tr')).toHaveCount(3)
   await page.keyboard.press('Escape')
@@ -40,7 +70,7 @@ test('judges can start without login and keep reviewing when collaboration is un
 })
 
 test('standalone download checks a real purchase with no site or account', async ({ page }) => {
-  await page.goto(pathToFileURL('dist/product/studio/downloads/verifier.html').href + '#verify')
+  await page.goto(pathToFileURL('dist/product/studio/downloads/verifier.html').href)
   expect(await page.evaluate(() => navigator.onLine)).toBe(false)
   for (const [id, path] of Object.entries({
     policy: 'trust/policy.json', validators: 'trust/validators.toml',

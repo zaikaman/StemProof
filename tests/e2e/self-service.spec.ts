@@ -22,12 +22,14 @@ test('real historical walkthrough switches briefs and leaves an empty personal r
   })
   expect(equal).toBe(true)
   await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await page.getByRole('button', { name: 'Master B', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
-  for (const side of ['A', 'B']) {
-    await page.getByRole('button', { name: 'Master ' + side, exact: true }).click()
-    await page.getByRole('button', { name: 'Play', exact: true }).click()
-    await page.getByRole('button', { name: 'Pause' }).click()
+  for (const side of ['B', 'A']) {
+    await page.getByRole('button', { name: 'Play Master ' + side }).click()
+    await expect(page.getByRole('button', { name: 'Pause Master ' + side })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'View receipt for Master ' + side })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+    await expect.poll(() => page.getByLabel('Playback position').inputValue()).not.toBe('0')
+    await page.getByRole('button', { name: 'Pause Master ' + side }).click()
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   }
   await page.getByRole('button', { name: 'Check both licenses' }).click()
   await expect(page.getByText('Master A matches the brief for Campaign A.')).toBeVisible()
@@ -49,7 +51,7 @@ test('real historical walkthrough switches briefs and leaves an empty personal r
   await page.getByRole('button', { name: 'Campaign B', exact: true }).click()
   await expect(page.getByText('Master B matches the brief for Campaign B.')).toBeVisible({ timeout: 15000 })
   await matchingReport('b')
-  await page.getByText('Inspect payments · Master B').click()
+  await page.getByRole('button', { name: 'Receipt for Master B' }).click()
   const modalFitsViewport = async () => {
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()

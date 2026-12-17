@@ -1,13 +1,22 @@
-let pending: File | undefined
-export function openVerifier(file: File) {
-  pending = file
+export type VerifierFiles = {
+  wav: File
+  backup?: File
+  brief?: File
+  policy?: File
+  validators?: File
+}
+
+let pending: VerifierFiles | undefined
+export function openVerifier(input: File | VerifierFiles) {
+  const files = input instanceof File ? { wav: input } : input
+  pending = files
   location.hash = 'verify'
   setTimeout(() => {
-    if (pending === file) pending = undefined
+    if (pending === files) pending = undefined
   }, 30000)
 }
-export function takeVerifierFile() {
-  const file = pending
+export function takeVerifierFiles() {
+  const files = pending
   pending = undefined
-  return file
+  return files
 }

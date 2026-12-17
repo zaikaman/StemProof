@@ -28,7 +28,7 @@ function getDecodedBuffer(ctx: AudioContext, samples: Int16Array, channels: numb
   return buffer
 }
 
-export function usePlayer(result: Result | undefined) {
+export function usePlayer(result: Result | undefined, mixLabel = 'Full mix') {
   const [solo, setSolo] = useState(-1)
   const [playing, setPlaying] = useState(false)
   const [loop, repeat] = useState(false)
@@ -42,6 +42,7 @@ export function usePlayer(result: Result | undefined) {
   const rangeRef = useRef<HTMLInputElement | null>(null)
   const gradientRef = useRef<SVGLinearGradientElement | null>(null)
   const audio = result?.audio
+  const playingAudio = useRef<typeof audio>(undefined)
   const pcm = audio?.stems[solo] ?? audio?.master
   const duration = pcm ? pcm.length / (solo < 0 ? 96000 : 48000) : 0
   const lastSecond = useRef(-1)
@@ -69,6 +70,7 @@ export function usePlayer(result: Result | undefined) {
     source.current?.stop()
     source.current?.disconnect()
     source.current = null
+    playingAudio.current = undefined
     setPlaying(false)
   }
 
@@ -83,6 +85,8 @@ export function usePlayer(result: Result | undefined) {
 
   // A new review or selected master must never play the previous buffer.
   useEffect(() => {
+    // A record click can already have started the new master in the user gesture.
+    if (audio && audio === playingAudio.current) return
     stop()
     lastSecond.current = -1
     syncPlayhead(0, 0)
@@ -90,9 +94,9 @@ export function usePlayer(result: Result | undefined) {
     setError('')
   }, [audio])
 
-  function start(index: number, offset: number) {
+  function start(index: number, offset: number, track = audio) {
     stop()
-    if (!audio) return
+    if (!track) return
     setError('')
     try {
       const ctx = (context.current ??= new AudioContext())
@@ -100,7 +104,7 @@ export function usePlayer(result: Result | undefined) {
         stop()
         setError('Playback unavailable')
       })
-      const samples = audio.stems[index] ?? audio.master
+      const samples = track.stems[index] ?? track.master
       const channels = index < 0 ? 2 : 1
       const buffer = getDecodedBuffer(ctx, samples, channels)
       const node = ctx.createBufferSource()
@@ -111,6 +115,7 @@ export function usePlayer(result: Result | undefined) {
       const then = ctx.currentTime
       node.start(then, from)
       source.current = node
+      playingAudio.current = track
       setPlaying(true)
       node.onended = () => {
         if (source.current === node) {
@@ -130,6 +135,14 @@ export function usePlayer(result: Result | undefined) {
       stop()
       setError('Playback unavailable')
     }
+  }
+
+  function toggleMaster(master: Result) {
+    if (playing && audio === master.audio) return stop()
+    setSolo(-1)
+    // Switching records mid-play keeps the same beat for direct A/B listening.
+    const resume = playing || audio === master.audio
+    start(-1, resume ? positionRef.current : 0, master.audio)
   }
 
   function choose(index: number) {
@@ -175,7 +188,7 @@ export function usePlayer(result: Result | undefined) {
         onClick={() => (playing ? stop() : start(solo, positionRef.current))}
       />
       <div className="now">
-        <span className="now-label">{error || (stems[solo] ? stems[solo] + ' solo' : 'Full mix')}</span>
+        <span className="now-label">{error || (stems[solo] ? stems[solo] + ' solo' : mixLabel)}</span>
         <time ref={timeRef} className="numeric">{formatAudioTime(positionRef.current)}</time>
       </div>
       <div className="timeline">
@@ -220,5 +233,5 @@ export function usePlayer(result: Result | undefined) {
     </div>
   ) : null
 
-  return { solo, choose, tracks, controls }
+  return { solo, choose, tracks, controls, playing, toggleMaster }
 }

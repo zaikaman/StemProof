@@ -18,7 +18,7 @@ StemProof is built specifically to **win [Stellar Hacks: Full Orbit](https://dor
 - Provide verifiable Stellar testnet or mainnet contract IDs or transaction hashes. Label the network and distinguish historical replay from live activity. Judges give no credit for unverifiable claims. Disclose incomplete work, respect licenses and protect private data. Never manipulate judging or fabricate or borrow evidence.
 
 <!-- SPECKIT START -->
-Use the [Full Orbit plan](specs/full-orbit/plan.md), [task checklist](specs/full-orbit/tasks.md) and [rehearsal](specs/full-orbit/quickstart.md) for the current hackathon increment.
+Use the [Marketplace Platform plan](specs/marketplace-platform/plan.md), [task checklist](specs/marketplace-platform/tasks.md) and [rehearsal](specs/marketplace-platform/quickstart.md) for the current feature increment.
 Read the [v1 implementation plan](specs/verify-music-licenses/plan.md) for the technology stack, project structure, build sequence and validation gates.
 Use the [quickstart](specs/verify-music-licenses/quickstart.md) for PowerShell checks and the offline rehearsal.
 <!-- SPECKIT END -->
@@ -36,3 +36,4 @@ Work only on the `main` branch. Do not create, switch to, or use feature, releas
 - Do not use subagents yourself, unless the user asks for it or approves.
 - The database in the .env is the production database, do not delete any data in it.
 - Make sure everything passes CI before finishing.
+- The app does not need backward compatibility or legacy stuff, simply because it's a brand new app and there are no existing users yet.

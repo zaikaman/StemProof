@@ -1,19 +1,19 @@
-import { ActionDialog } from '@stemproof/ui'
+import { DemoRecord, ReceiptSummary, DemoChecks } from './DemoChecks'
+import './listening.css'
 import { Scenarios } from './Scenarios'
 import { useEffect, useRef, useState } from 'react'
 import {
   AppShell,
-  StudioHeading,
+  ActionDialog,
   Dialog,
   IconArrowLeft,
   IconArrowRight,
   IconFile,
   IconInfo,
-  IconShieldCheck,
   IconX,
   navigation,
   PageSkeleton,
-  SleevePrint,
+  reviewKit,
 } from '@stemproof/ui'
 import { downloads } from './exampleDownloads'
 import {
@@ -22,16 +22,14 @@ import {
   type ComparisonCore,
   type ComparisonExtras,
 } from '@stemproof/demo-fixtures'
-import { download, saveExample } from './campaign'
+import { download } from './campaign'
 import { useSession } from './session'
 import { usePlayer } from './Player'
 import { ReportActions } from './ReportActions'
-import { StatusWord } from './Findings'
 import { Payments } from './Payments'
 import { Compare } from './Compare'
 import { disclaimer } from './report/model'
 
-const stepTitles = ['Can you hear a difference?', 'Which license matches?', 'Change the campaign']
 const stepLabels = ['1. Listen', '2. Compare', '3. Switch campaign']
 
 export function Listening() {
@@ -81,7 +79,7 @@ export function Listening() {
   const left = a && 'result' in a ? a.result : undefined
   const right = b && 'result' in b ? b.result : undefined
   const current = side === 'a' ? left : right
-  const player = usePlayer(step === 0 ? current : undefined)
+  const player = usePlayer(step === 0 ? current : undefined, 'Master ' + side.toUpperCase())
   const problem =
     error || session.error || [a, b].map((s) => (s && 'error' in s ? s.error : '')).find(Boolean)
   const campaign = files && session.files.brief === files.alternate ? 'B' : 'A'
@@ -114,45 +112,12 @@ export function Listening() {
   const paymentReview = paymentSlot === 'a' ? left : paymentSlot === 'b' ? right : undefined
   const failReview = failReportSlot === 'a' ? left : failReportSlot === 'b' ? right : undefined
 
-  const renderCheckTable = () => {
-    if (!left || !right) return null
-    return (
-      <div className="overflow-x-auto">
-        <table className="sp-table">
-          <thead>
-            <tr>
-              <th>Campaign {campaign}</th>
-              <th>Master A</th>
-              <th>Master B</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(['audio', 'signatures', 'settlement', 'scope'] as const).map((k, i) => (
-              <tr key={k}>
-                <td>{['Audio', 'Signatures', 'Payments', 'Campaign & rights'][i]}</td>
-                {[left, right].map((x, j) => {
-                  const checks = x.report.findings.filter((f) => f.check === k)
-                  return (
-                    <td key={j}>
-                      <StatusWord
-                        status={
-                          checks.some((f) => f.status === 'fail')
-                            ? 'fail'
-                            : checks.length && checks.every((f) => f.status === 'pass')
-                              ? 'pass'
-                              : 'unknown'
-                        }
-                      />
-                    </td>
-                  )
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    )
-  }
+  const sameMix =
+    left?.report.context.masterDigest &&
+    left.report.context.masterDigest === right?.report.context.masterDigest
+  const verdict = match
+    ? 'Master ' + match + ' matches the brief for Campaign ' + campaign + '.'
+    : 'Neither file passed every check.'
 
   return (
     <AppShell
@@ -161,34 +126,7 @@ export function Listening() {
       groups={navigation('listen')}
       headerLeft={<span className="fc-topbar-title">Guided example</span>}
     >
-      <main className="fc-frame">
-        <StudioHeading
-          title={stepTitles[step]}
-          actions={
-            !problem &&
-            left &&
-            right &&
-            files && (
-              <div className="fc-segmented study-steps" role="group" aria-label="Example steps">
-                {stepLabels.map((label, index) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-pressed={step === index}
-                    onClick={() => showStep(index)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )
-          }
-        >
-          <p>
-            Historical Stellar testnet replay · 17 December 2026 · Team-controlled accounts. Trust files apply
-            only to this demo.
-          </p>
-        </StudioHeading>
+      <main className="fc-frame demo">
         <section className="room">
           {problem ? (
             <div role="alert" className="sp-alert sp-alert-fail flex flex-wrap items-center gap-3 my-3">
@@ -200,139 +138,124 @@ export function Listening() {
           ) : !left || !right || !files ? (
             <PageSkeleton variant="listening" label="Checking both masters…" />
           ) : (
-            <div className="flex flex-col gap-5">
-              {step === 0 && (
+            <>
+              <div className="demo-bar">
+                <div className="demo-steps" role="group" aria-label="Example steps">
+                  {stepLabels.map((label, index) => (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={step === index}
+                      onClick={() => showStep(index)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <a className="demo-home" href="#home">
+                  <IconArrowLeft size={14} /> Return home
+                </a>
+              </div>
+              {step === 0 ? (
                 <>
-                  <p className="m-0">
-                    Your client needs a mix for Campaign {campaign}. Listen and inspect the three payouts. No
-                    account or wallet needed.
-                  </p>
-                  <div className="study-player">
-                    {([left, right] as const).map((review, i) => {
-                      const slot = i ? 'b' : 'a'
-                      return (
-                        <button
-                          key={slot}
-                          className="study-track"
-                          aria-pressed={side === slot}
-                          onClick={() => choose(slot)}
-                        >
-                          <SleevePrint id={review.report.context.editionDigest ?? slot} />
-                          <strong>Master {slot.toUpperCase()}</strong>
-                        </button>
-                      )
-                    })}
-                    <div className="console-player">{player.controls}</div>
-                  </div>
-                  <div className="sp-section-pager">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        className="fc-btn fc-btn-secondary fc-btn-sm"
-                        onClick={() => setPaymentSlot(side)}
-                      >
-                        <IconShieldCheck size={14} />
-                        Inspect payments · Master {side.toUpperCase()}
-                      </button>
-                      <ActionDialog
-                        label="Offline example files"
-                        description="Download files from the historical demo."
-                      >
-                        {Object.entries(downloads).map(([group, files]) => (
-                          <section key={group}>
-                            <h3>{group}</h3>
-                            {files.map(([name, path]) => (
-                              <div key={path} className="mb-2">
-                                <a
-                                  className="fc-btn fc-btn-secondary fc-btn-sm"
-                                  download
-                                  href={new URL('examples/' + path, document.baseURI).href}
-                                >
-                                  {name}
-                                </a>
-                              </div>
-                            ))}
-                          </section>
-                        ))}
-                      </ActionDialog>
-                      <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#home">
-                        <IconArrowLeft size={14} />
-                        Return home
-                      </a>
+                  <div className="demo-stage">
+                    <div className="demo-copy">
+                      <h1>Which mix can you send?</h1>
+                      <p>
+                        Your client needs music for <strong>Campaign {campaign}</strong>. Play both records,
+                        then check which license covers the job.
+                      </p>
                     </div>
+                    <div className="demo-records">
+                      {[left, right].map((review, i) => {
+                        const slot = i ? 'b' : 'a'
+                        const playing = side === slot && player.playing
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            className="demo-track"
+                            data-selected={side === slot}
+                            data-playing={playing}
+                            disabled={!review.audio}
+                            onClick={() => {
+                              choose(slot)
+                              player.toggleMaster(review)
+                            }}
+                          >
+                            <DemoRecord side={slot.toUpperCase()} />
+                            <span className="demo-cue">
+                              <svg
+                                viewBox="0 0 16 16"
+                                width="15"
+                                height="15"
+                                fill="currentColor"
+                                aria-hidden="true"
+                              >
+                                <path d={playing ? 'M3 2h4v12H3zm6 0h4v12H9z' : 'M3 1.5 14 8 3 14.5Z'} />
+                              </svg>
+                              {playing ? 'Pause' : 'Play'} Master {slot.toUpperCase()}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                  {player.controls}
+                  <div className="demo-next">
+                    <ReceiptSummary
+                      review={side === 'a' ? left : right}
+                      side={side.toUpperCase()}
+                      open={() => setPaymentSlot(side)}
+                    />
                     <button type="button" className="fc-btn fc-btn-primary" onClick={() => next(1)}>
                       Check both licenses
-                      <IconArrowRight size={14} />
+                      <IconArrowRight size={16} />
                     </button>
                   </div>
+                  <div className="demo-files">
+                    <span>Works offline. No account or wallet needed.</span>
+                    <ActionDialog
+                      label="Offline example files"
+                      description="These files only verify the example purchases. For your own mix, get a review kit from an independent source you trust."
+                    >
+                      {Object.entries(downloads).map(([group, files]) => (
+                        <section key={group}>
+                          <h3>{group}</h3>
+                          {files.map(([name, path]) => (
+                            <div key={path} className="mb-2">
+                              <a
+                                className="fc-btn fc-btn-secondary fc-btn-sm"
+                                download
+                                href={new URL('examples/' + path, document.baseURI).href}
+                              >
+                                {name}
+                              </a>
+                            </div>
+                          ))}
+                        </section>
+                      ))}
+                    </ActionDialog>
+                  </div>
                 </>
-              )}
-
-              {step === 1 && (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="m-0">
-                      Both purchases use the same audio. Compare the campaign checks below.
+              ) : (
+                <div className="demo-result">
+                  <div className="demo-intro">
+                    <h1>
+                      {step === 2
+                        ? 'What if the campaign changes?'
+                        : sameMix
+                          ? 'Same mix. Different licenses.'
+                          : 'Which license matches?'}
+                    </h1>
+                    <p>
+                      {step === 2
+                        ? 'Switch campaigns. The payments stay valid, but the license you need changes. Try it offline.'
+                        : 'Each purchase covers a different campaign. Only one license matches your client’s brief.'}
                     </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        className="fc-btn fc-btn-secondary fc-btn-sm"
-                        onClick={() => setPaymentSlot('a')}
-                      >
-                        <IconShieldCheck size={14} />
-                        Inspect payments · Master A
-                      </button>
-                      <button
-                        type="button"
-                        className="fc-btn fc-btn-secondary fc-btn-sm"
-                        onClick={() => setPaymentSlot('b')}
-                      >
-                        <IconShieldCheck size={14} />
-                        Inspect payments · Master B
-                      </button>
-                    </div>
                   </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {([left, right] as const).map((review, i) => {
-                      const slot = i ? 'b' : 'a'
-                      return (
-                        <div key={slot} className="sp-card-subtle flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3">
-                            <SleevePrint id={review.report.context.editionDigest ?? slot} />
-                            <strong>Master {slot.toUpperCase()}</strong>
-                          </div>
-                          <StatusWord status={review.report.overall} />
-                        </div>
-                      )
-                    })}
-                  </div>
-
-                  {renderCheckTable()}
-
-                  <p className="m-0" role="status">
-                    {match
-                      ? 'Master ' + match + ' matches the brief for Campaign ' + campaign + '.'
-                      : 'Neither file passed every check.'}
-                  </p>
-
-                  <div className="sp-section-pager">
-                    <button type="button" className="fc-btn fc-btn-secondary" onClick={() => next(0)}>
-                      <IconArrowLeft size={14} />
-                      Listen
-                    </button>
-                    <button type="button" className="fc-btn fc-btn-primary" onClick={() => next(2)}>
-                      Try another campaign
-                      <IconArrowRight size={14} />
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {step === 2 && (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-3">
+                  <div className="demo-verdict">
+                    {step === 2 && (
                       <div className="fc-segmented" role="group" aria-label="Campaign brief">
                         {(['A', 'B'] as const).map((c) => (
                           <button
@@ -352,39 +275,35 @@ export function Listening() {
                           </button>
                         ))}
                       </div>
-                      <p className="m-0" role="status">
-                        {match
-                          ? 'Master ' + match + ' matches the brief for Campaign ' + campaign + '.'
-                          : 'Neither file passed every check.'}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        className="fc-btn fc-btn-secondary fc-btn-sm"
-                        onClick={() => setPaymentSlot('a')}
-                      >
-                        Inspect payments · Master A
-                      </button>
-                      <button
-                        type="button"
-                        className="fc-btn fc-btn-secondary fc-btn-sm"
-                        onClick={() => setPaymentSlot('b')}
-                      >
-                        Inspect payments · Master B
-                      </button>
-                    </div>
+                    )}
+                    <strong role="status">{verdict}</strong>
                   </div>
+                  <DemoChecks left={left} right={right} campaign={campaign} open={setPaymentSlot} />
+                </div>
+              )}
 
-                  {renderCheckTable()}
+              {step === 1 && (
+                <div className="demo-next">
+                  <button type="button" className="fc-btn fc-btn-secondary" onClick={() => next(0)}>
+                    <IconArrowLeft size={14} />
+                    Listen
+                  </button>
+                  <button type="button" className="fc-btn fc-btn-primary" onClick={() => next(2)}>
+                    Try another campaign
+                    <IconArrowRight size={14} />
+                  </button>
+                </div>
+              )}
 
+              {step === 2 && (
+                <div className="flex flex-col gap-5 mt-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="m-0 room-note">
                       {changed
                         ? 'One sample changed in a local copy of Master ' +
                           campaign +
                           '. The payment evidence is untouched.'
-                        : 'Disconnect and switch campaigns again. Then test a one-sample edit on the matching WAV.'}
+                        : 'Try changing a single audio sample. Will the file still pass?'}
                     </p>
                     {changed || (match === campaign && candidate?.audio?.master.length) ? (
                       <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={toggleSample}>
@@ -405,13 +324,13 @@ export function Listening() {
                     label={
                       changed ? 'Download original replay files' : 'Save this comparison for offline review'
                     }
-                    description="Historical testnet replay"
+                    description="Recheck these past Stellar testnet purchases on your device."
                   >
                     <p className="room-note my-3">
                       {changed &&
                         'These downloads contain the unchanged originals. The one-sample edit stays in this tab. '}
-                      Open the offline verifier and drop all three files together. These reference files only
-                      cover the historical replay.
+                      Open the offline verifier and drop Master A.wav, Master B.wav, Campaign {campaign}{' '}
+                      brief.json, and review-kit.spteam together. Use the included review kit only for this demo.
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       {(['a', 'b'] as const).map((id) => (
@@ -426,13 +345,27 @@ export function Listening() {
                       <button
                         className="fc-btn fc-btn-secondary fc-btn-sm"
                         onClick={() =>
-                          void saveExample(
-                            { ...files, brief: campaign === 'A' ? files.brief : files.alternate },
-                            campaign,
+                          download(
+                            campaign === 'A' ? files.brief : files.alternate,
+                            'Campaign ' + campaign + ' brief.json',
                           )
                         }
                       >
-                        Campaign {campaign}.spcheck
+                        Campaign {campaign} brief.json
+                      </button>
+                      <button
+                        className="fc-btn fc-btn-secondary fc-btn-sm"
+                        onClick={() =>
+                          void Promise.all([files.policy.arrayBuffer(), files.validators.arrayBuffer()]).then(
+                            ([policy, validators]) =>
+                              download(
+                                new Blob([reviewKit(new Uint8Array(policy), new Uint8Array(validators))]),
+                                'review-kit.spteam',
+                              ),
+                          )
+                        }
+                      >
+                        Review kit
                       </button>
                       <a
                         className="fc-btn fc-btn-secondary fc-btn-sm"
@@ -501,9 +434,9 @@ export function Listening() {
                       </a>
                     </div>
                   </div>
-                </>
+                </div>
               )}
-            </div>
+            </>
           )}
         </section>
       </main>
@@ -514,9 +447,10 @@ export function Listening() {
           <Dialog.Content className="inspector inspector-wide">
             <div className="sp-modal-head">
               <div>
-                <Dialog.Title>Inspect payments · Master {paymentSlot?.toUpperCase()}</Dialog.Title>
+                <Dialog.Title>Receipt for Master {paymentSlot?.toUpperCase()}</Dialog.Title>
                 <Dialog.Description>
-                  On-chain Stellar testnet transfers verified against the local evidence bundle.
+                  This is a saved receipt from Stellar’s test network. Our team used test funds and accounts
+                  we control. No money moves during the demo.
                 </Dialog.Description>
               </div>
               <Dialog.Close asChild>
@@ -529,7 +463,7 @@ export function Listening() {
                 </button>
               </Dialog.Close>
             </div>
-            <div className="mt-4">{paymentReview && <Payments review={paymentReview} />}</div>
+            <div className="mt-4">{paymentReview && <Payments review={paymentReview} example />}</div>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>

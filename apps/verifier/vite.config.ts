@@ -1,4 +1,4 @@
-import { readFile, readFileSync } from 'node:fs'
+import { existsSync, readFile, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import { browserNotices } from '../../scripts/browser-notices.ts'
@@ -18,6 +18,51 @@ const examples: Plugin = {
       readFile(resolve(import.meta.dirname, '../../fixtures', path), (error, data) => {
         if (error) return next(error)
         response.setHeader('Content-Type', path.endsWith('.wav') ? 'audio/wav' : 'application/octet-stream')
+        response.end(data)
+      })
+    })
+  },
+}
+
+const devDownloads: Plugin = {
+  name: 'stemproof-dev-downloads',
+  apply: 'serve',
+  configureServer(server) {
+    const allowed = new Set([
+      'verifier.html',
+      'studio-offline.html',
+      'stemproof.exe',
+      'SHA256SUMS',
+      'EXAMPLE-SHA256SUMS',
+    ])
+    server.middlewares.use('/downloads', (request, response, next) => {
+      const name = ((request.url ?? '').split('?')[0] ?? '').replace(/^\/+/, '')
+      if (!name || !allowed.has(name)) return next()
+      const candidates = [
+        resolve(import.meta.dirname, '../../dist', name),
+        resolve(import.meta.dirname, '../../dist/product/studio/downloads', name),
+      ]
+      const target = candidates.find((candidate) => existsSync(candidate))
+      if (!target) {
+        response.statusCode = 404
+        response.setHeader('Content-Type', 'text/plain; charset=utf-8')
+        response.end(
+          `Missing ${name}. Run pnpm build or node scripts/build-offline.ts --verifier-only first.`,
+        )
+        return
+      }
+      readFile(target, (error, data) => {
+        if (error) return next(error)
+        response.setHeader(
+          'Content-Type',
+          name.endsWith('.html')
+            ? 'text/html; charset=utf-8'
+            : name.endsWith('.exe')
+              ? 'application/octet-stream'
+              : 'text/plain; charset=utf-8',
+        )
+        response.setHeader('Content-Disposition', `attachment; filename="${name}"`)
+        response.setHeader('Cache-Control', 'no-store')
         response.end(data)
       })
     })
@@ -71,7 +116,7 @@ export default defineConfig(({ mode }) => ({
       ),
     },
   },
-  plugins: [react(), tailwindcss(), examples, mode !== 'offline' && notices.main],
+  plugins: [react(), tailwindcss(), examples, devDownloads, mode !== 'offline' && notices.main],
   server: {
     proxy: {
       '/v1/receipts': {target:process.env.WORKSPACE_API_ORIGIN || 'http://127.0.0.1:8788',changeOrigin:false},

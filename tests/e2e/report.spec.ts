@@ -48,7 +48,6 @@ for (const [master, brief, status, reason] of [
     const { wav, data } = sample(await readFile('fixtures/masters/' + master + '.wav'), altered ? unicode : undefined)
     const policy = await readFile('fixtures/trust/policy.json')
     await page.goto(pathToFileURL(resolve('dist/verifier.html')).href)
-    await page.getByRole('link', { name: 'Open verifier' }).click()
     await page.getByTestId('brief').setInputFiles('fixtures/briefs/' + brief + '.json')
     if (status !== 'Unknown') {
       await page.getByTestId('policy').setInputFiles('fixtures/trust/policy.json')

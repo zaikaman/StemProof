@@ -16,7 +16,10 @@ test('standalone copy compares both purchases and rechecks both after each trust
     return route.abort()
   })
   await page.goto(url)
-  await page.getByRole('link', { name: 'Open verifier' }).click()
+  await expect(page.getByTestId('wav-a')).toBeAttached()
+  await expect(page.getByRole('link', { name: 'Open verifier' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'StemProof home' })).toHaveCount(0)
+  await expect(page.getByRole('navigation')).toHaveCount(0)
   expect(await page.evaluate(() => navigator.onLine)).toBe(false)
   await expect(page.getByText('Offline', { exact: true })).toBeVisible()
   const select = (id: string, path: string) => page.getByTestId(id).setInputFiles('fixtures/' + path)
@@ -58,13 +61,17 @@ test('standalone copy compares both purchases and rechecks both after each trust
   await page.getByRole('button', { name: 'Reset' }).click()
   await expect(page.getByTestId('status-b')).toHaveCount(0)
   expect(attempts).toEqual([])
+  for (const hash of ['#home', '#studio']) {
+    await page.goto(url + hash)
+    await expect(page.getByTestId('wav-a')).toBeAttached()
+    await expect(page.getByRole('heading', { name: 'StemProof' })).toHaveCount(0)
+  }
 })
 
 test('mobile listening keeps the playhead when inspecting splits or switching stems', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(pathToFileURL('dist/verifier.html').href)
-  await page.getByRole('link', { name: 'Open verifier' }).click()
   await page.getByTestId('wav-a').setInputFiles('fixtures/masters/a.wav')
   await expect(page.getByTestId('status-a')).toContainText('Unknown', { timeout: 20_000 })
   const seek = page.getByRole('slider', { name: 'Playback position' })
@@ -84,7 +91,6 @@ test('mobile listening keeps the playhead when inspecting splits or switching st
 
 test('manual brief creator verifies a genuine WAV completely offline without a brief file', async ({ page }) => {
   await page.goto(pathToFileURL('dist/verifier.html').href)
-  await page.getByRole('link', { name: 'Open verifier' }).click()
   await page.getByTestId('policy').setInputFiles('fixtures/trust/policy.json')
   await page.getByTestId('validators').setInputFiles('fixtures/trust/validators.toml')
   await page.getByTestId('wav-a').setInputFiles('fixtures/masters/a.wav')

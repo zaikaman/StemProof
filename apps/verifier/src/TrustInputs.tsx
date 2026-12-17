@@ -198,10 +198,14 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
   return (
     <div className="trust-details-bar">
       {typeof session.previews.brief?.values.label === 'string' && (
-        <strong className="break-all">
-          <bdi>{session.previews.brief.values.label}</bdi> ·{' '}
-          {formatUtcSeconds(String(session.previews.brief.values.useAt))}
-        </strong>
+        <div className="trust-details-meta">
+          <strong className="break-all">
+            <bdi>{session.previews.brief.values.label}</bdi>
+          </strong>
+          <span className="trust-details-date numeric">
+            {formatUtcSeconds(String(session.previews.brief.values.useAt))}
+          </span>
+        </div>
       )}
       {!!entries.length && (
         <>

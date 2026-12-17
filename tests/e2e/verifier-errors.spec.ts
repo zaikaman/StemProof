@@ -5,7 +5,6 @@ import { pathToFileURL } from 'node:url'
 test('recovers from invalid, cancelled, unsupported and replaced inputs without a reload', async ({ page }) => {
   test.setTimeout(90_000)
   await page.goto(pathToFileURL('dist/verifier.html').href)
-  await page.getByRole('link', { name: 'Open verifier' }).click()
   const wav = page.getByTestId('wav-a')
   const status = page.getByTestId('status-a')
   const set = (buffer: Buffer) => wav.setInputFiles({ name: 'track.wav', mimeType: 'audio/wav', buffer })

@@ -52,7 +52,14 @@ export function ReviewInput({
         e.preventDefault()
         drag(false)
         const f = e.dataTransfer.files[0]
-        if (f && !/\.spcheck$/i.test(f.name) && e.dataTransfer.files.length === 1) session.select(key, f)
+        if (!f || e.dataTransfer.files.length !== 1) return
+        if (/\.stpf$/i.test(f.name)) {
+          e.stopPropagation()
+          session.select(sidecar, f)
+        } else if (!/\.(spteam|json|toml)$/i.test(f.name)) {
+          e.stopPropagation()
+          session.select(key, f)
+        }
       }}
     >
       {opening ? (
@@ -63,7 +70,7 @@ export function ReviewInput({
               <Mark />
             </span>
             <span className="record-caption">
-              Drop a WAV here or <span className="fc-btn fc-btn-primary fc-btn-sm">Open WAV</span>
+              Drop WAV or campaign files here, or <span className="fc-btn fc-btn-primary fc-btn-sm">Open WAV</span>
             </span>
           </label>
         </SoundField>

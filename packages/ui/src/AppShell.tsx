@@ -23,6 +23,7 @@ interface AppShellProps {
   homeHref?: string | undefined
   homeLabel?: string | undefined
   groups: NavGroup[]
+  hideHelp?: boolean | undefined
   sidebarFooter?: ReactNode | undefined
   sidebarFooterCollapsed?: ReactNode | undefined
   headerLeft?: ReactNode | undefined
@@ -37,6 +38,7 @@ export function AppShell({
   homeHref,
   homeLabel = 'StemProof home',
   groups,
+  hideHelp = false,
   sidebarFooter,
   sidebarFooterCollapsed,
   headerLeft,
@@ -54,13 +56,14 @@ export function AppShell({
   const appearance = useTheme()
   const { theme, toggle } = appearance
   const { collapsed, setCollapsed } = useSidebarCollapsed()
+  const hasSidebar = groups.length > 0
   const pending = groups.flatMap(g => g.items).find(item => item.id === 'team')?.badge
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawer = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
     const panel = drawer.current
-    if (!drawerOpen || !panel) return
+    if (!hasSidebar || !drawerOpen || !panel) return
     panel.showModal()
     const desktop = matchMedia('(min-width: 901px)')
     const close = () => setDrawerOpen(false)
@@ -184,42 +187,50 @@ export function AppShell({
   }
 
   return (
-    <div className={`fc-shell${collapsed ? ' sidebar-collapsed' : ''}${className ? ' ' + className : ''}`}>
-      <aside className="fc-sidebar" aria-label="Sidebar">
-        {renderSidebar(false)}
-      </aside>
-
-      <dialog
-        ref={drawer}
-        className="fc-drawer"
-        aria-label="Mobile navigation"
-        onCancel={() => setDrawerOpen(false)}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) setDrawerOpen(false)
-        }}
-      >
-        {drawerOpen && (
-          <aside className="fc-sidebar fc-sidebar-drawer" aria-label="Mobile navigation">
-            {renderSidebar(true)}
+    <div
+      className={`fc-shell${hasSidebar && collapsed ? ' sidebar-collapsed' : ''}${!hasSidebar ? ' no-sidebar' : ''}${className ? ' ' + className : ''}`}
+    >
+      {hasSidebar && (
+        <>
+          <aside className="fc-sidebar" aria-label="Sidebar">
+            {renderSidebar(false)}
           </aside>
-        )}
-      </dialog>
+
+          <dialog
+            ref={drawer}
+            className="fc-drawer"
+            aria-label="Mobile navigation"
+            onCancel={() => setDrawerOpen(false)}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setDrawerOpen(false)
+            }}
+          >
+            {drawerOpen && (
+              <aside className="fc-sidebar fc-sidebar-drawer" aria-label="Mobile navigation">
+                {renderSidebar(true)}
+              </aside>
+            )}
+          </dialog>
+        </>
+      )}
 
       <div className="fc-workspace">
         <header className="fc-topbar">
           <div className="fc-topbar-left">
-            <button
-              type="button"
-              className="fc-btn fc-btn-secondary fc-btn-icon fc-btn-sm fc-mobile-trigger"
-              aria-label="Toggle menu"
-              aria-description={pending ? pending + ' pending invitations' : undefined}
-              aria-expanded={drawerOpen}
-              onClick={() => setDrawerOpen((open) => !open)}
-            >
-              <IconMenu size={16} />
-              {pending && <span className="fc-nav-badge">{pending}</span>}
-            </button>
-            {collapsed && (
+            {hasSidebar && (
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-icon fc-btn-sm fc-mobile-trigger"
+                aria-label="Toggle menu"
+                aria-description={pending ? pending + ' pending invitations' : undefined}
+                aria-expanded={drawerOpen}
+                onClick={() => setDrawerOpen((open) => !open)}
+              >
+                <IconMenu size={16} />
+                {pending && <span className="fc-nav-badge">{pending}</span>}
+              </button>
+            )}
+            {hasSidebar && collapsed && (
               <button
                 type="button"
                 className="fc-btn fc-btn-secondary fc-btn-icon fc-sidebar-expand"
@@ -235,7 +246,7 @@ export function AppShell({
           </div>
           <div className="fc-topbar-right">
             {headerRight}
-            <Help />
+            {!hideHelp && <Help />}
             <button
               type="button"
               className="fc-btn fc-btn-secondary fc-btn-icon"

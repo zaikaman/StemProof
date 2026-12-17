@@ -132,10 +132,27 @@ export function Delivery({ entry, wallet, close }: Props & { entry: Journal; clo
                 </button>
               )}
               {file && (
-                <button className="fc-btn fc-btn-secondary" onClick={() => openVerifier(file)}>
+                <button
+                  className="fc-btn fc-btn-secondary"
+                  onClick={() =>
+                    openVerifier({
+                      wav: file,
+                      brief: new File([enc(j.brief)], 'brief.json', { type: 'application/json' }),
+                      policy: new File([j.setup.policy], 'policy.json', { type: 'application/json' }),
+                      validators: new File([j.setup.validators], 'validators.toml', { type: 'text/plain' }),
+                    })
+                  }
+                >
                   Open in verifier
                 </button>
               )}
+              <a
+                className="fc-btn fc-btn-secondary"
+                href="./downloads/verifier.html"
+                download="verifier.html"
+              >
+                Offline verifier
+              </a>
             </div>
           </>
         )}

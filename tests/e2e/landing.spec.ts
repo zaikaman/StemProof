@@ -1,14 +1,14 @@
 import { test, expect } from './offline'
 import { pathToFileURL } from 'node:url'
 
-const home = pathToFileURL('dist/verifier.html').href
+const home = pathToFileURL('dist/product/studio/index.html').href
 
 test('offline landing previews the mix and reaches the verifier', async ({ page }) => {
   test.setTimeout(60000)
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(home)
-  await expect(page.getByRole('link', { name: 'Open studio' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Studio', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'StemProof' })).toBeVisible()
   await expect(page.locator('.promise')).toContainText(/offline/i)
   await expect(page.getByTestId('wav-a')).toHaveCount(0)
@@ -78,7 +78,7 @@ test('mobile reduced motion and direct verifier link', async ({ page }) => {
   await page.getByRole('button', { name: 'Pass' }).click()
   await expect(front).toContainText('Master B')
   await page.getByRole('button', { name: 'Scroll to Finale' }).click()
-  await expect(page.getByRole('link', { name: 'Verify a WAV' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Launch StemProof' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
   await page.getByRole('button', { name: 'Back to top' }).click()
   await expect(page.locator('.stage')).toHaveAttribute('data-chapter', '0')

@@ -75,12 +75,12 @@ const verifierOnly = process.argv.includes('--verifier-only')
 const cliName = process.platform === 'win32' ? 'stemproof.exe' : 'stemproof'
 await mkdir(dist, { recursive: true })
 if (verifierOnly) {
-  const verifier = await bundle('verifier', 'src/main.tsx', 'Music licensing')
+  const verifier = await bundle('verifier', 'src/offline-entry.tsx', 'Offline verifier')
   await writeFile(resolve(dist, 'verifier.html'), verifier)
   console.log('Built dist/verifier.html')
 } else {
   const [verifier, studio, binary] = await Promise.all([
-    bundle('verifier', 'src/main.tsx', 'Music licensing'),
+    bundle('verifier', 'src/offline-entry.tsx', 'Offline verifier'),
     bundle('studio', 'src/offline-entry.tsx', 'Offline studio'),
     readFile(resolve(dist, cliName)),
   ])

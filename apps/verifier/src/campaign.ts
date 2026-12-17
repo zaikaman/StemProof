@@ -1,26 +1,5 @@
-export function canonical(value: unknown): string {
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
-  if (value && typeof value === 'object') {
-    const obj = value as Record<string, unknown>
-    return (
-      '{' +
-      Object.keys(obj)
-        .sort()
-        .map((k) => JSON.stringify(k) + ':' + canonical(obj[k]))
-        .join(',') +
-      '}'
-    )
-  }
-  if (typeof value !== 'string' && !Number.isSafeInteger(value) && value !== null)
-    throw Error('Invalid campaign')
-  return JSON.stringify(value)
-}
-import index from '../../../fixtures/index.json'
-import { sha256, type Inputs } from './files'
-
-const schema = 'stemproof/check/1'
-export const replayPolicies = new WeakSet<File>()
-const artifactHashes = new Map(index.artifacts.map((entry) => [entry.path, entry.sha256]))
+import { readReviewKit } from '@stemproof/ui'
+import type { Inputs } from './files'
 
 export function download(file: Blob, name: string) {
   const a = document.createElement('a')
@@ -30,66 +9,112 @@ export function download(file: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000)
 }
 
-export async function saveExample(
-  files: Required<Pick<Inputs, 'brief' | 'policy' | 'validators'>>,
-  campaign: string,
-) {
-  const data = {
-    schema,
-    kind: 'replay',
-    campaign,
-    brief: await files.brief.text(),
-    policy: await files.policy.text(),
-    validators: await files.validators.text(),
+async function classifyJson(file: File): Promise<'brief' | 'policy'> {
+  if (file.size > 131072) throw Error('Choose a file no larger than 128 KiB.')
+  try {
+    const data = JSON.parse(await file.text()) as { schema?: unknown }
+    if (typeof data?.schema === 'string') {
+      if (data.schema.startsWith('stemproof/policy/')) return 'policy'
+      if (data.schema.startsWith('stemproof/brief/')) return 'brief'
+    }
+  } catch {
+    /* Let the Rust verifier report malformed JSON unless filenames collide. */
   }
-  download(new Blob([canonical(data)]), 'Campaign ' + campaign + '.spcheck')
+  return /policy/i.test(file.name) ? 'policy' : 'brief'
 }
 
-export async function pinned(path: string, bytes: Uint8Array<ArrayBuffer>) {
-  const expected = artifactHashes.get(path)
-  return !!expected && expected === (await sha256(bytes))
-}
+export async function openVerifierFiles(files: File[], previous: Inputs): Promise<Inputs> {
+  const wavs: File[] = []
+  const backups: File[] = []
+  const kits: File[] = []
+  const tomls: File[] = []
+  const jsons: File[] = []
 
-export async function pinnedAny(paths: readonly string[], bytes: Uint8Array<ArrayBuffer>) {
-  const digest = await sha256(bytes)
-  return paths.some((path) => artifactHashes.get(path) === digest)
-}
-
-export async function openCampaign(files: File[]): Promise<Inputs> {
-  const checks = files.filter((f) => /\.spcheck$/i.test(f.name))
-  const wavs = files.filter((f) => /\.wav$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name))
-  const file = checks[0]
-  if (
-    checks.length !== 1 ||
-    !file ||
-    file.size > 1048576 ||
-    wavs.length > 2 ||
-    files.length !== 1 + wavs.length
-  )
-    throw Error('Choose one Campaign.spcheck and up to two WAVs.')
-  const text = await file.text()
-  const data = JSON.parse(text)
-  if (data.schema !== schema || canonical(data) !== text) throw Error('Invalid campaign')
-  const audio = { ...(wavs[0] && { 'wav-a': wavs[0] }), ...(wavs[1] && { 'wav-b': wavs[1] }) }
-  if (data.kind !== 'replay' || Object.keys(data).length !== 6 || !['A', 'B'].includes(data.campaign))
-    throw Error('Unknown campaign')
-  const result: Inputs = { ...audio }
-  const entries = [
-    ['brief', 'briefs/' + data.campaign.toLowerCase() + '.json'],
-    ['policy', 'trust/policy.json'],
-    ['validators', 'trust/validators.toml'],
-  ] as const
-  const encoder = new TextEncoder()
-  const valid = await Promise.all(
-    entries.map(async ([key, path]) => {
-      if (typeof data[key] !== 'string') return false
-      return pinned(path, encoder.encode(data[key]))
-    }),
-  )
-  if (valid.some((ok) => !ok)) throw Error('Replay changed')
-  for (const [key, path] of entries) {
-    result[key] = new File([data[key]], path.split('/')[1]!)
+  for (const file of files) {
+    if (/\.wav$/i.test(file.name)) wavs.push(file)
+    else if (/\.stpf$/i.test(file.name)) backups.push(file)
+    else if (/\.spteam$/i.test(file.name)) kits.push(file)
+    else if (/\.toml$/i.test(file.name)) tomls.push(file)
+    else if (/\.json$/i.test(file.name)) jsons.push(file)
+    else {
+      throw Error(
+        'Unsupported file type. Choose WAVs, .stpf backups, brief.json, review-kit.spteam, policy.json, or validators.toml.',
+      )
+    }
   }
-  replayPolicies.add(result.policy!)
-  return result
+
+  if (wavs.length > 2) throw Error('Choose up to two WAVs.')
+  if (backups.length > 2) throw Error('Choose up to two .stpf backups.')
+  if (kits.length > 1) throw Error('Choose one review kit (.spteam).')
+  if (tomls.length > 1) throw Error('Choose one validators.toml file.')
+  if (jsons.length > 2) throw Error('Choose at most brief.json and policy.json.')
+
+  let kit: { policy: File; validators: File } | undefined
+  if (kits[0]) {
+    if (tomls.length) {
+      throw Error('Choose either review-kit.spteam or separate policy.json and validators.toml.')
+    }
+    try {
+      kit = await readReviewKit(kits[0])
+    } catch {
+      throw Error('This kit could not be opened. Get a fresh copy from a trusted source.')
+    }
+  }
+
+  let brief: File | undefined
+  let policy: File | undefined
+  for (const file of jsons) {
+    const kind = await classifyJson(file)
+    if (kind === 'policy') {
+      if (kit) {
+        throw Error('Choose either review-kit.spteam or separate policy.json and validators.toml.')
+      }
+      if (policy) throw Error('Choose only one policy.json file.')
+      policy = file
+    } else {
+      if (brief) throw Error('Choose only one brief.json file.')
+      brief = file
+    }
+  }
+
+  const validators = tomls[0]
+  const next: Inputs = { ...previous }
+
+  wavs.sort((a, b) => a.name.localeCompare(b.name))
+  backups.sort((a, b) => a.name.localeCompare(b.name))
+
+  if (wavs.length) {
+    const [first, second] = wavs
+    if (first) next['wav-a'] = first
+    if (second) next['wav-b'] = second
+    else delete next['wav-b']
+    delete next['backup-a']
+    delete next['backup-b']
+  }
+
+  if (backups.length === 2) {
+    const [first, second] = backups
+    if (first) next['backup-a'] = first
+    if (second) next['backup-b'] = second
+  } else if (backups.length === 1) {
+    const backup = backups[0]!
+    const stem = (f?: File) => f?.name.replace(/\.[^.]+$/, '').toLowerCase()
+    const bStem = stem(backup)
+    if (next['wav-b'] && bStem && bStem === stem(next['wav-b']) && bStem !== stem(next['wav-a'])) {
+      next['backup-b'] = backup
+    } else {
+      next['backup-a'] = backup
+    }
+  }
+
+  if (kit) {
+    next.policy = kit.policy
+    next.validators = kit.validators
+  } else {
+    if (policy) next.policy = policy
+    if (validators) next.validators = validators
+  }
+  if (brief) next.brief = brief
+
+  return next
 }

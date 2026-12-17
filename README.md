@@ -15,7 +15,9 @@ pnpm exec playwright install chromium
 pnpm demo
 ~~~
 
-The demo needs no environment variables, wallet or database. It opens the guided comparison at **#listen**. Choose **Check both licenses**, switch to Campaign B and compare the payment and scope rows. Both payments remain valid. The passing master changes. Try altering one sample or opening the six-second recut.
+The demo needs no environment variables, wallet or database. It opens at **#listen**. Play Master A, then click Master B while the music is playing to switch at the same point. **View receipt** shows how the selected purchase split between drums, bass and keys.
+
+Choose **Check both licenses**, then **Try another campaign**. Switch to **Campaign B** and compare the **Payments** and **Campaign & rights** rows. Both payments still pass, but the matching master changes. Try altering one sample or opening the six-second recut.
 
 Use **pnpm demo -Check -Port 5307** for a headless smoke test. The full local gates are **pnpm typecheck**, **pnpm test** and **pnpm build**. A build also checks the contract WASM against the [deployment record](docs/release/deployments.md) and verifies the archived purchases and fixture hashes.
 
@@ -30,7 +32,7 @@ For live use, run the [catalog and receipt service](apps/workspace-service/READM
 
 ## Offline rehearsal
 
-Open **dist/product/offline/verifier.html** in Chromium, disconnect and select **Verify**. Use the example files under **dist/product/studio/examples**. Alternatively run the native checker.
+Open **dist/product/offline/verifier.html** in Chromium and disconnect. It opens directly to the offline verifier. Use the example files under **dist/product/studio/examples**. Alternatively run the native checker.
 
 ~~~powershell
 ./dist/stemproof.exe verify fixtures/masters/a.wav --brief fixtures/briefs/a.json --policy fixtures/trust/policy.json --validators fixtures/trust/validators.toml --json

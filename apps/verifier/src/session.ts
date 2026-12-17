@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadWasmModule } from '@stemproof/wasm-source'
-import { replayPolicies, pinnedAny } from './campaign'
 import ReviewWorker from './worker?worker&inline'
 import type { Reply, Request, Result } from './worker'
 import { read, sha256, type External, type Inputs, type Slot } from './files'
@@ -117,13 +116,6 @@ export function useSession() {
     setFiles((previous) => {
       if (!id) { return {} }
       const next = { ...previous }
-      const policy = previous.policy
-      if (policy && (id === 'brief' || id === 'policy' || id === 'validators') &&
-          (replayPolicies.has(policy))) {
-        delete next.brief
-        delete next.policy
-        delete next.validators
-      }
       if (file) next[id] = file
       else delete next[id]
       if (id === 'wav-a') delete next['backup-a']
@@ -166,14 +158,6 @@ export function useSession() {
             read(file, 'wav', signal),
             sidecar ? read(sidecar, 'backup', signal) : Promise.resolve(undefined),
           ])
-          if (
-            files.policy &&
-            replayPolicies.has(files.policy) &&
-            !(await pinnedAny(['masters/a.wav', 'masters/b.wav'], wav))
-          ) {
-            update(slot,{error:'This recording differs from the original replay. Use independent trust for your own work.'})
-            continue
-          }
           const result = await verify({ wav, backup, ...trust }, signal, getWorker, dropWorker)
           update(slot, { result })
         } catch (e) {

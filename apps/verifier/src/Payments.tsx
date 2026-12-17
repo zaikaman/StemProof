@@ -11,17 +11,54 @@ export function amount(stroops: string) {
   return s.slice(0, -7) + (fraction ? '.' + fraction : '') + ' XLM'
 }
 
-export function Payments({ review }: { review: Review }) {
+export function matchedTransfers(review: Review) {
+  const { transfers, ledger, txHash } = review.report.context
+  return transfers?.length === 3 && ledger != null && txHash === review.manifest?.edition.transactionHash
+    ? transfers
+    : undefined
+}
+
+export function Payments({ review, example = false }: { review: Review; example?: boolean }) {
   const { context: c } = review.report
   const { manifest } = review
   const network = c.networkId ?? manifest?.purchase.networkId
   const tx = c.txHash ?? manifest?.edition.transactionHash
   const checkout = manifest?.purchase.checkout
-  const verified = c.transfers?.length === 3 && c.ledger != null && c.txHash === manifest?.edition.transactionHash
+  const verified = Boolean(matchedTransfers(review))
   const [address, enter] = useState('')
   const [showNetwork, setShowNetwork] = useState(false)
   const index = c.transfers?.findIndex((t) => t.payee === address.trim()) ?? -1
   const transfer = c.transfers?.[index]
+
+  const payouts = manifest && (
+    <div className="overflow-x-auto mt-3">
+      <table className="sp-table">
+        <thead>
+          <tr>
+            <th>Part</th>
+            <th>Payout destination</th>
+            <th className="col-num">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {manifest.purchase.items.map((item, i) => {
+            const transfer = c.transfers?.[i]
+            return (
+              <tr key={i}>
+                <td>
+                  <strong>{stems[i]}</strong>
+                </td>
+                <td>
+                  <Fingerprint label={stems[i] + ' payee'} value={transfer?.payee ?? item.payee} />
+                </td>
+                <td className="numeric col-num">{amount(transfer?.stroops ?? item.price)}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
 
   return (
     <section className="payments-section">
@@ -31,6 +68,7 @@ export function Payments({ review }: { review: Review }) {
           {verified ? 'Stellar testnet' : 'Unverified'}
         </StatusBadge>
       </div>
+      {example && payouts}
       {verified && (
         <div className="my-3">
           <label className="sp-field">
@@ -113,35 +151,7 @@ export function Payments({ review }: { review: Review }) {
           </div>
         )}
       </div>
-      {manifest && (
-        <div className="overflow-x-auto mt-3">
-          <table className="sp-table">
-            <thead>
-              <tr>
-                <th>Part</th>
-                <th>Payout destination</th>
-                <th className="col-num">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {manifest.purchase.items.map((item, i) => {
-                const transfer = c.transfers?.[i]
-                return (
-                  <tr key={i}>
-                    <td>
-                      <strong>{stems[i]}</strong>
-                    </td>
-                    <td>
-                      <Fingerprint label={stems[i] + ' payee'} value={transfer?.payee ?? item.payee} />
-                    </td>
-                    <td className="numeric col-num">{amount(transfer?.stroops ?? item.price)}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {!example && payouts}
     </section>
   )
 }
