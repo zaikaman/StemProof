@@ -1,7 +1,8 @@
 import {takeVerifierFile} from '@stemproof/ui'
 import { Decision } from './Decision'
-import { useEffect, useRef, useState } from 'react'
-import { recordAction } from '@stemproof/ui'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { recordAction, WorkspaceShellSkeleton } from '@stemproof/ui'
+import { openCampaign, replayPolicies } from './campaign'
 import {
   AppShell,
   MessageCopy,
@@ -157,13 +158,15 @@ function ReviewPanel({
   )
 }
 
-import { openCampaign, replayPolicies } from './campaign'
-import { Listening } from './Listening'
+const Listening = lazy(() => import('./Listening').then((m) => ({ default: m.Listening })))
+
 export function App({ example = false, brief = false } = {}) {
   return example ? (
-    <Listening />
+    <Suspense fallback={<WorkspaceShellSkeleton route="listen" />}>
+      <Listening />
+    </Suspense>
   ) : (
-      <Review brief={brief} />
+    <Review brief={brief} />
   )
 }
 function Review({ brief }: { brief: boolean }) {

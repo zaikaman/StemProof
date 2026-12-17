@@ -1,5 +1,4 @@
 import { initSync, review } from '@stemproof/generated/stemproof.js'
-import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
 import type { Review } from './types'
 import { samples, type AudioData } from './files'
 
@@ -9,18 +8,21 @@ export interface Request {
   brief: Uint8Array
   policy: Uint8Array
   validators: Uint8Array
+  wasmModule?: WebAssembly.Module | undefined
 }
 export interface Result extends Review { audio: AudioData | undefined }
 export type Reply = { result: Result } | { error: 'INIT_FAILED' | 'REVIEW_FAILED' }
 
+let initialized = false
+
 self.onmessage = ({ data }: MessageEvent<Request>) => {
   let error: 'INIT_FAILED' | 'REVIEW_FAILED' = 'INIT_FAILED'
   try {
-    // Avoid the large intermediate array of characters created by Array.from.
-    const binary = atob(wasm.slice(wasm.indexOf(',') + 1))
-    const module = new Uint8Array(binary.length)
-    for (let i = 0; i < binary.length; i++) module[i] = binary.charCodeAt(i)
-    initSync({ module })
+    if (!initialized) {
+      if (!data.wasmModule) throw new Error('Missing WASM module')
+      initSync({ module: data.wasmModule })
+      initialized = true
+    }
     error = 'REVIEW_FAILED'
     const { wav, backup, brief, policy, validators } = data
     const verified: Review = JSON.parse(review(wav, backup, brief, policy, validators))

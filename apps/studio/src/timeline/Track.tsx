@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { Instrument } from '@stemproof/ui'
 import { useStore } from 'zustand'
 import type { TimelineStore } from './store'
@@ -63,11 +63,13 @@ type Props = {
   locked: boolean
   credit: string
 }
-export function Track({ store, slot, source, flags, locked, credit }: Props) {
-  const { recipe, edit, render } = useStore(store)
-  const track = recipe.tracks[slot]!
+export const Track = memo(function Track({ store, slot, source, flags, locked, credit }: Props) {
+  const track = useStore(store, (s) => s.recipe.tracks[slot]!)
+  const masterFrames = useStore(store, (s) => s.recipe.masterFrames)
+  const renderSignal = useStore(store, (s) => s.render?.signals[slot])
+  const edit = useStore(store, (s) => s.edit)
   const part = parts[slot]!
-  const signal = track.mute ? 'muted' : (render?.signals[slot] ?? 'rendering')
+  const signal = track.mute ? 'muted' : (renderSignal ?? 'rendering')
   return (
     <section aria-label={part + ' track'} className="mix-track">
       <div className="mix-credit">
@@ -87,7 +89,7 @@ export function Track({ store, slot, source, flags, locked, credit }: Props) {
         <Waveform
           pcm={source.pcm}
           track={track}
-          frames={recipe.masterFrames}
+          frames={masterFrames}
           slot={slot}
           store={store}
           flags={locked ? 0 : flags}
@@ -145,4 +147,4 @@ export function Track({ store, slot, source, flags, locked, credit }: Props) {
       </div>
     </section>
   )
-}
+})

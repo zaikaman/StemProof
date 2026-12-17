@@ -2,7 +2,7 @@
   font-family: 'Tight';
   src: url('./inter-tight-latin-wght-normal.woff2') format('woff2');
   font-weight: 100 900;
-  font-display: block;
+  font-display: swap;
 }
 
 @font-face {

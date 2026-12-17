@@ -1,3 +1,4 @@
+import { compress } from 'hono/compress'
 import { createApp } from './app.ts'
 import { logRequest, type Logger } from './logging.ts'
 import { MAX_BUNDLE, type Job, type State, type ReceiptStore } from './store.ts'
@@ -32,7 +33,7 @@ export function createApi(store: ReceiptStore, profile: string, origins: string[
   const log = options.log ?? console.info
   const now = options.now ?? Date.now
 
-  app.use('*', async (c, next) => {
+  app.use('*', compress(), async (c, next) => {
     const started = performance.now()
     c.header('Cache-Control', 'no-store')
     c.header('Vary', 'Origin')

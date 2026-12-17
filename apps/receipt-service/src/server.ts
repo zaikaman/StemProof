@@ -1,7 +1,6 @@
 import { createAdaptorServer } from '@hono/node-server'
-import { setTimeout as pause } from 'node:timers/promises'
 import { createApi } from './api.ts'
-import { Store } from './store.ts'
+import { Store, type ReceiptStore } from './store.ts'
 import type { Config } from './config.ts'
 import { type Adapters, workOnce } from './worker.ts'
 
@@ -10,7 +9,56 @@ export async function startServer(config: Config, adapters: Adapters) {
   const shutdown = new AbortController()
   const { signal } = shutdown
   let healthy = true
-  const app = createApi(store, config.profile.profile, config.origins, {
+  let wakeWaiter: (() => void) | null = null
+  const wake = () => {
+    const fn = wakeWaiter
+    if (fn) {
+      wakeWaiter = null
+      fn()
+    }
+  }
+  const wait = (ms: number) =>
+    new Promise<void>((resolve) => {
+      if (signal.aborted) {
+        resolve()
+        return
+      }
+      const onAbort = () => {
+        clearTimeout(id)
+        wakeWaiter = null
+        resolve()
+      }
+      const id = setTimeout(() => {
+        signal.removeEventListener('abort', onAbort)
+        wakeWaiter = null
+        resolve()
+      }, ms)
+      wakeWaiter = () => {
+        clearTimeout(id)
+        signal.removeEventListener('abort', onAbort)
+        resolve()
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+    })
+  const apiStore: ReceiptStore = {
+    close: () => store.close(),
+    ready: () => store.ready(),
+    cleanup: (now) => store.cleanup(now),
+    get: (profile, txHash) => store.get(profile, txHash),
+    bundle: (profile, txHash) => store.bundle(profile, txHash),
+    register: (profile, txHash, now) => {
+      const job = store.register(profile, txHash, now)
+      wake()
+      return job
+    },
+    claim: (now) => store.claim(now),
+    release: (job) => store.release(job),
+    captured: (job, record, now) => store.captured(job, record, now),
+    publish: (job, bundle, now) => store.publish(job, bundle, now),
+    block: (job, reason, now) => store.block(job, reason, now),
+    retry: (job, reason, now, hint) => store.retry(job, reason, now, hint),
+  }
+  const app = createApi(apiStore, config.profile.profile, config.origins, {
     ready: () => healthy && !signal.aborted,
   })
   const server = createAdaptorServer({
@@ -48,7 +96,7 @@ export async function startServer(config: Config, adapters: Adapters) {
         healthy = false
         console.error('Collector storage unavailable')
       }
-      await pause(healthy ? 500 : 5000, undefined, { signal }).catch(() => {})
+      await wait(healthy ? 500 : 5000)
     }
   }
   const worker = loop()

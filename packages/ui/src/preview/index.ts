@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import drums from './drums.mp3?inline'
-import bass from './bass.mp3?inline'
-import keys from './keys.mp3?inline'
+import { previewAudioUrls } from '@stemproof/preview-audio'
 
 // These previews come from the three synthesized fixtures. They never enter a review.
 export function usePreview() {
@@ -37,9 +35,19 @@ export function usePreview() {
 
   async function prepare(ctx: AudioContext) {
     const buffers = await Promise.all(
-      [drums, bass, keys].map((url) => {
-        const bytes = Uint8Array.from(atob(url.split(',')[1]!), (c) => c.charCodeAt(0))
-        return ctx.decodeAudioData(bytes.buffer)
+      previewAudioUrls.map(async (url) => {
+        let buffer: ArrayBuffer
+        if (url.startsWith('data:')) {
+          const binary = atob(url.slice(url.indexOf(',') + 1))
+          const bytes = new Uint8Array(binary.length)
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+          buffer = bytes.buffer
+        } else {
+          const res = await fetch(url)
+          if (!res.ok) throw new Error('Audio preview unavailable')
+          buffer = await res.arrayBuffer()
+        }
+        return ctx.decodeAudioData(buffer)
       }),
     )
     if (ctx.state === 'closed') return

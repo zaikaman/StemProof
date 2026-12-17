@@ -1,5 +1,6 @@
 import { TESTNET_IDENTITY } from '../../../../packages/stellar/src/identity'
 import { readReviewKit, takeEditorFiles } from '@stemproof/ui'
+import { loadWasmModule } from '@stemproof/wasm-source'
 import { useEffect, useRef, useState } from 'react'
 import {
   Dialog,
@@ -57,6 +58,7 @@ export function RecutPanel({
   const [showVerification, setShowVerification] = useState(false)
   const [showChecks, setShowChecks] = useState(false)
   const worker = useRef<Worker | undefined>(undefined)
+  const workerInit = useRef(false)
   const exampleAbort = useRef<AbortController | null>(null)
   const version = useRef(0)
   const timer = useRef<number | undefined>(undefined)
@@ -66,6 +68,7 @@ export function RecutPanel({
     window.clearTimeout(timer.current)
     worker.current?.terminate()
     worker.current = undefined
+    workerInit.current = false
   }
   useEffect(
     () => () => {
@@ -101,7 +104,7 @@ export function RecutPanel({
     setBusy(undefined)
     setError('')
   }
-  function request(message: Request) {
+  async function request(message: Request) {
     const id = ++version.current
     setError('')
     const fail = () => {
@@ -126,7 +129,14 @@ export function RecutPanel({
         if (result.action === 'preview') setPreview(result)
         if (result.action === 'saved') setSaved(result)
       }
-      task.postMessage({ id, request: message })
+      if (!workerInit.current) {
+        const wasmModule = await loadWasmModule()
+        if (id !== version.current || worker.current !== task) return
+        workerInit.current = true
+        task.postMessage({ id, request: message, wasmModule })
+      } else {
+        task.postMessage({ id, request: message })
+      }
     } catch {
       fail()
     }

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { compress } from 'hono/compress'
 import { cors } from 'hono/cors'
 import type postgres from 'postgres'
 import { z } from 'zod'
@@ -117,10 +118,16 @@ values(${id},${g.slot},${title},${artistName},${g.musician},${g.payee},${g.sourc
 }
 export async function seedDefaultStems(sql: postgres.Sql, storage: Storage) {
   await sql.file(fileURLToPath(new URL('./catalog-schema.sql', import.meta.url)))
+  await sql`create index if not exists catalog_stems_active_idx on catalog_stems (checkout_contract, network_id, slot, created_at desc)`
+  await sql`create index if not exists license_orders_payer_created_idx on license_orders (payer_wallet, created_at desc)`
   const seeds = submission.array().parse(JSON.parse(file('fixtures/catalog.json').toString()))
+  if (!seeds.length) return
+  const existing = await sql<{ grant_signature: string }[]>`
+    select grant_signature from catalog_stems where grant_signature in ${sql(seeds.map((s) => s.grantSignature))}
+  `
+  const seen = new Set(existing.map((r) => r.grant_signature))
   for (const stem of seeds) {
-    const found = await sql`select 1 from catalog_stems where grant_signature=${stem.grantSignature}`
-    if (found.length) continue
+    if (seen.has(stem.grantSignature)) continue
     const audio = file('fixtures/audio/' + ['drums', 'bass', 'keys'][stem.grant.slot] + '.wav')
     try {
       await insert(sql, storage, validateStem(stem, audio), audio, true)
@@ -130,52 +137,167 @@ export async function seedDefaultStems(sql: postgres.Sql, storage: Storage) {
   }
 }
 const uuid = z.uuid()
+const MAX_AUDIO_CACHE_BYTES = 64 * 1024 * 1024
+
+function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false
+  const target = etag.replace(/^W\//, '')
+  return header.split(',').some((part) => {
+    const token = part.trim()
+    return token === '*' || token.replace(/^W\//, '') === target
+  })
+}
+
 export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
   const app = new Hono()
-  app.use('/api/v2/*', cors({ origin }), bodyLimit({ maxSize: 4 * 1024 * 1024 }))
+  app.use('/api/v2/*', cors({ origin }), bodyLimit({ maxSize: 4 * 1024 * 1024 }), compress())
   app.onError((e, c) =>
     c.json(
       { error: e instanceof z.ZodError ? 'Invalid input' : 'Service unavailable' },
       e instanceof z.ZodError ? 400 : 503,
     ),
   )
+
+  const capabilitiesJson = JSON.stringify({
+    network: 'testnet',
+    profile,
+    checkout,
+    nativeSac,
+    deploymentWasmHash,
+    firstLedger,
+    validatorsSha256,
+    catalogReady: true,
+  })
+  const capabilitiesEtag = '"' + createHash('sha256').update(capabilitiesJson).digest('hex').slice(0, 32) + '"'
+
+  let trustCache: { expiresAt: number; value: Awaited<ReturnType<typeof livePolicy>> } | undefined
+  let trustInFlight: Promise<Awaited<ReturnType<typeof livePolicy>>> | undefined
+  async function cachedPolicy() {
+    const now = Date.now()
+    if (trustCache && now < trustCache.expiresAt) return trustCache.value
+    if (!trustInFlight) {
+      trustInFlight = livePolicy()
+        .then((value) => {
+          trustCache = { expiresAt: Date.now() + 3000, value }
+          return value
+        })
+        .finally(() => {
+          trustInFlight = undefined
+        })
+    }
+    return trustInFlight
+  }
+
+  let stemsCache: { expiresAt: number; json: string; etag: string } | undefined
+  let stemsInFlight: Promise<{ json: string; etag: string }> | undefined
+  async function queryStemsCached() {
+    const now = Date.now()
+    if (stemsCache && now < stemsCache.expiresAt) return stemsCache
+    if (!stemsInFlight) {
+      stemsInFlight = (async () => {
+        const fetchedAt = Date.now()
+        const rows = await sql`select id,title,artist_name as "artistName",seeded,frames,agreement_text as agreement,grant_signature as "grantSignature",
+ json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
+ from catalog_stems where checkout_contract=${checkout} and network_id=${networkId} and valid_from<=extract(epoch from now()) and valid_until>extract(epoch from now()) order by slot,created_at desc`
+        const json = JSON.stringify(rows)
+        const etag = '"' + createHash('sha256').update(json).digest('hex').slice(0, 32) + '"'
+        let ttl = 3000
+        const nowSec = fetchedAt / 1000
+        for (const r of rows) {
+          const until = Number((r as { grant?: { validUntil?: string } }).grant?.validUntil ?? Infinity)
+          const remainingMs = (until - nowSec) * 1000
+          if (remainingMs > 0 && remainingMs < ttl) ttl = Math.max(0, Math.floor(remainingMs))
+        }
+        const entry = { expiresAt: fetchedAt + ttl, json, etag }
+        if (ttl > 0) stemsCache = entry
+        return entry
+      })().finally(() => {
+        stemsInFlight = undefined
+      })
+    }
+    return stemsInFlight
+  }
+
+  type AudioEntry = { bytes: Uint8Array; etag: string }
+  const audioCache = new Map<string, AudioEntry>()
+  const audioInFlight = new Map<string, Promise<AudioEntry | null>>()
+  let audioCacheBytes = 0
+
+  function putAudioCache(id: string, entry: AudioEntry) {
+    if (entry.bytes.byteLength > MAX_AUDIO_CACHE_BYTES) return
+    const prev = audioCache.get(id)
+    if (prev) {
+      audioCacheBytes -= prev.bytes.byteLength
+      audioCache.delete(id)
+    }
+    while (audioCacheBytes + entry.bytes.byteLength > MAX_AUDIO_CACHE_BYTES && audioCache.size > 0) {
+      const oldestKey = audioCache.keys().next().value
+      if (oldestKey === undefined) break
+      const oldest = audioCache.get(oldestKey)!
+      audioCacheBytes -= oldest.bytes.byteLength
+      audioCache.delete(oldestKey)
+    }
+    audioCache.set(id, entry)
+    audioCacheBytes += entry.bytes.byteLength
+  }
+
+  async function loadAudioCached(id: string): Promise<AudioEntry | null> {
+    const cached = audioCache.get(id)
+    if (cached) {
+      audioCache.delete(id)
+      audioCache.set(id, cached)
+      return cached
+    }
+    let pending = audioInFlight.get(id)
+    if (!pending) {
+      pending = (async () => {
+        const [row] =
+          await sql`select object_key,source_digest from catalog_stems where id=${id} and checkout_contract=${checkout}`
+        if (!row) return null
+        const audio = await storage.get(row.object_key)
+        if (JSON.parse(wasm.importMono(audio)).digest !== row.source_digest) throw Error('Corrupt audio')
+        const entry: AudioEntry = { bytes: audio, etag: '"' + row.source_digest + '"' }
+        putAudioCache(id, entry)
+        return entry
+      })().finally(() => {
+        audioInFlight.delete(id)
+      })
+      audioInFlight.set(id, pending)
+    }
+    return pending
+  }
+
   app.get('/ready', async (c) => {
     await sql`select 1`
     return c.json({ ready: true })
   })
-  app.get('/api/v2/capabilities', (c) =>
-    c.json({
-      network: 'testnet',
-      profile,
-      checkout,
-      nativeSac,
-      deploymentWasmHash,
-      firstLedger,
-      validatorsSha256,
-      catalogReady: true,
-    }),
-  )
+  app.get('/api/v2/capabilities', (c) => {
+    c.header('Cache-Control', 'public, max-age=300')
+    c.header('ETag', capabilitiesEtag)
+    if (etagMatches(c.req.header('if-none-match'), capabilitiesEtag)) return c.body(null, 304)
+    return c.body(capabilitiesJson, 200, { 'Content-Type': 'application/json' })
+  })
   app.get('/api/v2/trust', async (c) => {
     c.header('Cache-Control', 'no-store')
-    return c.json({ policy: await livePolicy(), validators })
+    return c.json({ policy: await cachedPolicy(), validators })
   })
-  app.get('/api/v2/stems', async (c) =>
-    c.json(
-      await sql`select id,title,artist_name as "artistName",seeded,frames,agreement_text as agreement,grant_signature as "grantSignature",
- json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
- from catalog_stems where checkout_contract=${checkout} and network_id=${networkId} and valid_from<=extract(epoch from now()) and valid_until>extract(epoch from now()) order by slot,created_at desc`,
-    ),
-  )
+  app.get('/api/v2/stems', async (c) => {
+    const entry = await queryStemsCached()
+    c.header('ETag', entry.etag)
+    c.header('Cache-Control', 'public, max-age=3')
+    if (etagMatches(c.req.header('if-none-match'), entry.etag)) return c.body(null, 304)
+    return c.body(entry.json, 200, { 'Content-Type': 'application/json' })
+  })
   app.get('/api/v2/stems/:id/audio', async (c) => {
     const id = uuid.parse(c.req.param('id'))
-    const [row] =
-      await sql`select object_key,source_digest from catalog_stems where id=${id} and checkout_contract=${checkout}`
-    if (!row) return c.notFound()
-    const audio = await storage.get(row.object_key)
-    if (JSON.parse(wasm.importMono(audio)).digest !== row.source_digest) throw Error('Corrupt audio')
-    return c.body(new Uint8Array(audio), 200, {
+    const entry = await loadAudioCached(id)
+    if (!entry) return c.notFound()
+    c.header('ETag', entry.etag)
+    c.header('Cache-Control', 'public, max-age=31536000, immutable')
+    if (etagMatches(c.req.header('if-none-match'), entry.etag)) return c.body(null, 304)
+    return c.body(new Uint8Array(entry.bytes), 200, {
       'Content-Type': 'audio/wav',
-      'Cache-Control': 'public, max-age=3600, immutable',
+      'Content-Length': String(entry.bytes.byteLength),
     })
   })
   app.post('/api/v2/stems', async (c) => {
@@ -191,7 +313,9 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
       return c.json({ error: 'Invalid WAV or standing grant' }, 400)
     }
     try {
-      return c.json({ id: await insert(sql, storage, stem, audio, false) }, 201)
+      const id = await insert(sql, storage, stem, audio, false)
+      stemsCache = undefined
+      return c.json({ id }, 201)
     } catch (e) {
       if (e instanceof Error && 'code' in e && e.code === '23505')
         return c.json({ error: 'Already published' }, 409)

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { IconChevronDown, IconSliders, Instrument } from '@stemproof/ui'
 import { transport } from '../audio/transport'
 import { parts } from '../export/wire'
@@ -9,31 +9,62 @@ import type { Response } from './worker'
 type Parent = Extract<Response, { action: 'opened' }>
 type Preview = Extract<Response, { action: 'preview' }>
 
-function Wave({ pcm }: { pcm: Uint8Array }) {
+const isLittleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1
+
+const Wave = memo(function Wave({ pcm }: { pcm: Uint8Array }) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const sizeRef = useRef({ w: 0, h: 0 })
   useEffect(() => {
     const node = canvas.current!
     const draw = () => {
-      const width = (node.width = Math.max(1, Math.round(node.clientWidth * window.devicePixelRatio)))
-      const height = (node.height = Math.round(node.clientHeight * window.devicePixelRatio))
+      const dpr = window.devicePixelRatio || 1
+      const width = Math.max(1, Math.round(node.clientWidth * dpr))
+      const height = Math.max(1, Math.round(node.clientHeight * dpr))
+      if (sizeRef.current.w !== width || sizeRef.current.h !== height) {
+        node.width = width
+        node.height = height
+        sizeRef.current = { w: width, h: height }
+      }
       const ctx = node.getContext('2d')!
-      const samples = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength)
+      ctx.clearRect(0, 0, width, height)
       const step = pcm.length / (4 * width)
       ctx.fillStyle = getComputedStyle(node).color
-      for (let x = 0; x < width; x++) {
-        let peak = 0
-        for (let i = Math.floor(x * step); i < Math.floor((x + 1) * step); i++)
-          peak = Math.max(peak, Math.abs(samples.getInt16(i * 4, true)))
-        const h = Math.max(1, (height * peak) / 32768)
-        ctx.fillRect(x, (height - h) / 2, 1, h)
+      ctx.beginPath()
+      const half = height / 32768
+      if (isLittleEndian && pcm.byteOffset % 2 === 0) {
+        const samples = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.byteLength / 2)
+        for (let x = 0; x < width; x++) {
+          let peak = 0
+          const end = Math.floor((x + 1) * step)
+          for (let i = Math.floor(x * step); i < end; i++) {
+            const v = samples[i * 2]!
+            const abs = v < 0 ? -v : v
+            if (abs > peak) peak = abs
+          }
+          const h = Math.max(1, peak * half)
+          ctx.rect(x, (height - h) / 2, 1, h)
+        }
+      } else {
+        const samples = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength)
+        for (let x = 0; x < width; x++) {
+          let peak = 0
+          const end = Math.floor((x + 1) * step)
+          for (let i = Math.floor(x * step); i < end; i++) {
+            const v = Math.abs(samples.getInt16(i * 4, true))
+            if (v > peak) peak = v
+          }
+          const h = Math.max(1, peak * half)
+          ctx.rect(x, (height - h) / 2, 1, h)
+        }
       }
+      ctx.fill()
     }
     const observer = new ResizeObserver(draw)
     observer.observe(node)
     return () => observer.disconnect()
   }, [pcm])
   return <canvas ref={canvas} className="w-full h-24 block text-teal-300" aria-hidden="true" />
-}
+})
 
 export function Selection({
   original,
@@ -64,12 +95,43 @@ export function Selection({
     change(frame)
   }
   const [which, setWhich] = useState<'original' | 'recut'>('original')
-  const [state, setState] = useState({ frame: 0, playing: false })
+  const [playing, setPlaying] = useState(false)
   const [failed, setFailed] = useState(false)
+  const playingRef = useRef(false)
+  const frameRef = useRef(0)
+  const whichRef = useRef(which)
+  whichRef.current = which
+  const startRef = useRef(start)
+  startRef.current = start
+  const timeRef = useRef<HTMLSpanElement | null>(null)
+  const playheadRef = useRef<HTMLDivElement | null>(null)
+
+  function syncPlayhead(frame: number) {
+    frameRef.current = frame
+    const activeWhich = whichRef.current
+    const activeTotal = activeWhich === 'original' ? total : SIX_SECONDS
+    if (timeRef.current) timeRef.current.textContent = `${duration(frame)} / ${duration(activeTotal)}`
+    if (playheadRef.current) {
+      if (frame > 0) {
+        const pos = (activeWhich === 'recut' ? startRef.current : 0) + frame
+        playheadRef.current.style.display = ''
+        playheadRef.current.style.left = (100 * pos) / total + '%'
+      } else {
+        playheadRef.current.style.display = 'none'
+      }
+    }
+  }
+
   const player = useMemo(
     () =>
       transport(
-        (frame, playing) => setState({ frame, playing }),
+        (frame, isPlaying) => {
+          syncPlayhead(frame)
+          if (isPlaying !== playingRef.current) {
+            playingRef.current = isPlaying
+            setPlaying(isPlaying)
+          }
+        },
         () => setFailed(true),
       ),
     [],
@@ -81,13 +143,14 @@ export function Selection({
   }, [player, start, active])
   function toggle(name: typeof which, pcm: Uint8Array) {
     setFailed(false)
-    if (which === name && state.playing) return player.pause()
+    if (which === name && playing) return player.pause()
     player.replace(pcm)
     if (which !== name) player.seek(0)
+    whichRef.current = name
     setWhich(name)
+    syncPlayhead(frameRef.current)
     void player.play()
   }
-  const position = (which === 'recut' ? start : 0) + state.frame
   return (
     <section className="fc-band">
       <div className="section-top mb-4">
@@ -132,12 +195,11 @@ export function Selection({
             boxShadow: '0 0 0 100vw #101817a6',
           }}
         />
-        {state.frame > 0 && (
-          <div
-            className="absolute inset-y-0 w-0.5 bg-white"
-            style={{ left: (100 * position) / total + '%' }}
-          />
-        )}
+        <div
+          ref={playheadRef}
+          className="absolute inset-y-0 w-0.5 bg-white"
+          style={{ display: 'none' }}
+        />
       </div>
       <div className="flex gap-4 items-center mt-3">
         <input
@@ -182,12 +244,12 @@ export function Selection({
               disabled={!pcm}
               onClick={() => pcm && toggle(name, pcm)}
             >
-              {which === name && state.playing ? 'Pause' : 'Play'} {name}
+              {which === name && playing ? 'Pause' : 'Play'} {name}
             </button>
           )
         })}
-        <span className="sp-mono">
-          {duration(state.frame)} / {duration(which === 'original' ? total : SIX_SECONDS)}
+        <span ref={timeRef} className="sp-mono">
+          {duration(frameRef.current)} / {duration(which === 'original' ? total : SIX_SECONDS)}
         </span>
       </div>
       {failed && (

@@ -1,8 +1,7 @@
-import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { applyStoredTheme, AppShell, IconKey, IconLayers } from '@stemproof/ui'
+import { applyStoredTheme, AppShell, IconLayers } from '@stemproof/ui'
 import { initSync } from '@stemproof/generated/stemproof.js'
-import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
+import { loadWasmModule } from '@stemproof/wasm-source'
 import { RecutPanel } from './recut/RecutPanel'
 import './style.css'
 
@@ -26,9 +25,11 @@ function OfflineStudio() {
 }
 
 const root = document.getElementById('root')!
-try {
-  initSync({ module: Uint8Array.from(atob(wasm.slice(wasm.indexOf(',') + 1)), (c) => c.charCodeAt(0)) })
-  createRoot(root).render(<OfflineStudio />)
-} catch {
-  root.textContent = 'Cannot start the local verifier. Open a complete copy of the offline studio.'
-}
+loadWasmModule()
+  .then((module) => {
+    initSync({ module })
+    createRoot(root).render(<OfflineStudio />)
+  })
+  .catch(() => {
+    root.textContent = 'Cannot start the local verifier. Open a complete copy of the offline studio.'
+  })

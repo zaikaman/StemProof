@@ -14,24 +14,37 @@ type SiteRoute = 'landing' | 'verify' | 'studio' | 'listen' | 'brief'
 
 const studioHashes = new Set(['#studio','#publish','#orders','#editor'])
 
-function routeFromHash(): SiteRoute {
-  const h = location.hash
-  if (import.meta.env.STEMPROOF_SITE && (h === '#listen' || h === '#brief')) return h.slice(1) as SiteRoute
-  if (h === '#verify') return 'verify'
-  if (import.meta.env.STEMPROOF_SITE && (studioHashes.has(h)))
+function routeFromHash(hash = location.hash): SiteRoute {
+  if (import.meta.env.STEMPROOF_SITE && (hash === '#listen' || hash === '#brief')) return hash.slice(1) as SiteRoute
+  if (hash === '#verify') return 'verify'
+  if (import.meta.env.STEMPROOF_SITE && (studioHashes.has(hash)))
     return 'studio'
   return 'landing'
 }
 
+const prefetched = new Set<string>()
+function prefetchRoute(next: SiteRoute) {
+  if (!import.meta.env.STEMPROOF_SITE || next === 'landing' || prefetched.has(next)) return
+  prefetched.add(next)
+  void loadWorkspace()
+  void import('@stemproof/wasm-source').then((m) => m.loadWasmModule()).catch(() => {})
+  if (next === 'studio') {
+    void import('@stemproof/studio-host').catch(() => {})
+  } else {
+    void import('./App').catch(() => {})
+    if (next === 'listen') void import('./Listening').catch(() => {})
+  }
+}
+
 function Site() {
-  const [route, setRoute] = useState<SiteRoute>(routeFromHash)
+  const [route, setRoute] = useState<SiteRoute>(() => routeFromHash())
   const [split, setSplit] = useState<'close' | 'open' | null>(null)
   useEffect(() => {
     function onHashChange() {
       const next = routeFromHash()
       if (next !== 'landing') {
         applyStoredTheme()
-        void loadWorkspace()
+        prefetchRoute(next)
       }
       const enteringOrLeavingHome = (route === 'landing') !== (next === 'landing')
       if (
@@ -49,6 +62,22 @@ function Site() {
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
+  }, [route])
+  useEffect(() => {
+    if (!import.meta.env.STEMPROOF_SITE || route !== 'landing') return
+    const warm = (e: Event) => {
+      const anchor = (e.target as Element | null)?.closest?.('a[href^="#"]')
+      const href = anchor?.getAttribute('href')
+      if (!href) return
+      const target = routeFromHash(href)
+      if (target !== 'landing') prefetchRoute(target)
+    }
+    document.addEventListener('pointerenter', warm, true)
+    document.addEventListener('focusin', warm, true)
+    return () => {
+      document.removeEventListener('pointerenter', warm, true)
+      document.removeEventListener('focusin', warm, true)
+    }
   }, [route])
   function finishSplit() {
     const next = routeFromHash()

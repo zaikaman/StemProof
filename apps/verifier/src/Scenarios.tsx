@@ -8,7 +8,17 @@ type Examples = Record<'wav-a' | 'brief' | 'policy' | 'validators', File> & {
   stripped?: File
   backup?: File
 }
-export function Scenarios({ files, order, live }: { files: Examples; order: string | null; live?: Result }) {
+export function Scenarios({
+  files,
+  order,
+  live,
+  loadExtras,
+}: {
+  files: Examples
+  order: string | null
+  live?: Result
+  loadExtras?: (() => Promise<{ recut: File; stripped: File }>) | undefined
+}) {
   const session = useSession()
   const [scenario, set] = useState('')
   const [error, fail] = useState('')
@@ -19,6 +29,14 @@ export function Scenarios({ files, order, live }: { files: Examples; order: stri
   async function tryCopy(kind: string) {
     fail('')
     try {
+      let recutFile = files.recut
+      let strippedFile = files.stripped
+      if ((kind === 'recut' && !recutFile) || (kind === 'stripped' && !strippedFile)) {
+        if (!loadExtras) throw Error('Missing example file')
+        const extras = await loadExtras()
+        recutFile = extras.recut
+        strippedFile = extras.stripped
+      }
       const brief = JSON.parse(await files.brief.text())
       const identifier = () =>
         crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '')
@@ -34,7 +52,7 @@ export function Scenarios({ files, order, live }: { files: Examples; order: stri
       }
       set(kind)
       session.replace({
-        'wav-a': kind === 'recut' ? files.recut! : kind === 'stripped' ? files.stripped! : wav,
+        'wav-a': kind === 'recut' ? recutFile! : kind === 'stripped' ? strippedFile! : wav,
         ...(files.backup ? { 'backup-a': files.backup } : {}),
         brief:
           kind === 'recipient' || kind === 'campaign'

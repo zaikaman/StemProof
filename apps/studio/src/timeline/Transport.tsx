@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useStore } from 'zustand'
 import { IconPause, IconPlay, LoadingNote } from '@stemproof/ui'
 import { transport } from '../audio/transport'
@@ -15,20 +15,39 @@ export function Transport({
   locked: boolean
   root: RefObject<HTMLElement | null>
 }) {
-  const {
-    recipe: { masterFrames },
-    render,
-    edit,
-  } = useStore(store)
-  const [frame, position] = useState(0)
+  const masterFrames = useStore(store, (s) => s.recipe.masterFrames)
+  const render = useStore(store, (s) => s.render)
+  const edit = useStore(store, (s) => s.edit)
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState(false)
+  const playingRef = useRef(false)
+  const frameRef = useRef(0)
+  const masterFramesRef = useRef(masterFrames)
+  masterFramesRef.current = masterFrames
+  const timeRef = useRef<HTMLSpanElement | null>(null)
+  const seekRef = useRef<HTMLInputElement | null>(null)
+
+  function syncFrame(value: number) {
+    frameRef.current = value
+    const total = masterFramesRef.current
+    const clamped = Math.min(value, total)
+    root.current?.style.setProperty('--playhead', 100 * Math.min(value / total, 1) + '%')
+    if (timeRef.current) timeRef.current.textContent = `${duration(value)} / ${duration(total)}`
+    if (seekRef.current) {
+      seekRef.current.value = String(clamped)
+      seekRef.current.setAttribute('aria-valuetext', duration(clamped))
+    }
+  }
+
   const player = useMemo(
     () =>
       transport(
         (value, running) => {
-          position(value)
-          setPlaying(running)
+          syncFrame(value)
+          if (running !== playingRef.current) {
+            playingRef.current = running
+            setPlaying(running)
+          }
         },
         () => setError(true),
       ),
@@ -38,8 +57,8 @@ export function Transport({
     player.replace(render?.pcm)
   }, [player, render])
   useLayoutEffect(() => {
-    root.current?.style.setProperty('--playhead', 100 * Math.min(frame / masterFrames, 1) + '%')
-  }, [frame, masterFrames, root])
+    syncFrame(frameRef.current)
+  }, [masterFrames])
   useEffect(() => () => player.close(), [player])
   function toggle() {
     setError(false)
@@ -72,8 +91,8 @@ export function Transport({
         >
           Restart
         </button>
-        <span className="sp-mono">
-          {duration(frame)} / {duration(masterFrames)}
+        <span ref={timeRef} className="sp-mono">
+          {duration(frameRef.current)} / {duration(masterFrames)}
         </span>
         <span className={render?.clipped ? 'mix-clip' : ''}>
           {render ? (
@@ -96,12 +115,13 @@ export function Transport({
         <span>Timeline</span>
         <div>
           <input
+            ref={seekRef}
             type="range"
             aria-label="Seek mix"
-            aria-valuetext={duration(Math.min(frame, masterFrames))}
+            aria-valuetext={duration(Math.min(frameRef.current, masterFrames))}
             min={0}
             max={masterFrames}
-            value={Math.min(frame, masterFrames)}
+            defaultValue={Math.min(frameRef.current, masterFrames)}
             disabled={!render}
             onChange={(e) => player.seek(e.target.valueAsNumber)}
           />

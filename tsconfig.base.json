@@ -15,7 +15,11 @@
     "types": [],
     "paths": {
       "@stemproof/generated/*": ["./generated/*"],
-      "@stemproof/stellar": ["./packages/stellar/src/index.ts"]
+      "@stemproof/stellar": ["./packages/stellar/src/index.ts"],
+      "@stemproof/wasm-source": ["./packages/ui/src/wasmSite.ts"],
+      "@stemproof/preview-audio": ["./packages/ui/src/preview/assetsSite.ts"],
+      "@stemproof/session-image": ["./apps/verifier/src/landing/sessionImageSite.ts"],
+      "@stemproof/demo-fixtures": ["./apps/studio/src/demo/Fixtures.ts"]
     }
   }
 }

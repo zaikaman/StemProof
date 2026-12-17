@@ -4,7 +4,7 @@ use crate::{
     context::Context,
     findings::*,
     identity, policy,
-    reproduce::{AudioError, reproduce},
+    reproduce::{AudioError, reproduce_with_digest},
     scope, settlement,
 };
 use serde::Serialize;
@@ -42,8 +42,9 @@ pub fn review(
     };
     let mut context = Context::external(brief.as_ref(), policy.as_ref().ok(), policy_bytes);
     let parsed = riff::read(wav).and_then(|(pcm, embedded)| {
-        context.master_digest = Some(hex::encode(stemproof_audio::pcm::stereo(pcm)?.digest()));
-        backup::select(embedded, sidecar).map(|s| (pcm, s))
+        let master_hash = stemproof_audio::pcm::stereo(pcm)?.digest();
+        context.master_digest = Some(hex::encode(master_hash));
+        backup::select(embedded, sidecar).map(|s| (pcm, master_hash, s))
     });
     let manifest = match parsed {
         Err(e) => {
@@ -53,7 +54,7 @@ pub fn review(
             }
             None
         }
-        Ok((pcm, selected)) => {
+        Ok((pcm, master_hash, selected)) => {
             let m = selected.manifest;
             let e = selected.evidence;
             context.backup_used = sidecar.is_some();
@@ -62,37 +63,39 @@ pub fn review(
                 structure=structure.detail("Checked against this backup. Identical stripped PCM cannot identify the original purchase.")
             }
             findings.push(structure);
-            findings.push(match reproduce(&m, e.sources, pcm) {
-                Ok(()) => Finding::new(Check::Audio, None, Status::Pass, "PCM_MATCH"),
-                Err(AudioError::Recipe) => Finding::error(Check::Audio, "BAD_RECIPE"),
-                Err(AudioError::Master) => Finding::error(Check::Audio, "MASTER_MISMATCH")
-                    .values(m.edition.master_digest, &context.master_digest),
-                Err(AudioError::Source(i)) => {
-                    Finding::new(Check::Audio, Some(i), Status::Fail, "SOURCE_MISMATCH").values(
-                        m.purchase.items[i].source,
-                        stemproof_audio::pcm::mono(e.sources[i], 48000, 1)
-                            .ok()
-                            .map(|x| hex::encode(x.digest())),
-                    )
-                }
-                Err(AudioError::Sample(frame, channel)) => {
-                    Finding::error(Check::Audio, "PCM_MISMATCH")
-                        .detail(format!(
-                            "First difference at frame {frame}, channel {channel}"
-                        ))
-                        .values("identical PCM", json!({ "frame":frame,"channel":channel }))
-                }
-            });
+            findings.push(
+                match reproduce_with_digest(&m, e.sources, pcm, master_hash) {
+                    Ok(()) => Finding::new(Check::Audio, None, Status::Pass, "PCM_MATCH"),
+                    Err(AudioError::Recipe) => Finding::error(Check::Audio, "BAD_RECIPE"),
+                    Err(AudioError::Master) => Finding::error(Check::Audio, "MASTER_MISMATCH")
+                        .values(m.edition.master_digest, &context.master_digest),
+                    Err(AudioError::Source(i)) => {
+                        Finding::new(Check::Audio, Some(i), Status::Fail, "SOURCE_MISMATCH").values(
+                            m.purchase.items[i].source,
+                            stemproof_audio::pcm::mono(e.sources[i], 48000, 1)
+                                .ok()
+                                .map(|x| hex::encode(x.digest())),
+                        )
+                    }
+                    Err(AudioError::Sample(frame, channel)) => {
+                        Finding::error(Check::Audio, "PCM_MISMATCH")
+                            .detail(format!(
+                                "First difference at frame {frame}, channel {channel}"
+                            ))
+                            .values("identical PCM", json!({ "frame":frame,"channel":channel }))
+                    }
+                },
+            );
             findings.extend(identity::check(&m, policy.as_ref().ok()));
             let settlement = policy.and_then(|p| {
                 if e.proof.is_empty() {
                     Err("PROOF_INCOMPLETE")
                 } else {
-                    settlement::verify(
+                    settlement::verify_with_policy(
                         &m.purchase,
                         m.edition.transaction_hash,
                         e.proof,
-                        policy_bytes,
+                        &p,
                         validators,
                         &p.epoch,
                     )

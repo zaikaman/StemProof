@@ -1,20 +1,28 @@
-import { RecutPanel } from './recut/RecutPanel'
-import { StrKey } from '@stemproof/stellar'
 import { hex } from './catalog/api'
-import { useState, useEffect, useRef } from 'react'
-import { AppShell, Dialog, navigation, StudioHeading } from '@stemproof/ui'
-import {
-  connectWallet,
-  detectWallets,
-  fundTestnetAccount,
-  type WalletOption,
-  type PayoutWallet,
-} from '@stemproof/stellar'
+import { lazy, Suspense, useState, useEffect, useRef } from 'react'
+import { AppShell, Dialog, navigation, PageSkeleton, StudioHeading } from '@stemproof/ui'
+import type { WalletOption, PayoutWallet } from '@stemproof/stellar'
 import { formatXlm } from './orders/money'
-import { StudioWorkspace } from './StudioWorkspace'
-import { PublishStem } from './PublishStem'
 import { issue } from './catalog/api'
 import './catalog/catalog.css'
+
+const StudioWorkspace = lazy(() => import('./StudioWorkspace').then((m) => ({ default: m.StudioWorkspace })))
+const PublishStem = lazy(() => import('./PublishStem').then((m) => ({ default: m.PublishStem })))
+const RecutPanel = lazy(() => import('./recut/RecutPanel').then((m) => ({ default: m.RecutPanel })))
+
+let walletOptionsCache: Promise<WalletOption[]> | undefined
+function loadWalletOptions(): Promise<WalletOption[]> {
+  if (!walletOptionsCache) {
+    walletOptionsCache = import('@stemproof/stellar')
+      .then((m) => m.detectWallets())
+      .catch((e) => {
+        walletOptionsCache = undefined
+        throw e
+      })
+  }
+  return walletOptionsCache
+}
+
 export function App() {
   const connected = useRef<PayoutWallet | undefined>(undefined)
   useEffect(
@@ -34,12 +42,22 @@ export function App() {
   useEffect(() => {
     const change = () => setRoute(location.hash)
     window.addEventListener('hashchange', change)
-    if (location.protocol !== 'file:')
-      void detectWallets()
-        .then(setOptions)
-        .catch((e) => fail(issue(e)))
     return () => window.removeEventListener('hashchange', change)
   }, [])
+  useEffect(() => {
+    if (!show || location.protocol === 'file:' || options.length) return
+    let active = true
+    void loadWalletOptions()
+      .then((list) => {
+        if (active) setOptions(list)
+      })
+      .catch((e) => {
+        if (active) fail(issue(e))
+      })
+    return () => {
+      active = false
+    }
+  }, [show, options.length])
   useEffect(() => {
     update(undefined)
     if (!wallet) return
@@ -72,6 +90,7 @@ export function App() {
       }
       const chosen = options.find((o) => o.id === id)
       if (!chosen?.supportsMessageSign) throw Error('Choose a wallet with message signing.')
+      const { connectWallet } = await import('@stemproof/stellar')
       connected.current = await connectWallet(() => setWallet(undefined), chosen.id)
       setWallet(connected.current)
       picker(false)
@@ -144,13 +163,16 @@ export function App() {
     >
       <main className="fc-frame sg">
         {route === '#editor' ? (
-          <RecutPanel
-            active
-            signWithWallet={async (editor, digest) => {
-              if (!wallet || hex(StrKey.decodeEd25519PublicKey(wallet.account)) !== editor) throw Error()
-              return wallet.signApproval('sign edition', digest)
-            }}
-          />
+          <Suspense fallback={<PageSkeleton variant="workspace" label="Opening editor…" />}>
+            <RecutPanel
+              active
+              signWithWallet={async (editor, digest) => {
+                const { StrKey } = await import('@stemproof/stellar')
+                if (!wallet || hex(StrKey.decodeEd25519PublicKey(wallet.account)) !== editor) throw Error()
+                return wallet.signApproval('sign edition', digest)
+              }}
+            />
+          </Suspense>
         ) : (
           <>
             <StudioHeading title={publish ? 'Publish a stem' : 'Licensing studio'} artwork="contour">
@@ -168,6 +190,7 @@ export function App() {
                 onClick={async () => {
                   wait(true)
                   try {
+                    const { fundTestnetAccount } = await import('@stemproof/stellar')
                     if (!(await fundTestnetAccount(wallet.account)))
                       throw Error('Friendbot unavailable. Try again later.')
                     update((await wallet.balance()) ?? '0')
@@ -183,7 +206,9 @@ export function App() {
               </button>
             )}
             {error && <p role="alert">{error}</p>}
-            {publish ? <PublishStem wallet={wallet} /> : <StudioWorkspace wallet={wallet} />}
+            <Suspense fallback={<PageSkeleton variant={publish ? 'panel' : 'mix'} label="Loading studio…" />}>
+              {publish ? <PublishStem wallet={wallet} /> : <StudioWorkspace wallet={wallet} />}
+            </Suspense>
           </>
         )}
       </main>

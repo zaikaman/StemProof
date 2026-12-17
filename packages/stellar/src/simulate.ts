@@ -3,7 +3,7 @@ import { Buffer } from 'buffer'
 import { build } from './build.ts'
 import { CheckoutError, simulationError } from './errors.ts'
 import { inspect, type Candidate } from './inspect.ts'
-import { assertProfile, checkLedger, checkNetwork, rpcServer, type Profile } from './network.ts'
+import { assertProfile, checkLedger, rpcServer, type Profile } from './network.ts'
 import type { Purchase } from './types.ts'
 
 export function spendable(balance:bigint, reserve:bigint, subentries:number,
@@ -21,20 +21,25 @@ function accountKey(address:string) {
   return xdr.LedgerKey.account(new xdr.LedgerKeyAccount({accountId:Keypair.fromPublicKey(address).xdrPublicKey()}))
 }
 
-async function balances(server:rpc.Server,p:Purchase,profile:Profile,ledger:number) {
+async function balances(server:rpc.Server,p:Purchase,profile:Profile) {
   const instanceKey = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
     contract:new Address(p.checkout).toScAddress(),key:xdr.ScVal.scvLedgerKeyContractInstance(),
     durability:xdr.ContractDataDurability.persistent,
   }))
   const payerKey = accountKey(p.payer)
   const destinations = p.items.map(i=>accountKey(i.payee))
-  const [head,rows] = await Promise.all([
-    server.getLatestLedger(), server.getLedgerEntries(instanceKey,payerKey,...destinations),
+  const [network, head, rows] = await Promise.all([
+    server.getNetwork(),
+    server.getLatestLedger(),
+    server.getLedgerEntries(instanceKey,payerKey,...destinations),
   ])
+  if (network.passphrase !== profile.networkPassphrase || String(network.protocolVersion) !== String(profile.protocol))
+    throw new CheckoutError('UntrustedNetwork')
   checkLedger(profile,head)
+  const ledger = head.sequence
   const header = head.headerXdr
-  if (head.sequence < ledger || header.ledgerSeq !== head.sequence || header.ledgerVersion !== profile.protocol ||
-      !Number.isSafeInteger(rows.latestLedger) || rows.latestLedger<ledger || Math.abs(head.sequence-rows.latestLedger)>5)
+  if (header.ledgerSeq !== head.sequence || header.ledgerVersion !== profile.protocol ||
+      !Number.isSafeInteger(rows.latestLedger) || Math.abs(head.sequence-rows.latestLedger)>5)
     throw new CheckoutError('UntrustedNetwork')
   const get = (key:xdr.LedgerKey)=>rows.entries.find(e=>e.key.toXDR('base64')===key.toXDR('base64'))?.val
   const instance = get(instanceKey)
@@ -52,7 +57,7 @@ async function balances(server:rpc.Server,p:Purchase,profile:Profile,ledger:numb
   const reserve = BigInt(header.baseReserve)
   const available = spendable(entry.balance,reserve,entry.numSubEntries,
     sponsor?.numSponsoring??0,sponsor?.numSponsored??0,ext?.liabilities.selling??0n)
-  return {account:new Account(p.payer,entry.seqNum.toString()),available,reserve,
+  return {ledger,account:new Account(p.payer,entry.seqNum.toString()),available,reserve,
     fresh:destinations.map(key=>!get(key))}
 }
 
@@ -60,8 +65,7 @@ async function balances(server:rpc.Server,p:Purchase,profile:Profile,ledger:numb
 export async function checkFunding(p:Purchase, candidate:Candidate, profile:Profile) {
   assertProfile(profile,p)
   const server = rpcServer(profile)
-  const ledger = await checkNetwork(server,profile)
-  const {account,available,reserve,fresh} = await balances(server,p,profile,ledger)
+  const {ledger,account,available,reserve,fresh} = await balances(server,p,profile)
   if (BigInt(account.sequenceNumber()) + 1n !== BigInt(candidate.sequence) ||
       fresh.some((value,i) => value !== candidate.fresh[i])) throw new CheckoutError('ChangedTransaction')
   preflight(p,fresh,available,reserve,BigInt(candidate.feeStroops))
@@ -71,8 +75,7 @@ export async function checkFunding(p:Purchase, candidate:Candidate, profile:Prof
 export async function simulate(p:Purchase,digest:string,profile:Profile):Promise<Candidate> {
   assertProfile(profile,p)
   const server = rpcServer(profile)
-  const ledger = await checkNetwork(server,profile)
-  const {account,available,reserve,fresh} = await balances(server,p,profile,ledger)
+  const {ledger,account,available,reserve,fresh} = await balances(server,p,profile)
   const tx = build(p,account,profile)
   const sim = await server.simulateTransaction(tx)
   if (rpc.Api.isSimulationError(sim)) throw simulationError(sim.error)

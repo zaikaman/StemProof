@@ -20,6 +20,7 @@ import { sha256, type Inputs } from './files'
 
 const schema = 'stemproof/check/1'
 export const replayPolicies = new WeakSet<File>()
+const artifactHashes = new Map(index.artifacts.map((entry) => [entry.path, entry.sha256]))
 
 export function download(file: Blob, name: string) {
   const a = document.createElement('a')
@@ -45,8 +46,13 @@ export async function saveExample(
 }
 
 export async function pinned(path: string, bytes: Uint8Array<ArrayBuffer>) {
-  const expected = index.artifacts.find((entry) => entry.path === path)
-  return !!expected && expected.sha256 === (await sha256(bytes))
+  const expected = artifactHashes.get(path)
+  return !!expected && expected === (await sha256(bytes))
+}
+
+export async function pinnedAny(paths: readonly string[], bytes: Uint8Array<ArrayBuffer>) {
+  const digest = await sha256(bytes)
+  return paths.some((path) => artifactHashes.get(path) === digest)
 }
 
 export async function openCampaign(files: File[]): Promise<Inputs> {
@@ -68,13 +74,20 @@ export async function openCampaign(files: File[]): Promise<Inputs> {
   if (data.kind !== 'replay' || Object.keys(data).length !== 6 || !['A', 'B'].includes(data.campaign))
     throw Error('Unknown campaign')
   const result: Inputs = { ...audio }
-  for (const [key, path] of [
+  const entries = [
     ['brief', 'briefs/' + data.campaign.toLowerCase() + '.json'],
     ['policy', 'trust/policy.json'],
     ['validators', 'trust/validators.toml'],
-  ] as const) {
-    if (typeof data[key] !== 'string' || !(await pinned(path, new TextEncoder().encode(data[key]))))
-      throw Error('Replay changed')
+  ] as const
+  const encoder = new TextEncoder()
+  const valid = await Promise.all(
+    entries.map(async ([key, path]) => {
+      if (typeof data[key] !== 'string') return false
+      return pinned(path, encoder.encode(data[key]))
+    }),
+  )
+  if (valid.some((ok) => !ok)) throw Error('Replay changed')
+  for (const [key, path] of entries) {
     result[key] = new File([data[key]], path.split('/')[1]!)
   }
   replayPolicies.add(result.policy!)

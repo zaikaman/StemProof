@@ -22,6 +22,16 @@ pub fn verify(
     epoch: &str,
 ) -> Result<Settlement, &'static str> {
     let policy = policy::read(policy_bytes, validators)?;
+    verify_with_policy(p, tx, raw, &policy, validators, epoch)
+}
+pub(crate) fn verify_with_policy(
+    p: &Purchase,
+    tx: Hash,
+    raw: &[u8],
+    policy: &policy::Policy,
+    validators: &[u8],
+    epoch: &str,
+) -> Result<Settlement, &'static str> {
     let proof = authenticate(raw, validators, &policy.network()).map_err(reason)?;
     policy.check(
         p,

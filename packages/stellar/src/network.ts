@@ -21,9 +21,11 @@ export function assertProfile(profile: Profile, order?: Purchase) {
         order.nativeSac !== enrolled.nativeSac))) throw new CheckoutError('UntrustedNetwork')
 }
 
+let cachedServer: rpc.Server | undefined
+
 export function rpcServer(profile: Profile) {
   assertProfile(profile)
-  return new rpc.Server(TESTNET.rpcUrl, {timeout: 10000})
+  return (cachedServer ??= new rpc.Server(TESTNET.rpcUrl, {timeout: 10000}))
 }
 
 type LedgerInfo = {sequence:number, protocolVersion:string|number, closeTime:string|number}

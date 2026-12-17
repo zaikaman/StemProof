@@ -1,20 +1,68 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Instrument, Wave, formatAudioTime } from '@stemproof/ui'
 import { stems } from './Payments'
 import type { Result } from './worker'
 
+const bufferCache = new WeakMap<AudioContext, WeakMap<Int16Array, AudioBuffer>>()
+const SAMPLE_SCALE = 1 / 32768
+
+function getDecodedBuffer(ctx: AudioContext, samples: Int16Array, channels: number): AudioBuffer {
+  let byPcm = bufferCache.get(ctx)
+  if (!byPcm) {
+    byPcm = new WeakMap()
+    bufferCache.set(ctx, byPcm)
+  }
+  let buffer = byPcm.get(samples)
+  if (!buffer) {
+    buffer = ctx.createBuffer(channels, samples.length / channels, 48000)
+    for (let c = 0; c < channels; c++) {
+      const data = buffer.getChannelData(c)
+      if (channels === 1) {
+        for (let i = 0; i < data.length; i++) data[i] = samples[i]! * SAMPLE_SCALE
+      } else {
+        for (let i = 0; i < data.length; i++) data[i] = samples[i * channels + c]! * SAMPLE_SCALE
+      }
+    }
+    byPcm.set(samples, buffer)
+  }
+  return buffer
+}
+
 export function usePlayer(result: Result | undefined) {
   const [solo, setSolo] = useState(-1)
-  const [position, move] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [loop, repeat] = useState(false)
   const [error, setError] = useState('')
+  const positionRef = useRef(0)
   const source = useRef<AudioBufferSourceNode | null>(null)
   const context = useRef<AudioContext | null>(null)
   const animation = useRef(0)
+  const timeRef = useRef<HTMLTimeElement | null>(null)
+  const playheadRef = useRef<HTMLElement | null>(null)
+  const rangeRef = useRef<HTMLInputElement | null>(null)
+  const gradientRef = useRef<SVGLinearGradientElement | null>(null)
   const audio = result?.audio
   const pcm = audio?.stems[solo] ?? audio?.master
   const duration = pcm ? pcm.length / (solo < 0 ? 96000 : 48000) : 0
+  const lastSecond = useRef(-1)
+
+  function syncPlayhead(t: number, total: number) {
+    positionRef.current = t
+    const whole = Math.floor(t)
+    if (timeRef.current && whole !== lastSecond.current) {
+      lastSecond.current = whole
+      timeRef.current.textContent = formatAudioTime(t)
+    }
+    if (rangeRef.current) rangeRef.current.value = String(t)
+    const frac = total ? t / total : 0
+    if (playheadRef.current) playheadRef.current.style.left = frac * 100 + '%'
+    const stops = gradientRef.current?.children
+    if (stops && stops.length >= 2) {
+      const offset = String(frac)
+      stops[0]!.setAttribute('offset', offset)
+      stops[1]!.setAttribute('offset', offset)
+    }
+  }
 
   function stop() {
     cancelAnimationFrame(animation.current)
@@ -36,7 +84,8 @@ export function usePlayer(result: Result | undefined) {
   // A new review or selected master must never play the previous buffer.
   useEffect(() => {
     stop()
-    move(0)
+    lastSecond.current = -1
+    syncPlayhead(0, 0)
     setSolo(-1)
     setError('')
   }, [audio])
@@ -53,11 +102,7 @@ export function usePlayer(result: Result | undefined) {
       })
       const samples = audio.stems[index] ?? audio.master
       const channels = index < 0 ? 2 : 1
-      const buffer = ctx.createBuffer(channels, samples.length / channels, 48000)
-      for (let c = 0; c < channels; c++) {
-        const data = buffer.getChannelData(c)
-        for (let i = 0; i < data.length; i++) data[i] = samples[i * channels + c]! / 32768
-      }
+      const buffer = getDecodedBuffer(ctx, samples, channels)
       const node = ctx.createBufferSource()
       node.buffer = buffer
       node.loop = loop
@@ -70,12 +115,14 @@ export function usePlayer(result: Result | undefined) {
       node.onended = () => {
         if (source.current === node) {
           stop()
-          move(0)
+          lastSecond.current = -1
+          syncPlayhead(0, buffer.duration)
         }
       }
       const tick = () => {
         if (source.current !== node) return
-        move((ctx.currentTime - then + from) % buffer.duration)
+        const pos = (ctx.currentTime - then + from) % buffer.duration
+        syncPlayhead(pos, buffer.duration)
         animation.current = requestAnimationFrame(tick)
       }
       tick()
@@ -88,32 +135,36 @@ export function usePlayer(result: Result | undefined) {
   function choose(index: number) {
     const next = solo === index ? -1 : index
     setSolo(next)
-    start(next, position)
+    start(next, positionRef.current)
   }
 
-  const tracks = audio?.stems.length ? (
-    <div className="tracks" role="group" aria-label="Included stem recordings">
-      {audio.stems.map((stem, i) => {
-        const isSolo = i === solo
-        return (
-          <button
-            key={i}
-            type="button"
-            className="track"
-            aria-label={isSolo ? undefined : 'Solo ' + stems[i]}
-            aria-pressed={isSolo}
-            onClick={() => choose(i)}
-          >
-            <strong className="track-name"><Instrument index={i} />{stems[i]}</strong>
-            <div className="track-wave">
-              <Wave pcm={stem} count={96} />
-            </div>
-            <span className="track-action">{isSolo ? 'Unsolo' : 'Solo'}</span>
-          </button>
-        )
-      })}
-    </div>
-  ) : null
+  const tracks = useMemo(
+    () =>
+      audio?.stems.length ? (
+        <div className="tracks" role="group" aria-label="Included stem recordings">
+          {audio.stems.map((stem, i) => {
+            const isSolo = i === solo
+            return (
+              <button
+                key={i}
+                type="button"
+                className="track"
+                aria-label={isSolo ? undefined : 'Solo ' + stems[i]}
+                aria-pressed={isSolo}
+                onClick={() => choose(i)}
+              >
+                <strong className="track-name"><Instrument index={i} />{stems[i]}</strong>
+                <div className="track-wave">
+                  <Wave pcm={stem} count={96} />
+                </div>
+                <span className="track-action">{isSolo ? 'Unsolo' : 'Solo'}</span>
+              </button>
+            )
+          })}
+        </div>
+      ) : null,
+    [audio, solo],
+  )
 
   const controls = pcm ? (
     <div className="transport">
@@ -121,25 +172,32 @@ export function usePlayer(result: Result | undefined) {
         type="button"
         className={'play' + (playing ? ' playing' : '')}
         aria-label={playing ? 'Pause' : 'Play'}
-        onClick={() => (playing ? stop() : start(solo, position))}
+        onClick={() => (playing ? stop() : start(solo, positionRef.current))}
       />
       <div className="now">
         <span className="now-label">{error || (stems[solo] ? stems[solo] + ' solo' : 'Full mix')}</span>
-        <time className="numeric">{formatAudioTime(position)}</time>
+        <time ref={timeRef} className="numeric">{formatAudioTime(positionRef.current)}</time>
       </div>
       <div className="timeline">
-        <Wave pcm={pcm} count={240} played={duration ? position / duration : 0} />
-        <i style={{ left: (duration ? (position / duration) * 100 : 0) + '%' }} />
+        <Wave
+          pcm={pcm}
+          count={240}
+          played={duration ? positionRef.current / duration : 0}
+          gradientRef={gradientRef}
+        />
+        <i ref={playheadRef} style={{ left: (duration ? (positionRef.current / duration) * 100 : 0) + '%' }} />
         <input
+          ref={rangeRef}
           aria-label="Playback position"
           type="range"
           min={0}
           max={duration}
           step={0.01}
-          value={position}
+          defaultValue={positionRef.current}
           onChange={(e) => {
             const t = +e.target.value
-            move(t)
+            lastSecond.current = -1
+            syncPlayhead(t, duration)
             if (playing) start(solo, t)
           }}
         />

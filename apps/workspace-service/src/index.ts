@@ -14,7 +14,12 @@ import { loadConfig } from './config.ts'
 
 const config = loadConfig()
 const { origin, bucket: Bucket, port, hostname } = config
-const sql = postgres(config.database, { ssl: config.databaseTLS })
+const sql = postgres(config.database, {
+  ssl: config.databaseTLS,
+  max: 10,
+  idle_timeout: 20,
+  connect_timeout: 10,
+})
 const r2 = new S3Client(config.storage)
 await r2.send(new HeadBucketCommand({ Bucket }))
 const storage: Storage = {

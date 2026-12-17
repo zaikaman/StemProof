@@ -1,6 +1,5 @@
 import type postgres from 'postgres'
 import { randomUUID } from 'node:crypto'
-import { setTimeout as pause } from 'node:timers/promises'
 import { resolve } from 'node:path'
 import { createApi } from '../../receipt-service/src/api.ts'
 import { capture } from '../../receipt-service/src/capture.ts'
@@ -17,6 +16,9 @@ export async function receiptStore(sql: postgres.Sql): Promise<ReceiptStore> {
    profile text, hash text, state text not null, created bigint not null, due bigint not null,
    attempts int not null default 0, ledger int, reason text, lease uuid, expires bigint,
    capture text, bundle text, completed bigint, primary key(profile,hash))`
+  await sql`create index if not exists receipt_jobs_due_idx on receipt_jobs (due, expires) where state in ('pending_rpc', 'waiting_archive', 'assembling')`
+  await sql`create index if not exists receipt_jobs_observation_idx on receipt_jobs (created) where capture is null and state = 'pending_rpc'`
+  await sql`create index if not exists receipt_jobs_lease_idx on receipt_jobs (lease) where lease is not null`
   const fields = sql`profile,hash as "txHash",state,created::float8,due::float8,attempts,ledger,reason`
   const active = (j: Lease, now: number) =>
     sql`profile=${j.profile} and hash=${j.txHash} and lease=${j.lease} and expires>${now}`
@@ -111,6 +113,45 @@ export async function hostedReceipts(sql: postgres.Sql, origin: string, signal: 
   const profile = { ...TESTNET, exnode: process.env.EXNODE_PATH ?? resolve('bin/exnode') }
   await checkBinary(profile.exnode, signal)
   const store = await receiptStore(sql)
+  let wakeWaiter: (() => void) | null = null
+  const wake = () => {
+    const fn = wakeWaiter
+    if (fn) {
+      wakeWaiter = null
+      fn()
+    }
+  }
+  const wait = (ms: number) =>
+    new Promise<void>((resolve) => {
+      if (signal.aborted) {
+        resolve()
+        return
+      }
+      const onAbort = () => {
+        clearTimeout(id)
+        wakeWaiter = null
+        resolve()
+      }
+      const id = setTimeout(() => {
+        signal.removeEventListener('abort', onAbort)
+        wakeWaiter = null
+        resolve()
+      }, ms)
+      wakeWaiter = () => {
+        clearTimeout(id)
+        signal.removeEventListener('abort', onAbort)
+        resolve()
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+    })
+  const notifyingStore: ReceiptStore = {
+    ...store,
+    async register(profileName, hash, now) {
+      const job = await store.register(profileName, hash, now)
+      wake()
+      return job
+    },
+  }
   async function loop() {
     let cleanup = 0
     while (!signal.aborted) {
@@ -123,9 +164,9 @@ export async function hostedReceipts(sql: postgres.Sql, origin: string, signal: 
       } catch {
         console.error('Hosted receipt worker unavailable')
       }
-      await pause(2500, undefined, { signal }).catch(() => {})
+      await wait(2500)
     }
   }
   void loop()
-  return createApi(store, profile.profile, [origin])
+  return createApi(notifyingStore, profile.profile, [origin])
 }

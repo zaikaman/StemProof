@@ -1,6 +1,6 @@
 import type { usePreview } from '@stemproof/ui/preview'
 import { Mark } from '@stemproof/ui/site'
-import session from '../session.webp?inline'
+import session from '@stemproof/session-image'
 import { instruments } from './chapters'
 
 export function Gatefold() {

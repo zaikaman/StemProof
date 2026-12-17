@@ -319,13 +319,12 @@ export async function connectWallet(
 
 export async function testnetBalance(account: string) {
   const server = rpcServer(TESTNET)
-  await checkNetwork(server, TESTNET)
   const key = xdr.LedgerKey.account(
     new xdr.LedgerKeyAccount({
       accountId: Keypair.fromPublicKey(account).xdrAccountId(),
     }),
   )
-  const { entries } = await server.getLedgerEntries(key)
+  const [, { entries }] = await Promise.all([checkNetwork(server, TESTNET), server.getLedgerEntries(key)])
 
   const entry = entries[0]?.val
   return entry?.type === 'account' ? entry.account.balance.toString() : null

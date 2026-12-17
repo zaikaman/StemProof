@@ -180,7 +180,8 @@ function DesktopLanding({
   const [faceUrl, setFaceUrl] = useState('')
   const { jump } = useMotion(root, setChapter, music)
   useEffect(() => {
-    setFaceUrl(pressRecordUrl(768))
+    const id = requestAnimationFrame(() => setFaceUrl(pressRecordUrl(768)))
+    return () => cancelAnimationFrame(id)
   }, [])
   useEffect(() => {
     if (chapter !== 1 && music.solo !== -1) music.mix(-1)

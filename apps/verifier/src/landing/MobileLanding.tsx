@@ -1,7 +1,7 @@
 import { Mark } from '@stemproof/ui/site'
 import type { usePreview } from '@stemproof/ui/preview'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import session from '../session.webp?inline'
+import session from '@stemproof/session-image'
 import { chapters, instruments, lastChapter } from './chapters'
 import { Waveform } from './Objects'
 import './mobile.css'

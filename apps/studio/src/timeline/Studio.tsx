@@ -1,14 +1,104 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { Instrument, Fingerprint, IconChevronDown, IconSliders, SleevePrint, StatusBadge } from '@stemproof/ui'
+import { loadWasmModule } from '@stemproof/wasm-source'
 import RenderWorker from '../audio/renderWorker?worker&inline'
 import { unhex } from '../keys/keyfile'
 import type { MonoSource } from '../media/import'
 import { encodeRecipe, originalMix, type Arrangement } from '../orders/project'
-import { createTimeline, type Render } from './store'
+import { createTimeline, type Render, type TimelineStore } from './store'
 import { Track, parts, FrameInput } from './Track'
 import { Transport } from './Transport'
 import './timeline.css'
+
+const RenderSummary = memo(function RenderSummary({ store }: { store: TimelineStore }) {
+  const render = useStore(store, (s) => s.render)
+  if (!render) return null
+  return (
+    <span className="sp-field-hint sp-mono">
+      SHA-256 {render.hash.slice(0, 10)}…{render.hash.slice(-8)} · {render.clipped} clipped
+    </span>
+  )
+})
+
+const PrecisionMatrix = memo(function PrecisionMatrix({
+  store,
+  orderId,
+  locked,
+}: {
+  store: TimelineStore
+  orderId: string
+  locked: boolean
+}) {
+  const recipe = useStore(store, (s) => s.recipe)
+  const render = useStore(store, (s) => s.render)
+  const edit = useStore(store, (s) => s.edit)
+  return (
+    <>
+      <div className="mix-advanced-head">
+        <div>
+          <strong>Precision frame &amp; gain matrix</strong>
+          <p className="sp-field-hint">Sample-accurate 48 kHz frame positions and Q16 gain multipliers.</p>
+        </div>
+        <div className="mix-master-frame-box">
+          <FrameInput
+            name="Master frames"
+            label="Master frames"
+            value={recipe.masterFrames}
+            disabled={locked}
+            change={(n) => edit(0, n)}
+          />
+        </div>
+      </div>
+      <div className="overflow-x-auto mt-3">
+        <table className="sp-table mix-matrix-table">
+          <thead>
+            <tr>
+              <th>Part</th>
+              <th>In frame</th>
+              <th>Out frame</th>
+              <th>Start frame</th>
+              <th>Gain Q16</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recipe.tracks.map((track, slot) => (
+              <tr key={parts[slot]}>
+                <td>
+                  <span className="flex items-center gap-2">
+                    <Instrument index={slot} />
+                    <strong>{parts[slot]}</strong>
+                  </span>
+                </td>
+                {(['inFrame', 'outFrame', 'startFrame', 'gainQ16'] as const).map((key, i) => (
+                  <td key={key}>
+                    <FrameInput
+                      hideLabel
+                      name={parts[slot] + ' ' + ['in', 'out', 'start', 'gain Q16'][i]}
+                      label={['In frame', 'Out frame', 'Start frame', 'Gain Q16'][i]!}
+                      disabled={locked || !(127 & [4, 4, 8, 16][i]!)}
+                      value={track[key]}
+                      change={(n) => edit(slot, { [key]: n })}
+                    />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mix-hash mt-3 pt-3 border-t border-[var(--border-faint)]">
+        <Fingerprint label="Preview session" value={orderId} />
+        {render && (
+          <p className="sp-field-hint">
+            Master SHA-256 <code className="sp-mono break-all">{render.hash}</code> · {render.clipped}{' '}
+            clipped frames
+          </p>
+        )}
+      </div>
+    </>
+  )
+})
 
 export function Studio({
   sources,
@@ -22,16 +112,27 @@ export function Studio({
   onChange: (value: Arrangement) => void
 }) {
   const [store] = useState(() => createTimeline(sources, originalMix(sources)))
-  const state = useStore(store)
-  const { recipe, render, revision } = state
+  const recipe = useStore(store, (s) => s.recipe)
+  const revision = useStore(store, (s) => s.revision)
+  const dirty = useStore(store, (s) => s.dirty)
+  const canUndo = useStore(store, (s) => s.canUndo)
+  const canRedo = useStore(store, (s) => s.canRedo)
+  const storeError = useStore(store, (s) => s.error)
+  const undo = useStore(store, (s) => s.undo)
+  const redo = useStore(store, (s) => s.redo)
+  const restore = useStore(store, (s) => s.restore)
+  const savePoint = useStore(store, (s) => s.savePoint)
   const [error, fail] = useState('')
   const [zoom, setZoom] = useState(1)
   const [message, report] = useState('')
   const [showAdvanced, setShowAdvanced] = useState(false)
   const root = useRef<HTMLElement>(null)
   const worker = useRef<Worker | null>(null)
+  const workerReady = useRef(false)
+  const pendingRecipe = useRef<{ revision: number; recipe: Uint8Array<ArrayBuffer> } | null>(null)
   const locked = false
   useEffect(() => {
+    let active = true
     try {
       const w = (worker.current = new RenderWorker())
       w.onmessage = ({ data }: { data: Render & { error?: string } }) => {
@@ -40,15 +141,31 @@ export function Studio({
         else store.getState().accept(data)
       }
       w.onerror = () => fail('Audio worker stopped. Reopen this project to retry.')
-      const copies = sources.map((s) => s.pcm.slice())
-      w.postMessage(
-        { sources: copies },
-        copies.map((c) => c.buffer),
-      )
+      void loadWasmModule()
+        .then((wasmModule) => {
+          if (!active || worker.current !== w) return
+          const copies = sources.map((s) => s.pcm.slice())
+          w.postMessage(
+            { wasmModule, sources: copies },
+            copies.map((c) => c.buffer),
+          )
+          workerReady.current = true
+          if (pendingRecipe.current) {
+            const next = pendingRecipe.current
+            pendingRecipe.current = null
+            w.postMessage(next)
+          }
+        })
+        .catch(() => {
+          if (active) fail('Cannot start the audio worker. Reopen the studio in a supported browser.')
+        })
     } catch {
       fail('Cannot start the audio worker. Reopen the studio in a supported browser.')
     }
     return () => {
+      active = false
+      workerReady.current = false
+      pendingRecipe.current = null
       worker.current?.terminate()
       worker.current = null
     }
@@ -59,7 +176,9 @@ export function Studio({
     const timer = setTimeout(() => {
       try {
         const hex = encodeRecipe(recipe.masterFrames, recipe.tracks, sources)
-        worker.current?.postMessage({ revision, recipe: unhex(hex) })
+        const payload = { revision, recipe: unhex(hex) }
+        if (worker.current && workerReady.current) worker.current.postMessage(payload)
+        else pendingRecipe.current = payload
       } catch {
         fail('Check the arrangement and reattach the original recordings.')
       }
@@ -67,7 +186,7 @@ export function Studio({
     return () => clearTimeout(timer)
   }, [recipe, revision])
   function save() {
-    state.savePoint(recipe)
+    savePoint(recipe)
     report('Checkpoint set')
   }
   return (
@@ -82,8 +201,8 @@ export function Studio({
           !(e.target instanceof HTMLInputElement)
         ) {
           e.preventDefault()
-          if (e.shiftKey) state.redo()
-          else state.undo()
+          if (e.shiftKey) redo()
+          else undo()
         }
       }}
     >
@@ -133,24 +252,24 @@ export function Studio({
         <button
           type="button"
           className="fc-btn fc-btn-secondary fc-btn-sm"
-          onClick={state.undo}
-          disabled={!state.canUndo}
+          onClick={undo}
+          disabled={!canUndo}
         >
           Undo
         </button>
         <button
           type="button"
           className="fc-btn fc-btn-secondary fc-btn-sm"
-          onClick={state.redo}
-          disabled={!state.canRedo}
+          onClick={redo}
+          disabled={!canRedo}
         >
           Redo
         </button>
         <button
           type="button"
           className="fc-btn fc-btn-secondary fc-btn-sm"
-          onClick={state.restore}
-          disabled={!state.dirty}
+          onClick={restore}
+          disabled={!dirty}
         >
           {'Restore checkpoint'}
         </button>
@@ -158,15 +277,15 @@ export function Studio({
           type="button"
           className="fc-btn fc-btn-secondary fc-btn-sm"
           onClick={() => void save()}
-          disabled={!state.dirty}
+          disabled={!dirty}
         >
           Set checkpoint
         </button>
-        <span role="status">{state.dirty ? 'Changes since checkpoint' : message}</span>
+        <span role="status">{dirty ? 'Changes since checkpoint' : message}</span>
       </div>
-      {(state.error || error) && (
+      {(storeError || error) && (
         <p className="sp-alert sp-alert-fail mt-2" role="alert">
-          {state.error || error}
+          {storeError || error}
         </p>
       )}
       <div className="mix-advanced-bar mt-4">
@@ -180,74 +299,10 @@ export function Studio({
           Advanced timing and levels
           <IconChevronDown size={14} />
         </button>
-        {render && (
-          <span className="sp-field-hint sp-mono">
-            SHA-256 {render.hash.slice(0, 10)}…{render.hash.slice(-8)} · {render.clipped} clipped
-          </span>
-        )}
+        <RenderSummary store={store} />
       </div>
       <div className="sp-card mix-advanced-panel mt-3" hidden={!showAdvanced}>
-        <div className="mix-advanced-head">
-          <div>
-            <strong>Precision frame &amp; gain matrix</strong>
-            <p className="sp-field-hint">Sample-accurate 48 kHz frame positions and Q16 gain multipliers.</p>
-          </div>
-          <div className="mix-master-frame-box">
-            <FrameInput
-              name="Master frames"
-              label="Master frames"
-              value={recipe.masterFrames}
-              disabled={locked}
-              change={(n) => state.edit(0, n)}
-            />
-          </div>
-        </div>
-        <div className="overflow-x-auto mt-3">
-          <table className="sp-table mix-matrix-table">
-            <thead>
-              <tr>
-                <th>Part</th>
-                <th>In frame</th>
-                <th>Out frame</th>
-                <th>Start frame</th>
-                <th>Gain Q16</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recipe.tracks.map((track, slot) => (
-                <tr key={parts[slot]}>
-                  <td>
-                    <span className="flex items-center gap-2">
-                      <Instrument index={slot} />
-                      <strong>{parts[slot]}</strong>
-                    </span>
-                  </td>
-                  {(['inFrame', 'outFrame', 'startFrame', 'gainQ16'] as const).map((key, i) => (
-                    <td key={key}>
-                      <FrameInput
-                        hideLabel
-                        name={parts[slot] + ' ' + ['in', 'out', 'start', 'gain Q16'][i]}
-                        label={['In frame', 'Out frame', 'Start frame', 'Gain Q16'][i]!}
-                        disabled={locked || !(127 & [4, 4, 8, 16][i]!)}
-                        value={track[key]}
-                        change={(n) => state.edit(slot, { [key]: n })}
-                      />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="mix-hash mt-3 pt-3 border-t border-[var(--border-faint)]">
-          <Fingerprint label="Preview session" value={orderId} />
-          {render && (
-            <p className="sp-field-hint">
-              Master SHA-256 <code className="sp-mono break-all">{render.hash}</code> · {render.clipped}{' '}
-              clipped frames
-            </p>
-          )}
-        </div>
+        <PrecisionMatrix store={store} orderId={orderId} locked={locked} />
       </div>
     </section>
   )

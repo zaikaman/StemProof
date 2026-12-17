@@ -1,6 +1,5 @@
 import index from '../../../../fixtures/index.json'
 import deployment from '../../../../fixtures/trust/deployment.json'
-import { importMono } from '@stemproof/generated/stemproof.js'
 import orderA from '../../../../fixtures/receipts/a/order.json'
 import orderB from '../../../../fixtures/receipts/b/order.json'
 
@@ -13,14 +12,43 @@ export const orders = [orderA, orderB]
 const entries = [...index.files, ...index.artifacts]
 export const parts = index.files.filter((file) => file.slot !== null)
 
-export async function checkedFile(path: string, signal: AbortSignal) {
+type CheckedResult = { file: Blob; pcm: Int16Array | undefined }
+const fileCache = new Map<string, Promise<CheckedResult>>()
+
+function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      },
+    )
+  })
+}
+
+async function loadImportMono() {
+  const [{ initSync, importMono }, { loadWasmModule }] = await Promise.all([
+    import('@stemproof/generated/stemproof.js'),
+    import('@stemproof/wasm-source'),
+  ])
+  initSync({ module: await loadWasmModule() })
+  return importMono
+}
+
+async function fetchAndVerifyFile(path: string): Promise<CheckedResult> {
   const entry = entries.find((e) => e.path === path)
   if (!entry) throw Error('Unknown demo file.')
   const response = await fetch(new URL('examples/' + path, demoBase), {
     credentials: 'omit',
     redirect: 'error',
     referrerPolicy: 'no-referrer',
-    signal,
   })
   if (!response.ok || !response.body) throw Error('Demo file unavailable.')
   const reader = response.body.getReader()
@@ -44,6 +72,7 @@ export async function checkedFile(path: string, signal: AbortSignal) {
   const slot = parts.find((p) => p.path === path)?.slot
   let pcm: Int16Array | undefined
   if (slot != null) {
+    const importMono = await loadImportMono()
     const source = JSON.parse(importMono(new Uint8Array(data)))
     if (
       !orders.every(
@@ -54,24 +83,39 @@ export async function checkedFile(path: string, signal: AbortSignal) {
       throw Error('Recording does not match both purchases.')
     pcm = new Int16Array(data, source.offset, source.frames)
   }
-  signal.throwIfAborted()
   return { file, pcm }
 }
 
-// Only the isolated historical comparison may supply its own trust inputs.
-export async function loadComparison(signal: AbortSignal) {
-  const paths = [
-    'masters/a.wav',
-    'masters/b.wav',
-    'briefs/a.json',
-    'briefs/b.json',
-    'trust/policy.json',
-    'trust/validators.toml',
-    'masters/recut.wav',
-    'masters/stripped.wav',
-  ]
-  const files = await Promise.all(
+export async function checkedFile(path: string, signal: AbortSignal) {
+  signal.throwIfAborted()
+  let pending = fileCache.get(path)
+  if (!pending) {
+    pending = fetchAndVerifyFile(path).catch((error) => {
+      fileCache.delete(path)
+      throw error
+    })
+    fileCache.set(path, pending)
+  }
+  return raceAbort(pending, signal)
+}
+
+async function loadExampleFiles<const T extends readonly string[]>(paths: T, signal: AbortSignal) {
+  return Promise.all(
     paths.map(async (path) => new File([(await checkedFile(path, signal)).file], path.split('/')[1]!)),
+  )
+}
+
+export async function loadComparisonCore(signal: AbortSignal) {
+  const files = await loadExampleFiles(
+    [
+      'masters/a.wav',
+      'masters/b.wav',
+      'briefs/a.json',
+      'briefs/b.json',
+      'trust/policy.json',
+      'trust/validators.toml',
+    ] as const,
+    signal,
   )
   return {
     'wav-a': files[0]!,
@@ -80,7 +124,19 @@ export async function loadComparison(signal: AbortSignal) {
     alternate: files[3]!,
     policy: files[4]!,
     validators: files[5]!,
-    recut: files[6]!,
-    stripped: files[7]!,
   }
+}
+
+export async function loadScenarioExtras(signal: AbortSignal) {
+  const files = await loadExampleFiles(['masters/recut.wav', 'masters/stripped.wav'] as const, signal)
+  return {
+    recut: files[0]!,
+    stripped: files[1]!,
+  }
+}
+
+// Only the isolated historical comparison may supply its own trust inputs.
+export async function loadComparison(signal: AbortSignal) {
+  const [core, extras] = await Promise.all([loadComparisonCore(signal), loadScenarioExtras(signal)])
+  return { ...core, ...extras }
 }

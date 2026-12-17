@@ -1,0 +1,125 @@
+import { useEffect, useState } from 'react'
+import { StatusBadge, reviewKit, openVerifier, testnetTxUrl } from '@stemproof/ui'
+import { paymentSummary, type PayoutWallet } from '@stemproof/stellar'
+import { formatXlm } from '../orders/money'
+import { download, enc, issue } from './api'
+import { recover, sign, type Journal } from './payment'
+
+type Props = { wallet: PayoutWallet | undefined }
+
+export function Delivery({ entry, wallet, close }: Props & { entry: Journal; close: () => void }) {
+  const [j, set] = useState(entry),
+    [status, message] = useState(''),
+    [error, fail] = useState('')
+  const [retry, refresh] = useState(0),
+    [busy, wait] = useState(false),
+    [file, save] = useState<File>()
+  useEffect(() => {
+    const ctrl = new AbortController()
+    void recover(entry, ctrl.signal, set, message).catch((e) => {
+      if (!ctrl.signal.aborted) fail(issue(e))
+    })
+    return () => ctrl.abort()
+  }, [entry, retry])
+  async function exportFile(recut: boolean) {
+    if (!wallet) return
+    wait(true)
+    fail('')
+    try {
+      const bytes = await sign(j, wallet, recut)
+      const name = recut ? 'recut.wav' : 'licensed.wav'
+      save(new File([bytes], name, { type: 'audio/wav' }))
+      download(name, bytes)
+    } catch (e) {
+      fail(issue(e))
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <section className="fc-band sg-form">
+      <h2>{j.brief.label}</h2>
+      <a className="sp-mono" href={testnetTxUrl(j.txHash)} target="_blank" rel="noreferrer">
+        {j.txHash}
+      </a>
+      {j.attempt?.stage === 'confirmed' && (
+        <>
+          <div>
+            <StatusBadge tone="pass">Settled · Ledger {j.attempt.ledger}</StatusBadge>
+          </div>
+          {paymentSummary(j.order, j.attempt, j.digest).transfers.map((t) => (
+            <div className="sg-pay" key={t.slot}>
+              <span>{j.stems[t.slot]?.artistName}</span>
+              <b>+{formatXlm(t.price)} XLM</b>
+              <code>{t.payee}</code>
+              <span className="sp-mono">
+                {formatXlm(t.before)} → {formatXlm(t.after)} XLM
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+      <p role="status">{status}</p>
+      {!j.proof && !j.expired && (
+        <a href="#listen" target="_blank" rel="noopener noreferrer">
+          Try the offline demo in another tab
+        </a>
+      )}
+      {error && (
+        <p role="alert">
+          {error}{' '}
+          <button
+            onClick={() => {
+              fail('')
+              refresh(retry + 1)
+            }}
+          >
+            Retry verification
+          </button>
+        </p>
+      )}
+      {j.proof && (
+        <>
+          <p>Private WAV includes the recordings and agreements. Share only with the named recipient.</p>
+          <div className="sg-row">
+            <button
+              className="fc-btn fc-btn-primary"
+              disabled={busy || wallet?.account !== j.account}
+              onClick={() => exportFile(false)}
+            >
+              Sign & download licensed WAV
+            </button>
+            <button className="fc-btn fc-btn-secondary" onClick={() => download('brief.json', enc(j.brief))}>
+              Download brief.json
+            </button>
+            <button
+              className="fc-btn fc-btn-secondary"
+              onClick={() => download('review-kit.spteam', reviewKit(j.setup.policy, j.setup.validators))}
+            >
+              Download review kit
+            </button>
+            {j.mix.masterFrames > 288000 && j.order.privateTerms.every((t) => t.flags & 64) && (
+              <button
+                className="fc-btn fc-btn-secondary"
+                disabled={busy || wallet?.account !== j.account}
+                onClick={() => exportFile(true)}
+              >
+                Create 6s recut
+              </button>
+            )}
+            {file && (
+              <button className="fc-btn fc-btn-secondary" onClick={() => openVerifier(file)}>
+                Open in verifier
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      <div>
+        <button className="fc-btn fc-btn-secondary" onClick={close}>
+          Back to studio
+        </button>
+      </div>
+    </section>
+  )
+}

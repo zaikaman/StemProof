@@ -28,6 +28,7 @@ import { ReceiptClient } from '../receipts/client'
 import { verifyReceipt } from '../receipts/verify'
 import { enc, hex, record, TESTNET, trust, type Stem } from './api'
 import type { MonoSource } from '../media/import'
+export { blocked } from './rules'
 
 type Brief = {
   schema: string
@@ -57,23 +58,8 @@ const db = new Dexie('stemproof-standing')
 db.version(1).stores({ orders: 'txHash,account,created' })
 export const orders: Table<Journal, string> = db.table('orders')
 export type { Journal }
-export function blocked(stems: Stem[], mix: Arrangement) {
-  return stems.flatMap(({ grant: g, title, artistName, frames }, i) => {
-    const t = mix.tracks[i]!
-    const needed = [
-      true,
-      true,
-      t.inFrame !== 0 || t.outFrame !== frames,
-      t.startFrame !== 0,
-      t.gainQ16 !== 65536,
-      t.mute || t.gainQ16 === 0,
-    ]
-    if (g.allowedFlags & 128) return [artistName + ' · ' + title + ' requires manual review.']
-    return ['distribution', 'private source handoff', 'trim', 'offset', 'gain', 'mute']
-      .filter((_, j) => needed[j] && !(g.allowedFlags & (1 << j)))
-      .map((op) => artistName + ' · ' + title + ' does not allow ' + op + '.')
-  })
-}
+import { blocked } from './rules'
+
 export async function checkout(
   wallet: PayoutWallet,
   stems: Stem[],
@@ -174,7 +160,22 @@ export async function recover(
 ) {
   const { order, txHash, digest, setup } = j
   const collector = new ReceiptClient(location.origin)
-  const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 5000))
+  const wait = () =>
+    new Promise<void>((resolve, reject) => {
+      if (signal.aborted) {
+        reject(signal.reason)
+        return
+      }
+      const onAbort = () => {
+        clearTimeout(id)
+        reject(signal.reason)
+      }
+      const id = setTimeout(() => {
+        signal.removeEventListener('abort', onAbort)
+        resolve()
+      }, 5000)
+      signal.addEventListener('abort', onAbort, { once: true })
+    })
   if (j.expired) {
     status('The transaction expired without settling.')
     return

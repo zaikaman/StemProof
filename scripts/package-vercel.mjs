@@ -31,7 +31,11 @@ for (const rule of headers) {
       )
   }
 }
-headers.push({ source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] })
+headers.push(
+  { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
+  { source: '/api/v2/capabilities', headers: [{ key: 'Cache-Control', value: 'public, max-age=300' }] },
+  { source: '/api/v2/stems/:id/audio', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+)
 const config = {
   framework: null,
   buildCommand: null,

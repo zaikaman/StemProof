@@ -3,7 +3,6 @@ import { IconDownload, Spinner } from '@stemproof/ui'
 import type { Slot } from './files'
 import type { Review } from './types'
 import { isVerified, original } from './report/originals'
-import { createPdf } from './report/pdf'
 import { stems } from './Payments'
 
 function download(name: string, type: string, bytes: BlobPart) {
@@ -48,6 +47,7 @@ export function ReportActions({
     setBusy(true)
     setError('')
     try {
+      const { createPdf } = await import('./report/pdf')
       const data = await createPdf({ report, manifest })
       if (run.current === id) download(name + '.pdf', 'application/pdf', data)
     } catch {

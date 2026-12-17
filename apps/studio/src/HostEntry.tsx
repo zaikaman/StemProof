@@ -1,26 +1,47 @@
 import { useEffect, useState } from 'react'
 import { initSync } from '@stemproof/generated/stemproof.js'
-import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
+import { WorkspaceShellSkeleton } from '@stemproof/ui'
+import { loadWasmModule } from '@stemproof/wasm-source'
 import './studio.css'
 import { App } from './App'
 
 let wasmReady = false
+let wasmInitPromise: Promise<boolean> | undefined
 
-function ensureStudioWasm(): boolean {
-  if (wasmReady) return true
-  try {
-    const module = Uint8Array.from(atob(wasm.slice(wasm.indexOf(',') + 1)), (c) => c.charCodeAt(0))
-    initSync({ module })
-    wasmReady = true
-    return true
-  } catch {
-    return false
+export function ensureStudioWasm(): Promise<boolean> {
+  if (wasmReady) return Promise.resolve(true)
+  if (!wasmInitPromise) {
+    wasmInitPromise = loadWasmModule()
+      .then((module) => {
+        initSync({ module })
+        wasmReady = true
+        return true
+      })
+      .catch(() => {
+        wasmInitPromise = undefined
+        return false
+      })
   }
+  return wasmInitPromise
 }
 
 export function StudioHost() {
-  const [ready] = useState(ensureStudioWasm)
-  if (!ready) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(() => (wasmReady ? 'ready' : 'loading'))
+  useEffect(() => {
+    if (wasmReady) {
+      setStatus('ready')
+      return
+    }
+    let active = true
+    void ensureStudioWasm().then((ok) => {
+      if (active) setStatus(ok ? 'ready' : 'failed')
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+  if (status === 'loading') return <WorkspaceShellSkeleton route="studio" />
+  if (status === 'failed') {
     return (
       <div className="p-6">
         <p role="alert" className="sp-alert sp-alert-fail">

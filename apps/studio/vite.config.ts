@@ -4,10 +4,24 @@ import tailwindcss from '@tailwindcss/vite'
 
 import { resolve } from 'node:path'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
   envDir: false,
-  resolve: { alias: { '@stemproof/generated': resolve(import.meta.dirname, '../../generated') } },
+  resolve: {
+    alias: {
+      '@stemproof/generated': resolve(import.meta.dirname, '../../generated'),
+      '@stemproof/wasm-source': resolve(
+        import.meta.dirname,
+        mode === 'offline' ? '../../packages/ui/src/wasmOffline.ts' : '../../packages/ui/src/wasmSite.ts',
+      ),
+      '@stemproof/preview-audio': resolve(
+        import.meta.dirname,
+        mode === 'offline'
+          ? '../../packages/ui/src/preview/assetsOffline.ts'
+          : '../../packages/ui/src/preview/assetsSite.ts',
+      ),
+    },
+  },
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
@@ -18,4 +32,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

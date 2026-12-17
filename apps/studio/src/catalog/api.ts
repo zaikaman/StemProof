@@ -3,10 +3,9 @@ import seeds from '../../../../fixtures/catalog.json'
 import { checkedFile } from '../demo/Fixtures'
 import { agreementDigest, verifyStandingGrant, validatePolicy } from '@stemproof/generated/stemproof.js'
 import type { StandingGrantInput, Purchase } from '@stemproof/stellar'
-import { checkNetwork, rpcServer } from '@stemproof/stellar'
 import { TESTNET } from '../../../../packages/stellar/src/deployment'
 import { unhex } from '../keys/keyfile'
-import { importMonoFile } from '../media/import'
+import { importMonoFile, type MonoSource } from '../media/import'
 
 export type Metadata = {
   grant: StandingGrantInput
@@ -35,36 +34,76 @@ async function request(path: string, body?: BodyInit) {
     )
   return response.json()
 }
-export async function list(): Promise<Stem[]> {
-  const preview = () =>
-    Promise.all(
-      seeds.map(async (s) => {
-        const { pcm } = await checkedFile(
-          'audio/' + parts[s.grant.slot]!.toLowerCase() + '.wav',
-          new AbortController().signal,
-        )
-        return { ...s, seeded: true, id: s.grantSignature, frames: pcm!.length }
-      }),
-    )
-  if (location.protocol === 'file:') return preview()
+type Capabilities = {
+  profile: string
+  checkout: string
+  deploymentWasmHash: string
+}
+let capsPromise: Promise<Capabilities | null> | undefined
+let stemsCache: { at: number; promise: Promise<Stem[]> } | undefined
+const STEMS_TTL_MS = 15_000
+const audioCache = new Map<string, Promise<MonoSource>>()
+const MAX_AUDIO_CACHE = 12
+
+async function previewStems(): Promise<Stem[]> {
+  return Promise.all(
+    seeds.map(async (s) => {
+      const { pcm } = await checkedFile(
+        'audio/' + parts[s.grant.slot]!.toLowerCase() + '.wav',
+        new AbortController().signal,
+      )
+      return { ...s, seeded: true, id: s.grantSignature, frames: pcm!.length }
+    }),
+  )
+}
+
+async function fetchCapabilities(): Promise<Capabilities | null> {
   const response = await fetch('/api/v2/capabilities', { credentials: 'omit', redirect: 'error' })
   if (
     (response.status === 404 || !response.headers.get('content-type')?.includes('application/json')) &&
     ['localhost', '127.0.0.1'].includes(location.hostname)
   )
-    return preview()
+    return null
   if (!response.ok) throw Error('Catalog unavailable.')
-  const caps = await response.json(),
-    stems = await request('stems')
+  return response.json()
+}
+
+export async function list(force = false): Promise<Stem[]> {
+  if (location.protocol === 'file:') return previewStems()
+  if (force) {
+    capsPromise = undefined
+    stemsCache = undefined
+  }
+  if (!capsPromise) {
+    capsPromise = fetchCapabilities().catch((err) => {
+      capsPromise = undefined
+      throw err
+    })
+  }
+  const now = Date.now()
+  if (!stemsCache || now - stemsCache.at > STEMS_TTL_MS) {
+    const pending = request('stems') as Promise<Stem[]>
+    pending.catch(() => {
+      if (stemsCache?.promise === pending) stemsCache = undefined
+    })
+    stemsCache = { at: now, promise: pending }
+  }
+  const stemsPromise = stemsCache.promise
+  const caps = await capsPromise
+  if (!caps) {
+    void stemsPromise.catch(() => {})
+    return previewStems()
+  }
   if (
     caps.profile !== TESTNET.epoch ||
     caps.checkout !== TESTNET.checkout ||
     caps.deploymentWasmHash !== TESTNET.deploymentWasmHash
   )
     throw Error('Testnet deployment mismatch.')
-  return stems
+  return stemsPromise
 }
-export async function audio(stem: Stem) {
+
+async function loadAudio(stem: Stem): Promise<MonoSource> {
   const g = stem.grant
   if (
     g.networkId !== TESTNET.networkId ||
@@ -90,7 +129,29 @@ export async function audio(stem: Stem) {
   if (recording.frames !== stem.frames) throw Error('Recording length mismatch.')
   return recording
 }
+
+export function audio(stem: Stem): Promise<MonoSource> {
+  const key = `${stem.id}:${stem.grant.source}:${stem.frames}`
+  const hit = audioCache.get(key)
+  if (hit) {
+    audioCache.delete(key)
+    audioCache.set(key, hit)
+    return hit
+  }
+  const pending = loadAudio(stem).catch((err) => {
+    audioCache.delete(key)
+    throw err
+  })
+  audioCache.set(key, pending)
+  if (audioCache.size > MAX_AUDIO_CACHE) {
+    const oldest = audioCache.keys().next().value
+    if (oldest !== undefined) audioCache.delete(oldest)
+  }
+  return pending
+}
+
 export async function trust() {
+  const { checkNetwork, rpcServer } = await import('@stemproof/stellar')
   const [{ policy, validators }, head] = await Promise.all([
     request('trust'),
     checkNetwork(rpcServer(TESTNET), TESTNET),
@@ -117,7 +178,9 @@ export async function publish(meta: Metadata, wav: Uint8Array<ArrayBuffer>) {
   const data = new FormData()
   data.set('metadata', JSON.stringify(meta))
   data.set('audio', new Blob([wav], { type: 'audio/wav' }), 'stem.wav')
-  return (await request('stems', data)).id as string
+  const result = await request('stems', data)
+  stemsCache = undefined
+  return result.id as string
 }
 export const record = (purchase: Purchase, txHash: string, stemIds: string[]) =>
   request('orders', enc({ purchase, txHash, stemIds }))

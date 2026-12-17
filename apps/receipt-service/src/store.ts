@@ -1,4 +1,4 @@
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -25,15 +25,51 @@ const migration = readFileSync(new URL('./migrations/001_jobs.sql', import.meta.
 
 export class Store {
   readonly #db: DatabaseSync
+  readonly #stmtReady: StatementSync
+  readonly #stmtGet: StatementSync
+  readonly #stmtBundle: StatementSync
+  readonly #stmtRegister: StatementSync
+  readonly #stmtClaim: StatementSync
+  readonly #stmtRelease: StatementSync
+  readonly #stmtCaptured: StatementSync
+  readonly #stmtPublish: StatementSync
+  readonly #stmtBlock: StatementSync
+  readonly #stmtRetry: StatementSync
 
   constructor(directory: string) {
     const db = this.#db = new DatabaseSync(join(directory, 'receipts.sqlite'))
     try {
-      db.exec('PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;')
+      db.exec('PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-16000;')
       const version = db.prepare('PRAGMA user_version').get()?.user_version
       if (version !== 0 && version !== 1) throw new Error('Unsupported collector database')
       // Prove write access even when the schema already exists.
       db.exec('BEGIN IMMEDIATE;' + migration + 'COMMIT;')
+      this.#stmtReady = db.prepare('SELECT 1 FROM jobs LIMIT 1')
+      this.#stmtGet = db.prepare(`SELECT ${columns} FROM jobs WHERE profile=? AND txHash=?`)
+      this.#stmtBundle = db.prepare("SELECT bundle FROM jobs WHERE profile=? AND txHash=? AND state='available'")
+      this.#stmtRegister = db.prepare(`INSERT INTO jobs(profile,txHash,state,created,due)
+        VALUES(?,?,'pending_rpc',?,?)
+        ON CONFLICT(profile,txHash) DO UPDATE SET state='pending_rpc',
+          created=excluded.created, due=excluded.due, attempts=0, reason=NULL
+        WHERE jobs.state='blocked' AND jobs.reason='unobserved' AND jobs.capture IS NULL`)
+      this.#stmtClaim = db.prepare(`UPDATE jobs SET lease=?, expires=?,
+        state=CASE WHEN capture IS NULL THEN 'pending_rpc' ELSE 'assembling' END
+        WHERE rowid = (SELECT rowid FROM jobs
+          WHERE state IN ('pending_rpc','waiting_archive','assembling')
+          AND due <= ? AND (expires IS NULL OR expires <= ?)
+          ORDER BY due,rowid LIMIT 1)
+        RETURNING ${columns},lease,capture`)
+      this.#stmtRelease = db.prepare(`UPDATE jobs SET lease=NULL,expires=NULL,
+          state=CASE WHEN capture IS NULL THEN 'pending_rpc' ELSE 'waiting_archive' END
+        WHERE profile=? AND txHash=? AND lease=?`)
+      this.#stmtCaptured = db.prepare(`UPDATE jobs SET lease=NULL,expires=NULL,state='waiting_archive',reason=NULL,capture=?,ledger=?,due=?,attempts=0
+        WHERE profile=? AND txHash=? AND lease=? AND expires>?`)
+      this.#stmtPublish = db.prepare(`UPDATE jobs SET lease=NULL,expires=NULL,state='available',reason=NULL,bundle=?,completed=?
+        WHERE profile=? AND txHash=? AND lease=? AND expires>?`)
+      this.#stmtBlock = db.prepare(`UPDATE jobs SET lease=NULL,expires=NULL,state='blocked',reason=?
+        WHERE profile=? AND txHash=? AND lease=? AND expires>?`)
+      this.#stmtRetry = db.prepare(`UPDATE jobs SET lease=NULL,expires=NULL,state=?,reason=?,due=?,attempts=attempts+1
+        WHERE profile=? AND txHash=? AND lease=? AND expires>?`)
     } catch (error) {
       db.close()
       throw error
@@ -45,7 +81,7 @@ export class Store {
   }
 
   ready() {
-    return this.#db.prepare('SELECT 1 FROM jobs LIMIT 1').all().length <= 1
+    return this.#stmtReady.all().length <= 1
   }
 
   cleanup(now: number) {
@@ -53,13 +89,11 @@ export class Store {
   }
 
   get(profile: string, txHash: string): Job | undefined {
-    return this.#db.prepare(`SELECT ${columns} FROM jobs WHERE profile=? AND txHash=?`)
-      .get(profile, txHash) as Job | undefined
+    return this.#stmtGet.get(profile, txHash) as Job | undefined
   }
 
   bundle(profile: string, txHash: string) {
-    return this.#db.prepare("SELECT bundle FROM jobs WHERE profile=? AND txHash=? AND state='available'")
-      .get(profile, txHash)?.bundle as string | undefined
+    return this.#stmtBundle.get(profile, txHash)?.bundle as string | undefined
   }
 
   register(profile: string, txHash: string, now: number): Job {
@@ -69,12 +103,7 @@ export class Store {
     db.exec('BEGIN IMMEDIATE')
     try {
       this.cleanup(now)
-      db.prepare(`INSERT INTO jobs(profile,txHash,state,created,due)
-        VALUES(?,?,'pending_rpc',?,?)
-        ON CONFLICT(profile,txHash) DO UPDATE SET state='pending_rpc',
-          created=excluded.created, due=excluded.due, attempts=0, reason=NULL
-        WHERE jobs.state='blocked' AND jobs.reason='unobserved' AND jobs.capture IS NULL`)
-        .run(profile, txHash, now, now)
+      this.#stmtRegister.run(profile, txHash, now, now)
       const job = this.get(profile, txHash)!
       db.exec('COMMIT')
       return job
@@ -85,13 +114,7 @@ export class Store {
   }
 
   claim(now: number): Lease | undefined {
-    const row = this.#db.prepare(`UPDATE jobs SET lease=?, expires=?,
-      state=CASE WHEN capture IS NULL THEN 'pending_rpc' ELSE 'assembling' END
-      WHERE rowid = (SELECT rowid FROM jobs
-        WHERE state IN ('pending_rpc','waiting_archive','assembling')
-        AND due <= ? AND (expires IS NULL OR expires <= ?)
-        ORDER BY due,rowid LIMIT 1)
-      RETURNING ${columns},lease,capture`).get(randomUUID(), now + LEASE_MS, now, now) as
+    const row = this.#stmtClaim.get(randomUUID(), now + LEASE_MS, now, now) as
         (Job & { lease:string, capture:string|null }) | undefined
     if (!row) return
     return { ...row, capture: row.capture ? JSON.parse(row.capture) as Capture : null }
@@ -99,38 +122,32 @@ export class Store {
 
   // Only the current claimant may finish a job. A killed process loses its token
   // when the lease expires. The token also fences late asynchronous completions.
-  #finish(job: Lease, now: number, set: string, ...values: SQLInputValue[]) {
-    return this.#db.prepare(`UPDATE jobs SET lease=NULL,expires=NULL,${set}
-      WHERE profile=? AND txHash=? AND lease=? AND expires>?`)
-      .run(...values, job.profile, job.txHash, job.lease, now).changes === 1
+  #finish(stmt: StatementSync, job: Lease, now: number, ...values: SQLInputValue[]) {
+    return stmt.run(...values, job.profile, job.txHash, job.lease, now).changes === 1
   }
 
   release(job: Lease) {
-    this.#db.prepare(`UPDATE jobs SET lease=NULL,expires=NULL,
-        state=CASE WHEN capture IS NULL THEN 'pending_rpc' ELSE 'waiting_archive' END
-      WHERE profile=? AND txHash=? AND lease=?`).run(job.profile,job.txHash,job.lease)
+    this.#stmtRelease.run(job.profile, job.txHash, job.lease)
   }
 
   captured(job: Lease, record: Capture, now: number) {
     if (job.capture || record.txHash !== job.txHash || !Number.isInteger(record.ledger) ||
         record.ledger < 1 || record.ledger > 0xffffffff) throw new CollectionError('contradiction')
-    return this.#finish(job, now, "state='waiting_archive',reason=NULL,capture=?,ledger=?,due=?,attempts=0",
-      JSON.stringify(record), record.ledger, now)
+    return this.#finish(this.#stmtCaptured, job, now, JSON.stringify(record), record.ledger, now)
   }
 
   publish(job: Lease, bundle: string, now: number) {
     if (!job.capture || !bundle || Buffer.byteLength(bundle) > MAX_BUNDLE) throw new CollectionError('unsupported')
-    return this.#finish(job, now, "state='available',reason=NULL,bundle=?,completed=?", bundle, now)
+    return this.#finish(this.#stmtPublish, job, now, bundle, now)
   }
 
   block(job: Lease, reason: Permanent, now: number) {
-    return this.#finish(job, now, "state='blocked',reason=?", reason)
+    return this.#finish(this.#stmtBlock, job, now, reason)
   }
 
   retry(job: Lease, reason: Temporary | null, now: number, hint?: number) {
     const due = now + 1000 * delaySeconds(job.attempts, hint)
-    return this.#finish(job, now, 'state=?,reason=?,due=?,attempts=attempts+1',
-      job.capture ? 'waiting_archive' : 'pending_rpc', reason, due)
+    return this.#finish(this.#stmtRetry, job, now, job.capture ? 'waiting_archive' : 'pending_rpc', reason, due)
   }
 }
 

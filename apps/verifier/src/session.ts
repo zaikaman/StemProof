@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { replayPolicies, pinned } from './campaign'
+import { loadWasmModule } from '@stemproof/wasm-source'
+import { replayPolicies, pinnedAny } from './campaign'
 import ReviewWorker from './worker?worker&inline'
 import type { Reply, Request, Result } from './worker'
 import { read, sha256, type External, type Inputs, type Slot } from './files'
@@ -16,18 +17,38 @@ interface Session {
 }
 const empty = (): Session => ({ previews: {}, reviews: {} })
 
-function verify(request: Request, signal: AbortSignal): Promise<Result> {
+interface WarmWorker {
+  worker: Worker
+  initialized: boolean
+}
+
+function verify(
+  request: Request,
+  signal: AbortSignal,
+  getWorker: () => WarmWorker,
+  dropWorker: () => void,
+): Promise<Result> {
   signal.throwIfAborted()
   return new Promise((resolve, reject) => {
-    const worker = new ReviewWorker()
+    const entry = getWorker()
+    const { worker } = entry
+    let settled = false
     const timeout = setTimeout(() => finish('TIMEOUT'), 30_000)
     const cancel = () => finish('CANCELLED')
     function finish(reply: Reply | 'TIMEOUT' | 'CANCELLED' | 'WORKER_ERROR') {
+      if (settled) return
+      settled = true
       clearTimeout(timeout)
       signal.removeEventListener('abort', cancel)
-      worker.terminate()
-      if (typeof reply !== 'string' && 'result' in reply) resolve(reply.result)
-      else
+      worker.onerror = null
+      worker.onmessageerror = null
+      worker.onmessage = null
+      if (typeof reply !== 'string' && 'result' in reply) {
+        entry.initialized = true
+        resolve(reply.result)
+      } else {
+        if (typeof reply === 'string' || reply.error === 'INIT_FAILED') dropWorker()
+        else entry.initialized = true
         reject(
           new Error(
             'Review stopped (' +
@@ -35,18 +56,24 @@ function verify(request: Request, signal: AbortSignal): Promise<Result> {
               '). Select your file again.',
           ),
         )
+      }
     }
     signal.addEventListener('abort', cancel, { once: true })
     worker.onerror = worker.onmessageerror = () => finish('WORKER_ERROR')
     worker.onmessage = ({ data }: MessageEvent<Reply>) => finish(data)
-    try {
+    const send = async () => {
+      let payload: Request = request
+      if (!entry.initialized) {
+        const wasmModule = await loadWasmModule()
+        if (settled || signal.aborted) return
+        payload = { ...request, wasmModule }
+      }
       worker.postMessage(
-        request,
+        payload,
         request.backup ? [request.wav.buffer, request.backup.buffer] : [request.wav.buffer],
       )
-    } catch {
-      finish('WORKER_ERROR')
     }
+    send().catch(() => finish('WORKER_ERROR'))
   })
 }
 
@@ -67,8 +94,22 @@ async function preview(kind: External, bytes: Uint8Array<ArrayBuffer>): Promise<
 export function useSession() {
   const run = useRef(0)
   const paused = useRef(false)
+  const workerRef = useRef<WarmWorker | null>(null)
   const [files, setFiles] = useState<Inputs>({})
   const [session, setSession] = useState<Session>(empty)
+  function dropWorker() {
+    if (workerRef.current) {
+      workerRef.current.worker.terminate()
+      workerRef.current = null
+    }
+  }
+  function getWorker(): WarmWorker {
+    if (!workerRef.current) {
+      workerRef.current = { worker: new ReviewWorker(), initialized: false }
+    }
+    return workerRef.current
+  }
+  useEffect(() => dropWorker, [])
   function select(id?: keyof Inputs, file?: File) {
     paused.current = false
     run.current++
@@ -92,6 +133,7 @@ export function useSession() {
   }
   useEffect(() => {
     if (paused.current) return
+    if (!files['wav-a'] && !files['wav-b']) dropWorker()
     const id = ++run.current
     const controller = new AbortController()
     const { signal } = controller
@@ -102,12 +144,15 @@ export function useSession() {
     async function start() {
       const previews: Session['previews'] = {}
       const trust = { brief: new Uint8Array(0), policy: new Uint8Array(0), validators: new Uint8Array(0) }
-      for (const key of ['brief', 'policy', 'validators'] as const) {
-        const file = files[key]
-        if (!file) continue
-        trust[key] = await read(file, key, signal)
-        previews[key] = await preview(key, trust[key])
-      }
+      await Promise.all(
+        (['brief', 'policy', 'validators'] as const).map(async (key) => {
+          const file = files[key]
+          if (!file) return
+          const bytes = await read(file, key, signal)
+          trust[key] = bytes
+          previews[key] = await preview(key, bytes)
+        }),
+      )
       if (!current()) return
       setSession({ previews, reviews: {} })
       // Keep one WASM heap alive at a time, even when comparing two maximum-size packages.
@@ -117,14 +162,19 @@ export function useSession() {
         if (!file || !current()) continue
         update(slot, { loading: true })
         try {
-          const wav = await read(file, 'wav', signal)
-          const backup = sidecar ? await read(sidecar, 'backup', signal) : undefined
-          if (files.policy && replayPolicies.has(files.policy) &&
-            !(await pinned('masters/a.wav',wav)) && !(await pinned('masters/b.wav',wav))) {
+          const [wav, backup] = await Promise.all([
+            read(file, 'wav', signal),
+            sidecar ? read(sidecar, 'backup', signal) : Promise.resolve(undefined),
+          ])
+          if (
+            files.policy &&
+            replayPolicies.has(files.policy) &&
+            !(await pinnedAny(['masters/a.wav', 'masters/b.wav'], wav))
+          ) {
             update(slot,{error:'This recording differs from the original replay. Use independent trust for your own work.'})
             continue
           }
-          const result = await verify({ wav, backup, ...trust }, signal)
+          const result = await verify({ wav, backup, ...trust }, signal, getWorker, dropWorker)
           update(slot, { result })
         } catch (e) {
           update(slot, { error: e instanceof Error ? e.message : 'Review failed. Select the file again.' })

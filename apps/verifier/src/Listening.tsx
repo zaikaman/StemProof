@@ -1,5 +1,5 @@
 import { Scenarios } from './Scenarios'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AppShell,
   StudioHeading,
@@ -15,7 +15,12 @@ import {
   SleevePrint,
 } from '@stemproof/ui'
 import { downloads } from './exampleDownloads'
-import { loadComparison } from '@stemproof/studio-host'
+import {
+  loadComparisonCore,
+  loadScenarioExtras,
+  type ComparisonCore,
+  type ComparisonExtras,
+} from '@stemproof/demo-fixtures'
 import { download, saveExample } from './campaign'
 import { useSession } from './session'
 import { usePlayer } from './Player'
@@ -30,7 +35,8 @@ const stepLabels = ['1. Listen', '2. Compare', '3. Switch campaign']
 
 export function Listening() {
   const session = useSession()
-  const [files, set] = useState<Awaited<ReturnType<NonNullable<typeof loadComparison>>>>()
+  const [files, set] = useState<ComparisonCore & Partial<ComparisonExtras>>()
+  const extrasRef = useRef<Promise<ComparisonExtras> | null>(null)
   const [error, fail] = useState('')
   const [attempt, retry] = useState(0)
   const [side, choose] = useState<'a' | 'b'>('a')
@@ -41,8 +47,9 @@ export function Listening() {
 
   useEffect(() => {
     const controller = new AbortController()
+    extrasRef.current = null
     fail('')
-    void loadComparison?.(controller.signal)
+    void loadComparisonCore?.(controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return
         set(data)
@@ -53,6 +60,14 @@ export function Listening() {
           policy: data.policy,
           validators: data.validators,
         })
+        if (loadScenarioExtras) {
+          const extrasPromise = loadScenarioExtras(controller.signal).then((extras) => {
+            if (!controller.signal.aborted) set((prev) => (prev ? { ...prev, ...extras } : prev))
+            return extras
+          })
+          extrasPromise.catch(() => {})
+          extrasRef.current = extrasPromise
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted)
@@ -372,7 +387,13 @@ export function Listening() {
                     ) : null}
                   </div>
 
-                  {!changed && match && <Scenarios files={files} order={left.report.context.orderDigest} />}
+                  {!changed && match && (
+                    <Scenarios
+                      files={files}
+                      order={left.report.context.orderDigest}
+                      loadExtras={extrasRef.current ? () => extrasRef.current! : undefined}
+                    />
+                  )}
                   <details>
                     <summary className="sp-link-btn">
                       {changed ? 'Download original replay files' : 'Save this comparison for offline review'}

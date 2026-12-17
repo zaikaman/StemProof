@@ -1,11 +1,10 @@
 import { initSync } from '@stemproof/generated/stemproof.js'
-import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
 import { parts, reason } from '../export/wire'
 import { openOriginal, type Original } from './open'
 import { prepareRecut, type Recut } from './session'
 import { saveRecut } from './save'
 
-initSync({ module: Uint8Array.from(atob(wasm.slice(wasm.indexOf(',') + 1)), c => c.charCodeAt(0)) })
+let initialized = false
 
 export type Selection = Partial<Record<'wav' | 'backup' | 'brief' | 'policy' | 'validators', File>>
 export type Request =
@@ -54,9 +53,14 @@ async function run(request: Request) {
 }
 
 export type Response = Awaited<ReturnType<typeof run>> | { action: 'error'; detail: string }
-self.onmessage = async ({ data }: MessageEvent<{ id: number; request: Request }>) => {
-  const { id, request } = data
+self.onmessage = async ({ data }: MessageEvent<{ id: number; request: Request; wasmModule?: WebAssembly.Module }>) => {
+  const { id, request, wasmModule } = data
   try {
+    if (!initialized) {
+      if (!wasmModule) throw Error('Missing WASM module')
+      initSync({ module: wasmModule })
+      initialized = true
+    }
     self.postMessage({ id, result: await run(request) })
   } catch (error) {
     self.postMessage({ id, result: { action: 'error', detail: reason(error) } })

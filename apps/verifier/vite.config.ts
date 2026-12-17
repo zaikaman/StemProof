@@ -45,6 +45,26 @@ export default defineConfig(({ mode }) => ({
   resolve: {
     alias: {
       '@stemproof/generated': resolve(import.meta.dirname, '../../generated'),
+      '@stemproof/wasm-source': resolve(
+        import.meta.dirname,
+        mode === 'offline' ? '../../packages/ui/src/wasmOffline.ts' : '../../packages/ui/src/wasmSite.ts',
+      ),
+      '@stemproof/preview-audio': resolve(
+        import.meta.dirname,
+        mode === 'offline'
+          ? '../../packages/ui/src/preview/assetsOffline.ts'
+          : '../../packages/ui/src/preview/assetsSite.ts',
+      ),
+      '@stemproof/session-image': resolve(
+        import.meta.dirname,
+        mode === 'offline'
+          ? 'src/landing/sessionImageOffline.ts'
+          : 'src/landing/sessionImageSite.ts',
+      ),
+      '@stemproof/demo-fixtures': resolve(
+        import.meta.dirname,
+        mode === 'offline' ? 'src/noStudio.ts' : '../studio/src/demo/Fixtures.ts',
+      ),
       '@stemproof/studio-host': resolve(
         import.meta.dirname,
         mode === 'offline' ? 'src/noStudio.ts' : '../studio/src/HostEntry.tsx',
