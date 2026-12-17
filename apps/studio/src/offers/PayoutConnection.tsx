@@ -8,6 +8,8 @@ import { hex, unhex } from './wire'
 import { useWallet } from '../wallet/WalletContext'
 import { MusicianReview } from './MusicianReview'
 
+const CLOCK_SKEW_MS = 60_000
+
 async function read(path: string, body?: object) {
   const response = await fetch(path, {
     cache: 'no-store',
@@ -108,13 +110,13 @@ export function PayoutConnection({ invited, instrument, invitation }: {
         !/^[a-f0-9]{64}$/.test(nonce) ||
         !/^[a-f0-9-]{36}$/.test(challenge.id) ||
         !Number.isFinite(end) ||
-        end > Date.now() + 300000 ||
+        end > Date.now() + 300_000 + CLOCK_SKEW_MS ||
         !provisionedRoots().some((root) => root.issuer === issuer) ||
         canonical(statement) !== canonical(expected)
       )
         throw Error('Enrollment details differ. Check your project and verification authority.')
       function check() {
-        if (id !== generation.current || end <= Date.now())
+        if (id !== generation.current || end <= Date.now() - CLOCK_SKEW_MS)
           throw Error('Challenge expired or wallet changed. Start again.')
       }
       check()

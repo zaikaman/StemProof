@@ -1,6 +1,33 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { LoadingNote, Spinner } from './Loading'
 import { formatUtcSeconds } from './time'
 import { authenticate, type Managed, type Root, type Scope } from './managedTrust'
+
+export type TrustBindingSummary = {
+  id: string
+  role: string
+  part: string
+  publicKey: string
+  payout: string | null
+  actor: string
+}
+
+export type TrustSnapshot = {
+  revision: number
+  projectTitle?: string
+  history: { id: string; revision: number; issuer: string; first_ledger: number; last_ledger: number }[]
+  bindings: TrustBindingSummary[]
+  roster?: { role: string; part: string }[]
+  automatic: boolean
+  producer: boolean
+  assignment: string | null
+  client: boolean
+  confirmed: boolean
+  confirmedBrief?: string
+  ready: boolean
+  available: boolean
+  pending: boolean
+}
 
 export function projectScope(search = location.search): Scope | undefined {
   if (location.protocol !== 'https:') return
@@ -46,25 +73,36 @@ export function ConnectedTrust({
   historical,
   onOpen,
   onClear,
+  onInfo,
+  layout = 'stack',
+  className = '',
 }: {
   scope: Scope
   historical: boolean
   onOpen: (m: Managed) => void
   onClear: () => void
+  onInfo?: (info: TrustSnapshot | undefined) => void
+  layout?: 'stack' | 'bar'
+  className?: string
 }) {
   const [versions, setVersions] = useState<Version[]>([])
   const [selected, choose] = useState('')
   const [retry, reload] = useState(0)
+  const [loading, setLoading] = useState(true)
   const [message, status] = useState('')
   const [failed, fail] = useState(false)
+  const onInfoRef = useRef(onInfo)
+  onInfoRef.current = onInfo
   useEffect(() => {
     const controller = new AbortController()
     const signal = controller.signal
     const path = base(scope)
     async function load() {
+      setLoading(true)
       fail(false)
       status('Checking the project…')
-      let info = await read(path + 'trust', signal)
+      let info: TrustSnapshot = await read(path + 'trust', signal)
+      onInfoRef.current?.(info)
       async function update(action: string, values: Record<string, string> = {}) {
         const response = await fetch(path + action, {
           method: 'POST',
@@ -82,6 +120,7 @@ export function ConnectedTrust({
       if (info.automatic && info.producer && info.available && info.ready && !info.history.length) {
         await update('activate')
         info = await read(path + 'trust', signal)
+        onInfoRef.current?.(info)
       }
       signal.throwIfAborted()
       const list: Version[] = info.history
@@ -110,20 +149,37 @@ export function ConnectedTrust({
       onOpen(managed)
       status('')
     }
-    void load().catch(() => {
-      if (signal.aborted) return
-      fail(true)
-      status('Review required. Check sign-in, authority access and the policy dates.')
-    })
+    void load()
+      .catch(() => {
+        if (signal.aborted) return
+        fail(true)
+        onInfoRef.current?.(undefined)
+        status('Review required. Check sign-in, authority access and the policy dates.')
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false)
+      })
     return () => controller.abort()
   }, [scope.project, scope.space, historical, retry, selected])
+  const layoutClasses =
+    layout === 'bar'
+      ? 'flex flex-wrap items-center justify-between gap-3 w-full'
+      : 'flex flex-col items-start gap-3'
+  const msgWidth = layout === 'bar' ? 'flex-1 min-w-[240px]' : 'w-full'
   return (
-    <div className="flex flex-col items-start gap-3">
-      {message && (
-        <p className="room-note m-0" role={failed ? 'alert' : 'status'}>
+    <div className={(layoutClasses + ' ' + className).trim()}>
+      {loading ? (
+        <LoadingNote compact label="Checking project signing and payouts…" />
+      ) : message ? (
+        <p
+          className={
+            (failed ? 'sp-alert sp-alert-fail' : 'room-note') + ' m-0 ' + msgWidth
+          }
+          role={failed ? 'alert' : 'status'}
+        >
           {message}
         </p>
-      )}
+      ) : null}
       {historical && versions.length > 1 && (
         <label className="sp-field">
           Policy ledgers
@@ -146,11 +202,13 @@ export function ConnectedTrust({
       <button
         type="button"
         className="fc-btn fc-btn-secondary fc-btn-sm"
+        disabled={loading}
         onClick={() => {
           onClear()
           reload((v) => v + 1)
         }}
       >
+        {loading && <Spinner size={13} />}
         Check again
       </button>
     </div>

@@ -1,8 +1,24 @@
 import { isLiveSite } from '../webOrigin'
 import { EditorEnrollment } from './EditorEnrollment'
-import { lazy, Suspense, useState } from 'react'
-import { ConnectedTrust, projectScope, provisionedRoots } from '@stemproof/ui'
-import { IconChevronDown, IconFile, ListRowsSkeleton, StudioHeading, readReviewKit } from '@stemproof/ui'
+import { lazy, Suspense, useCallback, useState } from 'react'
+import {
+  ConnectedTrust,
+  GridTick,
+  IconArrowRight,
+  IconChevronDown,
+  IconFile,
+  IconKey,
+  Instrument,
+  ListRowsSkeleton,
+  projectScope,
+  provisionedRoots,
+  readReviewKit,
+  SleevePrint,
+  StatusBadge,
+  StudioHeading,
+  teamLinks,
+  type TrustSnapshot,
+} from '@stemproof/ui'
 import { validatePolicy } from '@stemproof/generated/stemproof.js'
 import { resolveProfile, type Policy } from '@stemproof/stellar'
 import { PolicyEnroll, type TrustBundle } from './PolicyEnroll'
@@ -36,6 +52,10 @@ export function TrustSetup({
   const scope = projectScope()
   const [attempt, retry] = useState(0)
   const [independent, selectIndependent] = useState(false)
+  const [trustInfo, setTrustInfo] = useState<TrustSnapshot | null | undefined>(undefined)
+  const handleTrustInfo = useCallback((info: TrustSnapshot | undefined) => {
+    setTrustInfo(info ?? null)
+  }, [])
   if (!scope && chooseProject && !independent && location.protocol === 'https:' && provisionedRoots().length)
     return (
       <section className="fc-band">
@@ -46,6 +66,7 @@ export function TrustSetup({
             url.searchParams.set('space', space)
             url.searchParams.set('project', project)
             history.replaceState(history.state, '', url)
+            setTrustInfo(undefined)
             retry(value => value + 1)
           }} />
         </Suspense>
@@ -54,32 +75,192 @@ export function TrustSetup({
         </button>
       </section>
     )
-  if (scope && !reviewer && !independent)
+  if (scope && !reviewer && !independent) {
+    const peopleHref = '?' + new URLSearchParams({ space: scope.space, project: scope.project }) + teamLinks.people
+    const roster = trustInfo?.roster ?? []
+    const hasEditor =
+      Boolean(trustInfo?.ready) ||
+      roster.some((r) => r.role === 'editor') ||
+      Boolean(trustInfo?.bindings.some((b) => b.role === 'editor'))
+    const hasPart = (part: 'drums' | 'bass' | 'keys') =>
+      Boolean(
+        trustInfo?.ready ||
+          roster.some((r) => r.role === 'musician' && r.part.toLowerCase() === part) ||
+          trustInfo?.bindings.some((b) => b.role === 'musician' && b.part.toLowerCase() === part),
+      )
+    const seats = [
+      {
+        key: 'editor',
+        label: 'Editor',
+        detail: 'Signs the final mix WAV',
+        verified: hasEditor,
+        actionNeeded: Boolean(!hasEditor && trustInfo?.producer && trustInfo.automatic && trustInfo.available),
+        icon: <IconKey size={18} />,
+      },
+      {
+        key: 'drums',
+        label: 'Drums',
+        detail: 'Musician · signing key and payout wallet',
+        verified: hasPart('drums'),
+        actionNeeded: false,
+        icon: <Instrument index={0} />,
+      },
+      {
+        key: 'bass',
+        label: 'Bass',
+        detail: 'Musician · signing key and payout wallet',
+        verified: hasPart('bass'),
+        actionNeeded: false,
+        icon: <Instrument index={1} />,
+      },
+      {
+        key: 'keys',
+        label: 'Keys',
+        detail: 'Musician · signing key and payout wallet',
+        verified: hasPart('keys'),
+        actionNeeded: false,
+        icon: <Instrument index={2} />,
+      },
+    ]
+    const verifiedCount = seats.filter((s) => s.verified).length
+    const badge =
+      trustInfo === undefined
+        ? { tone: 'neutral' as const, label: 'Checking roster' }
+        : trustInfo === null || !trustInfo.available
+          ? { tone: 'fail' as const, label: 'Review required' }
+          : trustInfo.ready || verifiedCount === 4
+            ? { tone: 'pass' as const, label: '4 of 4 verified' }
+            : { tone: 'warn' as const, label: `${verifiedCount} of 4 verified` }
+
     return (
       <>
-        {!guided && <StudioHeading title="Signing and payouts" />}
-        <section className="fc-band">
-          {guided && <h2>Signing and payouts</h2>}
-          <EditorEnrollment scope={scope} refresh={() => retry((a) => a + 1)} />
-          <ConnectedTrust
-            key={attempt}
-            scope={scope}
-            historical={false}
-            onClear={() => setError('')}
-            onOpen={(managed) => {
-              const { policy, validators } = managed.packet.payload
-              const bytes = new TextEncoder().encode(policy)
-              const snapshot = new TextEncoder().encode(validators)
-              validatePolicy(bytes, snapshot)
-              onOpen({ bytes, validators: snapshot, policy: JSON.parse(policy), managed })
-            }}
-          />
-          <button type="button" className="sp-link-btn mt-3" onClick={() => selectIndependent(true)}>
-            Advanced options · Import review files
-          </button>
+        {!guided && (
+          <StudioHeading
+            title="Signing and payouts"
+            actions={
+              <>
+                <a className="fc-btn fc-btn-secondary fc-btn-sm" href={peopleHref}>
+                  Manage team
+                </a>
+                <a className="fc-btn fc-btn-ghost fc-btn-sm" href="#projects">
+                  All projects
+                </a>
+              </>
+            }
+          >
+            <p>
+              Verify the editor and three musicians on Stellar Testnet before opening the studio. Test XLM has no cash value.
+            </p>
+          </StudioHeading>
+        )}
+        <section className="fc-band trust-setup-band">
+          {!guided && (
+            <>
+              <GridTick className="fc-tick-bl" />
+              <GridTick className="fc-tick-br" />
+            </>
+          )}
+          {guided && (
+            <div className="section-head mb-4">
+              <h2>Signing and payouts</h2>
+              <a className="fc-btn fc-btn-secondary fc-btn-sm" href={peopleHref}>
+                Manage team
+              </a>
+            </div>
+          )}
+          <div className="fc-console trust-roster-console">
+            <div className="console-header-bar trust-console-head">
+              <div className="trust-project-id">
+                <SleevePrint id={scope.project} />
+                <div className="trust-project-meta">
+                  <strong>
+                    <bdi>{trustInfo?.projectTitle || 'Shared project'}</bdi>
+                  </strong>
+                  <span className="sp-mono">Project {scope.project.slice(0, 8)} · Stellar Testnet</span>
+                </div>
+              </div>
+              <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
+            </div>
+
+            <EditorEnrollment
+              scope={scope}
+              trustInfo={trustInfo}
+              refresh={() => {
+                setTrustInfo(undefined)
+                retry((a) => a + 1)
+              }}
+            />
+
+            <div className="trust-roster-section">
+              <div className="trust-roster-head">
+                <h4>Required signers</h4>
+                {trustInfo?.producer && !trustInfo.ready && verifiedCount < 4 && (
+                  <a className="sp-link-btn" href={peopleHref}>
+                    Invite musicians <IconArrowRight size={13} />
+                  </a>
+                )}
+              </div>
+              <div className="trust-roster-rows">
+                {seats.map((seat) => (
+                  <div key={seat.key} className="trust-roster-row">
+                    <span className="trust-roster-icon" aria-hidden="true">
+                      {seat.icon}
+                    </span>
+                    <div className="trust-roster-meta">
+                      <strong>{seat.label}</strong>
+                      <span>{seat.detail}</span>
+                    </div>
+                    <StatusBadge
+                      tone={seat.verified ? 'pass' : seat.actionNeeded ? 'warn' : 'neutral'}
+                    >
+                      {seat.verified ? 'Verified' : seat.actionNeeded ? 'Action needed' : 'Waiting'}
+                    </StatusBadge>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="trust-status-row">
+              <ConnectedTrust
+                key={attempt}
+                scope={scope}
+                historical={false}
+                layout="bar"
+                onInfo={handleTrustInfo}
+                onClear={() => setError('')}
+                onOpen={(managed) => {
+                  const { policy, validators } = managed.packet.payload
+                  const bytes = new TextEncoder().encode(policy)
+                  const snapshot = new TextEncoder().encode(validators)
+                  validatePolicy(bytes, snapshot)
+                  onOpen({ bytes, validators: snapshot, policy: JSON.parse(policy), managed })
+                }}
+              />
+              {error && (
+                <p role="alert" className="sp-alert sp-alert-fail m-0">
+                  {error}
+                </p>
+              )}
+            </div>
+
+            <div className="console-footer-bar trust-console-foot">
+              <span className="sp-field-hint">
+                Roster keys and payouts are checked independently before checkout.
+              </span>
+              <button
+                type="button"
+                className="fc-btn fc-btn-ghost fc-btn-sm"
+                onClick={() => selectIndependent(true)}
+              >
+                <IconFile size={13} />
+                <span>Advanced options · Import review files</span>
+              </button>
+            </div>
+          </div>
         </section>
       </>
     )
+  }
 
   async function load(data: FormData | File) {
     setBusy(true)

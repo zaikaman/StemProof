@@ -111,7 +111,7 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
     project = uuid.parse(input.project)
   return sql.begin(async (tx) => {
     const [member] =
-      await tx`select c.trust_revision,m.role,m.part from campaigns c join members m on m.space=c.space
+      await tx`select c.trust_revision,c.title,m.role,m.part from campaigns c join members m on m.space=c.space
  join identities i on i.id=m.principal join sessions s on s.principal=i.id
  where c.space=${space} and c.id=${project} and m.principal=${actor} and (m.project is null or m.project=c.id)
  and i.subject is not null and (i.expires is null or i.expires>now()) and s.digest=${digest(session)} and s.expires>now()
@@ -146,8 +146,10 @@ export async function enroll(sql: postgres.Sql, input: Input, authority?: Author
           : []
         return {
           revision: current,
+          projectTitle: member.title as string,
           history,
           bindings,
+          roster: rows.map((r) => ({ role: r.role, part: r.part })),
           automatic: !!authority,
           producer,
           assignment: member.part,

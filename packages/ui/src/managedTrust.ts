@@ -19,6 +19,7 @@ export type Payload = Scope & {
   revocations: { bindingId: string; effectiveAt: number; reasonCode: string }[]
 }
 export type Packet = { payload: Payload; signature: string }
+const CLOCK_SKEW_MS = 60_000
 const encode = (s: string) => new TextEncoder().encode(s)
 function requireValid(condition: unknown): asserts condition {
   if (!condition) throw Error('Review required. Check the independent authority, dates and signed package.')
@@ -80,7 +81,7 @@ export async function authenticate(
       [p.issuedAt, p.asOf, p.expires].every(Number.isSafeInteger) &&
       p.issuedAt > 0 &&
       p.issuedAt <= p.asOf &&
-      p.asOf <= now &&
+      p.asOf <= now + CLOCK_SKEW_MS &&
       p.expires > p.issuedAt &&
       p.expires <= 8640000000000000 &&
       Array.isArray(p.revocations),
