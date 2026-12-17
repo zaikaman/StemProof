@@ -116,7 +116,7 @@ export function service(
   app.get('/me', async (c) => {
     const u = c.get('user')
     const spaces =
-      await sql`select s.id,s.name,m.role,m.project from members m join spaces s on m.space=s.id where principal=${u.id} order by name`
+      await sql`select s.id,s.name,m.role,m.project,m.part from members m join spaces s on m.space=s.id where principal=${u.id} order by name`
     return c.json({
       id: u.id,
       email: u.email,

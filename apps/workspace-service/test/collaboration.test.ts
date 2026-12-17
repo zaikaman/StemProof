@@ -83,6 +83,54 @@ test('verified collaboration, encrypted history and recipient boundaries', async
     })
   }
   const client=await user()
+  async function inbox(u: typeof owner) {
+    const res = await call(u, 'v1/invitations')
+    assert.equal(res.status, 200)
+    return (await res.json() as { invitations: { id: string; expires: string }[] }).invitations
+  }
+  const respond = (u: typeof owner, id: string, decision = 'accept') =>
+    call(u, 'v1/invitations/' + id + '/respond', { decision })
+  const recipient = await user()
+  const other = randomUUID()
+  await sql`insert into spaces values(${other},'Other',${recipient.id})`
+  await sql`insert into members values(${other},${recipient.id},'owner',null)`
+  const privateInvite = async () => {
+    const res = await call(owner, base + 'invite', {
+      email: recipient.email, project, access: 'reviewer', verified: true, link: true,
+    })
+    assert.equal(res.status, 200)
+    const token = (await res.json() as { fragment: string }).fragment.slice(6)
+    const [row] = await inbox(recipient)
+    assert.deepEqual(Object.keys(row!).sort(), ['expires','id','inviter','part','project','role','workspace'])
+    return { id: row!.id, token }
+  }
+  const replaced = await privateInvite()
+  const beforeMigration = await inbox(recipient)
+  await migrate(sql)
+  assert.deepEqual(await inbox(recipient), beforeMigration)
+  const revoked = await privateInvite()
+  assert.notEqual(replaced.id, revoked.id)
+  assert.equal((await respond(recipient, replaced.id)).status, 410)
+  await call(owner, base + 'cancel', { email: recipient.email })
+  assert.equal((await respond(recipient, revoked.id)).status, 410)
+  const expired = await privateInvite()
+  await sql`update invites set expires=now() where id=${expired.id}`
+  assert.equal((await respond(recipient, expired.id)).status, 410)
+  const declined = await privateInvite()
+  assert.deepEqual(await inbox(stranger), [])
+  assert.equal((await respond(stranger, declined.id)).status, 410)
+  assert.equal((await call(recipient, 'v1/invitations/' + declined.id + '/respond', {decision:'accept'}, stranger.id)).status, 412)
+  assert.equal((await call(recipient, 'v1/invitations/' + declined.id + '/respond', {decision:'invalid'})).status, 400)
+  assert.equal((await respond(recipient, declined.id, 'decline')).status, 200)
+  assert.deepEqual(await inbox(recipient), [])
+  assert.equal((await call(recipient,'v1/accept',{token:declined.token})).status,410)
+  assert.equal((await sql`select * from inbox_events where space=${space} and kind='declined'`).length, 1)
+  const current = await privateInvite()
+  const responses = await Promise.all([respond(recipient,current.id), respond(recipient,current.id)])
+  assert.deepEqual(responses.map(r => r.status).sort(), [200,410])
+  assert.deepEqual(await responses.find(r => r.ok)!.json(), { space, project, role: 'reviewer' })
+  assert.deepEqual(await inbox(recipient), [])
+  assert.equal((await call(recipient,'v1/accept',{token:current.token})).status,410)
   const byLink={email:client.email,project,access:'client',verified:true,link:true}
   assert.equal((await call(owner,base+'invite',{...byLink,verified:false})).status,403)
   const response=await call(owner,base+'invite',byLink)
@@ -120,9 +168,12 @@ test('verified collaboration, encrypted history and recipient boundaries', async
     await sql`select attempts,sent from notification_jobs where id in (select job from invites where space=${space})`
   assert.equal(failed?.attempts, 1)
   assert.equal(failed?.sent, null)
+  const failedInbox = await inbox(stranger)
+  assert.equal(failedInbox.length, 1)
   await sql`update notification_jobs set due=now() where id in (select job from invites where space=${space})`
   await Promise.all([dispatch(sql, origin, mail), dispatch(sql, origin, mail)])
   assert.equal(messages.length, 1)
+  assert.deepEqual(await inbox(stranger), failedInbox)
   assert.equal(
     (await call(stranger, 'v1/accept', { token: messages[0]!.split('#join/')[1], decline: true })).status,
     200,

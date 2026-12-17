@@ -172,6 +172,7 @@ export function App({ example = false, brief = false } = {}) {
   )
 }
 function Review({ brief }: { brief: boolean }) {
+  const [pending, setPending] = useState(0)
   const [reset, resetForm] = useState(0)
   const [compare, showCompare] = useState(false)
   const session = useSession()
@@ -274,7 +275,7 @@ function Review({ brief }: { brief: boolean }) {
     <AppShell
       className="viewer"
       homeHref="#home"
-      groups={import.meta.env.STEMPROOF_SITE ? navigation('verify') : groups}
+      groups={import.meta.env.STEMPROOF_SITE ? navigation('verify', true, pending) : groups}
       sidebarFooter={sidebarFooter}
       sidebarFooterCollapsed={
         <div
@@ -291,7 +292,7 @@ function Review({ brief }: { brief: boolean }) {
           </span>
         </div>
       }
-      headerRight={TopbarControls ? <TopbarControls /> : undefined}
+      headerRight={TopbarControls ? <TopbarControls onPending={setPending} /> : undefined}
     >
       <main
         className="fc-frame"

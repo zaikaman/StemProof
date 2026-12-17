@@ -96,19 +96,32 @@ export function authenticated(
     const expected = c.req.header('X-StemProof-Account')
     if (expected && expected !== (identity?.id ?? 'anonymous'))
       return c.json({ error: 'Account changed. Reopen Team.' }, 412)
-    if (!trustOnly && c.req.path.endsWith('/accept') && c.req.method === 'POST') {
-      const { token, decline } = z
+    const response = c.req.path.match(/^\/(?:api\/v1\/)?invitations\/([^/]+)\/respond$/)
+    if (!trustOnly && c.req.method === 'POST' && (response || c.req.path.endsWith('/accept'))) {
+      const unavailable = () => c.json({ error: 'Invitation unavailable.' }, 410)
+      if (response && !identity?.subject) return c.json({ error: 'Sign in to continue.' }, 401)
+      if (response && !z.uuid().safeParse(response[1]).success) return unavailable()
+      const { token, decline } = response
+        ? { token: null, decline: z.strictObject({ decision: z.enum(['accept', 'decline']) })
+            .parse(await c.req.json()).decision === 'decline' }
+        : z
         .strictObject({ decline: z.boolean().optional(), token: z.string().regex(/^[a-f0-9]{64}$/) })
         .parse(await c.req.json())
       const result = await sql.begin(async (tx) => {
         const [invite] =
-          await tx`select * from invites where digest=${digest(token)} and expires>now() for update`
+          await tx`select * from invites where ${token ? tx`digest=${digest(token)}` :
+            tx`id=${response![1]!} and email=${identity!.email} and (purpose<>'legacy' or project is null)`}
+            and expires>clock_timestamp() for update`
         if (!invite) return null
         if (
           (invite.purpose !== 'legacy' || !invite.project || identity?.subject) &&
           (!identity?.subject || identity.email !== invite.email)
         )
           return 'signin'
+        if (identity?.subject && !(await tx`select id from identities where id=${identity.id}
+          and subject=${identity.subject} and email=${invite.email} for update`).length) return null
+        if (invite.project && !(await tx`select id from campaigns where id=${invite.project}
+          and space=${invite.space} for share`).length) return null
         if (invite.issuer) {
           const [sender] = await tx`select role from members where space=${invite.space}
             and principal=${invite.issuer} and project is null for share`
@@ -122,9 +135,15 @@ export function authenticated(
           )
             return null
         }
+        if (!(await tx`select id from invites where id=${invite.id} and expires>clock_timestamp()`).length) return null
+        if (identity?.subject) {
+          const existing = await tx`select project from members where space=${invite.space}
+            and principal=${identity.id} and (project is null or ${invite.project}::uuid is null or project=${invite.project})`
+          if (existing.length) return 'conflict'
+        }
         if (decline) {
           if (!identity?.subject || identity.email !== invite.email) return 'signin'
-          await tx`delete from invites where digest=${digest(token)}`
+          await tx`delete from invites where id=${invite.id}`
           if (invite.project && invite.issuer)
             await tx`insert into inbox_events values(gen_random_uuid(),${invite.space},${invite.project},
               ${invite.issuer},'declined',${invite.part},now()+interval '7 days')`
@@ -136,16 +155,17 @@ export function authenticated(
               await tx`insert into identities(email,expires) values(${invite.email},now()+interval '7 days') returning id`
             )[0]!.id
           : identity!.id
-        await tx`select id from identities where id=${person} for update`
-        const existing =
-          await tx`select project from members where space=${invite.space} and principal=${person}
-          and (project is null or ${invite.project}::uuid is null or project=${invite.project})`
-        if (existing.length) return 'conflict'
         await tx`insert into members values(${invite.space},${person},${invite.role},${invite.project},${invite.part})`
-        await tx`delete from invites where digest=${digest(token)}`
+        await tx`delete from invites where id=${invite.id}`
         await tx`insert into events(space,actor,action) values(${invite.space},${person},'Invitation accepted')`
-        return { person, guest }
+        return { person, guest, space: invite.space, project: invite.project, role: invite.role }
       })
+      if (response) {
+        if (!result || typeof result === 'string') return unavailable()
+        return c.json('space' in result
+          ? { space: result.space, project: result.project, role: result.role }
+          : { declined: true })
+      }
       if (!result) return c.json({ error: 'Invitation expired or already used.' }, 410)
       if (result === 'conflict')
         return c.json({ error: 'Membership already exists. Ask the owner to check your role.' }, 409)
@@ -159,6 +179,24 @@ export function authenticated(
     c.set('user', identity)
     return next()
   })
+  if (!trustOnly)
+    app.get('/invitations', async (c) => {
+      const user = c.get('user')
+      if (!user.subject) return c.json({ error: 'Verified account required.' }, 403)
+      const invitations = await sql`select i.id,s.name as workspace,p.title as project,i.role,i.part,
+        coalesce(nullif(trim(a.display_name),''),m.role,'workspace administrator') as inviter,i.expires
+        from invites i join spaces s on s.id=i.space
+        left join campaigns p on p.space=i.space and p.id=i.project
+        left join identities a on a.id=i.issuer
+        left join members m on m.space=i.space and m.principal=i.issuer and m.project is null
+        where i.email=${user.email} and i.expires>now() and (i.purpose<>'legacy' or i.project is null)
+        and (i.issuer is null or m.role='owner' or (m.role='admin' and i.role<>'admin')
+          or (m.role='producer' and i.project is not null and (i.role='client' or (i.role='musician' and i.part is not null))))
+        and not exists(select 1 from members existing where existing.space=i.space and existing.principal=${user.id}
+          and (existing.project is null or i.project is null or existing.project=i.project))
+        order by i.expires,i.id`
+      return c.json({ invitations })
+    })
   if (!trustOnly)
     app.post('/renew', async (c) => {
       const user = c.get('user')

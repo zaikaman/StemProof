@@ -113,6 +113,12 @@ test('Workspace invitations, authorization, encrypted transfer, version conflict
       .status,
     200,
   )
+  const matching = await user()
+  const matchingId = (await (await call(matching, 'me')).json()).id
+  await sql`update identities set email='guest@example.test' where id=${matchingId}`
+  assert.deepEqual(await (await call(matching, 'invitations')).json(), { invitations: [] })
+  const [legacy] = await sql`select id from invites where project=${project}`
+  assert.equal((await call(matching, 'invitations/' + legacy.id + '/respond', { decision: 'accept' })).status, 410)
   const token = outbox[0].message.split('#join/')[1]
   const result = await call('', 'accept', { token })
   assert.equal(result.status, 200)

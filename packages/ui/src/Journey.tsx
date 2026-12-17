@@ -46,7 +46,7 @@ export function teamSection(hash: string) {
   return (Object.keys(teamLinks) as (keyof typeof teamLinks)[]).find((key) => teamLinks[key] === hash)
 }
 
-export function navigation(active: string, _connected = false): NavGroup[] {
+export function navigation(active: string, _connected = false, pending = 0): NavGroup[] {
   const destination = ['workspace', 'editor', 'new', 'templates', 'templates/musician', 'templates/client'].includes(active) ? 'projects'
     : ['contributor','invited'].includes(active) ? 'team'
     : active === 'reviewer' || active === 'settings/keys' ? 'settings'
@@ -64,7 +64,7 @@ export function navigation(active: string, _connected = false): NavGroup[] {
       items: [
         item('app', 'Home', <SymbolIcon name="home" />),
         item('projects', 'Projects', <IconFolder />),
-        item('team', 'Inbox', <SymbolIcon name="team" />),
+        { ...item('team', 'Inbox', <SymbolIcon name="team" />), badge: pending ? String(pending) : undefined },
         item('verify', 'Verify', <IconShieldCheck />),
         item('settings', 'Settings', <IconSliders />),
       ],
@@ -83,7 +83,7 @@ const topics = [
   ],
   [
     'Continue an invitation',
-    'Sign in again with the invited address and reopen the original link. Restart interrupted enrollment. If you already downloaded a signing key, choose Use existing and unlock that file with its passphrase.',
+    'Sign in with the invited Google account and open Inbox. Email invitations also arrive by email. Private links appear in Inbox without an email. Accept to join or decline to dismiss the invitation. Restart interrupted enrollment. If you already downloaded a signing key, choose Use existing and unlock that file with its passphrase.',
   ],
   [
     'Verify a delivery',

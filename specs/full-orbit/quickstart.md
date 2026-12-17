@@ -28,3 +28,11 @@ pnpm demo
 4. Deliver to an isolated client, test revocation and offline recut, then run the paired review sessions. Record failures and blocked gates separately from passes.
 
 Use [tasks](tasks.md) for evidence paths. All new feature and test paths there are planned unless already present. The [previous checklist](../verify-music-licenses/tasks.md) remains the historical record.
+
+## Rehearse the invitation Inbox
+
+Run `pwsh -NoProfile -File apps/workspace-service/test.ps1 -Suite journey` after building. This uses disposable PostgreSQL, real service handlers and isolated Chromium sessions with local verified identities. It skips Google and outbound mail. Run `-Suite core` for expiry, replacement, retry, legacy links and concurrent redemption. Run `-Suite journey-automatic` for the issuer and checkout review.
+
+For a hosted rehearsal, have a producer create one project and four private invitations in People. Assign drums, bass, keys and client to separate authorized addresses. Leave the links unopened. In separate browser profiles, sign in with each invited Google account. Check that the Inbox badge survives opening Inbox and that switching a transfer filter leaves invitations visible. Accept each invitation. Verify the three instrument names in signing setup and the campaign form for the client. In the producer’s People view, check each project grant. No recipient should need to create a workspace, connect a wallet or sign anything to join.
+
+Use a separate invitation to check decline feedback. Confirm that it disappears from both the badge and the list and that the original link no longer works. Record any routing errors separately from payment or signing failures.

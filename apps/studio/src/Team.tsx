@@ -1,3 +1,4 @@
+import { useAccount, type Invitation } from './AccountBoundary'
 import {
   changes,
   Dialog,
@@ -136,6 +137,7 @@ function save(name: string, value: BlobPart) {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
 function useTeam() {
+  const account = useAccount()
   const available = useContext(Collaboration)
   const [login, enable] = useState(false)
   const [user, set] = useState<User>()
@@ -153,6 +155,7 @@ function useTeam() {
       data.spaces.find(
         (s) => s.id === projectScope()?.space && (!s.project || s.project === projectScope()?.project),
       ) ??
+      data.spaces.find(s => !s.project && s.id === new URLSearchParams(location.search).get('space')) ??
       data.spaces[0]
     set(data)
     select(selected ? membership(selected) : '')
@@ -219,7 +222,7 @@ function useTeam() {
         type="button"
         className="fc-btn fc-btn-secondary fc-btn-sm"
         disabled={busy}
-        onClick={() => void run(() => refresh())}
+        onClick={() => void run(async () => { await Promise.all([refresh(), account.refresh()]) })}
       >
         Refresh
       </button>
@@ -414,6 +417,7 @@ export function SharedProjects({ connect }: { connect?: (space: string, project:
 }
 
 export function TeamSummary() {
+  const pending = useAccount().invitations.length
   const { info, user, space, busy } = useTeam()
   const unread =
     info?.parcels
@@ -425,6 +429,7 @@ export function TeamSummary() {
     <a className="home-inbox" href="#team">
       <InboxIcon />
       {busy ? 'Checking requests…' : space && info ? <bdi>{space.name} inbox</bdi> : 'Team inbox'}
+      {pending > 0 && <span className="inbox-count">{pending} pending {pending === 1 ? 'invitation' : 'invitations'}</span>}
       {count > 0 && <span className="inbox-count">{count} unread</span>}
       {first && (
         <span>
@@ -472,7 +477,7 @@ function GuestForm({ email, part }: { email: string; part: string }) {
                 tell(
                   'Invitation queued for ' +
                     email +
-                    '. Share the request after confirming their transfer key.',
+                    '. They can also accept in Inbox. Share the request after confirming their transfer key.',
                 )
               })
             }}
@@ -716,7 +721,95 @@ function LocalTeamTasks() {
   )
 }
 
+function invitationTask(invite: Invitation) {
+  const title = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
+  const task = invite.part ? title(invite.part) : invite.role === 'client' ? 'Campaign confirmation'
+    : invite.project ? 'Project verification' : 'Workspace access'
+  return title(invite.role) + ' · ' + task
+}
+
+function PendingInvitations() {
+  const account = useAccount()
+  const { invitations, invitationState } = account
+  const [working, setWorking] = useState('')
+  const [status, announce] = useState('')
+  const [error, fail] = useState('')
+  async function respond(invite: Invitation, decision: 'accept' | 'decline') {
+    if (working) return
+    if (decision === 'decline' && !confirm('Decline the invitation to ' + (invite.project || invite.workspace) + '?')) return
+    setWorking(invite.id)
+    fail('')
+    announce('Submitting your response…')
+    try {
+      const result = await api<{ space: string; project: string | null; role: string }>(
+        'invitations/' + invite.id + '/respond', { decision },
+      )
+      account.removeInvitation(invite.id)
+      if (decision === 'decline') {
+        announce('Invitation declined.')
+        await account.refreshInvitations()
+      } else {
+        announce('Invitation accepted. Opening ' + (invite.project || invite.workspace) + '…')
+        await account.refresh()
+        const query = new URLSearchParams({ space: result.space })
+        if (result.project) query.set('project', result.project)
+        const hash = !result.project ? '#team' : result.role === 'musician' ? '#invited'
+          : result.role === 'client' ? '#brief' : '#verify'
+        location.assign('?' + query + hash)
+      }
+    } catch (e) {
+      announce('')
+      const unavailable = e instanceof Error && 'status' in e && e.status === 410
+      if (unavailable) account.removeInvitation(invite.id)
+      fail(unavailable
+        ? 'This invitation is no longer available.' : 'Could not confirm your response. Refresh and try again.')
+      await account.refreshInvitations()
+    } finally {
+      setWorking('')
+    }
+  }
+  return (
+    <section className="team-panel team-invitations" aria-labelledby="pending-title">
+      <div className="sp-section-nav team-panel-head">
+        <h2 id="pending-title">Pending invitations</h2>
+        {invitations.length > 0 && <span className="inbox-count">{invitations.length}</span>}
+      </div>
+      <div role="status" aria-live="polite">
+        {status || (invitationState === 'loading' ? 'Checking invitations…'
+          : invitationState === 'ready' && !invitations.length ? 'No pending invitations.' : '')}
+      </div>
+      {error && <p role="alert" className="sp-alert sp-alert-fail">{error}</p>}
+      {invitationState === 'error' && (
+        <p role="alert">Couldn’t refresh invitations.{' '}
+          <button className="sp-link-btn" onClick={() => void account.refreshInvitations()}>Retry</button>
+        </p>
+      )}
+      <div className="team-card">
+        {invitations.map(invite => (
+          <div key={invite.id} className="room-list team-row" aria-busy={working === invite.id}>
+            <div className="team-row-main">
+              <strong className="team-row-heading"><bdi>{invite.project || invite.workspace}</bdi></strong>
+              {invite.project && <bdi>{invite.workspace}</bdi>}
+              <span>{invitationTask(invite)}</span>
+              <span className="sp-field-hint">Invited by <bdi>{invite.inviter}</bdi> · Expires{' '}
+                <time dateTime={invite.expires}>{new Date(invite.expires).toLocaleString()}</time>
+              </span>
+            </div>
+            <div className="team-row-actions">
+              <button disabled={!!working} className="fc-btn fc-btn-primary fc-btn-sm"
+                onClick={() => void respond(invite, 'accept')}>Accept invitation</button>
+              <button disabled={!!working} className="fc-btn fc-btn-ghost fc-btn-sm"
+                onClick={() => void respond(invite, 'decline')}>Decline</button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 export default function Team({ onReview }: { onReview: (file: File) => void }) {
+  const account = useAccount()
   const team = useTeam()
   const { header, controls, feedback, space, path, busy, run, tell, user, info, refresh } = team
   const creation = useProjectCreation(team)
@@ -770,6 +863,11 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
     window.addEventListener('hashchange', syncTab)
     return () => window.removeEventListener('hashchange', syncTab)
   }, [])
+  useEffect(() => {
+    if (user && !user.spaces.length && account.invitations.length && !token && tab !== 'account' && tab !== 'inbox') {
+      location.replace(teamLinks.inbox)
+    }
+  }, [user, account.invitations.length, token, tab])
   const [renaming, setRenaming] = useState<string>()
   async function backup(data: FormData) {
     return (await transferKey(data, principal)).backup
@@ -844,7 +942,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
         { id: 'account', label: 'Account' },
       ]
     : user
-      ? [{ id: 'account', label: 'Account' }]
+      ? user.guest ? [{ id: 'account', label: 'Account' }]
+        : [{ id: 'inbox', label: 'Inbox' }, { id: 'account', label: 'Account' }]
       : []
   const activeTab: TeamTab = tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id ?? 'account')
   const notices = info
@@ -902,7 +1001,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                     const result = await api<{ guest: boolean }>('accept', { token })
                     history.replaceState(null, '', '/#team')
                     if (result.guest) location.reload()
-                    else await refresh()
+                    else await Promise.all([refresh(), account.refresh()])
                   })
                 }
               >
@@ -917,6 +1016,7 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                     void run(async () => {
                       await api('accept', { token, decline: true })
                       history.replaceState(null, '', '/#team')
+                      await account.refreshInvitations()
                       tell('Invitation declined.')
                     })
                   }
@@ -1021,7 +1121,10 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                 ))}
               </nav>
             )}
-            {activeTab === 'inbox' && info && user && (
+            {activeTab === 'inbox' && (
+              <div className="team-panel">
+                {!user.guest && !token && <PendingInvitations />}
+            {info && (
               <section className="team-panel" aria-labelledby="team-inbox-title">
                 <div className="sp-section-nav team-panel-head">
                   <div>
@@ -1287,6 +1390,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                   </div>
                 )}
               </section>
+            )}
+              </div>
             )}
             {activeTab === 'projects' && info && user && (
               <section className="team-panel" aria-labelledby="team-projects-title">
@@ -1558,6 +1663,10 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                         </label>
                       )}
                     </div>
+                    <p className="sp-field-hint">
+                      {linkOnly ? 'Share the private link yourself. No email is sent.' : 'We’ll email the invitation.'}{' '}
+                      The recipient can also sign in with this address and accept in Inbox.
+                    </p>
                     <div className="team-check-row">
                       <label className="consent-check">
                         <input
@@ -1811,9 +1920,8 @@ export default function Team({ onReview }: { onReview: (file: File) => void }) {
                       disabled={busy}
                       onClick={() =>
                         void run(async () => {
-                          await api('logout', {})
                           history.replaceState(null, '', '/#app')
-                          location.reload()
+                          await account.logout()
                         })
                       }
                     >

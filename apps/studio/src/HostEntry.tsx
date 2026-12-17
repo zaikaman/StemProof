@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { AccountBoundary } from './AccountBoundary'
+import { useEffect, useState } from 'react'
+import { AccountBoundary, useAccount } from './AccountBoundary'
 import { initSync } from '@stemproof/generated/stemproof.js'
 import wasm from '@stemproof/generated/stemproof_bg.wasm?url&inline'
 import './studio.css'
@@ -42,11 +42,20 @@ export function StudioHost() {
   )
 }
 
-export function TopbarControls() {
+type Counts = { onPending: (count: number) => void }
+
+function InvitationCount({ onPending }: Counts) {
+  const count = useAccount().invitations.length
+  useEffect(() => onPending(count), [count, onPending])
+  return null
+}
+
+export function TopbarControls({ onPending }: Counts) {
   const available = useCollaboration()
   if (!isLiveSite()) return null
   return (
     <AccountBoundary inline>
+      <InvitationCount onPending={onPending} />
       <Collaboration.Provider value={available}>
         <WalletProvider>
           <WalletTopbarButton />

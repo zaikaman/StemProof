@@ -602,6 +602,7 @@ export function App({
                       ? 'projects'
                       : mode,
                 collaboration,
+                account.invitations.length,
             )
           : groups
       }
@@ -699,7 +700,7 @@ export function App({
           ) : mode === 'reviewer' ? (
             <Reviewer />
           ) : mode === 'invited' ? (
-            <Contributor invited Connect={PayoutConnection} />
+            <Contributor invited instrument={account.instrument} Connect={PayoutConnection} />
           ) : mode === 'editor' ? (
             <RecutPanel
               active

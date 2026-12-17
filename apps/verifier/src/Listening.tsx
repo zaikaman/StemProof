@@ -26,6 +26,7 @@ const stepTitles = ['Can you hear a difference?', 'Which license matches?', 'Cha
 const stepLabels = ['1. Listen', '2. Compare', '3. Switch campaign']
 
 export function Listening() {
+  const [pending, setPending] = useState(0)
   const session = useSession()
   const [files, set] = useState<Awaited<ReturnType<NonNullable<typeof loadComparison>>>>()
   const [error, fail] = useState('')
@@ -136,9 +137,9 @@ export function Listening() {
     <AppShell
       className="viewer"
       homeHref="#app"
-      groups={navigation('examples')}
+      groups={navigation('examples', true, pending)}
       headerLeft={<span className="fc-topbar-title">Guided example</span>}
-      headerRight={TopbarControls ? <TopbarControls /> : undefined}
+      headerRight={TopbarControls ? <TopbarControls onPending={setPending} /> : undefined}
     >
       <main className="fc-frame">
         <StudioHeading

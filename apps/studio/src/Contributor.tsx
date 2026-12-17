@@ -11,7 +11,8 @@ export function Contributor({
   invitation,
   Connect,
   invited = false,
-}: { invited?: boolean; invitation?: File | undefined; Connect?: typeof PayoutConnection } = {}) {
+  instrument,
+}: { instrument?: string | null; invited?: boolean; invitation?: File | undefined; Connect?: typeof PayoutConnection } = {}) {
   const connected = useContext(ShareContext)
   const [session, setSession] = useState<KeySession | null>(null)
   const [showKeys, setShowKeys] = useState(!import.meta.env.STEMPROOF_SITE)
@@ -37,7 +38,7 @@ export function Contributor({
   return (
     <>
       {invited ? (
-        <StudioHeading title="You’ve been invited to play">
+        <StudioHeading title={instrument ? 'You’ve been invited to play ' + instrument : 'You’ve been invited to play'}>
           <p>
             First, get on the team’s roster. This step gives no permission to use your recording. The producer
             will send a separate request for your price and terms. Returning musicians can choose Use existing

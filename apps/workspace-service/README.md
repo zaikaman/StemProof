@@ -2,9 +2,17 @@
 
 The optional service handles workspace membership, invitations, shared project titles and encrypted transfers. It has no checkout, wallet, signing key or evidence verification endpoint. Drafts and recordings stay in this browser until you explicitly enable encrypted project sync or share a transfer. Switching accounts does not clear that browser's local projects. Use separate browser profiles on a shared device.
 
+## Join from Inbox
+
+In Team → People, choose the recipient’s Google address, project, role and instrument when required. **Email invitation** queues an email. **Create private invitation link** gives you a link to share and sends no email. Both options put the invitation in the recipient’s Inbox immediately, even if mail delivery fails.
+
+Sign in with that Google account and open **Inbox**. You can do this before creating a workspace or connecting a wallet. Check the workspace, project, sender, role and expiry. Accept to open musician setup, campaign confirmation, project verification or the workspace Inbox. Decline asks for confirmation. Either choice consumes the link. If the invitation is missing, check the signed-in address, refresh and ask the sender whether it expired or was replaced. Use **Account** to create your own workspace.
+
+The sidebar counts pending invitations across workspaces. Opening Inbox leaves the count unchanged. Unread transfers belong to the selected workspace. Acceptance alone grants the listed role. Signing, key registration and payments require separate actions.
+
 ## Run
 
-Install the locked workspace dependencies from the repository root. Use Node 24 with a dedicated PostgreSQL database. The database role must be able to create the tables and indexes in src/schema.sql. Startup applies the additive schema. For a local installation, run the following from the repository root. The copy step preserves an existing file.
+Install the locked workspace dependencies from the repository root. Use Node 24 with a dedicated PostgreSQL database. The database role must be able to create the tables and indexes in src/schema.sql. Startup applies the additive schema. Before serving the new client, run the service migration with permission to alter invites and create indexes. It assigns a random UUID to existing rows, preserves their expiration times and adds unique ID and email/expiry indexes. On a large table, allow time for the backfill and table lock. For a local installation, run the following from the repository root. The copy step preserves an existing file.
 
 ~~~powershell
 if (!(Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }

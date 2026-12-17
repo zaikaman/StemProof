@@ -8,7 +8,7 @@ import postgres from 'postgres'
 import { digest, secret } from '../src/auth.ts'
 import { migrate, service } from '../src/service.ts'
 import { generate, identify } from '../../studio/src/sealed.ts'
-import { chromium } from '@playwright/test'
+import { chromium, expect, type Page } from '@playwright/test'
 import { build } from 'vite'
 import { resolve } from 'node:path'
 import { Keypair } from '@stellar/stellar-sdk'
@@ -177,40 +177,123 @@ test(automatic?'automatic project enrollment and connected checkout review':'iso
   await build({ root: resolve('apps/verifier'), logLevel: 'error', build: { outDir } })
   let dropped = false
   const [producerMember, clientMember] = await Promise.all([member(owner), member(reviewer)])
+  async function route(page: Page) {
+    await page.route('**/*', async (route) => {
+      const r = route.request(),
+        url = new URL(r.url())
+      if (url.origin !== origin) return route.abort()
+      if (!url.pathname.startsWith('/api/'))
+        return route.fulfill({
+          path: join(outDir, url.pathname === '/' ? 'index.html' : url.pathname.slice(1)),
+        })
+      const response = await api.request(
+        new Request(url, {
+          method: r.method(),
+          headers: await r.allHeaders(),
+          body: r.postDataBuffer(),
+        }),
+      )
+      if (!dropped && url.pathname.endsWith('/revisions') && r.method() === 'POST' && response.ok) {
+        dropped = true
+        return route.abort('connectionreset')
+      }
+      if (!response.ok) console.log(r.method(), url.pathname, response.status)
+      return route.fulfill({
+        status: response.status,
+        headers: Object.fromEntries(response.headers),
+        body: Buffer.from(await response.arrayBuffer()),
+      })
+    })
+  }
+  if (!automatic) {
+    const rehearsal = randomUUID()
+    const space = randomUUID()
+    await sql`insert into spaces values(${space},'Northbound Studio',${owner.id})`
+    await sql`insert into campaigns values(${rehearsal},${space},'Orbit Pilot')`
+    const producer = await user()
+    await sql`insert into members values(${space},${producer.id},'producer',null)`
+    const roster = []
+    for (const part of ['drums', 'bass', 'keys', null]) {
+      const recipient = await user()
+      const role = part ? 'musician' : 'client'
+      if (part === 'keys') {
+        const prior = randomUUID()
+        await post(recipient, 'v1/spaces', { id: prior, name: 'Other workspace' })
+      }
+      const invite = await api.request(origin + '/api/v1/spaces/' + space + '/invite', {
+        method: 'POST',
+        headers: { origin, cookie: producer.cookie, 'X-StemProof-Account': producer.id, 'content-type': 'application/json' },
+        body: JSON.stringify({ email: recipient.email, access: role, project: rehearsal, part, verified: true, link: true }),
+      })
+      assert.equal(invite.status, 200)
+      const narrow = part === 'bass' || !part
+      const context = await browser.newContext({
+        viewport: { width: narrow ? 360 : 1366, height: 900 },
+        colorScheme: part === 'keys' || !part ? 'dark' : 'light',
+      })
+      const cookie = (u: User) => ({ name: '__Host-sp-session', value: u.cookie.split('=')[1]!, url: origin, secure: true })
+      await context.addCookies([cookie(recipient)])
+      const page = await context.newPage()
+      await route(page)
+      await page.goto(origin + (part === 'bass' ? '/#team/people' : '/#team'))
+      const pending = page.getByRole('region', { name: 'Pending invitations' })
+      await expect(pending).toContainText('Orbit Pilot')
+      await expect(page).toHaveURL(origin + '/#team')
+      if (part === 'keys') {
+        await page.getByLabel('Filter inbox').selectOption('unread')
+        await expect(pending).toContainText('Orbit Pilot')
+      }
+      await expect(pending).toContainText(part ? new RegExp(part, 'i') : 'Campaign confirmation')
+      if (!narrow) await expect(page.locator('.fc-sidebar .fc-nav-badge')).toHaveText('1')
+      if (part === 'drums') {
+        const alternate = await user()
+        await context.addCookies([cookie(alternate)])
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+        await expect(pending).toContainText('No pending invitations')
+        await post(producer, 'v1/spaces/' + space + '/invite', {
+          email: alternate.email, access: 'client', project: rehearsal, verified: true,
+        })
+        await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+        await expect(pending).toContainText('Campaign confirmation')
+        page.once('dialog', dialog => void dialog.accept())
+        await pending.getByRole('button', { name: 'Decline' }).click()
+        await expect(pending.getByRole('status')).toHaveText('Invitation declined.')
+        await expect(pending.getByRole('button')).toHaveCount(0)
+        await expect(page.locator('.fc-sidebar .fc-nav-badge')).toHaveCount(0)
+        await context.addCookies([cookie(recipient)])
+        await page.reload()
+      }
+      const accept = pending.getByRole('button', { name: 'Accept invitation' })
+      await expect(pending.getByRole('status')).toHaveCount(1)
+      await accept.focus()
+      await page.keyboard.press('Tab')
+      await expect(pending.getByRole('button', { name: 'Decline' })).toBeFocused()
+      await page.keyboard.press('Shift+Tab')
+      await expect(accept).toBeFocused()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      expect(await accept.evaluate(button => button.matches(':focus-visible'))).toBe(true)
+      if (process.env.SP_INBOX_PREVIEW) await page.screenshot({ path: join(process.env.SP_INBOX_PREVIEW, (part ?? 'client') + '.png') })
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(origin + '/?space=' + space + '&project=' + rehearsal + (part ? '#invited' : '#brief'))
+      if (part) {
+        await expect(page.getByText('You’ve been invited to play ' + part)).toBeVisible()
+        await expect(page.getByText('1. Set up your signing key')).toBeVisible()
+      }
+      else await expect(page.getByLabel('Campaign label')).toBeVisible()
+      roster.push({ id: recipient.id, role, part })
+      await context.close()
+    }
+    const overview = await api.request(origin + '/api/v1/spaces/' + space + '/overview', { headers: { cookie: producer.cookie } })
+    const { members } = await overview.json() as { members: Record<string, unknown>[] }
+    for (const entry of roster) assert.ok(members.some(m => m.project === rehearsal && m.id === entry.id && m.role === entry.role && m.part === entry.part))
+  }
   await approvals(
     browser,
     { origin, space, project, producer: producerMember, players },
     {
       automatic,
       client: clientMember,
-      async route(page) {
-        await page.route('**/*', async (route) => {
-          const r = route.request(),
-            url = new URL(r.url())
-          if (url.origin !== origin) return route.abort()
-          if (!url.pathname.startsWith('/api/'))
-            return route.fulfill({
-              path: join(outDir, url.pathname === '/' ? 'index.html' : url.pathname.slice(1)),
-            })
-          const response = await api.request(
-            new Request(url, {
-              method: r.method(),
-              headers: await r.allHeaders(),
-              body: r.postDataBuffer(),
-            }),
-          )
-          if (!dropped && url.pathname.endsWith('/revisions') && r.method() === 'POST' && response.ok) {
-            dropped = true
-            return route.abort('connectionreset')
-          }
-          if (!response.ok) console.log(r.method(), url.pathname, response.status)
-          return route.fulfill({
-            status: response.status,
-            headers: Object.fromEntries(response.headers),
-            body: Buffer.from(await response.arrayBuffer()),
-          })
-        })
-      },
+      route,
       async enroll() {
         const path = 'v2/spaces/' + space + '/projects/' + project + '/'
         const ids: string[] = []

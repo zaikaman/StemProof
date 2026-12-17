@@ -10,5 +10,5 @@ declare module '@stemproof/studio-host' {
     null | ((file: { kind: 'brief'; read: () => Uint8Array }) => void)
   >
   export const StudioHost: ComponentType | null
-  export const TopbarControls: ComponentType | null
+  export const TopbarControls: ComponentType<{ onPending: (count: number) => void }> | null
 }

@@ -135,6 +135,7 @@ export function AppShell({
                         href={item.href}
                         className={cls}
                         aria-label={item.label}
+                        aria-description={item.id === 'team' && item.badge ? item.badge + ' pending invitations' : undefined}
                         title={rail ? item.label : undefined}
                         aria-current={item.active ? 'page' : undefined}
                         onClick={() => setDrawerOpen(false)}
