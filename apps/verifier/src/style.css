@@ -145,7 +145,6 @@
   color: var(--alpha-72);
   font-size: 14px;
 }
-.record-caption .fc-btn { margin-left: 6px; }
 .record-drop:focus-within {
   outline: 2px solid var(--accent);
   outline-offset: -4px;
@@ -1503,7 +1502,7 @@
   margin-inline: auto;
 }
 .viewer .review-examples { gap: 10px; }
-@container workspace (min-width: 820px) {
+@container workspace (min-width: 700px) {
   .viewer .opening {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
@@ -1560,9 +1559,9 @@
 }
 
 @container workspace (max-width: 620px) {
-  .viewer .studio-heading { padding-block: 14px; gap: 10px; }
+  .viewer .studio-heading { gap: 10px; }
   .viewer .opening .sound-field { height: 144px; }
-  .viewer .opening .record-disc { top: 34%; }
+  .viewer .opening .record-disc { top: 32%; }
   .viewer .opening .review-guidance { padding-block: 2px 12px; }
   .viewer .opening .review-first { padding-block: 10px 0; }
   .viewer .opening .console-toolbar { padding-block: 12px; }
@@ -1575,7 +1574,7 @@
 .viewer .campaign-open [hidden], .viewer .review-source[hidden] { display: none; }
 
 @layer components {
-  .cr.fc-frame { max-width: 960px; overflow-wrap: anywhere; }
+  .cr.fc-frame { max-width: 1130px; overflow-wrap: anywhere; }
   .cr-heading, .cr-row { display: flex; align-items: center; gap: 10px; }
   .cr-heading { gap: 16px; }
   .cr-heading .sleeve-print { width: 56px; height: 56px; flex: none; border-radius: 5px; }
@@ -1590,11 +1589,7 @@
     font-size: 14px;
   }
   .cr-deck .transport { width: 100%; }
-  .cr-deck button[aria-pressed=true] {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: var(--surface);
-  }
+
   .cr-marker {
     position: absolute;
     width: 24px;
@@ -1613,14 +1608,7 @@
   .cr-columns section + section { border-left: 1px solid var(--border-faint); }
   .cr h2 { font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
   .cr label { display: grid; width: 100%; gap: 6px; font-weight: 500; }
-  .cr label input {
-    min-width: 0;
-    padding: 9px 11px;
-    border-radius: var(--radius-8);
-    border: 1px solid var(--border-loud);
-    background: var(--surface);
-    font-weight: 400;
-  }
+
   .cr-comment {
     width: 100%;
     border-top: 1px solid var(--border-faint);
@@ -1641,4 +1629,40 @@
     .cr-columns section + section { border-left: 0; }
     .cr .duration { margin-left: auto; }
   }
+}
+
+.viewer .fc-console.console-band, .cr-console {
+  margin: 16px var(--studio-gutter);
+  padding: 0;
+  flex-shrink: 0;
+}
+.viewer .console-player { gap: 12px; padding: 16px; }
+.viewer .console-player .review-panel { padding: 0; display: grid; gap: 14px; border: 0; }
+.viewer .review-panel .console-controls-row { align-items: center; gap: 10px; }
+.viewer .review-panel .downloads { margin: 0; padding: 0; }
+.viewer .clearance { margin-top: 10px; font-size: 14px; }
+.viewer .clearance summary { padding-block: 8px; font-weight: 500; }
+.viewer .clearance .decision-sheet { margin-top: 10px; }
+.viewer .opening .review-steps { gap: 14px; }
+.viewer .opening .review-steps section + section { padding-top: 14px; }
+.cr-heading { justify-content: space-between; align-items: flex-start; }
+.cr-heading .sleeve-print { order: 1; }
+.cr-verdict { font-weight: 500; }
+.cr-deck .fc-segmented { justify-self: start; }
+.cr-columns > section { min-width: 0; }
+.cr-columns > section > * { max-width: 100%; }
+.cr-console .cr-columns section { gap: 10px; }
+@container workspace (max-width: 720px) {
+  .viewer .fc-console.console-band, .cr-console { margin: 10px; }
+  .viewer .console-player, .cr-console .fc-band { padding: 12px; }
+  .viewer .inspect-views { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .viewer .console-player .transport, .viewer .cr .transport { padding: 12px; gap: 8px; }
+  .cr-deck .fc-segmented { gap: 0; }
+  .cr-deck .fc-segmented button { font-size: 12px; }
+}
+
+@container workspace (max-width: 720px) {
+  .viewer .review-panel .console-controls-row { display: contents; }
+  .viewer .review-panel .downloads { order: 1; align-items: flex-start; }
+  .viewer .review-panel [role=tabpanel] { min-width: 0; }
 }

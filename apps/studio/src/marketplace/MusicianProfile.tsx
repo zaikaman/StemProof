@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Dialog,
   Fingerprint,
+  IconFavorite,
   IconPause,
   IconPlay,
   Instrument,
@@ -23,6 +24,7 @@ import { formatXlm } from '../orders/money'
 import type { AuditionController } from './useAudition'
 
 interface MusicianProfileProps {
+  inStudio: readonly string[]
   trigger: React.RefObject<HTMLButtonElement | null>
   wallet: string | null
   viewerWallet?: string | undefined
@@ -35,6 +37,7 @@ interface MusicianProfileProps {
 
 export function MusicianProfile({
   trigger,
+  inStudio,
   wallet,
   viewerWallet,
   favoriteIds,
@@ -172,7 +175,7 @@ export function MusicianProfile({
                                 </span>
                               </div>
                               <div className="mp-card-specs">
-                                <span>{stem.genre ?? 'Electronic'}</span>
+                                {stem.genre && <span>{stem.genre}</span>}
                                 {stem.bpm ? <span>{stem.bpm} BPM</span> : null}
                                 {stem.musicalKey ? (
                                   <span>
@@ -185,6 +188,10 @@ export function MusicianProfile({
                                   {self ? '0 XLM (Your stem)' : `${formatXlm(stem.grant.minPrice)} XLM`}
                                 </span>
                               </div>
+                              <details className="mp-rights">
+                                <summary>License terms</summary>
+                                <p className="terms-copy">{stem.agreement}</p>
+                              </details>
                               {isActive && (
                                 <p className="mp-audition-time" role="status">
                                   {isLoading
@@ -208,11 +215,11 @@ export function MusicianProfile({
                             </button>
                             <button
                               type="button"
-                              className="fc-btn fc-btn-ghost fc-btn-sm"
-                              aria-pressed={saved}
+                              className="fc-btn fc-btn-ghost fc-btn-sm fc-btn-icon mp-favorite"
+                              aria-label={saved ? 'Saved' : 'Save'} aria-pressed={saved}
                               onClick={() => onToggleFavorite(stem.id)}
                             >
-                              {saved ? 'Saved' : 'Save'}
+                              <IconFavorite fill={saved ? 'currentColor' : 'none'} />
                             </button>
                             <button
                               type="button"
@@ -222,7 +229,7 @@ export function MusicianProfile({
                                 onClose()
                               }}
                             >
-                              Add to Studio
+                              {inStudio.includes(stem.id) ? 'In Studio' : 'Add to Studio'}
                             </button>
                           </div>
                         </li>

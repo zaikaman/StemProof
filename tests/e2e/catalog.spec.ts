@@ -44,7 +44,7 @@ test('publish preserves canonical PCM and converts stereo 44.1 kHz audio', async
   await expect(page.getByLabel('Artist', { exact: true })).toBeFocused()
   await page.getByLabel('Artist', { exact: true }).fill('Studio Ensemble')
   await expect(page.getByRole('button', { name: 'Artist' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /Sign standing grant/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /Publish & Sign/ })).toBeDisabled()
 })
 
 test('mobile publishing keeps metadata and permissions between steps', async ({ page }) => {
@@ -58,5 +58,5 @@ test('mobile publishing keeps metadata and permissions between steps', async ({ 
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('drums')
   await page.getByRole('button', { name: 'Set license terms' }).click()
   await expect(page.getByLabel('Mute', { exact: true })).not.toBeChecked()
-  await expect(page.getByRole('button', { name: /Sign standing grant/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /Publish & Sign/ })).toBeDisabled()
 })

@@ -1,13 +1,13 @@
 import { dashboardCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
-import { checkWorkspaceLayout } from '../setup/workspaceLayout'
+import { checkConsole, checkWorkspaceLayout } from '../setup/workspaceLayout'
 import { pathToFileURL } from 'node:url'
 import { test, expect } from './offline'
 import { reviewPage, outcome } from './review-fixture'
 import { offlineStudio, selectFiles } from './recut-fixture'
 
 for (const colorScheme of ['light', 'dark'] as const)
-  test('keyboard and 200% desktop reflow in ' + colorScheme, async ({ page }) => {
+  test('keyboard and 200% desktop reflow in ' + colorScheme, async ({ page }, info) => {
     test.setTimeout(60000)
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 640, height: 400 })
@@ -17,7 +17,9 @@ for (const colorScheme of ['light', 'dark'] as const)
     await page.getByTestId('wav-a').setInputFiles('fixtures/masters/a.wav')
     await outcome(page, 'a', 'Pass')
     await fits()
-    await page.getByText('View detailed checks').press('Enter')
+    if (colorScheme === 'light') await checkConsole(page, info, 'evidence')
+    await page.getByRole('tab', { name: 'Listen' }).press('End')
+    await expect(page.getByRole('tab', { name: 'Checks' })).toBeFocused()
     const details = page.getByRole('button', { name: 'Details', exact: true }).first()
     await details.press('Enter')
     await expect(page.getByRole('dialog')).toContainText('Structure')
@@ -43,7 +45,7 @@ for (const colorScheme of ['light', 'dark'] as const)
           0.05,
         )
       }
-      return ['--pass', '--fail', '--unknown', '--ink'].map((token) => {
+      return ['--pass', '--fail', '--unknown', '--info', '--ink'].map((token) => {
         const ratio = luminance(token) / luminance('--bg-base')
         return Math.max(ratio, 1 / ratio)
       })

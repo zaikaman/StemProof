@@ -290,6 +290,7 @@ test('Marketplace filters, inline preview, musician profile, persistent collecti
 
   // Filter Bass stems by BPM, key, max price, and Gain + Recut permissions.
   await page.getByRole('button', { name: 'Bass', exact: true }).click()
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
   await page.getByLabel('Min BPM').fill('115')
   await page.getByLabel('Max BPM').fill('125')
   await page.getByLabel('Musical key').selectOption('A minor')
@@ -301,6 +302,8 @@ test('Marketplace filters, inline preview, musician profile, persistent collecti
   await expect(page.getByRole('heading', { name: 'Warm Sub' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Locked Gain' })).toHaveCount(0)
 
+  await page.getByLabel('Min BPM').press('Escape')
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeFocused()
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await expect(page.getByText('5 stems matching')).toBeVisible()
 
@@ -358,6 +361,7 @@ test('Marketplace filters, inline preview, musician profile, persistent collecti
   await expect(page.getByRole('button', { name: 'Unmute drums' })).toBeVisible()
 
   await nav.getByRole('link', { name: 'Marketplace', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'In Studio', exact: true })).toHaveCount(3)
   const lockedCard = page.locator('.mp-card').filter({ hasText: 'Locked Gain' })
   await lockedCard.getByRole('button', { name: 'Add to Studio' }).click()
 

@@ -319,3 +319,11 @@ export function GridTick({ className = '' }: { className?: string }) {
     </svg>
   )
 }
+
+export function IconFavorite(p: IconProps) {
+  return (
+    <Icon {...p}>
+      <path d="M12 21 3.8 13C-2 7.2 5.9-.9 12 5.5 18.1-.9 26 7.2 20.2 13Z" />
+    </Icon>
+  )
+}

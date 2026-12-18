@@ -244,7 +244,7 @@ async function publishSelfStem(
   await page.getByLabel('Instrument').selectOption(String(slot))
   await page.getByLabel('Title', { exact: true }).fill(title)
   await page.getByLabel('Artist', { exact: true }).fill('Judge Producer')
-  await page.getByRole('button', { name: 'Sign standing grant & publish' }).click()
+  await page.getByRole('button', { name: 'Publish & Sign' }).click()
   await expect(page.getByRole('heading', { name: `${title} published` })).toBeVisible()
 }
 
@@ -257,10 +257,15 @@ test('1-click Testnet Session Wallet, self-owned stem publish, and non-destructi
   // Activate 1-click Testnet Session Wallet from the topbar.
   await page.goto('http://localhost/#studio')
   await page.getByRole('button', { name: 'Testnet wallet', exact: true }).click()
+  const details = page.getByRole('button', { name: 'Wallet details' })
+  await details.click()
   const accountCode = page.locator('.sg-account-bar code')
   await expect(accountCode).toBeVisible()
   const sessionAccount = (await accountCode.textContent())!.trim()
   expect(sessionAccount).toMatch(/^G[A-Z2-7]{55}$/)
+
+  await page.keyboard.press('Escape')
+  await expect(details).toBeFocused()
 
   // Navigate to Publish and publish a canonical self-owned drum stem.
   await page.goto('http://localhost/#publish')
@@ -271,7 +276,7 @@ test('1-click Testnet Session Wallet, self-owned stem publish, and non-destructi
   // Studio loads the self-owned Drum stem at 0 XLM alongside external Bass (3 XLM) and Keys (4 XLM).
   await expect(page.getByRole('button', { name: 'Play mix' })).toBeEnabled({ timeout: 15_000 })
   await expect(page.getByRole('combobox', { name: 'Drums' })).toContainText('0 XLM (Your stem)')
-  await expect(page.locator('.studio-heading')).toContainText('7 XLM')
+  await expect(page.locator('.sg-dock')).toContainText('7 XLM')
 
   // Edit Bass volume and mute Drums before swapping Keys.
   const bassVol = page.getByLabel('Bass volume percent')
@@ -287,7 +292,7 @@ test('1-click Testnet Session Wallet, self-owned stem publish, and non-destructi
   // Untouched slots keep their edits!
   await expect(page.getByLabel('Bass volume percent')).toHaveValue('95')
   await expect(page.getByRole('button', { name: 'Unmute drums' })).toBeVisible()
-  await expect(page.locator('.studio-heading')).toContainText('8 XLM')
+  await expect(page.locator('.sg-dock')).toContainText('8 XLM')
 
   // Unmute Drums so permission/mute checks are clean, then open Review license.
   await page.getByRole('button', { name: 'Unmute drums' }).click()
@@ -341,6 +346,7 @@ test('mobile 390px viewport fits Testnet wallet bar and Studio controls without 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
   await page.getByRole('button', { name: 'Testnet wallet', exact: true }).click()
+  await page.getByRole('button', { name: 'Wallet details' }).click()
   await expect(page.locator('.sg-account-bar code')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })

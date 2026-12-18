@@ -137,7 +137,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, close }: Pr
     <fieldset disabled={busy} className="sg-form">
       {link ? <>
         <div className="pw-inline">
-          <label>Private link<input readOnly value={url} onFocus={e => e.target.select()} /></label>
+          <label>Private link<input className="sp-input" readOnly value={url} onFocus={e => e.target.select()} /></label>
           <button className={secondary} onClick={() => run(async () => { await navigator.clipboard.writeText(url); copy(true) })}>
             {copied ? 'Copied' : 'Copy link'}
           </button>
@@ -153,10 +153,10 @@ export function ReviewShareModal({ project, catalog, wallet, orders, close }: Pr
             }} />{v.label}</label>
           <span className="sp-field-hint">V{v.versionNumber} · {formatAudioTime(v.arrangement.masterFrames / 48000)}</span>
         </li>)}</ol>
-        <label>Expires after<select value={hours} onChange={e => setHours(+e.target.value)}>
+        <label>Expires after<select className="sp-select" value={hours} onChange={e => setHours(+e.target.value)}>
           {[1, 24, 72, 168, 336].map(h => <option key={h} value={h}>{h === 1 ? '1 hour' : h === 24 ? '1 day' : h / 24 + ' days'}</option>)}
         </select></label>
-        <label>Licensed delivery<select value={attachment} onChange={e => { attach(e.target.value); setFile(undefined) }}>
+        <label>Licensed delivery<select className="sp-select" value={attachment} onChange={e => { attach(e.target.value); setFile(undefined) }}>
           <option value="">Previews only</option>
           {matches.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
         </select></label>

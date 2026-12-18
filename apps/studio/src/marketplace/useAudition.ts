@@ -3,6 +3,7 @@ import { audio, issue, type Stem } from '../catalog/api'
 import { RATE } from '../timeline/units'
 
 export interface AuditionController {
+  samples: Int16Array | null
   activeId: string | null
   loadingId: string | null
   playing: boolean
@@ -13,16 +14,25 @@ export interface AuditionController {
   stop: () => void
 }
 
-function pcmToMonoBuffer(context: AudioContext, pcm: Uint8Array): AudioBuffer {
+interface Preview {
+  buffer: AudioBuffer
+  peaks: Int16Array
+}
+
+function pcmToMonoBuffer(context: AudioContext, pcm: Uint8Array): Preview {
   const frameCount = Math.floor(pcm.byteLength / 2)
   const buffer = context.createBuffer(1, frameCount, RATE)
   const channel = buffer.getChannelData(0)
   const view = new DataView(pcm.buffer, pcm.byteOffset, frameCount * 2)
+  const peaks = new Int16Array(140)
   const scale = 1 / 32768
   for (let i = 0; i < frameCount; i++) {
-    channel[i] = view.getInt16(i * 2, true) * scale
+    const sample = view.getInt16(i * 2, true)
+    channel[i] = sample * scale
+    const bucket = Math.floor(i * peaks.length / frameCount)
+    if (Math.abs(sample) > Math.abs(peaks[bucket]!)) peaks[bucket] = sample
   }
-  return buffer
+  return { buffer, peaks }
 }
 
 export function useAudition(): AuditionController {
@@ -35,8 +45,9 @@ export function useAudition(): AuditionController {
   const generationRef = useRef<number>(0)
   const activeIdRef = useRef<string | null>(null)
   const playingRef = useRef<boolean>(false)
-  const bufferCacheRef = useRef<Map<string, AudioBuffer>>(new Map())
+  const bufferCacheRef = useRef<Map<string, Preview>>(new Map())
 
+  const [samples, setSamples] = useState<Int16Array | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [loadingId, setLoadingId] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
@@ -68,6 +79,7 @@ export function useAudition(): AuditionController {
     offsetRef.current = 0
     durationRef.current = 0
     setLoadingId(null)
+    setSamples(null)
     setActiveId(null)
     setPlaying(false)
     setCurrentTime(0)
@@ -110,6 +122,12 @@ export function useAudition(): AuditionController {
       stopNode()
       activeIdRef.current = stem.id
       offsetRef.current = resumeAt
+      if (!sameStem) {
+        setSamples(null)
+        setCurrentTime(0)
+        setDuration(0)
+        setLoadingId(null)
+      }
       setActiveId(stem.id)
       setPlaying(false)
       playingRef.current = false
@@ -125,21 +143,22 @@ export function useAudition(): AuditionController {
           }
           if (generationRef.current !== requestGen) return
 
-          let audioBuffer = bufferCacheRef.current.get(stem.id)
-          if (!audioBuffer) {
+          let preview = bufferCacheRef.current.get(stem.id)
+          if (!preview) {
             setLoadingId(stem.id)
             const source = await audio(stem)
             if (generationRef.current !== requestGen) return
-            audioBuffer = pcmToMonoBuffer(ctx, source.pcm)
-            bufferCacheRef.current.set(stem.id, audioBuffer)
+            preview = pcmToMonoBuffer(ctx, source.pcm)
+            bufferCacheRef.current.set(stem.id, preview)
             setLoadingId(null)
           }
 
-          durationRef.current = audioBuffer.duration
-          setDuration(audioBuffer.duration)
+          setSamples(preview.peaks)
+          durationRef.current = preview.buffer.duration
+          setDuration(preview.buffer.duration)
 
           const nextNode = ctx.createBufferSource()
-          nextNode.buffer = audioBuffer
+          nextNode.buffer = preview.buffer
           nextNode.connect(ctx.destination)
           nextNode.onended = () => {
             if (nodeRef.current === nextNode && generationRef.current === requestGen) {
@@ -184,6 +203,7 @@ export function useAudition(): AuditionController {
   }, [stopNode])
 
   return {
+    samples,
     activeId,
     loadingId,
     playing,

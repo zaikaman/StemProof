@@ -265,7 +265,7 @@ test('Publish local audio analysis pre-fills BPM and key and submits confirmed c
   await page.getByLabel('Tags').fill('analog, punchy')
   await page.getByLabel('Artist', { exact: true }).fill('Judge Producer')
 
-  await page.getByRole('button', { name: 'Sign standing grant & publish' }).click()
+  await page.getByRole('button', { name: 'Publish & Sign' }).click()
   await expect(page.getByRole('heading', { name: 'minor-groove published' })).toBeVisible()
 
   expect(capturedMeta).not.toBeNull()
@@ -276,6 +276,54 @@ test('Publish local audio analysis pre-fills BPM and key and submits confirmed c
   expect(typeof capturedMeta!.energy).toBe('number')
   expect(capturedMeta!.energy as number).toBeGreaterThan(0)
   expect(capturedMeta!.energy as number).toBeLessThanOrEqual(1)
+})
+
+test('connected mixer follows the theme and keeps the last track clear of checkout', async ({ page }, info) => {
+  test.setTimeout(60_000)
+  await mountCompatibilityHost(page, createInitialCatalog())
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('http://localhost/#studio')
+  await page.getByRole('button', { name: 'Testnet wallet', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Wallet details' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Play mix' })).toBeEnabled()
+  for (const [width, height] of [[1522, 729], [1440, 900], [1024, 768], [375, 812], [320, 740]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => document.fonts.ready)
+    for (const theme of ['light', 'dark']) {
+      if (await page.locator('html.dark').count() !== Number(theme === 'dark')) {
+        await page.getByRole('button', { name: 'Toggle color theme' }).click()
+      }
+      const label = 'connected-' + width + '-' + theme
+      await page.screenshot({ path: info.outputPath(label + '.png'), fullPage: true })
+      const layout = await page.evaluate(() => {
+        const tracks = Array.from(document.querySelectorAll('.mix-track'))
+        const last = tracks.at(-1)!.getBoundingClientRect()
+        const dock = document.querySelector('.sg-dock')!.getBoundingClientRect()
+        const bar = getComputedStyle(document.querySelector('.mix-deck')!)
+        function luminance(color: string) {
+          const [r, g, b] = color.match(/\d+/g)!.map(value => {
+            const channel = Number(value) / 255
+            return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+          })
+          return r! * 0.2126 + g! * 0.7152 + b! * 0.0722
+        }
+        const paper = luminance(bar.backgroundColor)
+        const text = luminance(bar.color)
+        return {
+          light: paper > 0.5,
+          contrast: (Math.max(text, paper) + 0.05) / (Math.min(text, paper) + 0.05),
+          gap: dock.top - last.bottom,
+          overflow: document.documentElement.scrollWidth - innerWidth,
+        }
+      })
+      expect.soft(layout.gap, label).toBeGreaterThanOrEqual(10)
+      expect.soft(layout.overflow, label).toBeLessThanOrEqual(0)
+      expect.soft(layout.light, label).toBe(theme === 'light')
+      expect.soft(layout.contrast, label).toBeGreaterThanOrEqual(4.5)
+      if (width >= 1024) await expect.soft(page.getByRole('button', { name: 'Review license' }), label)
+        .toBeInViewport({ ratio: 1, timeout: 500 })
+    }
+  }
 })
 
 test('Studio companion rail and 1-click conflict swap resolve gain conflict while preserving untouched tracks', async ({
@@ -292,6 +340,14 @@ test('Studio companion rail and 1-click conflict swap resolve gain conflict whil
   const compatRail = page.getByRole('region', { name: 'Compatible stems' })
   await expect(compatRail).toBeVisible()
   await expect(compatRail).toContainText('% match')
+  const matches = compatRail.getByRole('button')
+  await matches.press('Enter')
+  const inspector = page.getByRole('dialog')
+  await expect(inspector.getByRole('tabpanel')).toContainText('% match')
+  await inspector.getByRole('tab', { selected: true }).press('Home')
+  await expect(inspector.getByRole('tab', { name: /Drums/ })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(matches).toBeFocused()
 
   // Edit Drums (mute) and Keys (volume 95%) before triggering a Bass gain conflict.
   await page.getByRole('button', { name: 'Mute drums' }).click()

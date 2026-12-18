@@ -93,7 +93,7 @@ rounded:
   control: "10px"
   panel: "12px"
   card: "16px"
-  drawer: "18px"
+  drawer: "16px"
   console: "20px"
   pill: "999px"
   landing: "40px"
@@ -154,7 +154,7 @@ components:
     height: "40px"
     padding: "0"
   segment:
-    height: "30px"
+    height: "32px"
     padding: "0 12px"
     rounded: "{rounded.field}"
     typography: "{typography.compact}"
@@ -177,7 +177,8 @@ components:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.console}"
   transport:
-    backgroundColor: "{colors.vinyl-black}"
+    backgroundColor: "{colors.base}"
+    darkBackgroundColor: "{colors.vinyl-black}"
     rounded: "{rounded.panel}"
     padding: "16px"
 ---
@@ -205,7 +206,7 @@ Give the music physical presence. On desktop, the landing page follows a vinyl p
 
 ### Neutral
 
-- **Vinyl Black** (`#101817`) anchors playback decks, sleeve prints, and dark session banners in either theme.
+- **Vinyl Black** (`#101817`) anchors the dark Studio transport, review decks and sleeve prints.
 - **Paper** (`#efefeb`) gives the landing page its warm cast, paired with `#0e0e0e` dark chapters. In the workspace, separate elevated cards (`#ffffff` / `#171717`) from the base (`#f9f9f9` / `#0a0a0a`) with faint 1px rules (`#ededed` / `#2a2a2a`).
 
 **The Status Rule.** Pair every semantic color with an explicit word. Green means Pass / Allowed / Compatible, red means Fail / Blocked / Restricted, amber means Unknown / Needs review / Partial fit, and blue carries informational notices. Each status uses a matching translucent background and border token (`--pass-bg`, `--fail-bg`, `--unknown-bg`, `--info-bg`). Keep mint emerald for interaction and illustration.
@@ -223,7 +224,13 @@ Give the music physical presence. On desktop, the landing page follows a vinyl p
 | Pass and Fail | `#047857` and `#bc2020` | `#5cd47f` and `#f05545` |
 | Unknown and Information | `#984506` and `#1d4ed8` | `#f0c550` and `#5a8ffc` |
 
-The workspace follows the saved theme preference. The landing page shifts between light Paper and dark `#0e0e0e` bands according to the chapter. Keep the playback transport dark (`#101817`) in both themes.
+The workspace follows the saved theme preference. The landing page shifts between light Paper and dark `#0e0e0e` bands according to the chapter. The Studio playback bar follows the theme. Use `#f9f9f9` with dark ink in light mode and `#101817` with light ink in dark mode. The controls, meter and time labels inherit the active theme.
+
+### Transparency and interaction
+
+The light alpha steps 1, 2, 3, 4, 6, 7, 8, 12 and 16 use black at 1.2%, 2%, 3%, 4%, 6%, 7%, 8%, 12% and 16%. Steps 24, 32, 40, 48, 56, 64, 72 and 88 use ink at the named percentage. Dark mode uses white throughout. Accent steps 4, 8, 12, 16, 20, 24, 40 and 48 use bright emerald in light mode. Step 90 uses the base accent. All dark accent steps use mint. Apply these layers over the local theme surface. The verifier and client listening decks retain light lettering on vinyl black.
+
+Use `.inside-border` or the secondary button pseudo-element for a pointer-transparent inset rule with inherited corners. Transition its border, opacity and transform over 200ms. Secondary buttons progress through alpha 4, 6 and 7, with a rule at 6 then 12. Primary sheen opacity moves from .45 to .75 to zero. Inverse actions change from ink to accent over 150ms ease-out. Scale and shadow take 100ms at rest and 50ms on press. Press scales are .995 for primary, .99 for secondary and ghost, and .98 for navigation and segments. Disable motion for reduced motion and `html.still`.
 
 ## Typography
 
@@ -265,29 +272,38 @@ The workspace follows the saved theme preference. The landing page shifts betwee
 
 ### Navigation, shell, and routes
 
-Keep the sticky 64px `.fc-topbar` above a centered 1130px `.fc-frame` (960px `.cr.fc-frame` on Client Review), framed by 1px vertical hairlines and corner `.fc-tick` registration marks when container width exceeds `1154px`. Desktop bands use `24px 28px` padding (`18px 14px` at `<= 900px`).
+Keep the sticky 64px `.fc-topbar` above a centered 1130px `.fc-frame`, framed by 1px vertical hairlines and corner `.fc-tick` registration marks when container width exceeds `1154px`. Desktop bands use `24px 28px` padding (`18px 14px` at `<= 900px`).
 
 - **Sidebar & Rail:** The 256px `.fc-sidebar` holds the `StemProof` brand mark and a single `Workspace` navigation group with eight destinations: `Marketplace` (`#marketplace`), `Studio` (`#studio`), `Projects` (`#projects`), `Library` (`#library`), `Publish` (`#publish`), `Dashboard` (`#dashboard`), `Verify` (`#verify`), and `Demo` (`#listen`). Active rows (36px high) receive `--accent-8` tint, `--accent-solid` lettering, and a miniature 12px waveform indicator. Collapsing switches to a 60px rail of 40px icon buttons while keeping accessible labels and tooltips. At `<= 900px`, navigation moves into a modal `.fc-drawer` dialog.
-- **Topbar Wallet & Theme Controls:** Connected Studio routes display `Stellar Testnet` on the left and `WalletBar` (`.sp-topbar-pill` with `.sp-wallet-dot` status dot, XLM balance readout, and wallet picker modal supporting both the one-click auto-funded Testnet session wallet and external Stellar wallets), `Help`, and the light/dark theme toggle on the right.
+- **Topbar Wallet & Theme Controls:** Studio routes show Stellar Testnet, Help and the theme toggle. Offer Testnet wallet for a funded session and Connect wallet for the external wallet picker. Once connected, show the wallet name, XLM balance or its loading state and Disconnect.
 - **Standalone & Focused Shells:** `#review/<token>` (`ClientReview`) and offline `verifier.html` omit the workspace sidebar (`groups={[]}`) and show a compact `.offline-brand-bar` in the topbar. `#editor` (`RecutPanel`) opens inside the Studio frame for permitted 6-second recuts.
+
+### Shared workspace patterns
+
+Keep the title at the start of the first band. Use the same 1.15 line height and −0.02em tracking at all sizes. Place actions beside the title and wrap them below on narrow screens. Sidebar group captions use 11px uppercase, weight 500, 0.06em tracking and alpha 32. Keep active destinations labeled. The 64px topbar contains the network, wallet, help and theme. The external wallet picker uses a labeled icon on phones. Session settings require confirmation before replacing a key.
+
+Use `.fc-segmented` for related views. A 3px inset and alpha 4 background surround 8px-radius segments. The selected segment uses the surface, small shadow and faint inset rule. Use links for routes, pressed buttons for independent view choices and `ViewTabs` for a shared tab panel with Left, Right, Home and End. Dialogs restore focus to their trigger. Compact forms use 36px controls with a muted border at alpha 8, rising to 16 over alpha 2 on hover. Focus uses the accent and a 4px halo. Use full 1px borders for alerts. Tables use 12px muted headings, a 150ms alpha 2 hover and 32px square actions.
 
 ### Marketplace & musician profile
 
-- **Discovery header & filter bar (`.mp-filters`):** Instrument slot filter pills (`All`, `Drums`, `Bass`, `Keys`) with `Instrument` icons sit beside search (`.mp-search-wrap`), view tabs (`All`, `Favorites`, `Collections`), a 5-column `.mp-filter-grid` (Genre, Min BPM, Max BPM, Key, Max XLM — collapsing to 3 columns at `<= 920px` and 2 columns at `<= 580px`), and permission checkboxes (`Trim`, `Offset`, `Gain`, `Mute`, `Recut`).
-- **Stem cards (`.mp-grid`, `.mp-card`):** 2-column grid (1 column at `<= 920px`) of 12px-radius cards featuring a 56px `SleevePrint` with an overlaid corner `.mp-play-btn`, title + `.mp-slot-pill`, clickable `.mp-artist-link` opening the wide `MusicianProfile` inspector, XLM price + duration, BPM/key/genre `.mp-tag` chips, permission badges, inline `.mp-audition-bar` progress track during playback, favorite/collection toggles, and `Add to studio`.
+- **Discovery** places All stems, Favorites and Collections beside the title. A single toolbar combines 28px instrument choices, search, genre and Filters. Expanding reveals the tempo range, key, maximum XLM and allowed edits. Escape returns focus to Filters. Results and Clear filters stay visible when collapsed.
+- **Recordings** use two columns above 700px of workspace width. Each 16px-radius card puts the sleeve, preview button, artist, price and duration first. Show mono musical metadata and explicit restrictions above the favorite, Collect and Add to Studio controls. Use In Studio for an active selection. Draw the waveform from 140 peak levels measured while decoding the preview. Terms expand in place. Artist names open a profile inspector with a compact catalog separated by hairlines.
 
 ### Studio, compatibility, publish, and producer workspace
 
-- **Timeline & Transport (`.mix`, `timeline.css`):** Three horizontal track rows (Drums, Bass, Keys) pairing `.mix-credit` pickers and metadata (`BPM`, `Key (Camelot)`, locked-rule tags) with 48 kHz waveform canvases (`.mix-wave`), draggable `.mix-range` trim handles, a moving `.mix-head` playhead, per-track gain/start/in/out/mute controls, a real-time `.mix-level` peak/clipping meter, and an expandable `.mix-matrix-table` for sample-exact frame and Q16 gain edits.
-- **Compatibility Rail & Conflict Recovery (`.sg-compat-rail`, `.sg-conflict-panel`):** Beneath the timeline, slot tabs switch companion recommendations in a 2-column `.sg-compat-grid` where each `.sg-compat-card` pairs a `.sg-compat-score` pill (`pass` >= 85%, `warn` < 85%, `fail` restricted), permission status badge, musical/legal reasons, and `Use in <Slot>`. Whenever an edit violates a stem's signed permissions, `.sg-conflict-panel` highlights the conflict with ranked compatible replacements and one-click `Swap to <Title>` actions that preserve untouched tracks.
-- **Publish (`.sg-publish`):** Two-column layout (audio drop, waveform, `.sg-analysis-bar` with estimated BPM/Key/Energy/Peak dBFS/LUFS, and metadata on the left; price, slot, UTC dates, permission checkboxes, agreement text, and `.sg-readiness` checklist with clickable `.sg-missing-chip` focus jumpers on the right). Below `880px`, switches to a two-step panel toggle.
-- **Musician Dashboard (`.md-*`):** Summary `.md-totals` strip (earned XLM, active/total listings, best sellers), inline `.md-editor` profile form, `.md-listing` rows with inline `.md-confirm` unlisting and replacement-term links, and responsive `.md-history` sales table (collapsing into stacked cards below `600px`).
+- **Timeline & Transport (`.mix`, `timeline.css`):** Three horizontal track rows (Drums, Bass, Keys) pairing `.mix-credit` pickers and metadata (`BPM`, `Key (Camelot)`, locked-rule tags) with 48 kHz waveform canvases (`.mix-wave`), draggable `.mix-range` trim handles, a moving `.mix-head` playhead, per-track gain/start/in/out/mute controls, a real-time `.mix-level` peak/clipping meter, and a `.mix-matrix-table` behind Mix tools for sample-exact frame and Q16 gain edits.
+- **Mix and checkout** keeps the active project, local save status and preview label beside the studio views. Mix & Checkout, Saved Projects and Purchased Library retain the arrangement. The 20px console groups zoom, Mix tools, the themed transport and three waveform rows. Give playback controls 12px gaps and separate the meter from the timecode on wide screens. At 780px of mixer width, use 24px gaps between track metadata, the waveform and the level controls. Stack controls beneath the waveform at smaller widths. Keep the connected wallet pill, total, self-owned count at 0 XLM, Compatible stems and Review license in the desktop dock. The dock follows the tracks at every width so it cannot cover the last controls. Open the wallet pill to inspect the full account and session settings. Review pairs the campaign brief with signed payouts before payment. The delivery separates the licensed WAV from offline review files and exposes full identifiers through Fingerprint.
+- **Compatibility** opens ranked alternatives in a keyboard-accessible inspector. Distinguish the musical match percentage from Compatible or Restricted. Surface conflicts inline with the highest-ranked permitted swap and a disclosure for other choices. Swapping retains edits on untouched tracks.
+- **Publish** uses separate recording and license columns above 700px of workspace width. Show conversion, the actual mono waveform, preview, local estimates, metadata, XLM, UTC window, permissions and agreement. Put fingerprints behind disclosures. Mark missing inputs with focus links. Publish & Sign announces wallet signing and upload. Smaller screens switch panels without clearing the recording.
+- **Dashboard** puts Testnet earnings, active listings and payout count in three cells with vertical hairlines. Use Listings, Payouts and Best sellers views. Preserve the profile draft across view changes. Require confirmation to unlist. Use named icon actions, Stellar Expert links and expandable order identifiers. Below 600px each table row reflows into a compact grid.
+
 - **Projects Drawer, Library & Review Share (`.pw-*`):** `Projects` opens a right-aligned `.pw-drawer` modal dialog for switching, creating, renaming, duplicating, or deleting browser-local projects, browsing the `.pw-history` vertical timeline of saved mix versions, and inspecting `.pw-compare` diff tables with `.pw-changed` highlights. `Library` renders `.pw-license` cards with UTC license windows, expiration badges, `License again`, and `Re-export WAV`. `ReviewShareModal` lets producers select up to six saved versions, optionally attach a verified licensed WAV, set expiry, copy the `#review/<token>` link, and poll feedback live.
 
 ### Verifier, client review, and guided demo
 
-- **Offline / Local Verifier (`#verify`, `Review.tsx`):** Before files load, `.opening` pairs a two-column split: Master A `.record-drop` inside `<SoundField scene="mix">` (lifted disc on hover, mint dashed outline on drag, plus `Open WAV` and `Compare another mix`) on the left, and the 3-step `.review-steps` checklist on the right. Once loaded, `.console-masters` (stacking at `760px`) and `.console-player` present the `Listen` / `License & splits` segmented switch, the dark `#101817` `.transport` deck (38px `#34d399` play button, timeline scrubber, soloable `.tracks`), `.review-next` contextual pass/alert banners with `MessageCopy`, and the `.decision-sheet` 2-column clearance grid (`.decision-grants`, stacking at `720px`) above collapsible `Checks`, `Payments`, and `Agreements` tabs.
-- **Client Review (`#review/<token>`, `ClientReview.tsx`):** Centered `960px` `.cr.fc-frame` with `SleevePrint` header, version selector pills (`V1 · ...`), dark `.transport` deck with `.cr-marker` comment pins positioned along the waveform, 2-column `.cr-columns` feedback and approval form, and `.cr-delivery` download/verify bar when authorized.
+- **Verifier** starts with a record drop and independent brief and trust pickers in a split console. After loading, keep the verdict, active master and dark player above Listen, Payments, Agreements and Checks. Keep playback and solo selection mounted across tab changes. Listen contains a campaign permissions disclosure. Keep network details and full signatures inside inspectors. Show a single report for the selected master while preserving both results for comparison. With missing evidence, show recovery and available checks. Keep independent verification distinct from client approval.
+- **Client review** places the sleeve opposite the title, followed by version selectors, the synchronized waveform, comment pins and current decision. Listen pairs feedback and approval. Comments shows timestamped notes for the selected version. Keep unsent comments and decision notes per version. Delivery appears only when authorized and identifies the licensed version, Testnet transfer and independent verification files. Opening the authorized delivery in the verifier exposes its payment, agreement and verification details.
+
 - **Guided Demo (`#listen`, `Listening.tsx`):** 3-step progress bar (`1. Listen`, `2. Compare`, `3. Switch campaign`), Master A / Master B vinyl track cards, `Campaign A` / `Campaign B` brief switch, 1-sample tamper toggle, scenario checks, and offline replay kit downloads.
 
 ### Artwork and sleeves
@@ -300,13 +316,22 @@ Use the three-loop `Mark`, instrument line icons (`Drums`, `Bass`, `Keys`), and 
 - **Record Split Transition (`RecordSplit.tsx`):** On desktop viewports crossing between the Landing page and Workspace routes, two tilted (`-12deg`) vinyl halves close in `530ms`, swap the route behind the closed seam, hold for the first `12%` of the `670ms` opening phase, and part. Skip the split whenever `prefers-reduced-motion: reduce` matches, `.still` (`sp-still` in localStorage) is enabled, or the viewport is compact (`<= 759px` or `pointer: coarse`).
 - **Desktop vs. Mobile Landing:** Desktop uses fixed-stage 3D vinyl pressings, interactive tape recorder (`Chapter 4`), gatefold triptych, and chapter nav across 10 chapters (`1270svh`). Below `759px` or on coarse pointers, `MobileLanding` renders static vertical `.m-band` sections with native scrolling, zero transitions/animations, and a fixed `.m-dock` play/step bar.
 
+## Rehearsal and tradeoffs
+
+| Judging criterion | What to verify | Risk to check |
+| --- | --- | --- |
+| Working product | Audition a preview, change gain, swap a restricted stem and review the three payouts. | A swap must preserve edits on the other tracks. |
+| Innovation | Compare the two historical masters offline, switch the independent brief and inspect Payments for each. | Switching the master must also switch the report and agreement keys. |
+| Market fit | Share two versions, post a timed comment, approve a version and identify which WAV is licensed. | Approval and delivery can refer to different versions. Measure review time and errors separately with real users. |
+| Code quality | Run `pnpm test:browser` to check keyboard return, reflow, titles, playback and evidence recovery. | A page can fit while its controls clip. Check the topbar bounds and inspect the saved screenshots. |
+
 ## Do's and Don'ts
 
 ### Do
 - Do keep the current recording, active task, permissions, and verdict visible together.
 - Do replace empty-state illustrations with live waveforms, compatibility guidance, and verification evidence once files or stems load.
 - Do pair every status color with an explicit label (`Pass`, `Fail`, `Unknown`, `Allowed`, `Blocked`, `Compatible`, `Restricted`).
-- Do verify both light and dark themes, keyboard focus, `prefers-reduced-motion` / `.still`, and narrow mobile layouts (`390px`).
+- Do verify both light and dark themes, keyboard focus, `prefers-reduced-motion` / `.still`, and narrow mobile layouts down to `320px`.
 
 ### Don't
 - Don't use generic SaaS layouts, repeated feature cards, or decorative statistics.

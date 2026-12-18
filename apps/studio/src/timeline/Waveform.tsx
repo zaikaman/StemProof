@@ -94,6 +94,7 @@ export const Waveform = memo(function Waveform({ pcm, track, frames, store, slot
   }, [])
 
   useEffect(() => {
+    colorRef.current = getComputedStyle(canvas.current!).color
     drawRef.current()
   }, [pcm, inFrame, outFrame, startFrame, mute, frames])
   function move(e: PointerEvent<HTMLDivElement>) {

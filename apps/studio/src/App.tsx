@@ -33,6 +33,7 @@ function StudioAppShell() {
   const account = params.get('wallet') || wallet?.account
   const studioView = view === 'studio' || view === 'projects' || view === 'library'
   const [studioMounted, setStudioMounted] = useState(studioView)
+  const [inStudio, setInStudio] = useState<string[]>([])
   const [pendingStem, setPendingStem] = useState<Stem | null>(null)
 
   useEffect(() => {
@@ -86,7 +87,7 @@ function StudioAppShell() {
           <>
             {view === 'publish' && (
               <StudioHeading title="Publish a stem">
-                <p>Upload a recording and set the terms for each purchase.</p>
+                <p>Set the price and permissions for your recording.</p>
               </StudioHeading>
             )}
             {view === 'dashboard' && (
@@ -96,12 +97,12 @@ function StudioAppShell() {
                 <p>Track earnings and manage your recordings.</p>
               </StudioHeading>
             )}
-            {(view !== 'dashboard' || account === wallet?.account) && <WalletStatusStrip />}
+            {(view === 'publish' || (view === 'dashboard' && account === wallet?.account)) && <WalletStatusStrip />}
             {error && <p role="alert">{error}</p>}
 
             {view === 'marketplace' && (
               <Suspense fallback={<PageSkeleton variant="projects" label="Loading marketplace…" />}>
-                <Marketplace wallet={wallet} onAddToStudio={handleAddToStudio} />
+                <Marketplace inStudio={inStudio} wallet={wallet} onAddToStudio={handleAddToStudio} />
               </Suspense>
             )}
 
@@ -121,6 +122,7 @@ function StudioAppShell() {
               <div hidden={!studioView}>
                 <Suspense fallback={<PageSkeleton variant="mix" label="Loading studio…" />}>
                   <StudioWorkspace
+                    onSelection={setInStudio}
                     wallet={wallet}
                     view={view}
                     inactive={!studioView}

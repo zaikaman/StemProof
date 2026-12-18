@@ -272,7 +272,7 @@ html:has(.fc-shell) {
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--muted);
+  color: var(--alpha-32);
 }
 
 .fc-nav-list {
@@ -455,7 +455,8 @@ html:has(.fc-shell) {
 html:has(.fc-drawer[open]) { overflow: hidden; }
 
 .fc-drawer::backdrop {
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(2px);
 }
 
 .fc-sidebar-drawer {
@@ -578,7 +579,7 @@ html.dark .fc-console {
   cursor: not-allowed;
 }
 
-.fc-btn:enabled:active, .sp-btn:enabled:active, .solid:enabled:active {
+.fc-btn:is(:enabled,a):active, .sp-btn:enabled:active, .solid:enabled:active {
   transition-duration: 200ms, 200ms, 200ms, 200ms, 50ms, 50ms;
   transform: scale(0.99);
 }
@@ -606,7 +607,7 @@ html.dark .fc-console {
   transition: opacity var(--ease);
 }
 
-.fc-btn-primary:enabled:hover, .sp-btn-primary:enabled:hover, .solid:enabled:hover {
+.fc-btn-primary:is(:enabled,a):hover, .sp-btn-primary:enabled:hover, .solid:enabled:hover {
   background: var(--accent-solid-hover);
   border-color: var(--accent-solid-hover);
   box-shadow:
@@ -615,13 +616,13 @@ html.dark .fc-console {
     0 1px 2px rgba(16, 185, 129, 0.22);
 }
 
-.fc-btn-primary:enabled:hover::before,
+.fc-btn-primary:is(:enabled,a):hover::before,
 .sp-btn-primary:enabled:hover::before,
 .solid:enabled:hover::before {
   opacity: 0.75;
 }
 
-.fc-btn-primary:enabled:active,
+.fc-btn-primary:is(:enabled,a):active,
 .sp-btn-primary:enabled:active,
 .solid:enabled:active {
   transform: scale(0.995);
@@ -631,7 +632,7 @@ html.dark .fc-console {
     0 1px 1px rgba(16, 185, 129, 0.16);
 }
 
-.fc-btn-primary:enabled:active::before,
+.fc-btn-primary:is(:enabled,a):active::before,
 .sp-btn-primary:enabled:active::before,
 .solid:enabled:active::before {
   opacity: 0;
@@ -661,7 +662,7 @@ html.dark .solid {
     0 0.5px 0.5px rgba(52, 211, 153, 0.26);
 }
 
-html.dark .fc-btn-primary:enabled:hover,
+html.dark .fc-btn-primary:is(:enabled,a):hover,
 html.dark .sp-btn-primary:enabled:hover,
 html.dark .solid:enabled:hover {
   background: var(--accent-hover);
@@ -672,7 +673,7 @@ html.dark .solid:enabled:hover {
     0 1px 2px rgba(52, 211, 153, 0.24);
 }
 
-html.dark .fc-btn-primary:enabled:active,
+html.dark .fc-btn-primary:is(:enabled,a):active,
 html.dark .sp-btn-primary:enabled:active,
 html.dark .solid:enabled:active {
   box-shadow:
@@ -696,26 +697,27 @@ html.dark .solid:disabled {
   border-color: transparent;
 }
 
-.fc-btn-secondary::before, .sp-btn-secondary::before {
+.inside-border { position: relative; }
+.inside-border::before, .fc-btn-secondary::before, .sp-btn-secondary::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
   border: 1px solid var(--alpha-6);
   pointer-events: none;
-  transition: border-color var(--ease), opacity var(--ease);
+  transition: border-color var(--ease), opacity var(--ease), transform var(--ease);
 }
 
-.fc-btn-secondary:enabled:hover, .sp-btn-secondary:enabled:hover {
+.fc-btn-secondary:is(:enabled,a):hover, .sp-btn-secondary:enabled:hover {
   background: var(--alpha-6);
 }
 
-.fc-btn-secondary:enabled:hover::before,
+.fc-btn-secondary:is(:enabled,a):hover::before,
 .sp-btn-secondary:enabled:hover::before {
   border-color: var(--alpha-12);
 }
 
-.fc-btn-secondary:enabled:active, .sp-btn-secondary:enabled:active {
+.fc-btn-secondary:is(:enabled,a):active, .sp-btn-secondary:enabled:active {
   background: var(--alpha-7);
 }
 
@@ -725,12 +727,12 @@ html.dark .solid:disabled {
   padding: 0 10px;
 }
 
-.fc-btn-ghost:enabled:hover, .sp-btn-ghost:enabled:hover {
+.fc-btn-ghost:is(:enabled,a):hover, .sp-btn-ghost:enabled:hover {
   background: var(--alpha-4);
   color: var(--ink);
 }
 
-.fc-btn-ghost:enabled:active, .sp-btn-ghost:enabled:active {
+.fc-btn-ghost:is(:enabled,a):active, .sp-btn-ghost:enabled:active {
   background: var(--alpha-6);
 }
 
@@ -752,6 +754,7 @@ html.dark .solid:disabled {
 }
 
 .fc-btn-dark {
+  --ease-out: 150ms ease-out;
   background: var(--ink);
   color: var(--ink-inverse);
   border-color: transparent;
@@ -762,8 +765,8 @@ html.dark .solid:disabled {
     transform 100ms ease;
 }
 
-.fc-btn-dark:enabled:hover {
-  background: var(--accent-solid);
+.fc-btn-dark:is(:enabled,a):hover {
+  background: var(--accent);
   color: var(--accent-ink);
   box-shadow: 0 4px 10px var(--accent-24);
 }
@@ -859,8 +862,8 @@ html.dark .solid:disabled {
   border: 1px solid var(--border-faint);
 }
 
-.fc-segmented button, .sp-segmented button {
-  height: 30px;
+.fc-segmented a, .fc-segmented button, .sp-segmented button {
+  height: 32px;
   padding: 0 12px;
   border-radius: var(--radius-8);
   border: 0;
@@ -868,25 +871,26 @@ html.dark .solid:disabled {
   color: var(--muted);
   font-size: 13px;
   font-weight: 450;
-  transition: background-color var(--ease), color var(--ease), box-shadow var(--ease), transform 100ms ease;
+  transition: background-color var(--ease), color var(--ease), box-shadow 100ms ease, transform 100ms ease;
 }
 
-.fc-segmented button:hover, .sp-segmented button:hover {
+.fc-segmented a:hover, .fc-segmented button:hover, .sp-segmented button:hover {
   color: var(--ink);
   background: var(--alpha-3);
 }
 
-.fc-segmented button:active, .sp-segmented button:active {
-  transition-duration: 200ms, 200ms, 200ms, 50ms;
+.fc-segmented a:active, .fc-segmented button:active, .sp-segmented button:active {
+  transition-duration: 200ms, 200ms, 50ms, 50ms;
   transform: scale(0.98);
 }
 
+.fc-segmented a[aria-current=page],
 .fc-segmented button[aria-pressed=true],
 .fc-segmented button[aria-selected=true],
 .sp-segmented button[aria-pressed=true],
 .sp-segmented button[aria-selected=true] {
   background: var(--surface);
-  color: var(--ink);
+  color: var(--accent-solid);
   font-weight: 500;
   box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--border-faint);
 }
@@ -1041,7 +1045,7 @@ html.dark .solid:disabled {
   font-family: var(--font-sans);
   font-size: 14px;
   font-weight: 400;
-  line-height: 1.4;
+  line-height: 18px;
   transition: border-color var(--ease), background-color var(--ease), box-shadow var(--ease);
 }
 
@@ -1237,7 +1241,7 @@ html.dark .solid:disabled {
 
   .fc-frame .fc-page-title {
     font-size: 24px;
-    line-height: 1.2;
+    line-height: 1.15;
   }
 
   .fc-band,
@@ -2114,3 +2118,34 @@ html.dark.still .sp-skeleton {
 .action-dialog .action-list { display: grid; gap: 10px; }
 .action-dialog .action-list .fc-btn { width: fit-content; white-space: normal; height: auto; min-height: 36px; }
 .action-dialog .terms-copy { white-space: pre-wrap; line-height: 1.6; }
+
+.fc-segmented a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.fc-segmented { max-width: 100%; }
+.fc-segmented > * { min-width: 0; overflow-wrap: anywhere; }
+.fc-shell [hidden] { display: none !important; }
+.fc-frame .studio-heading { align-items: flex-start; }
+.fc-frame .studio-heading > div:first-child { flex-basis: min(100%, 300px); }
+.fc-frame .studio-heading > div > p { margin: 5px 0 0; font-size: 14px; }
+.fc-frame .sp-input, .fc-frame .sp-select { height: 36px; }
+.fc-frame .sp-input, .fc-frame .sp-select, .fc-frame .sp-textarea { max-width: 100%; }
+.fc-frame .sp-table :is(th,td) { overflow-wrap: anywhere; }
+html.still :is(.inspector,.fc-drawer,.sp-guide), html.still .inspector *,
+html.still .fc-shell *::before, html.still .fc-shell *::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (max-width: 480px) {
+  .fc-shell .fc-segmented > :is(button,a) { padding-inline: 8px; height: auto; min-height: 40px; }
+  .fc-shell .studio-actions { width: 100%; }
+  .inspector { padding: 16px; }
+}
+
+.fc-drawer:not(.pw-drawer) { border-radius: 0 16px 16px 0; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.still) .fc-drawer:not(.pw-drawer)[open] { animation: slide-navigation var(--ease-spring); }
+}
+@keyframes slide-navigation { from { transform: translateX(-100%); } }

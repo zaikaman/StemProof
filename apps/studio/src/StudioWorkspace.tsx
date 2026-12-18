@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react'
-import { ActionDialog, Instrument, StatusBadge, StudioHeading, PageSkeleton, testnetTxUrl } from '@stemproof/ui'
+import { ViewTabs, ActionDialog, Instrument, StatusBadge, StudioHeading, PageSkeleton, testnetTxUrl } from '@stemproof/ui'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { Studio } from './timeline/Studio'
 import { originalMix, randomId, replaceTrack, type Arrangement } from './orders/project'
@@ -23,7 +23,7 @@ import {
 import { blocked } from './catalog/rules'
 import { findConflictReplacements, rankCompanions } from './catalog/compatibility'
 import type { Journal } from './catalog/payment'
-import { useWallet } from './wallet/WalletContext'
+import { StudioWallet, useWallet } from './wallet/WalletContext'
 import { ReviewShareModal } from './workspace/ReviewShareModal'
 import { ProjectManager } from './workspace/ProjectManager'
 import { PurchasedLibrary, licenseWindow } from './workspace/PurchasedLibrary'
@@ -41,13 +41,14 @@ function resolveStems(stemIds: Draft['stemIds'], catalog: Stem[]) {
 const Delivery = lazy(() => import('./catalog/Delivery').then((m) => ({ default: m.Delivery })))
 
 type Props = {
+  onSelection?: (ids: string[]) => void
   view?: string
   wallet: PayoutWallet | undefined
   inactive?: boolean
   pendingStem?: Stem | null
   onPendingStemApplied?: () => void
 }
-export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pendingStem, onPendingStemApplied }: Props) {
+export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive = false, pendingStem, onPendingStemApplied }: Props) {
   const { busy: walletBusy, connectSession, setPickerOpen } = useWallet()
   const focusPart = useRef<number | null>(null)
   const prevSelectedRef = useRef<Stem[]>([])
@@ -61,9 +62,21 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
   const walletAccountRef = useRef(wallet?.account)
   walletAccountRef.current = wallet?.account
   const [ordersOpen, showOrders] = useState(location.hash === '#orders')
+  const reviewTrigger = useRef<HTMLButtonElement>(null)
+  const backTrigger = useRef<HTMLButtonElement>(null)
+  function switchReview(next: boolean) {
+    setReview(next)
+    requestAnimationFrame(() => {
+      const button = next ? backTrigger : reviewTrigger
+      button.current?.focus({ preventScroll: true })
+      window.scrollTo(0, 0)
+    })
+  }
+  const [showMatches, setShowMatches] = useState(false)
   const [review, setReview] = useState(false)
   const [catalog, set] = useState<Stem[]>([])
   const [selected, choose] = useState<Stem[]>([])
+  useEffect(() => { onSelection?.(selected.map(stem => stem.id)) }, [onSelection, selected])
   const [compatSlot, setCompatSlot] = useState<number>(1)
   const [sources, load] = useState<MonoSource[]>([])
   const [audioBusy, setAudioBusy] = useState(false)
@@ -423,7 +436,7 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
     const camelot = camelotForKey(s.musicalKey)
     return (
       <div className="sg-part" key={s.id}>
-        <select
+        <select className="sp-select"
           ref={(node) => {
             if (node && focusPart.current === i && !audioBusy) {
               if (document.activeElement === document.body) node.focus({ preventScroll: true })
@@ -482,6 +495,13 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
     anchorBpms.length || anchorKeys.length
       ? `Matching against ${[anchorBpms.map((b) => `${b} BPM`).join('/'), anchorKeys.join(', ')].filter(Boolean).join(' · ')}`
       : 'Matching against active mix'
+  const navigation = (
+    <nav className="fc-segmented studio-views" aria-label="Studio views">
+      <a href="#studio" aria-current={view === 'studio' ? 'page' : undefined}>Mix &amp; Checkout</a>
+      <a href="#projects" aria-current={view === 'projects' ? 'page' : undefined}>Saved Projects</a>
+      <a href="#library" aria-current={view === 'library' ? 'page' : undefined}>Purchased Library</a>
+    </nav>
+  )
   const notice = error && (
     <div className="fc-band">
       <p role="alert">{error}</p>
@@ -506,7 +526,7 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
           }} />
       )}
       {view === 'library' && !active && (
-        <PurchasedLibrary account={wallet?.account} orders={local} remote={remote} busy={busy || !catalog.length}
+        <PurchasedLibrary navigation={navigation} account={wallet?.account} orders={local} remote={remote} busy={busy || !catalog.length}
           onExport={open} onLicense={licenseAgain} />
       )}
       {active && (
@@ -518,32 +538,13 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
       <div hidden={!!active || view === 'library'}>
         <StudioHeading
           title={review ? 'Review license' : 'Licensing studio'}
-          actions={
-            !!selected.length && (
-              <div className="sg-row">
-                {!review && <strong>{total || '0'} XLM</strong>}
-                <button
-                  type="button"
-                  className={'fc-btn ' + (review ? 'fc-btn-secondary' : 'fc-btn-primary')}
-                  disabled={busy || (!review && (!mix || audioBusy))}
-                  onClick={() => {
-                    setReview(!review)
-                    window.scrollTo(0, 0)
-                  }}
-                >
-                  {review ? 'Back to mix' : 'Review license'}
-                </button>
-              </div>
-            )
-          }
+          actions={navigation}
         >
           <div className="sg-row sg-audio-quality">
             {project && <a className="pw-project" href="#projects">{project.title}</a>}
-            <span className="sp-field-hint">{storage}</span>
+            <span role="status" className="sp-field-hint">{storage}</span>
             {project && !preview && wallet && <button className="fc-btn fc-btn-secondary fc-btn-sm"
               onClick={() => setSharing(true)}>Share review</button>}
-            <StatusBadge tone="neutral">Audition Preview</StatusBadge>
-            {!preview && <span className="sp-field-hint">Lossless audio unlocks after payment.</span>}
           </div>
         </StudioHeading>
         {notice}
@@ -572,91 +573,90 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
                   onChange={updateMix}
                 />
               )}
-              <section className="fc-band sg-compat-rail" aria-label="Compatible stems">
-                <div className="sg-compat-head">
-                  <div>
-                    <h2>Compatible stems</h2>
-                    <p className="sp-field-hint">{anchorSummary}</p>
+            </div>
+            <div className="sg-dock">
+              {review ? <button type="button" className="fc-btn fc-btn-secondary"
+                ref={backTrigger} onClick={() => switchReview(false)}>Back to mix</button> :
+              <section aria-label="Compatible stems">
+                <ActionDialog wide open={showMatches} onOpenChange={setShowMatches}
+                  label={companions[0] ? `Compatible stems · ${companions[0].overall}% match` : 'Compatible stems'}
+                  title="Compatible stems" description={anchorSummary}>
+                  <ViewTabs label="Companion slot" className="sg-compat-tabs" panel="companion-results"
+                    value={compatSlot} onChange={setCompatSlot}
+                    views={parts.map((name, idx) => ({
+                      id: idx, label: <><Instrument index={idx} />{name} ({slotAltCounts[idx] ?? 0})</>,
+                    }))} />
+                  <div id="companion-results" role="tabpanel" aria-label={parts[compatSlot]}>
+                    {companions.length === 0 ? (
+                      <p className="sp-field-hint">
+                        No alternative active {parts[compatSlot]?.toLowerCase()} recordings in the catalog yet.
+                      </p>
+                    ) : (
+                      <div className="sg-compat-grid">
+                        {companions.map((item) => {
+                          const self = isSelfOwned(item.stem, wallet?.account)
+                          const priceText = self
+                            ? '0 XLM (Your stem)'
+                            : `${formatXlm(item.stem.grant.minPrice)} XLM`
+                          const cam = camelotForKey(item.stem.musicalKey)
+                          const scoreTone = !item.legalCompatible
+                            ? 'fail'
+                            : item.overall >= 85
+                              ? 'pass'
+                              : 'warn'
+                          return (
+                            <article key={item.stem.id} className="sg-compat-card">
+                              <div className="sg-compat-card-top">
+                                <div className="sg-compat-title">
+                                  <strong>{item.stem.title}</strong>
+                                  <span className="sp-field-hint">
+                                    {item.stem.artistName} · {priceText}
+                                  </span>
+                                </div>
+                                <span className="sg-compat-score" data-tone={scoreTone}>
+                                  {item.overall}% match
+                                </span>
+                              </div>
+                              <div className="sg-compat-tags">
+                                <StatusBadge tone={item.legalCompatible ? 'pass' : 'fail'}>
+                                  {item.legalCompatible ? 'Compatible' : 'Restricted'}
+                                </StatusBadge>
+                                {item.stem.genre && <span className="mp-tag">{item.stem.genre}</span>}
+                                {item.stem.bpm && <span className="mp-tag">{item.stem.bpm} BPM</span>}
+                                {item.stem.musicalKey && (
+                                  <span className="mp-tag">
+                                    {item.stem.musicalKey}
+                                    {cam ? ` · ${cam}` : ''}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="sg-compat-reasons">{item.reasons.join(' · ')}</p>
+                              <div className="sg-compat-actions">
+                                <button
+                                  type="button"
+                                  className="fc-btn fc-btn-secondary fc-btn-sm"
+                                  onClick={() => { setShowMatches(false); swapSlot(compatSlot, item.stem, false) }}
+                                >
+                                  Use in {parts[compatSlot]}
+                                </button>
+                              </div>
+                            </article>
+                          )
+                        })}
+                      </div>
+                    )}
                   </div>
-                  <div className="sg-compat-tabs" role="tablist" aria-label="Companion slot">
-                    {parts.map((partName, idx) => (
-                      <button
-                        key={partName}
-                        type="button"
-                        role="tab"
-                        aria-selected={compatSlot === idx}
-                        className={
-                          'fc-btn fc-btn-sm ' + (compatSlot === idx ? 'fc-btn-primary' : 'fc-btn-secondary')
-                        }
-                        onClick={() => setCompatSlot(idx)}
-                      >
-                        <Instrument index={idx} />
-                        <span>
-                          {partName} ({slotAltCounts[idx] ?? 0})
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {companions.length === 0 ? (
-                  <p className="sp-field-hint">
-                    No alternative active {parts[compatSlot]?.toLowerCase()} recordings in the catalog yet.
-                  </p>
-                ) : (
-                  <div className="sg-compat-grid">
-                    {companions.map((item) => {
-                      const self = isSelfOwned(item.stem, wallet?.account)
-                      const priceText = self
-                        ? '0 XLM (Your stem)'
-                        : `${formatXlm(item.stem.grant.minPrice)} XLM`
-                      const cam = camelotForKey(item.stem.musicalKey)
-                      const scoreTone = !item.legalCompatible
-                        ? 'fail'
-                        : item.overall >= 85
-                          ? 'pass'
-                          : 'warn'
-                      return (
-                        <article key={item.stem.id} className="sg-compat-card">
-                          <div className="sg-compat-card-top">
-                            <div className="sg-compat-title">
-                              <strong>{item.stem.title}</strong>
-                              <span className="sp-field-hint">
-                                {item.stem.artistName} · {priceText}
-                              </span>
-                            </div>
-                            <span className="sg-compat-score" data-tone={scoreTone}>
-                              {item.overall}% match
-                            </span>
-                          </div>
-                          <div className="sg-compat-tags">
-                            <StatusBadge tone={item.legalCompatible ? 'pass' : 'fail'}>
-                              {item.legalCompatible ? 'Compatible' : 'Restricted'}
-                            </StatusBadge>
-                            {item.stem.genre && <span className="mp-tag">{item.stem.genre}</span>}
-                            {item.stem.bpm && <span className="mp-tag">{item.stem.bpm} BPM</span>}
-                            {item.stem.musicalKey && (
-                              <span className="mp-tag">
-                                {item.stem.musicalKey}
-                                {cam ? ` · ${cam}` : ''}
-                              </span>
-                            )}
-                          </div>
-                          <p className="sg-compat-reasons">{item.reasons.join(' · ')}</p>
-                          <div className="sg-compat-actions">
-                            <button
-                              type="button"
-                              className="fc-btn fc-btn-secondary fc-btn-sm"
-                              onClick={() => swapSlot(compatSlot, item.stem, false)}
-                            >
-                              Use in {parts[compatSlot]}
-                            </button>
-                          </div>
-                        </article>
-                      )
-                    })}
-                  </div>
-                )}
-              </section>
+                </ActionDialog>
+              </section>}
+              {!inactive && !active && view !== 'library' && <StudioWallet />}
+              <div className="sg-total" aria-live="polite" aria-atomic="true">
+                <strong className="sp-mono">{pricing.overflow ? 'Total unavailable' : total + ' XLM'}</strong>
+                <span>{pricing.selfCount > 0 ? `${pricing.selfCount} self-owned · 0 XLM` : 'Before network fee'}</span>
+              </div>
+              {!review && <button type="button" className="fc-btn fc-btn-primary"
+                ref={reviewTrigger} disabled={!mix || audioBusy} onClick={() => switchReview(true)}>
+                Review license
+              </button>}
             </div>
             {conflicts.length > 0 && (
               <section className="fc-band sg-conflict-panel" role="alert" aria-label="License permission conflict">
@@ -666,53 +666,54 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
                     <div key={conflict.stem.id} className="sg-conflict-card">
                       <div className="sg-conflict-head">
                         <StatusBadge tone="fail">Permission conflict</StatusBadge>
-                        <strong>
-                          {parts[conflict.slot]} · {conflict.stem.title}
-                        </strong>
+                        <p>{conflict.reasons.join(' ')}</p>
+                        {conflict.replacements[0] && <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm"
+                          onClick={() => swapSlot(conflict.slot, conflict.replacements[0]!.stem, true)}>
+                          Swap to {conflict.replacements[0].stem.title} · {conflict.replacements[0].overall}% match
+                        </button>}
                       </div>
-                      <p className="sg-conflict-reasons">{conflict.reasons.join(' ')}</p>
-                      <p className="sp-field-hint">
-                        Swapping replaces only {parts[conflict.slot]} and preserves all edits on {untouched}.
-                      </p>
                       {conflict.replacements.length > 0 ? (
-                        <div className="sg-conflict-list">
-                          {conflict.replacements.map((rep) => {
-                            const self = isSelfOwned(rep.stem, wallet?.account)
-                            const priceText = self
-                              ? '0 XLM (Your stem)'
-                              : `${formatXlm(rep.stem.grant.minPrice)} XLM`
-                            const cam = camelotForKey(rep.stem.musicalKey)
-                            return (
-                              <div key={rep.stem.id} className="sg-conflict-option">
-                                <div className="sg-conflict-option-main">
-                                  <div className="sg-row">
-                                    <strong>{rep.stem.title}</strong>
-                                    <span className="sg-compat-score" data-tone="pass">
-                                      {rep.overall}% match
+                        <details className="sg-details">
+                          <summary>Compare replacements · Keep {untouched} edits</summary>
+                          <div className="sg-conflict-list">
+                            {conflict.replacements.map((rep, index) => {
+                              const self = isSelfOwned(rep.stem, wallet?.account)
+                              const priceText = self
+                                ? '0 XLM (Your stem)'
+                                : `${formatXlm(rep.stem.grant.minPrice)} XLM`
+                              const cam = camelotForKey(rep.stem.musicalKey)
+                              return (
+                                <div key={rep.stem.id} className="sg-conflict-option">
+                                  <div className="sg-conflict-option-main">
+                                    <div className="sg-row">
+                                      <strong>{rep.stem.title}</strong>
+                                      <span className="sg-compat-score" data-tone="pass">
+                                        {rep.overall}% match
+                                      </span>
+                                    </div>
+                                    <span className="sp-field-hint">
+                                      {rep.stem.artistName} · {priceText}
+                                      {rep.stem.bpm ? ` · ${rep.stem.bpm} BPM` : ''}
+                                      {rep.stem.musicalKey
+                                        ? ` · ${rep.stem.musicalKey}${cam ? ` (${cam})` : ''}`
+                                        : ''}
                                     </span>
+                                    <span className="sg-conflict-fit">{rep.reasons.join(' · ')}</span>
                                   </div>
-                                  <span className="sp-field-hint">
-                                    {rep.stem.artistName} · {priceText}
-                                    {rep.stem.bpm ? ` · ${rep.stem.bpm} BPM` : ''}
-                                    {rep.stem.musicalKey
-                                      ? ` · ${rep.stem.musicalKey}${cam ? ` (${cam})` : ''}`
-                                      : ''}
-                                  </span>
-                                  <span className="sg-conflict-fit">{rep.reasons.join(' · ')}</span>
+                                  {index > 0 && <div className="sg-conflict-option-actions">
+                                    <button
+                                      type="button"
+                                      className="fc-btn fc-btn-secondary fc-btn-sm"
+                                      onClick={() => swapSlot(conflict.slot, rep.stem, true)}
+                                    >
+                                      Swap to {rep.stem.title}
+                                    </button>
+                                  </div>}
                                 </div>
-                                <div className="sg-conflict-option-actions">
-                                  <button
-                                    type="button"
-                                    className="fc-btn fc-btn-primary fc-btn-sm"
-                                    onClick={() => swapSlot(conflict.slot, rep.stem, true)}
-                                  >
-                                    Swap to {rep.stem.title}
-                                  </button>
-                                </div>
-                              </div>
-                            )
-                          })}
-                        </div>
+                              )
+                            })}
+                          </div>
+                        </details>
                       ) : (
                         <p className="sp-field-hint">
                           No active {parts[conflict.slot]?.toLowerCase()} recording in the catalog permits these
@@ -730,24 +731,24 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
                 {w}
               </p>
             ))}
-            <section hidden={!review} className="fc-band sg-checkout">
+            <section hidden={!review} className="fc-console sg-checkout">
               <div className="sg-form">
                 <h2>Campaign brief</h2>
                 <label>
                   Client
-                  <input maxLength={40} value={client} onChange={(e) => setClient(e.target.value)} />
+                  <input className="sp-input" maxLength={40} value={client} onChange={(e) => setClient(e.target.value)} />
                 </label>
                 <label>
                   Campaign
-                  <input maxLength={60} value={campaign} onChange={(e) => setCampaign(e.target.value)} />
+                  <input className="sp-input" maxLength={60} value={campaign} onChange={(e) => setCampaign(e.target.value)} />
                 </label>
                 <label>
                   Starts · UTC
-                  <input type="datetime-local" value={start} onChange={(e) => from(e.target.value)} />
+                  <input className="sp-input" type="datetime-local" value={start} onChange={(e) => from(e.target.value)} />
                 </label>
                 <label>
                   Ends · UTC
-                  <input type="datetime-local" value={end} onChange={(e) => until(e.target.value)} />
+                  <input className="sp-input" type="datetime-local" value={end} onChange={(e) => until(e.target.value)} />
                 </label>
                 <div className="sg-row">
                   <label>
@@ -846,8 +847,9 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
                     }
                   }}
                 >
-                  {payLabel}
+                  <span aria-live="polite">{payLabel}</span>
                 </button>
+                {(!client.trim() || !campaign.trim()) && <p role="status">Enter a client and campaign.</p>}
                 {preview && (
                   <p className="sp-field-hint">Open the hosted Studio to connect a wallet.</p>
                 )}
@@ -882,7 +884,7 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
         )}
       </div>
       {wallet && view !== 'library' && (
-        <div className="fc-band">
+        <div className="sg-orders">
           <ActionDialog
             label="Recent orders"
             description="Orders for the connected wallet."

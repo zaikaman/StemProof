@@ -19,6 +19,7 @@ function download(file: File) {
 
 export default function ClientReview({ token }: { token: string }) {
   const [data, setData] = useState<ClientSession>()
+  const [view, show] = useState('Listen')
   const [index, select] = useState(0)
   const [audio, setAudio] = useState<{ url: string; samples: Int16Array }>()
   const player = useRef<HTMLAudioElement>(null)
@@ -26,13 +27,15 @@ export default function ClientReview({ token }: { token: string }) {
   const resume = useRef(false)
   const [time, seek] = useState(0)
   const [authorName, name] = useState('')
-  const [body, write] = useState('')
-  const [note, setNote] = useState('')
+  const [commentsByVersion, write] = useState<Record<string, string>>({})
+  const [notesByVersion, setNote] = useState<Record<string, string>>({})
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
   const [gone, unavailable] = useState(false)
   const [retry, reload] = useState(0)
   const version = data?.versions[index]
+  const body = version ? commentsByVersion[version.id] ?? '' : ''
+  const note = version ? notesByVersion[version.id] ?? '' : ''
   const duration = version?.durationSeconds ?? 0
   const comments = data?.comments.filter(c => c.versionId === version?.id) ?? []
   const versionLabel = (id: string | null) => data?.versions.find(v => v.id === id)?.label
@@ -77,7 +80,7 @@ export default function ClientReview({ token }: { token: string }) {
     if (!version || !data) return
     const result = await submitDecision(token, { decision, versionId: version.id, authorName, note })
     setData({ ...data, ...result, decisionVersionId: version.id, decisionAuthor: authorName, decisionNote: note })
-    setNote('')
+    setNote(prev => ({ ...prev, [version.id]: '' }))
   }
   async function deliver(action: 'verify' | 'wav' | 'brief' | 'kit') {
     // Recheck access even for locally assembled setup files.
@@ -117,90 +120,107 @@ export default function ClientReview({ token }: { token: string }) {
                 Link expires {new Date(data.expiresAt).toLocaleString()}</p>
             </div>
           </header>
-          <section className="fc-band cr-deck">
-            <div className="cr-row" role="group" aria-label="Mix versions">
-              {data.versions.map((v, i) => <button key={v.id} disabled={busy} aria-pressed={index === i}
-                className={secondary} onClick={() => {
-                  if (i === index) return
-                  resume.current = playing
-                  player.current?.pause()
-                  play(false)
-                  setAudio(undefined)
-                  seek(time >= v.durationSeconds ? 0 : time)
-                  select(i)
-                }}>V{v.versionNumber} · {v.label}</button>)}
-            </div>
-            {version.notes && <p>{version.notes}</p>}
-            <div className="transport">
-              {audio && <audio ref={player} src={audio.url}
-                onLoadedMetadata={e => {
-                  e.currentTarget.currentTime = time
-                  if (resume.current) void e.currentTarget.play().catch(report)
-                  resume.current = false
-                }}
-                onTimeUpdate={e => seek(e.currentTarget.currentTime)}
-                onPlay={() => play(true)} onPause={() => play(false)} onEnded={() => jump(0)} />}
-              <button className={'play' + (playing ? ' playing' : '')} aria-label={playing ? 'Pause' : 'Play'}
-                disabled={!audio} onClick={() => playing ? player.current?.pause() : void player.current?.play().catch(report)} />
-              <div className="now"><span className="now-label">{audio ? 'Preview' : 'Loading…'}</span>
-                <time className="numeric">{formatAudioTime(time)}</time></div>
-              <div className="timeline">
-                {audio && <Wave pcm={audio.samples} count={240} played={time / duration} />}
-                <i style={{ left: time / duration * 100 + '%' }} />
-                <input aria-label="Playback position" type="range" min={0} max={duration} step={0.01} value={time}
-                  disabled={!audio} onChange={e => jump(+e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-                      e.preventDefault()
-                      jump(Math.min(duration, Math.max(0, time + (e.key === 'ArrowRight' ? 1 : -1))))
-                    }
-                  }} />
-                {comments.map(c => <button key={c.id} className="cr-marker" title={c.body}
-                  aria-label={'Jump to ' + formatAudioTime(c.timestampMs / 1000) + ' by ' + c.authorName}
-                  style={{ left: c.timestampMs / (duration * 10) + '%' }} onClick={() => jump(c.timestampMs / 1000)} />)}
+          <div className="fc-console cr-console">
+            <section className="fc-band cr-deck">
+              <div className="fc-segmented" role="group" aria-label="Mix versions">
+                {data.versions.map((v, i) => <button key={v.id} disabled={busy} aria-pressed={index === i}
+                  onClick={() => {
+                    if (i === index) return
+                    resume.current = playing
+                    player.current?.pause()
+                    play(false)
+                    setAudio(undefined)
+                    seek(time >= v.durationSeconds ? 0 : time)
+                    select(i)
+                  }}>V{v.versionNumber} · {v.label}</button>)}
               </div>
-              <time className="duration numeric">{formatAudioTime(duration)}</time>
-            </div>
-          </section>
-          <div className="cr-columns">
-            <section className="fc-band">
-              <h2>Feedback</h2>
-              <label>Your name<input value={authorName} maxLength={80} autoComplete="name" onChange={e => name(e.target.value)} /></label>
-              <label>Comment<input onFocus={() => player.current?.pause()} value={body} maxLength={1500} onChange={e => write(e.target.value)} /></label>
-              <button className={secondary} disabled={disabled || !body.trim() || !audio} onClick={() => run(async () => {
-                const created = await postComment(token, { versionId: version.id, authorName, timestampMs: Math.round(time * 1000), body })
-                setData({ ...data, comments: [...data.comments, created] })
-                write('')
-              })}>Post at {formatAudioTime(time)}</button>
-              {comments.map(c => <div className="cr-comment" key={c.id}>
-                <button onClick={() => jump(c.timestampMs / 1000)}>{formatAudioTime(c.timestampMs / 1000)}</button>
-                <div><strong>{c.authorName}</strong><p>{c.body}</p></div>
-              </div>)}
+              {version.notes && <p>{version.notes}</p>}
+              <div className="transport">
+                {audio && <audio ref={player} src={audio.url}
+                  onLoadedMetadata={e => {
+                    e.currentTarget.currentTime = time
+                    if (resume.current) void e.currentTarget.play().catch(report)
+                    resume.current = false
+                  }}
+                  onTimeUpdate={e => seek(e.currentTarget.currentTime)}
+                  onPlay={() => play(true)} onPause={() => play(false)} onEnded={() => jump(0)} />}
+                <button className={'play' + (playing ? ' playing' : '')} aria-label={playing ? 'Pause' : 'Play'}
+                  disabled={!audio} onClick={() => playing ? player.current?.pause() : void player.current?.play().catch(report)} />
+                <div className="now"><span className="now-label">{audio ? 'Preview' : 'Loading…'}</span>
+                  <time className="numeric">{formatAudioTime(time)}</time></div>
+                <div className="timeline">
+                  {audio && <Wave pcm={audio.samples} count={240} played={time / duration} />}
+                  <i style={{ left: time / duration * 100 + '%' }} />
+                  <input aria-label="Playback position" type="range" min={0} max={duration} step={0.01} value={time}
+                    disabled={!audio} onChange={e => jump(+e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                        e.preventDefault()
+                        jump(Math.min(duration, Math.max(0, time + (e.key === 'ArrowRight' ? 1 : -1))))
+                      }
+                    }} />
+                  {comments.map(c => <button key={c.id} className="cr-marker" title={c.body}
+                    aria-label={'Jump to ' + formatAudioTime(c.timestampMs / 1000) + ' by ' + c.authorName}
+                    style={{ left: c.timestampMs / (duration * 10) + '%' }} onClick={() => jump(c.timestampMs / 1000)} />)}
+                </div>
+                <time className="duration numeric">{formatAudioTime(duration)}</time>
+              </div>
+              <p role="status" className="cr-verdict">{[reviewStatus[data.status], versionLabel(data.decisionVersionId), data.decisionAuthor].filter(Boolean).join(' · ')}</p>
+              <div className="fc-segmented" role="group" aria-label="Review view">
+                {(data.deliverableAllowed && data.txHash ? ['Listen','Comments','Delivery'] : ['Listen','Comments']).map(tab =>
+                  <button key={tab} aria-pressed={view === tab} onClick={() => show(tab)}>
+                    {tab}{tab === 'Comments' && ' (' + comments.length + ')'}
+                  </button>
+                )}
+              </div>
             </section>
-            <section className="fc-band">
-              <h2>Decision · {version.label}</h2>
-              <p role="status">{[reviewStatus[data.status], versionLabel(data.decisionVersionId), data.decisionAuthor].filter(Boolean).join(' · ')}</p>
-              {data.decisionNote && <p>{data.decisionNote}</p>}
-              <label>Decision note (optional)<input value={note} maxLength={1500} onChange={e => setNote(e.target.value)} /></label>
+            <div className="cr-columns" hidden={view === 'Delivery'}>
+              <section className="fc-band">
+                <h2>Feedback</h2>
+                <label>Your name<input className="sp-input" disabled={busy} required value={authorName} maxLength={80} autoComplete="name" onChange={e => name(e.target.value)} /></label>
+                <label>Comment<input className="sp-input" disabled={busy} onFocus={() => player.current?.pause()} value={body} maxLength={1500} onChange={e => write({ ...commentsByVersion, [version.id]: e.target.value })} /></label>
+                <button className={secondary} disabled={disabled || !body.trim() || !audio} onClick={() => run(async () => {
+                  const created = await postComment(token, { versionId: version.id, authorName, timestampMs: Math.round(time * 1000), body })
+                  setData({ ...data, comments: [...data.comments, created] })
+                  write(prev => ({ ...prev, [version.id]: '' }))
+                  show('Comments')
+                })}>Post at {formatAudioTime(time)}</button>
+              </section>
+              <section className="fc-band" hidden={view !== 'Comments'}>
+                <h2>Comments · {version.label}</h2>
+                {!comments.length && <p>No comments yet.</p>}
+                {comments.map(c => <div className="cr-comment" key={c.id}>
+                  <button onClick={() => jump(c.timestampMs / 1000)}>{formatAudioTime(c.timestampMs / 1000)}</button>
+                  <div><strong>{c.authorName}</strong><p>{c.body}</p></div>
+                </div>)}
+              </section>
+              <section className="fc-band" hidden={view !== 'Listen'}>
+                <h2>Decision · {version.label}</h2>
+                {data.decisionNote && <p>{data.decisionNote}</p>}
+                <label>Decision note (optional)<input className="sp-input" disabled={busy} value={note} maxLength={1500} onChange={e => setNote({ ...notesByVersion, [version.id]: e.target.value })} /></label>
+                <div className="cr-row">
+                  <button className={primary} disabled={disabled} onClick={() => run(() => decide('approved'))}>Approve</button>
+                  <button className={secondary} disabled={disabled} onClick={() => run(() => decide('changes_requested'))}>Request changes</button>
+                </div>
+                <p className="sp-field-hint">{!authorName.trim() ? 'Enter your name to comment or decide.' : 'A new decision replaces the previous one.'}</p>
+              </section>
+            </div>
+            {data.deliverableAllowed && data.txHash && <section hidden={view !== 'Delivery'} className="fc-band cr-delivery">
+              <h2>Licensed delivery · {versionLabel(data.deliveryVersionId)}</h2>
+              <p>Checked against the supplied brief and <a href={testnetTxUrl(data.txHash)} target="_blank" rel="noreferrer">Stellar Testnet payment</a>.
+                {' '}Confirm the brief and trust files independently before use.</p>
               <div className="cr-row">
-                <button className={primary} disabled={disabled} onClick={() => run(() => decide('approved'))}>Approve</button>
-                <button className={secondary} disabled={disabled} onClick={() => run(() => decide('changes_requested'))}>Request changes</button>
+                <button disabled={busy} className={primary} onClick={() => run(() => deliver('wav'))}>Download WAV</button>
+                <button disabled={busy} className={secondary} onClick={() => run(() => deliver('brief'))}>Download brief</button>
+                <button disabled={busy} className={secondary} onClick={() => run(() => deliver('kit'))}>Download review kit</button>
               </div>
-              <p className="sp-field-hint">Your name appears with your feedback. A new decision replaces the previous one.</p>
-            </section>
+              <div className="cr-row">
+                <a className={secondary} href="./downloads/verifier.html" download>Offline verifier</a>
+              </div>
+              <button className="cr-verify" disabled={busy} onClick={() => run(() => deliver('verify'))}>Verify deliverable in offline verifier</button>
+            </section>}
+            {busy && <p role="status" className="fc-band">Updating review…</p>}
           </div>
-          {data.deliverableAllowed && data.txHash && <section className="fc-band cr-delivery">
-            <h2>Licensed delivery · {versionLabel(data.deliveryVersionId)}</h2>
-            <p>Checked against the supplied brief and <a href={testnetTxUrl(data.txHash)} target="_blank" rel="noreferrer">Stellar Testnet payment</a>.
-              {' '}Confirm the brief and trust files independently before use.</p>
-            <div className="cr-row">
-              <button disabled={busy} className={primary} onClick={() => run(() => deliver('wav'))}>Download WAV</button>
-              <button disabled={busy} className={secondary} onClick={() => run(() => deliver('brief'))}>Download brief</button>
-              <button disabled={busy} className={secondary} onClick={() => run(() => deliver('kit'))}>Download review kit</button>
-              <a className={secondary} href="./downloads/verifier.html" download>Offline verifier</a>
-            </div>
-            <button className="cr-verify" disabled={busy} onClick={() => run(() => deliver('verify'))}>Verify deliverable in offline verifier</button>
-          </section>}
         </>}
       </>}
     </main>

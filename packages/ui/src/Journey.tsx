@@ -52,8 +52,12 @@ export function navigation(active: string): NavGroup[] {
 }
 const topics = [
   [
+    'Find a recording',
+    'Use Filters for tempo, key, price and edit permissions. The heart saves favorites locally. Collect groups stems by project. Add to Studio replaces one instrument.',
+  ],
+  [
     'Publish a stem',
-    'Upload a WAV, check its preview and set your price, edit permissions and dates. Sign once with the Stellar wallet that receives payment. Published audio is public.',
+    'Check the preview, price, edit permissions and dates. Sign with your payout wallet. The listing shows your marked preview, terms and payout address. Buyers unlock the original after settlement.',
   ],
   [
     'Manage your recordings',
@@ -61,7 +65,11 @@ const topics = [
   ],
   [
     'Mix and pay',
-    'Choose drums, bass and keys. Check the arrangement against each signed rule. Enter the campaign, review three payouts and approve one Testnet transaction. Keep this browser for recovery while the archive catches up.',
+    'Choose drums, bass and keys. Check the arrangement against each signed rule. Swap conflicting stems before checkout. Self-owned stems cost 0 XLM. Review external payouts before signing. Keep this browser for recovery while the archive catches up.',
+  ],
+  [
+    'Save and share',
+    'Save versions in Projects. Share review creates an expiring link. Anyone with the link can access the material you attach. Revoke the link to stop future access.',
   ],
   [
     'Verify offline',

@@ -4,13 +4,11 @@ import {
   Fingerprint,
   IconAlert,
   IconArrowRight,
-  IconChevronDown,
   IconFolder,
   IconShieldCheck,
-  IconSliders,
   MessageCopy,
-  SleevePrint,
   StudioHeading,
+  ViewTabs,
   formatUtcSeconds,
   navigation,
   openEditor,
@@ -51,111 +49,40 @@ function decisionHeadline(reasons: string[]): string {
   return 'This mix matches your campaign brief.'
 }
 
-function ReviewPanel({
-  session,
-  slot,
-  result,
-  hidePayments,
-}: {
+function ReviewPanel({ session, slot, result, tracks }: {
   session: Selection
   slot: Slot
   result: Result
-  hidePayments?: boolean | undefined
+  tracks: React.ReactNode
 }) {
-  const { report } = result
-  const c = report.context
-  const single = !session.files['wav-a'] || !session.files['wav-b']
-  const missing = report.overall === 'unknown' && report.findings.some((f) => f.reason === 'EVIDENCE_MISSING')
-  const download = <ReportActions review={result} slot={slot} run={session.run} />
-  const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<'checks' | 'payments' | 'agreements'>('checks')
-  const activeTab = hidePayments && tab === 'payments' ? 'checks' : tab
+  const { report, manifest } = result
+  const { editionDigest, backupUsed } = report.context
+  const [tab, setTab] = useState(manifest ? 'Listen' : 'Checks')
+  const views = manifest ? ['Listen', 'Payments', 'Agreements', 'Checks'] : ['Checks']
   return (
-    <article className="fc-band review-panel" data-testid={'review-' + slot}>
-      {!single && (
-        <div className="review-panel-head">
-          <div className="flex items-center gap-3 flex-wrap">
-            {c.editionDigest && <SleevePrint id={c.editionDigest} />}
-            <h2>Master {slot.toUpperCase()}</h2>
-            <StatusWord status={report.overall} />
-            <span className="review-filename">
-              <bdi>{session.files[`wav-${slot}`]?.name}</bdi>
-            </span>
-          </div>
+    <article className="review-panel" data-testid={'review-' + slot}>
+      <div className="console-controls-row">
+        <ViewTabs label="Inspection view" className="inspect-views" panel="active-evidence"
+          views={views.map(name => ({ id: name, label: name }))} value={tab} onChange={setTab} />
+        <ReportActions review={result} slot={slot} run={session.run} />
+      </div>
+      {backupUsed && report.overall !== 'pass' && <p className="sp-alert sp-alert-info">
+        Backup used. Identical stripped audio cannot identify the original purchase.
+      </p>}
+      <div id="active-evidence" role="tabpanel" aria-label={tab}>
+        <div hidden={tab !== 'Listen'}>
+          {tracks}
+          <details className="clearance">
+            <summary>Campaign permissions</summary>
+            <Decision review={result} />
+          </details>
         </div>
-      )}
-      {!hidePayments && <Decision review={result} />}
-      {!missing && (!single || report.overall !== 'pass') && download}
-      <div className="review-more">
-        <div className="review-more-bar">
-          <button
-            type="button"
-            className="fc-btn fc-btn-secondary fc-btn-sm sp-chevron-toggle"
-            aria-expanded={open}
-            onClick={() => setOpen((v) => !v)}
-          >
-            <IconSliders size={13} />
-            {open ? 'Hide detailed checks' : 'View detailed checks'}
-            <IconChevronDown size={13} />
-          </button>
-          <span className="review-more-hint">
-            {hidePayments ? 'Checks · Agreements' : 'Checks · Payments · Agreements'}
-          </span>
-        </div>
-        <div className="review-more-body mt-4" hidden={!open}>
-          {missing && download}
-          <div className="review-more-meta">
-            {c.editionDigest && (
-              <div className="edition-chip">
-                <span>Edition</span>
-                <Fingerprint label="Edition digest" value={c.editionDigest} />
-              </div>
-            )}
-            <div className="fc-segmented" role="tablist" aria-label="Detailed inspection">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'checks'}
-                className="fc-seg-btn"
-                onClick={() => setTab('checks')}
-              >
-                Checks
-              </button>
-              {!hidePayments && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'payments'}
-                  className="fc-seg-btn"
-                  onClick={() => setTab('payments')}
-                >
-                  Payments
-                </button>
-              )}
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'agreements'}
-                className="fc-seg-btn"
-                onClick={() => setTab('agreements')}
-              >
-                Agreements
-              </button>
-            </div>
-          </div>
-
-          {!single && c.backupUsed && (
-            <p className="sp-alert sp-alert-info mt-3">
-              Backup used. Identical stripped audio cannot identify the original purchase.
-            </p>
-          )}
-
-          <div role="tabpanel" className="mt-4">
-            {activeTab === 'checks' && <Findings report={report} />}
-            {activeTab === 'payments' && !hidePayments && <Payments review={result} />}
-            {activeTab === 'agreements' && <Agreements review={result} />}
-          </div>
-        </div>
+        {tab === 'Payments' && <Payments review={result} />}
+        {tab === 'Agreements' && <Agreements review={result} />}
+        {tab === 'Checks' && <>
+          {editionDigest && <Fingerprint label="Edition digest" value={editionDigest} />}
+          <Findings report={report} />
+        </>}
       </div>
     </article>
   )
@@ -196,7 +123,6 @@ export function Review({ brief = false }: { brief?: boolean }) {
       editFiles(undefined)
       session.replace(inputs)
       setActive('a')
-      flip(false)
     } catch (error) {
       if (request.current !== id || session.run.current !== run) return
       reportPackage(
@@ -205,7 +131,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
     }
   }
   const opening = !compare && !session.files['wav-a'] && !session.files['wav-b']
-  const [reverse, flip] = useState(false)
+
 
   const slot: Slot = a && b ? active : b ? 'b' : 'a'
   const result = slot === 'a' ? a : b
@@ -371,7 +297,6 @@ export function Review({ brief = false }: { brief?: boolean }) {
                       session.select()
                       resetForm((n) => n + 1)
                       showCompare(false)
-                      flip(false)
                       setActive('a')
                     }}
                   >
@@ -380,7 +305,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
                 )}
               </div>
               <span className="room-note" hidden={resultsOnly}>
-                WAVs + brief.json + review-kit.spteam
+                WAVs, brief and review kit
               </span>
             </div>
           }
@@ -392,7 +317,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
             )
           }
         >
-          {!file && <p>Check a WAV against the client’s brief and payment evidence on this device.</p>}
+          {!file && <p>Check the recording, permissions and payment against your brief.</p>}
           {result && (
             <div className="review-verdict" role="status">
               {!(a && b) && (
@@ -431,7 +356,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
             </div>
           )}
         </StudioHeading>
-        <section className="fc-band console-band">
+        <section className="fc-console console-band">
           {packageError && (
             <p role="alert" className="sp-alert sp-alert-fail">
               {packageError}
@@ -467,13 +392,14 @@ export function Review({ brief = false }: { brief?: boolean }) {
 
               {opening && (
                 <p className="sp-field-hint review-guidance">
-                  Drop your WAV together with brief.json and review-kit.spteam, or choose each file separately.
+                  Drop the WAV, brief and review kit together or separately.
                 </p>
               )}
             </section>
             {needsFiles && checklist}
             {result && !filesOnly && (
               <div key={slot + ':' + session.run.current} className="console-player">
+                {!missing && player.controls}
                 {missing ? (
                   <div className="review-next review-next-alert">
                     <div className="review-next-row">
@@ -553,31 +479,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
                     </div>
                   )
                 )}
-                {(result.manifest || (passed && (!session.files['wav-a'] || !session.files['wav-b']))) && (
-                  <div className="console-controls-row">
-                    {result.manifest && (
-                      <div className="fc-segmented" role="group" aria-label="Inspection view">
-                        <button type="button" aria-pressed={!reverse} onClick={() => flip(false)}>
-                          Listen
-                        </button>
-                        <button type="button" aria-pressed={reverse} onClick={() => flip(true)}>
-                          License &amp; splits
-                        </button>
-                      </div>
-                    )}
-                    {passed && (!session.files['wav-a'] || !session.files['wav-b']) && (
-                      <ReportActions review={result} slot={slot} run={session.run} />
-                    )}
-                  </div>
-                )}
-                {!missing && player.controls}
-
-                {!missing && !reverse && player.tracks}
-                {reverse && result.manifest && (
-                  <div className="splits-inset">
-                    <Payments review={result} />
-                  </div>
-                )}
+                <ReviewPanel session={session} slot={slot} result={result} tracks={!missing && player.tracks} />
               </div>
             )}
 
@@ -602,29 +504,6 @@ export function Review({ brief = false }: { brief?: boolean }) {
         {a && b && !filesOnly && (
           <div className="fc-band fc-band-tight">
             <Compare a={a} b={b} />
-          </div>
-        )}
-
-        {(a || b) && !filesOnly && (
-          <div className="reports">
-            {a && (
-              <ReviewPanel
-                key={'a' + session.run.current}
-                session={session}
-                slot="a"
-                result={a}
-                hidePayments={slot === 'a' && reverse}
-              />
-            )}
-            {b && (
-              <ReviewPanel
-                key={'b' + session.run.current}
-                session={session}
-                slot="b"
-                result={b}
-                hidePayments={slot === 'b' && reverse}
-              />
-            )}
           </div>
         )}
 

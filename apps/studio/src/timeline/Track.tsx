@@ -84,7 +84,7 @@ export const Track = memo(function Track({ store, slot, source, flags, locked, c
         </div>
         {credit}
       </div>
-      <div>
+      <div className="mix-channel">
         <Waveform
           pcm={source.pcm}
           track={track}

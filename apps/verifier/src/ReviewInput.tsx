@@ -70,7 +70,7 @@ export function ReviewInput({
               <Mark />
             </span>
             <span className="record-caption">
-              Drop WAV or campaign files here, or <span className="fc-btn fc-btn-primary fc-btn-sm">Open WAV</span>
+              <span className="fc-btn fc-btn-primary fc-btn-sm">Open WAV</span>
             </span>
           </label>
         </SoundField>

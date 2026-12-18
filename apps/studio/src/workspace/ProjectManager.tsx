@@ -87,7 +87,7 @@ export function ProjectManager({ project, catalog, onCreate, onSelect }: Props) 
     <fieldset disabled={busy} className="sg-form" key={project.id}>
       <div className="pw-inline">
         <label>Switch project
-          <select value={project.id} onChange={e => {
+          <select className="sp-select" value={project.id} onChange={e => {
             const next = items.find(p => p.id === e.target.value)
             if (next) void run(() => onSelect(next))
           }}>
@@ -103,7 +103,7 @@ export function ProjectManager({ project, catalog, onCreate, onSelect }: Props) 
         const title = String(new FormData(e.currentTarget).get('title')).trim()
         if (title) void run(() => creating ? onCreate(title) : onSelect({ ...project, title }))
       }}>
-        <label>Project name<input name="title" autoFocus={creating} required pattern=".*\S.*" maxLength={110} defaultValue={creating ? '' : project.title} /></label>
+        <label>Project name<input className="sp-input" name="title" autoFocus={creating} required pattern=".*\S.*" maxLength={110} defaultValue={creating ? '' : project.title} /></label>
         <button className={secondary}>{creating ? 'Create' : 'Rename'}</button>
       </form>
       {creating ? <p className="sp-field-hint">Start with these stems, reset the mix and clear the client and campaign.</p> : <div className="sg-row">
@@ -129,7 +129,7 @@ export function ProjectManager({ project, catalog, onCreate, onSelect }: Props) 
           setLabel('')
         })
       }}>
-        <label>Version name<input required maxLength={80} value={label} onChange={e => setLabel(e.target.value)} /></label>
+        <label>Version name<input className="sp-input" required maxLength={80} value={label} onChange={e => setLabel(e.target.value)} /></label>
         <button className="fc-btn fc-btn-primary fc-btn-sm" disabled={!label.trim()}>Save version</button>
       </form>
       {!history.length && <p className="sp-field-hint">Save the current mix and brief to restore them later.</p>}
@@ -148,7 +148,7 @@ export function ProjectManager({ project, catalog, onCreate, onSelect }: Props) 
       </li>)}</ol>
       {selected && <>
         <label>Compare {selected.label} with
-          <select value={against} onChange={e => setAgainst(e.target.value)}>
+          <select className="sp-select" value={against} onChange={e => setAgainst(e.target.value)}>
             <option value="">Current draft</option>
             {history.filter(v => v.id !== compare).map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
           </select>

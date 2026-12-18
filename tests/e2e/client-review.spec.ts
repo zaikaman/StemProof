@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { orderDigest } from '@stemproof/generated/stemproof.js'
 import { test, expect } from './offline'
-import { checkWorkspaceLayout } from '../setup/workspaceLayout'
+import { checkConsole, checkWorkspaceLayout } from '../setup/workspaceLayout'
 import { withDeliveryReplay } from '../setup/deliveryReplay'
 
 test('a private client compares, comments, approves and verifies before revocation', async ({ page, browser }, info) => {
@@ -48,6 +48,7 @@ test('a private client compares, comments, approves and verifies before revocati
       const button = (name: string) => client.getByRole('button', { name, exact: true })
       await button('Play').waitFor()
       await checkWorkspaceLayout(client, info, 'review')
+      await checkConsole(client, info, 'client')
       await button('Play').press('Enter')
       await button('Pause').press('Space')
       await client.getByRole('button', { name: /Full mix/ }).click()
@@ -63,9 +64,11 @@ test('a private client compares, comments, approves and verifies before revocati
       await seek.press('Home')
       await button('Jump to 0:04 by Alex').click()
       await expect(seek).toHaveValue('4')
+      await button('Listen').click()
       await button('Approve').click()
       await expect(dialog.getByText(/Approved/)).toBeVisible({ timeout: 15000 })
       await expect(dialog.getByText(/Keep this transition/)).toBeVisible()
+      await button('Delivery').click()
       for (const name of ['Download WAV', 'Download review kit']) {
         const download = client.waitForEvent('download')
         await client.getByText(name, { exact: true }).click()

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Fingerprint, ListRowsSkeleton, SleevePrint, StatusBadge } from '@stemproof/ui'
+import { IconEdit, IconTrash, IconExternalLink, Fingerprint, ListRowsSkeleton, SleevePrint, StatusBadge } from '@stemproof/ui'
 import { getDashboard, issue, parts, unlistStem, updateMusicianProfile, type Dashboard } from '../catalog/api'
 import { formatXlm } from '../orders/money'
 import { useWallet } from '../wallet/WalletContext'
@@ -12,7 +12,7 @@ function SalesHistory({ sales }: Pick<Dashboard, 'sales'>) {
     <section className="fc-band sg-form md-history">
       <h2>Sales history</h2>
       {!sales.length ? <p className="sp-field-hint">Settled Testnet payments will appear here.</p> : (
-        <table aria-label="Sales history">
+        <table className="sp-table" aria-label="Sales history">
           <thead><tr><th>Recording</th><th>Recorded</th><th>Transaction</th><th>Earned</th></tr></thead>
           <tbody>
             {sales.map(sale => (
@@ -29,9 +29,9 @@ function SalesHistory({ sales }: Pick<Dashboard, 'sales'>) {
                 </td>
                 <td><time dateTime={sale.createdAt}>{new Date(sale.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time></td>
                 <td>
-                  <a href={'https://stellar.expert/explorer/testnet/tx/' + sale.txHash} target="_blank" rel="noreferrer"
+                  <a className="md-explorer sp-mono" href={'https://stellar.expert/explorer/testnet/tx/' + sale.txHash} target="_blank" rel="noreferrer"
                     aria-label={'View ' + sale.stemTitle + ' on Stellar Expert, ledger ' + sale.ledger}>
-                    {sale.txHash.slice(0, 7)}…{sale.txHash.slice(-6)}
+                    {sale.txHash.slice(0, 7)}…{sale.txHash.slice(-6)} <IconExternalLink size={12} />
                   </a>
                 </td>
                 <td>{formatXlm(sale.priceStroops)} XLM</td>
@@ -49,6 +49,7 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
   const owner = wallet?.account === account ? wallet : undefined
   const [data, setData] = useState<Dashboard>()
   const [revision, refresh] = useState(0)
+  const [view, setView] = useState<'Listings' | 'Payouts' | 'Best sellers'>('Listings')
   const [editing, edit] = useState(false)
   const [retiring, retire] = useState('')
   const [busy, wait] = useState(false)
@@ -124,9 +125,9 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
               displayName: String(fields.get('name')).trim(), bio: String(fields.get('bio')).trim(), genres,
             }))
           }}>
-            <label>Display name<input name="name" required pattern=".*\S.*" maxLength={120} defaultValue={profile.displayName} /></label>
-            <label>Genres, separated by commas<input name="genres" defaultValue={profile.genres.join(', ')} /></label>
-            <label>Public bio<input name="bio" maxLength={500} defaultValue={profile.bio} /></label>
+            <label>Display name<input className="sp-input" name="name" required pattern=".*\S.*" maxLength={120} defaultValue={profile.displayName} /></label>
+            <label>Genres, separated by commas<input className="sp-input" name="genres" defaultValue={profile.genres.join(', ')} /></label>
+            <label>Public bio<input className="sp-input" name="bio" maxLength={500} defaultValue={profile.bio} /></label>
             <div className="sg-row">
               <button className={primary} disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button>
               {error && <p role="alert">{error}</p>}
@@ -135,34 +136,49 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
         )}
         <dl className="md-totals">
           <div><dt>Testnet earnings</dt><dd>{formatXlm(data.totalEarnedStroops)} XLM</dd></div>
-          <div><dt>Sales</dt><dd>{data.totalSalesCount}</dd></div>
-          {bestSellers.length > 0 && <div className="md-best">
-            <dt>Best sellers by earnings</dt>
-            {bestSellers.map(s => <dd key={s.id}><span>{s.title}</span><span>{formatXlm(s.earnedStroops)} XLM</span></dd>)}
-          </div>}
+          <div><dt>Active listings</dt><dd>{active}</dd></div>
+          <div><dt>Payouts</dt><dd>{data.totalSalesCount}</dd></div>
         </dl>
       </section>
-      <section className="fc-band sg-form md-listings">
+      <div className="fc-band md-switch">
+        <div className="fc-segmented" role="group" aria-label="Dashboard view">
+          {(['Listings', 'Payouts', 'Best sellers'] as const).map(tab =>
+            <button key={tab} aria-pressed={view === tab} onClick={() => setView(tab)}>{tab}</button>
+          )}
+        </div>
+      </div>
+      {view === 'Best sellers' && <section className="fc-band md-history">
+        <h2>Best sellers by earnings</h2>
+        {!bestSellers.length ? <p className="sp-field-hint">No settled sales yet.</p> :
+          <table className="sp-table">
+            <thead><tr><th>Recording</th><th>Earnings</th></tr></thead>
+            <tbody>{bestSellers.map(s => <tr key={s.id}><td>{s.title}</td>
+              <td className="sp-mono">{formatXlm(s.earnedStroops)} XLM</td></tr>)}</tbody>
+          </table>}
+      </section>}
+      {view === 'Listings' && <section className="fc-band sg-form md-history md-listings">
         <div className="sg-row md-heading">
           <h2>Listings</h2>
           <span className="sp-field-hint">{active} active · {listings.length - active} unlisted</span>
         </div>
         {!listings.length && <p className="sp-field-hint">No recordings published for this wallet yet.</p>}
-        {listings.map(stem => (
-          <article key={stem.id} className="md-listing">
-            <div className="mp-profile-row-main">
+        {!!listings.length && <table className="sp-table">
+          <thead><tr><th>Recording</th><th>Earned</th><th>Status</th>{owner && <th>Manage</th>}</tr></thead>
+          <tbody>{listings.map(stem => (
+          <tr key={stem.id}>
+            <td><div className="mp-profile-row-main">
               <SleevePrint id={stem.grant.source} />
               <div className="mp-profile-row-info">
                 <strong>{stem.title}</strong>
                 <span className="sp-field-hint">{parts[stem.grant.slot]} · {formatXlm(stem.grant.minPrice)} XLM</span>
               </div>
-            </div>
-            <div className="mp-profile-row-info">
-              <strong>{formatXlm(stem.earnedStroops)} XLM</strong>
+            </div></td>
+            <td><div className="mp-profile-row-info">
+              <strong className="sp-mono">{formatXlm(stem.earnedStroops)} XLM</strong>
               <span className="sp-field-hint">{stem.salesCount} {stem.salesCount === 1 ? 'sale' : 'sales'}</span>
             </div>
-            <StatusBadge tone={stem.active ? 'pass' : 'neutral'}>{stem.active ? 'Active' : 'Unlisted'}</StatusBadge>
-            {owner && (retiring === stem.id ? (
+            </td><td><StatusBadge tone={stem.active ? 'pass' : 'neutral'}>{stem.active ? 'Active' : 'Unlisted'}</StatusBadge></td>
+            {owner && <td>{retiring === stem.id ? (
               <div className="md-confirm">
                 <p>Stop future sales of {stem.title}? Existing licenses stay valid.</p>
                 <div className="sg-row">
@@ -175,15 +191,16 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
               </div>
             ) : (
               <div className="sg-row md-actions">
-                {stem.active && <button className="fc-btn fc-btn-ghost fc-btn-sm" disabled={busy}
-                  onClick={() => { retire(stem.id); edit(false); fail('') }}>Unlist</button>}
-                <a className={secondary} href={'#publish?replaces=' + stem.id}>Publish updated version</a>
+                {stem.active && <button className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm" title="Unlist" aria-label="Unlist" disabled={busy}
+                  onClick={() => { retire(stem.id); edit(false); fail('') }}><IconTrash /></button>}
+                <a className={secondary + ' fc-btn-icon'} title="Publish updated version" aria-label="Publish updated version" href={'#publish?replaces=' + stem.id}><IconEdit /></a>
               </div>
-            ))}
-          </article>
-        ))}
-      </section>
-      <SalesHistory sales={sales} />
+            )}</td>}
+          </tr>
+          ))}</tbody>
+        </table>}
+      </section>}
+      {view === 'Payouts' && <SalesHistory sales={sales} />}
     </>
   )
 }

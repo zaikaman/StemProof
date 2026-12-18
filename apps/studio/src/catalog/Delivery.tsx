@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { StudioHeading, StatusBadge, reviewKit, openVerifier, testnetTxUrl } from '@stemproof/ui'
+import { Fingerprint, StudioHeading, StatusBadge, reviewKit, openVerifier, testnetTxUrl } from '@stemproof/ui'
 import { paymentSummary, type PayoutWallet } from '@stemproof/stellar'
 import { formatXlm } from '../orders/money'
 import { download, enc, issue } from './api'
@@ -66,7 +66,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
           >
             View transaction
           </a>
-          <span className="sp-mono">{j.txHash}</span>
+          <Fingerprint label="Transaction" value={j.txHash} />
         </div>
         {j.attempt?.stage === 'confirmed' && (
           <>
@@ -86,7 +86,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
                   ) : (
                     <b>+{formatXlm(t.price)} XLM</b>
                   )}
-                  <code>{t.payee}</code>
+                  <Fingerprint label="Payout wallet" value={t.payee} />
                   <span className="sp-mono">
                     {selfOwned
                       ? 'No self-transfer · bound in signed license'
@@ -123,15 +123,17 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
         )}
         {j.proof && j.masters && (
           <>
-            <p>Private WAV includes the recordings and agreements. Share only with the named recipient.</p>
+            <p>Share the private WAV only with the named recipient.</p>
             <div className="sg-row">
               <button
                 className="fc-btn fc-btn-primary"
                 disabled={busy || wallet?.account !== j.account}
                 onClick={() => exportFile(false)}
               >
-                Sign & download licensed WAV
+                {busy ? 'Signing…' : 'Sign & download licensed WAV'}
               </button>
+              <details className="sg-details">
+                <summary>Offline review files</summary>
               <button
                 className="fc-btn fc-btn-secondary"
                 onClick={() => download('brief.json', enc(j.brief))}
@@ -144,6 +146,8 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
               >
                 Download review kit
               </button>
+              <a className="fc-btn fc-btn-secondary" href="./downloads/verifier.html" download>Offline verifier</a>
+              </details>
               {j.mix.masterFrames > 288000 && j.order.privateTerms.every((t) => t.flags & 64) && (
                 <button
                   className="fc-btn fc-btn-secondary"
@@ -168,13 +172,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
                   Open in verifier
                 </button>
               )}
-              <a
-                className="fc-btn fc-btn-secondary"
-                href="./downloads/verifier.html"
-                download="verifier.html"
-              >
-                Offline verifier
-              </a>
+
             </div>
           </>
         )}

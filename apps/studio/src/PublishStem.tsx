@@ -79,6 +79,8 @@ export function PublishStem({
   const [error, fail] = useState(''),
     [busy, wait] = useState(false),
     [id, done] = useState('')
+  const [publishStatus, progress] = useState('')
+  const [converting, convert] = useState(false)
   const [terms, showTerms] = useState(false)
 
   const recordingHeading = useRef<HTMLHeadingElement>(null)
@@ -192,6 +194,7 @@ export function PublishStem({
     setAnalysis(undefined)
     fail('')
     done('')
+    convert(true)
     try {
       const a = await normalize(file)
       if (seq.current === n) {
@@ -205,6 +208,8 @@ export function PublishStem({
     } catch (e) {
       if (seq.current === n) fail(e instanceof Error && e.message.startsWith('Choose ')
         ? e.message : 'Could not decode this recording. Try exporting it as PCM WAV.')
+    } finally {
+      if (seq.current === n) convert(false)
     }
   }
 
@@ -271,12 +276,15 @@ export function PublishStem({
     wait(true)
     fail('')
     try {
+      progress('Waiting for wallet signature…')
       const grantSignature = await wallet.signApproval('publish stem', grantPreview.digest)
       if (!verifyStandingGrant(enc(grantPreview.grant), unhex(grantSignature)))
         throw Error('The wallet signature did not match the payout account.')
       if (grantSignature === previous?.grantSignature)
         throw Error('Change the price, permissions, dates or agreement before publishing a new version.')
+      if (previous?.active) progress('Confirm unlisting in your wallet…')
       const authorization = previous?.active ? await authorizeUnlist(wallet, previous.id) : undefined
+      progress('Uploading recording…')
       done(
         await publish(
           {
@@ -390,19 +398,19 @@ export function PublishStem({
               void load(e.dataTransfer.files[0])
             }}
           >
-            {audio ? (
+            {converting ? <span role="status">Converting to 48 kHz mono…</span> : audio ? (
               <>
                 <SleevePrint id={audio.pcmDigest} />
                 <span className="sg-wave">
                   <Wave pcm={audio.pcm} count={280} />
                 </span>
-                {audio.summary} · 48 kHz · {(audio.frames / 48000).toFixed(2)} s
+                <span>{audio.summary} · 48 kHz mono · {(audio.frames / 48000).toFixed(2)} s</span>
               </>
             ) : (
               <>
                 <IconUpload size={25} />
                 Drop a recording here
-                <span className="sp-field-hint">WAV, FLAC, AIFF, MP3 or OGG · Up to 120 seconds · 128 MiB</span>
+                <span className="sp-field-hint">WAV, FLAC, AIFF, MP3 or OGG · 120 s · 128 MiB</span>
               </>
             )}
             <span className="fc-btn fc-btn-secondary fc-btn-sm">
@@ -424,10 +432,7 @@ export function PublishStem({
           {audio && (
             <>
               <audio ref={player} controls src={src} aria-label="Preview recording" />
-              <div className="sg-digest-row">
-                <span className="sp-field-hint">PCM SHA-256</span>
-                <Fingerprint label="PCM SHA-256" value={audio.pcmDigest} />
-              </div>
+
               {analysis && (
                 <div className="sg-analysis-bar" role="region" aria-label="Local audio analysis">
                   <div className="sg-analysis-metrics">
@@ -467,9 +472,7 @@ export function PublishStem({
                     </span>
                     {audio.clipping && <span role="status">Clipping risk. Lower the source level before publishing.</span>}
                   </div>
-                  <p className="sp-field-hint">
-                    Estimated locally from PCM. Confirm or edit below before signing.
-                  </p>
+
                 </div>
               )}
             </>
@@ -479,7 +482,7 @@ export function PublishStem({
               <div className="sg-field-head">
                 <label htmlFor="publish-instrument">Instrument</label>
               </div>
-              <select
+              <select className="sp-select"
                 id="publish-instrument"
                 value={slot}
                 onChange={(e) => choose(Number(e.target.value))}
@@ -495,7 +498,7 @@ export function PublishStem({
               <div className="sg-field-head">
                 <label htmlFor="publish-genre">Genre</label>
               </div>
-              <select
+              <select className="sp-select"
                 id="publish-genre"
                 value={genre}
                 onChange={(e) => setGenre(e.target.value)}
@@ -517,12 +520,12 @@ export function PublishStem({
                   </span>
                 )}
               </div>
-              <input
+              <input className="sp-input"
                 ref={titleInputRef}
                 id="publish-title"
                 required
                 maxLength={120}
-                placeholder="e.g. Midnight Break"
+                placeholder="Track name"
                 value={title}
                 aria-invalid={Boolean(titleError)}
                 aria-describedby={titleError ? 'publish-title-err' : undefined}
@@ -544,12 +547,12 @@ export function PublishStem({
                   </span>
                 )}
               </div>
-              <input
+              <input className="sp-input"
                 ref={artistInputRef}
                 id="publish-artist"
                 required
                 maxLength={120}
-                placeholder="e.g. Studio Ensemble"
+                placeholder="Artist name"
                 value={artistName}
                 aria-invalid={Boolean(artistError)}
                 aria-describedby={artistError ? 'publish-artist-err' : undefined}
@@ -567,7 +570,7 @@ export function PublishStem({
                 <label htmlFor="publish-bpm">BPM</label>
                 <span className="sg-req">Optional</span>
               </div>
-              <input
+              <input className="sp-input"
                 ref={bpmInputRef}
                 id="publish-bpm"
                 type="number"
@@ -591,7 +594,7 @@ export function PublishStem({
                 <label htmlFor="publish-key">Musical key</label>
                 <span className="sg-req">Optional</span>
               </div>
-              <select
+              <select className="sp-select"
                 id="publish-key"
                 value={musicalKey}
                 onChange={(e) => setMusicalKey(e.target.value)}
@@ -609,7 +612,7 @@ export function PublishStem({
                 <label htmlFor="publish-tags">Tags</label>
                 <span className="sg-req">Optional</span>
               </div>
-              <input
+              <input className="sp-input"
                 ref={tagsInputRef}
                 id="publish-tags"
                 maxLength={180}
@@ -626,6 +629,10 @@ export function PublishStem({
               )}
             </div>
           </div>
+          {audio && <details className="sg-details">
+            <summary>Audio fingerprint</summary>
+            <Fingerprint label="PCM SHA-256" value={audio.pcmDigest} />
+          </details>}
           <div className="sg-next-panel">
             {validation.recordingBlockers.length > 0 && (
               <div className="sg-readiness" data-ready="false" role="status" aria-live="polite">
@@ -686,7 +693,7 @@ export function PublishStem({
                   <span className="sg-req sg-req-missing">Needed to sign</span>
                 )}
               </div>
-              <input
+              <input className="sp-input"
                 ref={priceInputRef}
                 id="publish-price"
                 required
@@ -708,7 +715,7 @@ export function PublishStem({
               <div className="sg-field-head">
                 <label htmlFor="publish-start">Starts · UTC</label>
               </div>
-              <input
+              <input className="sp-input"
                 ref={startInputRef}
                 id="publish-start"
                 type="datetime-local"
@@ -723,7 +730,7 @@ export function PublishStem({
               <div className="sg-field-head">
                 <label htmlFor="publish-end">Ends · UTC</label>
               </div>
-              <input
+              <input className="sp-input"
                 ref={endInputRef}
                 id="publish-end"
                 type="datetime-local"
@@ -760,10 +767,10 @@ export function PublishStem({
                 <span className="sg-req sg-req-missing">Needed to sign</span>
               )}
             </div>
-            <textarea
+            <textarea className="sp-textarea"
               ref={agreementInputRef}
               id="publish-agreement"
-              rows={3}
+              rows={2}
               required
               value={agreement}
               aria-invalid={Boolean(agreementError)}
@@ -784,15 +791,13 @@ export function PublishStem({
             </p>
           )}
           <p className="sp-field-hint">
-            The marked preview, agreement and payout address will be public. Only publish recordings you control. The
-            signature authorizes repeat purchases until expiry.
+            Sign only for recordings you control. Repeat sales end at expiry.
           </p>
-          {grantPreview && (
-            <div className="sg-digest-row">
-              <span className="sp-field-hint">Standing grant</span>
-              <Fingerprint label="Standing grant" value={grantPreview.digest} />
-            </div>
-          )}
+          <details className="sg-details">
+            <summary>Public preview and standing grant</summary>
+            <p>The marked preview, agreement and payout address will be public.</p>
+            {grantPreview && <Fingerprint label="Standing grant" value={grantPreview.digest} />}
+          </details>
           <div
             className="sg-readiness"
             data-ready={validation.canSign ? 'true' : 'false'}
@@ -807,18 +812,16 @@ export function PublishStem({
                 <p className="sg-readiness-copy">
                   {previous?.active
                     ? `Your wallet will sign the new grant for ${title.trim()} by ${artistName.trim()} and unlist the active version.`
-                    : `Your wallet will sign the standing grant for ${title.trim()} by ${artistName.trim()}.`}
+                    : `${title.trim()} · ${artistName.trim()}`}
                 </p>
               </>
             ) : (
               <>
                 <div className="sg-readiness-head">
                   <StatusBadge tone="warn">Missing to sign</StatusBadge>
-                  <p className="sg-readiness-copy">
-                    {validation.blockers.length === 1
-                      ? validation.blockers[0]!.message
-                      : `Complete ${validation.blockers.length} items before signing:`}
-                  </p>
+                  {validation.blockers.length === 1 && (
+                    <p className="sg-readiness-copy">{validation.blockers[0]!.message}</p>
+                  )}
                 </div>
                 <div className="sg-missing-list">
                   {validation.blockers.map((blocker) => (
@@ -840,9 +843,9 @@ export function PublishStem({
           <div className="sg-row">
             <button
               className="fc-btn fc-btn-primary"
-              disabled={!validation.canSign}
+              disabled={!validation.canSign || converting}
             >
-              {busy ? 'Publishing…' : 'Sign standing grant & publish'}
+              <span aria-live="polite">{busy ? publishStatus : 'Publish & Sign'}</span>
             </button>
             {!wallet && !offlineFile && (
               <>

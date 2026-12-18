@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PayoutWallet } from '@stemproof/stellar'
 import {
   ActionDialog,
+  IconFavorite,
+  IconSliders,
+  Wave,
+  ViewTabs,
   IconPause,
   IconPlay,
   IconPlus,
@@ -51,11 +55,14 @@ const BASE_GENRES = ['Electronic', 'Lo-Fi', 'Synthwave', 'House', 'Hip-Hop', 'Am
 type ViewTab = 'all' | 'favorites' | 'collections'
 
 interface MarketplaceProps {
+  inStudio: readonly string[]
   wallet: PayoutWallet | undefined
   onAddToStudio: (stem: Stem) => void
 }
 
-export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
+export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProps) {
+  const [expanded, expand] = useState(false)
+  const filterButton = useRef<HTMLButtonElement>(null)
   const audition = useAudition()
 
   const [view, setView] = useState<ViewTab>('all')
@@ -74,6 +81,7 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
   const [error, setError] = useState('')
   const [reloadToken, setReloadToken] = useState(0)
 
+  const [favoriteError, setFavoriteError] = useState('')
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => new Set())
   const [collections, setCollections] = useState<StemCollection[]>([])
   const [activeCollectionId, setActiveCollectionId] = useState<string>('')
@@ -145,6 +153,12 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
     return filter
   }, [slotFilter, genreFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput])
 
+  const filterIssue = (bpmMinInput && filterState.bpmMin === undefined) ||
+    (bpmMaxInput && filterState.bpmMax === undefined)
+    ? 'Enter a BPM range from 40 to 240, lowest first.'
+    : priceMaxInput.trim() && filterState.priceMax === undefined
+      ? 'Enter a valid XLM limit.'
+      : ''
   const hasActiveFilters = useMemo(
     () =>
       slotFilter !== undefined ||
@@ -203,6 +217,11 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
     return stems
   }, [view, stems, favoriteIds, selectedCollection])
 
+  useEffect(() => {
+    if (audition.activeId && !visibleStems.some(stem => stem.id === audition.activeId) && !profileWallet)
+      audition.stop()
+  }, [audition.activeId, audition.stop, visibleStems, profileWallet])
+
   const resetFilters = useCallback(() => {
     setSlotFilter(undefined)
     setGenreFilter('')
@@ -215,6 +234,7 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
   }, [])
 
   const handleToggleFavorite = useCallback((stemId: string) => {
+    setFavoriteError('')
     void toggleFavorite(stemId).then((saved) => {
       setFavoriteIds((prev) => {
         const next = new Set(prev)
@@ -222,7 +242,7 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
         else next.delete(stemId)
         return next
       })
-    })
+    }).catch(() => setFavoriteError('Could not save favorites. Check browser storage.'))
   }, [])
 
   const handleCreateCollection = useCallback(
@@ -251,6 +271,9 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
 
   const handleDeleteCollection = useCallback(
     async (collectionId: string) => {
+      const collection = collections.find(item => item.id === collectionId)
+      if (!collection || !window.confirm(`Delete “${collection.name}” from this browser? Stems stay in the catalog.`)) return
+      setCollectionError('')
       await deleteCollection(collectionId)
       const nextList = await listCollections()
       setCollections(nextList)
@@ -258,7 +281,7 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
         setActiveCollectionId(nextList[0]?.id ?? '')
       }
     },
-    [activeCollectionId],
+    [activeCollectionId, collections],
   )
 
   return (
@@ -266,56 +289,35 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
       <StudioHeading
         title="Music marketplace"
         actions={
-          <div className="mp-view-tabs" role="tablist" aria-label="Marketplace view">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === 'all'}
-              className={'fc-btn fc-btn-sm ' + (view === 'all' ? 'fc-btn-primary' : 'fc-btn-secondary')}
-              onClick={() => setView('all')}
-            >
-              All stems
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === 'favorites'}
-              className={'fc-btn fc-btn-sm ' + (view === 'favorites' ? 'fc-btn-primary' : 'fc-btn-secondary')}
-              onClick={() => setView('favorites')}
-            >
-              Favorites ({favoriteIds.size})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === 'collections'}
-              className={'fc-btn fc-btn-sm ' + (view === 'collections' ? 'fc-btn-primary' : 'fc-btn-secondary')}
-              onClick={() => setView('collections')}
-            >
-              Collections ({collections.length})
-            </button>
-          </div>
+          <ViewTabs<ViewTab> className="mp-view-tabs" label="Marketplace view" panel="market-results"
+            value={view} onChange={setView} views={[
+              { id: 'all', label: 'All stems' },
+              { id: 'favorites', label: `Favorites (${favoriteIds.size})` },
+              { id: 'collections', label: `Collections (${collections.length})` },
+            ]} />
         }
       >
-        <p>Filter recordings by tempo, key, price and permissions, audition inline, and send stems straight to Studio.</p>
+        <p>Audition previews and choose stems for your mix.</p>
       </StudioHeading>
 
-      <section className="fc-band mp-filters" aria-label="Filter stems">
+      <section className="fc-band mp-filters" aria-label="Filter stems" onKeyDown={e => {
+        if (e.key === 'Escape' && expanded) { expand(false); filterButton.current?.focus() }
+      }}>
         <div className="mp-filter-top">
           <div className="mp-slot-pills" role="group" aria-label="Instrument">
             <button
               type="button"
-              className={'fc-btn fc-btn-sm ' + (slotFilter === undefined ? 'fc-btn-primary' : 'fc-btn-secondary')}
+              className="mp-chip"
               aria-pressed={slotFilter === undefined}
               onClick={() => setSlotFilter(undefined)}
             >
-              All instruments
+              All
             </button>
             {parts.map((label, idx) => (
               <button
                 key={label}
                 type="button"
-                className={'fc-btn fc-btn-sm ' + (slotFilter === idx ? 'fc-btn-primary' : 'fc-btn-secondary')}
+                className="mp-chip"
                 aria-pressed={slotFilter === idx}
                 onClick={() => setSlotFilter(slotFilter === idx ? undefined : idx)}
               >
@@ -335,12 +337,9 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
               onChange={(e) => setQueryInput(e.target.value)}
             />
           </div>
-        </div>
-
-        <div className="mp-filter-grid">
           <label className="mp-field">
-            <span>Genre</span>
-            <select aria-label="Genre" value={genreFilter} onChange={(e) => setGenreFilter(e.target.value)}>
+            <span className="sr-only">Genre</span>
+            <select className="sp-select" aria-label="Genre" value={genreFilter} onChange={(e) => setGenreFilter(e.target.value)}>
               <option value="">All genres</option>
               {allGenres.map((g) => (
                 <option key={g} value={g}>
@@ -350,9 +349,15 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
             </select>
           </label>
 
+          <button type="button" ref={filterButton} className="fc-btn fc-btn-secondary"
+            aria-expanded={expanded} onClick={() => expand(!expanded)}>
+            <IconSliders /> Filters
+          </button>
+        </div>
+        <div className="mp-filter-grid" hidden={!expanded}>
           <label className="mp-field">
             <span>Min BPM</span>
-            <input
+            <input className="sp-input"
               type="number"
               min={40}
               max={240}
@@ -366,7 +371,7 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
 
           <label className="mp-field">
             <span>Max BPM</span>
-            <input
+            <input className="sp-input"
               type="number"
               min={40}
               max={240}
@@ -380,7 +385,7 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
 
           <label className="mp-field">
             <span>Musical key</span>
-            <select aria-label="Musical key" value={keyFilter} onChange={(e) => setKeyFilter(e.target.value)}>
+            <select className="sp-select" aria-label="Musical key" value={keyFilter} onChange={(e) => setKeyFilter(e.target.value)}>
               <option value="">Any key</option>
               {MUSICAL_KEYS.map((k) => (
                 <option key={k.canonical} value={k.canonical}>
@@ -392,7 +397,7 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
 
           <label className="mp-field">
             <span>Max XLM</span>
-            <input
+            <input className="sp-input"
               type="text"
               inputMode="decimal"
               aria-label="Max price (XLM)"
@@ -404,7 +409,7 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
         </div>
 
         <div className="mp-filter-bottom">
-          <fieldset className="mp-perm-filter">
+          <fieldset className="mp-perm-filter" hidden={!expanded}>
             <legend>Required permissions</legend>
             {PERMISSION_FILTERS.map((perm) => (
               <label key={perm.bit} className="mp-perm-check">
@@ -418,6 +423,7 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
             ))}
           </fieldset>
 
+          {filterIssue && <span role="status" className="sg-field-error">{filterIssue} Invalid filters are ignored.</span>}
           <div className="mp-filter-summary">
             <span role="status" className="sp-field-hint">
               {loading
@@ -433,328 +439,316 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
         </div>
       </section>
 
-      {view === 'collections' && (
-        <section className="fc-band mp-collections-bar" aria-label="Stem collections">
-          <form
-            className="mp-collection-create"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (newCollectionName.trim()) void handleCreateCollection(newCollectionName)
-            }}
-          >
-            <input
-              type="text"
-              className="sp-input"
-              maxLength={60}
-              aria-label="New collection name"
-              placeholder="New collection name (e.g. Spring Campaign)"
-              value={newCollectionName}
-              onChange={(e) => {
-                setCollectionError('')
-                setNewCollectionName(e.target.value)
+      <div role="tabpanel" id="market-results" aria-label={view === 'all' ? 'All stems' : view}>
+        {view === 'collections' && (
+          <section className="fc-band mp-collections-bar" aria-label="Stem collections">
+            <form
+              className="mp-collection-create"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (newCollectionName.trim()) void handleCreateCollection(newCollectionName)
               }}
-            />
-            <button
-              type="submit"
-              className="fc-btn fc-btn-secondary fc-btn-sm"
-              disabled={!newCollectionName.trim()}
             >
-              <IconPlus size={14} />
-              <span>Create collection</span>
-            </button>
-          </form>
-          {collectionError && <p role="alert">{collectionError}</p>}
-
-          {collections.length > 0 && (
-            <div className="mp-collection-pills">
-              {collections.map((col) => (
-                <div key={col.id} className="mp-collection-pill-group">
-                  <button
-                    type="button"
-                    className={
-                      'fc-btn fc-btn-sm ' +
-                      (selectedCollection?.id === col.id ? 'fc-btn-primary' : 'fc-btn-secondary')
-                    }
-                    onClick={() => setActiveCollectionId(col.id)}
-                  >
-                    {col.name} ({col.stemIds.length})
-                  </button>
-                  <button
-                    type="button"
-                    className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
-                    aria-label={`Delete collection ${col.name}`}
-                    onClick={() => void handleDeleteCollection(col.id)}
-                  >
-                    <IconTrash size={14} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {audition.error && (
-        <div className="fc-band">
-          <p role="alert">{audition.error}</p>
-        </div>
-      )}
-
-      {error && (
-        <div className="fc-band mp-error-band">
-          <p role="alert">{error}</p>
-          <button
-            type="button"
-            className="fc-btn fc-btn-secondary fc-btn-sm"
-            onClick={() => setReloadToken((n) => n + 1)}
-          >
-            Reload marketplace
-          </button>
-        </div>
-      )}
-
-      {loading && (
-        <div className="fc-band">
-          <ListRowsSkeleton rows={4} label="Loading marketplace stems…" />
-        </div>
-      )}
-
-      {!loading && !error && visibleStems.length === 0 && (
-        <section className="fc-band mp-empty">
-          <h2>
-            {view === 'favorites'
-              ? 'No saved favorite stems match'
-              : view === 'collections'
-                ? selectedCollection
-                  ? `No stems in "${selectedCollection.name}" match`
-                  : 'Create a collection to organize stems'
-                : 'No stems match these filters'}
-          </h2>
-          <p className="sp-field-hint">
-            {view === 'all'
-              ? 'Broaden your BPM range, musical key, or permission requirements to see available recordings.'
-              : view === 'favorites'
-                ? 'Click Save on any stem card in All stems to keep it ready here.'
-                : 'Create a named collection above or click Collect on any stem card.'}
-          </p>
-          <div className="sg-row">
-            {hasActiveFilters && (
-              <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={resetFilters}>
-                Reset filters
+              <input
+                type="text"
+                className="sp-input"
+                maxLength={60}
+                aria-label="New collection name"
+                placeholder="New collection name (e.g. Spring Campaign)"
+                value={newCollectionName}
+                onChange={(e) => {
+                  setCollectionError('')
+                  setNewCollectionName(e.target.value)
+                }}
+              />
+              <button
+                type="submit"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                disabled={!newCollectionName.trim()}
+              >
+                <IconPlus size={14} />
+                <span>Create collection</span>
               </button>
-            )}
-            {view !== 'all' && (
-              <button type="button" className="fc-btn fc-btn-primary fc-btn-sm" onClick={() => setView('all')}>
-                Browse all stems
-              </button>
-            )}
-          </div>
-        </section>
-      )}
+            </form>
+            {collectionError && <p role="alert">{collectionError}</p>}
 
-      {!loading && !error && visibleStems.length > 0 && (
-        <div className="mp-grid">
-          {visibleStems.map((stem) => {
-            const self = isSelfOwned(stem, wallet?.account)
-            const priceLabel = self ? '0 XLM (Your stem)' : `${formatXlm(stem.grant.minPrice)} XLM`
-            const isActive = audition.activeId === stem.id
-            const isPlaying = isActive && audition.playing
-            const isLoadingAudio = audition.loadingId === stem.id
-            const saved = favoriteIds.has(stem.id)
-            const camelot = camelotForKey(stem.musicalKey)
-            const durationSec = stem.durationSeconds ?? Number((stem.frames / 48000).toFixed(1))
-            const lockedLabels = labels.filter((_, idx) => !(stem.grant.allowedFlags & (1 << idx)))
-            const progressPct =
-              isActive && (audition.duration || durationSec) > 0
-                ? Math.min(100, Math.round((audition.currentTime / (audition.duration || durationSec)) * 100))
-                : 0
-            const memberCount = collections.filter((c) => c.stemIds.includes(stem.id)).length
-
-            return (
-              <article key={stem.id} className="fc-band mp-card">
-                <div className="mp-card-head">
-                  <div className="mp-card-sleeve-wrap">
-                    <SleevePrint id={stem.grant.source} />
+            {collections.length > 0 && (
+              <div className="mp-collection-pills">
+                {collections.map((col) => (
+                  <div key={col.id} className="mp-collection-pill-group">
                     <button
                       type="button"
-                      className="fc-btn fc-btn-primary fc-btn-icon mp-play-btn"
-                      aria-label={isPlaying ? `Pause ${stem.title}` : `Play ${stem.title}`}
-                      aria-pressed={isPlaying}
-                      onClick={() => audition.toggle(stem)}
+                      className={
+                        'fc-btn fc-btn-sm ' +
+                        (selectedCollection?.id === col.id ? 'fc-btn-primary' : 'fc-btn-secondary')
+                      }
+                      onClick={() => setActiveCollectionId(col.id)}
                     >
-                      {isPlaying ? <IconPause size={15} /> : <IconPlay size={15} />}
+                      {col.name} ({col.stemIds.length})
+                    </button>
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                      aria-label={`Delete collection ${col.name}`}
+                      onClick={() => void handleDeleteCollection(col.id).catch(e => setCollectionError(issue(e)))}
+                    >
+                      <IconTrash size={14} />
                     </button>
                   </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
-                  <div className="mp-card-heading">
-                    <div className="mp-card-title-row">
-                      <h3>{stem.title}</h3>
-                      <span className="mp-slot-pill">
-                        <Instrument index={stem.grant.slot} />
-                        <span>{parts[stem.grant.slot]}</span>
-                      </span>
-                    </div>
-                    <div className="mp-card-artist-row">
+        {favoriteError && <p role="alert">{favoriteError}</p>}
+        {audition.error && (
+          <div className="fc-band">
+            <p role="alert">{audition.error}</p>
+          </div>
+        )}
+
+        {error && (
+          <div className="fc-band mp-error-band">
+            <p role="alert">{error}</p>
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              onClick={() => setReloadToken((n) => n + 1)}
+            >
+              Reload marketplace
+            </button>
+          </div>
+        )}
+
+        {loading && (
+          <div className="fc-band">
+            <ListRowsSkeleton rows={4} label="Loading marketplace stems…" />
+          </div>
+        )}
+
+        {!loading && !error && visibleStems.length === 0 && (
+          <section className="fc-band mp-empty">
+            <h2>
+              {view === 'favorites'
+                ? 'No saved favorite stems match'
+                : view === 'collections'
+                  ? selectedCollection
+                    ? `No stems in "${selectedCollection.name}" match`
+                    : 'Create a collection to organize stems'
+                  : 'No stems match these filters'}
+            </h2>
+            <p className="sp-field-hint">
+              {view === 'all'
+                ? 'Try a wider tempo range or clear your filters.'
+                : view === 'favorites'
+                  ? 'Use the heart to save a stem.'
+                  : 'Choose Collect on a stem to add it here.'}
+            </p>
+            <div className="sg-row">
+              {hasActiveFilters && (
+                <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={resetFilters}>
+                  Reset filters
+                </button>
+              )}
+              {view !== 'all' && (
+                <button type="button" className="fc-btn fc-btn-primary fc-btn-sm" onClick={() => setView('all')}>
+                  Browse all stems
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
+        {!loading && !error && visibleStems.length > 0 && (
+          <div className="mp-grid">
+            {visibleStems.map((stem) => {
+              const self = isSelfOwned(stem, wallet?.account)
+              const priceLabel = self ? '0 XLM (Your stem)' : `${formatXlm(stem.grant.minPrice)} XLM`
+              const isActive = audition.activeId === stem.id
+              const isPlaying = isActive && audition.playing
+              const isLoadingAudio = audition.loadingId === stem.id
+              const saved = favoriteIds.has(stem.id)
+              const camelot = camelotForKey(stem.musicalKey)
+              const durationSec = stem.durationSeconds ?? Number((stem.frames / 48000).toFixed(1))
+              const lockedLabels = labels.filter((_, idx) => !(stem.grant.allowedFlags & (1 << idx)))
+              const progressPct =
+                isActive && (audition.duration || durationSec) > 0
+                  ? Math.min(100, Math.round((audition.currentTime / (audition.duration || durationSec)) * 100))
+                  : 0
+              const memberCount = collections.filter((c) => c.stemIds.includes(stem.id)).length
+
+              return (
+                <article key={stem.id} className="sp-card mp-card">
+                  <div className="mp-card-head">
+                    <div className="mp-card-sleeve-wrap">
+                      <SleevePrint id={stem.grant.source} />
                       <button
                         type="button"
-                        className="mp-artist-link"
-                        onClick={(event) => {
-                          profileTrigger.current = event.currentTarget
-                          setProfileWallet(stem.grant.payee)
-                        }}
+                        className="fc-btn fc-btn-icon mp-play-btn"
+                        aria-label={isPlaying ? `Pause ${stem.title}` : `Play ${stem.title}`}
+                        aria-pressed={isPlaying}
+                        onClick={() => audition.toggle(stem)}
                       >
-                        {stem.artistName}
+                        {isPlaying ? <IconPause size={15} /> : <IconPlay size={15} />}
                       </button>
-                      <span className="sp-mono mp-wallet-short">
-                        {stem.grant.payee.slice(0, 5)}…{stem.grant.payee.slice(-4)}
-                      </span>
                     </div>
-                  </div>
 
-                  <div className="mp-card-price">
-                    <strong className={self ? 'sg-self-price' : undefined}>{priceLabel}</strong>
-                    <span className="mp-duration">{durationSec.toFixed(1)}s</span>
-                  </div>
-                </div>
-
-                <div className="mp-card-specs">
-                  <span>{stem.genre ?? 'Electronic'}</span>
-                  {stem.bpm ? <span>{stem.bpm} BPM</span> : <span>BPM unset</span>}
-                  {stem.musicalKey ? (
-                    <span>
-                      {stem.musicalKey}
-                      {camelot ? ` · ${camelot}` : ''}
-                    </span>
-                  ) : (
-                    <span>Key unset</span>
-                  )}
-                </div>
-
-                <div className="mp-card-badges">
-                  {lockedLabels.length === 0 ? (
-                    <StatusBadge tone="pass">All edits allowed</StatusBadge>
-                  ) : (
-                    lockedLabels.map((name) => (
-                      <StatusBadge key={name} tone="warn">
-                        {name} locked
-                      </StatusBadge>
-                    ))
-                  )}
-                  {(stem.grant.allowedFlags & 64) !== 0 && lockedLabels.length > 0 && (
-                    <StatusBadge tone="neutral">Recut allowed</StatusBadge>
-                  )}
-                </div>
-
-                {stem.tags && stem.tags.length > 0 && (
-                  <div className="mp-card-tags">
-                    {stem.tags.map((tag) => (
-                      <span key={tag} className="mp-tag">
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                {isActive && (
-                  <div className="mp-audition-bar" role="status">
-                    <div className="mp-audition-track" aria-hidden="true">
-                      <span className="mp-audition-fill" style={{ width: `${progressPct}%` }} />
-                    </div>
-                    <span className="sp-mono">
-                      {isLoadingAudio
-                        ? 'Loading preview…'
-                        : `${formatAudioTime(audition.currentTime)} / ${formatAudioTime(audition.duration || durationSec)}`}
-                    </span>
-                  </div>
-                )}
-
-                <div className="mp-card-actions">
-                  <button
-                    type="button"
-                    className="fc-btn fc-btn-secondary fc-btn-sm"
-                    aria-pressed={saved}
-                    onClick={() => handleToggleFavorite(stem.id)}
-                  >
-                    {saved ? 'Saved' : 'Save'}
-                  </button>
-
-                  <ActionDialog
-                    label={memberCount > 0 ? `Collect (${memberCount})` : 'Collect'}
-                    title={`Save "${stem.title}" to collection`}
-                    description="Group stems locally in this browser for upcoming mixes."
-                  >
-                    <div className="mp-collect-dialog">
-                      {collections.length === 0 ? (
-                        <p className="sp-field-hint">No collections yet. Create one below.</p>
-                      ) : (
-                        <ul className="mp-collect-list">
-                          {collections.map((col) => {
-                            const checked = col.stemIds.includes(stem.id)
-                            return (
-                              <li key={col.id}>
-                                <label className="mp-perm-check">
-                                  <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    onChange={() => void handleToggleStemCollection(col.id, stem.id)}
-                                  />
-                                  <span>
-                                    {col.name} ({col.stemIds.length})
-                                  </span>
-                                </label>
-                              </li>
-                            )
-                          })}
-                        </ul>
-                      )}
-
-                      <form
-                        className="mp-collection-create"
-                        onSubmit={(e) => {
-                          e.preventDefault()
-                          const draft = inlineCollectionName[stem.id] ?? ''
-                          if (draft.trim()) void handleCreateCollection(draft, stem.id)
-                        }}
-                      >
-                        <input
-                          type="text"
-                          className="sp-input"
-                          maxLength={60}
-                          aria-label={`New collection for ${stem.title}`}
-                          placeholder="New collection name"
-                          value={inlineCollectionName[stem.id] ?? ''}
-                          onChange={(e) => {
-                            setCollectionError('')
-                            setInlineCollectionName((prev) => ({ ...prev, [stem.id]: e.target.value }))
-                          }}
-                        />
+                    <div className="mp-card-heading">
+                      <div className="mp-card-title-row">
+                        <h3>{stem.title}</h3>
+                        <span className="mp-slot-pill">
+                          <Instrument index={stem.grant.slot} />
+                          <span>{parts[stem.grant.slot]}</span>
+                        </span>
+                      </div>
+                      <div className="mp-card-artist-row">
                         <button
-                          type="submit"
-                          className="fc-btn fc-btn-primary fc-btn-sm"
-                          disabled={!(inlineCollectionName[stem.id] ?? '').trim()}
+                          type="button"
+                          className="mp-artist-link"
+                          onClick={(event) => {
+                            profileTrigger.current = event.currentTarget
+                            setProfileWallet(stem.grant.payee)
+                          }}
                         >
-                          Add
+                          {stem.artistName}
                         </button>
-                      </form>
-                      {collectionError && <p role="alert">{collectionError}</p>}
+                      </div>
                     </div>
-                  </ActionDialog>
 
-                  <button
-                    type="button"
-                    className="fc-btn fc-btn-primary fc-btn-sm mp-add-studio-btn"
-                    onClick={() => onAddToStudio(stem)}
-                  >
-                    Add to Studio
-                  </button>
-                </div>
-              </article>
-            )
-          })}
-        </div>
-      )}
+                    <div className="mp-card-price">
+                      <strong className={self ? 'sg-self-price' : undefined}>{priceLabel}</strong>
+                      <span className="mp-duration">{durationSec.toFixed(1)}s</span>
+                    </div>
+                  </div>
 
+                  <div className="mp-card-specs">
+                    {stem.genre && <span>{stem.genre}</span>}
+                    {stem.bpm ? <span>{stem.bpm} BPM</span> : <span>BPM unset</span>}
+                    {stem.musicalKey ? (
+                      <span>
+                        {stem.musicalKey}
+                        {camelot ? ` · ${camelot}` : ''}
+                      </span>
+                    ) : (
+                      <span>Key unset</span>
+                    )}
+                  </div>
+
+                  <details className="mp-rights">
+                    <summary><StatusBadge tone={lockedLabels.length ? 'warn' : 'pass'}>
+                      {lockedLabels.length > 1 ? `${lockedLabels.length} restrictions`
+                        : lockedLabels.length ? `${lockedLabels[0]} locked` : 'All edits allowed'}
+                    </StatusBadge> Terms</summary>
+                    {lockedLabels.length > 1 && <p>Locked · {lockedLabels.join(', ')}</p>}
+                    <p className="terms-copy">{stem.agreement}</p>
+                    {stem.tags?.length ? <p>{stem.tags.join(' · ')}</p> : null}
+                  </details>
+
+                  {isActive && (
+                    <div className="mp-audition-bar" role="status">
+                      <div className="mp-audition-track">
+                        {audition.samples && <Wave pcm={audition.samples} count={audition.samples.length} played={progressPct / 100} />}
+                      </div>
+                      <span className="sp-mono">
+                        {isLoadingAudio
+                          ? 'Loading preview…'
+                          : `${formatAudioTime(audition.currentTime)} / ${formatAudioTime(audition.duration || durationSec)}`}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="mp-card-actions">
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-ghost fc-btn-sm fc-btn-icon mp-favorite"
+                      aria-label={saved ? 'Saved' : 'Save'}
+                      title={saved ? 'Remove favorite' : 'Save favorite'}
+                      aria-pressed={saved}
+                      onClick={() => handleToggleFavorite(stem.id)}
+                    >
+                      <IconFavorite fill={saved ? 'currentColor' : 'none'} />
+                    </button>
+
+                    <ActionDialog
+                      label={memberCount > 0 ? `Collect (${memberCount})` : 'Collect'}
+                      title={`Save "${stem.title}" to collection`}
+                      description="Group stems locally in this browser for upcoming mixes."
+                    >
+                      <div className="mp-collect-dialog">
+                        {collections.length === 0 ? (
+                          <p className="sp-field-hint">No collections yet. Create one below.</p>
+                        ) : (
+                          <ul className="mp-collect-list">
+                            {collections.map((col) => {
+                              const checked = col.stemIds.includes(stem.id)
+                              return (
+                                <li key={col.id}>
+                                  <label className="mp-perm-check">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => void handleToggleStemCollection(col.id, stem.id).catch(e => setCollectionError(issue(e)))}
+                                    />
+                                    <span>
+                                      {col.name} ({col.stemIds.length})
+                                    </span>
+                                  </label>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        )}
+
+                        <form
+                          className="mp-collection-create"
+                          onSubmit={(e) => {
+                            e.preventDefault()
+                            const draft = inlineCollectionName[stem.id] ?? ''
+                            if (draft.trim()) void handleCreateCollection(draft, stem.id)
+                          }}
+                        >
+                          <input
+                            type="text"
+                            className="sp-input"
+                            maxLength={60}
+                            aria-label={`New collection for ${stem.title}`}
+                            placeholder="New collection name"
+                            value={inlineCollectionName[stem.id] ?? ''}
+                            onChange={(e) => {
+                              setCollectionError('')
+                              setInlineCollectionName((prev) => ({ ...prev, [stem.id]: e.target.value }))
+                            }}
+                          />
+                          <button
+                            type="submit"
+                            className="fc-btn fc-btn-primary fc-btn-sm"
+                            disabled={!(inlineCollectionName[stem.id] ?? '').trim()}
+                          >
+                            Add
+                          </button>
+                        </form>
+                        {collectionError && <p role="alert">{collectionError}</p>}
+                      </div>
+                    </ActionDialog>
+
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-primary fc-btn-sm mp-add-studio-btn"
+                      onClick={() => onAddToStudio(stem)}
+                    >
+                      {inStudio.includes(stem.id) ? 'In Studio' : 'Add to Studio'}
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        )}
+
+      </div>
       <MusicianProfile
+        inStudio={inStudio}
         trigger={profileTrigger}
         wallet={profileWallet}
         viewerWallet={wallet?.account}

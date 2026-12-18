@@ -12,3 +12,22 @@ export async function checkWorkspaceLayout(page: Page, info: TestInfo, name: str
     expect(await landmark.evaluate(el => el.scrollWidth - el.clientWidth), name).toBeLessThanOrEqual(0)
   }
 }
+
+export async function checkConsole(page: Page, info: TestInfo, name: string) {
+  const initial = page.viewportSize()
+  const dark = await page.locator('html.dark').count()
+  const toggle = page.getByRole('button', { name: 'Toggle color theme' })
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.evaluate(() => document.fonts.ready)
+    for (const theme of ['light', 'dark']) {
+      if (await page.locator('html.dark').count() !== Number(theme === 'dark')) await toggle.click()
+      await page.screenshot({ path: info.outputPath(name + '-' + width + '-' + theme + '.png'), fullPage: true })
+      expect(await page.locator('main').evaluate(el => Math.max(
+        el.scrollWidth - el.clientWidth, document.documentElement.scrollWidth - innerWidth,
+      )), name).toBeLessThanOrEqual(0)
+    }
+  }
+  if (await page.locator('html.dark').count() !== dark) await toggle.click()
+  if (initial) await page.setViewportSize(initial)
+}

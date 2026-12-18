@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Dialog } from '@stemproof/ui'
+import { ActionDialog, Dialog, IconWallet } from '@stemproof/ui'
 import type { PayoutWallet, WalletId, WalletOption } from '@stemproof/stellar'
 import { issue } from '../catalog/api'
 import { formatXlm } from '../orders/money'
@@ -318,7 +318,7 @@ export function WalletBar() {
         <span className="sg-wallet-pill">
           {wallet.walletId === 'session' ? 'Session' : wallet.walletName}
         </span>
-        <span className="sg-wallet-balance">
+        <span className="sg-wallet-balance sp-mono" role="status">
           {balance !== undefined ? formatXlm(balance) + ' XLM' : offline ? 'Offline' : 'Checking balance'}
         </span>
         <button
@@ -337,14 +337,17 @@ export function WalletBar() {
     <div className="sg-wallet">
       <button
         type="button"
-        className="fc-btn fc-btn-primary fc-btn-sm"
+        className="fc-btn fc-btn-secondary"
+        aria-live="polite"
         disabled={busy}
         onClick={() => void connectSession()}
       >
         {busy ? 'Activating…' : 'Testnet wallet'}
       </button>
       <Dialog.Root open={pickerOpen} onOpenChange={setPickerOpen}>
-        <Dialog.Trigger className="fc-btn fc-btn-secondary fc-btn-sm">Connect wallet</Dialog.Trigger>
+        <Dialog.Trigger className="fc-btn fc-btn-secondary connect-wallet" aria-label="Connect wallet" title="Connect wallet">
+          <IconWallet /><span>Connect wallet</span>
+        </Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Overlay className="scrim" />
           <Dialog.Content className="inspector sg-picker">
@@ -388,10 +391,50 @@ export function WalletBar() {
   )
 }
 
-export function WalletStatusStrip() {
-  const { wallet, balance, busy, funding, fundAccount, resetSession } = useWallet()
+function FundTestnet() {
+  const { balance, busy, funding, fundAccount } = useWallet()
+  if (balance !== '0' || isBrowserOffline()) return null
+  return (
+    <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm"
+      aria-live="polite" disabled={busy || funding} onClick={() => void fundAccount()}>
+      {funding ? 'Funding…' : 'Fund Testnet'}
+    </button>
+  )
+}
+
+export function StudioWallet() {
+  const { wallet } = useWallet()
   if (!wallet) return null
-  const offline = isBrowserOffline()
+  return (
+    <div className="sg-studio-wallet">
+      <Dialog.Root>
+        <Dialog.Trigger className="fc-btn fc-btn-ghost fc-btn-sm" aria-label="Wallet details">
+          <IconWallet />
+          <span className="sp-mono">{wallet.account.slice(0, 4)}…{wallet.account.slice(-4)}</span>
+        </Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className="scrim" />
+          <Dialog.Content className="inspector sg-wallet-details">
+            <div className="sp-modal-head">
+              <div>
+                <Dialog.Title>{wallet.walletName}</Dialog.Title>
+                <Dialog.Description>Stellar Testnet account for this mix</Dialog.Description>
+              </div>
+              <Dialog.Close className="fc-btn fc-btn-secondary fc-btn-sm">Close</Dialog.Close>
+            </div>
+            <WalletStatusStrip />
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <FundTestnet />
+    </div>
+  )
+}
+
+export function WalletStatusStrip() {
+  const { wallet, busy, funding, resetSession } = useWallet()
+  const [replacing, confirmReplacement] = useState(false)
+  if (!wallet) return null
 
   return (
     <div className="sg-account-bar">
@@ -402,25 +445,14 @@ export function WalletStatusStrip() {
         <code className="sp-mono sg-account">{wallet.account}</code>
       </div>
       <div className="sg-row">
-        {balance === '0' && !offline && (
-          <button
-            type="button"
-            className="fc-btn fc-btn-secondary fc-btn-sm"
-            disabled={busy || funding}
-            onClick={() => void fundAccount()}
-          >
-            {funding ? 'Funding…' : 'Fund Testnet account via Friendbot'}
-          </button>
-        )}
+        <FundTestnet />
         {wallet.walletId === 'session' && (
-          <button
-            type="button"
-            className="fc-btn fc-btn-ghost fc-btn-sm"
-            disabled={busy || funding}
-            onClick={() => void resetSession()}
-          >
-            New session key
-          </button>
+          <ActionDialog open={replacing} onOpenChange={confirmReplacement}
+            label="Session settings" title="Replace this wallet?"
+            description="Creating a new session key permanently removes this browser’s key. You’ll lose signing access to this wallet, its listings and orders.">
+            <button type="button" className="fc-btn fc-btn-secondary" disabled={busy || funding}
+              onClick={() => { confirmReplacement(false); void resetSession() }}>Replace session key</button>
+          </ActionDialog>
         )}
       </div>
     </div>

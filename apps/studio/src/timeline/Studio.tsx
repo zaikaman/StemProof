@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
-import { Instrument, Fingerprint, ActionDialog } from '@stemproof/ui'
+import { StatusBadge, Instrument, Fingerprint, ActionDialog } from '@stemproof/ui'
 import { loadWasmModule } from '@stemproof/wasm-source'
 import RenderWorker from '../audio/renderWorker?worker&inline'
 import { unhex } from '../keys/keyfile'
@@ -186,7 +186,7 @@ export function Studio({
   return (
     <section
       ref={root}
-      className="fc-band mix"
+      className="fc-console mix"
       aria-label="Mix timeline"
       onKeyDown={(e) => {
         if (
@@ -201,7 +201,10 @@ export function Studio({
       }}
     >
       <div className="section-top">
-        <h2>Arrangement</h2>
+        <div className="mix-heading">
+          <h2>Arrangement</h2>
+          <StatusBadge tone="info">Audition Preview</StatusBadge>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <label className="mix-line">
             <span>Zoom</span>
@@ -214,6 +217,61 @@ export function Studio({
             />
             <span className="sp-mono">{zoom}×</span>
           </label>
+          <ActionDialog
+            wide
+            label="Mix tools"
+            title="History and precision"
+            description="Set a checkpoint or edit the exact frames and levels."
+          >
+            <div className="mix-line mt-3">
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={undo}
+                disabled={!canUndo}
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={redo}
+                disabled={!canRedo}
+              >
+                Redo
+              </button>
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={restore}
+                disabled={!dirty}
+              >
+                {'Restore checkpoint'}
+              </button>
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                onClick={() => void save()}
+                disabled={!dirty}
+              >
+                Set checkpoint
+              </button>
+              <span role="status">{dirty ? 'Changes since checkpoint' : message}</span>
+            </div>
+            {(storeError || error) && (
+              <p className="sp-alert sp-alert-fail mt-2" role="alert">
+                {storeError || error}
+              </p>
+            )}
+            <div className="mix-advanced-panel mt-3">
+              <PrecisionMatrix store={store} orderId={orderId} locked={locked} />
+            </div>
+          </ActionDialog>
+          {dirty && (
+            <button type="button" className="fc-btn fc-btn-ghost fc-btn-sm" onClick={undo} disabled={!canUndo}>
+              Undo edit
+            </button>
+          )}
         </div>
       </div>
       <div className="overflow-x-auto">
@@ -237,63 +295,7 @@ export function Studio({
           {storeError || error}
         </p>
       )}
-      <div className="mix-line mt-3">
-        <ActionDialog
-          wide
-          label="Mix tools"
-          title="History and precision"
-          description="Set a checkpoint or edit the exact frames and levels."
-        >
-          <div className="mix-line mt-3">
-            <button
-              type="button"
-              className="fc-btn fc-btn-secondary fc-btn-sm"
-              onClick={undo}
-              disabled={!canUndo}
-            >
-              Undo
-            </button>
-            <button
-              type="button"
-              className="fc-btn fc-btn-secondary fc-btn-sm"
-              onClick={redo}
-              disabled={!canRedo}
-            >
-              Redo
-            </button>
-            <button
-              type="button"
-              className="fc-btn fc-btn-secondary fc-btn-sm"
-              onClick={restore}
-              disabled={!dirty}
-            >
-              {'Restore checkpoint'}
-            </button>
-            <button
-              type="button"
-              className="fc-btn fc-btn-secondary fc-btn-sm"
-              onClick={() => void save()}
-              disabled={!dirty}
-            >
-              Set checkpoint
-            </button>
-            <span role="status">{dirty ? 'Changes since checkpoint' : message}</span>
-          </div>
-          {(storeError || error) && (
-            <p className="sp-alert sp-alert-fail mt-2" role="alert">
-              {storeError || error}
-            </p>
-          )}
-          <div className="mix-advanced-panel mt-3">
-            <PrecisionMatrix store={store} orderId={orderId} locked={locked} />
-          </div>
-        </ActionDialog>
-        {dirty && (
-          <button type="button" className="fc-btn fc-btn-ghost fc-btn-sm" onClick={undo} disabled={!canUndo}>
-            Undo edit
-          </button>
-        )}
-      </div>
+
     </section>
   )
 }

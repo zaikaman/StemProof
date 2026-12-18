@@ -1,3 +1,4 @@
+import { checkConsole } from '../setup/workspaceLayout'
 import { workspaceHost } from '../setup/workspaceHost'
 import { test, expect } from './offline'
 import { fixture, offlineStudio, selectFiles } from './recut-fixture'
@@ -29,10 +30,11 @@ test('musician can revise a recording while historical payouts and offline WAV e
     await expect(page.locator('.sg-account-bar code')).toBeVisible()
     await page.getByLabel('Choose WAV').setInputFiles('fixtures/audio/drums.wav')
     await expect(page.getByText(/Original PCM preserved/)).toBeVisible()
+    await checkConsole(page, info, 'recording')
     await page.getByLabel('Title', { exact: true }).fill('Night Shift')
     await page.getByLabel('Artist', { exact: true }).fill('Mira')
     const publish = async () => {
-      await page.getByRole('button', { name: 'Sign standing grant & publish' }).click()
+      await page.getByRole('button', { name: 'Publish & Sign' }).click()
       await expect(page.getByRole('heading', { name: 'Night Shift published' })).toBeVisible()
       await page.goto('http://localhost/#dashboard')
     }
@@ -50,6 +52,7 @@ test('musician can revise a recording while historical payouts and offline WAV e
     await publish()
     await expect(page.getByText(/3\.125 XLM/)).toBeVisible()
     await page.screenshot({ path: info.outputPath('owner.png'), fullPage: true })
+    await checkConsole(page, info, 'listings')
     const versions = await sql`select * from catalog_stems where seeded=false order by created_at`
     expect(versions).toHaveLength(2)
     expect(versions[1]).toMatchObject({ active: true, replaces_stem_id: versions[0]!.id, source_digest: versions[0]!.source_digest })
@@ -73,6 +76,7 @@ test('musician can revise a recording while historical payouts and offline WAV e
       values(${purchase.orderId},${purchase.payer},'',${transactionHash},${ledger},${payouts.map(p => p.stemId)}::uuid[],${payouts.reduce((sum,p) => sum + BigInt(p.priceStroops),0n).toString()},'',${JSON.stringify(payouts)}::jsonb)`
     await sql`update catalog_stems set active=false,unlisted_at=now() where id=${payouts[0]!.stemId}`
     await page.goto('http://localhost/#dashboard?wallet=' + payouts[0]!.payee)
+    await page.getByRole('button', { name: 'Payouts', exact: true }).click()
     await expect(page.getByRole('link', { name: /Stellar Expert/ })).toHaveAttribute('href', 'https://stellar.expert/explorer/testnet/tx/' + transactionHash)
     await expect(page.getByRole('table')).toContainText('2 XLM')
     await expect(page.getByRole('button', { name: 'Edit profile' })).toHaveCount(0)
