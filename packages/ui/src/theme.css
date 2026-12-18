@@ -212,7 +212,7 @@ html:has(.fc-shell) {
   position: sticky;
   top: 0;
   height: 100dvh;
-  overflow-y: auto;
+  overflow: hidden;
   z-index: 20;
   transition: width var(--ease);
 }
@@ -220,7 +220,7 @@ html:has(.fc-shell) {
 .fc-sidebar-inner {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  height: 100%;
 }
 
 .fc-sidebar-brand {
@@ -260,19 +260,43 @@ html:has(.fc-shell) {
 
 .fc-sidebar-nav {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   padding: 16px 12px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
+}
+
+.fc-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fc-nav-group + .fc-nav-group {
+  padding-top: 14px;
+  border-top: 1px solid var(--border-faint);
+}
+
+.fc-nav-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
 }
 
 .fc-nav-group-title {
-  padding: 0 10px 6px;
-  font-size: 11px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--alpha-32);
+  font-size: 11.5px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+  color: var(--alpha-48);
+  transition: color var(--ease);
+}
+
+.fc-nav-group.has-active .fc-nav-group-title {
+  color: var(--ink);
 }
 
 .fc-nav-list {
@@ -282,13 +306,14 @@ html:has(.fc-shell) {
 }
 
 .fc-nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   height: 36px;
-  padding: 0 10px;
+  padding: 0 10px 0 12px;
   border-radius: var(--radius-10);
-  border: 0;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--alpha-72);
   font-size: 13.5px;
@@ -296,7 +321,11 @@ html:has(.fc-shell) {
   text-decoration: none;
   text-align: left;
   width: 100%;
-  transition: background-color var(--ease), color var(--ease), transform 100ms ease;
+  transition:
+    background-color var(--ease),
+    border-color var(--ease),
+    color var(--ease),
+    transform 100ms ease;
 }
 
 .fc-nav-item:hover {
@@ -305,26 +334,38 @@ html:has(.fc-shell) {
 }
 
 .fc-nav-item:active {
-  transition-duration: 200ms, 200ms, 50ms;
-  transform: scale(0.98);
+  transition-duration: 200ms, 200ms, 200ms, 50ms;
+  transform: scale(0.985);
 }
 
 .fc-nav-item.active {
   background: var(--accent-8);
+  border-color: var(--accent-20);
   color: var(--accent-solid);
-  font-weight: 500;
+  font-weight: 550;
+}
+
+.fc-nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
 }
 
 .fc-nav-icon {
   display: grid;
   place-items: center;
   flex: none;
-  color: var(--muted);
+  color: var(--alpha-48);
   transition: color var(--ease);
 }
 
 .fc-nav-item:hover .fc-nav-icon {
-  color: var(--alpha-88);
+  color: var(--ink);
 }
 
 .fc-nav-item.active .fc-nav-icon {
@@ -346,6 +387,10 @@ html:has(.fc-shell) {
   border-radius: var(--radius-6);
   background: var(--alpha-4);
   color: var(--muted);
+}
+
+.fc-sidebar-project {
+  padding: 0 12px 10px;
 }
 
 .fc-sidebar-footer {
@@ -791,6 +836,7 @@ html.dark .solid:disabled {
 }
 
 .fc-shell.sidebar-collapsed .fc-sidebar:not(.fc-sidebar-drawer) .fc-brand-name,
+.fc-shell.sidebar-collapsed .fc-sidebar:not(.fc-sidebar-drawer) .fc-nav-group-header,
 .fc-shell.sidebar-collapsed .fc-sidebar:not(.fc-sidebar-drawer) .fc-nav-group-title,
 .fc-shell.sidebar-collapsed .fc-sidebar:not(.fc-sidebar-drawer) .fc-nav-label {
   display: none;
@@ -824,6 +870,16 @@ html.dark .solid:disabled {
   width: 40px;
   height: 40px;
   padding: 0;
+  justify-content: center;
+}
+
+.fc-shell.sidebar-collapsed .fc-sidebar:not(.fc-sidebar-drawer) .fc-nav-item.active::before {
+  display: none;
+}
+
+.fc-shell.sidebar-collapsed .fc-sidebar:not(.fc-sidebar-drawer) .fc-sidebar-project {
+  padding: 0 8px 8px;
+  display: flex;
   justify-content: center;
 }
 

@@ -319,19 +319,27 @@ export function WorkspaceShellSkeleton({
             </div>
           </div>
           <div className="fc-sidebar-nav">
-            <div className="fc-nav-group">
-              <div className="fc-nav-group-title">Studio</div>
-              <div className="fc-nav-list">
-                {[72, 86, 68, 64, 82].map((w, idx) => (
-                  <div key={idx} className="fc-nav-item sp-skel-nav-item">
-                    <Skeleton width={16} height={16} radius={4} />
-                    <span className="fc-nav-label">
-                      <Skeleton width={w} height={12} radius={6} />
-                    </span>
-                  </div>
-                ))}
+            {[
+              { title: 'Produce', widths: [78, 52, 62, 56] },
+              { title: 'Release', widths: [56, 76] },
+              { title: 'Verification', widths: [48, 46] },
+            ].map((section) => (
+              <div key={section.title} className="fc-nav-group">
+                <div className="fc-nav-group-header">
+                  <div className="fc-nav-group-title">{section.title}</div>
+                </div>
+                <div className="fc-nav-list">
+                  {section.widths.map((w, idx) => (
+                    <div key={idx} className="fc-nav-item sp-skel-nav-item">
+                      <Skeleton width={16} height={16} radius={4} />
+                      <span className="fc-nav-label">
+                        <Skeleton width={w} height={12} radius={6} />
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            ))}
           </div>
         </div>
       </aside>

@@ -127,59 +127,69 @@ export function AppShell({
           className="fc-sidebar-nav"
           aria-label={isDrawer ? 'Mobile primary navigation' : 'Primary navigation'}
         >
-          {groups.map((group) => (
-            <div key={group.title} className="fc-nav-group">
-              <div className="fc-nav-group-title">{group.title}</div>
-              <div className="fc-nav-list">
-                {group.items.map((item) => {
-                  const cls = 'fc-nav-item' + (item.active ? ' active' : '')
-                  if (item.href) {
+          {groups.map((group) => {
+            const groupActive = group.items.some((item) => item.active)
+            return (
+              <div
+                key={group.title}
+                className={'fc-nav-group' + (groupActive ? ' has-active' : '')}
+              >
+                <div className="fc-nav-group-header">
+                  <span className="fc-nav-group-title">{group.title}</span>
+                </div>
+                <div className="fc-nav-list">
+                  {group.items.map((item) => {
+                    const cls = 'fc-nav-item' + (item.active ? ' active' : '')
+                    if (item.href) {
+                      return (
+                        <a
+                          key={item.id}
+                          href={item.href}
+                          className={cls}
+                          aria-label={item.label}
+                          aria-description={item.id === 'team' && item.badge ? item.badge + ' pending invitations' : undefined}
+                          title={rail ? item.label : undefined}
+                          aria-current={item.active ? 'page' : undefined}
+                          onClick={() => setDrawerOpen(false)}
+                        >
+                          <span className="fc-nav-icon">{item.icon}</span>
+                          <span className="fc-nav-label">{item.label}</span>
+                          {item.badge && <span className="fc-nav-badge">{item.badge}</span>}
+                        </a>
+                      )
+                    }
                     return (
-                      <a
+                      <button
                         key={item.id}
-                        href={item.href}
+                        type="button"
                         className={cls}
                         aria-label={item.label}
-                        aria-description={item.id === 'team' && item.badge ? item.badge + ' pending invitations' : undefined}
                         title={rail ? item.label : undefined}
-                        aria-current={item.active ? 'page' : undefined}
-                        onClick={() => setDrawerOpen(false)}
+                        aria-pressed={item.active}
+                        onClick={() => {
+                          item.onClick?.()
+                          setDrawerOpen(false)
+                        }}
                       >
                         <span className="fc-nav-icon">{item.icon}</span>
                         <span className="fc-nav-label">{item.label}</span>
                         {item.badge && <span className="fc-nav-badge">{item.badge}</span>}
-                      </a>
+                      </button>
                     )
-                  }
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={cls}
-                      aria-label={item.label}
-                      title={rail ? item.label : undefined}
-                      aria-pressed={item.active}
-                      onClick={() => {
-                        item.onClick?.()
-                        setDrawerOpen(false)
-                      }}
-                    >
-                      <span className="fc-nav-icon">{item.icon}</span>
-                      <span className="fc-nav-label">{item.label}</span>
-                      {item.badge && <span className="fc-nav-badge">{item.badge}</span>}
-                    </button>
-                  )
-                })}
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </nav>
 
         {project && (
-          <a className="fc-nav-item" href={location.pathname + '#app'} aria-label="Leave project" title={'Leave project ' + project}>
-            <span className="fc-nav-icon"><IconX size={16} /></span>
-            <span className="fc-nav-label">Leave project · {project.slice(0, 8)}</span>
-          </a>
+          <div className="fc-sidebar-project">
+            <a className="fc-nav-item" href={location.pathname + '#app'} aria-label="Leave project" title={'Leave project ' + project}>
+              <span className="fc-nav-icon"><IconX size={16} /></span>
+              <span className="fc-nav-label">Leave project · {project.slice(0, 8)}</span>
+            </a>
+          </div>
         )}
         {footerNode && <div className="fc-sidebar-footer">{footerNode}</div>}
       </div>
