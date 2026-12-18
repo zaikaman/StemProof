@@ -42,7 +42,7 @@ export async function settle(base, studio, run) {
   assert.equal(new URL(base).hostname, '127.0.0.1')
   const get = async (path, opts) => {
     const r = await fetch(base + path, { ...opts, redirect: 'error' })
-    if (!r.ok) throw Error(path + ' ' + r.status + ' ' + (await r.text()))
+    if (!r.ok) throw Error(path.split('?')[0] + ' ' + r.status + ' ' + (await r.text()))
     return r
   }
   const state = dir + 'order.json'
@@ -131,10 +131,9 @@ export async function settle(base, studio, run) {
       id = (await (await get(api + 'stems', { method: 'POST', body: form })).json()).id
     }
     ids.push(id)
-    const wav = Buffer.from(await (await get(api + 'stems/' + id + '/audio')).arrayBuffer())
+    const wav = Buffer.from(await (await get(api + 'stems/' + id + '/preview')).arrayBuffer())
     const info = JSON.parse(wasm.importMono(wav))
-    assert.equal(info.digest, stem.grant.source)
-    pcm.push(wav.subarray(info.offset, info.offset + 2 * info.frames))
+    assert.notEqual(info.digest, stem.grant.source)
   }
   const path = dir + 'hash'
   if (!existsSync(path)) {
@@ -157,6 +156,22 @@ export async function settle(base, studio, run) {
   assert.equal(summary.transfers.length, 3)
   console.log('Ledger', result.ledger, summary)
   await get(api + 'orders', { method: 'POST', body: enc({ purchase, txHash, stemIds: ids }) })
+  for (const [slot, id] of ids.entries()) {
+    const wallet = payer.publicKey()
+    const { nonceId, nonce, message } = await (await get(api + 'auth/nonce', {
+      method: 'POST', body: enc({ wallet, action: 'download_original', resourceId: id }),
+    })).json()
+    assert.match(nonce, /^[a-f0-9]{64}$/)
+    assert.equal(message, ['StemProof: authorize download_original', wallet, id, nonce].join('\n'))
+    const params = new URLSearchParams({
+      mode: 'buyer', payer: wallet, orderId: purchase.orderId, nonceId,
+      signature: hex(payer.signMessage(Buffer.from(message))),
+    })
+    const wav = Buffer.from(await (await get(api + 'stems/' + id + '/original?' + params)).arrayBuffer())
+    const info = JSON.parse(wasm.importMono(wav))
+    assert.equal(info.digest, purchase.items[slot].source)
+    pcm.push(wav.subarray(info.offset, info.offset + 2 * info.frames))
+  }
   assert((await (await get(api + 'orders?payer=' + purchase.payer)).json()).some((o) => o.tx_hash === txHash))
   for (let i = 0; i < 100; i++) {
     const job = await (await get(endpoint)).json()

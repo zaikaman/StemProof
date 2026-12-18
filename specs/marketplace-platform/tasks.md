@@ -165,19 +165,19 @@
 
 ### Tests for User Story 5
 
-- [ ] T061 [P] [US5] Add unit/service tests for deterministic preview audio synthesis, `403` denial on unpurchased `/original`, `200` access for publisher wallet, and `200` access for Soroban-settled buyer in `tests/service/protected-originals.test.ts`
-- [ ] T062 [P] [US5] Add E2E Playwright test verifying Studio loads `/preview` pre-checkout and fetches `/original` post-settlement before signing and exporting the licensed WAV in `tests/e2e/protected-originals.spec.ts`
+- [X] T061 [P] [US5] Add unit/service tests for deterministic preview audio synthesis, `403` denial on unpurchased `/original`, `200` access for publisher wallet, and `200` access for Soroban-settled buyer in `tests/service/protected-originals.test.ts`
+- [X] T062 [P] [US5] Add E2E Playwright test verifying Studio loads `/preview` pre-checkout and fetches `/original` post-settlement before signing and exporting the licensed WAV in `tests/e2e/protected-originals.spec.ts`
 
 ### Implementation for User Story 5
 
-- [ ] T063 [P] [US5] Implement deterministic preview WAV synthesizer (`synthesizePreviewWav()` applying low-pass filtering + periodic subtle tone marker with exact frame count preservation) in `apps/workspace-service/src/previewAudio.ts`
-- [ ] T064 [US5] Update `POST /api/v2/stems` and `seedDefaultStems()` in `apps/workspace-service/src/catalog.ts` to store private lossless audio at `catalog/<id>.wav` and public preview audio at `previews/<id>.wav`
-- [ ] T065 [US5] Add public `GET /api/v2/stems/:id/preview` and SEP-53 + Soroban-settlement-gated `GET /api/v2/stems/:id/original` (verifying `license_orders` or live RPC `settled()` + `source_digest` integrity) in `apps/workspace-service/src/catalog.ts`
-- [ ] T066 [US5] Update `apps/studio/src/catalog/api.ts` to load `/preview` for Marketplace and pre-checkout Studio mixing, and fetch authenticated `/original` (verifying PCM SHA-256 against `grant.source`) after settlement
-- [ ] T067 [US5] Update `apps/studio/src/StudioWorkspace.tsx` and `apps/studio/src/catalog/Delivery.tsx` so post-settlement WAV rendering and Edition signing automatically upgrade preview buffers to verified lossless originals
-- [ ] T068 [US5] Add a clear badge in `apps/studio/src/StudioWorkspace.tsx` distinguishing **Audition Preview** (pre-checkout) from **Verified Lossless Master** (post-settlement)
-- [ ] T069 [US5] Ensure `apps/workspace-service/src/catalog.ts` blocks `/api/v2/stems/:id/audio` from ever returning unwatermarked lossless originals (redirect or serve preview only)
-- [ ] T070 [US5] Verify US5 tests pass via `pnpm test:service` and `pnpm test:browser`
+- [X] T063 [P] [US5] Implement deterministic preview WAV synthesizer (`synthesizePreviewWav()` applying low-pass filtering + periodic subtle tone marker with exact frame count preservation) in `apps/workspace-service/src/previewAudio.ts`
+- [X] T064 [US5] Update `POST /api/v2/stems` and `seedDefaultStems()` in `apps/workspace-service/src/catalog.ts` to store private lossless audio at `catalog/<id>.wav` and public preview audio at `previews/<id>.wav`
+- [X] T065 [US5] Add public `GET /api/v2/stems/:id/preview` and SEP-53 + Soroban-settlement-gated `GET /api/v2/stems/:id/original` (verifying `license_orders` or live RPC `settled()` + `source_digest` integrity) in `apps/workspace-service/src/catalog.ts`
+- [X] T066 [US5] Update `apps/studio/src/catalog/api.ts` to load `/preview` for Marketplace and pre-checkout Studio mixing, and fetch authenticated `/original` (verifying PCM SHA-256 against `grant.source`) after settlement
+- [X] T067 [US5] Update `apps/studio/src/StudioWorkspace.tsx` and `apps/studio/src/catalog/Delivery.tsx` so post-settlement WAV rendering and Edition signing automatically upgrade preview buffers to verified lossless originals
+- [X] T068 [US5] Add a clear badge in `apps/studio/src/StudioWorkspace.tsx` distinguishing **Audition Preview** (pre-checkout) from **Verified Lossless Master** (post-settlement)
+- [X] T069 [US5] Ensure `apps/workspace-service/src/catalog.ts` blocks `/api/v2/stems/:id/audio` from ever returning unwatermarked lossless originals (redirect or serve preview only)
+- [X] T070 [US5] Verify US5 tests pass via `pnpm test:service` and `pnpm test:browser`
 
 **Checkpoint**: Unpaid users only ever receive protected previews; settled buyers and publishers get verified lossless masters.
 

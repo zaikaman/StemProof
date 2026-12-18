@@ -1,3 +1,4 @@
+import { synthesizePreviewWav } from '../../apps/workspace-service/src/previewAudio'
 import { readFileSync, existsSync, statSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { extname, resolve } from 'node:path'
@@ -238,7 +239,7 @@ async function mountMarketplaceHost(page: import('@playwright/test').Page, stems
       })
     }
 
-    const audioMatch = /^\/api\/v2\/stems\/([^/]+)\/audio$/.exec(pathname)
+    const audioMatch = /^\/api\/v2\/stems\/([^/]+)\/preview$/.exec(pathname)
     if (audioMatch) {
       const id = decodeURIComponent(audioMatch[1]!)
       const match = stems.find((s) => s.id === id)
@@ -246,7 +247,7 @@ async function mountMarketplaceHost(page: import('@playwright/test').Page, stems
       return route.fulfill({
         status: 200,
         contentType: 'audio/wav',
-        body: match.wavBytes,
+        body: Buffer.from(synthesizePreviewWav(match.wavBytes)),
       })
     }
 

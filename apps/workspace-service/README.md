@@ -28,6 +28,10 @@ With the dev frontend running and port 8788 free, append **--settle RUN-NAME** t
 
 ## Public API
 
-The service exposes /ready, /api/v2/capabilities, /api/v2/trust, /api/v2/stems, /api/v2/stems/:id/audio, /api/v2/orders and /v1/receipts/:profile/:hash with an optional /bundle suffix. Publish multipart fields named metadata and audio. [The signed catalog](../../fixtures/catalog.json) shows the metadata format. Public order writes require a matching successful RPC result. Keep campaign names, salts, private terms and the independent brief on the producer device.
+The service exposes /ready, /api/v2/capabilities, /api/v2/trust, /api/v2/stems, /api/v2/stems/:id/preview, /api/v2/stems/:id/original, /api/v2/orders and /v1/receipts/:profile/:hash with an optional /bundle suffix. Publish multipart fields named metadata and audio. [The signed catalog](../../fixtures/catalog.json) shows the metadata format. Public order writes require a matching successful RPC result. Keep campaign names, salts, private terms and the independent brief on the producer device.
 
 The SQL schema only creates missing tables. Signed seeds are idempotent. R2 keys use fresh UUIDs and conditional writes. On insert failure only a new upload with no associated database row is eligible for cleanup.
+
+Keep the entire object bucket private. Both `/preview` and `/audio` serve the same filtered, periodically marked WAV. Existing listings gain previews on first access. When deploying over a previous public audio endpoint, purge cached `/audio` responses at the edge. Previously downloaded copies and the public demo fixtures remain available.
+
+Each `/original` request requires a fresh SEP-53 `download_original` challenge for that stem ID. The service checks the publisher wallet or the payer, order ID and stem membership in the RPC-confirmed order table. It checks the original PCM digest before responding with private, non-cacheable audio. Exclude signed query strings from access logs. The [API contract](../../specs/marketplace-platform/contracts/marketplace-api.md) documents the request fields.

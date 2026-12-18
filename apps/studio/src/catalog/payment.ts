@@ -25,7 +25,7 @@ import { randomId, type Arrangement } from '../orders/project'
 import { cut, SIX_SECONDS } from '../recut/cut'
 import { ReceiptClient } from '../receipts/client'
 import { verifyReceipt } from '../receipts/verify'
-import { assertListed, enc, hex, record, TESTNET, trust, type Stem } from './api'
+import { assertListed, enc, hex, originals, record, TESTNET, trust, type Stem } from './api'
 import type { MonoSource } from '../media/import'
 export {
   blocked,
@@ -49,7 +49,7 @@ type Journal = {
   brief: Brief
   mix: Arrangement
   stems: Stem[]
-  sources: MonoSource[]
+  masters?: MonoSource[]
   digest: string
   txHash: string
   created: number
@@ -130,7 +130,6 @@ export async function checkout(
     brief,
     mix,
     stems,
-    sources,
     digest,
     txHash,
     created: Date.now(),
@@ -157,6 +156,7 @@ export async function checkout(
 }
 export async function recover(
   j: Journal,
+  wallet: PayoutWallet,
   signal: AbortSignal,
   show: (j: Journal) => void,
   status: (s: string) => void,
@@ -201,22 +201,26 @@ export async function recover(
     }
     if (!attempt) await wait()
   }
-  const current = { ...j, attempt }
+  const settled = { ...j, attempt }
   paymentSummary(order, attempt, digest)
   await orders.update(txHash, { attempt })
   signal.throwIfAborted()
-  show(current)
+  show(settled)
   if (attempt.stage !== 'confirmed') throw Error('Transaction failed. No musician payouts settled.')
+  status('Confirming access to the purchased recordings…')
+  await record(order.purchase, txHash, j.stems.map(s => s.id))
+  signal.throwIfAborted()
+  status('Approve each recording in your wallet to verify the lossless audio.')
+  const masters = await originals(j.stems, order.purchase, wallet, signal)
+  signal.throwIfAborted()
+  const current = { ...settled, masters }
   if (j.proof) {
     verifyReceipt(order, txHash, j.proof, setup.policy, setup.validators, attempt.ledger)
+    show(current)
     status('Offline evidence verified')
     return
   }
-  void record(
-    order.purchase,
-    txHash,
-    j.stems.map((s) => s.id),
-  ).catch(() => status('Order saved locally. Remote history unavailable.'))
+  show(current)
   status('Registering the archive request…')
   let job = await collector.register(order.profile, txHash, signal)
   while (true) {
@@ -245,14 +249,16 @@ export async function recover(
 export async function sign(j: Journal, wallet: PayoutWallet, recut: boolean) {
   if (!j.proof || wallet.account !== j.account) throw Error('Reconnect the paying wallet.')
   const { purchase, privateTerms } = j.order
+  if (!j.masters || j.masters.length !== 3 || j.masters.some((s, i) => s.digest !== purchase.items[i]?.source))
+    throw Error('Verify all lossless recordings before signing.')
   const arrangement = recut ? cut(j.mix, 0, SIX_SECONDS) : j.mix
   const recipe = encodeArrangement(arrangement, recut ? 1 : 0)
   checkRecipe(
     recipe,
-    j.sources.map((s) => s.frames),
+    j.masters.map((s) => s.frames),
     privateTerms.map((t) => t.flags),
   )
-  const pcm = j.sources.map((s) => s.pcm) as [Uint8Array, Uint8Array, Uint8Array]
+  const pcm = j.masters.map((s) => s.pcm) as [Uint8Array, Uint8Array, Uint8Array]
   const mix = renderMix(recipe, ...pcm)
   const masterDigest = JSON.parse(mix.info).hash
   mix.free()

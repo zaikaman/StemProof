@@ -16,11 +16,15 @@ export function Delivery({ entry, wallet, close }: Props & { entry: Journal; clo
     [file, save] = useState<File>()
   useEffect(() => {
     const ctrl = new AbortController()
-    void recover(entry, ctrl.signal, set, message).catch((e) => {
-      if (!ctrl.signal.aborted) fail(issue(e))
+    if (!wallet || wallet.account !== entry.account) return
+    void recover(entry, wallet, ctrl.signal, set, message).catch((e) => {
+      if (!ctrl.signal.aborted) {
+        message('')
+        fail(issue(e))
+      }
     })
     return () => ctrl.abort()
-  }, [entry, retry])
+  }, [entry, retry, wallet])
   async function exportFile(recut: boolean) {
     if (!wallet) return
     wait(true)
@@ -45,7 +49,13 @@ export function Delivery({ entry, wallet, close }: Props & { entry: Journal; clo
             Back to studio
           </button>
         }
-      />
+      >
+        {j.masters && (
+          <div className="sg-row sg-audio-quality" role="status">
+            <StatusBadge tone="pass">Verified Lossless Master</StatusBadge>
+          </div>
+        )}
+      </StudioHeading>
       <section className="fc-band sg-form">
         <div className="sg-row">
           <a
@@ -111,7 +121,7 @@ export function Delivery({ entry, wallet, close }: Props & { entry: Journal; clo
             </button>
           </p>
         )}
-        {j.proof && (
+        {j.proof && j.masters && (
           <>
             <p>Private WAV includes the recordings and agreements. Share only with the named recipient.</p>
             <div className="sg-row">

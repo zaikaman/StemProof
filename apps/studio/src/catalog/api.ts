@@ -236,7 +236,7 @@ export async function getDashboard(account: string): Promise<Dashboard> {
   return request('musicians/' + encodeURIComponent(account) + '/dashboard')
 }
 
-async function authorize(wallet: PayoutWallet, action: 'unlist_stem' | 'update_profile', resourceId: string) {
+async function authorize(wallet: PayoutWallet, action: 'unlist_stem' | 'update_profile' | 'download_original', resourceId: string) {
   const { nonceId, nonce, message } = await request('auth/nonce', enc({ wallet: wallet.account, action, resourceId }))
   const expected = ['StemProof: authorize ' + action, wallet.account, resourceId, nonce].join('\n')
   if (!/^[a-f0-9]{64}$/.test(nonce) || message !== expected) throw Error('Invalid wallet challenge.')
@@ -308,7 +308,7 @@ export async function list(force = false): Promise<Stem[]> {
   return stemsPromise
 }
 
-async function loadAudio(stem: Stem): Promise<MonoSource> {
+async function loadAudio(stem: Stem, access?: URLSearchParams, signal?: AbortSignal): Promise<MonoSource> {
   const g = stem.grant
   if (
     g.networkId !== TESTNET.networkId ||
@@ -318,21 +318,46 @@ async function loadAudio(stem: Stem): Promise<MonoSource> {
     !verifyStandingGrant(enc(g), unhex(stem.grantSignature))
   )
     throw Error('Invalid standing grant.')
-  if (stem.id === stem.grantSignature) {
+  if (!access && stem.id === stem.grantSignature && (location.protocol === 'file:' || !await resolveCapabilities())) {
     const { file } = await checkedFile(
       'audio/' + parts[g.slot]!.toLowerCase() + '.wav',
       new AbortController().signal,
     )
     return importMonoFile(new File([file], stem.title + '.wav', { type: 'audio/wav' }), g.source)
   }
-  const r = await fetch('/api/v2/stems/' + encodeURIComponent(stem.id) + '/audio', { redirect: 'error' })
-  if (!r.ok) throw Error('Recording unavailable.')
+  const path = access ? '/original?' + access : '/preview'
+  const r = await fetch('/api/v2/stems/' + encodeURIComponent(stem.id) + path, {
+    redirect: 'error', credentials: 'omit', cache: access ? 'no-store' : 'default', signal: signal ?? null,
+  })
+  if (!r.ok) throw Error(access ? 'Could not unlock the original. Reconnect the paying wallet and retry.' : 'Recording unavailable.')
   const recording = await importMonoFile(
     new File([await r.blob()], stem.title + '.wav', { type: 'audio/wav' }),
-    g.source,
+    access ? g.source : undefined,
   )
   if (recording.frames !== stem.frames) throw Error('Recording length mismatch.')
   return recording
+}
+
+export async function publisherOriginal(stem: Stem, wallet: PayoutWallet) {
+  if (stem.grant.payee !== wallet.account) throw Error('Reconnect the publishing wallet.')
+  const proof = await authorize(wallet, 'download_original', stem.id)
+  return loadAudio(stem, new URLSearchParams({ mode: 'publisher', wallet: wallet.account, ...proof }))
+}
+
+export async function originals(stems: Stem[], purchase: Purchase, wallet: PayoutWallet, signal: AbortSignal) {
+  if (wallet.account !== purchase.payer || stems.length !== 3) throw Error('Reconnect the paying wallet.')
+  const verified: MonoSource[] = []
+  // Serialize wallet prompts. No original enters the shared audition cache.
+  for (const [slot, stem] of stems.entries()) {
+    signal.throwIfAborted()
+    const item = purchase.items[slot]
+    if (!item || item.source !== stem.grant.source || item.grantSignature !== stem.grantSignature)
+      throw Error('Recording does not match the settled license.')
+    const proof = await authorize(wallet, 'download_original', stem.id)
+    const access = new URLSearchParams({ mode: 'buyer', payer: wallet.account, orderId: purchase.orderId, ...proof })
+    verified.push(await loadAudio(stem, access, signal))
+  }
+  return verified
 }
 
 export function audio(stem: Stem): Promise<MonoSource> {

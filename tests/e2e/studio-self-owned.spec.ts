@@ -1,3 +1,4 @@
+import { synthesizePreviewWav } from '../../apps/workspace-service/src/previewAudio'
 import { readFileSync, existsSync, statSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { extname, resolve } from 'node:path'
@@ -195,7 +196,7 @@ async function mountOfflineStudioHost(
       })
     }
 
-    const audioMatch = /^\/api\/v2\/stems\/([^/]+)\/audio$/.exec(pathname)
+    const audioMatch = /^\/api\/v2\/stems\/([^/]+)\/preview$/.exec(pathname)
     if (audioMatch) {
       const id = decodeURIComponent(audioMatch[1]!)
       const match = stems.find((s) => s.id === id)
@@ -203,7 +204,7 @@ async function mountOfflineStudioHost(
       return route.fulfill({
         status: 200,
         contentType: 'audio/wav',
-        body: match.wavBytes,
+        body: Buffer.from(synthesizePreviewWav(match.wavBytes)),
       })
     }
 
@@ -335,6 +336,7 @@ test('mobile 390px viewport fits Testnet wallet bar and Studio controls without 
   await mountOfflineStudioHost(page, stems)
 
   await page.goto('http://localhost/#studio')
+  await expect(page.getByText('Audition Preview')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Testnet wallet' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 

@@ -439,7 +439,10 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
             )
           }
         >
-          {!review && <p>Choose stems and preview your mix.</p>}
+          <div className="sg-row sg-audio-quality">
+            <StatusBadge tone="neutral">Audition Preview</StatusBadge>
+            {!preview && <span className="sp-field-hint">Lossless audio unlocks after payment.</span>}
+          </div>
         </StudioHeading>
         {notice}
         {!selected.length && !error && (

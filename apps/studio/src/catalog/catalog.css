@@ -290,6 +290,13 @@
   font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
+.sg .studio-heading .sg-audio-quality {
+  margin-top: 6px;
+  gap: 6px 10px;
+}
+.sg-audio-quality .sp-field-hint {
+  margin: 0;
+}
 .sg .mix {
   --credit: 250px;
   padding-block: 14px;

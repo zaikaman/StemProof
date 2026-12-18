@@ -12,6 +12,7 @@ import * as wasm from '../../../generated/stemproof.js'
 import { TESTNET as net } from '../../../packages/stellar/src/deployment.ts'
 import { lookup } from '../../../packages/stellar/src/lookup.ts'
 import { consumeVerifiedNonce, mountAuthNonceRoutes } from './authNonce.ts'
+import { synthesizePreviewWav } from './previewAudio.ts'
 import type { Purchase } from '../../../packages/stellar/src/types.ts'
 
 export interface Storage {
@@ -302,8 +303,12 @@ async function insert(
   const normalizedKey = musicalKey ? (normalizeMusicalKey(musicalKey) ?? musicalKey) : null
   const id = randomUUID(),
     key = 'catalog/' + id + '.wav'
-  await storage.put(key, audio)
+  const previewKey = 'previews/' + id + '.wav'
+  const preview = synthesizePreviewWav(audio)
+  const checksum = createHash('sha256').update(preview).digest('hex')
   try {
+    await storage.put(key, audio)
+    await storage.put(previewKey, preview)
     const save = async (tx: postgres.Sql | postgres.TransactionSql) => {
       if (stem.replacesStemId) {
         const [old] = await tx`select active from catalog_stems where id=${stem.replacesStemId}
@@ -316,15 +321,15 @@ async function insert(
           await tx`update catalog_stems set active=false,unlisted_at=now() where id=${stem.replacesStemId}`
         }
       }
-      await tx`insert into catalog_stems(id,slot,title,artist_name,genre,bpm,musical_key,energy,tags,musician_key,payee_wallet,source_digest,frames,min_price_stroops,allowed_flags,use_code,valid_from,valid_until,agreement_text,agreement_digest,grant_signature,network_id,checkout_contract,object_key,seeded,replaces_stem_id)
-values(${id},${g.slot},${title},${artistName},${genre},${bpm ?? null},${normalizedKey},${energy ?? null},${tags}::text[],${g.musician},${g.payee},${g.source},${frames},${g.minPrice},${g.allowedFlags},1,${g.validFrom},${g.validUntil},${agreement},${g.agreementDigest},${grantSignature},${networkId},${checkout},${key},${seeded},${stem.replacesStemId ?? null})`
+      await tx`insert into catalog_stems(id,slot,title,artist_name,genre,bpm,musical_key,energy,tags,musician_key,payee_wallet,source_digest,frames,min_price_stroops,allowed_flags,use_code,valid_from,valid_until,agreement_text,agreement_digest,grant_signature,network_id,checkout_contract,object_key,seeded,replaces_stem_id,preview_object_key,preview_sha256)
+values(${id},${g.slot},${title},${artistName},${genre},${bpm ?? null},${normalizedKey},${energy ?? null},${tags}::text[],${g.musician},${g.payee},${g.source},${frames},${g.minPrice},${g.allowedFlags},1,${g.validFrom},${g.validUntil},${agreement},${g.agreementDigest},${grantSignature},${networkId},${checkout},${key},${seeded},${stem.replacesStemId ?? null},${previewKey},${checksum})`
     }
     if (stem.replacesStemId) await sql.begin(save)
     else await save(sql)
   } catch (error) {
     // Only remove our fresh upload after confirming that no commit references it.
     const linked = await sql`select 1 from catalog_stems where object_key=${key}`
-    if (!linked.length) await storage.remove(key)
+    if (!linked.length) await Promise.all([storage.remove(key), storage.remove(previewKey)])
     throw error
   }
   return id
@@ -564,11 +569,27 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     if (!pending) {
       pending = (async () => {
         const [row] =
-          await sql`select object_key,source_digest from catalog_stems where id=${id} and checkout_contract=${checkout}`
+          await sql`select id,object_key,source_digest,preview_object_key,preview_sha256 from catalog_stems
+            where id=${id} and checkout_contract=${checkout} and network_id=${networkId}`
         if (!row) return null
-        const audio = await storage.get(row.object_key)
-        if (JSON.parse(wasm.importMono(audio)).digest !== row.source_digest) throw Error('Corrupt audio')
-        const entry: AudioEntry = { bytes: audio, etag: '"' + row.source_digest + '"' }
+        const key = 'previews/' + row.id + '.wav'
+        let audio: Uint8Array
+        let checksum: string
+        if (!row.preview_sha256) {
+          // Populate pre-existing listings on first audition without serving the private object.
+          const original = await storage.get(row.object_key)
+          if (JSON.parse(wasm.importMono(original)).digest !== row.source_digest) throw Error('Corrupt audio')
+          audio = synthesizePreviewWav(original)
+          checksum = createHash('sha256').update(audio).digest('hex')
+          await storage.put(key, audio)
+          await sql`update catalog_stems set preview_object_key=${key}, preview_sha256=${checksum} where id=${row.id}`
+        } else {
+          if (row.preview_object_key !== key) throw Error('Invalid preview key')
+          audio = await storage.get(key)
+          checksum = createHash('sha256').update(audio).digest('hex')
+          if (checksum !== row.preview_sha256) throw Error('Corrupt preview')
+        }
+        const entry: AudioEntry = { bytes: audio, etag: '"' + checksum + '"' }
         putAudioCache(id, entry)
         return entry
       })().finally(() => {
@@ -764,7 +785,39 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
       totalEarnedStroops: total.toString(), totalSalesCount: sales.length })
   })
 
-  app.get('/api/v2/stems/:id/audio', async (c) => {
+  const access = z.discriminatedUnion('mode', [
+    authorization.extend({ mode: z.literal('publisher'), wallet }),
+    authorization.extend({ mode: z.literal('buyer'), payer: wallet, orderId: hash }),
+  ])
+  app.get('/api/v2/stems/:id/original', async c => {
+    c.header('Cache-Control', 'private, no-store')
+    const denied = () => c.json({ error: 'Original access denied' }, 403)
+    const parsed = access.safeParse(c.req.query())
+    const id = c.req.param('id')
+    if (!parsed.success || !uuid.safeParse(id).success) return denied()
+    const auth = parsed.data
+    const account = auth.mode === 'buyer' ? auth.payer : auth.wallet
+    if (!await consumeVerifiedNonce(sql, {
+      action: 'download_original', resourceId: id, wallet: account,
+      nonceId: auth.nonceId, signature: auth.signature,
+    })) return denied()
+    const [row] = await sql`select id,object_key,payee_wallet,source_digest from catalog_stems
+      where id=${id} and checkout_contract=${checkout} and network_id=${networkId}`
+    if (!row) return denied()
+    if (auth.mode === 'publisher') {
+      if (account !== row.payee_wallet) return denied()
+    } else {
+      // Only the RPC-verified order writer populates this table. Unlisting does not revoke a sale.
+      const [paid] = await sql`select 1 from license_orders where payer_wallet=${account}
+        and order_id=${auth.orderId} and ledger > 0 and ${id}::uuid = any(stem_ids)`
+      if (!paid) return denied()
+    }
+    if (row.object_key !== 'catalog/' + row.id + '.wav') throw Error('Invalid source key')
+    const bytes = await storage.get(row.object_key)
+    if (JSON.parse(wasm.importMono(bytes)).digest !== row.source_digest) throw Error('Corrupt audio')
+    return c.body(new Uint8Array(bytes), 200, { 'Content-Type': 'audio/wav' })
+  })
+  app.get('/api/v2/stems/:id/:variant{preview|audio}', async (c) => {
     const id = uuid.parse(c.req.param('id'))
     const entry = await loadAudioCached(id)
     if (!entry) return c.notFound()

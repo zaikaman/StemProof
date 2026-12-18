@@ -6,6 +6,7 @@ ALTER TABLE catalog_stems
   ADD COLUMN IF NOT EXISTS energy real,
   ADD COLUMN IF NOT EXISTS tags text[] NOT NULL DEFAULT '{}'::text[],
   ADD COLUMN IF NOT EXISTS preview_object_key text,
+  ADD COLUMN IF NOT EXISTS preview_sha256 text,
   ADD COLUMN IF NOT EXISTS active boolean NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS unlisted_at timestamptz,
   ADD COLUMN IF NOT EXISTS replaces_stem_id uuid REFERENCES catalog_stems(id);

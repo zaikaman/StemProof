@@ -1,7 +1,7 @@
 import postgres from 'postgres'
 import { readFile, writeFile, mkdtemp, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, basename } from 'node:path'
+import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import assert from 'node:assert/strict'
 import { catalog, seedDefaultStems } from '../src/catalog.ts'
@@ -30,9 +30,9 @@ await sql.unsafe('create schema ' + schema)
 await sql.unsafe('set search_path to ' + schema)
 const dir = await mkdtemp(join(tmpdir(), 'stemproof-catalog-'))
 const storage = {
-  get: (key) => readFile(join(dir, basename(key))),
-  put: (key, b) => writeFile(join(dir, basename(key)), b, { flag: 'wx' }),
-  remove: (key) => unlink(join(dir, basename(key))),
+  get: (key) => readFile(join(dir, encodeURIComponent(key))),
+  put: (key, b) => writeFile(join(dir, encodeURIComponent(key)), b, { flag: 'wx' }),
+  remove: (key) => unlink(join(dir, encodeURIComponent(key))),
 }
 
 const origin = process.env.STUDIO_ORIGIN ?? 'http://127.0.0.1:5173'

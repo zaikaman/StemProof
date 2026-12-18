@@ -14,7 +14,7 @@ import { formatXlm } from './orders/money'
 import { normalize } from './catalog/audioConvert'
 import { analyzeAudio, type AudioAnalysis } from './catalog/audioAnalysis'
 import {
-  audio as loadRecording,
+  publisherOriginal,
   authorizeUnlist,
   getDashboard,
   type Listing,
@@ -146,11 +146,12 @@ export function PublishStem({
   useEffect(() => {
     if (!replaces || !wallet) return
     let closed = false
-    async function restore(account: string) {
-      const dashboard = await getDashboard(account)
+    async function restore(publisher: PayoutWallet) {
+      const dashboard = await getDashboard(publisher.account)
+      if (closed) return
       const stem = dashboard.listings.find(row => row.id === replaces)
       if (!stem) throw Error('This recording does not belong to the connected wallet.')
-      const recording = await normalize((await loadRecording(stem)).file)
+      const recording = await normalize((await publisherOriginal(stem, publisher)).file)
       if (closed) return
       setAudio(recording)
       setAnalysis(analyzeAudio(recording.pcm))
@@ -170,7 +171,7 @@ export function PublishStem({
       }
       setPrevious(stem)
     }
-    void restore(wallet.account).catch(e => { if (!closed) fail(issue(e)) })
+    void restore(wallet).catch(e => { if (!closed) fail(issue(e)) })
     return () => { closed = true }
   }, [replaces, wallet])
 
