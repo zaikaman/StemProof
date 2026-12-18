@@ -1,4 +1,4 @@
-import { Dexie, type Table } from 'dexie'
+import { db } from '../orders/db'
 import {
   StrKey,
   marker,
@@ -46,6 +46,8 @@ type Brief = {
 }
 type Journal = {
   order: SignedOrder
+  clientName?: string
+  campaignName?: string
   brief: Brief
   mix: Arrangement
   stems: Stem[]
@@ -60,9 +62,7 @@ type Journal = {
   proof?: Uint8Array
   setup: Awaited<ReturnType<typeof trust>>
 }
-const db = new Dexie('stemproof-standing')
-db.version(1).stores({ orders: 'txHash,account,created' })
-export const orders: Table<Journal, string> = db.table('orders')
+export const orders = db.orders
 export type { Journal }
 import { blocked, buildCheckoutItems, selectionWarnings } from './rules'
 
@@ -125,6 +125,8 @@ export async function checkout(
   await assertListed(stems)
   const journal = {
     expires: Number(candidate.maxTime),
+    clientName: client.trim(),
+    campaignName: campaign.trim(),
     account,
     order,
     brief,

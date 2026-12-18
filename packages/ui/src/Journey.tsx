@@ -12,6 +12,7 @@ const symbols = {
     'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Zm-7 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM5 12a7 7 0 0 1 7-7m7 7a7 7 0 0 1-7 7',
   marketplace:
     'M3 7h18l-1.5 11.5a2 2 0 0 1-2 1.5h-11a2 2 0 0 1-2-1.5L3 7Zm4 0V5a5 5 0 0 1 10 0v2',
+  library: 'M4 4v16M9 4v16M14 5l5 15',
   dashboard:
     'M4 19h16M7 16V9m5 7V5m5 11v-4',
 }
@@ -39,6 +40,8 @@ export function navigation(active: string): NavGroup[] {
       items: [
         { id: 'marketplace', label: 'Marketplace', icon: <SymbolIcon name="marketplace" /> },
         { id: 'studio', label: 'Studio', icon: <IconSliders /> },
+        { id: 'projects', label: 'Projects', icon: <IconFolder /> },
+        { id: 'library', label: 'Library', icon: <SymbolIcon name="library" /> },
         { id: 'publish', label: 'Publish', icon: <SymbolIcon name="record" /> },
         { id: 'dashboard', label: 'Dashboard', icon: <SymbolIcon name="dashboard" /> },
         { id: 'verify', label: 'Verify', icon: <IconShieldCheck /> },

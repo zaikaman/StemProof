@@ -30,6 +30,12 @@ For local development, run **pnpm dev** with Docker Desktop running and the [pin
 3. **Delivery** shows provisional RPC balance changes. After settlement, approve the three recording requests with the paying wallet. Studio checks each original against the signed PCM fingerprint before showing **Verified Lossless Master**. The archive collector waits for the checkpoint covering the transaction and following ledger. Reopen Recent orders with the same wallet and browser to recover without paying twice. Keep local browser data until export. The public order history contains transaction references, not the private terms or sources required for re-export. After proof verification the payer signs the edition. Download the WAV, brief and review kit separately. A permitted recut uses the same purchase.
 4. **Verify** runs locally. Obtain the intended brief from the client and independently confirm the deployment policy and validator file. The producer's copies alone cannot establish intent or trust. The private WAV contains stems and agreement text. Share it only with an authorized recipient. A listening WAV needs its matching .stpf backup for full review.
 
+## Return to a project
+
+Open **Projects** from Studio, name the draft and save a version. Change a track or campaign, wait for **Saved locally** and reload. Save a second version to compare the brief and track settings side by side. **Restore** replaces the working draft, so save a version first to keep current edits. **Duplicate** starts an independent copy without version history or payment rights. Drafts and versions stay in this browser and are visible to anyone using the same browser profile.
+
+Open **Library** with the paying wallet in the original browser. Check the signed UTC dates, with reminders at 30 and 7 days remaining. **Re-export WAV** reopens delivery for the existing purchase. **License again** opens a separate draft with the same three recordings and mix. Edit the campaign or dates and review the new payment before signing. A saved mix alone grants no rights.
+
 ## Offline rehearsal
 
 Open **dist/product/offline/verifier.html** in Chromium and disconnect. It opens directly to the offline verifier. Use the example files under **dist/product/studio/examples**. Alternatively run the native checker.

@@ -12,7 +12,7 @@ const Workspace = lazy(loadWorkspace)
 
 type SiteRoute = 'landing' | 'verify' | 'studio' | 'listen' | 'brief'
 
-const studioHashes = new Set(['#studio', '#marketplace', '#publish', '#dashboard', '#orders', '#editor'])
+const studioHashes = new Set(['#studio', '#projects', '#library', '#marketplace', '#publish', '#dashboard', '#orders', '#editor'])
 
 function baseHash(hash: string): string {
   return hash.split('?')[0] ?? hash

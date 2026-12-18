@@ -9,10 +9,12 @@ const PublishStem = lazy(() => import('./PublishStem').then((m) => ({ default: m
 const RecutPanel = lazy(() => import('./recut/RecutPanel').then((m) => ({ default: m.RecutPanel })))
 const Marketplace = lazy(() => import('./marketplace/Marketplace').then((m) => ({ default: m.Marketplace })))
 
-type AppView = 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'editor'
+type AppView = 'projects' | 'library' | 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'editor'
 
 function viewFromHash(hash: string): AppView {
   const clean = (hash.split('?')[0] ?? hash).toLowerCase()
+  if (clean === '#projects') return 'projects'
+  if (clean === '#library') return 'library'
   if (clean === '#marketplace') return 'marketplace'
   if (clean === '#publish') return 'publish'
   if (clean === '#dashboard') return 'dashboard'
@@ -29,12 +31,13 @@ function StudioAppShell() {
   const params = new URLSearchParams(route.split('?')[1])
   const replaces = params.get('replaces')
   const account = params.get('wallet') || wallet?.account
-  const [studioMounted, setStudioMounted] = useState(() => view === 'studio')
+  const studioView = view === 'studio' || view === 'projects' || view === 'library'
+  const [studioMounted, setStudioMounted] = useState(studioView)
   const [pendingStem, setPendingStem] = useState<Stem | null>(null)
 
   useEffect(() => {
-    if (view === 'studio') setStudioMounted(true)
-  }, [view])
+    if (studioView) setStudioMounted(true)
+  }, [studioView])
 
   useEffect(() => {
     const change = () => setRoute(location.hash)
@@ -115,11 +118,12 @@ function StudioAppShell() {
             )}
 
             {studioMounted && (
-              <div hidden={view !== 'studio'}>
+              <div hidden={!studioView}>
                 <Suspense fallback={<PageSkeleton variant="mix" label="Loading studio…" />}>
                   <StudioWorkspace
                     wallet={wallet}
-                    inactive={view !== 'studio'}
+                    view={view}
+                    inactive={!studioView}
                     pendingStem={pendingStem}
                     onPendingStemApplied={clearPendingStem}
                   />

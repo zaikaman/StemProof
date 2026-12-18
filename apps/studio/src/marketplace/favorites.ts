@@ -1,4 +1,4 @@
-import { Dexie, type Table } from 'dexie'
+import { db as studioDb } from '../orders/db'
 
 export interface FavoriteRecord {
   stemId: string
@@ -15,35 +15,8 @@ export interface StemCollection {
 
 const STORAGE_KEY = 'stemproof.marketplace.v1'
 
-class MarketplaceDexie extends Dexie {
-  favorites!: Table<FavoriteRecord, string>
-  collections!: Table<StemCollection, string>
-
-  constructor() {
-    super('stemproof-marketplace')
-    this.version(1).stores({
-      favorites: '&stemId, addedAt',
-      collections: '&id, updatedAt',
-    })
-  }
-}
-
-let dbInstance: MarketplaceDexie | null | undefined
-
-function getDb(): MarketplaceDexie | null {
-  if (dbInstance !== undefined) return dbInstance
-  try {
-    if (typeof indexedDB === 'undefined') {
-      dbInstance = null
-      return null
-    }
-    dbInstance = new MarketplaceDexie()
-    return dbInstance
-  } catch {
-    dbInstance = null
-    return null
-  }
-}
+let dbInstance: typeof studioDb | null = typeof indexedDB === 'undefined' ? null : studioDb
+const getDb = () => dbInstance
 
 type FallbackState = {
   favorites: FavoriteRecord[]

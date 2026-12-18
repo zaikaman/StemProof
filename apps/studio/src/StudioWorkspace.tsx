@@ -24,16 +24,29 @@ import { blocked } from './catalog/rules'
 import { findConflictReplacements, rankCompanions } from './catalog/compatibility'
 import type { Journal } from './catalog/payment'
 import { useWallet } from './wallet/WalletContext'
+import { ProjectManager } from './workspace/ProjectManager'
+import { PurchasedLibrary, licenseWindow } from './workspace/PurchasedLibrary'
+import { activate, currentProject, newProject, type Draft, type Project } from './workspace/store'
+import { useDraft } from './workspace/useDraft'
+
+function resolveStems(stemIds: Draft['stemIds'], catalog: Stem[]) {
+  return stemIds.map((id, i) => {
+    const stem = catalog.find(s => s.id === id && s.grant.slot === i && s.active !== false)
+    if (!stem) throw Error('The saved ' + parts[i] + ' recording is unavailable. Check the marketplace before licensing again.')
+    return stem
+  })
+}
 
 const Delivery = lazy(() => import('./catalog/Delivery').then((m) => ({ default: m.Delivery })))
 
 type Props = {
+  view?: string
   wallet: PayoutWallet | undefined
   inactive?: boolean
   pendingStem?: Stem | null
   onPendingStemApplied?: () => void
 }
-export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendingStemApplied }: Props) {
+export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pendingStem, onPendingStemApplied }: Props) {
   const { busy: walletBusy, connectSession, setPickerOpen } = useWallet()
   const focusPart = useRef<number | null>(null)
   const prevSelectedRef = useRef<Stem[]>([])
@@ -68,11 +81,65 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
   }, [active])
   const [local, recent] = useState<Journal[]>([])
   const [remote, more] = useState<Awaited<ReturnType<typeof history>>>([])
-  const [session] = useState(randomId)
+  const [session, resetSession] = useState(randomId)
+  const draft = useMemo<Draft | undefined>(() => {
+    if (!mix || sources.length !== 3 || selected.length !== 3 || audioBusy) return
+    return {
+      stemIds: [selected[0]!.id, selected[1]!.id, selected[2]!.id], arrangement: mix,
+      clientName: client, campaignName: campaign, validFrom: start, validUntil: end, recutsAllowed: recuts,
+    }
+  }, [mix, sources, selected, audioBusy, client, campaign, start, end, recuts])
+  const { project, setProject, storage, saver } = useDraft(draft)
   const updateMix = useCallback((next: Arrangement | undefined) => {
     mixRef.current = next
     change(next)
   }, [])
+  const restore = useCallback((next: Project, stems: Stem[]) => {
+    pendingConflictCarryRef.current = null
+    prevSelectedRef.current = stems
+    updateMix(next.arrangement)
+    setProject(next)
+    setClient(next.clientName)
+    setCampaign(next.campaignName)
+    from(next.validFrom)
+    until(next.validUntil)
+    toggle(next.recutsAllowed)
+    setReview(false)
+    resetSession(randomId())
+    open(undefined)
+    load([])
+    setAudioBusy(true)
+    choose(stems)
+    fail('')
+  }, [updateMix, setProject])
+
+  async function selectProject(next: Project, reviewLicense = false) {
+    const stems = resolveStems(next.stemIds, catalog)
+    await saver.flush()
+    await activate(next)
+    if (project?.id === next.id && next.arrangement === mix) {
+      setProject(next)
+      return
+    }
+    restore(next, stems)
+    setReview(reviewLicense)
+  }
+
+  async function licenseAgain(entry: Journal) {
+    const period = licenseWindow(entry)
+    const [client, ...campaign] = entry.brief.label.split(' / ')
+    const next = newProject(entry.brief.label, {
+      stemIds: [entry.stems[0]!.id, entry.stems[1]!.id, entry.stems[2]!.id],
+      arrangement: entry.mix,
+      clientName: entry.clientName ?? (campaign.length ? client! : ''),
+      campaignName: entry.campaignName ?? (campaign.join(' / ') || entry.brief.label),
+      validFrom: utc(period.start * 1000), validUntil: utc(period.end * 1000),
+      recutsAllowed: entry.order.privateTerms.every(t => t.flags & 64),
+    })
+    await selectProject(next, true)
+    location.hash = 'studio'
+  }
+  useEffect(() => { open(undefined) }, [view])
   useEffect(() => {
     if (active && active.account !== wallet?.account) open(undefined)
   }, [wallet, active])
@@ -84,8 +151,19 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
     load([])
     updateMix(undefined)
     setReview(false)
-    list(retry > 0)
-      .then((data) => {
+    Promise.all([list(retry > 0), saver.flush().then(currentProject).catch(() => undefined)])
+      .then(([data, saved]) => {
+        if (closed) return
+        if (saved) {
+          set(data)
+          try {
+            restore(saved, resolveStems(saved.stemIds, data))
+            return
+          } catch (e) {
+            fail(issue(e))
+            setProject(undefined)
+          }
+        }
         const requested = new URLSearchParams(location.search).get('stem')
         const choices = parts.map((_, i) => {
           const rows = data.filter((s) => s.grant.slot === i)
@@ -127,7 +205,7 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
     return () => {
       closed = true
     }
-  }, [retry, updateMix])
+  }, [retry, updateMix, restore, saver, setProject])
   useEffect(() => {
     if (!pendingStem || !selected.length) return
     fail('')
@@ -266,7 +344,7 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
     return () => {
       closed = true
     }
-  }, [wallet, active])
+  }, [wallet, active, view])
   const swapSlot = useCallback((slot: number, replacement: Stem, carryCompatibleEdits = false) => {
     const currentTrack = mixRef.current?.tracks[slot]
     pendingConflictCarryRef.current =
@@ -412,12 +490,26 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
   )
   return (
     <>
+      {view === 'projects' && !busy && project && (
+        <ProjectManager project={{ ...project, ...draft }} catalog={catalog} onSelect={selectProject}
+          onCreate={title => {
+            if (!draft) throw Error('Wait for the recordings to load.')
+            return selectProject(newProject(title, {
+              ...draft, clientName: '', campaignName: '', arrangement: originalMix(sources),
+            }))
+          }} />
+      )}
+      {view === 'library' && !active && (
+        <PurchasedLibrary account={wallet?.account} orders={local} remote={remote} busy={busy || !catalog.length}
+          onExport={open} onLicense={licenseAgain} />
+      )}
       {active && (
         <Suspense fallback={<PageSkeleton variant="panel" label="Loading order…" />}>
-          <Delivery key={active.txHash} entry={active} wallet={wallet} close={() => open(undefined)} />
+          <Delivery returnLabel={view === 'library' ? 'Back to library' : 'Back to studio'}
+            key={active.txHash} entry={active} wallet={wallet} close={() => open(undefined)} />
         </Suspense>
       )}
-      <div hidden={!!active}>
+      <div hidden={!!active || view === 'library'}>
         <StudioHeading
           title={review ? 'Review license' : 'Licensing studio'}
           actions={
@@ -440,6 +532,8 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
           }
         >
           <div className="sg-row sg-audio-quality">
+            {project && <a className="pw-project" href="#projects">{project.title}</a>}
+            <span className="sp-field-hint">{storage}</span>
             <StatusBadge tone="neutral">Audition Preview</StatusBadge>
             {!preview && <span className="sp-field-hint">Lossless audio unlocks after payment.</span>}
           </div>
@@ -461,11 +555,11 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
               {!audioBusy && !sources.length && <div className="fc-band sg-grid">{pickers}</div>}
               {sources.length === 3 && mix && (
                 <Studio
-                  key={selected.map((x) => x.id).join()}
+                  key={session + selected.map((x) => x.id).join()}
                   sources={sources}
                   initialArrangement={mix}
                   orderId={session}
-                  reviewing={review || !!active || inactive}
+                  reviewing={review || !!active || inactive || view !== 'studio'}
                   credits={pickers}
                   onChange={updateMix}
                 />
@@ -779,7 +873,7 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
           </fieldset>
         )}
       </div>
-      {wallet && (
+      {wallet && view !== 'library' && (
         <div className="fc-band">
           <ActionDialog
             label="Recent orders"

@@ -1,4 +1,6 @@
 // Browser-only replay entry. No historical private keys are needed or included.
+import '../src/style.css'
+import '../src/catalog/catalog.css'
 import { createRoot } from 'react-dom/client'
 import { createElement } from 'react'
 import { initSync, review, validateOrder, editionDigest } from '@stemproof/generated/stemproof.js'
@@ -42,7 +44,16 @@ async function replay() {
       return edition.signature
     },
   }
-  createRoot(document.body).render(createElement(Delivery, { entry, wallet }))
+  const root = createRoot(document.body)
+  if (location.hash === '#library') {
+    const { StudioWorkspace } = await import('../src/StudioWorkspace')
+    const { WalletProvider } = await import('../src/wallet/WalletContext')
+    document.body.className = 'fc-frame sg'
+    const render = () => root.render(createElement(WalletProvider, null,
+      createElement(StudioWorkspace, { wallet, view: location.hash.slice(1) })))
+    window.addEventListener('hashchange', render)
+    render()
+  } else root.render(createElement(Delivery, { entry, wallet }))
 }
 const encText = text => new TextEncoder().encode(text)
 replay().catch(error => { document.body.textContent = String(error) })

@@ -191,19 +191,19 @@
 
 ### Tests for User Story 6
 
-- [ ] T071 [P] [US6] Add Dexie IndexedDB unit tests covering v2 schema upgrade preserving existing orders, debounced draft autosave, mix version snapshots, duplication, and expiration classification in `tests/replay/producer-workspace.test.ts`
-- [ ] T072 [P] [US6] Add E2E Playwright test for reload draft recovery, saving/restoring multiple mix versions, project duplication, and Purchased Library re-licensing in `tests/e2e/producer-workspace.spec.ts`
+- [X] T071 [P] [US6] Add Dexie IndexedDB unit tests covering v2 schema upgrade preserving existing orders, debounced draft autosave, mix version snapshots, duplication, and expiration classification in `tests/replay/producer-workspace.test.ts`
+- [X] T072 [P] [US6] Add E2E Playwright test for reload draft recovery, saving/restoring multiple mix versions, project duplication, and Purchased Library re-licensing in `tests/e2e/producer-workspace.spec.ts`
 
 ### Implementation for User Story 6
 
-- [ ] T073 [P] [US6] Upgrade `StudioDB` to Dexie `version(2)` adding `projects`, `mixVersions`, `favorites`, and `collections` tables without altering `orders` or `proofs` in `apps/studio/src/orders/db.ts`
-- [ ] T074 [P] [US6] Implement project CRUD, debounced autosave, version snapshotting, project duplication, and license expiration reminder helpers in `apps/studio/src/workspace/store.ts`
-- [ ] T075 [US6] Build `apps/studio/src/workspace/ProjectManager.tsx` for switching saved projects, creating/restoring/comparing mix versions, and duplicating projects
-- [ ] T076 [US6] Build `apps/studio/src/workspace/PurchasedLibrary.tsx` listing settled orders, stem details, signed license window countdowns (active / expiring soon / expired), WAV re-export, and 1-click **License Again for New Campaign / Dates**
-- [ ] T077 [US6] Integrate automatic draft restoration on load, debounced autosave, Project Manager drawer, and Purchased Library tab into `apps/studio/src/StudioWorkspace.tsx`
-- [ ] T078 [US6] Wire `#library` and `#projects` hashes cleanly in `apps/studio/src/App.tsx` and `packages/ui/src/Journey.tsx`
-- [ ] T079 [US6] Style version history timeline, expiration reminder badges, and Purchased Library cards in `apps/studio/src/catalog/catalog.css`
-- [ ] T080 [US6] Verify US6 tests pass via `pnpm test:replay` and `pnpm test:browser`
+- [X] T073 [P] [US6] Upgrade `StudioDB` to Dexie `version(2)` adding `projects`, `mixVersions`, `favorites`, and `collections` tables without altering `orders` or `proofs` in `apps/studio/src/orders/db.ts`
+- [X] T074 [P] [US6] Implement project CRUD, debounced autosave, version snapshotting, project duplication, and license expiration reminder helpers in `apps/studio/src/workspace/store.ts`
+- [X] T075 [US6] Build `apps/studio/src/workspace/ProjectManager.tsx` for switching saved projects, creating/restoring/comparing mix versions, and duplicating projects
+- [X] T076 [US6] Build `apps/studio/src/workspace/PurchasedLibrary.tsx` listing settled orders, stem details, signed license window countdowns (active / expiring soon / expired), WAV re-export, and 1-click **License Again for New Campaign / Dates**
+- [X] T077 [US6] Integrate automatic draft restoration on load, debounced autosave, Project Manager drawer, and Purchased Library tab into `apps/studio/src/StudioWorkspace.tsx`
+- [X] T078 [US6] Wire `#library` and `#projects` hashes cleanly in `apps/studio/src/App.tsx` and `packages/ui/src/Journey.tsx`
+- [X] T079 [US6] Style version history timeline, expiration reminder badges, and Purchased Library cards in `apps/studio/src/catalog/catalog.css`
+- [X] T080 [US6] Verify US6 tests pass via `pnpm test:replay` and `pnpm test:browser`
 
 **Checkpoint**: Producers never lose work on reload and can manage versions, projects, and recurring commercial re-licensing effortlessly.
 

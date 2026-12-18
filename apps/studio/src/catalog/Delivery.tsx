@@ -5,9 +5,9 @@ import { formatXlm } from '../orders/money'
 import { download, enc, issue } from './api'
 import { recover, sign, type Journal } from './payment'
 
-type Props = { wallet: PayoutWallet | undefined }
+type Props = { returnLabel?: string; wallet: PayoutWallet | undefined }
 
-export function Delivery({ entry, wallet, close }: Props & { entry: Journal; close: () => void }) {
+export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' }: Props & { entry: Journal; close: () => void }) {
   const [j, set] = useState(entry),
     [status, message] = useState(''),
     [error, fail] = useState('')
@@ -46,7 +46,7 @@ export function Delivery({ entry, wallet, close }: Props & { entry: Journal; clo
         title={j.brief.label}
         actions={
           <button className="fc-btn fc-btn-secondary" onClick={close} disabled={busy}>
-            Back to studio
+            {returnLabel}
           </button>
         }
       >
