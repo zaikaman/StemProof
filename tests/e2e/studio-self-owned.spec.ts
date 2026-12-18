@@ -233,6 +233,7 @@ async function publishSelfStem(
   slot: number,
   title: string,
   freqHz: number,
+  expectedWallet?: string,
 ) {
   const wav = Buffer.from(generateCanonicalMonoWav(2, freqHz, 0.45))
   await page.getByLabel('Choose WAV').setInputFiles({
@@ -244,6 +245,13 @@ async function publishSelfStem(
   await page.getByLabel('Instrument').selectOption(String(slot))
   await page.getByLabel('Title', { exact: true }).fill(title)
   await page.getByLabel('Artist', { exact: true }).fill('Judge Producer')
+  await page.getByRole('button', { name: 'Set license terms' }).click()
+  await page.getByRole('button', { name: 'Review listing' }).click()
+  if (expectedWallet) {
+    await page.getByRole('button', { name: 'Wallet details' }).click()
+    await expect(page.locator('.sg-account-bar code')).toHaveText(expectedWallet)
+    await page.keyboard.press('Escape')
+  }
   await page.getByRole('button', { name: 'Publish & Sign' }).click()
   await expect(page.getByRole('heading', { name: `${title} published` })).toBeVisible()
 }
@@ -269,8 +277,7 @@ test('1-click Testnet Session Wallet, self-owned stem publish, and non-destructi
 
   // Navigate to Publish and publish a canonical self-owned drum stem.
   await page.goto('http://localhost/#publish')
-  await expect(page.locator('.sg-account-bar code')).toHaveText(sessionAccount)
-  await publishSelfStem(page, 0, 'Judge Break', 180)
+  await publishSelfStem(page, 0, 'Judge Break', 180, sessionAccount)
   await page.getByRole('link', { name: 'Open in Studio' }).click()
 
   // Studio loads the self-owned Drum stem at 0 XLM alongside external Bass (3 XLM) and Keys (4 XLM).
@@ -311,7 +318,7 @@ test('rejects checkout when all three stems belong to the paying wallet', async 
 
   await page.goto('http://localhost/#publish')
   await page.getByRole('button', { name: 'Testnet wallet', exact: true }).click()
-  await expect(page.locator('.sg-account-bar code')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
 
   await publishSelfStem(page, 0, 'Self Drums', 170)
   await page.getByRole('button', { name: 'Publish another stem' }).click()

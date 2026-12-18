@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
-import { StatusBadge, Instrument, Fingerprint, ActionDialog } from '@stemproof/ui'
+import { IconSliders, Instrument, Fingerprint, ActionDialog } from '@stemproof/ui'
 import { loadWasmModule } from '@stemproof/wasm-source'
 import RenderWorker from '../audio/renderWorker?worker&inline'
 import { unhex } from '../keys/keyfile'
@@ -92,6 +92,7 @@ const PrecisionMatrix = memo(function PrecisionMatrix({
 
 export function Studio({
   sources,
+  spindle,
   initialArrangement,
   orderId,
   credits,
@@ -99,6 +100,7 @@ export function Studio({
   onChange,
 }: {
   sources: MonoSource[]
+  spindle: React.RefObject<HTMLDivElement | null>
   initialArrangement?: Arrangement
   orderId: string
   credits: React.ReactNode[]
@@ -187,6 +189,7 @@ export function Studio({
     <section
       ref={root}
       className="fc-console mix"
+      style={{ '--zoom': zoom } as React.CSSProperties}
       aria-label="Mix timeline"
       onKeyDown={(e) => {
         if (
@@ -203,10 +206,10 @@ export function Studio({
       <div className="section-top">
         <div className="mix-heading">
           <h2>Arrangement</h2>
-          <StatusBadge tone="info">Audition Preview</StatusBadge>
+          <span className="mix-preview">Audition Preview</span>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="mix-line">
+        <div className="mix-tools">
+          <label className="mix-zoom">
             <span>Zoom</span>
             <input
               type="range"
@@ -220,6 +223,7 @@ export function Studio({
           <ActionDialog
             wide
             label="Mix tools"
+            icon={<IconSliders size={15} />}
             title="History and precision"
             description="Set a checkpoint or edit the exact frames and levels."
           >
@@ -274,22 +278,18 @@ export function Studio({
           )}
         </div>
       </div>
-      <div className="overflow-x-auto">
-        <div style={{ width: zoom * 100 + '%' }}>
-          {!reviewing && <Transport render={render} store={store} locked={locked} root={root} />}
-          {sources.map((source, i) => (
-            <Track
-              key={i + ':' + source.digest}
-              source={source}
-              slot={i}
-              store={store}
-              locked={locked}
-              flags={127}
-              credit={credits?.[i] ?? ''}
-            />
-          ))}
-        </div>
-      </div>
+      {!reviewing && <Transport render={render} store={store} locked={locked} root={root} zoom={zoom} spindle={spindle} />}
+      {sources.map((source, i) => (
+        <Track
+          key={i + ':' + source.digest}
+          source={source}
+          slot={i}
+          store={store}
+          locked={locked}
+          flags={127}
+          credit={credits[i]}
+        />
+      ))}
       {(storeError || error) && (
         <p className="sp-alert sp-alert-fail mt-2" role="alert">
           {storeError || error}

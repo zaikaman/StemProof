@@ -1,11 +1,10 @@
+import { RecordingCover } from './catalog/RecordingCover'
 import { useState, useEffect, useRef } from 'react'
 import {
-  Wave,
+  StudioHeading,
   IconUpload,
   IconArrowRight,
-  SleevePrint,
   Fingerprint,
-  StatusBadge,
 } from '@stemproof/ui'
 import { StrKey, type PayoutWallet } from '@stemproof/stellar'
 import { standingGrantDigest, agreementDigest, verifyStandingGrant } from '@stemproof/generated/stemproof.js'
@@ -32,10 +31,13 @@ import {
 } from './catalog/api'
 import {
   evaluatePublishDraft,
-  type PublishBlocker,
   type PublishBlockerId,
 } from './catalog/publishValidation'
-import { useWallet } from './wallet/WalletContext'
+import { StudioWallet, useWallet } from './wallet/WalletContext'
+import { RATE } from './timeline/units'
+import { Preview } from './publish/Preview'
+import { Tape } from './publish/Tape'
+import './publish/release.css'
 
 const PUBLISH_GENRES = [
   'Electronic',
@@ -57,9 +59,8 @@ export function PublishStem({
   wallet: PayoutWallet | undefined
   replaces: string | null
 }) {
-  const { busy: walletBusy, connectSession, setPickerOpen } = useWallet()
+  const { busy: walletBusy, setPickerOpen } = useWallet()
   const [audio, setAudio] = useState<Awaited<ReturnType<typeof normalize>>>()
-  const [src, url] = useState('')
   const [title, name] = useState(''),
     [artistName, artist] = useState('')
   const [genre, setGenre] = useState<string>('Electronic'),
@@ -81,68 +82,44 @@ export function PublishStem({
     [id, done] = useState('')
   const [publishStatus, progress] = useState('')
   const [converting, convert] = useState(false)
-  const [terms, showTerms] = useState(false)
+  const [stage, setStage] = useState<'recording' | 'terms' | 'review'>('recording')
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [dragging, drag] = useState(false)
+  const [details, expand] = useState(false)
+  const [permissions, customize] = useState(false)
+  const blocked = labels.filter((_, i) => !(allowedFlags & (1 << i)))
+  const permitted = labels.filter((_, i) => allowedFlags & (1 << i))
+  const previewOnly = (allowedFlags & 3) !== 3
 
-  const recordingHeading = useRef<HTMLHeadingElement>(null)
-  const player = useRef<HTMLAudioElement>(null)
-  const termsHeading = useRef<HTMLHeadingElement>(null)
-  const dropZoneRef = useRef<HTMLLabelElement>(null)
-  const recordingInputRef = useRef<HTMLInputElement>(null)
-  const titleInputRef = useRef<HTMLInputElement>(null)
-  const artistInputRef = useRef<HTMLInputElement>(null)
-  const bpmInputRef = useRef<HTMLInputElement>(null)
-  const tagsInputRef = useRef<HTMLInputElement>(null)
-  const priceInputRef = useRef<HTMLInputElement>(null)
-  const startInputRef = useRef<HTMLInputElement>(null)
-  const endInputRef = useRef<HTMLInputElement>(null)
-  const agreementInputRef = useRef<HTMLTextAreaElement>(null)
-  const walletBtnRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (id) {
+      heading.current?.focus({ preventScroll: true })
+      window.scrollTo(0, 0)
+    }
+  }, [id])
 
-  function switchPanel(next: boolean) {
-    player.current?.pause()
-    showTerms(next)
+  function move(next: typeof stage) {
+    fail('')
+    setStage(next)
     requestAnimationFrame(() => {
-      const heading = next ? termsHeading : recordingHeading
       heading.current?.focus({ preventScroll: true })
       window.scrollTo(0, 0)
     })
   }
 
-  function focusBlocker(blocker: PublishBlocker) {
-    const wantsTerms = blocker.panel === 'terms'
-    const applyFocus = () => {
-      const behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'auto'
-        : 'smooth'
-      const target: HTMLElement | null =
-        blocker.id === 'recording'
-          ? recordingInputRef.current
-          : blocker.id === 'title'
-            ? titleInputRef.current
-            : blocker.id === 'artist'
-              ? artistInputRef.current
-              : blocker.id === 'bpm'
-                ? bpmInputRef.current
-                : blocker.id === 'tags'
-                  ? tagsInputRef.current
-                  : blocker.id === 'price'
-                    ? priceInputRef.current
-                    : blocker.id === 'window'
-                      ? (!start ? startInputRef.current : endInputRef.current)
-                      : blocker.id === 'agreement'
-                        ? agreementInputRef.current
-                        : walletBtnRef.current
-      const scrollTarget = blocker.id === 'recording' ? dropZoneRef.current : target
-      scrollTarget?.scrollIntoView({ block: 'center', behavior })
-      target?.focus({ preventScroll: true })
-    }
-    if (terms !== wantsTerms) {
-      player.current?.pause()
-      showTerms(wantsTerms)
-      requestAnimationFrame(applyFocus)
+  function advance() {
+    if (busy || converting || !audio) return
+    const problem = stage === 'recording' ? validation.recordingBlockers[0]
+      : validation.blockers.find(b => b.id !== 'wallet')
+    if (problem) {
+      const { id } = problem
+      setTouched(t => ({ ...t, [id]: true }))
+      if (id === 'bpm' || id === 'tags') expand(true)
+      const field = id === 'window' ? (!start ? 'start' : 'end') : id
+      requestAnimationFrame(() => document.getElementById('publish-' + field)?.focus())
       return
     }
-    applyFocus()
+    move(stage === 'recording' ? 'terms' : 'review')
   }
 
   const [previous, setPrevious] = useState<Listing>()
@@ -179,19 +156,9 @@ export function PublishStem({
   }, [replaces, wallet])
 
   const seq = useRef(0)
-  useEffect(() => {
-    if (!audio) return
-    const path = URL.createObjectURL(new Blob([audio.wavBytes], { type: 'audio/wav' }))
-    url(path)
-    return () => URL.revokeObjectURL(path)
-  }, [audio])
-
   async function load(file?: File) {
     if (!file || busy) return
     const n = ++seq.current
-    showTerms(false)
-    setAudio(undefined)
-    setAnalysis(undefined)
     fail('')
     done('')
     convert(true)
@@ -203,11 +170,15 @@ export function PublishStem({
         setAnalysis(detected)
         setBpm(detected.bpm !== null ? String(detected.bpm) : '')
         setMusicalKey(detected.musicalKey ?? '')
-        name(file.name.replace(/\.[^.]+$/, ''))
+        name(file.name.replace(/\.[^.]+$/, '').slice(0, 120))
+        setTouched({})
+        move('recording')
       }
     } catch (e) {
-      if (seq.current === n) fail(e instanceof Error && e.message.startsWith('Choose ')
-        ? e.message : 'Could not decode this recording. Try exporting it as PCM WAV.')
+      if (seq.current !== n) return
+      const message = e instanceof Error && e.message.startsWith('Choose ')
+        ? e.message : 'Could not decode this recording. Try exporting it as PCM WAV.'
+      fail(audio ? message + ' Your previous recording is still selected.' : message)
     } finally {
       if (seq.current === n) convert(false)
     }
@@ -261,15 +232,18 @@ export function PublishStem({
     return undefined
   }
 
-  const titleMissingAfterAudio = Boolean(audio) && !title.trim()
-  const artistMissingAfterAudio = Boolean(audio) && !artistName.trim()
-  const titleError = blockerMessage('title')
-  const artistError = blockerMessage('artist')
-  const bpmError = validation.fieldErrors.bpm
-  const tagsError = validation.fieldErrors.tags
-  const priceError = blockerMessage('price')
-  const windowError = blockerMessage('window')
-  const agreementError = blockerMessage('agreement')
+  function field(id: PublishBlockerId) {
+    const invalid = Boolean(blockerMessage(id))
+    return {
+      'aria-invalid': invalid,
+      'aria-describedby': invalid ? 'publish-' + id + '-err' : undefined,
+      onBlur: () => setTouched(t => ({ ...t, [id]: true })),
+    }
+  }
+  function feedback(id: PublishBlockerId) {
+    const message = blockerMessage(id)
+    return message && <span id={'publish-' + id + '-err'} role="alert" className="sg-field-error">{message}</span>
+  }
 
   async function submit() {
     if (!wallet || !audio || !validation.canSign || !grantPreview) return
@@ -323,12 +297,13 @@ export function PublishStem({
 
   if (id)
     return (
-      <section className="fc-band sg-form">
-        <h2>{title} published</h2>
+      <section className="sp-card publish-result sg-form">
+        {audio && <RecordingCover stem={{ title, grant: { source: audio.pcmDigest, slot } }} />}
+        <h1 ref={heading} className="fc-page-title" tabIndex={-1}>{title.trim()} published</h1>
         <p>
           {Number(seconds(start)) > Date.now() / 1000
             ? 'Your recording will appear when its license starts.'
-            : 'Your recording is in the catalog. Open it in Studio with two external stems at 0 XLM (zero self-transfer).'}
+            : 'Your recording is in the catalog. You can use your own stem in Studio for 0 XLM.'}
         </p>
         <div className="sg-row">
           <a
@@ -357,7 +332,9 @@ export function PublishStem({
               setTagsInput('')
               setTouched({})
               name('')
-              showTerms(false)
+              move('recording')
+              expand(false)
+              customize(false)
               fail('')
             }}
           >
@@ -367,510 +344,224 @@ export function PublishStem({
       </section>
     )
 
+  const filePicker = (
+    <input id="publish-file" type="file" className="sr-only" accept={formats}
+      disabled={busy || converting} aria-label="Choose WAV, FLAC, AIFF, MP3 or OGG"
+      onChange={e => {
+        void load(e.target.files?.[0])
+        e.target.value = ''
+      }} />
+  )
+
+  const stem = audio && { title, grant: { source: audio.pcmDigest, slot } }
+  const headline = !audio ? 'Publish a stem' : stage === 'recording' ? 'Recording details'
+    : stage === 'terms' ? 'License terms' : 'Review and sign'
+
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!termsHeading.current?.getClientRects().length) {
-          if (validation.recordingBlockers.length === 0) switchPanel(true)
-          return
-        }
-        if (validation.canSign && !busy) void submit()
-      }}
-    >
-      {previous && (
-        <p className="fc-band">
-          Updating {previous.title}. {previous.active && 'Your wallet will also ask you to unlist the current version. '}
-          Existing licenses keep their original terms.
-        </p>
-      )}
-      <fieldset disabled={busy} className="sg-publish" data-terms={terms}>
-        <section className="fc-band sg-form">
-          <h2 ref={recordingHeading} tabIndex={-1}>
-            Recording
-          </h2>
-          <label
-            ref={dropZoneRef}
-            className="sg-drop"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
+    <>
+      <StudioHeading title={headline} headingRef={heading}>
+        <p>{!audio ? 'Your audio stays on this device until you publish.'
+          : stage === 'recording' ? 'Check the recording and add your credits.'
+          : stage === 'terms' ? 'Set the price and choose what producers can do with your recording.'
+          : 'Check the listing before signing with your payout wallet.'}</p>
+      </StudioHeading>
+      {!audio ? (
+        <section className="release-entry">
+          <label className="release-drop" data-over={dragging} aria-busy={converting}
+            onDragOver={e => { e.preventDefault(); drag(true) }}
+            onDragLeave={() => drag(false)}
+            onDrop={e => {
               e.preventDefault()
-              void load(e.dataTransfer.files[0])
-            }}
-          >
-            {converting ? <span role="status">Converting to 48 kHz mono…</span> : audio ? (
-              <>
-                <SleevePrint id={audio.pcmDigest} />
-                <span className="sg-wave">
-                  <Wave pcm={audio.pcm} count={280} />
-                </span>
-                <span>{audio.summary} · 48 kHz mono · {(audio.frames / 48000).toFixed(2)} s</span>
-              </>
-            ) : (
-              <>
-                <IconUpload size={25} />
-                Drop a recording here
-                <span className="sp-field-hint">WAV, FLAC, AIFF, MP3 or OGG · 120 s · 128 MiB</span>
-              </>
-            )}
-            <span className="fc-btn fc-btn-secondary fc-btn-sm">
-              {audio ? 'Replace recording' : 'Choose recording'}
-            </span>
-            <input
-              ref={recordingInputRef}
-              className="sr-only"
-              aria-label="Choose WAV, FLAC, AIFF, MP3 or OGG"
-              type="file"
-              accept={formats}
-              onChange={(e) => {
-                void load(e.target.files?.[0])
-                e.target.value = ''
-              }}
-            />
+              drag(false)
+              if (e.dataTransfer.files.length > 1) fail('Choose one recording at a time.')
+              else void load(e.dataTransfer.files[0])
+            }}>
+            {filePicker}
+            <Tape />
+            <strong role="status">{converting ? 'Preparing your recording…' : dragging ? 'Release to load' : 'Drop a recording here'}</strong>
+            <span className="release-spec">WAV, FLAC, AIFF, MP3 or OGG <span>Up to 120 seconds · 128 MiB</span></span>
+            {!converting && <span className="fc-btn fc-btn-primary"><IconUpload size={17} />Choose recording</span>}
           </label>
-          {!audio && error && <p role="alert">{error}</p>}
-          {audio && (
-            <>
-              <audio ref={player} controls src={src} aria-label="Preview recording" />
-
+          {error && <p role="alert">{error}</p>}
+        </section>
+      ) : (
+        <form className="release-form" noValidate onSubmit={e => {
+          e.preventDefault()
+          if (stage !== 'review') advance()
+        }}>
+          {previous && <p className="release-notice">Updating {previous.title}. Existing licenses keep their terms.
+            {previous.active && ' Signing will unlist the current version.'}</p>}
+          <fieldset disabled={busy || converting} className="release-page">
+            <div className="release-track">
+              {stem && <RecordingCover stem={stem} />}
+              {stage === 'recording' ? (
+                <div className="release-player">
+                  <Preview key={audio.pcmDigest} audio={audio} />
+                  <div className="release-source">
+                    <span>{audio.summary} · 48 kHz mono · {(audio.frames / RATE).toFixed(2)} s</span>
+                    <label className="release-link">{filePicker}{converting ? 'Preparing…' : 'Replace recording'}</label>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div><strong>{title.trim()}</strong><p>{artistName.trim()} · {parts[slot]} · {genre}</p></div>
+                  <button className="release-link" type="button" onClick={() => move('recording')}>Edit recording</button>
+                </>
+              )}
+            </div>
+            {stage === 'recording' && error && <p role="alert">{error}</p>}
+            {stage === 'recording' && <>
+              {audio.clipping && <p role="status" className="release-notice">Clipping risk. Lower the source level before publishing.</p>}
+              <div className="release-fields">
+                <div>
+                  <label htmlFor="publish-title">Title</label>
+                  <input className="sp-input" id="publish-title" required maxLength={120} placeholder="Track name"
+                    value={title} onChange={e => name(e.target.value)}
+                    {...field('title')} />
+                  {feedback('title')}
+                </div>
+                <div>
+                  <label htmlFor="publish-artist">Artist</label>
+                  <input className="sp-input" id="publish-artist" required maxLength={120} placeholder="Artist or credit name"
+                    value={artistName} onChange={e => artist(e.target.value)}
+                    {...field('artist')} />
+                  {feedback('artist')}
+                </div>
+                <div>
+                  <label htmlFor="publish-instrument">Instrument</label>
+                  <select className="sp-select" id="publish-instrument" value={slot} onChange={e => choose(Number(e.target.value))}>
+                    {parts.map((s, i) => <option key={s} value={i}>{s}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="publish-genre">Genre</label>
+                  <select className="sp-select" id="publish-genre" value={genre} onChange={e => setGenre(e.target.value)}>
+                    {!PUBLISH_GENRES.some(g => g === genre) && <option>{genre}</option>}
+                    {PUBLISH_GENRES.map(g => <option key={g}>{g}</option>)}
+                  </select>
+                </div>
+              </div>
+              <details className="release-fold" open={details} onToggle={e => expand(e.currentTarget.open)}>
+                <summary>Tempo, key and tags <span>Optional</span></summary>
+                <div className="release-fields">
+                  <div>
+                    <label htmlFor="publish-bpm">BPM</label>
+                    <input className="sp-input" id="publish-bpm" type="number" min={40} max={240} inputMode="numeric"
+                      placeholder="Unset" value={bpm} onChange={e => setBpm(e.target.value)} {...field('bpm')} />
+                    {feedback('bpm')}
+                  </div>
+                  <div>
+                    <label htmlFor="publish-key">Musical key</label>
+                    <select className="sp-select" id="publish-key" value={musicalKey} onChange={e => setMusicalKey(e.target.value)}>
+                      <option value="">Unset</option>
+                      {MUSICAL_KEYS.map(k => <option key={k.canonical} value={k.canonical}>{k.canonical} ({k.camelot})</option>)}
+                    </select>
+                  </div>
+                  <div className="release-wide">
+                    <label htmlFor="publish-tags">Tags</label>
+                    <input className="sp-input" id="publish-tags" maxLength={180} placeholder="e.g. analog, warm, club"
+                      value={tagsInput} onChange={e => setTagsInput(e.target.value)} {...field('tags')} />
+                    {feedback('tags')}
+                  </div>
+                </div>
+              </details>
               {analysis && (
-                <div className="sg-analysis-bar" role="region" aria-label="Local audio analysis">
-                  <div className="sg-analysis-metrics">
-                    <span className="sg-analysis-metric">
-                      <strong>BPM</strong>
-                      <span className="sp-mono">{analysis.bpm ?? 'Unset'}</span>
-                    </span>
-                    <span className="sg-analysis-metric">
-                      <strong>Key</strong>
-                      <span className="sp-mono">
-                        {analysis.musicalKey
-                          ? `${analysis.musicalKey}${analysis.camelot ? ` (${analysis.camelot})` : ''}`
-                          : 'Unset'}
-                      </span>
-                    </span>
-                    <span className="sg-analysis-metric">
-                      <strong>Energy</strong>
-                      <span className="sp-mono">{Math.round(analysis.energy * 100)}%</span>
-                    </span>
-                    <span className="sg-analysis-metric">
-                      <strong>Duration</strong>
-                      <span className="sp-mono">{analysis.durationSeconds.toFixed(2)} s</span>
-                    </span>
+                <details className="release-fold">
+                  <summary>Audio analysis <span>{analysis.bpm && analysis.bpm + ' BPM'}{analysis.bpm && analysis.musicalKey && ' · '}{analysis.musicalKey}</span></summary>
+                  <div role="region" aria-label="Local audio analysis" className="release-analysis">
+                    <p>Local estimates · {Math.round(analysis.energy * 100)}% energy{analysis.camelot && ' · ' + analysis.camelot}</p>
+                    <div role="group" aria-label="Recording levels">
+                      <span>Peak {formatDb(audio.peakDb)} dBFS</span>
+                      <span>RMS {formatDb(audio.rmsDb)} dBFS</span>
+                      <span>Integrated {formatDb(audio.lufs)} LUFS</span>
+                    </div>
+                    <div>Audio fingerprint <Fingerprint label="PCM SHA-256" value={audio.pcmDigest} /></div>
                   </div>
-                  <div className="sg-analysis-metrics sg-levels" role="group" aria-label="Recording levels">
-                    <span className="sg-analysis-metric">
-                      <strong>Peak</strong>
-                      <span className="sp-mono">{formatDb(audio.peakDb)} dBFS</span>
-                    </span>
-                    <span className="sg-analysis-metric">
-                      <strong>RMS</strong>
-                      <span className="sp-mono">{formatDb(audio.rmsDb)} dBFS</span>
-                    </span>
-                    <span className="sg-analysis-metric">
-                      <strong>Integrated</strong>
-                      <span className="sp-mono">{formatDb(audio.lufs)} LUFS</span>
-                    </span>
-                    {audio.clipping && <span role="status">Clipping risk. Lower the source level before publishing.</span>}
-                  </div>
-
+                </details>
+              )}
+              <div className="release-actions">
+                <button className="fc-btn fc-btn-primary" type="submit">Set license terms <IconArrowRight size={16} /></button>
+              </div>
+            </>}
+            {stage === 'terms' && <>
+              <div className="release-fields release-window">
+                <div>
+                  <label htmlFor="publish-price">Minimum XLM</label>
+                  <input className="sp-input" id="publish-price" required inputMode="decimal"
+                    value={price} onChange={e => cost(e.target.value)} {...field('price')} />
+                  {feedback('price')}
                 </div>
-              )}
-            </>
-          )}
-          <div className="sg-metadata">
-            <div className="sg-field">
-              <div className="sg-field-head">
-                <label htmlFor="publish-instrument">Instrument</label>
-              </div>
-              <select className="sp-select"
-                id="publish-instrument"
-                value={slot}
-                onChange={(e) => choose(Number(e.target.value))}
-              >
-                {parts.map((s, i) => (
-                  <option key={s} value={i}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="sg-field">
-              <div className="sg-field-head">
-                <label htmlFor="publish-genre">Genre</label>
-              </div>
-              <select className="sp-select"
-                id="publish-genre"
-                value={genre}
-                onChange={(e) => setGenre(e.target.value)}
-              >
-                {!PUBLISH_GENRES.some(g => g === genre) && <option>{genre}</option>}
-                {PUBLISH_GENRES.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="sg-field">
-              <div className="sg-field-head">
-                <label htmlFor="publish-title">Title</label>
-                {!title.trim() && (
-                  <span className={titleMissingAfterAudio || titleError ? 'sg-req sg-req-missing' : 'sg-req'}>
-                    {titleMissingAfterAudio || titleError ? 'Needed to sign' : 'Required'}
-                  </span>
-                )}
-              </div>
-              <input className="sp-input"
-                ref={titleInputRef}
-                id="publish-title"
-                required
-                maxLength={120}
-                placeholder="Track name"
-                value={title}
-                aria-invalid={Boolean(titleError)}
-                aria-describedby={titleError ? 'publish-title-err' : undefined}
-                onBlur={() => setTouched((t) => ({ ...t, title: true }))}
-                onChange={(e) => name(e.target.value)}
-              />
-              {titleError && (
-                <span id="publish-title-err" className="sg-field-error">
-                  {titleError}
-                </span>
-              )}
-            </div>
-            <div className="sg-field">
-              <div className="sg-field-head">
-                <label htmlFor="publish-artist">Artist</label>
-                {!artistName.trim() && (
-                  <span className={artistMissingAfterAudio || artistError ? 'sg-req sg-req-missing' : 'sg-req'}>
-                    {artistMissingAfterAudio || artistError ? 'Needed to sign' : 'Required'}
-                  </span>
-                )}
-              </div>
-              <input className="sp-input"
-                ref={artistInputRef}
-                id="publish-artist"
-                required
-                maxLength={120}
-                placeholder="Artist name"
-                value={artistName}
-                aria-invalid={Boolean(artistError)}
-                aria-describedby={artistError ? 'publish-artist-err' : undefined}
-                onBlur={() => setTouched((t) => ({ ...t, artist: true }))}
-                onChange={(e) => artist(e.target.value)}
-              />
-              {artistError && (
-                <span id="publish-artist-err" className="sg-field-error">
-                  {artistError}
-                </span>
-              )}
-            </div>
-            <div className="sg-field">
-              <div className="sg-field-head">
-                <label htmlFor="publish-bpm">BPM</label>
-                <span className="sg-req">Optional</span>
-              </div>
-              <input className="sp-input"
-                ref={bpmInputRef}
-                id="publish-bpm"
-                type="number"
-                min={40}
-                max={240}
-                inputMode="numeric"
-                placeholder="e.g. 120"
-                value={bpm}
-                aria-invalid={Boolean(bpmError)}
-                aria-describedby={bpmError ? 'publish-bpm-err' : undefined}
-                onChange={(e) => setBpm(e.target.value)}
-              />
-              {bpmError && (
-                <span id="publish-bpm-err" className="sg-field-error">
-                  {bpmError}
-                </span>
-              )}
-            </div>
-            <div className="sg-field">
-              <div className="sg-field-head">
-                <label htmlFor="publish-key">Musical key</label>
-                <span className="sg-req">Optional</span>
-              </div>
-              <select className="sp-select"
-                id="publish-key"
-                value={musicalKey}
-                onChange={(e) => setMusicalKey(e.target.value)}
-              >
-                <option value="">Unset</option>
-                {MUSICAL_KEYS.map((k) => (
-                  <option key={k.canonical} value={k.canonical}>
-                    {k.canonical} ({k.camelot})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="sg-field sg-span-full">
-              <div className="sg-field-head">
-                <label htmlFor="publish-tags">Tags</label>
-                <span className="sg-req">Optional</span>
-              </div>
-              <input className="sp-input"
-                ref={tagsInputRef}
-                id="publish-tags"
-                maxLength={180}
-                placeholder="e.g. analog, warm, club"
-                value={tagsInput}
-                aria-invalid={Boolean(tagsError)}
-                aria-describedby={tagsError ? 'publish-tags-err' : undefined}
-                onChange={(e) => setTagsInput(e.target.value)}
-              />
-              {tagsError && (
-                <span id="publish-tags-err" className="sg-field-error">
-                  {tagsError}
-                </span>
-              )}
-            </div>
-          </div>
-          {audio && <details className="sg-details">
-            <summary>Audio fingerprint</summary>
-            <Fingerprint label="PCM SHA-256" value={audio.pcmDigest} />
-          </details>}
-          <div className="sg-next-panel">
-            {validation.recordingBlockers.length > 0 && (
-              <div className="sg-readiness" data-ready="false" role="status" aria-live="polite">
-                <div className="sg-readiness-head">
-                  <StatusBadge tone="warn">Needed before terms</StatusBadge>
-                  {validation.recordingBlockers.length === 1 && (
-                    <span className="sg-readiness-copy">
-                      {validation.recordingBlockers[0]!.message}
-                    </span>
-                  )}
+                <div>
+                  <label htmlFor="publish-start">Starts · UTC</label>
+                  <input className="sp-input" id="publish-start" type="datetime-local" required
+                    value={start} onChange={e => from(e.target.value)} {...field('window')} />
                 </div>
-                <div className="sg-missing-list">
-                  {validation.recordingBlockers.map((blocker) => (
-                    <button
-                      key={blocker.id}
-                      type="button"
-                      className="sg-missing-chip"
-                      onClick={() => focusBlocker(blocker)}
-                    >
-                      <span>{blocker.label}</span>
-                      <IconArrowRight size={12} />
-                    </button>
+                <div>
+                  <label htmlFor="publish-end">Ends · UTC</label>
+                  <input className="sp-input" id="publish-end" type="datetime-local" required
+                    value={end} onChange={e => until(e.target.value)} {...field('window')} />
+                </div>
+                {feedback('window')}
+              </div>
+              <details className="release-fold" open={permissions} onToggle={e => customize(e.currentTarget.open)}>
+                <summary>Permissions <span>{blocked.length ? blocked.length + ' locked' : 'All allowed'}</span></summary>
+                <fieldset className="release-uses">
+                  <legend className="sr-only">Allowed uses and edits</legend>
+                  {labels.map((label, i) => (
+                    <label key={label}>
+                      <input type="checkbox" checked={!!(allowedFlags & (1 << i))} onChange={() => allow(allowedFlags ^ (1 << i))} />
+                      {label}
+                    </label>
                   ))}
-                </div>
+                </fieldset>
+              </details>
+              {previewOnly && <p role="alert">Producers can only preview this stem. Checkout requires distribution and source handoff.</p>}
+              <div className="release-agreement">
+                <label htmlFor="publish-agreement">License agreement</label>
+                <textarea className="sp-textarea" id="publish-agreement" required rows={3}
+                  value={agreement} onChange={e => edit(e.target.value)} {...field('agreement')} />
+                {feedback('agreement')}
               </div>
-            )}
-            <button
-              type="button"
-              className="fc-btn fc-btn-primary sg-next"
-              disabled={validation.recordingBlockers.length > 0}
-              onClick={() => switchPanel(true)}
-            >
-              Set license terms
-            </button>
-          </div>
-        </section>
-        <section className="fc-band sg-form">
-          <div className="sg-row">
-            <h2 ref={termsHeading} tabIndex={-1}>
-              License terms
-            </h2>
-            <button
-              type="button"
-              className="fc-btn fc-btn-secondary fc-btn-sm sg-next"
-              onClick={() => switchPanel(false)}
-            >
-              Edit recording
-            </button>
-          </div>
-          <p className="sg-current">
-            {title} · {artistName} · {parts[slot]}
-          </p>
-          <div className="sg-grid">
-            <div className="sg-field">
-              <div className="sg-field-head">
-                <label htmlFor="publish-price">Minimum XLM</label>
-                {!price.trim() && (
-                  <span className="sg-req sg-req-missing">Needed to sign</span>
+              <div className="release-actions">
+                <button className="fc-btn fc-btn-primary" type="submit">Review listing <IconArrowRight size={16} /></button>
+              </div>
+            </>}
+            {stage === 'review' && <>
+              <section className="release-review">
+                <div className="release-source">
+                  <strong>{formatXlm(validation.minPriceStroops!)} XLM {previewOnly ? '· Preview only' : 'per license'}</strong>
+                  <button className="release-link" type="button" onClick={() => move('terms')}>Edit terms</button>
+                </div>
+                <p>{start.replace('T', ' ')} to {end.replace('T', ' ')} UTC</p>
+                {permitted.length > 0 && <p>Allowed · {permitted.join(', ')}</p>}
+                {blocked.length > 0 && <p>Locked · {blocked.join(', ')}</p>}
+                <p className="release-text">{agreement}</p>
+              </section>
+              <div className="release-sign">
+                <p>Only sign for recordings you control. The marked preview, agreement and payout address will be public.</p>
+                {wallet && <div className="release-payout">Payout wallet <StudioWallet /></div>}
+                {grantPreview && <details className="release-fold">
+                  <summary>Standing grant</summary>
+                  <Fingerprint label="Standing grant digest" value={grantPreview.digest} />
+                </details>}
+                {!wallet && <p>{validation.blockers.find(b => b.id === 'wallet')?.message}</p>}
+                {error && <p role="alert">{error}</p>}
+              </div>
+              <div className="release-actions">
+                {!wallet && !offlineFile ? (
+                  <button type="button" className="fc-btn fc-btn-primary" disabled={walletBusy}
+                    onClick={() => setPickerOpen(true)}>Choose payout wallet</button>
+                ) : (
+                  <button type="button" className="fc-btn fc-btn-primary" disabled={!validation.canSign || busy}
+                    onClick={() => void submit()}>
+                    <span aria-live="polite">{busy ? publishStatus : 'Publish & Sign'}</span>
+                  </button>
                 )}
               </div>
-              <input className="sp-input"
-                ref={priceInputRef}
-                id="publish-price"
-                required
-                inputMode="decimal"
-                placeholder="e.g. 2"
-                value={price}
-                aria-invalid={Boolean(priceError)}
-                aria-describedby={priceError ? 'publish-price-err' : undefined}
-                onBlur={() => setTouched((t) => ({ ...t, price: true }))}
-                onChange={(e) => cost(e.target.value)}
-              />
-              {priceError && (
-                <span id="publish-price-err" className="sg-field-error">
-                  {priceError}
-                </span>
-              )}
-            </div>
-            <div className="sg-field">
-              <div className="sg-field-head">
-                <label htmlFor="publish-start">Starts · UTC</label>
-              </div>
-              <input className="sp-input"
-                ref={startInputRef}
-                id="publish-start"
-                type="datetime-local"
-                required
-                value={start}
-                aria-invalid={Boolean(windowError)}
-                onBlur={() => setTouched((t) => ({ ...t, window: true }))}
-                onChange={(e) => from(e.target.value)}
-              />
-            </div>
-            <div className="sg-field">
-              <div className="sg-field-head">
-                <label htmlFor="publish-end">Ends · UTC</label>
-              </div>
-              <input className="sp-input"
-                ref={endInputRef}
-                id="publish-end"
-                type="datetime-local"
-                required
-                value={end}
-                aria-invalid={Boolean(windowError)}
-                onBlur={() => setTouched((t) => ({ ...t, window: true }))}
-                onChange={(e) => until(e.target.value)}
-              />
-            </div>
-          </div>
-          {windowError && (
-            <span className="sg-field-error">
-              {windowError}
-            </span>
-          )}
-          <fieldset className="sg-permissions">
-            <legend>Allowed uses and edits</legend>
-            {labels.map((s, i) => (
-              <label key={s}>
-                <input
-                  type="checkbox"
-                  checked={!!(allowedFlags & (1 << i))}
-                  onChange={() => allow(allowedFlags ^ (1 << i))}
-                />
-                {s}
-              </label>
-            ))}
+            </>}
           </fieldset>
-          <div className="sg-field">
-            <div className="sg-field-head">
-              <label htmlFor="publish-agreement">License agreement</label>
-              {!agreement.trim() && (
-                <span className="sg-req sg-req-missing">Needed to sign</span>
-              )}
-            </div>
-            <textarea className="sp-textarea"
-              ref={agreementInputRef}
-              id="publish-agreement"
-              rows={2}
-              required
-              value={agreement}
-              aria-invalid={Boolean(agreementError)}
-              aria-describedby={agreementError ? 'publish-agreement-err' : undefined}
-              onBlur={() => setTouched((t) => ({ ...t, agreement: true }))}
-              onChange={(e) => edit(e.target.value)}
-            />
-            {agreementError && (
-              <span id="publish-agreement-err" className="sg-field-error">
-                {agreementError}
-              </span>
-            )}
-          </div>
-          {(allowedFlags & 3) !== 3 && (
-            <p role="alert">
-              Studio checkout requires distribution and source handoff. Producers can preview this recording
-              only.
-            </p>
-          )}
-          <p className="sp-field-hint">
-            Sign only for recordings you control. Repeat sales end at expiry.
-          </p>
-          <details className="sg-details">
-            <summary>Public preview and standing grant</summary>
-            <p>The marked preview, agreement and payout address will be public.</p>
-            {grantPreview && <Fingerprint label="Standing grant" value={grantPreview.digest} />}
-          </details>
-          <div
-            className="sg-readiness"
-            data-ready={validation.canSign ? 'true' : 'false'}
-            role="status"
-            aria-live="polite"
-          >
-            {validation.canSign ? (
-              <>
-                <div className="sg-readiness-head">
-                  <StatusBadge tone="pass">Ready to sign</StatusBadge>
-                </div>
-                <p className="sg-readiness-copy">
-                  {previous?.active
-                    ? `Your wallet will sign the new grant for ${title.trim()} by ${artistName.trim()} and unlist the active version.`
-                    : `${title.trim()} · ${artistName.trim()}`}
-                </p>
-              </>
-            ) : (
-              <>
-                <div className="sg-readiness-head">
-                  <StatusBadge tone="warn">Missing to sign</StatusBadge>
-                  {validation.blockers.length === 1 && (
-                    <p className="sg-readiness-copy">{validation.blockers[0]!.message}</p>
-                  )}
-                </div>
-                <div className="sg-missing-list">
-                  {validation.blockers.map((blocker) => (
-                    <button
-                      key={blocker.id}
-                      type="button"
-                      className="sg-missing-chip"
-                      onClick={() => focusBlocker(blocker)}
-                    >
-                      <span>{blocker.label}</span>
-                      <IconArrowRight size={12} />
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-          {error && audio && <p role="alert">{error}</p>}
-          <div className="sg-row">
-            <button
-              className="fc-btn fc-btn-primary"
-              disabled={!validation.canSign || converting}
-            >
-              <span aria-live="polite">{busy ? publishStatus : 'Publish & Sign'}</span>
-            </button>
-            {!wallet && !offlineFile && (
-              <>
-                <button
-                  ref={walletBtnRef}
-                  type="button"
-                  className="fc-btn fc-btn-secondary fc-btn-sm"
-                  disabled={walletBusy}
-                  onClick={() => void connectSession()}
-                >
-                  {walletBusy ? 'Activating…' : 'Use Testnet wallet'}
-                </button>
-                <button
-                  type="button"
-                  className="fc-btn fc-btn-ghost fc-btn-sm"
-                  disabled={walletBusy}
-                  onClick={() => setPickerOpen(true)}
-                >
-                  Connect wallet
-                </button>
-              </>
-            )}
-          </div>
-        </section>
-      </fieldset>
-    </form>
+        </form>
+      )}
+    </>
   )
 }

@@ -60,10 +60,15 @@ const Wave = memo(function Wave({ pcm }: { pcm: Uint8Array }) {
       ctx.fill()
     }
     const observer = new ResizeObserver(draw)
+    const theme = new MutationObserver(draw)
     observer.observe(node)
-    return () => observer.disconnect()
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    return () => {
+      observer.disconnect()
+      theme.disconnect()
+    }
   }, [pcm])
-  return <canvas ref={canvas} className="w-full h-24 block text-teal-300" aria-hidden="true" />
+  return <canvas ref={canvas} className="w-full h-24 block text-[color:var(--accent-solid)]" aria-hidden="true" />
 })
 
 export function Selection({
@@ -163,7 +168,7 @@ export function Selection({
         Tap the waveform or drag the highlighted six seconds. Preview volume only changes what you hear.
       </p>
       <div
-        className="relative mt-3 overflow-hidden rounded-xl bg-[#101817] cursor-grab touch-none"
+        className="relative mt-3 overflow-hidden rounded-xl bg-[var(--audio-surface)] cursor-grab touch-none"
         onPointerDown={(e) => {
           if (disabled || !e.isPrimary || e.button !== 0) return
           const node = e.currentTarget
@@ -188,16 +193,16 @@ export function Selection({
       >
         <Wave pcm={original.pcm} />
         <div
-          className="absolute inset-y-0 border-x-2 border-teal-200 bg-teal-200/15"
+          className="absolute inset-y-0 border-x-2 border-[var(--accent-solid)] bg-[var(--accent-12)]"
           style={{
             left: (100 * start) / total + '%',
             width: (100 * SIX_SECONDS) / total + '%',
-            boxShadow: '0 0 0 100vw #101817a6',
+            boxShadow: '0 0 0 100vw var(--audio-shade)',
           }}
         />
         <div
           ref={playheadRef}
-          className="absolute inset-y-0 w-0.5 bg-white"
+          className="absolute inset-y-0 w-0.5 bg-[var(--ink)]"
           style={{ display: 'none' }}
         />
       </div>

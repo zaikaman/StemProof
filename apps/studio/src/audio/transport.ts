@@ -6,13 +6,17 @@ export function transport(update: (frame: number, playing: boolean) => void, fai
   let monitor: GainNode | undefined,
     volume = 1
   let pcm: Uint8Array | undefined, buffer: AudioBuffer | undefined
+  let looping = false
   let start = 0,
     offset = 0,
     raf = 0,
     generation = 0
   const length = () => (pcm ? pcm.length / 4 : 0)
-  const frame = () =>
-    node && context ? clamp(offset + (context.currentTime - start) * RATE, 0, length()) : offset
+  function frame() {
+    if (!node || !context) return offset
+    const elapsed = Math.round(offset + (context.currentTime - start) * RATE)
+    return looping ? elapsed % length() : clamp(elapsed, 0, length())
+  }
   function tick() {
     update(frame(), true)
     raf = requestAnimationFrame(tick)
@@ -39,6 +43,7 @@ export function transport(update: (frame: number, playing: boolean) => void, fai
     buffer ??= previewBuffer(context, pcm)
     const next = context.createBufferSource()
     next.buffer = buffer
+    next.loop = looping
     if (!monitor) {
       monitor = context.createGain()
       monitor.gain.value = volume
@@ -82,6 +87,14 @@ export function transport(update: (frame: number, playing: boolean) => void, fai
       if (context && monitor) monitor.gain.setTargetAtTime(volume, context.currentTime, 0.01)
     },
     pause,
+    loop(enabled: boolean) {
+      if (node && context) {
+        offset = frame()
+        start = context.currentTime
+        node.loop = enabled
+      }
+      looping = enabled
+    },
     seek(value: number) {
       const resume = !!node
       pause()

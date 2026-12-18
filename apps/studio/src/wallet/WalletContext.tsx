@@ -418,7 +418,7 @@ export function StudioWallet() {
             <div className="sp-modal-head">
               <div>
                 <Dialog.Title>{wallet.walletName}</Dialog.Title>
-                <Dialog.Description>Stellar Testnet account for this mix</Dialog.Description>
+                <Dialog.Description>Stellar Testnet account details</Dialog.Description>
               </div>
               <Dialog.Close className="fc-btn fc-btn-secondary fc-btn-sm">Close</Dialog.Close>
             </div>

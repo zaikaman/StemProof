@@ -1,5 +1,6 @@
+import { RecordingCover } from '../catalog/RecordingCover'
 import { useEffect, useState } from 'react'
-import { IconEdit, IconTrash, IconExternalLink, Fingerprint, ListRowsSkeleton, SleevePrint, StatusBadge } from '@stemproof/ui'
+import { SoundField, IconWallet, IconEdit, IconTrash, IconExternalLink, Fingerprint, ListRowsSkeleton, StatusBadge } from '@stemproof/ui'
 import { getDashboard, issue, parts, unlistStem, updateMusicianProfile, type Dashboard } from '../catalog/api'
 import { formatXlm } from '../orders/money'
 import { useWallet } from '../wallet/WalletContext'
@@ -45,7 +46,7 @@ function SalesHistory({ sales }: Pick<Dashboard, 'sales'>) {
 }
 
 export function MusicianDashboard({ account }: { account: string | undefined }) {
-  const { wallet, connectSession, busy: connecting } = useWallet()
+  const { wallet, connectSession, setPickerOpen, busy: connecting } = useWallet()
   const owner = wallet?.account === account ? wallet : undefined
   const [data, setData] = useState<Dashboard>()
   const [revision, refresh] = useState(0)
@@ -82,11 +83,21 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
   }
 
   if (!account) return (
-    <section className="fc-band sg-row">
-      <p className="sp-field-hint">Connect your payout wallet to see your listings and sales.</p>
-      <button className={secondary} disabled={connecting} onClick={() => void connectSession()}>
-        {connecting ? 'Activating…' : 'Use Testnet wallet'}
-      </button>
+    <section className="sp-card studio-start">
+      <SoundField scene="requests" />
+      <div className="sg-form">
+        <h2>Open your artist profile</h2>
+        <p>Connect the payout wallet you used to publish. You can edit your profile, manage listings and trace each sale on Stellar Testnet.</p>
+        <div className="sg-row">
+          {location.protocol !== 'file:' &&
+            <button className="fc-btn fc-btn-primary" disabled={connecting} onClick={() => setPickerOpen(true)}>
+              <IconWallet />Choose wallet
+            </button>}
+          <button className="fc-btn fc-btn-secondary" disabled={connecting} onClick={() => void connectSession()}>
+            {connecting ? 'Activating…' : 'Use Testnet wallet'}
+          </button>
+        </div>
+      </div>
     </section>
   )
   if (!data) return (
@@ -99,12 +110,18 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
   )
 
   const { profile, listings, bestSellers, sales } = data
+  const highest = bestSellers.reduce((max, s) => Math.max(max, Number(s.earnedStroops)), 0)
   const active = listings.filter(s => s.active).length
   return (
     <>
-      <section className="fc-band sg-form">
+      <section className="sp-card sg-form artist-panel">
         <div className="sg-row md-heading">
-          <h2>{profile.displayName}</h2>
+          <div className="artist-id">
+            <span aria-hidden="true">{Array.from(profile.displayName.trim())[0]?.toUpperCase()}</span>
+            <div><h2>{profile.displayName}</h2>
+              {profile.genres.length > 0 && <p className="sp-field-hint">{profile.genres.join(' · ')}</p>}
+            </div>
+          </div>
           {owner ? (
             <button className={secondary} disabled={busy} aria-expanded={editing}
               onClick={() => { edit(!editing); retire(''); fail('') }}>
@@ -152,8 +169,10 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
         {!bestSellers.length ? <p className="sp-field-hint">No settled sales yet.</p> :
           <table className="sp-table">
             <thead><tr><th>Recording</th><th>Earnings</th></tr></thead>
-            <tbody>{bestSellers.map(s => <tr key={s.id}><td>{s.title}</td>
-              <td className="sp-mono">{formatXlm(s.earnedStroops)} XLM</td></tr>)}</tbody>
+            <tbody>{bestSellers.map(s => <tr key={s.id}><td><div className="mp-profile-row-main"><RecordingCover stem={s} />{s.title}</div></td>
+              <td className="sp-mono">
+                {highest > 0 && <meter className="artist-sales" aria-label={s.title + ' earnings relative to the top seller'}
+                  value={Number(s.earnedStroops)} max={highest} />}{formatXlm(s.earnedStroops)} XLM</td></tr>)}</tbody>
           </table>}
       </section>}
       {view === 'Listings' && <section className="fc-band sg-form md-history md-listings">
@@ -167,7 +186,7 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
           <tbody>{listings.map(stem => (
           <tr key={stem.id}>
             <td><div className="mp-profile-row-main">
-              <SleevePrint id={stem.grant.source} />
+              <RecordingCover stem={stem} />
               <div className="mp-profile-row-info">
                 <strong>{stem.title}</strong>
                 <span className="sp-field-hint">{parts[stem.grant.slot]} · {formatXlm(stem.grant.minPrice)} XLM</span>

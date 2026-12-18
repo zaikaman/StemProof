@@ -1,0 +1,169 @@
+:is(.mix-track, .sg-pay) .sleeve-print {
+  width: 42px;
+  height: 42px;
+  border-radius: 5px;
+  box-shadow: 0 1px 2px #0003, 0 4px 8px -5px #0005;
+}
+.sg .pw-project { display: inline-flex; align-items: center; gap: 7px; }
+.license-sheet {
+  margin: 18px var(--studio-gutter, 24px);
+  display: grid;
+  grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  container: license / inline-size;
+}
+.license-sheet > div {
+  min-width: 0;
+  padding: clamp(18px, 2.6cqi, 30px);
+}
+.license-sheet h2 { font-size: 20px; font-weight: 560; }
+.sg .license-sheet .sg-form, .license-delivery {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.license-face {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  padding: 18px;
+  border-radius: 12px;
+  background: var(--sleeve-paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--alpha-8);
+}
+.license-face::before {
+  content: '';
+  position: absolute;
+  width: 360px;
+  height: 360px;
+  right: -260px;
+  top: calc(50% - 180px);
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, var(--accent-20) 0 1px, transparent 1px 6px);
+  z-index: -1;
+}
+.license-face strong { display: block; margin-block: 2px 7px; font-size: 21px; letter-spacing: -.025em; line-height: 1.15; }
+.license-face span { font-size: 13px; color: var(--alpha-72); }
+.license-face .license-duration { font: 12px var(--font-mono); color: inherit; }
+.license-press {
+  --size: 76px;
+  position: relative;
+  width: calc(var(--size) * 1.36);
+  flex: none;
+  transform: rotate(-5deg);
+}
+.license-press::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: var(--size);
+  border-radius: 50%;
+  background: radial-gradient(circle, #131717 3%, #65eab6 4% 32%, transparent 33%),
+    repeating-radial-gradient(circle, #0005 0 1px, transparent 1px 2px),
+    conic-gradient(from 40deg, #080b0b, #52615f 18%, #010404 30% 48%, #798984 64%, #050808 75%);
+  box-shadow: 0 0 0 1px #55625e, 0 3px 6px #0008;
+}
+.license-press .sleeve-print {
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  border: 1px solid #ffffff40;
+  box-shadow: 3px 3px 6px light-dark(#0003, #0009);
+  border-radius: 1px;
+}
+.license-press .sleeve-print rect { fill: light-dark(#fffdf5, #f1eee3); }
+.license-press .sleeve-print g { stroke: #111f19; }
+.license-press .sleeve-print path { stroke: #101817; }
+.license-sheet label { min-width: 0; }
+.license-dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 206px), 1fr)); gap: 12px; }
+.license-dates input { padding-inline: 6px; font-size: 13px; }
+.license-sheet .sg-form .license-recuts { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+.sg .license-recuts input { width: 100%; height: 100%; }
+.sg .license-sheet [role=alert] { margin: 0; }
+.license-window { display: flex; flex-wrap: wrap; gap: 8px; }
+.license-payouts {
+  background: var(--alpha-1);
+  border-left: 1px solid var(--border-muted);
+}
+.license-payouts h2 { margin-bottom: 8px; }
+.sg-pay {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px 14px;
+  padding-block: 16px;
+  border-bottom: 1px solid var(--border-muted);
+}
+.sg-pay strong { font-weight: 600; font-size: 15px; }
+.sg-pay .sp-field-hint { margin: 3px 0 0; }
+.sg-pay .license-amount, .license-fee span, .license-sum strong {
+  font: 14px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.sg-pay .license-amount, .sg-pay .sg-self-price { max-width: 24ch; }
+.license-sum { padding-block: 20px 6px; }
+.license-split { display: flex; gap: 3px; margin-bottom: 16px; }
+.license-split span { background: var(--print); height: 6px; border-radius: 2px; }
+.license-sum > div:last-child, .license-fee, .license-evidence {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-weight: 550;
+}
+.license-sum strong { font-size: 20px; font-weight: 600; }
+.license-sheet .license-pay { width: 100%; margin-block: 14px 6px; min-height: 44px; }
+.license-pay ~ .sp-field-hint { text-align: center; }
+.license-steps { padding: 0; margin: 0; list-style: none; }
+.license-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-faint);
+}
+.license-steps span { margin-left: auto; font-size: 13px; color: var(--muted); }
+.license-steps svg { color: var(--pass); }
+.license-steps i { width: 12px; height: 12px; margin-inline: 2px; border: 1px solid var(--alpha-48); border-radius: 50%; }
+.license-steps [aria-current] { font-weight: 600; }
+.license-steps [aria-current] i { border: 3px double var(--accent-solid); }
+.license-delivery p, .license-fee { color: var(--muted); font-size: 13px; }
+.license-delivery [role=status] { color: var(--ink); font-weight: 500; }
+.license-downloads, .license-downloads details[open] { display: grid; gap: 10px; }
+.license-downloads .fc-btn { width: 100%; }
+.license-downloads details { order: 1; }
+.license-transfer { grid-template-columns: auto minmax(0, 1fr) auto; }
+.license-transfer > div { display: grid; justify-items: start; gap: 5px; }
+.license-transfer .license-change { justify-items: end; text-align: right; }
+.license-change .sp-mono { color: var(--muted); }
+.license-evidence { border-top: 1px dashed var(--alpha-24); margin-top: 20px; padding-top: 18px; }
+@container license (max-width: 960px) {
+  .license-sheet .sg-pay { gap: 4px 10px; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .sg-pay > .fc-btn { grid-column: 2 / -1; justify-self: start; }
+  .license-transfer .license-change { grid-column: 2 / -1; justify-items: start; text-align: left; }
+}
+@container license (max-width: 750px) {
+  .license-sheet > div { grid-column: 1 / -1; }
+  .license-payouts { border-left: 0; border-top: 1px solid var(--border-muted); }
+}
+@container license (max-width: 450px) {
+  .license-face { gap: 14px; padding: 14px; }
+  .license-face strong { font-size: 18px; }
+  .license-press { --size: 54px; }
+  .license-sheet > div { padding: 14px; }
+  .license-sheet .sg-pay { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .sg-pay > .fc-btn { grid-column: 2; justify-self: start; padding-inline: 8px; }
+  .sg-pay > :is(.sg-self-price, .license-amount) { grid-column: 3; grid-row: 2; text-align: right; max-width: 10ch; }
+  .sg-pay .license-change { grid-column: 2 / -1; }
+  .sg-pay .sp-field-hint { font-size: 12px; }
+  .sg-pay .sleeve-print { align-self: start; }
+  .sg-pay > div:first-of-type { grid-column: 2 / -1; }
+  .license-sheet :is(.license-pay, .license-downloads .fc-btn) { white-space: normal; }
+}

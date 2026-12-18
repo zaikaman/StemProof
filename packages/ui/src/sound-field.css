@@ -1,6 +1,20 @@
 @layer theme, base, components, utilities;
 
 @layer components {
+/* Recording inks follow the same slot from the timeline to the settled receipt. */
+:where(.mix-track, .sg-pay, .license-split span, .draft-part, .viewer .track)[data-slot="0"] {
+  --track-ink: light-dark(#006e55, #64ebbf);
+  --print: light-dark(#2fc395, #1cad82);
+}
+:where(.mix-track, .sg-pay, .license-split span, .draft-part, .viewer .track)[data-slot="1"] {
+  --track-ink: light-dark(#a44b15, #ffb47b);
+  --print: light-dark(#ffa365, #ec8e4c);
+}
+:where(.mix-track, .sg-pay, .license-split span, .draft-part, .viewer .track)[data-slot="2"] {
+  --track-ink: light-dark(#315fa8, #9dc5ff);
+  --print: light-dark(#82adf6, #6897e0);
+}
+
 .sleeve-print {
   width: 52px;
   height: auto;
@@ -27,15 +41,15 @@
   overflow-y: auto;
 }
 
-.fc-sidebar-nav::before {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: min(28%, 220px);
-  z-index: -1;
-  background: repeating-radial-gradient(circle at 18% 120%, var(--accent) 0 1px, transparent 1px 6px);
-  mask-image: linear-gradient(transparent, #000);
-  opacity: .09;
+.fc-rail-print {
+  flex: 0 1 190px;
+  min-height: 0;
+  width: calc(100% + 28px);
+  margin: auto -14px 0;
+  stroke: var(--accent-solid);
+  stroke-width: .72;
+  fill: none;
+  opacity: .46;
   pointer-events: none;
 }
 

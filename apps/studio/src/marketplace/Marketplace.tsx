@@ -1,3 +1,4 @@
+import { RecordingCover } from '../catalog/RecordingCover'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PayoutWallet } from '@stemproof/stellar'
 import {
@@ -12,7 +13,6 @@ import {
   IconTrash,
   Instrument,
   ListRowsSkeleton,
-  SleevePrint,
   StatusBadge,
   StudioHeading,
   formatAudioTime,
@@ -41,6 +41,7 @@ import {
 } from './favorites'
 import { MusicianProfile } from './MusicianProfile'
 import { useAudition } from './useAudition'
+import './discovery.css'
 
 const PERMISSION_FILTERS = [
   { bit: 4, label: 'Trim' },
@@ -66,6 +67,10 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
   const audition = useAudition()
 
   const [view, setView] = useState<ViewTab>('all')
+  const [rows, setRows] = useState(() => {
+    try { return localStorage.getItem('sp-catalog-view') === 'list' } catch { return false }
+  })
+  const [sort, setSort] = useState('catalog')
   const [slotFilter, setSlotFilter] = useState<number | undefined>(undefined)
   const [genreFilter, setGenreFilter] = useState('')
   const [bpmMinInput, setBpmMinInput] = useState('')
@@ -205,7 +210,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
     [collections, activeCollectionId],
   )
 
-  const visibleStems = useMemo(() => {
+  const matches = useMemo(() => {
     if (view === 'favorites') {
       return stems.filter((s) => favoriteIds.has(s.id))
     }
@@ -216,6 +221,16 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
     }
     return stems
   }, [view, stems, favoriteIds, selectedCollection])
+
+  const visibleStems = useMemo(() => {
+    if (sort === 'catalog') return matches
+    const cost = (stem: Stem) => isSelfOwned(stem, wallet?.account) ? 0n : BigInt(stem.grant.minPrice)
+    return [...matches].sort((a, b) => {
+      if (sort === 'price') return Number(cost(a) - cost(b))
+      if (sort === 'tempo') return (a.bpm || Infinity) - (b.bpm || Infinity)
+      return a.title.localeCompare(b.title)
+    })
+  }, [sort, matches, wallet?.account])
 
   useEffect(() => {
     if (audition.activeId && !visibleStems.some(stem => stem.id === audition.activeId) && !profileWallet)
@@ -297,7 +312,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
             ]} />
         }
       >
-        <p>Audition previews and choose stems for your mix.</p>
+        <p>Listen to previews and check edit permissions before you mix.</p>
       </StudioHeading>
 
       <section className="fc-band mp-filters" aria-label="Filter stems" onKeyDown={e => {
@@ -425,6 +440,27 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
 
           {filterIssue && <span role="status" className="sg-field-error">{filterIssue} Invalid filters are ignored.</span>}
           <div className="mp-filter-summary">
+            <div className="mp-arrange">
+              <select className="sp-select" aria-label="Sort stems" value={sort} onChange={e => setSort(e.target.value)}>
+                <option value="catalog">Catalog order</option>
+                <option value="price">Lowest price</option>
+                <option value="tempo">Lowest BPM</option>
+                <option value="title">Title A–Z</option>
+              </select>
+              <div className="fc-segmented" role="group" aria-label="Catalog layout">
+                {['Covers', 'List'].map((name, i) => (
+                  <button key={name} type="button" title={name} aria-label={name} aria-pressed={rows === !!i}
+                    onClick={() => {
+                      setRows(!!i)
+                      try { localStorage.setItem('sp-catalog-view', i ? 'list' : 'covers') } catch { /* In-memory only. */ }
+                    }}>
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                      <path d={i ? 'M1 2h14v2H1zM1 7h14v2H1zM1 12h14v2H1z' : 'M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z'} />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+            </div>
             <span role="status" className="sp-field-hint">
               {loading
                 ? 'Loading stems…'
@@ -561,7 +597,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
         )}
 
         {!loading && !error && visibleStems.length > 0 && (
-          <div className="mp-grid">
+          <div className="mp-grid" data-layout={rows ? 'list' : 'covers'}>
             {visibleStems.map((stem) => {
               const self = isSelfOwned(stem, wallet?.account)
               const priceLabel = self ? '0 XLM (Your stem)' : `${formatXlm(stem.grant.minPrice)} XLM`
@@ -579,10 +615,11 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
               const memberCount = collections.filter((c) => c.stemIds.includes(stem.id)).length
 
               return (
-                <article key={stem.id} className="sp-card mp-card">
+                <article key={stem.id} className="mp-card" data-playing={isPlaying}>
                   <div className="mp-card-head">
                     <div className="mp-card-sleeve-wrap">
-                      <SleevePrint id={stem.grant.source} />
+                      <RecordingCover stem={stem} />
+                      <span className="mp-imprint"><Instrument index={stem.grant.slot} />{parts[stem.grant.slot]}</span>
                       <button
                         type="button"
                         className="fc-btn fc-btn-icon mp-play-btn"
@@ -590,8 +627,16 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
                         aria-pressed={isPlaying}
                         onClick={() => audition.toggle(stem)}
                       >
-                        {isPlaying ? <IconPause size={15} /> : <IconPlay size={15} />}
+                        <span>{isPlaying ? <IconPause size={18} /> : <IconPlay size={18} />}</span>
                       </button>
+                      {isActive && audition.samples && (
+                        <span className="mp-audition-track">
+                          <Wave pcm={audition.samples} count={audition.samples.length} played={progressPct / 100} />
+                          <input type="range" aria-label={'Seek ' + stem.title} min="0" max={audition.duration}
+                            step="0.1" value={audition.currentTime} aria-valuetext={formatAudioTime(audition.currentTime)}
+                            onChange={e => audition.seek(stem, e.target.valueAsNumber)} />
+                        </span>
+                      )}
                     </div>
 
                     <div className="mp-card-heading">
@@ -618,7 +663,9 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
 
                     <div className="mp-card-price">
                       <strong className={self ? 'sg-self-price' : undefined}>{priceLabel}</strong>
-                      <span className="mp-duration">{durationSec.toFixed(1)}s</span>
+                      <span className="mp-duration">{isLoadingAudio ? 'Loading…' : isActive
+                        ? formatAudioTime(audition.currentTime) + ' / ' + formatAudioTime(audition.duration || durationSec)
+                        : durationSec.toFixed(1) + 's'}</span>
                     </div>
                   </div>
 
@@ -644,19 +691,6 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
                     <p className="terms-copy">{stem.agreement}</p>
                     {stem.tags?.length ? <p>{stem.tags.join(' · ')}</p> : null}
                   </details>
-
-                  {isActive && (
-                    <div className="mp-audition-bar" role="status">
-                      <div className="mp-audition-track">
-                        {audition.samples && <Wave pcm={audition.samples} count={audition.samples.length} played={progressPct / 100} />}
-                      </div>
-                      <span className="sp-mono">
-                        {isLoadingAudio
-                          ? 'Loading preview…'
-                          : `${formatAudioTime(audition.currentTime)} / ${formatAudioTime(audition.duration || durationSec)}`}
-                      </span>
-                    </div>
-                  )}
 
                   <div className="mp-card-actions">
                     <button

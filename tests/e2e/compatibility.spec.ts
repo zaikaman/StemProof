@@ -245,7 +245,7 @@ test('Publish local audio analysis pre-fills BPM and key and submits confirmed c
 
   await page.goto('http://localhost/#publish')
   await page.getByRole('button', { name: 'Testnet wallet', exact: true }).click()
-  await expect(page.locator('.sg-account-bar code')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
 
   const wav = Buffer.from(generateRhythmicAMinorWav(4, 120))
   await page.getByLabel('Choose WAV').setInputFiles({
@@ -254,7 +254,9 @@ test('Publish local audio analysis pre-fills BPM and key and submits confirmed c
     buffer: wav,
   })
 
+  await page.locator('summary').filter({ hasText: 'Audio analysis' }).click()
   await expect(page.getByRole('region', { name: 'Local audio analysis' })).toBeVisible()
+  await page.locator('summary').filter({ hasText: 'Tempo, key and tags' }).click()
   const detectedBpm = Number(await page.getByLabel('BPM').inputValue())
   expect(detectedBpm).toBeGreaterThanOrEqual(118)
   expect(detectedBpm).toBeLessThanOrEqual(122)
@@ -265,6 +267,8 @@ test('Publish local audio analysis pre-fills BPM and key and submits confirmed c
   await page.getByLabel('Tags').fill('analog, punchy')
   await page.getByLabel('Artist', { exact: true }).fill('Judge Producer')
 
+  await page.getByRole('button', { name: 'Set license terms' }).click()
+  await page.getByRole('button', { name: 'Review listing' }).click()
   await page.getByRole('button', { name: 'Publish & Sign' }).click()
   await expect(page.getByRole('heading', { name: 'minor-groove published' })).toBeVisible()
 
@@ -403,6 +407,7 @@ test('Compatibility conflict banner, companion rail, and Publish analysis fit 39
     mimeType: 'audio/wav',
     buffer: Buffer.from(generateRhythmicAMinorWav(4, 120)),
   })
+  await page.locator('summary').filter({ hasText: 'Audio analysis' }).click()
   await expect(page.getByRole('region', { name: 'Local audio analysis' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })

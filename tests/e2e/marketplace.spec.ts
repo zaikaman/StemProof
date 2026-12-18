@@ -321,6 +321,16 @@ test('Marketplace filters, inline preview, musician profile, persistent collecti
     'false',
   )
 
+  const seek = warmSubCard.getByRole('slider', { name: 'Seek Warm Sub' })
+  await seek.press('Home')
+  await seek.press('ArrowRight')
+  await expect(seek).toHaveValue('0.1')
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  await page.getByLabel('Sort stems').selectOption('title')
+  const titles = await page.locator('.mp-card h3').allTextContents()
+  expect(titles).toEqual([...titles].sort((a, b) => a.localeCompare(b)))
+  await expect(seek).toHaveValue('0.1')
+
   // Open Musician Profile drawer and test inline playback inside it.
   await warmSubCard.getByRole('button', { name: 'James', exact: true }).click()
   const dialog = page.getByRole('dialog')
@@ -346,6 +356,8 @@ test('Marketplace filters, inline preview, musician profile, persistent collecti
   await collectDialog.getByRole('button', { name: 'Close' }).click()
 
   await page.reload()
+  await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Covers', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'Favorites (1)' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Collections (1)' })).toBeVisible()
   await page.getByRole('tab', { name: 'Favorites (1)' }).click()
@@ -380,5 +392,7 @@ test('Marketplace renders cleanly at 390px mobile viewport without horizontal ov
   await page.goto('http://localhost/#marketplace')
   await expect(page.getByRole('heading', { name: 'Music marketplace' })).toBeVisible()
   await expect(page.getByText('5 stems matching')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.getByRole('button', { name: 'List', exact: true }).click()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })

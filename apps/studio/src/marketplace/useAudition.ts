@@ -11,6 +11,7 @@ export interface AuditionController {
   duration: number
   error: string
   toggle: (stem: Stem) => void
+  seek: (stem: Stem, time: number) => void
   stop: () => void
 }
 
@@ -97,11 +98,23 @@ export function useAudition(): AuditionController {
     rafRef.current = requestAnimationFrame(tick)
   }, [])
 
-  const toggle = useCallback(
-    (stem: Stem) => {
+  const playOrPause = useCallback(
+    (stem: Stem, seekTo?: number) => {
       setError('')
-      // Pause currently playing stem
-      if (activeIdRef.current === stem.id && playingRef.current) {
+      const sameStem = activeIdRef.current === stem.id
+      if (seekTo !== undefined) {
+        if (!sameStem) return
+        offsetRef.current = Math.min(durationRef.current, Math.max(0, seekTo))
+        setCurrentTime(offsetRef.current)
+        if (!playingRef.current) return
+        if (offsetRef.current === durationRef.current) {
+          stopNode()
+          playingRef.current = false
+          setPlaying(false)
+          return
+        }
+        // A running AudioBufferSourceNode can only be repositioned by starting a new one.
+      } else if (sameStem && playingRef.current) {
         const ctx = contextRef.current
         if (ctx) {
           offsetRef.current = Math.min(
@@ -117,7 +130,6 @@ export function useAudition(): AuditionController {
       }
 
       const requestGen = ++generationRef.current
-      const sameStem = activeIdRef.current === stem.id
       const resumeAt = sameStem && offsetRef.current < durationRef.current ? offsetRef.current : 0
       stopNode()
       activeIdRef.current = stem.id
@@ -210,7 +222,8 @@ export function useAudition(): AuditionController {
     currentTime,
     duration,
     error,
-    toggle,
+    toggle: playOrPause,
+    seek: playOrPause,
     stop,
   }
 }

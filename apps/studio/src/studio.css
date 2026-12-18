@@ -790,9 +790,9 @@
   overflow: hidden;
   border-radius: var(--radius-16);
   padding: 18px 22px;
-  background: #0a1714;
-  border: 1px solid var(--accent-24);
-  color: #f3fffd;
+  background: var(--audio-surface);
+  border: 1px solid var(--audio-border);
+  color: var(--ink);
 }
 
 .session-banner::before {
@@ -800,16 +800,16 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: repeating-radial-gradient(ellipse 36% 190% at 84% 124%, #34d399 0 1px, transparent 1px 7px);
+  background: repeating-radial-gradient(ellipse 36% 190% at 84% 124%, var(--accent) 0 1px, transparent 1px 7px);
   mask-image: linear-gradient(95deg, transparent 36%, #0009 90%);
 }
 
 .studio-app .session-banner .section-lead {
-  color: #bfd3d0;
+  color: var(--alpha-72);
 }
 
 .session-banner .sleeve-print {
-  outline: 1px solid #fff5;
+  outline: 1px solid var(--alpha-32);
 }
 
 @media (max-width: 720px) {

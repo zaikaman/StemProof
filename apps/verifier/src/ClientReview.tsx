@@ -114,7 +114,10 @@ export default function ClientReview({ token }: { token: string }) {
         {!data && !error && <p className="fc-band" role="status">Opening review…</p>}
         {data && version && <>
           <header className="fc-band cr-heading">
-            <SleevePrint id={data.orderDigest ?? data.projectTitle} />
+            <div className="cr-press" aria-hidden="true">
+              <span className="record-disc"><Mark /></span>
+              <SleevePrint id={data.orderDigest ?? data.projectTitle} />
+            </div>
             <div><h1 className="fc-page-title">{data.projectTitle}</h1>
               <p className="sp-field-hint">{data.campaignLabel !== data.projectTitle && data.campaignLabel ? data.campaignLabel + ' · ' : ''}
                 Link expires {new Date(data.expiresAt).toLocaleString()}</p>
@@ -165,13 +168,15 @@ export default function ClientReview({ token }: { token: string }) {
                 </div>
                 <time className="duration numeric">{formatAudioTime(duration)}</time>
               </div>
-              <p role="status" className="cr-verdict">{[reviewStatus[data.status], versionLabel(data.decisionVersionId), data.decisionAuthor].filter(Boolean).join(' · ')}</p>
-              <div className="fc-segmented" role="group" aria-label="Review view">
-                {(data.deliverableAllowed && data.txHash ? ['Listen','Comments','Delivery'] : ['Listen','Comments']).map(tab =>
-                  <button key={tab} aria-pressed={view === tab} onClick={() => show(tab)}>
-                    {tab}{tab === 'Comments' && ' (' + comments.length + ')'}
-                  </button>
-                )}
+              <div className="cr-review-bar">
+                <p role="status" className="cr-verdict" data-decision={data.status}>{[reviewStatus[data.status], versionLabel(data.decisionVersionId), data.decisionAuthor].filter(Boolean).join(' · ')}</p>
+                <div className="fc-segmented" role="group" aria-label="Review view">
+                  {(data.deliverableAllowed && data.txHash ? ['Listen','Comments','Delivery'] : ['Listen','Comments']).map(tab =>
+                    <button key={tab} aria-pressed={view === tab} onClick={() => show(tab)}>
+                      {tab}{tab === 'Comments' && ' (' + comments.length + ')'}
+                    </button>
+                  )}
+                </div>
               </div>
             </section>
             <div className="cr-columns" hidden={view === 'Delivery'}>

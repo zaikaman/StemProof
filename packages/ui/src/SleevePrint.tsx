@@ -9,15 +9,15 @@ export const SleevePrint = memo(function SleevePrint({ id }: { id: string }) {
   const offset = ((seed >>> 16) % 22) - 11
   return (
     <svg className="sleeve-print" viewBox="0 0 100 100" aria-hidden="true">
-      <rect width="100" height="100" fill="#101817" />
-      <circle cx={50 + offset} cy={50 - offset} r="29" fill="#34d399" />
-      <g transform={`rotate(${angle} 50 50)`} stroke="#d1fae5" strokeWidth=".85" fill="none">
+      <rect width="100" height="100" fill="var(--sleeve-paper)" />
+      <circle cx={50 + offset} cy={50 - offset} r="29" fill="var(--accent-bright)" />
+      <g transform={`rotate(${angle} 50 50)`} stroke="var(--sleeve-ink)" strokeWidth=".85" fill="none">
         {Array.from({ length: 24 }, (_, i) => (
           <ellipse key={i} cx="50" cy={27 + 2 * i} rx="45" ry="17"
             transform={`rotate(${(i - 12) * twist} 50 50)`} />
         ))}
       </g>
-      <path d="M6 7h12M6 10h6M82 93h12" stroke="#fff" strokeWidth="1.5" />
+      <path d="M6 7h12M6 10h6M82 93h12" stroke="var(--ink)" strokeWidth="1.5" />
     </svg>
   )
 })

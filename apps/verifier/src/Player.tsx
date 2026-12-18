@@ -162,6 +162,7 @@ export function usePlayer(result: Result | undefined, mixLabel = 'Full mix') {
                 key={i}
                 type="button"
                 className="track"
+                data-slot={i}
                 aria-label={isSolo ? undefined : 'Solo ' + stems[i]}
                 aria-pressed={isSolo}
                 onClick={() => choose(i)}

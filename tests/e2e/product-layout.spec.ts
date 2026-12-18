@@ -10,7 +10,7 @@ test('product headings, controls and consoles reflow together', async ({ page },
     await workspaceHost(page, app)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     for (const [route, ready] of [
-      ['marketplace', '.mp-card'], ['publish', '.sg-drop'], ['dashboard', '.sg-row'],
+      ['marketplace', '.mp-card'], ['publish', '.release-drop'], ['dashboard', '.sg-row'],
       ['studio', '.mix-deck'], ['library', '.sg-form h2'], ['verify', '.record-drop'],
     ] as const) {
       await page.goto('http://localhost/#' + route)
@@ -50,7 +50,7 @@ test('product headings, controls and consoles reflow together', async ({ page },
           expect.soft(layout.title, label).toEqual(positions.get(width))
           expect.soft(layout.overflow, label).toBeLessThanOrEqual(0)
           if (width === 1024 || width === 1440) {
-            const target = route === 'publish' ? '.sg-publish button[type=submit], .sg-publish section:last-child .fc-btn-primary'
+            const target = route === 'publish' ? '.release-drop .fc-btn-primary'
               : route === 'studio' ? '.sg-dock .fc-btn-primary' : undefined
             if (target) await expect.soft(page.locator(target), label).toBeInViewport({ ratio: 1, timeout: 750 })
           }

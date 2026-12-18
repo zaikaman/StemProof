@@ -34,6 +34,14 @@ interface AppShellProps {
 
 export const StudioTheme = createContext<ReturnType<typeof useTheme> | null>(null)
 
+const railPrint = (
+  <svg className="fc-rail-print" viewBox="0 0 256 210" aria-hidden="true" preserveAspectRatio="none">
+    {Array.from({ length: 48 }, (_, i) => (
+      <path key={i} d={`M-12 ${52 + i * 2} C74 ${-55 + i * 4.2} 145 ${260 - i * 4.1} 268 ${55 + i * 2.4}`} />
+    ))}
+  </svg>
+)
+
 export function AppShell({
   homeHref,
   homeLabel = 'StemProof home',
@@ -181,6 +189,7 @@ export function AppShell({
               </div>
             )
           })}
+          {!rail && railPrint}
         </nav>
 
         {project && (

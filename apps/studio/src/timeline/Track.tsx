@@ -1,5 +1,5 @@
 import { memo, useState } from 'react'
-import { Instrument } from '@stemproof/ui'
+import { IconClock } from '@stemproof/ui'
 import { useStore } from 'zustand'
 import type { TimelineStore } from './store'
 import type { MonoSource } from '../media/import'
@@ -72,10 +72,9 @@ export const Track = memo(function Track({ store, slot, source, flags, locked, c
   const part = parts[slot]!
   const signal = track.mute ? 'muted' : (renderSignal ?? 'rendering')
   return (
-    <section aria-label={part + ' track'} className="mix-track">
+    <section aria-label={part + ' track'} className="mix-track" data-slot={slot}>
       <div className="mix-credit">
         <div className="mix-line">
-          <Instrument index={slot} />
           <strong>{part}</strong>
           <span className="mix-signal" data-signal={signal}>
             {signal[0]?.toUpperCase()}
@@ -85,17 +84,22 @@ export const Track = memo(function Track({ store, slot, source, flags, locked, c
         {credit}
       </div>
       <div className="mix-channel">
-        <Waveform
-          pcm={source.pcm}
-          track={track}
-          frames={masterFrames}
-          slot={slot}
-          store={store}
-          flags={locked ? 0 : flags}
-        />
+        <div className="mix-lane">
+          <Waveform
+            pcm={source.pcm}
+            track={track}
+            frames={masterFrames}
+            slot={slot}
+            store={store}
+            flags={locked ? 0 : flags}
+          />
+        </div>
         <div className="mix-toolbar">
           <label className="mix-vol">
-            <span>Vol</span>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2 7h3l5-4v14l-5-4H2Z" />
+              <path d={track.mute || !track.gainQ16 ? 'm14 8 4 4m0-4-4 4' : 'M13 7q3 3 0 6m3-9q6 6 0 12'} />
+            </svg>
             <input
               type="range"
               min="0"
@@ -103,6 +107,12 @@ export const Track = memo(function Track({ store, slot, source, flags, locked, c
               aria-label={part + ' volume percent'}
               disabled={locked || !(flags & 16)}
               value={percent(track.gainQ16)}
+              style={{ '--fill': percent(track.gainQ16) / 2 + '%' } as React.CSSProperties}
+              onPointerDown={e => {
+                e.currentTarget.setPointerCapture(e.pointerId)
+                store.getState().begin()
+              }}
+              onLostPointerCapture={() => store.getState().end()}
               onChange={(e) => edit(slot, { gainQ16: gain(e.target.valueAsNumber) })}
             />
             <span className="sp-mono">{Number(percent(track.gainQ16).toFixed(1))}%</span>
@@ -125,7 +135,7 @@ export const Track = memo(function Track({ store, slot, source, flags, locked, c
               aria-label={'Edit ' + part + ' timing'}
               onClick={() => expand(!editing)}
             >
-              {editing ? 'Done' : 'Timing'}
+              <IconClock size={14} />{editing ? 'Done' : 'Timing'}
             </button>
           </div>
         </div>

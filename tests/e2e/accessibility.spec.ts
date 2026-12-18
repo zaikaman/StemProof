@@ -56,6 +56,15 @@ for (const colorScheme of ['light', 'dark'] as const)
     await page.getByRole('button', { name: 'Verify original' }).press('Enter')
     await page.getByLabel('Move selection').press('ArrowRight')
     await expect(page.getByLabel('Start frame')).toHaveValue('1')
+    const recutColors = () => page.locator('canvas').evaluate(canvas => [
+      getComputedStyle(canvas.parentElement!).backgroundColor,
+      (canvas as HTMLCanvasElement).getContext('2d')!.fillStyle,
+    ])
+    const initialColors = await recutColors()
+    await page.getByRole('button', { name: 'Toggle color theme' }).click()
+    await expect.poll(async () => (await recutColors()).every((value, i) => value !== initialColors[i])).toBe(true)
+    await expect(page.getByLabel('Start frame')).toHaveValue('1')
+    await page.screenshot({ path: info.outputPath('recut-from-' + colorScheme + '.png'), fullPage: true })
     await fits()
   })
 

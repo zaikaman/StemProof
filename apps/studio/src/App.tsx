@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { AppShell, PageSkeleton, StudioHeading, navigation } from '@stemproof/ui'
 import { WalletBar, WalletProvider, WalletStatusStrip, useWallet } from './wallet/WalletContext'
 import './catalog/catalog.css'
+import './workspace/workspace.css'
 
 const StudioWorkspace = lazy(() => import('./StudioWorkspace').then((m) => ({ default: m.StudioWorkspace })))
 const PublishStem = lazy(() => import('./PublishStem').then((m) => ({ default: m.PublishStem })))
@@ -85,11 +86,6 @@ function StudioAppShell() {
           </Suspense>
         ) : (
           <>
-            {view === 'publish' && (
-              <StudioHeading title="Publish a stem">
-                <p>Set the price and permissions for your recording.</p>
-              </StudioHeading>
-            )}
             {view === 'dashboard' && (
               <StudioHeading title="Musician dashboard" actions={
                 <a className="fc-btn fc-btn-primary fc-btn-sm" href="#publish">Publish a stem</a>
@@ -97,7 +93,7 @@ function StudioAppShell() {
                 <p>Track earnings and manage your recordings.</p>
               </StudioHeading>
             )}
-            {(view === 'publish' || (view === 'dashboard' && account === wallet?.account)) && <WalletStatusStrip />}
+            {view === 'dashboard' && account === wallet?.account && <WalletStatusStrip />}
             {error && <p role="alert">{error}</p>}
 
             {view === 'marketplace' && (

@@ -12,10 +12,14 @@ export function Transport({
   render,
   locked,
   root,
+  zoom,
+  spindle,
 }: {
   store: TimelineStore
   render: Render | undefined
   locked: boolean
+  zoom: number
+  spindle: RefObject<HTMLDivElement | null>
   root: RefObject<HTMLElement | null>
 }) {
   const masterFrames = useStore(store, (s) => s.recipe.masterFrames)
@@ -23,6 +27,7 @@ export function Transport({
   const meter = useRef<HTMLDivElement>(null)
   const reading = useRef<HTMLSpanElement>(null)
   const edit = useStore(store, (s) => s.edit)
+  const [loop, setLoop] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState(false)
   const playingRef = useRef(false)
@@ -30,6 +35,12 @@ export function Transport({
   const masterFramesRef = useRef(masterFrames)
   masterFramesRef.current = masterFrames
   const timeRef = useRef<HTMLSpanElement | null>(null)
+  const [pan, setPan] = useState(0)
+  const windowFrames = Math.ceil(masterFrames / zoom)
+  const lastStart = masterFrames - windowFrames
+  const startFrame = Math.min(pan, lastStart)
+  const visible = useRef({ startFrame, windowFrames })
+  visible.current = { startFrame, windowFrames }
   const seekRef = useRef<HTMLInputElement | null>(null)
 
   function syncFrame(value: number, running = false) {
@@ -48,11 +59,20 @@ export function Transport({
     frameRef.current = value
     const total = masterFramesRef.current
     const clamped = Math.min(value, total)
-    root.current?.style.setProperty('--playhead', 100 * Math.min(value / total, 1) + '%')
-    if (timeRef.current) timeRef.current.textContent = `${duration(value)} / ${duration(total)}`
+    root.current?.style.setProperty('--playhead', 100 * clamped / total + '%')
+    if (spindle.current) {
+      // 33 1/3 RPM, one revolution per 1.8 seconds.
+      spindle.current.style.setProperty('--spin', clamped / (RATE * 1.8) + 'turn')
+      spindle.current.style.setProperty('--sweep', 16 * clamped / total + 'deg')
+    }
+    if (timeRef.current) timeRef.current.textContent = duration(clamped)
+    const { startFrame: left, windowFrames: span } = visible.current
+    if (running && (clamped < left || clamped >= left + span) && span < total) {
+      setPan(Math.min(total - span, clamped))
+    }
     if (seekRef.current) {
       seekRef.current.value = String(clamped)
-      seekRef.current.setAttribute('aria-valuetext', duration(clamped))
+      seekRef.current.setAttribute('aria-valuetext', duration(seekRef.current.valueAsNumber))
     }
   }
 
@@ -75,8 +95,17 @@ export function Transport({
     player.replace(render?.pcm)
   }, [player, render])
   useLayoutEffect(() => {
-    syncFrame(frameRef.current)
-  }, [masterFrames])
+    const frame = frameRef.current
+    setPan(Math.max(0, Math.min(lastStart, frame - Math.floor(windowFrames / 2))))
+    syncFrame(frame)
+  }, [masterFrames, zoom])
+  useLayoutEffect(() => {
+    root.current?.style.setProperty('--pan', 100 * startFrame / masterFrames + '%')
+    if (seekRef.current) {
+      seekRef.current.value = String(frameRef.current)
+      seekRef.current.setAttribute('aria-valuetext', duration(seekRef.current.valueAsNumber))
+    }
+  }, [startFrame, masterFrames, zoom])
   useEffect(() => () => player.close(), [player])
   function toggle() {
     setError(false)
@@ -84,75 +113,110 @@ export function Transport({
     else void player.play()
   }
   return (
-    <div
-      className="mix-deck"
-      tabIndex={0}
-      role="group"
-      aria-label="Playback. Space to play or pause"
-      onKeyDown={(e) => {
-        if (e.target === e.currentTarget && e.key === ' ' && render) {
-          e.preventDefault()
-          if (!e.repeat) toggle()
-        }
-      }}
-    >
-      <div className="mix-line">
-        <button type="button" disabled={!render} className="fc-btn fc-btn-primary" onClick={toggle}>
-          {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
-          {playing ? 'Pause mix' : 'Play mix'}
-        </button>
-        <button
-          type="button"
-          disabled={!render}
-          className="fc-btn fc-btn-secondary"
-          onClick={() => player.seek(0)}
-        >
-          Restart
-        </button>
-        <span ref={timeRef} className="sp-mono">
-          {duration(frameRef.current)} / {duration(masterFrames)}
-        </span>
-        {render ? (
-          <div className="mix-master" ref={meter} role="group" aria-label="Master peak">
-            <span>Master</span>
-            <span className="mix-level" aria-hidden="true" />
-            <span className="sp-mono" ref={reading} />
-            {render.peakDb >= -0.3 && (
-              <span className="mix-clip">{render.clipped ? 'Clipping detected' : 'Clipping risk'}. Lower the volume.</span>
-            )}
-          </div>
-        ) : <LoadingNote as="span" compact label="Rendering…" />}
-        <FrameInput
-          seconds
-          name="Mix length (seconds)"
-          label="Mix length (s)"
-          value={masterFrames}
-          change={(n) => edit(0, n)}
-          disabled={locked}
-        />
+    <>
+      <div
+        className="mix-deck"
+        tabIndex={0}
+        role="group"
+        aria-label="Playback. Space to play or pause"
+        onKeyDown={(e) => {
+          if (e.target === e.currentTarget && e.key === ' ' && render) {
+            e.preventDefault()
+            if (!e.repeat) toggle()
+          }
+        }}
+      >
+        <div className="mix-line">
+          <button type="button" disabled={!render} className="fc-btn fc-btn-primary mix-play" onClick={toggle}>
+            {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
+            {playing ? 'Pause mix' : 'Play mix'}
+          </button>
+          <button
+            type="button"
+            disabled={!render}
+            className="fc-btn fc-btn-secondary mix-restart"
+            aria-label="Restart"
+            title="Restart"
+            onClick={() => { setPan(0); player.seek(0) }}
+          >
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M3 2h1.6v12H3zm10 0v12L5 8z" />
+            </svg>
+          </button>
+          <button type="button" aria-label="Loop mix" title="Loop mix" aria-pressed={loop}
+            className="fc-btn fc-btn-secondary mix-loop"
+            onClick={() => { player.loop(!loop); setLoop(!loop) }}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+              strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2 10V8a4 4 0 0 1 4-4h10l-3-3m3 3-3 3m5 3v2a4 4 0 0 1-4 4H4l3 3m-3-3 3-3" />
+            </svg>
+          </button>
+          <span className="mix-time sp-mono">
+            <b ref={timeRef}>{duration(frameRef.current)}</b><span> / {duration(masterFrames)}</span>
+          </span>
+          {render ? (
+            <div className="mix-master" ref={meter} role="group" aria-label="Master peak">
+              <span>Master</span>
+              <span className="mix-level" aria-hidden="true" />
+              <span className="sp-mono" ref={reading} />
+              {render.peakDb >= -0.3 && (
+                <span className="mix-clip">{render.clipped ? 'Clipping detected' : 'Clipping risk'}. Lower the volume.</span>
+              )}
+            </div>
+          ) : <LoadingNote as="span" compact label="Rendering…" />}
+          <FrameInput
+            seconds
+            name="Mix length (seconds)"
+            label="Mix length (s)"
+            value={masterFrames}
+            change={(n) => edit(0, n)}
+            disabled={locked}
+          />
+        </div>
+        {error && <p role="alert">Playback stopped. Check your audio device and press Play mix.</p>}
       </div>
-      {error && <p role="alert">Playback stopped. Check your audio device and press Play mix.</p>}
       <div className="mix-ruler">
-        <span>Timeline</span>
-        <div>
+        <span>Recordings</span>
+        <div className="mix-scale">
           <input
             ref={seekRef}
             type="range"
             aria-label="Seek mix"
             aria-valuetext={duration(Math.min(frameRef.current, masterFrames))}
-            min={0}
-            max={masterFrames}
+            min={startFrame}
+            max={startFrame + windowFrames}
             defaultValue={Math.min(frameRef.current, masterFrames)}
             disabled={!render}
             onChange={(e) => player.seek(e.target.valueAsNumber)}
+            onKeyDown={e => {
+              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+              e.preventDefault()
+              const step = e.shiftKey ? RATE : RATE / 10
+              const target = e.currentTarget.valueAsNumber + (e.key === 'ArrowLeft' ? -step : step)
+              const next = Math.max(0, Math.min(masterFrames, target))
+              if (next < startFrame || next > startFrame + windowFrames) {
+                setPan(Math.min(lastStart, Math.max(0, next - Math.floor(windowFrames / 2))))
+              }
+              player.seek(next)
+            }}
           />
-          <div className="mix-ticks">
-            {[0, 1, 2, 3, 4].map((n) => (
-              <span key={n}>{Number(((masterFrames * n) / 192000).toFixed(3))} s</span>
+          <div className="mix-ticks" aria-hidden="true">
+            {[0, 1, 2, 3, 4].map(n => (
+              <span key={n} style={{ left: n * 25 + '%' }}>
+                {Number(((startFrame + windowFrames * n / 4) / RATE).toFixed(3))} s
+              </span>
             ))}
           </div>
         </div>
+        <span>Channel controls</span>
+        {lastStart > 0 && (
+          <label className="mix-pan">
+            Pan
+            <input type="range" aria-label="Pan timeline" min={0} max={lastStart} value={startFrame}
+              aria-valuetext={duration(startFrame)} onChange={e => setPan(e.target.valueAsNumber)} />
+          </label>
+        )}
       </div>
-    </div>
+    </>
   )
 }

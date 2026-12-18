@@ -1,3 +1,4 @@
+import { RecordingCover } from '../catalog/RecordingCover'
 import { useEffect, useState } from 'react'
 import {
   Dialog,
@@ -7,7 +8,6 @@ import {
   IconPlay,
   Instrument,
   ListRowsSkeleton,
-  SleevePrint,
   StatusBadge,
   formatAudioTime,
 } from '@stemproof/ui'
@@ -96,11 +96,16 @@ export function MusicianProfile({
           }}
         >
           <div className="sp-modal-head">
+            {data?.stems.length ? (
+              <div className="mp-artist-stack" aria-hidden="true">
+                {data.stems.slice(0, 3).reverse().map(stem => <RecordingCover key={stem.id} stem={stem} />)}
+              </div>
+            ) : null}
             <div>
               <Dialog.Title>{data ? data.profile.displayName : 'Musician profile'}</Dialog.Title>
               <Dialog.Description>
                 {data
-                  ? `${data.stats.activeCount} active ${data.stats.activeCount === 1 ? 'stem' : 'stems'} · ${data.stats.totalSalesCount} ${data.stats.totalSalesCount === 1 ? 'sale' : 'sales'}`
+                  ? `${data.stats.activeCount} active ${data.stats.activeCount === 1 ? 'stem' : 'stems'}`
                   : 'Verified payout catalog and recordings.'}
               </Dialog.Description>
             </div>
@@ -126,19 +131,14 @@ export function MusicianProfile({
             <div className="mp-profile-body">
               <div className="mp-profile-summary">
                 <Fingerprint label="Payout wallet" value={data.profile.wallet} />
-                {data.profile.bio ? (
-                  <p className="mp-profile-bio">{data.profile.bio}</p>
-                ) : (
-                  <p className="sp-field-hint">
-                    Independent StemProof recording artist publishing standing license grants.
-                  </p>
-                )}
+                {data.profile.bio && <p className="mp-profile-bio">{data.profile.bio}</p>}
                 <a className="fc-btn fc-btn-secondary fc-btn-sm" href={'#dashboard?wallet=' + data.profile.wallet} onClick={onClose}>
                   View sales history
                 </a>
                 <div className="mp-profile-stats">
-                  <StatusBadge tone="neutral">{data.stats.activeCount} active listings</StatusBadge>
-                  <StatusBadge tone="pass">{data.stats.totalSalesCount} verified sales</StatusBadge>
+                  <StatusBadge tone={data.stats.totalSalesCount ? 'pass' : 'neutral'}>
+                    {data.stats.totalSalesCount} verified {data.stats.totalSalesCount === 1 ? 'sale' : 'sales'}
+                  </StatusBadge>
                   {data.profile.genres.map((genre) => (
                     <span key={genre} className="mp-tag">
                       {genre}
@@ -165,7 +165,7 @@ export function MusicianProfile({
                       return (
                         <li key={stem.id} className="mp-profile-row">
                           <div className="mp-profile-row-main">
-                            <SleevePrint id={stem.grant.source} />
+                            <RecordingCover stem={stem} />
                             <div className="mp-profile-row-info">
                               <div className="mp-card-title-row">
                                 <strong>{stem.title}</strong>

@@ -121,18 +121,14 @@ const WAVE_BARS = [10, 18, 26, 16, 28, 20, 14, 24, 30, 18, 12, 22, 28, 16, 20, 1
 
 export function WaveformSkeleton({
   label = 'Preparing mix…',
-  dark = false,
   className = '',
 }: {
   label?: string
-  dark?: boolean
   className?: string
 }) {
   return (
     <div
-      className={
-        'sp-skel-waveform' + (dark ? ' is-dark' : '') + (className ? ' ' + className : '')
-      }
+      className={'sp-skel-waveform' + (className ? ' ' + className : '')}
       aria-busy="true"
     >
       {label && <span className="sr-only" role="status">{label}</span>}
@@ -250,7 +246,7 @@ export function PageSkeleton({
             <span>{label}</span>
           </div>
           <div className="sp-skel-deck" aria-hidden="true">
-            <WaveformSkeleton label="" dark />
+            <WaveformSkeleton label="" />
           </div>
           <div className="sp-skel-stems" aria-hidden="true">
             {['Drums', 'Bass', 'Keys'].map((stem, idx) => (
@@ -280,7 +276,7 @@ export function PageSkeleton({
               ))}
             </div>
             <div className="sp-skel-deck-wrap">
-              <WaveformSkeleton label="" dark />
+              <WaveformSkeleton label="" />
             </div>
           </div>
         </div>

@@ -1,6 +1,7 @@
 // Browser-only replay entry. No historical private keys are needed or included.
 import '../src/style.css'
 import '../src/catalog/catalog.css'
+import '../src/workspace/workspace.css'
 import { createRoot } from 'react-dom/client'
 import { createElement } from 'react'
 import { initSync, review, validateOrder, editionDigest } from '@stemproof/generated/stemproof.js'

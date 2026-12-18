@@ -7,6 +7,15 @@ test('records fit beside each other and switch mid-play by keyboard with reduced
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(site + '#listen')
   await page.getByRole('button', { name: 'Play Master A' }).waitFor()
+  const transport = page.locator('.transport')
+  const colors = () => transport.evaluate(el => [
+    getComputedStyle(el).backgroundColor,
+    getComputedStyle(el).color,
+    getComputedStyle(el.querySelector('.timeline')!).color,
+  ])
+  const original = await colors()
+  await page.getByRole('button', { name: 'Toggle color theme' }).click()
+  await expect.poll(async () => (await colors()).every((value, i) => value !== original[i])).toBe(true)
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 })
     const fits = await page.locator('.demo-records').evaluate((records) => {

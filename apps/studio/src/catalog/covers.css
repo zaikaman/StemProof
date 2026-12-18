@@ -1,0 +1,21 @@
+.recording-cover {
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+  --stock: light-dark(#c3f3df, #60dcb1);
+  --pigment: light-dark(#24cca0, #32b58e);
+  --keyline: light-dark(#013e36, #052721);
+  --highlight: light-dark(#fbffde, #e2ffe4);
+}
+.recording-cover[data-slot="1"] {
+  --stock: light-dark(#ffe2b5, #f4b778);
+  --pigment: light-dark(#f36926, #db4e1f);
+  --keyline: light-dark(#502114, #391817);
+  --highlight: light-dark(#ff9449, #ffde8b);
+}
+.recording-cover[data-slot="2"] {
+  --stock: light-dark(#cedefa, #98b9f6);
+  --pigment: light-dark(#528deb, #4374cf);
+  --keyline: light-dark(#153569, #12244a);
+  --highlight: light-dark(#fffef0, #e3eeff);
+}

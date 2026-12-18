@@ -12,6 +12,8 @@ test('normalizes production recordings, preserves PCM and rejects excess duratio
   await upload(generateStereoWav(45))
   await expect(page.getByText(/Converted to mono PCM16.*45.00 s/)).toBeVisible()
   const levels = page.getByLabel('Recording levels')
+  await page.locator('summary').filter({ hasText: 'Audio analysis' }).click()
+  await expect(levels).toBeVisible()
   await expect(levels).toContainText('RMS')
   await expect(levels).toContainText('dBFS')
   for (const ext of ['flac', 'aiff', 'mp3', 'ogg']) {
@@ -21,7 +23,7 @@ test('normalizes production recordings, preserves PCM and rejects excess duratio
   }
   await upload(generateClippingWav())
   await expect(page.getByText(/Original PCM preserved/)).toBeVisible()
-  await expect(levels).toContainText('Clipping risk')
+  await expect(page.getByText(/Clipping risk/)).toBeVisible()
   const full = generateCanonicalMonoWav(120)
   await upload(full)
   await expect(page.getByText(/Original PCM preserved.*120\.00 s/)).toBeVisible()

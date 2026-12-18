@@ -1,6 +1,11 @@
+import { RecordingCover } from './catalog/RecordingCover'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react'
-import { ViewTabs, ActionDialog, Instrument, StatusBadge, StudioHeading, PageSkeleton, testnetTxUrl } from '@stemproof/ui'
+import {
+  IconFolder, IconArrowLeft, IconArrowRight, IconLayers, ViewTabs,
+  ActionDialog, Instrument, StatusBadge, StudioHeading, PageSkeleton, testnetTxUrl,
+} from '@stemproof/ui'
 import type { PayoutWallet } from '@stemproof/stellar'
+import { Turntable } from './timeline/Turntable'
 import { Studio } from './timeline/Studio'
 import { originalMix, randomId, replaceTrack, type Arrangement } from './orders/project'
 import { formatXlm } from './orders/money'
@@ -20,6 +25,7 @@ import {
   utc,
   type Stem,
 } from './catalog/api'
+import { LicenseFace, PayoutTotal } from './catalog/LicenseFace'
 import { blocked } from './catalog/rules'
 import { findConflictReplacements, rankCompanions } from './catalog/compatibility'
 import type { Journal } from './catalog/payment'
@@ -50,6 +56,7 @@ type Props = {
 }
 export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive = false, pendingStem, onPendingStemApplied }: Props) {
   const { busy: walletBusy, connectSession, setPickerOpen } = useWallet()
+  const spindle = useRef<HTMLDivElement>(null)
   const focusPart = useRef<number | null>(null)
   const prevSelectedRef = useRef<Stem[]>([])
   const mixRef = useRef<Arrangement | undefined>(undefined)
@@ -68,8 +75,8 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     setReview(next)
     requestAnimationFrame(() => {
       const button = next ? backTrigger : reviewTrigger
-      button.current?.focus({ preventScroll: true })
       window.scrollTo(0, 0)
+      button.current?.focus()
     })
   }
   const [showMatches, setShowMatches] = useState(false)
@@ -410,16 +417,12 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     [catalog, selected],
   )
   const nonPermissionWarnings = selectionWarnings(selected, wallet?.account)
-  if (
-    review &&
-    (selected.some(
-      (s) =>
-        Number(s.grant.validFrom) > Number(seconds(start)) ||
-        Number(s.grant.validUntil) < Number(seconds(end)),
-    ) ||
-      !(Number(seconds(start)) < Number(seconds(end))))
-  )
-    nonPermissionWarnings.push('Choose dates within every signed license window.')
+  const earliest = Math.max(...selected.map(s => Number(s.grant.validFrom)))
+  const latest = Math.min(...selected.map(s => Number(s.grant.validUntil)))
+  const firstMinute = Math.ceil(earliest / 60) * 60
+  const lastMinute = Math.floor(latest / 60) * 60
+  const validDates = Number(seconds(start)) >= earliest && Number(seconds(end)) <= latest &&
+    Number(seconds(start)) < Number(seconds(end))
   const warnings = [...(mix ? blocked(selected, mix) : []), ...nonPermissionWarnings]
   const total = pricing.overflow ? '' : formatXlm(pricing.totalStroops)
   const payLabel = busy
@@ -436,6 +439,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     const camelot = camelotForKey(s.musicalKey)
     return (
       <div className="sg-part" key={s.id}>
+        <RecordingCover stem={s} />
         <select className="sp-select"
           ref={(node) => {
             if (node && focusPart.current === i && !audioBusy) {
@@ -538,10 +542,19 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
       <div hidden={!!active || view === 'library'}>
         <StudioHeading
           title={review ? 'Review license' : 'Licensing studio'}
-          actions={navigation}
+          actions={review && (
+            <div className="sg-row">
+              {!inactive && !active && <StudioWallet />}
+              <button type="button" className="fc-btn fc-btn-secondary"
+                ref={backTrigger} onClick={() => switchReview(false)} disabled={busy}>
+                <IconArrowLeft size={16} />Back to mix
+              </button>
+            </div>
+          )}
         >
+          <Turntable spindle={spindle} />
           <div className="sg-row sg-audio-quality">
-            {project && <a className="pw-project" href="#projects">{project.title}</a>}
+            {project && <a className="pw-project" href="#projects"><IconFolder size={16} />{project.title}</a>}
             <span role="status" className="sp-field-hint">{storage}</span>
             {project && !preview && wallet && <button className="fc-btn fc-btn-secondary fc-btn-sm"
               onClick={() => setSharing(true)}>Share review</button>}
@@ -567,6 +580,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                   key={session + selected.map((x) => x.id).join()}
                   sources={sources}
                   initialArrangement={mix}
+                  spindle={spindle}
                   orderId={session}
                   reviewing={review || !!active || inactive || view !== 'studio'}
                   credits={pickers}
@@ -574,11 +588,10 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                 />
               )}
             </div>
-            <div className="sg-dock">
-              {review ? <button type="button" className="fc-btn fc-btn-secondary"
-                ref={backTrigger} onClick={() => switchReview(false)}>Back to mix</button> :
+            {!review && <div className="sg-dock">
               <section aria-label="Compatible stems">
                 <ActionDialog wide open={showMatches} onOpenChange={setShowMatches}
+                  icon={<IconLayers size={15} />}
                   label={companions[0] ? `Compatible stems · ${companions[0].overall}% match` : 'Compatible stems'}
                   title="Compatible stems" description={anchorSummary}>
                   <ViewTabs label="Companion slot" className="sg-compat-tabs" panel="companion-results"
@@ -647,17 +660,17 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                     )}
                   </div>
                 </ActionDialog>
-              </section>}
+              </section>
               {!inactive && !active && view !== 'library' && <StudioWallet />}
               <div className="sg-total" aria-live="polite" aria-atomic="true">
                 <strong className="sp-mono">{pricing.overflow ? 'Total unavailable' : total + ' XLM'}</strong>
                 <span>{pricing.selfCount > 0 ? `${pricing.selfCount} self-owned · 0 XLM` : 'Before network fee'}</span>
               </div>
-              {!review && <button type="button" className="fc-btn fc-btn-primary"
+              <button type="button" className="fc-btn fc-btn-primary"
                 ref={reviewTrigger} disabled={!mix || audioBusy} onClick={() => switchReview(true)}>
-                Review license
-              </button>}
-            </div>
+                Review license <IconArrowRight size={16} />
+              </button>
+            </div>}
             {conflicts.length > 0 && (
               <section className="fc-band sg-conflict-panel" role="alert" aria-label="License permission conflict">
                 {conflicts.map((conflict) => {
@@ -731,9 +744,11 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                 {w}
               </p>
             ))}
-            <section hidden={!review} className="fc-console sg-checkout">
+            {review && !active && <section className="fc-console sg-checkout license-sheet">
               <div className="sg-form">
                 <h2>Campaign brief</h2>
+                <LicenseFace campaign={campaign.trim()} client={client.trim()}
+                  frames={mix?.masterFrames ?? 0} recuts={canCut && recuts} />
                 <label>
                   Client
                   <input className="sp-input" maxLength={40} value={client} onChange={(e) => setClient(e.target.value)} />
@@ -742,33 +757,48 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                   Campaign
                   <input className="sp-input" maxLength={60} value={campaign} onChange={(e) => setCampaign(e.target.value)} />
                 </label>
-                <label>
-                  Starts · UTC
-                  <input className="sp-input" type="datetime-local" value={start} onChange={(e) => from(e.target.value)} />
-                </label>
-                <label>
-                  Ends · UTC
-                  <input className="sp-input" type="datetime-local" value={end} onChange={(e) => until(e.target.value)} />
-                </label>
-                <div className="sg-row">
+                <div className="license-dates">
                   <label>
-                    <input
-                      type="checkbox"
-                      checked={canCut && recuts}
-                      disabled={!canCut}
-                      onChange={(e) => toggle(e.target.checked)}
-                    />
-                    Allow 6s recuts
+                    Starts · UTC
+                    <input className="sp-input" type="datetime-local" value={start}
+                      min={utc(firstMinute * 1000)} max={utc(lastMinute * 1000)}
+                      aria-invalid={!validDates} onChange={(e) => from(e.target.value)} />
+                  </label>
+                  <label>
+                    Ends · UTC
+                    <input className="sp-input" type="datetime-local" value={end}
+                      min={utc(firstMinute * 1000)} max={utc(lastMinute * 1000)}
+                      aria-invalid={!validDates} onChange={(e) => until(e.target.value)} />
                   </label>
                 </div>
+                {!validDates && <div className="license-window" role="alert">
+                  {firstMinute < lastMinute ? <>
+                    Choose dates within every signed license window.
+                    <button className="fc-btn fc-btn-secondary fc-btn-sm" type="button"
+                      onClick={() => { from(utc(firstMinute * 1000)); until(utc(lastMinute * 1000)) }}>
+                      Use full shared window
+                    </button>
+                  </> : 'No shared license window. Change the recordings in your mix.'}
+                </div>}
+                <label className="license-recuts">
+                  <span className="fc-switch">
+                    <input type="checkbox" checked={canCut && recuts} disabled={!canCut}
+                      onChange={(e) => toggle(e.target.checked)} />
+                    <span className="fc-switch-track" />
+                  </span>
+                  Allow 6s recuts
+                </label>
+                {!canCut && <p className="sp-field-hint">Recuts blocked by {selected
+                  .filter(s => !(s.grant.allowedFlags & 64)).map(s => s.title).join(', ')}.</p>}
               </div>
-              <div>
+              <div className="license-payouts">
                 <h2>Musician payouts</h2>
                 {selected.map((s, i) => {
                   const self = isSelfOwned(s, wallet?.account)
                   const priceText = self ? '0 XLM (Your stem)' : formatXlm(s.grant.minPrice) + ' XLM'
                   return (
-                    <div className="sg-pay" key={s.id}>
+                    <div className="sg-pay" data-slot={i} key={s.id}>
+                      <RecordingCover stem={s} />
                       <div>
                         <strong>
                           {parts[i]} · {s.title}
@@ -777,7 +807,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                           {s.artistName} · {s.grant.payee.slice(0, 5)}…{s.grant.payee.slice(-5)}
                         </p>
                       </div>
-                      <span className={self ? 'sg-self-price' : undefined}>{priceText}</span>
+                      <span className={self ? 'sg-self-price' : 'license-amount'}>{priceText}</span>
                       <ActionDialog
                         label="View terms"
                         title={s.title + ' · ' + s.artistName}
@@ -798,10 +828,8 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                     </div>
                   )
                 })}
-                <div className="sg-pay">
-                  <strong>Total before network fee</strong>
-                  <b>{total || '0'} XLM</b>
-                </div>
+                <PayoutTotal amounts={pricing.slots} total={pricing.overflow ? undefined : pricing.totalStroops}
+                  label="Total before network fee" />
                 {pricing.selfCount > 0 && pricing.paidCount > 0 && (
                   <p className="sg-self-note">
                     Self-owned {pricing.selfCount === 1 ? 'stem is' : 'stems are'} included at 0 XLM with zero
@@ -809,14 +837,14 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                   </p>
                 )}
                 <button
-                  className="fc-btn fc-btn-primary mt-4"
+                  className="fc-btn fc-btn-primary license-pay"
                   disabled={
                     preview ||
                     audioBusy ||
                     !wallet ||
-                    !review ||
                     !mix ||
                     !!warnings.length ||
+                    !validDates ||
                     !campaign.trim() ||
                     !client.trim() ||
                     !!pending
@@ -849,6 +877,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                 >
                   <span aria-live="polite">{payLabel}</span>
                 </button>
+                <p className="sp-field-hint">One Stellar transaction. Test XLM has no cash value.</p>
                 {(!client.trim() || !campaign.trim()) && <p role="status">Enter a client and campaign.</p>}
                 {preview && (
                   <p className="sp-field-hint">Open the hosted Studio to connect a wallet.</p>
@@ -879,45 +908,48 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                   </button>
                 )}
               </div>
-            </section>
+            </section>}
           </fieldset>
         )}
       </div>
-      {wallet && view !== 'library' && (
+      {view !== 'library' && (
         <div className="sg-orders">
-          <ActionDialog
-            label="Recent orders"
-            description="Orders for the connected wallet."
-            open={ordersOpen}
-            onOpenChange={showOrders}
-          >
-            <div className="action-list">
-              {local.map((j) => (
-                <p key={j.txHash}>
-                  <button
-                    className="fc-btn fc-btn-secondary"
-                    onClick={() => {
-                      showOrders(false)
-                      open(j)
-                    }}
-                  >
-                    {j.brief.label} · {j.txHash.slice(0, 10)}
-                  </button>
-                </p>
-              ))}
-              {remote
-                .filter((r) => !local.some((j) => j.txHash === r.tx_hash))
-                .map((r) => (
-                  <p key={r.tx_hash}>
-                    <a className="fc-btn fc-btn-secondary fc-btn-sm" href={testnetTxUrl(r.tx_hash)}>
-                      Ledger {r.ledger}
-                    </a>{' '}
-                    · Open the original browser for private terms.
+          {!active && navigation}
+          {wallet && (
+            <ActionDialog
+              label="Recent orders"
+              description="Orders for the connected wallet."
+              open={ordersOpen}
+              onOpenChange={showOrders}
+            >
+              <div className="action-list">
+                {local.map((j) => (
+                  <p key={j.txHash}>
+                    <button
+                      className="fc-btn fc-btn-secondary"
+                      onClick={() => {
+                        showOrders(false)
+                        open(j)
+                      }}
+                    >
+                      {j.brief.label} · {j.txHash.slice(0, 10)}
+                    </button>
                   </p>
                 ))}
-              {!local.length && !remote.length && <p>No saved orders for this wallet.</p>}
-            </div>
-          </ActionDialog>
+                {remote
+                  .filter((r) => !local.some((j) => j.txHash === r.tx_hash))
+                  .map((r) => (
+                    <p key={r.tx_hash}>
+                      <a className="fc-btn fc-btn-secondary fc-btn-sm" href={testnetTxUrl(r.tx_hash)}>
+                        Ledger {r.ledger}
+                      </a>{' '}
+                      · Open the original browser for private terms.
+                    </p>
+                  ))}
+                {!local.length && !remote.length && <p>No saved orders for this wallet.</p>}
+              </div>
+            </ActionDialog>
+          )}
         </div>
       )}
     </>

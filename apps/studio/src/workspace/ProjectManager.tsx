@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IconX } from '@stemproof/ui'
+import { RecordingCover } from '../catalog/RecordingCover'
+import { duration } from '../timeline/units'
 import { parts, type Stem } from '../catalog/api'
 import { deleteProject, draftOf, newProject, projects, saveVersion, versions, type MixVersion, type Project } from './store'
 
@@ -85,6 +87,28 @@ export function ProjectManager({ project, catalog, onCreate, onSelect }: Props) 
     <p className="sp-field-hint">Drafts and versions stay in this browser.</p>
     {error && <p role="alert">{error}</p>}
     <fieldset disabled={busy} className="sg-form" key={project.id}>
+      <div className="draft-mix">
+        <div className="sg-row md-heading">
+          <strong>{project.title}</strong>
+          <span className="sp-mono">{duration(project.arrangement.masterFrames)}</span>
+        </div>
+        {project.arrangement.tracks.map((track, i) => {
+          const stem = catalog.find(s => s.id === project.stemIds[i])
+          const length = project.arrangement.masterFrames
+          return <div key={i} className="draft-part" data-slot={i}>
+            {stem ? <RecordingCover stem={stem} /> : <span />}
+            <span>{stem?.title ?? parts[i]}</span>
+            <span className="draft-span" aria-hidden="true">
+              <span style={{
+                marginLeft: track.startFrame / length * 100 + '%',
+                width: (track.outFrame - track.inFrame) / length * 100 + '%',
+                opacity: track.mute ? .25 : 1,
+              }} />
+            </span>
+            <span>{track.mute ? 'Muted' : Math.round(track.gainQ16 * 100 / 65536) + '%'}</span>
+          </div>
+        })}
+      </div>
       <div className="pw-inline">
         <label>Switch project
           <select className="sp-select" value={project.id} onChange={e => {
