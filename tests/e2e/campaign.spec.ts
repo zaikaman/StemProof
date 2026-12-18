@@ -15,7 +15,9 @@ test('multi-file offline review downloads from #listen, switches campaign and re
 
   for (const id of ['A', 'B']) {
     await page.getByRole('button', { name: 'Campaign ' + id, exact: true }).click()
-    await page.getByText('Save this comparison for offline review').click()
+    const offline = page.getByRole('button', { name: 'Review offline' })
+    await offline.click()
+    await expect(page.getByRole('dialog', { name: 'Offline review for Campaign ' + id })).toBeVisible()
     await expect(page.getByRole('button', { name: /\.spcheck$/i })).toHaveCount(0)
     const [briefFile] = await Promise.all([
       page.waitForEvent('download'),
@@ -38,6 +40,7 @@ test('multi-file offline review downloads from #listen, switches campaign and re
       }
     }
     await page.keyboard.press('Escape')
+    await expect(offline).toBeFocused()
   }
 
   await page.goto(pathToFileURL('dist/product/offline/verifier.html').href + '#verify')

@@ -185,7 +185,7 @@ html.dark .demo {
   flex-wrap: wrap;
   border-bottom: 1px solid var(--border-muted);
 }
-.demo-verdict strong { font-weight: 580; font-size: 18px; }
+.demo-verdict strong { flex-grow: 1; font-weight: 580; font-size: 18px; }
 .demo-checks { table-layout: fixed; }
 .demo-checks.sp-table :is(td, th) { padding: 10px 4px; font-size: 15px; }
 .demo-checks.sp-table :is(th,td):not(:first-child) { text-align: center; }

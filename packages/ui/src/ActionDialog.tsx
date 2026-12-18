@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 
 type Props = {
   label: string
+  icon?: ReactNode
   title?: string
   description: string
   children: ReactNode
@@ -11,10 +12,13 @@ type Props = {
   wide?: boolean
 }
 
-export function ActionDialog({ label, title, description, children, wide, ...controls }: Props) {
+export function ActionDialog({ label, icon, title, description, children, wide, ...controls }: Props) {
   return (
     <Dialog.Root {...controls}>
-      <Dialog.Trigger className="fc-btn fc-btn-secondary fc-btn-sm">{label}</Dialog.Trigger>
+      <Dialog.Trigger className="fc-btn fc-btn-secondary fc-btn-sm">
+        {icon}
+        {label}
+      </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="scrim" />
         <Dialog.Content className={'inspector action-dialog' + (wide ? ' inspector-wide' : '')}>

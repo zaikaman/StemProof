@@ -8,6 +8,7 @@ import {
   Dialog,
   IconArrowLeft,
   IconArrowRight,
+  IconDownload,
   IconFile,
   IconInfo,
   IconX,
@@ -85,7 +86,7 @@ export function Listening() {
   const campaign = files && session.files.brief === files.alternate ? 'B' : 'A'
   const target = campaign === 'A' ? 'wav-a' : 'wav-b'
   const candidate = campaign === 'A' ? left : right
-  const changed = files && session.files[target] !== files[target]
+  const changed = !!files && session.files[target] !== files[target]
 
   function showStep(index: number) {
     if (changed && files && index !== 2) session.select(target, files[target])
@@ -250,7 +251,7 @@ export function Listening() {
                     </h1>
                     <p>
                       {step === 2
-                        ? 'Switch campaigns. The payments stay valid, but the license you need changes. Try it offline.'
+                        ? 'Switch campaigns. The payments stay valid, but the license you need changes.'
                         : 'Each purchase covers a different campaign. Only one license matches your client’s brief.'}
                     </p>
                   </div>
@@ -277,6 +278,9 @@ export function Listening() {
                       </div>
                     )}
                     <strong role="status">{verdict}</strong>
+                    {step === 2 && (
+                      <OfflineReview files={files} campaign={campaign} changed={changed} />
+                    )}
                   </div>
                   <DemoChecks left={left} right={right} campaign={campaign} open={setPaymentSlot} />
                 </div>
@@ -320,63 +324,6 @@ export function Listening() {
                       loadExtras={extrasRef.current ? () => extrasRef.current! : undefined}
                     />
                   )}
-                  <ActionDialog
-                    label={
-                      changed ? 'Download original replay files' : 'Save this comparison for offline review'
-                    }
-                    description="Recheck these past Stellar testnet purchases on your device."
-                  >
-                    <p className="room-note my-3">
-                      {changed &&
-                        'These downloads contain the unchanged originals. The one-sample edit stays in this tab. '}
-                      Open the offline verifier and drop Master A.wav, Master B.wav, Campaign {campaign}{' '}
-                      brief.json, and review-kit.spteam together. Use the included review kit only for this demo.
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {(['a', 'b'] as const).map((id) => (
-                        <button
-                          key={id}
-                          className="fc-btn fc-btn-secondary fc-btn-sm"
-                          onClick={() => download(files[`wav-${id}`], 'Master ' + id.toUpperCase() + '.wav')}
-                        >
-                          Master {id.toUpperCase()}.wav
-                        </button>
-                      ))}
-                      <button
-                        className="fc-btn fc-btn-secondary fc-btn-sm"
-                        onClick={() =>
-                          download(
-                            campaign === 'A' ? files.brief : files.alternate,
-                            'Campaign ' + campaign + ' brief.json',
-                          )
-                        }
-                      >
-                        Campaign {campaign} brief.json
-                      </button>
-                      <button
-                        className="fc-btn fc-btn-secondary fc-btn-sm"
-                        onClick={() =>
-                          void Promise.all([files.policy.arrayBuffer(), files.validators.arrayBuffer()]).then(
-                            ([policy, validators]) =>
-                              download(
-                                new Blob([reviewKit(new Uint8Array(policy), new Uint8Array(validators))]),
-                                'review-kit.spteam',
-                              ),
-                          )
-                        }
-                      >
-                        Review kit
-                      </button>
-                      <a
-                        className="fc-btn fc-btn-secondary fc-btn-sm"
-                        href="./downloads/verifier.html"
-                        download="verifier.html"
-                      >
-                        Offline verifier
-                      </a>
-                    </div>
-                  </ActionDialog>
-
                   <section className="study-report" key={campaign}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h2>Reports for Campaign {campaign}</h2>
@@ -544,5 +491,74 @@ export function Listening() {
         </Dialog.Portal>
       </Dialog.Root>
     </AppShell>
+  )
+}
+
+function OfflineReview({
+  files,
+  campaign,
+  changed,
+}: {
+  files: ComparisonCore
+  campaign: 'A' | 'B'
+  changed: boolean
+}) {
+  return (
+    <ActionDialog
+      icon={<IconDownload size={14} />}
+      label={changed ? 'Download originals' : 'Review offline'}
+      title={'Offline review for Campaign ' + campaign}
+      description="Recheck these past Stellar testnet purchases on your device."
+    >
+      <p className="room-note my-3">
+        {changed &&
+          'These downloads contain the unchanged originals. The one-sample edit stays in this tab. '}
+        Open the offline verifier and drop Master A.wav, Master B.wav, Campaign {campaign}{' '}
+        brief.json, and review-kit.spteam together. Use the included review kit only for this demo.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {(['a', 'b'] as const).map((id) => (
+          <button
+            key={id}
+            className="fc-btn fc-btn-secondary fc-btn-sm"
+            onClick={() => download(files[`wav-${id}`], 'Master ' + id.toUpperCase() + '.wav')}
+          >
+            Master {id.toUpperCase()}.wav
+          </button>
+        ))}
+        <button
+          className="fc-btn fc-btn-secondary fc-btn-sm"
+          onClick={() =>
+            download(
+              campaign === 'A' ? files.brief : files.alternate,
+              'Campaign ' + campaign + ' brief.json',
+            )
+          }
+        >
+          Campaign {campaign} brief.json
+        </button>
+        <button
+          className="fc-btn fc-btn-secondary fc-btn-sm"
+          onClick={() =>
+            void Promise.all([files.policy.arrayBuffer(), files.validators.arrayBuffer()]).then(
+              ([policy, validators]) =>
+                download(
+                  new Blob([reviewKit(new Uint8Array(policy), new Uint8Array(validators))]),
+                  'review-kit.spteam',
+                ),
+            )
+          }
+        >
+          Review kit
+        </button>
+        <a
+          className="fc-btn fc-btn-secondary fc-btn-sm"
+          href="./downloads/verifier.html"
+          download="verifier.html"
+        >
+          Offline verifier
+        </a>
+      </div>
+    </ActionDialog>
   )
 }
