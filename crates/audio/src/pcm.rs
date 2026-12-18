@@ -45,3 +45,29 @@ impl Pcm<'_, 1> {
         Some(i16::from_le_bytes([self.0[j], self.0[j + 1]]))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn commercial_lengths_are_exact_for_sources_and_masters() {
+        assert_eq!(MAX, 120 * 48_000);
+        let bytes = vec![0; (MAX + 1) * 4];
+        for frames in [60 * 48_000, MAX] {
+            assert_eq!(
+                mono(&bytes[..frames * 2], 48000, 1).unwrap().frames() as usize,
+                frames
+            );
+            assert_eq!(
+                stereo(&bytes[..frames * 4]).unwrap().frames() as usize,
+                frames
+            );
+        }
+        assert_eq!(
+            mono(&bytes[..(MAX + 1) * 2], 48000, 1).unwrap_err(),
+            "PCM_LENGTH"
+        );
+        assert_eq!(stereo(&bytes).unwrap_err(), "PCM_LENGTH");
+    }
+}

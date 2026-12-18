@@ -32,7 +32,7 @@ test('integer frames, bounds and coalesced gestures leave paid inputs unchanged'
   state().edit(1, { mute: true })
   expect(state().revision).toBeGreaterThan(revision)
   expect(state().render).toBeUndefined()
-  expect(state().accept({ revision, pcm: new Uint8Array(4), hash: '', signals: [], clipped: 0 })).toBe(false)
+  expect(state().accept({ revision, pcm: new Uint8Array(4), hash: '', signals: [], clipped: 0, peakDb: -Infinity })).toBe(false)
   state().restore()
   expect(state().dirty).toBe(false)
   expect(paid).toEqual({ flags: [127, 127, 127], fixed: null })

@@ -2,12 +2,10 @@ import { serve } from '@hono/node-server'
 import {
   S3Client,
   HeadBucketCommand,
-  GetObjectCommand,
-  PutObjectCommand,
-  DeleteObjectCommand,
 } from '@aws-sdk/client-s3'
 import postgres from 'postgres'
-import { catalog, seedDefaultStems, type Storage } from './catalog.ts'
+import { catalog, seedDefaultStems } from './catalog.ts'
+import { r2Storage } from './r2.ts'
 import { pruneReviews } from './reviews.ts'
 import { hostedReceipts } from './hostedReceipts.ts'
 
@@ -23,20 +21,7 @@ const sql = postgres(config.database, {
 })
 const r2 = new S3Client(config.storage)
 await r2.send(new HeadBucketCommand({ Bucket }))
-const storage: Storage = {
-  async get(Key) {
-    const data = await r2.send(new GetObjectCommand({ Key, Bucket }))
-    if (!data.Body || !data.ContentLength || data.ContentLength > 42 * 1024 * 1024)
-      throw Error('Invalid file')
-    return data.Body.transformToByteArray()
-  },
-  async put(Key, Body) {
-    await r2.send(new PutObjectCommand({ Key, Body, Bucket, ContentType: 'audio/wav', IfNoneMatch: '*' }))
-  },
-  async remove(Key) {
-    await r2.send(new DeleteObjectCommand({ Key, Bucket }))
-  },
-}
+const storage = r2Storage(r2, Bucket)
 await seedDefaultStems(sql, storage)
 const app = catalog(sql, storage, origin)
 const receiptShutdown = new AbortController()

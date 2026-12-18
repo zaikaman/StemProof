@@ -1,3 +1,4 @@
+import { buffer } from 'node:stream/consumers'
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { Keypair, StrKey } from '@stemproof/stellar'
@@ -560,7 +561,7 @@ describe('Marketplace catalog discovery & musician profiles', () => {
         return val
       },
       async put(key, bytes) {
-        storedObjects.set(key, bytes)
+        storedObjects.set(key, bytes instanceof Uint8Array ? bytes : await buffer(bytes))
       },
       async remove(key) {
         storedObjects.delete(key)

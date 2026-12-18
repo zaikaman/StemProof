@@ -1,10 +1,10 @@
-import { RATE } from '../timeline/units'
+import { RATE, MAX_FRAMES } from '../timeline/units'
 
 const isLittleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1
 const SAMPLE_SCALE = 1 / 32768
 
 export function previewBuffer(context: AudioContext, pcm: Uint8Array) {
-  if (!pcm.length || pcm.length % 4 || pcm.length > RATE * 30 * 4) throw Error('Invalid stereo preview.')
+  if (!pcm.length || pcm.length % 4 || pcm.length > MAX_FRAMES * 4) throw Error('Invalid stereo preview.')
   const frameCount = pcm.length / 4
   const buffer = context.createBuffer(2, frameCount, RATE)
   const left = buffer.getChannelData(0)

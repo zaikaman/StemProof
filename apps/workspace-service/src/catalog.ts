@@ -18,7 +18,7 @@ import type { Purchase } from '../../../packages/stellar/src/types.ts'
 
 export interface Storage {
   get(key: string): Promise<Uint8Array>
-  put(key: string, bytes: Uint8Array): Promise<void>
+  put(key: string, bytes: Uint8Array | AsyncIterable<Uint8Array>): Promise<void>
   remove(key: string): Promise<void>
 }
 const file = (name: string) => readFileSync(new URL('../../../' + name, import.meta.url))
@@ -467,10 +467,16 @@ function formatStemRow(row: RawStemRow) {
 export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
   const app = new Hono()
   app.use('/api/v2/*', cors({ origin }))
-  app.use('/api/v2/reviews', bodyLimit({ maxSize: 140 * 1024 * 1024 }))
+  const uploadLimit = bodyLimit({
+    maxSize: 24 * 1024 * 1024,
+    onError: (c) => c.json({ error: 'Upload exceeds 24 MiB' }, 413),
+  })
   app.use('/api/v2/reviews/:token/*', bodyLimit({ maxSize: 16 * 1024 }))
   app.route('/api/v2/reviews', reviews(sql, storage))
-  app.use('/api/v2/*', bodyLimit({ maxSize: 4 * 1024 * 1024 }), compress())
+  const requestLimit = bodyLimit({ maxSize: 4 * 1024 * 1024 })
+  app.use('/api/v2/*', (c, next) =>
+    c.req.path === '/api/v2/stems' && c.req.method === 'POST'
+      ? uploadLimit(c, next) : requestLimit(c, next), compress())
   app.onError((e, c) =>
     c.json(
       { error: e instanceof z.ZodError ? 'Invalid input' : 'Service unavailable' },

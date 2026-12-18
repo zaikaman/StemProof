@@ -31,8 +31,8 @@ const progress = {
   sign: 'Signing and verifying both editions…',
 }
 const fields = [
-  ['wav', 'Production WAV', '.wav', 'Private or stripped WAV · 40 MiB max'],
-  ['backup', 'Evidence backup', '.stpf', 'Optional for a private WAV · 32 MiB max'],
+  ['wav', 'Production WAV', '.wav', 'Private or stripped WAV · 96 MiB max'],
+  ['backup', 'Evidence backup', '.stpf', 'Optional for a private WAV · 60 MiB max'],
   ['brief', 'Client brief', '.json', 'Campaign, recipient and use date'],
   ['policy', 'Trust policy', '.json', 'Independently confirmed deployment'],
   ['validators', 'Validators', '.toml', 'Matching validator snapshot'],

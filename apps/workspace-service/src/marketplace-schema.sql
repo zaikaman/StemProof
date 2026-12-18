@@ -107,3 +107,12 @@ ALTER TABLE review_links
   ADD COLUMN IF NOT EXISTS pruned_at timestamptz;
 ALTER TABLE review_versions ADD COLUMN IF NOT EXISTS preview_sha256 text;
 CREATE INDEX IF NOT EXISTS review_expiry_idx ON review_links (expires_at) WHERE pruned_at IS NULL;
+
+-- Track private objects until the link and all versions commit together.
+CREATE TABLE IF NOT EXISTS review_uploads (
+  id uuid PRIMARY KEY,
+  preview_count integer NOT NULL CHECK (preview_count BETWEEN 1 AND 6),
+  has_delivery boolean NOT NULL,
+  expires_at timestamptz NOT NULL DEFAULT now() + interval '1 hour'
+);
+CREATE INDEX IF NOT EXISTS review_upload_expiry_idx ON review_uploads (expires_at);

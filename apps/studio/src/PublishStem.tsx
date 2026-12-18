@@ -11,7 +11,8 @@ import { StrKey, type PayoutWallet } from '@stemproof/stellar'
 import { standingGrantDigest, agreementDigest, verifyStandingGrant } from '@stemproof/generated/stemproof.js'
 import { unhex } from './keys/keyfile'
 import { formatXlm } from './orders/money'
-import { normalize } from './catalog/audioConvert'
+import { formatDb } from './audio/levels'
+import { formats, normalize } from './catalog/audioConvert'
 import { analyzeAudio, type AudioAnalysis } from './catalog/audioAnalysis'
 import {
   publisherOriginal,
@@ -199,10 +200,11 @@ export function PublishStem({
         setAnalysis(detected)
         setBpm(detected.bpm !== null ? String(detected.bpm) : '')
         setMusicalKey(detected.musicalKey ?? '')
-        name(file.name.replace(/\.wav$/i, ''))
+        name(file.name.replace(/\.[^.]+$/, ''))
       }
-    } catch {
-      if (seq.current === n) fail('Could not decode this recording. Choose a WAV up to 128 MiB.')
+    } catch (e) {
+      if (seq.current === n) fail(e instanceof Error && e.message.startsWith('Choose ')
+        ? e.message : 'Could not decode this recording. Try exporting it as PCM WAV.')
     }
   }
 
@@ -394,13 +396,13 @@ export function PublishStem({
                 <span className="sg-wave">
                   <Wave pcm={audio.pcm} count={280} />
                 </span>
-                {audio.summary} · {(audio.frames / 48000).toFixed(2)} s
+                {audio.summary} · 48 kHz · {(audio.frames / 48000).toFixed(2)} s
               </>
             ) : (
               <>
                 <IconUpload size={25} />
-                Drop a WAV here
-                <span className="sp-field-hint">Up to 30 seconds · 48 kHz mono · 16-bit PCM</span>
+                Drop a recording here
+                <span className="sp-field-hint">WAV, FLAC, AIFF, MP3 or OGG · Up to 120 seconds · 128 MiB</span>
               </>
             )}
             <span className="fc-btn fc-btn-secondary fc-btn-sm">
@@ -409,9 +411,9 @@ export function PublishStem({
             <input
               ref={recordingInputRef}
               className="sr-only"
-              aria-label="Choose WAV"
+              aria-label="Choose WAV, FLAC, AIFF, MP3 or OGG"
               type="file"
-              accept=".wav"
+              accept={formats}
               onChange={(e) => {
                 void load(e.target.files?.[0])
                 e.target.value = ''
@@ -449,6 +451,21 @@ export function PublishStem({
                       <strong>Duration</strong>
                       <span className="sp-mono">{analysis.durationSeconds.toFixed(2)} s</span>
                     </span>
+                  </div>
+                  <div className="sg-analysis-metrics sg-levels" role="group" aria-label="Recording levels">
+                    <span className="sg-analysis-metric">
+                      <strong>Peak</strong>
+                      <span className="sp-mono">{formatDb(audio.peakDb)} dBFS</span>
+                    </span>
+                    <span className="sg-analysis-metric">
+                      <strong>RMS</strong>
+                      <span className="sp-mono">{formatDb(audio.rmsDb)} dBFS</span>
+                    </span>
+                    <span className="sg-analysis-metric">
+                      <strong>Integrated</strong>
+                      <span className="sp-mono">{formatDb(audio.lufs)} LUFS</span>
+                    </span>
+                    {audio.clipping && <span role="status">Clipping risk. Lower the source level before publishing.</span>}
                   </div>
                   <p className="sp-field-hint">
                     Estimated locally from PCM. Confirm or edit below before signing.

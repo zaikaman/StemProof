@@ -2,21 +2,26 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { useStore } from 'zustand'
 import { IconPause, IconPlay, LoadingNote } from '@stemproof/ui'
 import { transport } from '../audio/transport'
-import { duration } from './units'
+import { peakOf, formatDb } from '../audio/levels'
+import { duration, RATE } from './units'
 import { FrameInput } from './Track'
-import type { TimelineStore } from './store'
+import type { Render, TimelineStore } from './store'
 
 export function Transport({
   store,
+  render,
   locked,
   root,
 }: {
   store: TimelineStore
+  render: Render | undefined
   locked: boolean
   root: RefObject<HTMLElement | null>
 }) {
   const masterFrames = useStore(store, (s) => s.recipe.masterFrames)
-  const render = useStore(store, (s) => s.render)
+  const current = useRef(render)
+  const meter = useRef<HTMLDivElement>(null)
+  const reading = useRef<HTMLSpanElement>(null)
   const edit = useStore(store, (s) => s.edit)
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState(false)
@@ -27,7 +32,19 @@ export function Transport({
   const timeRef = useRef<HTMLSpanElement | null>(null)
   const seekRef = useRef<HTMLInputElement | null>(null)
 
-  function syncFrame(value: number) {
+  function syncFrame(value: number, running = false) {
+    const mix = current.current
+    if (mix && meter.current && reading.current) {
+      // Measure the last 100 ms of both channels, before monitor gain.
+      const end = Math.min(mix.pcm.length / 4, Math.floor(value))
+      const start = Math.max(0, end - RATE / 10)
+      const peak = running
+        ? peakOf(new Int16Array(mix.pcm.buffer, mix.pcm.byteOffset + start * 4, (end - start) * 2))
+        : mix.peakDb
+      reading.current.textContent = formatDb(peak) + ' dBFS'
+      meter.current.style.setProperty('--level', String(Math.max(0, 1 + peak / 60)))
+      meter.current.classList.toggle('mix-clip', peak >= -0.3)
+    }
     frameRef.current = value
     const total = masterFramesRef.current
     const clamped = Math.min(value, total)
@@ -43,7 +60,7 @@ export function Transport({
     () =>
       transport(
         (value, running) => {
-          syncFrame(value)
+          syncFrame(value, running)
           if (running !== playingRef.current) {
             playingRef.current = running
             setPlaying(running)
@@ -54,6 +71,7 @@ export function Transport({
     [],
   )
   useLayoutEffect(() => {
+    current.current = render
     player.replace(render?.pcm)
   }, [player, render])
   useLayoutEffect(() => {
@@ -94,13 +112,16 @@ export function Transport({
         <span ref={timeRef} className="sp-mono">
           {duration(frameRef.current)} / {duration(masterFrames)}
         </span>
-        <span className={render?.clipped ? 'mix-clip' : ''}>
-          {render ? (
-            render.clipped ? 'Clipping detected. Lower the volume.' : 'No clipping'
-          ) : (
-            <LoadingNote as="span" compact label="Rendering…" />
-          )}
-        </span>
+        {render ? (
+          <div className="mix-master" ref={meter} role="group" aria-label="Master peak">
+            <span>Master</span>
+            <span className="mix-level" aria-hidden="true" />
+            <span className="sp-mono" ref={reading} />
+            {render.peakDb >= -0.3 && (
+              <span className="mix-clip">{render.clipped ? 'Clipping detected' : 'Clipping risk'}. Lower the volume.</span>
+            )}
+          </div>
+        ) : <LoadingNote as="span" compact label="Rendering…" />}
         <FrameInput
           seconds
           name="Mix length (seconds)"

@@ -1,6 +1,6 @@
 import { originalMix, type Arrangement, type Track, type Source } from '../orders/project'
 import { unhex } from '../keys/keyfile'
-import { clamp, UNITY, RATE } from './units'
+import { clamp, UNITY, MAX_FRAMES } from './units'
 
 export type License = { flags: number[]; fixed: Arrangement | null }
 
@@ -37,7 +37,7 @@ export function command(
   patch: Partial<Track> | 'reset' | number,
 ) {
   if (license?.fixed) throw Error('This original is locked. License a new arrangement to change it.')
-  if (typeof patch === 'number') return { ...r, masterFrames: clamp(patch, minLength(r), RATE * 30) }
+  if (typeof patch === 'number') return { ...r, masterFrames: clamp(patch, minLength(r), MAX_FRAMES) }
   const old = r.tracks[slot],
     source = sources[slot]
   if (!old || !source) throw Error('Select a track.')

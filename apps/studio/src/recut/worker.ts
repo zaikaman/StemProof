@@ -19,8 +19,8 @@ async function read(file: File | undefined, limit = 131072) {
 
 async function load(files: Selection) {
   return openOriginal({
-    wav: await read(files.wav, 40 << 20),
-    ...(files.backup && { backup: await read(files.backup, 32 << 20) }),
+    wav: await read(files.wav, 96 << 20),
+    ...(files.backup && { backup: await read(files.backup, 60 << 20) }),
     brief: await read(files.brief), policy: await read(files.policy), validators: await read(files.validators),
   })
 }

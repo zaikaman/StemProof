@@ -21,10 +21,16 @@ try {
     }
     if ($LASTEXITCODE){throw 'Test database unavailable'}
     $env:PGTESTPASSWORD=$token
-    node "$PSScriptRoot/test/catalog.live.mjs" $port --docker --check
+    $image='rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c'
+    $objectStore=docker run -d --rm -p 127.0.0.1::9000 -e RUSTFS_ACCESS_KEY=reviewtest -e "RUSTFS_SECRET_KEY=$token" $image
+    if ($LASTEXITCODE) { throw 'Cannot launch disposable object storage' }
+    $s3Port=(docker port $objectStore 9000/tcp).Split(':')[-1]
+    if ($LASTEXITCODE -or -not $s3Port) { throw 'Cannot inspect disposable object storage port' }
+    node "$PSScriptRoot/test/catalog.live.mjs" $port --docker --check --s3-port $s3Port
     if ($LASTEXITCODE){throw 'Catalog tests failed'}
     node "$PSScriptRoot/test/hosted-receipts.test.ts" $port $token
     if ($LASTEXITCODE){throw 'Hosted receipt checks failed'}
 }finally{
+    if ($objectStore) { docker stop $objectStore | Out-Null }
     docker stop $container | Out-Null
 }

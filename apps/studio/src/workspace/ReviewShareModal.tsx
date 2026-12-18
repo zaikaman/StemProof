@@ -33,7 +33,6 @@ async function audition(v: MixVersion, catalog: Stem[]) {
   header.setUint32(36, 0x64617461) // data
   header.setUint32(40, pcm.length, true)
   const wav = new Blob([header, new Uint8Array(pcm)], { type: 'audio/wav' })
-  if (wav.size > 16 * 1024 * 1024) throw Error('Choose a shorter mix. Each preview must fit in 16 MiB.')
   return { wav, label: v.label, notes: v.notes, recipeHex: hex(bytes), durationSeconds: v.arrangement.masterFrames / 48000 }
 }
 
@@ -108,7 +107,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, close }: Pr
     if (match && file) {
       const { j, deliveryIndex } = match
       const { policy, validators } = j.setup
-      if (file.size > 42 * 1024 * 1024) throw Error('Choose a signed WAV up to 42 MiB.')
+      if (file.size > 96 * 1024 * 1024) throw Error('Choose a signed WAV up to 96 MiB.')
       const bytes = await file.arrayBuffer()
       const { report, manifest } = JSON.parse(review(new Uint8Array(bytes), undefined, enc(j.brief), policy, validators))
       if (report.overall !== 'pass' || report.context.orderDigest !== j.digest ||
@@ -163,7 +162,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, close }: Pr
         </select></label>
         {match ? <>
           <label>Signed WAV<input key={attachment} type="file" accept=".wav" onChange={e => setFile(e.target.files?.[0])} /></label>
-          <p className="sp-field-hint">Anyone with the link can download the WAV, recordings, agreements, brief and kit. Send only to the named recipient.</p>
+          <p className="sp-field-hint">Signed WAV up to 96 MiB. Anyone with the link can download the WAV, recordings, agreements, brief and kit. Send only to the named recipient.</p>
         </> : <p className="sp-field-hint">Anyone with the link can listen, comment and decide. Only matching purchases with verified evidence appear here.</p>}
         <button className="fc-btn fc-btn-primary" disabled={!ids.length || !!attachment && (!match || !file)} onClick={() => run(share)}>
           {busy ? 'Working…' : 'Create link'}

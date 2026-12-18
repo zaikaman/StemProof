@@ -1,3 +1,4 @@
+import { audition, longRecipe, roundTrip } from './reviewRoundTrip.mjs'
 // Operator-only Stellar Testnet exercise. A durable hash prevents a retry from paying twice.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -50,26 +51,42 @@ export async function settle(base, studio, run) {
   const { policy, validators } = await (await get(api + 'trust')).json()
   const nodes = Buffer.from(validators)
   wasm.validatePolicy(enc(policy), nodes)
-  const seed = JSON.parse(readFileSync('fixtures/catalog.json'))[0]
-  seed.grant.payee = musician.publicKey()
-  seed.grant.musician = hex(musician.rawPublicKey())
+  const longReview = process.argv.includes('--long-review')
+  const seeds = JSON.parse(readFileSync('fixtures/catalog.json'))
+  function recording(slot) {
+    const name = ['drums', 'bass', 'keys'][slot]
+    const wav = readFileSync('fixtures/audio/' + name + '.wav')
+    if (!longReview) return wav
+    const { offset, frames } = JSON.parse(wasm.importMono(wav))
+    const pcm = Buffer.alloc(120 * 48000 * 2)
+    pcm.fill(wav.subarray(offset, offset + frames * 2))
+    return wasm.monoWav(pcm)
+  }
   const { networkId, checkout, nativeSac, epoch: profile } = net
   const editor = hex(payer.rawPublicKey())
   if (!existsSync(state)) {
     const now = Math.floor(Date.now() / 1000)
-    seed.grant.validFrom = String(now - 60)
-    seed.grant.validUntil = String(now + 365 * 86400)
-    seed.title = 'Tight Kit · ' + run
-    seed.grantSignature = sign(musician, 'publish stem', wasm.standingGrantDigest(enc(seed.grant)))
-    const form = new FormData()
-    form.set('metadata', JSON.stringify(seed))
-    form.set('audio', new Blob([readFileSync('fixtures/audio/drums.wav')]), 'drums.wav')
-    const { id } = await (await get(api + 'stems', { method: 'POST', body: form })).json()
+    const published = []
+    for (const slot of longReview ? [0, 1, 2] : [0]) {
+      const signer = slot === 0 ? musician : key(slot)
+      const listing = seeds[slot]
+      const audio = recording(slot)
+      Object.assign(listing.grant, {
+        payee: signer.publicKey(), musician: hex(signer.rawPublicKey()),
+        source: JSON.parse(wasm.importMono(audio)).digest,
+        validFrom: String(now - 60), validUntil: String(now + 365 * 86400),
+      })
+      listing.title += ' · ' + run
+      listing.grantSignature = sign(signer, 'publish stem', wasm.standingGrantDigest(enc(listing.grant)))
+      const form = new FormData()
+      form.set('metadata', JSON.stringify(listing))
+      form.set('audio', new Blob([audio]), 'recording.wav')
+      published.push((await (await get(api + 'stems', { method: 'POST', body: form })).json()).id)
+    }
+    const id = published[0]
     const rows = await (await get(api + 'stems')).json()
-    const stems = [
-      rows.find((s) => s.id === id),
-      ...[1, 2].map((i) => rows.find((s) => s.seeded && s.grant.slot === i && s.grant.allowedFlags === 127)),
-    ]
+    const stems = [0, 1, 2].map(i => rows.find(s => published[i] ? s.id === published[i]
+      : s.seeded && s.grant.slot === i && s.grant.allowedFlags === 127))
     if (studio) {
       const browser = await chromium.launch()
       try {
@@ -113,13 +130,16 @@ export async function settle(base, studio, run) {
       items.reduce((n, x) => n + BigInt(x.price), 0n),
       90000000n,
     )
-    writeFileSync(state, enc({ order: { profile, purchase, privateTerms }, brief, stems }), { flag: 'wx' })
+    writeFileSync(state, enc({ order: { profile, purchase, privateTerms }, brief, stems, longReview }), { flag: 'wx' })
   }
-  const { order, brief, stems } = JSON.parse(readFileSync(state))
+  const saved = JSON.parse(readFileSync(state))
+  assert.equal(Boolean(saved.longReview), longReview, 'Resume the original run mode')
+  const { order, brief, stems } = saved
   const { purchase, privateTerms } = order
   const digest = wasm.validateOrder(enc(order), enc(policy))
   const ids = []
   const pcm = []
+  const previews = []
   for (const stem of stems) {
     const rows = await (await get(api + 'stems')).json()
     let id = rows.find((s) => s.grantSignature === stem.grantSignature)?.id
@@ -127,13 +147,14 @@ export async function settle(base, studio, run) {
       const { grant, grantSignature, artistName, title, agreement } = stem
       const form = new FormData()
       form.set('metadata', JSON.stringify({ grant, grantSignature, artistName, title, agreement }))
-      form.set('audio', new Blob([readFileSync('fixtures/audio/drums.wav')]), 'drums.wav')
+      form.set('audio', new Blob([recording(grant.slot)]), 'recording.wav')
       id = (await (await get(api + 'stems', { method: 'POST', body: form })).json()).id
     }
     ids.push(id)
     const wav = Buffer.from(await (await get(api + 'stems/' + id + '/preview')).arrayBuffer())
     const info = JSON.parse(wasm.importMono(wav))
     assert.notEqual(info.digest, stem.grant.source)
+    previews.push(wav.subarray(info.offset, info.offset + 2 * info.frames))
   }
   const path = dir + 'hash'
   if (!existsSync(path)) {
@@ -181,7 +202,7 @@ export async function settle(base, studio, run) {
   }
   const proof = Buffer.from(await (await get(endpoint + '/bundle')).arrayBuffer())
   wasm.verifySettlement(enc(order), txHash, proof, enc(policy), nodes)
-  const recipe = Buffer.from('0100000afc80' + '00000000000afc80000000000001000000'.repeat(3), 'hex')
+  const recipe = longReview ? longRecipe() : Buffer.from('0100000afc80' + '00000000000afc80000000000001000000'.repeat(3), 'hex')
   const mix = wasm.renderMix(recipe, ...pcm)
   const masterDigest = JSON.parse(mix.info).hash
   mix.free()
@@ -198,6 +219,12 @@ export async function settle(base, studio, run) {
   const wav = ctx.write('private', enc(manifest), ...pcm)
   ctx.free()
   writeFileSync(dir + 'licensed.wav', wav)
+  if (longReview) {
+    assert(pcm.every(source => source.length === 120 * 48000 * 2))
+    assert(wav.length > 42 * 1024 ** 2)
+    await roundTrip({ base, dir, payer, wav, brief, policy, validators,
+      previews: [audition(recipe, previews, 'Two-minute signed mix')] })
+  }
   for (const [b, expected] of [
     [brief, 'pass'],
     [{ ...brief, campaignId: random() }, 'fail'],

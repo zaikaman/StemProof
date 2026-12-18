@@ -9,6 +9,7 @@ export type Render = {
   signals: string[]
   hash: string
   clipped: number
+  peakDb: number
 }
 interface Timeline {
   recipe: Arrangement

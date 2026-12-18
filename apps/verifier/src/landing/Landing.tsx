@@ -42,7 +42,7 @@ const questions = [
   ],
   [
     'What recordings can I use?',
-    'Pick drums, bass and keys from the catalog. To publish your own WAV, preview the first 30 seconds converted to 48 kHz mono PCM16.',
+    'Pick drums, bass and keys from the catalog. Publish up to 120 seconds of audio and preview the full recording in 48 kHz mono PCM16.',
   ],
   [
     'Can I pay musicians with real money?',

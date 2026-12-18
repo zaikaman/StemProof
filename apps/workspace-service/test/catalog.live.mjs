@@ -1,5 +1,5 @@
 import postgres from 'postgres'
-import { readFile, writeFile, mkdtemp, unlink } from 'node:fs/promises'
+import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
@@ -32,7 +32,7 @@ const dir = await mkdtemp(join(tmpdir(), 'stemproof-catalog-'))
 const storage = {
   get: (key) => readFile(join(dir, encodeURIComponent(key))),
   put: (key, b) => writeFile(join(dir, encodeURIComponent(key)), b, { flag: 'wx' }),
-  remove: (key) => unlink(join(dir, encodeURIComponent(key))),
+  remove: (key) => rm(join(dir, encodeURIComponent(key)), { force: true }),
 }
 
 const origin = process.env.STUDIO_ORIGIN ?? 'http://127.0.0.1:5173'
@@ -49,6 +49,10 @@ invalid.set('metadata', JSON.stringify({ ...all[0], grantSignature: '00'.repeat(
 assert.equal((await check.request('/api/v2/stems', { method: 'POST', body: invalid })).status, 400)
 assert.equal((await check.request('/api/v2/orders?payer=invalid')).status, 400)
 if (process.argv.includes('--check')) {
+  if (process.argv.includes('--s3-port')) {
+    const { checkStorage } = await import('./reviewStorage.mjs')
+    await checkStorage(sql, dir, Number(process.argv[process.argv.indexOf('--s3-port') + 1]))
+  }
   await sql.end()
   console.log('Verified catalog seeding, downloaded PCM and input rejection')
 } else {

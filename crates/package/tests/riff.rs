@@ -94,3 +94,28 @@ fn arrays_cannot_replace_named_objects() {
     let array = serde_json::json!([m["schema"], m["purchase"], m["privateTerms"], m["edition"]]);
     assert!(Manifest::decode(array.to_string().as_bytes()).is_err());
 }
+
+#[test]
+fn full_length_private_package_round_trip() {
+    let (_, embedded) = read(include_bytes!("../../../fixtures/masters/a.wav")).unwrap();
+    let original = Evidence::parse(embedded.unwrap()).unwrap();
+    let source = vec![1; stemproof_package::limits::MONO];
+    let master = vec![3; source.len() * 2];
+    let evidence = Evidence {
+        manifest: original.manifest,
+        sources: [&source; 3],
+        proof: original.proof,
+    }
+    .encode()
+    .unwrap();
+    let wav = write(&master, Some(&evidence)).unwrap();
+    // The master plus three source tracks already exceed a single 42 MiB object.
+    assert!(wav.len() > 42 << 20);
+    assert!(wav.len() <= stemproof_package::limits::WAV);
+    let (pcm, embedded) = read(&wav).unwrap();
+    assert_eq!(pcm, master);
+    assert_eq!(
+        Evidence::parse(embedded.unwrap()).unwrap().sources,
+        [&source[..]; 3]
+    );
+}

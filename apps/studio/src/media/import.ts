@@ -20,10 +20,10 @@ export async function importMonoFile(file: File, expectedDigest?: string): Promi
     if (error instanceof BindingError) {
       const code = error.code
       error.free()
-      if (code === 'PCM_LENGTH') throw Error('Use 1 frame to 30 seconds of aligned mono PCM16 audio.')
+      if (code === 'PCM_LENGTH') throw Error('Use 1 frame to 120 seconds of aligned mono PCM16 audio.')
       if (code !== 'BAD_FORMAT') throw Error('Damaged or unsupported WAV (' + code + '). Export a new mono PCM16 WAV at 48 kHz.')
     }
-    throw new Error('Choose a valid mono PCM16 WAV at 48 kHz, up to 30 seconds.')
+    throw new Error('Choose a valid mono PCM16 WAV at 48 kHz, up to 120 seconds.')
   }
   const { offset, frames, digest } = result
   if (expectedDigest !== undefined && digest !== expectedDigest) {

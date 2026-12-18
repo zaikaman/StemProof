@@ -76,6 +76,8 @@ async function request(path: string, body?: BodyInit, method = 'POST') {
         ? 'Wallet authorization failed. Check the connected account and sign again.'
         : response.status === 400
         ? 'Check the submitted details and try again.'
+        : response.status === 413
+        ? path === 'reviews' ? 'Review too large. Choose a smaller WAV or fewer versions.' : 'Upload exceeds 24 MiB.'
         : response.status === 409
         ? 'This record already exists or settlement is pending.'
         : 'Catalog unavailable. Check your connection and retry.',
@@ -450,15 +452,13 @@ export async function createReviewLink(wallet: PayoutWallet, input: ShareInput):
   const { versions, delivery, ...fields } = input
   const { file, ...license } = delivery ?? { file: undefined }
   const form = new FormData()
-  const descriptors = versions.map(({ wav, ...version }, i) => {
-    form.set('v' + i, wav, 'preview.wav')
-    return version
-  })
-  if (file) form.set('deliverable', file)
+  const descriptors = versions.map(({ wav, ...version }) => version)
   form.set('metadata', JSON.stringify({
     ...fields, versions: descriptors, deliverableAllowed: !!file, ...license, wallet: wallet.account,
     ...await authorize(wallet, 'create_review', wallet.account),
   }))
+  versions.forEach(({ wav }, i) => form.set('v' + i, wav, 'preview.wav'))
+  if (file) form.set('deliverable', file)
   return request('reviews', form)
 }
 export async function listProducerReviews(wallet: PayoutWallet): Promise<ProducerReview[]> {

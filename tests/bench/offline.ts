@@ -1,3 +1,5 @@
+import { build } from 'vite'
+import { encodeArrangement } from '../../apps/studio/src/timeline/recipe.ts'
 import { chromium, expect } from '@playwright/test'
 import { cpus, totalmem, tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
@@ -75,7 +77,7 @@ try {
   const comparisonPeak = await peak()
   const reset = page.getByRole('button', { name: 'Reset' })
   await reset.click()
-  const max = Buffer.alloc(40 << 20)
+  const max = Buffer.alloc(96 << 20)
   const wav = readFileSync('fixtures/masters/a.wav')
   wav.copy(max)
   max.writeUInt32LE(max.length - 8, 4)
@@ -124,6 +126,56 @@ try {
     }, { n, seconds })
     edits.push(ms)
   }
+  // Run the actual Studio worker with three full sources, not a padded short master.
+  await build({
+    configFile: 'apps/studio/vite.config.ts', logLevel: 'error',
+    build: { outDir: dir, emptyOutDir: false, lib: {
+      entry: 'apps/studio/src/audio/renderWorker.ts', formats: ['iife'], name: 'StudioWorker', fileName: () => 'worker.js',
+    } },
+  })
+  const frames = 120 * 48000
+  const recipe = encodeArrangement({ masterFrames: frames, tracks: [0, 1, 2].map(() => ({
+    inFrame: 0, outFrame: frames, startFrame: 0, gainQ16: 65536, mute: false,
+  })) }, 0)
+  await page.goto('data:text/html,<body></body>')
+  await page.setContent('<input type="file">')
+  await page.locator('input').setInputFiles('generated/stemproof_bg.wasm')
+  const longMix = await page.evaluate(async ({ code, recipe, frames }) => {
+    const wasmModule = await WebAssembly.compile(await document.querySelector('input')!.files![0]!.arrayBuffer())
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))
+    const worker = new Worker(url)
+    const sources = [220, 330, 440].map(hz => {
+      const samples = new Int16Array(frames)
+      for (let i = 0; i < frames; i++) samples[i] = Math.round(8000 * Math.sin(i * hz * 2 * Math.PI / 48000))
+      return new Uint8Array(samples.buffer)
+    })
+    worker.postMessage({ wasmModule, sources }, sources.map(s => s.buffer))
+    const results = []
+    try {
+      for (let revision = 0; revision < 3; revision++) {
+        const start = performance.now()
+        const data = await new Promise<{ pcm: Uint8Array; renderMs: number; wasmBytes: number; hash: string }>((resolve, reject) => {
+          const timer = setTimeout(() => reject(Error('Render timed out')), 15000)
+          worker.onerror = e => reject(Error(e.message))
+          worker.onmessage = ({ data }) => {
+            clearTimeout(timer)
+            if (data.error) reject(Error(data.error))
+            else resolve(data)
+          }
+          worker.postMessage({ recipe: new Uint8Array(recipe), revision })
+        })
+        if (data.pcm.length !== frames * 4) throw Error('Incomplete master')
+        results.push({ totalMs: Math.round(performance.now() - start), renderMs: Math.round(data.renderMs),
+          wasmMiB: data.wasmBytes / 2 ** 20, hash: data.hash })
+      }
+    } finally {
+      worker.terminate()
+      URL.revokeObjectURL(url)
+    }
+    return results
+  }, { code: readFileSync(join(dir, 'worker.js'), 'utf8'), recipe: Array.from(recipe), frames })
+  expect(new Set(longMix.map(r => r.hash)).size).toBe(1)
+  expect(longMix[2]!.wasmMiB).toBe(longMix[1]!.wasmMiB)
   expect(requests).toEqual([])
   const report = {
     cpu: cpus()[0]?.model,
@@ -136,6 +188,7 @@ try {
     maximum,
     cancel,
     edits,
+    longMix,
     regularPeak,
     comparisonPeak,
     maxPeak,

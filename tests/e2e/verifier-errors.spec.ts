@@ -14,11 +14,11 @@ test('recovers from invalid, cancelled, unsupported and replaced inputs without 
   await expect(page.getByRole('alert')).toContainText('empty')
   await wav.evaluate(el => {
     const files = new DataTransfer()
-    files.items.add(new File([new Uint8Array(40 * 1024 ** 2 + 1)], 'big.wav'))
+    files.items.add(new File([new Uint8Array(96 * 1024 ** 2 + 1)], 'big.wav'))
     ;(el as HTMLInputElement).files = files.files
     el.dispatchEvent(new Event('change', { bubbles: true }))
   })
-  await expect(page.getByRole('alert')).toContainText('40 MiB')
+  await expect(page.getByRole('alert')).toContainText('96 MiB')
   const bytes = await readFile('fixtures/masters/a.wav')
   const offset = bytes.indexOf('STPF')
   expect(offset).toBeGreaterThan(0)

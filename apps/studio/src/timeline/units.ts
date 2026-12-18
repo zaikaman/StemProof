@@ -1,4 +1,5 @@
 export const RATE = 48000
+export const MAX_FRAMES = RATE * 120
 export const UNITY = 65536
 export const clamp = (value: number, min: number, max: number) => {
   if (!Number.isFinite(value) || max < min) throw Error('Check the frame range.')

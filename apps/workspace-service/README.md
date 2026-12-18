@@ -18,13 +18,15 @@ $env:EXNODE_PATH = "$env:LOCALAPPDATA/StemProof/tools/bin/exnode.exe"
 node apps/workspace-service/test/catalog.live.mjs 55731
 ~~~
 
-Start **pnpm dev** separately. The service uses a new schema per run, local temporary files and loopback port 8788. Set STUDIO_ORIGIN if the browser uses a different origin from http://127.0.0.1:5173. Stop the service and use **pg_ctl -D $dir -w stop** when finished. Use **--check** for idempotent seeding and route validation without a collector. The CI wrapper **./apps/workspace-service/test.ps1** creates a disposable PostgreSQL 17 container.
+Start **pnpm dev** separately. The service uses a new schema per run, local temporary files and loopback port 8788. Set STUDIO_ORIGIN if the browser uses a different origin from http://127.0.0.1:5173. Stop the service and use **pg_ctl -D $dir -w stop** when finished. Use **--check** for idempotent seeding and route validation without a collector. Run **pnpm build** and install Playwright Chromium before **./apps/workspace-service/test.ps1 -Suite core**. The wrapper starts disposable PostgreSQL 17 and RustFS containers on loopback. It uses the production S3 adapter with generated test credentials. It checks that an interrupted multipart upload leaves no pending parts, publishes three signed two-minute stems, renders their marked previews and submits a client review. The signed delivery in this CI test is the existing historical A recording with an extra RIFF JUNK chunk to exercise a 60 MiB transfer. Its signed audio and receipt remain unchanged. The reviewer approves, downloads and checks the exact file with Chromium offline and the native CLI.
 
 ## Live test
 
 The operator test uses external CLI Testnet keys outside the repository. Use the pinned Stellar CLI in the local tools directory and Friendbot-funded keys named standing-0 and standing-3 under the Stellar configuration directory **$env:LOCALAPPDATA/StemProof/standing-v2**. Use only dedicated test accounts. The web application never receives the keys.
 
 With the dev frontend running and port 8788 free, append **--settle RUN-NAME** to the catalog command. A new name authorizes a new purchase for 9 test XLM plus the network fee. Reuse the same name for recovery. The script checks Chromium selection, the signed transaction and balance deltas, waits for exnode, and verifies the exported WAV against matching and conflicting briefs. It stores the journal under the ignored .local directory. The test signs with CLI-managed keys and does not automate wallet extensions.
+
+For the full two-minute Testnet purchase, use **--settle RUN-NAME --long-review** with dedicated keys **standing-0** through **standing-3**. This mode repeats the three cleared fixture recordings to two minutes, publishes each grant, settles the same 9 test XLM purchase, signs the full-length edition and checks the downloaded private WAV against the original brief in Chromium and the CLI. Use the same mode and run name when resuming. The live pilot uses disposable local file storage. The separate CI test exercises multipart object storage.
 
 ## Public API
 
@@ -39,3 +41,7 @@ Each `/original` request requires a fresh SEP-53 `download_original` challenge f
 ## Private reviews
 
 Exclude `/api/v2/reviews/*` paths, query strings and request bodies from access logs and analytics. The SPA receives the token in the URL fragment and sends it in the API path. PostgreSQL stores its SHA-256 digest. Keep `reviews/` private in R2. The service rejects expired or revoked tokens immediately and prunes their audio, brief and kit on startup and every 15 minutes. Feedback and the latest decision remain visible to the authenticated producer.
+
+Send the metadata field first, then up to six ordered previews and an optional signed delivery. The service allows 24 MiB per preview, 96 MiB per signed WAV and 240 MiB for the whole request. Configure the reverse proxy to forward the body as a stream with sufficient size and time limits. Stem submissions keep their separate 24 MiB request cap.
+
+The service checks the single-use wallet challenge before writing any file. It uploads 8 MiB parts sequentially, validates preview headers and computes SHA-256 while reading. The verifier needs contiguous input, so the service reads back only the staged signed WAV for the license and digest check. It publishes the link in the transaction that consumes the staging record. Failed requests abort in-progress uploads and remove completed objects. An hourly staging expiry lets the existing cleanup job recover abandoned objects after a crash. Keep an R2 lifecycle rule for incomplete multipart uploads in case the process exits before sending an abort. The service needs permission for multipart create, upload, complete and abort as well as object read, write and delete.

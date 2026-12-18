@@ -54,5 +54,5 @@ Given `payer: Address` and `items: Vec<StandingItem>` (`len == 3`):
 ## 2. Production Audio Bounds (120 Seconds)
 
 - **`crates/audio/src/pcm.rs`:** Raise `pub const MAX: usize = 5_760_000;` (120 seconds at 48,000 Hz mono = 11,520,000 PCM bytes; stereo output = 23,040,000 PCM bytes).
-- **`crates/package/src/limits.rs`:** Raise `WAV` / `RECORD` / buffer limits proportionally so a 120s private WAV containing 3 mono stems (up to ~34.6 MiB PCM + manifest + archive proof) validates cleanly within the 42 MiB / 64 MiB service and package limits.
+- **`crates/package/src/limits.rs`** allows a 96 MiB private WAV and 60 MiB of embedded or separate evidence. A two-minute master plus three full stems occupies 57,600,000 PCM bytes before the manifest and receipt proof.
 - **Recipe compatibility:** `stemproof_audio::recipe::Recipe` (`u32` frame fields for `from`, `to`, `start`, `duration`) already accommodates `5,760,000` frames with no wire format break.

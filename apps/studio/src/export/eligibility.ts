@@ -1,3 +1,4 @@
+import { MAX_FRAMES } from '../timeline/units'
 import { DeliveryContext, permissions, renderMix } from '@stemproof/generated/stemproof.js'
 import type { SignedOrder } from '@stemproof/stellar'
 import { decodeArrangement, encodeArrangement } from '../timeline/recipe'
@@ -46,7 +47,7 @@ export function withEvidence<T>(
     [brief, policy, validators].some((b) => b.length > 131072) ||
     proof.length > 20 * 1024 * 1024 ||
     sources.length !== 3 ||
-    sources.some((s) => s.length > 2880000)
+    sources.some((s) => s.length > MAX_FRAMES * 2)
   )
     throw Error('Delivery input exceeds the v1 limits.')
   const context = new DeliveryContext(brief, policy, validators, proof)

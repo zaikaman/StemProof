@@ -1,4 +1,5 @@
 /// <reference types="emscripten" />
+import { buffer } from 'node:stream/consumers'
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
 import { catalog, seedDefaultStems, type Storage } from '../../apps/workspace-service/src/catalog.ts'
@@ -18,7 +19,7 @@ export async function dashboardCatalog() {
   }
   const files = new Map<string, Uint8Array>()
   const storage: Storage = {
-    async put(key, bytes) { files.set(key, bytes) },
+    async put(key, bytes) { files.set(key, bytes instanceof Uint8Array ? bytes : await buffer(bytes)) },
     async get(key) { return files.get(key)! },
     async remove(key) { files.delete(key) },
   }

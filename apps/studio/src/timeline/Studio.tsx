@@ -108,6 +108,7 @@ export function Studio({
   const [store] = useState(() => createTimeline(sources, initialArrangement ?? originalMix(sources)))
   const recipe = useStore(store, (s) => s.recipe)
   const revision = useStore(store, (s) => s.revision)
+  const render = useStore(store, (s) => s.render)
   const dirty = useStore(store, (s) => s.dirty)
   const canUndo = useStore(store, (s) => s.canUndo)
   const canRedo = useStore(store, (s) => s.canRedo)
@@ -217,7 +218,7 @@ export function Studio({
       </div>
       <div className="overflow-x-auto">
         <div style={{ width: zoom * 100 + '%' }}>
-          {!reviewing && <Transport store={store} locked={locked} root={root} />}
+          {!reviewing && <Transport render={render} store={store} locked={locked} root={root} />}
           {sources.map((source, i) => (
             <Track
               key={i + ':' + source.digest}

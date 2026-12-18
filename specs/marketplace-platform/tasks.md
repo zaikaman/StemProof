@@ -245,17 +245,19 @@
 
 ### Tests for User Story 8
 
-- [ ] T093 [P] [US8] Add Rust unit/parity tests verifying 60s and 120s (`5,760,000` frames) mix reproduction, packaging, and failure on `> 5,760,000` frames in `tests/parity/long-audio.test.ts` and `crates/audio/src/pcm.rs`
-- [ ] T094 [P] [US8] Add E2E Playwright test verifying multi-format audio normalization (`wav`/`ogg`/`mp3` or valid container decoding), peak/clipping warning UI, and 60s Studio rendering in `tests/e2e/production-audio.spec.ts`
+- [X] T093 [P] [US8] Add Rust unit/parity tests verifying 60s and 120s (`5,760,000` frames) mix reproduction, packaging, and failure on `> 5,760,000` frames in `tests/parity/long-audio.test.ts` and `crates/audio/src/pcm.rs`
+- [X] T094 [P] [US8] Add E2E Playwright test verifying multi-format audio normalization (`wav`/`ogg`/`mp3` or valid container decoding), peak/clipping warning UI, and 60s Studio rendering in `tests/e2e/production-audio.spec.ts`
 
 ### Implementation for User Story 8
 
-- [ ] T095 [US8] Expand `apps/studio/src/catalog/audioConvert.ts` to accept `.wav`, `.flac`, `.aiff`, `.mp3`, and `.ogg` up to 128 MiB, preserve bit-exact 48 kHz 16-bit mono PCM WAVs, normalize other inputs up to 120s, and compute peak dBFS, integrated RMS/LUFS estimate, and clipping flag (`>= -0.3 dBFS`)
-- [ ] T096 [US8] Update `apps/studio/src/PublishStem.tsx` file dropzone, conversion summary, and peak/loudness meter readout
-- [ ] T097 [US8] Add real-time master peak/clipping readout to `apps/studio/src/timeline/Transport.tsx` and `apps/studio/src/timeline/Studio.tsx`
-- [ ] T098 [US8] Raise `apps/workspace-service/src/catalog.ts` multipart/upload `bodyLimit` to `24 MiB` for `/api/v2/stems` and `/api/v2/reviews` and verify R2 `42 MiB` object ceiling covers 120s private WAVs
-- [ ] T099 [US8] Verify WASM linear memory and worker performance for 120s mixes in `apps/studio/src/audio/renderWorker.ts` and `tests/bench/offline.ts`
-- [ ] T100 [US8] Verify US8 tests pass via `pnpm test:cargo`, `pnpm test:replay`, and `pnpm test:browser`
+- [X] T095 [US8] Expand `apps/studio/src/catalog/audioConvert.ts` to accept `.wav`, `.flac`, `.aiff`, `.mp3`, and `.ogg` up to 128 MiB, preserve bit-exact 48 kHz 16-bit mono PCM WAVs, normalize other inputs up to 120s, and compute peak dBFS, integrated RMS/LUFS estimate, and clipping flag (`>= -0.3 dBFS`)
+- [X] T096 [US8] Update `apps/studio/src/PublishStem.tsx` file dropzone, conversion summary, and peak/loudness meter readout
+- [X] T097 [US8] Add real-time master peak/clipping readout to `apps/studio/src/timeline/Transport.tsx` and `apps/studio/src/timeline/Studio.tsx`
+- [X] T098 [US8] Enforce 24 MiB per stem request and preview, 96 MiB per private delivery, and 240 MiB per streamed review request. Verify multipart storage, cleanup and offline download.
+- [X] T099 [US8] Verify WASM linear memory and worker performance for 120s mixes in `apps/studio/src/audio/renderWorker.ts` and `tests/bench/offline.ts`
+- [X] T100 [US8] Verify US8 tests pass via `pnpm test:cargo`, `pnpm test:replay`, and `pnpm test:browser`
+
+**T098 verification**: A 120s stereo master with three mono stems contains 57,600,000 bytes before headers and proof. The private delivery ceiling is 96 MiB. CI publishes three full-length stems and checks their audition alongside a 60 MiB historical replay. Use the opt-in Testnet long review to verify a newly signed full-length purchase. See [workspace checks](../../apps/workspace-service/README.md).
 
 **Checkpoint**: Studio and Offline Verifier support full commercial-length mixes up to 120 seconds with production audio format ingestion and level metering.
 

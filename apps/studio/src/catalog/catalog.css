@@ -1713,3 +1713,12 @@
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+.sg-levels {
+  border-top: 1px solid var(--border-faint);
+  padding-top: 8px;
+}
+.sg-levels [role='status'] {
+  color: var(--unknown);
+  font-size: 13px;
+  font-weight: 550;
+}

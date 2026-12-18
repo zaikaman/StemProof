@@ -26,7 +26,7 @@ export function describe(blockers: Decision['blockers']) {
 
 export function inspect(files: Files) {
   const { wav, backup, brief, policy, validators } = files
-  if (wav.length > 40 << 20 || (backup?.length ?? 0) > 32 << 20 ||
+  if (wav.length > 96 << 20 || (backup?.length ?? 0) > 60 << 20 ||
       [brief, policy, validators].some(x => x.length > 131072)) throw Error('File exceeds review limits.')
   const { report, manifest } = JSON.parse(review(wav, backup, brief, policy, validators))
   if (report.overall !== 'pass' || !manifest) {

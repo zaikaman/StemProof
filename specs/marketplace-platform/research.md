@@ -97,10 +97,10 @@
 - **Decision:**
   - Raise canonical audio length ceiling from 30 seconds (`1,440,000` frames at 48 kHz) to **120 seconds (`5,760,000` frames at 48 kHz)** across `crates/audio/src/pcm.rs` (`pub const MAX: usize = 5_760_000`), `crates/package/src/limits.rs`, `apps/workspace-service/src/catalog.ts`, and `marketplace-schema.sql` (dropping/updating old check constraint cleanly only via safe `ALTER TABLE ... DROP CONSTRAINT IF EXISTS` + `ADD CONSTRAINT` without touching row data).
   - Expand `apps/studio/src/catalog/audioConvert.ts` to accept `.wav`, `.flac`, `.aiff`, `.mp3`, `.ogg` (MIME/extension checked, max 128 MiB raw upload), pass already-canonical 48 kHz 16-bit mono PCM WAVs untouched, decode other formats via Web Audio `AudioContext.decodeAudioData` + `OfflineAudioContext` resampling to 48 kHz mono PCM, and compute peak dBFS, integrated RMS/LUFS estimate, and clipping warning (`peak >= -0.3 dBFS`).
-  - Raise backend `POST /api/v2/stems` and `POST /api/v2/reviews` body limit in `catalog.ts` from `4 MiB` to `24 MiB` (since a 120s mono 48 kHz 16-bit WAV is `~11.52 MiB`, or `~12 MiB` with multipart framing).
+  - Allow 24 MiB for a stem POST or one review preview. Stream review requests up to 240 MiB with one private delivery up to 96 MiB. The 42 MiB estimate omitted the stereo master when counting three embedded stems.
 - **Rationale:** Supports full 60s and 120s broadcast spots cleanly while keeping WASM memory bounded (~11.5 MiB per stem, ~35 MiB for 3 stems + ~23 MiB stereo master, well within browser WASM limits).
 - **Alternatives Considered:**
-  1. *Unbounded / 10-minute stems:* Rejected because browser WASM linear memory and R2 transfer caps (`42 MiB`) require deterministic upper bounds for offline reproducibility.
+  1. *Unbounded / 10-minute stems:* Rejected because browser WASM linear memory and private delivery limits require deterministic upper bounds for offline reproducibility.
 
 ---
 

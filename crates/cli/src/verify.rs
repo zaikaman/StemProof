@@ -6,7 +6,7 @@ use stemproof_verification::{
 };
 
 pub fn run(path: &str, opts: &Options, machine: bool) -> Result<u8, &'static str> {
-    let wav = bounded(path, 40 << 20)?;
+    let wav = bounded(path, stemproof_package::limits::WAV as u64)?;
     let (report, code) = evaluate(&wav, opts)?;
     if machine {
         writeln!(io::stdout().lock(), "{}", encode(&report)?).map_err(|_| "IO")?
@@ -19,7 +19,7 @@ pub fn run(path: &str, opts: &Options, machine: bool) -> Result<u8, &'static str
 pub fn evaluate(wav: &[u8], opts: &Options) -> Result<(Report, u8), &'static str> {
     let backup = opts
         .get("--backup")
-        .map(|p| bounded(p, 32 << 20))
+        .map(|p| bounded(p, stemproof_package::limits::EVIDENCE as u64))
         .transpose()?;
     let external = |key: &str| -> Result<Vec<u8>, &'static str> {
         let Some(path) = opts.get(key) else {

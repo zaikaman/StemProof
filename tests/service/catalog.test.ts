@@ -1,3 +1,4 @@
+import { dashboardCatalog } from '../setup/dashboard'
 import { readFileSync } from 'node:fs'
 import { test, expect } from 'vitest'
 import { validateStem } from '../../apps/workspace-service/src/catalog.ts'
@@ -40,3 +41,29 @@ test('marketplace migration is strictly additive and defines v2.1 marketplace ta
   }
   expect(sql).toContain('ADD COLUMN IF NOT EXISTS item_payouts jsonb')
 })
+
+test('stem uploads stop at 24 MiB and review requests at 240 MiB', async () => {
+  const { app, db } = await dashboardCatalog()
+  try {
+    const preview = new Blob([new Uint8Array(44 + 120 * 48000 * 4)], { type: 'audio/wav' })
+    const stem = new Blob([new Uint8Array(44 + 120 * 48000 * 2)], { type: 'audio/wav' })
+    for (const [route, field, file] of [['reviews', 'v0', preview], ['stems', 'audio', stem]] as const) {
+      const data = new FormData()
+      data.set(field, file, 'audio.wav')
+      const post = () => app.request('/api/v2/' + route, { method: 'POST', body: data })
+      // Missing metadata must be rejected without creating an object.
+      expect((await post()).status).toBe(400)
+      if (route === 'reviews') {
+        const res = await app.request('/api/v2/reviews', {
+          method: 'POST', headers: { 'content-length': String(240 * 1024 * 1024 + 1) }, body: data,
+        })
+        expect(res.status).toBe(413)
+        continue
+      }
+      data.set('extra', new Blob([new Uint8Array(24 * 1024 * 1024 - file.size)]))
+      expect((await post()).status).toBe(413)
+    }
+  } finally {
+    await db.close()
+  }
+}, 30000)

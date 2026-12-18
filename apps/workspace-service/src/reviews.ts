@@ -1,3 +1,5 @@
+import { receiveReview, UploadError } from './reviewUpload.ts'
+import { deliveryLimit, previewLimit } from './r2.ts'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { Hono } from 'hono'
@@ -27,31 +29,26 @@ const comment = author.extend({ timestampMs: z.int().nonnegative(), body: text(1
 const decision = author.extend({
   decision: z.enum(['approved', 'changes_requested']), versionId: z.uuid().optional(), note: text(1500).optional(),
 })
-const MiB = 1024 * 1024
 type Metadata = z.infer<typeof metadata>
 
 // Only accept canonical stereo PCM16. Reject ancillary chunks so an embedded private
 // license or source recording cannot accidentally travel with an audition.
-async function preview(file: FormDataEntryValue | null, version: Metadata['versions'][number]) {
-  if (!(file instanceof File) || file.size > 16 * MiB || file.size <= 44) return
-  const data = Buffer.from(await file.arrayBuffer())
+function validatePreview(data: Buffer, length: number, version: Metadata['versions'][number]) {
   const frames = Buffer.from(version.recipeHex, 'hex').readUInt32BE(2)
-  if (data.length !== 44 + frames * 4 || frames / 48000 !== version.durationSeconds ||
-      data.toString('latin1', 0, 4) !== 'RIFF' || data.readUInt32LE(4) !== data.length - 8 ||
+  if (data.length !== 44 || length !== 44 + frames * 4 || frames / 48000 !== version.durationSeconds ||
+      data.toString('latin1', 0, 4) !== 'RIFF' || data.readUInt32LE(4) !== length - 8 ||
       data.toString('latin1', 8, 16) !== 'WAVEfmt ' || data.readUInt32LE(16) !== 16 ||
       data.readUInt16LE(20) !== 1 || data.readUInt16LE(22) !== 2 || data.readUInt32LE(24) !== 48000 ||
       data.readUInt32LE(28) !== 192000 || data.readUInt16LE(32) !== 4 || data.readUInt16LE(34) !== 16 ||
-      data.toString('latin1', 36, 40) !== 'data' || data.readUInt32LE(40) !== data.length - 44) return
-  return data
+      data.toString('latin1', 36, 40) !== 'data' || data.readUInt32LE(40) !== length - 44) throw new UploadError('Invalid preview')
 }
 
-async function licensed(sql: postgres.Sql, m: Metadata, file: FormDataEntryValue | null) {
-  if (!(file instanceof File) || file.size > 42 * MiB || !m.orderId || !m.orderDigest ||
+async function licensed(sql: postgres.Sql, m: Metadata, bytes: Uint8Array) {
+  if (!m.orderId || !m.orderDigest ||
       !m.txHash || !m.briefJson || !m.reviewKitJson) return
   const [order] = await sql`select ledger from license_orders where payer_wallet=${m.wallet}
     and order_id=${m.orderId} and order_digest=${m.orderDigest} and tx_hash=${m.txHash}`
   if (!order) return
-  const bytes = Buffer.from(await file.arrayBuffer())
   try {
     const kit = JSON.parse(m.reviewKitJson)
     const setup = JSON.parse(kit.policy)
@@ -64,7 +61,7 @@ async function licensed(sql: postgres.Sql, m: Metadata, file: FormDataEntryValue
     if (report.overall !== 'pass' || report.context.orderDigest !== m.orderDigest ||
         report.context.ledger !== order.ledger || manifest.edition.transactionHash !== m.txHash ||
         manifest.purchase.orderId !== m.orderId || manifest.edition.recipe !== m.versions[index]?.recipeHex) return
-    return { bytes, index }
+    return { index }
   } catch { return }
 }
 
@@ -84,34 +81,64 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
     await next()
   })
   app.post('/', async c => {
-    const form = await c.req.formData().catch(() => null)
-    if (!form) return c.json({ error: 'Invalid upload' }, 400)
-    let raw: unknown
-    try { raw = JSON.parse(String(form.get('metadata'))) }
-    catch { return c.json({ error: 'Invalid metadata' }, 400) }
-    const m = metadata.parse(raw)
-    if (!await consumeVerifiedNonce(sql, { ...auth.parse(m), action: 'create_review', resourceId: m.wallet }))
-      return c.json({ error: 'Unauthorized' }, 403)
-    const delivery = m.deliverableAllowed ? await licensed(sql, m, form.get('deliverable')) : undefined
-    if (m.deliverableAllowed && !delivery) return c.json({ error: 'Invalid licensed delivery' }, 403)
     const token = randomBytes(32).toString('base64url')
     const id = randomUUID()
-    const items: (Metadata['versions'][number] & { id: string; key: string; bytes: Buffer })[] = []
-    for (const [i, version] of m.versions.entries()) {
-      const bytes = await preview(form.get('v' + i), version)
-      if (!bytes) return c.json({ error: 'Invalid preview' }, 400)
-      items.push({ ...version, bytes, id: randomUUID(), key: 'reviews/' + id + '/' + i + '.wav' })
-    }
-    const key = delivery ? 'reviews/' + id + '/licensed.wav' : null
     const uploaded: string[] = []
+    let staged = false
+    const items: (Metadata['versions'][number] & { id: string; key: string; checksum: string })[] = []
+    let m!: Metadata
+    let deliveryHash: string | undefined
+    const deliveryKey = 'reviews/' + id + '/licensed.wav'
     try {
-      for (const item of items) {
-        await storage.put(item.key, item.bytes)
-        uploaded.push(item.key)
-      }
-      if (key && delivery) {
-        await storage.put(key, delivery.bytes)
+      await receiveReview(c.req.raw, async json => {
+        let raw: unknown
+        try { raw = JSON.parse(json) }
+        catch { throw new UploadError('Invalid metadata') }
+        m = metadata.parse(raw)
+        if (!await consumeVerifiedNonce(sql, { ...auth.parse(m), action: 'create_review', resourceId: m.wallet }))
+          throw new UploadError('Unauthorized', 403)
+        await sql`insert into review_uploads(id,preview_count,has_delivery)
+          values(${id},${m.versions.length},${m.deliverableAllowed})`
+        staged = true
+      }, async (name, file) => {
+        const i = items.length
+        const version = m.versions[i]
+        const isDelivery = name === 'deliverable'
+        if (isDelivery ? !m.deliverableAllowed || version || deliveryHash : !version || name !== 'v' + i)
+          throw new UploadError('Unexpected review file')
+        const key = isDelivery ? deliveryKey : 'reviews/' + id + '/' + i + '.wav'
+        const checksum = createHash('sha256')
+        async function* checked() {
+          let length = 0
+          const header = Buffer.alloc(44)
+          for await (const chunk of file) {
+            if (length < 44) header.set(chunk.subarray(0, 44 - length), length)
+            length += chunk.byteLength
+            if (length > (isDelivery ? deliveryLimit : previewLimit))
+              throw new UploadError('Review file too large', 413)
+            checksum.update(chunk)
+            yield chunk
+          }
+          if (length <= 44) throw new UploadError('Empty recording')
+          if (!isDelivery) validatePreview(header, length, version!)
+        }
         uploaded.push(key)
+        await storage.put(key, checked())
+        const digest = checksum.digest('hex')
+        if (isDelivery) deliveryHash = digest
+        else items.push({ ...version!, id: randomUUID(), key, checksum: digest })
+      })
+      if (items.length !== m.versions.length || m.deliverableAllowed !== !!deliveryHash)
+        throw new UploadError('Missing review file')
+      // WASM requires contiguous input. Read back just the staged delivery, verify
+      // its digest and license, then atomically publish the private link.
+      const key = deliveryHash ? deliveryKey : null
+      let delivery: { index: number } | undefined
+      if (key) {
+        const bytes = await storage.get(key)
+        if (hash(bytes) !== deliveryHash) throw Error('Stored delivery mismatch')
+        delivery = await licensed(sql, m, bytes)
+        if (!delivery) throw new UploadError('Invalid licensed delivery', 403)
       }
       const expiresAt = new Date(Date.now() + m.expiresInHours * 3600000).toISOString()
       await sql.begin(async tx => {
@@ -120,15 +147,23 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
           values(${id},${hash(token)},${m.wallet},${m.projectTitle},${m.campaignLabel},${expiresAt},
           ${!!delivery},${key},${delivery ? m.orderId! : null},${delivery ? m.orderDigest! : null},
           ${delivery ? m.txHash! : null},${delivery ? m.briefJson! : null},${delivery ? m.reviewKitJson! : null},
-          ${delivery ? items[delivery.index]!.id : null},${delivery ? hash(delivery.bytes) : null})`
+          ${delivery ? items[delivery.index]!.id : null},${deliveryHash ?? null})`
         for (const [i, v] of items.entries()) {
           await tx`insert into review_versions(id,review_id,version_number,label,notes,recipe_hex,preview_object_key,duration_seconds,preview_sha256)
-            values(${v.id},${id},${i+1},${v.label},${v.notes},${v.recipeHex},${v.key},${v.durationSeconds},${hash(v.bytes)})`
+            values(${v.id},${id},${i+1},${v.label},${v.notes},${v.recipeHex},${v.key},${v.durationSeconds},${v.checksum})`
         }
       })
       return c.json({ id, token, expiresAt }, 201)
     } catch (error) {
-      await Promise.allSettled(uploaded.map(k => storage.remove(k)))
+      if (staged) {
+        // A lost commit acknowledgement must never remove a published object.
+        const pending = await sql`update review_uploads set expires_at=now() where id=${id} returning id`
+        if (pending.length) {
+          const removed = await Promise.allSettled(uploaded.map(k => storage.remove(k)))
+          if (removed.every(r => r.status === 'fulfilled')) await sql`delete from review_uploads where id=${id}`
+        }
+      }
+      if (error instanceof UploadError) return c.json({ error: error.message }, error.status)
       throw error
     }
   })
@@ -214,6 +249,17 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
 
 // Keep the digest tombstone for 410. Failed deletes remain eligible on the next pass.
 export async function pruneReviews(sql: postgres.Sql, storage: Storage) {
+  // Claim expired uploads by updating them first. This serializes against
+  // publication, which consumes the staging row inside its SQL transaction.
+  const abandoned = await sql`update review_uploads set expires_at=now()
+    where id in (select id from review_uploads where expires_at <= now() order by expires_at limit 100)
+    returning id,preview_count,has_delivery`
+  for (const row of abandoned) {
+    const prefix = 'reviews/' + row.id + '/'
+    for (let i = 0; i < row.preview_count; i++) await storage.remove(prefix + i + '.wav')
+    if (row.has_delivery) await storage.remove(prefix + 'licensed.wav')
+    await sql`delete from review_uploads where id=${row.id}`
+  }
   const rows = await sql`select id,deliverable_object_key from review_links where pruned_at is null
     and (revoked or expires_at<=now()) order by expires_at limit 100`
   for (const row of rows) {
