@@ -45,7 +45,22 @@ async function replay() {
     },
   }
   const root = createRoot(document.body)
-  if (location.hash === '#library') {
+  if (location.hash === '#projects') {
+    // Historical signing keys are unavailable. Use a real disposable signer for review actions.
+    wallet.account = session.publicKey()
+    await orders.update(txHash, { account: wallet.account })
+    const { activate, newProject, saveVersion } = await import('../src/workspace/store')
+    const project = newProject(entry.brief.label, {
+      stemIds: stems.map(s => s.id), arrangement: entry.mix, clientName: '', campaignName: entry.brief.label,
+      validFrom: '', validUntil: '', recutsAllowed: true,
+    })
+    await activate(project)
+    const alternate = structuredClone(project)
+    alternate.arrangement.tracks[1].gainQ16 /= 2
+    await saveVersion(alternate, 'Soft bass')
+    await saveVersion(project, 'Full mix')
+  }
+  if (['#library', '#projects'].includes(location.hash)) {
     const { StudioWorkspace } = await import('../src/StudioWorkspace')
     const { WalletProvider } = await import('../src/wallet/WalletContext')
     document.body.className = 'fc-frame sg'

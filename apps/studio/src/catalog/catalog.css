@@ -1698,3 +1698,18 @@
 .pw-license .sp-badge {
   white-space: normal;
 }
+
+.sg-form .pw-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.pw-feedback {
+  display: grid;
+  gap: 8px;
+  padding-block: 16px;
+  border-top: 1px solid var(--border-faint);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}

@@ -25,5 +25,5 @@ export async function dashboardCatalog() {
   const sql = adapter(db)
   await seedDefaultStems(sql, storage)
   const app = catalog(sql, storage, 'http://localhost')
-  return { db, app, sql, files }
+  return { db, app, sql, files, storage }
 }

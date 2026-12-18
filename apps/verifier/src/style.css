@@ -1573,3 +1573,72 @@
 }
 
 .viewer .campaign-open [hidden], .viewer .review-source[hidden] { display: none; }
+
+@layer components {
+  .cr.fc-frame { max-width: 960px; overflow-wrap: anywhere; }
+  .cr-heading, .cr-row { display: flex; align-items: center; gap: 10px; }
+  .cr-heading { gap: 16px; }
+  .cr-heading .sleeve-print { width: 56px; height: 56px; flex: none; border-radius: 5px; }
+  .cr-row { flex-wrap: wrap; }
+  .cr .fc-btn { white-space: normal; max-width: 100%; }
+  .cr-deck, .cr-columns section, .cr-delivery {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    justify-items: start;
+    gap: 14px;
+    font-size: 14px;
+  }
+  .cr-deck .transport { width: 100%; }
+  .cr-deck button[aria-pressed=true] {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--surface);
+  }
+  .cr-marker {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    bottom: -15px;
+    transform: translateX(-50%);
+    display: grid;
+    place-items: center;
+  }
+  .cr-marker::before {
+    content: '';
+    border-bottom: 9px solid var(--accent);
+    border-inline: 6px solid transparent;
+  }
+  .cr-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cr-columns section + section { border-left: 1px solid var(--border-faint); }
+  .cr h2 { font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
+  .cr label { display: grid; width: 100%; gap: 6px; font-weight: 500; }
+  .cr label input {
+    min-width: 0;
+    padding: 9px 11px;
+    border-radius: var(--radius-8);
+    border: 1px solid var(--border-loud);
+    background: var(--surface);
+    font-weight: 400;
+  }
+  .cr-comment {
+    width: 100%;
+    border-top: 1px solid var(--border-faint);
+    padding-top: 14px;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .cr-comment button, .cr-verify, .cr-delivery p a {
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .cr-comment button:hover, .cr-verify:hover { color: var(--accent); }
+  @media (max-width: 700px) {
+    .cr-columns { grid-template-columns: minmax(0, 1fr); }
+    .cr-columns section + section { border-left: 0; }
+    .cr .duration { margin-left: auto; }
+  }
+}

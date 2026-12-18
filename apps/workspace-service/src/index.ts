@@ -8,6 +8,7 @@ import {
 } from '@aws-sdk/client-s3'
 import postgres from 'postgres'
 import { catalog, seedDefaultStems, type Storage } from './catalog.ts'
+import { pruneReviews } from './reviews.ts'
 import { hostedReceipts } from './hostedReceipts.ts'
 
 import { loadConfig } from './config.ts'
@@ -41,8 +42,19 @@ const app = catalog(sql, storage, origin)
 const receiptShutdown = new AbortController()
 const collector = await hostedReceipts(sql, origin, receiptShutdown.signal)
 app.all('/v1/receipts/*', (c) => collector.fetch(c.req.raw))
+let pruning = false
+async function prune() {
+  if (pruning) return
+  pruning = true
+  try { await pruneReviews(sql, storage) }
+  catch { console.error('Review cleanup failed. Retrying on the next interval.') }
+  finally { pruning = false }
+}
+void prune()
+const retention = setInterval(prune, 15 * 60 * 1000)
 const server = serve({ fetch: app.fetch, port, hostname })
 process.once('SIGTERM', () => {
+  clearInterval(retention)
   receiptShutdown.abort()
   server.close(() => void sql.end())
 })

@@ -24,6 +24,7 @@ import { blocked } from './catalog/rules'
 import { findConflictReplacements, rankCompanions } from './catalog/compatibility'
 import type { Journal } from './catalog/payment'
 import { useWallet } from './wallet/WalletContext'
+import { ReviewShareModal } from './workspace/ReviewShareModal'
 import { ProjectManager } from './workspace/ProjectManager'
 import { PurchasedLibrary, licenseWindow } from './workspace/PurchasedLibrary'
 import { activate, currentProject, newProject, type Draft, type Project } from './workspace/store'
@@ -79,6 +80,7 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
   useEffect(() => {
     if (active) window.scrollTo(0, 0)
   }, [active])
+  const [sharing, setSharing] = useState(false)
   const [local, recent] = useState<Journal[]>([])
   const [remote, more] = useState<Awaited<ReturnType<typeof history>>>([])
   const [session, resetSession] = useState(randomId)
@@ -490,6 +492,10 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
   )
   return (
     <>
+      {sharing && wallet && project && view === 'studio' && (
+        <ReviewShareModal key={wallet.account} project={{ ...project, ...draft }} catalog={catalog}
+          orders={local} wallet={wallet} close={() => setSharing(false)} />
+      )}
       {view === 'projects' && !busy && project && (
         <ProjectManager project={{ ...project, ...draft }} catalog={catalog} onSelect={selectProject}
           onCreate={title => {
@@ -534,6 +540,8 @@ export function StudioWorkspace({ wallet, view = 'studio', inactive = false, pen
           <div className="sg-row sg-audio-quality">
             {project && <a className="pw-project" href="#projects">{project.title}</a>}
             <span className="sp-field-hint">{storage}</span>
+            {project && !preview && wallet && <button className="fc-btn fc-btn-secondary fc-btn-sm"
+              onClick={() => setSharing(true)}>Share review</button>}
             <StatusBadge tone="neutral">Audition Preview</StatusBadge>
             {!preview && <span className="sp-field-hint">Lossless audio unlocks after payment.</span>}
           </div>

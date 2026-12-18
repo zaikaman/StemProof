@@ -9,6 +9,7 @@ export const AUTH_ACTIONS = [
   'update_profile',
   'download_original',
   'create_review',
+  'list_reviews',
   'revoke_review',
 ] as const
 

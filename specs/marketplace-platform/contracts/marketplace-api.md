@@ -78,7 +78,7 @@ Response `200`: Array of `Stem` objects:
 ## 2. Wallet-Authenticated Challenge & Protected Original Endpoints
 
 ### `POST /api/v2/auth/nonce`
-- **Request:** `{ wallet: "G...", action: "unlist_stem" | "update_profile" | "download_original" | "create_review" | "revoke_review", resourceId: string }`
+- **Request:** `{ wallet: "G...", action: "unlist_stem" | "update_profile" | "download_original" | "create_review" | "list_reviews" | "revoke_review", resourceId: string }`
 - **Response `200`:** `{ nonceId: "uuid", nonce: "hex", message: "Stellar Signed Message:\nStemProof: authorize <action>\n<wallet>\n<resourceId>\n<nonce>", expiresAt: "ISO-8601" }`
 - Single-use, 5-minute TTL, consumed atomically via `UPDATE action_nonces SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL AND expires_at > now()`.
 - **Verification:** Caller signs `nonceChallenge` via Stellar SEP-53 (`wallet.signMessage` / `signApproval`) and submits `{ nonceId, signature }` (128-char hex). Backend verifies Ed25519 signature against `wallet`'s raw public key using Stellar's SEP-53 prefix hash.
@@ -142,6 +142,7 @@ Response `200`: Array of `Stem` objects:
 ## 3. Private Client Review Link Endpoints
 
 ### `POST /api/v2/reviews`
+- Use the wallet as the resource ID for `create_review`. Submit one to six canonical 48 kHz stereo PCM16 previews, up to 16 MiB each. The optional zero-based `deliveryIndex` selects the version matching the signed recipe. Send `briefJson` as JSON text and `reviewKitJson` as serialized JSON containing the original UTF-8 `policy` and `validators` strings. The service verifies the WAV against the registered settlement and supplied setup before accepting delivery.
 - **Payload:** Multipart form (`metadata` JSON + `v0`, `v1`... preview mix WAV files) authenticated by producer's SEP-53 `nonceId` + `signature`.
 - **Metadata:** `{ wallet, nonceId, signature, projectTitle, campaignLabel, expiresInHours (1..336), deliverableAllowed, orderId?, orderDigest?, txHash?, briefJson?, reviewKitJson?, versions: [{ label, notes, recipeHex, durationSeconds }] }` plus optional `deliverable` (private licensed WAV bytes when `deliverableAllowed` is true).
 - **Response `201`:** `{ id, token, expiresAt }` (note: raw `token` is returned only on creation; Postgres stores only `SHA-256(token)`).
@@ -167,5 +168,5 @@ Response `200`: Array of `Stem` objects:
 ### `POST /api/v2/reviews/:id/revoke`
 - **Request:** `{ wallet, nonceId, signature }` (authenticated producer wallet). Sets `revoked = true`.
 
-### `GET /api/v2/reviews?wallet=<G>`
-- Lists review links created by `wallet` with status, comment counts, expiry, and revoke state (excludes `token_digest`).
+### `GET /api/v2/reviews?wallet=<G>&nonceId=<uuid>&signature=<hex>`
+- A single-use `list_reviews` challenge with resource ID `wallet` returns the producer links with status, decision, versions, comments, comment counts, expiry and revoke state. Neither the token nor its digest is returned. Use the review ID as the resource ID for `revoke_review`.

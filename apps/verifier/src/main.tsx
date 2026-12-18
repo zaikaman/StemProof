@@ -10,7 +10,7 @@ import { RecordSplit } from './landing/RecordSplit'
 const loadWorkspace = () => import('./Workspace')
 const Workspace = lazy(loadWorkspace)
 
-type SiteRoute = 'landing' | 'verify' | 'studio' | 'listen' | 'brief'
+type SiteRoute = 'landing' | 'review' | 'verify' | 'studio' | 'listen' | 'brief'
 
 const studioHashes = new Set(['#studio', '#projects', '#library', '#marketplace', '#publish', '#dashboard', '#orders', '#editor'])
 
@@ -22,6 +22,7 @@ function routeFromHash(hash = location.hash): SiteRoute {
   const clean = baseHash(hash)
   if (import.meta.env.STEMPROOF_SITE && (clean === '#listen' || clean === '#brief'))
     return clean.slice(1) as SiteRoute
+  if (import.meta.env.STEMPROOF_SITE && clean.startsWith('#review/')) return 'review'
   if (clean === '#verify') return 'verify'
   if (import.meta.env.STEMPROOF_SITE && studioHashes.has(clean)) return 'studio'
   return 'landing'
@@ -32,6 +33,7 @@ function prefetchRoute(next: SiteRoute) {
   if (!import.meta.env.STEMPROOF_SITE || next === 'landing' || prefetched.has(next)) return
   prefetched.add(next)
   void loadWorkspace()
+  if (next === 'review') return
   void import('@stemproof/wasm-source').then((m) => m.loadWasmModule()).catch(() => {})
   if (next === 'studio') {
     void import('@stemproof/studio-host').catch(() => {})
@@ -43,10 +45,12 @@ function prefetchRoute(next: SiteRoute) {
 
 function Site() {
   const [route, setRoute] = useState<SiteRoute>(() => routeFromHash())
+  const [token, setToken] = useState(() => location.hash.slice(8))
   const [split, setSplit] = useState<'close' | 'open' | null>(null)
   useEffect(() => {
     function onHashChange() {
       const next = routeFromHash()
+      setToken(location.hash.slice(8))
       if (next !== 'landing') {
         applyStoredTheme()
         prefetchRoute(next)
@@ -96,7 +100,7 @@ function Site() {
   }
   useEffect(() => {
     const clean = baseHash(location.hash)
-    document.title = ['verify', 'listen', 'brief'].includes(route)
+    document.title = route === 'review' ? 'StemProof client review' : ['verify', 'listen', 'brief'].includes(route)
       ? 'StemProof verifier'
       : route === 'studio'
         ? clean === '#marketplace'
@@ -109,8 +113,8 @@ function Site() {
   return (
     <>
       {route !== 'landing' ? (
-        <Suspense fallback={<WorkspaceShellSkeleton route={route} />}>
-          <Workspace route={route} />
+        <Suspense fallback={<WorkspaceShellSkeleton route={route === 'review' ? 'verify' : route} />}>
+          <Workspace route={route} token={token} />
         </Suspense>
       ) : (
         <Landing />

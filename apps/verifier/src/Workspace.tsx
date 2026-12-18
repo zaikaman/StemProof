@@ -12,7 +12,10 @@ const VerifierApp = lazy(() =>
   })),
 )
 
-export default function Workspace({ route }: { route: 'studio' | 'listen' | 'brief' | 'verify' }) {
+const ClientReview = lazy(() => import('./ClientReview'))
+
+export default function Workspace({ route, token }: { token: string; route: 'review' | 'studio' | 'listen' | 'brief' | 'verify' }) {
+  if (route === 'review') return <ClientReview key={token} token={token} />
   return (
     <Suspense fallback={<WorkspaceShellSkeleton route={route} />}>
       {route === 'studio' && import.meta.env.STEMPROOF_SITE ? (

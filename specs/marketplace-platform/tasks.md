@@ -217,21 +217,21 @@
 
 ### Tests for User Story 7
 
-- [ ] T081 [P] [US7] Add backend security and API tests for capability token hashing, version audio streaming, timestamped comments, approval/change-request decisions, deliverable download gating, expiry, and revocation in `tests/service/client-reviews.test.ts`
-- [ ] T082 [P] [US7] Add E2E Playwright test for zero-account Client Review flow (version A/B playback, timestamped comment, approval, authorized download, and link revocation) in `tests/e2e/client-review.spec.ts`
+- [X] T081 [P] [US7] Add backend security and API tests for capability token hashing, version audio streaming, timestamped comments, approval/change-request decisions, deliverable download gating, expiry, and revocation in `tests/service/client-reviews.test.ts`
+- [X] T082 [P] [US7] Add E2E Playwright test for zero-account Client Review flow (version A/B playback, timestamped comment, approval, authorized download, and link revocation) in `tests/e2e/client-review.spec.ts`
 
 ### Implementation for User Story 7
 
-- [ ] T083 [P] [US7] Implement review link backend routes (`POST /api/v2/reviews`, `GET /api/v2/reviews`, `GET /api/v2/reviews/:token`, `GET /api/v2/reviews/:token/versions/:versionId/audio`, `POST /api/v2/reviews/:token/comments`, `POST /api/v2/reviews/:token/decision`, `GET /api/v2/reviews/:token/deliverable`, `POST /api/v2/reviews/:id/revoke`) in `apps/workspace-service/src/reviews.ts`
-- [ ] T084 [US7] Mount `reviews` routes in `apps/workspace-service/src/index.ts` and configure R2 cleanup of expired review objects in background retention pruning
-- [ ] T085 [P] [US7] Add typed review link client methods (`createReviewLink()`, `listProducerReviews()`, `revokeReviewLink()`, `fetchReview()`, `postComment()`, `submitDecision()`) in `apps/studio/src/catalog/api.ts`
-- [ ] T086 [US7] Build Producer **Share Client Review Link** dialog and live client feedback panel inside `apps/studio/src/workspace/ReviewShareModal.tsx` and integrate into `apps/studio/src/StudioWorkspace.tsx`
-- [ ] T087 [US7] Build zero-account `apps/verifier/src/ClientReview.tsx` (`#review/<token>`) with multi-version audio player, timestamped comment composer and jump-to-time list, Approve / Request Changes form, authorized license verification summary, and deliverable / offline kit download buttons
-- [ ] T088 [US7] Wire `#review/<token>` hash routing into `apps/verifier/src/main.tsx` and `apps/verifier/src/Workspace.tsx` without requiring `WalletProvider` or any login
-- [ ] T089 [US7] Add Vercel rewrite / CSP support if needed in `scripts/package-vercel.mjs` (verify `/#review/<token>` works cleanly on static SPA root)
-- [ ] T090 [US7] Style Client Review timeline, comment markers, and approval controls consistently with `apps/verifier/src/style.css`
-- [ ] T091 [US7] Add offline verification deep-link (`Verify Deliverable in Offline Verifier`) from `ClientReview.tsx` into `apps/verifier/src/Review.tsx`
-- [ ] T092 [US7] Verify US7 tests pass via `pnpm test:service` and `pnpm test:browser`
+- [X] T083 [P] [US7] Implement review link backend routes (`POST /api/v2/reviews`, `GET /api/v2/reviews`, `GET /api/v2/reviews/:token`, `GET /api/v2/reviews/:token/versions/:versionId/audio`, `POST /api/v2/reviews/:token/comments`, `POST /api/v2/reviews/:token/decision`, `GET /api/v2/reviews/:token/deliverable`, `POST /api/v2/reviews/:id/revoke`) in `apps/workspace-service/src/reviews.ts`
+- [X] T084 [US7] Mount `reviews` routes in `apps/workspace-service/src/index.ts` and configure R2 cleanup of expired review objects in background retention pruning
+- [X] T085 [P] [US7] Add typed review link client methods (`createReviewLink()`, `listProducerReviews()`, `revokeReviewLink()`, `fetchReview()`, `postComment()`, `submitDecision()`) in `apps/studio/src/catalog/api.ts`
+- [X] T086 [US7] Build Producer **Share Client Review Link** dialog and live client feedback panel inside `apps/studio/src/workspace/ReviewShareModal.tsx` and integrate into `apps/studio/src/StudioWorkspace.tsx`
+- [X] T087 [US7] Build zero-account `apps/verifier/src/ClientReview.tsx` (`#review/<token>`) with multi-version audio player, timestamped comment composer and jump-to-time list, Approve / Request Changes form, authorized license verification summary, and deliverable / offline kit download buttons
+- [X] T088 [US7] Wire `#review/<token>` hash routing into `apps/verifier/src/main.tsx` and `apps/verifier/src/Workspace.tsx` without requiring `WalletProvider` or any login
+- [X] T089 [US7] Add Vercel rewrite / CSP support if needed in `scripts/package-vercel.mjs` (verify `/#review/<token>` works cleanly on static SPA root)
+- [X] T090 [US7] Style Client Review timeline, comment markers, and approval controls consistently with `apps/verifier/src/style.css`
+- [X] T091 [US7] Add offline verification deep-link (`Verify Deliverable in Offline Verifier`) from `ClientReview.tsx` into `apps/verifier/src/Review.tsx`
+- [X] T092 [US7] Verify US7 tests pass via `pnpm test:service` and `pnpm test:browser`
 
 **Checkpoint**: Clients can review, comment on, approve, verify, and download deliverables with zero accounts or wallets.
 

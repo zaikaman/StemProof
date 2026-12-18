@@ -1,0 +1,111 @@
+import { readFileSync } from 'node:fs'
+import { orderDigest } from '@stemproof/generated/stemproof.js'
+import { createHash } from 'node:crypto'
+import { test, expect } from 'vitest'
+import { Keypair } from '@stemproof/stellar'
+import { dashboardCatalog } from '../setup/dashboard'
+import { generateStereoWav } from '../setup/audio-fixtures'
+import { pruneReviews } from '../../apps/workspace-service/src/reviews'
+
+test('review capabilities isolate versions, decisions, delivery and retention', async () => {
+  const { app, sql, files, db, storage } = await dashboardCatalog()
+  const base = '/api/v2/reviews'
+  const post = (path: string, data: unknown) => app.request(path, {
+    method: 'POST', body: data instanceof FormData ? data : JSON.stringify(data),
+  })
+  const owner = Keypair.random()
+  async function auth(action: string, pair = owner, resourceId = pair.publicKey()) {
+    const wallet = pair.publicKey()
+    const { nonceId, message } = await (await post('/api/v2/auth/nonce', { wallet, action, resourceId })).json()
+    return { wallet, nonceId, signature: Buffer.from(pair.signMessage(Buffer.from(message))).toString('hex') }
+  }
+  const wav = Buffer.from(generateStereoWav(5, 48000))
+  async function form(deliverableAllowed = false) {
+    const body = new FormData()
+    body.set('metadata', JSON.stringify({
+      ...await auth('create_review'), projectTitle: 'Cut', campaignLabel: 'Spring',
+      expiresInHours: 1, deliverableAllowed, versions: [{
+        label: 'First', notes: '', recipeHex: '01000003a980' + '00'.repeat(51), durationSeconds: 5,
+      }],
+    }))
+    body.set('v0', new Blob([wav]), 'preview.wav')
+    return body
+  }
+  try {
+    expect((await post(base, await form(true))).ok).toBe(false)
+    const unauthorized = await form(true)
+    const { purchase, transactionHash } = JSON.parse(readFileSync('fixtures/receipts/a/order.json', 'utf8'))
+    const signed = readFileSync('fixtures/masters/a.wav')
+    const digest = Buffer.from(orderDigest(Buffer.from(JSON.stringify(purchase)))).toString('hex')
+    const { ledger } = JSON.parse(readFileSync('fixtures/receipts/a/capture.json', 'utf8'))
+    await sql`insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label)
+      values(${purchase.orderId},${purchase.payer},${digest},${transactionHash},${ledger},'{}',
+      ${purchase.items.reduce((sum: number, item: { price: string }) => sum + Number(item.price), 0)},'')`
+    unauthorized.set('metadata', JSON.stringify({
+      ...JSON.parse(String(unauthorized.get('metadata'))), orderId: purchase.orderId, txHash: transactionHash,
+      orderDigest: digest, briefJson: readFileSync('fixtures/briefs/a.json', 'utf8'),
+      reviewKitJson: JSON.stringify({
+        policy: readFileSync('fixtures/trust/policy.json', 'utf8'),
+        validators: readFileSync('fixtures/trust/validators.toml', 'utf8'),
+      }),
+    }))
+    unauthorized.set('deliverable', new Blob([signed]), 'licensed.wav')
+    expect((await post(base, unauthorized)).status).toBe(403)
+    const broken = await form()
+    broken.set('v0', new Blob([signed]), 'private.wav')
+    expect((await post(base, broken)).status).toBe(400)
+    expect([...files.keys()].some(k => k.startsWith('reviews/'))).toBe(false)
+    const data = await form()
+    const created = await post(base, data)
+    expect(created.status).toBe(201)
+    const { id, token } = await created.json()
+    expect(token).toMatch(/^[\w-]{43}$/)
+    expect((await post(base, data)).status).toBe(403)
+    const [row] = await sql`select * from review_links`
+    expect(row!.token_digest).toBe(createHash('sha256').update(token).digest('hex'))
+    expect(JSON.stringify(row)).not.toContain(token)
+    const path = base + '/' + token
+    expect((await app.request(base + '/' + 'a'.repeat(43))).status).toBe(404)
+    const info = await (await app.request(path)).json()
+    expect(JSON.stringify(info)).not.toContain(owner.publicKey())
+    const versionId = info.versions[0].id
+    const audio = path + '/versions/' + versionId + '/audio'
+    const response = await app.request(audio)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    expect(Buffer.from(await response.arrayBuffer()).equals(wav)).toBe(true)
+    expect((await app.request(path + '/deliverable')).status).toBe(403)
+    const key = 'reviews/' + id + '/0.wav'
+    files.set(key, signed)
+    expect((await app.request(audio)).status).toBe(503)
+    files.set(key, wav)
+    const note = { versionId, timestampMs: 4000, authorName: 'Editor', body: 'Lower bass' }
+    for (const invalid of [{ versionId: id }, { timestampMs: 5001 }, { body: 'a\0b' }])
+      expect((await post(path + '/comments', { ...note, ...invalid })).status).toBe(400)
+    expect((await post(path + '/comments', note)).status).toBe(201)
+    for (const decision of ['changes_requested', 'approved']) {
+      const res = await post(path + '/decision', { versionId, decision, authorName: 'Editor' })
+      expect(await res.json()).toMatchObject({ status: decision })
+    }
+    expect((await app.request(base + '?wallet=' + owner.publicKey())).status).toBe(403)
+    const list = await app.request(base + '?' + new URLSearchParams(await auth('list_reviews')))
+    const reviews = await list.json()
+    expect(reviews[0]).toMatchObject({ commentCount: 1, comments: [note], status: 'approved' })
+    expect(JSON.stringify(reviews)).not.toContain(token)
+    const revoke = base + '/' + id + '/revoke'
+    expect((await post(revoke, await auth('revoke_review', Keypair.random(), id))).ok).toBe(false)
+    const expired = await (await post(base, await form())).json()
+    const other = (await (await app.request(base + '/' + expired.token)).json()).versions[0].id
+    expect((await app.request(path + '/versions/' + other + '/audio')).status).toBe(404)
+    expect((await post(path + '/decision', { decision: 'approved', versionId: other, authorName: 'Editor' })).status).toBe(400)
+    await sql`update review_links set expires_at=now() where id=${expired.id}`
+    expect((await app.request(base + '/' + expired.token)).status).toBe(410)
+    await pruneReviews(sql, storage)
+    expect((await app.request(audio)).ok).toBe(true)
+    expect((await post(revoke, await auth('revoke_review', owner, id))).ok).toBe(true)
+    for (const url of [path, audio, path + '/deliverable']) expect((await app.request(url)).status).toBe(410)
+    for (const route of ['/comments', '/decision']) expect((await post(path + route, note)).status).toBe(410)
+    await pruneReviews(sql, storage)
+    expect([...files.keys()].some(k => k.startsWith('reviews/'))).toBe(false)
+    expect((await app.request(path)).status).toBe(410)
+  } finally { await db.close() }
+}, 30000)

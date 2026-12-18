@@ -236,7 +236,7 @@ export async function getDashboard(account: string): Promise<Dashboard> {
   return request('musicians/' + encodeURIComponent(account) + '/dashboard')
 }
 
-async function authorize(wallet: PayoutWallet, action: 'unlist_stem' | 'update_profile' | 'download_original', resourceId: string) {
+async function authorize(wallet: PayoutWallet, action: 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original', resourceId: string) {
   const { nonceId, nonce, message } = await request('auth/nonce', enc({ wallet: wallet.account, action, resourceId }))
   const expected = ['StemProof: authorize ' + action, wallet.account, resourceId, nonce].join('\n')
   if (!/^[a-f0-9]{64}$/.test(nonce) || message !== expected) throw Error('Invalid wallet challenge.')
@@ -434,3 +434,38 @@ export {
 } from './rules'
 export const issue = (e: unknown) =>
   e instanceof Error ? e.message : 'Could not validate the signed evidence.'
+
+import type { ProducerReview, ReviewLink } from '@stemproof/ui'
+export { fetchReview, postComment, submitDecision } from '@stemproof/ui'
+
+type ShareInput = {
+  projectTitle: string
+  campaignLabel: string
+  expiresInHours: number
+  versions: { label: string; notes: string; recipeHex: string; durationSeconds: number; wav: Blob }[]
+  delivery?: { file: File; orderId: string; orderDigest: string; txHash: string; briefJson: string; reviewKitJson: string; deliveryIndex: number }
+}
+
+export async function createReviewLink(wallet: PayoutWallet, input: ShareInput): Promise<ReviewLink> {
+  const { versions, delivery, ...fields } = input
+  const { file, ...license } = delivery ?? { file: undefined }
+  const form = new FormData()
+  const descriptors = versions.map(({ wav, ...version }, i) => {
+    form.set('v' + i, wav, 'preview.wav')
+    return version
+  })
+  if (file) form.set('deliverable', file)
+  form.set('metadata', JSON.stringify({
+    ...fields, versions: descriptors, deliverableAllowed: !!file, ...license, wallet: wallet.account,
+    ...await authorize(wallet, 'create_review', wallet.account),
+  }))
+  return request('reviews', form)
+}
+export async function listProducerReviews(wallet: PayoutWallet): Promise<ProducerReview[]> {
+  const proof = await authorize(wallet, 'list_reviews', wallet.account)
+  return request('reviews?' + new URLSearchParams({ wallet: wallet.account, ...proof }))
+}
+export async function revokeReviewLink(wallet: PayoutWallet, id: string): Promise<{ revoked: true }> {
+  const proof = await authorize(wallet, 'revoke_review', id)
+  return request('reviews/' + id + '/revoke', enc({ wallet: wallet.account, ...proof }))
+}

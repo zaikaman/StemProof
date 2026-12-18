@@ -97,3 +97,13 @@ CREATE TABLE IF NOT EXISTS review_comments (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS review_comments_review_idx ON review_comments (review_id, created_at ASC);
+
+ALTER TABLE review_links
+  ADD COLUMN IF NOT EXISTS decision_version_id uuid,
+  ADD COLUMN IF NOT EXISTS decision_author text,
+  ADD COLUMN IF NOT EXISTS decision_note text,
+  ADD COLUMN IF NOT EXISTS delivery_version_id uuid,
+  ADD COLUMN IF NOT EXISTS delivery_sha256 text,
+  ADD COLUMN IF NOT EXISTS pruned_at timestamptz;
+ALTER TABLE review_versions ADD COLUMN IF NOT EXISTS preview_sha256 text;
+CREATE INDEX IF NOT EXISTS review_expiry_idx ON review_links (expires_at) WHERE pruned_at IS NULL;

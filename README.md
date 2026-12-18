@@ -36,6 +36,14 @@ Open **Projects** from Studio, name the draft and save a version. Change a track
 
 Open **Library** with the paying wallet in the original browser. Check the signed UTC dates, with reminders at 30 and 7 days remaining. **Re-export WAV** reopens delivery for the existing purchase. **License again** opens a separate draft with the same three recordings and mix. Edit the campaign or dates and review the new payment before signing. A saved mix alone grants no rights.
 
+## Share a client review
+
+In hosted Studio, connect the producer wallet and save the mixes in **Projects**. Choose **Share review**, select up to six saved versions and set an expiry. **Previews only** uploads rendered auditions, version labels, notes and project details. To include a licensed delivery, choose the matching verified purchase and attach its signed WAV from **Library**. This shares the private recordings, agreements, brief and review kit with anyone holding the link. Send it only to the named recipient.
+
+Copy the link before closing the drawer. Open it in a separate browser without a wallet, switch versions, pause at 0:04, post a comment and approve the second mix. Names are self-reported. The latest decision replaces the previous one. For a licensed delivery, check the named version, download the WAV, brief, kit and offline verifier, then compare the supplied brief and trust files against independent copies.
+
+The open drawer updates feedback every five seconds for the newly created link. To return later, choose **Refresh all links with wallet**. **Revoke link** blocks future requests immediately. It cannot recall audio or files already received. The browser test uses a historical Testnet purchase and a disposable signer in an isolated database.
+
 ## Offline rehearsal
 
 Open **dist/product/offline/verifier.html** in Chromium and disconnect. It opens directly to the offline verifier. Use the example files under **dist/product/studio/examples**. Alternatively run the native checker.
