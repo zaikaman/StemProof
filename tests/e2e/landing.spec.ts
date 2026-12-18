@@ -16,6 +16,11 @@ test('offline landing previews the mix and reaches the verifier', async ({ page 
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.getByText('Can I pay musicians with real money?').click()
   await expect(page.getByRole('dialog')).toContainText('no cash value')
+  const original = page.viewportSize()!
+  await page.setViewportSize({ width: 320, height: 670 })
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('dialog')).toContainText('no cash value')
+  await page.setViewportSize(original)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Play mix' }).click()
   await expect

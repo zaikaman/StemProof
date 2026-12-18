@@ -308,6 +308,15 @@ test('1-click Testnet Session Wallet, self-owned stem publish, and non-destructi
   await expect(page.locator('.sg-checkout')).toContainText('Self-owned stem is included at 0 XLM with zero self-transfer.')
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Pay 2 musicians on Stellar Testnet' })).toBeEnabled()
+
+  // The selected title stays the same when the wallet disconnects, but the displayed price changes.
+  await page.getByRole('button', { name: 'Back to mix' }).click()
+  const drums = page.getByRole('combobox', { name: 'Drums' })
+  await page.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(drums.locator('option:checked')).not.toContainText('Your stem')
+  if (await drums.locator('selectedcontent').count()) {
+    await expect(drums.locator('selectedcontent')).toHaveText(await drums.locator('option:checked').innerText())
+  }
 })
 
 test('rejects checkout when all three stems belong to the paying wallet', async ({ page }) => {

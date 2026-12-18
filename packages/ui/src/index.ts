@@ -1,3 +1,4 @@
+export { Select } from './Select'
 export { ViewTabs } from './ViewTabs'
 export { ActionDialog } from './ActionDialog'
 export { StudioHeading } from './StudioHeading'

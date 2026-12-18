@@ -2,6 +2,7 @@ import { RecordingCover } from '../catalog/RecordingCover'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PayoutWallet } from '@stemproof/stellar'
 import {
+  Select,
   ActionDialog,
   IconFavorite,
   IconSliders,
@@ -316,7 +317,10 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
       </StudioHeading>
 
       <section className="fc-band mp-filters" aria-label="Filter stems" onKeyDown={e => {
-        if (e.key === 'Escape' && expanded) { expand(false); filterButton.current?.focus() }
+        if (e.key !== 'Escape' || !expanded) return
+        if (CSS.supports('selector(:open)') && e.currentTarget.querySelector('select:open')) return
+        expand(false)
+        filterButton.current?.focus()
       }}>
         <div className="mp-filter-top">
           <div className="mp-slot-pills" role="group" aria-label="Instrument">
@@ -354,14 +358,14 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
           </div>
           <label className="mp-field">
             <span className="sr-only">Genre</span>
-            <select className="sp-select" aria-label="Genre" value={genreFilter} onChange={(e) => setGenreFilter(e.target.value)}>
+            <Select aria-label="Genre" value={genreFilter} onChange={(e) => setGenreFilter(e.target.value)}>
               <option value="">All genres</option>
               {allGenres.map((g) => (
                 <option key={g} value={g}>
                   {g}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
 
           <button type="button" ref={filterButton} className="fc-btn fc-btn-secondary"
@@ -400,14 +404,14 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
 
           <label className="mp-field">
             <span>Musical key</span>
-            <select className="sp-select" aria-label="Musical key" value={keyFilter} onChange={(e) => setKeyFilter(e.target.value)}>
+            <Select aria-label="Musical key" value={keyFilter} onChange={(e) => setKeyFilter(e.target.value)}>
               <option value="">Any key</option>
               {MUSICAL_KEYS.map((k) => (
                 <option key={k.canonical} value={k.canonical}>
                   {k.canonical} ({k.camelot})
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
 
           <label className="mp-field">
@@ -441,12 +445,12 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
           {filterIssue && <span role="status" className="sg-field-error">{filterIssue} Invalid filters are ignored.</span>}
           <div className="mp-filter-summary">
             <div className="mp-arrange">
-              <select className="sp-select" aria-label="Sort stems" value={sort} onChange={e => setSort(e.target.value)}>
+              <Select aria-label="Sort stems" value={sort} onChange={e => setSort(e.target.value)}>
                 <option value="catalog">Catalog order</option>
                 <option value="price">Lowest price</option>
                 <option value="tempo">Lowest BPM</option>
                 <option value="title">Title A–Z</option>
-              </select>
+              </Select>
               <div className="fc-segmented" role="group" aria-label="Catalog layout">
                 {['Covers', 'List'].map((name, i) => (
                   <button key={name} type="button" title={name} aria-label={name} aria-pressed={rows === !!i}

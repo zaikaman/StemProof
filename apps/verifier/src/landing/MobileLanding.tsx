@@ -1,6 +1,6 @@
 import { Mark } from '@stemproof/ui/site'
 import type { usePreview } from '@stemproof/ui/preview'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import session from '@stemproof/session-image'
 import { chapters, instruments, lastChapter, studioCopy } from './chapters'
 import { Waveform } from './Objects'
@@ -149,7 +149,6 @@ export function MobileLanding({
   privateCopy,
   setPrivateCopy,
   onOpenFaq,
-  faqDialog,
 }: {
   music: ReturnType<typeof usePreview>
   brief: string
@@ -159,7 +158,6 @@ export function MobileLanding({
   privateCopy: boolean
   setPrivateCopy: (value: boolean) => void
   onOpenFaq: () => void
-  faqDialog: ReactNode
 }) {
   const [chapter, setChapter] = useState(0)
   const [elapsed, setElapsed] = useState('00')
@@ -630,7 +628,6 @@ export function MobileLanding({
           </button>
         </div>
       </div>
-      {faqDialog}
     </div>
   )
 }

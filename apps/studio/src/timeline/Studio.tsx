@@ -63,7 +63,6 @@ const PrecisionMatrix = memo(function PrecisionMatrix({
                 {(['inFrame', 'outFrame', 'startFrame', 'gainQ16'] as const).map((key, i) => (
                   <td key={key}>
                     <FrameInput
-                      hideLabel
                       name={parts[slot] + ' ' + ['in', 'out', 'start', 'gain Q16'][i]}
                       label={['In frame', 'Out frame', 'Start frame', 'Gain Q16'][i]!}
                       disabled={locked || !(127 & [4, 4, 8, 16][i]!)}
@@ -78,12 +77,12 @@ const PrecisionMatrix = memo(function PrecisionMatrix({
         </table>
       </div>
       <div className="mix-hash mt-3 pt-3 border-t border-[var(--border-faint)]">
-        <Fingerprint label="Preview session" value={orderId} />
+        <span>Preview session <Fingerprint label="Preview session" value={orderId} /></span>
         {render && (
-          <p className="sp-field-hint">
-            Master SHA-256 <code className="sp-mono break-all">{render.hash}</code> · {render.clipped} clipped
-            frames
-          </p>
+          <>
+            <span>Master SHA-256 <Fingerprint label="Master SHA-256" value={render.hash} /></span>
+            <span className="sp-field-hint">{render.clipped} clipped frames</span>
+          </>
         )}
       </div>
     </>
@@ -229,7 +228,7 @@ export function Studio({
             title="History and precision"
             description="Set a checkpoint or edit the exact frames and levels."
           >
-            <div className="mix-line mt-3">
+            <div className="mix-line mix-history">
               <button
                 type="button"
                 className="fc-btn fc-btn-secondary fc-btn-sm"

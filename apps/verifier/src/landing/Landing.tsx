@@ -1,5 +1,5 @@
 import { Mark } from '@stemproof/ui/site'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { usePreview } from '@stemproof/ui/preview'
 import { useMotion } from './motion'
 import { pressRecordUrl } from '@stemproof/ui/record'
@@ -163,7 +163,6 @@ function DesktopLanding({
   privateCopy,
   setPrivateCopy,
   onOpenFaq,
-  faqDialog,
 }: {
   music: ReturnType<typeof usePreview>
   brief: string
@@ -173,7 +172,6 @@ function DesktopLanding({
   privateCopy: boolean
   setPrivateCopy: (value: boolean) => void
   onOpenFaq: () => void
-  faqDialog: ReactNode
 }) {
   const root = useRef<HTMLDivElement>(null)
   const [chapter, setChapter] = useState(0)
@@ -443,7 +441,6 @@ function DesktopLanding({
           </button>
         </div>
       </div>
-      {faqDialog}
     </div>
   )
 }
@@ -538,8 +535,12 @@ export function Landing() {
     privateCopy,
     setPrivateCopy,
     onOpenFaq: () => faq.current?.showModal(),
-    faqDialog,
   }
 
-  return compact ? <MobileLanding {...props} /> : <DesktopLanding {...props} />
+  return (
+    <>
+      {compact ? <MobileLanding {...props} /> : <DesktopLanding {...props} />}
+      {faqDialog}
+    </>
+  )
 }

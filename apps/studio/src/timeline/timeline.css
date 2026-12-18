@@ -246,10 +246,11 @@
 .mix-scrubber-pills { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .mix-pill-field { flex-direction: row; align-items: center; gap: 6px; font-size: 12px; }
 .mix-pill-field .sp-input { width: 88px; padding: 4px 6px; }
-.mix-hash { display: grid; justify-items: start; gap: 8px; }
-.mix-advanced-panel {
-  padding: 16px;
-}
+.mix-hash { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 13px; }
+.mix-hash > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.mix-advanced-panel { padding-top: 10px; }
+.mix-matrix-table .sp-field > span { display: none; }
+.mix-history [role=status]:empty { display: none; }
 
 .mix-advanced-head {
   display: flex;
@@ -291,6 +292,32 @@
   padding: 5px 8px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .mix-matrix-table, .mix-matrix-table tbody { display: block; width: 100%; }
+  .mix-matrix-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .mix-matrix-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    padding: 14px 4px;
+    border-top: 1px solid var(--border-muted);
+  }
+  .mix-matrix-table tbody td { padding: 0; min-width: 0; border: 0; }
+  .mix-matrix-table td:first-child { grid-column: 1/-1; }
+  .mix-matrix-table .sp-field > span { display: block; color: var(--muted); font-size: 13px; }
+  .mix-matrix-table .sp-input, .mix-master-frame-box .sp-input { width: 100%; min-width: 0; height: 38px; }
+  .mix-master-frame-box { width: 100%; }
+  .mix-history { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+  .mix-history .fc-btn { height: auto; padding: 8px; }
+  .mix-history [role=status] { grid-column: 1/-1; font-size: 14px; }
+}
+
+@container (max-width: 540px) {
+  .mix-scrubber-pills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+  .mix-pill-field { min-width: 0; flex-direction: column; align-items: stretch; }
+  .mix-pill-field .sp-input { width: 100%; min-width: 0; height: 38px; }
 }
 
 @container (min-width: 820px) {

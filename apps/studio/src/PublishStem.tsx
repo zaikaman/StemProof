@@ -1,6 +1,7 @@
 import { RecordingCover } from './catalog/RecordingCover'
 import { useState, useEffect, useRef } from 'react'
 import {
+  Select,
   StudioHeading,
   IconUpload,
   IconArrowRight,
@@ -429,16 +430,16 @@ export function PublishStem({
                 </div>
                 <div>
                   <label htmlFor="publish-instrument">Instrument</label>
-                  <select className="sp-select" id="publish-instrument" value={slot} onChange={e => choose(Number(e.target.value))}>
+                  <Select id="publish-instrument" value={slot} onChange={e => choose(Number(e.target.value))}>
                     {parts.map((s, i) => <option key={s} value={i}>{s}</option>)}
-                  </select>
+                  </Select>
                 </div>
                 <div>
                   <label htmlFor="publish-genre">Genre</label>
-                  <select className="sp-select" id="publish-genre" value={genre} onChange={e => setGenre(e.target.value)}>
+                  <Select id="publish-genre" value={genre} onChange={e => setGenre(e.target.value)}>
                     {!PUBLISH_GENRES.some(g => g === genre) && <option>{genre}</option>}
                     {PUBLISH_GENRES.map(g => <option key={g}>{g}</option>)}
-                  </select>
+                  </Select>
                 </div>
               </div>
               <details className="release-fold" open={details} onToggle={e => expand(e.currentTarget.open)}>
@@ -452,10 +453,10 @@ export function PublishStem({
                   </div>
                   <div>
                     <label htmlFor="publish-key">Musical key</label>
-                    <select className="sp-select" id="publish-key" value={musicalKey} onChange={e => setMusicalKey(e.target.value)}>
+                    <Select id="publish-key" value={musicalKey} onChange={e => setMusicalKey(e.target.value)}>
                       <option value="">Unset</option>
                       {MUSICAL_KEYS.map(k => <option key={k.canonical} value={k.canonical}>{k.canonical} ({k.camelot})</option>)}
-                    </select>
+                    </Select>
                   </div>
                   <div className="release-wide">
                     <label htmlFor="publish-tags">Tags</label>

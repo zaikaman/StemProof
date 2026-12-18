@@ -1,7 +1,8 @@
 import { RecordingCover } from './RecordingCover'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  IconArrowLeft, IconCheck, IconExternalLink, Fingerprint,
+  IconArrowLeft, IconCheck, IconChevronDown, IconDownload, IconExternalLink, IconFile,
+  IconFolder, IconLayers, IconShieldCheck, Fingerprint,
   StudioHeading, StatusBadge, reviewKit, openVerifier, testnetTxUrl,
 } from '@stemproof/ui'
 import { paymentSummary, type PayoutWallet } from '@stemproof/stellar'
@@ -12,6 +13,34 @@ import { download, enc, issue } from './api'
 import { recover, sign, type Journal } from './payment'
 
 type Props = { returnLabel?: string; wallet: PayoutWallet | undefined }
+
+function ReviewFiles({ brief, setup }: Pick<Journal, 'brief' | 'setup'>) {
+  return (
+    <details className="license-review">
+      <summary><IconFolder size={18} />Offline review files<IconChevronDown size={18} /></summary>
+      <p>Send the brief and review kit separately from the WAV. The kit contains the trust policy and validator list.</p>
+      <div className="review-files">
+        <button type="button" aria-label="Download campaign brief, brief.json"
+          onClick={() => download('brief.json', enc(brief))}>
+          <IconFile size={20} />
+          <span>Campaign brief<small>brief.json</small></span>
+          <IconDownload size={17} />
+        </button>
+        <button type="button" aria-label="Download review kit, review-kit.spteam"
+          onClick={() => download('review-kit.spteam', reviewKit(setup.policy, setup.validators))}>
+          <IconLayers size={20} />
+          <span>Review kit<small>review-kit.spteam</small></span>
+          <IconDownload size={17} />
+        </button>
+        <a href="./downloads/verifier.html" download aria-label="Download offline verifier, verifier.html">
+          <IconShieldCheck size={20} />
+          <span>Offline verifier<small>verifier.html</small></span>
+          <IconDownload size={17} />
+        </a>
+      </div>
+    </details>
+  )
+}
 
 export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' }: Props & { entry: Journal; close: () => void }) {
   const [j, set] = useState(entry),
@@ -69,7 +98,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
           {j.masters && <StatusBadge tone="pass">Verified Lossless Master</StatusBadge>}
         </div>
       </StudioHeading>
-      <section className="fc-console license-sheet">
+      <section className="fc-console license-sheet license-receipt">
         <div className="license-delivery">
           <h2>WAV delivery</h2>
           <LicenseFace campaign={j.campaignName ?? j.brief.label} client={j.clientName ?? ''}
@@ -118,23 +147,6 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
                 >
                   {busy ? 'Signing…' : 'Sign & download licensed WAV'}
                 </button>
-                <details className="sg-details">
-                  <summary>Offline review files</summary>
-                  <p>Send the brief and trust files separately from the WAV.</p>
-                  <button
-                    className="fc-btn fc-btn-secondary"
-                    onClick={() => download('brief.json', enc(j.brief))}
-                  >
-                    Download brief.json
-                  </button>
-                  <button
-                    className="fc-btn fc-btn-secondary"
-                    onClick={() => download('review-kit.spteam', reviewKit(j.setup.policy, j.setup.validators))}
-                  >
-                    Download review kit
-                  </button>
-                  <a className="fc-btn fc-btn-secondary" href="./downloads/verifier.html" download>Offline verifier</a>
-                </details>
                 {j.mix.masterFrames > 288000 && j.order.privateTerms.every((t) => t.flags & 64) && (
                   <button
                     className="fc-btn fc-btn-secondary"
@@ -181,7 +193,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
                       <b className={selfOwned ? 'sg-self-price' : 'license-amount'}>
                         {selfOwned ? '0 XLM (Your stem)' : '+' + formatXlm(t.price) + ' XLM'}
                       </b>
-                      <span className="sp-mono">{selfOwned ? 'No self-transfer · bound in signed license'
+                      <span className="sp-mono">{selfOwned ? 'Licensed without a self-transfer'
                         : formatXlm(t.before) + ' → ' + formatXlm(t.after) + ' XLM'}</span>
                     </div>
                   </div>
@@ -203,6 +215,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
             <Fingerprint label="Transaction" value={j.txHash} />
           </div>
         </div>
+        {ready && <ReviewFiles brief={j.brief} setup={j.setup} />}
       </section>
     </>
   )

@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url'
 import { readFileSync } from 'node:fs'
+import type { Locator } from '@playwright/test'
 import { test, expect } from './offline'
 import { withDeliveryReplay } from '../setup/deliveryReplay'
 
@@ -112,7 +113,7 @@ test('long project names fit and switching from license review keeps the Studio 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 })
 
-test('start a separate campaign from a settled historical order', async ({ page }, info) => {
+test('verify offline review files and start a separate campaign from a settled historical order', async ({ page }, info) => {
   test.setTimeout(90000)
   await withDeliveryReplay(page, info, async ({ allowOriginals }) => {
     await page.goto('http://localhost/#library')
@@ -146,12 +147,55 @@ test('start a separate campaign from a settled historical order', async ({ page 
       if (width < 750) expect(payouts!.y).toBeGreaterThanOrEqual(delivery!.y + delivery!.height - 1)
       else expect(payouts!.x).toBeGreaterThan(delivery!.x)
     }
-    const download = page.waitForEvent('download')
-    await page.getByText('Sign & download licensed WAV').click()
-    expect(readFileSync(await (await download).path()).equals(readFileSync('fixtures/masters/a.wav'))).toBe(true)
+    async function save(control: Locator, filename: string) {
+      const pending = page.waitForEvent('download')
+      await control.click()
+      const file = await pending
+      expect(file.suggestedFilename()).toBe(filename)
+      const path = info.outputPath(filename)
+      await file.saveAs(path)
+      return path
+    }
+    const wav = await save(page.getByText('Sign & download licensed WAV'), 'licensed.wav')
+    expect(readFileSync(wav).equals(readFileSync('fixtures/masters/a.wav'))).toBe(true)
+    const summary = page.getByText('Offline review files', { exact: true })
+    await summary.press('Enter')
+    const files = page.locator('.review-files')
+    await expect(files).toBeVisible()
+    for (const width of [1440, 820, 390, 320]) {
+      await page.setViewportSize({ width, height: 850 })
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate(dark => document.documentElement.classList.toggle('dark', dark), theme === 'dark')
+        await page.screenshot({ path: info.outputPath('offline-review-' + width + '-' + theme + '.png'), fullPage: true, animations: 'disabled' })
+        const rects = await files.locator(':scope > *').evaluateAll(items => items.map(item => {
+          const { height, left, top, right, bottom } = item.getBoundingClientRect()
+          return { height, left, top, right, bottom }
+        }))
+        expect(rects).toHaveLength(3)
+        for (const [index, box] of rects.entries()) {
+          expect(box.height).toBeGreaterThanOrEqual(44)
+          expect(box.right).toBeLessThanOrEqual(width)
+          const prior = rects[index - 1]
+          if (prior) expect(Math.max(box.left - prior.right, box.top - prior.bottom)).toBeGreaterThanOrEqual(12)
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+      }
+    }
+    const brief = await save(files.getByRole('button', { name: /Download campaign brief/ }), 'brief.json')
+    const kit = await save(files.getByRole('button', { name: /Download review kit/ }), 'review-kit.spteam')
+    const verifier = files.getByRole('link', { name: /Offline verifier/i })
+    await expect(verifier).toHaveAttribute('download', '')
+    await expect(verifier).toHaveAttribute('href', './downloads/verifier.html')
+    const offline = new URL((await verifier.getAttribute('href'))!, site)
+    await summary.press('Space')
+    await expect(files).toBeHidden()
     await page.getByRole('button', { name: 'Back to library' }).click()
     await page.getByRole('button', { name: /License again/ }).click()
     await expect(page.getByLabel('Campaign', { exact: true })).toHaveValue('Northstar Spring')
     await expect(page.getByRole('button', { name: 'View terms' })).toHaveCount(3)
+    await page.context().setOffline(true)
+    await page.goto(offline.href + '#verify')
+    await page.getByLabel('Open campaign and recordings').setInputFiles([wav, brief, kit])
+    await expect(page.getByTestId('status-a')).toContainText('Pass', { timeout: 15000 })
   })
 })

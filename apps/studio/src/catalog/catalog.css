@@ -96,10 +96,13 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 14px 0;
-  border-top: 1px solid var(--border-muted);
+  padding: 14px 0 8px;
   cursor: pointer;
   text-align: left;
+}
+.sg-option + .sg-option { margin-top: 6px; border-top: 1px solid var(--border-muted); }
+@media (max-width: 480px) {
+  .sg-picker .sg-option { align-items: flex-start; flex-direction: column; gap: 5px; }
 }
 .sg-option-meta {
   display: grid;
@@ -114,10 +117,10 @@
   flex-shrink: 0;
   font-size: 12.5px;
   font-weight: 540;
-  color: var(--accent);
+  color: var(--accent-solid);
 }
 .sg-option:hover:enabled {
-  color: var(--accent);
+  color: var(--accent-solid);
 }
 .sg-option:disabled {
   opacity: 0.6;
@@ -374,16 +377,11 @@
 }
 
 .mp-collection-create {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
 }
-
-.mp-collection-create .sp-input {
-  flex: 1 1 220px;
-  min-width: 0;
-}
+.mp-collection-create .fc-btn { height: 100%; }
 
 .mp-collection-pills {
   display: flex;
@@ -557,9 +555,13 @@
 }
 
 .mp-profile-summary {
-  display: grid;
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
 }
+.mp-profile-summary :is(.mp-profile-stats, .mp-profile-bio) { flex-basis: 100%; }
+.mp-profile-row:has(details[open]), .mp-profile-row-main:has(details[open]) { align-items: flex-start; }
 
 .mp-profile-bio {
   margin: 0;
@@ -884,7 +886,12 @@
 .md-history :is(th, td):last-child { text-align: right; padding-right: 0; }
 
 .md-history summary { cursor: pointer; font-weight: 550; }
-.md-history details[open] summary { margin-bottom: 10px; }
+.md-history details[open] summary { margin-bottom: 12px; }
+.md-sale-details { display: grid; gap: 8px; font-size: 13px; }
+.md-sale-details > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.md-sale-details dt { color: var(--muted); }
+.md-sale-details dd { margin: 0; min-width: 0; }
+.md-sale-details .fingerprint { max-width: 100%; min-height: 30px; overflow-wrap: anywhere; }
 @container workspace (max-width: 600px) {
   .sg .md-editor { grid-template-columns: minmax(0, 1fr); }
   .md-history thead {
@@ -918,6 +925,9 @@
   background: var(--surface);
   overscroll-behavior: contain;
 }
+.sg .pw-drawer .md-heading { flex-wrap: nowrap; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+.pw-drawer .md-heading h2 { font-size: clamp(20px, 5vw, 24px); line-height: 1.2; min-width: 0; }
+.pw-drawer .md-heading > button { flex: none; min-width: 38px; min-height: 38px; }
 .pw-drawer fieldset {
   margin-top: 24px;
   grid-template-columns: minmax(0, 1fr);
@@ -1043,6 +1053,26 @@
 
 .sg-details, .mp-rights { color: var(--muted); font-size: 13px; }
 .sg-details summary, .mp-rights summary { cursor: pointer; font-weight: 500; }
+:is(.sg-details, .mp-rights, .md-history details) > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--ink);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+:is(.sg-details, .mp-rights, .md-history details) > summary::-webkit-details-marker { display: none; }
+:is(.sg-details, .mp-rights, .md-history details) > summary::after {
+  content: '';
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  flex: 0 0 7px;
+  height: 7px;
+  transform: translateY(-2px) rotate(45deg);
+}
+:is(.sg-details, .mp-rights, .md-history details)[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+:is(.sg-details, .mp-rights, .md-history details) > summary:hover { color: var(--accent-solid); }
 .sg-details[open] summary, .mp-rights[open] summary { margin-bottom: 8px; }
 .sg-part-meta, .sg-pay b, .md-history time, .mp-card-price, .mp-card-specs, .mp-slot-pill {
   font-family: var(--font-mono);
@@ -1079,8 +1109,8 @@
 .mp-filter-summary .sp-field-hint { margin: 0; }
 
 
-.mp-rights .terms-copy { white-space: pre-wrap; max-height: 10rem; overflow: auto; overflow-wrap: anywhere; }
-.mp-rights summary .sp-badge { margin-right: 5px; }
+.mp-rights .terms-copy { line-height: 1.6; white-space: pre-wrap; max-height: 10rem; overflow: auto; overflow-wrap: anywhere; }
+.mp-rights p + p { margin-top: 8px; }
 .md-switch { padding-block: 12px; }
 .md-totals > div + div { border-left: 1px solid var(--border-muted); padding-left: 20px; }
 .md-history .md-explorer {
@@ -1111,8 +1141,12 @@
 .sg-total { margin-left: auto; display: grid; justify-items: end; font-size: 12px; color: var(--muted); }
 .sg-total .sp-mono { font-size: 15px; color: var(--ink); }
 .sg-orders { padding: 10px var(--studio-gutter); }
-.sg-compat-tabs { margin-block: 12px; }
-.sg-compat-tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.fc-segmented.sg-compat-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-block: 14px; }
+.sg-compat-tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px; min-height: 38px; height: auto; }
+@media (max-width: 450px) {
+  .sg-compat-tabs .instrument { display: none; }
+  .sg-compat-tabs button { padding-inline: 0; font-size: 12px; }
+}
 .sg-conflict-head p { font-size: 13px; }
 .sg-conflict-head button { margin-left: auto; }
 .sg .sg-conflict-panel[role=alert] { padding: 10px 14px; }
@@ -1182,8 +1216,17 @@
 .mp-collection-pill-group .fc-btn-icon { flex: none; }
 .sg-wallet { gap: 12px; }
 .sg-wallet-pill { color: var(--accent-solid); background: var(--accent-8); border-color: var(--accent-20); }
-.sg-wallet-details .sg-account-bar { padding: 16px 0 0; gap: 16px; background: transparent; border: none; }
-.sg-wallet-details .sg-account { overflow-wrap: anywhere; font-size: 14px; }
+.sg-wallet-details .sg-account-bar { padding: 0; gap: 16px; background: transparent; border: none; }
+.sg-wallet-details .sg-account-meta .sg-account {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 14px;
+  padding: 12px;
+  background: var(--bg-base);
+  border-radius: var(--radius-8);
+}
 .sg-wallet-details .sg-wallet-pill { display: none; }
 .sg-wallet-details .sg-row, .sg-studio-wallet { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .sg-studio-wallet .fc-btn-ghost { color: var(--accent-solid); background: var(--accent-8); }

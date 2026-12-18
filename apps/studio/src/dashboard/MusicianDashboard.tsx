@@ -21,11 +21,11 @@ function SalesHistory({ sales }: Pick<Dashboard, 'sales'>) {
                 <td>
                   <details>
                     <summary>{sale.stemTitle}</summary>
-                    <div className="mp-profile-row-info">
-                      <span>Ledger {sale.ledger}</span>
-                      <Fingerprint label="Order ID" value={sale.orderId} />
-                      <Fingerprint label="Buyer wallet" value={sale.buyerWallet} />
-                    </div>
+                    <dl className="md-sale-details">
+                      <div><dt>Ledger</dt><dd>{sale.ledger}</dd></div>
+                      <div><dt>Order ID</dt><dd><Fingerprint label="Order ID" value={sale.orderId} /></dd></div>
+                      <div><dt>Buyer wallet</dt><dd><Fingerprint label="Buyer wallet" value={sale.buyerWallet} /></dd></div>
+                    </dl>
                   </details>
                 </td>
                 <td><time dateTime={sale.createdAt}>{new Date(sale.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time></td>

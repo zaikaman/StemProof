@@ -79,6 +79,14 @@ test('workspace routes support keyboard navigation, focus return and mobile refl
     await expect(artist).toBeVisible()
     const layout = (name: string) => checkWorkspaceLayout(page, info, name)
     await layout('marketplace')
+    const filters = page.getByRole('button', { name: 'Filters', exact: true })
+    await filters.click()
+    const key = page.getByRole('combobox', { name: 'Musical key' })
+    await key.click()
+    await page.keyboard.press('Escape')
+    await expect(key).toBeVisible()
+    await key.press('Escape')
+    await expect(filters).toBeFocused()
     await artist.press('Enter')
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Play Warm Sub' })).toBeVisible()
     await layout('profile')
@@ -110,4 +118,47 @@ test('workspace routes support keyboard navigation, focus return and mobile refl
     await expect(page.getByRole('heading', { name: 'Review unavailable' })).toBeVisible()
     await layout('unavailable')
   } finally { await db.close() }
+})
+
+test('small-screen dialogs keep precision fields, help results and signed text accessible', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 })
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
+  const app = pathToFileURL('dist/product/studio/index.html').href
+  await page.goto(app + '#studio')
+  const tools = page.getByRole('button', { name: 'Mix tools' })
+  await tools.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Gain Q16', { exact: true }).last()).toBeVisible()
+  expect(await dialog.locator('table').evaluate(table => {
+    const wrapper = table.parentElement!
+    return wrapper.scrollWidth - wrapper.clientWidth
+  })).toBeLessThanOrEqual(0)
+  await page.keyboard.press('Escape')
+  await expect(tools).toBeFocused()
+  await page.getByRole('button', { name: 'Help', exact: true }).click()
+  await page.getByLabel('Search help').fill('share')
+  const result = dialog.getByRole('button', { name: 'Save and share' })
+  await expect(result).toHaveAttribute('aria-expanded', 'true')
+  await result.press('Enter')
+  await expect(result).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.press('Escape')
+
+  // Navigate in place so the studio and verifier stylesheets are loaded together.
+  await page.goto(app + '#verify')
+  await page.getByRole('button', { name: 'More review options' }).click()
+  const files = page.locator('.trust-toolbar.review-files')
+  await expect(files).toBeVisible()
+  await expect(files).toHaveCSS('padding-top', '0px')
+  expect(await files.locator('label').evaluateAll(labels => {
+    const [a, b] = labels.map(label => label.getBoundingClientRect())
+    return Math.max(b!.left - a!.right, b!.top - a!.bottom)
+  })).toBeGreaterThanOrEqual(8)
+  await page.getByLabel('Open campaign and recordings').setInputFiles([
+    'fixtures/masters/a.wav', 'fixtures/briefs/a.json', 'fixtures/trust/policy.json', 'fixtures/trust/validators.toml',
+  ])
+  await expect(page.getByTestId('status-a')).toContainText('Pass')
+  await page.getByRole('tab', { name: 'Agreements' }).click()
+  await page.getByRole('button', { name: 'Verified original agreement' }).first().click()
+  await expect(dialog.locator('pre')).toHaveCSS('white-space', 'pre-wrap')
+  expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
 })

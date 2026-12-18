@@ -1,6 +1,7 @@
 import { RecordingCover } from './catalog/RecordingCover'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import {
+  Select,
   IconFolder, IconChevronDown, IconArrowLeft, IconArrowRight, IconLayers, ViewTabs,
   ActionDialog, Instrument, StatusBadge, StudioHeading, PageSkeleton, testnetTxUrl,
 } from '@stemproof/ui'
@@ -452,7 +453,9 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     return (
       <div className="sg-part" key={s.id}>
         <RecordingCover stem={s} />
-        <select className="sp-select"
+        {/* Native selectedcontent copies the option only when the selection changes. */}
+        <Select
+          key={isSelfOwned(s, wallet?.account) ? 'owned' : 'licensed'}
           ref={(node) => {
             if (node && focusPart.current === i && !audioBusy) {
               if (document.activeElement === document.body) node.focus({ preventScroll: true })
@@ -474,7 +477,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                 {isSelfOwned(x, wallet?.account) ? '0 XLM (Your stem)' : formatXlm(x.grant.minPrice) + ' XLM'}
               </option>
             ))}
-        </select>
+        </Select>
         {(s.bpm || s.musicalKey) && (
           <div className="sg-part-meta">
             {s.bpm ? <span>{s.bpm} BPM</span> : null}

@@ -13,7 +13,6 @@ export function FrameInput({
   change,
   disabled = false,
   seconds = false,
-  hideLabel = false,
   inline = false,
 }: {
   label: string
@@ -22,13 +21,12 @@ export function FrameInput({
   change: (n: number) => void
   disabled?: boolean
   seconds?: boolean
-  hideLabel?: boolean
   inline?: boolean
 }) {
   const [text, set] = useState<string>()
   return (
     <label className={inline ? 'sp-field mix-pill-field' : 'sp-field'}>
-      {!hideLabel && <span>{label}</span>}
+      <span>{label}</span>
       <input
         aria-label={name}
         className="sp-input sp-input-mono"

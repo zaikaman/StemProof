@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Dialog, IconSliders, SleevePrint, utcInputToUnixSeconds, formatUtcSeconds } from '@stemproof/ui'
+import { Dialog, IconX, IconSliders, SleevePrint, utcInputToUnixSeconds, formatUtcSeconds } from '@stemproof/ui'
 
 interface Props {
   existing?: boolean
@@ -108,14 +108,21 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
       <Dialog.Portal>
         <Dialog.Overlay className="scrim" />
         <Dialog.Content className="inspector brief-dialog">
-          <SleevePrint id={fresh ? ids[0] : campaignId} />
-          <Dialog.Title>Create campaign brief</Dialog.Title>
-          <Dialog.Description>
-            {fresh
-              ? 'Before licensing an ad, send this brief to your producer. Keep a copy to check the finished mix. Each new brief has unique campaign and client IDs.'
-              : 'For an existing delivery, ask the client for both IDs independently. Never use IDs taken from the WAV.'}
-          </Dialog.Description>
-          <div className="fc-segmented mt-3">
+          <div className="sp-modal-head">
+            <div>
+              <SleevePrint id={fresh ? ids[0] : campaignId} />
+              <Dialog.Title>Create campaign brief</Dialog.Title>
+              <Dialog.Description>
+                {fresh
+                  ? 'Before licensing an ad, send this brief to your producer. Keep a copy to check the finished mix. Each new brief has unique campaign and client IDs.'
+                  : 'For an existing delivery, ask the client for both IDs independently. Never use IDs taken from the WAV.'}
+              </Dialog.Description>
+            </div>
+            <Dialog.Close className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm" aria-label="Close">
+              <IconX size={16} />
+            </Dialog.Close>
+          </div>
+          <div className="fc-segmented">
             <button
               type="button"
               aria-pressed={fresh}

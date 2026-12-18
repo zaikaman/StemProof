@@ -25,7 +25,7 @@ const shortLabels: Record<External, string> = {
   validators: 'Validators',
 }
 
-function PreviewChip({ kind, data }: { kind: External; data: Preview }) {
+function TrustRecord({ kind, data }: { kind: External; data: Preview }) {
   const { values: v, digest } = data
   const field = (key: string) => {
     const value = v[key]
@@ -33,33 +33,27 @@ function PreviewChip({ kind, data }: { kind: External; data: Preview }) {
   }
 
   return (
-    <div className="trust-chip flex flex-wrap items-center gap-x-2 gap-y-1.5 py-2 border-b border-[var(--border-faint)] last:border-b-0 text-sm">
-      <strong className="trust-chip-kind text-xs uppercase tracking-wide text-[var(--muted)]">
-        {shortLabels[kind]}
-      </strong>
-      {kind === 'brief' && field('campaignId') && (
-        <>
-          <strong className="trust-chip-label">
-            <bdi>{field('label')}</bdi>
-          </strong>
-          <span className="trust-chip-sep">·</span>
-          <span>{formatUtcSeconds(field('useAt'))}</span>
-          <span className="trust-chip-sep">·</span>
-          <Fingerprint label="Campaign ID" value={field('campaignId')} />
-          <Fingerprint label="Recipient ID" value={field('recipientId')} />
-        </>
-      )}
-      {kind === 'policy' && field('policyId') && (
-        <>
-          <span>{formatUtcSeconds(field('issuedAt'))}</span>
-          <span className="trust-chip-sep">·</span>
-          <span className="numeric">
-            {field('firstLedger')}–{field('lastLedger')}
-          </span>
-        </>
-      )}
-      <Fingerprint label={labels[kind] + ' SHA-256'} value={digest} />
-    </div>
+    <section className="trust-record">
+      <h3>{shortLabels[kind]}</h3>
+      <dl className="values">
+        {kind === 'brief' && field('campaignId') && (
+          <>
+            <dt>Campaign</dt><dd><bdi>{field('label')}</bdi></dd>
+            <dt>Intended use</dt><dd>{formatUtcSeconds(field('useAt'))}</dd>
+            <dt>Campaign ID</dt><dd><Fingerprint label="Campaign ID" value={field('campaignId')} /></dd>
+            <dt>Recipient ID</dt><dd><Fingerprint label="Recipient ID" value={field('recipientId')} /></dd>
+          </>
+        )}
+        {kind === 'policy' && field('policyId') && (
+          <>
+            <dt>Issued</dt><dd>{formatUtcSeconds(field('issuedAt'))}</dd>
+            <dt>Ledgers</dt>
+            <dd className="numeric">{field('firstLedger')}–{field('lastLedger')}</dd>
+          </>
+        )}
+        <dt>SHA-256</dt><dd><Fingerprint label={labels[kind] + ' SHA-256'} value={digest} /></dd>
+      </dl>
+    </section>
   )
 }
 
@@ -236,7 +230,7 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
                 </div>
                 <div className="flex flex-col gap-2 mt-4">
                   {entries.map((kind) => (
-                    <PreviewChip key={kind} kind={kind} data={session.previews[kind]!} />
+                    <TrustRecord key={kind} kind={kind} data={session.previews[kind]!} />
                   ))}
                 </div>
               </Dialog.Content>

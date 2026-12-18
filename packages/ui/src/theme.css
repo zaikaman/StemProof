@@ -1026,6 +1026,8 @@ html.dark .solid:disabled {
   width: min(92vw, 34rem);
   max-height: 90dvh;
   overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   padding: 24px;
   background: var(--surface-raised);
   border: 1px solid var(--border-muted);
@@ -1052,7 +1054,7 @@ html.dark .solid:disabled {
   margin: 0;
 }
 
-.inspector code {
+.inspector > code {
   display: block;
   overflow-wrap: anywhere;
   margin-block: 14px;
@@ -1065,6 +1067,7 @@ html.dark .solid:disabled {
   user-select: all;
 }
 
+.inspector [role=status]:empty { display: none; }
 .inspector [role=status]:not(.sp-alert):not(.sp-field-hint) {
   margin-top: 10px;
   font-size: 13px;
@@ -1103,6 +1106,73 @@ html.dark .solid:disabled {
   font-weight: 400;
   line-height: 18px;
   transition: border-color var(--ease), background-color var(--ease), box-shadow var(--ease);
+}
+
+.sp-select { text-overflow: ellipsis; cursor: pointer; }
+.sp-select option { background: var(--surface-raised); color: var(--ink); }
+.sp-select:disabled { cursor: default; }
+@supports (appearance: base-select) {
+  .sp-select, .sp-select::picker(select) { appearance: base-select; }
+  .sp-select {
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .sp-select > button {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: start;
+    white-space: nowrap;
+    padding: 0;
+    border: none;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+  }
+  .sp-select::picker-icon {
+    content: '';
+    flex: 0 0 7px;
+    height: 7px;
+    margin-inline: 3px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+    opacity: .75;
+  }
+  .sp-select:open::picker-icon { transform: translateY(2px) rotate(-135deg); }
+  .sp-select::picker(select) {
+    padding: 5px;
+    border: 1px solid var(--alpha-16);
+    border-radius: 12px;
+    background: var(--surface-raised);
+    color: var(--ink);
+    box-shadow: 0 8px 28px light-dark(#0002, #0007);
+    max-width: min(32rem, calc(100vw - 24px));
+    max-height: min(320px, 50dvh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    margin-block: 5px;
+  }
+  .sp-select option {
+    align-items: center;
+    gap: 9px;
+    min-height: 38px;
+    padding: 8px 12px;
+    border-radius: 7px;
+    font: 14px/1.4 var(--font-sans);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .sp-select option::checkmark { order: 1; margin-left: auto; }
+  .sp-select option:checked { background: var(--accent-12); color: var(--accent-solid); font-weight: 550; }
+  .sp-select option:not(:checked):hover { background: var(--alpha-6); }
+  .sp-select option:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  @media (pointer: coarse) { .sp-select option { min-height: 44px; } }
 }
 
 .sp-input:hover, .sp-select:hover, .sp-textarea:hover {
@@ -1357,8 +1427,11 @@ label:has(> input[type="file"]:focus-visible) {
 .sp-guide{margin:auto;border:1px solid var(--border-muted);border-radius:var(--radius-16);width:min(92vw,580px);max-height:85dvh;padding:24px;background:var(--surface);color:var(--ink);box-shadow:0 24px 64px rgba(0,0,0,0.28);overscroll-behavior:contain}
 .sp-guide h2{font-size:1.15rem;font-weight:600;letter-spacing:-0.02em;margin:0}
 .sp-guide::backdrop{background:rgba(0,0,0,0.56);backdrop-filter:blur(2px)}
-.sp-guide summary{font-weight:500;padding-block:13px;cursor:pointer;border-top:1px solid var(--border-muted)}
-.sp-guide p{line-height:1.55;color:var(--alpha-72,var(--ink));margin-bottom:18px}
+.sp-guide .sp-chevron-toggle { display: flex; align-items: center; gap: 14px; min-height: 44px; font-weight: 530; }
+.sp-guide .sp-chevron-toggle:is(:hover, [aria-expanded=true]) { color: var(--accent-solid); }
+.sp-guide .sp-help-item { padding-block: 2px; }
+.sp-guide p { line-height: 1.55; color: var(--muted); margin: 0 0 14px; }
+@media (max-width: 480px) { .sp-guide { padding: 16px; } }
 .fc-shell .sp-field-hint{color:var(--alpha-72)}
 .fc-shell a{text-underline-offset:.2em}
 .fc-shell input{caret-color:var(--accent)}
@@ -2146,12 +2219,36 @@ html.dark.still .sp-skeleton {
   background: var(--alpha-6);
 }
 
-.action-dialog { overflow-wrap: anywhere; }
-.action-dialog .sp-modal-head { border-bottom: 1px solid var(--border-muted); padding-bottom: 16px; }
-.action-dialog .sp-modal-head button { flex-shrink: 0; }
+.inspector .sp-modal-head {
+  border-bottom: 1px solid var(--border-muted);
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+}
+.sp-modal-head > div { min-width: 0; }
+.sp-modal-head > button { flex-shrink: 0; }
+.inspector :is(.values, .kv-grid) {
+  display: grid;
+  grid-template-columns: minmax(130px, 29%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px 16px;
+  font-size: 14px;
+}
+.inspector :is(.values, .kv-grid) dt { color: var(--muted); }
+.inspector :is(.values, .kv-grid) dd { margin: 0; min-width: 0; }
+.inspector .fingerprint { max-width: 100%; min-height: 28px; }
+.inspector :is(.fc-btn, .solid) { white-space: normal; max-width: 100%; }
+.inspector .sp-modal-head .fc-btn { white-space: nowrap; }
+@media (max-width: 540px) {
+  .inspector :is(.values, .kv-grid) { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .inspector :is(.values, .kv-grid) dt { font-size: 13px; font-weight: 520; }
+  .inspector :is(.values, .kv-grid) dd + dt { margin-top: 8px; }
+  .inspector .fc-btn.fc-btn-sm { min-height: 38px; }
+  .inspector .fc-btn-icon { min-width: 38px; }
+  .inspector .sp-modal-footer .fc-btn { flex: 1 1 160px; }
+}
 .action-dialog h3 { font-size: 14px; font-weight: 600; margin-block: 14px 6px; }
 .action-dialog .action-list { display: grid; gap: 10px; }
-.action-dialog .action-list .fc-btn { width: fit-content; white-space: normal; height: auto; min-height: 36px; }
+.action-dialog .action-list .fc-btn { width: 100%; white-space: normal; height: auto; min-height: 36px; }
 .action-dialog .terms-copy { white-space: pre-wrap; line-height: 1.6; }
 
 .fc-segmented a {

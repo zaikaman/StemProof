@@ -70,7 +70,7 @@ export function navigation(active: string): NavGroup[] {
     })),
   }))
 }
-const topics = [
+const topics: [string, string][] = [
   [
     'Find a recording',
     'Use Filters for tempo, key, price and edit permissions. The heart saves favorites locally. Collect groups stems by project. Add to Studio replaces one instrument.',
@@ -100,6 +100,7 @@ export function Help() {
   const dialog = useRef<HTMLDialogElement>(null)
   const [query, set] = useState('')
   const [openTopic, setOpenTopic] = useState<string | null>(null)
+  const [collapsed, setCollapsed] = useState<string[]>([])
   const hits = topics.filter((t) => t.join(' ').toLowerCase().includes(query.toLowerCase().trim()))
   return (
     <>
@@ -107,6 +108,7 @@ export function Help() {
         className="fc-btn fc-btn-secondary"
         onClick={() => {
           set('')
+          setCollapsed([])
           dialog.current?.showModal()
           dialog.current?.querySelector('input')?.focus()
         }}
@@ -141,20 +143,23 @@ export function Help() {
           aria-label="Search help"
           placeholder="Search by task or file type"
           value={query}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) => { set(e.target.value); setCollapsed([]) }}
         />
         {hits.map(([title, body]) => {
-          const open = openTopic === title || query.trim().length > 0
+          const open = query.trim() ? !collapsed.includes(title) : openTopic === title
           return (
             <div key={title} className="sp-help-item border-b border-[var(--border-faint)] py-2">
               <button
                 type="button"
                 className="sp-chevron-toggle w-full justify-between text-left"
                 aria-expanded={open}
-                onClick={() => setOpenTopic(open ? null : (title ?? null))}
+                onClick={() => {
+                  if (!query.trim()) setOpenTopic(open ? null : title)
+                  else setCollapsed(open ? [...collapsed, title] : collapsed.filter(t => t !== title))
+                }}
               >
                 <span>{title}</span>
-                <IconChevronDown size={14} className={open ? 'rotate-180 shrink-0' : 'shrink-0'} />
+                <IconChevronDown size={14} className="shrink-0" />
               </button>
               {open && <p className="mt-2 text-sm">{body}</p>}
             </div>

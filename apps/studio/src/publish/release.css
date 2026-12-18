@@ -187,7 +187,7 @@
 .release-fold .release-fields { padding: 0; }
 .release-analysis { font-size: 14px; color: var(--muted); display: grid; gap: 10px; }
 .release-analysis [role=group] { display: flex; gap: 8px 20px; flex-wrap: wrap; font: 12px var(--font-mono); }
-.release-uses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(136px,100%),1fr)); gap: 4px 12px; }
+.release-uses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(120px,100%),1fr)); gap: 4px 12px; }
 .release-uses label { display: flex; gap: 8px; align-items: center; cursor: pointer; min-height: 40px; font-size: 14px; }
 .release-uses label:has(:not(:checked)) { color: var(--muted); }
 .release-notice { font-size: 14px; margin-block: 14px; color: var(--unknown); }
@@ -205,6 +205,8 @@
 }
 .release-review .release-source { gap: 8px; }
 .release-sign .release-fold summary { justify-content: space-between; }
+.release-sign .release-fold[open] summary { margin-bottom: 8px; }
+.release-sign .fingerprint { min-height: 34px; }
 @container release (max-width: 610px) {
   .release-window { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .release-window > div:first-child { grid-column: 1/-1; }
@@ -226,6 +228,7 @@
 }
 @container release (max-width: 300px) {
   .release-fields { gap: 12px 8px; }
+  .release-fold .release-fields { grid-template-columns: minmax(72px, .6fr) minmax(0, 1fr); }
   .release-fold summary { gap: 6px; font-size: 13px; }
   .release-fold summary span { font-size: 12px; }
   .release-page .sp-select { font-size: 13px; padding-inline: 6px 16px; }

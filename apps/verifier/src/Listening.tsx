@@ -221,18 +221,17 @@ export function Listening() {
                       description="These files only verify the example purchases. For your own mix, get a review kit from an independent source you trust."
                     >
                       {Object.entries(downloads).map(([group, files]) => (
-                        <section key={group}>
+                        <section key={group} className="example-downloads">
                           <h3>{group}</h3>
                           {files.map(([name, path]) => (
-                            <div key={path} className="mb-2">
-                              <a
-                                className="fc-btn fc-btn-secondary fc-btn-sm"
-                                download
-                                href={new URL('examples/' + path, document.baseURI).href}
-                              >
-                                {name}
-                              </a>
-                            </div>
+                            <a
+                              key={path}
+                              className="fc-btn fc-btn-secondary fc-btn-sm"
+                              download
+                              href={new URL('examples/' + path, document.baseURI).href}
+                            >
+                              {name}
+                            </a>
                           ))}
                         </section>
                       ))}
@@ -516,7 +515,7 @@ function OfflineReview({
         Open the offline verifier and drop Master A.wav, Master B.wav, Campaign {campaign}{' '}
         brief.json, and review-kit.spteam together. Use the included review kit only for this demo.
       </p>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="example-downloads">
         {(['a', 'b'] as const).map((id) => (
           <button
             key={id}
@@ -527,7 +526,7 @@ function OfflineReview({
           </button>
         ))}
         <button
-          className="fc-btn fc-btn-secondary fc-btn-sm"
+          className="fc-btn fc-btn-secondary fc-btn-sm example-brief"
           onClick={() =>
             download(
               campaign === 'A' ? files.brief : files.alternate,

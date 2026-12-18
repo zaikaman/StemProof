@@ -89,8 +89,13 @@ test('musician can revise a recording while historical payouts and offline WAV e
     await expect(page.getByRole('link', { name: /Stellar Expert/ })).toHaveAttribute('href', 'https://stellar.expert/explorer/testnet/tx/' + transactionHash)
     await expect(page.getByRole('table')).toContainText('2 XLM')
     await expect(page.getByRole('button', { name: 'Edit profile' })).toHaveCount(0)
-    for (const width of [1280, 390]) {
+    await page.locator('.md-history summary').click()
+    const sale = page.locator('.md-sale-details')
+    await expect(sale.getByRole('button', { name: 'Order ID' })).toBeVisible()
+    await expect(sale.getByRole('button', { name: 'Buyer wallet' })).toBeVisible()
+    for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 900 })
+      expect(await sale.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
       await page.screenshot({ path: info.outputPath('dashboard-' + width + '.png'), fullPage: true })
     }

@@ -135,14 +135,77 @@
 .license-steps [aria-current] i { border: 3px double var(--accent-solid); }
 .license-delivery p, .license-fee { color: var(--muted); font-size: 13px; }
 .license-delivery [role=status] { color: var(--ink); font-weight: 500; }
-.license-downloads, .license-downloads details[open] { display: grid; gap: 10px; }
-.license-downloads .fc-btn { width: 100%; }
-.license-downloads details { order: 1; }
+.license-downloads { display: flex; flex-wrap: wrap; gap: 12px; }
+.license-downloads .fc-btn { flex: 1 1 170px; min-height: 42px; }
+.license-downloads .fc-btn-primary { flex-basis: 100%; }
+.license-review {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding-inline: clamp(18px, 2.6cqi, 30px);
+  border-top: 1px solid var(--border-muted);
+}
+.license-review summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 8px -8px;
+  padding-inline: 8px;
+  list-style: none;
+  font-size: 16px;
+  font-weight: 550;
+  letter-spacing: -.02em;
+  cursor: pointer;
+  outline-offset: 3px;
+  border-radius: 5px;
+}
+.license-review summary::-webkit-details-marker { display: none; }
+.license-review summary svg:last-child { margin-left: auto; }
+.license-review[open] summary svg:last-child { transform: rotate(180deg); }
+.license-review summary:hover, .license-review summary svg:first-child { color: var(--accent-solid); }
+.license-review p { font-size: 14px; line-height: 1.5; color: var(--muted); }
+.license-review .review-files {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding-block: 18px 24px;
+}
+.license-review .review-files > :is(button, a) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--alpha-12);
+  border-radius: 12px;
+  background: var(--alpha-2);
+  color: var(--ink);
+  text-align: left;
+  font-weight: 550;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+}
+.license-review .review-files small {
+  display: block;
+  margin-top: 3px;
+  font: 12px/1.35 var(--font-mono);
+  color: var(--muted);
+}
+.license-review .review-files svg:first-child { color: var(--accent-solid); }
+.license-review .review-files svg:last-child { color: var(--muted); }
+.license-review .review-files > :is(button, a):is(:hover, :focus-visible) {
+  background: var(--accent-8);
+  border-color: var(--accent-48);
+}
+.license-review .review-files > :is(button, a):active { background: var(--accent-16); }
 .license-transfer { grid-template-columns: auto minmax(0, 1fr) auto; }
 .license-transfer > div { display: grid; justify-items: start; gap: 5px; }
 .license-transfer .license-change { justify-items: end; text-align: right; }
+.license-change .sg-self-price + span { max-width: 22ch; }
 .license-change .sp-mono { color: var(--muted); }
 .license-evidence { border-top: 1px dashed var(--alpha-24); margin-top: 20px; padding-top: 18px; }
+.license-receipt { reading-flow: grid-rows; }
 @container license (max-width: 960px) {
   .license-sheet .sg-pay { gap: 4px 10px; grid-template-columns: auto minmax(0, 1fr) auto; }
   .sg-pay > .fc-btn { grid-column: 2 / -1; justify-self: start; }
@@ -151,12 +214,16 @@
 @container license (max-width: 750px) {
   .license-sheet > div { grid-column: 1 / -1; }
   .license-payouts { border-left: 0; border-top: 1px solid var(--border-muted); }
+  .license-review { grid-row: 2; }
+  .license-review .review-files { grid-template-columns: minmax(0, 1fr); }
 }
 @container license (max-width: 450px) {
   .license-face { gap: 14px; padding: 14px; }
   .license-face strong { font-size: 18px; }
   .license-press { --size: 54px; }
   .license-sheet > div { padding: 14px; }
+  .license-review { padding-inline: 14px; }
+  .license-review .review-files { padding-block: 14px 18px; }
   .license-sheet .sg-pay { grid-template-columns: auto minmax(0, 1fr) auto; }
   .sg-pay > .fc-btn { grid-column: 2; justify-self: start; padding-inline: 8px; }
   .sg-pay > :is(.sg-self-price, .license-amount) { grid-column: 3; grid-row: 2; text-align: right; max-width: 10ch; }

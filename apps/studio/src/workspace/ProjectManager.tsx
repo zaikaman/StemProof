@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { IconCheck, IconChevronDown, IconCopy, IconEdit, IconPlus, IconTrash, IconX } from '@stemproof/ui'
+import { Select, IconCheck, IconChevronDown, IconCopy, IconEdit, IconPlus, IconTrash, IconX } from '@stemproof/ui'
 import { RecordingCover } from '../catalog/RecordingCover'
 import { duration } from '../timeline/units'
 import { parts, type Stem } from '../catalog/api'
@@ -261,10 +261,10 @@ export function ProjectManager({ close, project, catalog, onCreate, onSelect }: 
             </li>)}</ol>
             {selected && <>
               <label>Compare {selected.label} with
-                <select ref={comparison} className="sp-select" value={against} onChange={e => setAgainst(e.target.value)}>
+                <Select ref={comparison} value={against} onChange={e => setAgainst(e.target.value)}>
                   <option value="">Current draft</option>
                   {history.filter(v => v.id !== compare).map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
-                </select>
+                </Select>
               </label>
               <Comparison left={selected} right={history.find(v => v.id === against) ?? project} catalog={catalog} />
             </>}

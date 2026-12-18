@@ -494,25 +494,13 @@
   color: var(--muted);
 }
 
-.viewer .trust-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+.trust-record h3 { font-size: 15px; font-weight: 580; margin-bottom: 10px; }
+.trust-record + .trust-record { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--border-muted); }
+.brief-dialog .fc-segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.brief-dialog .fc-segmented button { min-height: 38px; height: auto; padding: 6px; }
+@media (max-width: 420px) {
+  .brief-dialog .sleeve-print { display: none; }
 }
-
-.viewer .trust-chip-kind {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--alpha-40);
-}
-
-.viewer .trust-chip-label {
-  color: var(--ink);
-  font-weight: 560;
-}
-
 .brief-dialog .sleeve-print {
   float: right;
   margin-left: 12px;
@@ -932,8 +920,6 @@
 .viewer .downloads > p {
   width: 100%;
 }
-.viewer .trust-chip,
-.viewer .trust-chip-label,
 .viewer .review-panel-head > div {
   min-width: 0;
   max-width: 100%;
@@ -1699,3 +1685,35 @@
   .viewer .review-panel .downloads { order: 1; align-items: flex-start; }
   .viewer .review-panel [role=tabpanel] { min-width: 0; }
 }
+
+/* These dialogs are portaled outside the verifier workspace. */
+.inspector .agreement-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--bg-base);
+  font: 14px/1.65 var(--font-sans);
+}
+.inspector .payments-section .section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.inspector .payments-section h3 { font-size: 15px; font-weight: 560; }
+.inspector .downloads { display: grid; gap: 12px; }
+@media (max-width: 560px) {
+  .payments-section .sp-table :is(th, td) { padding: 10px 4px; }
+  .payments-section .sp-table :is(th, td):first-child { padding-left: 0; }
+  .payments-section .sp-table :is(th, td):last-child { padding-right: 0; }
+  .payments-section .fingerprint { font-size: 11px; padding-inline: 5px; }
+  .brief-dialog .brief-form > div:last-child .fc-btn { flex: 1 1 100%; }
+}
+
+.example-downloads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.example-downloads + .example-downloads { margin-top: 18px; }
+.action-dialog .example-downloads h3 { margin: 0; }
+.example-downloads :is(h3, .example-brief, a:last-child:nth-of-type(odd)) { grid-column: 1/-1; }
+.example-downloads .fc-btn { min-height: 40px; height: auto; padding: 8px; line-height: 1.35; }

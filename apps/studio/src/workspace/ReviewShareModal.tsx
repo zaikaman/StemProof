@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Unavailable, formatAudioTime, IconX, reviewStatus, fetchReview, type ProducerReview, type ReviewLink } from '@stemproof/ui'
+import { Select, Unavailable, formatAudioTime, IconX, reviewStatus, fetchReview, type ProducerReview, type ReviewLink } from '@stemproof/ui'
 import { renderMix, review } from '@stemproof/generated/stemproof.js'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { audio, createReviewLink, enc, hex, listProducerReviews, revokeReviewLink, type Stem } from '../catalog/api'
@@ -154,13 +154,13 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
             }} />{v.label}</label>
           <span className="sp-field-hint">V{v.versionNumber} · {formatAudioTime(v.arrangement.masterFrames / 48000)}</span>
         </li>)}</ol>
-        <label>Expires after<select className="sp-select" value={hours} onChange={e => setHours(+e.target.value)}>
+        <label>Expires after<Select value={hours} onChange={e => setHours(+e.target.value)}>
           {[1, 24, 72, 168, 336].map(h => <option key={h} value={h}>{h === 1 ? '1 hour' : h === 24 ? '1 day' : h / 24 + ' days'}</option>)}
-        </select></label>
-        <label>Licensed delivery<select className="sp-select" value={attachment} onChange={e => { attach(e.target.value); setFile(undefined) }}>
+        </Select></label>
+        <label>Licensed delivery<Select value={attachment} onChange={e => { attach(e.target.value); setFile(undefined) }}>
           <option value="">Previews only</option>
           {matches.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
-        </select></label>
+        </Select></label>
         {match ? <>
           <label>Signed WAV<input key={attachment} type="file" accept=".wav" onChange={e => setFile(e.target.files?.[0])} /></label>
           <p className="sp-field-hint">Signed WAV up to 96 MiB. Anyone with the link can download the WAV, recordings, agreements, brief and kit. Send only to the named recipient.</p>
