@@ -59,14 +59,15 @@
 .m-bar-links {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   min-width: 0;
 }
 .m-text-btn {
   white-space: nowrap;
   font-size: 14px;
-  font-weight: 540;
-  padding: 6px;
+  font-weight: 520;
+  color: rgba(17, 17, 16, 0.76);
+  padding: 6px 4px;
 }
 .m-pill {
   display: inline-flex;
@@ -74,41 +75,38 @@
   justify-content: center;
   gap: 6px;
   border-radius: 999px;
-  padding: 8px 12px;
+  padding: 0 13px;
   font-size: 13px;
   font-weight: 560;
-  line-height: 1.15;
+  line-height: 1;
+  white-space: nowrap;
   text-align: center;
-  min-height: 36px;
-}
-.m-pill-ghost {
-  background: rgba(17, 17, 16, 0.05);
-  border: 1px solid rgba(17, 17, 16, 0.14);
+  height: 36px;
 }
 .m-pill-primary {
   background: #047857;
   color: #ffffff;
 }
-@media (max-width: 520px) {
+@media (max-width: 390px) {
   .m-bar .signature span {
     display: none;
-  }
-  .m-pill {
-    font-size: 12.5px;
-    padding: 7px 10px;
   }
 }
 @media (max-width: 350px) {
   .m-bar {
     padding: 10px 12px;
   }
+  .m-bar-links {
+    gap: 8px;
+  }
   .m-text-btn {
-    font-size: 13px;
+    font-size: 13.5px;
     padding: 4px;
   }
   .m-pill {
-    font-size: 11.5px;
-    padding: 6px 8px;
+    font-size: 12.5px;
+    height: 34px;
+    padding: 0 11px;
   }
 }
 .m-flow {

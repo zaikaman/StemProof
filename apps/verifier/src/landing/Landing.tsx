@@ -199,38 +199,31 @@ function DesktopLanding({
         <div className="chapter-art" aria-hidden="true">
           <ChapterArt chapter={chapter} />
         </div>
-        <div className="land-bar">
+        <header className="land-bar">
           <button className="signature" onClick={() => jump(0)} aria-label="StemProof home">
             <Mark />
             StemProof
           </button>
-          <div className="land-links">
-            <button className="how" onClick={() => jump(1)}>
+          <nav className="land-nav" aria-label="Primary">
+            <button className="how land-link" onClick={() => jump(1)}>
               How it works
             </button>
-            <button onClick={onOpenFaq}>FAQ</button>
-            {import.meta.env.STEMPROOF_SITE ? (
-              <>
-                <a className="open-tool studio-link" href="#studio">
-                  Studio
-                </a>
-                <a className="open-tool studio-link" href="#publish">
-                  Publish
-                </a>
-                <a className="open-tool studio-link" href="#verify">
-                  Verify
-                </a>
-                <a className="open-tool" href="#listen">
-                  Try 60s offline demo <Arrow />
-                </a>
-              </>
-            ) : (
-              <a className="open-tool" href="#verify">
-                Open verifier <Arrow />
+            <button className="land-link" onClick={onOpenFaq}>
+              FAQ
+            </button>
+            {import.meta.env.STEMPROOF_SITE && (
+              <a className="land-link" href="#studio">
+                Studio
               </a>
             )}
-          </div>
-        </div>
+          </nav>
+          <a
+            className="open-tool land-cta"
+            href={import.meta.env.STEMPROOF_SITE ? '#listen' : '#verify'}
+          >
+            {import.meta.env.STEMPROOF_SITE ? 'Try 60s offline demo' : 'Open verifier'} <Arrow />
+          </a>
+        </header>
 
         <h1 className="mast">
           <span>StemProof</span>

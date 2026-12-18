@@ -244,8 +244,7 @@ export function MobileLanding({
             </button>
             {import.meta.env.STEMPROOF_SITE ? (
               <>
-                <a className="m-text-btn" aria-label="Publish a Stem" href="#publish">Publish</a>
-                <a className="m-pill m-pill-ghost" aria-label="Open Licensing Studio" href="#studio">
+                <a className="m-text-btn" aria-label="Open Licensing Studio" href="#studio">
                   Studio
                 </a>
                 <a className="m-pill m-pill-primary" aria-label="Try 60s offline demo" href="#listen">
