@@ -33,13 +33,13 @@ For local development, run **pnpm dev** with Docker Desktop running and the [pin
 
 ## Return to a project
 
-Open **Projects** from Studio, name the draft and save a version. Change a track or campaign, wait for **Saved locally** and reload. Save a second version to compare the brief and track settings side by side. **Restore** replaces the working draft, so save a version first to keep current edits. **Duplicate** starts an independent copy without version history or payment rights. Drafts and versions stay in this browser and are visible to anyone using the same browser profile.
+In **Studio**, select the project name below the heading. Choose **Rename project** to name the draft, then enter a version name and select **Save version**. Change a track or campaign, wait for **Saved locally** and reload. Save a second version to compare the brief and track settings side by side. **Restore** replaces the working draft, so save a version first to keep current edits. **Duplicate** starts an independent copy without version history or payment rights. Drafts and versions stay in this browser and are visible to anyone using the same browser profile.
 
 Open **Library** with the paying wallet in the original browser. Check the signed UTC dates, with reminders at 30 and 7 days remaining. **Re-export WAV** reopens delivery for the existing purchase. **License again** opens a separate draft with the same three recordings and mix. Edit the campaign or dates and review the new payment before signing. A saved mix alone grants no rights.
 
 ## Share a client review
 
-In hosted Studio, connect the producer wallet and save the mixes in **Projects**. Choose **Share review**, select up to six saved versions and set an expiry. **Previews only** uploads rendered auditions, version labels, notes and project details. To include a licensed delivery, choose the matching verified purchase and attach its signed WAV from **Library**. This shares the private recordings, agreements, brief and review kit with anyone holding the link. Send it only to the named recipient.
+In hosted Studio, connect the producer wallet and select the project name to save mix versions. Choose **Share review**, select up to six saved versions and set an expiry. **Previews only** uploads rendered auditions, version labels, notes and project details. To include a licensed delivery, choose the matching verified purchase and attach its signed WAV from **Library**. This shares the private recordings, agreements, brief and review kit with anyone holding the link. Send it only to the named recipient.
 
 Copy the link before closing the drawer. Open it in a separate browser without a wallet, switch versions, pause at 0:04, post a comment and approve the second mix. Names are self-reported. The latest decision replaces the previous one. For a licensed delivery, check the named version, download the WAV, brief, kit and offline verifier, then compare the supplied brief and trust files against independent copies.
 

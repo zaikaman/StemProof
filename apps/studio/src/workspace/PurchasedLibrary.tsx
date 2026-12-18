@@ -8,7 +8,6 @@ import type { Journal } from '../catalog/payment'
 import { licenseStatus } from './store'
 
 type Props = {
-  navigation: React.ReactNode
   account: string | undefined
   orders: Journal[]
   remote: { tx_hash: string; ledger: number }[]
@@ -26,7 +25,7 @@ export function licenseWindow(entry: Journal) {
 }
 const timestamp = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 19).replace('T', ' ')
 
-export function PurchasedLibrary({ navigation, account, orders, remote, onExport, onLicense, busy }: Props) {
+export function PurchasedLibrary({ account, orders, remote, onExport, onLicense, busy }: Props) {
   const { setPickerOpen } = useWallet()
   const [query, search] = useState('')
   const [now, tick] = useState(Date.now)
@@ -43,7 +42,7 @@ export function PurchasedLibrary({ navigation, account, orders, remote, onExport
   ].some(value => value?.toLowerCase().includes(term)))
   const elsewhere = remote.filter(r => !settled.some(j => j.txHash === r.tx_hash))
   return <>
-    <StudioHeading title="Purchased library" actions={navigation}>
+    <StudioHeading title="Purchased library">
       <p>{account ? 'Signed license windows for this wallet. All times in UTC.' : 'Track license dates and download your masters.'}</p>
     </StudioHeading>
     {error && <p role="alert">{error}</p>}

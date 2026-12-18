@@ -41,10 +41,11 @@ type Props = {
   catalog: Stem[]
   wallet: PayoutWallet
   orders: Journal[]
+  openProjects: () => void
   close: () => void
 }
 
-export function ReviewShareModal({ project, catalog, wallet, orders, close }: Props) {
+export function ReviewShareModal({ project, catalog, wallet, orders, openProjects, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [saved, setSaved] = useState<MixVersion[]>([])
   const [ids, select] = useState<string[]>([])
@@ -167,7 +168,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, close }: Pr
         <button className="fc-btn fc-btn-primary" disabled={!ids.length || !!attachment && (!match || !file)} onClick={() => run(share)}>
           {busy ? 'Working…' : 'Create link'}
         </button>
-      </> : <a className={secondary} href="#projects" onClick={close}>Save a version in Projects</a>}
+      </> : <button className={secondary} onClick={openProjects}>Save a version in Projects</button>}
       {error && <p role="alert">{error}</p>}
       <h3>Client feedback</h3>
       <button className={secondary} onClick={() => run(async () => {

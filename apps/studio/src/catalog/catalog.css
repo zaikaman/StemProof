@@ -911,13 +911,6 @@
 }
 
 /* Producer workspace */
-.sg .pw-project {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--accent-solid);
-  text-decoration: none;
-}
-.sg .pw-project:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sg .pw-drawer {
   margin-left: auto;
   width: min(100%, 520px);
@@ -1132,7 +1125,6 @@
   .mp-filter-top .mp-field { flex-basis: 125px; }
   .mp-chip { padding-inline: 6px; }
 
-  .sg .studio-views a { padding-inline: 8px; }
 }
 @container workspace (max-width: 700px) {
 
@@ -1142,8 +1134,7 @@
   .mp-filter-top .mp-field { flex: 1 1 120px; }
   .mp-search-wrap { flex-basis: 100%; }
   .mp-filter-top { gap: 6px; }
-  .mp-view-tabs, .studio-views { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); width: 100%; }
-  .studio-views a { height: auto; justify-content: center; text-align: center; }
+  .mp-view-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); width: 100%; }
   .sg-dock > section { margin-right: auto; }
   .sg .sg-dock { display: grid; grid-template-columns: 1fr auto; gap: 12px 8px; }
   .sg-dock > section, .sg-studio-wallet { grid-column: 1 / -1; }
@@ -1161,7 +1152,7 @@
   .md-listings .sp-table td:has(.md-confirm) { grid-area: 3/1/4/-1; }
 }
 @container workspace (max-width: 440px) {
-  .sg .mp-view-tabs button, .sg .studio-views a { padding-inline: 4px; font-size: 12px; }
+  .sg .mp-view-tabs button { padding-inline: 4px; font-size: 12px; }
 
 
   .mp-card-price { white-space: normal; max-width: 9ch; text-align: right; }

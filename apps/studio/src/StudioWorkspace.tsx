@@ -1,7 +1,7 @@
 import { RecordingCover } from './catalog/RecordingCover'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import {
-  IconFolder, IconArrowLeft, IconArrowRight, IconLayers, ViewTabs,
+  IconFolder, IconChevronDown, IconArrowLeft, IconArrowRight, IconLayers, ViewTabs,
   ActionDialog, Instrument, StatusBadge, StudioHeading, PageSkeleton, testnetTxUrl,
 } from '@stemproof/ui'
 import type { PayoutWallet } from '@stemproof/stellar'
@@ -101,6 +101,18 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     if (active) window.scrollTo(0, 0)
   }, [active])
   const [sharing, setSharing] = useState(false)
+  const [projectsOpen, showProjects] = useState(false)
+  const projectButton = useRef<HTMLButtonElement>(null)
+  function closeProjects() {
+    showProjects(false)
+    requestAnimationFrame(() => projectButton.current?.focus())
+  }
+  useEffect(() => {
+    if (view !== 'studio') {
+      showProjects(false)
+      setSharing(false)
+    }
+  }, [view])
   const [local, recent] = useState<Journal[]>([])
   const [remote, more] = useState<Awaited<ReturnType<typeof history>>>([])
   const [session, resetSession] = useState(randomId)
@@ -499,13 +511,6 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     anchorBpms.length || anchorKeys.length
       ? `Matching against ${[anchorBpms.map((b) => `${b} BPM`).join('/'), anchorKeys.join(', ')].filter(Boolean).join(' · ')}`
       : 'Matching against active mix'
-  const navigation = (
-    <nav className="fc-segmented studio-views" aria-label="Studio views">
-      <a href="#studio" aria-current={view === 'studio' ? 'page' : undefined}>Mix &amp; Checkout</a>
-      <a href="#projects" aria-current={view === 'projects' ? 'page' : undefined}>Saved Projects</a>
-      <a href="#library" aria-current={view === 'library' ? 'page' : undefined}>Purchased Library</a>
-    </nav>
-  )
   const notice = error && (
     <div className="fc-band">
       <p role="alert">{error}</p>
@@ -518,10 +523,11 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     <>
       {sharing && wallet && project && view === 'studio' && (
         <ReviewShareModal key={wallet.account} project={{ ...project, ...draft }} catalog={catalog}
-          orders={local} wallet={wallet} close={() => setSharing(false)} />
+          orders={local} wallet={wallet} close={() => setSharing(false)}
+          openProjects={() => { setSharing(false); showProjects(true) }} />
       )}
-      {view === 'projects' && !busy && project && (
-        <ProjectManager project={{ ...project, ...draft }} catalog={catalog} onSelect={selectProject}
+      {projectsOpen && view === 'studio' && project && (
+        <ProjectManager close={closeProjects} project={{ ...project, ...draft }} catalog={catalog} onSelect={selectProject}
           onCreate={title => {
             if (!draft) throw Error('Wait for the recordings to load.')
             return selectProject(newProject(title, {
@@ -530,7 +536,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
           }} />
       )}
       {view === 'library' && !active && (
-        <PurchasedLibrary navigation={navigation} account={wallet?.account} orders={local} remote={remote} busy={busy || !catalog.length}
+        <PurchasedLibrary account={wallet?.account} orders={local} remote={remote} busy={busy || !catalog.length}
           onExport={open} onLicense={licenseAgain} />
       )}
       {active && (
@@ -554,7 +560,12 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
         >
           <Turntable spindle={spindle} />
           <div className="sg-row sg-audio-quality">
-            {project && <a className="pw-project" href="#projects"><IconFolder size={16} />{project.title}</a>}
+            {project && <button ref={projectButton} type="button" className="fc-btn fc-btn-sm pw-project"
+              title="Switch projects and manage versions" aria-label={'Projects · ' + project.title}
+              aria-haspopup="dialog" aria-expanded={projectsOpen} disabled={busy}
+              onClick={() => showProjects(true)}>
+              <IconFolder size={16} /><span>{project.title}</span><IconChevronDown size={15} />
+            </button>}
             <span role="status" className="sp-field-hint">{storage}</span>
             {project && !preview && wallet && <button className="fc-btn fc-btn-secondary fc-btn-sm"
               onClick={() => setSharing(true)}>Share review</button>}
@@ -583,6 +594,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                   spindle={spindle}
                   orderId={session}
                   reviewing={review || !!active || inactive || view !== 'studio'}
+                  projectsOpen={projectsOpen}
                   credits={pickers}
                   onChange={updateMix}
                 />
@@ -912,44 +924,41 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
           </fieldset>
         )}
       </div>
-      {view !== 'library' && (
+      {view !== 'library' && wallet && (
         <div className="sg-orders">
-          {!active && navigation}
-          {wallet && (
-            <ActionDialog
-              label="Recent orders"
-              description="Orders for the connected wallet."
-              open={ordersOpen}
-              onOpenChange={showOrders}
-            >
-              <div className="action-list">
-                {local.map((j) => (
-                  <p key={j.txHash}>
-                    <button
-                      className="fc-btn fc-btn-secondary"
-                      onClick={() => {
-                        showOrders(false)
-                        open(j)
-                      }}
-                    >
-                      {j.brief.label} · {j.txHash.slice(0, 10)}
-                    </button>
+          <ActionDialog
+            label="Recent orders"
+            description="Orders for the connected wallet."
+            open={ordersOpen}
+            onOpenChange={showOrders}
+          >
+            <div className="action-list">
+              {local.map((j) => (
+                <p key={j.txHash}>
+                  <button
+                    className="fc-btn fc-btn-secondary"
+                    onClick={() => {
+                      showOrders(false)
+                      open(j)
+                    }}
+                  >
+                    {j.brief.label} · {j.txHash.slice(0, 10)}
+                  </button>
+                </p>
+              ))}
+              {remote
+                .filter((r) => !local.some((j) => j.txHash === r.tx_hash))
+                .map((r) => (
+                  <p key={r.tx_hash}>
+                    <a className="fc-btn fc-btn-secondary fc-btn-sm" href={testnetTxUrl(r.tx_hash)}>
+                      Ledger {r.ledger}
+                    </a>{' '}
+                    · Open the original browser for private terms.
                   </p>
                 ))}
-                {remote
-                  .filter((r) => !local.some((j) => j.txHash === r.tx_hash))
-                  .map((r) => (
-                    <p key={r.tx_hash}>
-                      <a className="fc-btn fc-btn-secondary fc-btn-sm" href={testnetTxUrl(r.tx_hash)}>
-                        Ledger {r.ledger}
-                      </a>{' '}
-                      · Open the original browser for private terms.
-                    </p>
-                  ))}
-                {!local.length && !remote.length && <p>No saved orders for this wallet.</p>}
-              </div>
-            </ActionDialog>
-          )}
+              {!local.length && !remote.length && <p>No saved orders for this wallet.</p>}
+            </div>
+          </ActionDialog>
         </div>
       )}
     </>

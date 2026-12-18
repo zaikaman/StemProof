@@ -10,7 +10,7 @@ test('a private client compares, comments, approves and verifies before revocati
   await withDeliveryReplay(page, info, async ({ app, sql }) => {
     page.setDefaultTimeout(10000)
     const account = page.waitForRequest(r => r.url().includes('/orders?payer='))
-    await page.goto('http://localhost/#projects')
+    await page.goto('http://localhost/#studio')
     const wallet = new URL((await account).url()).searchParams.get('payer')!
     // Mirror the historical order under the disposable signer in this isolated database only.
     const { purchase, transactionHash } = JSON.parse(readFileSync('fixtures/receipts/a/order.json', 'utf8'))
@@ -19,7 +19,6 @@ test('a private client compares, comments, approves and verifies before revocati
     await sql`insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label)
       values(${purchase.orderId},${wallet},${digest},${transactionHash},${ledger},'{}',
       ${purchase.items.reduce((sum: number, i: { price: string }) => sum + Number(i.price), 0)},'')`
-    await page.getByRole('button', { name: 'Close projects' }).click()
     const share = page.getByRole('button', { name: 'Share review' })
     await share.click()
     const dialog = page.getByRole('dialog')

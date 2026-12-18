@@ -4,7 +4,6 @@
   border-radius: 5px;
   box-shadow: 0 1px 2px #0003, 0 4px 8px -5px #0005;
 }
-.sg .pw-project { display: inline-flex; align-items: center; gap: 7px; }
 .license-sheet {
   margin: 18px var(--studio-gutter, 24px);
   display: grid;

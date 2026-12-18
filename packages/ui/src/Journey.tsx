@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { IconChevronDown, IconFolder, IconShieldCheck, IconX } from './Icons'
+import { IconChevronDown, IconShieldCheck, IconX } from './Icons'
 import type { NavGroup } from './AppShell'
 
 const symbols = {
@@ -41,7 +41,6 @@ const sections: Array<{ title: string; items: Array<{ id: string; label: string;
     items: [
       { id: 'marketplace', label: 'Marketplace', icon: <SymbolIcon name="marketplace" /> },
       { id: 'studio', label: 'Studio', icon: <SymbolIcon name="studio" /> },
-      { id: 'projects', label: 'Projects', icon: <IconFolder /> },
       { id: 'library', label: 'Library', icon: <SymbolIcon name="library" /> },
     ],
   },
@@ -90,7 +89,7 @@ const topics = [
   ],
   [
     'Save and share',
-    'Save versions in Projects. Share review creates an expiring link. Anyone with the link can access the material you attach. Revoke the link to stop future access.',
+    'In Studio, open the project name to switch mixes or save a version. Share review creates an expiring link. Anyone with the link can access the material you attach. Revoke the link to stop future access.',
   ],
   [
     'Verify offline',

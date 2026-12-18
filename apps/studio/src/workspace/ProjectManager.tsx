@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { IconX } from '@stemproof/ui'
+import { IconCheck, IconChevronDown, IconCopy, IconEdit, IconPlus, IconTrash, IconX } from '@stemproof/ui'
 import { RecordingCover } from '../catalog/RecordingCover'
 import { duration } from '../timeline/units'
 import { parts, type Stem } from '../catalog/api'
 import { deleteProject, draftOf, newProject, projects, saveVersion, versions, type MixVersion, type Project } from './store'
+import './projects.css'
 
 const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
 const ghost = 'fc-btn fc-btn-ghost fc-btn-sm'
-const close = () => { location.hash = 'studio' }
+const primary = 'fc-btn fc-btn-primary fc-btn-sm'
 
 function Comparison({ left, right, catalog }: { left: MixVersion; right: MixVersion | Project; catalog: Stem[] }) {
   const rows = (v: MixVersion | Project) => [
@@ -34,13 +35,14 @@ function Comparison({ left, right, catalog }: { left: MixVersion; right: MixVers
 }
 
 type Props = {
+  close: () => void
   project: Project
   catalog: Stem[]
   onCreate: (title: string) => Promise<void>
   onSelect: (next: Project) => Promise<void>
 }
 
-export function ProjectManager({ project, catalog, onCreate, onSelect }: Props) {
+export function ProjectManager({ close, project, catalog, onCreate, onSelect }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [items, setItems] = useState<Project[]>([])
   const [history, setHistory] = useState<MixVersion[]>([])
@@ -49,8 +51,15 @@ export function ProjectManager({ project, catalog, onCreate, onSelect }: Props) 
   const [against, setAgainst] = useState('')
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
-  const [confirm, setConfirm] = useState(false)
-  const [creating, setCreating] = useState(false)
+  const [action, setAction] = useState<'rename' | 'create' | 'duplicate' | 'delete'>()
+  const [browsing, browse] = useState(false)
+  const [query, search] = useState('')
+  const switcher = useRef<HTMLButtonElement>(null)
+  const activeRow = useRef<HTMLButtonElement>(null)
+  const title = useRef<HTMLHeadingElement>(null)
+  const comparison = useRef<HTMLSelectElement>(null)
+  const term = query.trim().toLowerCase()
+  const matches = items.filter(p => [p.title, p.clientName, p.campaignName].some(text => text.toLowerCase().includes(term)))
   const selected = history.find(v => v.id === compare)
   const other = items.find(p => p.id !== project.id)
 
@@ -60,16 +69,20 @@ export function ProjectManager({ project, catalog, onCreate, onSelect }: Props) 
     return () => node.close()
   }, [])
   useEffect(() => {
+    if (compare) {
+      comparison.current?.focus({ preventScroll: true })
+      comparison.current?.closest('label')?.scrollIntoView({ block: 'start' })
+    }
+  }, [compare])
+  useEffect(() => {
     let current = true
     setCompare('')
-    setCreating(false)
-    setConfirm(false)
     setLabel('')
     void Promise.all([projects(), versions(project.id)]).then(([all, saved]) => {
       if (current) { setItems(all); setHistory(saved) }
-    }).catch(() => fail('Could not read projects. Check browser storage.'))
+    }).catch(() => { if (current) fail('Could not read projects. Check browser storage.') })
     return () => { current = false }
-  }, [project.id, project.title])
+  }, [project.id])
 
   async function run(task: () => Promise<void>) {
     fail('')
@@ -79,106 +92,185 @@ export function ProjectManager({ project, catalog, onCreate, onSelect }: Props) 
     finally { setBusy(false) }
   }
 
-  return <dialog ref={dialog} aria-label="Projects" className="fc-drawer pw-drawer" onCancel={e => { e.preventDefault(); close() }}>
-    <div className="sg-row md-heading">
+  function cancelAction() {
+    setAction(undefined)
+    fail('')
+    requestAnimationFrame(() => title.current?.focus())
+  }
+
+  function toggleList() {
+    browse(!browsing)
+    requestAnimationFrame(() => {
+      if (browsing) switcher.current?.focus()
+      else activeRow.current?.focus()
+    })
+  }
+
+  function open(next: Project) {
+    if (next.id === project.id) close()
+    else void run(async () => { await onSelect(next); close() })
+  }
+
+  return <dialog ref={dialog} aria-label="Projects" className="project-picker"
+    onCancel={e => {
+      e.preventDefault()
+      if (busy) return
+      if (action) cancelAction()
+      else if (browsing && switcher.current?.offsetWidth) toggleList()
+      else close()
+    }}>
+    <header>
       <h2>Projects</h2>
-      <button aria-label="Close projects" className={ghost} onClick={close}><IconX size={17} /></button>
-    </div>
-    <p className="sp-field-hint">Drafts and versions stay in this browser.</p>
+      <button aria-label="Close projects" disabled={busy} className={ghost} onClick={close}><IconX size={18} /></button>
+    </header>
     {error && <p role="alert">{error}</p>}
-    <fieldset disabled={busy} className="sg-form" key={project.id}>
-      <div className="draft-mix">
-        <div className="sg-row md-heading">
-          <strong>{project.title}</strong>
-          <span className="sp-mono">{duration(project.arrangement.masterFrames)}</span>
+    <div inert={busy} aria-busy={busy} className="project-body" data-browsing={browsing}>
+      <div className="project-list">
+        <button className={secondary} onClick={() => {
+          fail('')
+          browse(false)
+          setAction('create')
+        }}><IconPlus size={16} />New project</button>
+        {items.length > 6 && <input type="search" className="sp-input" placeholder="Find a project"
+          aria-label="Find a project" value={query} onChange={e => search(e.target.value)} />}
+        <div className="project-rows" role="group" aria-label="Open project">
+          {matches.map(p => {
+            const current = p.id === project.id
+            return <button key={p.id} ref={current ? activeRow : undefined} aria-current={current} title={p.title}
+              aria-label={(current ? 'Current project · ' : 'Open project · ') + p.title}
+              onClick={() => open(p)}>
+              <span className="project-art" aria-hidden="true">
+                {p.stemIds.map(id => {
+                  const stem = catalog.find(s => s.id === id)
+                  return stem && <RecordingCover key={id} stem={stem} />
+                })}
+              </span>
+              <span><strong>{p.title}</strong>
+                <small>{current ? 'Current mix' : p.campaignName || new Date(p.updatedAt).toLocaleDateString()}</small>
+              </span>
+              {current && <IconCheck size={15} />}
+            </button>
+          })}
+          {term && !matches.length && <p className="sp-field-hint">No matching projects.</p>}
         </div>
-        {project.arrangement.tracks.map((track, i) => {
-          const stem = catalog.find(s => s.id === project.stemIds[i])
-          const length = project.arrangement.masterFrames
-          return <div key={i} className="draft-part" data-slot={i}>
-            {stem ? <RecordingCover stem={stem} /> : <span />}
-            <span>{stem?.title ?? parts[i]}</span>
-            <span className="draft-span" aria-hidden="true">
-              <span style={{
-                marginLeft: track.startFrame / length * 100 + '%',
-                width: (track.outFrame - track.inFrame) / length * 100 + '%',
-                opacity: track.mute ? .25 : 1,
-              }} />
-            </span>
-            <span>{track.mute ? 'Muted' : Math.round(track.gainQ16 * 100 / 65536) + '%'}</span>
+        <p className="sp-field-hint">Drafts and versions stay in this browser.</p>
+      </div>
+      <section className="project-detail" key={project.id}>
+        <div className="project-mobile">
+          <button className={secondary} ref={switcher} onClick={toggleList} disabled={!!action}>
+            {browsing ? 'Back to mix details' : 'Switch project'}<IconChevronDown size={14} />
+          </button>
+          {!browsing && !action && <button className={ghost} onClick={() => setAction('create')}><IconPlus size={15} />New project</button>}
+        </div>
+        <div className="project-content">
+          <div className="project-title">
+            <h3 ref={title} tabIndex={-1} title={project.title}>
+              {action === 'create' ? 'New project' : action === 'duplicate' ? 'Duplicate project' : project.title}
+            </h3>
+            {!action && <div>
+              <button className={ghost} aria-label="Rename project" title="Rename project" onClick={() => setAction('rename')}><IconEdit size={16} /></button>
+              <button className={ghost} aria-label="Duplicate project" title="Duplicate project" onClick={() => setAction('duplicate')}><IconCopy size={16} /></button>
+              {other && <button className={ghost} aria-label="Delete project" title="Delete project" onClick={() => setAction('delete')}><IconTrash size={16} /></button>}
+            </div>}
           </div>
-        })}
-      </div>
-      <div className="pw-inline">
-        <label>Switch project
-          <select className="sp-select" value={project.id} onChange={e => {
-            const next = items.find(p => p.id === e.target.value)
-            if (next) void run(() => onSelect(next))
+          {action === 'delete' && other ? <div className="project-edit">
+            <p>Delete this project and its saved versions? Purchases stay in your library.</p>
+            <div className="sg-row">
+              <button className={secondary} autoFocus onClick={cancelAction}>Cancel</button>
+              <button className={secondary} onClick={() => void run(async () => {
+                await onSelect(other)
+                await deleteProject(project.id)
+                close()
+              })}>Confirm deletion</button>
+            </div>
+          </div> : action && <form key={action} className="project-edit" onSubmit={e => {
+            e.preventDefault()
+            const name = String(new FormData(e.currentTarget).get('title')).trim()
+            if (!name) return
+            void run(async () => {
+              if (action === 'rename') {
+                await onSelect({ ...project, title: name })
+                setItems(all => all.map(p => p.id === project.id ? { ...p, title: name } : p))
+                cancelAction()
+              } else {
+                if (action === 'create') await onCreate(name)
+                else await onSelect(newProject(name, project))
+                close()
+              }
+            })
           }}>
-            {items.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
-          </select>
-        </label>
-        <button className={secondary} onClick={() => { setConfirm(false); setCreating(!creating) }}>
-          {creating ? 'Cancel' : 'New project'}
-        </button>
-      </div>
-      <form key={String(creating)} className="pw-inline" onSubmit={e => {
-        e.preventDefault()
-        const title = String(new FormData(e.currentTarget).get('title')).trim()
-        if (title) void run(() => creating ? onCreate(title) : onSelect({ ...project, title }))
-      }}>
-        <label>Project name<input className="sp-input" name="title" autoFocus={creating} required pattern=".*\S.*" maxLength={110} defaultValue={creating ? '' : project.title} /></label>
-        <button className={secondary}>{creating ? 'Create' : 'Rename'}</button>
-      </form>
-      {creating ? <p className="sp-field-hint">Start with these stems, reset the mix and clear the client and campaign.</p> : <div className="sg-row">
-        <button className={secondary} onClick={() => void run(() => onSelect(newProject(project.title + ' copy', project)))}>
-          Duplicate
-        </button>
-        {other && <button className={ghost} onClick={() => setConfirm(!confirm)}>{confirm ? 'Cancel' : 'Delete project'}</button>}
-      </div>}
-      {confirm && other && <div className="sg-row">
-        <p>Delete {project.title} and its saved versions? Purchases stay in your library.</p>
-        <button className={secondary} onClick={() => void run(async () => {
-          await onSelect(other)
-          await deleteProject(project.id)
-          setItems(await projects())
-        })}>Confirm deletion</button>
-      </div>}
-      <h3>Version history</h3>
-      <form className="pw-inline" onSubmit={e => {
-        e.preventDefault()
-        void run(async () => {
-          await saveVersion(project, label)
-          setHistory(await versions(project.id))
-          setLabel('')
-        })
-      }}>
-        <label>Version name<input className="sp-input" required maxLength={80} value={label} onChange={e => setLabel(e.target.value)} /></label>
-        <button className="fc-btn fc-btn-primary fc-btn-sm" disabled={!label.trim()}>Save version</button>
-      </form>
-      {!history.length && <p className="sp-field-hint">Save the current mix and brief to restore them later.</p>}
-      <ol className="pw-history">{history.map(v => <li key={v.id}>
-        <div><strong>{v.label}</strong>
-          <p className="sp-field-hint">V{v.versionNumber} · {new Date(v.createdAt).toLocaleString()}</p>
+            <label>Project name<input autoFocus className="sp-input" name="title" maxLength={110} required pattern=".*\S.*"
+              onFocus={e => e.currentTarget.select()}
+              defaultValue={action === 'create' ? '' : action === 'duplicate' ? project.title.slice(0, 105) + ' copy' : project.title} /></label>
+            {action !== 'rename' && <p className="sp-field-hint">{action === 'create'
+              ? 'Keep these recordings and start with fresh levels and a blank brief.'
+              : 'Copy the mix and brief without versions or purchases.'}</p>}
+            <div className="sg-row">
+              <button className={primary}>{action === 'create' ? 'Create' : action === 'duplicate' ? 'Duplicate' : 'Rename'}</button>
+              <button type="button" className={ghost} onClick={cancelAction}>Cancel</button>
+            </div>
+          </form>}
+          {!action && <>
+            <div className="draft-mix">
+              <div className="project-caption">
+                <span>{[project.clientName, project.campaignName].filter(Boolean).join(' / ') || 'Current mix'}</span>
+                <span className="sp-mono">{duration(project.arrangement.masterFrames)}</span>
+              </div>
+              {project.arrangement.tracks.map((track, i) => {
+                const stem = catalog.find(s => s.id === project.stemIds[i])
+                const length = project.arrangement.masterFrames
+                return <div key={i} className="draft-part" data-slot={i}>
+                  {stem ? <RecordingCover stem={stem} /> : <span />}
+                  <span>{stem?.title ?? parts[i]}</span>
+                  <span className="draft-span" aria-hidden="true">
+                    <span style={{
+                      marginLeft: track.startFrame / length * 100 + '%',
+                      width: (track.outFrame - track.inFrame) / length * 100 + '%',
+                      opacity: track.mute ? .25 : 1,
+                    }} />
+                  </span>
+                  <span>{track.mute ? 'Muted' : Math.round(track.gainQ16 * 100 / 65536) + '%'}</span>
+                </div>
+              })}
+            </div>
+            <h4>Version history</h4>
+            <form className="pw-inline" onSubmit={e => {
+              e.preventDefault()
+              void run(async () => {
+                await saveVersion(project, label)
+                setHistory(await versions(project.id))
+                setLabel('')
+              })
+            }}>
+              <input aria-label="Version name" placeholder="Name this version" className="sp-input" required maxLength={80} value={label} onChange={e => setLabel(e.target.value)} />
+              <button className={primary} disabled={!label.trim()}>Save version</button>
+            </form>
+            {!history.length && <p className="sp-field-hint">Save the current mix and brief to restore them later.</p>}
+            <ol className="pw-history">{history.map(v => <li key={v.id}>
+              <div><strong>{v.label}</strong>
+                <p className="sp-field-hint">V{v.versionNumber} · {new Date(v.createdAt).toLocaleString()}</p>
+              </div>
+              <div className="sg-row">
+                <button className={ghost} aria-label={'Compare ' + v.label} aria-expanded={compare === v.id}
+                  onClick={() => { setCompare(compare === v.id ? '' : v.id); setAgainst(history.find(h => h.id !== v.id)?.id ?? '') }}>Compare</button>
+                <button className={secondary} aria-label={'Restore ' + v.label} onClick={() => void run(async () => {
+                  await onSelect({ ...project, ...draftOf(v) })
+                  close()
+                })}>Restore</button>
+              </div>
+            </li>)}</ol>
+            {selected && <>
+              <label>Compare {selected.label} with
+                <select ref={comparison} className="sp-select" value={against} onChange={e => setAgainst(e.target.value)}>
+                  <option value="">Current draft</option>
+                  {history.filter(v => v.id !== compare).map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
+                </select>
+              </label>
+              <Comparison left={selected} right={history.find(v => v.id === against) ?? project} catalog={catalog} />
+            </>}
+          </>}
         </div>
-        <div className="sg-row">
-          <button className={ghost} aria-label={'Compare ' + v.label} aria-expanded={compare === v.id}
-            onClick={() => { setCompare(compare === v.id ? '' : v.id); setAgainst(history.find(h => h.id !== v.id)?.id ?? '') }}>Compare</button>
-          <button className={secondary} aria-label={'Restore ' + v.label} onClick={() => void run(async () => {
-            await onSelect({ ...project, ...draftOf(v) })
-            close()
-          })}>Restore</button>
-        </div>
-      </li>)}</ol>
-      {selected && <>
-        <label>Compare {selected.label} with
-          <select className="sp-select" value={against} onChange={e => setAgainst(e.target.value)}>
-            <option value="">Current draft</option>
-            {history.filter(v => v.id !== compare).map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
-          </select>
-        </label>
-        <Comparison left={selected} right={history.find(v => v.id === against) ?? project} catalog={catalog} />
-      </>}
-    </fieldset>
+      </section>
+    </div>
   </dialog>
 }

@@ -46,7 +46,7 @@ async function replay() {
     },
   }
   const root = createRoot(document.body)
-  if (location.hash === '#projects') {
+  if (location.hash === '#studio') {
     // Historical signing keys are unavailable. Use a real disposable signer for review actions.
     wallet.account = session.publicKey()
     await orders.update(txHash, { account: wallet.account })
@@ -61,7 +61,7 @@ async function replay() {
     await saveVersion(alternate, 'Soft bass')
     await saveVersion(project, 'Full mix')
   }
-  if (['#library', '#projects'].includes(location.hash)) {
+  if (['#library', '#studio'].includes(location.hash)) {
     const { StudioWorkspace } = await import('../src/StudioWorkspace')
     const { WalletProvider } = await import('../src/wallet/WalletContext')
     document.body.className = 'fc-frame sg'

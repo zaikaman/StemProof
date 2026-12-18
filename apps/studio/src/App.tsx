@@ -10,11 +10,10 @@ const PublishStem = lazy(() => import('./PublishStem').then((m) => ({ default: m
 const RecutPanel = lazy(() => import('./recut/RecutPanel').then((m) => ({ default: m.RecutPanel })))
 const Marketplace = lazy(() => import('./marketplace/Marketplace').then((m) => ({ default: m.Marketplace })))
 
-type AppView = 'projects' | 'library' | 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'editor'
+type AppView = 'library' | 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'editor'
 
 function viewFromHash(hash: string): AppView {
   const clean = (hash.split('?')[0] ?? hash).toLowerCase()
-  if (clean === '#projects') return 'projects'
   if (clean === '#library') return 'library'
   if (clean === '#marketplace') return 'marketplace'
   if (clean === '#publish') return 'publish'
@@ -32,7 +31,7 @@ function StudioAppShell() {
   const params = new URLSearchParams(route.split('?')[1])
   const replaces = params.get('replaces')
   const account = params.get('wallet') || wallet?.account
-  const studioView = view === 'studio' || view === 'projects' || view === 'library'
+  const studioView = view === 'studio' || view === 'library'
   const [studioMounted, setStudioMounted] = useState(studioView)
   const [inStudio, setInStudio] = useState<string[]>([])
   const [pendingStem, setPendingStem] = useState<Stem | null>(null)

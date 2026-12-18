@@ -316,7 +316,7 @@ export function WorkspaceShellSkeleton({
           </div>
           <div className="fc-sidebar-nav">
             {[
-              { title: 'Produce', widths: [78, 52, 62, 56] },
+              { title: 'Produce', widths: [78, 52, 56] },
               { title: 'Release', widths: [56, 76] },
               { title: 'Verification', widths: [48, 46] },
             ].map((section) => (

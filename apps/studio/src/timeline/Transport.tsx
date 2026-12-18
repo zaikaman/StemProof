@@ -8,6 +8,7 @@ import { FrameInput } from './Track'
 import type { Render, TimelineStore } from './store'
 
 export function Transport({
+  suspended,
   store,
   render,
   locked,
@@ -15,6 +16,7 @@ export function Transport({
   zoom,
   spindle,
 }: {
+  suspended: boolean
   store: TimelineStore
   render: Render | undefined
   locked: boolean
@@ -107,6 +109,9 @@ export function Transport({
     }
   }, [startFrame, masterFrames, zoom])
   useEffect(() => () => player.close(), [player])
+  useLayoutEffect(() => {
+    if (suspended) player.pause()
+  }, [player, suspended])
   function toggle() {
     setError(false)
     if (playing) player.pause()

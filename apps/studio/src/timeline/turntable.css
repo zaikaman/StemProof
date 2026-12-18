@@ -12,7 +12,15 @@
 }
 .studio-heading:has(.cut-scene) > div:first-child { max-width: 52%; }
 .studio-heading:has(.cut-scene) .fc-page-title { color: var(--ink); }
-.studio-heading:has(.cut-scene) .pw-project { color: light-dark(#056347, #89f7d2); }
+.studio-heading .pw-project.fc-btn {
+  min-width: 0;
+  max-width: min(100%, 30ch);
+  gap: 8px;
+  padding-inline: 11px;
+}
+.pw-project span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pw-project svg { flex: none; }
+.pw-project svg:first-child { color: var(--accent-solid); }
 .studio-heading:has(.cut-scene) .sp-field-hint { color: var(--alpha-72); }
 .studio-heading:has(.cut-scene) .sg-audio-quality { gap: 8px 16px; margin-top: 14px; }
 .studio-heading:has(.cut-scene) .studio-actions { margin-top: 12px; }

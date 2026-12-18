@@ -97,6 +97,7 @@ export function Studio({
   orderId,
   credits,
   reviewing,
+  projectsOpen,
   onChange,
 }: {
   sources: MonoSource[]
@@ -105,6 +106,7 @@ export function Studio({
   orderId: string
   credits: React.ReactNode[]
   reviewing: boolean
+  projectsOpen: boolean
   onChange: (value: Arrangement) => void
 }) {
   const [store] = useState(() => createTimeline(sources, initialArrangement ?? originalMix(sources)))
@@ -278,7 +280,7 @@ export function Studio({
           )}
         </div>
       </div>
-      {!reviewing && <Transport render={render} store={store} locked={locked} root={root} zoom={zoom} spindle={spindle} />}
+      {!reviewing && <Transport suspended={projectsOpen} render={render} store={store} locked={locked} root={root} zoom={zoom} spindle={spindle} />}
       {sources.map((source, i) => (
         <Track
           key={i + ':' + source.digest}
