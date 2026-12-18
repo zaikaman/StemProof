@@ -28,10 +28,13 @@ test('offline landing previews the mix and reaches the verifier', async ({ page 
     )
     .toBe(true)
   await page.getByRole('button', { name: 'How it works' }).click()
+  await expect(page.getByRole('link', { name: 'Marketplace' })).toHaveAttribute('href', '#marketplace')
+  await expect(page.getByText(/Compatibility Engine/)).toBeVisible()
   await page.getByRole('button', { name: 'Bass Solo' }).click()
   await expect(page.getByRole('button', { name: 'Bass Full mix' })).toHaveAttribute('aria-pressed', 'true')
   for (const step of ['Musicians', 'Payment']) {
     await page.getByRole('button', { name: 'Scroll to ' + step }).click()
+    if (step === 'Musicians') await expect(page.getByRole('link', { name: 'Publish a stem' })).toHaveAttribute('href', '#publish')
   }
   await expect(page.locator('.payment-story')).toContainText('Stellar testnet')
   await page.getByRole('button', { name: 'Scroll to Recut' }).click()
@@ -64,6 +67,7 @@ test('mobile reduced motion and direct verifier link', async ({ page }) => {
   await page.goto(home)
   for (const step of ['Stems', 'Musicians', 'Payment', 'Recut', 'Proof', 'Delivery', 'Campaigns']) {
     await page.getByRole('button', { name: 'Scroll to ' + step }).click()
+    if (step === 'Musicians') await expect(page.getByRole('link', { name: 'Publish a stem' })).toHaveAttribute('href', '#publish')
   }
   await page.getByRole('button', { name: 'Campaign B' }).click()
   await page.getByRole('button', { name: 'Scroll to Report' }).click()

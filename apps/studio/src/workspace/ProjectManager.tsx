@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IconX } from '@stemproof/ui'
 import { parts, type Stem } from '../catalog/api'
 import { deleteProject, draftOf, newProject, projects, saveVersion, versions, type MixVersion, type Project } from './store'
@@ -52,7 +52,7 @@ export function ProjectManager({ project, catalog, onCreate, onSelect }: Props) 
   const selected = history.find(v => v.id === compare)
   const other = items.find(p => p.id !== project.id)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = dialog.current!
     node.showModal()
     return () => node.close()

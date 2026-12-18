@@ -2,7 +2,7 @@ import { Mark } from '@stemproof/ui/site'
 import type { usePreview } from '@stemproof/ui/preview'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import session from '@stemproof/session-image'
-import { chapters, instruments, lastChapter } from './chapters'
+import { chapters, instruments, lastChapter, studioCopy } from './chapters'
 import { Waveform } from './Objects'
 import './mobile.css'
 
@@ -307,8 +307,8 @@ export function MobileLanding({
                 />
               ))}
             </div>
-            <h2>Mix your stems</h2>
-            <p>Trim each stem, adjust its level and choose when it comes into the mix.</p>
+            <h2>{import.meta.env.STEMPROOF_SITE ? <a href="#marketplace">Marketplace</a> : 'Mix your stems'}</h2>
+            <p>{import.meta.env.STEMPROOF_SITE ? studioCopy.match : 'Trim each stem, adjust its level and choose when it comes into the mix.'}</p>
             <div className="m-parts-list">
               {instruments.map((name, i) => (
                 <button
@@ -351,7 +351,7 @@ export function MobileLanding({
               Their terms.
             </h2>
             <p>
-              Each musician sets a price and decides which edits and uses to allow. Each signs once so you can license the mix in one checkout.
+              {import.meta.env.STEMPROOF_SITE ? <a href="#publish">Publish a stem</a> : 'Publish a stem'}{studioCopy.publish}
             </p>
           </section>
 
@@ -442,8 +442,7 @@ export function MobileLanding({
             <h2>Proof in the WAV</h2>
             <ProofWaves />
             <p>
-              Your private WAV holds the stems, signed agreements and receipts. StemProof rebuilds the mix from those
-              stems to check that the audio matches.
+              {studioCopy.verify}
             </p>
           </section>
 

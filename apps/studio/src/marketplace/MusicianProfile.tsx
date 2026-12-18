@@ -23,6 +23,7 @@ import { formatXlm } from '../orders/money'
 import type { AuditionController } from './useAudition'
 
 interface MusicianProfileProps {
+  trigger: React.RefObject<HTMLButtonElement | null>
   wallet: string | null
   viewerWallet?: string | undefined
   favoriteIds: ReadonlySet<string>
@@ -33,6 +34,7 @@ interface MusicianProfileProps {
 }
 
 export function MusicianProfile({
+  trigger,
   wallet,
   viewerWallet,
   favoriteIds,
@@ -83,7 +85,13 @@ export function MusicianProfile({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="scrim" />
-        <Dialog.Content className="inspector inspector-wide mp-profile-dialog">
+        <Dialog.Content
+          className="inspector inspector-wide mp-profile-dialog"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            trigger.current?.focus({ preventScroll: true })
+          }}
+        >
           <div className="sp-modal-head">
             <div>
               <Dialog.Title>{data ? data.profile.displayName : 'Musician profile'}</Dialog.Title>

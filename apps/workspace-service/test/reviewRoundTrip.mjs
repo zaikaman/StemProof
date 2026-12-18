@@ -42,7 +42,7 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
   assert.equal(message, ['StemProof: authorize create_review', wallet, wallet, nonce].join('\n'))
   const body = new FormData()
   body.set('metadata', JSON.stringify({
-    wallet, nonceId, signature: Buffer.from(payer.signMessage(Buffer.from(message))).toString('hex'),
+    wallet, nonceId, signature: Buffer.from(await payer.signMessage(Buffer.from(message))).toString('hex'),
     projectTitle: 'Production audio review', campaignLabel: brief.label, expiresInHours: 1,
     orderId: manifest.purchase.orderId, orderDigest: report.context.orderDigest, txHash: manifest.edition.transactionHash,
     briefJson: JSON.stringify(brief), reviewKitJson: JSON.stringify({ policy: JSON.stringify(policy), validators }),
@@ -65,6 +65,8 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
     timestampMs: previews.at(-1).durationSeconds * 1000 - 1 }), 201)
   const decision = await (await call(link + '/decision', encode({ versionId, authorName: 'Editor', decision: 'approved' }))).json()
   assert.equal(decision.status, 'approved')
+  const updated = await (await call(link)).json()
+  assert(updated.comments.some(comment => comment.versionId === versionId && comment.body === 'Checked the ending'))
   const download = Buffer.from(await (await call(link + '/deliverable')).arrayBuffer())
   assert.equal(sha(download), sha(wav))
   const paths = {}

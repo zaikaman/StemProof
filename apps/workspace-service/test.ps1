@@ -26,7 +26,7 @@ try {
     if ($LASTEXITCODE) { throw 'Cannot launch disposable object storage' }
     $s3Port=(docker port $objectStore 9000/tcp).Split(':')[-1]
     if ($LASTEXITCODE -or -not $s3Port) { throw 'Cannot inspect disposable object storage port' }
-    node "$PSScriptRoot/test/catalog.live.mjs" $port --docker --check --s3-port $s3Port
+    node "$PSScriptRoot/test/marketplace.live.mjs" $port --docker --check --s3-port $s3Port
     if ($LASTEXITCODE){throw 'Catalog tests failed'}
     node "$PSScriptRoot/test/hosted-receipts.test.ts" $port $token
     if ($LASTEXITCODE){throw 'Hosted receipt checks failed'}

@@ -20,7 +20,7 @@ This specification defines **StemProof v2**, a complete architectural revamp int
    - Zero mocks, stubs, fake proofs, or hardcoded transaction data; everything must be real and production-ready.
    - Zero emojis anywhere (code, comments, UI copy, markdown, logs).
    - **Production DB Safety:** Never drop, truncate, or delete any existing tables or rows in the production PostgreSQL database configured in `.env`, and never delete existing R2 objects. Backend schema changes must use strictly additive `CREATE TABLE IF NOT EXISTS` statements only.
-   - Follow the `impeccable` skill (`d:\RealStemProof\.agents\skills\impeccable\SKILL.md`) for UI design and visual QA so new views match the existing StemProof visual tokens and editorial craft.
+   - Follow the Taste skill (`design-taste-frontend`) for UI design and visual QA so new views match the existing StemProof visual tokens and editorial craft.
    - Pass every CI gate (`pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm demo -Check -Port 5307`) before finishing. Do not commit unless explicitly asked.
 
 ---
@@ -417,7 +417,7 @@ Implement a clean Hono service with:
 
 ### Phase 6: Shared UI (`packages/ui`)
 
-Follow `d:\RealStemProof\.agents\skills\impeccable\SKILL.md`: preserve StemProof's existing visual tokens (`packages/ui/src/theme.css`), typography (`Inter Tight` + `IBM Plex Mono`), vinyl/sleeve tactile artifacts, and Operate-mode precision.
+Follow Taste: preserve StemProof's existing visual tokens (`packages/ui/src/theme.css`), typography (`Inter Tight` + `IBM Plex Mono`), vinyl/sleeve tactile artifacts, and precise controls.
 
 #### [MODIFY] `packages/ui/src/{Journey,AppShell,workspacePath,index}.ts(x)`
 - Simplify `navigation()` to 4 clear destinations:
@@ -516,7 +516,7 @@ Clean 1-page creator flow:
 3. `pnpm build` — verifies `stemproof_checkout.wasm` hash equals `TESTNET_IDENTITY.deploymentWasmHash`, builds standalone `verifier.html`, `studio-offline.html`, `stemproof.exe`, and passes `check-dist.ps1`, `check-fixtures.ps1`, `check-enrollment.ps1` (`exit 0`).
 4. `pnpm demo -Check -Port 5307` — verifies the offline A/B comparison and example downloads in headless Chromium (`exit 0`).
 5. `node apps/workspace-service/test/catalog.live.mjs ...` — verifies end-to-end live Stellar Testnet checkout, 3-way balance deltas, archive proof collection, and offline verifier `Pass`/`Fail`.
-6. Visual UI inspection across desktop (`1280px`) and mobile (`390px`) via `.agents/skills/impeccable/scripts/impeccable shot` (zero layout overflow, consistent typography/palette, clear visual hierarchy).
+6. Visual UI inspection across desktop (`1280px`) and mobile (`390px`) using the responsive browser check in Taste (zero layout overflow, consistent typography/palette, clear visual hierarchy).
 
 ---
 

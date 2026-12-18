@@ -784,7 +784,7 @@ export function PublishStem({
             </p>
           )}
           <p className="sp-field-hint">
-            The audio, agreement and payout address will be public. Only publish recordings you control. The
+            The marked preview, agreement and payout address will be public. Only publish recordings you control. The
             signature authorizes repeat purchases until expiry.
           </p>
           {grantPreview && (

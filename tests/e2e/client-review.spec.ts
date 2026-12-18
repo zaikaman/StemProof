@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { orderDigest } from '@stemproof/generated/stemproof.js'
 import { test, expect } from './offline'
+import { checkWorkspaceLayout } from '../setup/workspaceLayout'
 import { withDeliveryReplay } from '../setup/deliveryReplay'
 
 test('a private client compares, comments, approves and verifies before revocation', async ({ page, browser }, info) => {
@@ -45,8 +46,10 @@ test('a private client compares, comments, approves and verifies before revocati
       })
       await client.goto(link)
       const button = (name: string) => client.getByRole('button', { name, exact: true })
-      await button('Play').click()
-      await button('Pause').click()
+      await button('Play').waitFor()
+      await checkWorkspaceLayout(client, info, 'review')
+      await button('Play').press('Enter')
+      await button('Pause').press('Space')
       await client.getByRole('button', { name: /Full mix/ }).click()
       await button('Play').click()
       await button('Pause').click()

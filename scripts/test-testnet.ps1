@@ -26,5 +26,5 @@ if ($port -notmatch '^\d{4,5}$' -or $env:STEMPROOF_PILOT_DIR -notmatch '^[A-Za-z
 }
 & ./scripts/assert-testnet.ps1 -NetworkProfile $env:STEMPROOF_PROFILE
 & ./scripts/build-bindings.ps1
-node apps/workspace-service/test/catalog.live.mjs $port --settle $env:STEMPROOF_PILOT_DIR
+node apps/workspace-service/test/marketplace.live.mjs $port --settle $env:STEMPROOF_PILOT_DIR
 exit $LASTEXITCODE

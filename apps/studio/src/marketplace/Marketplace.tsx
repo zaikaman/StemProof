@@ -81,6 +81,7 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
   const [collectionError, setCollectionError] = useState('')
   const [inlineCollectionName, setInlineCollectionName] = useState<Record<string, string>>({})
 
+  const profileTrigger = useRef<HTMLButtonElement>(null)
   const [profileWallet, setProfileWallet] = useState<string | null>(null)
   const requestSeq = useRef(0)
 
@@ -597,7 +598,10 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
                       <button
                         type="button"
                         className="mp-artist-link"
-                        onClick={() => setProfileWallet(stem.grant.payee)}
+                        onClick={(event) => {
+                          profileTrigger.current = event.currentTarget
+                          setProfileWallet(stem.grant.payee)
+                        }}
                       >
                         {stem.artistName}
                       </button>
@@ -751,6 +755,7 @@ export function Marketplace({ wallet, onAddToStudio }: MarketplaceProps) {
       )}
 
       <MusicianProfile
+        trigger={profileTrigger}
         wallet={profileWallet}
         viewerWallet={wallet?.account}
         favoriteIds={favoriteIds}

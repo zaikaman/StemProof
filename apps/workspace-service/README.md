@@ -15,12 +15,18 @@ $dir = Join-Path $env:TEMP ("stemproof-v2-" + [guid]::NewGuid().ToString("N") + 
 initdb -D $dir -U postgres -E UTF8 --locale=C -A scram-sha-256 -W
 pg_ctl -D $dir -l "$dir/postgres.log" -o "-h 127.0.0.1 -p 55731" -w start
 $env:EXNODE_PATH = "$env:LOCALAPPDATA/StemProof/tools/bin/exnode.exe"
-node apps/workspace-service/test/catalog.live.mjs 55731
+node apps/workspace-service/test/marketplace.live.mjs 55731
 ~~~
 
 Start **pnpm dev** separately. The service uses a new schema per run, local temporary files and loopback port 8788. Set STUDIO_ORIGIN if the browser uses a different origin from http://127.0.0.1:5173. Stop the service and use **pg_ctl -D $dir -w stop** when finished. Use **--check** for idempotent seeding and route validation without a collector. Run **pnpm build** and install Playwright Chromium before **./apps/workspace-service/test.ps1 -Suite core**. The wrapper starts disposable PostgreSQL 17 and RustFS containers on loopback. It uses the production S3 adapter with generated test credentials. It checks that an interrupted multipart upload leaves no pending parts, publishes three signed two-minute stems, renders their marked previews and submits a client review. The signed delivery in this CI test is the existing historical A recording with an extra RIFF JUNK chunk to exercise a 60 MiB transfer. Its signed audio and receipt remain unchanged. The reviewer approves, downloads and checks the exact file with Chromium offline and the native CLI.
 
-## Live test
+## Marketplace rehearsal
+
+After `pnpm build`, start Docker Desktop, install Playwright Chromium and set EXNODE_PATH to the pinned collector. From the repository root run `node apps/workspace-service/test/marketplace.live.mjs`. Leave port 5279 free. The command starts a disposable PostgreSQL 17 container and temporary object storage. It creates a browser-local Testnet wallet, publishes drums, tests Marketplace and Studio, pays 7 test XLM plus fees and checks a signed client delivery. The archive checkpoint can take several minutes.
+
+Each fresh run can pay again. To resume, set STEMPROOF_PILOT_DIR to the printed run name and repeat the command. Keep the ignored .local browser profile, journal and private files together. Never publish them.
+
+## CLI wallet test
 
 The operator test uses external CLI Testnet keys outside the repository. Use the pinned Stellar CLI in the local tools directory and Friendbot-funded keys named standing-0 and standing-3 under the Stellar configuration directory **$env:LOCALAPPDATA/StemProof/standing-v2**. Use only dedicated test accounts. The web application never receives the keys.
 

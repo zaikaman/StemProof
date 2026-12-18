@@ -43,8 +43,11 @@ async function existingCatalog() {
     if (error.cause?.code !== 'ECONNREFUSED') throw error
   })
   if (!response) return false
-  if (!response.ok || !(await response.json()).catalogReady)
+  const capabilities = response.ok && await response.json()
+  if (!capabilities.catalogReady)
     throw Error('Port 8788 is in use by another service.')
+  if (!capabilities.auditionPreviews)
+    throw Error('The catalog on port 8788 lacks audition previews. Save any local work, stop the old catalog and rerun pnpm dev.')
   return true
 }
 
@@ -72,7 +75,7 @@ async function startCatalog() {
     }
   }
   if (stopping) return
-  const child = monitor(fork('apps/workspace-service/test/catalog.live.mjs', [port, '--docker'], {
+  const child = monitor(fork('apps/workspace-service/test/marketplace.live.mjs', [port, '--docker'], {
     env: { ...process.env, EXNODE_PATH: exnode, PGTESTPASSWORD: password,
       STUDIO_ORIGIN: process.env.STUDIO_ORIGIN || 'http://localhost:5173' },
   }), 'Catalog')

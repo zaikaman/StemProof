@@ -13,7 +13,7 @@ import { inspect } from '../../../packages/stellar/src/inspect.ts'
 import { lookup, paymentSummary } from '../../../packages/stellar/src/lookup.ts'
 import { chromium } from '@playwright/test'
 
-export async function settle(base, studio, run) {
+export async function settle(base, studio, run, session) {
   assert.match(run, /^[a-zA-Z0-9-]{1,48}$/)
   assert.equal(net.networkPassphrase, Networks.TESTNET)
   const dir = '.local/' + net.epoch + '/live-' + run + '/'
@@ -27,10 +27,10 @@ export async function settle(base, studio, run) {
         { encoding: 'utf8' },
       ).trim(),
     )
-  const musician = key(0),
-    payer = key(3)
+  const payer = session?.payer ?? key(3)
+  const musician = session ? payer : key(0)
   const hex = (b) => Buffer.from(b).toString('hex')
-  const sign = (pair, action, d) =>
+  const sign = (pair, action, d) => session ? session.approve(action, hex(d)) :
     hex(
       pair.sign(
         createHash('sha256')
@@ -77,7 +77,7 @@ export async function settle(base, studio, run) {
         validFrom: String(now - 60), validUntil: String(now + 365 * 86400),
       })
       listing.title += ' · ' + run
-      listing.grantSignature = sign(signer, 'publish stem', wasm.standingGrantDigest(enc(listing.grant)))
+      listing.grantSignature = await sign(signer, 'publish stem', wasm.standingGrantDigest(enc(listing.grant)))
       const form = new FormData()
       form.set('metadata', JSON.stringify(listing))
       form.set('audio', new Blob([audio]), 'recording.wav')
@@ -87,7 +87,8 @@ export async function settle(base, studio, run) {
     const rows = await (await get(api + 'stems')).json()
     const stems = [0, 1, 2].map(i => rows.find(s => published[i] ? s.id === published[i]
       : s.seeded && s.grant.slot === i && s.grant.allowedFlags === 127))
-    if (studio) {
+    if (session) await session.discover(stems, rows)
+    else if (studio) {
       const browser = await chromium.launch()
       try {
         const page = await browser.newPage()
@@ -121,14 +122,14 @@ export async function settle(base, studio, run) {
     const items = stems.map(({ grant: { networkId, checkout, nativeSac, ...item }, grantSignature }, i) => ({
       ...item,
       grantSignature,
-      price: item.minPrice,
+      price: item.payee === payer.publicKey() ? '0' : item.minPrice,
       grantedFlags: 127,
       terms: hex(wasm.termsDigest(enc(privateTerms[i]))),
     }))
     const purchase = { networkId, checkout, nativeSac, payer: payer.publicKey(), orderId: random(), items }
     assert.equal(
       items.reduce((n, x) => n + BigInt(x.price), 0n),
-      90000000n,
+      seeds.slice(session ? 1 : 0, 3).reduce((n, s) => n + BigInt(s.grant.minPrice), 0n),
     )
     writeFileSync(state, enc({ order: { profile, purchase, privateTerms }, brief, stems, longReview }), { flag: 'wx' })
   }
@@ -136,6 +137,7 @@ export async function settle(base, studio, run) {
   assert.equal(Boolean(saved.longReview), longReview, 'Resume the original run mode')
   const { order, brief, stems } = saved
   const { purchase, privateTerms } = order
+  assert.equal(purchase.payer, payer.publicKey(), 'Resume with the original wallet')
   const digest = wasm.validateOrder(enc(order), enc(policy))
   const ids = []
   const pcm = []
@@ -151,6 +153,7 @@ export async function settle(base, studio, run) {
       id = (await (await get(api + 'stems', { method: 'POST', body: form })).json()).id
     }
     ids.push(id)
+    assert.equal((await fetch(base + api + 'stems/' + id + '/original')).status, 403)
     const wav = Buffer.from(await (await get(api + 'stems/' + id + '/preview')).arrayBuffer())
     const info = JSON.parse(wasm.importMono(wav))
     assert.notEqual(info.digest, stem.grant.source)
@@ -160,8 +163,9 @@ export async function settle(base, studio, run) {
   if (!existsSync(path)) {
     const candidate = await simulate(purchase, digest, net)
     const tx = new Transaction(candidate.envelopeXdr, net.networkPassphrase)
-    tx.sign(payer)
-    const signed = inspect(purchase, tx.toXDR(), net, true, candidate)
+    if (!session) tx.sign(payer)
+    const envelope = session ? await session.sign(candidate.envelopeXdr) : tx.toXDR()
+    const signed = inspect(purchase, envelope, net, true, candidate)
     await checkFunding(purchase, candidate, net)
     writeFileSync(path, signed.txHash, { flag: 'wx', flush: true })
     await broadcast(net, signed.envelopeXdr)
@@ -175,6 +179,11 @@ export async function settle(base, studio, run) {
   assert.equal(result?.stage, 'confirmed')
   const summary = paymentSummary(order, result, digest)
   assert.equal(summary.transfers.length, 3)
+  const paid = summary.transfers.filter(t => t.payee !== purchase.payer)
+  assert.equal(paid.length, session ? 2 : 3)
+  for (const transfer of paid) {
+    assert.equal(BigInt(transfer.after) - BigInt(transfer.before), BigInt(transfer.price))
+  }
   console.log('Ledger', result.ledger, summary)
   await get(api + 'orders', { method: 'POST', body: enc({ purchase, txHash, stemIds: ids }) })
   for (const [slot, id] of ids.entries()) {
@@ -186,7 +195,7 @@ export async function settle(base, studio, run) {
     assert.equal(message, ['StemProof: authorize download_original', wallet, id, nonce].join('\n'))
     const params = new URLSearchParams({
       mode: 'buyer', payer: wallet, orderId: purchase.orderId, nonceId,
-      signature: hex(payer.signMessage(Buffer.from(message))),
+      signature: hex(await payer.signMessage(Buffer.from(message))),
     })
     const wav = Buffer.from(await (await get(api + 'stems/' + id + '/original?' + params)).arrayBuffer())
     const info = JSON.parse(wasm.importMono(wav))
@@ -214,16 +223,18 @@ export async function settle(base, studio, run) {
     signature: '00'.repeat(64),
   }
   const manifest = { schema: 'stemproof/manifest/2', purchase, privateTerms, edition }
-  edition.signature = sign(payer, 'sign edition', wasm.editionDigest(enc(manifest)))
+  edition.signature = await sign(payer, 'sign edition', wasm.editionDigest(enc(manifest)))
   const ctx = new wasm.DeliveryContext(enc(brief), enc(policy), nodes, proof)
   const wav = ctx.write('private', enc(manifest), ...pcm)
   ctx.free()
   writeFileSync(dir + 'licensed.wav', wav)
-  if (longReview) {
-    assert(pcm.every(source => source.length === 120 * 48000 * 2))
-    assert(wav.length > 42 * 1024 ** 2)
+  if (longReview || session) {
+    if (longReview) {
+      assert(pcm.every(source => source.length === 120 * 48000 * 2))
+      assert(wav.length > 42 * 1024 ** 2)
+    }
     await roundTrip({ base, dir, payer, wav, brief, policy, validators,
-      previews: [audition(recipe, previews, 'Two-minute signed mix')] })
+      previews: [audition(recipe, previews, longReview ? 'Two-minute signed mix' : 'Marketplace mix')] })
   }
   for (const [b, expected] of [
     [brief, 'pass'],

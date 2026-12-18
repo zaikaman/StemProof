@@ -494,6 +494,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     validatorsSha256,
     maxDurationSeconds: 120,
     catalogReady: true,
+    auditionPreviews: true,
   })
   const capabilitiesEtag = '"' + createHash('sha256').update(capabilitiesJson).digest('hex').slice(0, 32) + '"'
 

@@ -40,15 +40,12 @@ All suites must pass with zero skipped or flaky tests, and without live network 
 
 ## 3. Disposable Local PostgreSQL 17 Verification
 
-Never run destructive migrations or test harnesses against the production database in `.env`. Start a disposable loopback PostgreSQL 17 cluster with a dedicated schema/login and apply both `catalog-schema.sql` and `marketplace-schema.sql`:
+Run with Docker Desktop and the pinned collector. The command creates its own PostgreSQL 17 cluster and temporary storage, with no production database configuration. A fresh run spends 7 Testnet XLM plus fees. See [resume instructions](../../apps/workspace-service/README.md#marketplace-rehearsal).
 
-```powershell
-# Example against disposable local Postgres (port/password created locally for testing)
-$env:WORKSPACE_DATABASE_URL = "postgres://play:$password@127.0.0.1:$port/postgres?sslmode=disable"
-node apps/workspace-service/test/marketplace.live.mjs $port $password
-```
-
----
+~~~powershell
+$env:EXNODE_PATH = "$env:LOCALAPPDATA/StemProof/tools/bin/exnode.exe"
+node apps/workspace-service/test/marketplace.live.mjs
+~~~
 
 ## 4. End-to-End Judge & Product Rehearsal
 

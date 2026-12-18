@@ -70,8 +70,8 @@ export interface DisposablePostgres {
   stop(): Promise<void>
 }
 
-export async function startDisposablePostgres(): Promise<DisposablePostgres> {
-  const localBin = await findLocalPgServerDir()
+export async function startDisposablePostgres(dockerOnly = false): Promise<DisposablePostgres> {
+  const localBin = dockerOnly ? null : await findLocalPgServerDir()
   const port = await allocateLoopbackPort()
   const password = randomBytes(16).toString('hex')
   let stopBackend: () => Promise<void>

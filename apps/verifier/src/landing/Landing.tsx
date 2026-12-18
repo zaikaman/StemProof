@@ -6,7 +6,7 @@ import { pressRecordUrl } from '@stemproof/ui/record'
 import './landing.css'
 import './objects.css'
 
-import { chapters, instruments, lastChapter } from './chapters'
+import { chapters, instruments, lastChapter, studioCopy } from './chapters'
 import { ChapterArt } from './ChapterArt'
 import { MobileLanding } from './MobileLanding'
 import { Gatefold, Recorder, Releases, Report, Waveform } from './Objects'
@@ -250,8 +250,8 @@ function DesktopLanding({
         <Releases privateCopy={privateCopy} />
         <Report brief={brief} showMismatch={showMismatch} />
         <section className="verse parts" inert={chapter !== 1}>
-          <h2>Mix your stems</h2>
-          <p>Trim each stem, adjust its level and choose when it comes into the mix.</p>
+          <h2>{import.meta.env.STEMPROOF_SITE ? <a href="#marketplace">Marketplace</a> : 'Mix your stems'}</h2>
+          <p>{import.meta.env.STEMPROOF_SITE ? studioCopy.match : 'Trim each stem, adjust its level and choose when it comes into the mix.'}</p>
           {instruments.map((name, i) => (
             <button
               key={name}
@@ -270,8 +270,7 @@ function DesktopLanding({
             Their terms.
           </h2>
           <p>
-            Each musician sets a price and decides which edits and uses to allow. Each signs once so you can
-            license the mix in one checkout.
+            {import.meta.env.STEMPROOF_SITE ? <a href="#publish">Publish a stem</a> : 'Publish a stem'}{studioCopy.publish}
           </p>
         </section>
         <section className="verse payment-story right-copy" inert={chapter !== 3}>
@@ -311,8 +310,7 @@ function DesktopLanding({
         <section className="verse imprint" inert={chapter !== 5}>
           <h2>Proof in the WAV</h2>
           <p>
-            Your private WAV holds the stems, signed agreements and receipts. StemProof rebuilds the mix from
-            those stems to check that the audio matches.
+            {studioCopy.verify}
           </p>
         </section>
         <section className="verse copies right-copy" inert={chapter !== 6}>

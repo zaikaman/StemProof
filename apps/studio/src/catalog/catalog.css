@@ -744,9 +744,12 @@
   flex-wrap: wrap;
 }
 
-.mp-slot-pills .instrument {
-  width: 15px;
-  height: 15px;
+.mp-slot-pills .instrument,
+.sg-compat-tabs .instrument {
+  color: inherit;
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.25;
 }
 
 .mp-search-wrap {
@@ -1329,11 +1332,6 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.sg-compat-tabs .instrument {
-  width: 14px;
-  height: 14px;
 }
 
 .sg-compat-grid {

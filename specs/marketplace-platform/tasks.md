@@ -267,16 +267,16 @@
 
 **Purpose**: Ensure cohesive editorial UI craft across desktop and mobile, update documentation and deployment scripts, rehearse end-to-end on live Stellar Testnet, and pass every CI gate.
 
-- [ ] T101 [P] Update `apps/verifier/src/landing/Landing.tsx` and `apps/verifier/src/landing/chapters.ts` to showcase the Marketplace, Compatibility Engine, Studio, Publish, and Offline Verifier clearly with zero emojis
-- [ ] T102 [P] Audit all new views (`Marketplace.tsx`, `MusicianProfile.tsx`, `MusicianDashboard.tsx`, `StudioWorkspace.tsx`, `PublishStem.tsx`, `ProjectManager.tsx`, `PurchasedLibrary.tsx`, `ClientReview.tsx`) against `d:\RealStemProof\.agents\skills\impeccable\SKILL.md` at `1280px` desktop and `390px` mobile viewports and fix any layout/contrast/accessibility issues
-- [ ] T103 [P] Verify `tests/e2e/accessibility.spec.ts` covers keyboard navigation, ARIA landmarks, focus restoration, and zero horizontal overflow at 390px across all new routes
-- [ ] T104 [P] Update `scripts/package-vercel.mjs`, `scripts/package-heroku.mjs`, and `.github/workflows/deploy.yml` if any new route/header rules are required (preserving `/api/v2/*` and `/v1/receipts/*` rewrites)
-- [ ] T105 [P] Update `README.md`, `docs/operations/vercel-heroku.md`, `docs/release/deployments.md`, and `docs/release/transactions.md` with v2.1 contract ID, Trust assumptions, Marketplace/Studio/Dashboard/Review walkthrough, and zero emojis
-- [ ] T106 Replace `apps/workspace-service/test/catalog.live.mjs` with `apps/workspace-service/test/marketplace.live.mjs` exercising 1-click Testnet wallet -> Publish Stem -> Marketplace Filter & Preview -> Compatibility Conflict Swap -> Self-Owned + 2 Paid Stems Checkout -> Stellar-Gated Lossless Download -> Signed WAV Offline Pass -> Client Review Link Feedback & Approval
-- [ ] T107 Run live Testnet rehearsal (`node apps/workspace-service/test/marketplace.live.mjs`) against an isolated disposable PostgreSQL 17 cluster and record verified tx hashes, balance deltas, and offline pass in `docs/acceptance/marketplace.md`
-- [ ] T108 Run full `pnpm typecheck` and `pnpm build` and confirm `scripts/check-dist.ps1`, `scripts/check-fixtures.ps1`, and `scripts/check-enrollment.ps1` exit `0`
-- [ ] T109 Run full `pnpm test` (`cargo`, `vitest`, `signing`, `replay`, `service`, `browser`) and confirm 100% pass with 0 skipped and 0 flaky tests
-- [ ] T110 Run `pnpm demo -Check -Port 5307` and inspect `git status` to confirm no production database deletions, no emojis, and clean `main`-only workspace
+- [X] T101 [P] Update `apps/verifier/src/landing/Landing.tsx` and `apps/verifier/src/landing/chapters.ts` to showcase the Marketplace, Compatibility Engine, Studio, Publish, and Offline Verifier clearly with zero emojis
+- [X] T102 [P] Audit all new views (`Marketplace.tsx`, `MusicianProfile.tsx`, `MusicianDashboard.tsx`, `StudioWorkspace.tsx`, `PublishStem.tsx`, `ProjectManager.tsx`, `PurchasedLibrary.tsx`, `ClientReview.tsx`) at `1280px` desktop and `390px` mobile viewports and fix any layout/contrast/accessibility issues
+- [X] T103 [P] Verify `tests/e2e/accessibility.spec.ts` covers keyboard navigation, ARIA landmarks, focus restoration, and zero horizontal overflow at 390px across all new routes
+- [X] T104 [P] Update `scripts/package-vercel.mjs`, `scripts/package-heroku.mjs`, and `.github/workflows/deploy.yml` if any new route/header rules are required (preserving `/api/v2/*` and `/v1/receipts/*` rewrites)
+- [X] T105 [P] Update `README.md`, `docs/operations/vercel-heroku.md`, `docs/release/deployments.md`, and `docs/release/transactions.md` with v2.1 contract ID, Trust assumptions, Marketplace/Studio/Dashboard/Review walkthrough, and zero emojis
+- [X] T106 Replace `apps/workspace-service/test/catalog.live.mjs` with `apps/workspace-service/test/marketplace.live.mjs` exercising 1-click Testnet wallet -> Publish Stem -> Marketplace Filter & Preview -> Compatibility Conflict Swap -> Self-Owned + 2 Paid Stems Checkout -> Stellar-Gated Lossless Download -> Signed WAV Offline Pass -> Client Review Link Feedback & Approval
+- [X] T107 Run live Testnet rehearsal (`node apps/workspace-service/test/marketplace.live.mjs`) against an isolated disposable PostgreSQL 17 cluster and record verified tx hashes, balance deltas, and offline pass in `docs/acceptance/marketplace.md`
+- [X] T108 Run full `pnpm typecheck` and `pnpm build` and confirm `scripts/check-dist.ps1`, `scripts/check-fixtures.ps1`, and `scripts/check-enrollment.ps1` exit `0`
+- [X] T109 Run full `pnpm test` (`cargo`, `vitest`, `signing`, `replay`, `service`, `browser`) and confirm 100% pass with 0 skipped and 0 flaky tests
+- [X] T110 Run `pnpm demo -Check -Port 5307` and inspect `git status` to confirm no production database deletions, no emojis, and clean `main`-only workspace
 
 ---
 

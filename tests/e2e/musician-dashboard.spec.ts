@@ -1,5 +1,4 @@
-import { resolve, sep, extname } from 'node:path'
-import { existsSync } from 'node:fs'
+import { workspaceHost } from '../setup/workspaceHost'
 import { test, expect } from './offline'
 import { fixture, offlineStudio, selectFiles } from './recut-fixture'
 import { dashboardCatalog } from '../setup/dashboard'
@@ -8,22 +7,7 @@ test('musician can revise a recording while historical payouts and offline WAV e
   test.setTimeout(60000)
   const { db, app, sql } = await dashboardCatalog()
   try {
-    const root = resolve('dist/product/studio')
-    await page.route('http://localhost/**', async route => {
-      const req = route.request()
-      const path = new URL(req.url()).pathname
-      if (path.startsWith('/api/')) {
-        const headers = new Headers(req.headers())
-        headers.delete('accept-encoding')
-        const response = await app.request(req.url(), {
-          method: req.method(), headers, body: req.postDataBuffer() ? new Uint8Array(req.postDataBuffer()!) : null,
-        })
-        return route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
-      }
-      const file = resolve(root, path.slice(1) || 'index.html')
-      if (!file.startsWith(root + sep) || !existsSync(file)) return route.fulfill({ status: 404 })
-      return route.fulfill({ path: file, ...(extname(file) === '.wasm' ? { contentType: 'application/wasm' } : {}) })
-    })
+    await workspaceHost(page, app)
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto('http://localhost/#publish')
     const position = async () => {

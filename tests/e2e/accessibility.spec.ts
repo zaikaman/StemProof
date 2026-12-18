@@ -1,3 +1,6 @@
+import { dashboardCatalog } from '../setup/dashboard'
+import { workspaceHost } from '../setup/workspaceHost'
+import { checkWorkspaceLayout } from '../setup/workspaceLayout'
 import { pathToFileURL } from 'node:url'
 import { test, expect } from './offline'
 import { reviewPage, outcome } from './review-fixture'
@@ -53,3 +56,45 @@ for (const colorScheme of ['light', 'dark'] as const)
     await expect(page.getByLabel('Start frame')).toHaveValue('1')
     await fits()
   })
+
+test('workspace routes support keyboard navigation, focus return and mobile reflow', async ({ page }, info) => {
+  test.setTimeout(90000)
+  const { db, app } = await dashboardCatalog()
+  try {
+    await workspaceHost(page, app)
+    await page.goto('http://localhost/#marketplace')
+    await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible()
+    const artist = page.locator('.mp-card').filter({ hasText: 'Warm Sub' }).getByRole('button', { name: 'James', exact: true })
+    await expect(artist).toBeVisible()
+    const layout = (name: string) => checkWorkspaceLayout(page, info, name)
+    await layout('marketplace')
+    await artist.press('Enter')
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Play Warm Sub' })).toBeVisible()
+    await layout('profile')
+    await page.keyboard.press('Escape')
+    await expect(artist).toBeFocused()
+    for (const [route, title] of [['publish', 'Publish a stem'], ['dashboard', 'Musician dashboard'],
+      ['library', 'Purchased library'], ['studio', 'Studio']] as const) {
+      await page.goto('http://localhost/#' + route)
+      if (route === 'studio') await expect(page.getByRole('button', { name: 'Play mix' })).toBeEnabled()
+      else await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+      if (route === 'publish') await expect(page.getByLabel('Choose WAV')).toBeAttached()
+      if (route === 'dashboard') await expect(page.getByRole('button', { name: 'Use Testnet wallet' })).toBeVisible()
+      await layout(route)
+      const menu = page.getByRole('button', { name: 'Toggle menu' })
+      await menu.press('Enter')
+      await expect(page.getByRole('navigation', { name: 'Mobile primary navigation' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(menu).toBeFocused()
+    }
+    const projects = page.locator('main a[href="#projects"]').first()
+    await projects.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'Projects' })).toBeVisible()
+    await layout('projects')
+    await page.keyboard.press('Escape')
+    await expect(projects).toBeFocused()
+    await page.goto('http://localhost/#review/' + 'a'.repeat(43))
+    await expect(page.getByRole('heading', { name: 'Review unavailable' })).toBeVisible()
+    await layout('unavailable')
+  } finally { await db.close() }
+})

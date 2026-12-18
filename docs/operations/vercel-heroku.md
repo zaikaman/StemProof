@@ -13,3 +13,9 @@ Start one web dyno. Verify /ready and /api/v2/capabilities. Check all four signe
 ## Vercel
 
 Set WORKSPACE_API_ORIGIN to the exact HTTPS backend origin without a trailing slash, then run **pnpm build:vercel**. The staged public directory contains static assets and downloads. The proxy routes only the catalog and receipt endpoints. Check the offline demo and a wallet-free preview before switching traffic. Use the [isolated live test](../../apps/workspace-service/README.md) before a release. Preserve all existing database tables and R2 objects on rollback.
+
+## Marketplace release checks
+
+Pin Testnet checkout v2.1 to `CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ`. Compare the [deployment record](../release/deployments.md) independently before trusting the API. The backend controls access to private objects. Keep the bucket private, exclude authorization queries and review tokens from logs, and retain the existing database and object store across releases.
+
+Follow the [campaign walkthrough](../../README.md#work-with-a-new-campaign). Check Marketplace preview playback, Studio swap, Dashboard sales and a separate client review session. Hash routes stay in the browser. Verify that the two rewrites preserve paths and queries. Only marked previews and their audio alias get immutable audio caching. An unsigned original request must return 403. Check private, no-store responses on originals and review downloads and verify that a revoked link stops working. Compare the downloaded WAV against an independently obtained brief and validator policy offline.
