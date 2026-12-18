@@ -128,9 +128,32 @@ const submission = z.strictObject({
   artistName: label,
   genre: shortText(40).optional().default('Electronic'),
   bpm: z.int().min(40).max(240).nullable().optional(),
-  musicalKey: shortText(32).nullable().optional(),
+  musicalKey: z
+    .string()
+    .trim()
+    .min(1)
+    .max(32)
+    .refine((v) => normalizeMusicalKey(v) !== null, 'Invalid musical key')
+    .transform((v) => normalizeMusicalKey(v)!)
+    .nullable()
+    .optional(),
   energy: z.number().min(0).max(1).nullable().optional(),
-  tags: z.array(shortText(24)).max(8).optional().default([]),
+  tags: z
+    .array(shortText(24))
+    .max(8)
+    .optional()
+    .default([])
+    .transform((items) => {
+      const seen = new Set<string>()
+      const out: string[] = []
+      for (const item of items) {
+        const key = item.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        out.push(item)
+      }
+      return out
+    }),
   grant: grantSchema,
   agreement: z
     .string()
@@ -138,6 +161,114 @@ const submission = z.strictObject({
     .refine((s) => Buffer.byteLength(s) <= 16384 && !/\p{Cc}/u.test(s.replace(/[\t\r\n]/g, ''))),
   grantSignature: z.string().regex(/^[a-f0-9]{128}$/),
 })
+function parseStemMetadata(raw: string): unknown {
+  if (Buffer.byteLength(raw) > 64 * 1024) throw Error('Metadata too large')
+  let i = 0
+  const len = raw.length
+  const skipWs = () => {
+    while (i < len && (raw[i] === ' ' || raw[i] === '\t' || raw[i] === '\n' || raw[i] === '\r')) i++
+  }
+  const parseString = (): string => {
+    const start = i
+    if (raw[i] !== '"') throw Error('Expected string')
+    i++
+    while (i < len) {
+      const ch = raw.charCodeAt(i)
+      if (ch < 0x20) throw Error('Control char in string')
+      if (ch === 0x5c) {
+        i += 2
+        continue
+      }
+      if (ch === 0x22) {
+        i++
+        return JSON.parse(raw.slice(start, i)) as string
+      }
+      i++
+    }
+    throw Error('Unterminated string')
+  }
+  const parseValue = (depth: number): unknown => {
+    if (depth > 16) throw Error('Depth limit exceeded')
+    skipWs()
+    if (i >= len) throw Error('Unexpected end')
+    const ch = raw[i]!
+    if (ch === '"') return parseString()
+    if (ch === '{') {
+      i++
+      skipWs()
+      const obj: Record<string, unknown> = {}
+      const seen = new Set<string>()
+      if (raw[i] === '}') {
+        i++
+        return obj
+      }
+      while (true) {
+        skipWs()
+        const key = parseString()
+        if (seen.size >= 1024 || seen.has(key) || key === '__proto__') throw Error('Invalid key')
+        seen.add(key)
+        skipWs()
+        if (raw[i] !== ':') throw Error('Expected colon')
+        i++
+        obj[key] = parseValue(depth + 1)
+        skipWs()
+        if (raw[i] === '}') {
+          i++
+          return obj
+        }
+        if (raw[i] !== ',') throw Error('Expected comma')
+        i++
+      }
+    }
+    if (ch === '[') {
+      i++
+      skipWs()
+      const arr: unknown[] = []
+      if (raw[i] === ']') {
+        i++
+        return arr
+      }
+      while (true) {
+        arr.push(parseValue(depth + 1))
+        skipWs()
+        if (raw[i] === ']') {
+          i++
+          return arr
+        }
+        if (raw[i] !== ',') throw Error('Expected comma')
+        i++
+      }
+    }
+    if (raw.startsWith('true', i)) {
+      i += 4
+      return true
+    }
+    if (raw.startsWith('false', i)) {
+      i += 5
+      return false
+    }
+    if (raw.startsWith('null', i)) {
+      i += 4
+      return null
+    }
+    const numMatch = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(raw.slice(i))
+    if (!numMatch) throw Error('Invalid token')
+    i += numMatch[0].length
+    const n = Number(numMatch[0])
+    if (!Number.isFinite(n)) throw Error('Non-finite number')
+    if (Number.isInteger(n) && !Number.isSafeInteger(n)) throw Error('Unsafe integer')
+    return n
+  }
+  const parsed = parseValue(0)
+  skipWs()
+  if (i !== len) throw Error('Trailing data')
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !('grant' in parsed)) {
+    throw Error('Missing grant')
+  }
+  wasm.strictJson(Buffer.from(JSON.stringify((parsed as { grant: unknown }).grant)))
+  return parsed
+}
+
 export function validateStem(data: unknown, audio: Uint8Array) {
   const stem = submission.parse(data)
   const { grant: g, agreement, grantSignature } = stem
@@ -561,7 +692,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
       const wav = data.get('audio')
       if (!(wav instanceof File)) throw Error()
       audio = new Uint8Array(await wav.arrayBuffer())
-      stem = validateStem(JSON.parse(wasm.strictJson(Buffer.from(String(data.get('metadata'))))), audio)
+      stem = validateStem(parseStemMetadata(String(data.get('metadata'))), audio)
       if (Number(stem.grant.validUntil) <= Date.now() / 1000) throw Error()
     } catch {
       return c.json({ error: 'Invalid WAV or standing grant' }, 400)

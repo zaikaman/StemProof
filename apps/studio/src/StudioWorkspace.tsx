@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useState, useRef } from 'react'
-import { ActionDialog, StudioHeading, PageSkeleton, testnetTxUrl } from '@stemproof/ui'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react'
+import { ActionDialog, Instrument, StatusBadge, StudioHeading, PageSkeleton, testnetTxUrl } from '@stemproof/ui'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { Studio } from './timeline/Studio'
 import { originalMix, randomId, replaceTrack, type Arrangement } from './orders/project'
@@ -7,6 +7,7 @@ import { formatXlm } from './orders/money'
 import type { MonoSource } from './media/import'
 import {
   audio,
+  camelotForKey,
   history,
   isSelfOwned,
   issue,
@@ -20,6 +21,7 @@ import {
   type Stem,
 } from './catalog/api'
 import { blocked } from './catalog/rules'
+import { findConflictReplacements, rankCompanions } from './catalog/compatibility'
 import type { Journal } from './catalog/payment'
 import { useWallet } from './wallet/WalletContext'
 
@@ -36,12 +38,19 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
   const focusPart = useRef<number | null>(null)
   const prevSelectedRef = useRef<Stem[]>([])
   const mixRef = useRef<Arrangement | undefined>(undefined)
+  const pendingConflictCarryRef = useRef<{
+    slot: number
+    gainQ16: number
+    mute: boolean
+    allowedFlags: number
+  } | null>(null)
   const walletAccountRef = useRef(wallet?.account)
   walletAccountRef.current = wallet?.account
   const [ordersOpen, showOrders] = useState(location.hash === '#orders')
   const [review, setReview] = useState(false)
   const [catalog, set] = useState<Stem[]>([])
   const [selected, choose] = useState<Stem[]>([])
+  const [compatSlot, setCompatSlot] = useState<number>(1)
   const [sources, load] = useState<MonoSource[]>([])
   const [audioBusy, setAudioBusy] = useState(false)
   const [mix, change] = useState<Arrangement>()
@@ -71,6 +80,7 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
     let closed = false
     fail('')
     prevSelectedRef.current = []
+    pendingConflictCarryRef.current = null
     load([])
     updateMix(undefined)
     setReview(false)
@@ -92,6 +102,10 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
         if (!closed) {
           set(data)
           choose(choices)
+          const preferred = [1, 2, 0].find((slotIdx) =>
+            data.some((s) => s.active !== false && s.grant.slot === slotIdx && s.id !== choices[slotIdx]?.id),
+          )
+          if (preferred !== undefined) setCompatSlot(preferred)
           const earliest = Math.max(...choices.map((s) => Number(s.grant.validFrom)))
           const cutoff = Math.min(...choices.map((s) => Number(s.grant.validUntil)))
           from((current) =>
@@ -193,13 +207,25 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
           let nextMix: Arrangement
           if (prevSelectedRef.current.length === selected.length && mixRef.current) {
             let merged = mixRef.current
+            const carry = pendingConflictCarryRef.current
             for (let i = 0; i < selected.length; i++) {
               if (prevSelectedRef.current[i]?.id !== selected[i]?.id) {
                 merged = replaceTrack(merged, i, data[i]!.frames)
+                if (carry && carry.slot === i) {
+                  const carried = { ...merged.tracks[i]! }
+                  if (carry.allowedFlags & 16) carried.gainQ16 = carry.gainQ16
+                  if (carry.allowedFlags & 32) carried.mute = carry.mute
+                  merged = {
+                    ...merged,
+                    tracks: merged.tracks.map((tr, idx) => (idx === i ? carried : tr)),
+                  }
+                }
               }
             }
+            pendingConflictCarryRef.current = null
             nextMix = merged
           } else {
+            pendingConflictCarryRef.current = null
             nextMix = originalMix(data)
           }
           prevSelectedRef.current = selected
@@ -241,11 +267,56 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
       closed = true
     }
   }, [wallet, active])
+  const swapSlot = useCallback((slot: number, replacement: Stem, carryCompatibleEdits = false) => {
+    const currentTrack = mixRef.current?.tracks[slot]
+    pendingConflictCarryRef.current =
+      carryCompatibleEdits && currentTrack
+        ? {
+            slot,
+            gainQ16: currentTrack.gainQ16,
+            mute: currentTrack.mute,
+            allowedFlags: replacement.grant.allowedFlags,
+          }
+        : null
+    focusPart.current = slot
+    load([])
+    setAudioBusy(true)
+    fail('')
+    choose((prev) => prev.map((x, k) => (k === slot ? replacement : x)))
+  }, [])
   const preview = selected.some((s) => s.id === s.grantSignature)
   const canCut = selected.every((s) => s.grant.allowedFlags & 64)
   const pricing = pricingSummary(selected, wallet?.account)
-  const warnings = [...(mix ? blocked(selected, mix) : []), ...selectionWarnings(selected, wallet?.account)]
-
+  const conflicts = useMemo(
+    () =>
+      mix && selected.length === 3
+        ? findConflictReplacements(catalog, selected, mix, { payer: wallet?.account, limit: 3 })
+        : [],
+    [catalog, selected, mix, wallet?.account],
+  )
+  const companions = useMemo(
+    () =>
+      selected.length === 3
+        ? rankCompanions(catalog, selected, compatSlot, mix, {
+            payer: wallet?.account,
+            excludeSelected: true,
+            limit: 4,
+          })
+        : [],
+    [catalog, selected, compatSlot, mix, wallet?.account],
+  )
+  const slotAltCounts = useMemo(
+    () =>
+      parts.map((_, slotIdx) =>
+        selected.length === 3
+          ? catalog.filter(
+              (s) => s.active !== false && s.grant.slot === slotIdx && s.id !== selected[slotIdx]?.id,
+            ).length
+          : 0,
+      ),
+    [catalog, selected],
+  )
+  const nonPermissionWarnings = selectionWarnings(selected, wallet?.account)
   if (
     review &&
     (selected.some(
@@ -255,7 +326,8 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
     ) ||
       !(Number(seconds(start)) < Number(seconds(end))))
   )
-    warnings.push('Choose dates within every signed license window.')
+    nonPermissionWarnings.push('Choose dates within every signed license window.')
+  const warnings = [...(mix ? blocked(selected, mix) : []), ...nonPermissionWarnings]
   const total = pricing.overflow ? '' : formatXlm(pricing.totalStroops)
   const payLabel = busy
     ? 'Checking transaction…'
@@ -267,41 +339,69 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
           ? 'Pay 1 musician on Stellar Testnet'
           : 'Pay musicians on Stellar Testnet'
   const pending = local.find((j) => !j.attempt && !j.expired)
-  const pickers = selected.map((s, i) => (
-    <div className="sg-part" key={s.id}>
-      <select
-        ref={(node) => {
-          if (node && focusPart.current === i && !audioBusy) {
-            if (document.activeElement === document.body) node.focus({ preventScroll: true })
-            focusPart.current = null
-          }
-        }}
-        aria-label={parts[i]}
-        value={s.id}
-        onChange={(e) => {
-          focusPart.current = i
-          load([])
-          setAudioBusy(true)
-          fail('')
-          choose(selected.map((x, k) => (k === i ? catalog.find((y) => y.id === e.target.value)! : x)))
-        }}
-      >
-        {catalog
-          .filter((x) => x.grant.slot === i)
-          .map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.title} · {x.artistName} ·{' '}
-              {isSelfOwned(x, wallet?.account) ? '0 XLM (Your stem)' : formatXlm(x.grant.minPrice) + ' XLM'}
-            </option>
-          ))}
-      </select>
-      <div className="sg-rules">
-        {labels.map((name, k) =>
-          s.grant.allowedFlags & (1 << k) ? null : <strong key={name}>{name} locked</strong>,
+  const pickers = selected.map((s, i) => {
+    const camelot = camelotForKey(s.musicalKey)
+    return (
+      <div className="sg-part" key={s.id}>
+        <select
+          ref={(node) => {
+            if (node && focusPart.current === i && !audioBusy) {
+              if (document.activeElement === document.body) node.focus({ preventScroll: true })
+              focusPart.current = null
+            }
+          }}
+          aria-label={parts[i]}
+          value={s.id}
+          onChange={(e) => {
+            const next = catalog.find((y) => y.id === e.target.value)
+            if (next) swapSlot(i, next, false)
+          }}
+        >
+          {catalog
+            .filter((x) => x.grant.slot === i)
+            .map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.title} · {x.artistName} ·{' '}
+                {isSelfOwned(x, wallet?.account) ? '0 XLM (Your stem)' : formatXlm(x.grant.minPrice) + ' XLM'}
+              </option>
+            ))}
+        </select>
+        {(s.bpm || s.musicalKey) && (
+          <div className="sg-part-meta">
+            {s.bpm ? <span>{s.bpm} BPM</span> : null}
+            {s.musicalKey ? (
+              <span>
+                {s.musicalKey}
+                {camelot ? ` (${camelot})` : ''}
+              </span>
+            ) : null}
+          </div>
         )}
+        <div className="sg-rules">
+          {labels.map((name, k) =>
+            s.grant.allowedFlags & (1 << k) ? null : <strong key={name}>{name} locked</strong>,
+          )}
+        </div>
       </div>
-    </div>
-  ))
+    )
+  })
+  const anchorStems = selected.filter((_, idx) => idx !== compatSlot)
+  const anchorBpms = Array.from(new Set(anchorStems.map((s) => s.bpm).filter((b): b is number => Boolean(b))))
+  const anchorKeys = Array.from(
+    new Set(
+      anchorStems
+        .map((s) => {
+          if (!s.musicalKey) return null
+          const cam = camelotForKey(s.musicalKey)
+          return cam ? `${s.musicalKey} (${cam})` : s.musicalKey
+        })
+        .filter((k): k is string => Boolean(k)),
+    ),
+  )
+  const anchorSummary =
+    anchorBpms.length || anchorKeys.length
+      ? `Matching against ${[anchorBpms.map((b) => `${b} BPM`).join('/'), anchorKeys.join(', ')].filter(Boolean).join(' · ')}`
+      : 'Matching against active mix'
   const notice = error && (
     <div className="fc-band">
       <p role="alert">{error}</p>
@@ -367,8 +467,160 @@ export function StudioWorkspace({ wallet, inactive = false, pendingStem, onPendi
                   onChange={updateMix}
                 />
               )}
+              <section className="fc-band sg-compat-rail" aria-label="Compatible stems">
+                <div className="sg-compat-head">
+                  <div>
+                    <h2>Compatible stems</h2>
+                    <p className="sp-field-hint">{anchorSummary}</p>
+                  </div>
+                  <div className="sg-compat-tabs" role="tablist" aria-label="Companion slot">
+                    {parts.map((partName, idx) => (
+                      <button
+                        key={partName}
+                        type="button"
+                        role="tab"
+                        aria-selected={compatSlot === idx}
+                        className={
+                          'fc-btn fc-btn-sm ' + (compatSlot === idx ? 'fc-btn-primary' : 'fc-btn-secondary')
+                        }
+                        onClick={() => setCompatSlot(idx)}
+                      >
+                        <Instrument index={idx} />
+                        <span>
+                          {partName} ({slotAltCounts[idx] ?? 0})
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {companions.length === 0 ? (
+                  <p className="sp-field-hint">
+                    No alternative active {parts[compatSlot]?.toLowerCase()} recordings in the catalog yet.
+                  </p>
+                ) : (
+                  <div className="sg-compat-grid">
+                    {companions.map((item) => {
+                      const self = isSelfOwned(item.stem, wallet?.account)
+                      const priceText = self
+                        ? '0 XLM (Your stem)'
+                        : `${formatXlm(item.stem.grant.minPrice)} XLM`
+                      const cam = camelotForKey(item.stem.musicalKey)
+                      const scoreTone = !item.legalCompatible
+                        ? 'fail'
+                        : item.overall >= 85
+                          ? 'pass'
+                          : 'warn'
+                      return (
+                        <article key={item.stem.id} className="sg-compat-card">
+                          <div className="sg-compat-card-top">
+                            <div className="sg-compat-title">
+                              <strong>{item.stem.title}</strong>
+                              <span className="sp-field-hint">
+                                {item.stem.artistName} · {priceText}
+                              </span>
+                            </div>
+                            <span className="sg-compat-score" data-tone={scoreTone}>
+                              {item.overall}% match
+                            </span>
+                          </div>
+                          <div className="sg-compat-tags">
+                            <StatusBadge tone={item.legalCompatible ? 'pass' : 'fail'}>
+                              {item.legalCompatible ? 'Compatible' : 'Restricted'}
+                            </StatusBadge>
+                            {item.stem.genre && <span className="mp-tag">{item.stem.genre}</span>}
+                            {item.stem.bpm && <span className="mp-tag">{item.stem.bpm} BPM</span>}
+                            {item.stem.musicalKey && (
+                              <span className="mp-tag">
+                                {item.stem.musicalKey}
+                                {cam ? ` · ${cam}` : ''}
+                              </span>
+                            )}
+                          </div>
+                          <p className="sg-compat-reasons">{item.reasons.join(' · ')}</p>
+                          <div className="sg-compat-actions">
+                            <button
+                              type="button"
+                              className="fc-btn fc-btn-secondary fc-btn-sm"
+                              onClick={() => swapSlot(compatSlot, item.stem, false)}
+                            >
+                              Use in {parts[compatSlot]}
+                            </button>
+                          </div>
+                        </article>
+                      )
+                    })}
+                  </div>
+                )}
+              </section>
             </div>
-            {warnings.map((w) => (
+            {conflicts.length > 0 && (
+              <section className="fc-band sg-conflict-panel" role="alert" aria-label="License permission conflict">
+                {conflicts.map((conflict) => {
+                  const untouched = parts.filter((_, idx) => idx !== conflict.slot).join(' and ')
+                  return (
+                    <div key={conflict.stem.id} className="sg-conflict-card">
+                      <div className="sg-conflict-head">
+                        <StatusBadge tone="fail">Permission conflict</StatusBadge>
+                        <strong>
+                          {parts[conflict.slot]} · {conflict.stem.title}
+                        </strong>
+                      </div>
+                      <p className="sg-conflict-reasons">{conflict.reasons.join(' ')}</p>
+                      <p className="sp-field-hint">
+                        Swapping replaces only {parts[conflict.slot]} and preserves all edits on {untouched}.
+                      </p>
+                      {conflict.replacements.length > 0 ? (
+                        <div className="sg-conflict-list">
+                          {conflict.replacements.map((rep) => {
+                            const self = isSelfOwned(rep.stem, wallet?.account)
+                            const priceText = self
+                              ? '0 XLM (Your stem)'
+                              : `${formatXlm(rep.stem.grant.minPrice)} XLM`
+                            const cam = camelotForKey(rep.stem.musicalKey)
+                            return (
+                              <div key={rep.stem.id} className="sg-conflict-option">
+                                <div className="sg-conflict-option-main">
+                                  <div className="sg-row">
+                                    <strong>{rep.stem.title}</strong>
+                                    <span className="sg-compat-score" data-tone="pass">
+                                      {rep.overall}% match
+                                    </span>
+                                  </div>
+                                  <span className="sp-field-hint">
+                                    {rep.stem.artistName} · {priceText}
+                                    {rep.stem.bpm ? ` · ${rep.stem.bpm} BPM` : ''}
+                                    {rep.stem.musicalKey
+                                      ? ` · ${rep.stem.musicalKey}${cam ? ` (${cam})` : ''}`
+                                      : ''}
+                                  </span>
+                                  <span className="sg-conflict-fit">{rep.reasons.join(' · ')}</span>
+                                </div>
+                                <div className="sg-conflict-option-actions">
+                                  <button
+                                    type="button"
+                                    className="fc-btn fc-btn-primary fc-btn-sm"
+                                    onClick={() => swapSlot(conflict.slot, rep.stem, true)}
+                                  >
+                                    Swap to {rep.stem.title}
+                                  </button>
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      ) : (
+                        <p className="sp-field-hint">
+                          No active {parts[conflict.slot]?.toLowerCase()} recording in the catalog permits these
+                          edits yet. Undo the edit or{' '}
+                          <a href="#publish">publish a stem with matching permissions</a>.
+                        </p>
+                      )}
+                    </div>
+                  )
+                })}
+              </section>
+            )}
+            {nonPermissionWarnings.map((w) => (
               <p role="alert" key={w}>
                 {w}
               </p>

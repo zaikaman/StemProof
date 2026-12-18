@@ -155,13 +155,14 @@ async function mountOfflineStudioHost(
         return route.fulfill({ status: 400, contentType: 'application/json', body: '{"error":"Missing WAV"}' })
       }
       const wavBytes = Buffer.from(await audioFile.arrayBuffer())
-      const parsed = JSON.parse(wasm.strictJson(Buffer.from(metaRaw))) as {
+      const parsed = JSON.parse(metaRaw) as {
         title: string
         artistName: string
         agreement: string
         grantSignature: string
         grant: Record<string, unknown> & { source: string; agreementDigest: string }
       }
+      wasm.strictJson(Buffer.from(JSON.stringify(parsed.grant)))
       const { frames, digest } = JSON.parse(wasm.importMono(wavBytes)) as { frames: number; digest: string }
       const agDigest = Buffer.from(wasm.agreementDigest(parsed.agreement)).toString('hex')
       const validGrant = wasm.verifyStandingGrant(

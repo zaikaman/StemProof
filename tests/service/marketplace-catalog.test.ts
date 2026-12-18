@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { Keypair } from '@stemproof/stellar'
+import { Keypair, StrKey } from '@stemproof/stellar'
+import * as wasm from '@stemproof/generated/stemproof.js'
 import { describe, expect, test } from 'vitest'
 import {
   catalog,
@@ -8,6 +9,8 @@ import {
   validateStem,
   type Storage,
 } from '../../apps/workspace-service/src/catalog.ts'
+import { TESTNET } from '../../packages/stellar/src/deployment.ts'
+import { generateCanonicalMonoWav } from '../setup/audio-fixtures.ts'
 
 type SeedStem = {
   title: string
@@ -206,6 +209,94 @@ function createFakeCatalogSql(
           .filter((r) => r.active)
           .sort((a, b) => a.slot - b.slot || b.createdAt.getTime() - a.createdAt.getTime()),
       )
+    }
+
+    if (query.startsWith('insert into catalog_stems')) {
+      const [
+        id,
+        slot,
+        title,
+        artistName,
+        genre,
+        bpm,
+        musicalKey,
+        energy,
+        tags,
+        musician,
+        payee,
+        source,
+        frames,
+        minPrice,
+        allowedFlags,
+        validFrom,
+        validUntil,
+        agreement,
+        agreementDigest,
+        grantSignature,
+        networkId,
+        checkout,
+        _objectKey,
+        seeded,
+      ] = values as [
+        string,
+        number,
+        string,
+        string,
+        string,
+        number | null,
+        string | null,
+        number | null,
+        string[],
+        string,
+        string,
+        string,
+        number,
+        string,
+        number,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        boolean,
+      ]
+      rows.push({
+        id,
+        slot,
+        title,
+        artistName,
+        genre,
+        bpm,
+        musicalKey,
+        energy,
+        tags,
+        seeded,
+        active: true,
+        frames,
+        agreement,
+        grantSignature,
+        replacesStemId: null,
+        createdAt: new Date(),
+        grant: {
+          networkId,
+          checkout,
+          nativeSac: TESTNET.nativeSac,
+          slot,
+          musician,
+          payee,
+          source,
+          minPrice,
+          allowedFlags,
+          useCode: 1,
+          validFrom,
+          validUntil,
+          agreementDigest,
+        },
+      })
+      return Promise.resolve([])
     }
 
     if (query.includes('from license_orders o')) {
@@ -430,5 +521,107 @@ describe('Marketplace catalog discovery & musician profiles', () => {
 
     const invalidRes = await app.request('/api/v2/musicians/not-a-wallet')
     expect(invalidRes.status).toBe(400)
+  })
+
+  test('POST /api/v2/stems validates and normalizes genre, bpm, musicalKey, energy, and tags', async () => {
+    const wav = generateCanonicalMonoWav(2, 220, 0.4)
+    const { digest } = JSON.parse(wasm.importMono(wav)) as { digest: string }
+    const signer = Keypair.random()
+    const payee = signer.publicKey()
+    const musician = Buffer.from(StrKey.decodeEd25519PublicKey(payee)).toString('hex')
+    const agreement = 'Studio compatibility metadata test agreement.'
+    const nowSec = Math.floor(Date.now() / 1000)
+    const grant = {
+      networkId: TESTNET.networkId,
+      checkout: TESTNET.checkout,
+      nativeSac: TESTNET.nativeSac,
+      slot: 0,
+      musician,
+      payee,
+      source: digest,
+      minPrice: '20000000',
+      allowedFlags: 127,
+      useCode: 1 as const,
+      validFrom: String(nowSec - 60),
+      validUntil: String(nowSec + 86_400),
+      agreementDigest: Buffer.from(wasm.agreementDigest(agreement)).toString('hex'),
+    }
+    const grantDigest = Buffer.from(wasm.standingGrantDigest(Buffer.from(JSON.stringify(grant)))).toString('hex')
+    const grantSignature = Buffer.from(
+      signer.signMessage(Buffer.from('StemProof: publish stem\n' + grantDigest, 'utf8')),
+    ).toString('hex')
+
+    const rows = buildRows()
+    const storedObjects = new Map<string, Uint8Array>()
+    const memoryStorage: Storage = {
+      async get(key) {
+        const val = storedObjects.get(key)
+        if (!val) throw new Error('Not found')
+        return val
+      },
+      async put(key, bytes) {
+        storedObjects.set(key, bytes)
+      },
+      async remove(key) {
+        storedObjects.delete(key)
+      },
+    }
+    const app = catalog(createFakeCatalogSql(rows), memoryStorage, 'http://localhost:5173')
+
+    const buildForm = (metaOverrides: Record<string, unknown>) => {
+      const form = new FormData()
+      form.set('audio', new File([new Uint8Array(wav)], 'stem.wav', { type: 'audio/wav' }))
+      form.set(
+        'metadata',
+        JSON.stringify({
+          title: 'Analyzed Beat',
+          artistName: 'Test Musician',
+          genre: 'House',
+          bpm: 124,
+          musicalKey: '8A',
+          energy: 0.81,
+          tags: ['Analog', 'analog', 'Club'],
+          grant,
+          agreement,
+          grantSignature,
+          ...metaOverrides,
+        }),
+      )
+      return form
+    }
+
+    const okRes = await app.request('/api/v2/stems', { method: 'POST', body: buildForm({}) })
+    expect(okRes.status).toBe(201)
+    const { id } = (await okRes.json()) as { id: string }
+    const fetchedStems = (await (await app.request('/api/v2/stems')).json()) as StoredRow[]
+    const created = fetchedStems.find((r) => r.id === id)
+    expect(created).toBeDefined()
+    expect(created!.genre).toBe('House')
+    expect(created!.bpm).toBe(124)
+    expect(created!.musicalKey).toBe('A minor')
+    expect(created!.energy).toBe(0.81)
+    expect(created!.tags).toEqual(['Analog', 'Club'])
+
+    // Reject out-of-range BPM, invalid musicalKey, out-of-range energy, and > 8 tags
+    for (const invalidMeta of [
+      { bpm: 20 },
+      { bpm: 260 },
+      { musicalKey: 'Z major' },
+      { energy: 1.5 },
+      { tags: ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9'] },
+    ]) {
+      const badRes = await app.request('/api/v2/stems', { method: 'POST', body: buildForm(invalidMeta) })
+      expect(badRes.status, JSON.stringify(invalidMeta)).toBe(400)
+    }
+
+    // Reject duplicate keys in raw metadata JSON
+    const dupForm = new FormData()
+    dupForm.set('audio', new File([new Uint8Array(wav)], 'stem.wav', { type: 'audio/wav' }))
+    dupForm.set(
+      'metadata',
+      `{"title":"A","\\u0074itle":"B","artistName":"Test","grant":${JSON.stringify(grant)},"agreement":${JSON.stringify(agreement)},"grantSignature":${JSON.stringify(grantSignature)}}`,
+    )
+    const dupRes = await app.request('/api/v2/stems', { method: 'POST', body: dupForm })
+    expect(dupRes.status).toBe(400)
   })
 })

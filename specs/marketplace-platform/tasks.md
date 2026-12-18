@@ -113,19 +113,19 @@
 
 ### Tests for User Story 3
 
-- [ ] T041 [P] [US3] Add unit tests for deterministic BPM autocorrelation, Krumhansl-Schmuckler key + Camelot conversion, and joint musical/legal compatibility scoring in `tests/signing/compatibility.test.ts`
-- [ ] T042 [P] [US3] Add E2E Playwright test for publish-time BPM/key pre-fill and Studio 1-click conflict replacement preserving untouched tracks in `tests/e2e/compatibility.spec.ts`
+- [X] T041 [P] [US3] Add unit tests for deterministic BPM autocorrelation, Krumhansl-Schmuckler key + Camelot conversion, and joint musical/legal compatibility scoring in `tests/signing/compatibility.test.ts`
+- [X] T042 [P] [US3] Add E2E Playwright test for publish-time BPM/key pre-fill and Studio 1-click conflict replacement preserving untouched tracks in `tests/e2e/compatibility.spec.ts`
 
 ### Implementation for User Story 3
 
-- [ ] T043 [P] [US3] Implement deterministic local DSP analyzer (onset-strength BPM `60..180`, chromagram key + Camelot code, RMS energy) in `apps/studio/src/catalog/audioAnalysis.ts`
-- [ ] T044 [P] [US3] Implement musical + legal compatibility scorer (`scoreCandidate()`, `rankCompanions()`, `findConflictReplacements()`) in `apps/studio/src/catalog/compatibility.ts`
-- [ ] T045 [US3] Update `apps/studio/src/PublishStem.tsx` to run `analyzeAudio()` on normalized PCM, pre-fill editable Genre, BPM, Musical Key, and Tags fields, and submit them in `POST /api/v2/stems`
-- [ ] T046 [US3] Update `apps/workspace-service/src/catalog.ts` (`POST /api/v2/stems`) to validate optional `genre`, `bpm`, `musicalKey`, `energy`, and `tags` fields
-- [ ] T047 [US3] Add Studio Companion Recommendations rail inside `apps/studio/src/StudioWorkspace.tsx` showing match percentage, tempo/key fit notes, and permission status for unselected or alternative stems
-- [ ] T048 [US3] Add inline 1-click **Swap to Compatible Stem** banner in `apps/studio/src/StudioWorkspace.tsx` whenever `blocked(selected, mix)` flags a permission violation, preserving all edits on the other two slots
-- [ ] T049 [US3] Add styling for compatibility score pills, conflict recovery cards, and musical tags in `apps/studio/src/catalog/catalog.css`
-- [ ] T050 [US3] Verify US3 tests pass via `pnpm test:signing` and `pnpm test:browser`
+- [X] T043 [P] [US3] Implement deterministic local DSP analyzer (onset-strength BPM `60..180`, chromagram key + Camelot code, RMS energy) in `apps/studio/src/catalog/audioAnalysis.ts`
+- [X] T044 [P] [US3] Implement musical + legal compatibility scorer (`scoreCandidate()`, `rankCompanions()`, `findConflictReplacements()`) in `apps/studio/src/catalog/compatibility.ts`
+- [X] T045 [US3] Update `apps/studio/src/PublishStem.tsx` to run `analyzeAudio()` on normalized PCM, pre-fill editable Genre, BPM, Musical Key, and Tags fields, and submit them in `POST /api/v2/stems`
+- [X] T046 [US3] Update `apps/workspace-service/src/catalog.ts` (`POST /api/v2/stems`) to validate optional `genre`, `bpm`, `musicalKey`, `energy`, and `tags` fields
+- [X] T047 [US3] Add Studio Companion Recommendations rail inside `apps/studio/src/StudioWorkspace.tsx` showing match percentage, tempo/key fit notes, and permission status for unselected or alternative stems
+- [X] T048 [US3] Add inline 1-click **Swap to Compatible Stem** banner in `apps/studio/src/StudioWorkspace.tsx` whenever `blocked(selected, mix)` flags a permission violation, preserving all edits on the other two slots
+- [X] T049 [US3] Add styling for compatibility score pills, conflict recovery cards, and musical tags in `apps/studio/src/catalog/catalog.css`
+- [X] T050 [US3] Verify US3 tests pass via `pnpm test:signing` and `pnpm test:browser`
 
 **Checkpoint**: StemProof recommends musically and legally compatible stems and resolves permission conflicts in 1 click without losing mix state.
 
