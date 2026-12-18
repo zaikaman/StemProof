@@ -2,7 +2,7 @@ import fixturePolicy from '../../../../fixtures/trust/policy.json'
 import seeds from '../../../../fixtures/catalog.json'
 import { checkedFile } from '../demo/Fixtures'
 import { agreementDigest, verifyStandingGrant, validatePolicy } from '@stemproof/generated/stemproof.js'
-import type { StandingGrantInput, Purchase } from '@stemproof/stellar'
+import type { StandingGrantInput, Purchase, PayoutWallet } from '@stemproof/stellar'
 import { TESTNET } from '../../../../packages/stellar/src/deployment'
 import { unhex } from '../keys/keyfile'
 import { importMonoFile, type MonoSource } from '../media/import'
@@ -18,6 +18,7 @@ export type Metadata = {
   musicalKey?: string | null
   energy?: number | null
   tags?: string[]
+  unlistAuthorization?: { nonceId: string, signature: string }
   replacesStemId?: string | null
 }
 export type Stem = Metadata & {
@@ -62,15 +63,20 @@ export const hex = (bytes: Uint8Array) => Array.from(bytes, (x) => x.toString(16
 export const parts = ['Drums', 'Bass', 'Keys']
 export const labels = ['Distribute', 'Source handoff', 'Trim', 'Offset', 'Gain', 'Mute', 'Recut']
 export { TESTNET }
-async function request(path: string, body?: BodyInit) {
+async function request(path: string, body?: BodyInit, method = 'POST') {
   const response = await fetch('/api/v2/' + path, {
-    ...(body ? { method: 'POST', body } : {}),
+    ...(body ? { method, body } : {}),
+    cache: 'no-store',
     redirect: 'error',
     credentials: 'omit',
   })
   if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json'))
     throw Error(
-      response.status === 409
+      response.status === 403
+        ? 'Wallet authorization failed. Check the connected account and sign again.'
+        : response.status === 400
+        ? 'Check the submitted details and try again.'
+        : response.status === 409
         ? 'This record already exists or settlement is pending.'
         : 'Catalog unavailable. Check your connection and retry.',
     )
@@ -201,6 +207,59 @@ export async function getMusicianProfile(walletAddress: string): Promise<Musicia
   if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json'))
     throw Error('Catalog unavailable. Check your connection and retry.')
   return response.json() as Promise<MusicianProfileData>
+}
+
+export type Listing = Stem & { salesCount: number, earnedStroops: string }
+export type MusicianProfile = Pick<MusicianProfileData['profile'], 'displayName' | 'bio' | 'genres'>
+export type Dashboard = {
+  wallet: string
+  profile: MusicianProfileData['profile']
+  listings: Listing[]
+  bestSellers: Listing[]
+  totalEarnedStroops: string
+  totalSalesCount: number
+  sales: {
+    orderId: string, txHash: string, ledger: number, stemId: string, stemTitle: string,
+    priceStroops: string, buyerWallet: string, createdAt: string
+  }[]
+}
+
+export async function getDashboard(account: string): Promise<Dashboard> {
+  if (!await resolveCapabilities()) {
+    // A local preview may have started before the API. Retry must probe the proxy again.
+    capsPromise = undefined
+    stemsCache = undefined
+    if (['localhost', '127.0.0.1'].includes(location.hostname))
+      throw Error('Local catalog unavailable. Restart pnpm dev, then retry.')
+    throw Error('Connect to the Testnet catalog to load your dashboard.')
+  }
+  return request('musicians/' + encodeURIComponent(account) + '/dashboard')
+}
+
+async function authorize(wallet: PayoutWallet, action: 'unlist_stem' | 'update_profile', resourceId: string) {
+  const { nonceId, nonce, message } = await request('auth/nonce', enc({ wallet: wallet.account, action, resourceId }))
+  const expected = ['StemProof: authorize ' + action, wallet.account, resourceId, nonce].join('\n')
+  if (!/^[a-f0-9]{64}$/.test(nonce) || message !== expected) throw Error('Invalid wallet challenge.')
+  return { nonceId: String(nonceId), signature: await wallet.signMessage(expected) }
+}
+
+export const authorizeUnlist = (wallet: PayoutWallet, id: string) => authorize(wallet, 'unlist_stem', id)
+
+export async function unlistStem(wallet: PayoutWallet, id: string): Promise<void> {
+  const proof = await authorizeUnlist(wallet, id)
+  await request('stems/' + encodeURIComponent(id) + '/unlist', enc({ wallet: wallet.account, ...proof }))
+  stemsCache = undefined
+}
+
+export async function updateMusicianProfile(wallet: PayoutWallet, profile: MusicianProfile): Promise<void> {
+  const proof = await authorize(wallet, 'update_profile', wallet.account)
+  await request('musicians/' + wallet.account, enc({ ...profile, ...proof }), 'PUT')
+}
+
+export async function assertListed(stems: Stem[]) {
+  const current = await request('stems?checkout=1') as Stem[]
+  const missing = stems.find(s => !current.some(row => row.id === s.id && row.grantSignature === s.grantSignature))
+  if (missing) throw Error(missing.title + ' is no longer listed. Choose another ' + parts[missing.grant.slot] + ' recording.')
 }
 
 async function fetchCapabilities(): Promise<Capabilities | null> {

@@ -11,7 +11,7 @@ import { z } from 'zod'
 import * as wasm from '../../../generated/stemproof.js'
 import { TESTNET as net } from '../../../packages/stellar/src/deployment.ts'
 import { lookup } from '../../../packages/stellar/src/lookup.ts'
-import { mountAuthNonceRoutes } from './authNonce.ts'
+import { consumeVerifiedNonce, mountAuthNonceRoutes } from './authNonce.ts'
 import type { Purchase } from '../../../packages/stellar/src/types.ts'
 
 export interface Storage {
@@ -123,7 +123,14 @@ const grantSchema = z.strictObject({
   validUntil: decimal,
   agreementDigest: hash,
 })
+const authorization = z.strictObject({
+  nonceId: z.uuid(),
+  signature: z.string().regex(/^[a-f0-9]{128}$/),
+})
+class InvalidReplacement extends Error {}
 const submission = z.strictObject({
+  replacesStemId: z.uuid().optional(),
+  unlistAuthorization: authorization.optional(),
   title: label,
   artistName: label,
   genre: shortText(40).optional().default('Electronic'),
@@ -297,8 +304,23 @@ async function insert(
     key = 'catalog/' + id + '.wav'
   await storage.put(key, audio)
   try {
-    await sql`insert into catalog_stems(id,slot,title,artist_name,genre,bpm,musical_key,energy,tags,musician_key,payee_wallet,source_digest,frames,min_price_stroops,allowed_flags,use_code,valid_from,valid_until,agreement_text,agreement_digest,grant_signature,network_id,checkout_contract,object_key,seeded)
-values(${id},${g.slot},${title},${artistName},${genre},${bpm ?? null},${normalizedKey},${energy ?? null},${tags}::text[],${g.musician},${g.payee},${g.source},${frames},${g.minPrice},${g.allowedFlags},1,${g.validFrom},${g.validUntil},${agreement},${g.agreementDigest},${grantSignature},${networkId},${checkout},${key},${seeded})`
+    const save = async (tx: postgres.Sql | postgres.TransactionSql) => {
+      if (stem.replacesStemId) {
+        const [old] = await tx`select active from catalog_stems where id=${stem.replacesStemId}
+          and payee_wallet=${g.payee} and checkout_contract=${checkout} and network_id=${networkId} for update`
+        if (!old) throw new InvalidReplacement()
+        if (old.active) {
+          if (!stem.unlistAuthorization || !await consumeVerifiedNonce(tx, {
+            ...stem.unlistAuthorization, action: 'unlist_stem', resourceId: stem.replacesStemId, wallet: g.payee,
+          })) throw new InvalidReplacement()
+          await tx`update catalog_stems set active=false,unlisted_at=now() where id=${stem.replacesStemId}`
+        }
+      }
+      await tx`insert into catalog_stems(id,slot,title,artist_name,genre,bpm,musical_key,energy,tags,musician_key,payee_wallet,source_digest,frames,min_price_stroops,allowed_flags,use_code,valid_from,valid_until,agreement_text,agreement_digest,grant_signature,network_id,checkout_contract,object_key,seeded,replaces_stem_id)
+values(${id},${g.slot},${title},${artistName},${genre},${bpm ?? null},${normalizedKey},${energy ?? null},${tags}::text[],${g.musician},${g.payee},${g.source},${frames},${g.minPrice},${g.allowedFlags},1,${g.validFrom},${g.validUntil},${agreement},${g.agreementDigest},${grantSignature},${networkId},${checkout},${key},${seeded},${stem.replacesStemId ?? null})`
+    }
+    if (stem.replacesStemId) await sql.begin(save)
+    else await save(sql)
   } catch (error) {
     // Only remove our fresh upload after confirming that no commit references it.
     const linked = await sql`select 1 from catalog_stems where object_key=${key}`
@@ -318,7 +340,7 @@ export async function seedDefaultStems(sql: postgres.Sql, storage: Storage) {
   const seeds = submission.array().parse(JSON.parse(file('fixtures/catalog.json').toString()))
   if (!seeds.length) return
   const existing = await sql<{ grant_signature: string }[]>`
-    select grant_signature from catalog_stems where grant_signature in ${sql(seeds.map((s) => s.grantSignature))}
+    select grant_signature from catalog_stems where grant_signature = any(${seeds.map((s) => s.grantSignature)}::text[])
   `
   const seen = new Set(existing.map((r) => r.grant_signature))
   for (const stem of seeds) {
@@ -578,10 +600,10 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
       const val = c.req.query(key)
       if (val !== undefined && val !== '') rawQuery[key] = val
     }
-    if (Object.keys(rawQuery).length === 0) {
+    if (Object.keys(rawQuery).length === 0 && c.req.query('checkout') !== '1') {
       const entry = await queryStemsCached()
       c.header('ETag', entry.etag)
-      c.header('Cache-Control', 'public, max-age=3')
+      c.header('Cache-Control', 'no-cache')
       if (etagMatches(c.req.header('if-none-match'), entry.etag)) return c.body(null, 304)
       return c.body(entry.json, 200, { 'Content-Type': 'application/json' })
     }
@@ -614,8 +636,35 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     c.header('Cache-Control', 'public, max-age=3')
     return c.json(rawRows.map(formatStemRow))
   })
-  app.get('/api/v2/musicians/:wallet', async (c) => {
-    const targetWallet = wallet.parse(c.req.param('wallet'))
+  app.post('/api/v2/stems/:id/unlist', async c => {
+    const id = uuid.parse(c.req.param('id'))
+    const input = authorization.extend({ wallet }).parse(await c.req.json().catch(() => null))
+    if (!await consumeVerifiedNonce(sql, { ...input, action: 'unlist_stem', resourceId: id }))
+      return c.json({ error: 'Invalid authorization' }, 403)
+    const changed = await sql`update catalog_stems set active=false, unlisted_at=now()
+      where id=${id} and active and payee_wallet=${input.wallet}
+      and checkout_contract=${checkout} and network_id=${networkId} returning id`
+    if (!changed.length) return c.json({ error: 'Not an active listing for this wallet' }, 403)
+    stemsCache = undefined
+    return c.json({ id, active: false })
+  })
+
+  app.put('/api/v2/musicians/:wallet', async c => {
+    const account = wallet.parse(c.req.param('wallet'))
+    const { displayName, bio, genres, ...proof } = authorization.extend({
+      displayName: label, bio: z.string().trim().max(500).regex(/^\P{Cc}*$/u),
+      genres: z.array(shortText(40)).max(8),
+    }).parse(await c.req.json().catch(() => null))
+    if (!await consumeVerifiedNonce(sql, { ...proof, wallet: account, action: 'update_profile', resourceId: account }))
+      return c.json({ error: 'Invalid authorization' }, 403)
+    await sql`insert into musician_profiles(wallet,display_name,bio,genres)
+      values(${account},${displayName},${bio},${genres}::text[])
+      on conflict(wallet) do update set display_name=excluded.display_name,bio=excluded.bio,
+        genres=excluded.genres,updated_at=now()`
+    return c.json({ wallet: account, displayName, bio, genres })
+  })
+
+  async function musician(targetWallet: string, all: boolean) {
     const [profileRow] = await sql<{
       wallet: string
       displayName: string
@@ -634,27 +683,17 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
       where checkout_contract=${checkout}
         and network_id=${networkId}
         and payee_wallet=${targetWallet}
-        and active = true
-        and valid_from<=extract(epoch from now())
-        and valid_until>extract(epoch from now())
+        and (${all}::boolean or (active = true
+          and valid_from<=extract(epoch from now())
+          and valid_until>extract(epoch from now())))
       order by created_at desc
     `
     const stems = rawStems.map(formatStemRow)
-    if (!profileRow && stems.length === 0) {
-      return c.json({ error: 'Musician not found' }, 404)
-    }
-    const [salesAgg] = await sql<{ count: string | number }[]>`
-      select count(*)::int as count
-      from license_orders o
-      join catalog_stems s on s.id = any(o.stem_ids)
-      where s.payee_wallet = ${targetWallet}
-        and o.payer_wallet <> ${targetWallet}
-    `
-    const genres = profileRow?.genres?.length
+    const genres = profileRow
       ? profileRow.genres
       : Array.from(new Set(stems.map((s) => s.genre).filter(Boolean)))
-    c.header('Cache-Control', 'public, max-age=3')
-    return c.json({
+    return {
+      exists: Boolean(profileRow || stems.length),
       profile: {
         wallet: targetWallet,
         displayName: profileRow?.displayName ?? stems[0]?.artistName ?? 'Musician',
@@ -667,12 +706,64 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
           : null,
       },
       stems,
+    }
+  }
+
+  app.get('/api/v2/musicians/:wallet', async (c) => {
+    const targetWallet = wallet.parse(c.req.param('wallet'))
+    const { profile, stems, exists } = await musician(targetWallet, false)
+    if (!exists) return c.json({ error: 'Musician not found' }, 404)
+    const [salesAgg] = await sql<{ count: number }[]>`
+      select count(*)::int as count from license_orders o
+      join catalog_stems s on s.id = any(o.stem_ids)
+      where s.payee_wallet = ${targetWallet} and o.payer_wallet <> ${targetWallet}
+      and s.network_id=${networkId} and s.checkout_contract=${checkout}
+    `
+    c.header('Cache-Control', 'no-store')
+    return c.json({
+      profile, stems,
       stats: {
         activeCount: stems.length,
         totalSalesCount: Number(salesAgg?.count ?? 0),
       },
     })
   })
+  app.get('/api/v2/musicians/:wallet/dashboard', async c => {
+    const account = wallet.parse(c.req.param('wallet'))
+    const { profile, stems } = await musician(account, true)
+    const sales = await sql<{ stemId: string, priceStroops: string, txHash: string, ledger: number,
+      orderId: string, stemTitle: string, buyerWallet: string, createdAt: Date }[]>`
+      select o.order_id as "orderId", o.tx_hash as "txHash", o.ledger, s.id as "stemId",
+        s.title as "stemTitle", p->>'priceStroops' as "priceStroops",
+        o.payer_wallet as "buyerWallet", o.created_at as "createdAt"
+      from license_orders o cross join lateral jsonb_array_elements(o.item_payouts) p
+      join catalog_stems s on s.id=(p->>'stemId')::uuid
+      where s.payee_wallet=${account} and p->>'payee'=${account} and o.payer_wallet<>${account}
+        and s.network_id=${networkId} and s.checkout_contract=${checkout}
+        and (p->>'priceStroops')::numeric > 0
+      order by o.ledger desc, o.created_at desc, s.slot`
+    let total = 0n
+    const totals = new Map<string, { count: number, earned: bigint }>()
+    for (const sale of sales) {
+      const tally = totals.get(sale.stemId) ?? { count: 0, earned: 0n }
+      tally.count++
+      tally.earned += BigInt(sale.priceStroops)
+      total += BigInt(sale.priceStroops)
+      totals.set(sale.stemId, tally)
+    }
+    const listings = stems.map(stem => {
+      const tally = totals.get(stem.id)
+      return { ...stem, salesCount: tally?.count ?? 0, earnedStroops: String(tally?.earned ?? 0n) }
+    })
+    const bestSellers = listings.filter(s => s.salesCount).sort((a,b) =>
+      BigInt(a.earnedStroops) > BigInt(b.earnedStroops) ? -1 :
+      BigInt(a.earnedStroops) < BigInt(b.earnedStroops) ? 1 : b.salesCount - a.salesCount
+    ).slice(0, 3)
+    c.header('Cache-Control', 'no-store')
+    return c.json({ wallet: account, profile, listings, bestSellers, sales,
+      totalEarnedStroops: total.toString(), totalSalesCount: sales.length })
+  })
+
   app.get('/api/v2/stems/:id/audio', async (c) => {
     const id = uuid.parse(c.req.param('id'))
     const entry = await loadAudioCached(id)
@@ -702,6 +793,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
       stemsCache = undefined
       return c.json({ id }, 201)
     } catch (e) {
+      if (e instanceof InvalidReplacement) return c.json({ error: 'Invalid replacement authorization' }, 403)
       if (e instanceof Error && 'code' in e && e.code === '23505')
         return c.json({ error: 'Already published' }, 409)
       throw e
@@ -724,20 +816,39 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     } catch {
       return c.json({ error: 'Invalid order' }, 400)
     }
-    const rows = await sql`select id,grant_signature from catalog_stems where id in ${sql(stemIds)}`
+    const rows = await sql`select id,grant_signature,active from catalog_stems
+      where id = any(${stemIds}::uuid[]) and network_id=${networkId} and checkout_contract=${checkout}`
     if (
       p.items.some((x, i) => !rows.some((r) => r.id === stemIds[i] && r.grant_signature === x.grantSignature))
     )
       return c.json({ error: 'Wrong stems' }, 400)
+    const [prior] = await sql`select tx_hash,ledger,order_digest from license_orders
+      where payer_wallet=${p.payer} and order_id=${p.orderId}`
+    if (prior) {
+      if (prior.tx_hash !== txHash || prior.order_digest !== digest)
+        return c.json({ error: 'Order conflict' }, 409)
+      return c.json({ txHash, ledger: prior.ledger })
+    }
+    const unavailable = () => c.json({ error: 'A recording was unlisted. Choose a replacement in Studio.' }, 409)
+    if (rows.some(r => !r.active)) return unavailable()
     const result = await lookup({ purchase: p, profile }, txHash, digest)
     if (result?.stage !== 'confirmed' || !result.ledger)
       return c.json({ error: 'Settlement unconfirmed' }, 409)
     const total = p.items.reduce((n, x) => n + BigInt(x.price), 0n).toString()
     // Campaign terms and buyer labels stay on the producer device.
-    const saved =
-      await sql`insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label)
-values(${p.orderId},${p.payer},${digest},${txHash},${result.ledger},${'{' + stemIds.join(',') + '}'}::uuid[],${total},'')
-on conflict(payer_wallet,order_id) do update set tx_hash=excluded.tx_hash where license_orders.tx_hash=excluded.tx_hash returning order_id`
+    const payouts = p.items.map(({ slot, payee, price }, i) => ({
+      slot, stemId: stemIds[i], payee, priceStroops: price,
+    }))
+    // Recheck after RPC. Share locks serialize recording against an unlist in another session.
+    const saved = await sql.begin(async tx => {
+      const active = await tx`select id from catalog_stems where id = any(${stemIds}::uuid[]) and active for share`
+      if (active.length !== 3) return null
+      return tx`insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label,item_payouts)
+        values(${p.orderId},${p.payer},${digest},${txHash},${result.ledger!},${stemIds}::uuid[],${total},'',${JSON.stringify(payouts)}::text::jsonb)
+        on conflict(payer_wallet,order_id) do update set tx_hash=excluded.tx_hash
+        where license_orders.tx_hash=excluded.tx_hash and license_orders.order_digest=excluded.order_digest returning order_id`
+    })
+    if (!saved) return unavailable()
     return saved.length ? c.json({ txHash, ledger: result.ledger }) : c.json({ error: 'Order conflict' }, 409)
   })
   return app

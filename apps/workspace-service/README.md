@@ -4,6 +4,10 @@ Node 24 serves the signed Testnet catalog and the archive collector. Run **pnpm 
 
 ## Disposable local run
 
+Run **pnpm dev** from the repository root with Docker Desktop running. Install the pinned exnode binary at `$env:LOCALAPPDATA/StemProof/tools/bin/exnode.exe` on Windows or set `EXNODE_PATH`. Open http://localhost:5173/#dashboard. The launcher starts PostgreSQL 17, the catalog and receipt service on port 8788, then Vite. Ctrl+C stops the services it started and removes the disposable container. Recordings use a temporary directory. Local listings and history reset on restart. Stellar transactions still use Testnet.
+
+If a local catalog is already running, **pnpm dev** reuses it. Setting `WORKSPACE_API_ORIGIN` directs Vite to that backend and skips local catalog startup. Use **pnpm dev:catalog** for the backend alone or **pnpm dev:verifier** for the frontend alone.
+
 On Windows use PostgreSQL 17 with its bin directory in PATH. Set PGTESTPASSWORD to a new disposable password and initialize the cluster with password authentication. Set EXNODE_PATH to the pinned Windows exnode binary. Use PowerShell from the repository root.
 
 ~~~powershell

@@ -93,7 +93,7 @@ export async function createNonce(sql: postgres.Sql, input: unknown): Promise<Cr
 }
 
 export async function consumeVerifiedNonce(
-  sql: postgres.Sql,
+  sql: postgres.Sql | postgres.TransactionSql,
   input: {
     nonceId: string
     wallet: string

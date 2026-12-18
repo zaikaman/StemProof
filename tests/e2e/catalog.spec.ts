@@ -39,6 +39,11 @@ test('publish preserves canonical PCM and converts stereo 44.1 kHz audio', async
   await input.setInputFiles({ name: 'stereo.wav', mimeType: 'audio/wav', buffer })
   await expect(page.getByText(/Converted to mono PCM16/)).toBeVisible()
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('stereo')
+  await expect(page.getByText('Missing to sign')).toBeVisible()
+  await page.getByRole('button', { name: 'Artist' }).click()
+  await expect(page.getByLabel('Artist', { exact: true })).toBeFocused()
+  await page.getByLabel('Artist', { exact: true }).fill('Studio Ensemble')
+  await expect(page.getByRole('button', { name: 'Artist' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Sign standing grant/ })).toBeDisabled()
 })
 

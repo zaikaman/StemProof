@@ -352,6 +352,113 @@
 .sg-publish label {
   min-width: 0;
 }
+.sg-field {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  min-width: 0;
+}
+.sg-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sg-field-head label {
+  font-size: 14px;
+  font-weight: 500;
+}
+.sg-req {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.sg-req-missing {
+  color: var(--unknown);
+  font-weight: 560;
+}
+.sg-field-error {
+  font-size: 12.5px;
+  color: var(--fail);
+  line-height: 1.35;
+}
+.sg-form :is(input:not([type='checkbox'], [type='range']), textarea, select):focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-12);
+  outline: none;
+}
+.sg-form :is(input:not([type='checkbox'], [type='range']), textarea, select)[aria-invalid='true'] {
+  border-color: var(--fail);
+}
+.sg-digest-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sg-readiness {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-8);
+  border: 1px solid var(--border-faint);
+  background: var(--alpha-2);
+}
+.sg-readiness[data-ready='false'] {
+  border-color: var(--unknown-border);
+  background: var(--alpha-2);
+}
+.sg-readiness[data-ready='true'] {
+  border-color: var(--pass-border);
+  background: var(--alpha-2);
+}
+.sg-readiness-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sg-readiness-copy {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+  line-height: 1.4;
+}
+.sg-missing-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sg-missing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-6);
+  border: 1px solid var(--unknown-border);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 540;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: border-color var(--ease), background-color var(--ease), transform 100ms ease;
+}
+.sg-missing-chip:hover {
+  border-color: var(--unknown);
+  background: var(--alpha-2);
+}
+.sg-missing-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sg-missing-chip:active {
+  transform: scale(0.98);
+}
+.sg-next-panel {
+  display: none;
+}
 .sg-publish .sg-drop {
   padding: 18px;
   grid-template-columns: minmax(0, 1fr);
@@ -442,7 +549,7 @@
   .sg-publish .sg-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .sg-publish .sg-grid label:first-child {
+  .sg-publish .sg-grid > :first-child {
     grid-column: 1/-1;
   }
 }
@@ -497,6 +604,10 @@
 @container workspace (max-width: 880px) {
   .sg .sg-next {
     display: inline-flex;
+  }
+  .sg .sg-next-panel {
+    display: grid;
+    gap: 10px;
   }
   .sg-current {
     display: block;
@@ -1324,4 +1435,146 @@
     width: 100%;
     justify-content: center;
   }
+}
+
+/* Musician dashboard */
+.md-heading {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.md-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  margin: 0;
+}
+.md-totals > div {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+.md-totals dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+.md-totals dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.md-totals, .md-listing, .md-history {
+  font-variant-numeric: tabular-nums;
+}
+.md-totals .md-best {
+  flex: 1 1 280px;
+  max-width: 420px;
+  margin-left: auto;
+}
+.md-best dd {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 15px;
+}
+.md-best dd span:last-child {
+  flex-shrink: 0;
+}
+.sg .md-editor {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block: 1px solid var(--border-faint);
+  padding-block: 16px;
+}
+.md-editor > :nth-child(n+3) {
+  grid-column: 1/-1;
+}
+.md-listing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(94px, 16%) 88px minmax(250px, 31%);
+  align-items: center;
+  justify-items: start;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.md-listing + .md-listing {
+  padding-top: 16px;
+  border-top: 1px solid var(--border-faint);
+}
+.md-listing strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.md-confirm {
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+}
+.sg .md-actions {
+  justify-self: end;
+  gap: 6px;
+}
+.md-history table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+.md-history :is(th, td) {
+  padding: 12px 8px 12px 0;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.md-history th {
+  font-weight: 500;
+  color: var(--muted);
+}
+.md-history td {
+  border-top: 1px solid var(--border-faint);
+}
+.md-history :is(th, td):first-child { width: 34%; }
+.md-history :is(th, td):last-child { text-align: right; padding-right: 0; }
+.md-history a { text-decoration: underline; text-underline-offset: 3px; }
+.md-history summary { cursor: pointer; font-weight: 550; }
+.md-history details[open] summary { margin-bottom: 10px; }
+@container workspace (max-width: 780px) {
+  .md-listing {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .sg .md-actions, .md-confirm {
+    grid-column: 1/-1;
+    justify-self: start;
+  }
+}
+@container workspace (max-width: 600px) {
+  .sg .md-editor { grid-template-columns: minmax(0, 1fr); }
+  .md-totals .md-best { max-width: none; flex-basis: 100%; }
+  .md-history thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .md-history tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-top: 1px solid var(--border-faint);
+    padding-block: 12px;
+    gap: 6px;
+  }
+  .md-history tr td, .md-history tr td:first-child {
+    border: 0;
+    width: auto;
+    padding: 0;
+  }
+  .md-history td:last-child { grid-area: 1/2; }
+  .md-history td:nth-child(3) { text-align: right; }
+  .md-listing {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .md-listing > .mp-profile-row-info { grid-area: 2/1/3/-1; display: flex; gap: 10px; align-items: baseline; }
 }

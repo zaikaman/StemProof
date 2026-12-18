@@ -139,19 +139,19 @@
 
 ### Tests for User Story 4
 
-- [ ] T051 [P] [US4] Add backend tests for `item_payouts` persistence, `GET /api/v2/musicians/:wallet/dashboard`, wallet-signed `POST /api/v2/stems/:id/unlist`, and rejecting new orders on unlisted stems in `tests/service/musician-dashboard.test.ts`
-- [ ] T052 [P] [US4] Add E2E Playwright test for Musician Dashboard analytics, listing unlist, republish replacement flow, and preserved historical order verification in `tests/e2e/musician-dashboard.spec.ts`
+- [X] T051 [P] [US4] Add backend tests for `item_payouts` persistence, `GET /api/v2/musicians/:wallet/dashboard`, wallet-signed `POST /api/v2/stems/:id/unlist`, and rejecting new orders on unlisted stems in `tests/service/musician-dashboard.test.ts`
+- [X] T052 [P] [US4] Add E2E Playwright test for Musician Dashboard analytics, listing unlist, republish replacement flow, and preserved historical order verification in `tests/e2e/musician-dashboard.spec.ts`
 
 ### Implementation for User Story 4
 
-- [ ] T053 [P] [US4] Persist `item_payouts` JSONB (`slot`, `stemId`, `payee`, `priceStroops`) inside `POST /api/v2/orders` and reject checkouts referencing unlisted (`active = false`) stems in `apps/workspace-service/src/catalog.ts`
-- [ ] T054 [P] [US4] Add `GET /api/v2/musicians/:wallet/dashboard`, SEP-53-authenticated `POST /api/v2/stems/:id/unlist`, and `PUT /api/v2/musicians/:wallet` endpoints in `apps/workspace-service/src/catalog.ts`
-- [ ] T055 [P] [US4] Add typed Dashboard, Unlist, and Profile update client methods (`getDashboard()`, `unlistStem()`, `updateMusicianProfile()`) in `apps/studio/src/catalog/api.ts`
-- [ ] T056 [US4] Update `apps/studio/src/PublishStem.tsx` to accept optional `?replaces=<stemId>` pre-filling existing metadata/audio so musicians can publish updated prices/permissions cleanly
-- [ ] T057 [US4] Build `apps/studio/src/dashboard/MusicianDashboard.tsx` displaying total XLM earned, best-selling stems, sales history table with Stellar Expert links, profile editor, active/unlisted listings, **Unlist**, and **Publish Updated Version** actions
-- [ ] T058 [US4] Wire `#dashboard` route into `apps/studio/src/App.tsx` and update `packages/ui/src/Journey.tsx`
-- [ ] T059 [US4] Style Dashboard KPI bands, sales ledger table, and listing status badges in `apps/studio/src/catalog/catalog.css`
-- [ ] T060 [US4] Verify US4 tests pass via `pnpm test:service` and `pnpm test:browser`
+- [X] T053 [P] [US4] Persist `item_payouts` JSONB (`slot`, `stemId`, `payee`, `priceStroops`) inside `POST /api/v2/orders` and reject checkouts referencing unlisted (`active = false`) stems in `apps/workspace-service/src/catalog.ts`
+- [X] T054 [P] [US4] Add `GET /api/v2/musicians/:wallet/dashboard`, SEP-53-authenticated `POST /api/v2/stems/:id/unlist`, and `PUT /api/v2/musicians/:wallet` endpoints in `apps/workspace-service/src/catalog.ts`
+- [X] T055 [P] [US4] Add typed Dashboard, Unlist, and Profile update client methods (`getDashboard()`, `unlistStem()`, `updateMusicianProfile()`) in `apps/studio/src/catalog/api.ts`
+- [X] T056 [US4] Update `apps/studio/src/PublishStem.tsx` to accept optional `?replaces=<stemId>` pre-filling existing metadata/audio so musicians can publish updated prices/permissions cleanly
+- [X] T057 [US4] Build `apps/studio/src/dashboard/MusicianDashboard.tsx` displaying total XLM earned, best-selling stems, sales history table with Stellar Expert links, profile editor, active/unlisted listings, **Unlist**, and **Publish Updated Version** actions
+- [X] T058 [US4] Wire `#dashboard` route into `apps/studio/src/App.tsx` and update `packages/ui/src/Journey.tsx`
+- [X] T059 [US4] Style Dashboard KPI bands, sales ledger table, and listing status badges in `apps/studio/src/catalog/catalog.css`
+- [X] T060 [US4] Verify US4 tests pass via `pnpm test:service` and `pnpm test:browser`
 
 **Checkpoint**: Musicians can track real Stellar payouts, manage profile/listings, unlist stems, and update terms safely without breaking sold licenses.
 

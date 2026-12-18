@@ -122,6 +122,9 @@ export function MusicianProfile({
                     Independent StemProof recording artist publishing standing license grants.
                   </p>
                 )}
+                <a className="fc-btn fc-btn-secondary fc-btn-sm" href={'#dashboard?wallet=' + data.profile.wallet} onClick={onClose}>
+                  View sales history
+                </a>
                 <div className="mp-profile-stats">
                   <StatusBadge tone="neutral">{data.stats.activeCount} active listings</StatusBadge>
                   <StatusBadge tone="pass">{data.stats.totalSalesCount} verified sales</StatusBadge>

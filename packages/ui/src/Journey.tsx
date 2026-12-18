@@ -53,6 +53,10 @@ const topics = [
     'Upload a WAV, check its preview and set your price, edit permissions and dates. Sign once with the Stellar wallet that receives payment. Published audio is public.',
   ],
   [
+    'Manage your recordings',
+    'Open Dashboard with your payout wallet to review Testnet sales and edit your public profile. Unlist a recording to stop future catalog sales. Publish an updated version to change terms while keeping earlier licenses intact.',
+  ],
+  [
     'Mix and pay',
     'Choose drums, bass and keys. Check the arrangement against each signed rule. Enter the campaign, review three payouts and approve one Testnet transaction. Keep this browser for recovery while the archive catches up.',
   ],

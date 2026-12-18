@@ -1,7 +1,6 @@
-import { hex, searchStems, type Stem } from './catalog/api'
+import { hex, type Stem } from './catalog/api'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { AppShell, ListRowsSkeleton, PageSkeleton, StatusBadge, StudioHeading, navigation } from '@stemproof/ui'
-import { formatXlm } from './orders/money'
+import { AppShell, PageSkeleton, StudioHeading, navigation } from '@stemproof/ui'
 import { WalletBar, WalletProvider, WalletStatusStrip, useWallet } from './wallet/WalletContext'
 import './catalog/catalog.css'
 
@@ -21,93 +20,15 @@ function viewFromHash(hash: string): AppView {
   return 'studio'
 }
 
-function DashboardPreview({
-  walletAccount,
-  onConnectSession,
-  walletBusy,
-}: {
-  walletAccount?: string | undefined
-  onConnectSession: () => Promise<unknown>
-  walletBusy: boolean
-}) {
-  const [listings, setListings] = useState<Stem[]>([])
-  const [loading, setLoading] = useState(false)
-
-  useEffect(() => {
-    if (!walletAccount) {
-      setListings([])
-      return
-    }
-    let closed = false
-    setLoading(true)
-    void searchStems({ payee: walletAccount, includeInactive: true })
-      .then((rows) => {
-        if (!closed) {
-          setListings(rows)
-          setLoading(false)
-        }
-      })
-      .catch(() => {
-        if (!closed) setLoading(false)
-      })
-    return () => {
-      closed = true
-    }
-  }, [walletAccount])
-
-  return (
-    <section className="fc-band sg-form">
-      <StudioHeading
-        title="Musician dashboard"
-        actions={
-          <a className="fc-btn fc-btn-primary fc-btn-sm" href="#publish">
-            Publish a stem
-          </a>
-        }
-      >
-        <p>Manage listings and review published catalog entries for your payout wallet.</p>
-      </StudioHeading>
-      {!walletAccount ? (
-        <div className="sg-row">
-          <p className="sp-field-hint">Connect a Stellar wallet or activate the Testnet wallet to view your listings.</p>
-          <button
-            type="button"
-            className="fc-btn fc-btn-secondary fc-btn-sm"
-            disabled={walletBusy}
-            onClick={() => void onConnectSession()}
-          >
-            {walletBusy ? 'Activating…' : 'Use Testnet wallet'}
-          </button>
-        </div>
-      ) : loading ? (
-        <ListRowsSkeleton rows={2} label="Loading musician listings…" />
-      ) : listings.length === 0 ? (
-        <p className="sp-field-hint">No stems published for this payout wallet yet.</p>
-      ) : (
-        <ul className="mp-profile-list">
-          {listings.map((stem) => (
-            <li key={stem.id} className="mp-profile-row">
-              <div className="mp-profile-row-info">
-                <strong>{stem.title}</strong>
-                <span className="sp-field-hint">
-                  {stem.genre ?? 'Electronic'} · {formatXlm(stem.grant.minPrice)} XLM
-                </span>
-              </div>
-              <StatusBadge tone={stem.active === false ? 'neutral' : 'pass'}>
-                {stem.active === false ? 'Unlisted' : 'Active'}
-              </StatusBadge>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
+const MusicianDashboard = lazy(() => import('./dashboard/MusicianDashboard').then(m => ({ default: m.MusicianDashboard })))
 
 function StudioAppShell() {
-  const { wallet, error, busy: walletBusy, connectSession } = useWallet()
+  const { wallet, error } = useWallet()
   const [route, setRoute] = useState(location.hash)
   const view = viewFromHash(route)
+  const params = new URLSearchParams(route.split('?')[1])
+  const replaces = params.get('replaces')
+  const account = params.get('wallet') || wallet?.account
   const [studioMounted, setStudioMounted] = useState(() => view === 'studio')
   const [pendingStem, setPendingStem] = useState<Stem | null>(null)
 
@@ -165,7 +86,14 @@ function StudioAppShell() {
                 <p>Upload a recording and set the terms for each purchase.</p>
               </StudioHeading>
             )}
-            <WalletStatusStrip />
+            {view === 'dashboard' && (
+              <StudioHeading title="Musician dashboard" actions={
+                <a className="fc-btn fc-btn-primary fc-btn-sm" href="#publish">Publish a stem</a>
+              }>
+                <p>Track earnings and manage your recordings.</p>
+              </StudioHeading>
+            )}
+            {(view !== 'dashboard' || account === wallet?.account) && <WalletStatusStrip />}
             {error && <p role="alert">{error}</p>}
 
             {view === 'marketplace' && (
@@ -176,16 +104,14 @@ function StudioAppShell() {
 
             {view === 'publish' && (
               <Suspense fallback={<PageSkeleton variant="panel" label="Loading publish form…" />}>
-                <PublishStem wallet={wallet} />
+                <PublishStem key={replaces ? replaces + wallet?.account : route} wallet={wallet} replaces={replaces} />
               </Suspense>
             )}
 
             {view === 'dashboard' && (
-              <DashboardPreview
-                walletAccount={wallet?.account}
-                onConnectSession={connectSession}
-                walletBusy={walletBusy}
-              />
+              <Suspense fallback={<PageSkeleton variant="panel" label="Loading dashboard…" />}>
+                <MusicianDashboard key={account} account={account} />
+              </Suspense>
             )}
 
             {studioMounted && (

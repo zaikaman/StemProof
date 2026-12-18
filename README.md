@@ -23,7 +23,7 @@ Use **pnpm demo -Check -Port 5307** for a headless smoke test. The full local ga
 
 ## Work with a new campaign
 
-For live use, run the [catalog and receipt service](apps/workspace-service/README.md) alongside **pnpm dev** or follow [production packaging](docs/operations/vercel-heroku.md). The static preview cannot publish or settle orders.
+For local development, run **pnpm dev** with Docker Desktop running and the [pinned exnode binary](apps/workspace-service/README.md) installed. It starts the catalog, receipt service and frontend together. Local listings and order history reset when the disposable catalog stops. Stellar transactions still use Testnet. For deployment, follow [production packaging](docs/operations/vercel-heroku.md).
 
 1. **Publish** lets a musician upload a WAV and preview the canonical recording. Existing 48 kHz mono PCM16 passes through unchanged. Other browser-decodable WAVs are downmixed, resampled and cropped to 30 seconds. Set price, dates and permissions, then sign the standing grant once with a message-capable external Stellar wallet. The recording, payout address and agreement become public.
 2. **Studio** loads drums, bass and keys before wallet connection. Choose Devon’s Locked Gain bass and adjust its volume to see the signed restriction. Reset the track to proceed. Enter the client, campaign and UTC dates. Check the three payment addresses, amounts and agreements. A different paying wallet authorizes one transaction. The default mix pays 2, 3 and 4 test XLM plus a network fee charged to the payer.

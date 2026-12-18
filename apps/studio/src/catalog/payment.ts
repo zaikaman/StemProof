@@ -25,7 +25,7 @@ import { randomId, type Arrangement } from '../orders/project'
 import { cut, SIX_SECONDS } from '../recut/cut'
 import { ReceiptClient } from '../receipts/client'
 import { verifyReceipt } from '../receipts/verify'
-import { enc, hex, record, TESTNET, trust, type Stem } from './api'
+import { assertListed, enc, hex, record, TESTNET, trust, type Stem } from './api'
 import type { MonoSource } from '../media/import'
 export {
   blocked,
@@ -83,6 +83,7 @@ export async function checkout(
   const violations = [...blocked(stems, mix), ...selectionWarnings(stems, account)]
   if (violations.length || /[\p{Cc}\p{Cf}]/u.test(client + campaign))
     throw Error(violations[0] ?? 'Check the grant restrictions and campaign text.')
+  await assertListed(stems)
   const setup = await trust()
   const brief = {
     schema: 'stemproof/brief/1',
@@ -121,6 +122,7 @@ export async function checkout(
   const { ledger } = await checkFunding(purchase, candidate, TESTNET)
   if (ledger + 2 > JSON.parse(new TextDecoder().decode(setup.policy)).lastLedger)
     throw Error('The review policy is close to expiry. Refresh the trusted ledger range before paying.')
+  await assertListed(stems)
   const journal = {
     expires: Number(candidate.maxTime),
     account,

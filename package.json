@@ -8,7 +8,8 @@
     "pnpm": "10.22.0"
   },
   "scripts": {
-    "dev": "pnpm dev:verifier",
+    "dev": "node scripts/dev.mjs",
+    "dev:catalog": "node scripts/dev.mjs --catalog-only",
     "dev:studio": "pnpm --filter @stemproof/studio dev",
     "dev:service": "pnpm --filter @stemproof/receipt-service dev",
     "dev:verifier": "pnpm --filter @stemproof/verifier dev",
@@ -30,7 +31,9 @@
     "test:testnet": "pwsh -NoProfile -File scripts/test.ps1 -Suite testnet"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "@playwright/test": "1.66.0",
+    "@types/emscripten": "1.41.6",
     "@types/node": "24",
     "@types/react": "19",
     "@types/react-dom": "19",

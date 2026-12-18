@@ -55,13 +55,18 @@ if (process.argv.includes('--check')) {
   const ctrl = new AbortController()
   const receipts = await hostedReceipts(sql, origin, ctrl.signal)
   app.all('/v1/receipts/*', (c) => receipts.fetch(c.req.raw))
-  const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 8788 })
-  console.log('Catalog ready', dir)
-  process.once('SIGINT', () => {
+  const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 8788 }, () => {
+    console.log('Catalog ready', dir)
+    process.send?.('ready')
+  })
+  function stop() {
     ctrl.abort()
     server.close()
     void sql.end()
-  })
+  }
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
+  process.once('disconnect', stop)
 
   if (process.argv.includes('--settle')) {
     try {
