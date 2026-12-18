@@ -3,6 +3,26 @@ import assert from 'node:assert/strict'
 import { randomUUID, X509Certificate } from 'node:crypto'
 import { loadConfig } from './src/config.ts'
 import { TESTNET } from '../receipt-service/src/config.ts'
+import { S3Client } from '@aws-sdk/client-s3'
+import { r2Storage } from './src/r2.ts'
+
+test('R2 uploads retain Content-MD5 without a second checksum', async () => {
+  const { storage, bucket } = loadConfig(validConfig())
+  const client = new S3Client(storage)
+  const stop = new Error('Stop before transport')
+  let headers
+  client.middlewareStack.add(() => async ({ request }) => {
+    headers = request.headers
+    throw stop
+  }, { step: 'finalizeRequest', priority: 'low' })
+  try {
+    await assert.rejects(r2Storage(client, bucket).put('preview.wav', Buffer.from('audio')), stop)
+    assert.ok(headers['content-md5'])
+    assert.deepEqual(Object.keys(headers).filter(name => name.startsWith('x-amz-checksum-')), [])
+  } finally {
+    client.destroy()
+  }
+})
 
 function validConfig() {
   return {

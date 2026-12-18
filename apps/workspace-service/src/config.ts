@@ -56,6 +56,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     endpoint: 'https://' + account + (jurisdiction ? '.' + jurisdiction : '') + '.r2.cloudflarestorage.com',
     region: 'auto',
     forcePathStyle: true,
+    // r2Storage supplies Content-MD5. R2 rejects a second SDK-generated checksum.
+    requestChecksumCalculation: 'WHEN_REQUIRED' as const,
     credentials: {
       accessKeyId: required('R2_ACCESS_KEY_ID'),
       secretAccessKey: required('R2_SECRET_ACCESS_KEY'),
