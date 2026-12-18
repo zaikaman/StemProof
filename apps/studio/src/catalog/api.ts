@@ -327,7 +327,8 @@ async function loadAudio(stem: Stem, access?: URLSearchParams, signal?: AbortSig
     )
     return importMonoFile(new File([file], stem.title + '.wav', { type: 'audio/wav' }), g.source)
   }
-  const path = access ? '/original?' + access : '/preview'
+  // Bind the browser cache to the signed source and bypass old immutable error responses.
+  const path = access ? '/original?' + access : '/preview?source=' + encodeURIComponent(g.source)
   const r = await fetch('/api/v2/stems/' + encodeURIComponent(stem.id) + path, {
     redirect: 'error', credentials: 'omit', cache: access ? 'no-store' : 'default', signal: signal ?? null,
   })

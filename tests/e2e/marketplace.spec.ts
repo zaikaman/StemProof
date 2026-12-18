@@ -244,6 +244,7 @@ async function mountMarketplaceHost(page: import('@playwright/test').Page, stems
       const id = decodeURIComponent(audioMatch[1]!)
       const match = stems.find((s) => s.id === id)
       if (!match) return route.fulfill({ status: 404, body: 'Not found' })
+      expect(url.searchParams.get('source')).toBe(match.grant.source)
       return route.fulfill({
         status: 200,
         contentType: 'audio/wav',
