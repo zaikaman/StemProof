@@ -69,7 +69,8 @@ export async function settle(base, studio, run, session) {
     const published = []
     for (const slot of longReview ? [0, 1, 2] : [0]) {
       const signer = slot === 0 ? musician : key(slot)
-      const listing = seeds[slot]
+      // Seeds carry an offline audio path that the strict submission schema rejects.
+      const { audio: _audio, ...listing } = seeds[slot]
       const audio = recording(slot)
       Object.assign(listing.grant, {
         payee: signer.publicKey(), musician: hex(signer.rawPublicKey()),

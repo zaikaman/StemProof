@@ -59,7 +59,8 @@ export async function checkStorage(sql, dir, port) {
         values(${purchase.orderId},${payer.publicKey()},${report.context.orderDigest},${edition.transactionHash},
         ${report.context.ledger},'{}',${purchase.items.reduce((n, item) => n + Number(item.price), 0)},'')`
       const long = []
-      const templates = JSON.parse(read('catalog.json'))
+      // Seeds carry an offline audio path that the strict submission schema rejects.
+      const templates = JSON.parse(read('catalog.json')).map(({ audio, ...seed }) => seed)
       for (const [slot, frequency] of [220, 330, 440].entries()) {
         const audio = generateCanonicalMonoWav(120, frequency, 0.2)
         const signer = Keypair.random()

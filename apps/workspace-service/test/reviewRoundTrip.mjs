@@ -33,7 +33,10 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
   const wallet = payer.publicKey()
   async function call(path, body, expected = 200) {
     const response = await fetch(base + '/api/v2/' + path, body ? { method: 'POST', body } : {})
-    assert.equal(response.status, expected, 'Unexpected HTTP status ' + response.status)
+    if (response.status !== expected) {
+      const detail = (await response.text()).slice(0, 300)
+      assert.equal(response.status, expected, 'Unexpected HTTP status ' + response.status + ': ' + detail)
+    }
     return response
   }
   const { nonce, nonceId, message } = await (await call('auth/nonce', encode({
@@ -47,7 +50,7 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
     orderId: manifest.purchase.orderId, orderDigest: report.context.orderDigest, txHash: manifest.edition.transactionHash,
     briefJson: JSON.stringify(brief), reviewKitJson: JSON.stringify({ policy: JSON.stringify(policy), validators }),
     deliverableAllowed: true, deliveryIndex: previews.length - 1,
-    versions: previews.map(({ audio, ...v }) => v),
+    versions: previews.map(({ audio, ...v }, i) => ({ versionNumber: i + 1, ...v })),
   }))
   previews.forEach(({ audio }, i) => body.set('v' + i, new Blob([audio]), 'preview.wav'))
   body.set('deliverable', new Blob([wav]), 'licensed.wav')

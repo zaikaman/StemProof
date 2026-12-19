@@ -1,6 +1,6 @@
 import { execFileSync, fork, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -48,6 +48,14 @@ async function existingCatalog() {
     throw Error('Port 8788 is in use by another service.')
   if (!capabilities.auditionPreviews)
     throw Error('The catalog on port 8788 lacks audition previews. Save any local work, stop the old catalog and rerun pnpm dev.')
+  // A catalog started before a seed change keeps its own disposable database.
+  const stems = await fetch('http://127.0.0.1:8788/api/v2/stems', {
+    signal: AbortSignal.timeout(3000), redirect: 'error',
+  }).then(response => response.ok ? response.json() : [])
+  const seeds = JSON.parse(readFileSync('fixtures/catalog.json', 'utf8')).length
+  if (stems.length < seeds)
+    console.warn('The catalog on port 8788 lists ' + stems.length + ' of ' + seeds +
+      ' seeded stems. Stop it and rerun pnpm dev to seed the rest.')
   return true
 }
 

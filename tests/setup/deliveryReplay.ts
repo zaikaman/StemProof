@@ -24,7 +24,10 @@ export async function withDeliveryReplay(page: Page, info: TestInfo, run: (state
         if (path.endsWith('/preview')) previews.add(id)
         // Replay the authorized response only. Service tests enforce SEP-53 against disposable keys.
         if (path.endsWith('/original')) {
-          expect(previews.size).toBe(3)
+          // Every requested original must follow an audition preview of that same
+          // recording. Other catalog previews may load alongside the licensed ones.
+          expect(previews.has(id)).toBe(true)
+          expect(previews.size).toBeGreaterThanOrEqual(3)
           expect(url.searchParams.get('signature')).toMatch(/^[0-9a-f]{128}$/)
           originals.add(id)
           const key = (corrupt ? 'previews/' : 'catalog/') + id + '.wav'
