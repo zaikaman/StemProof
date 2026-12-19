@@ -1,5 +1,6 @@
 import { db } from '../orders/db'
 import type { Arrangement } from '../orders/project'
+import type { Brief } from '../catalog/brief'
 
 export type Draft = {
   clientName: string
@@ -7,6 +8,7 @@ export type Draft = {
   validFrom: string
   validUntil: string
   recutsAllowed: boolean
+  brief: Brief | null
   stemIds: [string, string, string]
   arrangement: Arrangement
 }
@@ -27,8 +29,8 @@ export type MixVersion = Draft & {
 }
 
 // Only copy editable data. A new project never inherits a payment or a version identity.
-export function draftOf({ clientName, campaignName, validFrom, validUntil, recutsAllowed, stemIds, arrangement }: Draft): Draft {
-  return { clientName, campaignName, validFrom, validUntil, recutsAllowed, stemIds, arrangement }
+export function draftOf({ clientName, campaignName, validFrom, validUntil, recutsAllowed, brief, stemIds, arrangement }: Draft): Draft {
+  return { clientName, campaignName, validFrom, validUntil, recutsAllowed, brief: brief ?? null, stemIds, arrangement }
 }
 export function newProject(title: string, draft: Draft): Project {
   const now = Date.now()

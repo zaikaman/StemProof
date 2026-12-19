@@ -26,8 +26,38 @@ test('records verified Testnet transfers once and preserves the receipt after re
       bestSellers: [{ id: stemIds[0], salesCount: 1, active: false }],
       sales: [{ txHash, ledger: capture.ledger, priceStroops: purchase.items[0].price }],
     })
-    purchase.orderId = 'ab'.repeat(32)
-    expect((await record()).status).toBe(409)
+    const conflict = await app.request('/api/v2/orders', { method: 'POST',
+      body: JSON.stringify({ purchase, txHash: '22'.repeat(32), stemIds }) })
+    expect(conflict.status, await conflict.text()).toBe(409)
+    expect(replay).toHaveBeenCalledTimes(1)
+  } finally {
+    replay.mockRestore()
+    await db.close()
+  }
+}, 30000)
+
+test('records a settled order even when a recording was unlisted before registration', async () => {
+  const { db, app, sql } = await dashboardCatalog()
+  const { purchase, transactionHash: txHash } = JSON.parse(readFileSync('fixtures/receipts/a/order.json','utf8'))
+  const capture = JSON.parse(readFileSync('fixtures/receipts/a/capture.json','utf8'))
+  const replay = vi.spyOn(settlement, 'lookup').mockImplementation(async (order, hash, digest) =>
+    settlement.appliedAttempt(order, { ...capture, txHash: hash, feeBump: false }, digest))
+  try {
+    const stemIds = (await sql`select id from catalog_stems where grant_signature = any(${purchase.items.map((item: { grantSignature: string }) => item.grantSignature)}::text[]) order by slot`).map(r => r.id)
+    await sql`update catalog_stems set active=false, unlisted_at=now() where id=${stemIds[0]}`
+    const record = () => app.request('/api/v2/orders', { method: 'POST', body: JSON.stringify({ purchase, txHash, stemIds }) })
+    const response = await record()
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ txHash, ledger: capture.ledger })
+    const [order] = await sql`select order_id, tx_hash, ledger, campaign_label from license_orders`
+    expect(order).toEqual({ order_id: purchase.orderId, tx_hash: txHash, ledger: capture.ledger, campaign_label: '' })
+    expect((await record()).status).toBe(200)
+    const dashboard = await app.request('/api/v2/musicians/' + purchase.items[0].payee + '/dashboard')
+    expect(await dashboard.json()).toMatchObject({
+      totalEarnedStroops: purchase.items[0].price, totalSalesCount: 1,
+      bestSellers: [{ id: stemIds[0], salesCount: 1, active: false }],
+      sales: [{ txHash, ledger: capture.ledger, priceStroops: purchase.items[0].price }],
+    })
     expect(replay).toHaveBeenCalledTimes(1)
   } finally {
     replay.mockRestore()

@@ -26,6 +26,7 @@ import { cut, SIX_SECONDS } from '../recut/cut'
 import { ReceiptClient } from '../receipts/client'
 import { verifyReceipt } from '../receipts/verify'
 import { assertListed, enc, hex, originals, record, TESTNET, trust, type Stem } from './api'
+import { resolveCheckoutBrief, type Brief } from './brief'
 import type { MonoSource } from '../media/import'
 export {
   blocked,
@@ -36,14 +37,6 @@ export {
   selectionWarnings,
 } from './rules'
 
-type Brief = {
-  schema: string
-  campaignId: string
-  recipientId: string
-  label: string
-  useCode: number
-  useAt: string
-}
 type Journal = {
   order: SignedOrder
   clientName?: string
@@ -76,23 +69,24 @@ export async function checkout(
   validFrom: string,
   validUntil: string,
   recuts: boolean,
+  importedBrief?: Brief | null | undefined,
 ) {
   const account = wallet.account,
     editor = hex(StrKey.decodeEd25519PublicKey(account))
   const { networkId, checkout, nativeSac, epoch: profile } = TESTNET
   const violations = [...blocked(stems, mix), ...selectionWarnings(stems, account)]
-  if (violations.length || /[\p{Cc}\p{Cf}]/u.test(client + campaign))
-    throw Error(violations[0] ?? 'Check the grant restrictions and campaign text.')
+  if (violations.length) throw Error(violations[0]!)
+  const brief = resolveCheckoutBrief({
+    imported: importedBrief,
+    client,
+    campaign,
+    validFrom,
+    validUntil,
+  })
+  if (stems.some(s => BigInt(brief.useAt) < BigInt(s.grant.validFrom) || BigInt(brief.useAt) >= BigInt(s.grant.validUntil)))
+    throw Error("The client brief's intended use date must fall inside every recording's license window.")
   await assertListed(stems)
   const setup = await trust()
-  const brief = {
-    schema: 'stemproof/brief/1',
-    campaignId: randomId(),
-    recipientId: randomId(),
-    label: client.trim() + ' / ' + campaign.trim(),
-    useCode: 1,
-    useAt: validFrom,
-  }
   const recipe = encodeArrangement(mix, 0)
   const flags = stems.map((s) => s.grant.allowedFlags & (recuts ? 127 : 63))
   checkRecipe(
@@ -105,7 +99,7 @@ export async function checkout(
     campaignId: brief.campaignId,
     recipientId: brief.recipientId,
     editor,
-    useCode: 1,
+    useCode: brief.useCode,
     validFrom,
     validUntil,
     flags: flags[i]!,

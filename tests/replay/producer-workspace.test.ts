@@ -8,7 +8,7 @@ import {
 
 const draft: Draft = {
   stemIds: ['drums', 'bass', 'keys'], clientName: 'Northstar', campaignName: 'Spring',
-  validFrom: '2026-01-01T00:00', validUntil: '2027-01-01T00:00', recutsAllowed: true,
+  validFrom: '2026-01-01T00:00', validUntil: '2027-01-01T00:00', recutsAllowed: true, brief: null,
   arrangement: { masterFrames: 48000, tracks: [0, 1, 2].map(() => ({
     inFrame: 0, outFrame: 48000, startFrame: 0, gainQ16: 65536, mute: false,
   })) },

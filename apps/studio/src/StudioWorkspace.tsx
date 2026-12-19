@@ -4,6 +4,7 @@ import {
   Select,
   IconFolder, IconChevronDown, IconArrowLeft, IconArrowRight, IconLayers, ViewTabs,
   ActionDialog, Instrument, StatusBadge, StudioHeading, PageSkeleton, testnetTxUrl,
+  Fingerprint, IconFile, IconX, SleevePrint, formatUtcSeconds,
 } from '@stemproof/ui'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { Turntable } from './timeline/Turntable'
@@ -29,6 +30,7 @@ import {
 import { LicenseFace, PayoutTotal } from './catalog/LicenseFace'
 import { blocked } from './catalog/rules'
 import { findConflictReplacements, rankCompanions } from './catalog/compatibility'
+import { briefLabelParts, readBriefFile, type Brief } from './catalog/brief'
 import type { Journal } from './catalog/payment'
 import { StudioWallet, useWallet } from './wallet/WalletContext'
 import { ReviewShareModal } from './workspace/ReviewShareModal'
@@ -93,6 +95,8 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
   const [retry, refresh] = useState(0)
   const [client, setClient] = useState('Northstar'),
     [campaign, setCampaign] = useState('Northstar Spring')
+  const [clientBrief, setClientBrief] = useState<Brief | null>(null)
+  const [briefError, failBrief] = useState('')
   const [start, from] = useState(() => utc(Date.now())),
     [end, until] = useState(() => utc(Date.now() + 365 * 86400000))
   const [recuts, toggle] = useState(true)
@@ -122,8 +126,9 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     return {
       stemIds: [selected[0]!.id, selected[1]!.id, selected[2]!.id], arrangement: mix,
       clientName: client, campaignName: campaign, validFrom: start, validUntil: end, recutsAllowed: recuts,
+      brief: clientBrief,
     }
-  }, [mix, sources, selected, audioBusy, client, campaign, start, end, recuts])
+  }, [mix, sources, selected, audioBusy, client, campaign, start, end, recuts, clientBrief])
   const { project, setProject, storage, saver } = useDraft(draft)
   const updateMix = useCallback((next: Arrangement | undefined) => {
     mixRef.current = next
@@ -136,6 +141,8 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     setProject(next)
     setClient(next.clientName)
     setCampaign(next.campaignName)
+    setClientBrief(next.brief ?? null)
+    failBrief('')
     from(next.validFrom)
     until(next.validUntil)
     toggle(next.recutsAllowed)
@@ -169,7 +176,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
       clientName: entry.clientName ?? (campaign.length ? client! : ''),
       campaignName: entry.campaignName ?? (campaign.join(' / ') || entry.brief.label),
       validFrom: utc(period.start * 1000), validUntil: utc(period.end * 1000),
-      recutsAllowed: entry.order.privateTerms.every(t => t.flags & 64),
+      recutsAllowed: entry.order.privateTerms.every(t => t.flags & 64), brief: null,
     })
     await selectProject(next, true)
     location.hash = 'studio'
@@ -436,6 +443,34 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
   const lastMinute = Math.floor(latest / 60) * 60
   const validDates = Number(seconds(start)) >= earliest && Number(seconds(end)) <= latest &&
     Number(seconds(start)) < Number(seconds(end))
+  const face = clientBrief
+    ? briefLabelParts(clientBrief.label)
+    : { campaign: campaign.trim(), client: client.trim() }
+  const briefFitsRecordings = !clientBrief ||
+    (Number(clientBrief.useAt) >= firstMinute && Number(clientBrief.useAt) < lastMinute)
+  const briefDateValid = !clientBrief ||
+    (Number(seconds(start)) <= Number(clientBrief.useAt) && Number(clientBrief.useAt) < Number(seconds(end)))
+  function fitBriefDates(brief = clientBrief) {
+    if (!brief) return
+    const useAt = Number(brief.useAt)
+    if (useAt < firstMinute || useAt >= lastMinute) return
+    const floorMinute = Math.floor(useAt / 60) * 60
+    if (Number(seconds(start)) > useAt) from(utc(floorMinute * 1000))
+    if (Number(seconds(end)) <= useAt) until(utc((floorMinute + 60) * 1000))
+  }
+  async function importBrief(file: File) {
+    failBrief('')
+    try {
+      const brief = await readBriefFile(file)
+      setClientBrief(brief)
+      const label = briefLabelParts(brief.label)
+      setCampaign(label.campaign)
+      setClient(label.client)
+      fitBriefDates(brief)
+    } catch (e) {
+      failBrief(issue(e))
+    }
+  }
   const warnings = [...(mix ? blocked(selected, mix) : []), ...nonPermissionWarnings]
   const total = pricing.overflow ? '' : formatXlm(pricing.totalStroops)
   const payLabel = busy
@@ -534,7 +569,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
           onCreate={title => {
             if (!draft) throw Error('Wait for the recordings to load.')
             return selectProject(newProject(title, {
-              ...draft, clientName: '', campaignName: '', arrangement: originalMix(sources),
+              ...draft, clientName: '', campaignName: '', brief: null, arrangement: originalMix(sources),
             }))
           }} />
       )}
@@ -762,16 +797,61 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
             {review && !active && <section className="fc-console sg-checkout license-sheet">
               <div className="sg-form">
                 <h2>Campaign brief</h2>
-                <LicenseFace campaign={campaign.trim()} client={client.trim()}
+                <LicenseFace campaign={face.campaign} client={face.client}
                   frames={mix?.masterFrames ?? 0} recuts={canCut && recuts} />
-                <label>
-                  Client
-                  <input className="sp-input" maxLength={40} value={client} onChange={(e) => setClient(e.target.value)} />
-                </label>
-                <label>
-                  Campaign
-                  <input className="sp-input" maxLength={60} value={campaign} onChange={(e) => setCampaign(e.target.value)} />
-                </label>
+                <div className="license-brief">
+                  <div className="license-brief-head">
+                    <div>
+                      <strong>Client brief</strong>
+                      <p className="sp-field-hint">
+                        {clientBrief
+                          ? 'This license uses the campaign and recipient IDs from the client brief.'
+                          : 'Import the brief your client created to license for its exact campaign and recipient.'}
+                      </p>
+                    </div>
+                    {clientBrief ? (
+                      <button type="button" className="fc-btn fc-btn-ghost fc-btn-sm"
+                        onClick={() => { setClientBrief(null); failBrief('') }}>
+                        <IconX size={14} />Remove brief
+                      </button>
+                    ) : (
+                      <label className="fc-btn fc-btn-secondary fc-btn-sm">
+                        <input type="file" className="sr-only-file" aria-label="Import client brief"
+                          accept=".json,application/json"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            e.target.value = ''
+                            if (file) void importBrief(file)
+                          }} />
+                        <IconFile size={14} />Import brief
+                      </label>
+                    )}
+                  </div>
+                  {clientBrief && (
+                    <div className="license-brief-card">
+                      <SleevePrint id={clientBrief.campaignId} />
+                      <div>
+                        <strong>{clientBrief.label}</strong>
+                        <span>Intended use · {formatUtcSeconds(clientBrief.useAt)}</span>
+                        <dl>
+                          <div><dt>Campaign ID</dt><dd><Fingerprint label="Campaign ID" value={clientBrief.campaignId} /></dd></div>
+                          <div><dt>Recipient ID</dt><dd><Fingerprint label="Recipient ID" value={clientBrief.recipientId} /></dd></div>
+                        </dl>
+                      </div>
+                    </div>
+                  )}
+                  {briefError && <p className="sp-alert sp-alert-fail" role="alert">{briefError}</p>}
+                </div>
+                {!clientBrief && <>
+                  <label>
+                    Client
+                    <input className="sp-input" maxLength={40} value={client} onChange={(e) => setClient(e.target.value)} />
+                  </label>
+                  <label>
+                    Campaign
+                    <input className="sp-input" maxLength={60} value={campaign} onChange={(e) => setCampaign(e.target.value)} />
+                  </label>
+                </>}
                 <div className="license-dates">
                   <label>
                     Starts · UTC
@@ -794,6 +874,13 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                       Use full shared window
                     </button>
                   </> : 'No shared license window. Change the recordings in your mix.'}
+                </div>}
+                {clientBrief && !briefDateValid && <div className="license-window" role="alert">
+                  {briefFitsRecordings
+                    ? 'The client brief use date is outside these license dates.'
+                    : "The client brief use date is outside the selected recordings' license window. Choose recordings that cover it."}
+                  {briefFitsRecordings && <button className="fc-btn fc-btn-secondary fc-btn-sm" type="button"
+                    onClick={() => fitBriefDates()}>Fit dates to brief</button>}
                 </div>}
                 <label className="license-recuts">
                   <span className="fc-switch">
@@ -860,8 +947,8 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                     !mix ||
                     !!warnings.length ||
                     !validDates ||
-                    !campaign.trim() ||
-                    !client.trim() ||
+                    !briefDateValid ||
+                    (!clientBrief && (!campaign.trim() || !client.trim())) ||
                     !!pending
                   }
                   onClick={async () => {
@@ -881,6 +968,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                           seconds(start),
                           seconds(end),
                           canCut && recuts,
+                          clientBrief,
                         ),
                       )
                     } catch (e) {
@@ -893,7 +981,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                   <span aria-live="polite">{payLabel}</span>
                 </button>
                 <p className="sp-field-hint">One Stellar transaction. Test XLM has no cash value.</p>
-                {(!client.trim() || !campaign.trim()) && <p role="status">Enter a client and campaign.</p>}
+                {!clientBrief && (!client.trim() || !campaign.trim()) && <p role="status">Enter a client and campaign.</p>}
                 {preview && (
                   <p className="sp-field-hint">Open the hosted Studio to connect a wallet.</p>
                 )}

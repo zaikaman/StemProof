@@ -113,6 +113,46 @@ test('long project names fit and switching from license review keeps the Studio 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 })
 
+test('imports a client brief, keeps its IDs and dates, and restores it after reload', async ({ page }) => {
+  await page.goto(site + '#studio')
+  await expect(page.getByRole('button', { name: 'Review license' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Review license' }).click()
+  const campaign = page.getByLabel('Campaign', { exact: true })
+  await campaign.fill('Temporary campaign')
+  const briefInput = page.getByLabel('Import client brief')
+  await briefInput.setInputFiles({ name: 'broken.json', mimeType: 'application/json',
+    buffer: Buffer.from('{"schema":"stemproof/brief/1"}') })
+  await expect(page.locator('.license-brief').getByRole('alert')).toContainText('not a campaign brief')
+  await expect(campaign).toHaveValue('Temporary campaign')
+  await briefInput.setInputFiles('fixtures/briefs/a.json')
+  const card = page.locator('.license-brief-card')
+  await expect(card).toContainText('Northstar Spring')
+  await expect(card).toContainText('Intended use · 2026-12-18 18:17:17 UTC')
+  await expect(page.getByLabel('Campaign', { exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('Client', { exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('Starts · UTC')).toHaveValue('2026-12-18T18:17')
+  await card.getByRole('button', { name: 'Campaign ID' }).click()
+  await expect(page.getByRole('dialog').locator('code')).toHaveText('2ac5c96398ba07581cd3d609d22922d3f74ef9cca653b9dbe1a4d5c27b2a65c6')
+  await page.keyboard.press('Escape')
+  await page.getByLabel('Starts · UTC').fill('2026-12-19T00:00')
+  await page.getByRole('button', { name: 'Fit dates to brief' }).click()
+  await expect(page.getByLabel('Starts · UTC')).toHaveValue('2026-12-18T18:17')
+  await page.getByRole('button', { name: 'Remove brief' }).click()
+  await expect(campaign).toHaveValue('Northstar Spring')
+  await expect(page.getByLabel('Client', { exact: true })).toHaveValue('')
+  await briefInput.setInputFiles('fixtures/briefs/a.json')
+  await expect(card).toContainText('Northstar Spring')
+  await expect(page.getByText('Saved locally', { exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Review license' }).click()
+  await expect(page.locator('.license-brief-card')).toContainText('Northstar Spring')
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect(await page.locator('.license-brief-card').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+})
+
 test('verify offline review files and start a separate campaign from a settled historical order', async ({ page }, info) => {
   test.setTimeout(90000)
   await withDeliveryReplay(page, info, async ({ allowOriginals }) => {
