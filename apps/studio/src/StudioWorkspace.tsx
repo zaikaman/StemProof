@@ -36,16 +36,14 @@ import { StudioWallet, useWallet } from './wallet/WalletContext'
 import { ReviewShareModal } from './workspace/ReviewShareModal'
 import { ProjectManager } from './workspace/ProjectManager'
 import { PurchasedLibrary, licenseWindow } from './workspace/PurchasedLibrary'
-import { activate, currentProject, newProject, type Draft, type Project } from './workspace/store'
+import {
+  activate, currentProject, draftOf, getProject, newProject, renameProject, replaceProjectDraft,
+  saveRecoverySnapshot, type Draft, type MixVersion, type Project, type RecoverySnapshot,
+} from './workspace/store'
 import { useDraft } from './workspace/useDraft'
-
-function resolveStems(stemIds: Draft['stemIds'], catalog: Stem[]) {
-  return stemIds.map((id, i) => {
-    const stem = catalog.find(s => s.id === id && s.grant.slot === i && s.active !== false)
-    if (!stem) throw Error('The saved ' + parts[i] + ' recording is unavailable. Check the marketplace before licensing again.')
-    return stem
-  })
-}
+import { ProjectRecovery } from './workspace/ProjectRecovery'
+import { missingSlots, replaceMissingStems, resolveStems } from './workspace/recovery'
+import { recutEligibility } from './recut/eligibility'
 
 const Delivery = lazy(() => import('./catalog/Delivery').then((m) => ({ default: m.Delivery })))
 
@@ -120,6 +118,9 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
   }, [view])
   const [local, recent] = useState<Journal[]>([])
   const [remote, more] = useState<Awaited<ReturnType<typeof history>>>([])
+  const [ordersRefresh, reloadOrders] = useState(0)
+  const [recovery, setRecovery] = useState<{ project: Project; missing: number[]; reviewLicense: boolean }>()
+  const [conflictBusy, setConflictBusy] = useState(false)
   const [session, resetSession] = useState(randomId)
   const draft = useMemo<Draft | undefined>(() => {
     if (!mix || sources.length !== 3 || selected.length !== 3 || audioBusy) return
@@ -129,12 +130,22 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
       brief: clientBrief,
     }
   }, [mix, sources, selected, audioBusy, client, campaign, start, end, recuts, clientBrief])
-  const { project, setProject, storage, saver } = useDraft(draft)
+  const { project, setProject, storage, conflict, flush, saver } = useDraft(draft)
   const updateMix = useCallback((next: Arrangement | undefined) => {
     mixRef.current = next
     change(next)
   }, [])
+  const clearStudio = useCallback(() => {
+    pendingConflictCarryRef.current = null
+    prevSelectedRef.current = []
+    choose([])
+    load([])
+    updateMix(undefined)
+    setAudioBusy(false)
+    setReview(false)
+  }, [updateMix])
   const restore = useCallback((next: Project, stems: Stem[]) => {
+    setRecovery(undefined)
     pendingConflictCarryRef.current = null
     prevSelectedRef.current = stems
     updateMix(next.arrangement)
@@ -156,16 +167,125 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
   }, [updateMix, setProject])
 
   async function selectProject(next: Project, reviewLicense = false) {
-    const stems = resolveStems(next.stemIds, catalog)
-    await saver.flush()
-    await activate(next)
-    if (project?.id === next.id && next.arrangement === mix) {
-      setProject(next)
+    await flush()
+    const row = await activate(next)
+    const missing = missingSlots(row.stemIds, catalog)
+    if (missing.length) {
+      clearStudio()
+      setProject(row)
+      setRecovery({ project: row, missing, reviewLicense })
       return
     }
-    restore(next, stems)
+    if (project?.id === row.id && row.arrangement === mix) {
+      setProject(row)
+      return
+    }
+    restore(row, resolveStems(row.stemIds, catalog))
     setReview(reviewLicense)
   }
+
+  async function renameCurrentProject(title: string) {
+    if (!project) throw Error('Open a project first.')
+    await flush()
+    setProject(await renameProject(project.id, title))
+  }
+
+  async function duplicateCurrentProject(title: string) {
+    if (!draft) throw Error('Wait for the recordings to load.')
+    const copy = newProject(title, draft)
+    await selectProject(copy)
+  }
+
+  async function restoreDraft(next: Draft, snapshotLabel: string, sourceVersion?: MixVersion) {
+    if (!project) throw Error('Open a project first.')
+    await flush()
+    const latest = await getProject(project.id)
+    if (!latest) throw Error('Project no longer exists.')
+    await saveRecoverySnapshot(latest, snapshotLabel, sourceVersion)
+    const row = await replaceProjectDraft(latest.id, latest.revision, next)
+    const missing = missingSlots(row.stemIds, catalog)
+    if (missing.length) {
+      clearStudio()
+      setProject(row)
+      setRecovery({ project: row, missing, reviewLicense: false })
+      return
+    }
+    restore(row, resolveStems(row.stemIds, catalog))
+  }
+
+  async function restoreVersion(version: MixVersion) {
+    await restoreDraft(version, 'Before restoring V' + version.versionNumber + ' · ' + version.label, version)
+  }
+
+  async function restoreSnapshot(snapshot: RecoverySnapshot) {
+    await restoreDraft(snapshot, 'Before restoring a recovery snapshot')
+  }
+
+  async function replaceUnavailable(replacements: Record<number, Stem>) {
+    if (!recovery) return
+    const latest = await getProject(recovery.project.id)
+    if (!latest) throw Error('Project no longer exists.')
+    const allowed: Record<number, Stem> = {}
+    for (const slot of missingSlots(latest.stemIds, catalog)) {
+      const replacement = replacements[slot]
+      if (replacement) allowed[slot] = replacement
+    }
+    const updated = replaceMissingStems(latest, allowed)
+    const row = await replaceProjectDraft(latest.id, latest.revision, draftOf(updated))
+    const missing = missingSlots(row.stemIds, catalog)
+    if (missing.length) {
+      setProject(row)
+      setRecovery({ ...recovery, project: row, missing })
+      throw Error('Choose an active recording for every missing slot.')
+    }
+    setRecovery(undefined)
+    restore(row, resolveStems(row.stemIds, catalog))
+    setReview(recovery.reviewLicense)
+  }
+
+  async function loadLatestSaved() {
+    if (!project) return
+    setConflictBusy(true)
+    fail('')
+    try {
+      saver.discard(project.id)
+      const latest = await getProject(project.id)
+      if (!latest) throw Error('Project no longer exists.')
+      const missing = missingSlots(latest.stemIds, catalog)
+      if (missing.length) {
+        clearStudio()
+        setProject(latest)
+        setRecovery({ project: latest, missing, reviewLicense: false })
+        return
+      }
+      restore(latest, resolveStems(latest.stemIds, catalog))
+    } catch (e) {
+      fail(issue(e))
+    } finally {
+      setConflictBusy(false)
+    }
+  }
+
+  async function saveConflictCopy() {
+    if (!project || !draft) {
+      fail('Wait for the recordings to load before saving a copy.')
+      return
+    }
+    setConflictBusy(true)
+    fail('')
+    try {
+      saver.discard(project.id)
+      const copy = newProject((project.title || 'Untitled project') + ' (recovered copy)', draft)
+      const row = await activate(copy)
+      setProject(row)
+    } catch (e) {
+      fail(issue(e))
+    } finally {
+      setConflictBusy(false)
+    }
+  }
+
+  const refreshOrders = useCallback(() => reloadOrders((value) => value + 1), [])
 
   async function licenseAgain(entry: Journal) {
     const period = licenseWindow(entry)
@@ -188,16 +308,24 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
   useEffect(() => {
     let closed = false
     fail('')
+    setRecovery(undefined)
     prevSelectedRef.current = []
     pendingConflictCarryRef.current = null
     load([])
     updateMix(undefined)
     setReview(false)
-    Promise.all([list(retry > 0), saver.flush().then(currentProject).catch(() => undefined)])
+    Promise.all([list(retry > 0), flush().then(currentProject).catch(() => undefined)])
       .then(([data, saved]) => {
         if (closed) return
         if (saved) {
           set(data)
+          const missing = missingSlots(saved.stemIds, data)
+          if (missing.length) {
+            clearStudio()
+            setProject(saved)
+            setRecovery({ project: saved, missing, reviewLicense: false })
+            return
+          }
           try {
             restore(saved, resolveStems(saved.stemIds, data))
             return
@@ -247,7 +375,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     return () => {
       closed = true
     }
-  }, [retry, updateMix, restore, saver, setProject])
+  }, [retry, updateMix, restore, flush, setProject, clearStudio])
   useEffect(() => {
     if (!pendingStem || !selected.length) return
     fail('')
@@ -386,7 +514,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     return () => {
       closed = true
     }
-  }, [wallet, active, view])
+  }, [wallet, active, view, ordersRefresh])
   const swapSlot = useCallback((slot: number, replacement: Stem, carryCompatibleEdits = false) => {
     const currentTrack = mixRef.current?.tracks[slot]
     pendingConflictCarryRef.current =
@@ -405,7 +533,16 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     choose((prev) => prev.map((x, k) => (k === slot ? replacement : x)))
   }, [])
   const preview = selected.some((s) => s.id === s.grantSignature)
-  const canCut = selected.every((s) => s.grant.allowedFlags & 64)
+  const recut = useMemo(
+    () => mix && selected.length === 3
+      ? recutEligibility(mix, selected.map((s, index) => ({
+          flags: s.grant.allowedFlags, frames: s.frames, label: s.artistName || parts[index] || 'Track ' + (index + 1),
+        })))
+      : { allowed: false, blockers: [] as string[] },
+    [mix, selected],
+  )
+  const recutBlockedNames = selected.filter((s) => !(s.grant.allowedFlags & 64)).map((s) => s.title)
+  const canCut = recutBlockedNames.length === 0 && recut.allowed
   const pricing = pricingSummary(selected, wallet?.account)
   const conflicts = useMemo(
     () =>
@@ -559,28 +696,33 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
   )
   return (
     <>
-      {sharing && wallet && project && view === 'studio' && (
+      {sharing && wallet && project && !recovery && view === 'studio' && (
         <ReviewShareModal key={wallet.account} project={{ ...project, ...draft }} catalog={catalog}
           orders={local} wallet={wallet} close={() => setSharing(false)}
           openProjects={() => { setSharing(false); showProjects(true) }} />
       )}
       {projectsOpen && view === 'studio' && project && (
-        <ProjectManager close={closeProjects} project={{ ...project, ...draft }} catalog={catalog} onSelect={selectProject}
+        <ProjectManager close={closeProjects} project={{ ...project, ...draft }} catalog={catalog}
+          onOpen={next => selectProject(next)}
           onCreate={title => {
             if (!draft) throw Error('Wait for the recordings to load.')
             return selectProject(newProject(title, {
               ...draft, clientName: '', campaignName: '', brief: null, arrangement: originalMix(sources),
             }))
-          }} />
+          }}
+          onRename={renameCurrentProject}
+          onDuplicate={duplicateCurrentProject}
+          onRestoreVersion={restoreVersion}
+          onRestoreSnapshot={restoreSnapshot} />
       )}
       {view === 'library' && !active && (
-        <PurchasedLibrary account={wallet?.account} orders={local} remote={remote} busy={busy || !catalog.length}
-          onExport={open} onLicense={licenseAgain} />
+        <PurchasedLibrary account={wallet?.account} orders={local} remote={remote}
+          onExport={open} onLicense={licenseAgain} onOrdersChanged={refreshOrders} busy={busy || !catalog.length} />
       )}
       {active && (
         <Suspense fallback={<PageSkeleton variant="panel" label="Loading order…" />}>
           <Delivery returnLabel={view === 'library' ? 'Back to library' : 'Back to studio'}
-            key={active.txHash} entry={active} wallet={wallet} close={() => open(undefined)} />
+            key={active.txHash} entry={active} wallet={wallet} refreshOrders={refreshOrders} close={() => open(undefined)} />
         </Suspense>
       )}
       <div hidden={!!active || view === 'library'}>
@@ -605,11 +747,27 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
               <IconFolder size={16} /><span>{project.title}</span><IconChevronDown size={15} />
             </button>}
             <span role="status" className="sp-field-hint">{storage}</span>
-            {project && !preview && wallet && <button className="fc-btn fc-btn-secondary fc-btn-sm"
+            {project && !preview && wallet && !recovery && <button className="fc-btn fc-btn-secondary fc-btn-sm"
               onClick={() => setSharing(true)}>Share review</button>}
           </div>
         </StudioHeading>
         {notice}
+        {conflict && !recovery && <section className="fc-band pw-conflict" role="alert" aria-label="Draft conflict">
+          <div className="pw-conflict-copy">
+            <strong>Another tab saved newer edits to this project.</strong>
+            <p>Your unsaved changes did not overwrite them. Load the latest saved project, or keep these edits as a separate copy.</p>
+          </div>
+          <div className="sg-row">
+            <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" disabled={conflictBusy}
+              onClick={() => void loadLatestSaved()}>Load latest saved</button>
+            <button type="button" className="fc-btn fc-btn-primary fc-btn-sm" disabled={conflictBusy}
+              onClick={() => void saveConflictCopy()}>Save my edits as a copy</button>
+          </div>
+        </section>}
+        {recovery ? (
+          <ProjectRecovery project={recovery.project} missing={recovery.missing} catalog={catalog}
+            onReplace={replaceUnavailable} onCancel={() => showProjects(true)} />
+        ) : <>
         {!selected.length && !error && (
           <p className="fc-band" role="status">
             Loading recordings…
@@ -798,7 +956,10 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
               <div className="sg-form">
                 <h2>Campaign brief</h2>
                 <LicenseFace campaign={face.campaign} client={face.client}
-                  frames={mix?.masterFrames ?? 0} recuts={canCut && recuts} />
+                  frames={mix?.masterFrames ?? 0} recuts={canCut && recuts}
+                  recutNote={canCut ? undefined : (recutBlockedNames.length
+                    ? 'Recuts blocked by ' + recutBlockedNames.join(', ') + '.'
+                    : recut.blockers[0])} />
                 <div className="license-brief">
                   <div className="license-brief-head">
                     <div>
@@ -890,8 +1051,9 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                   </span>
                   Allow 6s recuts
                 </label>
-                {!canCut && <p className="sp-field-hint">Recuts blocked by {selected
-                  .filter(s => !(s.grant.allowedFlags & 64)).map(s => s.title).join(', ')}.</p>}
+                {!canCut && <p className="sp-field-hint">{recutBlockedNames.length
+                  ? 'Recuts blocked by ' + recutBlockedNames.join(', ') + '.'
+                  : recut.blockers[0]}</p>}
               </div>
               <div className="license-payouts">
                 <h2>Musician payouts</h2>
@@ -1014,6 +1176,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
             </section>}
           </fieldset>
         )}
+        </>}
       </div>
       {view !== 'library' && wallet && (
         <div className="sg-orders">

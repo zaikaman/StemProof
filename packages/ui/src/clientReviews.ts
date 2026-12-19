@@ -21,6 +21,7 @@ export type Feedback = {
   decisionVersionId: string | null
   decisionAuthor: string | null
   decisionNote: string | null
+  deliveryVersionId: string | null
   versions: { id: string; label: string; notes: string; durationSeconds: number; versionNumber: number }[]
   comments: ReviewComment[]
   commentCount: number
@@ -28,7 +29,6 @@ export type Feedback = {
 export type ProducerReview = Feedback & { id: string; revoked: boolean }
 export type ClientSession = Feedback & {
   deliverableAllowed: boolean
-  deliveryVersionId: string | null
   orderDigest: string | null
   txHash: string | null
   briefJson: string | null

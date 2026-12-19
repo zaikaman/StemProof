@@ -20,9 +20,18 @@ const metadata = auth.extend({
   txHash: z.string().optional(), briefJson: z.string().max(131072).optional(),
   reviewKitJson: z.string().max(300000).optional(), deliveryIndex: z.int().nonnegative().optional(),
   versions: z.array(z.object({
+    versionNumber: z.int().positive().max(100000),
     label: text(80).min(1), notes: text(1000), recipeHex: z.string().regex(/^0100[a-f0-9]{110}$/),
     durationSeconds: z.number().positive().max(120),
   })).min(1).max(6),
+}).superRefine((value, ctx) => {
+  const seen = new Set<number>()
+  value.versions.forEach((version, index) => {
+    if (seen.has(version.versionNumber)) {
+      ctx.addIssue({ code: 'custom', path: ['versions', index, 'versionNumber'], message: 'Duplicate version number' })
+    }
+    seen.add(version.versionNumber)
+  })
 })
 const author = z.object({ authorName: text(80).min(1), versionId: z.uuid() })
 const comment = author.extend({ timestampMs: z.int().nonnegative(), body: text(1500).min(1) })
@@ -148,9 +157,9 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
           ${!!delivery},${key},${delivery ? m.orderId! : null},${delivery ? m.orderDigest! : null},
           ${delivery ? m.txHash! : null},${delivery ? m.briefJson! : null},${delivery ? m.reviewKitJson! : null},
           ${delivery ? items[delivery.index]!.id : null},${deliveryHash ?? null})`
-        for (const [i, v] of items.entries()) {
+        for (const v of items) {
           await tx`insert into review_versions(id,review_id,version_number,label,notes,recipe_hex,preview_object_key,duration_seconds,preview_sha256)
-            values(${v.id},${id},${i+1},${v.label},${v.notes},${v.recipeHex},${v.key},${v.durationSeconds},${v.checksum})`
+            values(${v.id},${id},${v.versionNumber},${v.label},${v.notes},${v.recipeHex},${v.key},${v.durationSeconds},${v.checksum})`
         }
       })
       return c.json({ id, token, expiresAt }, 201)
@@ -164,6 +173,7 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
         }
       }
       if (error instanceof UploadError) return c.json({ error: error.message }, error.status)
+      if (error instanceof z.ZodError) return c.json({ error: 'Invalid input' }, 400)
       throw error
     }
   })
@@ -175,7 +185,8 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
     })) return c.json({ error: 'Unauthorized' }, 403)
     const rows = await sql`select id, project_title as "projectTitle", campaign_label as "campaignLabel", status,
       expires_at as "expiresAt", revoked, decided_at as "decidedAt", decision_author as "decisionAuthor",
-      decision_version_id as "decisionVersionId",decision_note as "decisionNote"
+      decision_version_id as "decisionVersionId", decision_note as "decisionNote",
+      delivery_version_id as "deliveryVersionId"
       from review_links where producer_wallet=${input.data.wallet} order by created_at desc`
     return c.json(await Promise.all(rows.map(async row => ({ ...row, ...await details(sql, row.id) }))))
   })
@@ -220,8 +231,9 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
     if (link.key !== 'reviews/' + link.id + '/licensed.wav') throw Error('Invalid delivery key')
     const bytes = await storage.get(link.key)
     if (hash(bytes) !== link.checksum) throw Error('Invalid delivery')
+    const reference = 'stemproof-' + (String(link.txHash ?? '').replace(/[^0-9a-f]/gi, '').slice(0, 12).toLowerCase() || 'purchase') + '-licensed.wav'
     return c.body(new Uint8Array(bytes), 200, {
-      'Content-Type': 'audio/wav', 'Content-Disposition': 'attachment; filename="licensed.wav"',
+      'Content-Type': 'audio/wav', 'Content-Disposition': `attachment; filename="${reference}"`,
     })
   })
   client.post('/comments', async c => {

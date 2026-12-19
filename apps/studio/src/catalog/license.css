@@ -50,6 +50,7 @@
 .license-face strong { display: block; margin-block: 2px 7px; font-size: 21px; letter-spacing: -.025em; line-height: 1.15; }
 .license-face span { font-size: 13px; color: var(--alpha-72); }
 .license-face .license-duration { font: 12px var(--font-mono); color: inherit; }
+.license-face .license-recut-note { display: block; margin-top: 3px; max-width: 42ch; line-height: 1.4; color: var(--muted); }
 .license-press {
   --size: 76px;
   position: relative;

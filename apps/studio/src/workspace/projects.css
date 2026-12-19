@@ -94,6 +94,8 @@
 .project-caption .sp-mono { flex: none; color: var(--muted); }
 .project-picker .pw-history:empty, .project-mobile { display: none; }
 .project-picker .pw-history .sg-row { gap: 6px; }
+.project-picker .pw-recovery-snapshots { max-height: 190px; overflow-y: auto; padding-right: 4px; }
+.project-picker .pw-recovery-snapshots strong { font-size: 13px; }
 .project-picker .pw-changed { background: var(--accent-8); }
 @media (max-width: 759px) {
   .project-picker { width: min(520px, 100% - 20px); max-height: calc(100dvh - 24px); }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Select, Unavailable, formatAudioTime, IconX, reviewStatus, fetchReview, type ProducerReview, type ReviewLink } from '@stemproof/ui'
+import { Select, Unavailable, formatAudioTime, IconX, purchaseFileName, reviewStatus, fetchReview, type ProducerReview, type ReviewLink } from '@stemproof/ui'
 import { renderMix, review } from '@stemproof/generated/stemproof.js'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { audio, createReviewLink, enc, hex, listProducerReviews, revokeReviewLink, type Stem } from '../catalog/api'
@@ -33,7 +33,10 @@ async function audition(v: MixVersion, catalog: Stem[]) {
   header.setUint32(36, 0x64617461) // data
   header.setUint32(40, pcm.length, true)
   const wav = new Blob([header, new Uint8Array(pcm)], { type: 'audio/wav' })
-  return { wav, label: v.label, notes: v.notes, recipeHex: hex(bytes), durationSeconds: v.arrangement.masterFrames / 48000 }
+  return {
+    versionNumber: v.versionNumber, label: v.label, notes: v.notes,
+    recipeHex: hex(bytes), durationSeconds: v.arrangement.masterFrames / 48000, wav,
+  }
 }
 
 type Props = {
@@ -63,15 +66,20 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
     j.stems.every((s, i) => s.id === v.stemIds[i]) && hex(encodeArrangement(j.mix, 0)) === hex(recipe(v)) &&
     (!v.campaignName || v.campaignName === (j.campaignName ?? j.brief.label)) &&
     (!v.clientName || v.clientName === j.clientName)
-  ).map(j => ({ j, deliveryIndex, id: v.id + j.txHash, label: v.label + ' · ' + j.brief.label + ' · ' + j.txHash.slice(0, 8) })))
+  ).map(j => ({
+    j, deliveryIndex, id: v.id + j.txHash,
+    label: `V${v.versionNumber} · ${v.label} · ${j.brief.label} · ${j.txHash.slice(0, 8)}`,
+  })))
   const match = matches.find(m => m.id === attachment)
+  const deliveryVersion = match ? selected[match.deliveryIndex] : undefined
   const url = link ? location.origin + '/#review/' + link.token : ''
   useEffect(() => {
     const node = dialog.current!
     node.showModal()
     void versions(project.id).then(history => {
-      setSaved(history.reverse())
-      select(history.slice(-2).map(v => v.id))
+      const ascending = history.reverse()
+      setSaved(ascending)
+      select(ascending.slice(-2).map(v => v.id))
     }).catch(() => fail('Could not read saved versions. Check browser storage.'))
     return () => node.close()
   }, [project.id])
@@ -116,7 +124,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
         throw Error('This WAV does not match the selected version and license. Re-export it from your library.')
       const decoder = new TextDecoder()
       delivery = {
-        file: new File([bytes], 'licensed.wav', { type: 'audio/wav' }), deliveryIndex, orderId: j.order.purchase.orderId, orderDigest: j.digest, txHash: j.txHash,
+        file: new File([bytes], purchaseFileName(j.txHash, 'private'), { type: 'audio/wav' }), deliveryIndex, orderId: j.order.purchase.orderId, orderDigest: j.digest, txHash: j.txHash,
         briefJson: JSON.stringify(j.brief),
         reviewKitJson: JSON.stringify({ policy: decoder.decode(policy), validators: decoder.decode(validators) }),
       }
@@ -164,6 +172,9 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
         {match ? <>
           <label>Signed WAV<input key={attachment} type="file" accept=".wav" onChange={e => setFile(e.target.files?.[0])} /></label>
           <p className="sp-field-hint">Signed WAV up to 96 MiB. Anyone with the link can download the WAV, recordings, agreements, brief and kit. Send only to the named recipient.</p>
+          {deliveryVersion && selected.some(v => v.id !== deliveryVersion.id) &&
+            <p className="sp-alert sp-alert-warn">Only V{deliveryVersion.versionNumber} · {deliveryVersion.label} has a licensed delivery in this link.
+              {' '}If the client approves another version, downloads lock and the mismatch is flagged until you send a new link with the matching license.</p>}
         </> : <p className="sp-field-hint">Anyone with the link can listen, comment and decide. Only matching purchases with verified evidence appear here.</p>}
         <button className="fc-btn fc-btn-primary" disabled={!ids.length || !!attachment && (!match || !file)} onClick={() => run(share)}>
           {busy ? 'Working…' : 'Create link'}
@@ -177,13 +188,22 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
         if (!list.length) fail('No links for this wallet yet.')
       })}>Refresh all links with wallet</button>
       {rows.map(r => {
-        const label = (id: string | null) => r.versions.find(v => v.id === id)?.label
+        const tag = (id: string | null) => {
+          const version = r.versions.find(v => v.id === id)
+          return version ? `V${version.versionNumber} · ${version.label}` : undefined
+        }
         const expired = Date.parse(r.expiresAt) <= Date.now()
+        const mismatch = r.status === 'approved' && !!r.deliveryVersionId && r.decisionVersionId !== r.deliveryVersionId
         return <section className="pw-feedback" key={r.id}>
           <strong>{r.projectTitle}</strong>
-          <p>{[reviewStatus[r.status], label(r.decisionVersionId), r.decisionAuthor].filter(Boolean).join(' · ')}</p>
+          <p>{[reviewStatus[r.status], tag(r.decisionVersionId), r.decisionAuthor].filter(Boolean).join(' · ')}</p>
+          {r.deliveryVersionId && <p className="sp-field-hint">Licensed delivery · {tag(r.deliveryVersionId)}</p>}
+          {mismatch && <p className="sp-alert sp-alert-fail" role="alert">
+            Approval mismatch. The client approved {tag(r.decisionVersionId)}, but the licensed delivery is {tag(r.deliveryVersionId)}.
+            {' '}Send a new review link with the matching licensed version.
+          </p>}
           {r.decisionNote && <p>{r.decisionNote}</p>}
-          {r.comments.map(c => <p key={c.id}><b>{label(c.versionId)} · {formatAudioTime(c.timestampMs / 1000)} · {c.authorName}</b> {c.body}</p>)}
+          {r.comments.map(c => <p key={c.id}><b>{tag(c.versionId)} · {formatAudioTime(c.timestampMs / 1000)} · {c.authorName}</b> {c.body}</p>)}
           <div className="sg-row">
             <span className="sp-field-hint">{r.revoked ? 'Revoked' : (expired ? 'Expired ' : 'Expires ') + new Date(r.expiresAt).toLocaleString()}</span>
             {!r.revoked && !expired && <button className={secondary} onClick={() => run(async () => {

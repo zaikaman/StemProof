@@ -419,9 +419,10 @@ export const record = (purchase: Purchase, txHash: string, stemIds: string[]) =>
   request('orders', enc({ purchase, txHash, stemIds }))
 export const history = (payer: string): Promise<{ tx_hash: string; ledger: number }[]> =>
   request('orders?payer=' + encodeURIComponent(payer))
-export function download(name: string, data: Uint8Array) {
+export function download(name: string, data: Uint8Array | Blob | ArrayBuffer) {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([new Uint8Array(data)]))
+  const part = data instanceof Blob ? data : data instanceof Uint8Array ? new Uint8Array(data) : new Uint8Array(data)
+  a.href = URL.createObjectURL(new Blob([part]))
   a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
@@ -445,7 +446,7 @@ type ShareInput = {
   projectTitle: string
   campaignLabel: string
   expiresInHours: number
-  versions: { label: string; notes: string; recipeHex: string; durationSeconds: number; wav: Blob }[]
+  versions: { versionNumber: number; label: string; notes: string; recipeHex: string; durationSeconds: number; wav: Blob }[]
   delivery?: { file: File; orderId: string; orderDigest: string; txHash: string; briefJson: string; reviewKitJson: string; deliveryIndex: number }
 }
 

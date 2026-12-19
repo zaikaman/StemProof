@@ -31,7 +31,7 @@ async function replay() {
   const entry = {
     attempt, order, stems, txHash, digest, account: purchase.payer, setup: { policy, validators },
     proof: await bytes('fixtures/receipts/a/proof.json'), brief: await json('briefs/a.json'),
-    mix: decodeArrangement(Uint8Array.fromHex(edition.recipe)), created: Date.now(),
+    mix: decodeArrangement(Uint8Array.fromHex(edition.recipe)), created: Date.now(), expires: Date.now() + 3600000,
   }
   await orders.put(entry)
   const session = Keypair.random()

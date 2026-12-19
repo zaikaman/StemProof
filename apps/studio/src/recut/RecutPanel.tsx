@@ -298,9 +298,9 @@ export function RecutPanel({
             </div>
             {!original.blocked && (
               <p className="section-lead">
-                All three musicians allow shorter versions. Only the authorized editor can sign the new mix.
-                The original grants and settlement cover the licensed use. The editor signs this cut
-                separately.
+                Each selection is checked against the signed permissions for that exact six-second cut.
+                Only the authorized editor can sign the new mix. The original grants and settlement cover
+                the licensed use; the editor signs this cut separately.
               </p>
             )}
             <div className="mt-3">
@@ -397,20 +397,19 @@ export function RecutPanel({
                     and agreements. The listening WAV contains audio only.
                   </p>
                   <div className="flex flex-wrap gap-2 mt-4">
-                    {(['private', 'backup', 'listening'] as const).map((mode) => (
+                    {(['private', 'listening', 'backup'] as const).map((mode) => (
                       <button
                         key={mode}
                         className="fc-btn fc-btn-secondary"
                         onClick={() => {
                           try {
-                            downloadBytes(preview.digest, mode, saved.outputs[mode])
+                            downloadBytes(context.txHash, preview.digest, mode, saved.outputs[mode])
                           } catch {
                             setError('Download unavailable. Check memory and try again.')
                           }
                         }}
                       >
-                        Download {mode}
-                        {mode !== 'backup' && ' WAV'}
+                        {mode === 'private' ? 'Download private WAV' : mode === 'listening' ? 'Download listening WAV' : 'Download evidence backup'}
                       </button>
                     ))}
                   </div>

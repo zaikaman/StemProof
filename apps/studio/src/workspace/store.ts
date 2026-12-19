@@ -15,6 +15,7 @@ export type Draft = {
 export type Project = Draft & {
   id: string
   title: string
+  revision: number
   active: number
   createdAt: number
   updatedAt: number
@@ -27,6 +28,61 @@ export type MixVersion = Draft & {
   notes: string
   createdAt: number
 }
+export type RecoverySnapshot = Draft & {
+  id: string
+  projectId: string
+  label: string
+  sourceVersionNumber: number | null
+  sourceVersionLabel: string | null
+  createdAt: number
+}
+
+export class DraftConflictError extends Error {
+  latest: Project
+  constructor(latest: Project) {
+    super('Another tab saved newer edits to this project.')
+    this.name = 'DraftConflictError'
+    this.latest = latest
+  }
+}
+
+const CHANNEL = 'stemproof-workspace'
+const SIGNAL_KEY = 'stemproof-workspace-project'
+let channel: BroadcastChannel | undefined
+function broadcaster() {
+  if (typeof BroadcastChannel === 'undefined') return undefined
+  return (channel ??= new BroadcastChannel(CHANNEL))
+}
+export function notifyProjectChanged(id: string, revision: number) {
+  const message = JSON.stringify({ id, revision, at: Date.now() })
+  broadcaster()?.postMessage(message)
+  try {
+    localStorage.setItem(SIGNAL_KEY, message)
+  } catch {
+    // Private storage modes can block localStorage; BroadcastChannel still works.
+  }
+}
+export function subscribeProjectChanges(listener: (id: string, revision: number) => void) {
+  const onChannel = (event: MessageEvent) => {
+    try {
+      const data = JSON.parse(String(event.data)) as { id?: unknown; revision?: unknown }
+      if (typeof data.id === 'string' && typeof data.revision === 'number') listener(data.id, data.revision)
+    } catch {
+      // Ignore unrelated channel messages.
+    }
+  }
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== SIGNAL_KEY || !event.newValue) return
+    onChannel({ data: event.newValue } as MessageEvent)
+  }
+  const ch = broadcaster()
+  ch?.addEventListener('message', onChannel)
+  window.addEventListener('storage', onStorage)
+  return () => {
+    ch?.removeEventListener('message', onChannel)
+    window.removeEventListener('storage', onStorage)
+  }
+}
 
 // Only copy editable data. A new project never inherits a payment or a version identity.
 export function draftOf({ clientName, campaignName, validFrom, validUntil, recutsAllowed, brief, stemIds, arrangement }: Draft): Draft {
@@ -34,23 +90,49 @@ export function draftOf({ clientName, campaignName, validFrom, validUntil, recut
 }
 export function newProject(title: string, draft: Draft): Project {
   const now = Date.now()
-  return { ...structuredClone(draftOf(draft)), title: title.trim(), id: crypto.randomUUID(), active: 1, createdAt: now, updatedAt: now }
+  return {
+    ...structuredClone(draftOf(draft)), title: title.trim() || 'Untitled project', id: crypto.randomUUID(),
+    revision: 1, active: 1, createdAt: now, updatedAt: now,
+  }
 }
 
+export const getProject = (id: string) => db.projects.get(id)
 export const currentProject = () => db.projects.where('active').equals(1).first()
 export const projects = () => db.projects.orderBy('updatedAt').reverse().toArray()
 export const versions = (id: string) => db.mixVersions.where('projectId').equals(id).reverse().sortBy('versionNumber')
+export const recoverySnapshots = (id: string) => db.recoverySnapshots.where('projectId').equals(id).reverse().sortBy('createdAt')
 
 export function activate(project: Project) {
   return db.transaction('rw', db.projects, async () => {
+    const existing = await db.projects.get(project.id)
     await db.projects.where('active').equals(1).modify({ active: 0 })
-    await db.projects.put({ ...project, active: 1, updatedAt: Date.now() })
+    if (existing) {
+      return (await db.projects.update(project.id, { active: 1, updatedAt: Date.now() })) ? (await db.projects.get(project.id))! : existing
+    }
+    const next = { ...project, active: 1, revision: project.revision || 1 }
+    await db.projects.add(next)
+    return next
+  })
+}
+export function renameProject(projectId: string, title: string) {
+  return db.transaction('rw', db.projects, async () => {
+    const existing = await db.projects.get(projectId)
+    if (!existing) throw Error('Project no longer exists.')
+    const next = {
+      ...existing, title: title.trim() || 'Untitled project',
+      revision: (existing.revision || 1) + 1, updatedAt: Date.now(),
+    }
+    await db.projects.put(next)
+    notifyProjectChanged(projectId, next.revision)
+    return next
   })
 }
 export function deleteProject(id: string) {
-  return db.transaction('rw', db.projects, db.mixVersions, async () => {
+  return db.transaction('rw', db.projects, db.mixVersions, db.recoverySnapshots, async () => {
     await db.mixVersions.where('projectId').equals(id).delete()
+    await db.recoverySnapshots.where('projectId').equals(id).delete()
     await db.projects.delete(id)
+    notifyProjectChanged(id, 0)
   })
 }
 export function saveVersion(project: Project, label: string, notes = '') {
@@ -64,18 +146,65 @@ export function saveVersion(project: Project, label: string, notes = '') {
   })
 }
 
+export async function saveRecoverySnapshot(
+  project: Project,
+  label: string,
+  sourceVersion?: Pick<MixVersion, 'id' | 'versionNumber' | 'label'>,
+) {
+  await db.recoverySnapshots.add({
+    ...structuredClone(draftOf(project)),
+    id: crypto.randomUUID(),
+    projectId: project.id,
+    label,
+    sourceVersionNumber: sourceVersion?.versionNumber ?? null,
+    sourceVersionLabel: sourceVersion?.label ?? null,
+    createdAt: Date.now(),
+  })
+}
+
+export function replaceProjectDraft(projectId: string, expectedRevision: number, draft: Draft) {
+  return db.transaction('rw', db.projects, async () => {
+    const existing = await db.projects.get(projectId)
+    if (!existing) throw Error('Project no longer exists.')
+    if ((existing.revision || 1) !== expectedRevision) throw new DraftConflictError(existing)
+    const next: Project = {
+      ...existing, ...structuredClone(draftOf(draft)),
+      revision: (existing.revision || 1) + 1, updatedAt: Date.now(),
+    }
+    await db.projects.put(next)
+    notifyProjectChanged(projectId, next.revision)
+    return next
+  })
+}
+
 export function autosaver() {
   let timer: ReturnType<typeof setTimeout> | undefined
-  let pending: { id: string; draft: Draft; done: (saved: boolean) => void } | undefined
+  let pending: { id: string; revision: number; draft: Draft; done: (saved: boolean) => void } | undefined
   let writing = Promise.resolve()
+  let tracked: { id: string; revision: number } | undefined
+
   function flush() {
     clearTimeout(timer)
     if (pending) {
-      const { id, draft, done } = pending
+      const { id, revision, draft, done } = pending
       pending = undefined
       writing = writing.catch(() => {}).then(async () => {
-        const changed = await db.projects.update(id, { ...draftOf(draft), updatedAt: Date.now() })
-        if (!changed) throw Error('Project no longer exists.')
+        const next = await db.transaction('rw', db.projects, async () => {
+          const existing = await db.projects.get(id)
+          if (!existing) throw Error('Project no longer exists.')
+          // Use the latest revision this tab wrote so queued edits built from
+          // an older UI snapshot still save in order within this tab.
+          const expected = tracked?.id === id ? tracked.revision : revision
+          if ((existing.revision || 1) !== expected) throw new DraftConflictError(existing)
+          const updated: Project = {
+            ...existing, ...structuredClone(draftOf(draft)),
+            revision: expected + 1, updatedAt: Date.now(),
+          }
+          await db.projects.put(updated)
+          return updated
+        })
+        tracked = { id, revision: next.revision }
+        notifyProjectChanged(id, next.revision)
       })
       void writing.then(() => done(true), () => done(false))
     }
@@ -83,9 +212,28 @@ export function autosaver() {
   }
   return {
     flush,
-    schedule(id: string, draft: Draft, done: (saved: boolean) => void) {
-      if (pending && pending.id !== id) void flush()
-      pending = { id, draft, done }
+    cancel(id: string) {
+      if (!pending || pending.id !== id) return
+      const { done } = pending
+      clearTimeout(timer)
+      pending = undefined
+      done(true)
+    },
+    discard(id: string) {
+      if (!pending || pending.id !== id) return
+      clearTimeout(timer)
+      pending = undefined
+    },
+    track(project: Project) {
+      tracked = { id: project.id, revision: project.revision || 1 }
+    },
+    revisionOf(id: string) {
+      return tracked?.id === id ? tracked.revision : undefined
+    },
+    schedule(id: string, revision: number, draft: Draft, done: (saved: boolean) => void) {
+      if (pending && (pending.id !== id || pending.revision !== revision)) void flush()
+      tracked = { id, revision }
+      pending = { id, revision, draft, done }
       clearTimeout(timer)
       timer = setTimeout(() => void flush(), 350)
     },

@@ -3,33 +3,37 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   IconArrowLeft, IconCheck, IconChevronDown, IconDownload, IconExternalLink, IconFile,
   IconFolder, IconLayers, IconShieldCheck, Fingerprint,
-  StudioHeading, StatusBadge, reviewKit, openVerifier, testnetTxUrl,
+  StudioHeading, StatusBadge, purchaseFileName, purchaseReference, reviewKit, openVerifier, testnetTxUrl,
 } from '@stemproof/ui'
 import { paymentSummary, type PayoutWallet } from '@stemproof/stellar'
 import { Turntable } from '../timeline/Turntable'
 import { LicenseFace, PayoutTotal } from './LicenseFace'
 import { formatXlm, totalStroops } from '../orders/money'
 import { download, enc, issue } from './api'
-import { recover, sign, type Journal } from './payment'
+import { exportEdition, recover, type Journal } from './payment'
+import { recutEligibility } from '../recut/eligibility'
+import type { Mode } from '../export/eligibility'
 
-type Props = { returnLabel?: string; wallet: PayoutWallet | undefined }
+type Props = { returnLabel?: string; wallet: PayoutWallet | undefined; refreshOrders?: () => void }
 
-function ReviewFiles({ brief, setup }: Pick<Journal, 'brief' | 'setup'>) {
+function ReviewFiles({ j }: { j: Journal }) {
+  const fileBrief = purchaseFileName(j.txHash, 'brief')
+  const kit = purchaseFileName(j.txHash, 'review-kit')
   return (
     <details className="license-review">
       <summary><IconFolder size={18} />Offline review files<IconChevronDown size={18} /></summary>
       <p>Send the brief and review kit separately from the WAV. The kit contains the trust policy and validator list.</p>
       <div className="review-files">
-        <button type="button" aria-label="Download campaign brief, brief.json"
-          onClick={() => download('brief.json', enc(brief))}>
+        <button type="button" aria-label={'Download campaign brief, ' + fileBrief}
+          onClick={() => download(fileBrief, enc(j.brief))}>
           <IconFile size={20} />
-          <span>Campaign brief<small>brief.json</small></span>
+          <span>Campaign brief<small>{fileBrief}</small></span>
           <IconDownload size={17} />
         </button>
-        <button type="button" aria-label="Download review kit, review-kit.spteam"
-          onClick={() => download('review-kit.spteam', reviewKit(setup.policy, setup.validators))}>
+        <button type="button" aria-label={'Download review kit, ' + kit}
+          onClick={() => download(kit, reviewKit(j.setup.policy, j.setup.validators))}>
           <IconLayers size={20} />
-          <span>Review kit<small>review-kit.spteam</small></span>
+          <span>Review kit<small>{kit}</small></span>
           <IconDownload size={17} />
         </button>
         <a href="./downloads/verifier.html" download aria-label="Download offline verifier, verifier.html">
@@ -42,7 +46,7 @@ function ReviewFiles({ brief, setup }: Pick<Journal, 'brief' | 'setup'>) {
   )
 }
 
-export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' }: Props & { entry: Journal; close: () => void }) {
+export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio', refreshOrders }: Props & { entry: Journal; close: () => void }) {
   const [j, set] = useState(entry),
     [status, message] = useState(''),
     [error, fail] = useState('')
@@ -52,22 +56,26 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
   useEffect(() => {
     const ctrl = new AbortController()
     if (!wallet || wallet.account !== entry.account) return
-    void recover(entry, wallet, ctrl.signal, set, message).catch((e) => {
+    void recover(entry, wallet, ctrl.signal, (next) => {
+      set(next)
+      if (next.proof) refreshOrders?.()
+    }, message).catch((e) => {
       if (!ctrl.signal.aborted) {
         message('')
         fail(issue(e))
       }
     })
     return () => ctrl.abort()
-  }, [entry, retry, wallet])
-  async function exportFile(recut: boolean) {
+  }, [entry, retry, wallet, refreshOrders])
+  async function exportFile(recut: boolean, mode: Mode) {
     if (!wallet) return
     wait(true)
     fail('')
     try {
-      const bytes = await sign(j, wallet, recut)
-      const name = recut ? 'recut.wav' : 'licensed.wav'
-      save(new File([bytes], name, { type: 'audio/wav' }))
+      const { bytes, digest } = await exportEdition(j, wallet, recut, mode)
+      const name = purchaseFileName(j.txHash, mode, { recut, digest })
+      const next = new File([bytes], name, { type: mode === 'backup' ? 'application/octet-stream' : 'audio/wav' })
+      save(next)
       download(name, bytes)
     } catch (e) {
       fail(issue(e))
@@ -85,6 +93,16 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
   ]
   const currentStep = steps.findIndex(step => !step.done)
   const progress = j.expired ? 'Expired' : j.attempt?.stage === 'failed' ? 'Failed' : error ? 'Needs review' : 'Checking'
+  const recut = useMemo(() => {
+    if (j.mix.masterFrames < 288000) {
+      return { allowed: false, blockers: ['The mix must last at least six seconds.'] }
+    }
+    return recutEligibility(j.mix, j.order.privateTerms.map((terms, slot) => ({
+      flags: terms.flags,
+      frames: j.masters?.[slot]?.frames ?? j.stems[slot]?.frames ?? 0,
+      label: j.stems[slot]?.artistName ?? 'Track ' + (slot + 1),
+    })))
+  }, [j.mix, j.masters, j.order.privateTerms, j.stems])
   return (
     <>
       <StudioHeading title={j.brief.label} actions={
@@ -102,7 +120,8 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
         <div className="license-delivery">
           <h2>WAV delivery</h2>
           <LicenseFace campaign={j.campaignName ?? j.brief.label} client={j.clientName ?? ''}
-            frames={j.mix.masterFrames} recuts={j.order.privateTerms.every(t => t.flags & 64)} />
+            frames={j.mix.masterFrames} recuts={recut.allowed}
+            recutNote={recut.allowed ? undefined : recut.blockers[0]} />
           <ol className="license-steps">
             {steps.map((step, index) => (
               <li key={step.name} aria-current={index === currentStep ? 'step' : undefined}>
@@ -138,20 +157,35 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
           )}
           {ready && (
             <>
-              <p>Share the private WAV only with the named recipient.</p>
+              <p>Share the private WAV only with the named recipient. Purchase reference: <code>{purchaseReference(j.txHash)}</code></p>
               <div className="license-downloads">
                 <button
                   className="fc-btn fc-btn-primary"
                   disabled={busy || wallet?.account !== j.account}
-                  onClick={() => exportFile(false)}
+                  onClick={() => exportFile(false, 'private')}
                 >
                   {busy ? 'Signing…' : 'Sign & download licensed WAV'}
                 </button>
-                {j.mix.masterFrames > 288000 && j.order.privateTerms.every((t) => t.flags & 64) && (
+                <button
+                  className="fc-btn fc-btn-secondary"
+                  disabled={busy || wallet?.account !== j.account}
+                  onClick={() => exportFile(false, 'listening')}
+                >
+                  Download listening WAV
+                </button>
+                <button
+                  className="fc-btn fc-btn-secondary"
+                  disabled={busy || wallet?.account !== j.account}
+                  onClick={() => exportFile(false, 'backup')}
+                >
+                  Download evidence backup
+                </button>
+                {j.mix.masterFrames >= 288000 && (
                   <button
                     className="fc-btn fc-btn-secondary"
-                    disabled={busy || wallet?.account !== j.account}
-                    onClick={() => exportFile(true)}
+                    disabled={busy || wallet?.account !== j.account || !recut.allowed}
+                    title={recut.allowed ? undefined : recut.blockers.join(' ')}
+                    onClick={() => exportFile(true, 'private')}
                   >
                     Create 6s recut
                   </button>
@@ -162,7 +196,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
                     onClick={() =>
                       openVerifier({
                         wav: file,
-                        brief: new File([enc(j.brief)], 'brief.json', { type: 'application/json' }),
+                        brief: new File([enc(j.brief)], purchaseFileName(j.txHash, 'brief'), { type: 'application/json' }),
                         policy: new File([j.setup.policy], 'policy.json', { type: 'application/json' }),
                         validators: new File([j.setup.validators], 'validators.toml', { type: 'text/plain' }),
                       })
@@ -172,6 +206,8 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
                   </button>
                 )}
               </div>
+              {!recut.allowed && <p className="sp-field-hint">6s recut unavailable: {recut.blockers[0]}</p>}
+              <p className="sp-field-hint">Listening WAV has no embedded evidence. Private WAV and evidence backup require source handoff permission.</p>
             </>
           )}
         </div>
@@ -215,7 +251,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio' 
             <Fingerprint label="Transaction" value={j.txHash} />
           </div>
         </div>
-        {ready && <ReviewFiles brief={j.brief} setup={j.setup} />}
+        {ready && <ReviewFiles j={j} />}
       </section>
     </>
   )

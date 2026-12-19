@@ -25,7 +25,7 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
     body.set('metadata', JSON.stringify({
       ...await auth('create_review'), projectTitle: 'Cut', campaignLabel: 'Spring',
       expiresInHours: 1, deliverableAllowed, versions: [{
-        label: 'First', notes: '', recipeHex: '01000003a980' + '00'.repeat(51), durationSeconds: 5,
+        versionNumber: 1, label: 'First', notes: '', recipeHex: '01000003a980' + '00'.repeat(51), durationSeconds: 5,
       }],
     }))
     body.set('v0', new Blob([wav]), 'preview.wav')
@@ -54,6 +54,11 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
     const broken = await form()
     broken.set('v0', new Blob([signed]), 'private.wav')
     expect((await post(base, broken)).status).toBe(400)
+    const duplicateNumber = await form()
+    const meta = JSON.parse(String(duplicateNumber.get('metadata')))
+    meta.versions = [meta.versions[0], { ...meta.versions[0], label: 'Second' }]
+    duplicateNumber.set('metadata', JSON.stringify(meta))
+    expect((await post(base, duplicateNumber)).status).toBe(400)
     expect([...files.keys()].some(k => k.startsWith('reviews/'))).toBe(false)
     const oversized = await form()
     oversized.set('v0', new Blob([new Uint8Array(24 * 1024 ** 2 + 1)]), 'oversized.wav')
@@ -82,6 +87,7 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
     expect((await app.request(base + '/' + 'a'.repeat(43))).status).toBe(404)
     const info = await (await app.request(path)).json()
     expect(JSON.stringify(info)).not.toContain(owner.publicKey())
+    expect(info.versions[0].versionNumber).toBe(1)
     const versionId = info.versions[0].id
     const audio = path + '/versions/' + versionId + '/audio'
     const response = await app.request(audio)
@@ -121,5 +127,42 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
     await pruneReviews(sql, storage)
     expect([...files.keys()].some(k => k.startsWith('reviews/'))).toBe(false)
     expect((await app.request(path)).status).toBe(410)
+  } finally { await db.close() }
+}, 30000)
+
+test('preserves original project version numbers when sharing selected versions', async () => {
+  const { app, db } = await dashboardCatalog()
+  const base = '/api/v2/reviews'
+  const owner = Keypair.random()
+  async function auth(action: string) {
+    const wallet = owner.publicKey()
+    const response = await app.request('/api/v2/auth/nonce', {
+      method: 'POST', body: JSON.stringify({ wallet, action, resourceId: wallet }),
+    })
+    const { nonceId, message } = await response.json()
+    return { wallet, nonceId, signature: Buffer.from(owner.signMessage(Buffer.from(message))).toString('hex') }
+  }
+  try {
+    const wav7 = Buffer.from(generateStereoWav(5, 48000))
+    const wav2 = Buffer.from(generateStereoWav(4, 48000))
+    const body = new FormData()
+    body.set('metadata', JSON.stringify({
+      ...await auth('create_review'), projectTitle: 'Numbered', campaignLabel: 'Spring',
+      expiresInHours: 1, deliverableAllowed: false,
+      versions: [
+        { versionNumber: 7, label: 'Final', notes: '', recipeHex: '01000003a980' + '00'.repeat(51), durationSeconds: 5 },
+        { versionNumber: 2, label: 'Draft', notes: '', recipeHex: '01000002ee00' + '00'.repeat(51), durationSeconds: 4 },
+      ],
+    }))
+    body.set('v0', new Blob([wav7]), 'preview.wav')
+    body.set('v1', new Blob([wav2]), 'preview.wav')
+    const created = await app.request(base, { method: 'POST', body })
+    expect(created.status).toBe(201)
+    const { token } = await created.json()
+    const info = await (await app.request(base + '/' + token)).json()
+    expect(info.versions.map((v: { versionNumber: number; label: string }) => [v.versionNumber, v.label]))
+      .toEqual([[2, 'Draft'], [7, 'Final']])
+    const audio = await app.request(base + '/' + token + '/versions/' + info.versions[0].id + '/audio')
+    expect(Buffer.from(await audio.arrayBuffer()).equals(wav2)).toBe(true)
   } finally { await db.close() }
 }, 30000)

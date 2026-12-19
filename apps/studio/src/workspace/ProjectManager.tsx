@@ -3,7 +3,10 @@ import { Select, IconCheck, IconChevronDown, IconCopy, IconEdit, IconPlus, IconT
 import { RecordingCover } from '../catalog/RecordingCover'
 import { duration } from '../timeline/units'
 import { parts, type Stem } from '../catalog/api'
-import { deleteProject, draftOf, newProject, projects, saveVersion, versions, type MixVersion, type Project } from './store'
+import {
+  deleteProject, projects, recoverySnapshots, saveVersion, versions,
+  type MixVersion, type Project, type RecoverySnapshot,
+} from './store'
 import './projects.css'
 
 const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
@@ -39,13 +42,20 @@ type Props = {
   project: Project
   catalog: Stem[]
   onCreate: (title: string) => Promise<void>
-  onSelect: (next: Project) => Promise<void>
+  onOpen: (next: Project) => Promise<void>
+  onRename: (title: string) => Promise<void>
+  onDuplicate: (title: string) => Promise<void>
+  onRestoreVersion: (version: MixVersion) => Promise<void>
+  onRestoreSnapshot: (snapshot: RecoverySnapshot) => Promise<void>
 }
 
-export function ProjectManager({ close, project, catalog, onCreate, onSelect }: Props) {
+export function ProjectManager({
+  close, project, catalog, onCreate, onOpen, onRename, onDuplicate, onRestoreVersion, onRestoreSnapshot,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [items, setItems] = useState<Project[]>([])
   const [history, setHistory] = useState<MixVersion[]>([])
+  const [snapshots, setSnapshots] = useState<RecoverySnapshot[]>([])
   const [label, setLabel] = useState('')
   const [compare, setCompare] = useState('')
   const [against, setAgainst] = useState('')
@@ -62,6 +72,8 @@ export function ProjectManager({ close, project, catalog, onCreate, onSelect }: 
   const matches = items.filter(p => [p.title, p.clientName, p.campaignName].some(text => text.toLowerCase().includes(term)))
   const selected = history.find(v => v.id === compare)
   const other = items.find(p => p.id !== project.id)
+  const missing = (p: Pick<Project, 'stemIds'>) => p.stemIds.some((id, slot) =>
+    !catalog.some(s => s.id === id && s.grant.slot === slot && s.active !== false))
 
   useLayoutEffect(() => {
     const node = dialog.current!
@@ -78,9 +90,10 @@ export function ProjectManager({ close, project, catalog, onCreate, onSelect }: 
     let current = true
     setCompare('')
     setLabel('')
-    void Promise.all([projects(), versions(project.id)]).then(([all, saved]) => {
-      if (current) { setItems(all); setHistory(saved) }
-    }).catch(() => { if (current) fail('Could not read projects. Check browser storage.') })
+    void Promise.all([projects(), versions(project.id), recoverySnapshots(project.id)])
+      .then(([all, saved, backups]) => {
+        if (current) { setItems(all); setHistory(saved); setSnapshots(backups) }
+      }).catch(() => { if (current) fail('Could not read projects. Check browser storage.') })
     return () => { current = false }
   }, [project.id])
 
@@ -108,7 +121,7 @@ export function ProjectManager({ close, project, catalog, onCreate, onSelect }: 
 
   function open(next: Project) {
     if (next.id === project.id) close()
-    else void run(async () => { await onSelect(next); close() })
+    else void run(async () => { await onOpen(next); close() })
   }
 
   return <dialog ref={dialog} aria-label="Projects" className="project-picker"
@@ -136,17 +149,19 @@ export function ProjectManager({ close, project, catalog, onCreate, onSelect }: 
         <div className="project-rows" role="group" aria-label="Open project">
           {matches.map(p => {
             const current = p.id === project.id
+            const missingStem = missing(p)
             return <button key={p.id} ref={current ? activeRow : undefined} aria-current={current} title={p.title}
-              aria-label={(current ? 'Current project · ' : 'Open project · ') + p.title}
+              aria-label={(current ? 'Current project · ' : 'Open project · ') + p.title + (missingStem ? ' · recording unavailable' : '')}
               onClick={() => open(p)}>
               <span className="project-art" aria-hidden="true">
-                {p.stemIds.map(id => {
-                  const stem = catalog.find(s => s.id === id)
-                  return stem && <RecordingCover key={id} stem={stem} />
+                {p.stemIds.map((id, slot) => {
+                  const stem = catalog.find(s => s.id === id && s.grant.slot === slot && s.active !== false)
+                  return stem && <RecordingCover key={id + slot} stem={stem} />
                 })}
               </span>
               <span><strong>{p.title}</strong>
-                <small>{current ? 'Current mix' : p.campaignName || new Date(p.updatedAt).toLocaleDateString()}</small>
+                <small>{current ? 'Current mix' : p.campaignName || new Date(p.updatedAt).toLocaleDateString()}
+                  {missingStem && ' · Recording unavailable'}</small>
               </span>
               {current && <IconCheck size={15} />}
             </button>
@@ -178,7 +193,7 @@ export function ProjectManager({ close, project, catalog, onCreate, onSelect }: 
             <div className="sg-row">
               <button className={secondary} autoFocus onClick={cancelAction}>Cancel</button>
               <button className={secondary} onClick={() => void run(async () => {
-                await onSelect(other)
+                await onOpen(other)
                 await deleteProject(project.id)
                 close()
               })}>Confirm deletion</button>
@@ -189,12 +204,12 @@ export function ProjectManager({ close, project, catalog, onCreate, onSelect }: 
             if (!name) return
             void run(async () => {
               if (action === 'rename') {
-                await onSelect({ ...project, title: name })
+                await onRename(name)
                 setItems(all => all.map(p => p.id === project.id ? { ...p, title: name } : p))
                 cancelAction()
               } else {
                 if (action === 'create') await onCreate(name)
-                else await onSelect(newProject(name, project))
+                else await onDuplicate(name)
                 close()
               }
             })
@@ -217,11 +232,11 @@ export function ProjectManager({ close, project, catalog, onCreate, onSelect }: 
                 <span className="sp-mono">{duration(project.arrangement.masterFrames)}</span>
               </div>
               {project.arrangement.tracks.map((track, i) => {
-                const stem = catalog.find(s => s.id === project.stemIds[i])
+                const stem = catalog.find(s => s.id === project.stemIds[i] && s.grant.slot === i && s.active !== false)
                 const length = project.arrangement.masterFrames
                 return <div key={i} className="draft-part" data-slot={i}>
                   {stem ? <RecordingCover stem={stem} /> : <span />}
-                  <span>{stem?.title ?? parts[i]}</span>
+                  <span>{stem?.title ?? 'Unavailable · ' + parts[i]}</span>
                   <span className="draft-span" aria-hidden="true">
                     <span style={{
                       marginLeft: track.startFrame / length * 100 + '%',
@@ -254,11 +269,25 @@ export function ProjectManager({ close, project, catalog, onCreate, onSelect }: 
                 <button className={ghost} aria-label={'Compare ' + v.label} aria-expanded={compare === v.id}
                   onClick={() => { setCompare(compare === v.id ? '' : v.id); setAgainst(history.find(h => h.id !== v.id)?.id ?? '') }}>Compare</button>
                 <button className={secondary} aria-label={'Restore ' + v.label} onClick={() => void run(async () => {
-                  await onSelect({ ...project, ...draftOf(v) })
+                  await onRestoreVersion(v)
                   close()
                 })}>Restore</button>
               </div>
             </li>)}</ol>
+            {!!snapshots.length && <>
+              <h4>Recovery snapshots</h4>
+              <p className="sp-field-hint">Saved automatically before restoring a version or snapshot.</p>
+              <ol className="pw-history pw-recovery-snapshots">{snapshots.map(snapshot => <li key={snapshot.id}>
+                <div><strong>{snapshot.label}</strong>
+                  <p className="sp-field-hint">{new Date(snapshot.createdAt).toLocaleString()}</p>
+                </div>
+                <button className={secondary} aria-label={'Restore recovery snapshot from ' + new Date(snapshot.createdAt).toLocaleString()}
+                  onClick={() => void run(async () => {
+                    await onRestoreSnapshot(snapshot)
+                    close()
+                  })}>Restore</button>
+              </li>)}</ol>
+            </>}
             {selected && <>
               <label>Compare {selected.label} with
                 <Select ref={comparison} value={against} onChange={e => setAgainst(e.target.value)}>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   AppShell, SleevePrint, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
-  reviewKit, reviewRequest, reviewStatus, submitDecision, testnetTxUrl, Unavailable,
+  purchaseFileName, reviewKit, reviewRequest, reviewStatus, submitDecision, testnetTxUrl, Unavailable,
   type ClientSession, type ReviewDecision,
 } from '@stemproof/ui'
 import { Mark } from '@stemproof/ui/site'
@@ -38,7 +38,20 @@ export default function ClientReview({ token }: { token: string }) {
   const note = version ? notesByVersion[version.id] ?? '' : ''
   const duration = version?.durationSeconds ?? 0
   const comments = data?.comments.filter(c => c.versionId === version?.id) ?? []
-  const versionLabel = (id: string | null) => data?.versions.find(v => v.id === id)?.label
+  const versionTag = (id: string | null | undefined) => {
+    if (!id) return undefined
+    const match = data?.versions.find(v => v.id === id)
+    return match ? `V${match.versionNumber} · ${match.label}` : undefined
+  }
+  const mismatch = Boolean(
+    data &&
+    data.status === 'approved' &&
+    data.deliverableAllowed &&
+    data.deliveryVersionId &&
+    data.decisionVersionId !== data.deliveryVersionId,
+  )
+  const approvalLabel = versionTag(data?.decisionVersionId) ?? 'another version'
+  const deliveryLabel = versionTag(data?.deliveryVersionId) ?? 'an older licensed version'
 
   function report(e: unknown) {
     if (e instanceof Unavailable) { unavailable(true); setData(undefined) }
@@ -86,15 +99,28 @@ export default function ClientReview({ token }: { token: string }) {
     // Recheck access even for locally assembled setup files.
     const latest = await fetchReview(token)
     if (!latest.deliverableAllowed || !latest.reviewKitJson || !latest.briefJson) throw new Unavailable()
+    if (latest.status === 'approved' && latest.deliveryVersionId &&
+        latest.decisionVersionId !== latest.deliveryVersionId) {
+      throw Error('The approved version does not match this licensed delivery. Ask the producer for a new review link.')
+    }
+    const hash = latest.txHash ?? data?.txHash ?? ''
     const kit = JSON.parse(latest.reviewKitJson)
-    const brief = new File([latest.briefJson], 'brief.json', { type: 'application/json' })
+    const brief = new File([latest.briefJson], purchaseFileName(hash, 'brief'), { type: 'application/json' })
     if (action === 'brief') return download(brief)
     const enc = new TextEncoder()
-    if (action === 'kit') return download(new File([reviewKit(enc.encode(kit.policy), enc.encode(kit.validators))], 'review-kit.spteam'))
+    if (action === 'kit') {
+      return download(new File([reviewKit(enc.encode(kit.policy), enc.encode(kit.validators))],
+        purchaseFileName(hash, 'review-kit')))
+    }
     const response = await reviewRequest(token, '/deliverable')
-    const wav = new File([await response.blob()], 'licensed.wav', { type: 'audio/wav' })
+    const wav = new File([await response.blob()], purchaseFileName(hash, 'private'), { type: 'audio/wav' })
     if (action === 'wav') return download(wav)
-    openVerifier({ wav, brief, policy: new File([kit.policy], 'policy.json'), validators: new File([kit.validators], 'validators.toml') })
+    openVerifier({
+      wav,
+      brief,
+      policy: new File([kit.policy], purchaseFileName(hash, 'brief').replace(/-brief\.json$/, '-policy.json'), { type: 'application/json' }),
+      validators: new File([kit.validators], purchaseFileName(hash, 'brief').replace(/-brief\.json$/, '-validators.toml'), { type: 'text/plain' }),
+    })
   }
   const disabled = busy || !authorName.trim()
   return <AppShell className="viewer" groups={[]} hideHelp headerLeft={
@@ -123,6 +149,12 @@ export default function ClientReview({ token }: { token: string }) {
                 Link expires {new Date(data.expiresAt).toLocaleString()}</p>
             </div>
           </header>
+          {mismatch && <section className="fc-band cr-mismatch" role="alert" aria-label="Approval and delivery mismatch">
+            <h2>Approved version does not match the licensed download</h2>
+            <p>You approved {approvalLabel}. The licensed delivery on this link is {deliveryLabel}.
+              {' '}Downloads are locked to prevent delivering the wrong recording. Ask the producer for a new review link
+              with the licensed {approvalLabel} delivery.</p>
+          </section>}
           <div className="fc-console cr-console">
             <section className="fc-band cr-deck">
               <div className="fc-segmented" role="group" aria-label="Mix versions">
@@ -169,7 +201,7 @@ export default function ClientReview({ token }: { token: string }) {
                 <time className="duration numeric">{formatAudioTime(duration)}</time>
               </div>
               <div className="cr-review-bar">
-                <p role="status" className="cr-verdict" data-decision={data.status}>{[reviewStatus[data.status], versionLabel(data.decisionVersionId), data.decisionAuthor].filter(Boolean).join(' · ')}</p>
+                <p role="status" className="cr-verdict" data-decision={data.status}>{[reviewStatus[data.status], versionTag(data.decisionVersionId), data.decisionAuthor].filter(Boolean).join(' · ')}</p>
                 <div className="fc-segmented" role="group" aria-label="Review view">
                   {(data.deliverableAllowed && data.txHash ? ['Listen','Comments','Delivery'] : ['Listen','Comments']).map(tab =>
                     <button key={tab} aria-pressed={view === tab} onClick={() => show(tab)}>
@@ -202,6 +234,10 @@ export default function ClientReview({ token }: { token: string }) {
               <section className="fc-band" hidden={view !== 'Listen'}>
                 <h2>Decision · {version.label}</h2>
                 {data.decisionNote && <p>{data.decisionNote}</p>}
+                {data.deliverableAllowed && data.deliveryVersionId && data.deliveryVersionId !== version.id &&
+                  <p className="sp-alert sp-alert-warn">This link’s licensed download is {versionTag(data.deliveryVersionId)},
+                    {' '}not {versionTag(version.id)}. Approving {versionTag(version.id)} will lock downloads until the
+                    producer sends a link with the matching license.</p>}
                 <label>Decision note (optional)<input className="sp-input" disabled={busy} value={note} maxLength={1500} onChange={e => setNote({ ...notesByVersion, [version.id]: e.target.value })} /></label>
                 <div className="cr-row">
                   <button className={primary} disabled={disabled} onClick={() => run(() => decide('approved'))}>Approve</button>
@@ -211,18 +247,23 @@ export default function ClientReview({ token }: { token: string }) {
               </section>
             </div>
             {data.deliverableAllowed && data.txHash && <section hidden={view !== 'Delivery'} className="fc-band cr-delivery">
-              <h2>Licensed delivery · {versionLabel(data.deliveryVersionId)}</h2>
-              <p>Checked against the supplied brief and <a href={testnetTxUrl(data.txHash)} target="_blank" rel="noreferrer">Stellar Testnet payment</a>.
-                {' '}Confirm the brief and trust files independently before use.</p>
+              <h2>Licensed delivery · {versionTag(data.deliveryVersionId) ?? deliveryLabel}</h2>
+              {mismatch ? <div className="sp-alert sp-alert-fail">
+                <strong>Approval mismatch. Downloads are locked.</strong>
+                <p>You approved {approvalLabel}, but this download is {deliveryLabel}. Delivering it would send the wrong
+                  licensed recording. Ask the producer for a new review link with the licensed {approvalLabel} delivery.</p>
+              </div> : <p>Checked against the supplied brief and <a href={testnetTxUrl(data.txHash)} target="_blank" rel="noreferrer">Stellar Testnet payment</a>.
+                {' '}Confirm the brief and trust files independently before use.</p>}
               <div className="cr-row">
-                <button disabled={busy} className={primary} onClick={() => run(() => deliver('wav'))}>Download WAV</button>
-                <button disabled={busy} className={secondary} onClick={() => run(() => deliver('brief'))}>Download brief</button>
-                <button disabled={busy} className={secondary} onClick={() => run(() => deliver('kit'))}>Download review kit</button>
+                <button disabled={busy || mismatch} className={primary} onClick={() => run(() => deliver('wav'))}>Download WAV</button>
+                <button disabled={busy || mismatch} className={secondary} onClick={() => run(() => deliver('brief'))}>Download brief</button>
+                <button disabled={busy || mismatch} className={secondary} onClick={() => run(() => deliver('kit'))}>Download review kit</button>
               </div>
               <div className="cr-row">
-                <a className={secondary} href="./downloads/verifier.html" download>Offline verifier</a>
+                {mismatch ? <span className={secondary} aria-disabled="true">Offline verifier</span>
+                  : <a className={secondary} href="./downloads/verifier.html" download>Offline verifier</a>}
               </div>
-              <button className="cr-verify" disabled={busy} onClick={() => run(() => deliver('verify'))}>Verify deliverable in offline verifier</button>
+              <button className="cr-verify" disabled={busy || mismatch} onClick={() => run(() => deliver('verify'))}>Verify deliverable in offline verifier</button>
             </section>}
             {busy && <p role="status" className="fc-band">Updating review…</p>}
           </div>

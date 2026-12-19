@@ -5,6 +5,8 @@ import { LicenseFace } from '../catalog/LicenseFace'
 import { useWallet } from '../wallet/WalletContext'
 import { parts } from '../catalog/api'
 import type { Journal } from '../catalog/payment'
+import { recutEligibility } from '../recut/eligibility'
+import { RecoveryDialog } from './RecoveryDialog'
 import { licenseStatus } from './store'
 
 type Props = {
@@ -13,6 +15,7 @@ type Props = {
   remote: { tx_hash: string; ledger: number }[]
   onExport: (entry: Journal) => void
   onLicense: (entry: Journal) => Promise<void>
+  onOrdersChanged?: () => void
   busy: boolean
 }
 
@@ -25,12 +28,13 @@ export function licenseWindow(entry: Journal) {
 }
 const timestamp = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 19).replace('T', ' ')
 
-export function PurchasedLibrary({ account, orders, remote, onExport, onLicense, busy }: Props) {
+export function PurchasedLibrary({ account, orders, remote, onExport, onLicense, onOrdersChanged, busy }: Props) {
   const { setPickerOpen } = useWallet()
   const [query, search] = useState('')
   const [now, tick] = useState(Date.now)
   const [error, fail] = useState('')
   const [opening, setOpening] = useState(false)
+  const [recovery, setRecovery] = useState<{ mode: 'export' | 'import' }>()
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 1000)
     return () => clearInterval(timer)
@@ -65,13 +69,28 @@ export function PurchasedLibrary({ account, orders, remote, onExport, onLicense,
       <span role="status" className="sp-field-hint">{matches.length} of {settled.length} {settled.length === 1 ? 'license' : 'licenses'}</span>
       {term && <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => search('')}>Clear search</button>}
     </div>}
+    {account && <div className="sg-row library-tools library-recovery-tools">
+      <span className="sp-field-hint">Private order data stays in this browser. Export an encrypted copy to recover it elsewhere.</span>
+      <button className="fc-btn fc-btn-secondary fc-btn-sm" disabled={opening || busy}
+        onClick={() => setRecovery({ mode: 'export' })}>Export recovery</button>
+      <button className="fc-btn fc-btn-secondary fc-btn-sm" disabled={opening || busy}
+        onClick={() => setRecovery({ mode: 'import' })}>Import recovery</button>
+    </div>}
+    {account && recovery && <RecoveryDialog account={account} open={true} mode={recovery.mode}
+      onClose={() => setRecovery(undefined)} onImported={() => onOrdersChanged?.()} />}
     {matches.map(j => {
       const { start, end } = licenseWindow(j)
       const status = licenseStatus(start, end, now / 1000)
+      const recut = recutEligibility(j.mix, j.order.privateTerms.map((terms, slot) => ({
+        flags: terms.flags,
+        frames: j.stems[slot]?.frames ?? 0,
+        label: j.stems[slot]?.artistName ?? 'Track ' + (slot + 1),
+      })))
       return <article className="sp-card sg-form pw-license" key={j.txHash}>
         <h2 className="sr-only">{j.brief.label}</h2>
         <LicenseFace campaign={j.campaignName ?? j.brief.label} client={j.clientName ?? ''}
-          frames={j.mix.masterFrames} recuts={j.order.privateTerms.every(t => t.flags & 64)} />
+          frames={j.mix.masterFrames} recuts={recut.allowed}
+          recutNote={recut.allowed ? undefined : recut.blockers[0]} />
         <div className="sg-row pw-window">
           <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
           <span className="library-period">

@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
 import { db } from '../../apps/studio/src/orders/db'
 import {
-  activate, autosaver, currentProject, deleteProject, licenseStatus, newProject, saveVersion, versions,
+  activate, autosaver, currentProject, deleteProject, licenseStatus, newProject,
+  recoverySnapshots, saveRecoverySnapshot, saveVersion, versions,
   type Draft,
 } from '../../apps/studio/src/workspace/store'
 
@@ -27,18 +28,19 @@ test('upgrade the actual standing journal without changing its keys or embedded 
     request.onsuccess = () => { request.result.close(); resolve() }
   })
   expect(await db.orders.where('account').equals('payer').first()).toEqual(row)
-  expect(db.verno).toBe(2)
-  expect(db.tables.map(t => t.name)).toEqual(expect.arrayContaining(['projects', 'mixVersions', 'favorites', 'collections']))
+  expect(db.verno).toBe(3)
+  expect(db.tables.map(t => t.name)).toEqual(expect.arrayContaining(['projects', 'mixVersions', 'recoverySnapshots', 'favorites', 'collections']))
 })
 
 test('coalesce edits for 350 ms, snapshot independently and isolate copies and deletes', async () => {
   const p = newProject('Spring', draft)
   await activate(p)
   const autosave = autosaver()
+  autosave.track(p)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
-    autosave.schedule(p.id, { ...draft, campaignName: 'Early' }, () => {})
-    autosave.schedule(p.id, { ...draft, campaignName: 'Late' }, () => {})
+    autosave.schedule(p.id, p.revision, { ...draft, campaignName: 'Early' }, () => {})
+    autosave.schedule(p.id, p.revision, { ...draft, campaignName: 'Late' }, () => {})
     await vi.advanceTimersByTimeAsync(349)
     expect((await currentProject())?.campaignName).toBe('Spring')
     await vi.advanceTimersByTimeAsync(1)
@@ -46,6 +48,7 @@ test('coalesce edits for 350 ms, snapshot independently and isolate copies and d
   } finally { vi.useRealTimers() }
   const saved = (await currentProject())!
   expect(saved.campaignName).toBe('Late')
+  expect(saved.revision).toBe(2)
   await saveVersion(saved, 'First')
   saved.arrangement.tracks[0]!.mute = true
   await saveVersion(saved, 'Muted')
@@ -56,9 +59,35 @@ test('coalesce edits for 350 ms, snapshot independently and isolate copies and d
   expect(copy.id).not.toBe(p.id)
   expect((await currentProject())?.arrangement).toEqual(saved.arrangement)
   expect(await versions(copy.id)).toEqual([])
-  await deleteProject(p.id)
+      await deleteProject(p.id)
   expect(await versions(p.id)).toEqual([])
   expect((await currentProject())?.id).toBe(copy.id)
+})
+
+test('rejects stale tab writes and preserves an automatic recovery snapshot before restore', async () => {
+  const p = newProject('Conflict', draft)
+  await activate(p)
+  const first = autosaver()
+  first.track(p)
+  await first.flush()
+  first.schedule(p.id, p.revision, { ...draft, campaignName: 'Other tab' }, () => {})
+  await first.flush()
+  const latest = (await currentProject())!
+  expect(latest.campaignName).toBe('Other tab')
+  expect(latest.revision).toBe(2)
+  const stale = autosaver()
+  stale.track(p)
+  stale.schedule(p.id, p.revision, { ...draft, campaignName: 'Old tab' }, () => {})
+  await expect(stale.flush()).rejects.toThrow('Another tab saved newer edits')
+  expect((await currentProject())?.campaignName).toBe('Other tab')
+  await saveRecoverySnapshot(latest, 'Before restoring V1 · First', { id: 'v1', versionNumber: 1, label: 'First' })
+  const snapshots = await recoverySnapshots(p.id)
+  expect(snapshots).toHaveLength(1)
+  expect(snapshots[0]).toMatchObject({
+    label: 'Before restoring V1 · First', sourceVersionNumber: 1, sourceVersionLabel: 'First',
+    campaignName: 'Other tab',
+  })
+  expect(snapshots[0]!.arrangement).toEqual(latest.arrangement)
 })
 
 test('signed windows distinguish future, 30 and 7 day reminders and expiry', () => {

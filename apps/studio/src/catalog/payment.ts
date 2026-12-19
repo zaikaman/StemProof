@@ -26,6 +26,8 @@ import { cut, SIX_SECONDS } from '../recut/cut'
 import { ReceiptClient } from '../receipts/client'
 import { verifyReceipt } from '../receipts/verify'
 import { assertListed, enc, hex, originals, record, TESTNET, trust, type Stem } from './api'
+import { write } from '../export/validate'
+import type { Mode } from '../export/eligibility'
 import { resolveCheckoutBrief, type Brief } from './brief'
 import type { MonoSource } from '../media/import'
 export {
@@ -242,19 +244,20 @@ export async function recover(
   show({ ...current, proof })
   status('Offline evidence verified')
 }
-export async function sign(j: Journal, wallet: PayoutWallet, recut: boolean) {
+export async function exportEdition(j: Journal, wallet: PayoutWallet, recut: boolean, mode: Mode) {
   if (!j.proof || wallet.account !== j.account) throw Error('Reconnect the paying wallet.')
   const { purchase, privateTerms } = j.order
   if (!j.masters || j.masters.length !== 3 || j.masters.some((s, i) => s.digest !== purchase.items[i]?.source))
     throw Error('Verify all lossless recordings before signing.')
   const arrangement = recut ? cut(j.mix, 0, SIX_SECONDS) : j.mix
   const recipe = encodeArrangement(arrangement, recut ? 1 : 0)
+  const pcm = j.masters.map((s) => s.pcm) as [Uint8Array, Uint8Array, Uint8Array]
+  const frames = j.masters.map((s) => s.frames)
   checkRecipe(
     recipe,
-    j.masters.map((s) => s.frames),
+    frames,
     privateTerms.map((t) => t.flags),
   )
-  const pcm = j.masters.map((s) => s.pcm) as [Uint8Array, Uint8Array, Uint8Array]
   const mix = renderMix(recipe, ...pcm)
   const masterDigest = JSON.parse(mix.info).hash
   mix.free()
@@ -265,14 +268,24 @@ export async function sign(j: Journal, wallet: PayoutWallet, recut: boolean) {
     masterDigest,
     signature: '00'.repeat(64),
   }
-  const manifest = { schema: 'stemproof/manifest/2', purchase, privateTerms, edition }
+  const manifest = { schema: 'stemproof/manifest/2' as const, purchase, privateTerms, edition }
   edition.signature = await wallet.signApproval('sign edition', hex(editionDigest(enc(manifest))))
-  const ctx = new DeliveryContext(enc(j.brief), j.setup.policy, j.setup.validators, j.proof)
-  try {
-    if (!JSON.parse(ctx.inspect(enc(manifest), ...pcm)).private)
-      throw Error('This edition did not pass offline verification.')
-    return new Uint8Array(ctx.write('private', enc(manifest), ...pcm))
-  } finally {
-    ctx.free()
-  }
+  const bytes = new Uint8Array(
+    write(
+      {
+        manifest,
+        sources: pcm,
+        brief: enc(j.brief),
+        policy: j.setup.policy,
+        validators: j.setup.validators,
+        proof: j.proof,
+      },
+      mode,
+    ),
+  )
+  return { bytes, digest: masterDigest }
+}
+
+export async function sign(j: Journal, wallet: PayoutWallet, recut: boolean) {
+  return (await exportEdition(j, wallet, recut, 'private')).bytes
 }

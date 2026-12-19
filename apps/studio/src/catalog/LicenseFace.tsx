@@ -3,11 +3,12 @@ import { formatXlm } from '../orders/money'
 import { duration } from '../timeline/units'
 import './license.css'
 
-export function LicenseFace({ campaign, client, frames, recuts }: {
+export function LicenseFace({ campaign, client, frames, recuts, recutNote }: {
   campaign: string
   client: string
   frames: number
   recuts: boolean
+  recutNote?: string | undefined
 }) {
   return (
     <div className="license-face">
@@ -18,6 +19,7 @@ export function LicenseFace({ campaign, client, frames, recuts }: {
         {client && <span>{client}</span>}
         <strong>{campaign || 'Campaign'}</strong>
         <span><span className="license-duration">{duration(frames)}</span> · {recuts ? '6s recuts allowed' : '6s recuts off'}</span>
+        {!recuts && recutNote && <span className="license-recut-note">{recutNote}</span>}
       </div>
     </div>
   )
