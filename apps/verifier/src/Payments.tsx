@@ -68,6 +68,11 @@ export function Payments({ review, example = false }: { review: Review; example?
           {verified ? 'Stellar testnet' : 'Unverified'}
         </StatusBadge>
       </div>
+      <p className="sp-field-hint payments-source">
+        {verified
+          ? 'Confirmed against the independent policy and validator set you loaded.'
+          : 'These claims come from the producer-supplied file. Add the brief and independent review files to confirm them.'}
+      </p>
       {example && payouts}
       {verified && (
         <div className="my-3">

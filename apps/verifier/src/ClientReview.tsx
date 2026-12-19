@@ -252,8 +252,8 @@ export default function ClientReview({ token }: { token: string }) {
                 <strong>Approval mismatch. Downloads are locked.</strong>
                 <p>You approved {approvalLabel}, but this download is {deliveryLabel}. Delivering it would send the wrong
                   licensed recording. Ask the producer for a new review link with the licensed {approvalLabel} delivery.</p>
-              </div> : <p>Checked against the supplied brief and <a href={testnetTxUrl(data.txHash)} target="_blank" rel="noreferrer">Stellar Testnet payment</a>.
-                {' '}Confirm the brief and trust files independently before use.</p>}
+              </div> : <p>Checked against the brief and trust files supplied with this review link and the <a href={testnetTxUrl(data.txHash)} target="_blank" rel="noreferrer">Stellar Testnet payment</a>.
+                {' '}These inputs come from the producer. Confirm the brief and trust files independently before use.</p>}
               <div className="cr-row">
                 <button disabled={busy || mismatch} className={primary} onClick={() => run(() => deliver('wav'))}>Download WAV</button>
                 <button disabled={busy || mismatch} className={secondary} onClick={() => run(() => deliver('brief'))}>Download brief</button>

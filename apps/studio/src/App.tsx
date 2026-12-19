@@ -54,6 +54,7 @@ function StudioAppShell() {
     url.hash = 'studio'
     history.replaceState(null, '', url)
     setRoute('#studio')
+    window.dispatchEvent(new Event('hashchange'))
     window.scrollTo(0, 0)
   }, [])
 

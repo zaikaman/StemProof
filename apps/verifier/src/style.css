@@ -36,6 +36,76 @@
   background: var(--pass);
 }
 
+.viewer .side-trust-groups {
+  display: grid;
+  gap: 8px;
+}
+
+.viewer .side-trust-group {
+  display: grid;
+  gap: 4px;
+}
+
+.viewer .dot-caption {
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--alpha-48);
+}
+
+.viewer .offline-trust-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border-loud);
+  flex: none;
+}
+
+.viewer .review-source-title,
+.viewer .trust-step-title,
+.viewer .trust-record-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.viewer .trust-record-head h3 {
+  margin: 0;
+}
+
+.viewer .trust-record-head + .values,
+.viewer .trust-record-head + p {
+  margin-top: 10px;
+}
+
+.viewer .trust-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  width: 100%;
+}
+
+.viewer .trust-source-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.viewer .master-slot-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.viewer .payments-source,
+.viewer .agreements-source {
+  margin: 4px 0 0;
+}
+
 /* Console band */
 .viewer .console-masters {
   display: grid;

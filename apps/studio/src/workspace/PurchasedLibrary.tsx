@@ -93,6 +93,7 @@ export function PurchasedLibrary({ account, orders, remote, onExport, onLicense,
           recutNote={recut.allowed ? undefined : recut.blockers[0]} />
         <div className="sg-row pw-window">
           <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+          {(!j.proof || !j.masters) && <StatusBadge tone="info">Verification pending</StatusBadge>}
           <span className="library-period">
             <span>From {timestamp(start)}</span> <span>to {timestamp(end)}</span>
           </span>
@@ -103,7 +104,7 @@ export function PurchasedLibrary({ account, orders, remote, onExport, onLicense,
         </li>)}</ul>
         <div className="sg-row">
           <button className="fc-btn fc-btn-primary" disabled={opening || busy} onClick={() => onExport(j)}>
-            <IconDownload size={16} />Re-export WAV
+            <IconDownload size={16} />{!j.proof || !j.masters ? 'Resume verification' : 'Re-export WAV'}
           </button>
           <button className="fc-btn fc-btn-secondary" disabled={opening || busy}
             onClick={() => {

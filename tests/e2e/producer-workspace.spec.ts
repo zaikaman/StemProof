@@ -195,7 +195,7 @@ test('verify offline review files and start a separate campaign from a settled h
     await expect(importDialog.getByRole('status')).toContainText('Recovered 0 new orders and kept 1 existing order')
     await importDialog.getByRole('button', { name: 'Close' }).click()
     allowOriginals()
-    await page.getByRole('button', { name: 'Re-export WAV' }).click()
+    await page.getByRole('button', { name: 'Resume verification' }).click()
     await expect(page.getByText('Verified Lossless Master')).toBeVisible()
     await expect(page.locator('.license-transfer')).toHaveCount(3)
     await expect(page.locator('.license-sum')).toContainText('9 XLM')

@@ -431,6 +431,7 @@ export const utc = (time: number) => new Date(time).toISOString().slice(0, 16)
 export const seconds = (v: string) => String(Date.parse(v + 'Z') / 1000)
 export {
   isSelfOwned,
+  isPreviewOnly,
   effectivePriceStroops,
   pricingSummary,
   selectionWarnings,

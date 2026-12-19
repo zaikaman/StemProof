@@ -71,7 +71,7 @@ test('musician can revise a recording while historical payouts and offline WAV e
     await expect(page.getByLabel('Minimum XLM')).toHaveValue('3.125')
     await page.getByLabel('Minimum XLM').fill('4')
     await publish()
-    await expect(page.getByText('1 active · 2 unlisted')).toBeVisible()
+    await expect(page.getByText('1 available · 0 scheduled · 0 expired · 2 unlisted')).toBeVisible()
     const [replacement] = await sql`select replaces_stem_id from catalog_stems where active and not seeded`
     expect(replacement!.replaces_stem_id).toBe(versions[1]!.id)
     // Replay the recorded buyer's actual three payouts, separately from the new session key.

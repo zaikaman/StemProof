@@ -14,6 +14,11 @@ export function effectivePriceStroops(stem: Pick<Stem, 'grant'>, payer?: string)
   return isSelfOwned(stem, payer) ? '0' : stem.grant.minPrice
 }
 
+/** A recording needs both distribution and source handoff rights to enter checkout. */
+export function isPreviewOnly(stem: Pick<Stem, 'grant'>): boolean {
+  return (stem.grant.allowedFlags & 3) !== 3
+}
+
 export interface PricingSummary {
   slots: { slot: number; selfOwned: boolean; priceStroops: string }[]
   paidCount: number

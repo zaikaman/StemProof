@@ -222,6 +222,21 @@
 .license-steps [aria-current] i { border: 3px double var(--accent-solid); }
 .license-delivery p, .license-fee { color: var(--muted); font-size: 13px; }
 .license-delivery [role=status] { color: var(--ink); font-weight: 500; }
+.license-archive {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--info-border);
+  border-radius: 12px;
+  background: var(--info-bg);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.license-archive-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.license-archive-head strong { font-size: 14px; font-weight: 600; }
+.license-delivery .license-archive p { margin: 0; color: var(--ink); }
+.license-archive a { color: var(--accent-solid); font-weight: 550; text-decoration: underline; text-underline-offset: 3px; }
+.license-archive a:hover { color: var(--accent-hover); }
 .license-downloads { display: flex; flex-wrap: wrap; gap: 12px; }
 .license-downloads .fc-btn { flex: 1 1 170px; min-height: 42px; }
 .license-downloads .fc-btn-primary { flex-basis: 100%; }

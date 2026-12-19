@@ -23,6 +23,10 @@ export function Agreements({ review }: { review: Review }) {
           <Fingerprint label="Editor key" value={manifest.edition.editor} />
         </div>
       </div>
+      <p className="sp-field-hint agreements-source">
+        Agreement text and grant claims come from the producer-supplied edition. Verified means the signature
+        and commitment match the brief and review kit you loaded.
+      </p>
       {manifest.privateTerms.map((grant, i) => {
         const item = manifest.purchase.items[i]!
         const checks = report.findings.filter((f) => f.target === 'slot:' + i && f.check === 'recognition')

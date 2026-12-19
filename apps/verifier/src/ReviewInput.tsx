@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Mark } from '@stemproof/ui/site'
-import { IconUpload, IconX, LoadingNote, SoundField } from '@stemproof/ui'
+import { IconUpload, IconX, LoadingNote, SoundField, StatusBadge } from '@stemproof/ui'
 import type { Slot } from './files'
 import type { Selection } from './session'
 
@@ -80,7 +80,10 @@ export function ReviewInput({
             {slot.toUpperCase()}
           </span>
           <div className="master-slot-info">
-            <span className="master-slot-title">{label}</span>
+            <span className="master-slot-title">
+              {label}
+              <StatusBadge tone="neutral">Producer-supplied</StatusBadge>
+            </span>
             <span className="master-slot-file">
               {file ? (
                 <bdi className="sp-mono">{file.name}</bdi>

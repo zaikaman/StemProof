@@ -158,14 +158,50 @@
 @container catalog (max-width: 1020px) { .mp-grid { --columns: 3; } }
 @container catalog (max-width: 785px) { .mp-grid { --columns: 2; } }
 @container catalog (max-width: 540px) {
-  .mp-grid { --columns: 1; gap: 26px; }
-  .mp-page .mp-filters { padding-top: 12px; gap: 10px; }
+  .mp-grid { --columns: 1; gap: 16px; padding-top: 12px; padding-bottom: 24px; }
+  .mp-page .mp-filters { padding: 10px var(--studio-gutter, 14px) 8px; gap: 6px; }
   .mp-arrange { gap: 2px; }
-  .mp-page .mp-filter-summary { gap: 4px; }
+  .mp-page .mp-filter-summary { gap: 4px 8px; }
   .mp-page .mp-filter-summary .sp-field-hint { font-size: 12px; }
   .mp-arrange .sp-select { max-width: 116px; padding-inline: 4px; }
   .mp-grid .mp-card-sleeve-wrap { aspect-ratio: 1.42; }
   .mp-card-sleeve-wrap .recording-cover { height: 100%; position: absolute; }
+  .mp-grid[data-layout=covers] .mp-card { gap: 8px; }
+  .mp-grid[data-layout=covers] .mp-card-head {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 5px 12px;
+    align-items: start;
+  }
+  .mp-grid[data-layout=covers] .mp-card-sleeve-wrap {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    aspect-ratio: 1;
+    align-self: start;
+  }
+  .mp-grid[data-layout=covers] .mp-card-heading { grid-column: 2; grid-row: 1; }
+  .mp-grid[data-layout=covers] .mp-card-price {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-items: start;
+    gap: 2px 8px;
+    max-width: none;
+    text-align: left;
+    white-space: normal;
+  }
+  .mp-grid[data-layout=covers] .mp-card-title-row h3 { font-size: 17px; }
+  .mp-grid[data-layout=covers] .mp-card-specs,
+  .mp-grid[data-layout=covers] .mp-rights,
+  .mp-grid[data-layout=covers] .mp-card-actions { grid-column: 1 / -1; }
+  .mp-grid[data-layout=covers] .mp-card-actions { padding-top: 8px; }
+  .mp-grid[data-layout=covers] .mp-play-btn > span { width: 36px; height: 36px; }
+  .mp-grid[data-layout=covers] .mp-imprint { inset: 6px auto auto 6px; padding: 2px 5px; font-size: 11px; }
+  .mp-grid[data-layout=covers] .mp-audition-track { inset: auto 46px 6px 6px; padding: 3px 5px; }
+  .mp-grid[data-layout=covers] .mp-audition-track svg { height: 24px; }
+  .mp-card-actions .fc-btn { min-height: 36px; }
+  .mp-card-actions .mp-favorite { width: 36px; }
 }
 .mp-grid[data-layout=list] .mp-play-btn { align-items: center; justify-content: center; padding: 0; }
 .mp-grid[data-layout=list] .mp-audition-track { inset: auto 0 0; padding: 6px 2px; }

@@ -43,6 +43,13 @@ export async function snapshot(source: Review) {
     settlement.length > 0 && settlement.every((f) => f.status === 'pass') && c.transfers?.length === 3
   const sections: Section[] = [
     {
+      title: 'Verification inputs',
+      fields: [
+        ['Producer-supplied', 'Private WAV or listening copy, optional evidence backup, embedded claims'],
+        ['Independent inputs', 'Client brief, dated trust policy, validator snapshot'],
+      ],
+    },
+    {
       title: 'Requested use',
       fields: [
         ['Campaign', c.campaignId],

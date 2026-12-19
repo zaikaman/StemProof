@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import {
   Dialog,
   readReviewKit,
@@ -7,6 +7,7 @@ import {
   IconCheck,
   IconFile,
   IconX,
+  StatusBadge,
   formatUtcSeconds,
 } from '@stemproof/ui'
 import { BriefBuilder } from './BriefBuilder'
@@ -34,7 +35,10 @@ function TrustRecord({ kind, data }: { kind: External; data: Preview }) {
 
   return (
     <section className="trust-record">
-      <h3>{shortLabels[kind]}</h3>
+      <div className="trust-record-head">
+        <h3>{shortLabels[kind]}</h3>
+        <StatusBadge tone="info">Independent input</StatusBadge>
+      </div>
       <dl className="values">
         {kind === 'brief' && field('campaignId') && (
           <>
@@ -111,9 +115,12 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
     <div className="review-steps" role="group" aria-label="Independent trust inputs">
       <section>
         <div>
-          <h3>2. Client brief</h3>
+          <div className="trust-step-title">
+            <h3>2. Client brief</h3>
+            <StatusBadge tone="info">Independent input</StatusBadge>
+          </div>
           <p className="sp-field-hint">
-            Use the brief your client approved separately. Never copy IDs from the delivered mix.
+            Load the brief your client approved separately. Never take IDs from the producer’s WAV.
           </p>
         </div>
         <div className="trust-toolbar">
@@ -127,9 +134,13 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
       </section>
       <section>
         <div>
-          <h3>3. Independent review</h3>
+          <div className="trust-step-title">
+            <h3>3. Independent review</h3>
+            <StatusBadge tone="info">Independent input</StatusBadge>
+          </div>
           <p className="sp-field-hint">
-            Open an independently verified review kit or choose the policy and validator files separately.
+            Open an independently verified review kit, or choose policy and validator files from a source you
+            trust, not from the producer.
           </p>
         </div>
         <div className="trust-toolbar">
@@ -188,7 +199,14 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
 export function TrustDetailsBar({ session }: { session: Selection }) {
   const [open, setOpen] = useState(false)
   const entries = (['brief', 'policy', 'validators'] as const).filter((k) => session.previews[k])
-  if (!entries.length && !session.error) return null
+  const loadedIndependent = (['brief', 'policy', 'validators'] as const).filter((k) => session.files[k])
+  const producer = [
+    ...(session.files['wav-a'] ? [{ label: 'Master A', file: session.files['wav-a'] }] : []),
+    ...(session.files['wav-b'] ? [{ label: 'Master B', file: session.files['wav-b'] }] : []),
+    ...(session.files['backup-a'] ? [{ label: 'Master A backup', file: session.files['backup-a'] }] : []),
+    ...(session.files['backup-b'] ? [{ label: 'Master B backup', file: session.files['backup-b'] }] : []),
+  ]
+  if (!entries.length && !producer.length && !session.error) return null
   return (
     <div className="trust-details-bar">
       {typeof session.previews.brief?.values.label === 'string' && (
@@ -201,11 +219,23 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
           </span>
         </div>
       )}
-      {!!entries.length && (
+      {(entries.length > 0 || producer.length > 0) && (
+        <div className="trust-sources" aria-label="Verification input sources">
+          <span className="trust-source-group">
+            <StatusBadge tone="neutral">Producer-supplied</StatusBadge>
+            <span>{producer.length ? producer.map((item) => item.label).join(', ') : 'None loaded'}</span>
+          </span>
+          <span className="trust-source-group">
+            <StatusBadge tone="info">Independent inputs</StatusBadge>
+            <span>{loadedIndependent.length ? loadedIndependent.map((kind) => shortLabels[kind]).join(', ') : 'None loaded'}</span>
+          </span>
+        </div>
+      )}
+      {(entries.length > 0 || producer.length > 0) && (
         <>
           <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => setOpen(true)}>
             <IconFile size={13} />
-            View file identifiers
+            View input identifiers
           </button>
           <Dialog.Root open={open} onOpenChange={setOpen}>
             <Dialog.Portal>
@@ -213,9 +243,10 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
               <Dialog.Content className="inspector inspector-wide">
                 <div className="sp-modal-head">
                   <div>
-                    <Dialog.Title>Trust file identifiers</Dialog.Title>
+                    <Dialog.Title>Verification input identifiers</Dialog.Title>
                     <Dialog.Description>
-                      Cryptographic digests and metadata loaded into this verification session.
+                      Producer-supplied files are evidence to check. Brief, policy and validator files are
+                      independent inputs loaded separately.
                     </Dialog.Description>
                   </div>
                   <Dialog.Close asChild>
@@ -229,6 +260,28 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
                   </Dialog.Close>
                 </div>
                 <div className="flex flex-col gap-2 mt-4">
+                  {producer.length > 0 && (
+                    <section className="trust-record">
+                      <div className="trust-record-head">
+                        <h3>Producer-supplied files</h3>
+                        <StatusBadge tone="neutral">Evidence to check</StatusBadge>
+                      </div>
+                      <p className="sp-field-hint">
+                        These files come from the producer. The verifier checks them against your independent
+                        inputs.
+                      </p>
+                      <dl className="values">
+                        {producer.map((item) => (
+                          <Fragment key={item.label}>
+                            <dt>{item.label}</dt>
+                            <dd className="sp-mono">
+                              <bdi>{item.file.name}</bdi>
+                            </dd>
+                          </Fragment>
+                        ))}
+                      </dl>
+                    </section>
+                  )}
                   {entries.map((kind) => (
                     <TrustRecord key={kind} kind={kind} data={session.previews[kind]!} />
                   ))}

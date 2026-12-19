@@ -304,6 +304,10 @@ test('1-click Testnet Session Wallet, self-owned stem publish, and non-destructi
   // Unmute Drums so permission/mute checks are clean, then open Review license.
   await page.getByRole('button', { name: 'Unmute drums' }).click()
   await page.getByRole('button', { name: 'Review license' }).click()
+  await expect(page.getByLabel('Client', { exact: true })).toHaveValue('')
+  await expect(page.getByLabel('Campaign', { exact: true })).toHaveValue('')
+  await page.getByLabel('Client', { exact: true }).fill('Northstar')
+  await page.getByLabel('Campaign', { exact: true }).fill('Night session')
   await expect(page.locator('.sg-checkout')).toContainText('0 XLM (Your stem)')
   await expect(page.locator('.sg-checkout')).toContainText('Self-owned stem is included at 0 XLM with zero self-transfer.')
   await expect(page.getByRole('alert')).toHaveCount(0)

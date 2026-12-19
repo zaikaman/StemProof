@@ -14,6 +14,7 @@ import {
 import {
   camelotForKey,
   getMusicianProfile,
+  isPreviewOnly,
   isSelfOwned,
   issue,
   parts,
@@ -155,6 +156,7 @@ export function MusicianProfile({
                   <ul className="mp-profile-list">
                     {data.stems.map((stem) => {
                       const self = isSelfOwned(stem, viewerWallet)
+                      const previewOnly = isPreviewOnly(stem)
                       const isActive = audition.activeId === stem.id
                       const isPlaying = isActive && audition.playing
                       const isLoading = audition.loadingId === stem.id
@@ -173,6 +175,7 @@ export function MusicianProfile({
                                   <Instrument index={stem.grant.slot} />
                                   <span>{parts[stem.grant.slot]}</span>
                                 </span>
+                                {previewOnly && <StatusBadge tone="warn">Preview only</StatusBadge>}
                               </div>
                               <div className="mp-card-specs">
                                 {stem.genre && <span>{stem.genre}</span>}
@@ -184,8 +187,12 @@ export function MusicianProfile({
                                   </span>
                                 ) : null}
                                 <span>{durationSec.toFixed(1)}s</span>
-                                <span className={self ? 'sg-self-price' : undefined}>
-                                  {self ? '0 XLM (Your stem)' : `${formatXlm(stem.grant.minPrice)} XLM`}
+                                <span className={self && !previewOnly ? 'sg-self-price' : undefined}>
+                                  {previewOnly
+                                    ? 'Not for sale'
+                                    : self
+                                      ? '0 XLM (Your stem)'
+                                      : `${formatXlm(stem.grant.minPrice)} XLM`}
                                 </span>
                               </div>
                               <details className="mp-rights">
@@ -224,12 +231,14 @@ export function MusicianProfile({
                             <button
                               type="button"
                               className="fc-btn fc-btn-primary fc-btn-sm"
+                              disabled={previewOnly}
+                              title={previewOnly ? 'Checkout requires distribution and source handoff permissions.' : undefined}
                               onClick={() => {
                                 onAddToStudio(stem)
                                 onClose()
                               }}
                             >
-                              {inStudio.includes(stem.id) ? 'In Studio' : 'Add to Studio'}
+                              {previewOnly ? 'Preview only' : inStudio.includes(stem.id) ? 'In Studio' : 'Add to Studio'}
                             </button>
                           </div>
                         </li>

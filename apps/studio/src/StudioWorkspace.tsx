@@ -16,6 +16,7 @@ import {
   audio,
   camelotForKey,
   history,
+  isPreviewOnly,
   isSelfOwned,
   issue,
   labels,
@@ -91,8 +92,8 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
   const [mix, change] = useState<Arrangement>()
   const [error, fail] = useState('')
   const [retry, refresh] = useState(0)
-  const [client, setClient] = useState('Northstar'),
-    [campaign, setCampaign] = useState('Northstar Spring')
+  const [client, setClient] = useState(''),
+    [campaign, setCampaign] = useState('')
   const [clientBrief, setClientBrief] = useState<Brief | null>(null)
   const [briefError, failBrief] = useState('')
   const [start, from] = useState(() => utc(Date.now())),
@@ -646,7 +647,11 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
             .map((x) => (
               <option key={x.id} value={x.id}>
                 {x.title} · {x.artistName} ·{' '}
-                {isSelfOwned(x, wallet?.account) ? '0 XLM (Your stem)' : formatXlm(x.grant.minPrice) + ' XLM'}
+                {isPreviewOnly(x)
+                  ? 'Preview only'
+                  : isSelfOwned(x, wallet?.account)
+                    ? '0 XLM (Your stem)'
+                    : formatXlm(x.grant.minPrice) + ' XLM'}
               </option>
             ))}
         </Select>
@@ -662,6 +667,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
           </div>
         )}
         <div className="sg-rules">
+          {isPreviewOnly(s) && <strong>Preview only · not for sale</strong>}
           {labels.map((name, k) =>
             s.grant.allowedFlags & (1 << k) ? null : <strong key={name}>{name} locked</strong>,
           )}

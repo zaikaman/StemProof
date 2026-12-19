@@ -91,6 +91,7 @@ export function Findings({ report }: { report: Report }) {
   return (
     <section className="checks" aria-label="Verification findings">
       <h3>Verification checks</h3>
+      <p className="sp-field-hint">Checks compare producer-supplied files with your independent brief and review kit.</p>
       <div className="checks-list">
         {(Object.keys(names) as Check[]).map((check) => {
           const rows = report.findings.filter((f) => f.check === check)

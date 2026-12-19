@@ -43,13 +43,31 @@ function prefetchRoute(next: SiteRoute) {
   }
 }
 
+function pageTitle(route: SiteRoute, hash: string): string {
+  if (route === 'review') return 'StemProof client review'
+  if (route === 'verify') return 'StemProof verifier'
+  if (route === 'listen') return 'StemProof guided demo'
+  if (route === 'brief') return 'StemProof campaign brief'
+  if (route === 'studio') {
+    if (hash === '#marketplace') return 'StemProof marketplace'
+    if (hash === '#dashboard') return 'StemProof musician dashboard'
+    if (hash === '#publish') return 'StemProof publish'
+    if (hash === '#library') return 'StemProof purchased library'
+    if (hash === '#editor') return 'StemProof editor'
+    return 'StemProof studio'
+  }
+  return 'StemProof — Music licensing'
+}
+
 function Site() {
   const [route, setRoute] = useState<SiteRoute>(() => routeFromHash())
+  const [hash, setHash] = useState(() => baseHash(location.hash))
   const [token, setToken] = useState(() => location.hash.slice(8))
   const [split, setSplit] = useState<'close' | 'open' | null>(null)
   useEffect(() => {
     function onHashChange() {
       const next = routeFromHash()
+      setHash(baseHash(location.hash))
       setToken(location.hash.slice(8))
       if (next !== 'landing') {
         applyStoredTheme()
@@ -99,17 +117,8 @@ function Site() {
     }
   }
   useEffect(() => {
-    const clean = baseHash(location.hash)
-    document.title = route === 'review' ? 'StemProof client review' : ['verify', 'listen', 'brief'].includes(route)
-      ? 'StemProof verifier'
-      : route === 'studio'
-        ? clean === '#marketplace'
-          ? 'StemProof marketplace'
-          : clean === '#dashboard'
-            ? 'StemProof dashboard'
-            : 'StemProof studio'
-        : 'StemProof — Music licensing'
-  }, [route])
+    document.title = pageTitle(route, hash)
+  }, [route, hash])
   return (
     <>
       {route !== 'landing' ? (

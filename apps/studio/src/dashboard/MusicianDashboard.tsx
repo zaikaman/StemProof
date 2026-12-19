@@ -1,12 +1,21 @@
 import { RecordingCover } from '../catalog/RecordingCover'
 import { useEffect, useState } from 'react'
 import { SoundField, IconWallet, IconEdit, IconTrash, IconExternalLink, Fingerprint, ListRowsSkeleton, StatusBadge } from '@stemproof/ui'
-import { getDashboard, issue, parts, unlistStem, updateMusicianProfile, type Dashboard } from '../catalog/api'
+import { getDashboard, isPreviewOnly, issue, parts, unlistStem, updateMusicianProfile, type Dashboard, type Listing } from '../catalog/api'
 import { formatXlm } from '../orders/money'
 import { useWallet } from '../wallet/WalletContext'
 
 const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
 const primary = 'fc-btn fc-btn-primary fc-btn-sm'
+
+function listingStatus(stem: Listing, now: number) {
+  if (stem.active === false) return { label: 'Unlisted', tone: 'neutral' } as const
+  const from = Number(stem.grant.validFrom)
+  const until = Number(stem.grant.validUntil)
+  if (now < from) return { label: 'Scheduled', tone: 'info' } as const
+  if (now >= until) return { label: 'Expired', tone: 'warn' } as const
+  return { label: 'Available', tone: 'pass' } as const
+}
 
 function SalesHistory({ sales }: Pick<Dashboard, 'sales'>) {
   return (
@@ -55,6 +64,12 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
   const [retiring, retire] = useState('')
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
+  const [now, tick] = useState(() => Date.now() / 1000)
+
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now() / 1000), 30_000)
+    return () => clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     if (!account) return
@@ -111,7 +126,9 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
 
   const { profile, listings, bestSellers, sales } = data
   const highest = bestSellers.reduce((max, s) => Math.max(max, Number(s.earnedStroops)), 0)
-  const active = listings.filter(s => s.active).length
+  const statuses = listings.map(stem => ({ stem, status: listingStatus(stem, now) }))
+  const counts = { Available: 0, Scheduled: 0, Expired: 0, Unlisted: 0 }
+  for (const item of statuses) counts[item.status.label]++
   return (
     <>
       <section className="sp-card sg-form artist-panel">
@@ -153,7 +170,7 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
         )}
         <dl className="md-totals">
           <div><dt>Testnet earnings</dt><dd>{formatXlm(data.totalEarnedStroops)} XLM</dd></div>
-          <div><dt>Active listings</dt><dd>{active}</dd></div>
+          <div><dt>Available now</dt><dd>{counts.Available}</dd></div>
           <div><dt>Payouts</dt><dd>{data.totalSalesCount}</dd></div>
         </dl>
       </section>
@@ -178,25 +195,29 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
       {view === 'Listings' && <section className="fc-band sg-form md-history md-listings">
         <div className="sg-row md-heading">
           <h2>Listings</h2>
-          <span className="sp-field-hint">{active} active · {listings.length - active} unlisted</span>
+          <span className="sp-field-hint">
+            {counts.Available} available · {counts.Scheduled} scheduled · {counts.Expired} expired · {counts.Unlisted} unlisted
+          </span>
         </div>
         {!listings.length && <p className="sp-field-hint">No recordings published for this wallet yet.</p>}
         {!!listings.length && <table className="sp-table">
           <thead><tr><th>Recording</th><th>Earned</th><th>Status</th>{owner && <th>Manage</th>}</tr></thead>
-          <tbody>{listings.map(stem => (
+          <tbody>{statuses.map(({ stem, status }) => (
           <tr key={stem.id}>
             <td><div className="mp-profile-row-main">
               <RecordingCover stem={stem} />
               <div className="mp-profile-row-info">
                 <strong>{stem.title}</strong>
-                <span className="sp-field-hint">{parts[stem.grant.slot]} · {formatXlm(stem.grant.minPrice)} XLM</span>
+                <span className="sp-field-hint">
+                  {parts[stem.grant.slot]} · {isPreviewOnly(stem) ? 'Preview only' : formatXlm(stem.grant.minPrice) + ' XLM'}
+                </span>
               </div>
             </div></td>
             <td><div className="mp-profile-row-info">
               <strong className="sp-mono">{formatXlm(stem.earnedStroops)} XLM</strong>
               <span className="sp-field-hint">{stem.salesCount} {stem.salesCount === 1 ? 'sale' : 'sales'}</span>
             </div>
-            </td><td><StatusBadge tone={stem.active ? 'pass' : 'neutral'}>{stem.active ? 'Active' : 'Unlisted'}</StatusBadge></td>
+            </td><td><StatusBadge tone={status.tone}>{status.label}</StatusBadge></td>
             {owner && <td>{retiring === stem.id ? (
               <div className="md-confirm">
                 <p>Stop future sales of {stem.title}? Existing licenses stay valid.</p>

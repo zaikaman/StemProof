@@ -161,7 +161,7 @@ export async function recover(
 ) {
   const { order, txHash, digest, setup } = j
   const collector = new ReceiptClient(location.origin)
-  const wait = () =>
+  const wait = (delay = 5000) =>
     new Promise<void>((resolve, reject) => {
       if (signal.aborted) {
         reject(signal.reason)
@@ -174,7 +174,7 @@ export async function recover(
       const id = setTimeout(() => {
         signal.removeEventListener('abort', onAbort)
         resolve()
-      }, 5000)
+      }, delay)
       signal.addEventListener('abort', onAbort, { once: true })
     })
   if (j.expired) {
@@ -224,16 +224,25 @@ export async function recover(
   while (true) {
     signal.throwIfAborted()
     if (job instanceof Uint8Array) throw Error('Unexpected collector response.')
-    if (job.state === 'blocked') throw Error('Archive pending review. Reopen this order to check again.')
+    if (job.state === 'blocked') throw Error('Archive pending review. Reconnect the paying wallet and reopen this order from Purchased library to check again.')
     if (job.state === 'available') break
     const head = await import('@stemproof/stellar')
       .then((m) => m.rpcServer(TESTNET).getLatestLedger())
       .catch(() => null)
-    const left = head
-      ? Math.max(0, Math.floor(((attempt.ledger ?? 0) + 1) / 64) * 64 + 63 - head.sequence)
-      : 0
-    status(left ? left + ' ledgers until the archive checkpoint' : 'Waiting for the archive proof…')
-    await wait()
+    const checkpoint = Math.floor(((attempt.ledger ?? 0) + 1) / 64) * 64 + 63
+    const left = head ? Math.max(0, checkpoint - head.sequence) : 0
+    const minutes = Math.max(1, Math.ceil((left * 5) / 60))
+    status(
+      job.state === 'pending_rpc'
+        ? 'The archive service has not indexed ledger ' + (attempt.ledger ?? 0) + ' yet.'
+        : left
+          ? left + ' ' + (left === 1 ? 'ledger' : 'ledgers') + ' remaining until archive checkpoint ' + checkpoint +
+            ' (about ' + minutes + ' ' + (minutes === 1 ? 'minute' : 'minutes') + ' at 5 seconds per ledger).'
+          : job.state === 'assembling'
+            ? 'Archive checkpoint ' + checkpoint + ' reached. Preparing the receipt proof…'
+            : 'Waiting for the archive proof for checkpoint ' + checkpoint + '…',
+    )
+    await wait(Math.max(5000, Math.min(60_000, (job.retryAfterSeconds ?? 0) * 1000)))
     job = await collector.status(order.profile, txHash, signal)
   }
   const proof = await collector.bundle(order.profile, txHash, signal)

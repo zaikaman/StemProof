@@ -392,6 +392,7 @@ test('Marketplace renders cleanly at 390px mobile viewport without horizontal ov
   await page.goto('http://localhost/#marketplace')
   await expect(page.getByRole('heading', { name: 'Music marketplace' })).toBeVisible()
   await expect(page.getByText('5 stems matching')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add to Studio' }).first()).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await page.getByRole('button', { name: 'List', exact: true }).click()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)

@@ -86,13 +86,14 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
   const payment = useMemo(() => j.attempt?.stage === 'confirmed'
     ? paymentSummary(j.order, j.attempt, j.digest) : undefined, [j.order, j.attempt, j.digest])
   const ready = !!j.proof && !!j.masters
+  const awaitingArchive = !!payment && !!j.masters && !j.proof && !j.expired && !error
   const steps = [
     { name: 'Stellar payment', done: !!payment },
     { name: 'Lossless recordings', done: !!j.masters },
     { name: 'Offline evidence', done: ready },
   ]
   const currentStep = steps.findIndex(step => !step.done)
-  const progress = j.expired ? 'Expired' : j.attempt?.stage === 'failed' ? 'Failed' : error ? 'Needs review' : 'Checking'
+  const progress = j.expired ? 'Expired' : j.attempt?.stage === 'failed' ? 'Failed' : error ? 'Needs review' : awaitingArchive ? 'Archive pending' : 'Checking'
   const recut = useMemo(() => {
     if (j.mix.masterFrames < 288000) {
       return { allowed: false, blockers: ['The mix must last at least six seconds.'] }
@@ -131,7 +132,28 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
               </li>
             ))}
           </ol>
-          <p role="status">{status}</p>
+          {awaitingArchive ? (
+            <div className="license-archive">
+              <div className="license-archive-head">
+                <StatusBadge tone="info">Archive pending</StatusBadge>
+                <strong>Waiting for the Stellar archive</strong>
+              </div>
+              <p role="status" aria-live="polite">
+                {status || 'Checking the archive checkpoint for this payment.'}
+              </p>
+              <p>
+                Your payment and lossless recordings are confirmed. What remains: verify the archive receipt for
+                this transaction, then unlock the signed WAV, listening copy and evidence backup.
+              </p>
+              <p>
+                You can leave this page while the archive catches up. The settled order stays in this browser. To
+                resume, connect the same wallet and open <a href="#library">Purchased library</a>, then choose{' '}
+                <strong>Resume verification</strong>. In Studio, Recent orders opens the same purchase.
+              </p>
+            </div>
+          ) : (
+            <p role="status">{status}</p>
+          )}
           {!j.proof && !j.expired && (
             <a
               className="fc-btn fc-btn-secondary sg-demo-link"

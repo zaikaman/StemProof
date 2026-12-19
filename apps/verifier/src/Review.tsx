@@ -7,6 +7,7 @@ import {
   IconFolder,
   IconShieldCheck,
   MessageCopy,
+  StatusBadge,
   StudioHeading,
   ViewTabs,
   formatUtcSeconds,
@@ -155,6 +156,9 @@ export function Review({ brief = false }: { brief?: boolean }) {
   const passed = result?.report.overall === 'pass'
   const original = result?.manifest?.edition.recipe.slice(2, 4) === '00'
   const hasAnyFile = Object.keys(session.files).length > 0
+  const producerLoaded = Boolean(session.files['wav-a'] || session.files['wav-b'])
+  const backupLoaded = Boolean(session.files['backup-a'] || session.files['backup-b'])
+  const independentLoaded = (['brief', 'policy', 'validators'] as const).filter((key) => session.files[key])
 
   const [editingRun, editFiles] = useState<number>()
   const editingFiles = editingRun === session.run.current
@@ -190,13 +194,33 @@ export function Review({ brief = false }: { brief?: boolean }) {
         <span className="mode-pill">{'Offline'}</span>
         <span className="sp-mono text-xs text-[var(--muted)]">In memory</span>
       </div>
-      <div className="side-trust-dots">
-        {(['brief', 'policy', 'validators'] as const).map((k) => (
-          <span key={k} className={'dot-item' + (session.files[k] ? ' ok' : '')}>
-            <i />
-            {k}
-          </span>
-        ))}
+      <div className="side-trust-groups">
+        <div className="side-trust-group">
+          <span className="dot-caption">Producer-supplied</span>
+          <div className="side-trust-dots" aria-label="Producer-supplied files">
+            <span className={'dot-item' + (producerLoaded ? ' ok' : '')}>
+              <i />
+              mix
+            </span>
+            {backupLoaded && (
+              <span className="dot-item ok">
+                <i />
+                backup
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="side-trust-group">
+          <span className="dot-caption">Independent inputs</span>
+          <div className="side-trust-dots" aria-label="Independent inputs">
+            {(['brief', 'policy', 'validators'] as const).map((k) => (
+              <span key={k} className={'dot-item' + (session.files[k] ? ' ok' : '')}>
+                <i />
+                {k}
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   )
@@ -234,7 +258,14 @@ export function Review({ brief = false }: { brief?: boolean }) {
       headerRight={
         isSite ? undefined : (
           <div className="offline-header-status">
-            <div className="side-trust-dots offline-trust-dots" aria-label="Loaded trust inputs">
+            <div className="side-trust-dots offline-trust-dots" aria-label="Producer-supplied file">
+              <span className={'dot-item' + (producerLoaded ? ' ok' : '')}>
+                <i />
+                Producer mix
+              </span>
+            </div>
+            <span className="offline-trust-sep" aria-hidden="true" />
+            <div className="side-trust-dots offline-trust-dots" aria-label="Loaded independent inputs">
               {(['brief', 'policy', 'validators'] as const).map((k) => (
                 <span key={k} className={'dot-item' + (session.files[k] ? ' ok' : '')}>
                   <i />
@@ -317,7 +348,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
             )
           }
         >
-          {!file && <p>Check the recording, permissions and payment against your brief.</p>}
+          {!file && <p>Check the producer’s recording, permissions and payment against your brief and trust files.</p>}
           {result && (
             <div className="review-verdict" role="status">
               {!(a && b) && (
@@ -365,7 +396,10 @@ export function Review({ brief = false }: { brief?: boolean }) {
           <div className={opening ? 'review-workspace opening' : 'review-workspace'}>
             <section className="review-source" hidden={resultsOnly}>
               <div className="review-first">
-                <h3>1. Producer’s mix</h3>
+                <div className="review-source-title">
+                  <h3>1. Producer’s mix</h3>
+                  <StatusBadge tone="neutral">Producer-supplied</StatusBadge>
+                </div>
                 {!session.files['wav-b'] && (
                   <button
                     type="button"
@@ -392,7 +426,8 @@ export function Review({ brief = false }: { brief?: boolean }) {
 
               {opening && (
                 <p className="sp-field-hint review-guidance">
-                  Drop the WAV, brief and review kit together or separately.
+                  Drop the producer’s WAV or backup here. Load the brief and review kit separately in steps 2
+                  and 3.
                 </p>
               )}
             </section>
@@ -444,6 +479,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
                         <div className="review-next-summary">
                           <IconShieldCheck size={16} />
                           <p>
+                            The producer-supplied WAV matches the brief and review kit you loaded separately.
                             The signed permissions cover this campaign on{' '}
                             {formatUtcSeconds(result.report.context.useAt)}. The testnet payment evidence
                             covers all three musicians.

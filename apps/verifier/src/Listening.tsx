@@ -454,7 +454,8 @@ export function Listening() {
               <div>
                 <Dialog.Title>Checking your own mix</Dialog.Title>
                 <Dialog.Description>
-                  Collect these three independent inputs before opening a real delivery review.
+                  The producer supplies the WAV and backup. Get the brief from your client and a review kit from an
+                  independent source.
                 </Dialog.Description>
               </div>
               <Dialog.Close asChild>
@@ -469,10 +470,10 @@ export function Listening() {
             </div>
             <ol className="list-decimal pl-5 space-y-2 mt-4">
               <li>
-                Ask the producer for the private StemProof WAV or the listening copy and matching evidence
-                backup.
+                The producer supplies the private StemProof WAV or the listening copy and matching evidence
+                backup. Treat these files as claims to check.
               </li>
-              <li>Get the approved campaign brief from the client.</li>
+              <li>Get the approved campaign brief from your client, separately from the producer.</li>
               <li>
                 Use a review kit from a trusted independent source. Check the Testnet contract and validator
                 set.

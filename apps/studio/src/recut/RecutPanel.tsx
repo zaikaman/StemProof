@@ -31,11 +31,11 @@ const progress = {
   sign: 'Signing and verifying both editions…',
 }
 const fields = [
-  ['wav', 'Production WAV', '.wav', 'Private or stripped WAV · 96 MiB max'],
-  ['backup', 'Evidence backup', '.stpf', 'Optional for a private WAV · 60 MiB max'],
-  ['brief', 'Client brief', '.json', 'Campaign, recipient and use date'],
-  ['policy', 'Trust policy', '.json', 'Independently confirmed deployment'],
-  ['validators', 'Validators', '.toml', 'Matching validator snapshot'],
+  ['wav', 'Production WAV', '.wav', 'Producer-supplied · private or stripped WAV · 96 MiB max'],
+  ['backup', 'Evidence backup', '.stpf', 'Producer-supplied · optional for a private WAV · 60 MiB max'],
+  ['brief', 'Client brief', '.json', 'Independent input · campaign, recipient and use date'],
+  ['policy', 'Trust policy', '.json', 'Independent input · dated deployment policy'],
+  ['validators', 'Validators', '.toml', 'Independent input · matching validator snapshot'],
 ] as const
 
 export function RecutPanel({
