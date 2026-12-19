@@ -58,7 +58,7 @@ export async function rehearse(base, origin) {
         await ready()
         await part('Drums').selectOption(stems[0].id)
         await ready()
-        const locked = rows.find(s => s.grant.slot === 1 && s.grant.allowedFlags !== 127)
+        const locked = rows.find(s => s.grant.slot === 1 && (s.grant.allowedFlags & 16) === 0)
         await part('Bass').selectOption(locked.id)
         await ready()
         await page.getByLabel('Bass volume percent').press('ArrowRight')

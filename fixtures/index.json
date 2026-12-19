@@ -23,12 +23,68 @@
       "path": "audio/mix.wav",
       "peak": 19927,
       "sha256": "6fff239b3ad95b343a08a6bce9002b0c76738eb4e99a824a7f6832ecf844b4d7"
+    },
+    {
+      "slot": 0,
+      "path": "audio/dusty-break.wav",
+      "peak": 13500,
+      "sha256": "5db655901c6cb49e4ab9b406ad2fc60277b986cea0eb6fec2e22f53c906c0884",
+      "catalog": true
+    },
+    {
+      "slot": 0,
+      "path": "audio/peak-hour.wav",
+      "peak": 14000,
+      "sha256": "ca6b7570dc55f5903d85bdcf1d6b13aad1433f307551f231cb26e845fb29b03c",
+      "catalog": true
+    },
+    {
+      "slot": 0,
+      "path": "audio/half-time-halls.wav",
+      "peak": 12500,
+      "sha256": "51ff7acdf13681e401223b154469e9f5a059f65a837d012655fad43da5e60563",
+      "catalog": true
+    },
+    {
+      "slot": 1,
+      "path": "audio/roundhouse.wav",
+      "peak": 10500,
+      "sha256": "d3995fd2c29c8be19730ee80c17c12e062d8e77c5ce4936120f82c3b41b13f0b",
+      "catalog": true
+    },
+    {
+      "slot": 1,
+      "path": "audio/slow-tide.wav",
+      "peak": 10000,
+      "sha256": "6abd96138288f3f93daa1a0834c47a1ea41f3607ad9eb3d783cfa8d433d39a9c",
+      "catalog": true
+    },
+    {
+      "slot": 2,
+      "path": "audio/golden-chords.wav",
+      "peak": 9000,
+      "sha256": "636b33b87a99f1a1135ab16c401849b82706994614f7553315fc02a4ae262825",
+      "catalog": true
+    },
+    {
+      "slot": 2,
+      "path": "audio/glass-pad.wav",
+      "peak": 7500,
+      "sha256": "160fb626568431e334178281cde36dc5fcbcaef99204b776bbded0132860281d",
+      "catalog": true
+    },
+    {
+      "slot": 2,
+      "path": "audio/rainy-window.wav",
+      "peak": 8500,
+      "sha256": "6f1ed87691a6030847b2dfe2ff91c705c6fb7ed4ca25a40913e459d547a44be0",
+      "catalog": true
     }
   ],
   "artifacts": [
     {
       "path": "catalog.json",
-      "sha256": "957fab36e3aecb32e208f2bb78ac1c016d2a58f1f8d92fa81694c04eba31c6b4"
+      "sha256": "87d8e3ab3be57f959c20dc49dae5bd64daa197d66276157ca52baebbf2ce10e6"
     },
     {
       "path": "masters/a.stpf",

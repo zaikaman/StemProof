@@ -5,12 +5,14 @@ import { validateStem } from '../../apps/workspace-service/src/catalog.ts'
 const seeds = JSON.parse(readFileSync('fixtures/catalog.json', 'utf8'))
 test('real wallet grants bind each recording, price, agreement and allowed edits', () => {
   for (const seed of seeds) {
-    const path = ['drums', 'bass', 'keys'][seed.grant.slot]
-    const audio = readFileSync('fixtures/audio/' + path + '.wav')
-    expect(validateStem(seed, audio).frames).toBe(720000)
+    const { audio: audioPath, ...metadata } = seed
+    const audio = readFileSync('fixtures/' + audioPath)
+    const { frames } = validateStem(metadata, audio)
+    expect(frames).toBeGreaterThan(0)
+    expect(frames).toBeLessThanOrEqual(5_760_000)
     const changed = Buffer.from(audio)
     changed[100] = changed[100]! ^ 1
-    expect(() => validateStem(seed, changed)).toThrow()
+    expect(() => validateStem(metadata, changed)).toThrow()
     for (const patch of [
       { agreement: seed.agreement + '!' },
       { grantSignature: '00'.repeat(64) },
@@ -18,8 +20,11 @@ test('real wallet grants bind each recording, price, agreement and allowed edits
       { grant: { ...seed.grant, minPrice: '1' } },
       { grant: { ...seed.grant, payee: seeds[(seed.grant.slot + 1) % 3].grant.payee } },
     ])
-      expect(() => validateStem({ ...seed, ...patch }, audio)).toThrow()
+      expect(() => validateStem({ ...metadata, ...patch }, audio)).toThrow()
   }
+  expect(new Set(seeds.map((seed: { audio: string }) => seed.audio)).size).toBeGreaterThanOrEqual(11)
+  expect(new Set(seeds.map((seed: { grant: { allowedFlags: number } }) => seed.grant.allowedFlags)).size).toBeGreaterThan(1)
+  expect(new Set(seeds.map((seed: { bpm: number }) => seed.bpm)).size).toBeGreaterThan(1)
 })
 test('catalog migration contains only additive table definitions', () => {
   const sql = readFileSync('apps/workspace-service/src/catalog-schema.sql', 'utf8')

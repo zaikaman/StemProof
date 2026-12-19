@@ -24,8 +24,11 @@ test('auditions preserve timing, mark silence periodically and attenuate high fr
 test('public routes only serve previews, originals require a fresh signature and matching entitlement', async () => {
   const { db, sql, app, files } = await dashboardCatalog()
   const owner = Keypair.random(), buyer = Keypair.random()
+  const { purchase, transactionHash } = JSON.parse(readFileSync('fixtures/receipts/a/order.json','utf8'))
+  const capture = JSON.parse(readFileSync('fixtures/receipts/a/capture.json','utf8'))
   try {
-    const [stem] = await sql`update catalog_stems set payee_wallet=${owner.publicKey()} where slot=0 returning id`
+    const [stem] = await sql`update catalog_stems set payee_wallet=${owner.publicKey()}
+      where grant_signature=${purchase.items[0].grantSignature} returning id`
     const id = stem!.id
     const base = '/api/v2/stems/' + id + '/'
     const original = files.get('catalog/' + id + '.wav')!
@@ -37,8 +40,6 @@ test('public routes only serve previews, originals require a fresh signature and
       expect(Buffer.from(await response.arrayBuffer()).equals(preview)).toBe(true)
     }
     expect((await app.request(base + 'original')).status).toBe(403)
-    const { purchase, transactionHash } = JSON.parse(readFileSync('fixtures/receipts/a/order.json','utf8'))
-    const capture = JSON.parse(readFileSync('fixtures/receipts/a/capture.json','utf8'))
     async function url(pair: typeof owner, publisher = false, orderId = purchase.orderId) {
       const wallet = pair.publicKey()
       const challenge = await app.request('/api/v2/auth/nonce', {
@@ -85,9 +86,10 @@ test('failed publication leaves no orphan files and a swapped preview cannot lea
   const { db, sql, app, files } = await dashboardCatalog()
   try {
     const [seed] = JSON.parse(readFileSync('fixtures/catalog.json', 'utf8'))
+    const { audio: _audio, ...metadata } = seed
     const before = [...files.keys()]
     const data = new FormData()
-    data.set('metadata', JSON.stringify(seed))
+    data.set('metadata', JSON.stringify(metadata))
     data.set('audio', new Blob([readFileSync('fixtures/audio/drums.wav')]), 'drums.wav')
     expect((await app.request('/api/v2/stems', { method: 'POST', body: data })).status).toBe(409)
     expect([...files.keys()]).toEqual(before)

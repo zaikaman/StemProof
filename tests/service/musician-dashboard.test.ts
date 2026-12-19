@@ -67,6 +67,7 @@ test('records a settled order even when a recording was unlisted before registra
 
 test('only the owner can unlist, and a profile signature cannot be replayed', async () => {
   const { app, db, sql } = await dashboardCatalog()
+  const seeds = JSON.parse(readFileSync('fixtures/catalog.json', 'utf8'))
   const owner = Keypair.random()
   const wallet = owner.publicKey()
   const send = (path: string, body: unknown, method = 'POST') =>
@@ -77,7 +78,8 @@ test('only the owner can unlist, and a profile signature cannot be replayed', as
     return { nonceId, signature: Buffer.from(pair.signMessage(Buffer.from(message))).toString('hex') }
   }
   try {
-    const [stem] = await sql`update catalog_stems set payee_wallet=${wallet} where slot=0 returning id`
+    const [stem] = await sql`update catalog_stems set payee_wallet=${wallet}
+      where grant_signature=${seeds[0].grantSignature} returning id`
     const path = 'stems/' + stem!.id + '/unlist'
     const other = Keypair.random()
     expect((await send(path, { wallet: other.publicKey(), ...await proof(other,'unlist_stem',stem!.id) })).status).toBe(403)
@@ -89,7 +91,7 @@ test('only the owner can unlist, and a profile signature cannot be replayed', as
     const retire = { wallet, ...await proof(owner,'unlist_stem',stem!.id) }
     expect((await send(path, retire)).status).toBe(200)
     expect((await send(path, retire)).status).toBe(403)
-    expect(await (await app.request('/api/v2/stems')).json()).toHaveLength(3)
+    expect(await (await app.request('/api/v2/stems')).json()).toHaveLength(seeds.length - 1)
     expect(await (await app.request('/api/v2/musicians/' + wallet)).json()).toMatchObject({
       profile: { displayName: 'Mira' }, stems: [],
     })

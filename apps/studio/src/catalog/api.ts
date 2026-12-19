@@ -98,10 +98,7 @@ const MAX_AUDIO_CACHE = 12
 async function previewStems(): Promise<Stem[]> {
   return Promise.all(
     seeds.map(async (s) => {
-      const { pcm } = await checkedFile(
-        'audio/' + parts[s.grant.slot]!.toLowerCase() + '.wav',
-        new AbortController().signal,
-      )
+      const { pcm } = await checkedFile(s.audio, new AbortController().signal)
       const frames = pcm!.length
       return {
         ...s,
@@ -321,8 +318,9 @@ async function loadAudio(stem: Stem, access?: URLSearchParams, signal?: AbortSig
   )
     throw Error('Invalid standing grant.')
   if (!access && stem.id === stem.grantSignature && (location.protocol === 'file:' || !await resolveCapabilities())) {
+    const seed = seeds.find((s) => s.grantSignature === stem.grantSignature)
     const { file } = await checkedFile(
-      'audio/' + parts[g.slot]!.toLowerCase() + '.wav',
+      seed?.audio ?? 'audio/' + parts[g.slot]!.toLowerCase() + '.wav',
       new AbortController().signal,
     )
     return importMonoFile(new File([file], stem.title + '.wav', { type: 'audio/wav' }), g.source)

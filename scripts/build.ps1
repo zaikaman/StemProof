@@ -31,10 +31,10 @@ $headers|Set-Content "$stage/studio/_headers" -Encoding utf8NoBOM
 Copy-Item "$stage/offline" "$stage/studio/downloads" -Recurse
 $examples=Get-Content scripts/example-files.json -Raw | ConvertFrom-Json
 $checksums=foreach($path in ($examples | Sort-Object -CaseSensitive)){
-    if($path -cnotmatch '^(audio/(drums|bass|keys)\.wav|masters/([ab]|recut|stripped)\.wav|masters/a\.stpf|briefs/[ab]\.json|trust/(policy\.json|validators\.toml)|receipts/[ab]/proof\.json)$'){
+    if($path -cnotmatch '^(audio/[a-z0-9-]+\.wav|masters/([ab]|recut|stripped)\.wav|masters/a\.stpf|briefs/[ab]\.json|trust/(policy\.json|validators\.toml)|receipts/[ab]/proof\.json)$'){
         throw "Unreviewed example $path"
     }
-    if ($path -notmatch '^[a-z0-9/.]+$' -or $path.Contains('..') -or $path.StartsWith('/')) { throw 'Invalid example path' }
+    if ($path -notmatch '^[a-z0-9/.-]+$' -or $path.Contains('..') -or $path.StartsWith('/')) { throw 'Invalid example path' }
     $out="$stage/studio/examples/$path"
     [IO.Directory]::CreateDirectory((Split-Path $out))|Out-Null
     Copy-Item -LiteralPath "fixtures/$path" -Destination $out

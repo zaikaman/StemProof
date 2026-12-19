@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { Buffer } from 'buffer'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { initSync } from '@stemproof/generated/stemproof.js'
+import { importMono, initSync } from '@stemproof/generated/stemproof.js'
 import { Keypair, StrKey } from '@stemproof/stellar'
 import seeds from '../../fixtures/catalog.json'
 import {
@@ -54,14 +54,18 @@ function synthesizeTriadPcm(freqsHz: readonly number[], durationSeconds = 3, amp
 }
 
 function makeSeedStems(): Stem[] {
-  return seeds.map((seed, index) => ({
-    ...seed,
-    id: `seed-${index}`,
-    seeded: true,
-    active: true,
-    frames: 720_000,
-    durationSeconds: 15,
-  }))
+  return seeds.map((seed, index) => {
+    const { audio: audioPath, ...metadata } = seed
+    const { frames } = JSON.parse(importMono(readFileSync('fixtures/' + audioPath))) as { frames: number }
+    return {
+      ...metadata,
+      id: `seed-${index}`,
+      seeded: true,
+      active: true,
+      frames,
+      durationSeconds: Number((frames / 48_000).toFixed(2)),
+    }
+  })
 }
 
 function makeCustomStem(
@@ -262,9 +266,14 @@ describe('musical and legal compatibility engine', () => {
     expect(conflicts).toHaveLength(1)
     expect(conflicts[0]!.slot).toBe(1)
     expect(conflicts[0]!.reasons).toEqual(['Devon · Locked Gain does not allow gain.'])
-    expect(conflicts[0]!.replacements.map((r) => r.stem.title)).toEqual(['Warm Sub', 'Distant Sub'])
-    expect(conflicts[0]!.replacements[0]!.overall).toBe(100)
-    expect(conflicts[0]!.replacements[1]!.overall).toBeLessThan(80)
+    const replacements = conflicts[0]!.replacements
+    expect(replacements[0]!.stem.title).toBe('Warm Sub')
+    expect(replacements[0]!.overall).toBe(100)
+    expect(replacements.length).toBeLessThanOrEqual(3)
+    expect(replacements.map((r) => r.stem.title)).toEqual(
+      expect.arrayContaining(['Warm Sub', 'Roundhouse', 'Distant Sub']),
+    )
+    expect(replacements.find((r) => r.stem.title === 'Distant Sub')!.overall).toBeLessThan(80)
   })
 
   test('prevents replacements that would violate duplicate external payee or 3-self-owned checkout rules', () => {

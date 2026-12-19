@@ -86,7 +86,7 @@ export async function settle(base, studio, run, session) {
     const id = published[0]
     const rows = await (await get(api + 'stems')).json()
     const stems = [0, 1, 2].map(i => rows.find(s => published[i] ? s.id === published[i]
-      : s.seeded && s.grant.slot === i && s.grant.allowedFlags === 127))
+      : s.seeded && s.grantSignature === seeds[i].grantSignature))
     if (session) await session.discover(stems, rows)
     else if (studio) {
       const browser = await chromium.launch()

@@ -15,6 +15,7 @@ import { generateCanonicalMonoWav } from '../setup/audio-fixtures.ts'
 
 type SeedStem = {
   title: string
+  audio: string
   artistName: string
   genre: string
   bpm: number
@@ -317,7 +318,7 @@ function createFakeCatalogSql(
 
 function buildRows(): StoredRow[] {
   const base = seeds.map((seed, index) => ({
-    id: `00000000-0000-4000-8000-00000000000${index + 1}`,
+    id: `00000000-0000-4000-8000-${(index + 1).toString(16).padStart(12, '0')}`,
     slot: seed.grant.slot,
     title: seed.title,
     artistName: seed.artistName,
@@ -328,7 +329,7 @@ function buildRows(): StoredRow[] {
     tags: seed.tags,
     seeded: true,
     active: true,
-    frames: 720000,
+    frames: JSON.parse(wasm.importMono(readFileSync(`fixtures/${seed.audio}`))).frames,
     agreement: seed.agreement,
     grantSignature: seed.grantSignature,
     replacesStemId: null,
@@ -360,11 +361,11 @@ function buildRows(): StoredRow[] {
 
 describe('Marketplace catalog discovery & musician profiles', () => {
   test('seeded fixtures carry valid discovery metadata and pass validateStem()', () => {
-    expect(seeds.length).toBeGreaterThanOrEqual(4)
+    expect(seeds.length).toBeGreaterThanOrEqual(12)
     for (const seed of seeds) {
-      const path = ['drums', 'bass', 'keys'][seed.grant.slot]
-      const audio = readFileSync(`fixtures/audio/${path}.wav`)
-      const validated = validateStem(seed, audio)
+      const { audio: audioPath, ...metadata } = seed
+      const audio = readFileSync(`fixtures/${audioPath}`)
+      const validated = validateStem(metadata, audio)
       expect(validated.genre).toBeTruthy()
       expect(validated.bpm).toBeGreaterThanOrEqual(40)
       expect(validated.bpm).toBeLessThanOrEqual(240)
@@ -372,6 +373,10 @@ describe('Marketplace catalog discovery & musician profiles', () => {
       expect(validated.energy).toBeGreaterThan(0)
       expect(validated.tags.length).toBeGreaterThan(0)
     }
+    expect(new Set(seeds.map((seed) => seed.bpm)).size).toBeGreaterThanOrEqual(6)
+    expect(new Set(seeds.map((seed) => seed.genre)).size).toBeGreaterThanOrEqual(6)
+    expect(new Set(seeds.map((seed) => seed.grant.allowedFlags)).size).toBeGreaterThanOrEqual(5)
+    expect(new Set(seeds.map((seed) => seed.grant.minPrice)).size).toBeGreaterThanOrEqual(6)
   })
 
   test('normalizeMusicalKey maps canonical, short, and Camelot codes consistently', () => {
@@ -399,8 +404,9 @@ describe('Marketplace catalog discovery & musician profiles', () => {
       tags: string[]
     }>
     expect(allStems.map((s) => s.title)).not.toContain('Retired Sub')
-    expect(allStems).toHaveLength(4)
-    expect(allStems[0]!.durationSeconds).toBe(15)
+    expect(allStems).toHaveLength(seeds.length)
+    expect(new Set(allStems.map((s) => s.durationSeconds)).size).toBeGreaterThanOrEqual(8)
+    expect(allStems.map((s) => s.durationSeconds)).toContain(45)
 
     // Filter by slot + BPM range + key (Camelot 8A -> A minor) + Gain permission (16)
     const bassRes = await app.request('/api/v2/stems?slot=1&bpmMin=119&bpmMax=125&key=8A&flags=16')
@@ -414,12 +420,24 @@ describe('Marketplace catalog discovery & musician profiles', () => {
     expect(((await synthRes.json()) as Array<{ title: string }>).map((s) => s.title)).toEqual([
       'Locked Gain',
     ])
+    const ambientRes = await app.request('/api/v2/stems?genre=ambient')
+    expect(ambientRes.status).toBe(200)
+    expect(((await ambientRes.json()) as Array<{ title: string }>).map((s) => s.title)).toEqual([
+      'Glass Pad',
+    ])
+    const funkRes = await app.request('/api/v2/stems?slot=1&genre=funk')
+    expect(funkRes.status).toBe(200)
+    expect(((await funkRes.json()) as Array<{ title: string }>).map((s) => s.title)).toEqual([
+      'Roundhouse',
+    ])
 
     // Filter by max price
     const cheapRes = await app.request('/api/v2/stems?priceMax=20000000')
     expect(cheapRes.status).toBe(200)
     expect(((await cheapRes.json()) as Array<{ title: string }>).map((s) => s.title)).toEqual([
+      'Peak Hour',
       'Tight Kit',
+      'Slow Tide',
     ])
 
     // Filter by text search across title, artistName, and tags
@@ -512,10 +530,10 @@ describe('Marketplace catalog discovery & musician profiles', () => {
       stats: { activeCount: number; totalSalesCount: number }
     }
     expect(sofiaBody.profile.displayName).toBe('Sofia')
-    expect(sofiaBody.profile.genres).toEqual(['Lo-Fi'])
+    expect(sofiaBody.profile.genres).toEqual(['Ambient', 'Soul', 'Lo-Fi'])
     expect(sofiaBody.profile.updatedAt).toBeNull()
     // Both orders paid Sofia (James's self-owned order still paid external Keys stem Sofia).
-    expect(sofiaBody.stats).toEqual({ activeCount: 1, totalSalesCount: 2 })
+    expect(sofiaBody.stats).toEqual({ activeCount: 3, totalSalesCount: 2 })
 
     const unknownRes = await app.request(`/api/v2/musicians/${encodeURIComponent(Keypair.random().publicKey())}`)
     expect(unknownRes.status).toBe(404)

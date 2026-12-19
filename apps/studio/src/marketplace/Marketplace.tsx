@@ -165,7 +165,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
   const requestSeq = useRef(0)
   const restoreScroll = useRef<number | null>(null)
   const leaving = useRef(false)
-  const scrollFrame = useRef<number>()
+  const scrollFrame = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     const state: SavedMarketplace = {

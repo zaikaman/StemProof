@@ -63,6 +63,7 @@ function createInitialCatalog(): StoredCatalogStem[] {
   ensureWasm()
   const seeds = JSON.parse(readFileSync('fixtures/catalog.json', 'utf8')) as Array<{
     title: string
+    audio: string
     artistName: string
     genre: string
     bpm: number
@@ -81,12 +82,11 @@ function createInitialCatalog(): StoredCatalogStem[] {
     } & Record<string, unknown>
   }>
   const rows: StoredCatalogStem[] = seeds.map((seed, index) => {
-    const wavName = ['drums', 'bass', 'keys'][seed.grant.slot]!
-    const wavBytes = readFileSync(`fixtures/audio/${wavName}.wav`)
+    const wavBytes = readFileSync('fixtures/' + seed.audio)
     const { frames } = JSON.parse(wasm.importMono(wavBytes)) as { frames: number }
     return {
       ...seed,
-      id: `00000000-0000-4000-8000-00000000000${index + 1}`,
+      id: `00000000-0000-4000-8000-${(index + 1).toString(16).padStart(12, '0')}`,
       seeded: true,
       active: true,
       frames,
@@ -306,7 +306,7 @@ test('Marketplace filters, inline preview, musician profile, persistent collecti
   await page.getByLabel('Min BPM').press('Escape')
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeFocused()
   await page.getByRole('button', { name: 'Clear filters' }).click()
-  await expect(page.getByText('5 stems matching')).toBeVisible()
+  await expect(page.getByText('13 stems matching')).toBeVisible()
 
   // Inline preview playback on Warm Sub.
   const warmSubCard = page.locator('.mp-card').filter({ hasText: 'Warm Sub' })
@@ -391,7 +391,7 @@ test('Marketplace renders cleanly at 390px mobile viewport without horizontal ov
 
   await page.goto('http://localhost/#marketplace')
   await expect(page.getByRole('heading', { name: 'Music marketplace' })).toBeVisible()
-  await expect(page.getByText('5 stems matching')).toBeVisible()
+  await expect(page.getByText('13 stems matching')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add to Studio' }).first()).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await page.getByRole('button', { name: 'List', exact: true }).click()

@@ -42,7 +42,8 @@ async function checkCatalog(sql, storage, origin) {
   const capabilities = await (await check.request('/api/v2/capabilities')).json()
   assert.equal(capabilities.auditionPreviews, true)
   const all = await (await check.request('/api/v2/stems')).json()
-  assert.equal(all.length, 4)
+  const seedCount = JSON.parse(await readFile('fixtures/catalog.json', 'utf8')).length
+  assert.equal(all.length, seedCount)
   for (const s of all) assert.equal((await check.request('/api/v2/stems/' + s.id + '/preview')).status, 200)
   const invalid = new FormData()
   invalid.set('audio', new Blob([await readFile('fixtures/audio/drums.wav')]), 'bad.wav')

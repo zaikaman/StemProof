@@ -49,18 +49,18 @@ function createInitialCatalog(): StoredCatalogStem[] {
   ensureWasm()
   const seeds = JSON.parse(readFileSync('fixtures/catalog.json', 'utf8')) as Array<{
     title: string
+    audio: string
     artistName: string
     agreement: string
     grantSignature: string
     grant: { slot: number; validFrom: string; validUntil: string } & Record<string, unknown>
   }>
   const rows: StoredCatalogStem[] = seeds.map((seed, index) => {
-    const wavName = ['drums', 'bass', 'keys'][seed.grant.slot]!
-    const wavBytes = readFileSync(`fixtures/audio/${wavName}.wav`)
+    const wavBytes = readFileSync('fixtures/' + seed.audio)
     const { frames } = JSON.parse(wasm.importMono(wavBytes)) as { frames: number }
     return {
       ...seed,
-      id: `00000000-0000-4000-8000-00000000000${index + 1}`,
+      id: `00000000-0000-4000-8000-${(index + 1).toString(16).padStart(12, '0')}`,
       seeded: true,
       frames,
       wavBytes,

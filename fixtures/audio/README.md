@@ -1,6 +1,24 @@
-# Fifteen-second cue
+# Catalog and demo cues
 
-Original deterministic synthesis by the StemProof fixture generator, created for redistribution with these demo fixtures. No sampled recordings, external performers or third-party compositions. Fictional slot aliases Pulse (drums), Sub (bass) and Glass (keys) identify sounds only. They do not identify enrolled musicians or authorize transactions.
+Original deterministic synthesis by the StemProof fixture generator, created for redistribution with these demo fixtures. No sampled recordings, external performers or third-party compositions. The three historical purchases remain tied to the 15-second 120 BPM cue with fictional slot aliases Pulse (drums), Sub (bass) and Glass (keys). Those aliases identify sounds only. They do not identify enrolled musicians or authorize transactions.
 
-Run node scripts/fixtures/audio.mjs from the root. The [index](../index.json) records SHA-256 and absolute PCM peaks. All three parts are 720,000 mono PCM16 frames at 48 kHz. The preview is their unclipped unity sum in both channels. Note envelopes ramp in and out. The first 288,000 frames span three complete bars at 120 BPM. Listened to 16 kHz mono previews of all three solos, the mix and the first six seconds before edition signing. The kick and backbeat remain distinct from the low bass and short syncopated chords. The three-bar cut ends cleanly. No obvious clicks. Individual preview review followed the checkout signatures. Independent human playback remains pending.
+## Historical 15-second cue
 
+Run `node scripts/fixtures/audio.mjs` from the root to regenerate the cues. The [index](../index.json) records SHA-256 and absolute PCM peaks. All three parts are 720,000 mono PCM16 frames at 48 kHz. The preview is their unclipped unity sum in both channels. Note envelopes ramp in and out. The first 288,000 frames span three complete bars at 120 BPM. Listened to 16 kHz mono previews of all three solos, the mix and the first six seconds before edition signing. The kick and backbeat remain distinct from the low bass and short syncopated chords. The three-bar cut ends cleanly. No obvious clicks. Individual preview review followed the checkout signatures. Independent human playback remains pending.
+
+## Expanded catalog cues
+
+Eight additional original cues extend the marketplace and are signed into [catalog.json](../catalog.json). Each cue has its own mono PCM16 48 kHz WAV, its own signed standing grant and its own granted permission set. They cover 70 to 126 BPM, seven additional genre labels, 16 to 45 second lengths, half-step prices from 2 to 8 XLM and all six edit-permission combinations. Each musician signature grants only the edits marked in its signed grant. The demo license text states that the cue is original deterministic synthesis created for StemProof fixtures, with no samples or third-party material. The signing accounts are funded Testnet demo accounts. Fictional names do not identify real performers.
+
+| Cue | Artist | Slot | Genre | BPM | Key | Length | Price | Granted edits |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Dusty Break | Nia | Drums | Hip-Hop | 88 | F minor | 24 s | 2.5 XLM | All edits |
+| Peak Hour | Nia | Drums | House | 126 | A minor | 16 s | 2 XLM | No trim |
+| Half-Time Halls | Maya | Drums | Cinematic | 72 | D minor | 30 s | 4 XLM | No mute |
+| Roundhouse | Mateo | Bass | Funk | 110 | D minor | 18 s | 3 XLM | All edits |
+| Slow Tide | Mateo | Bass | Lo-Fi | 84 | F major | 28 s | 2 XLM | No offset |
+| Golden Chords | Sofia | Keys | Soul | 96 | G major | 20 s | 3.5 XLM | No recut |
+| Glass Pad | Sofia | Keys | Ambient | 70 | C minor | 45 s | 8 XLM | No gain |
+| Rainy Window | Imani | Keys | Lo-Fi | 92 | F major | 26 s | 2.5 XLM | All edits |
+
+Run `node scripts/fixtures/catalog-additions.mjs` from the root with the operator Testnet accounts to re-sign these catalog entries. The generated audio is deterministic; re-running the signing script produces the same catalog. The new payee accounts are funded on Testnet so checkout transfers work. Keep their seed phrases outside the repository.

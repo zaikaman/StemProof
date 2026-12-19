@@ -338,12 +338,18 @@ values(${id},${g.slot},${title},${artistName},${genre},${bpm ?? null},${normaliz
 export async function applyMarketplaceSchema(sql: postgres.Sql) {
   await sql.file(fileURLToPath(new URL('./marketplace-schema.sql', import.meta.url)))
 }
+const seedAudio = z.string().regex(/^audio\/[a-z0-9-]+\.wav$/)
+function parseSeed(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Invalid catalog seed')
+  const { audio, ...metadata } = raw as Record<string, unknown>
+  return { ...submission.parse(metadata), audio: seedAudio.parse(audio) }
+}
 export async function seedDefaultStems(sql: postgres.Sql, storage: Storage) {
   await sql.file(fileURLToPath(new URL('./catalog-schema.sql', import.meta.url)))
   await applyMarketplaceSchema(sql)
   await sql`create index if not exists catalog_stems_active_idx on catalog_stems (checkout_contract, network_id, slot, created_at desc)`
   await sql`create index if not exists license_orders_payer_created_idx on license_orders (payer_wallet, created_at desc)`
-  const seeds = submission.array().parse(JSON.parse(file('fixtures/catalog.json').toString()))
+  const seeds = z.array(z.unknown()).parse(JSON.parse(file('fixtures/catalog.json').toString())).map(parseSeed)
   if (!seeds.length) return
   const existing = await sql<{ grant_signature: string }[]>`
     select grant_signature from catalog_stems where grant_signature = any(${seeds.map((s) => s.grantSignature)}::text[])
@@ -365,9 +371,10 @@ export async function seedDefaultStems(sql: postgres.Sql, storage: Storage) {
       `
       continue
     }
-    const audio = file('fixtures/audio/' + ['drums', 'bass', 'keys'][stem.grant.slot] + '.wav')
+    const audio = file('fixtures/' + stem.audio)
+    const { audio: _audio, ...metadata } = stem
     try {
-      await insert(sql, storage, validateStem(stem, audio), audio, true)
+      await insert(sql, storage, validateStem(metadata, audio), audio, true)
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === '23505')) throw error
     }

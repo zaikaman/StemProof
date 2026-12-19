@@ -23,7 +23,13 @@
     "bpm": 120,
     "musicalKey": "A minor",
     "energy": 0.78,
-    "tags": ["drums", "tight", "club", "punchy"]
+    "tags": [
+      "drums",
+      "tight",
+      "club",
+      "punchy"
+    ],
+    "audio": "audio/drums.wav"
   },
   {
     "grant": {
@@ -49,7 +55,13 @@
     "bpm": 120,
     "musicalKey": "A minor",
     "energy": 0.72,
-    "tags": ["bass", "sub", "analog", "warm"]
+    "tags": [
+      "bass",
+      "sub",
+      "analog",
+      "warm"
+    ],
+    "audio": "audio/bass.wav"
   },
   {
     "grant": {
@@ -75,7 +87,13 @@
     "bpm": 120,
     "musicalKey": "A minor",
     "energy": 0.61,
-    "tags": ["keys", "rhodes", "chords", "warm"]
+    "tags": [
+      "keys",
+      "rhodes",
+      "chords",
+      "warm"
+    ],
+    "audio": "audio/keys.wav"
   },
   {
     "grant": {
@@ -101,6 +119,268 @@
     "bpm": 118,
     "musicalKey": "C major",
     "energy": 0.65,
-    "tags": ["bass", "synth", "locked-gain", "retro"]
+    "tags": [
+      "bass",
+      "synth",
+      "locked-gain",
+      "retro"
+    ],
+    "audio": "audio/bass.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "slot": 0,
+      "musician": "b8ed0a97290054615c242ded0a9a17cdaea502506a2ae1b689dc753df5ff42d4",
+      "payee": "GC4O2CUXFEAFIYK4EQW62CU2C7G25JICKBVCVYNWRHOHKPPV75BNIUST",
+      "source": "cb044a92f585526423cfc7e0de8f545b2921593abb2849571c62dd7bf02a93b0",
+      "minPrice": "25000000",
+      "allowedFlags": 127,
+      "useCode": 1,
+      "validFrom": "1797531137",
+      "validUntil": "1860603437",
+      "agreementDigest": "b17d01bb7693df12f11dec1707a226fe49229c31fd69ce6d88272c0f8ee4d4ec"
+    },
+    "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic drums recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Dusty Break\" by Nia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
+    "grantSignature": "436a651f6effcf47431ef0673d9050d03835abcb146bfb5ad5afbdf73d74211fed530fd696920e9c4c1664d7e67c66bc3d1ae18e861e054d9b7571ad2b3fc00d",
+    "title": "Dusty Break",
+    "artistName": "Nia",
+    "genre": "Hip-Hop",
+    "bpm": 88,
+    "musicalKey": "F minor",
+    "energy": 0.62,
+    "tags": [
+      "drums",
+      "boom-bap",
+      "dusty",
+      "swing"
+    ],
+    "audio": "audio/dusty-break.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "slot": 0,
+      "musician": "b8ed0a97290054615c242ded0a9a17cdaea502506a2ae1b689dc753df5ff42d4",
+      "payee": "GC4O2CUXFEAFIYK4EQW62CU2C7G25JICKBVCVYNWRHOHKPPV75BNIUST",
+      "source": "1e2941f66fa5db9a3858865aa2377e89d623a3fca047689941bb5575ae253990",
+      "minPrice": "20000000",
+      "allowedFlags": 123,
+      "useCode": 1,
+      "validFrom": "1797531137",
+      "validUntil": "1860603437",
+      "agreementDigest": "fbcd1d4726177ad840e2c4baf9f8faa6d2f1e071641a54531af430795c3dbc10"
+    },
+    "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic drums recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Peak Hour\" by Nia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
+    "grantSignature": "706630f7a9ce645ae45714c6db3fc3aa1c8ef70372bc68b57d9ddcce626eea54979896243f6590b07a03b4072dc215884be3e5c1075033f9535bf4f0e1c63f0a",
+    "title": "Peak Hour",
+    "artistName": "Nia",
+    "genre": "House",
+    "bpm": 126,
+    "musicalKey": "A minor",
+    "energy": 0.82,
+    "tags": [
+      "drums",
+      "house",
+      "club",
+      "four-on-the-floor"
+    ],
+    "audio": "audio/peak-hour.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "slot": 0,
+      "musician": "02552e8e009b3552afec1501f914f173180b01a41a46058a2be89a8b1a7e01ad",
+      "payee": "GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A",
+      "source": "6ee18f3e5005edf6372130ecc0cca0b0e5ab03c02caa2f34a6fc240242c95d91",
+      "minPrice": "40000000",
+      "allowedFlags": 95,
+      "useCode": 1,
+      "validFrom": "1797531137",
+      "validUntil": "1860603437",
+      "agreementDigest": "92a2d669cb570ca53402dd620279d4212674c9c30dce81c3af2fac0038540008"
+    },
+    "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic drums recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Half-Time Halls\" by Maya, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
+    "grantSignature": "acb3b321899230b63c9bc77e846f6180513308b44994e8dc0bf54400d4d3de7c71de9ae8d2a84561c2954fd0d96532cfb0bfee9b5d237696931c44a694f4da0a",
+    "title": "Half-Time Halls",
+    "artistName": "Maya",
+    "genre": "Cinematic",
+    "bpm": 72,
+    "musicalKey": "D minor",
+    "energy": 0.52,
+    "tags": [
+      "drums",
+      "halftime",
+      "cinematic",
+      "hall"
+    ],
+    "audio": "audio/half-time-halls.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "slot": 1,
+      "musician": "7538bbbbe8f01a093b0fbfb91218ca2e6c22ace49375f881aee9c76f64e89ffa",
+      "payee": "GB2TRO535DYBUCJ3B673SEQYZIXGYIVM4SJXL6EBV3U4O33E5CP7VHOQ",
+      "source": "ca4218e06b190c41c68a400526b72b83ea95ec1fc34459c9607f596113d20cc3",
+      "minPrice": "30000000",
+      "allowedFlags": 127,
+      "useCode": 1,
+      "validFrom": "1797531137",
+      "validUntil": "1860603437",
+      "agreementDigest": "1de6fda76c8bd1bf23841eca1245ac06272dc1fe6ffb1097079c8285ab40ecd5"
+    },
+    "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic bass recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Roundhouse\" by Mateo, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
+    "grantSignature": "cc46435ea70b344d6ade92d745736d4d2a558d31412e6203346a5846917ef6161823400bc1b7010620d8ec20eb7187f3ec96e7fe6ff8a82a864699c501986907",
+    "title": "Roundhouse",
+    "artistName": "Mateo",
+    "genre": "Funk",
+    "bpm": 110,
+    "musicalKey": "D minor",
+    "energy": 0.74,
+    "tags": [
+      "bass",
+      "fingerstyle",
+      "funk",
+      "groove"
+    ],
+    "audio": "audio/roundhouse.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "slot": 1,
+      "musician": "7538bbbbe8f01a093b0fbfb91218ca2e6c22ace49375f881aee9c76f64e89ffa",
+      "payee": "GB2TRO535DYBUCJ3B673SEQYZIXGYIVM4SJXL6EBV3U4O33E5CP7VHOQ",
+      "source": "feba36c5ca1bffba4b836d34379adf093b991ac9082ac13b506e00c0143fcbf4",
+      "minPrice": "20000000",
+      "allowedFlags": 119,
+      "useCode": 1,
+      "validFrom": "1797531137",
+      "validUntil": "1860603437",
+      "agreementDigest": "b37e7ec28d440fab0c80cc2eddad7e86b496cf204524e63f50e8c43861904ae8"
+    },
+    "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic bass recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Slow Tide\" by Mateo, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
+    "grantSignature": "5a66278d118ca8c9731d8f9a3aa72963281c4f308c18ea67071889b388c5289e9659816d75dc50c16b191f9a4fe69d887344f9684b1878f27df3ca615ce3ff0c",
+    "title": "Slow Tide",
+    "artistName": "Mateo",
+    "genre": "Lo-Fi",
+    "bpm": 84,
+    "musicalKey": "F major",
+    "energy": 0.5,
+    "tags": [
+      "bass",
+      "mellow",
+      "lofi",
+      "round"
+    ],
+    "audio": "audio/slow-tide.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "slot": 2,
+      "musician": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
+      "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
+      "source": "3187bc35900845a723b453e34c2e0e4056f75a459214ed5cd5e1760b32dd366d",
+      "minPrice": "35000000",
+      "allowedFlags": 63,
+      "useCode": 1,
+      "validFrom": "1797531137",
+      "validUntil": "1860603437",
+      "agreementDigest": "f4886d82b3cd66c059f3c497dd63fe7dc86c25b44e8aac9ec01cabed365408d3"
+    },
+    "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic keys recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Golden Chords\" by Sofia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
+    "grantSignature": "32c25d5a72030e50e00a66a68cd1bfb43d826749cb9f6810b2567121e5bb460ce029bbbaaf68082399082ad492f8b0b52b1ab4522732e5b716799f547df5cc08",
+    "title": "Golden Chords",
+    "artistName": "Sofia",
+    "genre": "Soul",
+    "bpm": 96,
+    "musicalKey": "G major",
+    "energy": 0.58,
+    "tags": [
+      "keys",
+      "organ",
+      "soul",
+      "warm"
+    ],
+    "audio": "audio/golden-chords.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "slot": 2,
+      "musician": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
+      "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
+      "source": "636187cb5ec127690896e71d3ba2fc02b714c983439f5d0c126ba73e99abd536",
+      "minPrice": "80000000",
+      "allowedFlags": 111,
+      "useCode": 1,
+      "validFrom": "1797531137",
+      "validUntil": "1860603437",
+      "agreementDigest": "ff0e5f0ed6214d69b5b13f692e416db51e3970dc1b0ecad52b22146c7ec72e93"
+    },
+    "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic keys recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Glass Pad\" by Sofia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
+    "grantSignature": "b847d58d9a6f91ad7db53954b279e6fc95a5284991c127ca45cbe1c55c09754a4cfca9706ca890dc2d8e4fe15ceafa78e8ebef3e55fad31efb38a223b3002603",
+    "title": "Glass Pad",
+    "artistName": "Sofia",
+    "genre": "Ambient",
+    "bpm": 70,
+    "musicalKey": "C minor",
+    "energy": 0.34,
+    "tags": [
+      "keys",
+      "pad",
+      "ambient",
+      "slow"
+    ],
+    "audio": "audio/glass-pad.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "slot": 2,
+      "musician": "3de89da33f8b3dbd0b15c751455215267b5f7216a73f36c6146855ca6f57b0bf",
+      "payee": "GA66RHNDH6FT3PILCXDVCRKSCUTHWX3SC2TT6NWGCRUFLSTPK6YL7245",
+      "source": "d77f90612e3accdb7816961a2606f39bbe386d5d664236579703d59051e1f5ef",
+      "minPrice": "25000000",
+      "allowedFlags": 127,
+      "useCode": 1,
+      "validFrom": "1797531137",
+      "validUntil": "1860603437",
+      "agreementDigest": "98875b0308319fda0d02729f2718782087a1f2795f6ca3c07a409e21f891996c"
+    },
+    "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic keys recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Rainy Window\" by Imani, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
+    "grantSignature": "c58623249bbe99879ba65260d7d718afac9c4d30337c1a7f7e6bfeba47120d5e99173a3b9bde11255bda1322878b8e249d548548e52f71d04444d20751cbfa00",
+    "title": "Rainy Window",
+    "artistName": "Imani",
+    "genre": "Lo-Fi",
+    "bpm": 92,
+    "musicalKey": "F major",
+    "energy": 0.48,
+    "tags": [
+      "keys",
+      "piano",
+      "rain",
+      "mellow"
+    ],
+    "audio": "audio/rainy-window.wav"
   }
 ]

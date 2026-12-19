@@ -10,7 +10,9 @@ export const demoBase = new URL(
 export const epoch = deployment.profile
 export const orders = [orderA, orderB]
 const entries = [...index.files, ...index.artifacts]
-export const parts = index.files.filter((file) => file.slot !== null)
+export const parts = index.files.filter(
+  (file) => file.slot !== null && !('catalog' in file && file.catalog),
+)
 
 type CheckedResult = { file: Blob; pcm: Int16Array | undefined }
 const fileCache = new Map<string, Promise<CheckedResult>>()
@@ -70,11 +72,13 @@ async function fetchAndVerifyFile(path: string): Promise<CheckedResult> {
   if (Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('') !== entry.sha256)
     throw Error('Demo checksum mismatch.')
   const slot = parts.find((p) => p.path === path)?.slot
+  const catalogAudio = 'catalog' in entry && entry.catalog
   let pcm: Int16Array | undefined
-  if (slot != null) {
+  if (slot != null || catalogAudio) {
     const importMono = await loadImportMono()
     const source = JSON.parse(importMono(new Uint8Array(data)))
     if (
+      slot != null &&
       !orders.every(
         (o) =>
           o.purchase.items[slot]?.source === source.digest && o.purchase.checkout === deployment.checkout,
