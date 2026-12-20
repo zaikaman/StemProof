@@ -33,9 +33,9 @@ const progress = {
 const fields = [
   ['wav', 'Production WAV', '.wav', 'Producer-supplied · private or stripped WAV · 96 MiB max'],
   ['backup', 'Evidence backup', '.stpf', 'Producer-supplied · optional for a private WAV · 60 MiB max'],
-  ['brief', 'Client brief', '.json', 'Independent input · campaign, recipient and use date'],
-  ['policy', 'Trust policy', '.json', 'Independent input · dated deployment policy'],
-  ['validators', 'Validators', '.toml', 'Independent input · matching validator snapshot'],
+  ['brief', 'Client brief', '.json', 'Confirm independently · campaign, recipient and use date'],
+  ['policy', 'Trust policy', '.json', 'Confirm independently · dated deployment policy'],
+  ['validators', 'Validators', '.toml', 'Confirm independently · matching validator snapshot'],
 ] as const
 
 export function RecutPanel({

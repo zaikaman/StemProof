@@ -21,8 +21,10 @@ export function ReportActions({
   slot,
   run,
   example,
+  inputSummary,
   redacted = false,
 }: {
+  inputSummary?: string
   example?: boolean
   redacted?: boolean
   review: Review
@@ -48,7 +50,7 @@ export function ReportActions({
     setError('')
     try {
       const { createPdf } = await import('./report/pdf')
-      const data = await createPdf({ report, manifest })
+      const data = await createPdf({ report, manifest }, example ? 'Example purchase and example review files.' : inputSummary)
       if (run.current === id) download(name + '.pdf', 'application/pdf', data)
     } catch {
       if (run.current === id) setError('PDF creation failed. Try JSON.')

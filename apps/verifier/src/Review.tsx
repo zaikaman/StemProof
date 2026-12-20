@@ -6,6 +6,7 @@ import {
   Fingerprint,
   IconAlert,
   IconArrowRight,
+  IconFile,
   IconFolder,
   IconShieldCheck,
   MessageCopy,
@@ -48,8 +49,7 @@ function decisionHeadline(reasons: string[]): string {
   if (reasons.includes('RECIPIENT_MISMATCH')) return 'This mix was licensed for another client.'
   if (reasons.includes('OUT_OF_SCOPE')) return 'The license doesn’t cover the intended use date.'
   if (reasons.includes('REVIEW_TERMS')) return 'A musician requires a person to review the agreement.'
-  if (reasons.length) return 'Review the detailed checks before using this mix.'
-  return 'This mix matches your campaign brief.'
+  return 'Review the detailed checks before using this mix.'
 }
 
 function ReviewPanel({ session, slot, result, tracks,decision }: {
@@ -73,7 +73,12 @@ function ReviewPanel({ session, slot, result, tracks,decision }: {
       <div className="console-controls-row">
         <ViewTabs label="Inspection view" className="inspect-views" panel="active-evidence"
           views={views.map(name => ({ id: name, label: name }))} value={tab} onChange={setTab} />
-        <ReportActions review={result} slot={slot} run={session.run} />
+        <ReportActions
+          review={result}
+          slot={slot}
+          run={session.run}
+          inputSummary={`Brief: ${session.source('brief')}. Policy: ${session.source('policy')}. Validators: ${session.source('validators')}.`}
+        />
       </div>
       <ProductionSummary key={slot+(report.context.editionDigest??'')+session.run.current} data={{
           edition:report.context.editionDigest??report.context.orderDigest??'unknown',
@@ -122,7 +127,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
         ...(handed.brief && { brief: handed.brief }),
         ...(handed.policy && { policy: handed.policy }),
         ...(handed.validators && { validators: handed.validators }),
-      })
+      }, { origin: handed.origin === 'review' ? 'Producer-supplied' : 'Studio purchase' })
     }
   }, [])
   const a = completed(session, 'a')
@@ -178,7 +183,11 @@ export function Review({ brief = false }: { brief?: boolean }) {
   const hasAnyFile = Object.keys(session.files).length > 0
   const producerLoaded = Boolean(session.files['wav-a'] || session.files['wav-b'])
   const backupLoaded = Boolean(session.files['backup-a'] || session.files['backup-b'])
-  const independentLoaded = (['brief', 'policy', 'validators'] as const).filter((key) => session.files[key])
+  const matchLabel = session.confirmed
+    ? 'Independent review confirmed by you'
+    : session.source('brief') === 'Producer-supplied'
+      ? 'Matches producer-supplied brief'
+      : 'Matches supplied brief'
 
   const [editingRun, editFiles] = useState<number>()
   const editingFiles = editingRun === session.run.current
@@ -216,8 +225,8 @@ export function Review({ brief = false }: { brief?: boolean }) {
       </div>
       <div className="side-trust-groups">
         <div className="side-trust-group">
-          <span className="dot-caption">Producer-supplied</span>
-          <div className="side-trust-dots" aria-label="Producer-supplied files">
+          <span className="dot-caption">Delivery</span>
+          <div className="side-trust-dots" aria-label="Delivery files">
             <span className={'dot-item' + (producerLoaded ? ' ok' : '')}>
               <i />
               mix
@@ -231,8 +240,8 @@ export function Review({ brief = false }: { brief?: boolean }) {
           </div>
         </div>
         <div className="side-trust-group">
-          <span className="dot-caption">Independent inputs</span>
-          <div className="side-trust-dots" aria-label="Independent inputs">
+          <span className="dot-caption">Review inputs</span>
+          <div className="side-trust-dots" aria-label="Review inputs">
             {(['brief', 'policy', 'validators'] as const).map((k) => (
               <span key={k} className={'dot-item' + (session.files[k] ? ' ok' : '')}>
                 <i />
@@ -278,14 +287,14 @@ export function Review({ brief = false }: { brief?: boolean }) {
       headerRight={
         isSite ? undefined : (
           <div className="offline-header-status">
-            <div className="side-trust-dots offline-trust-dots" aria-label="Producer-supplied file">
+            <div className="side-trust-dots offline-trust-dots" aria-label="Delivery file">
               <span className={'dot-item' + (producerLoaded ? ' ok' : '')}>
                 <i />
                 Producer mix
               </span>
             </div>
             <span className="offline-trust-sep" aria-hidden="true" />
-            <div className="side-trust-dots offline-trust-dots" aria-label="Loaded independent inputs">
+            <div className="side-trust-dots offline-trust-dots" aria-label="Loaded review inputs">
               {(['brief', 'policy', 'validators'] as const).map((k) => (
                 <span key={k} className={'dot-item' + (session.files[k] ? ' ok' : '')}>
                   <i />
@@ -312,6 +321,22 @@ export function Review({ brief = false }: { brief?: boolean }) {
           actions={
             <div className="campaign-open">
               <div className="flex flex-wrap items-center gap-2">
+                {campaign && (
+                  <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
+                    <input
+                      className="sr-only"
+                      type="file"
+                      accept=".json,application/json"
+                      aria-label="Use my own brief"
+                      onChange={event => {
+                        const file = event.target.files?.[0]
+                        if (file) session.select('brief', file)
+                        event.target.value = ''
+                      }}
+                    />
+                    <IconFile size={13} /> Use my own brief
+                  </label>
+                )}
                 {complete && (
                   <button
                     className="fc-btn fc-btn-secondary fc-btn-sm"
@@ -378,7 +403,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
                 </span>
               )}
               <span className="decision-reason">
-                {decisionHeadline(
+                {passed ? matchLabel : decisionHeadline(
                   result.report.overall === 'fail'
                     ? result.report.findings.filter((f) => f.status === 'fail').map((f) => f.reason)
                     : reasons,
@@ -432,7 +457,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
               <div className="review-first">
                 <div className="review-source-title">
                   <h3>1. Producer’s mix</h3>
-                  <StatusBadge tone="neutral">Producer-supplied</StatusBadge>
+                  <StatusBadge tone="neutral">Delivery</StatusBadge>
                 </div>
                 {!session.files['wav-b'] && (
                   <button
@@ -513,7 +538,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
                         <div className="review-next-summary">
                           <IconShieldCheck size={16} />
                           <p>
-                            The producer-supplied WAV matches the brief and review kit you loaded separately.
+                            {!session.confirmed && 'Confirm the brief with your client and check the policy and validators independently. '}
                             The signed permissions cover this campaign on{' '}
                             {formatUtcSeconds(result.report.context.useAt)}. The testnet payment evidence
                             covers the transfers listed in the receipt.

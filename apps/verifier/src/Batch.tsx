@@ -99,7 +99,7 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
     }
     void run()
       .catch(() => {
-        if (!signal.aborted) fail('Check the independent brief and trust files.')
+        if (!signal.aborted) fail('Check the supplied brief and trust files.')
       })
       .finally(drop)
     return () => {
@@ -119,7 +119,7 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
       </summary>
       <div>
         <p>
-          Use the independent brief and trusted settings above. Pair each WAV with a same-name .stpf backup when
+          Use the current brief, policy and validators. Pair each WAV with a same-name .stpf backup when
           needed. Checks run locally. Opening a result replaces the current masters. Reports include filenames and payment details.
         </p>
         <div className="batch-actions">

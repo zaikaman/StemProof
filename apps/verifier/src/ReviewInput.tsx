@@ -82,7 +82,7 @@ export function ReviewInput({
           <div className="master-slot-info">
             <span className="master-slot-title">
               {label}
-              <StatusBadge tone="neutral">Producer-supplied</StatusBadge>
+              <StatusBadge tone="neutral">{file ? session.source(key) : 'Delivery'}</StatusBadge>
             </span>
             <span className="master-slot-file">
               {file ? (
@@ -126,7 +126,7 @@ export function ReviewInput({
           </p>
         ) : session.paused ? (
           <p role="status" className="sp-field-hint mt-2">
-            Review paused. Choose a valid campaign or independent review files.
+            Review paused. Choose a valid campaign or review files.
           </p>
         ) : (
           <LoadingNote as="p" compact className="mt-2" label={'Checking ' + label + '…'} />

@@ -219,6 +219,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
                     className="fc-btn fc-btn-secondary"
                     onClick={() =>
                       openVerifier({
+                        origin: 'studio',
                         wav: file,
                         brief: new File([enc(j.brief)], purchaseFileName(j.txHash, 'brief'), { type: 'application/json' }),
                         policy: new File([j.setup.policy], 'policy.json', { type: 'application/json' }),

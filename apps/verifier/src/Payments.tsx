@@ -102,8 +102,8 @@ export function Payments({ review, example = false }: { review: Review; example?
       </div>
       <p className="sp-field-hint payments-source">
         {verified
-          ? 'Confirmed against the independent policy and validator set you loaded.'
-          : 'These claims come from the producer-supplied file. Add the brief and independent review files to confirm them.'}
+          ? 'Confirmed against the supplied policy and validator set.'
+          : 'These claims come from the delivery. Check the brief, policy and validators before relying on them.'}
       </p>
       {example && payouts}
       {multi && <MultitrackPayouts transfers={multi}/>}

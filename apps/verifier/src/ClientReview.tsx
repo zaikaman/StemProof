@@ -150,6 +150,7 @@ export default function ClientReview({ token }: { token: string }) {
       return download(productionPackage(filename.replace(/-master\.wav$/,''),new Uint8Array(await wav.arrayBuffer()),new Uint8Array(await backup.arrayBuffer())))
     }
     openVerifier({
+      origin: 'review',
       wav,...(backup?{backup}:{}),
       brief,
       policy: new File([kit.policy], purchaseFileName(hash, 'brief').replace(/-brief\.json$/, '-policy.json'), { type: 'application/json' }),

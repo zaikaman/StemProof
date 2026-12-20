@@ -3,7 +3,6 @@ import {
   Dialog,
   readReviewKit,
   Fingerprint,
-  IconArrowRight,
   IconCheck,
   IconFile,
   IconX,
@@ -26,7 +25,7 @@ const shortLabels: Record<External, string> = {
   validators: 'Validators',
 }
 
-function TrustRecord({ kind, data }: { kind: External; data: Preview }) {
+function TrustRecord({ kind, data, source }: { kind: External; data: Preview; source: string }) {
   const { values: v, digest } = data
   const field = (key: string) => {
     const value = v[key]
@@ -37,7 +36,7 @@ function TrustRecord({ kind, data }: { kind: External; data: Preview }) {
     <section className="trust-record">
       <div className="trust-record-head">
         <h3>{shortLabels[kind]}</h3>
-        <StatusBadge tone="info">Independent input</StatusBadge>
+        <StatusBadge tone="info">{source}</StatusBadge>
       </div>
       <dl className="values">
         {kind === 'brief' && field('campaignId') && (
@@ -112,12 +111,12 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
   const { policy, validators } = session.files
   const [showOptions, setShowOptions] = useState(false)
   return (
-    <div className="review-steps" role="group" aria-label="Independent trust inputs">
+    <div className="review-steps" role="group" aria-label="Review inputs">
       <section>
         <div>
           <div className="trust-step-title">
-            <h3>2. Client brief</h3>
-            <StatusBadge tone="info">Independent input</StatusBadge>
+            <h3>2. Campaign brief</h3>
+            {session.files.brief && <StatusBadge tone="info">{session.source('brief')}</StatusBadge>}
           </div>
           <p className="sp-field-hint">
             Load the brief your client approved separately. Never take IDs from the producer’s WAV.
@@ -128,15 +127,14 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
           <BriefBuilder
             existing={!!(session.files['wav-a'] || session.files['wav-b'])}
             initial={brief}
-            onApply={(generated) => session.select('brief', generated)}
+            onApply={(generated) => session.select('brief', generated, 'Created here')}
           />
         </div>
       </section>
       <section>
         <div>
           <div className="trust-step-title">
-            <h3>3. Independent review</h3>
-            <StatusBadge tone="info">Independent input</StatusBadge>
+            <h3>3. Review kit</h3>
           </div>
           <p className="sp-field-hint">
             Open an independently verified review kit, or choose policy and validator files from a source you
@@ -198,14 +196,19 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
 
 export function TrustDetailsBar({ session }: { session: Selection }) {
   const entries = (['brief', 'policy', 'validators'] as const).filter((k) => session.previews[k])
-  const loadedIndependent = (['brief', 'policy', 'validators'] as const).filter((k) => session.files[k])
-  const producer = [
-    ...(session.files['wav-a'] ? [{ label: 'Master A', file: session.files['wav-a'] }] : []),
-    ...(session.files['wav-b'] ? [{ label: 'Master B', file: session.files['wav-b'] }] : []),
-    ...(session.files['backup-a'] ? [{ label: 'Master A backup', file: session.files['backup-a'] }] : []),
-    ...(session.files['backup-b'] ? [{ label: 'Master B backup', file: session.files['backup-b'] }] : []),
+  const delivery = [
+    ...(session.files['wav-a'] ? [{ label: 'Master A', source: session.source('wav-a'), file: session.files['wav-a'] }] : []),
+    ...(session.files['wav-b'] ? [{ label: 'Master B', source: session.source('wav-b'), file: session.files['wav-b'] }] : []),
+    ...(session.files['backup-a'] ? [{ label: 'Master A backup', source: session.source('backup-a'), file: session.files['backup-a'] }] : []),
+    ...(session.files['backup-b'] ? [{ label: 'Master B backup', source: session.source('backup-b'), file: session.files['backup-b'] }] : []),
   ]
-  if (!entries.length && !producer.length && !session.error) return null
+  const inputs = [
+    ...delivery,
+    ...(['brief', 'policy', 'validators'] as const)
+      .filter(kind => session.files[kind])
+      .map(kind => ({ label: shortLabels[kind], source: session.source(kind) })),
+  ]
+  if (!inputs.length && !session.error) return null
   return (
     <div className="trust-details-bar">
       {typeof session.previews.brief?.values.label === 'string' && (
@@ -218,19 +221,17 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
           </span>
         </div>
       )}
-      {(entries.length > 0 || producer.length > 0) && (
+      {inputs.length > 0 && (
         <div className="trust-sources" aria-label="Verification input sources">
-          <span className="trust-source-group">
-            <StatusBadge tone="neutral">Producer-supplied</StatusBadge>
-            <span>{producer.length ? producer.map((item) => item.label).join(', ') : 'None loaded'}</span>
-          </span>
-          <span className="trust-source-group">
-            <StatusBadge tone="info">Independent inputs</StatusBadge>
-            <span>{loadedIndependent.length ? loadedIndependent.map((kind) => shortLabels[kind]).join(', ') : 'None loaded'}</span>
-          </span>
+          {Array.from(new Set(inputs.map(item => item.source))).map(source => (
+            <span className="trust-source-group" key={source}>
+              <StatusBadge tone="info">{source}</StatusBadge>
+              <span>{inputs.filter(item => item.source === source).map(item => item.label).join(', ')}</span>
+            </span>
+          ))}
         </div>
       )}
-      {(entries.length > 0 || producer.length > 0) && (
+      {(entries.length > 0 || delivery.length > 0) && (
           <Dialog.Root>
             <Dialog.Trigger className="fc-btn fc-btn-secondary fc-btn-sm">
               <IconFile size={13} />
@@ -243,8 +244,8 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
                   <div>
                     <Dialog.Title>Verification input identifiers</Dialog.Title>
                     <Dialog.Description>
-                      Producer-supplied files are evidence to check. Brief, policy and validator files are
-                      independent inputs loaded separately.
+                      Compare the brief with your client’s copy and the policy and validator fingerprints
+                      with a trusted source outside this delivery.
                     </Dialog.Description>
                   </div>
                   <Dialog.Close asChild>
@@ -258,18 +259,18 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
                   </Dialog.Close>
                 </div>
                 <div className="trust-records">
-                  {producer.length > 0 && (
+                  {delivery.length > 0 && (
                     <section className="trust-record">
                       <div className="trust-record-head">
-                        <h3>Producer-supplied files</h3>
+                        <h3>Delivery files</h3>
                         <StatusBadge tone="neutral">Evidence to check</StatusBadge>
                       </div>
                       <dl className="values">
-                        {producer.map((item) => (
+                        {delivery.map((item) => (
                           <Fragment key={item.label}>
                             <dt>{item.label}</dt>
                             <dd className="sp-mono">
-                              <bdi>{item.file.name}</bdi>
+                              <bdi>{item.file.name}</bdi> · {item.source}
                             </dd>
                           </Fragment>
                         ))}
@@ -277,9 +278,20 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
                     </section>
                   )}
                   {entries.map((kind) => (
-                    <TrustRecord key={kind} kind={kind} data={session.previews[kind]!} />
+                    <TrustRecord key={kind} kind={kind} source={session.source(kind)} data={session.previews[kind]!} />
                   ))}
                 </div>
+                {entries.length === 3 && (
+                  <label className="flex items-start gap-2 mt-4 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={session.confirmed}
+                      onChange={event => session.confirm(event.target.checked)}
+                    />
+                    I independently confirmed the brief, policy and validators.
+                  </label>
+                )}
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>

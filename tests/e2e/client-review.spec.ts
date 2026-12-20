@@ -129,7 +129,7 @@ test('a private client compares, comments, approves and verifies before revocati
       await client.screenshot({ path: info.outputPath('phone.png'), fullPage: true })
       expect(await client.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
       await client.getByText('Verify deliverable in offline verifier', { exact: true }).click()
-      await expect(client.getByText(/This mix matches your campaign brief/).first()).toBeVisible()
+      await expect(client.getByText(/Matches producer-supplied brief/).first()).toBeVisible()
       await dialog.getByLabel('Close review').click()
       await share.click()
       await dialog.getByText('Refresh all links with wallet').click()

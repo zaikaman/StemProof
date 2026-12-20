@@ -12,6 +12,7 @@ const requiredPaths = [
   'apps/workspace-service/config.test.mjs',
   'apps/receipt-service/src',
   'packages/stellar/src',
+  'packages/ui/src/receipt.ts',
   'generated/stemproof.js',
   'generated/stemproof_bg.wasm',
   'fixtures/audio',
@@ -70,7 +71,8 @@ const herokuPkg = {
   scripts: {
     'heroku-postbuild':
       (process.env.EXNODE_LINUX ? 'chmod 755 bin/exnode && ' : '') +
-      'node --test apps/workspace-service/config.test.mjs',
+      // Load the packaged routes before release without starting the server or touching storage.
+      'node --import ./apps/workspace-service/src/workspace.ts --test apps/workspace-service/config.test.mjs',
   },
   dependencies: { ...workspacePkg.dependencies },
 }

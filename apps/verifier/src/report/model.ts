@@ -34,7 +34,7 @@ export interface Section {
 }
 
 // Snapshot *before* hashing. A change in the running session cannot mix two editions.
-export async function snapshot(source: Review) {
+export async function snapshot(source: Review, inputSummary?: string) {
   const { report, manifest } = structuredClone(source)
   const { context: c, overall, findings } = report
   const generated = new Date().toISOString()
@@ -45,8 +45,8 @@ export async function snapshot(source: Review) {
     {
       title: 'Verification inputs',
       fields: [
-        ['Producer-supplied', 'Private WAV or listening copy, optional evidence backup, embedded claims'],
-        ['Independent inputs', 'Client brief, dated trust policy, validator snapshot'],
+        ['Delivery', 'Private WAV or listening copy, optional evidence backup, embedded claims'],
+        ['Review inputs', inputSummary ?? 'Supplied brief, trust policy and validator snapshot.'],
       ],
     },
     {

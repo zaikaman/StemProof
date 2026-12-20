@@ -10,8 +10,8 @@ const bottom = 62
 const small = 8.5
 
 /** All inputs are values drawn with embedded fonts. Never parse agreement content as markup. */
-export async function createPdf(review: Review): Promise<Uint8Array<ArrayBuffer>> {
-  const model = await snapshot(review)
+export async function createPdf(review: Review, inputSummary?: string): Promise<Uint8Array<ArrayBuffer>> {
+  const model = await snapshot(review, inputSummary)
   const doc = await PDFDocument.create()
   doc.setTitle('StemProof / ' + model.overall.toUpperCase())
   doc.setCreationDate(new Date(model.generated))
@@ -30,7 +30,7 @@ export async function createPdf(review: Review): Promise<Uint8Array<ArrayBuffer>
     page = doc.addPage(PageSizes.A4)
     y = height - 44
     draw('StemProof', left, 17)
-    draw('Independent music license review', valueX, 11)
+    draw('Music license review', valueX, 11)
     draw(model.overall.toUpperCase(), width - left - 44, 10, fixed)
     y = 42
     rule()

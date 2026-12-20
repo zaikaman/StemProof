@@ -4,6 +4,7 @@ import ReviewWorker from './worker?worker&inline'
 import type { Reply, Request, Result } from './worker'
 import { read, sha256, type External, type Inputs, type Slot } from './files'
 
+type Handoff = 'Producer-supplied' | 'Studio purchase'
 export interface Preview {
   digest: string
   values: Record<string, unknown>
@@ -94,8 +95,15 @@ export function useSession() {
   const run = useRef(0)
   const paused = useRef(false)
   const workerRef = useRef<WarmWorker | null>(null)
+  // Only an in-app handoff has a known source. A filename or a separate picker proves nothing.
+  const [sources] = useState(() => new WeakMap<File, Handoff | 'Created here'>())
+  const [confirmed, confirm] = useState(false)
   const [files, setFiles] = useState<Inputs>({})
   const [session, setSession] = useState<Session>(empty)
+  function source(key: keyof Inputs) {
+    const file = files[key]
+    return file ? sources.get(file) ?? 'User-selected' : 'Not loaded'
+  }
   function dropWorker() {
     if (workerRef.current) {
       workerRef.current.worker.terminate()
@@ -109,9 +117,11 @@ export function useSession() {
     return workerRef.current
   }
   useEffect(() => dropWorker, [])
-  function select(id?: keyof Inputs, file?: File) {
+  function select(id?: keyof Inputs, file?: File, origin?: 'Created here') {
+    if (file && origin) sources.set(file, origin)
     paused.current = false
     run.current++
+    confirm(false)
     setSession(empty())
     setFiles((previous) => {
       if (!id) { return {} }
@@ -171,12 +181,14 @@ export function useSession() {
     })
     return () => controller.abort()
   }, [files])
-  function replace(inputs: Inputs, pause = false) {
+  function replace(inputs: Inputs, { pause = false, origin }: { pause?: boolean; origin?: Handoff } = {}) {
+    if (origin) for (const file of Object.values(inputs)) sources.set(file, origin)
     paused.current = pause
     run.current++
+    confirm(false)
     setSession(empty())
     setFiles(inputs)
   }
-  return { ...session, paused: paused.current, files, select, run, replace }
+  return { ...session, paused: paused.current, files, select, run, replace, source, confirmed, confirm }
 }
 export type Selection = ReturnType<typeof useSession>

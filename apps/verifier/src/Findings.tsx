@@ -41,7 +41,7 @@ const recovery = new Map([
     'UNSUPPORTED_VERSION',
     'This verifier cannot read the evidence version. Obtain a compatible verifier from a trusted source.',
   ],
-  ['CAMPAIGN_MISMATCH','Ask the producer for the edition licensed for the independent campaign brief.'],
+  ['CAMPAIGN_MISMATCH','Ask the producer for the edition licensed for the supplied campaign brief.'],
   ['RECIPIENT_MISMATCH','Ask the producer for the edition licensed to this recipient.'],
   ['EVIDENCE_MISSING','Ask the producer for the matching .stpf backup or original private WAV.'],
   ['OUT_OF_SCOPE','Ask the producer for terms covering the intended date in brief.json.'],
@@ -99,7 +99,7 @@ export function Findings({ report }: { report: Report }) {
   return (
     <section className="checks" aria-label="Verification findings">
       <h3>Verification checks</h3>
-      <p className="sp-field-hint">Checks compare producer-supplied files with your independent brief and review kit.</p>
+      <p className="sp-field-hint">Checks compare the delivery with the supplied brief, policy and validators.</p>
       <div className="checks-list">
         {(Object.keys(names) as Check[]).map((check) => {
           const rows = report.findings.filter((f) => f.check === check)

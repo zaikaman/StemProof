@@ -1,4 +1,5 @@
 export type VerifierFiles = {
+  origin: 'review' | 'studio'
   wav: File
   backup?: File
   brief?: File
@@ -8,7 +9,7 @@ export type VerifierFiles = {
 
 let pending: VerifierFiles | undefined
 export function openVerifier(input: File | VerifierFiles) {
-  const files = input instanceof File ? { wav: input } : input
+  const files = input instanceof File ? { wav: input, origin: 'studio' as const } : input
   pending = files
   location.hash = 'verify'
   setTimeout(() => {

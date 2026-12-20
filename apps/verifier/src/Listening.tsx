@@ -276,7 +276,7 @@ export function Listening() {
                         ))}
                       </div>
                     )}
-                    <strong role="status">{verdict}</strong>
+                    <strong role="status">{match && 'Verified example · '}<span>{verdict}</span></strong>
                     {step === 2 && (
                       <OfflineReview files={files} campaign={campaign} changed={changed} />
                     )}

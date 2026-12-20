@@ -14,7 +14,7 @@ test('a recording can be reviewed alone after opening comparison', async ({ page
   await page.getByTestId('policy').setInputFiles('fixtures/trust/policy.json')
   await page.getByTestId('validators').setInputFiles('fixtures/trust/validators.toml')
   await expect(page.getByTestId('status-a')).toContainText('Pass', { timeout: 15000 })
-  await expect(page.getByText('This mix matches your campaign brief.')).toBeInViewport()
+  await expect(page.getByText('Matches supplied brief')).toBeInViewport()
   await page.getByRole('button', { name: 'Reset' }).press('Enter')
   await expect(page.getByLabel('Open campaign and recordings')).toBeFocused()
   await expect(page.getByRole('heading', { name: 'Review a mix' })).toBeVisible()

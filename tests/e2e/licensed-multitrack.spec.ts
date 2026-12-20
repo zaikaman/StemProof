@@ -232,6 +232,15 @@ test('historical licensed multitrack master and private evidence stay paired thr
       expect(hash(readFileSync(await download.path()))).toBe(hash(bytes))
     }
     await button('Verify this edition').click()
+    await expect(page.getByText('Matches producer-supplied brief')).toBeVisible({ timeout: 15000 })
+    const inputSources = page.getByLabel('Verification input sources')
+    await expect(inputSources).toContainText('Producer-supplied')
+    await page.getByLabel('Use my own brief').setInputFiles({
+      name: 'client.json', mimeType: 'application/json', buffer: Buffer.from(brief),
+    })
+    await expect(page.getByText('Matches supplied brief')).toBeVisible({ timeout: 15000 })
+    await expect(inputSources.locator('.trust-source-group').filter({ hasText: 'Producer-supplied' })).toContainText('Policy, Validators')
+    await expect(inputSources.locator('.trust-source-group').filter({ hasText: 'User-selected' })).toContainText('Brief')
     await expect(page.getByTestId('status-a')).toContainText(/pass/i, { timeout: 15000 })
     await sql`update review_links set revoked=true where id=${id}`
     for (const path of ['/deliverable', '/evidence', '/versions/' + version.id + '/audio']) {

@@ -32,6 +32,7 @@ test('real historical walkthrough switches briefs and leaves an empty personal r
     await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   }
   await page.getByRole('button', { name: 'Check both licenses' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Verified example' })).toBeVisible()
   await expect(page.getByText('Master A matches the brief for Campaign A.')).toBeVisible()
   await page.getByRole('button', { name: 'Try another campaign' }).click()
   async function matchingReport(id: string) {
@@ -42,6 +43,7 @@ test('real historical walkthrough switches briefs and leaves an empty personal r
     ])
     expect(file.suggestedFilename()).toBe('example-testnet-review-' + id + '-pass.pdf')
     const text = (await extract(await readFile(await file.path()))).replace(/\s/g, '')
+    expect(text).toContain('Examplepurchaseandexamplereviewfiles.')
     const capture = JSON.parse(await readFile('fixtures/receipts/' + id + '/capture.json', 'utf8'))
     const brief = JSON.parse(await readFile('fixtures/briefs/' + id + '.json', 'utf8'))
     for (const value of [capture.hash, brief.campaignId, 'SCOPE_MATCH', 'TRANSFERS_MATCH'])
