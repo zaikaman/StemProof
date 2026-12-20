@@ -225,9 +225,9 @@ impl Policy {
     pub fn network(&self) -> Network {
         Network::new(&self.network_passphrase)
     }
-    pub fn check(
+    pub fn check<I: stemproof_package::grant::OrderItems>(
         &self,
-        p: &Purchase,
+        p: &Purchase<I>,
         epoch: &str,
         ledger: u32,
         protocol: u32,

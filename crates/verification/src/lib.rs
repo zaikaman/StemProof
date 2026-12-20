@@ -9,6 +9,7 @@ pub mod delivery;
 pub mod envelope;
 pub mod findings;
 pub mod identity;
+pub mod multitrack;
 pub mod permissions;
 pub mod policy;
 pub mod proof_shape;

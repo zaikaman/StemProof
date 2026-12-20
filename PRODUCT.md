@@ -4,6 +4,10 @@
 
 product
 
+## Multitrack Studio
+
+Editors can mix mono and stereo WAV recordings, place multiple clips from one licensed source and adjust channels separately. A license follows a recording across the mix. The musician signs the recording and permissions, and the buyer signs the ordered selection at checkout. Local drafts support 32 recordings. Licensed exports use up to 16 distinct catalog recordings per Testnet purchase. The independent brief and private backup remain separate delivery items.
+
 ## Users
 
 - **Musicians and rightsholders** upload original instrument stems (Drums, Bass, or Keys) in WAV, FLAC, AIFF, MP3, or OGG up to 120 seconds, review local tempo, musical key, energy, peak dBFS, and loudness estimates, set an XLM price, UTC license window, and edit permissions, and sign a Standing License Grant (`Ed25519`) from their payout wallet or a one-click funded Testnet session wallet. They manage public profiles, active vs. unlisted listings, replacement terms, and settled sales history from the Musician Dashboard while full-quality lossless originals stay protected behind settlement checks.

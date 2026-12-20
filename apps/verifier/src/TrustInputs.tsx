@@ -197,7 +197,6 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
 }
 
 export function TrustDetailsBar({ session }: { session: Selection }) {
-  const [open, setOpen] = useState(false)
   const entries = (['brief', 'policy', 'validators'] as const).filter((k) => session.previews[k])
   const loadedIndependent = (['brief', 'policy', 'validators'] as const).filter((k) => session.files[k])
   const producer = [
@@ -232,12 +231,11 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
         </div>
       )}
       {(entries.length > 0 || producer.length > 0) && (
-        <>
-          <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => setOpen(true)}>
-            <IconFile size={13} />
-            View input identifiers
-          </button>
-          <Dialog.Root open={open} onOpenChange={setOpen}>
+          <Dialog.Root>
+            <Dialog.Trigger className="fc-btn fc-btn-secondary fc-btn-sm">
+              <IconFile size={13} />
+              View input identifiers
+            </Dialog.Trigger>
             <Dialog.Portal>
               <Dialog.Overlay className="scrim" />
               <Dialog.Content className="inspector inspector-wide">
@@ -259,17 +257,13 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
                     </button>
                   </Dialog.Close>
                 </div>
-                <div className="flex flex-col gap-2 mt-4">
+                <div className="trust-records">
                   {producer.length > 0 && (
                     <section className="trust-record">
                       <div className="trust-record-head">
                         <h3>Producer-supplied files</h3>
                         <StatusBadge tone="neutral">Evidence to check</StatusBadge>
                       </div>
-                      <p className="sp-field-hint">
-                        These files come from the producer. The verifier checks them against your independent
-                        inputs.
-                      </p>
                       <dl className="values">
                         {producer.map((item) => (
                           <Fragment key={item.label}>
@@ -289,7 +283,6 @@ export function TrustDetailsBar({ session }: { session: Selection }) {
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
-        </>
       )}
       {session.error && (
         <p role="alert" className="sp-alert sp-alert-fail w-full mt-2">

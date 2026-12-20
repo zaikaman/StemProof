@@ -116,3 +116,11 @@ CREATE TABLE IF NOT EXISTS review_uploads (
   expires_at timestamptz NOT NULL DEFAULT now() + interval '1 hour'
 );
 CREATE INDEX IF NOT EXISTS review_upload_expiry_idx ON review_uploads (expires_at);
+
+-- A position belongs to an order, never to a v3 catalog listing.
+ALTER TABLE catalog_stems ADD COLUMN IF NOT EXISTS channels smallint NOT NULL DEFAULT 1 CHECK (channels IN (1,2));
+ALTER TABLE catalog_stems ALTER COLUMN slot DROP NOT NULL;
+ALTER TABLE catalog_stems DROP CONSTRAINT IF EXISTS catalog_stems_allowed_flags_check;
+ALTER TABLE catalog_stems ADD CONSTRAINT catalog_stems_allowed_flags_check CHECK (
+  allowed_flags BETWEEN 0 AND CASE WHEN slot IS NULL THEN 1023 ELSE 255 END
+);

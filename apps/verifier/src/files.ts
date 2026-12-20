@@ -4,7 +4,7 @@ export type Kind = External | 'wav' | 'backup'
 export type Inputs = Partial<Record<External | `${'wav' | 'backup'}-${Slot}`, File>>
 
 export function read(file: File, kind: Kind, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
-  const limit = kind === 'wav' ? 96 : kind === 'backup' ? 60 : 1 / 8
+  const limit = kind === 'wav' ? 96 : kind === 'backup' ? 149 : 1 / 8
   if (!file.size) throw new Error('This file is empty. Choose another file.')
   if (file.size > limit * 1024 ** 2) {
     throw new Error('Choose a file no larger than ' + (limit < 1 ? '128 KiB' : limit + ' MiB') + '.')

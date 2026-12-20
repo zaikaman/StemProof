@@ -13,13 +13,13 @@ pub fn check(m: &Manifest, policy: Option<&Policy>) -> Vec<Finding> {
     order(&m.purchase, m.edition.editor, policy)
 }
 
-pub fn order(
-    purchase: &stemproof_package::grant::Purchase,
+pub fn order<I: stemproof_package::grant::OrderItems>(
+    purchase: &stemproof_package::grant::Purchase<I>,
     editor: Hash,
     policy: Option<&Policy>,
 ) -> Vec<Finding> {
     let mut findings = Vec::with_capacity(4);
-    for (i, item) in purchase.items.iter().enumerate() {
+    for (i, item) in purchase.items.as_ref().iter().enumerate() {
         findings.push(resolve(
             policy,
             Some(i),
@@ -30,7 +30,10 @@ pub fn order(
         // Each key resolves to at most one musician in a validated snapshot.
         // Reusing that key or destination across slots is independently visible,
         // even if the roster is missing or the receipt cannot be checked.
-        let prior = &purchase.items[..i];
+        if I::MULTI {
+            continue;
+        }
+        let prior = &purchase.items.as_ref()[..i];
         if prior.iter().any(|x| {
             x.musician == item.musician
                 && !(x.payee == purchase.payer && item.payee == purchase.payer)

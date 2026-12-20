@@ -1,8 +1,15 @@
 use crate::{grant::*, scalars::*};
 use sha2::{Digest, Sha256};
 pub fn hash(label: &str, fields: &[&[u8]]) -> Hash {
+    versioned(false, label, fields)
+}
+pub fn versioned(multi: bool, label: &str, fields: &[&[u8]]) -> Hash {
     let mut h = Sha256::new();
-    h.update(b"StemProof/v2/");
+    h.update(if multi {
+        b"StemProof/v3/"
+    } else {
+        b"StemProof/v2/"
+    });
     h.update(label);
     h.update([0]);
     for field in fields {
@@ -11,11 +18,15 @@ pub fn hash(label: &str, fields: &[&[u8]]) -> Hash {
     Fixed(h.finalize().into())
 }
 pub fn terms(t: &Terms) -> Hash {
+    terms_for(t, false)
+}
+pub fn terms_for<const N: usize>(t: &Terms<N>, multi: bool) -> Hash {
     let recipe = t
         .initial_recipe
         .as_ref()
         .map_or(&[][..], |r| r.0.as_slice());
-    hash(
+    versioned(
+        multi,
         "terms",
         &[
             &t.salt.0,
@@ -36,11 +47,15 @@ pub fn terms(t: &Terms) -> Hash {
 pub fn agreement(text: &str) -> Hash {
     Fixed(Sha256::digest(text.as_bytes()).into())
 }
-pub fn standing_grant(p: &Purchase, x: &Item) -> Hash {
-    StandingGrantInput::new(p, x).digest()
+pub fn standing_grant<I: OrderItems>(p: &Purchase<I>, x: &Item) -> Hash {
+    if !I::MULTI {
+        return StandingGrantInput::new(p, x).digest();
+    }
+    RecordingGrant::new(p, x).digest()
 }
-pub fn item(p: &Purchase, x: &Item) -> Hash {
-    hash(
+pub fn item<I: OrderItems>(p: &Purchase<I>, x: &Item) -> Hash {
+    versioned(
+        I::MULTI,
         "item",
         &[
             &[x.slot],
@@ -51,8 +66,13 @@ pub fn item(p: &Purchase, x: &Item) -> Hash {
         ],
     )
 }
-pub fn order(p: &Purchase) -> Hash {
-    hash(
+pub fn order<I: OrderItems>(p: &Purchase<I>) -> Hash {
+    let mut items = Vec::new();
+    for x in p.items.as_ref() {
+        items.extend(item(p, x).0);
+    }
+    versioned(
+        I::MULTI,
         "order",
         &[
             &p.network_id.0,
@@ -60,9 +80,7 @@ pub fn order(p: &Purchase) -> Hash {
             &p.native_sac.0,
             &p.payer.0,
             &p.order_id.0,
-            &item(p, &p.items[0]).0,
-            &item(p, &p.items[1]).0,
-            &item(p, &p.items[2]).0,
+            &items,
         ],
     )
 }

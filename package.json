@@ -18,6 +18,7 @@
     "build": "pwsh -NoProfile -File scripts/build.ps1",
     "build:vercel": "pnpm build && node scripts/package-vercel.mjs",
     "heroku-postbuild": "pnpm --filter @stemproof/workspace-service typecheck && node --test apps/workspace-service/config.test.mjs",
+    "demo:arrangement": "node scripts/fixtures/replay-arrangement.mjs",
     "demo": "pwsh -NoProfile -File scripts/demo.ps1",
     "release": "pwsh -NoProfile -File scripts/release.ps1",
     "bench": "node tests/bench/offline.ts",

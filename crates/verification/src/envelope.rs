@@ -42,9 +42,11 @@ fn auth(
         sub_invocations: children.try_into().unwrap(),
     }
 }
-pub fn invocation(p: &Purchase) -> InvokeHostFunctionOp {
+pub fn invocation<I: stemproof_package::grant::OrderItems>(
+    p: &Purchase<I>,
+) -> InvokeHostFunctionOp {
     let payer = account(p.payer.0);
-    let items: Vec<_> = p.items.iter().map(item).collect();
+    let items: Vec<_> = p.items.as_ref().iter().map(item).collect();
     let root = call(
         p.checkout.0,
         "checkout",
@@ -56,6 +58,7 @@ pub fn invocation(p: &Purchase) -> InvokeHostFunctionOp {
     );
     let children = p
         .items
+        .as_ref()
         .iter()
         .filter(|x| x.payee != p.payer)
         .map(|x| {
@@ -83,7 +86,11 @@ pub fn invocation(p: &Purchase) -> InvokeHostFunctionOp {
         .unwrap(),
     }
 }
-pub fn matches(p: &Purchase, tx: &TransactionEnvelope, close: u64) -> bool {
+pub fn matches<I: stemproof_package::grant::OrderItems>(
+    p: &Purchase<I>,
+    tx: &TransactionEnvelope,
+    close: u64,
+) -> bool {
     let TransactionEnvelope::Tx(env) = tx else {
         return false;
     };
@@ -102,6 +109,7 @@ pub fn matches(p: &Purchase, tx: &TransactionEnvelope, close: u64) -> bool {
         && bounds.min_time.0 <= close
         && close < bounds.max_time.0
         && p.items
+            .as_ref()
             .iter()
             .all(|x| x.valid_from.0 <= close && bounds.max_time.0 <= x.valid_until.0)
         && op.source_account.is_none()

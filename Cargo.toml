@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["contracts/checkout", "crates/*"]
+members = ["contracts/checkout", "contracts/arrangement", "crates/*"]
 default-members = ["crates/cli", "crates/wasm"]
 
 [workspace.package]

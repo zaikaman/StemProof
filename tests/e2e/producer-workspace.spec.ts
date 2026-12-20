@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import type { Locator } from '@playwright/test'
 import { test, expect } from './offline'
 import { withDeliveryReplay } from '../setup/deliveryReplay'
+import { checkConsole, checkWorkspaceLayout } from '../setup/workspaceLayout'
 
 const site = pathToFileURL('dist/product/studio/index.html').href
 
@@ -114,7 +115,7 @@ test('long project names fit and switching from license review keeps the Studio 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 })
 
-test('imports a client brief, keeps its IDs and dates, and restores it after reload', async ({ page }) => {
+test('imports a client brief, keeps its IDs and dates, and restores it after reload', async ({ page }, info) => {
   await page.goto(site + '#studio')
   await expect(page.getByRole('button', { name: 'Review license' })).toBeEnabled()
   await page.getByRole('button', { name: 'Review license' }).click()
@@ -136,6 +137,7 @@ test('imports a client brief, keeps its IDs and dates, and restores it after rel
   await expect(page.getByRole('dialog').locator('code')).toHaveText('2ac5c96398ba07581cd3d609d22922d3f74ef9cca653b9dbe1a4d5c27b2a65c6')
   await page.keyboard.press('Escape')
   await page.getByLabel('Starts · UTC').fill('2026-12-19T00:00')
+  await checkConsole(page, info, 'brief-date')
   await page.getByRole('button', { name: 'Fit dates to brief' }).click()
   await expect(page.getByLabel('Starts · UTC')).toHaveValue('2026-12-18T18:17')
   await page.getByRole('button', { name: 'Remove brief' }).click()
@@ -175,7 +177,11 @@ test('verify offline review files and start a separate campaign from a settled h
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     await page.getByRole('button', { name: 'Export recovery' }).click()
     const exportDialog = page.getByRole('dialog').filter({ hasText: 'Encrypted purchase recovery' })
+    await checkWorkspaceLayout(page, info, 'backup')
     await exportDialog.getByLabel('Passphrase', { exact: true }).fill('correct horse battery staple')
+    await exportDialog.getByLabel('Confirm passphrase').fill('incorrect')
+    await expect(exportDialog.getByRole('alert')).toContainText('do not match')
+    await expect(exportDialog.getByRole('button', { name: 'Export recovery file' })).toBeDisabled()
     await exportDialog.getByLabel('Confirm passphrase').fill('correct horse battery staple')
     const recoveryDownload = page.waitForEvent('download')
     await exportDialog.getByRole('button', { name: 'Export recovery file' }).click()
@@ -187,13 +193,16 @@ test('verify offline review files and start a separate campaign from a settled h
     expect(recoveryText).not.toContain('dee93ffafadfe121cbd48f1b11c1cccb6b9ef4901757f789793d73fa986e2761')
     await expect(exportDialog.getByRole('status')).toContainText('Exported 1 order')
     await exportDialog.getByRole('button', { name: 'Close' }).click()
+    await expect(page.getByRole('button', { name: 'Export recovery' })).toBeFocused()
     await page.getByRole('button', { name: 'Import recovery' }).click()
     const importDialog = page.getByRole('dialog').filter({ hasText: 'Encrypted purchase recovery' })
     await importDialog.getByLabel('Recovery file').setInputFiles(recoveryPath)
+    await checkWorkspaceLayout(page, info, 'restore')
     await importDialog.getByLabel('Passphrase', { exact: true }).fill('correct horse battery staple')
     await importDialog.getByRole('button', { name: 'Import recovery file' }).click()
     await expect(importDialog.getByRole('status')).toContainText('Recovered 0 new orders and kept 1 existing order')
     await importDialog.getByRole('button', { name: 'Close' }).click()
+    await expect(page.getByRole('button', { name: 'Import recovery' })).toBeFocused()
     allowOriginals()
     await page.getByRole('button', { name: 'Resume verification' }).click()
     await expect(page.getByText('Verified Lossless Master')).toBeVisible()
@@ -266,7 +275,7 @@ test('verify offline review files and start a separate campaign from a settled h
   })
 })
 
-test('reopens a saved project with a missing recording and replaces only that slot', async ({ page }) => {
+test('reopens a saved project with a missing recording and replaces only that slot', async ({ page }, info) => {
   await page.goto(site + '#studio')
   const bass = page.getByLabel('Bass volume percent')
   await expect(bass).toHaveValue('100')
@@ -317,6 +326,10 @@ test('reopens a saved project with a missing recording and replaces only that sl
   const replacement = page.getByLabel('Replace with a keys recording')
   await expect(replacement).toBeVisible()
   await replacement.selectOption({ label: 'Rhodes Pulse · Sofia' })
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Back to projects' })).toHaveCount(1)
+  await expect(page.locator('.pw-recovery-slot-missing .pw-recovery-slot-top')).toContainText('Rhodes Pulse · Sofia')
+  await checkConsole(page, info, 'repair')
   await page.getByRole('button', { name: 'Replace missing recording' }).click()
   await expect(page.getByRole('heading', { name: 'Licensing studio' })).toBeVisible()
   await expect(page.getByLabel('Bass volume percent')).toHaveValue('99')

@@ -11,7 +11,7 @@ import { delaySeconds } from '../../receipt-service/src/backoff.ts'
 import { LEASE_MS, type Job, type Lease, type ReceiptStore } from '../../receipt-service/src/store.ts'
 
 // Heroku filesystems are ephemeral. Keep captures and job leases in the restricted schema.
-export async function receiptStore(sql: postgres.Sql): Promise<ReceiptStore> {
+export async function receiptStore(sql: postgres.Sql, epoch?: string): Promise<ReceiptStore> {
   await sql`create table if not exists receipt_jobs(
    profile text, hash text, state text not null, created bigint not null, due bigint not null,
    attempts int not null default 0, ledger int, reason text, lease uuid, expires bigint,
@@ -60,7 +60,7 @@ export async function receiptStore(sql: postgres.Sql): Promise<ReceiptStore> {
       >`update receipt_jobs set lease=${randomUUID()},expires=${now + LEASE_MS},
    state=case when capture is null then 'pending_rpc' else 'assembling' end
    where (profile,hash)=(select profile,hash from receipt_jobs
-    where state in ('pending_rpc','waiting_archive','assembling') and due<=${now} and (expires is null or expires<=${now})
+    where (${epoch ?? null}::text is null or profile=${epoch ?? null}) and state in ('pending_rpc','waiting_archive','assembling') and due<=${now} and (expires is null or expires<=${now})
     order by due limit 1 for update skip locked) returning ${fields},lease,capture`
       if (row) return { ...row, capture: row.capture ? JSON.parse(row.capture) : null }
     },
@@ -109,10 +109,10 @@ export async function receiptStore(sql: postgres.Sql): Promise<ReceiptStore> {
   }
 }
 
-export async function hostedReceipts(sql: postgres.Sql, origin: string, signal: AbortSignal) {
-  const profile = { ...TESTNET, exnode: process.env.EXNODE_PATH ?? resolve('bin/exnode') }
+export async function hostedReceipts(sql: postgres.Sql, origin: string, signal: AbortSignal, deployment: {profile:string; checkout:string} = TESTNET) {
+  const profile = { ...TESTNET, profile: deployment.profile, checkout: deployment.checkout, exnode: process.env.EXNODE_PATH ?? resolve('bin/exnode') }
   await checkBinary(profile.exnode, signal)
-  const store = await receiptStore(sql)
+  const store = await receiptStore(sql, profile.profile)
   let wakeWaiter: (() => void) | null = null
   const wake = () => {
     const fn = wakeWaiter

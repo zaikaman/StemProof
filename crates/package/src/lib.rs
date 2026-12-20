@@ -6,6 +6,7 @@ pub mod grant;
 pub mod limits;
 pub mod listening;
 pub mod manifest;
+pub mod multitrack;
 pub mod private;
 pub mod riff;
 pub mod scalars;

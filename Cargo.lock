@@ -2173,6 +2173,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "stemproof-arrangement-checkout"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek 3.0.0",
+ "hex",
+ "serde_json",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "stemproof-audio"
 version = "0.1.0"
 dependencies = [

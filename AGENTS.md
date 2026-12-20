@@ -27,10 +27,16 @@ Use the [quickstart](specs/verify-music-licenses/quickstart.md) for PowerShell c
 
 Work only on the `main` branch. Do not create, switch to, or use feature, release, or other working branches. Keep specifications, plans, implementation, documentation, and commits on `main`.
 
+## UI work in every session
+
+1. Use Taste (`design-taste-frontend` from Leonxlnx/taste-skill) for UI design, implementation and review. Prefer the project copy in `.agents/skills/design-taste-frontend/`. For in-app tools use its workspace guide and dashboard direction. Reserve the public-site workflow for marketing pages.
+2. Read [PRODUCT.md](PRODUCT.md) and [the visual references in DESIGN.md](DESIGN.md#workspace-visual-references) before editing. Open the closest reference image and its linked component. For layout work, inspect both desktop and phone examples. Treat the multitrack studio as the quality bar across the app, including offline views.
+3. Identify the user's main action, what needs to stay visible and what can open on demand. Reuse `@stemproof/ui` and the shared theme. Give each new surface an idea specific to its musical task. Keep that idea useful once real content loads.
+4. Follow the [rendered UI review](DESIGN.md#rendered-ui-review) before finishing. Exercise the changed flow, inspect open states and fix issues you find. Report what you actually checked and any gaps. Keep the reference images stable unless the user approves a new direction.
+
 ## Coding Rules
 - Use the find-docs skill when you need up-to-date documentation.
 - Do not write mock or fake code, or hardcode anything, everything must be production-ready and real.
-- Use Taste (`design-taste-frontend` from Leonxlnx/taste-skill) for all UI design, implementation and review. Follow PRODUCT.md and DESIGN.md to keep StemProof consistent. Verify the rendered UI on desktop and mobile.
 - Do not use emojis anywhere, docs, frontend code, no where.
 - Do not commit anything yourself, unless the user asks for it or approves.
 - Do not use subagents yourself, unless the user asks for it or approves.

@@ -61,7 +61,7 @@
 
 .viewer .review-source-title,
 .viewer .trust-step-title,
-.viewer .trust-record-head {
+.trust-records .trust-record-head {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -69,14 +69,13 @@
   min-width: 0;
 }
 
-.viewer .trust-record-head h3 {
+.trust-records .trust-record-head h3 {
   margin: 0;
 }
 
-.viewer .trust-record-head + .values,
-.viewer .trust-record-head + p {
-  margin-top: 10px;
-}
+.trust-records { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; }
+.trust-records .values { margin: 12px 0 0; overflow-wrap: anywhere; }
+.trust-records .trust-record-head { justify-content: space-between; }
 
 .viewer .trust-sources {
   display: flex;
@@ -565,7 +564,7 @@
 }
 
 .trust-record h3 { font-size: 15px; font-weight: 580; margin-bottom: 10px; }
-.trust-record + .trust-record { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--border-muted); }
+.trust-record + .trust-record { padding-top: 16px; border-top: 1px solid var(--border-muted); }
 .brief-dialog .fc-segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .brief-dialog .fc-segmented button { min-height: 38px; height: auto; padding: 6px; }
 @media (max-width: 420px) {
@@ -1636,6 +1635,24 @@
   .cr-heading { gap: 16px; }
   .cr-heading .sleeve-print { width: 56px; height: 56px; flex: none; border-radius: 5px; }
   .cr-row { flex-wrap: wrap; }
+  .cr-mismatch {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 14px;
+    padding: 18px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+    background: var(--fail-bg);
+    border: 1px solid var(--fail-border);
+    border-radius: 12px;
+  }
+  .cr-console > .cr-mismatch { margin: 0 var(--studio-gutter, 20px) 18px; }
+  .cr-delivery .cr-mismatch { justify-self: stretch; }
+  .cr-mismatch h2 { display: flex; align-items: center; gap: 10px; color: var(--fail); }
+  .cr-mismatch svg { flex: none; }
+  .cr-pair { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr)); gap: 14px; }
+  .cr-pair p { font-size: 13px; color: var(--muted); }
+  .cr-pair strong { display: block; margin-top: 3px; font-size: 17px; color: var(--ink); }
   .cr .fc-btn { white-space: normal; max-width: 100%; }
   .cr-deck, .cr-columns section, .cr-delivery {
     display: grid;
@@ -1773,6 +1790,20 @@
   gap: 8px;
 }
 .inspector .payments-section h3 { font-size: 15px; font-weight: 560; }
+.review-payouts { margin-block: 16px; }
+.review-payouts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-muted);
+}
+.review-payouts > div:first-child { font-size: 14px; color: var(--muted); }
+.review-payouts > div:first-child strong { color: var(--ink); font-size: 22px; }
+.review-payouts small { flex-basis: 100%; text-align: end; color: var(--muted); overflow-wrap: anywhere; }
+.review-payouts .fingerprint { max-width: 100%; min-height: 34px; overflow-wrap: anywhere; }
 .inspector .downloads { display: grid; gap: 12px; }
 @media (max-width: 560px) {
   .payments-section .sp-table :is(th, td) { padding: 10px 4px; }

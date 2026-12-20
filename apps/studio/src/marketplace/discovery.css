@@ -146,6 +146,36 @@
 .mp-artist-stack .recording-cover:nth-last-child(2) { transform: translateX(14%) rotate(11deg); }
 .mp-artist-stack .recording-cover:nth-last-child(3) { transform: translateX(-14%) rotate(-17deg); }
 .mp-profile-dialog .sp-modal-head > div:nth-last-child(2) { flex: 1; min-width: 0; }
+.mp-profile-dialog .sp-modal-head { align-items: center; gap: 16px; }
+.mp-profile-dialog .sp-modal-head h2 { font-size: clamp(20px, 4vw, 26px); letter-spacing: -.025em; }
+.mp-profile-dialog .mp-profile-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.mp-profile-account, .mp-profile-account > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+.mp-profile-account {
+  justify-content: space-between;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--audio-surface);
+}
+.mp-profile-account > span { color: var(--muted); }
+.mp-profile-dialog .mp-rights[open] { padding-bottom: 4px; }
+.mp-profile-dialog .mp-rights[open] p { line-height: 1.55; }
+.mp-profile-dialog .mp-rights[open] .terms-copy { background: var(--bg-base); padding: 12px; border-radius: 8px; }
+@media (max-width: 480px) {
+  .mp-profile-dialog .sp-modal-head { gap: 10px; }
+  .mp-profile-account > * { flex: 1 1 100%; justify-content: space-between; }
+  .mp-profile-dialog .mp-profile-row-actions { width: 100%; }
+  .mp-profile-row-actions .fc-btn-primary { margin-left: auto; }
+}
 @media (max-width: 640px), (pointer: coarse) {
   .mp-card .mp-artist-link { min-height: 40px; min-width: 40px; margin-block: -5px; }
   .mp-rights summary { line-height: 40px; margin-block: -5px; }

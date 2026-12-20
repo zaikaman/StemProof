@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import postgres from 'postgres'
 import { catalog, seedDefaultStems } from '../src/catalog.ts'
-import { hostedReceipts } from '../src/hostedReceipts.ts'
+import { workspace } from '../src/workspace.ts'
 import { startDisposablePostgres, createTempStorage } from './pg-harness.ts'
 
 // The dev launcher and storage CI supply their own disposable server.
@@ -66,10 +66,8 @@ async function run(sql, storage, pilot) {
   if (process.platform === 'win32' && process.env.LOCALAPPDATA)
     process.env.EXNODE_PATH ??= join(process.env.LOCALAPPDATA, 'StemProof/tools/bin/exnode.exe')
   const ctrl = new AbortController()
-  const app = catalog(sql, storage, origin)
-  const receipts = await hostedReceipts(sql, origin, ctrl.signal)
-  app.all('/v1/receipts/*', c => receipts.fetch(c.req.raw))
-  const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: pilot ? 0 : 8788 })
+  const app = await workspace(sql,storage,origin,ctrl.signal)
+  const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: pilot ? 0 : Number(process.env.STUDIO_API_PORT ?? 8788) })
   try {
     await once(server, 'listening')
     const base = 'http://127.0.0.1:' + server.address().port

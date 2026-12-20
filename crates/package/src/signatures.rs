@@ -1,4 +1,7 @@
-use crate::{grant::Purchase, scalars::*};
+use crate::{
+    grant::{OrderItems, Purchase},
+    scalars::*,
+};
 use ed25519_dalek::{Signature, VerifyingKey};
 pub fn verify(
     key: Hash,
@@ -16,14 +19,23 @@ pub fn wallet_message(message: Hash, action: &str) -> Hash {
     Fixed(Sha256::digest(text.as_bytes()).into())
 }
 
-pub fn verify_standing_grant(
-    p: &Purchase,
+pub fn verify_standing_grant<I: OrderItems>(
+    p: &Purchase<I>,
     x: &crate::grant::Item,
 ) -> Result<(), ed25519_dalek::SignatureError> {
-    crate::grant::StandingGrantInput::new(p, x).verify(x.grant_signature)
+    let d = crate::digest::standing_grant(p, x);
+    verify(
+        x.musician,
+        if x.musician.0 == x.payee.0 {
+            wallet_message(d, "publish stem")
+        } else {
+            d
+        },
+        x.grant_signature,
+    )
 }
-pub fn verify_standing_grants(p: &Purchase) -> Result<(), u8> {
-    for x in &p.items {
+pub fn verify_standing_grants<I: OrderItems>(p: &Purchase<I>) -> Result<(), u8> {
+    for x in p.items.as_ref() {
         verify_standing_grant(p, x).map_err(|_| x.slot)?;
     }
     Ok(())

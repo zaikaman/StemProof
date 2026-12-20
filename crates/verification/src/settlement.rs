@@ -47,6 +47,26 @@ pub(crate) fn verify_with_policy(
         transfers: p.items.each_ref().map(|x| (x.payee, x.price.0)),
     })
 }
+pub fn verify_licenses(
+    p: &grant::LicenseOrder,
+    tx: Hash,
+    raw: &[u8],
+    policy: &policy::Policy,
+    validators: &[u8],
+) -> Result<(u32, u64), &'static str> {
+    grant::public(p)?;
+    let proof = authenticate_bounded(raw, validators, &policy.network(), p.items.len() + 1)
+        .map_err(reason)?;
+    let ledger = proof.ledger();
+    policy.check(
+        p,
+        &policy.epoch,
+        ledger.sequence(),
+        ledger.header().ledger_version,
+    )?;
+    bind(p, tx, &proof, &policy.network())?;
+    Ok((ledger.sequence(), ledger.close_time()))
+}
 fn reason(e: Problem) -> &'static str {
     match e {
         Problem::Missing(_) => "PROOF_INCOMPLETE",
@@ -55,17 +75,27 @@ fn reason(e: Problem) -> &'static str {
         _ => "INVALID_PROOF",
     }
 }
-fn bind(p: &Purchase, tx: Hash, proof: &Authenticated, n: &Network) -> Result<(), &'static str> {
+fn bind<I: stemproof_package::grant::OrderItems>(
+    p: &Purchase<I>,
+    tx: Hash,
+    proof: &Authenticated,
+    n: &Network,
+) -> Result<(), &'static str> {
     grant::public(p)?;
     signatures::verify_standing_grants(p).map_err(|_| "BAD_GRANT")?;
     if complete(proof).map_err(reason)? != tx.0 {
         return Err("WRONG_ORDER");
     }
     let ledger = proof.ledger();
-    if p.items.iter().any(|x| ledger.close_time() < x.valid_from.0) {
+    if p.items
+        .as_ref()
+        .iter()
+        .any(|x| ledger.close_time() < x.valid_from.0)
+    {
         return Err("NOT_YET_VALID");
     }
     if p.items
+        .as_ref()
         .iter()
         .any(|x| ledger.close_time() >= x.valid_until.0)
     {
@@ -97,7 +127,12 @@ fn bind(p: &Purchase, tx: Hash, proof: &Authenticated, n: &Network) -> Result<()
     if return_value.0 != transfers::bytes(&digest::order(p).0) {
         return Err("WRONG_RETURN");
     }
-    let paid_count = p.items.iter().filter(|x| x.payee != p.payer).count();
+    let paid_count = p
+        .items
+        .as_ref()
+        .iter()
+        .filter(|x| x.payee != p.payer)
+        .count();
     if events.len() != paid_count + 1 {
         return Err("PAYOUT_MISMATCH");
     }

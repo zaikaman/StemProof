@@ -16,6 +16,7 @@ const requiredPaths = [
   'generated/stemproof_bg.wasm',
   'fixtures/audio',
   'fixtures/catalog.json',
+  'fixtures/arrangement-catalog.json',
   'fixtures/trust/validators.toml',
   'fixtures/trust/policy.json',
 ]

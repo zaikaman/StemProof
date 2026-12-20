@@ -2,13 +2,13 @@ use crate::{digest, scalars::*};
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Purchase {
+pub struct Purchase<I = [Item; 3]> {
     pub network_id: Hash,
     pub checkout: Address<true>,
     pub native_sac: Address<true>,
     pub payer: Address<false>,
     pub order_id: Hash,
-    pub items: [Item; 3],
+    pub items: I,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -30,7 +30,7 @@ pub struct Item {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Terms {
+pub struct Terms<const N: usize = 57> {
     pub salt: Hash,
     pub campaign_id: Hash,
     pub recipient_id: Hash,
@@ -40,24 +40,39 @@ pub struct Terms {
     pub valid_until: Decimal,
     pub flags: u16,
     #[serde(deserialize_with = "Option::deserialize")]
-    pub initial_recipe: Option<Fixed<57>>,
+    pub initial_recipe: Option<Fixed<N>>,
     pub agreement: String,
 }
-pub fn public(p: &Purchase) -> Result<(), &'static str> {
+pub trait OrderItems: AsRef<[Item]> {
+    const MULTI: bool;
+}
+impl OrderItems for [Item; 3] {
+    const MULTI: bool = false;
+}
+impl OrderItems for Vec<Item> {
+    const MULTI: bool = true;
+}
+pub const MAX_LICENSES: usize = 16;
+pub type LicenseOrder = Purchase<Vec<Item>>;
+pub fn public<I: OrderItems>(p: &Purchase<I>) -> Result<(), &'static str> {
+    let items = p.items.as_ref();
+    if I::MULTI && !(1..=MAX_LICENSES).contains(&items.len()) {
+        return Err("INVALID_ITEMS");
+    }
     let mut paid_count = 0u8;
     let mut total = 0u64;
-    for (i, x) in p.items.iter().enumerate() {
+    for (i, x) in items.iter().enumerate() {
         let self_owned = x.payee == p.payer;
         if x.slot as usize != i
             || (self_owned && x.price.0 != 0)
             || (!self_owned && (x.min_price.0 == 0 || x.price.0 < x.min_price.0))
-            || x.allowed_flags > 255
+            || x.allowed_flags > if I::MULTI { 1023 } else { 255 }
             || x.granted_flags & !x.allowed_flags != 0
             || x.use_code != 1
             || x.valid_from.0 >= x.valid_until.0
-            || p.items[..i].iter().any(|y| {
+            || items[..i].iter().any(|y| {
                 x.source == y.source
-                    || (!(self_owned && y.payee == p.payer)
+                    || (!(I::MULTI || self_owned && y.payee == p.payer)
                         && (x.musician == y.musician || x.payee == y.payee))
             })
         {
@@ -145,7 +160,7 @@ pub struct StandingGrantInput {
     pub agreement_digest: Hash,
 }
 impl StandingGrantInput {
-    pub fn new(p: &Purchase, x: &Item) -> Self {
+    pub fn new<I>(p: &Purchase<I>, x: &Item) -> Self {
         Self {
             network_id: p.network_id,
             checkout: p.checkout,
@@ -170,6 +185,73 @@ impl StandingGrantInput {
                 &self.checkout.0,
                 &self.native_sac.0,
                 &[self.slot],
+                &self.musician.0,
+                &self.payee.0,
+                &self.source.0,
+                &self.min_price.0.to_be_bytes(),
+                &self.allowed_flags.to_be_bytes(),
+                &[self.use_code],
+                &self.valid_from.0.to_be_bytes(),
+                &self.valid_until.0.to_be_bytes(),
+                &self.agreement_digest.0,
+            ],
+        )
+    }
+    pub fn verify(&self, sig: Fixed<64>) -> Result<(), ed25519_dalek::SignatureError> {
+        use crate::signatures::{verify, wallet_message};
+        let d = self.digest();
+        verify(
+            self.musician,
+            if self.musician.0 == self.payee.0 {
+                wallet_message(d, "publish stem")
+            } else {
+                d
+            },
+            sig,
+        )
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecordingGrant {
+    pub network_id: Hash,
+    pub checkout: Address<true>,
+    pub native_sac: Address<true>,
+    pub musician: Hash,
+    pub payee: Address<false>,
+    pub source: Hash,
+    pub min_price: Decimal,
+    pub allowed_flags: u16,
+    pub use_code: u8,
+    pub valid_from: Decimal,
+    pub valid_until: Decimal,
+    pub agreement_digest: Hash,
+}
+impl RecordingGrant {
+    pub fn new<I>(p: &Purchase<I>, x: &Item) -> Self {
+        Self {
+            network_id: p.network_id,
+            checkout: p.checkout,
+            native_sac: p.native_sac,
+            musician: x.musician,
+            payee: x.payee,
+            source: x.source,
+            min_price: x.min_price,
+            allowed_flags: x.allowed_flags,
+            use_code: x.use_code,
+            valid_from: x.valid_from,
+            valid_until: x.valid_until,
+            agreement_digest: x.agreement_digest,
+        }
+    }
+    pub fn digest(&self) -> Hash {
+        digest::versioned(
+            true,
+            "standing_grant",
+            &[
+                &self.network_id.0,
+                &self.checkout.0,
+                &self.native_sac.0,
                 &self.musician.0,
                 &self.payee.0,
                 &self.source.0,

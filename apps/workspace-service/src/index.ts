@@ -1,13 +1,14 @@
+import { workspace } from './workspace.ts'
 import { serve } from '@hono/node-server'
 import {
   S3Client,
   HeadBucketCommand,
 } from '@aws-sdk/client-s3'
 import postgres from 'postgres'
-import { catalog, seedDefaultStems } from './catalog.ts'
+import { seedDefaultStems } from './catalog.ts'
 import { r2Storage } from './r2.ts'
 import { pruneReviews } from './reviews.ts'
-import { hostedReceipts } from './hostedReceipts.ts'
+
 
 import { loadConfig } from './config.ts'
 
@@ -23,10 +24,8 @@ const r2 = new S3Client(config.storage)
 await r2.send(new HeadBucketCommand({ Bucket }))
 const storage = r2Storage(r2, Bucket)
 await seedDefaultStems(sql, storage)
-const app = catalog(sql, storage, origin)
 const receiptShutdown = new AbortController()
-const collector = await hostedReceipts(sql, origin, receiptShutdown.signal)
-app.all('/v1/receipts/*', (c) => collector.fetch(c.req.raw))
+const app = await workspace(sql, storage, origin, receiptShutdown.signal)
 let pruning = false
 async function prune() {
   if (pruning) return

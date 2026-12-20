@@ -1,4 +1,4 @@
-import { checkNetwork, rpcServer } from '../../../packages/stellar/src/network.ts'
+import { assertProfile, checkNetwork, rpcServer, type Profile } from '../../../packages/stellar/src/network.ts'
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
@@ -9,7 +9,7 @@ import { cors } from 'hono/cors'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import * as wasm from '../../../generated/stemproof.js'
-import { TESTNET as net } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET as net, ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
 import { lookup } from '../../../packages/stellar/src/lookup.ts'
 import { consumeVerifiedNonce, mountAuthNonceRoutes } from './authNonce.ts'
 import { reviews } from './reviews.ts'
@@ -27,7 +27,8 @@ const validators = file('fixtures/trust/validators.toml').toString()
 const validatorsSha256 = createHash('sha256').update(validators).digest('hex')
 const { networkId, checkout, nativeSac, deploymentWasmHash, firstLedger, epoch: profile } = net
 const snapshot = JSON.parse(file('fixtures/trust/policy.json').toString())
-async function livePolicy() {
+async function livePolicy(net: Profile) {
+  const {checkout,nativeSac,deploymentWasmHash,firstLedger,epoch:profile}=net
   const head = await checkNetwork(rpcServer(net), net)
   // Limit each portable policy to the same coverage span as the reviewed snapshot.
   const span = snapshot.lastLedger - snapshot.firstLedger
@@ -292,15 +293,33 @@ export function validateStem(data: unknown, audio: Uint8Array) {
     throw Error('Invalid grant')
   return { ...stem, frames }
 }
+export function validateRecording(data: unknown, audio: Uint8Array, deployment: Profile) {
+  if (deployment.checkout === net.checkout || deployment.networkId !== networkId || deployment.nativeSac !== nativeSac)
+    throw Error('Expected a separate arrangement deployment')
+  const grant = grantSchema.omit({slot:true}).extend({
+    checkout: z.literal(deployment.checkout),
+    allowedFlags: z.int().min(0).max(1023),
+  })
+  const stem = submission.extend({grant}).parse(data)
+  const g = stem.grant
+  const { frames, digest, channels } = JSON.parse(wasm.importRecording(audio))
+  if (digest !== g.source || BigInt(g.validUntil) > 253402300799n ||
+      hex(wasm.agreementDigest(stem.agreement)) !== g.agreementDigest ||
+      !wasm.verifyLicenseGrant(encode(g), Buffer.from(stem.grantSignature,'hex')))
+    throw Error('Invalid recording grant')
+  return {...stem, frames, channels, grant:{...g,slot:null}}
+}
+
 async function insert(
   sql: postgres.Sql,
   storage: Storage,
-  stem: ReturnType<typeof validateStem>,
+  stem: ReturnType<typeof validateStem> | ReturnType<typeof validateRecording>,
   audio: Uint8Array,
   seeded: boolean,
 ) {
   const { grant: g, grantSignature, frames, title, artistName, agreement, genre, bpm, musicalKey, energy, tags } =
     stem
+  const checkout = g.checkout
   const normalizedKey = musicalKey ? (normalizeMusicalKey(musicalKey) ?? musicalKey) : null
   const id = randomUUID(),
     key = 'catalog/' + id + '.wav'
@@ -322,8 +341,8 @@ async function insert(
           await tx`update catalog_stems set active=false,unlisted_at=now() where id=${stem.replacesStemId}`
         }
       }
-      await tx`insert into catalog_stems(id,slot,title,artist_name,genre,bpm,musical_key,energy,tags,musician_key,payee_wallet,source_digest,frames,min_price_stroops,allowed_flags,use_code,valid_from,valid_until,agreement_text,agreement_digest,grant_signature,network_id,checkout_contract,object_key,seeded,replaces_stem_id,preview_object_key,preview_sha256)
-values(${id},${g.slot},${title},${artistName},${genre},${bpm ?? null},${normalizedKey},${energy ?? null},${tags}::text[],${g.musician},${g.payee},${g.source},${frames},${g.minPrice},${g.allowedFlags},1,${g.validFrom},${g.validUntil},${agreement},${g.agreementDigest},${grantSignature},${networkId},${checkout},${key},${seeded},${stem.replacesStemId ?? null},${previewKey},${checksum})`
+      await tx`insert into catalog_stems(id,slot,title,artist_name,genre,bpm,musical_key,energy,tags,musician_key,payee_wallet,source_digest,frames,min_price_stroops,allowed_flags,use_code,valid_from,valid_until,agreement_text,agreement_digest,grant_signature,network_id,checkout_contract,object_key,seeded,replaces_stem_id,preview_object_key,preview_sha256,channels)
+values(${id},${g.slot},${title},${artistName},${genre},${bpm ?? null},${normalizedKey},${energy ?? null},${tags}::text[],${g.musician},${g.payee},${g.source},${frames},${g.minPrice},${g.allowedFlags},1,${g.validFrom},${g.validUntil},${agreement},${g.agreementDigest},${grantSignature},${networkId},${checkout},${key},${seeded},${stem.replacesStemId ?? null},${previewKey},${checksum},${"channels" in stem ? stem.channels : 1})`
     }
     if (stem.replacesStemId) await sql.begin(save)
     else await save(sql)
@@ -344,6 +363,18 @@ function parseSeed(raw: unknown) {
   const { audio, ...metadata } = raw as Record<string, unknown>
   return { ...submission.parse(metadata), audio: seedAudio.parse(audio) }
 }
+export async function seedArrangementStems(sql: postgres.Sql, storage: Storage) {
+  const rows = JSON.parse(file('fixtures/arrangement-catalog.json').toString())
+  for (const {audio, ...metadata} of rows) {
+    const bytes = file('fixtures/' + seedAudio.parse(audio))
+    const stem = validateRecording(metadata, bytes, ARRANGEMENT)
+    const found = await sql`select 1 from catalog_stems where grant_signature=${stem.grantSignature}`
+    if (found.length) continue
+    try { await insert(sql,storage,stem,bytes,true) }
+    catch (e) { if (!(e instanceof Error && 'code' in e && e.code === '23505')) throw e }
+  }
+}
+
 export async function seedDefaultStems(sql: postgres.Sql, storage: Storage) {
   await sql.file(fileURLToPath(new URL('./catalog-schema.sql', import.meta.url)))
   await applyMarketplaceSchema(sql)
@@ -421,6 +452,7 @@ type RawStemRow = {
   tags?: string[] | null
   seeded: boolean
   active?: boolean | null
+  channels?: number
   frames: number
   agreement: string
   grantSignature: string
@@ -430,7 +462,7 @@ type RawStemRow = {
     networkId: string
     checkout: string
     nativeSac: string
-    slot: number
+    slot: number | null
     musician: string
     payee: string
     source: string
@@ -467,11 +499,16 @@ function formatStemRow(row: RawStemRow) {
         : typeof row.createdAt === 'string'
           ? row.createdAt
           : new Date(0).toISOString(),
-    grant: row.grant,
+    ...(row.grant.slot === null ? {channels:row.channels, grant: Object.fromEntries(Object.entries(row.grant).filter(([key])=>key!=='slot'))} : {grant:row.grant}),
   }
 }
 
-export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
+export function catalog(sql: postgres.Sql, storage: Storage, origin: string, deployment: Profile = net) {
+  const {checkout,epoch:profile,firstLedger,deploymentWasmHash}=deployment
+  assertProfile(deployment)
+  const multi = checkout !== net.checkout
+  if (deployment.networkId !== networkId || deployment.nativeSac !== nativeSac || deployment.networkPassphrase !== net.networkPassphrase)
+    throw Error('Unsupported network')
   const app = new Hono()
   app.use('/api/v2/*', cors({ origin }))
   const uploadLimit = bodyLimit({
@@ -501,6 +538,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     validatorsSha256,
     maxDurationSeconds: 120,
     catalogReady: true,
+    ...(multi ? {manifestVersion:3, maxLicenses:16} : {}),
     auditionPreviews: true,
   })
   const capabilitiesEtag = '"' + createHash('sha256').update(capabilitiesJson).digest('hex').slice(0, 32) + '"'
@@ -511,7 +549,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     const now = Date.now()
     if (trustCache && now < trustCache.expiresAt) return trustCache.value
     if (!trustInFlight) {
-      trustInFlight = livePolicy()
+      trustInFlight = livePolicy(deployment)
         .then((value) => {
           trustCache = { expiresAt: Date.now() + 3000, value }
           return value
@@ -532,7 +570,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
       stemsInFlight = (async () => {
         const fetchedAt = Date.now()
         const rawRows = await sql<RawStemRow[]>`select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
- json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
+ channels, json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
  from catalog_stems where checkout_contract=${checkout} and network_id=${networkId} and active = true and valid_from<=extract(epoch from now()) and valid_until>extract(epoch from now()) order by slot,created_at desc`
         const rows = rawRows.map(formatStemRow)
         const json = JSON.stringify(rows)
@@ -597,7 +635,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
         if (!row.preview_sha256) {
           // Populate pre-existing listings on first audition without serving the private object.
           const original = await storage.get(row.object_key)
-          if (JSON.parse(wasm.importMono(original)).digest !== row.source_digest) throw Error('Corrupt audio')
+          if (JSON.parse(wasm.importRecording(original)).digest !== row.source_digest) throw Error('Corrupt audio')
           audio = synthesizePreviewWav(original)
           checksum = createHash('sha256').update(audio).digest('hex')
           await storage.put(key, audio)
@@ -648,14 +686,14 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
       return c.body(entry.json, 200, { 'Content-Type': 'application/json' })
     }
 
-    const parsed = stemQuerySchema.parse(rawQuery)
+    const parsed = (multi ? stemQuerySchema.safeExtend({flags:z.coerce.number().int().min(0).max(1023).optional()}) : stemQuerySchema).parse(rawQuery)
     const includeInactive = parsed.includeInactive === '1' && Boolean(parsed.payee)
     const normalizedKey = parsed.key ? (normalizeMusicalKey(parsed.key) ?? parsed.key) : null
     const qPattern = parsed.q ? `%${escapeLike(parsed.q)}%` : null
 
     const rawRows = await sql<RawStemRow[]>`
       select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
-        json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
+        channels, json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
       from catalog_stems
       where checkout_contract=${checkout}
         and network_id=${networkId}
@@ -718,7 +756,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     `
     const rawStems = await sql<RawStemRow[]>`
       select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
-        json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
+        channels, json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
       from catalog_stems
       where checkout_contract=${checkout}
         and network_id=${networkId}
@@ -833,7 +871,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     }
     if (row.object_key !== 'catalog/' + row.id + '.wav') throw Error('Invalid source key')
     const bytes = await storage.get(row.object_key)
-    if (JSON.parse(wasm.importMono(bytes)).digest !== row.source_digest) throw Error('Corrupt audio')
+    if (JSON.parse(wasm.importRecording(bytes)).digest !== row.source_digest) throw Error('Corrupt audio')
     return c.body(new Uint8Array(bytes), 200, { 'Content-Type': 'audio/wav' })
   })
   app.get('/api/v2/stems/:id/:variant{preview|audio}', async (c) => {
@@ -855,7 +893,8 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
       const wav = data.get('audio')
       if (!(wav instanceof File)) throw Error()
       audio = new Uint8Array(await wav.arrayBuffer())
-      stem = validateStem(parseStemMetadata(String(data.get('metadata'))), audio)
+      const metadata = parseStemMetadata(String(data.get('metadata')))
+      stem = multi ? validateRecording(metadata,audio,deployment) : validateStem(metadata,audio)
       if (Number(stem.grant.validUntil) <= Date.now() / 1000) throw Error()
     } catch {
       return c.json({ error: 'Invalid WAV or standing grant' }, 400)
@@ -874,7 +913,9 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
   app.get('/api/v2/orders', async (c) => {
     const payer = wallet.parse(c.req.query('payer'))
     return c.json(
-      await sql`select * from license_orders where payer_wallet=${payer} order by created_at desc`,
+      await sql`select o.* from license_orders o where o.payer_wallet=${payer} and exists
+        (select 1 from catalog_stems s where s.id=any(o.stem_ids) and s.checkout_contract=${checkout} and s.network_id=${networkId})
+        order by o.created_at desc`,
     )
   })
   app.post('/api/v2/orders', async (c) => {
@@ -882,9 +923,9 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string) {
     try {
       const body = JSON.parse(wasm.strictJson(new Uint8Array(await c.req.arrayBuffer())))
       p = body.purchase
-      digest = hex(wasm.orderDigest(encode(p)))
+      digest = hex(multi ? wasm.licenseOrderDigest(encode(p)) : wasm.orderDigest(encode(p)))
       txHash = hash.parse(body.txHash)
-      stemIds = uuid.array().length(3).parse(body.stemIds)
+      stemIds = uuid.array().length(p.items.length).parse(body.stemIds)
     } catch {
       return c.json({ error: 'Invalid order' }, 400)
     }

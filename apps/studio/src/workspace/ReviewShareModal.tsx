@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Select, Unavailable, formatAudioTime, IconX, purchaseFileName, reviewStatus, fetchReview, type ProducerReview, type ReviewLink } from '@stemproof/ui'
+import { Select, SleevePrint, Unavailable, formatAudioTime, IconX, purchaseFileName, reviewStatus, fetchReview, type ProducerReview, type ReviewLink } from '@stemproof/ui'
+import { WorkspaceFile } from './WorkspaceFile'
 import { renderMix, review } from '@stemproof/generated/stemproof.js'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { audio, createReviewLink, enc, hex, listProducerReviews, revokeReviewLink, type Stem } from '../catalog/api'
@@ -153,14 +154,18 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
         </div>
         <p className="sp-field-hint">Copy this link before closing. It won’t be shown again.</p>
       </> : saved.length ? <>
-        <strong>Saved versions</strong>
-        <ol className="pw-history">{saved.map(v => <li key={v.id}>
+        <div className="pw-version-count"><strong>Saved versions</strong><span>{ids.length} selected · Up to 6</span></div>
+        <ol className="pw-review-versions">{saved.map(v => <li key={v.id}>
           <label className="pw-choice"><input type="checkbox" checked={ids.includes(v.id)}
             disabled={ids.length >= 6 && !ids.includes(v.id)} onChange={e => {
               select(e.target.checked ? [...ids, v.id] : ids.filter(id => id !== v.id))
               attach(''); setFile(undefined)
-            }} />{v.label}</label>
-          <span className="sp-field-hint">V{v.versionNumber} · {formatAudioTime(v.arrangement.masterFrames / 48000)}</span>
+            }} />
+            <SleevePrint id={v.id} />
+            <span>V{v.versionNumber} · {v.label}
+              <small>{!ids.includes(v.id) ? 'Excluded' : v === deliveryVersion ? 'Licensed delivery' : 'Preview'} · {formatAudioTime(v.arrangement.masterFrames / 48000)}</small>
+            </span>
+          </label>
         </li>)}</ol>
         <label>Expires after<Select value={hours} onChange={e => setHours(+e.target.value)}>
           {[1, 24, 72, 168, 336].map(h => <option key={h} value={h}>{h === 1 ? '1 hour' : h === 24 ? '1 day' : h / 24 + ' days'}</option>)}
@@ -170,11 +175,11 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
           {matches.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
         </Select></label>
         {match ? <>
-          <label>Signed WAV<input key={attachment} type="file" accept=".wav" onChange={e => setFile(e.target.files?.[0])} /></label>
-          <p className="sp-field-hint">Signed WAV up to 96 MiB. Anyone with the link can download the WAV, recordings, agreements, brief and kit. Send only to the named recipient.</p>
+          <WorkspaceFile key={attachment} label="Signed WAV" hint="Signed WAV · Up to 96 MiB" accept=".wav" file={file} onChange={setFile}/>
+          <p className="sp-field-hint">Anyone with this link can download the WAV, recordings, agreements, brief and kit. Share only with the named recipient.</p>
           {deliveryVersion && selected.some(v => v.id !== deliveryVersion.id) &&
-            <p className="sp-alert sp-alert-warn">Only V{deliveryVersion.versionNumber} · {deliveryVersion.label} has a licensed delivery in this link.
-              {' '}If the client approves another version, downloads lock and the mismatch is flagged until you send a new link with the matching license.</p>}
+            <p className="sp-alert sp-alert-warn">Only V{deliveryVersion.versionNumber} · {deliveryVersion.label} is licensed here.
+              {' '}Approving another version locks downloads until you share a matching license.</p>}
         </> : <p className="sp-field-hint">Anyone with the link can listen, comment and decide. Only matching purchases with verified evidence appear here.</p>}
         <button className="fc-btn fc-btn-primary" disabled={!ids.length || !!attachment && (!match || !file)} onClick={() => run(share)}>
           {busy ? 'Working…' : 'Create link'}

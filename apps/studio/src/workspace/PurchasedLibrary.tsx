@@ -34,7 +34,6 @@ export function PurchasedLibrary({ account, orders, remote, onExport, onLicense,
   const [now, tick] = useState(Date.now)
   const [error, fail] = useState('')
   const [opening, setOpening] = useState(false)
-  const [recovery, setRecovery] = useState<{ mode: 'export' | 'import' }>()
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 1000)
     return () => clearInterval(timer)
@@ -46,8 +45,11 @@ export function PurchasedLibrary({ account, orders, remote, onExport, onLicense,
   ].some(value => value?.toLowerCase().includes(term)))
   const elsewhere = remote.filter(r => !settled.some(j => j.txHash === r.tx_hash))
   return <>
-    <StudioHeading title="Purchased library">
-      <p>{account ? 'Signed license windows for this wallet. All times in UTC.' : 'Track license dates and download your masters.'}</p>
+    <StudioHeading title="Purchased library" actions={account && <div className="library-recovery-tools" key={account}>
+      {orders.some(j => j.account === account) && <RecoveryDialog account={account} mode="export" disabled={opening || busy} />}
+      <RecoveryDialog account={account} mode="import" disabled={opening || busy} onImported={() => onOrdersChanged?.()} />
+    </div>}>
+      <p>{account ? 'Private orders stay in this browser. Export a recovery file before switching devices.' : 'Track license dates and download your masters.'}</p>
     </StudioHeading>
     {error && <p role="alert">{error}</p>}
     {!settled.length && !elsewhere.length && <section className="sp-card studio-start">
@@ -69,15 +71,6 @@ export function PurchasedLibrary({ account, orders, remote, onExport, onLicense,
       <span role="status" className="sp-field-hint">{matches.length} of {settled.length} {settled.length === 1 ? 'license' : 'licenses'}</span>
       {term && <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => search('')}>Clear search</button>}
     </div>}
-    {account && <div className="sg-row library-tools library-recovery-tools">
-      <span className="sp-field-hint">Private order data stays in this browser. Export an encrypted copy to recover it elsewhere.</span>
-      <button className="fc-btn fc-btn-secondary fc-btn-sm" disabled={opening || busy}
-        onClick={() => setRecovery({ mode: 'export' })}>Export recovery</button>
-      <button className="fc-btn fc-btn-secondary fc-btn-sm" disabled={opening || busy}
-        onClick={() => setRecovery({ mode: 'import' })}>Import recovery</button>
-    </div>}
-    {account && recovery && <RecoveryDialog account={account} open={true} mode={recovery.mode}
-      onClose={() => setRecovery(undefined)} onImported={() => onOrdersChanged?.()} />}
     {matches.map(j => {
       const { start, end } = licenseWindow(j)
       const status = licenseStatus(start, end, now / 1000)
@@ -95,7 +88,7 @@ export function PurchasedLibrary({ account, orders, remote, onExport, onLicense,
           <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
           {(!j.proof || !j.masters) && <StatusBadge tone="info">Verification pending</StatusBadge>}
           <span className="library-period">
-            <span>From {timestamp(start)}</span> <span>to {timestamp(end)}</span>
+            <span>From {timestamp(start)}</span> <span>to {timestamp(end)} UTC</span>
           </span>
         </div>
         <ul className="sg-grid">{j.stems.map((s, i) => <li key={s.id}>

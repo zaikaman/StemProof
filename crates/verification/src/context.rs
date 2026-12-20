@@ -24,7 +24,7 @@ pub struct Context {
     pub network_id: Option<Hash>,
     pub ledger: Option<u32>,
     pub purchased_at: Option<Decimal>,
-    pub transfers: Option<[Transfer; 3]>,
+    pub transfers: Option<Vec<Transfer>>,
     pub backup_used: bool,
 }
 impl Context {
@@ -51,10 +51,14 @@ impl Context {
             self.network_id = Some(m.purchase.network_id);
             self.ledger = Some(s.ledger);
             self.purchased_at = Some(Decimal(s.purchased_at));
-            self.transfers = Some(s.transfers.map(|(payee, n)| Transfer {
-                payee,
-                stroops: Decimal(n),
-            }));
+            self.transfers = Some(
+                s.transfers
+                    .map(|(payee, n)| Transfer {
+                        payee,
+                        stroops: Decimal(n),
+                    })
+                    .into(),
+            );
         }
     }
 }

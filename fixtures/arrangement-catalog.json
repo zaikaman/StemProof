@@ -1,0 +1,86 @@
+[
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "musician": "5baea1624ff4291fda8fceaa5632467179aace238595c46637af86154ca67617",
+      "payee": "GBN25ILCJ72CSH62R7HKUVRSIZYXTKWOEOCZLRDGG6XYMFKMUZ3BOWIW",
+      "source": "054e87c48b736805380d972cfa65862b1c47d68dc57bd5afbefb60ba1238fe73",
+      "minPrice": "20000000",
+      "allowedFlags": 895,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "0440ac377566d0d0320a421dd314a04ae9790f0fa3a541ac47032a3722fa31d6"
+    },
+    "grantSignature": "ca34a165330838d0ba003e5b9e4e5ff458003bea84d2c3b1ae46b8947a1e62f1775b44ddcdeeb4c52b12bf2c980c88e7f13a640399ac35bdeb1bb4efb6c20502",
+    "agreement": "Controlled StemProof Testnet rehearsal of drums. Allows stereo balance, reuse, gain, edits and private handoff for this synthetic demonstration.",
+    "artistName": "Controlled session 1",
+    "title": "drums",
+    "audio": "audio/drums.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "musician": "1e23ee9fd3741d29c323c4bff80d6544d6ca75fb2d19ad7add3ca81abe54150c",
+      "payee": "GAPCH3U72N2B2KODEPCL76ANMVCNNSTV7MWRTLL23U6KQGV6KQKQZ2UR",
+      "source": "a7f0009fffe272fe03c07895982650c1d7ccd5c3c50855fb82009e530136696f",
+      "minPrice": "20000000",
+      "allowedFlags": 895,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "6fdb2a596e4ecb87d24d921fa83efa281227414ef785fad73be19a0653c67096"
+    },
+    "grantSignature": "910eef8f45769a6a931ece3d536f4a82f49701360bbc0b3fa6e440b2d36f92df5f050047fb6fcbd067df0abad88cc8fb98b0ad412e82ed0391169e2ddfbda109",
+    "agreement": "Controlled StemProof Testnet rehearsal of bass. Allows stereo balance, reuse, gain, edits and private handoff for this synthetic demonstration.",
+    "artistName": "Controlled session 2",
+    "title": "bass",
+    "audio": "audio/bass.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "musician": "89d4810fac08341b4e7f5d024cdb95e1c6f96595325c714afd526c3a7b975b59",
+      "payee": "GCE5JAIPVQEDIG2OP5OQETG3SXQ4N6LFSUZFY4KK7VJGYOT3S5NVTFDM",
+      "source": "f38b942da1e6a37685c2f99c908bd79088d6c4a0e3942a61ef1b84805bfe58f7",
+      "minPrice": "20000000",
+      "allowedFlags": 895,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "480952003078e80b4825841852ef0ac5d551b078a29fbd127fbd13514d40a8d5"
+    },
+    "grantSignature": "c0839c430f19511cd03e323f025770a51730938dea4dd18dd9f3f5010d5d0b59c5a191d505c917923897915b6b41b49b213e143c4e5eba1d3ffce2703ed02f05",
+    "agreement": "Controlled StemProof Testnet rehearsal of keys. Allows stereo balance, reuse, gain, edits and private handoff for this synthetic demonstration.",
+    "artistName": "Controlled session 3",
+    "title": "keys",
+    "audio": "audio/keys.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "musician": "5baea1624ff4291fda8fceaa5632467179aace238595c46637af86154ca67617",
+      "payee": "GBN25ILCJ72CSH62R7HKUVRSIZYXTKWOEOCZLRDGG6XYMFKMUZ3BOWIW",
+      "source": "26d2a50e93b230656051a74820ff1959ba4bf4e5e8d35a410b8c077dcde9db89",
+      "minPrice": "20000000",
+      "allowedFlags": 895,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "11ce5130f3d6ccaede0bf8604afea306e3b60ac562c2e93904aa95330fc8abd2"
+    },
+    "grantSignature": "f7f8864d20b411098c870148db4c196d0053ce53c84d15c73fc7751dd0fcffe8dc8338d295385f2ba1bb3b76f589f9cd70e14878eb52306abba8e7cc7ff66e02",
+    "agreement": "Controlled StemProof Testnet rehearsal of mix. Allows stereo balance, reuse, gain, edits and private handoff for this synthetic demonstration.",
+    "artistName": "Controlled session 1",
+    "title": "mix",
+    "audio": "audio/mix.wav"
+  }
+]

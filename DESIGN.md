@@ -199,6 +199,39 @@ Give the music physical presence. On desktop, the landing page follows a vinyl p
 - Mint Emerald against Vinyl Black and warm Paper
 - Generative sleeves, registration marks, and real 48 kHz waveform lines
 
+## Workspace visual references
+
+Use the multitrack studio to judge hierarchy, craft and interaction density. These images come from the local Playwright catalog with rehearsal recordings. The numbers in the filenames give viewport widths in CSS pixels. The images show the relevant workspace or dialog cropped from that viewport.
+
+| Open the reference | What to carry into another feature | Implementation |
+| --- | --- | --- |
+| [Empty studio, dark](docs/design/start1440.png) | Give one original studio object room to breathe. Place the obvious starting action beside it and explain the difference between two paths in one sentence. | [ReelDeck](apps/studio/src/timeline/ReelDeck.tsx) and [Arrangement](apps/studio/src/Arrangement.tsx) |
+| [Loaded mixer, dark](docs/design/mix1440.png) and [phone, light](docs/design/mix390.png) | Real waveforms take over. Align related rows to one ruler, keep repeated controls in predictable positions and reveal precise edits beside the selection. On phones, stack controls with their recording. | [ArrangementLane](apps/studio/src/timeline/ArrangementLane.tsx) and [responsive styles](apps/studio/src/arrangement.css) |
+| [Expanded terms, light](docs/design/catalog390.png) | Keep the recording, artist, price and action together. Open the agreement in place. Give the expanded text, wallet and next row their own space. | [RecordingRow and Catalog](apps/studio/src/catalog/MixLicense.tsx) |
+| [Publishing, dark](docs/design/publish1440.png) and [checkout at 320px, dark](docs/design/review320.png) | Group fields by decision. Keep optional details folded, show the consequence of signing and give the final action the strongest contrast. Preserve the draft when returning to the mix. | [LicensedMix](apps/studio/src/LicensedMix.tsx) and [PublishRecording](apps/studio/src/catalog/MixLicense.tsx) |
+
+### Applying the references
+
+- **Start with the work.** Sketch the populated view first. Ask what the person is listening to, changing or confirming. Give the largest area to that object. A session needs a timeline, a collection needs browsable sleeves and a receipt needs legible payment rows. Keep navigation for destinations and put contextual actions such as Projects inside their workspace.
+- **Choose where the artistry helps.** Use a tactile detail, a print tied to a stable recording ID or a visualization derived from real data. Let the subject change with the task. Leave forms and evidence quiet enough to scan. Avoid adding a hero, badge strip, boxed sections or decorative metrics to fill space.
+- **Reuse the implementation.** Start with [StudioHeading](packages/ui/src/StudioHeading.tsx), [Select](packages/ui/src/Select.tsx), [ActionDialog](packages/ui/src/ActionDialog.tsx), [ViewTabs](packages/ui/src/ViewTabs.tsx) and [Fingerprint](packages/ui/src/Fingerprint.tsx) where appropriate. Scope feature styles locally. Use [theme tokens](packages/ui/src/theme.css) for surfaces, ink, borders, focus and controls, including portaled content. Define both theme values for new recording colors. Preserve real material colors within illustrations.
+- **Design the open state.** For independent actions use a wrapping flex or grid group with 8–12px gaps. Give form groups 14–16px and labels about 6px above fields. Put spacing on a wrapper inside a disclosure so it also applies when opened. Let long titles, account IDs and translated labels wrap or truncate with an accessible way to read the full value. Keep the last row and focused field reachable above sticky actions.
+- **Protect meaning.** Show what is local, previewed, licensed or verified. Price distinct recordings once across repeated clips. Keep dates, restrictions and the reason a purchase is blocked beside the decision. In [Payments](apps/verifier/src/Payments.tsx), distinguish transfers from wallets and keep confirmed settlement separate from campaign scope.
+
+### Rendered UI review
+
+1. Run the primary task with real local data. Inspect empty, populated and blocked states where relevant. Check a long title, an empty filter result or a failed save. A retry should preserve the user's work.
+2. Inspect desktop (1440px) and phone (390px) in light and dark. Stress the tightest state at 320px and check intermediate widths where columns change. Toggle the theme while the affected panel is open. Check contrast, artwork, waveform colors, focus rings, clipped text and horizontal overflow.
+3. Open every changed picker, dialog, disclosure and nested action. Tab through, select with the keyboard, scroll to the last action and dismiss with Escape where applicable. Check focus return, touch spacing, reduced motion and alternatives to dragging. Inspect screenshots at reading size. A passing overflow assertion can still miss invisible inputs or touching buttons.
+4. For a repeatable workspace comparison, run the relevant specs below from the repository root after setup. Inspect the new PNGs in `.local/ui-review/` alongside the closest reference above. Add focused coverage for new behavior. The specs exercise different routes and themes, so inspect any changed states they miss separately.
+
+```powershell
+pnpm build
+pnpm exec playwright test product-layout.spec.ts accessibility.spec.ts arrangement.spec.ts multitrack-catalog.spec.ts --workers=2 --output=.local/ui-review
+```
+
+Keep routine test output local. When the design direction changes intentionally, refresh the matching references from a reviewed fixture run and update the rationale here. Use only rehearsal data in shared screenshots.
+
 ## Colors
 
 ### Primary

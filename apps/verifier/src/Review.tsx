@@ -24,7 +24,7 @@ import { TrustDetailsBar, TrustToolbar } from './TrustInputs'
 import { ReviewInput } from './ReviewInput'
 import { Compare } from './Compare'
 import { Findings, recoveryFor, StatusWord } from './Findings'
-import { Payments } from './Payments'
+import { multitrackTransfers, Payments } from './Payments'
 import { Agreements } from './Agreements'
 import { ReportActions } from './ReportActions'
 import { disclaimer } from './report/model'
@@ -59,7 +59,8 @@ function ReviewPanel({ session, slot, result, tracks }: {
   const { report, manifest } = result
   const { editionDigest, backupUsed } = report.context
   const [tab, setTab] = useState(manifest ? 'Listen' : 'Checks')
-  const views = manifest ? ['Listen', 'Payments', 'Agreements', 'Checks'] : ['Checks']
+  const views = manifest ? ['Listen', 'Payments', 'Agreements', 'Checks']
+    : multitrackTransfers(result) ? ['Checks', 'Payments'] : ['Checks']
   return (
     <article className="review-panel" data-testid={'review-' + slot}>
       <div className="console-controls-row">
@@ -482,7 +483,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
                             The producer-supplied WAV matches the brief and review kit you loaded separately.
                             The signed permissions cover this campaign on{' '}
                             {formatUtcSeconds(result.report.context.useAt)}. The testnet payment evidence
-                            covers all three musicians.
+                            covers the transfers listed in the receipt.
                           </p>
                         </div>
                         {import.meta.env.STEMPROOF_SITE &&

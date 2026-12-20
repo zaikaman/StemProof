@@ -45,6 +45,7 @@ const config = {
   redirects: [{ source: '/studio', destination: '/studio/', permanent: true }],
   rewrites: [
     {source:'/v1/receipts/:path*',destination:backend.origin+'/v1/receipts/:path*'},
+    {source:'/api/v3/:path*',destination:backend.origin+'/api/v3/:path*'},
     {source:'/api/v2/:path*',destination:backend.origin+'/api/v2/:path*'},
   ],
 }

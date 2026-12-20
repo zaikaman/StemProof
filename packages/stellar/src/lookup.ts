@@ -57,6 +57,11 @@ function balances(purchase: Purchase, changes: xdr.LedgerEntryChange[], ledger: 
     state.set(key, account.balance)
     if (change.type === 'ledgerEntryCreated') created.add(key)
   }
+  // Events bind individual licenses. The account ledger records one net change per wallet.
+  const totals = new Map<string, bigint>()
+  for (const item of purchase.items) {
+    totals.set(item.payee, (totals.get(item.payee) ?? 0n) + BigInt(item.price))
+  }
   return purchase.items.map(({ slot, payee, price }) => {
     if (payee === purchase.payer) {
       requireResult(price === '0')
@@ -72,7 +77,7 @@ function balances(purchase: Purchase, changes: xdr.LedgerEntryChange[], ledger: 
       }
     }
     requireResult(created.has(payee) !== before.has(payee))
-    requireResult(after.get(payee) === (before.get(payee) ?? 0n) + BigInt(price))
+    requireResult(after.get(payee) === (before.get(payee) ?? 0n) + totals.get(payee)!)
     return {
       slot,
       payee,

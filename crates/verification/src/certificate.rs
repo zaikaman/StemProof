@@ -23,10 +23,18 @@ pub fn authenticate(
     validators: &[u8],
     network: &Network,
 ) -> Result<Authenticated, Problem> {
+    authenticate_bounded(raw, validators, network, 4)
+}
+pub(crate) fn authenticate_bounded(
+    raw: &[u8],
+    validators: &[u8],
+    network: &Network,
+    max_events: usize,
+) -> Result<Authenticated, Problem> {
     use Problem::*;
     use stemproof_package::limits;
     // A v2 invocation is a flat set of base64 strings with one claims
-    // array and at most four events. Reject large collections before serde.
+    // array and a bounded list of events. Reject large collections before serde.
     limits::json(raw, limits::PROOF, 64).map_err(|_| Limit)?;
     if validators.len() > limits::RECORD {
         return Err(Limit);
@@ -59,7 +67,7 @@ pub fn authenticate(
     }
     if let Some(claim) = claims.first() {
         if let Some(events) = claim["events"].as_array()
-            && (events.len() > 4
+            && (events.len() > max_events
                 || events
                     .iter()
                     .any(|e| e.as_str().is_some_and(|s| s.len() > 4096)))

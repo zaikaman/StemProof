@@ -788,7 +788,6 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
                         >
                           {stem.artistName}
                         </button>
-                        {previewOnly && <StatusBadge tone="warn">Preview only</StatusBadge>}
                       </div>
                     </div>
 
@@ -815,10 +814,11 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
 
                   <details className="mp-rights">
                     <summary><StatusBadge tone={lockedLabels.length ? 'warn' : 'pass'}>
-                      {lockedLabels.length > 1 ? `${lockedLabels.length} restrictions`
+                      {previewOnly ? 'Preview only' : lockedLabels.length > 1 ? `${lockedLabels.length} restrictions`
                         : lockedLabels.length ? `${lockedLabels[0]} locked` : 'All edits allowed'}
                     </StatusBadge> Terms</summary>
-                    {lockedLabels.length > 1 && <p>Locked · {lockedLabels.join(', ')}</p>}
+                    {previewOnly && <p>Checkout requires permission to distribute the mix and hand off the source recording.</p>}
+                    {(previewOnly || lockedLabels.length > 1) && <p>Locked · {lockedLabels.join(', ')}</p>}
                     <p className="terms-copy">{stem.agreement}</p>
                     {stem.tags?.length ? <p>{stem.tags.join(' · ')}</p> : null}
                   </details>
@@ -897,15 +897,13 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
                       </div>
                     </ActionDialog>
 
-                    <button
+                    {!previewOnly && <button
                       type="button"
                       className="fc-btn fc-btn-primary fc-btn-sm mp-add-studio-btn"
-                      disabled={previewOnly}
-                      title={previewOnly ? 'Checkout requires distribution and source handoff permissions.' : undefined}
                       onClick={() => handleAddToStudio(stem)}
                     >
-                      {previewOnly ? 'Preview only' : inStudio.includes(stem.id) ? 'In Studio' : 'Add to Studio'}
-                    </button>
+                      {inStudio.includes(stem.id) ? 'In Studio' : 'Add to Studio'}
+                    </button>}
                   </div>
                 </article>
               )

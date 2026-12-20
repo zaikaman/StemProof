@@ -4,6 +4,16 @@ Two ads can sound identical and have different licenses. StemProof lets an edito
 
 **Stellar Testnet only.** The demo replays two genuine [December 18 purchases](docs/release/transactions.md). The recordings are original synthetic fixtures and the project controls the demo accounts. Test XLM has no cash value.
 
+## Multitrack Studio
+
+Open [Multitrack mix](https://stemproof.vercel.app/#studio?mode=arrange) or choose **Multitrack mix** in Studio. Add local 48 kHz 16-bit PCM WAVs for a private draft. Use **Layer** for another mixer channel or **Repeat** for another clip. A stereo source keeps its left and right samples. Save your files before leaving the editor.
+
+For a licensed export, start with **Browse recordings** and use catalog previews throughout. Review the payees, prices, edit permissions and campaign before signing. The checkout charges once per distinct licensed recording. Repeating or layering requires permission. The receipt archive can take several minutes. Return with the same browser and wallet and use **Check and export** on the saved order. Keep the STPF backup private because it contains the originals. Supply the brief independently and check the trust files against a trusted source.
+
+The editor accepts 32 sources, 64 mixer channels and 512 clips within 120 seconds, 128 MiB of source PCM and a bounded render workload. One Testnet transaction supports 1–16 licenses. This separate catalog uses the [December 19 contract](docs/release/transactions.md). The original three-part demo and its recut tools still use the earlier contract.
+
+After `pnpm build`, run `pnpm demo:arrangement` to replay a four-license purchase offline. Inspect the four transfers to three wallets and the files in `dist/arrangement`. The replay checks CLI and WebAssembly agreement and rejects changed audio, a different campaign and damaged evidence.
+
 ## How to run
 
 On Windows x64 install PowerShell 7, MSVC build tools and Windows SDK, Rust 1.93.0 with the repository targets, Node 24, pnpm 10.22.0, Stellar CLI 30.0.1 and wasm-bindgen 0.2.130. See the [toolchain checks](docs/build/toolchain.md). From the repository root run the following in PowerShell.

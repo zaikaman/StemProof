@@ -1,0 +1,20 @@
+[package]
+name = "stemproof-arrangement-checkout"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { version="=30.0.0", features=["hazmat-address"] }
+
+[dev-dependencies]
+soroban-sdk = { version = "=30.0.0", features = ["testutils"] }
+hex = "0.4"
+serde_json = "1"
+ed25519-dalek = {version="3", default-features=false}
+
+

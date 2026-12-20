@@ -39,7 +39,7 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
   checked(call.functionName.toString() === 'checkout' && call.args.length === 3
     && call.args[0]?.type === 'scvAddress' && Address.fromScAddress(call.args[0].address).toString() === tx.source
     && call.args[1]?.type === 'scvBytes' && call.args[1].bytes.value.length === 32
-    && call.args[2]?.type === 'scvVec' && call.args[2].vec?.length === 3, 'Unexpected checkout arguments')
+    && call.args[2]?.type === 'scvVec' && call.args[2].vec && call.args[2].vec.length >= 1 && call.args[2].vec.length <= 16, 'Unexpected checkout arguments')
   let paidCount = 0
   for (const item of call.args[2].vec) {
     checked(item.type === 'scvMap' && item.map, 'Unexpected checkout item')
@@ -49,7 +49,7 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
     checked(payeeEntry?.val.type === 'scvAddress', 'Unexpected checkout payee')
     if (Address.fromScAddress(payeeEntry.val.address).toString() !== tx.source) paidCount++
   }
-  checked(paidCount >= 1 && paidCount <= 3, 'Unexpected paid item count')
+  checked(paidCount >= 1 && paidCount <= call.args[2].vec.length, 'Unexpected paid item count')
   const result = decoded(resultXdr, value => xdr.TransactionResult.fromXDR(value, 'base64'))
   checked(result.result.type === 'txSuccess' && result.result.results.length === 1 && result.feeCharged >= 0n,
     'Missing successful transaction result')

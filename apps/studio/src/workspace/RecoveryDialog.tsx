@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
-import { ActionDialog } from '@stemproof/ui'
+import { WorkspaceFile } from './WorkspaceFile'
+import { ActionDialog, IconDownload, IconUpload, IconKey } from '@stemproof/ui'
 import { createRecoveryFile, importRecoveryFile } from './recoveryExport'
 
 type Props = {
   account: string
-  open: boolean
+  disabled: boolean
   mode: 'export' | 'import'
-  onClose: () => void
-  onImported: () => void
+  onImported?: () => void
 }
 
-export function RecoveryDialog({ account, open, mode, onClose, onImported }: Props) {
+export function RecoveryDialog({ account, disabled, mode, onImported }: Props) {
+  const [open, setOpen] = useState(false)
+  const exporting = mode === 'export'
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [file, setFile] = useState<File>()
@@ -18,7 +20,7 @@ export function RecoveryDialog({ account, open, mode, onClose, onImported }: Pro
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   useEffect(() => {
-    if (!open) return
+    if (open) return
     setPassword('')
     setConfirm('')
     setFile(undefined)
@@ -48,46 +50,54 @@ export function RecoveryDialog({ account, open, mode, onClose, onImported }: Pro
       '. Private recordings still unlock through the paying wallet.')
     setPassword('')
     setFile(undefined)
-    onImported()
+    onImported?.()
   }
 
   async function run(action: () => Promise<void>) {
+    if (busy) return
     setBusy(true)
+    setStatus('')
     setError('')
     try { await action() }
     catch (e) { setError(e instanceof Error ? e.message : 'Could not read the recovery file.') }
     finally { setBusy(false) }
   }
 
-  return <ActionDialog wide={true} open={open} onOpenChange={(next) => { if (!next && !busy) onClose() }}
-    label={mode === 'export' ? 'Export recovery' : 'Import recovery'}
+  const mismatch = exporting && !!confirm && password !== confirm
+  const ready = exporting ? password.length >= 8 && password === confirm : !!file && !!password
+  return <ActionDialog disabled={disabled} open={open} onOpenChange={next => { if (!busy) setOpen(next) }}
+    icon={exporting ? <IconDownload size={15}/> : <IconUpload size={15}/>}
+    label={exporting ? 'Export recovery' : 'Import recovery'}
     title="Encrypted purchase recovery"
-    description={mode === 'export'
-      ? 'Create a portable file of private order data for this wallet.'
-      : 'Restore private order data on this browser from a recovery file.'}>
-    <div className="sg-form pw-recovery-dialog">
-      {mode === 'export' ? <>
-        <p className="sp-field-hint">The file is encrypted with your passphrase using PBKDF2 and AES-256-GCM.
-          It contains order details, evidence, brief and license terms, but never your lossless recordings.
-          Anyone with the file and passphrase can read your private order data.</p>
-        <label>Passphrase<input className="sp-input" type="password" autoComplete="new-password" minLength={8}
-          value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-        <label>Confirm passphrase<input className="sp-input" type="password" autoComplete="new-password" minLength={8}
-          value={confirm} onChange={(e) => setConfirm(e.target.value)} /></label>
-        <button type="button" className="fc-btn fc-btn-primary" disabled={busy || password.length < 8 || password !== confirm}
-          onClick={() => void run(exportFile)}>{busy ? 'Encrypting…' : 'Export recovery file'}</button>
-      </> : <>
-        <p className="sp-field-hint">Connect the wallet that paid for the orders. Imported evidence is verified offline before
-          anything is saved. Recordings are not in the file and unlock through the paying wallet when you need them.</p>
-        <label>Recovery file<input className="sp-input" type="file" accept=".stemproof,application/json"
-          onChange={(e) => setFile(e.target.files?.[0])} /></label>
-        <label>Passphrase<input className="sp-input" type="password" autoComplete="current-password"
-          value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-        <button type="button" className="fc-btn fc-btn-primary" disabled={busy || !file || !password}
-          onClick={() => void run(importFile)}>{busy ? 'Verifying…' : 'Import recovery file'}</button>
-      </>}
+    description={exporting ? 'Back up this wallet’s orders, briefs and license evidence.' : 'Restore orders in this browser using the wallet that paid.'}>
+    <form className="pw-recovery-dialog" onSubmit={event => {
+      event.preventDefault()
+      if (ready && !busy) void run(exporting ? exportFile : importFile)
+    }} onChange={() => { setError(''); setStatus('') }}>
+      <fieldset disabled={busy}>
+        {exporting ? <div className="pw-key-note">
+          <IconKey size={20}/>
+          <p>Keep your passphrase separate. Anyone with both the file and passphrase can read your orders.</p>
+        </div> : <WorkspaceFile label="Recovery file" hint=".stemproof · Verified offline before saving"
+          accept=".stemproof,application/json" file={file} onChange={setFile}/>}
+        <label>Passphrase
+          <input className="sp-input" type="password" autoComplete={exporting ? 'new-password' : 'current-password'}
+            minLength={exporting ? 8 : undefined} placeholder={exporting ? 'At least 8 characters' : 'Enter the file passphrase'}
+            value={password} onChange={e => setPassword(e.target.value)} />
+        </label>
+        {exporting && <label>Confirm passphrase
+          <input className="sp-input" type="password" autoComplete="new-password" minLength={8}
+            aria-invalid={mismatch} aria-describedby={mismatch ? 'pw-match' : undefined}
+            value={confirm} onChange={e => setConfirm(e.target.value)} />
+        </label>}
+        {mismatch && <p id="pw-match" role="alert">The passphrases do not match.</p>}
+        <p className="sp-field-hint">Recordings stay separate and unlock through the paying wallet.</p>
+        <button type="submit" className="fc-btn fc-btn-primary" disabled={!ready}>
+          {exporting ? (busy ? 'Encrypting…' : 'Export recovery file') : (busy ? 'Verifying…' : 'Import recovery file')}
+        </button>
+      </fieldset>
       {error && <p role="alert" className="sp-alert sp-alert-fail">{error}</p>}
       {status && <p role="status" className="sp-alert sp-alert-pass">{status}</p>}
-    </div>
+    </form>
   </ActionDialog>
 }

@@ -59,7 +59,7 @@ function ensureWasm() {
   }
 }
 
-function createInitialCatalog(): StoredCatalogStem[] {
+function createInitialCatalog(alternateFlags = 127): StoredCatalogStem[] {
   ensureWasm()
   const seeds = JSON.parse(readFileSync('fixtures/catalog.json', 'utf8')) as Array<{
     title: string
@@ -113,7 +113,7 @@ function createInitialCatalog(): StoredCatalogStem[] {
     payee: altPayee,
     source: altDigest,
     minPrice: '50000000',
-    allowedFlags: 127,
+    allowedFlags: alternateFlags,
     useCode: 1,
     validFrom: seeds[2]!.grant.validFrom,
     validUntil: seeds[2]!.grant.validUntil,
@@ -381,6 +381,32 @@ test('Marketplace filters, inline preview, musician profile, persistent collecti
   await expect(page.getByRole('button', { name: 'Play mix' })).toBeEnabled({ timeout: 15_000 })
   await expect(page.getByRole('combobox', { name: 'Bass' })).toHaveValue('00000000-0000-4000-8000-000000000004')
   await expect(page.getByRole('button', { name: 'Unmute drums' })).toBeVisible()
+})
+
+test('Preview-only listings explain the missing permission in the catalog and artist profile', async ({ page }, info) => {
+  // Sign the alternate recording without source handoff permission.
+  await mountMarketplaceHost(page, createInitialCatalog(127 & ~2))
+  await page.goto('http://localhost/#marketplace')
+  const card = page.locator('.mp-card').filter({ hasText: 'Bright Synth' })
+  const profile = page.getByRole('dialog')
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 830 })
+    if (width === 390) await page.getByRole('button', { name: 'Toggle color theme' }).click()
+    const artist = card.getByRole('button', { name: 'Nadia' })
+    for (const region of [card, profile]) {
+      if (region === profile) await artist.click()
+      await expect(region.getByText('Preview only')).toHaveCount(1)
+      await expect(region.getByRole('button', { name: 'Add to Studio' })).toHaveCount(0)
+      const summary = region.locator('.mp-rights summary')
+      await summary.click()
+      await expect(region.getByText(/Checkout requires permission/)).toBeVisible()
+      await region.screenshot({ path: info.outputPath((region === profile ? 'artist-' : 'terms-') + width + '.png') })
+      expect(await region.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+      await summary.click()
+    }
+    await page.keyboard.press('Escape')
+    await expect(artist).toBeFocused()
+  }
 })
 
 test('Marketplace renders cleanly at 390px mobile viewport without horizontal overflow', async ({ page }) => {

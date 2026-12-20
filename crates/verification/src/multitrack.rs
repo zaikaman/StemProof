@@ -1,0 +1,162 @@
+use crate::{
+    brief::Brief,
+    context::{Context, Transfer},
+    findings::*,
+    identity, policy,
+    review::Report,
+    settlement,
+};
+use stemproof_audio::pcm::stereo;
+use stemproof_package::{digest, multitrack::Sidecar, riff, scalars::Decimal};
+
+fn audio(pcm: &[u8], side: &Sidecar) -> Result<(), &'static str> {
+    let m = &side.manifest;
+    let recipe = m.recipe()?;
+    if pcm.len() != 4 * recipe.frames as usize || stereo(pcm)?.digest() != m.edition.master_digest.0
+    {
+        return Err("MASTER_MISMATCH");
+    }
+    let mut frames = pcm.chunks_exact(4);
+    recipe.stream(&side.sources, |pair| {
+        let actual = frames.next().ok_or("MASTER_MISMATCH")?;
+        if actual[..2] != pair[0].to_le_bytes() || actual[2..] != pair[1].to_le_bytes() {
+            return Err("PCM_MISMATCH");
+        }
+        Ok(())
+    })?;
+    Ok(())
+}
+
+pub fn review(
+    wav: &[u8],
+    backup: &[u8],
+    brief: &[u8],
+    policy_bytes: &[u8],
+    validators: &[u8],
+) -> Report {
+    let b = if brief.is_empty() {
+        Err("NO_BRIEF")
+    } else {
+        Brief::decode(brief)
+    };
+    let policy = policy::read(policy_bytes, validators);
+    let mut context = Context::external(b.as_ref().ok(), policy.as_ref().ok(), policy_bytes);
+    context.backup_used = true;
+    let mut findings = vec![];
+    let pass = |check, code| Finding::new(check, None, Status::Pass, code);
+    let parsed = riff::read(wav).and_then(|(pcm, embedded)| {
+        if embedded.is_some() {
+            return Err("AMBIGUOUS_EVIDENCE");
+        }
+        context.master_digest = Some(hex::encode(stereo(pcm)?.digest()));
+        Ok((pcm, Sidecar::decode(backup)?))
+    });
+    match parsed {
+        Err(reason) => {
+            let check = match reason {
+                "BAD_GRANT" | "BAD_EDITION_SIGNATURE" | "TERMS_CHANGED" => Check::Signatures,
+                "SOURCE_MISMATCH" => Check::Audio,
+                "REVIEW_TERMS" | "PERMISSION_DENIED" | "WRONG_EDITOR" | "ARRANGEMENT_MISMATCH" => {
+                    Check::Scope
+                }
+                "PROOF_INCOMPLETE" => Check::Settlement,
+                _ => Check::Structure,
+            };
+            findings.push(Finding::error(check, reason))
+        }
+        Ok((pcm, side)) => {
+            let m = &side.manifest;
+            let p = &m.purchase;
+            context.order_digest = Some(digest::order(p));
+            context.edition_digest = m.edition_digest().ok();
+            findings.push(pass(Check::Structure, "PACKAGE_VALID"));
+            findings.push(pass(Check::Signatures, "SIGNATURES_MATCH"));
+            findings.push(match audio(pcm, &side) {
+                Ok(()) => pass(Check::Audio, "PCM_MATCH"),
+                Err(code) => Finding::error(Check::Audio, code),
+            });
+            findings.extend(identity::order(p, m.edition.editor, policy.as_ref().ok()));
+            match b {
+                Err(code) => findings.push(Finding::error(Check::Scope, code)),
+                Ok(b) => {
+                    for (i, t) in m.private_terms.iter().enumerate() {
+                        let reason = if b.campaign_id != t.campaign_id {
+                            Some("CAMPAIGN_MISMATCH")
+                        } else if b.recipient_id != t.recipient_id {
+                            Some("RECIPIENT_MISMATCH")
+                        } else if b.use_code != t.use_code
+                            || !(t.valid_from.0..t.valid_until.0).contains(&b.use_at.0)
+                        {
+                            Some("OUT_OF_SCOPE")
+                        } else {
+                            None
+                        };
+                        findings.push(Finding::new(
+                            Check::Scope,
+                            Some(i),
+                            if reason.is_some() {
+                                Status::Fail
+                            } else {
+                                Status::Pass
+                            },
+                            reason.unwrap_or("PERMISSIONS_MATCH"),
+                        ));
+                    }
+                }
+            }
+            let tx = m.edition.transaction_hash;
+            match policy.and_then(|policy| {
+                settlement::verify_licenses(p, tx, side.proof, &policy, validators)
+            }) {
+                Err(code) => findings.push(Finding::error(Check::Settlement, code)),
+                Ok((ledger, time)) => {
+                    context.tx_hash = Some(tx);
+                    context.network_id = Some(p.network_id);
+                    context.ledger = Some(ledger);
+                    context.purchased_at = Some(Decimal(time));
+                    context.transfers = Some(
+                        p.items
+                            .iter()
+                            .filter(|x| x.payee != p.payer)
+                            .map(|x| Transfer {
+                                payee: x.payee,
+                                stroops: x.price,
+                            })
+                            .collect(),
+                    );
+                    findings.push(pass(Check::Settlement, "TRANSFERS_MATCH"));
+                }
+            }
+        }
+    }
+    for check in CHECKS {
+        if !findings.iter().any(|f| f.check == check) {
+            findings.push(Finding::error(check, "UNAVAILABLE"))
+        }
+    }
+    findings.sort_by_key(|f| (f.check, f.target));
+    Report {
+        schema: "stemproof/review/1",
+        overall: overall(&findings),
+        context,
+        findings,
+        manifest: None,
+    }
+}
+pub fn verify(
+    wav: &[u8],
+    backup: &[u8],
+    brief: &[u8],
+    policy_bytes: &[u8],
+    validators: &[u8],
+) -> Result<u32, &'static str> {
+    let r = review(wav, backup, brief, policy_bytes, validators);
+    if r.overall != Status::Pass {
+        return Err(r
+            .findings
+            .iter()
+            .find(|f| f.status == r.overall && f.reason.as_str() != "UNAVAILABLE")
+            .map_or("UNAVAILABLE", |f| f.reason.as_str()));
+    }
+    r.context.ledger.ok_or("PROOF_INCOMPLETE")
+}

@@ -13,6 +13,7 @@ pnpm -r run build
 node scripts/build-offline.ts
 ./scripts/check-fixtures.ps1
 node scripts/fixtures/index.mjs --check
+node scripts/fixtures/replay-arrangement.mjs
 ./scripts/check-enrollment.ps1
 # Preserve earlier evidence and unrelated local files in dist. Only replace the generated product.
 $stage=(New-Item -ItemType Directory "dist/build-$([guid]::NewGuid())").FullName

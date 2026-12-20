@@ -131,11 +131,7 @@ export function MusicianProfile({
           {!loading && data && (
             <div className="mp-profile-body">
               <div className="mp-profile-summary">
-                <Fingerprint label="Payout wallet" value={data.profile.wallet} />
                 {data.profile.bio && <p className="mp-profile-bio">{data.profile.bio}</p>}
-                <a className="fc-btn fc-btn-secondary fc-btn-sm" href={'#dashboard?wallet=' + data.profile.wallet} onClick={onClose}>
-                  View sales history
-                </a>
                 <div className="mp-profile-stats">
                   <StatusBadge tone={data.stats.totalSalesCount ? 'pass' : 'neutral'}>
                     {data.stats.totalSalesCount} verified {data.stats.totalSalesCount === 1 ? 'sale' : 'sales'}
@@ -145,6 +141,12 @@ export function MusicianProfile({
                       {genre}
                     </span>
                   ))}
+                </div>
+                <div className="mp-profile-account">
+                  <span>Payout wallet <Fingerprint label="Payout wallet" value={data.profile.wallet} /></span>
+                  <a className="fc-btn fc-btn-secondary fc-btn-sm" href={'#dashboard?wallet=' + data.profile.wallet} onClick={onClose}>
+                    View sales history
+                  </a>
                 </div>
               </div>
 
@@ -175,7 +177,6 @@ export function MusicianProfile({
                                   <Instrument index={stem.grant.slot} />
                                   <span>{parts[stem.grant.slot]}</span>
                                 </span>
-                                {previewOnly && <StatusBadge tone="warn">Preview only</StatusBadge>}
                               </div>
                               <div className="mp-card-specs">
                                 {stem.genre && <span>{stem.genre}</span>}
@@ -196,7 +197,8 @@ export function MusicianProfile({
                                 </span>
                               </div>
                               <details className="mp-rights">
-                                <summary>License terms</summary>
+                                <summary>{previewOnly && <StatusBadge tone="warn">Preview only</StatusBadge>} {previewOnly ? 'Terms' : 'License terms'}</summary>
+                                {previewOnly && <p>Checkout requires permission to distribute the mix and hand off the source recording.</p>}
                                 <p className="terms-copy">{stem.agreement}</p>
                               </details>
                               {isActive && (
@@ -228,18 +230,16 @@ export function MusicianProfile({
                             >
                               <IconFavorite fill={saved ? 'currentColor' : 'none'} />
                             </button>
-                            <button
+                            {!previewOnly && <button
                               type="button"
                               className="fc-btn fc-btn-primary fc-btn-sm"
-                              disabled={previewOnly}
-                              title={previewOnly ? 'Checkout requires distribution and source handoff permissions.' : undefined}
                               onClick={() => {
                                 onAddToStudio(stem)
                                 onClose()
                               }}
                             >
-                              {previewOnly ? 'Preview only' : inStudio.includes(stem.id) ? 'In Studio' : 'Add to Studio'}
-                            </button>
+                              {inStudio.includes(stem.id) ? 'In Studio' : 'Add to Studio'}
+                            </button>}
                           </div>
                         </li>
                       )

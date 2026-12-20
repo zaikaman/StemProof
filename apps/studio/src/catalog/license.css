@@ -81,73 +81,20 @@
 .license-press .sleeve-print g { stroke: #111f19; }
 .license-press .sleeve-print path { stroke: #101817; }
 .license-sheet label { min-width: 0; }
-.license-brief {
-  display: grid;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--border-faint);
-  border-radius: 12px;
-  background: var(--alpha-2);
-}
+.license-brief { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
 .license-brief-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px 14px;
   flex-wrap: wrap;
 }
-.license-brief-head > div {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 180px;
-}
-.license-brief-head strong {
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -.01em;
-}
-.license-brief-head .sp-field-hint { margin: 0; }
-.license-brief-head > :is(button, label) { flex: none; }
-.license-brief-head label.fc-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  line-height: 1.25;
-}
-.license-brief-card {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-  padding: 12px;
-  border: 1px solid var(--accent-20);
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-}
-.license-brief-card > .sleeve-print {
-  width: 46px;
-  height: 46px;
-  border-radius: 5px;
-  box-shadow: 0 1px 2px #0003, 0 4px 8px -5px #0005;
-}
-.license-brief-card > div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.license-brief-card strong {
-  font-size: 14.5px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-.license-brief-card > div > span {
-  font-size: 12.5px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
+.license-brief-head .sp-field-hint { margin: 0; flex: 1 1 176px; }
+.license-brief-head label.fc-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.license-brief-head label:focus-within { outline: 2px solid var(--accent-solid); outline-offset: 3px; }
+.license-brief-card { border: 1px solid var(--audio-border); border-radius: 12px; }
+.license-brief-card .license-face { border-radius: 11px 11px 0 0; box-shadow: none; }
+.license-brief-meta { padding: 14px; display: grid; gap: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .license-brief-card dl {
   display: grid;
   gap: 4px;

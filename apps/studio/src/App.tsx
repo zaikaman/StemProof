@@ -5,6 +5,7 @@ import { WalletBar, WalletProvider, WalletStatusStrip, useWallet } from './walle
 import './catalog/catalog.css'
 import './workspace/workspace.css'
 
+const Arrangement = lazy(() => import('./LicensedMix'))
 const StudioWorkspace = lazy(() => import('./StudioWorkspace').then((m) => ({ default: m.StudioWorkspace })))
 const PublishStem = lazy(() => import('./PublishStem').then((m) => ({ default: m.PublishStem })))
 const RecutPanel = lazy(() => import('./recut/RecutPanel').then((m) => ({ default: m.RecutPanel })))
@@ -31,9 +32,13 @@ function StudioAppShell() {
   const params = new URLSearchParams(route.split('?')[1])
   const replaces = params.get('replaces')
   const account = params.get('wallet') || wallet?.account
-  const studioView = view === 'studio' || view === 'library'
+  const arranging = view === 'studio' && params.get('mode') === 'arrange'
+  const [arrangementMounted, mountArrangement] = useState(arranging)
+  useEffect(() => { if (arranging) mountArrangement(true) }, [arranging])
+  const studioView = !arranging && (view === 'studio' || view === 'library')
   const [studioMounted, setStudioMounted] = useState(studioView)
   const [inStudio, setInStudio] = useState<string[]>([])
+  const [multi, setMulti] = useState(false)
   const [pendingStem, setPendingStem] = useState<Stem | null>(null)
 
   useEffect(() => {
@@ -73,6 +78,11 @@ function StudioAppShell() {
       headerRight={<WalletBar />}
     >
       <main className="fc-frame sg">
+        {(arrangementMounted || arranging) && <div hidden={!arranging}>
+          <Suspense fallback={<PageSkeleton variant="workspace" label="Opening mix…" />}>
+            <Arrangement active={arranging} publish={params.has('publish')}/>
+          </Suspense>
+        </div>}
         {view === 'editor' ? (
           <Suspense fallback={<PageSkeleton variant="workspace" label="Opening editor…" />}>
             <RecutPanel
@@ -88,7 +98,8 @@ function StudioAppShell() {
           <>
             {view === 'dashboard' && (
               <StudioHeading title="Musician dashboard" actions={
-                <a className="fc-btn fc-btn-primary fc-btn-sm" href="#publish">Publish a stem</a>
+                multi ? <a className="fc-btn fc-btn-primary fc-btn-sm" href="#studio?mode=arrange&publish">Publish recording</a>
+                  : <a className="fc-btn fc-btn-primary fc-btn-sm" href="#publish">Publish a stem</a>
               }>
                 <p>Track earnings and manage your recordings.</p>
               </StudioHeading>
@@ -110,7 +121,7 @@ function StudioAppShell() {
 
             {view === 'dashboard' && (
               <Suspense fallback={<PageSkeleton variant="panel" label="Loading dashboard…" />}>
-                <MusicianDashboard key={account} account={account} />
+                <MusicianDashboard key={account} account={account} multi={multi} setMulti={setMulti} />
               </Suspense>
             )}
 

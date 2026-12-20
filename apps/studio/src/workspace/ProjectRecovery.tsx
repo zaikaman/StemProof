@@ -1,18 +1,20 @@
-import { useEffect, useState } from 'react'
-import { IconArrowLeft, Select, StatusBadge, StudioHeading } from '@stemproof/ui'
+import { useEffect, useState, type Ref } from 'react'
+import { IconArrowLeft, IconLayers, Select, StatusBadge, StudioHeading } from '@stemproof/ui'
 import { RecordingCover } from '../catalog/RecordingCover'
-import { parts, type Stem } from '../catalog/api'
+import { isPreviewOnly, parts, type Stem } from '../catalog/api'
+import { formatXlm } from '../orders/money'
 import type { Project } from './store'
 
 type Props = {
   project: Project
+  backRef: Ref<HTMLButtonElement>
   missing: number[]
   catalog: Stem[]
   onReplace: (replacements: Record<number, Stem>) => Promise<void>
   onCancel: () => void
 }
 
-export function ProjectRecovery({ project, missing, catalog, onReplace, onCancel }: Props) {
+export function ProjectRecovery({ project, missing, catalog, onReplace, onCancel, backRef }: Props) {
   const [choices, setChoices] = useState<Record<number, string>>({})
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
@@ -41,57 +43,58 @@ export function ProjectRecovery({ project, missing, catalog, onReplace, onCancel
   }
 
   return <>
-    <StudioHeading title="Replace unavailable recordings" actions={
-      <button type="button" className="fc-btn fc-btn-secondary" disabled={busy} onClick={onCancel}>
+    <StudioHeading artwork="contour" title="Replace unavailable recordings" actions={
+      <button ref={backRef} type="button" className="fc-btn fc-btn-secondary" disabled={busy} onClick={onCancel}>
         <IconArrowLeft size={16} />Back to projects
       </button>
     }>
-      <p>Keep every saved level, trim and clip, and replace only the recordings that are no longer available.</p>
+      <p>Choose a new take for each missing part. Your other tracks keep their edits.</p>
     </StudioHeading>
     <section className="fc-band pw-recovery-panel" aria-label="Replace unavailable recordings">
       <div className="pw-recovery-head">
         <div>
           <h2>{project.title}</h2>
-          <p className="sp-field-hint">Your draft and saved versions stay intact. Nothing is replaced until you confirm.</p>
+          <p className="sp-field-hint">Only the current draft changes when you confirm.</p>
         </div>
-        <StatusBadge tone="warn">{needed.length === 1 ? '1 recording missing' : needed.length + ' recordings missing'}</StatusBadge>
+        <span className="sp-field-hint" role="status">{selected.filter(Boolean).length} of {needed.length} selected</span>
       </div>
-      <ul className="sg-grid pw-recovery-slots">
+      <ul className="pw-recovery-slots">
         {project.stemIds.map((id, slot) => {
           const current = catalog.find((stem) => stem.id === id && stem.grant.slot === slot && stem.active !== false)
           const options = catalog.filter((stem) => stem.active !== false && stem.grant.slot === slot &&
             !project.stemIds.some((existing, other) => other !== slot && existing === stem.id))
           const isMissing = needed.includes(slot)
+          const chosen = options.find(stem => stem.id === choices[slot])
+          const display = current ?? chosen
           return <li key={slot} className={isMissing ? 'pw-recovery-slot pw-recovery-slot-missing' : 'pw-recovery-slot'}>
             <div className="pw-recovery-slot-top">
-              {current ? <RecordingCover stem={current} /> : <span className="pw-recovery-blank" aria-hidden="true" />}
+              {display ? <RecordingCover stem={display} /> : <span className="pw-recovery-blank" aria-hidden="true"><IconLayers size={18}/></span>}
               <div>
                 <strong>{parts[slot]}</strong>
-                <p className="sp-field-hint">{current ? current.title + ' · ' + current.artistName
-                  : 'Unavailable in the active catalog.'}</p>
+                <p className="sp-field-hint">{display ? display.title + ' · ' + display.artistName : 'Recording unavailable'}</p>
+                {chosen && <small>{isPreviewOnly(chosen) ? 'Preview only' : 'List price · ' + formatXlm(chosen.grant.minPrice) + ' XLM'}</small>}
               </div>
-              <StatusBadge tone={isMissing ? 'fail' : 'pass'}>{isMissing ? 'Missing' : 'Ready'}</StatusBadge>
+              <StatusBadge tone={chosen ? 'pass' : isMissing ? 'warn' : 'neutral'}>{chosen ? 'Selected' : isMissing ? 'Missing' : 'Unchanged'}</StatusBadge>
             </div>
-            {isMissing && <>
+            {isMissing && <div className="pw-replacement">
               <label htmlFor={'pw-replace-' + slot}>Replace with a {parts[slot]?.toLowerCase() ?? 'track'} recording</label>
-              {options.length ? <Select id={'pw-replace-' + slot} value={choices[slot] ?? ''}
+              {options.length ? <Select disabled={busy} id={'pw-replace-' + slot} value={choices[slot] ?? ''}
                 onChange={(e) => setChoices((prev) => ({ ...prev, [slot]: e.target.value }))}>
                 <option value="">Choose an active {parts[slot] ?? 'track'} recording</option>
                 {options.map((stem) => <option key={stem.id} value={stem.id}>{stem.title} · {stem.artistName}</option>)}
               </Select> : <p className="sp-alert sp-alert-warn">No active {parts[slot]?.toLowerCase() ?? 'track'} recording is available right now.
                 Publish or restore one in the marketplace, then reload this project.</p>}
-            </>}
+            </div>}
           </li>
         })}
       </ul>
       {error && <p className="sp-alert sp-alert-fail" role="alert">{error}</p>}
       <div className="sg-row pw-recovery-actions">
+        <p className="sp-field-hint">Replacement recordings carry their own permissions. Review them before checkout.</p>
         <button type="button" className="fc-btn fc-btn-primary" disabled={busy || !ready} onClick={() => void replace()}>
           {busy ? 'Replacing…' : needed.length === 1 ? 'Replace missing recording' : 'Replace missing recordings'}
         </button>
-        <button type="button" className="fc-btn fc-btn-secondary" disabled={busy} onClick={onCancel}>Back to projects</button>
       </div>
-      <p className="sp-field-hint">The replacement keeps its own signed permissions. Check the brief and permissions again before checkout.</p>
     </section>
   </>
 }

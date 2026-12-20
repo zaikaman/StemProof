@@ -63,8 +63,8 @@ export const hex = (bytes: Uint8Array) => Array.from(bytes, (x) => x.toString(16
 export const parts = ['Drums', 'Bass', 'Keys']
 export const labels = ['Distribute', 'Source handoff', 'Trim', 'Offset', 'Gain', 'Mute', 'Recut']
 export { TESTNET }
-async function request(path: string, body?: BodyInit, method = 'POST') {
-  const response = await fetch('/api/v2/' + path, {
+export async function request(path: string, body?: BodyInit, method = 'POST', api = '/api/v2/') {
+  const response = await fetch(api + path, {
     ...(body ? { method, body } : {}),
     cache: 'no-store',
     redirect: 'error',
@@ -223,7 +223,7 @@ export type Dashboard = {
   }[]
 }
 
-export async function getDashboard(account: string): Promise<Dashboard> {
+export async function getDashboard(account: string, multi = false): Promise<Dashboard> {
   if (!await resolveCapabilities()) {
     // A local preview may have started before the API. Retry must probe the proxy again.
     capsPromise = undefined
@@ -232,10 +232,10 @@ export async function getDashboard(account: string): Promise<Dashboard> {
       throw Error('Local catalog unavailable. Restart pnpm dev, then retry.')
     throw Error('Connect to the Testnet catalog to load your dashboard.')
   }
-  return request('musicians/' + encodeURIComponent(account) + '/dashboard')
+  return request('musicians/' + encodeURIComponent(account) + '/dashboard', undefined, 'GET', multi ? '/api/v3/' : '/api/v2/')
 }
 
-async function authorize(wallet: PayoutWallet, action: 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original', resourceId: string) {
+export async function authorize(wallet: PayoutWallet, action: 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original', resourceId: string) {
   const { nonceId, nonce, message } = await request('auth/nonce', enc({ wallet: wallet.account, action, resourceId }))
   const expected = ['StemProof: authorize ' + action, wallet.account, resourceId, nonce].join('\n')
   if (!/^[a-f0-9]{64}$/.test(nonce) || message !== expected) throw Error('Invalid wallet challenge.')
@@ -244,9 +244,9 @@ async function authorize(wallet: PayoutWallet, action: 'create_review' | 'list_r
 
 export const authorizeUnlist = (wallet: PayoutWallet, id: string) => authorize(wallet, 'unlist_stem', id)
 
-export async function unlistStem(wallet: PayoutWallet, id: string): Promise<void> {
+export async function unlistStem(wallet: PayoutWallet, id: string, multi = false): Promise<void> {
   const proof = await authorizeUnlist(wallet, id)
-  await request('stems/' + encodeURIComponent(id) + '/unlist', enc({ wallet: wallet.account, ...proof }))
+  await request('stems/' + encodeURIComponent(id) + '/unlist', enc({ wallet: wallet.account, ...proof }), 'POST', multi ? '/api/v3/' : '/api/v2/')
   stemsCache = undefined
 }
 
@@ -381,23 +381,23 @@ export function audio(stem: Stem): Promise<MonoSource> {
   return pending
 }
 
-export async function trust() {
+export async function trust(deployment: import('@stemproof/stellar').Profile = TESTNET, api = '/api/v2/') {
   const { checkNetwork, rpcServer } = await import('@stemproof/stellar')
   const [{ policy, validators }, head] = await Promise.all([
-    request('trust'),
-    checkNetwork(rpcServer(TESTNET), TESTNET),
+    request('trust', undefined, 'GET', api),
+    checkNetwork(rpcServer(deployment), deployment),
   ])
   if (
     policy.validatorFileSha256 !== fixturePolicy.validatorFileSha256 ||
-    policy.networkPassphrase !== TESTNET.networkPassphrase ||
-    policy.nativeSac !== TESTNET.nativeSac ||
-    policy.epoch !== TESTNET.epoch ||
-    policy.checkout !== TESTNET.checkout ||
-    policy.deploymentWasmHash !== TESTNET.deploymentWasmHash ||
+    policy.networkPassphrase !== deployment.networkPassphrase ||
+    policy.nativeSac !== deployment.nativeSac ||
+    policy.epoch !== deployment.epoch ||
+    policy.checkout !== deployment.checkout ||
+    policy.deploymentWasmHash !== deployment.deploymentWasmHash ||
     policy.lastLedger <= head ||
     policy.lastLedger > head + (fixturePolicy.lastLedger - fixturePolicy.firstLedger) + 64 ||
     policy.signers?.length ||
-    policy.firstLedger !== TESTNET.firstLedger
+    policy.firstLedger !== deployment.firstLedger
   )
     throw Error('Deployment mismatch.')
   const bytes = enc(policy),

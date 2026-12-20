@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  AppShell, SleevePrint, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
+  AppShell, IconAlert, SleevePrint, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
   purchaseFileName, reviewKit, reviewRequest, reviewStatus, submitDecision, testnetTxUrl, Unavailable,
   type ClientSession, type ReviewDecision,
 } from '@stemproof/ui'
@@ -52,6 +52,15 @@ export default function ClientReview({ token }: { token: string }) {
   )
   const approvalLabel = versionTag(data?.decisionVersionId) ?? 'another version'
   const deliveryLabel = versionTag(data?.deliveryVersionId) ?? 'an older licensed version'
+  const warning = mismatch && <section className="cr-mismatch" role="alert" aria-label="Approval and delivery mismatch">
+    <h2><IconAlert size={18}/>{view === 'Delivery' ? 'Approval mismatch. Downloads are locked.'
+      : 'Approved version does not match the licensed download'}</h2>
+    <div className="cr-pair">
+      <p>You approved <strong>{approvalLabel}</strong></p>
+      <p>The licensed delivery on this link is <strong>{deliveryLabel}</strong></p>
+    </div>
+    <p>Ask the producer for a new link with the approved version to unlock downloads.</p>
+  </section>
 
   function report(e: unknown) {
     if (e instanceof Unavailable) { unavailable(true); setData(undefined) }
@@ -149,12 +158,6 @@ export default function ClientReview({ token }: { token: string }) {
                 Link expires {new Date(data.expiresAt).toLocaleString()}</p>
             </div>
           </header>
-          {mismatch && <section className="fc-band cr-mismatch" role="alert" aria-label="Approval and delivery mismatch">
-            <h2>Approved version does not match the licensed download</h2>
-            <p>You approved {approvalLabel}. The licensed delivery on this link is {deliveryLabel}.
-              {' '}Downloads are locked to prevent delivering the wrong recording. Ask the producer for a new review link
-              with the licensed {approvalLabel} delivery.</p>
-          </section>}
           <div className="fc-console cr-console">
             <section className="fc-band cr-deck">
               <div className="fc-segmented" role="group" aria-label="Mix versions">
@@ -211,6 +214,7 @@ export default function ClientReview({ token }: { token: string }) {
                 </div>
               </div>
             </section>
+            {view !== 'Delivery' && warning}
             <div className="cr-columns" hidden={view === 'Delivery'}>
               <section className="fc-band">
                 <h2>Feedback</h2>
@@ -234,10 +238,9 @@ export default function ClientReview({ token }: { token: string }) {
               <section className="fc-band" hidden={view !== 'Listen'}>
                 <h2>Decision · {version.label}</h2>
                 {data.decisionNote && <p>{data.decisionNote}</p>}
-                {data.deliverableAllowed && data.deliveryVersionId && data.deliveryVersionId !== version.id &&
-                  <p className="sp-alert sp-alert-warn">This link’s licensed download is {versionTag(data.deliveryVersionId)},
-                    {' '}not {versionTag(version.id)}. Approving {versionTag(version.id)} will lock downloads until the
-                    producer sends a link with the matching license.</p>}
+                {!mismatch && data.deliverableAllowed && data.deliveryVersionId && data.deliveryVersionId !== version.id &&
+                  <p className="sp-alert sp-alert-warn">Approving {versionTag(version.id)} will lock downloads.
+                    {' '}This link only licenses {versionTag(data.deliveryVersionId)}.</p>}
                 <label>Decision note (optional)<input className="sp-input" disabled={busy} value={note} maxLength={1500} onChange={e => setNote({ ...notesByVersion, [version.id]: e.target.value })} /></label>
                 <div className="cr-row">
                   <button className={primary} disabled={disabled} onClick={() => run(() => decide('approved'))}>Approve</button>
@@ -247,23 +250,18 @@ export default function ClientReview({ token }: { token: string }) {
               </section>
             </div>
             {data.deliverableAllowed && data.txHash && <section hidden={view !== 'Delivery'} className="fc-band cr-delivery">
-              <h2>Licensed delivery · {versionTag(data.deliveryVersionId) ?? deliveryLabel}</h2>
-              {mismatch ? <div className="sp-alert sp-alert-fail">
-                <strong>Approval mismatch. Downloads are locked.</strong>
-                <p>You approved {approvalLabel}, but this download is {deliveryLabel}. Delivering it would send the wrong
-                  licensed recording. Ask the producer for a new review link with the licensed {approvalLabel} delivery.</p>
-              </div> : <p>Checked against the brief and trust files supplied with this review link and the <a href={testnetTxUrl(data.txHash)} target="_blank" rel="noreferrer">Stellar Testnet payment</a>.
+              {!mismatch && <h2>Licensed delivery · {deliveryLabel}</h2>}
+              {mismatch ? view === 'Delivery' && warning : <p>Checked against the brief and trust files supplied with this review link and the <a href={testnetTxUrl(data.txHash)} target="_blank" rel="noreferrer">Stellar Testnet payment</a>.
                 {' '}These inputs come from the producer. Confirm the brief and trust files independently before use.</p>}
               <div className="cr-row">
                 <button disabled={busy || mismatch} className={primary} onClick={() => run(() => deliver('wav'))}>Download WAV</button>
                 <button disabled={busy || mismatch} className={secondary} onClick={() => run(() => deliver('brief'))}>Download brief</button>
                 <button disabled={busy || mismatch} className={secondary} onClick={() => run(() => deliver('kit'))}>Download review kit</button>
               </div>
-              <div className="cr-row">
-                {mismatch ? <span className={secondary} aria-disabled="true">Offline verifier</span>
-                  : <a className={secondary} href="./downloads/verifier.html" download>Offline verifier</a>}
-              </div>
-              <button className="cr-verify" disabled={busy || mismatch} onClick={() => run(() => deliver('verify'))}>Verify deliverable in offline verifier</button>
+              {!mismatch && <div className="cr-row">
+                <a className={secondary} href="./downloads/verifier.html" download>Offline verifier</a>
+                <button className="cr-verify" disabled={busy} onClick={() => run(() => deliver('verify'))}>Verify deliverable in offline verifier</button>
+              </div>}
             </section>}
             {busy && <p role="status" className="fc-band">Updating review…</p>}
           </div>

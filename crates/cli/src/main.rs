@@ -12,6 +12,8 @@ const SMALL: u64 = stemproof_package::limits::RECORD as u64;
 type Options = BTreeMap<String, String>;
 
 const HELP: &str = "Usage:
+  stemproof verify-arrangement MASTER.wav --backup FILE.stpf --brief FILE --policy FILE --validators FILE
+  stemproof arrange RECIPE.bin --sources SOURCES.bin --out MASTER.wav
   stemproof verify MASTER.wav [--backup FILE.stpf] [--brief brief.json]
     [--policy policy.json --validators validators.toml] [--json]
   stemproof brief create --campaign HEX --recipient HEX --label TEXT --use-code 1 --use-at UTC_SECONDS --out FILE
@@ -46,7 +48,8 @@ fn read(path: &str, max: u64) -> Result<Vec<u8>, &'static str> {
 
 fn options(command: &str, mut args: impl Iterator<Item = String>) -> Result<Options, &'static str> {
     let allowed: &[&str] = match command {
-        "verify" => &["--brief", "--backup", "--policy", "--validators"],
+        "arrange" => &["--sources", "--out"],
+        "verify" | "verify-arrangement" => &["--brief", "--backup", "--policy", "--validators"],
         "brief" => &[
             "--brief",
             "--campaign",
@@ -123,6 +126,32 @@ fn run() -> Result<u8, &'static str> {
             match cmd.as_str() {
                 "brief" => brief::run(&path, &opts)?,
                 "policy" => policy::run(&path, &opts)?,
+                "verify-arrangement" => {
+                    let load = |key: &str, max: u64| read(opts.get(key).ok_or("USAGE")?, max);
+                    let ledger = stemproof_verification::multitrack::verify(
+                        &read(&path, stemproof_package::limits::WAV as u64)?,
+                        &load(
+                            "--backup",
+                            stemproof_package::multitrack::MAX_SIDECAR as u64,
+                        )?,
+                        &load("--brief", SMALL)?,
+                        &load("--policy", SMALL)?,
+                        &load("--validators", SMALL)?,
+                    )?;
+                    json!({"verified":true,"ledger":ledger})
+                }
+                "arrange" => {
+                    use std::io::Write;
+                    use stemproof_package::multitrack::*;
+                    let r = stemproof_audio::arrangement::Arrangement::parse(&read(&path, SMALL)?)?;
+                    let data = read(opts.get("--sources").ok_or("USAGE")?, MAX_PACKED as u64)?;
+                    let (pcm, clipped) = r.render(&unpack_sources(&data)?)?;
+                    let wav = stemproof_package::riff::write(&pcm, None)?;
+                    std::fs::File::create_new(opts.get("--out").ok_or("USAGE")?)
+                        .and_then(|mut f| f.write_all(&wav))
+                        .map_err(|_| "IO")?;
+                    json!({"frames":r.frames,"clipped":clipped})
+                }
                 "verify" => return verify::run(&path, &opts, machine),
                 "proof" => proof::run(&path, &opts)?,
                 "package" => {

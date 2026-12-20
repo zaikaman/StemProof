@@ -4,7 +4,7 @@ import {
   Select,
   IconFolder, IconChevronDown, IconArrowLeft, IconArrowRight, IconLayers, ViewTabs,
   ActionDialog, Instrument, StatusBadge, StudioHeading, PageSkeleton, testnetTxUrl,
-  Fingerprint, IconFile, IconX, SleevePrint, formatUtcSeconds,
+  Fingerprint, IconFile, IconX, formatUtcSeconds,
 } from '@stemproof/ui'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { Turntable } from './timeline/Turntable'
@@ -732,7 +732,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
         </Suspense>
       )}
       <div hidden={!!active || view === 'library'}>
-        <StudioHeading
+        {!recovery && <StudioHeading
           title={review ? 'Review license' : 'Licensing studio'}
           actions={review && (
             <div className="sg-row">
@@ -746,6 +746,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
         >
           <Turntable spindle={spindle} />
           <div className="sg-row sg-audio-quality">
+            {!review && !busy && <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#studio?mode=arrange"><IconLayers size={15}/>Multitrack mix</a>}
             {project && <button ref={projectButton} type="button" className="fc-btn fc-btn-sm pw-project"
               title="Switch projects and manage versions" aria-label={'Projects · ' + project.title}
               aria-haspopup="dialog" aria-expanded={projectsOpen} disabled={busy}
@@ -756,7 +757,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
             {project && !preview && wallet && !recovery && <button className="fc-btn fc-btn-secondary fc-btn-sm"
               onClick={() => setSharing(true)}>Share review</button>}
           </div>
-        </StudioHeading>
+        </StudioHeading>}
         {notice}
         {conflict && !recovery && <section className="fc-band pw-conflict" role="alert" aria-label="Draft conflict">
           <div className="pw-conflict-copy">
@@ -771,7 +772,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
           </div>
         </section>}
         {recovery ? (
-          <ProjectRecovery project={recovery.project} missing={recovery.missing} catalog={catalog}
+          <ProjectRecovery project={recovery.project} missing={recovery.missing} catalog={catalog} backRef={projectButton}
             onReplace={replaceUnavailable} onCancel={() => showProjects(true)} />
         ) : <>
         {!selected.length && !error && (
@@ -960,22 +961,26 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
             ))}
             {review && !active && <section className="fc-console sg-checkout license-sheet">
               <div className="sg-form">
-                <h2>Campaign brief</h2>
-                <LicenseFace campaign={face.campaign} client={face.client}
-                  frames={mix?.masterFrames ?? 0} recuts={canCut && recuts}
-                  recutNote={canCut ? undefined : (recutBlockedNames.length
-                    ? 'Recuts blocked by ' + recutBlockedNames.join(', ') + '.'
-                    : recut.blockers[0])} />
+                <h2>{clientBrief ? 'Client brief' : 'Campaign brief'}</h2>
                 <div className="license-brief">
+                  <div className={clientBrief ? 'license-brief-card' : undefined}>
+                    <LicenseFace campaign={face.campaign} client={face.client}
+                      frames={mix?.masterFrames ?? 0} recuts={canCut && recuts}
+                      recutNote={canCut ? undefined : (recutBlockedNames.length
+                        ? 'Recuts blocked by ' + recutBlockedNames.join(', ') + '.'
+                        : recut.blockers[0])} />
+                    {clientBrief && <div className="license-brief-meta">
+                      <span>Intended use · {formatUtcSeconds(clientBrief.useAt)}</span>
+                      <dl>
+                        <div><dt>Campaign ID</dt><dd><Fingerprint label="Campaign ID" value={clientBrief.campaignId} /></dd></div>
+                        <div><dt>Recipient ID</dt><dd><Fingerprint label="Recipient ID" value={clientBrief.recipientId} /></dd></div>
+                      </dl>
+                    </div>}
+                  </div>
                   <div className="license-brief-head">
-                    <div>
-                      <strong>Client brief</strong>
-                      <p className="sp-field-hint">
-                        {clientBrief
-                          ? 'This license uses the campaign and recipient IDs from the client brief.'
-                          : 'Import the brief your client created to license for its exact campaign and recipient.'}
-                      </p>
-                    </div>
+                    <p className="sp-field-hint">{clientBrief
+                      ? 'Using the client’s campaign and recipient IDs.'
+                      : 'Use your client’s brief or enter the details below.'}</p>
                     {clientBrief ? (
                       <button type="button" className="fc-btn fc-btn-ghost fc-btn-sm"
                         onClick={() => { setClientBrief(null); failBrief('') }}>
@@ -994,19 +999,6 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                       </label>
                     )}
                   </div>
-                  {clientBrief && (
-                    <div className="license-brief-card">
-                      <SleevePrint id={clientBrief.campaignId} />
-                      <div>
-                        <strong>{clientBrief.label}</strong>
-                        <span>Intended use · {formatUtcSeconds(clientBrief.useAt)}</span>
-                        <dl>
-                          <div><dt>Campaign ID</dt><dd><Fingerprint label="Campaign ID" value={clientBrief.campaignId} /></dd></div>
-                          <div><dt>Recipient ID</dt><dd><Fingerprint label="Recipient ID" value={clientBrief.recipientId} /></dd></div>
-                        </dl>
-                      </div>
-                    </div>
-                  )}
                   {briefError && <p className="sp-alert sp-alert-fail" role="alert">{briefError}</p>}
                 </div>
                 {!clientBrief && <>

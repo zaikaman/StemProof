@@ -25,9 +25,9 @@ fn event(id: [u8; 32], topics: Vec<ScVal>, data: ScVal) -> ContractEvent {
         }),
     }
 }
-pub fn expected(p: &Purchase) -> Vec<ContractEvent> {
+pub fn expected<I: stemproof_package::grant::OrderItems>(p: &Purchase<I>) -> Vec<ContractEvent> {
     let mut events = Vec::with_capacity(4);
-    for x in p.items.iter().filter(|x| x.payee != p.payer) {
+    for x in p.items.as_ref().iter().filter(|x| x.payee != p.payer) {
         events.push(event(
             p.native_sac.0,
             vec![
@@ -46,7 +46,10 @@ pub fn expected(p: &Purchase) -> Vec<ContractEvent> {
     ));
     events
 }
-pub fn check(p: &Purchase, events: &[ContractEvent]) -> Result<(), &'static str> {
+pub fn check<I: stemproof_package::grant::OrderItems>(
+    p: &Purchase<I>,
+    events: &[ContractEvent],
+) -> Result<(), &'static str> {
     if events != expected(p) {
         return Err("PAYOUT_MISMATCH");
     }

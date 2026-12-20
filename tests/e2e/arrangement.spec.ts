@@ -1,0 +1,49 @@
+import { expect, test } from './offline'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+
+for (const width of [390, 1440]) {
+  test('offline multitrack render at ' + width, async ({page}, info) => {
+    await page.setViewportSize({width,height:900})
+    await page.goto(pathToFileURL(resolve('dist/studio-offline.html')).href)
+    await page.getByRole('main').getByRole('button',{name:'Multitrack mix'}).click()
+    const mix = page.locator('.arrange')
+    await mix.locator('input[type=file]').setInputFiles(['drums','bass','keys','mix'].map(n=>resolve('fixtures/audio/'+n+'.wav')))
+    await expect(mix.getByRole('region')).toHaveCount(4)
+    const first = mix.getByRole('region').first()
+    await first.getByText('Repeat').click()
+    await first.getByText('Layer').first().click()
+    await expect(mix.getByRole('region')).toHaveCount(5)
+    await first.getByLabel('Pan').press('End')
+    await first.getByLabel('Mute').check()
+    await first.getByLabel('Mute').uncheck()
+    await expect(mix).toContainText('4 recordings · 6 clips')
+    await mix.getByRole('button',{name:'Render draft'}).click()
+    const wavLink = mix.getByText('Download WAV')
+    await expect(wavLink).toBeVisible({timeout:10000})
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await page.screenshot({path:info.outputPath('mix.png')})
+    const download = async (name:string) => {
+      const wait = page.waitForEvent('download')
+      await mix.getByText(name).click()
+      const file = await wait
+      const dest = info.outputPath(file.suggestedFilename())
+      await file.saveAs(dest)
+      return dest
+    }
+    const wav = await download('Download WAV')
+    const recipe = await download('Save recipe')
+    const sources = await download('Save private sources')
+    const out = info.outputPath('cli.wav')
+    execFileSync(resolve(process.platform==='win32'?'dist/stemproof.exe':'dist/stemproof'),['arrange',recipe,'--sources',sources,'--out',out])
+    const bytes = readFileSync(wav)
+    expect(bytes.equals(readFileSync(out))).toBe(true)
+    expect(bytes.readUInt16LE(22)).toBe(2)
+    expect(bytes.some((_,i)=>i>=44 && i%4===0 && bytes.readInt16LE(i)!==bytes.readInt16LE(i+2))).toBe(true)
+    await first.getByText('Remove').first().click()
+    await expect(wavLink).toBeHidden()
+  })
+}
+

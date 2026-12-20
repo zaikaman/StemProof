@@ -9,13 +9,14 @@ type Props = {
   children: ReactNode
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  disabled?: boolean
   wide?: boolean
 }
 
-export function ActionDialog({ label, icon, title, description, children, wide, ...controls }: Props) {
+export function ActionDialog({ label, icon, title, description, children, wide, disabled, ...controls }: Props) {
   return (
     <Dialog.Root {...controls}>
-      <Dialog.Trigger className="fc-btn fc-btn-secondary fc-btn-sm">
+      <Dialog.Trigger disabled={disabled} className="fc-btn fc-btn-secondary fc-btn-sm">
         {icon}
         {label}
       </Dialog.Trigger>

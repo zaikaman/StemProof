@@ -70,3 +70,4 @@ live/
 .local/
 !fixtures/**/public-recovery.json
 /contracts/checkout/test_snapshots/
+/contracts/arrangement/test_snapshots/

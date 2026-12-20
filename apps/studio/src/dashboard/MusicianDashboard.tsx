@@ -54,7 +54,11 @@ function SalesHistory({ sales }: Pick<Dashboard, 'sales'>) {
   )
 }
 
-export function MusicianDashboard({ account }: { account: string | undefined }) {
+export function MusicianDashboard({ account, multi, setMulti }: {
+  account: string | undefined
+  multi: boolean
+  setMulti: (value: boolean) => void
+}) {
   const { wallet, connectSession, setPickerOpen, busy: connecting } = useWallet()
   const owner = wallet?.account === account ? wallet : undefined
   const [data, setData] = useState<Dashboard>()
@@ -75,11 +79,11 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
     if (!account) return
     let closed = false
     fail('')
-    getDashboard(account).then(result => {
+    getDashboard(account, multi).then(result => {
       if (!closed) setData(result)
     }).catch(e => { if (!closed) fail(issue(e)) })
     return () => { closed = true }
-  }, [account, revision])
+  }, [account, revision, multi])
 
   async function save(action: () => Promise<void>) {
     wait(true)
@@ -132,6 +136,11 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
   return (
     <>
       <section className="sp-card sg-form artist-panel">
+        <div className="fc-segmented md-catalog" role="group" aria-label="Catalog">
+          {['Three-part catalog', 'Multitrack catalog'].map((label,i)=><button key={label}
+            aria-pressed={multi===Boolean(i)} disabled={busy}
+            onClick={()=>{if(multi!==Boolean(i)){retire('');setData(undefined);setMulti(Boolean(i))}}}>{label}</button>)}
+        </div>
         <div className="sg-row md-heading">
           <div className="artist-id">
             <span aria-hidden="true">{Array.from(profile.displayName.trim())[0]?.toUpperCase()}</span>
@@ -209,7 +218,7 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
               <div className="mp-profile-row-info">
                 <strong>{stem.title}</strong>
                 <span className="sp-field-hint">
-                  {parts[stem.grant.slot]} · {isPreviewOnly(stem) ? 'Preview only' : formatXlm(stem.grant.minPrice) + ' XLM'}
+                  {multi ? 'Multitrack' : parts[stem.grant.slot]} · {isPreviewOnly(stem) ? 'Preview only' : formatXlm(stem.grant.minPrice) + ' XLM'}
                 </span>
               </div>
             </div></td>
@@ -223,7 +232,7 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
                 <p>Stop future sales of {stem.title}? Existing licenses stay valid.</p>
                 <div className="sg-row">
                   <button className={secondary} disabled={busy} onClick={() => retire('')}>Cancel</button>
-                  <button className={primary} disabled={busy} onClick={() => void save(() => unlistStem(owner, stem.id))}>
+                  <button className={primary} disabled={busy} onClick={() => void save(() => unlistStem(owner, stem.id, multi))}>
                     {busy ? 'Unlisting…' : 'Confirm unlist'}
                   </button>
                 </div>
@@ -233,7 +242,7 @@ export function MusicianDashboard({ account }: { account: string | undefined }) 
               <div className="sg-row md-actions">
                 {stem.active && <button className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm" title="Unlist" aria-label="Unlist" disabled={busy}
                   onClick={() => { retire(stem.id); edit(false); fail('') }}><IconTrash /></button>}
-                <a className={secondary + ' fc-btn-icon'} title="Publish updated version" aria-label="Publish updated version" href={'#publish?replaces=' + stem.id}><IconEdit /></a>
+                {!multi && <a className={secondary + ' fc-btn-icon'} title="Publish updated version" aria-label="Publish updated version" href={'#publish?replaces=' + stem.id}><IconEdit /></a>}
               </div>
             )}</td>}
           </tr>

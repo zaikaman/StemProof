@@ -1,3 +1,4 @@
+import { ARRANGEMENT } from './deployment.ts'
 import {
   Account,
   Address,
@@ -40,10 +41,14 @@ function authorize(call: xdr.InvokeContractArgs, children: xdr.SorobanAuthorized
 /** Encode the reviewed public order independently of any wallet or simulation output. */
 export function checkoutOperation(p: Purchase, profile: Profile) {
   assertProfile(profile, p)
+  return encodeCheckout(p,profile,profile.epoch === ARRANGEMENT.epoch)
+}
+
+function encodeCheckout(p: Purchase, profile: Profile, multi: boolean) {
   if (
     !StrKey.isValidEd25519PublicKey(p.payer) ||
-    p.items.length !== 3 ||
-    new Set(p.items.map((i) => i.source)).size !== 3
+    (multi ? p.items.length < 1 || p.items.length > 16 : p.items.length !== 3) ||
+    new Set(p.items.map((i) => i.source)).size !== p.items.length
   )
     throw new CheckoutError('InvalidItems')
   let paidCount = 0
@@ -53,7 +58,7 @@ export function checkoutOperation(p: Purchase, profile: Profile) {
       throw new CheckoutError('InvalidItems')
     const selfOwned = i.payee === p.payer
     if (
-      p.items
+      !multi && p.items
         .slice(0, slot)
         .some((y) => !(selfOwned && y.payee === p.payer) && (y.payee === i.payee || y.musician === i.musician))
     )
@@ -62,7 +67,7 @@ export function checkoutOperation(p: Purchase, profile: Profile) {
       !/^(0|[1-9]\d{0,19})$/.test(i.validFrom) ||
       BigInt(i.validFrom) >= positive(i.validUntil) ||
       i.useCode !== 1 ||
-      ![i.allowedFlags, i.grantedFlags].every((f) => Number.isInteger(f) && f >= 0 && f <= 255)
+      ![i.allowedFlags, i.grantedFlags].every((f) => Number.isInteger(f) && f >= 0 && f <= (multi ? 1023 : 255))
     )
       throw new CheckoutError('InvalidItems')
     let price: bigint

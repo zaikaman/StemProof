@@ -1,0 +1,93 @@
+use super::*;
+use stemproof_audio::arrangement::*;
+use stemproof_package::{
+    grant::{LicenseOrder, Terms},
+    multitrack::*,
+    riff,
+};
+
+#[wasm_bindgen(js_name=arrangementLimits)]
+pub fn limits() -> String {
+    json!({"sources":MAX_SOURCES,"tracks":MAX_TRACKS,"clips":MAX_CLIPS,"bytes":MAX_SOURCE_BYTES,"frames":stemproof_audio::pcm::MAX,"unity":UNITY,"pan":PAN}).to_string()
+}
+#[wasm_bindgen(js_name=renderArrangement)]
+pub fn render(recipe: &[u8], packed: &[u8]) -> Result<Vec<u8>, BindingError> {
+    let r = Arrangement::parse(recipe)?;
+    let sources = unpack_sources(packed)?;
+    let (pcm, _) = r.render(&sources)?;
+    Ok(riff::write(&pcm, None)?)
+}
+#[wasm_bindgen(js_name=arrangementInputs)]
+pub fn inputs(recipe: &[u8], packed: &[u8]) -> Result<String, BindingError> {
+    let r = Arrangement::parse(recipe)?;
+    let sources = unpack_sources(packed)?;
+    let lengths = sources.iter().map(|s| s.frames()).collect::<Vec<_>>();
+    Ok(json!({"digests":sources.iter().map(|s|Fixed(s.digest)).collect::<Vec<_>>(),"flags":r.required_flags(&lengths)?,"commitment":digest::versioned(true,"arrangement",&[recipe])}).to_string())
+}
+#[wasm_bindgen(js_name=licenseOrderDigest)]
+pub fn order(raw: &[u8]) -> Result<Vec<u8>, BindingError> {
+    let p: LicenseOrder = record(raw)?;
+    grant::public(&p)?;
+    signatures::verify_standing_grants(&p).map_err(|_| "BAD_GRANT")?;
+    Ok(digest::order(&p).0.to_vec())
+}
+
+fn recording(raw: &[u8]) -> Result<grant::RecordingGrant, BindingError> {
+    let g: grant::RecordingGrant = record(raw)?;
+    if g.min_price.0 == 0
+        || g.allowed_flags > 1023
+        || g.use_code != 1
+        || g.valid_from.0 >= g.valid_until.0
+    {
+        return Err("INVALID_GRANT".into());
+    }
+    Ok(g)
+}
+#[wasm_bindgen(js_name=licenseGrantDigest)]
+pub fn grant_digest(raw: &[u8]) -> Result<Vec<u8>, BindingError> {
+    Ok(recording(raw)?.digest().0.to_vec())
+}
+#[wasm_bindgen(js_name=verifyLicenseGrant)]
+pub fn verify_grant(raw: &[u8], sig: &[u8]) -> Result<bool, BindingError> {
+    Ok(recording(raw)?.verify(fixed(sig)?).is_ok())
+}
+#[wasm_bindgen(js_name=importRecording)]
+pub fn import(bytes: &[u8]) -> Result<String, BindingError> {
+    let (pcm, channels) = if let Ok(mono) = wav::source(bytes) {
+        (mono.bytes(), 1)
+    } else {
+        let (pcm, extra) = riff::read(bytes)?;
+        if extra.is_some() {
+            return Err("PRIVATE_SOURCE".into());
+        }
+        (pcm, 2)
+    };
+    let src = Source::new(pcm, channels)?;
+    Ok(json!({"digest":Fixed(src.digest),"channels":channels,"frames":src.frames(),"offset":pcm.as_ptr() as usize-bytes.as_ptr() as usize}).to_string())
+}
+#[wasm_bindgen(js_name=licenseTermsDigest)]
+pub fn terms(raw: &[u8]) -> Result<Vec<u8>, BindingError> {
+    let t: Terms<32> = record(raw)?;
+    Ok(digest::terms_for(&t, true).0.to_vec())
+}
+#[wasm_bindgen(js_name=arrangementEditionDigest)]
+pub fn edition(raw: &[u8]) -> Result<Vec<u8>, BindingError> {
+    let m: stemproof_package::multitrack::Manifest = record(raw)?;
+    Ok(m.edition_digest()?.0.to_vec())
+}
+#[wasm_bindgen(js_name=arrangementSidecar)]
+pub fn sidecar(raw: &[u8], packed: &[u8], proof: &[u8]) -> Result<Vec<u8>, BindingError> {
+    Ok(Sidecar::encode(raw, packed, proof)?)
+}
+#[wasm_bindgen(js_name=verifyArrangement)]
+pub fn verify(
+    wav: &[u8],
+    backup: &[u8],
+    brief: &[u8],
+    policy: &[u8],
+    validators: &[u8],
+) -> Result<u32, BindingError> {
+    Ok(stemproof_verification::multitrack::verify(
+        wav, backup, brief, policy, validators,
+    )?)
+}

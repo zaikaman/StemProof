@@ -19,7 +19,7 @@ pub fn run(path: &str, opts: &Options, machine: bool) -> Result<u8, &'static str
 pub fn evaluate(wav: &[u8], opts: &Options) -> Result<(Report, u8), &'static str> {
     let backup = opts
         .get("--backup")
-        .map(|p| bounded(p, stemproof_package::limits::EVIDENCE as u64))
+        .map(|p| bounded(p, stemproof_package::multitrack::MAX_SIDECAR as u64))
         .transpose()?;
     let external = |key: &str| -> Result<Vec<u8>, &'static str> {
         let Some(path) = opts.get(key) else {

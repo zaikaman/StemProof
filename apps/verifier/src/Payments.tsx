@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Fingerprint, IconExternalLink, IconInfo, StatusBadge } from '@stemproof/ui'
-import type { Review } from './types'
+import type { Review, Transfer } from './types'
 import { date } from './files'
 
 export const stems = ['Drums', 'Bass', 'Keys'] as const
@@ -18,13 +18,45 @@ export function matchedTransfers(review: Review) {
     : undefined
 }
 
+// The multitrack verifier returns settlement evidence without a private manifest.
+// Settlement can pass even when the independent brief is for another campaign.
+export function multitrackTransfers({ report, manifest }: Review) {
+  const { transfers, ledger, txHash, backupUsed } = report.context
+  if (manifest || !backupUsed || !ledger || !txHash || !transfers?.length) return
+  if (report.findings.some(f => f.check === 'settlement' && f.status === 'pass' && f.reason === 'TRANSFERS_MATCH'))
+    return transfers
+}
+
+function payoutTotal(transfers: Transfer[]) {
+  return amount(String(transfers.reduce((total, t) => total + BigInt(t.stroops), 0n)))
+}
+
+function MultitrackPayouts({ transfers }: { transfers: Transfer[] }) {
+  const payees = [...new Set(transfers.map(t => t.payee))]
+  return <div className="review-payouts">
+    <div>
+      <strong>{payoutTotal(transfers)}</strong>
+      <span>{transfers.length} {transfers.length === 1 ? 'transfer' : 'transfers'} · {payees.length} {payees.length === 1 ? 'wallet' : 'wallets'}</span>
+    </div>
+    {payees.map((payee, i) => {
+      const paid = transfers.filter(t => t.payee === payee)
+      return <div key={payee}>
+        <Fingerprint label={'Payout wallet ' + (i+1)} value={payee}/>
+        <strong className="sp-mono">{payoutTotal(paid)}</strong>
+        {paid.length > 1 && <small>{paid.map(t => amount(t.stroops)).join(' + ')}</small>}
+      </div>
+    })}
+  </div>
+}
+
 export function Payments({ review, example = false }: { review: Review; example?: boolean }) {
   const { context: c } = review.report
   const { manifest } = review
   const network = c.networkId ?? manifest?.purchase.networkId
   const tx = c.txHash ?? manifest?.edition.transactionHash
   const checkout = manifest?.purchase.checkout
-  const verified = Boolean(matchedTransfers(review))
+  const multi = multitrackTransfers(review)
+  const verified = Boolean(multi || matchedTransfers(review))
   const [address, enter] = useState('')
   const [showNetwork, setShowNetwork] = useState(false)
   const index = c.transfers?.findIndex((t) => t.payee === address.trim()) ?? -1
@@ -74,6 +106,7 @@ export function Payments({ review, example = false }: { review: Review; example?
           : 'These claims come from the producer-supplied file. Add the brief and independent review files to confirm them.'}
       </p>
       {example && payouts}
+      {multi && <MultitrackPayouts transfers={multi}/>}
       {verified && (
         <div className="my-3">
           <label className="sp-field">
@@ -91,6 +124,8 @@ export function Payments({ review, example = false }: { review: Review; example?
           <p className="sp-field-hint mt-2" role="status">
             {!address.trim()
               ? 'Use your public testnet account only. Never enter a wallet secret.'
+              : transfer && multi
+                ? payoutTotal(multi.filter(t => t.payee === address.trim())) + ' transferred to this account on Stellar testnet.'
               : transfer
                 ? stems[index] +
                   ' · ' +
@@ -141,7 +176,7 @@ export function Payments({ review, example = false }: { review: Review; example?
                     View transaction
                     <IconExternalLink size={12} />
                   </a>
-                  <a
+                  {checkout && <a
                     className="fc-btn fc-btn-secondary fc-btn-sm"
                     href={'https://lab.stellar.org/r/testnet/contract/' + checkout}
                     target="_blank"
@@ -149,7 +184,7 @@ export function Payments({ review, example = false }: { review: Review; example?
                   >
                     View checkout contract
                     <IconExternalLink size={12} />
-                  </a>
+                  </a>}
                 </div>
               </>
             )}

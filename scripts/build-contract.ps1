@@ -9,6 +9,12 @@ stellar contract build --locked --optimize --manifest-path contracts/checkout/Ca
 $spec = stellar contract info interface --wasm $wasm --output json | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 $expected = Get-Content contracts/checkout/abi.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 if ($spec -cne $expected) { throw 'Checkout v2 ABI drift' }
+$arrangement = 'target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm'
+stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml
+$interface = stellar contract info interface --wasm $arrangement --output json | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
+if ($interface -cne $expected) { throw 'Arrangement checkout no longer matches the shared bindings' }
+$pin = node --input-type=module -e "import { ARRANGEMENT } from './packages/stellar/src/deployment.ts'; console.log(ARRANGEMENT.deploymentWasmHash)"
+if ((Get-FileHash $arrangement).Hash -ne $pin) { throw 'Arrangement checkout differs from its Testnet deployment' }
 node -e "const m=new WebAssembly.Module(require('fs').readFileSync(process.argv[1]));require('assert').deepStrictEqual(WebAssembly.Module.exports(m).filter(x=>x.kind==='function').map(x=>x.name).sort(),['__constructor','checkout','settled'])" $wasm
 stellar contract bindings typescript --wasm $wasm --output-dir target/checkout-ts --overwrite
 # CLI emits value imports for types. Preserve verbatimModuleSyntax.
