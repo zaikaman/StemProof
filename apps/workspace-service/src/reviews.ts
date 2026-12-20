@@ -40,6 +40,9 @@ const metadata = auth
     versions: z
       .array(
         z.object({
+          sourceProject: z.uuid().optional(),
+          sourceVersion: z.uuid().optional(),
+          draftDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
           versionNumber: z.int().positive().max(100000),
           label: text(80).min(1),
           notes: text(1000),
@@ -186,10 +189,13 @@ async function licensed(
   }
 }
 
-async function details(sql: postgres.Sql, id: string) {
-  const versions =
-    await sql`select id,label,notes,version_number as "versionNumber",duration_seconds as "durationSeconds"
-    from review_versions where review_id=${id} order by version_number`
+async function details(sql: postgres.Sql, id: string, producer = false) {
+  const versions = producer
+    ? await sql`select id,label,notes,version_number as "versionNumber",duration_seconds as "durationSeconds",
+        source_project as "sourceProject", source_version as "sourceVersion", draft_digest as "draftDigest"
+        from review_versions where review_id=${id} order by version_number`
+    : await sql`select id,label,notes,version_number as "versionNumber",duration_seconds as "durationSeconds"
+        from review_versions where review_id=${id} order by version_number`
   const comments = await sql`select id, version_id as "versionId", author_name as "authorName",
     timestamp_ms as "timestampMs",body,resolved,reply_to as "replyTo",created_at as "createdAt" from review_comments
     where review_id=${id} order by created_at`
@@ -235,8 +241,9 @@ export async function publishStagedReview(
           ${delivery ? m.txHash! : null},${delivery ? m.briefJson! : null},${delivery ? m.reviewKitJson! : null},
           ${delivery ? items[delivery.index]!.id : null},${deliveryHash ?? null})`
     for (const v of items) {
-      await tx`insert into review_versions(id,review_id,version_number,label,notes,recipe_hex,preview_object_key,duration_seconds,preview_sha256)
-            values(${v.id},${id},${v.versionNumber},${v.label},${v.notes},${v.recipeHex},${v.key},${v.durationSeconds},${v.checksum})`
+      await tx`insert into review_versions(id,review_id,version_number,label,notes,recipe_hex,preview_object_key,duration_seconds,preview_sha256,source_project,source_version,draft_digest)
+            values(${v.id},${id},${v.versionNumber},${v.label},${v.notes},${v.recipeHex},${v.key},${v.durationSeconds},${v.checksum},
+              ${v.sourceProject ?? null},${v.sourceVersion ?? null},${v.draftDigest ?? null})`
     }
   })
 
@@ -340,9 +347,9 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
     const rows = await sql`select id, project_title as "projectTitle", campaign_label as "campaignLabel", status,
       last_expired_access as "lastExpiredAccess",expires_at as "expiresAt", revoked, decided_at as "decidedAt", decision_author as "decisionAuthor",
       decision_version_id as "decisionVersionId", decision_note as "decisionNote",
-      delivery_version_id as "deliveryVersionId"
+      delivery_version_id as "deliveryVersionId", deliverable_allowed as "deliverableAllowed", tx_hash as "txHash"
       from review_links where producer_wallet=${input.data.wallet} order by created_at desc`
-    return c.json(await Promise.all(rows.map(async (row) => ({ ...row, ...(await details(sql, row.id)) }))))
+    return c.json(await Promise.all(rows.map(async (row) => ({ ...row, ...(await details(sql, row.id, true)) }))))
   })
   app.post('/:id/revoke', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))

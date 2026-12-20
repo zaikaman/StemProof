@@ -458,5 +458,10 @@
   gap: 16px;
   margin-top: 12px;
 }
-.ar-comparison { display: grid; align-content: start; gap: 6px; }
+.ar-version-row > .ar-import { padding-bottom:14px; }
+.ar-panel h3 { font-size:16px; font-weight:550; margin-bottom:8px; }
+.ar-storage { display:grid; gap:12px; padding:14px 0; overflow-wrap:anywhere; }
+.ar-storage label, .ar-panel > label, .ar-brief > label:not(.ar-consent) { display:grid; gap:6px; min-width:0; }
+.ar-brief input[type=datetime-local] { width:100%; min-width:0; }
+.ar-comparison { min-width:0; overflow-wrap:anywhere; display: grid; align-content: start; gap: 6px; }
 .ar-comparison .ar-overview { padding: 4px; background: var(--audio-surface); border-radius: 6px; }

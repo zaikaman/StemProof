@@ -1,4 +1,4 @@
-import { db } from '../orders/db'
+import { workspaceDb as db } from '../orders/db'
 import type { Arrangement } from '../orders/project'
 import type { Brief } from '../catalog/brief'
 
@@ -178,6 +178,8 @@ export function replaceProjectDraft(projectId: string, expectedRevision: number,
 }
 
 export function autosaver() {
+  // A pending write belongs to the cache in which the editor opened.
+  const owner = db
   let timer: ReturnType<typeof setTimeout> | undefined
   let pending: { id: string; revision: number; draft: Draft; done: (saved: boolean) => void } | undefined
   let writing = Promise.resolve()
@@ -189,6 +191,7 @@ export function autosaver() {
       const { id, revision, draft, done } = pending
       pending = undefined
       writing = writing.catch(() => {}).then(async () => {
+        const db = owner
         const next = await db.transaction('rw', db.projects, async () => {
           const existing = await db.projects.get(id)
           if (!existing) throw Error('Project no longer exists.')

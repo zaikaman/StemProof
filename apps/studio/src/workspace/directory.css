@@ -1,0 +1,11 @@
+.mix-directory { display:grid; gap:14px; overflow-wrap:anywhere; }
+.mix-paths { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr)); gap:16px; }
+.mix-directory a { color:var(--muted); font-size:14px; line-height:1.55; padding-block:12px; }
+.mix-directory strong { display:block; font-size:17px; color:var(--ink); font-weight:550; }
+.mix-directory a:hover strong { text-decoration:underline; }
+.mix-entry { display:grid; align-items:center; gap:12px; grid-template-columns:48px minmax(0,1fr) auto; border-top:1px solid var(--border-muted); }
+.mix-entry .sleeve-print { width:48px; height:48px; border-radius:8px; }
+@media(max-width:620px) {
+  .mix-entry { grid-template-columns:48px minmax(0,1fr); }
+  .mix-entry span:last-child { grid-column:2; }
+}

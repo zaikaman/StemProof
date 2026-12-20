@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { briefLabelParts, readBriefFile, resolveCheckoutBrief, validateBrief } from './brief'
+import { newBriefIds, briefLabelParts, readBriefFile, resolveCheckoutBrief, validateBrief } from './brief'
 
 const fixture = JSON.parse(readFileSync('fixtures/briefs/a.json', 'utf8')) as {
   schema: string
@@ -62,6 +62,19 @@ describe('client brief import', () => {
         validUntil: '1900000000',
       }),
     ).toThrow(/use date/i)
+  })
+
+  it('keeps explicit UTC use seconds and rejects dates outside the half-open window', () => {
+    const scope = { client: 'Northstar', campaign: 'Spring', validFrom: '100', validUntil: '200' }
+    for (const useAt of ['100','150','199']) expect(resolveCheckoutBrief({ ...scope, useAt }).useAt).toBe(useAt)
+    for (const useAt of ['99','200','', 'invalid']) expect(() => resolveCheckoutBrief({ ...scope, useAt })).toThrow(/use date/)
+  })
+
+  it('binds manual checkout to the IDs saved with its project version', () => {
+    const ids = newBriefIds()
+    const scope = { client: 'Northstar', campaign: 'Spring', validFrom: '100', validUntil: '200', useAt: '120' }
+    expect(resolveCheckoutBrief({ ...scope, ids })).toMatchObject({ ...ids, useAt: '120' })
+    expect(resolveCheckoutBrief({ ...scope, ids: newBriefIds() }).campaignId).not.toBe(ids.campaignId)
   })
 
   it('creates a fresh brief when no client brief is imported', () => {

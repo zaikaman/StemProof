@@ -104,7 +104,7 @@ test('workspace routes support keyboard navigation, focus return and mobile refl
       await menu.press('Enter')
       const mobile = page.getByRole('navigation', { name: 'Mobile primary navigation' })
       await expect(mobile).toBeVisible()
-      await expect(mobile.getByRole('link', { name: 'Projects' })).toHaveCount(0)
+      await expect(mobile.getByRole('link', { name: 'Projects' })).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(menu).toBeFocused()
     }

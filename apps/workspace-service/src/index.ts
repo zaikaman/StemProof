@@ -7,6 +7,7 @@ import {
 import postgres from 'postgres'
 import { seedDefaultStems } from './catalog.ts'
 import { r2Storage } from './r2.ts'
+import { pruneStudio } from './studioSync.ts'
 import { pruneReviews } from './reviews.ts'
 
 
@@ -30,8 +31,8 @@ let pruning = false
 async function prune() {
   if (pruning) return
   pruning = true
-  try { await pruneReviews(sql, storage) }
-  catch { console.error('Review cleanup failed. Retrying on the next interval.') }
+  try { await pruneReviews(sql, storage); await pruneStudio(sql, storage) }
+  catch { console.error('Storage cleanup failed. Retrying on the next interval.') }
   finally { pruning = false }
 }
 void prune()

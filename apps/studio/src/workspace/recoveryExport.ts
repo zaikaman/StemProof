@@ -115,15 +115,18 @@ async function deriveKey(password: string, salt: Uint8Array, iterations: number,
   )
 }
 
-export async function createRecoveryFile(account: string, password: string) {
-  const rows = await db.orders.where('account').equals(account).reverse().sortBy('created')
-  if (!rows.length) throw Error('No local purchases found for this wallet.')
-  const payload = {
+export function backupOrders(account: string, password: string, rows: Journal[]) {
+  return encryptBackup(account, password, {
     schema: PAYLOAD,
     exportedAt: new Date().toISOString(),
     orders: rows.map(packJournal),
-  }
-  const blob = await encryptBackup(account,password,payload,FORMAT)
+  }, FORMAT)
+}
+
+export async function createRecoveryFile(account: string, password: string) {
+  const rows = await db.orders.where('account').equals(account).reverse().sortBy('created')
+  if (!rows.length) throw Error('No local purchases found for this wallet.')
+  const blob = await backupOrders(account, password, rows)
   const date = new Date().toISOString().slice(0, 10)
   const name = 'stemproof-recovery-' + account.slice(0, 8) + '-' + date + '.stemproof'
   return { blob,name,count:rows.length }
@@ -195,7 +198,7 @@ export async function importRecoveryFile(file: File, password: string, wallet: s
         }
         const masters = existing.masters ?? row.masters
         const proof = existing.proof ?? row.proof
-        const attempt = existing.attempt ?? row.attempt
+        const attempt = !existing.proof && row.proof ? row.attempt : existing.attempt ?? row.attempt
         const next: Journal = {
           ...row, ...existing,
           ...(masters ? { masters } : {}),

@@ -1,6 +1,13 @@
 @import './type.css';
 @layer theme, base, components, utilities;
 
+.delivery-status { padding:14px; font-size:14px; line-height:1.5; overflow-wrap:anywhere; background:var(--audio-surface); }
+.delivery-status summary { cursor:pointer; font-weight:550; }
+.delivery-status dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 16px; margin:12px 0 0; }
+.delivery-status dt { color:var(--muted); }
+.delivery-status dd { margin:0; }
+.delivery-status a { text-decoration:underline; }
+
 :root {
   color-scheme: light;
   --bg-base: #f9f9f9;

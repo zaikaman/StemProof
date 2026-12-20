@@ -1,24 +1,40 @@
+import { registerDraft } from '../workspace/flush'
+import { newBriefIds } from '../catalog/brief'
+import { versionChanges } from './versionStatus'
 import { Overview } from './Overview'
 import { useEffect, useRef, useState } from 'react'
 import { Dialog, IconFolder, IconX, IconDownload, IconUpload, SleevePrint } from '@stemproof/ui'
-import { fresh, list, read, projectWriter, ProjectConflict, importProject, exportProject, type Project, type Stored } from './projects'
-import { duration, type Session } from '../audio/arrange'
+import { RecordingStorage } from './RecordingStorage'
+import { fresh, removeMix, list, read, projectWriter, ProjectConflict, importProject, exportProject, type Project, type Stored } from './projects'
+import { getLimits, duration, type Session } from '../audio/arrange'
 
 const button = 'fc-btn fc-btn-sm fc-btn-secondary'
-type Entry = Pick<Project, 'session' | 'selected'>
+type Entry = Pick<Project, 'session' | 'selected'> & { licensing?: Project['licensing'] }
 
-function MixComparison({ mix, label }: { mix: Project | Stored; label: string }) {
+const seconds = (frames: number) => Number((frames / 48000).toFixed(6)) + ' s'
+
+function MixComparison({ mix, label, span = 0 }: { mix: Project | Stored; label: string; span?: number }) {
   const { session, licensing } = mix
   return (
     <div className="ar-comparison">
       <strong>{label} · {mix.name || 'Untitled mix'}</strong>
-      <Overview session={session} />
+      <Overview session={session} span={span} />
       <span>
         {session.tracks.length} {session.tracks.length === 1 ? 'track' : 'tracks'} ·{' '}
         {session.clips.length} {session.clips.length === 1 ? 'clip' : 'clips'} ·{' '}
         {(duration(session) / 48000).toFixed(2)} s
       </span>
       <span>{session.sources.map(s => s.name).join(', ') || 'No recordings'}</span>
+      {session.tracks.map((t, i) => <span key={i}>
+        {t.label || 'Track ' + (i+1)} · {t.mute ? 'Muted' : Math.round(t.gain * 100 / getLimits().unity) + '%'} · Pan {Math.round(t.pan * 100 / getLimits().pan)}%
+      </span>)}
+      {session.clips.map((c, i) => <span key={i}>
+        {session.sources[c.source]?.name} · Track {c.track + 1} · Start {seconds(c.start)} · Trim {seconds(c.from)}–{seconds(c.to)}
+        {c.fadeIn ? ' · Fade in ' + seconds(c.fadeIn) : ''}
+        {c.fadeOut ? ' · Fade out ' + seconds(c.fadeOut) : ''}
+      </span>)}
+      <span>{licensing?.brief?.label || 'Manual brief'} · {licensing?.brief?.useAt || licensing?.useAt
+        ? new Date(Number(licensing.brief?.useAt ?? licensing.useAt)*1000).toISOString() : 'License start'}</span>
       {(licensing?.client || licensing?.campaign) && (
         <span>Client {licensing.client || 'unset'} · Campaign {licensing.campaign || 'unset'}</span>
       )}
@@ -26,16 +42,43 @@ function MixComparison({ mix, label }: { mix: Project | Stored; label: string })
   )
 }
 
-export function useProject(active: boolean, busy: boolean, invalidate: () => void) {
+function VersionComparison({ version, versions, draft }: { version: Stored; versions: Stored[]; draft: Project }) {
+  const [other, choose] = useState('')
+  const target = versions.find(v => v.id === other)
+  const span = Math.max(duration(version.session), duration((target ?? draft).session))
+  return <div className="ar-storage">
+    <label>Compare against
+      <select className="sp-input" value={target?.id ?? ''} onChange={e => choose(e.target.value)}>
+        <option value="">Current draft</option>
+        {versions.filter(v => v.id !== version.id).map(v =>
+          <option key={v.id} value={v.id}>{v.name} · {new Date(v.updated).toLocaleString()}</option>)}
+      </select>
+    </label>
+    <p>Both timelines run from 0 to {seconds(span)}.</p>
+    <div className="ar-comparisons">
+      <MixComparison mix={version} span={span} label="Saved" />
+      <MixComparison mix={target ?? draft} span={span} label={target ? 'Saved' : 'Draft'} />
+    </div>
+  </div>
+}
+
+export type VersionInfo = {
+  status: (row: Stored) => string
+  refresh?: (() => Promise<void>) | undefined
+}
+export function useProject(active: boolean, busy: boolean, invalidate: () => void, info?: VersionInfo) {
   const [project, set] = useState(fresh)
   const writer = useRef(projectWriter())
-  const [conflict, setConflict] = useState<Stored>()
+  const [conflict, setConflict] = useState<Stored | 'deleted'>()
   const [ready, loaded] = useState(false)
   const [dirty, mark] = useState(false)
   const [failure, fail] = useState(false)
   const [error, report] = useState('')
   const [rows, show] = useState<Awaited<ReturnType<typeof list>>>([])
   const [open, toggle] = useState(false)
+  const [label, nameVersion] = useState('')
+  const [compare, compareWith] = useState('')
+  const [refreshed, setRefreshed] = useState(false)
   const [working, wait] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const comparison = useRef<HTMLElement>(null)
@@ -66,13 +109,13 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
       current = false
     }
   }, [active, ready])
-  async function save(version = false) {
+  async function save(version = '') {
     const write = writer.current
     try {
       await write(project, version)
     } catch (e) {
       if (write === writer.current && e instanceof ProjectConflict) {
-        setConflict(e.newer)
+        setConflict(e.newer ?? 'deleted')
         mark(true)
         report('')
         toggle(true)
@@ -83,21 +126,20 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
   useEffect(() => {
     if (!ready || !dirty || conflict || working) return
     let current = true
-    const task = setTimeout(
-      () =>
-        void save()
-          .then(() => {
-            if (current) {
-              mark(false)
-              fail(false)
-            }
-          })
-          .catch((e) => {
-            if (current && !(e instanceof ProjectConflict)) fail(true)
-          }),
-      100,
-    )
+    let writing: Promise<void> | undefined
+    const flush = () => writing ??= save().then(() => {
+      if (current) {
+        mark(false)
+        fail(false)
+      }
+    }).catch(e => {
+      if (current && !(e instanceof ProjectConflict)) fail(true)
+      throw e
+    })
+    const unregister = registerDraft(flush)
+    const task = setTimeout(() => void flush().catch(() => {}), 100)
     return () => {
+      unregister()
       current = false
       clearTimeout(task)
     }
@@ -115,26 +157,28 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     mark(true)
     set((p) => ({ ...p, ...patch }))
   }
-  function update(next: Session, index = selected) {
+  function update(next: Session, index = selected, licensing?: Project['licensing']) {
     const now = performance.now()
     if (
-      !past.current.length ||
+      licensing || !past.current.length ||
       now - lastEdit.current > 350 ||
       next.clips !== session.clips ||
       next.sources !== session.sources
     ) {
-      past.current.push({ session, selected })
+      past.current.push({ session, selected, ...(licensing && { licensing: project.licensing }) })
       if (past.current.length > 60) past.current.shift()
     }
     lastEdit.current = now
     future.current = []
     invalidate()
-    change({ session: next, selected: index })
+    change({ session: next, selected: index, ...(licensing && { licensing }) })
   }
   function travel(back: boolean) {
     const target = (back ? past : future).current.pop()
     if (!target) return
-    ;(back ? future : past).current.push({ session, selected })
+    ;(back ? future : past).current.push({
+      session, selected, ...(target.licensing && { licensing: project.licensing }),
+    })
     lastEdit.current = 0
     invalidate()
     change(target)
@@ -168,6 +212,9 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     }
   }
   function adopt(next: Project, write: ReturnType<typeof projectWriter>) {
+    show([])
+    nameVersion('')
+    compareWith('')
     writer.current = write
     past.current = []
     future.current = []
@@ -196,7 +243,20 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     show(await list())
   }
   useEffect(() => {
+    const requested = new URLSearchParams(location.hash.split('?')[1]).get('project')
+    if (active && ready && requested) {
+      history.replaceState(history.state, '', '#studio?mode=arrange')
+      if (requested === project.id) return
+      void run(async () => {
+        toggle(true)
+        await refresh()
+        if (conflict) return
+        if (dirty) await save()
+        await load(requested)
+      })
+    }
     if (active && ready && location.hash.includes('mode=arrange&projects')) {
+      history.replaceState(history.state, '', '#studio?mode=arrange')
       toggle(true)
       void run(refresh)
     }
@@ -211,6 +271,7 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
         disabled={busy || !ready}
         onClick={() => {
           toggle(true)
+          setRefreshed(false)
           if (!conflict) void run(refresh)
         }}
       >
@@ -236,20 +297,20 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
               <>
                 <div className="sp-modal-head">
                   <div>
-                    <Dialog.Title>Another tab saved this mix</Dialog.Title>
+                    <Dialog.Title>{conflict === 'deleted' ? 'Another tab deleted this mix' : 'Another tab saved this mix'}</Dialog.Title>
                     <Dialog.Description>
-                      Autosave is paused. Loading the newer mix discards your edits in this tab.
-                      Save a copy to keep both versions.
+                      {conflict === 'deleted' ? "Save a copy to keep your edits, or discard this draft." : <>Autosave is paused. Loading the newer mix discards your edits in this tab.
+                      Save a copy to keep both versions.</>}
                     </Dialog.Description>
                   </div>
                   <Dialog.Close className={button} aria-label="Close"><IconX size={16} /></Dialog.Close>
                 </div>
                 <div className="ar-panel" inert={working}>
-                  <details>
+                  {conflict !== 'deleted' && <details>
                     <summary ref={comparison}>Compare versions</summary>
                     <div className="ar-comparisons">
-                      <MixComparison mix={project} label="This tab" />
-                      <MixComparison mix={conflict} label={'Saved ' + new Date(conflict.updated).toLocaleTimeString()} />
+                      <MixComparison mix={project} span={duration(conflict.session)} label="This tab" />
+                      <MixComparison mix={conflict} span={duration(session)} label={'Saved ' + new Date(conflict.updated).toLocaleTimeString()} />
                     </div>
                     {JSON.stringify(session.tracks) !== JSON.stringify(conflict.session.tracks) && (
                       <p>Track settings differ.</p>
@@ -257,14 +318,14 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                     {JSON.stringify(session.clips) !== JSON.stringify(conflict.session.clips) && (
                       <p>Clip placements or edits differ.</p>
                     )}
-                  </details>
+                  </details>}
                   {error && <p role="alert">{error}</p>}
                   <div className="ar-import">
                     <button className="fc-btn fc-btn-primary fc-btn-sm" onClick={() => void run(() =>
                       create({ ...project, id: crypto.randomUUID(), name: (project.name || 'Untitled mix').slice(0, 95) + ' copy' })
                     )}>Keep my changes as a copy</button>
-                    <button className={button} onClick={() => void run(() => load(project.id))}>
-                      Load newer changes
+                    <button className={button} onClick={() => conflict === 'deleted' ? adopt(fresh(), projectWriter()) : void run(() => load(project.id))}>
+                      {conflict === 'deleted' ? 'Discard deleted draft' : 'Load newer changes'}
                     </button>
                   </div>
                 </div>
@@ -275,7 +336,7 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
               <div>
                 <Dialog.Title>Mix projects</Dialog.Title>
                 <Dialog.Description>
-                  Saved in this browser. Download a private copy before clearing storage.
+                  Download a private copy before clearing storage.
                 </Dialog.Description>
               </div>
               <Dialog.Close className={button} aria-label="Close">
@@ -295,13 +356,18 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                   />
                 </label>
               </div>
+              <label>Version name
+                <input className="sp-input" maxLength={100} placeholder={project.name || 'Untitled mix'}
+                  value={label} onChange={e => nameVersion(e.target.value)} />
+              </label>
               <div className="ar-import">
                 <button
                   className="fc-btn fc-btn-primary fc-btn-sm"
                   disabled={!session.clips.length}
                   onClick={() =>
                     void run(async () => {
-                      await save(true)
+                      await save(label.trim() || project.name.trim() || 'Untitled mix')
+                      nameVersion('')
                       mark(false)
                       fail(false)
                       await refresh()
@@ -318,6 +384,14 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                 >
                   Duplicate
                 </button>
+                <button className={button} disabled={!rows.some(r => r.id === project.id)}
+                  onClick={() => {
+                    if (!window.confirm('Delete “' + project.name + '” and all its versions, including synced copies? Purchases and shared reviews will remain.')) return
+                    void run(async () => {
+                      await writer.current.remove(project.id)
+                      adopt(fresh(), projectWriter())
+                    })
+                  }}>Delete project</button>
                 <button className={button} onClick={() => void run(() => switchTo(fresh()))}>
                   New mix
                 </button>
@@ -352,21 +426,30 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                 encrypted backups.
               </p>
               {error && <p role="alert">{error}</p>}
+              <RecordingStorage rows={rows} />
               {[versions, rows.filter((r) => !r.parent && r.id !== project.id)].map(
                 (group, i) =>
                   group.length > 0 && (
                     <div key={i}>
                       <h3>{i ? 'Other projects' : 'Version history'}</h3>
-                      {group.map((row) => (
+                      {!i && info?.refresh && <div className="ar-import">
+                        <button className={button} onClick={() => void run(async () => {
+                          setRefreshed(false)
+                          await info.refresh?.()
+                          setRefreshed(true)
+                        })}>Refresh decisions with wallet</button>
+                        {refreshed && <span role="status">Review decisions and local orders refreshed.</span>}
+                      </div>}
+                      {group.map((row, index) => (
+                        <div key={row.id} className="ar-version-row" role="group" aria-label={row.name || 'Untitled mix'}>
                         <button
-                          key={row.id}
                           className="ar-snapshot"
                           onClick={() =>
                             void run(async () => {
                               if (row.parent) {
                                 const p = await read(row.id)
                                 if (!p) throw Error('Project unavailable.')
-                                update(p.project.session, p.project.selected)
+                                update(p.project.session, p.project.selected, p.project.licensing)
                                 toggle(false)
                               } else {
                                 if (dirty) await save()
@@ -382,12 +465,28 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                             <strong>{row.name || 'Untitled mix'}</strong>
                             <span>
                               {new Date(row.updated).toLocaleString()} · {row.session.clips.length}{' '}
-                              {row.session.clips.length === 1 ? 'clip' : 'clips'}
+                              {row.session.clips.length === 1 ? 'clip' : 'clips'} · {(duration(row.session)/48000).toFixed(2)} s
+                            </span>
+                            {!i && <span>{versionChanges(row, versions[index+1])}</span>}
+                            <span>
+                              {!i && (info?.status(row) ?? 'Approval and license unknown offline')}
                             </span>
                           </span>
                           <Overview session={row.session} />
                           {i ? 'Open' : 'Restore'}
                         </button>
+                        {!i && <>
+                          <div className="ar-import">
+                            <button className={button} aria-expanded={compare === row.id}
+                              onClick={() => compareWith(compare === row.id ? '' : row.id)}>Compare</button>
+                            <button className={button} onClick={() => {
+                              if (window.confirm('Delete version “' + row.name + '”? The current mix will stay intact.'))
+                                void run(async () => { await removeMix(row); await refresh() })
+                            }}>Delete version</button>
+                          </div>
+                          {compare === row.id && <VersionComparison version={row} versions={versions} draft={project} />}
+                        </>}
+                        </div>
                       ))}
                     </div>
                   ),
@@ -418,6 +517,12 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     licensing: project.licensing,
     setLicensing: (licensing: Project['licensing']) => {
       mark(true)
+      // Preserve the same scope across edits and snapshots, even before the first purchase.
+      const previous = project.licensing
+      if (!licensing.brief && (!licensing.ids || licensing.client.trim() !== previous.client.trim() ||
+        licensing.campaign.trim() !== previous.campaign.trim())) {
+        licensing = { ...licensing, ids: newBriefIds() }
+      }
       set((p) => p.id === project.id ? { ...p, licensing } : p)
     },
     newProject: (session: Session, name: string) => switchTo({ ...fresh(), session, name }),

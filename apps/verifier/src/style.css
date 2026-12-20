@@ -1822,11 +1822,12 @@
 .batch-check summary { display:flex; gap:8px; align-items:center; cursor:pointer; width:fit-content; padding:8px 0; font-weight:550; }
 .batch-check > div { padding-block:14px; display:grid; gap:12px; }
 .batch-actions, .batch-check article { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
-.batch-actions label { position:relative; overflow:hidden; }
-.batch-actions input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; }
-.batch-actions label:focus-within { outline:2px solid var(--accent-solid); }
+.batch-actions select { width:auto; max-width:100%; }
+.batch-attach, .batch-actions label { position:relative; overflow:hidden; }
+.batch-attach input, .batch-actions input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; }
+.batch-attach:focus-within, .batch-actions label:focus-within { outline:2px solid var(--accent-solid); }
 .batch-check article { border-top:1px solid var(--border-muted); padding-top:12px; overflow-wrap:anywhere; }
-.batch-check article strong { flex:1 1 200px; }
+.batch-check article strong { display:grid; gap:8px; justify-items:start; min-width:0; flex:1 1 200px; }
 .batch-check article span { font-size:13px; color:var(--muted); }
 .batch-check article b { flex:1 1 180px; font-weight:550; }
 .batch-check article b[data-pass=true] { color:var(--accent-solid); }

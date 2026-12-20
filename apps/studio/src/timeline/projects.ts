@@ -1,9 +1,15 @@
 import { verifyLicenseGrant, agreementDigest } from '@stemproof/generated/stemproof.js'
 import { getLimits, importRecording, type Recording, type Session } from '../audio/arrange'
 
-import type { Brief } from '../catalog/brief'
+import type { Brief, BriefIds } from '../catalog/brief'
 
-export type Licensing = { client: string; campaign: string; brief?: Brief | undefined }
+export type Licensing = {
+  client: string
+  campaign: string
+  ids?: BriefIds
+  useAt?: string | undefined
+  brief?: Brief | undefined
+}
 export type Project = { id: string; name: string; session: Session; selected: number; licensing: Licensing }
 export type Stored = Omit<Project, 'session'> & {
   revision: number
@@ -12,9 +18,22 @@ export type Stored = Omit<Project, 'session'> & {
   parent: string
 }
 let database: Promise<IDBDatabase> | undefined
+let guest: Promise<IDBDatabase> | undefined
+export function selectMixDatabase(next?: Promise<IDBDatabase>) {
+  database = next
+}
+function localDatabase() {
+  return (guest ??= openMixDatabase().catch(error => {
+    guest = undefined
+    throw error
+  }))
+}
 function open() {
-  return (database ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('stemproof-multitrack', 1)
+  return database ?? localDatabase()
+}
+export function openMixDatabase(suffix = '') {
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('stemproof-multitrack' + suffix, 1)
     request.onupgradeneeded = () => {
       const db = request.result
       db.createObjectStore('mixes', { keyPath: 'id' })
@@ -23,12 +42,11 @@ function open() {
     }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => {
-      database = undefined
       reject(request.error)
     }
-  }))
+  })
 }
-function result<T>(request: IDBRequest<T>) {
+export function result<T>(request: IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
@@ -56,7 +74,7 @@ export async function read(id?: string, activate = false) {
   if (!key) return
   const tx = db.transaction(['mixes', 'audio', 'current'], activate ? 'readwrite' : 'readonly')
   const row: Stored = await result(tx.objectStore('mixes').get(key))
-  if (!row) throw Error('Project unavailable.')
+  if (!row || (row.parent && (activate || !id))) throw Error('Project unavailable.')
   const store = tx.objectStore('audio')
   const audio = await Promise.all(row.session.sources.map((s) => result(store.get(s.id))))
   const sources = row.session.sources.map((s, i) => {
@@ -79,22 +97,29 @@ export async function read(id?: string, activate = false) {
   return { project, revision: row.revision ?? 0 }
 }
 export class ProjectConflict extends Error {
-  constructor(readonly newer: Stored) {
+  constructor(readonly newer: Stored | null) {
     super('Another tab saved this mix. Resolve the conflict before switching projects.')
   }
 }
 
-async function persist(p: Project, expected: number, version: boolean) {
-  const db = await open()
+async function persist(p: Project, expected: number, version: string, db: IDBDatabase) {
   return new Promise<number>((resolve, reject) => {
     const tx = db.transaction(['audio', 'mixes', 'current'], 'readwrite')
     const revision = expected + 1
-    tx.oncomplete = () => resolve(revision)
+    tx.oncomplete = () => {
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('stemproof-mix-saved'))
+      resolve(revision)
+    }
     tx.onabort = () => reject(tx.error)
     const mixes = tx.objectStore('mixes')
     const check = mixes.get(p.id)
     check.onsuccess = () => {
       const current: Stored | undefined = check.result
+      if (!current && expected !== 0) {
+        reject(new ProjectConflict(null))
+        tx.abort()
+        return
+      }
       if (current && (current.revision ?? 0) !== expected) {
         reject(new ProjectConflict(current))
         tx.abort()
@@ -109,7 +134,7 @@ async function persist(p: Project, expected: number, version: boolean) {
       }
       const row = { ...metadata(p), revision }
       mixes.put(row)
-      if (version) mixes.add({ ...row, parent: p.id, id: crypto.randomUUID() })
+      if (version) mixes.add({ ...row, name: version, parent: p.id, id: crypto.randomUUID() })
       tx.objectStore('current').put(p.id, 'active')
     }
   })
@@ -117,17 +142,84 @@ async function persist(p: Project, expected: number, version: boolean) {
 
 // One queue per open mix. Edits made during a commit inherit its revision only on success.
 export function projectWriter(revision = 0) {
+  const source = database
   let pending = Promise.resolve()
-  return (project: Project, version = false) => {
+  const write = (project: Project, version = '') => {
     const save = pending.then(async () => {
-      revision = await persist(project, revision, version)
+      revision = await persist(project, revision, version, await (source ?? localDatabase()))
     })
     pending = save.catch(() => {})
     return save
   }
+  return Object.assign(write, {
+    remove: async (id: string) => {
+      await pending
+      await removeMix({ id, revision, parent: '' }, source ?? localDatabase())
+    },
+  })
 }
+// Keep purchases and shared audio independent of project deletion.
+export async function removeMix(row: Pick<Stored, 'id' | 'revision' | 'parent'>, source = open()) {
+  const db = await source
+  const tx = db.transaction(['mixes', 'current'], 'readwrite')
+  const mixes = tx.objectStore('mixes')
+  const current = tx.objectStore('current')
+  const done = committed(tx)
+  const check = mixes.get(row.id)
+  let removed = false
+  check.onsuccess = () => {
+    if (!check.result || check.result.revision !== row.revision || check.result.parent !== row.parent) return
+    mixes.delete(row.id)
+    removed = true
+    if (row.parent) return
+    const all = mixes.getAll()
+    all.onsuccess = () => {
+      for (const version of all.result as Stored[]) if (version.parent === row.id) mixes.delete(version.id)
+    }
+    const active = current.get('active')
+    active.onsuccess = () => {
+      if (active.result === row.id) current.delete('active')
+    }
+  }
+  await done
+  if (removed && typeof window !== 'undefined') window.dispatchEvent(new Event('stemproof-mix-saved'))
+  if (!removed) throw Error('This item changed or was deleted. Reopen projects to refresh.')
+}
+
+export function committed(tx: IDBTransaction) {
+  return new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error)
+  })
+}
+
+// A cursor keeps memory bounded even when the library exceeds the per-mix limit.
+export async function recordingStorage(clean = false) {
+  const db = await open()
+  const tx = db.transaction(['mixes', 'audio'], clean ? 'readwrite' : 'readonly')
+  const done = committed(tx)
+  let bytes = 0, unused = 0
+  const mixes = tx.objectStore('mixes').getAll()
+  mixes.onsuccess = () => {
+    const used = new Set((mixes.result as Stored[]).flatMap(row => row.session.sources.map(s => s.id)))
+    const audio = tx.objectStore('audio').openCursor()
+    audio.onsuccess = () => {
+      const cursor = audio.result
+      if (!cursor) return
+      const size = cursor.value.byteLength
+      if (!used.has(String(cursor.key))) {
+        if (clean) cursor.delete()
+        else unused += size
+      } else bytes += size
+      cursor.continue()
+    }
+  }
+  await done
+  return { bytes: bytes + unused, unused }
+}
+
 export function exportProject(p: Project) {
-  // Client details stay in this browser. Opening a backup creates a new project.
+  // Standalone project exports omit client details and reopen as new projects.
   const { licensing: _, ...mix } = metadata(p)
   const header = new TextEncoder().encode(JSON.stringify({ format: 'stemproof-mix/1', ...mix }))
   const size = new DataView(new ArrayBuffer(4))

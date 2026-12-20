@@ -35,6 +35,7 @@ export async function backupMix(row: Saved, password: string) {
       created,
       expires,
       artists,
+      projectId: row.projectId,
       ...(row.proof ? { evidence: toBase64(row.proof) } : {}),
       policy: toBase64(setup.policy),
       validators: toBase64(setup.validators),
@@ -98,6 +99,8 @@ export async function restoreMix(file: File, password: string, account: string) 
     const existing = await db.orders.get(txHash)
     if (existing) {
       if (existing.digest !== digest || existing.account !== account) throw Error('Conflicting local order.')
+      // Keep recovered evidence for the verifier without promoting the purchase to settled.
+      if (proof && !existing.proof) await db.orders.update(txHash, { proof })
       return
     }
     await db.orders.add({
@@ -112,6 +115,7 @@ export async function restoreMix(file: File, password: string, account: string) 
       recipe,
       setup,
       state: 'pending',
+      ...(typeof data.projectId === 'string' ? { projectId: data.projectId } : {}),
       ...(proof ? { proof } : {}),
       ...(artists ? { artists } : {}),
     })

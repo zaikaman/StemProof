@@ -8,6 +8,12 @@ const SIDEBAR_KEY = 'stemproof-sidebar'
 let rememberedTheme: Theme | undefined
 let rememberedCollapsed: boolean | undefined
 
+export function restorePreferences(theme: Theme, collapsed: boolean) {
+  rememberedTheme = theme
+  rememberedCollapsed = collapsed
+  applyStoredTheme()
+}
+
 export function getStoredTheme(): Theme {
   if (rememberedTheme) return rememberedTheme
   if (typeof window === 'undefined') return 'light'
@@ -41,6 +47,7 @@ export function useTheme() {
     root.style.colorScheme = theme
     try {
       window.localStorage.setItem(STORAGE_KEY, theme)
+      window.dispatchEvent(new Event('stemproof-preferences'))
     } catch {
       // Ignore storage write failures.
     }

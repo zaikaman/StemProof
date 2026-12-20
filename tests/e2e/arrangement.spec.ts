@@ -8,7 +8,7 @@ for (const width of [390, 1440]) {
   test('offline multitrack render at ' + width, async ({page}, info) => {
     await page.setViewportSize({width,height:900})
     await page.goto(pathToFileURL(resolve('dist/studio-offline.html')).href)
-    await page.getByRole('main').getByRole('button',{name:'Multitrack mix'}).click()
+    await page.getByRole('main').getByRole('button',{name:'Multitrack Studio'}).click()
     const mix = page.locator('.arrange')
     await mix.locator('input[type=file]').setInputFiles(['drums','bass','keys','mix'].map(n=>resolve('fixtures/audio/'+n+'.wav')))
     await expect(mix.getByRole('region')).toHaveCount(4)

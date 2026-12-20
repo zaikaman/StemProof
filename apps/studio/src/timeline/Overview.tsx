@@ -1,9 +1,9 @@
 import type { Session } from '../audio/arrange'
 
 type Layout = Pick<Session, 'clips' | 'tracks'>
-export function Overview({ session, selected }: { session: Layout; selected?: number }) {
+export function Overview({ session, selected, span = 0 }: { session: Layout; selected?: number; span?: number }) {
   const height = Math.max(session.tracks.length, 1) * 8
-  const length = Math.max(1, ...session.clips.map((c) => c.start + c.to - c.from))
+  const length = Math.max(1, span, ...session.clips.map((c) => c.start + c.to - c.from))
   return (
     <svg className="ar-overview" viewBox={'0 0 500 ' + height} preserveAspectRatio="none" aria-hidden="true">
       {session.clips.map((c, i) => (

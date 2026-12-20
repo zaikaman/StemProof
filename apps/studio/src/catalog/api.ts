@@ -79,7 +79,7 @@ export async function request(path: string, body?: BodyInit, method = 'POST', ap
         : response.status === 413
         ? path === 'reviews' ? 'Review too large. Choose a smaller WAV or fewer versions.' : 'Upload exceeds 24 MiB.'
         : response.status === 409
-        ? 'This record already exists or settlement is pending.'
+        ? path === 'sync/open' ? 'This account has a passphrase-protected copy. It has been preserved and needs recovery.' : 'This record already exists or settlement is pending.'
         : 'Catalog unavailable. Check your connection and retry.',
     )
   return response.json()
@@ -235,7 +235,7 @@ export async function getDashboard(account: string, multi = false): Promise<Dash
   return request('musicians/' + encodeURIComponent(account) + '/dashboard', undefined, 'GET', multi ? '/api/v3/' : '/api/v2/')
 }
 
-export async function authorize(wallet: PayoutWallet, action: 'report_recording' | 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original', resourceId: string) {
+export async function authorize(wallet: PayoutWallet, action: 'sync_workspace' | 'report_recording' | 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original', resourceId: string) {
   const { nonceId, nonce, message } = await request('auth/nonce', enc({ wallet: wallet.account, action, resourceId }))
   const expected = ['StemProof: authorize ' + action, wallet.account, resourceId, nonce].join('\n')
   if (!/^[a-f0-9]{64}$/.test(nonce) || message !== expected) throw Error('Invalid wallet challenge.')
@@ -446,7 +446,7 @@ type ShareInput = {
   projectTitle: string
   campaignLabel: string
   expiresInHours: number
-  versions: { versionNumber: number; label: string; notes: string; recipeHex: string; durationSeconds: number; wav: Blob }[]
+  versions: { sourceProject?: string; sourceVersion?: string; draftDigest?: string; versionNumber: number; label: string; notes: string; recipeHex: string; durationSeconds: number; wav: Blob }[]
   delivery?: { file: File; orderId: string; orderDigest: string; txHash: string; briefJson: string; reviewKitJson: string; deliveryIndex: number }
 }
 

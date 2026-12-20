@@ -13,6 +13,7 @@ const symbols = {
   marketplace:
     'M3 7h18l-1.5 11.5a2 2 0 0 1-2 1.5h-11a2 2 0 0 1-2-1.5L3 7Zm4 0V5a5 5 0 0 1 10 0v2',
   studio: 'M6 4v16M12 4v16M18 4v16M4 14h4M10 8h4M16 15h4',
+  projects: 'M3 6h7l2 2h9v11H3Z',
   library: 'M4 4v16M9 4v16M14 5l5 15',
   dashboard:
     'M4 19h16M7 16V9m5 7V5m5 11v-4',
@@ -41,6 +42,7 @@ const sections: Array<{ title: string; items: Array<{ id: string; label: string;
     items: [
       { id: 'marketplace', label: 'Marketplace', icon: <SymbolIcon name="marketplace" /> },
       { id: 'studio', label: 'Studio', icon: <SymbolIcon name="studio" /> },
+      { id: 'projects', label: 'Projects', icon: <SymbolIcon name="projects" /> },
       { id: 'library', label: 'Library', icon: <SymbolIcon name="library" /> },
     ],
   },
@@ -89,7 +91,7 @@ const topics: [string, string][] = [
   ],
   [
     'Save and share',
-    'In Studio, open the project name to switch mixes or save a version. Share review creates an expiring link. Anyone with the link can access the material you attach. Revoke the link to stop future access.',
+    'Open Projects to resume Quick mix or Multitrack Studio. Use the project name in Quick mix or Mix projects in Multitrack Studio to manage versions. Share review creates an expiring link. Anyone with the link can access the material you attach. Revoke the link to stop future access.',
   ],
   [
     'Verify offline',

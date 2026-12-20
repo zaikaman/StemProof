@@ -56,6 +56,9 @@ importers:
 
   apps/studio:
     dependencies:
+      '@noble/hashes':
+        specifier: 2.5.0
+        version: 2.5.0
       '@stemproof/stellar':
         specifier: workspace:*
         version: link:../../packages/stellar

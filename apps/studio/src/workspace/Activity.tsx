@@ -1,10 +1,11 @@
+import { reviewKey, saveReview } from './reviewCache'
 import { useState } from 'react'
 import { reviewStatus, type ProducerReview } from '@stemproof/ui'
 import { download, enc } from '../catalog/api'
 
 function seen(key: string) {
   try {
-    return Number(localStorage.getItem(key)) || 0
+    return Number(localStorage.getItem(reviewKey(key))) || 0
   } catch {
     return 0
   }
@@ -16,7 +17,7 @@ export function Activity({
   review: ProducerReview
   jump?: ((seconds: number) => void) | undefined
 }) {
-  const key = 'stemproof-review-read-' + r.id
+  const key = 'read-' + r.id
   const [open, expand] = useState(false)
   const [read, mark] = useState(() => seen(key))
   const decisions = r.decisions ?? []
@@ -47,7 +48,7 @@ export function Activity({
         const date = Date.parse(events[0]!.date)
         mark(date)
         try {
-          localStorage.setItem(key, String(date))
+          saveReview(key, String(date))
         } catch {
           /* Session-only read marker. */
         }

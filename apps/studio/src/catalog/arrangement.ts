@@ -29,6 +29,7 @@ import { ARRANGEMENT as net } from '../../../../packages/stellar/src/deployment'
 import { getLimits, importRecording, pack, type Session } from '../audio/arrange'
 import { authorize, download, enc, hex, request, trust } from './api'
 import { resolveCheckoutBrief, type Brief } from './brief'
+import type { Licensing } from '../timeline/projects'
 import { randomId } from '../orders/project'
 import { unhex } from '../keys/keyfile'
 import { ReceiptClient, ReceiptError } from '../receipts/client'
@@ -171,10 +172,8 @@ export function licenseWindow(stems: Listing[]) {
 export async function purchaseMix(
   session: Session,
   wallet: PayoutWallet,
-  client: string,
-  campaign: string,
-  imported?: Brief,
-  projectId?: string,
+  licensing: Licensing,
+  projectId: string,
   password?: string,
 ) {
   if (!session.sources.length || session.sources.length > 16) throw Error('Choose 1 to 16 licensed recordings.')
@@ -187,7 +186,7 @@ export async function purchaseMix(
   const { recipe, packed } = pack(session)
   const { flags, commitment } = JSON.parse(arrangementInputs(recipe, packed))
   const { validFrom, validUntil } = licenseWindow(stems)
-  const brief = resolveCheckoutBrief({ client, campaign, validFrom, validUntil, imported })
+  const brief = resolveCheckoutBrief({ ...licensing, validFrom, validUntil, imported: licensing.brief })
   const locked = stems.some((s) => !(s.grant.allowedFlags & 64))
   const privateTerms = stems.map(({ grant: g, agreement, title }, i) => {
     const required = flags[i] | 3
@@ -236,7 +235,7 @@ export async function purchaseMix(
   if (stems.some((s) => !current.some((x) => x.id === s.id && x.grantSignature === s.grantSignature)))
     throw Error('A listing changed. Refresh the catalog.')
   const saved: Saved = {
-    ...(projectId ? { projectId } : {}),
+    projectId,
     artists: stems.map((s) => s.artistName),
     account,
     txHash,

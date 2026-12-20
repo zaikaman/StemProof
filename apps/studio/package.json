@@ -9,6 +9,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@noble/hashes": "2.5.0",
     "@stemproof/stellar": "workspace:*",
     "@stemproof/ui": "workspace:*",
     "dexie": "4",

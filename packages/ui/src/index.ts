@@ -13,6 +13,7 @@ export { SleevePrint, Instrument } from './SleevePrint'
 export { StatusBadge, type BadgeTone } from './StatusBadge'
 export { AppShell, StudioTheme, type NavGroup, type NavItem } from './AppShell'
 export {
+  restorePreferences,
   useTheme,
   useSidebarCollapsed,
   applyStoredTheme,
@@ -44,5 +45,6 @@ export * from './explorer'
 export * from './expiry'
 export * from './verifierFiles'
 export * from './clientReviews'
+export { DeliveryStatus } from './DeliveryStatus'
 export { purchaseReference, purchaseFileName, type PurchaseFileKind } from './purchaseFiles'
 export { productionPackage } from './productionPackage'

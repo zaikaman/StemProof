@@ -83,7 +83,15 @@ export function briefLabelParts(label: string): { campaign: string; client: stri
   return { campaign: label.slice(0, index), client: label.slice(index + 3) }
 }
 
+export type BriefIds = Pick<Brief, 'campaignId' | 'recipientId'>
+
+export function newBriefIds(): BriefIds {
+  return { campaignId: hexId(), recipientId: hexId() }
+}
+
 export function resolveCheckoutBrief(input: {
+  ids?: BriefIds | undefined
+  useAt?: string | undefined
   imported?: Brief | null | undefined
   client: string
   campaign: string
@@ -109,12 +117,16 @@ export function resolveCheckoutBrief(input: {
   if (!input.client.trim() || !input.campaign.trim()) {
     throw Error('Enter a client and campaign.')
   }
+  const useAt = input.useAt ?? input.validFrom
+  if (!DECIMAL.test(useAt) || BigInt(useAt) < BigInt(input.validFrom) || BigInt(useAt) >= BigInt(input.validUntil)) {
+    throw Error('Choose an intended use date inside the license window.')
+  }
   return validateBrief({
     schema: 'stemproof/brief/1',
-    campaignId: hexId(),
-    recipientId: hexId(),
+    campaignId: input.ids?.campaignId ?? hexId(),
+    recipientId: input.ids?.recipientId ?? hexId(),
     label: input.client.trim() + ' / ' + input.campaign.trim(),
     useCode: 1,
-    useAt: input.validFrom,
+    useAt,
   })
 }

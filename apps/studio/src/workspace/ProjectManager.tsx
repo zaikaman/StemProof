@@ -169,7 +169,7 @@ export function ProjectManager({
           })}
           {term && !matches.length && <p className="sp-field-hint">No matching projects.</p>}
         </div>
-        <p className="sp-field-hint">Drafts and versions stay in this browser.</p>
+        <p className="sp-field-hint">Wallet projects sync automatically. Guest drafts stay on this device.</p>
       </div>
       <section className="project-detail" key={project.id}>
         <div className="project-mobile">
@@ -190,7 +190,7 @@ export function ProjectManager({
             </div>}
           </div>
           {action === 'delete' && other ? <div className="project-edit">
-            <p>Delete this project and its saved versions? Purchases stay in your library.</p>
+            <p>Delete this project and its saved versions, including synced copies? Purchases stay in your library.</p>
             <div className="sg-row">
               <button className={secondary} autoFocus onClick={cancelAction}>Cancel</button>
               <button className={secondary} onClick={() => void run(async () => {

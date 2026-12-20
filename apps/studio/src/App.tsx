@@ -1,3 +1,4 @@
+import { AccountProvider } from './workspace/AccountPanel'
 import { hex, type Stem } from './catalog/api'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { AppShell, PageSkeleton, StudioHeading, navigation } from '@stemproof/ui'
@@ -5,16 +6,18 @@ import { WalletBar, WalletProvider, WalletStatusStrip, useWallet } from './walle
 import './catalog/catalog.css'
 import './workspace/workspace.css'
 
+const Projects = lazy(() => import('./workspace/Projects'))
 const Arrangement = lazy(() => import('./LicensedMix'))
 const StudioWorkspace = lazy(() => import('./StudioWorkspace').then((m) => ({ default: m.StudioWorkspace })))
 const PublishStem = lazy(() => import('./PublishStem').then((m) => ({ default: m.PublishStem })))
 const RecutPanel = lazy(() => import('./recut/RecutPanel').then((m) => ({ default: m.RecutPanel })))
 const Marketplace = lazy(() => import('./marketplace/Marketplace').then((m) => ({ default: m.Marketplace })))
 
-type AppView = 'library' | 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'editor'
+type AppView = 'projects' | 'library' | 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'editor'
 
 function viewFromHash(hash: string): AppView {
   const clean = (hash.split('?')[0] ?? hash).toLowerCase()
+  if (clean === '#projects') return 'projects'
   if (clean === '#library') return 'library'
   if (clean === '#marketplace') return 'marketplace'
   if (clean === '#publish') return 'publish'
@@ -25,7 +28,15 @@ function viewFromHash(hash: string): AppView {
 
 const MusicianDashboard = lazy(() => import('./dashboard/MusicianDashboard').then(m => ({ default: m.MusicianDashboard })))
 
-function StudioAppShell() {
+function StudioAppShell({ status, compact }: { status: React.ReactNode; compact: boolean }) {
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 901px)').matches)
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 901px)')
+    const resize = () => setWide(query.matches)
+    query.addEventListener('change', resize)
+    return () => query.removeEventListener('change', resize)
+  }, [])
+  const inHeader = wide && compact
   const { wallet, error } = useWallet()
   const [route, setRoute] = useState(location.hash)
   const view = viewFromHash(route)
@@ -74,10 +85,11 @@ function StudioAppShell() {
       className="studio-app"
       homeHref="#home"
       groups={navigation(activeNav)}
-      headerLeft={<span className="fc-topbar-title">Stellar Testnet</span>}
+      headerLeft={<><span className="fc-topbar-title">Stellar Testnet</span>{inHeader && status}</>}
       headerRight={<WalletBar />}
     >
       <main className="fc-frame sg">
+        {!inHeader && status}
         {(arrangementMounted || arranging) && <div hidden={!arranging}>
           <Suspense fallback={<PageSkeleton variant="workspace" label="Opening mix…" />}>
             <Arrangement active={arranging} publish={params.has('publish')}/>
@@ -107,6 +119,9 @@ function StudioAppShell() {
             {view === 'dashboard' && account === wallet?.account && <WalletStatusStrip />}
             {error && <p role="alert">{error}</p>}
 
+            {view === 'projects' && <Suspense fallback={<PageSkeleton variant="projects" label="Opening projects…" />}>
+              <Projects />
+            </Suspense>}
             {view === 'marketplace' && (
               <Suspense fallback={<PageSkeleton variant="projects" label="Loading marketplace…" />}>
                 <Marketplace inStudio={inStudio} wallet={wallet} onAddToStudio={handleAddToStudio} />
@@ -132,6 +147,7 @@ function StudioAppShell() {
                     onSelection={setInStudio}
                     wallet={wallet}
                     view={view}
+                    backups={params.has('recovery')}
                     inactive={!studioView}
                     pendingStem={pendingStem}
                     onPendingStemApplied={clearPendingStem}
@@ -149,7 +165,7 @@ function StudioAppShell() {
 export function App() {
   return (
     <WalletProvider>
-      <StudioAppShell />
+      <AccountProvider>{(scope, status, compact) => <StudioAppShell key={scope} status={status} compact={!!compact} />}</AccountProvider>
     </WalletProvider>
   )
 }

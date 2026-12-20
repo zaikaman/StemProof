@@ -7,14 +7,14 @@ import type { Check, Report } from './types'
 
 function verdict(report: Report) {
   const reasons = report.findings.filter((f) => f.status !== 'pass').map((f) => f.reason)
-  if (report.overall === 'pass') return 'Eligible for this brief'
+  if (report.overall === 'pass') return 'Eligible for this brief · Deliver this master'
   if (reasons.includes('EVIDENCE_MISSING')) return 'Add the matching private backup'
   if (report.findings.some((f) => f.check === 'audio' && f.status === 'fail'))
     return 'Audio mismatch. Request the original master.'
   if (reasons.includes('CAMPAIGN_MISMATCH')) return 'Wrong campaign. Request the correct edition.'
   if (reasons.includes('RECIPIENT_MISMATCH')) return 'Wrong client. Request the correct edition.'
   if (reasons.includes('OUT_OF_SCOPE')) return 'Outside license dates. Check the intended use.'
-  return 'Open this file individually to inspect the failed or missing checks.'
+  return 'Open the result to inspect failed or missing checks.'
 }
 function status(report: Report | undefined, key: Check) {
   const rows = report?.findings.filter((f) => f.check === key) ?? []
@@ -24,12 +24,37 @@ function status(report: Report | undefined, key: Check) {
       ? 'Pass'
       : 'Unknown'
 }
-type Row = { name: string; report?: Report; message: string }
+type Row = { master: File; backup?: File | undefined; name: string; report?: Report; message: string }
 const path = (f: File) => f.webkitRelativePath || f.name
-export function Batch({ files }: { files: Inputs }) {
+function exportBatch(rows: Row[]) {
+  const data = {
+    schema: 'stemproof/batch/1',
+    exportedAt: new Date().toISOString(),
+    total: rows.length,
+    eligible: rows.filter(r => r.report?.overall === 'pass').length,
+    results: rows.map(({ name, backup, message, report }) => ({
+      name, backup: backup ? path(backup) : null, message, report: report ?? null,
+    })),
+  }
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+  link.download = 'stemproof-batch.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+}
+
+export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) => void }) {
+  const [filter, setFilter] = useState('all')
+  const [attachments, attach] = useState(new Map<File, File>())
   const [selection, choose] = useState<File[]>([])
   const [rows, show] = useState<Row[]>([])
   const [error, fail] = useState('')
+  const visible = rows.filter(row => filter === 'all' || (row.report?.overall ?? 'unknown') === filter)
+  function reset(files: File[]) {
+    attach(new Map())
+    setFilter('all')
+    choose(files)
+  }
   const { brief, policy, validators } = files
   const ready = brief && policy && validators
   const masters = selection.filter((f) => /\.wav$/i.test(f.name))
@@ -53,7 +78,8 @@ export function Batch({ files }: { files: Inputs }) {
       }
       for (const f of masters) {
         const name = path(f)
-        const pairs = selection.filter(
+        const override = attachments.get(f)
+        const pairs = override ? [override] : selection.filter(
           (b) => path(b).toLowerCase() === name.toLowerCase().replace(/\.wav$/, '.stpf'),
         )
         let row: Row
@@ -62,9 +88,9 @@ export function Batch({ files }: { files: Inputs }) {
           const wav = await read(f, 'wav', signal)
           const backup = pairs[0] ? await read(pairs[0], 'backup', signal) : undefined
           const { report } = await verify({ wav, backup, ...trust }, signal, get, drop)
-          row = { name, report, message: verdict(report) }
+          row = { master: f, backup: pairs[0], name, report, message: verdict(report) }
         } catch (e) {
-          row = { name, message: e instanceof Error ? e.message : 'Cannot read file.' }
+          row = { master: f, backup: pairs[0], name, message: e instanceof Error ? e.message : 'Cannot read file.' }
         }
         if (signal.aborted) return
         show((old) => [...old, row])
@@ -79,9 +105,9 @@ export function Batch({ files }: { files: Inputs }) {
       controller.abort()
       drop()
     }
-  }, [selection, brief, policy, validators])
+  }, [selection, attachments, brief, policy, validators])
   function pick(input: HTMLInputElement) {
-    choose(Array.from(input.files ?? []).filter((f) => /\.(wav|stpf)$/i.test(f.name)))
+    reset(Array.from(input.files ?? []).filter((f) => /\.(wav|stpf)$/i.test(f.name)))
     input.value = ''
   }
   return (
@@ -93,7 +119,7 @@ export function Batch({ files }: { files: Inputs }) {
       <div>
         <p>
           Use the independent brief and trusted settings above. Pair each WAV with a same-name .stpf backup when
-          needed. Checks run locally.
+          needed. Checks run locally. Opening a result replaces the current masters. Reports include filenames and payment details.
         </p>
         <div className="batch-actions">
           <label className="fc-btn fc-btn-secondary fc-btn-sm">
@@ -111,8 +137,20 @@ export function Batch({ files }: { files: Inputs }) {
             Choose files
             <input type="file" multiple accept=".wav,.stpf" onChange={(e) => pick(e.target)} />
           </label>
+          {!!masters.length && <select className="sp-input" aria-label="Filter batch results" value={filter}
+            onChange={e => setFilter(e.target.value)}>
+            <option value="all">All results</option>
+            <option value="pass">Eligible</option>
+            <option value="fail">Failed</option>
+            <option value="unknown">Unresolved</option>
+          </select>}
+          {rows.length > 0 && rows.length === masters.length && ready && (
+            <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => exportBatch(rows)}>
+              Export combined report (JSON)
+            </button>
+          )}
           {!!selection.length && (
-            <button className="fc-btn fc-btn-ghost fc-btn-sm" onClick={() => choose([])}>
+            <button className="fc-btn fc-btn-ghost fc-btn-sm" onClick={() => reset([])}>
               Clear
             </button>
           )}
@@ -130,9 +168,30 @@ export function Batch({ files }: { files: Inputs }) {
                   rows.filter((r) => r.report?.overall === 'pass').length +
                   ' eligible')}
         </p>
-        {rows.map((r, i) => (
+        {rows.length > 0 && !visible.length && <p>No results match this filter.</p>}
+        {visible.map((r, i) => (
           <article key={i}>
-            <strong>{r.name}</strong>
+            <strong>{r.name}
+              {r.report && brief && policy && validators && <button className="fc-btn fc-btn-secondary fc-btn-sm"
+                aria-label={'Open result for ' + r.name} onClick={event => {
+                  const panel = event.currentTarget.closest('details')
+                  if (panel) panel.open = false
+                  open({
+                    brief, policy, validators, 'wav-a': r.master, ...(r.backup && { 'backup-a': r.backup }),
+                  })
+                }}>Open result</button>}
+              {r.backup && <span>Evidence · {r.backup.name}</span>}
+              {r.report?.overall !== 'pass' && <label className="batch-attach fc-btn fc-btn-secondary fc-btn-sm">
+                {r.backup ? 'Replace evidence' : 'Attach evidence'}
+                <input type="file" accept=".stpf" aria-label={'Attach evidence to ' + r.name} onChange={e => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (!file) return
+                  attach(new Map(attachments).set(r.master, file))
+                  setFilter('all')
+                }} />
+              </label>}
+            </strong>
             <span>Audio · {status(r.report, 'audio')}</span>
             <span>Payment · {status(r.report, 'settlement')}</span>
             <span>Scope · {status(r.report, 'scope')}</span>

@@ -24,12 +24,12 @@ export type Feedback = {
   decisionAuthor: string | null
   decisionNote: string | null
   deliveryVersionId: string | null
-  versions: { id: string; label: string; notes: string; durationSeconds: number; versionNumber: number }[]
+  versions: { sourceProject?: string | null; sourceVersion?: string | null; draftDigest?: string | null; id: string; label: string; notes: string; durationSeconds: number; versionNumber: number }[]
   decisions?: { status:ReviewDecision['decision']; versionId:string|null; decidedAt:string; authorName:string; note:string; previewHash:string|null }[]
   comments: ReviewComment[]
   commentCount: number
 }
-export type ProducerReview = Feedback & { id: string; revoked: boolean; lastExpiredAccess?:string|null }
+export type ProducerReview = Feedback & { deliverableAllowed?: boolean; txHash?: string | null; id: string; revoked: boolean; lastExpiredAccess?:string|null }
 export type ClientSession = Feedback & {
   multitrack?:boolean
   deliverableAllowed: boolean

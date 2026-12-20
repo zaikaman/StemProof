@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { expect, test } from 'vitest'
 import { initSync, licenseOrderDigest } from '@stemproof/generated/stemproof.js'
 import type { Saved } from './arrangement'
+import { matchesOrder } from '../timeline/versionStatus'
+import { newBriefIds } from './brief'
 import { backupMix, history, restoreMix } from './mixRecovery'
 
 test('encrypted multitrack recovery retains the historical purchase, requires the payer and rechecks settlement', async () => {
@@ -29,6 +31,15 @@ test('encrypted multitrack recovery retains the historical purchase, requires th
     state: 'settled',
     created: Date.now(),
   }
+  const scope = { client: '', campaign: '', brief: saved.brief }
+  const { ids, recipe } = saved
+  expect(matchesOrder(scope, ids, recipe, saved)).toBe(true)
+  expect(matchesOrder({ ...scope, brief: undefined, ids: saved.brief }, ids, recipe, saved)).toBe(true)
+  expect(matchesOrder({ ...scope, brief: { ...saved.brief, ...newBriefIds() } }, ids, recipe, saved)).toBe(false)
+  expect(matchesOrder({ ...scope, brief: { ...saved.brief, useAt: String(+saved.brief.useAt + 1) } }, ids, recipe, saved)).toBe(false)
+  expect(matchesOrder(scope, ids.toReversed(), recipe, saved)).toBe(false)
+  expect(matchesOrder(scope, ids, recipe.slice(1), saved)).toBe(false)
+  expect(matchesOrder(scope, ids, recipe, { ...saved, state: 'pending' })).toBe(false)
   const password = randomUUID()
   const file = new File([await backupMix(saved, password)], 'purchase.sporder')
   expect(await file.text()).not.toContain(privateTerms[0].agreement)

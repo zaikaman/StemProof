@@ -11,8 +11,8 @@ export class StudioDB extends Dexie {
   favorites!: Table<FavoriteRecord, string>
   collections!: Table<StemCollection, string>
 
-  constructor() {
-    super('stemproof-standing')
+  constructor(suffix = '') {
+    super('stemproof-standing' + suffix)
     // The shipping v1 journal embeds proof bytes in each order.
     this.version(1).stores({ orders: 'txHash,account,created' })
     this.version(2).stores({
@@ -33,4 +33,9 @@ export class StudioDB extends Dexie {
   }
 }
 
+// Payment journals remain indexed by paying wallet, even outside a synced project.
 export const db = new StudioDB()
+export let workspaceDb = db
+export function selectWorkspace(next: StudioDB) {
+  workspaceDb = next
+}

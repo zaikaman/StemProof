@@ -12,6 +12,7 @@ import * as wasm from '../../../generated/stemproof.js'
 import { TESTNET as net, ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
 import { lookup } from '../../../packages/stellar/src/lookup.ts'
 import { consumeVerifiedNonce, mountAuthNonceRoutes } from './authNonce.ts'
+import { studioSync } from './studioSync.ts'
 import { reviews } from './reviews.ts'
 import { synthesizePreviewWav } from './previewAudio.ts'
 import type { Purchase } from '../../../packages/stellar/src/types.ts'
@@ -516,6 +517,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     onError: (c) => c.json({ error: 'Upload exceeds 24 MiB' }, 413),
   })
   app.use('/api/v2/reviews/:token/*', bodyLimit({ maxSize: 16 * 1024 }))
+  app.route('/api/v2/sync', studioSync(sql, storage))
   app.route('/api/v2/reviews', reviews(sql, storage))
   const requestLimit = bodyLimit({ maxSize: 4 * 1024 * 1024 })
   app.use('/api/v2/*', (c, next) =>

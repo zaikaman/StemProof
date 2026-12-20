@@ -6,6 +6,12 @@ $PSNativeCommandUseErrorActionPreference=$false
 if ($Suite -in 'all','core') {
     node "$PSScriptRoot/config.test.mjs"
     if ($LASTEXITCODE) { throw 'Invalid startup checks' }
+    node --test "$PSScriptRoot/test/studioSync.test.ts"
+    if ($LASTEXITCODE) { throw 'Workspace sync checks failed' }
+    pnpm --filter @stemproof/studio build
+    if ($LASTEXITCODE) { throw 'Studio build failed' }
+    node "$PSScriptRoot/test/studioBrowser.mjs"
+    if ($LASTEXITCODE) { throw 'Workspace restore checks failed' }
 }
 $token=[guid]::NewGuid().ToString('N')
 $name="stemproof-test-$token"

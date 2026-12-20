@@ -1,4 +1,5 @@
 import { Activity } from './Activity'
+import { DeliveryStatus } from '@stemproof/ui'
 import { useEffect, useRef, useState } from 'react'
 import { Select, SleevePrint, Unavailable, formatAudioTime, IconX, purchaseFileName, reviewStatus, fetchReview, type ProducerReview, type ReviewLink } from '@stemproof/ui'
 import { WorkspaceFile } from './WorkspaceFile'
@@ -36,7 +37,7 @@ async function audition(v: MixVersion, catalog: Stem[]) {
   header.setUint32(40, pcm.length, true)
   const wav = new Blob([header, new Uint8Array(pcm)], { type: 'audio/wav' })
   return {
-    versionNumber: v.versionNumber, label: v.label, notes: v.notes,
+    sourceProject: v.projectId, sourceVersion: v.id, versionNumber: v.versionNumber, label: v.label, notes: v.notes,
     recipeHex: hex(bytes), durationSeconds: v.arrangement.masterFrames / 48000, wav,
   }
 }
@@ -203,6 +204,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
         return <section className="pw-feedback" key={r.id}>
           <strong>{r.projectTitle}</strong>
           <p>{[reviewStatus[r.status], tag(r.decisionVersionId), r.decisionAuthor].filter(Boolean).join(' · ')}</p>
+          <DeliveryStatus review={r} />
           {r.deliveryVersionId && <p className="sp-field-hint">Licensed delivery · {tag(r.deliveryVersionId)}</p>}
           {mismatch && <p className="sp-alert sp-alert-fail" role="alert">
             Approval mismatch. The client approved {tag(r.decisionVersionId)}, but the licensed delivery is {tag(r.deliveryVersionId)}.

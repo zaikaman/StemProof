@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  AppShell, productionPackage, IconAlert, SleevePrint, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
+  AppShell, DeliveryStatus, productionPackage, IconAlert, SleevePrint, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
   purchaseFileName, reviewKit, reviewRequest, reviewStatus, submitDecision, testnetTxUrl, Unavailable,
   type ClientSession, type ReviewDecision,
 } from '@stemproof/ui'
@@ -112,6 +112,7 @@ export default function ClientReview({ token }: { token: string }) {
   async function deliver(action: 'verify' | 'wav' | 'brief' | 'kit' | 'backup' | 'package') {
     // Recheck access even for locally assembled setup files.
     const latest = await fetchReview(token)
+    setData(latest)
     if (!latest.deliverableAllowed || !latest.reviewKitJson || !latest.briefJson) throw new Unavailable()
     if (latest.status === 'approved' && latest.deliveryVersionId &&
         latest.decisionVersionId !== latest.deliveryVersionId) {
@@ -228,6 +229,7 @@ export default function ClientReview({ token }: { token: string }) {
                 </div>
               </div>
             </section>
+            <DeliveryStatus review={data} />
             {view !== 'Delivery' && warning}
             <div className="cr-columns" hidden={view === 'Delivery'}>
               <section className="fc-band">

@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { ActionDialog, Dialog, IconWallet } from '@stemproof/ui'
 import type { PayoutWallet, WalletId, WalletOption } from '@stemproof/stellar'
+import { flushWorkspace } from '../workspace/flush'
 import { issue } from '../catalog/api'
 import { formatXlm } from '../orders/money'
 
@@ -137,7 +138,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setError('')
     try {
       if (connectedRef.current) {
-        await connectedRef.current.disconnect()
+        await flushWorkspace()
+        await connectedRef.current?.disconnect()
         connectedRef.current = undefined
         setWallet(undefined)
       }
@@ -159,6 +161,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           /* Ignore storage errors. */
         }
       }, walletId)
+      await flushWorkspace()
       connectedRef.current = next
       setWallet(next)
       setPickerOpen(false)
@@ -183,7 +186,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setError('')
     try {
       if (connectedRef.current) {
-        await connectedRef.current.disconnect()
+        await flushWorkspace()
+        await connectedRef.current?.disconnect()
         connectedRef.current = undefined
       }
       setWallet(undefined)
@@ -224,7 +228,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setError('')
     try {
       if (connectedRef.current) {
-        await connectedRef.current.disconnect()
+        await flushWorkspace()
+        await connectedRef.current?.disconnect()
         connectedRef.current = undefined
         setWallet(undefined)
       }
@@ -234,6 +239,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         connectedRef.current = undefined
         setWallet(undefined)
       }, 'session')
+      await flushWorkspace()
       connectedRef.current = next
       setWallet(next)
       try {
@@ -266,7 +272,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           }, 'session')
         }),
       )
-      .then((restored) => {
+      .then(async (restored) => {
+        if (restored && active && !connectedRef.current) await flushWorkspace()
         if (restored && active && !connectedRef.current) {
           connectedRef.current = restored
           setWallet(restored)
@@ -355,7 +362,7 @@ export function WalletBar() {
               <div>
                 <Dialog.Title>Connect wallet</Dialog.Title>
                 <Dialog.Description>
-                  Activate an instant Testnet Session Wallet or connect an external Stellar wallet.
+                  The Testnet session key lives only in this browser. Clearing site data loses it. Connect an external wallet for access across devices.
                 </Dialog.Description>
               </div>
               <Dialog.Close className="fc-btn fc-btn-secondary fc-btn-sm">Close</Dialog.Close>
@@ -423,12 +430,34 @@ export function StudioWallet() {
               <Dialog.Close className="fc-btn fc-btn-secondary fc-btn-sm">Close</Dialog.Close>
             </div>
             <WalletStatusStrip />
+            <RecoveryGuide />
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
       <FundTestnet />
     </div>
   )
+}
+
+export function CheckoutRecovery() {
+  const { wallet } = useWallet()
+  return <p className="sp-field-hint">
+    {wallet?.walletId === 'session'
+      ? 'Clearing this browser or replacing the session key permanently removes signing access. '
+      : 'Keep access to the wallet that pays. '}
+    Encrypted order backups cannot restore wallet keys. <a href="#library?recovery">Backups and recovery</a>
+  </p>
+}
+
+export function RecoveryGuide() {
+  return <details className="recovery-guide">
+    <summary>What can I recover?</summary>
+    <div>
+      <p>Disconnecting keeps your Testnet session key in this browser. Reconnect here with Testnet wallet. Clearing site data or replacing that key permanently removes signing access. A new session uses a different account.</p>
+      <p>After storage loss, reconnect the same external wallet and import your encrypted Library backup with its passphrase. Export Quick mix and multitrack orders separately. A transaction hash alone cannot restore private terms, recordings or wallet keys.</p>
+      <p>Save your WAV, matching evidence and brief separately for offline checks. A multitrack project file restores audio and edits only. Local drafts, versions and campaign fields are lost if you clear storage.</p>
+    </div>
+  </details>
 }
 
 export function WalletStatusStrip() {

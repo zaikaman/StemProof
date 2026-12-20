@@ -1,8 +1,10 @@
+import { draftIdentity, versionStatus } from './timeline/versionStatus'
 import { Overview } from './timeline/Overview'
 import { Activity } from './workspace/Activity'
 import { duration, pack } from './audio/arrange'
 import { createReviewLink, listProducerReviews, hex, revokeReviewLink } from './catalog/api'
 import { type ProducerReview, type ReviewLink } from '@stemproof/ui'
+import { DeliveryStatus, unixSecondsToUtcInput, utcInputToUnixSeconds } from '@stemproof/ui'
 import { original, type Licensing } from './timeline/projects'
 import { renewMix, editRights, requiredEdits, resetEdit } from './catalog/arrangement'
 import { useEffect, useRef, useState } from 'react'
@@ -17,7 +19,7 @@ import {
   formatUtcSeconds,
 } from '@stemproof/ui'
 import Arrangement from './Arrangement'
-import { useWallet } from './wallet/WalletContext'
+import { CheckoutRecovery, useWallet } from './wallet/WalletContext'
 import {
   collect,
   history,
@@ -43,21 +45,6 @@ import { readBriefFile } from './catalog/brief'
 
 const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
 const primary = 'fc-btn fc-btn-primary'
-function rememberReview(id: string, project: string | undefined) {
-  if (project)
-    try {
-      localStorage.setItem('stemproof-review-project-' + id, project)
-    } catch {
-      /* Feedback remains available without local navigation. */
-    }
-}
-function reviewProject(id: string) {
-  try {
-    return localStorage.getItem('stemproof-review-project-' + id)
-  } catch {
-    return null
-  }
-}
 const panels = {
   activity: [
     'Review inbox',
@@ -213,6 +200,14 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
   return (
     <Arrangement
       active={active}
+      versionInfo={{
+        status: row => wallet ? versionStatus(row, orders, reviews) : 'Connect the paying wallet to check approval and licenses',
+        refresh: wallet ? async () => {
+          const [links, purchases] = await Promise.all([listProducerReviews(wallet), history(wallet.account)])
+          inbox(links)
+          save(purchases)
+        } : undefined,
+      }}
       market={(session, add, invalid, replace, update, project, draft, newProject, seek) => {
         const { id: projectId, name: projectName, licensing, setLicensing } = project
         const { client, campaign, brief } = licensing
@@ -235,6 +230,9 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
         const prices = selected.map((s) => (s.grant.payee === account ? '0' : s.grant.minPrice))
         const total = totalStroops(prices)
         const dates = selected.length ? licenseWindow(selected) : undefined
+        const useAt = brief?.useAt ?? licensing.useAt
+        const outside = useAt ? selected.filter(({ grant }) =>
+          +useAt < +grant.validFrom || +useAt >= +grant.validUntil) : []
         const issue =
           session.sources.length !== selected.length
             ? 'Remove local files or select each local clip to register or replace it.'
@@ -244,8 +242,9 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                 ? 'Check your clip times before licensing.'
                 : dates && +dates.validUntil <= +dates.validFrom
                   ? 'These licenses no longer overlap. Choose another recording.'
-                  : dates && brief && (+brief.useAt < +dates.validFrom || +brief.useAt >= +dates.validUntil)
-                    ? 'The brief’s use date falls outside the license period. Check the date with your client.'
+                  : dates && useAt !== undefined && (!useAt || +useAt < +dates.validFrom || +useAt >= +dates.validUntil)
+                    ? outside.length ? 'The intended use falls outside the license period for ' + outside.map(s => s.title).join(', ') + '.'
+                      : 'Choose an intended use time at or after the license start.'
                     : total === 0n
                       ? 'Include a paid recording from another wallet.'
                       : ''
@@ -268,10 +267,11 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                     Last expired access · {new Date(r.lastExpiredAccess).toLocaleString()}
                   </span>
                 )}
+                <DeliveryStatus review={r} />
                 <Activity
                   review={r}
                   jump={
-                    reviewProject(r.id) === projectId && session.clips.length && typeof AudioContext !== 'undefined'
+                    r.versions.some(v => v.sourceProject === projectId) && session.clips.length && typeof AudioContext !== 'undefined'
                       ? (seconds) => {
                           setPanel(undefined)
                           seek(seconds)
@@ -472,7 +472,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                 </div>
                                 <p>
                                   Share only with permission. This uploads the stereo draft, including local tracks,
-                                  for 72 hours. The private backup and license stay on your device.
+                                  for 72 hours. The review excludes private backups and licenses.
                                 </p>
                                 {!link ? (
                                   <button
@@ -488,6 +488,8 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                           expiresInHours: 72,
                                           versions: [
                                             {
+                                              sourceProject: projectId,
+                                              draftDigest: draftIdentity({ licensing, session }),
                                               versionNumber: 1,
                                               label: (projectName.trim() || 'Draft').slice(0, 80),
                                               notes: 'Multitrack listening draft',
@@ -497,7 +499,6 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                             },
                                           ],
                                         })
-                                        rememberReview(result.id, projectId)
                                         share(result)
                                       }, 'Authorizing review…')
                                     }
@@ -579,7 +580,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                 <div className="ar-brief-head">
                                   <strong>Campaign brief</strong>
                                   {brief ? (
-                                    <button className={secondary} onClick={() => setLicensing({ client, campaign })}>
+                                    <button className={secondary} onClick={() => setLicensing({ ...licensing, brief: undefined })}>
                                       Remove brief
                                     </button>
                                   ) : (
@@ -594,7 +595,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                           e.target.value = ''
                                           if (file)
                                             void run(
-                                              async () => setLicensing({ client, campaign, brief: await readBriefFile(file) }),
+                                              async () => setLicensing({ ...licensing, brief: await readBriefFile(file) }),
                                               'Reading brief…',
                                             )
                                         }}
@@ -615,7 +616,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                       <input
                                         className="sp-input"
                                         value={client}
-                                        onChange={(e) => setLicensing({ client: e.target.value, campaign })}
+                                        onChange={(e) => setLicensing({ ...licensing, client: e.target.value })}
                                         maxLength={55}
                                       />
                                     </label>
@@ -624,12 +625,33 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                       <input
                                         className="sp-input"
                                         value={campaign}
-                                        onChange={(e) => setLicensing({ client, campaign: e.target.value })}
+                                        onChange={(e) => setLicensing({ ...licensing, campaign: e.target.value })}
                                         maxLength={60}
                                       />
                                     </label>
                                   </div>
                                 )}
+                                {!brief && dates && <label>
+                                  Intended use (UTC)
+                                  <input type="datetime-local" className="sp-input" step="1" aria-label="Intended use (UTC)"
+                                    min={unixSecondsToUtcInput(dates.validFrom)}
+                                    max={unixSecondsToUtcInput(+dates.validUntil - 1)}
+                                    aria-invalid={useAt !== undefined && (!useAt || +useAt < +dates.validFrom || +useAt >= +dates.validUntil)}
+                                    value={unixSecondsToUtcInput(useAt)}
+                                    onChange={e => setLicensing({ ...licensing, useAt: e.target.value
+                                      ? utcInputToUnixSeconds(e.target.value) : undefined })} />
+                                </label>}
+                                {!brief && useAt && <button className={secondary} onClick={() =>
+                                    setLicensing({ ...licensing, useAt: undefined })}>Use license start</button>}
+                                {dates && <p role="status" className="sp-field-hint">
+                                  Starts {formatUtcSeconds(dates.validFrom)}. Use this mix before {formatUtcSeconds(dates.validUntil)}.
+                                  {' '}{outside.length ? 'Not covered by ' + outside.map(s => s.title).join(', ') + '.'
+                                    : selected.length !== session.sources.length ? 'Local files still need terms.'
+                                    : +(useAt ?? dates.validFrom) < +dates.validFrom || +(useAt ?? dates.validFrom) >= +dates.validUntil
+                                      ? 'Outside the checkout window.'
+                                      : 'All recordings cover ' + (useAt ? 'the intended time.' : 'the license start (default).')}
+                                </p>}
+                                <CheckoutRecovery />
                                 <label className="ar-consent">
                                   <input
                                     type="checkbox"
@@ -639,11 +661,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                   />
                                   I confirm the campaign and recipient for this mix.
                                 </label>
-                                {dates && (
-                                  <p className="sp-field-hint">
-                                    Use this mix before {formatUtcSeconds(dates.validUntil)}.
-                                  </p>
-                                )}
+
                                 <p className="sp-field-hint">
                                   This browser stores your private order. Back it up in Library before switching
                                   devices. Delivery needs one approval per original and one edition signature.
@@ -715,9 +733,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                           const order = await purchaseMix(
                                             session,
                                             wallet,
-                                            client,
-                                            campaign,
-                                            brief,
+                                            licensing,
                                             projectId,
                                             password,
                                           )
@@ -767,11 +783,10 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                 link={handoff}
                                 publish={(input) =>
                                   void run(async () => {
-                                    const result = await createReviewLink(wallet!, input)
-                                    rememberReview(
-                                      result.id,
-                                      orders.find((o) => o.txHash === files.files.txHash)?.projectId,
-                                    )
+                                    const sourceProject = orders.find(o => o.txHash === files.files.txHash)?.projectId
+                                    const result = await createReviewLink(wallet!, {
+                                      ...input, versions: input.versions.map(v => sourceProject ? { ...v, sourceProject } : v),
+                                    })
                                     setHandoff(result)
                                   }, 'Verifying the master, originals and ledger evidence…')
                                 }

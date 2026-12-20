@@ -11,6 +11,7 @@ export const AUTH_ACTIONS = [
   'download_original',
   'create_review',
   'list_reviews',
+  'sync_workspace',
   'revoke_review',
 ] as const
 

@@ -582,7 +582,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
                   <button key={name} type="button" title={name} aria-label={name} aria-pressed={rows === !!i}
                     onClick={() => {
                       setRows(!!i)
-                      try { localStorage.setItem('sp-catalog-view', i ? 'list' : 'covers') } catch { /* In-memory only. */ }
+                      try { localStorage.setItem('sp-catalog-view', i ? 'list' : 'covers'); window.dispatchEvent(new Event('stemproof-preferences')) } catch { /* In-memory only. */ }
                     }}>
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                       <path d={i ? 'M1 2h14v2H1zM1 7h14v2H1zM1 12h14v2H1z' : 'M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z'} />

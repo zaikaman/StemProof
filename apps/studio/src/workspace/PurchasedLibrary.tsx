@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { IconWallet, IconDownload, IconExternalLink, SoundField, StatusBadge, StudioHeading, testnetTxUrl } from '@stemproof/ui'
 import { RecordingCover } from '../catalog/RecordingCover'
 import { LicenseFace } from '../catalog/LicenseFace'
-import { useWallet } from '../wallet/WalletContext'
+import { RecoveryGuide, useWallet } from '../wallet/WalletContext'
 import { parts } from '../catalog/api'
 import type { Journal } from '../catalog/payment'
 import { recutEligibility } from '../recut/eligibility'
@@ -13,6 +13,7 @@ import { RecoveryDialog } from './RecoveryDialog'
 import { licenseStatus } from './store'
 
 type Props = {
+  backups: boolean
   account: string | undefined
   orders: Journal[]
   remote: { tx_hash: string; ledger: number }[]
@@ -31,7 +32,7 @@ export function licenseWindow(entry: Journal) {
 }
 const timestamp = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 19).replace('T', ' ')
 
-export function PurchasedLibrary({ account, orders, remote, onExport, onLicense, onOrdersChanged, busy }: Props) {
+export function PurchasedLibrary({ backups, account, orders, remote, onExport, onLicense, onOrdersChanged, busy }: Props) {
   const { setPickerOpen } = useWallet()
   const [query, search] = useState('')
   const [mixes,setMixes]=useState<Saved[]>([])
@@ -56,14 +57,36 @@ export function PurchasedLibrary({ account, orders, remote, onExport, onLicense,
     j.brief.label, j.clientName, j.campaignName, ...j.stems.flatMap(s => [s.title, s.artistName]),
   ].some(value => value?.toLowerCase().includes(term)))
   const elsewhere = remote.filter(r => !settled.some(j => j.txHash === r.tx_hash))
-  return <>
-    <StudioHeading title="Purchased library" actions={account && <div className="library-recovery-tools" key={account}>
+  const tools = account && <div className="library-recovery-tools" key={account}>
       <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#studio?mode=arrange&orders">Multitrack orders &amp; recovery</a>
       {orders.some(j => j.account === account) && <RecoveryDialog account={account} mode="export" disabled={opening || busy} />}
       <RecoveryDialog account={account} mode="import" disabled={opening || busy} onImported={() => onOrdersChanged?.()} />
-    </div>}>
-      <p>{account ? 'Private orders stay in this browser. Export a recovery file before switching devices.' : 'Track license dates and download your masters.'}</p>
+    </div>
+  if (backups) return <>
+    <StudioHeading title="Backups and recovery" actions={<a className="fc-btn fc-btn-secondary" href="#library">Back to library</a>}>
+      <p>Keep the paying wallet, recovery file and passphrase accessible. No StemProof file restores a wallet key.</p>
     </StudioHeading>
+    <section className="fc-band sg-form recovery-files">
+      <h2>Wallet access</h2>
+      <p>Only the paying wallet can sign and unlock protected recordings. Disconnecting keeps the Testnet key in this browser. Replacing the key or clearing site data permanently loses that session. An external wallet can reconnect on another device.</p>
+      <h2>Restore a purchase</h2>
+      <p><strong>.stemproof</strong> · Quick mix orders, private terms and briefs for one wallet.</p>
+      <p><strong>.sporder</strong> · One multitrack order. Recheck the payment after importing. Both formats need their passphrase and the original wallet for delivery.</p>
+      {tools || <button className="fc-btn fc-btn-secondary" onClick={() => setPickerOpen(true)}>Connect paying wallet</button>}
+      <h2>Restore a mix</h2>
+      <p><strong>.spmix</strong> · One arrangement with private recordings and catalog previews. Save each version separately. Client fields, review links, licenses and project history stay separate.</p>
+      <a href="#studio?mode=arrange&projects">Open multitrack project files</a>
+      <h2>Verify without the wallet</h2>
+      <p><strong>.stpf</strong> · Private evidence for the matching WAV. Keep both files together.</p>
+      <p><strong>.spteam</strong> · Review policy and validators. Confirm them independently and supply the intended campaign’s <strong>brief.json</strong>.</p>
+      <a href="#verify">Open verifier</a>
+    </section>
+  </>
+  return <>
+    <StudioHeading title="Purchased library" actions={tools}>
+      <p>{account ? 'Keep an independent recovery file for your purchases.' : 'Track license dates and download your masters.'}</p>
+    </StudioHeading>
+    <div className="fc-band sg-row"><a className="fc-btn fc-btn-secondary fc-btn-sm" href="#library?recovery">Backups and recovery</a><RecoveryGuide /></div>
     {error && <p role="alert">{error}</p>}
     {!count && !elsewhere.length && <section className="sp-card studio-start">
       <SoundField scene="review" />

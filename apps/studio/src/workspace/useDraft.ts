@@ -1,3 +1,4 @@
+import { registerDraft } from './flush'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   activate, autosaver, newProject, subscribeProjectChanges, type Draft, type Project,
@@ -99,6 +100,8 @@ export function useDraft(draft: Draft | undefined) {
   const flush = useCallback(async () => {
     await saver.flush()
   }, [saver])
+
+  useEffect(() => registerDraft(flush), [flush])
 
   return { project, setProject, saver, storage, conflict, setConflict, flush }
 }

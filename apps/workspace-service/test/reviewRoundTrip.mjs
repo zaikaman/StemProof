@@ -43,6 +43,8 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
     wallet, resourceId: wallet, action: 'create_review',
   }))).json()
   assert.equal(message, ['StemProof: authorize create_review', wallet, wallet, nonce].join('\n'))
+  const sourceProject = crypto.randomUUID()
+  const sourceVersions = previews.map(() => crypto.randomUUID())
   const body = new FormData()
   body.set('metadata', JSON.stringify({
     wallet, nonceId, signature: Buffer.from(await payer.signMessage(Buffer.from(message))).toString('hex'),
@@ -50,7 +52,7 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
     orderId: manifest.purchase.orderId, orderDigest: report.context.orderDigest, txHash: manifest.edition.transactionHash,
     briefJson: JSON.stringify(brief), reviewKitJson: JSON.stringify({ policy: JSON.stringify(policy), validators }),
     deliverableAllowed: true, deliveryIndex: previews.length - 1,
-    versions: previews.map(({ audio, ...v }, i) => ({ versionNumber: i + 1, ...v })),
+    versions: previews.map(({ audio, ...v }, i) => ({ versionNumber: i + 1, sourceProject, sourceVersion: sourceVersions[i], ...v })),
   }))
   previews.forEach(({ audio }, i) => body.set('v' + i, new Blob([audio]), 'preview.wav'))
   body.set('deliverable', new Blob([wav]), 'licensed.wav')
@@ -58,6 +60,13 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
   const link = 'reviews/' + token
   const review = await (await call(link)).json()
   assert.equal(review.versions.length, previews.length)
+  assert.ok(review.versions.every(v => !('sourceProject' in v) && !('sourceVersion' in v)))
+  const proof = await (await call('auth/nonce', encode({ wallet, resourceId: wallet, action: 'list_reviews' }))).json()
+  const signature = Buffer.from(await payer.signMessage(Buffer.from(proof.message))).toString('hex')
+  const inbox = await (await call('reviews?' + new URLSearchParams({ wallet, nonceId: proof.nonceId, signature }))).json()
+  const own = inbox.find(row => row.versions[0]?.id === review.versions[0].id)
+  assert.deepEqual(own.versions.map(v => v.sourceVersion), sourceVersions)
+  assert.ok(own.versions.every(v => v.sourceProject === sourceProject))
   for (const [i, version] of review.versions.entries()) {
     const audio = await (await call(link + '/versions/' + version.id + '/audio')).arrayBuffer()
     assert.equal(sha(Buffer.from(audio)), sha(previews[i].audio))

@@ -1,4 +1,4 @@
-import { db as studioDb } from '../orders/db'
+import { db as guest, workspaceDb as studioDb } from '../orders/db'
 
 export interface FavoriteRecord {
   stemId: string
@@ -15,8 +15,8 @@ export interface StemCollection {
 
 const STORAGE_KEY = 'stemproof.marketplace.v1'
 
-let dbInstance: typeof studioDb | null = typeof indexedDB === 'undefined' ? null : studioDb
-const getDb = () => dbInstance
+let fallback = typeof indexedDB === 'undefined'
+const getDb = () => fallback && studioDb === guest ? null : studioDb
 
 type FallbackState = {
   favorites: FavoriteRecord[]
@@ -58,7 +58,8 @@ export async function listFavorites(): Promise<FavoriteRecord[]> {
     try {
       return await db.favorites.orderBy('addedAt').reverse().toArray()
     } catch {
-      dbInstance = null
+      if (db !== guest) throw Error('Could not access account favorites.')
+      fallback = true
     }
   }
   return [...readFallback().favorites].sort((a, b) => b.addedAt - a.addedAt)
@@ -70,7 +71,8 @@ export async function isFavorite(stemId: string): Promise<boolean> {
     try {
       return Boolean(await db.favorites.get(stemId))
     } catch {
-      dbInstance = null
+      if (db !== guest) throw Error('Could not access account favorites.')
+      fallback = true
     }
   }
   return readFallback().favorites.some((f) => f.stemId === stemId)
@@ -90,7 +92,8 @@ export async function toggleFavorite(stemId: string): Promise<boolean> {
         return true
       })
     } catch {
-      dbInstance = null
+      if (db !== guest) throw Error('Could not access account favorites.')
+      fallback = true
     }
   }
   const state = readFallback()
@@ -111,7 +114,8 @@ export async function listCollections(): Promise<StemCollection[]> {
     try {
       return await db.collections.orderBy('updatedAt').reverse().toArray()
     } catch {
-      dbInstance = null
+      if (db !== guest) throw Error('Could not access account favorites.')
+      fallback = true
     }
   }
   return [...readFallback().collections].sort((a, b) => b.updatedAt - a.updatedAt)
@@ -140,7 +144,8 @@ export async function createCollection(name: string, initialStemIds: string[] = 
       await db.collections.put(next)
       return next
     } catch {
-      dbInstance = null
+      if (db !== guest) throw Error('Could not access account favorites.')
+      fallback = true
     }
   }
   const state = readFallback()
@@ -156,7 +161,8 @@ export async function deleteCollection(id: string): Promise<void> {
       await db.collections.delete(id)
       return
     } catch {
-      dbInstance = null
+      if (db !== guest) throw Error('Could not access account favorites.')
+      fallback = true
     }
   }
   const state = readFallback()
@@ -177,7 +183,8 @@ export async function addStemToCollection(collectionId: string, stemId: string):
         return updated
       })
     } catch {
-      dbInstance = null
+      if (db !== guest) throw Error('Could not access account favorites.')
+      fallback = true
     }
   }
   const state = readFallback()
@@ -205,7 +212,8 @@ export async function removeStemFromCollection(collectionId: string, stemId: str
         return updated
       })
     } catch {
-      dbInstance = null
+      if (db !== guest) throw Error('Could not access account favorites.')
+      fallback = true
     }
   }
   const state = readFallback()

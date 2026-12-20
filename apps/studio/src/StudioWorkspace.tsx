@@ -33,7 +33,7 @@ import { blocked } from './catalog/rules'
 import { findConflictReplacements, rankCompanions } from './catalog/compatibility'
 import { briefLabelParts, readBriefFile, type Brief } from './catalog/brief'
 import type { Journal } from './catalog/payment'
-import { StudioWallet, useWallet } from './wallet/WalletContext'
+import { CheckoutRecovery, StudioWallet, useWallet } from './wallet/WalletContext'
 import { ReviewShareModal } from './workspace/ReviewShareModal'
 import { ProjectManager } from './workspace/ProjectManager'
 import { PurchasedLibrary, licenseWindow } from './workspace/PurchasedLibrary'
@@ -51,12 +51,13 @@ const Delivery = lazy(() => import('./catalog/Delivery').then((m) => ({ default:
 type Props = {
   onSelection?: (ids: string[]) => void
   view?: string
+  backups?: boolean
   wallet: PayoutWallet | undefined
   inactive?: boolean
   pendingStem?: Stem | null
   onPendingStemApplied?: () => void
 }
-export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive = false, pendingStem, onPendingStemApplied }: Props) {
+export function StudioWorkspace({ onSelection, wallet, backups = false, view = 'studio', inactive = false, pendingStem, onPendingStemApplied }: Props) {
   const { busy: walletBusy, connectSession, setPickerOpen } = useWallet()
   const spindle = useRef<HTMLDivElement>(null)
   const focusPart = useRef<number | null>(null)
@@ -184,6 +185,20 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
     restore(row, resolveStems(row.stemIds, catalog))
     setReview(reviewLicense)
   }
+
+  useEffect(() => {
+    if (inactive || view !== 'studio' || !catalog.length) return
+    const id = new URLSearchParams(location.hash.split('?')[1]).get('project')
+    if (!id) return
+    window.history.replaceState(window.history.state, '', '#studio')
+    let cancelled = false
+    void getProject(id).then(next => {
+      if (cancelled) return
+      if (!next) throw Error('Quick mix unavailable. Return to Projects and choose another mix.')
+      return selectProject(next)
+    }).catch(e => { if (!cancelled) fail(issue(e)) })
+    return () => { cancelled = true }
+  }, [inactive, view, catalog])
 
   async function renameCurrentProject(title: string) {
     if (!project) throw Error('Open a project first.')
@@ -722,7 +737,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
           onRestoreSnapshot={restoreSnapshot} />
       )}
       {view === 'library' && !active && (
-        <PurchasedLibrary account={wallet?.account} orders={local} remote={remote}
+        <PurchasedLibrary backups={backups} account={wallet?.account} orders={local} remote={remote}
           onExport={open} onLicense={licenseAgain} onOrdersChanged={refreshOrders} busy={busy || !catalog.length} />
       )}
       {active && (
@@ -733,7 +748,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
       )}
       <div hidden={!!active || view === 'library'}>
         {!recovery && <StudioHeading
-          title={review ? 'Review license' : 'Licensing studio'}
+          title={review ? 'Review license' : 'Quick mix'}
           actions={review && (
             <div className="sg-row">
               {!inactive && !active && <StudioWallet />}
@@ -746,7 +761,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
         >
           <Turntable spindle={spindle} />
           <div className="sg-row sg-audio-quality">
-            {!review && !busy && <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#studio?mode=arrange"><IconLayers size={15}/>Multitrack mix</a>}
+            {!review && !busy && <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#studio?mode=arrange"><IconLayers size={15}/>Multitrack Studio</a>}
             {project && <button ref={projectButton} type="button" className="fc-btn fc-btn-sm pw-project"
               title="Switch projects and manage versions" aria-label={'Projects · ' + project.title}
               aria-haspopup="dialog" aria-expanded={projectsOpen} disabled={busy}
@@ -1098,6 +1113,7 @@ export function StudioWorkspace({ onSelection, wallet, view = 'studio', inactive
                     self-transfer.
                   </p>
                 )}
+                <CheckoutRecovery />
                 <button
                   className="fc-btn fc-btn-primary license-pay"
                   disabled={

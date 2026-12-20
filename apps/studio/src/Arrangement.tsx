@@ -22,6 +22,7 @@ const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
 const primary = 'fc-btn fc-btn-primary'
 
 type Props = {
+  versionInfo?: import('./timeline/ProjectShelf').VersionInfo
   active: boolean
   onBack?: () => void
   market?: (
@@ -46,7 +47,7 @@ type Props = {
   }
 }
 
-export default function Arrangement({ active, onBack, market }: Props) {
+export default function Arrangement({ active, onBack, market, versionInfo }: Props) {
   const [solo, setSolo] = useState(-1)
   const [copied, copy] = useState<{ clip: Placement; source: Recording }>()
   const [cue, setCue] = useState<{ seconds: number }>()
@@ -64,7 +65,7 @@ export default function Arrangement({ active, onBack, market }: Props) {
   const project = useProject(active, busy, () => {
     listen('')
     report('')
-  })
+  }, versionInfo)
   const { session, selected, select, update } = project
   const { sources, tracks, clips } = session
   useEffect(() => setSolo(-1), [sources])
@@ -245,7 +246,7 @@ export default function Arrangement({ active, onBack, market }: Props) {
   return (
     <>
       <StudioHeading
-        title="Multitrack mix"
+        title="Multitrack Studio"
         actions={
           <>
             {project.controls}
@@ -258,7 +259,7 @@ export default function Arrangement({ active, onBack, market }: Props) {
             ) : (
               <a href="#studio" className={secondary}>
                 <IconArrowLeft size={15} />
-                Licensing studio
+                Quick mix
               </a>
             )}
           </>

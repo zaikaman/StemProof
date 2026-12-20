@@ -151,3 +151,34 @@ CREATE TABLE IF NOT EXISTS recording_reports (
 CREATE UNIQUE INDEX IF NOT EXISTS recording_report_open
   ON recording_reports(stem_id, reporter_wallet) WHERE reviewed_at IS NULL;
 ALTER TABLE review_links ADD COLUMN IF NOT EXISTS last_expired_access timestamptz;
+
+-- Only encrypted workspace data leaves the editor. A revision commits all object references together.
+CREATE TABLE IF NOT EXISTS studio_workspaces (
+  wallet text PRIMARY KEY,
+  revision integer NOT NULL DEFAULT 0,
+  envelope text,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+-- A random key is stored separately in the private bucket. Never replace a missing key.
+ALTER TABLE studio_workspaces ADD COLUMN IF NOT EXISTS key_id uuid;
+CREATE TABLE IF NOT EXISTS studio_sessions (
+  digest text PRIMARY KEY,
+  wallet text NOT NULL REFERENCES studio_workspaces(wallet),
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS studio_sessions_expiry ON studio_sessions(expires_at);
+CREATE TABLE IF NOT EXISTS studio_objects (
+  id uuid PRIMARY KEY,
+  wallet text NOT NULL REFERENCES studio_workspaces(wallet),
+  bytes integer NOT NULL CHECK (bytes BETWEEN 29 AND 4194304),
+  ready boolean NOT NULL DEFAULT false,
+  discard_after timestamptz DEFAULT now() + interval '1 day'
+);
+CREATE INDEX IF NOT EXISTS studio_objects_owner ON studio_objects(wallet);
+CREATE INDEX IF NOT EXISTS studio_objects_expiry ON studio_objects(discard_after);
+
+-- Producer navigation only. These fields never authorize licensed delivery.
+ALTER TABLE review_versions
+  ADD COLUMN IF NOT EXISTS source_project uuid,
+  ADD COLUMN IF NOT EXISTS source_version uuid,
+  ADD COLUMN IF NOT EXISTS draft_digest text;

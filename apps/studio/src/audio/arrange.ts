@@ -58,6 +58,10 @@ export function pack(s: Session) {
     packed.set(source.pcm, offset + 4)
     offset += 4 + source.pcm.length
   }
+  return { packed, recipe: encodeRecipe(s) }
+}
+
+export function encodeRecipe(s: Pick<Session, 'tracks' | 'clips'> & { sources: readonly unknown[] }) {
   const fades = s.clips.some((c) => c.fadeIn || c.fadeOut)
   const recipe = new Uint8Array(10 + 7 * s.tracks.length + (fades ? 22 : 14) * s.clips.length)
   const v = new DataView(recipe.buffer)
@@ -66,7 +70,7 @@ export function pack(s: Session) {
   recipe[6] = s.sources.length
   recipe[7] = s.tracks.length
   v.setUint16(8, s.clips.length)
-  offset = 10
+  let offset = 10
   for (const t of s.tracks) {
     v.setUint32(offset, t.gain)
     v.setInt16(offset + 4, t.pan)
@@ -84,5 +88,5 @@ export function pack(s: Session) {
       offset += 4
     }
   }
-  return { recipe, packed }
+  return recipe
 }

@@ -114,6 +114,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
   const [active, setActive] = useState<Slot>('a')
   const [packageError, reportPackage] = useState('')
   const campaignPicker = useRef<HTMLInputElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const request = useRef(0)
   async function loadFiles(files: File[]) {
     reportPackage('')
@@ -290,6 +291,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
         }}
       >
         <StudioHeading
+          headingRef={heading}
           actions={
             <div className="campaign-open">
               <div className="flex flex-wrap items-center gap-2">
@@ -389,7 +391,18 @@ export function Review({ brief = false }: { brief?: boolean }) {
             </div>
           )}
         </StudioHeading>
-        <Batch files={session.files} />
+        <Batch files={session.files} open={inputs => {
+          request.current++
+          editFiles(undefined)
+          reportPackage('')
+          showCompare(false)
+          setActive('a')
+          session.replace(inputs)
+          requestAnimationFrame(() => {
+            heading.current?.focus()
+            heading.current?.scrollIntoView({ block: 'center' })
+          })
+        }} />
         <section className="fc-console console-band">
           {packageError && (
             <p role="alert" className="sp-alert sp-alert-fail">
