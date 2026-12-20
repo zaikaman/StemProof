@@ -716,6 +716,34 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     c.header('Cache-Control', 'public, max-age=3')
     return c.json(rawRows.map(formatStemRow))
   })
+  const operator=(account:string)=>process.env.REPORT_OPERATORS?.split(',').map(x=>x.trim()).includes(account)
+  app.post('/api/v2/reports',async c=>{
+    const proof=authorization.extend({wallet}).parse(await c.req.json().catch(()=>null))
+    if(!await consumeVerifiedNonce(sql,{...proof,action:'list_reports',resourceId:proof.wallet}))return c.json({error:'Unauthorized'},403)
+    const reports=await sql`select r.id,s.title,r.stem_id,r.submitted_at,r.reviewed_at,r.resolution
+      from recording_reports r join catalog_stems s on s.id=r.stem_id
+      where r.reporter_wallet=${proof.wallet} and s.checkout_contract=${checkout} and s.network_id=${networkId}
+      order by r.submitted_at desc,r.id`
+    return c.json({reports,operator:!!operator(proof.wallet)})
+  })
+  app.post('/api/v2/reports/queue',async c=>{
+    const proof=authorization.extend({wallet}).parse(await c.req.json().catch(()=>null))
+    if(!operator(proof.wallet)||!await consumeVerifiedNonce(sql,{...proof,action:'review_reports',resourceId:proof.wallet}))return c.json({error:'Unauthorized'},403)
+    return c.json(await sql`select r.id,s.title,r.stem_id,r.submitted_at,r.statement,r.reporter_wallet
+      from recording_reports r join catalog_stems s on s.id=r.stem_id
+      where r.reviewed_at is null and s.checkout_contract=${checkout} and s.network_id=${networkId}
+      order by r.submitted_at,r.id`)
+  })
+  app.post('/api/v2/reports/:id/close',async c=>{
+    const id=uuid.parse(c.req.param('id'))
+    const {resolution,internal,...proof}=authorization.extend({wallet,resolution:shortText(1500),internal:shortText(1500)}).parse(await c.req.json().catch(()=>null))
+    const resourceId=id+'/'+createHash('sha256').update(JSON.stringify([resolution,internal])).digest('hex')
+    if(!operator(proof.wallet)||!await consumeVerifiedNonce(sql,{...proof,action:'close_report',resourceId}))return c.json({error:'Unauthorized'},403)
+    const [closed]=await sql`update recording_reports r set reviewed_at=now(),reviewed_by=${proof.wallet},resolution=${resolution},internal_note=${internal}
+      from catalog_stems s where r.id=${id} and r.reviewed_at is null and r.stem_id=s.id
+      and s.checkout_contract=${checkout} and s.network_id=${networkId} returning r.id`
+    return closed?c.json(closed):c.json({error:'Unavailable or already reviewed'},409)
+  })
   app.post('/api/v2/stems/:id/report', async c => {
     const id = uuid.parse(c.req.param('id'))
     const { statement, ...proof } = authorization.extend({ wallet, statement: shortText(1500) })

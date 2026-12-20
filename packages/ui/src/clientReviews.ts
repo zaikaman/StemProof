@@ -1,6 +1,6 @@
 export type ReviewComment = {
-  replyTo?:string|null
-  resolved?:boolean
+  replyTo?: string | null
+  resolved?: boolean
   id: string
   versionId: string
   timestampMs: number
@@ -14,7 +14,13 @@ export type ReviewDecision = {
   decision: 'approved' | 'changes_requested'
   note?: string
 }
+import type { Receipt, Signed } from './receipt'
+export * from './receipt'
 export type Feedback = {
+  editionDigest?: string | null
+  reviewId?: string
+  previewAllowed?: boolean
+  campaignId?: string | null
   projectTitle: string
   campaignLabel: string
   expiresAt: string
@@ -24,42 +30,79 @@ export type Feedback = {
   decisionAuthor: string | null
   decisionNote: string | null
   deliveryVersionId: string | null
-  versions: { sourceProject?: string | null; sourceVersion?: string | null; draftDigest?: string | null; id: string; label: string; notes: string; durationSeconds: number; versionNumber: number }[]
-  decisions?: { status:ReviewDecision['decision']; versionId:string|null; decidedAt:string; authorName:string; note:string; previewHash:string|null }[]
+  versions: {
+    previewHash?: string
+    sourceProject?: string | null
+    sourceVersion?: string | null
+    draftDigest?: string | null
+    id: string
+    label: string
+    notes: string
+    durationSeconds: number
+    versionNumber: number
+  }[]
+  decisions?: {
+    receipt?: Receipt | null
+    status: ReviewDecision['decision']
+    versionId: string | null
+    decidedAt: string
+    authorName: string
+    note: string
+    previewHash: string | null
+  }[]
   comments: ReviewComment[]
   commentCount: number
 }
-export type ProducerReview = Feedback & { deliverableAllowed?: boolean; txHash?: string | null; id: string; revoked: boolean; lastExpiredAccess?:string|null }
+export type ProducerReview = Feedback & {
+  deliverableAllowed?: boolean
+  txHash?: string | null
+  id: string
+  revoked: boolean
+  lastExpiredAccess?: string | null
+}
 export type ClientSession = Feedback & {
-  multitrack?:boolean
+  multitrack?: boolean
   deliverableAllowed: boolean
   orderDigest: string | null
   txHash: string | null
   briefJson: string | null
   reviewKitJson: string | null
 }
-export type ReviewLink = { id: string; token: string; expiresAt: string }
-export const reviewStatus = { pending: 'Awaiting decision', approved: 'Approved', changes_requested: 'Changes requested' }
+export type ReviewLink = { previewAllowed?:boolean; id: string; token: string; expiresAt: string }
+export const reviewStatus = {
+  pending: 'Awaiting decision',
+  approved: 'Approved',
+  changes_requested: 'Changes requested',
+}
 
 export class Unavailable extends Error {}
 export async function reviewRequest(token: string, path = '', data?: unknown) {
   if (!/^[\w-]{43}$/.test(token)) throw new Unavailable()
   const response = await fetch('/api/v2/reviews/' + token + path, {
     ...(data ? { method: 'POST', body: JSON.stringify(data) } : {}),
-    cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
   })
   if ([404, 410].includes(response.status)) throw new Unavailable()
-  if (!response.ok) throw Error(response.status === 400
-    ? 'Check your name and message. Use a single line without control characters.'
-    : 'Could not reach the review. Please retry.')
+  if (!response.ok)
+    throw Error(
+      response.status === 400
+        ? 'Check your name and message. Use a single line without control characters.'
+        : 'Could not reach the review. Please retry.',
+    )
   return response
 }
 export async function fetchReview(token: string): Promise<ClientSession> {
   return (await reviewRequest(token)).json()
 }
-export async function postComment(token: string, data: Omit<ReviewComment, 'id' | 'createdAt'>): Promise<ReviewComment> {
+export async function postComment(
+  token: string,
+  data: Omit<ReviewComment, 'id' | 'createdAt'>,
+): Promise<ReviewComment> {
   return (await reviewRequest(token, '/comments', data)).json()
 }
-export async function submitDecision(token: string, data: ReviewDecision): Promise<Pick<Feedback, 'status' | 'decidedAt'>> {
+export async function submitDecision(token: string, data: Signed): Promise<Receipt> {
   return (await reviewRequest(token, '/decision', data)).json()
 }

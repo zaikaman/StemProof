@@ -65,6 +65,7 @@ async function run(sql, storage, pilot) {
   }
   if (process.platform === 'win32' && process.env.LOCALAPPDATA)
     process.env.EXNODE_PATH ??= join(process.env.LOCALAPPDATA, 'StemProof/tools/bin/exnode.exe')
+  if(pilot||process.argv.includes('--settle'))process.env.REVIEW_SIGNING_SEED=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')
   const ctrl = new AbortController()
   const app = await workspace(sql,storage,origin,ctrl.signal)
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: pilot ? 0 : Number(process.env.STUDIO_API_PORT ?? 8788) })
@@ -76,7 +77,14 @@ async function run(sql, storage, pilot) {
       await rehearse(base, origin)
     } else if (process.argv.includes('--settle')) {
       const { settle } = await import('./settle.live.mjs')
-      await settle(base, origin, process.argv[process.argv.indexOf('--settle') + 1])
+      const {createServer}=await import('vite')
+      process.env.WORKSPACE_API_ORIGIN=base
+      const vite=await createServer({root:'apps/verifier',envFile:false,logLevel:'error',
+        server:{host:'127.0.0.1',port:Number(new URL(origin).port),strictPort:true,watch:null,hmr:false}})
+      try{
+        await vite.listen()
+        await settle(base, origin, process.argv[process.argv.indexOf('--settle') + 1])
+      }finally{await vite.close()}
     } else {
       console.log('Catalog ready', storage.dir)
       process.send?.('ready')

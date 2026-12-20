@@ -1,3 +1,4 @@
+import {OrderSummary} from './OrderSummary'
 import {
   listCollections,
   listFavorites,
@@ -5,7 +6,7 @@ import {
   toggleStemInCollection,
   type StemCollection,
 } from '../marketplace/favorites'
-import { productionPackage, type ReviewLink } from '@stemproof/ui'
+import { PreviewPermission, productionPackage, type ReviewLink } from '@stemproof/ui'
 import type { createReviewLink } from './api'
 import { ReportRecording } from './ReportRecording'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -526,6 +527,7 @@ export function Orders({
               Edition {s.txHash.slice(0, 8)} · {new Date(s.created).toLocaleDateString()}
             </span>
           </div>
+          {s.state==="settled"&&<OrderSummary entry={s}/>}
           <a className={secondary} href={testnetTxUrl(s.txHash)} target="_blank" rel="noreferrer">
             View transaction <IconExternalLink size={14} />
           </a>
@@ -641,6 +643,7 @@ export function MixDownloads({
   publish: (input: Parameters<typeof createReviewLink>[1]) => void
   revoke: () => void
 }) {
+  const [previewAllowed,permit]=useState(false)
   const [consent, approve] = useState(false)
   const [hours, expire] = useState(72)
   const [copied, copy] = useState(false)
@@ -652,7 +655,7 @@ export function MixDownloads({
     publish({
       projectTitle: label.slice(0, 120),
       campaignLabel: label.slice(0, 240),
-      expiresInHours: hours,
+      previewAllowed,expiresInHours: hours,
       multitrack: true,
       versions: [
         {
@@ -691,13 +694,15 @@ export function MixDownloads({
         <div className="ar-handoff-head">
           <SleevePrint id={files.orderDigest} />
           <div className="ar-track">
-            <strong>Licensed client delivery</strong>
+            <strong>Licensed client delivery</strong>{files.saved&&<OrderSummary entry={files.saved} ledger={files.ledger}/>}
             <span>
               {files.recordings} {files.recordings === 1 ? 'recording' : 'recordings'} ·{' '}
               {Number((files.frames / 48000).toFixed(2))} s · {files.edition}
             </span>
           </div>
         </div>
+        <p className="sp-field-hint">Playback uses the licensed master. Delivery restrictions also apply to preview export.</p>
+        {link?<p>Decision export · {link.previewAllowed?'Receipt and approved master':'Receipt only'}</p>:<PreviewPermission allowed={previewAllowed} set={permit}/>}
         {link ? (
           <>
             <label>

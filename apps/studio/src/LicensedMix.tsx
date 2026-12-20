@@ -1,11 +1,12 @@
-import { draftIdentity, versionStatus } from './timeline/versionStatus'
+import { PreviewPermission } from '@stemproof/ui'
+import { workingDifference, draftIdentity, versionStatus } from './timeline/versionStatus'
 import { Overview } from './timeline/Overview'
 import { Activity } from './workspace/Activity'
 import { duration, pack } from './audio/arrange'
 import { createReviewLink, listProducerReviews, hex, revokeReviewLink } from './catalog/api'
 import { type ProducerReview, type ReviewLink } from '@stemproof/ui'
 import { DeliveryStatus, unixSecondsToUtcInput, utcInputToUnixSeconds } from '@stemproof/ui'
-import { original, type Licensing } from './timeline/projects'
+import { list, original, type Licensing } from './timeline/projects'
 import { renewMix, editRights, requiredEdits, resetEdit } from './catalog/arrangement'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -74,6 +75,7 @@ type Panel = keyof typeof panels
 export default function LicensedMix({ active, publish }: { active: boolean; publish: boolean }) {
   const { wallet, setPickerOpen, busy: connecting, error: walletError } = useWallet()
   const [reviews, inbox] = useState<ProducerReview[]>([])
+  const [previewAllowed,permit]=useState(false)
   const [link, share] = useState<ReviewLink>()
   const [target, replaceAt] = useState<number>()
   const [local, setLocal] = useState<File>()
@@ -248,6 +250,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                     : total === 0n
                       ? 'Include a paid recording from another wallet.'
                       : ''
+        const purchased=orders.filter(o=>o.state==='settled'&&o.projectId===projectId).sort((a,b)=>b.created-a.created)[0]
         const ready = brief || (campaign.trim() && client.trim())
         const activity = wallet && (
           <>
@@ -367,6 +370,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
           },
           actions: (
             <>
+              {purchased&&<button className={secondary} disabled={busy} onClick={()=>void run(()=>exportOrder(purchased),'Checking saved order…',true)}>{workingDifference({session,licensing},purchased)} · Open purchase</button>}
               {account && (
                 <button className={secondary} disabled={busy} onClick={() => open('orders')}>
                   <IconFolder size={15} />
@@ -474,7 +478,8 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                   Share only with permission. This uploads the stereo draft, including local tracks,
                                   for 72 hours. The review excludes private backups and licenses.
                                 </p>
-                                {!link ? (
+                                {!link?<PreviewPermission allowed={previewAllowed} set={permit}/>:<p>Decision export · {previewAllowed?"Receipt and approved preview":"Receipt only"}</p>}
+{!link ? (
                                   <button
                                     className={primary}
                                     disabled={!draft}
@@ -482,14 +487,19 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                       void run(async () => {
                                         const wav = await (await fetch(draft)).blob()
                                         const recipeHex = hex(pack(session).recipe)
+                                        const history=await list()
+                                        const root=history.find(r=>r.id===projectId)
+                                        const version=history.find(r=>r.parent===projectId&&r.id===root?.sourceVersion)
+                                        const identity=draftIdentity({ licensing, session })
+                                        const sourceVersion=version&&draftIdentity(version)===identity?version.id:undefined
                                         const result = await createReviewLink(wallet, {
                                           projectTitle: projectName.trim() || 'Untitled mix',
                                           campaignLabel: brief?.label ?? campaign,
-                                          expiresInHours: 72,
+                                          previewAllowed,expiresInHours: 72,
                                           versions: [
                                             {
                                               sourceProject: projectId,
-                                              draftDigest: draftIdentity({ licensing, session }),
+                                              ...(sourceVersion?{sourceVersion}:{}),draftDigest: identity,
                                               versionNumber: 1,
                                               label: (projectName.trim() || 'Draft').slice(0, 80),
                                               notes: 'Multitrack listening draft',

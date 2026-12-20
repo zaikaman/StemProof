@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { recoveryFor } from './Findings'
 import { IconFolder } from '@stemproof/ui'
 import { read, type Inputs } from './files'
 import { verify } from './session'
@@ -14,7 +15,7 @@ function verdict(report: Report) {
   if (reasons.includes('CAMPAIGN_MISMATCH')) return 'Wrong campaign. Request the correct edition.'
   if (reasons.includes('RECIPIENT_MISMATCH')) return 'Wrong client. Request the correct edition.'
   if (reasons.includes('OUT_OF_SCOPE')) return 'Outside license dates. Check the intended use.'
-  return 'Open the result to inspect failed or missing checks.'
+  return recoveryFor(reasons)??'Open the result to inspect failed or missing checks.'
 }
 function status(report: Report | undefined, key: Check) {
   const rows = report?.findings.filter((f) => f.check === key) ?? []
@@ -196,6 +197,8 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
             <span>Payment · {status(r.report, 'settlement')}</span>
             <span>Scope · {status(r.report, 'scope')}</span>
             <b data-pass={r.report?.overall === 'pass'}>{r.message}</b>
+            {r.report&&r.report.overall!=='pass'&&<details><summary>Recovery steps</summary>
+            {[...new Set(r.report.findings.filter(f=>f.status!=='pass').map(f=>f.reason))].map(code=><p key={code}>{code} · {recoveryFor([code])??'Open the result and ask the producer for the original evidence.'}</p>)}</details>}
           </article>
         ))}
       </div>

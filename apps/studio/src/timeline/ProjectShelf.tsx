@@ -1,3 +1,4 @@
+import {mixerKey} from '@stemproof/ui'
 import { registerDraft } from '../workspace/flush'
 import { newBriefIds } from '../catalog/brief'
 import { versionChanges } from './versionStatus'
@@ -186,15 +187,10 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
   useEffect(() => {
     if (!active || busy || open) return
     function keys(e: KeyboardEvent) {
-      if (
-        !(e.ctrlKey || e.metaKey) ||
-        (e.target instanceof HTMLElement && e.target.closest('input,textarea,[contenteditable]'))
-      )
-        return
-      const k = e.key.toLowerCase()
-      if (k === 'z' || k === 'y') {
+      const action=mixerKey(e)
+      if(action==='Undo'||action==='Redo'){
         e.preventDefault()
-        travel(k === 'z' && !e.shiftKey)
+        travel(action==='Undo')
       }
     }
     window.addEventListener('keydown', keys)

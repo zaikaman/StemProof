@@ -1248,3 +1248,12 @@
 .recording-report > div { display:grid; gap:12px; padding-block:12px; overflow-wrap:anywhere; }
 .recording-report label { display:grid; gap:6px; min-width:0; }
 .recording-report .fc-btn { justify-self:start; }
+
+.md-earning-bar { width:clamp(66px,15vw,180px); height:5px; margin:5px 0 0 auto; background:var(--border-muted); }
+.md-earning-bar span { display:block; min-width:1px; height:100%; background:var(--accent-solid); }
+.md-trend td {overflow-wrap:anywhere}
+@container workspace (max-width:600px){
+ .md-history .md-trend tr {grid-template-columns:minmax(0,1fr) minmax(78px,auto);gap:6px}
+ .md-history .md-trend td:nth-child(3) {grid-area:2/2}
+ .md-history .md-trend td:nth-child(2) {grid-area:2/1}
+}

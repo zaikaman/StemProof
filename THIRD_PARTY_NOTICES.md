@@ -4,6 +4,7 @@ Externalize Labs [Core](https://github.com/Externalize-Labs/externalize/tree/a48
 
 ## Files in each release archive
 
+- Evidence PDFs use Noto Sans and Noto Sans SC from Google Fonts (regular instances with layout tables removed) and Noto Sans Arabic Regular from notofonts/noto-fonts. The WOFF files and SIL Open Font License notices are in packages/ui/src/fonts/.
 - Inter Tight, IBM Plex Mono and IBM Plex Sans include their SIL Open Font License texts and copyright notices in inter-tight-LICENSE, plex-mono-LICENSE.txt and plex-sans-LICENSE.txt.
 - The Windows CLI, checkout contract and browser WASM are built from locked Rust dependencies. See inventory.json for package versions and license files, rust-library.html for the compiler distribution's library notices and Apache-2.0.txt for Apache terms. The archives exclude the compiler, Stellar CLI, Go toolchain, browser executable and service image.
 - The site uses React, Stellar SDK and the Varial wallet adapter. The verifier uses pdf-lib and its font engine. browser.json lists the npm package versions identified in each production output, including lazy chunks and workers. Vite and Rolldown notices cover generated helpers. The broader inventory includes build dependencies and optional integrations absent from the downloaded code.

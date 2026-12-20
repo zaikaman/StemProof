@@ -1,5 +1,5 @@
 import { execFileSync, fork, spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { randomBytes,randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -84,7 +84,7 @@ async function startCatalog() {
   }
   if (stopping) return
   const child = monitor(fork('apps/workspace-service/test/marketplace.live.mjs', [port, '--docker'], {
-    env: { ...process.env, EXNODE_PATH: exnode, PGTESTPASSWORD: password,
+    env: { ...process.env, REVIEW_SIGNING_SEED:process.env.REVIEW_SIGNING_SEED||randomBytes(32).toString('hex'), EXNODE_PATH: exnode, PGTESTPASSWORD: password,
       STUDIO_ORIGIN: process.env.STUDIO_ORIGIN || 'http://localhost:5173' },
   }), 'Catalog')
   await Promise.race([stopped, new Promise(resolve => child.once('message', resolve))])

@@ -19,6 +19,7 @@ foreach ($line in Get-Content "$root/dist/SHA256SUMS") {
 Copy-Item -LiteralPath "$root/dist/SHA256SUMS","$root/scripts/rehearse-phase6.ps1",
     "$root/fixtures/receipts/upstream/LICENSE","$root/packages/ui/src/inter-tight-LICENSE",
     "$root/packages/ui/src/plex-mono-LICENSE.txt","$root/docs/acceptance/phase6-review.md" -Destination $kit
+Copy-Item "$root/packages/ui/src/fonts/*-OFL.txt" -Destination $kit
 $index = Get-Content "$root/fixtures/index.json" -Raw | ConvertFrom-Json
 foreach ($path in 'masters/a.wav','masters/recut.wav','briefs/a.json','trust/policy.json','trust/validators.toml') {
     $item = @($index.artifacts | Where-Object path -CEQ $path)

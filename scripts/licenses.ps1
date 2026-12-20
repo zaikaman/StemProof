@@ -2,6 +2,7 @@ param([Parameter(Mandatory)][string]$Destination)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 $dir=(New-Item -ItemType Directory -Path $Destination -Force).FullName
+Copy-Item packages/ui/src/fonts/*-OFL.txt $dir
 Copy-Item THIRD_PARTY_NOTICES.md,packages/ui/src/inter-tight-LICENSE,apps/verifier/src/report/assets/plex-mono-LICENSE.txt,apps/verifier/src/report/assets/plex-sans-LICENSE.txt $dir
 Copy-Item fixtures/receipts/upstream/LICENSE "$dir/Apache-2.0.txt"
 Copy-Item "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$dir/rust-library.html"

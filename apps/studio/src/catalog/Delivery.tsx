@@ -1,3 +1,4 @@
+import {OrderSummary} from './OrderSummary'
 import { RecordingCover } from './RecordingCover'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -72,7 +73,8 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
     wait(true)
     fail('')
     try {
-      const { bytes, digest } = await exportEdition(j, wallet, recut, mode)
+      const { bytes, digest,reference } = await exportEdition(j, wallet, recut, mode)
+      set({...j,editionDigest:reference,masterDigest:digest})
       const name = purchaseFileName(j.txHash, mode, { recut, digest })
       const next = new File([bytes], name, { type: mode === 'backup' ? 'application/octet-stream' : 'audio/wav' })
       save(next)
@@ -273,7 +275,8 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
             <Fingerprint label="Transaction" value={j.txHash} />
           </div>
         </div>
-        {ready && <ReviewFiles j={j} />}
+        <OrderSummary entry={j}/>
+          {ready && <ReviewFiles j={j} />}
       </section>
     </>
   )

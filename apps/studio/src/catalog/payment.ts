@@ -40,6 +40,8 @@ export {
 } from './rules'
 
 type Journal = {
+  editionDigest?:string
+  masterDigest?:string
   order: SignedOrder
   clientName?: string
   campaignName?: string
@@ -292,7 +294,9 @@ export async function exportEdition(j: Journal, wallet: PayoutWallet, recut: boo
       mode,
     ),
   )
-  return { bytes, digest: masterDigest }
+  const reference=hex(editionDigest(enc(manifest)))
+  if(!recut)await orders.update(j.txHash,{editionDigest:reference,masterDigest})
+  return { bytes, digest: masterDigest,reference }
 }
 
 export async function sign(j: Journal, wallet: PayoutWallet, recut: boolean) {

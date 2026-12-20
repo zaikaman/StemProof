@@ -12,6 +12,8 @@ export type Licensing = {
 }
 export type Project = { id: string; name: string; session: Session; selected: number; licensing: Licensing }
 export type Stored = Omit<Project, 'session'> & {
+  sourceVersion?:string|undefined
+  archivedAt?:number|null
   revision: number
   session: Omit<Session, 'sources'> & { sources: Omit<Recording, 'pcm'>[] }
   updated: number
@@ -63,10 +65,30 @@ function metadata(p: Project) {
   const sources = p.session.sources.map(({ pcm: _, ...rest }) => rest)
   return { ...p, parent: '', updated: Date.now(), session: { ...p.session, sources } }
 }
-export async function list(): Promise<Stored[]> {
+export async function archiveMix(id:string,revision:number,archive:boolean){
+ const db=await open()
+ const tx=db.transaction(['mixes','current'],'readwrite')
+ const done=committed(tx)
+ const mixes=tx.objectStore('mixes'),current=tx.objectStore('current')
+ const rows:Stored[]=await result(mixes.getAll())
+ const row=rows.find(r=>r.id===id&&!r.parent)
+ if(!row||row.revision!==revision||!!row.archivedAt===archive)throw Error('Mix changed. Refresh before trying again.')
+ const active=await result(current.get('active'))
+ mixes.put({...row,revision:revision+1,updated:Date.now(),archivedAt:archive?Date.now():null})
+ if(archive&&active===id){
+  const next=rows.filter(r=>!r.parent&&!r.archivedAt&&r.id!==id).sort((a,b)=>b.updated-a.updated)[0]
+  if(next)current.put(next.id,'active')
+  else current.delete('active')
+ }else if(!archive&&!active)current.put(id,'active')
+ await done
+ if(typeof window!=='undefined')window.dispatchEvent(new Event('stemproof-mix-saved'))
+}
+
+export async function list(includeArchived=false): Promise<Stored[]> {
   const db = await open()
   const rows: Stored[] = await result(db.transaction('mixes').objectStore('mixes').getAll())
-  return rows.sort((a, b) => b.updated - a.updated)
+  const hidden=new Set(rows.filter(r=>r.archivedAt).map(r=>r.id))
+  return rows.filter(r=>includeArchived||!hidden.has(r.parent||r.id)).sort((a, b) => b.updated - a.updated)
 }
 export async function read(id?: string, activate = false) {
   const db = await open()
@@ -74,7 +96,7 @@ export async function read(id?: string, activate = false) {
   if (!key) return
   const tx = db.transaction(['mixes', 'audio', 'current'], activate ? 'readwrite' : 'readonly')
   const row: Stored = await result(tx.objectStore('mixes').get(key))
-  if (!row || (row.parent && (activate || !id))) throw Error('Project unavailable.')
+  if (!row || row.archivedAt || (row.parent && (activate || !id))) throw Error('Project unavailable.')
   const store = tx.objectStore('audio')
   const audio = await Promise.all(row.session.sources.map((s) => result(store.get(s.id))))
   const sources = row.session.sources.map((s, i) => {
@@ -120,7 +142,7 @@ async function persist(p: Project, expected: number, version: string, db: IDBDat
         tx.abort()
         return
       }
-      if (current && (current.revision ?? 0) !== expected) {
+      if (current && (current.archivedAt || (current.revision ?? 0) !== expected)) {
         reject(new ProjectConflict(current))
         tx.abort()
         return
@@ -132,9 +154,10 @@ async function persist(p: Project, expected: number, version: string, db: IDBDat
           if (!request.result) audio.add(s.pcm, s.id)
         }
       }
-      const row = { ...metadata(p), revision }
+      const sourceVersion=version?crypto.randomUUID():current?.sourceVersion
+      const row = { ...metadata(p), revision,sourceVersion }
       mixes.put(row)
-      if (version) mixes.add({ ...row, name: version, parent: p.id, id: crypto.randomUUID() })
+      if (version) mixes.add({ ...row, name: version, parent: p.id, id:sourceVersion })
       tx.objectStore('current').put(p.id, 'active')
     }
   })

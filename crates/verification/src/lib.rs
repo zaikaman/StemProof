@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod agreements;
+pub mod approval;
 pub mod backup;
 pub mod brief;
 pub mod campaign;

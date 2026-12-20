@@ -22,11 +22,18 @@ export function Preview({ audio }: { audio: Awaited<ReturnType<typeof normalize>
   return (
     <div className="release-preview">
       <audio ref={player} aria-label="Preview recording" onTimeUpdate={e => seek(e.currentTarget.currentTime)}
-        onPlay={() => play(true)} onPause={() => play(false)} onEnded={() => { player.current!.currentTime = 0 }} />
+        onPlay={() => play(true)} onPause={e => {
+          seek(e.currentTarget.currentTime)
+          play(false)
+        }} onEnded={() => { player.current!.currentTime = 0 }} />
       <button type="button" className="fc-btn fc-btn-primary fc-btn-icon" aria-label={playing ? 'Pause recording' : 'Play recording'}
         onClick={() => {
           fail(false)
-          if (playing) player.current?.pause()
+          if (playing) {
+            player.current!.pause()
+            // Pause can precede the first timeupdate. Keep native range keys in sync.
+            seek(player.current!.currentTime)
+          }
           else void player.current?.play().catch(() => fail(true))
         }}>
         {playing ? <IconPause /> : <IconPlay />}

@@ -105,6 +105,7 @@ pub fn verified_delivery(
     let manifest = Sidecar::decode(backup)?.manifest;
     Ok(json!({
         "ledger": ledger,
+        "editionDigest": manifest.edition_digest()?,
         "orderDigest": digest::order(&manifest.purchase),
         "txHash": manifest.edition.transaction_hash,
         "recipe": manifest.edition.recipe,

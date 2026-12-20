@@ -1,3 +1,4 @@
+import {mixerKey} from '@stemproof/ui'
 import { Overview } from './Overview'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { IconPlay, IconPause } from '@stemproof/ui'
@@ -128,14 +129,14 @@ export function Transport({
   useEffect(() => {
     if (!active) return
     function key(e: KeyboardEvent) {
-      if (
-        e.code !== 'Space' ||
-        (e.target instanceof HTMLElement &&
-          e.target.closest('input,button,textarea,select,summary,a,[contenteditable]'))
-      )
-        return
-      e.preventDefault()
-      if (!e.repeat) toggle()
+      const action=mixerKey(e)
+      if(action==='Seek back'||action==='Seek forward'){
+        e.preventDefault()
+        jump(Math.max(start,Math.min(end,position+(action==='Seek back'?-1:1))))
+      }else if(action==='Play or pause'){
+        e.preventDefault()
+        if(!e.repeat)toggle()
+      }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)

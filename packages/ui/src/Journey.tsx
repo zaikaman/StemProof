@@ -1,3 +1,4 @@
+import {shortcuts} from './shortcuts'
 import { useRef, useState, type ReactNode } from 'react'
 import { IconChevronDown, IconShieldCheck, IconX } from './Icons'
 import type { NavGroup } from './AppShell'
@@ -73,6 +74,7 @@ export function navigation(active: string): NavGroup[] {
   }))
 }
 const topics: [string, string][] = [
+  ['Mixer keyboard shortcuts',shortcuts.map(s=>s.label+' · '+s.action+' ('+s.scope+')').join('. ')],
   [
     'Find a recording',
     'Use Filters for tempo, key, price and edit permissions. The heart saves favorites locally. Collect groups stems by project. Add to Studio replaces one instrument.',

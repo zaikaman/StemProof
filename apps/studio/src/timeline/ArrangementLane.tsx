@@ -255,6 +255,13 @@ export function ArrangementLane({
               top: (100 * lane) / ends.length + '%',
             }}
             onClick={() => select(index)}
+            onKeyDown={e=>{
+              if(busy||e.altKey||e.metaKey||e.ctrlKey||!['ArrowLeft','ArrowRight'].includes(e.key)
+                ||document.querySelector('dialog[open],[role=dialog]:not([hidden])'))return
+              e.preventDefault()
+              const delta=e.key==='ArrowLeft'?-snap:snap
+              edit(index,{start:Math.max(0,Math.min(limits.frames-size,clip.start+delta))})
+            }}
             onPointerDown={(e) => {
               if (busy || e.button !== 0 || !e.isPrimary) return
               e.currentTarget.setPointerCapture(e.pointerId)

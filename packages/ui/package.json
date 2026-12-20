@@ -16,8 +16,10 @@
     "./plex-mono-LICENSE.txt": "./src/plex-mono-LICENSE.txt"
   },
   "dependencies": {
-    "react": "19.3.1",
+    "@pdf-lib/fontkit": "1.1.1",
     "@radix-ui/react-dialog": "1",
+    "pdf-lib": "1.17.1",
+    "react": "19.3.1",
     "react-dom": "19.3.1"
   }
 }

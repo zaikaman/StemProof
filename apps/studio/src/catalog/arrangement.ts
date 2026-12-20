@@ -61,6 +61,9 @@ export type Listing = {
   agreement: string
 }
 export type Saved = {
+  editionDigest?:string
+  masterDigest?:string
+  ledger?:number
   account: string
   txHash: string
   digest: string
@@ -364,14 +367,15 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
   edition.signature = await wallet.signApproval('sign edition', hex(arrangementEditionDigest(enc(manifest))))
   const backup = arrangementSidecar(enc(manifest), packed, proof)
   const ledger = verifyArrangement(wav, backup, enc(brief), setup.policy, setup.validators)
-  await db.orders.update(txHash, { proof, state: 'settled' })
+  const evidence={editionDigest:hex(arrangementEditionDigest(enc(manifest))),masterDigest:edition.masterDigest,ledger}
+  await db.orders.update(txHash, { proof, state: 'settled',...evidence })
   return {
     wav,
     backup,
     brief: enc(brief),
     ...setup,
     ledger,
-    edition: txHash.slice(0, 12),
+    saved:{...saved,...evidence,state:"settled" as const},edition: txHash.slice(0, 12),
     txHash,
     orderId: purchase.orderId,
     orderDigest: digest,

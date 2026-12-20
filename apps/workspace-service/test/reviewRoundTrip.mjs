@@ -1,6 +1,7 @@
+import { subject,signDecision } from '../../../packages/ui/src/receipt.ts'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash,createPublicKey,createPrivateKey } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
@@ -71,13 +72,27 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
     const audio = await (await call(link + '/versions/' + version.id + '/audio')).arrayBuffer()
     assert.equal(sha(Buffer.from(audio)), sha(previews[i].audio))
   }
+  if(previews.length>1){
+    const v1=review.versions[0]
+    const changes=await signDecision({...subject(review,v1),decision:'changes_requested',authorName:'Editor',note:'Use the second version'})
+    const retry=()=>call(link+'/decision',encode(changes)).then(r=>r.json())
+    const [first,again]=await Promise.all([retry(),retry()])
+    assert.deepEqual(first,again)
+    assert.equal(first.event.editionDigest,null)
+    const mismatch=await signDecision({...subject(review,v1),decision:'approved',authorName:'Editor',note:''})
+    await call(link+'/decision',encode(mismatch))
+    await call(link+'/deliverable',undefined,403)
+  }
   const versionId = review.deliveryVersionId
   assert.equal(versionId, review.versions.at(-1).id)
   await call(link + '/comments', encode({ versionId, authorName: 'Editor', body: 'Checked the ending',
     timestampMs: previews.at(-1).durationSeconds * 1000 - 1 }), 201)
-  const decision = await (await call(link + '/decision', encode({ versionId, authorName: 'Editor', decision: 'approved' }))).json()
-  assert.equal(decision.status, 'approved')
+  const decision = await (await call(link + '/decision', encode(await signDecision({...subject(review,review.versions.at(-1)), authorName:'Editor',decision:'approved',note:''})))).json()
+  assert.equal(decision.event.decision, 'approved')
+  assert.equal(decision.event.editionDigest,report.context.editionDigest)
+  await call(link+'/previews/'+decision.event.requestId,undefined,403)
   const updated = await (await call(link)).json()
+  if(previews.length>1)assert.deepEqual(updated.decisions.map(d=>d.status),['changes_requested','approved','approved'])
   assert(updated.comments.some(comment => comment.versionId === versionId && comment.body === 'Checked the ending'))
   const download = Buffer.from(await (await call(link + '/deliverable')).arrayBuffer())
   assert.equal(sha(download), sha(wav))
@@ -92,10 +107,23 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
   const native = JSON.parse(execFileSync(cli, ['verify', paths['download.wav'], '--json',
     '--brief', paths['brief.json'], '--policy', paths['policy.json'], '--validators', paths['validators.toml']]))
   assert.deepEqual(native, report)
+  const signing=createPrivateKey({format:'der',type:'pkcs8',key:Buffer.from('302e020100300506032b657004220420'+process.env.REVIEW_SIGNING_SEED,'hex')})
+  const trusted=encode([createPublicKey(signing).export({format:'der',type:'spki'}).subarray(-32).toString('hex')])
+  const evidence=join(dir,'decision.json'),keys=join(dir,'service-keys.json'),audio=join(dir,'preview.wav')
+  writeFileSync(evidence,encode(decision))
+  writeFileSync(keys,trusted)
+  writeFileSync(audio,previews.at(-1).audio)
+  const checked=JSON.parse(execFileSync(cli,['decision',evidence,'--keys',keys,'--audio',audio]))
+  assert.equal(checked.overall,'pass')
+  assert.deepEqual(checked,JSON.parse(wasm.verifyDecision(encode(decision),trusted,previews.at(-1).audio)))
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ offline: true, serviceWorkers: 'block' })
     await page.goto(pathToFileURL('dist/verifier.html').href + '#verify')
+    await page.getByText('Check a review decision offline',{exact:true}).click()
+    for(const [name,path] of Object.entries({receipt:evidence,keys,audio}))await page.locator('input[name="'+name+'"]').setInputFiles(path)
+    await page.getByRole('button',{name:'Check decision',exact:true}).click()
+    await page.getByText('Browser signature · pass / Service signature · pass / Preview · pass').waitFor({timeout:10000})
     for (const [id, name] of [['brief', 'brief.json'], ['policy', 'policy.json'], ['validators', 'validators.toml'], ['wav-a', 'download.wav']])
       await page.getByTestId(id).setInputFiles(paths[name])
     await page.getByTestId('status-a').filter({ hasText: 'Pass' }).waitFor({ timeout: 30000 })

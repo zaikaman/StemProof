@@ -182,3 +182,14 @@ ALTER TABLE review_versions
   ADD COLUMN IF NOT EXISTS source_project uuid,
   ADD COLUMN IF NOT EXISTS source_version uuid,
   ADD COLUMN IF NOT EXISTS draft_digest text;
+
+ALTER TABLE review_links ADD COLUMN IF NOT EXISTS preview_allowed boolean NOT NULL DEFAULT false;
+ALTER TABLE review_links ADD COLUMN IF NOT EXISTS verified_campaign text;
+ALTER TABLE review_decisions ADD COLUMN IF NOT EXISTS request_id uuid;
+ALTER TABLE review_decisions ADD COLUMN IF NOT EXISTS receipt jsonb;
+CREATE UNIQUE INDEX IF NOT EXISTS decision_request ON review_decisions(review_id,request_id);
+
+ALTER TABLE recording_reports ADD COLUMN IF NOT EXISTS reviewed_by text;
+ALTER TABLE recording_reports ADD COLUMN IF NOT EXISTS resolution text;
+ALTER TABLE recording_reports ADD COLUMN IF NOT EXISTS internal_note text;
+ALTER TABLE review_links ADD COLUMN IF NOT EXISTS edition_digest text;

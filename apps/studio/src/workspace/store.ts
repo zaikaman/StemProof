@@ -16,6 +16,7 @@ export type Project = Draft & {
   id: string
   title: string
   revision: number
+  archivedAt?: number | null
   active: number
   createdAt: number
   updatedAt: number
@@ -98,13 +99,30 @@ export function newProject(title: string, draft: Draft): Project {
 
 export const getProject = (id: string) => db.projects.get(id)
 export const currentProject = () => db.projects.where('active').equals(1).first()
-export const projects = () => db.projects.orderBy('updatedAt').reverse().toArray()
+export const allProjects = () => db.projects.orderBy('updatedAt').reverse().toArray()
+export const projects = async () => (await allProjects()).filter(p=>!p.archivedAt)
+export async function archiveQuick(id:string,revision:number,archive:boolean){
+ const database=db
+ await database.transaction('rw',database.projects,async()=>{
+  const row=await database.projects.get(id)
+  if(!row||row.revision!==revision||!!row.archivedAt===archive)throw Error('Project changed. Refresh before trying again.')
+  let active=row.active
+  if(archive&&active){
+   active=0
+   const next=(await database.projects.orderBy('updatedAt').reverse().toArray()).find(p=>!p.archivedAt&&p.id!==id)
+   if(next)await database.projects.update(next.id,{active:1})
+  }else if(!archive&&!await database.projects.where('active').equals(1).count())active=1
+  await database.projects.update(id,{active,revision:revision+1,updatedAt:Date.now(),archivedAt:archive?Date.now():null})
+ })
+ notifyProjectChanged(id,revision+1)
+}
 export const versions = (id: string) => db.mixVersions.where('projectId').equals(id).reverse().sortBy('versionNumber')
 export const recoverySnapshots = (id: string) => db.recoverySnapshots.where('projectId').equals(id).reverse().sortBy('createdAt')
 
 export function activate(project: Project) {
   return db.transaction('rw', db.projects, async () => {
     const existing = await db.projects.get(project.id)
+    if(existing?.archivedAt)throw Error('Restore this project from Archived first.')
     await db.projects.where('active').equals(1).modify({ active: 0 })
     if (existing) {
       return (await db.projects.update(project.id, { active: 1, updatedAt: Date.now() })) ? (await db.projects.get(project.id))! : existing
@@ -166,7 +184,7 @@ export function replaceProjectDraft(projectId: string, expectedRevision: number,
   return db.transaction('rw', db.projects, async () => {
     const existing = await db.projects.get(projectId)
     if (!existing) throw Error('Project no longer exists.')
-    if ((existing.revision || 1) !== expectedRevision) throw new DraftConflictError(existing)
+    if (existing.archivedAt || (existing.revision || 1) !== expectedRevision) throw new DraftConflictError(existing)
     const next: Project = {
       ...existing, ...structuredClone(draftOf(draft)),
       revision: (existing.revision || 1) + 1, updatedAt: Date.now(),
@@ -198,7 +216,7 @@ export function autosaver() {
           // Use the latest revision this tab wrote so queued edits built from
           // an older UI snapshot still save in order within this tab.
           const expected = tracked?.id === id ? tracked.revision : revision
-          if ((existing.revision || 1) !== expected) throw new DraftConflictError(existing)
+          if (existing.archivedAt || (existing.revision || 1) !== expected) throw new DraftConflictError(existing)
           const updated: Project = {
             ...existing, ...structuredClone(draftOf(draft)),
             revision: expected + 1, updatedAt: Date.now(),

@@ -12,6 +12,7 @@ import { audition, longRecipe, roundTrip } from './reviewRoundTrip.mjs'
 import { generateCanonicalMonoWav } from '../../../tests/setup/audio-fixtures.ts'
 
 export async function checkStorage(sql, dir, port) {
+  process.env.REVIEW_SIGNING_SEED=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')
   const Bucket = 'review-test'
   const client = new S3Client({
     endpoint: 'http://127.0.0.1:' + port, region: 'us-east-1', forcePathStyle: true,

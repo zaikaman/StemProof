@@ -7,6 +7,28 @@ import { checkConsole, checkWorkspaceLayout } from '../setup/workspaceLayout'
 
 const site = pathToFileURL('dist/product/studio/index.html').href
 
+test('guest can archive the last project offline and restore its exact draft', async ({ page }) => {
+  await page.goto(site + '#studio')
+  const gain = page.getByLabel('Bass volume percent')
+  await gain.press('ArrowLeft')
+  await expect(gain).toHaveValue('99')
+  await page.getByRole('link', { name: 'Projects', exact: true }).click()
+  const row = page.locator('.mix-entry')
+  await expect(row).toHaveCount(1)
+  const project = await row.getAttribute('href')
+  await page.getByRole('button', { name: /^Archive / }).press('Enter')
+  await expect(page.getByText(/All projects are archived/)).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Archived (1)' }).click()
+  await page.getByLabel('Search projects').fill('Quick mix')
+  await expect(row).toHaveCount(1)
+  await page.getByRole('button', { name: /^Restore / }).click()
+  await page.getByRole('button', { name: 'Active (1)' }).click()
+  await expect(row).toHaveAttribute('href', project!)
+  await row.click()
+  await expect(gain).toHaveValue('99')
+})
+
 test('recover a named mix, compare versions, restore and duplicate', async ({ page }) => {
   await page.goto(site + '#studio')
   const gain = page.getByLabel('Bass volume percent')

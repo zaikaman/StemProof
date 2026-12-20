@@ -78,3 +78,7 @@ Use a disposable profile and an operator-controlled external wallet. Keep a loca
 | Innovation | Refresh producer feedback. Compare the approved listening draft with a different campaign or render. Check the two historical licensed WAVs offline against each independent brief. | A restored project or approval never substitutes for a verified purchase. |
 | Market fit | Reopen a collection and a named version, then check the client, campaign and read status of a timed comment. Export independent delivery evidence. | Check the paying wallet before recovery. A guest copy can contain work from anyone sharing the profile. |
 | Code quality | Run the workspace service core suite. Test another wallet, corrupt a disposable encrypted chunk, reconnect after an offline edit and submit a stale revision. | Preserve the prior workspace on failed restore. Resolve conflicts explicitly before replacing a copy. |
+
+## Signed review and handoff
+
+Follow the [controlled Testnet trace and judge rehearsal](../../docs/acceptance/review-decisions.md). Use `pnpm typecheck`, `pnpm build`, `pnpm test` and `pnpm demo -Check -Port 5307` from the root. Run `./apps/workspace-service/test.ps1` with Docker for disposable PostgreSQL, object storage and the offline review round trip. Use the [operator guide](../../docs/operations/full-orbit-trust.md#decision-signing-and-rotation) for service key enrollment and report access.

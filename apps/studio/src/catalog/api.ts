@@ -235,7 +235,7 @@ export async function getDashboard(account: string, multi = false): Promise<Dash
   return request('musicians/' + encodeURIComponent(account) + '/dashboard', undefined, 'GET', multi ? '/api/v3/' : '/api/v2/')
 }
 
-export async function authorize(wallet: PayoutWallet, action: 'sync_workspace' | 'report_recording' | 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original', resourceId: string) {
+export async function authorize(wallet: PayoutWallet, action: 'list_reports'|'review_reports'|'close_report'|'sync_workspace' | 'report_recording' | 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original', resourceId: string) {
   const { nonceId, nonce, message } = await request('auth/nonce', enc({ wallet: wallet.account, action, resourceId }))
   const expected = ['StemProof: authorize ' + action, wallet.account, resourceId, nonce].join('\n')
   if (!/^[a-f0-9]{64}$/.test(nonce) || message !== expected) throw Error('Invalid wallet challenge.')
@@ -445,6 +445,7 @@ type ShareInput = {
   multitrack?:boolean
   projectTitle: string
   campaignLabel: string
+  previewAllowed?:boolean
   expiresInHours: number
   versions: { sourceProject?: string; sourceVersion?: string; draftDigest?: string; versionNumber: number; label: string; notes: string; recipeHex: string; durationSeconds: number; wav: Blob }[]
   delivery?: { file: File; orderId: string; orderDigest: string; txHash: string; briefJson: string; reviewKitJson: string; deliveryIndex: number }

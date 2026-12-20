@@ -1,3 +1,4 @@
+import {mixerKey} from '@stemproof/ui'
 import { memo, useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { IconSliders, Instrument, Fingerprint, ActionDialog } from '@stemproof/ui'
@@ -193,13 +194,10 @@ export function Studio({
       style={{ '--zoom': zoom } as React.CSSProperties}
       aria-label="Mix timeline"
       onKeyDown={(e) => {
-        if (
-          (e.ctrlKey || e.metaKey) &&
-          e.key.toLowerCase() === 'z' &&
-          !(e.target instanceof HTMLInputElement)
-        ) {
+        const action=mixerKey(e.nativeEvent)
+        if(action==='Undo'||action==='Redo'){
           e.preventDefault()
-          if (e.shiftKey) redo()
+          if(action==='Redo')redo()
           else undo()
         }
       }}

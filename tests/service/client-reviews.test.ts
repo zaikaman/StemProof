@@ -1,3 +1,6 @@
+import { subject,signDecision } from '../../packages/ui/src/receipt'
+import { verifyDecision } from '@stemproof/generated/stemproof.js'
+import { createPrivateKey,createPublicKey } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { orderDigest } from '@stemproof/generated/stemproof.js'
 import { createHash } from 'node:crypto'
@@ -24,7 +27,7 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
     const body = new FormData()
     body.set('metadata', JSON.stringify({
       ...await auth('create_review'), projectTitle: 'Cut', campaignLabel: 'Spring',
-      expiresInHours: 1, deliverableAllowed, versions: [{
+      expiresInHours: 1, previewAllowed:true, deliverableAllowed, versions: [{
         versionNumber: 1, label: 'First', notes: '', recipeHex: '01000003a980' + '00'.repeat(51), durationSeconds: 5,
       }],
     }))
@@ -102,15 +105,38 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
     for (const invalid of [{ versionId: id }, { timestampMs: 5001 }, { body: 'a\0b' }])
       expect((await post(path + '/comments', { ...note, ...invalid })).status).toBe(400)
     expect((await post(path + '/comments', note)).status).toBe(201)
-    for (const decision of ['changes_requested', 'approved']) {
-      const res = await post(path + '/decision', { versionId, decision, authorName: 'Editor' })
-      expect(await res.json()).toMatchObject({ status: decision })
+    const keyBytes=Buffer.from('302e020100300506032b657004220420'+process.env.REVIEW_SIGNING_SEED,'hex')
+    const pub=createPublicKey(createPrivateKey({format:'der',type:'pkcs8',key:keyBytes})).export({format:'der',type:'spki'}).subarray(-32).toString('hex')
+    const keys=Buffer.from(JSON.stringify([pub]))
+    for (const decision of ['changes_requested', 'approved'] as const) {
+      const signed=await signDecision({...subject(info,info.versions[0]),decision,authorName:'Editor',note:'Décision'})
+      const send=()=>post(path+'/decision',signed)
+      const saved=await (await send()).json()
+      expect(saved.event).toEqual(signed.event)
+      expect(await (await send()).json()).toEqual(saved)
+      expect((await post(path+'/decision',{...signed,event:{...signed.event,note:'altered'}})).status).toBe(400)
+      const bytes=Buffer.from(JSON.stringify(saved))
+      expect(JSON.parse(verifyDecision(bytes,keys,wav)).overall).toBe('pass')
+      expect(JSON.parse(verifyDecision(bytes,Buffer.from('[]'),undefined))).toMatchObject({service:'unknown',audio:'unknown'})
+      expect(JSON.parse(verifyDecision(bytes,keys,Buffer.from('wrong'))).audio).toBe('fail')
+      expect(JSON.parse(verifyDecision(Buffer.from(JSON.stringify(saved).replace('Décision','changed')),keys,wav)).browser).toBe('fail')
+      expect((await app.request(path+'/previews/'+signed.event.requestId)).status).toBe(decision==='approved'?200:403)
     }
     expect((await app.request(base + '?wallet=' + owner.publicKey())).status).toBe(403)
     const list = await app.request(base + '?' + new URLSearchParams(await auth('list_reviews')))
     const reviews = await list.json()
     expect(reviews[0]).toMatchObject({ commentCount: 1, comments: [note], status: 'approved' })
     expect(reviews[0].decisions).toMatchObject([{status:'changes_requested',versionId},{status:'approved',versionId}])
+    const accepted=reviews[0].decisions[1].receipt
+    const savedSeed=process.env.REVIEW_SIGNING_SEED
+    const change=await signDecision({...subject(info,info.versions[0]),decision:'changes_requested',authorName:'Editor',note:'Again'})
+    try{
+      delete process.env.REVIEW_SIGNING_SEED
+      expect((await post(path+'/decision',change)).ok).toBe(false)
+      expect((await (await app.request(path)).json()).status).toBe('approved')
+    }finally{process.env.REVIEW_SIGNING_SEED=savedSeed!}
+    const changed=Buffer.from(JSON.stringify({...accepted,decisionId:crypto.randomUUID()}))
+    expect(JSON.parse(verifyDecision(changed,keys,wav))).toMatchObject({browser:'pass',service:'fail'})
     const commentId=reviews[0].comments[0].id
     for(const resolved of [true,false]){
       const response=await post(path+'/comments/'+commentId+'/state',{resolved})
@@ -122,7 +148,10 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
     const revoke = base + '/' + id + '/revoke'
     expect((await post(revoke, await auth('revoke_review', Keypair.random(), id))).ok).toBe(false)
     const expired = await (await post(base, await form())).json()
-    const other = (await (await app.request(base + '/' + expired.token)).json()).versions[0].id
+    const otherReview=await (await app.request(base+'/'+expired.token)).json()
+    const other = otherReview.versions[0].id
+    expect(otherReview.versions[0].previewHash).toBe(info.versions[0].previewHash)
+    expect((await post(base+'/'+expired.token+'/decision',change)).status).toBe(400)
     expect((await app.request(path + '/versions/' + other + '/audio')).status).toBe(404)
     expect((await post(path + '/decision', { decision: 'approved', versionId: other, authorName: 'Editor' })).status).toBe(400)
     await sql`update review_links set expires_at=now() where id=${expired.id}`
@@ -136,6 +165,7 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
     for (const route of ['/comments', '/decision']) expect((await post(path + route, note)).status).toBe(410)
     await pruneReviews(sql, storage)
     expect([...files.keys()].some(k => k.startsWith('reviews/'))).toBe(false)
+    expect(JSON.parse(verifyDecision(Buffer.from(JSON.stringify(accepted)),Buffer.from(JSON.stringify(['00'.repeat(32),pub])),wav)).overall).toBe('pass')
     expect((await app.request(path)).status).toBe(410)
   } finally { await db.close() }
 }, 30000)
@@ -161,7 +191,7 @@ test('preserves original project version numbers when sharing selected versions'
       expiresInHours: 1, deliverableAllowed: false,
       versions: [
         { versionNumber: 7, label: 'Final', notes: '', recipeHex: '01000003a980' + '00'.repeat(51), durationSeconds: 5 },
-        { versionNumber: 2, label: 'Draft', notes: '', recipeHex: '01000002ee00' + '00'.repeat(51), durationSeconds: 4 },
+        { versionNumber: 2, label: 'Final', notes: '', recipeHex: '01000002ee00' + '00'.repeat(51), durationSeconds: 4 },
       ],
     }))
     body.set('v0', new Blob([wav7]), 'preview.wav')
@@ -171,7 +201,7 @@ test('preserves original project version numbers when sharing selected versions'
     const { token } = await created.json()
     const info = await (await app.request(base + '/' + token)).json()
     expect(info.versions.map((v: { versionNumber: number; label: string }) => [v.versionNumber, v.label]))
-      .toEqual([[2, 'Draft'], [7, 'Final']])
+      .toEqual([[2, 'Final'], [7, 'Final']])
     const audio = await app.request(base + '/' + token + '/versions/' + info.versions[0].id + '/audio')
     expect(Buffer.from(await audio.arrayBuffer()).equals(wav2)).toBe(true)
   } finally { await db.close() }

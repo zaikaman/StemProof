@@ -1,3 +1,4 @@
+import {mixerKey} from '@stemproof/ui'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useStore } from 'zustand'
 import { IconPause, IconPlay, LoadingNote } from '@stemproof/ui'
@@ -125,7 +126,13 @@ export function Transport({
         role="group"
         aria-label="Playback. Space to play or pause"
         onKeyDown={(e) => {
-          if (e.target === e.currentTarget && e.key === ' ' && render) {
+          if(e.target!==e.currentTarget||!render||suspended)return
+          const action=mixerKey(e.nativeEvent)
+          if(action==='Seek back'||action==='Seek forward'){
+            e.preventDefault()
+            player.seek(Math.max(0,Math.min(masterFrames,frameRef.current+(action==='Seek back'?-RATE:RATE))))
+          }
+          if (action==='Play or pause') {
             e.preventDefault()
             if (!e.repeat) toggle()
           }

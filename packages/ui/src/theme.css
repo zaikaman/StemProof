@@ -2288,3 +2288,16 @@ html.still .fc-shell *::before, html.still .fc-shell *::after {
   html:not(.still) .fc-drawer:not(.pw-drawer)[open] { animation: slide-navigation var(--ease-spring); }
 }
 @keyframes slide-navigation { from { transform: translateX(-100%); } }
+
+.sp-evidence {font-size:14px;line-height:1.5;min-width:0}
+.sp-evidence summary {cursor:pointer;font-weight:550;min-height:40px;padding-block:10px}
+.sp-evidence>p,.sp-evidence>label {display:block;color:var(--muted);margin:0 0 12px}
+.sp-evidence-files {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));align-items:end;gap:12px;min-inline-size:0}
+.sp-evidence-files label {display:grid;gap:5px;min-width:0}
+.sp-evidence-files input {width:100%;min-width:0}
+.sp-evidence-files button {min-height:36px}
+.sp-evidence-result {display:grid;gap:6px;padding:14px;margin-top:16px;background:var(--audio-surface);border-radius:10px}
+.sp-evidence-result details p {font:12px/1.65 monospace;margin:6px 0}
+.sp-summary-values {padding-right:8px;margin-block:12px}
+.sp-summary-values p {display:grid;gap:5px;margin:0;padding:8px 0;border-top:1px solid var(--border-muted)}
+.sp-summary-values strong {text-transform:capitalize;color:var(--ink);font-weight:550}

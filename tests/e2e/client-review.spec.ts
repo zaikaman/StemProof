@@ -1,3 +1,5 @@
+import { extract } from './pdf-text'
+import {createHash} from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { orderDigest } from '@stemproof/generated/stemproof.js'
@@ -31,6 +33,7 @@ test('a private client compares, comments, approves and verifies before revocati
     await dialog.getByLabel('Licensed delivery').selectOption({ index: 1 })
     await dialog.getByLabel('Signed WAV').setInputFiles('fixtures/masters/a.wav')
     await checkWorkspaceLayout(page, info, 'share-license')
+    await dialog.getByLabel('Allow export of the approved listening copy').check()
     await dialog.getByText('Create link').click()
     const link = await dialog.getByLabel('Private link').inputValue({ timeout: 20000 })
     expect(link).toMatch(/^http:\/\/localhost\/#review\/[\w-]{43}$/)
@@ -71,10 +74,24 @@ test('a private client compares, comments, approves and verifies before revocati
       await seek.press('Home')
       await button('Jump to 0:04 by Alex').click()
       await expect(seek).toHaveValue('4')
+      await client.getByLabel('Your name').fill('Анна 山田あき 张伟 علي حسن')
       await button('Listen').click()
       await button('Approve').click()
       await expect(dialog.locator('p').filter({hasText:/Approved/}).first()).toBeVisible({ timeout: 15000 })
       await expect(dialog.getByText(/Keep this transition/)).toBeVisible()
+      await client.getByText(/Decision history/).click()
+      const exportFile=async(name:string)=>{
+        const event=client.waitForEvent('download')
+        await button(name).click()
+        return readFileSync(await (await event).path())
+      }
+      const receipt=JSON.parse((await exportFile('Save JSON')).toString())
+      expect(receipt.event.versionNumber).toBe(2)
+      expect(receipt.event.editionDigest).toBeTruthy()
+      expect(receipt.event.previewHash).toBe(createHash('sha256').update(await exportFile('Save approved preview')).digest('hex'))
+      const pdf = await extract(await exportFile('Save PDF'))
+      for (const name of ['Анна', '山田あき', '张伟', 'علي', 'حسن']) expect(pdf).toContain(name)
+      await client.getByText(/Decision history/).click()
       await button('V1 · Soft bass').click()
       await expect(client.getByText(/Approving V1 · Soft bass will lock downloads/)).toBeVisible()
       await button('Approve').click()

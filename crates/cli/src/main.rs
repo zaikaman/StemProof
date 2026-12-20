@@ -12,6 +12,7 @@ const SMALL: u64 = stemproof_package::limits::RECORD as u64;
 type Options = BTreeMap<String, String>;
 
 const HELP: &str = "Usage:
+  stemproof decision RECEIPT.json [--keys trusted.json] [--audio preview.wav]
   stemproof verify-arrangement MASTER.wav --backup FILE.stpf --brief FILE --policy FILE --validators FILE
   stemproof arrange RECIPE.bin --sources SOURCES.bin --out MASTER.wav
   stemproof verify MASTER.wav [--backup FILE.stpf] [--brief brief.json]
@@ -48,6 +49,7 @@ fn read(path: &str, max: u64) -> Result<Vec<u8>, &'static str> {
 
 fn options(command: &str, mut args: impl Iterator<Item = String>) -> Result<Options, &'static str> {
     let allowed: &[&str] = match command {
+        "decision" => &["--keys", "--audio"],
         "arrange" => &["--sources", "--out"],
         "verify" | "verify-arrangement" => &["--brief", "--backup", "--policy", "--validators"],
         "brief" => &[
@@ -151,6 +153,28 @@ fn run() -> Result<u8, &'static str> {
                         .and_then(|mut f| f.write_all(&wav))
                         .map_err(|_| "IO")?;
                     json!({"frames":r.frames,"clipped":clipped})
+                }
+                "decision" => {
+                    let keys = opts
+                        .get("--keys")
+                        .map(|p| read(p, SMALL))
+                        .transpose()?
+                        .unwrap_or_default();
+                    let audio = opts
+                        .get("--audio")
+                        .map(|p| read(p, stemproof_package::limits::WAV as u64))
+                        .transpose()?;
+                    let result = stemproof_verification::approval::check(
+                        &read(&path, SMALL)?,
+                        &keys,
+                        audio.as_deref(),
+                    )?;
+                    println!("{result}");
+                    return Ok(match result["overall"].as_str() {
+                        Some("pass") => 0,
+                        Some("fail") => 1,
+                        _ => 2,
+                    });
                 }
                 "verify" => return verify::run(&path, &opts, machine),
                 "proof" => proof::run(&path, &opts)?,

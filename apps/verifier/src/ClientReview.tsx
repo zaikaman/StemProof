@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  AppShell, DeliveryStatus, productionPackage, IconAlert, SleevePrint, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
+  ReviewHistory, signDecision, subject, asHex, type Signed, AppShell, DeliveryStatus, productionPackage, IconAlert, SleevePrint, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
   purchaseFileName, reviewKit, reviewRequest, reviewStatus, submitDecision, testnetTxUrl, Unavailable,
   type ClientSession, type ReviewDecision,
 } from '@stemproof/ui'
@@ -22,6 +22,7 @@ export default function ClientReview({ token }: { token: string }) {
   const [view, show] = useState('Listen')
   const [index, select] = useState(0)
   const [audio, setAudio] = useState<{ url: string; samples: Int16Array }>()
+  const pending=useRef<Signed|undefined>(undefined)
   const player = useRef<HTMLAudioElement>(null)
   const [playing, play] = useState(false)
   const resume = useRef(false)
@@ -85,7 +86,9 @@ export default function ClientReview({ token }: { token: string }) {
     let current = true
     let url: string
     setAudio(undefined)
-    void reviewRequest(token, '/versions/' + version.id + '/audio').then(r => r.arrayBuffer()).then(bytes => {
+    void reviewRequest(token, '/versions/' + version.id + '/audio').then(r => r.arrayBuffer()).then(async bytes => {
+      const digest=asHex(await crypto.subtle.digest('SHA-256',bytes))
+      if(digest!==version.previewHash)throw Error('Preview checksum mismatch. Reload before signing.')
       if (!current) return
       url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }))
       setAudio({ url, samples: new Int16Array(bytes, 44) })
@@ -103,10 +106,17 @@ export default function ClientReview({ token }: { token: string }) {
     seek(t)
   }
   async function decide(decision: ReviewDecision['decision']) {
-    if (!version || !data) return
-    const result = await submitDecision(token, { decision, versionId: version.id, authorName, note })
-    const decisions=[...(data.decisions??[]),{status:decision,versionId:version.id,decidedAt:result.decidedAt!,authorName,note,previewHash:null}]
-    setData({ ...data, decisions, ...result, decisionVersionId: version.id, decisionAuthor: authorName, decisionNote: note })
+    if (!version || !data || !audio) return
+    const prior=pending.current?.event
+    if(!prior||prior.versionId!==version.id||prior.decision!==decision||prior.authorName!==authorName.trim()||prior.note!==note.trim()){
+      try{
+        pending.current=await signDecision({...subject(data,version),decision,authorName:authorName.trim(),note:note.trim()})
+      }catch{throw Error('Could not sign. Retry in a current browser over HTTPS. Your note is still here.')}
+    }
+    const saved=await submitDecision(token,pending.current!)
+    if(saved.event.requestId!==pending.current!.event.requestId)throw Error('Could not confirm this decision. Retry.')
+    setData(await fetchReview(token))
+    pending.current=undefined
     setNote(prev => ({ ...prev, [version.id]: '' }))
   }
   async function deliver(action: 'verify' | 'wav' | 'brief' | 'kit' | 'backup' | 'package') {
@@ -184,6 +194,7 @@ export default function ClientReview({ token }: { token: string }) {
                     play(false)
                     setAudio(undefined)
                     seek(time >= v.durationSeconds ? 0 : time)
+                    pending.current=undefined
                     select(i)
                   }}>V{v.versionNumber} · {v.label}</button>)}
               </div>
@@ -268,16 +279,17 @@ export default function ClientReview({ token }: { token: string }) {
               <section className="fc-band" hidden={view !== 'Listen'}>
                 <h2>Decision · {version.label}</h2>
                 {data.decisionNote && <p>{data.decisionNote}</p>}
+                <p className="sp-field-hint">Save the signed JSON for verification. {data.previewAllowed?'The current approval also permits saving the reviewed WAV.':'Receipt only. Ask the producer for the exact reviewed WAV.'}</p>
                 {!!data.decisions?.length && <details><summary>Decision history · {data.decisions.length}</summary>
-                  {data.decisions.map((d,i)=><p key={i}>{new Date(d.decidedAt).toLocaleString()} · {versionTag(d.versionId)} · {reviewStatus[d.status]} · {d.authorName} {d.note}</p>)}
+                  <ReviewHistory review={data} token={token} jump={(id,t)=>{show("Listen");if(id!==version.id){pending.current=undefined;setAudio(undefined);select(data.versions.findIndex(x=>x.id===id));seek(t)}else jump(t)}}/>
                 </details>}
                 {!mismatch && data.deliverableAllowed && data.deliveryVersionId && data.deliveryVersionId !== version.id &&
                   <p className="sp-alert sp-alert-warn">Approving {versionTag(version.id)} will lock downloads.
                     {' '}This link only licenses {versionTag(data.deliveryVersionId)}.</p>}
                 <label>Decision note (optional)<input className="sp-input" disabled={busy} value={note} maxLength={1500} onChange={e => setNote({ ...notesByVersion, [version.id]: e.target.value })} /></label>
                 <div className="cr-row">
-                  <button className={primary} disabled={disabled} onClick={() => run(() => decide('approved'))}>Approve</button>
-                  <button className={secondary} disabled={disabled} onClick={() => run(() => decide('changes_requested'))}>Request changes</button>
+                  <button className={primary} disabled={disabled||!audio} onClick={() => run(() => decide('approved'))}>Approve</button>
+                  <button className={secondary} disabled={disabled||!audio} onClick={() => run(() => decide('changes_requested'))}>Request changes</button>
                 </div>
                 <p className="sp-field-hint">{!authorName.trim() ? 'Enter your name to comment or decide.' : 'The latest decision applies. Names are self-reported.'}</p>
               </section>

@@ -52,6 +52,7 @@ export interface WalletContextValue {
 
 const WalletContext = createContext<WalletContextValue | null>(null)
 
+export function useOptionalWallet(){return useContext(WalletContext)?.wallet}
 export function useWallet(): WalletContextValue {
   const ctx = useContext(WalletContext)
   if (!ctx) {

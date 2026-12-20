@@ -1,3 +1,4 @@
+import {payoutCsv,payouts} from '../../studio/src/dashboard/payouts.ts'
 import { audition, longRecipe, roundTrip } from './reviewRoundTrip.mjs'
 // Operator-only Stellar Testnet exercise. A durable hash prevents a retry from paying twice.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
@@ -187,6 +188,18 @@ export async function settle(base, studio, run, session) {
   }
   console.log('Ledger', result.ledger, summary)
   await get(api + 'orders', { method: 'POST', body: enc({ purchase, txHash, stemIds: ids }) })
+  for(const t of paid){
+    const dashboard=await (await get(api+'musicians/'+t.payee+'/dashboard')).json()
+    const sale=dashboard.sales.find(row=>row.txHash===txHash&&row.stemId===ids[t.slot])
+    assert.equal(sale?.priceStroops,String(t.price))
+    assert.equal(sale.ledger,result.ledger)
+    assert.equal(sale.orderId,purchase.orderId)
+    const selected=payouts(dashboard.sales,sale.stemId,'','').sales.filter(s=>s.txHash===txHash)
+    assert.equal(selected.length,1)
+    const csv=payoutCsv(selected)
+    assert(csv.includes('"'+t.price+'"')&&csv.includes(txHash))
+    writeFileSync(dir+'payout-'+t.slot+'.csv',csv)
+  }
   for (const [slot, id] of ids.entries()) {
     const wallet = payer.publicKey()
     const { nonceId, nonce, message } = await (await get(api + 'auth/nonce', {

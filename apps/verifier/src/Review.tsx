@@ -1,7 +1,8 @@
+import { Approval,type Outcome } from './Approval'
 import { Batch } from './Batch'
 import { useEffect, useRef, useState } from 'react'
 import {
-  AppShell,
+  ProductionSummary, AppShell,
   Fingerprint,
   IconAlert,
   IconArrowRight,
@@ -51,7 +52,8 @@ function decisionHeadline(reasons: string[]): string {
   return 'This mix matches your campaign brief.'
 }
 
-function ReviewPanel({ session, slot, result, tracks }: {
+function ReviewPanel({ session, slot, result, tracks,decision }: {
+  decision:Outcome|undefined
   session: Selection
   slot: Slot
   result: Result
@@ -59,6 +61,10 @@ function ReviewPanel({ session, slot, result, tracks }: {
 }) {
   const { report, manifest } = result
   const { editionDigest, backupUsed } = report.context
+  const linked=decision && decision.service==='pass' && decision.browser==='pass' &&
+    decision.event.editionDigest && decision.event.editionDigest===editionDigest &&
+    decision.event.orderDigest===report.context.orderDigest && decision.event.campaignId===report.context.campaignId
+  const approval=linked&&decision?decision.event.decision+' / '+decision.decidedAt+' / Preview match '+decision.audio+' / Later decisions unknown':undefined
   const [tab, setTab] = useState(manifest ? 'Listen' : 'Checks')
   const views = manifest ? ['Listen', 'Payments', 'Agreements', 'Checks']
     : multitrackTransfers(result) ? ['Checks', 'Payments'] : ['Checks']
@@ -69,7 +75,17 @@ function ReviewPanel({ session, slot, result, tracks }: {
           views={views.map(name => ({ id: name, label: name }))} value={tab} onChange={setTab} />
         <ReportActions review={result} slot={slot} run={session.run} />
       </div>
-      {backupUsed && report.overall !== 'pass' && <p className="sp-alert sp-alert-info">
+      <ProductionSummary key={slot+(report.context.editionDigest??'')+session.run.current} data={{
+          edition:report.context.editionDigest??report.context.orderDigest??'unknown',
+          ...(approval?{approval}:{}),
+          master:report.context.masterDigest,network:report.context.networkId,
+          source:'Offline file review · Live or historical origin unconfirmed',
+          campaign:report.context.campaignId,transaction:report.context.txHash,
+          backup:backupUsed?'Keep the matching .stpf used here':report.findings.some(f=>f.reason==='EVIDENCE_MISSING')?'Request the matching .stpf from the producer':'Keep embedded evidence with the WAV',
+          credits:manifest?.purchase.items.map(item=>({credit:'Source '+item.source,validFrom:item.validFrom,validUntil:item.validUntil,useCode:item.useCode,edits:item.grantedFlags}))??[],
+          checks:report.findings.map(f=>f.check+' / '+f.status+' / '+f.reason)
+        }}/>
+        {backupUsed && report.overall !== 'pass' && <p className="sp-alert sp-alert-info">
         Backup used. Identical stripped audio cannot identify the original purchase.
       </p>}
       <div id="active-evidence" role="tabpanel" aria-label={tab}>
@@ -112,6 +128,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
   const a = completed(session, 'a')
   const b = completed(session, 'b')
   const [active, setActive] = useState<Slot>('a')
+  const [decision,setDecision]=useState<Outcome>()
   const [packageError, reportPackage] = useState('')
   const campaignPicker = useRef<HTMLInputElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -391,6 +408,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
             </div>
           )}
         </StudioHeading>
+        <Approval onResult={setDecision}/>
         <Batch files={session.files} open={inputs => {
           request.current++
           editFiles(undefined)
@@ -531,7 +549,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
                     </div>
                   )
                 )}
-                <ReviewPanel session={session} slot={slot} result={result} tracks={!missing && player.tracks} />
+                <ReviewPanel decision={decision} session={session} slot={slot} result={result} tracks={!missing && player.tracks} />
               </div>
             )}
 

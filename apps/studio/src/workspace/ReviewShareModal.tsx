@@ -1,3 +1,4 @@
+import { PreviewPermission } from '@stemproof/ui'
 import { Activity } from './Activity'
 import { DeliveryStatus } from '@stemproof/ui'
 import { useEffect, useRef, useState } from 'react'
@@ -55,6 +56,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
   const dialog = useRef<HTMLDialogElement>(null)
   const [saved, setSaved] = useState<MixVersion[]>([])
   const [ids, select] = useState<string[]>([])
+  const [previewAllowed,permit]=useState(false)
   const [hours, setHours] = useState(72)
   const [attachment, attach] = useState('')
   const [file, setFile] = useState<File>()
@@ -67,6 +69,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
   const matches = selected.flatMap((v, deliveryIndex) => orders.filter(j =>
     j.account === wallet.account && j.proof && j.attempt?.stage === 'confirmed' &&
     j.stems.every((s, i) => s.id === v.stemIds[i]) && hex(encodeArrangement(j.mix, 0)) === hex(recipe(v)) &&
+    (!v.brief || (v.brief.campaignId===j.brief.campaignId&&v.brief.recipientId===j.brief.recipientId&&v.brief.useAt===j.brief.useAt)) &&
     (!v.campaignName || v.campaignName === (j.campaignName ?? j.brief.label)) &&
     (!v.clientName || v.clientName === j.clientName)
   ).map(j => ({
@@ -136,7 +139,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
     for (const v of selected) previews.push(await audition(v, catalog))
     setLink(await createReviewLink(wallet, {
       projectTitle: project.title, campaignLabel: match?.j.brief.label ?? (selected.every(v => v.campaignName === selected[0]?.campaignName) ? selected[0]!.campaignName : ''),
-      expiresInHours: hours, versions: previews, ...(delivery && { delivery }),
+      previewAllowed,expiresInHours: hours, versions: previews, ...(delivery && { delivery }),
     }))
   }
   return <dialog ref={dialog} className="fc-drawer pw-drawer" aria-label="Share client review link"
@@ -148,6 +151,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
     <p className="sp-field-hint">{project.title}</p>
     <fieldset disabled={busy} className="sg-form">
       {link ? <>
+        <p>Decision export · {link.previewAllowed?'Receipt and approved preview':'Receipt only'}</p>
         <div className="pw-inline">
           <label>Private link<input className="sp-input" readOnly value={url} onFocus={e => e.target.select()} /></label>
           <button className={secondary} onClick={() => run(async () => { await navigator.clipboard.writeText(url); copy(true) })}>
@@ -169,7 +173,8 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
             </span>
           </label>
         </li>)}</ol>
-        <label>Expires after<Select value={hours} onChange={e => setHours(+e.target.value)}>
+        <PreviewPermission allowed={previewAllowed} set={permit}/>
+<label>Expires after<Select value={hours} onChange={e => setHours(+e.target.value)}>
           {[1, 24, 72, 168, 336].map(h => <option key={h} value={h}>{h === 1 ? '1 hour' : h === 24 ? '1 day' : h / 24 + ' days'}</option>)}
         </Select></label>
         <label>Licensed delivery<Select value={attachment} onChange={e => { attach(e.target.value); setFile(undefined) }}>

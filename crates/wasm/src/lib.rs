@@ -139,3 +139,14 @@ pub fn permissions(
     serde_json::to_string(&check(&m, frames, mode)).map_err(|_| "SERIALIZATION".into())
 }
 mod multitrack;
+
+#[wasm_bindgen(js_name = verifyDecision)]
+pub fn verify_decision(
+    data: &[u8],
+    keys: &[u8],
+    audio: Option<Vec<u8>>,
+) -> Result<String, JsValue> {
+    stemproof_verification::approval::check(data, keys, audio.as_deref())
+        .map(|v| v.to_string())
+        .map_err(JsValue::from_str)
+}

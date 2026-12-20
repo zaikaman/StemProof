@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { expect, test } from 'vitest'
-import { fresh, list, projectWriter, read, recordingStorage, removeMix, ProjectConflict } from './projects'
+import { archiveMix, fresh, list, projectWriter, read, recordingStorage, removeMix, ProjectConflict } from './projects'
 
 test('deletion preserves references across versions and projects and blocks stale writers', async () => {
   const first = fresh()
@@ -27,4 +27,21 @@ test('deletion preserves references across versions and projects and blocks stal
   await expect(stale(first)).rejects.toBeInstanceOf(ProjectConflict)
   expect(await list()).toEqual([])
   expect(await read()).toBeUndefined()
+})
+
+test('archived mixes retain versions and audio and reject stale writers',async()=>{
+ const mix=fresh()
+ mix.session.sources.push({id:'archive-source',name:'take.wav',frames:1,channels:1,pcm:new Uint8Array(2)})
+ const save=projectWriter()
+ await save(mix,'Original')
+ await archiveMix(mix.id,1,true)
+ expect(await read()).toBeUndefined()
+ expect(await list()).toEqual([])
+ expect(await recordingStorage(true)).toEqual({bytes:2,unused:0})
+ await expect(save(mix)).rejects.toBeInstanceOf(ProjectConflict)
+ await expect(archiveMix(mix.id,1,false)).rejects.toThrow()
+ await archiveMix(mix.id,2,false)
+ expect((await read())?.project.id).toBe(mix.id)
+ expect(await list()).toHaveLength(2)
+ await removeMix((await list()).find(r=>r.id===mix.id)!)
 })

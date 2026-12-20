@@ -9,3 +9,11 @@
   .mix-entry { grid-template-columns:48px minmax(0,1fr); }
   .mix-entry span:last-child { grid-column:2; }
 }
+
+.mix-project-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;border-top:1px solid var(--border-muted)}
+.mix-project-row .mix-entry {border-top:0}
+.mix-directory .fc-segmented {justify-self:start;flex-wrap:wrap}
+@media(max-width:620px){
+ .mix-project-row {grid-template-columns:minmax(0,1fr);gap:0}
+ .mix-project-row button {justify-self:start;margin-inline-start:60px;min-height:40px}
+}

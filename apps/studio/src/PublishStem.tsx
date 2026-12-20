@@ -392,6 +392,11 @@ export function PublishStem({
         }}>
           {previous && <p className="release-notice">Updating {previous.title}. Existing licenses keep their terms.
             {previous.active && ' Signing will unlist the current version.'}</p>}
+          {previous&&stage==='review'&&<div className="sp-field-hint">
+            <p>Minimum XLM · {formatXlm(previous.grant.minPrice)} to {price}</p>
+            <p>UTC dates · {utc(Number(previous.grant.validFrom)*1000)} – {utc(Number(previous.grant.validUntil)*1000)} to {start} – {end}</p>
+            <p>Allowed edits · {previous.grant.allowedFlags===allowedFlags?'Unchanged':labels.flatMap((label,i)=>((previous.grant.allowedFlags^allowedFlags)&(1<<i))?[label+((allowedFlags&(1<<i))?' allowed':' locked')]:[]).join(', ')}</p>
+          </div>}
           <fieldset disabled={busy || converting} className="release-page">
             <div className="release-track">
               {stem && <RecordingCover stem={stem} />}

@@ -39,7 +39,7 @@ export function ReportRecording({ id, multi = false }: { id: string; multi?: boo
     <details className="recording-report">
       <summary>Report an ownership issue</summary>
       {receipt ? (
-        <p role="status">Report recorded · {receipt}</p>
+        <p role="status">Report recorded · {receipt}. Follow this case under My reports in your musician dashboard.</p>
       ) : (
         <div>
           <p>

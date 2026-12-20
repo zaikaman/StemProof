@@ -19,6 +19,29 @@ try {
   server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 })
   await once(server, 'listening')
   const origin = 'http://127.0.0.1:' + server.address().port
+  // Two empty profiles provisioned with the same disposable test identity.
+  // Only the in-memory test key is shared. Each profile stores a non-exportable key.
+  const pair = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify'])
+  async function provisionWallet(target) {
+    await target.evaluate(async ({ pkcs8, raw }) => {
+      const privateKey = await crypto.subtle.importKey('pkcs8', new Uint8Array(pkcs8), 'Ed25519', false, ['sign'])
+      await new Promise((resolve, reject) => {
+        const request = indexedDB.open('stemproof.sessionWallet', 1)
+        request.onupgradeneeded = () => request.result.createObjectStore('keys')
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => {
+          const db = request.result
+          const transaction = db.transaction('keys', 'readwrite')
+          transaction.objectStore('keys').put({ privateKey, rawPublicKey: new Uint8Array(raw) }, 'primary')
+          transaction.onabort = () => reject(transaction.error)
+          transaction.oncomplete = () => { db.close(); resolve() }
+        }
+      })
+    }, {
+      pkcs8: [...new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))],
+      raw: [...new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))],
+    })
+  }
   const context = await browser.newContext({ colorScheme: 'light', viewport: { width: 1440, height: 920 } })
   await context.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort())
   const page = await context.newPage()
@@ -28,6 +51,7 @@ try {
   const panel = page.getByRole('dialog', { name: 'Copy local work to this wallet?' })
   try {
     await page.goto(origin + '/#studio')
+    await provisionWallet(page)
     await page.getByLabel('Bass volume percent').press('ArrowLeft')
     await page.getByRole('button', { name: /^Projects ·/ }).click()
     const picker = page.getByRole('dialog', { name: 'Projects' })
@@ -72,8 +96,29 @@ try {
     await button('Toggle color theme').click()
     await page.getByText('Saved to account', { exact: true }).waitFor()
     await page.goto(origin + '/#projects')
+    const originalLink=await page.locator('.mix-entry').filter({hasText:'Private campaign mix'}).first().getAttribute('href')
+    await button('Archive Private campaign mix').click()
+    await page.getByText(/Archived on this device/).waitFor()
+    await page.getByText('Saved to account',{exact:true}).waitFor()
     await button('Disconnect').click()
     await button('Testnet wallet').waitFor()
+    const remote = await browser.newContext()
+    await remote.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort())
+    const device = await remote.newPage()
+    device.setDefaultTimeout(12000)
+    await device.goto(origin + '/#projects')
+    await provisionWallet(device)
+    await device.getByRole('button', { name: 'Testnet wallet', exact: true }).click()
+    await device.getByText('Saved to account', { exact: true }).waitFor()
+    await device.getByRole('button', { name: /^Archived \(/ }).click()
+    await device.getByRole('button', { name: 'Restore Private campaign mix' }).click()
+    await device.getByText(/Restored on this device/).waitFor()
+    await device.getByText('Saved to account', { exact: true }).waitFor()
+    await device.getByRole('button', { name: /^Active \(/ }).click()
+    assert.equal(await device.locator('.mix-entry').filter({ hasText: 'Private campaign mix' }).first().getAttribute('href'), originalLink)
+    await device.getByRole('button', { name: 'Disconnect' }).click()
+    await device.getByRole('button', { name: 'Testnet wallet', exact: true }).waitFor()
+    await remote.close()
     // Drop only the disposable profile's account pointer to force a fresh download.
     await page.evaluate(() => {
       for (const k of Object.keys(localStorage)) if (k.startsWith('stemproof-account-')) localStorage.removeItem(k)
@@ -96,7 +141,7 @@ try {
     await page.getByText(/^Favorites \(1\)/).first().click()
     await page.locator('.mp-favorite[aria-pressed=true]').first().waitFor()
     await page.goto(origin + '/#projects')
-    await page.getByText('Private campaign mix', { exact: true }).first().waitFor()
+    assert.equal(await page.locator('.mix-entry').filter({hasText:'Private campaign mix'}).first().getAttribute('href'),originalLink)
     await page.locator('.mix-entry').filter({ hasText: 'Multitrack Studio' }).first().click()
     await page.locator('.arrange').getByRole('region').first().waitFor()
     await context.setOffline(true)

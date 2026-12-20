@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import { buffer } from 'node:stream/consumers'
 import { build } from 'vite'
-import { readFileSync } from 'node:fs'
+import { readdirSync,readFileSync } from 'node:fs'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { arrangementSidecar, renderArrangement, verifiedDelivery } from '@stemproof/generated/stemproof.js'
 import { importRecording, pack } from '../../apps/studio/src/audio/arrange'
@@ -82,7 +82,7 @@ test('historical licensed multitrack master and private evidence stay paired thr
       projectTitle: label,
       campaignLabel: label,
       expiresInHours: 24,
-      multitrack: true,
+      previewAllowed:true,multitrack: true,
       deliverableAllowed: true,
       orderId,
       orderDigest,
@@ -121,7 +121,7 @@ test('historical licensed multitrack master and private evidence stay paired thr
         body: '<meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/producer.css"><body><script type="module" src="/entry.js"></script>',
       }),
     )
-    for (const file of ['entry.js', 'producer.css'])
+    for (const file of readdirSync(outDir).filter(name=>/\.(js|css)$/.test(name)))
       await page.route('http://localhost/' + file, (route) => route.fulfill({ path: outDir + '/' + file }))
     await page.route('http://localhost/generated/stemproof_bg.wasm', (route) =>
       route.fulfill({ path: 'generated/stemproof_bg.wasm' }),
@@ -190,6 +190,13 @@ test('historical licensed multitrack master and private evidence stay paired thr
     expect(await sql`select id from review_uploads`).toHaveLength(0)
     await page.goto('http://localhost/#review/' + token)
     const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await page.getByLabel('Your name').fill('Review editor')
+    await button('Approve').click()
+    await page.getByText(/Decision history/).click()
+    const preview=page.waitForEvent('download')
+    await button('Save approved preview').click()
+    expect(readFileSync(await (await preview).path()).equals(Buffer.from(wav))).toBe(true)
+    await page.getByText(/Decision history/).click()
     await button('Delivery').click()
     await expect(page.getByText('Keep the master and backup together')).toBeVisible()
     await page.emulateMedia({ reducedMotion: 'reduce' })

@@ -57,6 +57,20 @@ for (const [master, brief, status, reason] of [
     await expect(page.getByTestId('status-a')).toContainText(status, { timeout: 25_000 })
     const report = JSON.parse((await download(page, 'json-a')).bytes.toString('utf8'))
     expect(report.overall).toBe(status.toLowerCase())
+    if(status==='Pass'&&master==='a'){
+      const summary=page.getByTestId('review-a').locator('details').filter({has:page.getByText('Production summary and offline checklist',{exact:true})}).first()
+      await summary.locator('summary').first().click()
+      for(const format of ['JSON','PDF']){
+        const event=page.waitForEvent('download')
+        await summary.getByRole('button',{name:'Save '+format,exact:true}).click()
+        const bytes=await readFile(await (await event).path())
+        const content=format==='JSON'?bytes.toString():compact(await extract(bytes))
+        expect(content).toContain(report.context.editionDigest)
+        for(const forbidden of [report.context.txHash,data.purchase.payer,data.purchase.items[0].payee,data.privateTerms[0].agreement]){
+          expect(content).not.toContain(format==='JSON'?forbidden:compact(forbidden))
+        }
+      }
+    }
     const pdf = await download(page, 'pdf-a')
     expect(pdf.name).toMatch(/\.pdf$/)
     const raw = await extract(pdf.bytes)

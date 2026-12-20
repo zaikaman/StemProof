@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import { checkConsole } from '../setup/workspaceLayout'
 import { workspaceHost } from '../setup/workspaceHost'
 import { test, expect } from './offline'
@@ -89,11 +90,17 @@ test('musician can revise a recording while historical payouts and offline WAV e
     await expect(page.getByRole('link', { name: /Stellar Expert/ })).toHaveAttribute('href', 'https://stellar.expert/explorer/testnet/tx/' + transactionHash)
     await expect(page.getByRole('table')).toContainText('2 XLM')
     await expect(page.getByRole('button', { name: 'Edit profile' })).toHaveCount(0)
-    await page.locator('.md-history summary').click()
+    await page.getByRole('table',{name:'Sales history'}).locator('summary').click()
+    const csv=page.waitForEvent('download')
+    await page.getByText('Export payouts CSV').click()
+    const rows=readFileSync(await (await csv).path(),'utf8')
+    expect(rows).toContain(transactionHash)
+    expect(rows).toContain(payouts[0]!.priceStroops)
+    await page.getByText(/Monthly earnings by recording/).click()
     const sale = page.locator('.md-sale-details')
     await expect(sale.getByRole('button', { name: 'Order ID' })).toBeVisible()
     await expect(sale.getByRole('button', { name: 'Buyer wallet' })).toBeVisible()
-    for (const width of [1280, 390, 320]) {
+    for (const width of [1440, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 900 })
       expect(await sale.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)

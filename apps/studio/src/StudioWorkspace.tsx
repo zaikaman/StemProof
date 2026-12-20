@@ -1,3 +1,4 @@
+import {encodeArrangement} from './timeline/recipe'
 import { RecordingCover } from './catalog/RecordingCover'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import {
@@ -132,6 +133,10 @@ export function StudioWorkspace({ onSelection, wallet, backups = false, view = '
       brief: clientBrief,
     }
   }, [mix, sources, selected, audioBusy, client, campaign, start, end, recuts, clientBrief])
+  const purchases=local.filter(o=>o.account===wallet?.account&&o.attempt?.stage==='confirmed')
+  const purchased=draft&&(purchases.find(o=>quickDifference(draft,o)==='Matches purchased edition')
+    ??purchases.find(o=>o.brief.campaignId===draft.brief?.campaignId)
+    ??purchases.find(o=>o.stems.every((s,i)=>s.id===draft.stemIds[i])))
   const { project, setProject, storage, conflict, flush, saver } = useDraft(draft)
   const updateMix = useCallback((next: Arrangement | undefined) => {
     mixRef.current = next
@@ -818,7 +823,11 @@ export function StudioWorkspace({ onSelection, wallet, backups = false, view = '
                 />
               )}
             </div>
-            {!review && <div className="sg-dock">
+            {!review&&draft&&purchased&&<p className="sp-field-hint">
+                {quickDifference(draft,purchased)} · The purchase is unchanged.{' '}
+                <button className="fc-btn fc-btn-sm fc-btn-secondary" onClick={()=>open(purchased)}>Open purchased edition</button>
+              </p>}
+              {!review && <div className="sg-dock">
               <section aria-label="Compatible stems">
                 <ActionDialog wide open={showMatches} onOpenChange={setShowMatches}
                   icon={<IconLayers size={15} />}
@@ -1231,4 +1240,14 @@ export function StudioWorkspace({ onSelection, wallet, backups = false, view = '
       )}
     </>
   )
+}
+
+function quickDifference(draft:Draft,order:Journal){
+ if(order.stems.some((s,i)=>s.id!==draft.stemIds[i]))return 'Recordings changed'
+ const recipe=encodeArrangement(order.mix,0)
+ if(encodeArrangement(draft.arrangement,0).some((b,i)=>b!==recipe[i]))return 'Mix edits changed'
+ if(!draft.brief)return 'Independent campaign unknown'
+ if(draft.brief.campaignId!==order.brief.campaignId)return 'Campaign changed'
+ if(draft.brief.recipientId!==order.brief.recipientId)return 'Recipient changed'
+ return draft.brief.useAt===order.brief.useAt?'Matches purchased edition':'Intended use changed'
 }

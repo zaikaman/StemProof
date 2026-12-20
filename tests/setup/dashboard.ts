@@ -6,6 +6,7 @@ import { catalog, seedDefaultStems, type Storage } from '../../apps/workspace-se
 
 // Run the actual migrations and parameterized statements in process, without a network socket.
 export async function dashboardCatalog() {
+  process.env.REVIEW_SIGNING_SEED ??= Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')
   const db = new PGlite()
   type Sql = Parameters<typeof catalog>[0]
   function adapter(connection: Pick<PGlite, 'query'>) {

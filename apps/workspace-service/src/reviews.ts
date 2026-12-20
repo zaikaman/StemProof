@@ -1,7 +1,8 @@
 import { ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
 import { receiveReview, UploadError } from './reviewUpload.ts'
 import { backupLimit, deliveryLimit, previewLimit } from './r2.ts'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { encodeFields, eventFields, receiptFields, type Receipt } from '../../../packages/ui/src/receipt.ts'
+import { createPrivateKey, createPublicKey, sign, verify, createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { Hono } from 'hono'
 import type postgres from 'postgres'
@@ -30,6 +31,7 @@ const metadata = auth
     campaignLabel: text(240),
     expiresInHours: z.int().min(1).max(336),
     multitrack: z.boolean().default(false),
+    previewAllowed: z.boolean().optional(),
     deliverableAllowed: z.boolean(),
     orderId: z.string().optional(),
     orderDigest: z.string().optional(),
@@ -42,7 +44,10 @@ const metadata = auth
         z.object({
           sourceProject: z.uuid().optional(),
           sourceVersion: z.uuid().optional(),
-          draftDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+          draftDigest: z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .optional(),
           versionNumber: z.int().positive().max(100000),
           label: text(80).min(1),
           notes: text(1000),
@@ -84,11 +89,35 @@ const comment = author.extend({
   timestampMs: z.int().nonnegative(),
   body: text(1500).min(1),
 })
-const decision = author.extend({
-  decision: z.enum(['approved', 'changes_requested']),
-  versionId: z.uuid().optional(),
-  note: text(1500).optional(),
+const digest = z.string().regex(/^[a-f0-9]{64}$/)
+const decision = z.strictObject({
+  browserSignature: z.string().regex(/^[a-f0-9]{128}$/),
+  event: author
+    .extend({
+      decision: z.enum(['approved', 'changes_requested']),
+      note: text(1500),
+      requestId: z.uuid(),
+      browserKey: digest,
+      reviewId: z.uuid(),
+      versionNumber: z.int().positive(),
+      label: text(80),
+      previewHash: digest,
+      editionDigest: digest.nullable(),
+      campaignLabel: text(240),
+      campaignId: digest.nullable(),
+      orderDigest: digest.nullable(),
+    })
+    .strict(),
 })
+function signingKey() {
+  const seed = process.env.REVIEW_SIGNING_SEED
+  if (!seed || !digest.safeParse(seed).success) return
+  return createPrivateKey({
+    format: 'der',
+    type: 'pkcs8',
+    key: Buffer.from('302e020100300506032b657004220420' + seed, 'hex'),
+  })
+}
 type Metadata = z.infer<typeof metadata>
 
 // Only accept canonical stereo PCM16. Reject ancillary chunks so an embedded private
@@ -96,10 +125,7 @@ type Metadata = z.infer<typeof metadata>
 function validatePreview(data: Buffer, length: number, version: Metadata['versions'][number]) {
   const recipe = Buffer.from(version.recipeHex, 'hex')
   const frames = recipe.readUInt32BE(2)
-  if (
-    recipe[0] !== 1 &&
-    recipe.length !== 10 + recipe[7]! * 7 + recipe.readUInt16BE(8) * (recipe[0] === 3 ? 22 : 14)
-  )
+  if (recipe[0] !== 1 && recipe.length !== 10 + recipe[7]! * 7 + recipe.readUInt16BE(8) * (recipe[0] === 3 ? 22 : 14))
     throw new UploadError('Invalid multitrack preview')
   if (
     data.length !== 44 ||
@@ -159,7 +185,7 @@ async function licensed(
         checked.recipe !== m.versions[0]?.recipeHex
       )
         return
-      return { index: 0 }
+      return { index: 0, editionDigest: checked.editionDigest as string }
     }
     if (
       kit.validators !== validators ||
@@ -183,7 +209,7 @@ async function licensed(
       manifest.edition.recipe !== m.versions[index]?.recipeHex
     )
       return
-    return { index }
+    return { index, editionDigest: report.context.editionDigest as string }
   } catch {
     return
   }
@@ -191,18 +217,19 @@ async function licensed(
 
 async function details(sql: postgres.Sql, id: string, producer = false) {
   const versions = producer
-    ? await sql`select id,label,notes,version_number as "versionNumber",duration_seconds as "durationSeconds",
+    ? await sql`select id,preview_sha256 as "previewHash",label,notes,version_number as "versionNumber",duration_seconds as "durationSeconds",
         source_project as "sourceProject", source_version as "sourceVersion", draft_digest as "draftDigest"
         from review_versions where review_id=${id} order by version_number`
-    : await sql`select id,label,notes,version_number as "versionNumber",duration_seconds as "durationSeconds"
+    : await sql`select id,preview_sha256 as "previewHash",label,notes,version_number as "versionNumber",duration_seconds as "durationSeconds"
         from review_versions where review_id=${id} order by version_number`
   const comments = await sql`select id, version_id as "versionId", author_name as "authorName",
     timestamp_ms as "timestampMs",body,resolved,reply_to as "replyTo",created_at as "createdAt" from review_comments
     where review_id=${id} order by created_at`
-  const decisions = await sql`select d.status,d.author_name as "authorName",d.note,d.version_id as "versionId",
+  const decisions =
+    await sql`select d.receipt,d.status,d.author_name as "authorName",d.note,d.version_id as "versionId",
     d.decided_at as "decidedAt",v.preview_sha256 as "previewHash" from review_decisions d
     left join review_versions v on v.id=d.version_id where d.review_id=${id} order by d.id`
-  return { versions, comments, decisions, commentCount: comments.length }
+  return { reviewId: id, versions, comments, decisions, commentCount: comments.length }
 }
 
 type StagedVersion = Metadata['versions'][number] & { id: string; key: string; checksum: string }
@@ -221,7 +248,7 @@ export async function publishStagedReview(
   // WASM requires contiguous input. Read back just the staged delivery, verify
   // its digest and license, then atomically publish the private link.
   const key = deliveryHash ? deliveryKey : null
-  let delivery: { index: number } | undefined
+  let delivery: { index: number; editionDigest: string } | undefined
   if (key) {
     const bytes = await storage.get(key)
     if (hash(bytes) !== deliveryHash) throw Error('Stored delivery mismatch')
@@ -235,9 +262,9 @@ export async function publishStagedReview(
     const claimed = await tx`delete from review_uploads where id=${id} and expires_at>now() returning id`
     if (!claimed.length) throw new UploadError('Review upload expired')
     await tx`insert into review_links(id,token_digest,producer_wallet,project_title,campaign_label,expires_at,
-          deliverable_allowed,deliverable_object_key,order_id,order_digest,tx_hash,brief_json,review_kit_json,delivery_version_id,delivery_sha256)
+          edition_digest,verified_campaign,preview_allowed,deliverable_allowed,deliverable_object_key,order_id,order_digest,tx_hash,brief_json,review_kit_json,delivery_version_id,delivery_sha256)
           values(${id},${hash(token)},${m.wallet},${m.projectTitle},${m.campaignLabel},${expiresAt},
-          ${!!delivery},${key},${delivery ? m.orderId! : null},${delivery ? m.orderDigest! : null},
+          ${delivery?.editionDigest ?? null},${delivery ? (JSON.parse(m.briefJson!).campaignId ?? null) : null},${!!m.previewAllowed},${!!delivery},${key},${delivery ? m.orderId! : null},${delivery ? m.orderDigest! : null},
           ${delivery ? m.txHash! : null},${delivery ? m.briefJson! : null},${delivery ? m.reviewKitJson! : null},
           ${delivery ? items[delivery.index]!.id : null},${deliveryHash ?? null})`
     for (const v of items) {
@@ -277,9 +304,7 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
           }
           m = metadata.parse(raw)
           if (m.multitrack) deliveryKey = 'reviews/' + id + '/licensed.stpf'
-          if (
-            !(await consumeVerifiedNonce(sql, { ...auth.parse(m), action: 'create_review', resourceId: m.wallet }))
-          )
+          if (!(await consumeVerifiedNonce(sql, { ...auth.parse(m), action: 'create_review', resourceId: m.wallet })))
             throw new UploadError('Unauthorized', 403)
           await sql`insert into review_uploads(id,preview_count,has_delivery)
           values(${id},${m.versions.length},${m.deliverableAllowed})`
@@ -317,7 +342,7 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
       if (items.length !== m.versions.length || m.deliverableAllowed !== !!deliveryHash)
         throw new UploadError('Missing review file')
       const expiresAt = await publishStagedReview(sql, storage, id, token, m, items, deliveryHash)
-      return c.json({ id, token, expiresAt }, 201)
+      return c.json({ id, token, expiresAt, previewAllowed:!!m.previewAllowed }, 201)
     } catch (error) {
       if (staged) {
         // A lost commit acknowledgement must never remove a published object.
@@ -347,7 +372,7 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
     const rows = await sql`select id, project_title as "projectTitle", campaign_label as "campaignLabel", status,
       last_expired_access as "lastExpiredAccess",expires_at as "expiresAt", revoked, decided_at as "decidedAt", decision_author as "decisionAuthor",
       decision_version_id as "decisionVersionId", decision_note as "decisionNote",
-      delivery_version_id as "deliveryVersionId", deliverable_allowed as "deliverableAllowed", tx_hash as "txHash"
+      delivery_version_id as "deliveryVersionId", edition_digest as "editionDigest", verified_campaign as "campaignId", preview_allowed as "previewAllowed", deliverable_allowed as "deliverableAllowed", tx_hash as "txHash"
       from review_links where producer_wallet=${input.data.wallet} order by created_at desc`
     return c.json(await Promise.all(rows.map(async (row) => ({ ...row, ...(await details(sql, row.id, true)) }))))
   })
@@ -365,7 +390,7 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
   client.use('*', async (c, next) => {
     const token = c.req.param('token') ?? ''
     const [row] = await sql`select id,project_title as "projectTitle",campaign_label as "campaignLabel",status,
-      expires_at as "expiresAt",revoked or expires_at<=now() as gone,deliverable_allowed as "deliverableAllowed",
+      expires_at as "expiresAt",revoked or expires_at<=now() as gone,edition_digest as "editionDigest", verified_campaign as "campaignId", preview_allowed as "previewAllowed", deliverable_allowed as "deliverableAllowed",
       order_digest as "orderDigest",tx_hash as "txHash",brief_json as "briefJson",review_kit_json as "reviewKitJson",
       deliverable_object_key as key, delivery_sha256 as checksum, delivery_version_id as "deliveryVersionId",decided_at as "decidedAt",
       decision_version_id as "decisionVersionId",decision_author as "decisionAuthor",decision_note as "decisionNote"
@@ -461,18 +486,77 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
       and not l.revoked and l.expires_at>now() returning review_comments.id,resolved`
     return row ? c.json(row) : c.json({ error: 'Invalid comment' }, 400)
   })
+  client.get('/previews/:request', async (c) => {
+    const link = c.get('link')
+    const request = z.uuid().parse(c.req.param('request'))
+    const [row] = await sql`select v.preview_object_key as key,v.preview_sha256 as checksum from review_links l
+      join review_decisions d on d.review_id=l.id and d.request_id=${request}
+      join review_versions v on v.review_id=l.id and v.id=d.version_id
+      where l.id=${link.id} and l.preview_allowed and not l.revoked and l.expires_at>now()
+      and (l.deliverable_object_key is distinct from 'reviews/'||l.id::text||'/licensed.stpf'
+           or (l.deliverable_allowed and l.delivery_version_id=d.version_id))
+      and l.status='approved' and d.status=l.status and d.version_id=l.decision_version_id
+      and d.id=(select max(id) from review_decisions where review_id=l.id)
+      and d.receipt->'event'->>'previewHash'=v.preview_sha256`
+    if (!row || !row.key.startsWith('reviews/' + link.id + '/') || !/^[0-5]\.wav$/.test(row.key.split('/').at(-1)))
+      return c.json({ error: 'Unavailable' }, 403)
+    const bytes = await storage.get(row.key)
+    if (hash(bytes) !== row.checksum) throw Error('Invalid preview')
+    return c.body(new Uint8Array(bytes), 200, { 'Content-Type': 'audio/wav' })
+  })
   client.post('/decision', async (c) => {
     const input = decision.parse(await c.req.json().catch(() => null))
-    const version = input.versionId ?? null
-    const [row] = await sql`with changed as (update review_links set status=${input.decision},decided_at=now(),
-      decision_author=${input.authorName},decision_note=${input.note ?? ''},decision_version_id=${version}
-      where id=${c.get('link').id} and not revoked and expires_at>now() and
-      (${version}::uuid is null or exists(select 1 from review_versions where review_id=review_links.id and id=${version}))
-      returning id,decision_version_id,status,decision_author,decision_note,decided_at)
-      insert into review_decisions(review_id,version_id,status,author_name,note,decided_at)
-        select id,decision_version_id,status,decision_author,decision_note,decided_at from changed
-        returning status,decided_at as "decidedAt"`
-    return row ? c.json(row) : c.json({ error: 'Invalid decision' }, 400)
+    const e = input.event
+    if (e.reviewId !== c.get('link').id) return c.json({ error: 'Invalid review' }, 400)
+    const receipt = await sql.begin(async (tx) => {
+      const [row] = await tx`select l.*,v.preview_sha256,v.version_number,v.label from review_links l
+        join review_versions v on v.review_id=l.id and v.id=${e.versionId}
+        where l.id=${e.reviewId} for update of l`
+      if (
+        !row ||
+        row.revoked ||
+        row.preview_sha256 !== e.previewHash ||
+        row.campaign_label !== e.campaignLabel ||
+        row.version_number !== e.versionNumber ||
+        row.label !== e.label ||
+        (row.delivery_version_id === e.versionId ? row.edition_digest : null) !== e.editionDigest ||
+        (row.delivery_version_id === e.versionId ? row.order_digest : null) !== e.orderDigest ||
+        (row.delivery_version_id === e.versionId ? row.verified_campaign : null) !== e.campaignId
+      )
+        return
+      const publicKey = createPublicKey({
+        format: 'der',
+        type: 'spki',
+        key: Buffer.from('302a300506032b6570032100' + e.browserKey, 'hex'),
+      })
+      if (!verify(null, encodeFields(eventFields(e)), publicKey, Buffer.from(input.browserSignature, 'hex'))) return
+      const [active] =
+        await tx`select clock_timestamp() as stamp from review_links where id=${e.reviewId} and expires_at>clock_timestamp()`
+      if (!active) return
+      const [old] =
+        await tx`select receipt from review_decisions where review_id=${e.reviewId} and request_id=${e.requestId}`
+      if (old) return old.receipt.browserSignature === input.browserSignature ? (old.receipt as Receipt) : undefined
+      const key = signingKey()
+      if (!key) throw Error('Review signing unavailable')
+      const keyId = hash(createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32))
+      const accepted = {
+        ...input,
+        schema: 'stemproof/decision/1' as const,
+        decisionId: randomUUID(),
+        decidedAt: new Date(active.stamp).toISOString(),
+        keyId,
+      }
+      const saved = {
+        ...accepted,
+        serviceSignature: sign(null, encodeFields(receiptFields(accepted)), key).toString('hex'),
+      }
+      await tx`insert into review_decisions(review_id,version_id,status,author_name,note,decided_at,request_id,receipt)
+        values(${e.reviewId},${e.versionId},${e.decision},${e.authorName},${e.note},${saved.decidedAt},${e.requestId},${JSON.stringify(saved)}::text::jsonb)`
+      await tx`update review_links set status=${e.decision},decided_at=${saved.decidedAt},decision_author=${e.authorName},
+        decision_note=${e.note},decision_version_id=${e.versionId} where id=${e.reviewId}`
+      return saved
+    })
+    return receipt ? c.json(receipt) : c.json({ error: 'Invalid decision' }, 400)
   })
   app.route('/:token', client)
   return app

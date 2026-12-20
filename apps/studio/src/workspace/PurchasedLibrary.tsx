@@ -1,3 +1,4 @@
+import {OrderSummary} from '../catalog/OrderSummary'
 import { liveQuery } from 'dexie'
 import { history, type Saved } from '../catalog/arrangement'
 import { Orders } from '../catalog/MixLicense'
@@ -131,7 +132,8 @@ export function PurchasedLibrary({ backups, account, orders, remote, onExport, o
             <span>From {timestamp(start)}</span> <span>to {timestamp(end)} UTC</span>
           </span>
         </div>
-        <ul className="sg-grid">{j.stems.map((s, i) => <li key={s.id}>
+        <OrderSummary entry={j}/>
+          <ul className="sg-grid">{j.stems.map((s, i) => <li key={s.id}>
           <RecordingCover stem={s} />
           <div><strong>{s.title}</strong><p className="sp-field-hint">{parts[i]} · {s.artistName}</p></div>
         </li>)}</ul>

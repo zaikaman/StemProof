@@ -53,7 +53,7 @@ export async function hydrate(target: Cache, data: Snapshot, read: (id: string) 
     await committed(tx)
   }
   const tx = multi.transaction(['mixes', 'current'], 'readwrite')
-  const latest = data.mixes.filter(m => !m.parent).sort((a,b) => b.updated - a.updated)[0]
+  const latest = data.mixes.filter(m => !m.parent && !m.archivedAt).sort((a,b) => b.updated - a.updated)[0]
   if (latest) {
     const current = tx.objectStore('current')
     const active = current.get('active')
@@ -63,7 +63,10 @@ export async function hydrate(target: Cache, data: Snapshot, read: (id: string) 
   await committed(tx)
   await quick.transaction('rw', [quick.projects, quick.mixVersions, quick.recoverySnapshots, quick.favorites, quick.collections],
     async () => {
-      await quick.projects.bulkAdd(data.projects)
+      const eligible=data.projects.filter(p=>!p.archivedAt)
+      const preferred=eligible.find(p=>p.active)??eligible.sort((a,b)=>b.updatedAt-a.updatedAt)[0]
+      const existing=await quick.projects.where('active').equals(1).count()
+      await quick.projects.bulkAdd(data.projects.map(p=>({...p,active:!existing&&preferred?.id===p.id?1:0})))
       await quick.mixVersions.bulkAdd(data.versions)
       await quick.recoverySnapshots.bulkAdd(data.snapshots)
       await quick.favorites.bulkAdd(data.favorites)
