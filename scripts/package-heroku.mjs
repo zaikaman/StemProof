@@ -10,6 +10,7 @@ const requiredPaths = [
   'apps/workspace-service/certs',
   'apps/workspace-service/src',
   'apps/workspace-service/config.test.mjs',
+  'apps/workspace-service/catalog-bundle.test.mjs',
   'apps/receipt-service/src',
   'packages/stellar/src',
   'packages/ui/src/receipt.ts',
@@ -18,6 +19,7 @@ const requiredPaths = [
   'fixtures/audio',
   'fixtures/catalog.json',
   'fixtures/arrangement-catalog.json',
+  'fixtures/arrangement-catalog-additions.json',
   'fixtures/receipts/arrangement/policy.json',
   'fixtures/trust/validators.toml',
   'fixtures/trust/policy.json',
@@ -72,7 +74,7 @@ const herokuPkg = {
     'heroku-postbuild':
       (process.env.EXNODE_LINUX ? 'chmod 755 bin/exnode && ' : '') +
       // Load the packaged routes before release without starting the server or touching storage.
-      'node --import ./apps/workspace-service/src/workspace.ts --test apps/workspace-service/config.test.mjs',
+      'node --import ./apps/workspace-service/src/workspace.ts --test apps/workspace-service/config.test.mjs apps/workspace-service/catalog-bundle.test.mjs',
   },
   dependencies: { ...workspacePkg.dependencies },
 }

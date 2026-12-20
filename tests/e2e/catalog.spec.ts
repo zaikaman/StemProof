@@ -12,6 +12,7 @@ test('Replacing a Studio preview keeps edits and checkout uses the selected camp
     const button = (name:string) => page.getByRole('button',{name,exact:true})
     await button('Testnet wallet').click()
     await button('Browse recordings').click()
+    await page.getByLabel('Musical pack').selectOption('First Session')
     for (const title of ['drums','bass']) {
       await page.locator('.ar-record').filter({hasText:title}).getByRole('button',{name:'Add preview'}).click()
       await expect(page.locator('.ar-record').filter({hasText:title})).toContainText('In mix')
@@ -22,6 +23,7 @@ test('Replacing a Studio preview keeps edits and checkout uses the selected camp
     const value = await gain.inputValue()
     await page.locator('.ar-clip').last().click()
     await button('Find compatible').click()
+    await page.getByLabel('Musical pack').selectOption('First Session')
     await page.locator('.ar-record').filter({hasText:'keys'}).getByRole('button',{name:'Add preview'}).click()
     await expect(page.locator('.ar-channel').last()).toContainText('keys')
     await expect(gain).toHaveValue(value)

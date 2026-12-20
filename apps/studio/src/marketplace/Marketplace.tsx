@@ -36,7 +36,7 @@ import {
   toggleStemInCollection,
   type StemCollection,
 } from './favorites'
-import { listings, editRights, type Listing as Stem } from '../catalog/arrangement'
+import { listings, packName, editRights, type Listing as Stem } from '../catalog/arrangement'
 import { MusicianProfile } from './MusicianProfile'
 import { useAudition } from './useAudition'
 import './discovery.css'
@@ -61,6 +61,7 @@ type SavedMarketplace = {
   view: ViewTab
   sort: string
   channelFilter: number | null
+  pack: string
   genreFilter: string
   bpmMinInput: string
   bpmMaxInput: string
@@ -73,7 +74,7 @@ type SavedMarketplace = {
 
 function readMarketplaceState(): SavedMarketplace {
   const empty: SavedMarketplace = {
-    expanded: false, view: 'all', sort: 'catalog', channelFilter: null, genreFilter: '',
+    expanded: false, view: 'all', sort: 'catalog', channelFilter: null, genreFilter: '', pack: '',
     bpmMinInput: '', bpmMaxInput: '', keyFilter: '', priceMaxInput: '', requiredFlags: 0,
     queryInput: '', activeCollectionId: '',
   }
@@ -90,7 +91,7 @@ function readMarketplaceState(): SavedMarketplace {
       view: record.view === 'favorites' || record.view === 'collections' ? record.view : 'all',
       sort: ['catalog', 'price', 'tempo', 'title'].includes(String(record.sort)) ? String(record.sort) : 'catalog',
       channelFilter: channels === 1 || channels === 2 ? channels : null,
-      genreFilter: text('genreFilter'),
+      genreFilter: text('genreFilter'), pack: text('pack'),
       bpmMinInput: text('bpmMinInput'),
       bpmMaxInput: text('bpmMaxInput'),
       keyFilter: text('keyFilter'),
@@ -135,6 +136,8 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   })
   const [sort, setSort] = useState(saved.sort)
   const [channelFilter, setChannelFilter] = useState<number | undefined>(saved.channelFilter ?? undefined)
+  const [pack, setPack] = useState(saved.pack)
+  const [packs, setPacks] = useState<string[]>([])
   const [genreFilter, setGenreFilter] = useState(saved.genreFilter)
   const [bpmMinInput, setBpmMinInput] = useState(saved.bpmMinInput)
   const [bpmMaxInput, setBpmMaxInput] = useState(saved.bpmMaxInput)
@@ -166,7 +169,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
 
   useEffect(() => {
     const state: SavedMarketplace = {
-      expanded, view, sort, channelFilter: channelFilter ?? null, genreFilter, bpmMinInput, bpmMaxInput,
+      expanded, view, sort, channelFilter: channelFilter ?? null, genreFilter, pack, bpmMinInput, bpmMaxInput,
       keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId,
     }
     try {
@@ -174,7 +177,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
     } catch {
       /* In-memory only. */
     }
-  }, [expanded, view, sort, channelFilter, genreFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId])
+  }, [expanded, view, sort, channelFilter, genreFilter, pack, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId])
 
   useEffect(() => {
     try {
@@ -246,6 +249,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
           ]),
         )
         setAllGenres(merged)
+        setPacks([...new Set(catalogRows.map(packName).filter((name): name is string => Boolean(name)))].sort())
       })
       .catch(() => {})
 
@@ -290,6 +294,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   const hasActiveFilters = useMemo(
     () =>
       channelFilter !== undefined ||
+      Boolean(pack) ||
       Boolean(genreFilter) ||
       Boolean(bpmMinInput.trim()) ||
       Boolean(bpmMaxInput.trim()) ||
@@ -297,7 +302,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
       Boolean(priceMaxInput.trim()) ||
       requiredFlags > 0 ||
       Boolean(queryInput.trim()),
-    [channelFilter, genreFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput],
+    [pack, channelFilter, genreFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput],
   )
 
   useEffect(() => {
@@ -346,14 +351,15 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   }, [view, stems, favoriteIds, selectedCollection])
 
   const visibleStems = useMemo(() => {
-    if (sort === 'catalog') return matches
+    const selected = pack ? matches.filter(row => packName(row) === pack) : matches
+    if (sort === 'catalog') return selected
     const cost = (stem: Stem) => isSelfOwned(stem, wallet?.account) ? 0n : BigInt(stem.grant.minPrice)
-    return [...matches].sort((a, b) => {
+    return [...selected].sort((a, b) => {
       if (sort === 'price') return Number(cost(a) - cost(b))
       if (sort === 'tempo') return (a.bpm || Infinity) - (b.bpm || Infinity)
       return a.title.localeCompare(b.title)
     })
-  }, [sort, matches, wallet?.account])
+  }, [sort, matches, pack, wallet?.account])
 
   useEffect(() => {
     if (audition.activeId && !visibleStems.some(stem => stem.id === audition.activeId) && !profileWallet)
@@ -372,6 +378,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
 
   const resetFilters = useCallback(() => {
     setChannelFilter(undefined)
+    setPack('')
     setGenreFilter('')
     setBpmMinInput('')
     setBpmMaxInput('')
@@ -507,6 +514,15 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
             </Select>
           </label>
 
+          {(packs.length > 0 || pack) && (
+            <label className="mp-field">
+              <span className="sr-only">Musical pack</span>
+              <Select aria-label="Musical pack" value={pack} onChange={e => setPack(e.target.value)}>
+                <option value="">All packs</option>
+                {packs.map(name => <option key={name} value={name}>{name}</option>)}
+              </Select>
+            </label>
+          )}
           <button type="button" ref={filterButton} className="fc-btn fc-btn-secondary"
             aria-expanded={expanded} onClick={() => expand(!expanded)}>
             <IconSliders /> Filters
@@ -762,7 +778,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                 <article key={stem.id} className="mp-card" data-playing={isPlaying}>
                   <div className="mp-card-head">
                     <div className="mp-card-sleeve-wrap">
-                      <RecordingCover stem={stem} />
+                      <RecordingCover stem={stem} pack={packName(stem)} />
                       <span className="mp-imprint">{stem.channels === 2 ? 'Stereo' : 'Mono'}</span>
                       <button
                         type="button"
@@ -813,6 +829,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                   </div>
 
                   <div className="mp-card-specs">
+                    {stem.seeded && <span>{[packName(stem), 'Project-controlled demo'].filter(Boolean).join(' · ')}</span>}
                     {stem.genre && <span>{stem.genre}</span>}
                     {stem.bpm ? <span>{stem.bpm} BPM</span> : <span>BPM unset</span>}
                     {stem.musicalKey ? (

@@ -4,17 +4,23 @@ import './covers.css'
 // Different listings can use identical audio. Include the title to distinguish those covers.
 type CoverStem = { title: string; grant: { source: string; slot?: number } }
 
-export const RecordingCover = memo(function RecordingCover({ stem }: { stem: CoverStem }) {
+export const RecordingCover = memo(function RecordingCover({ stem, pack }: { stem: CoverStem; pack?: string | undefined }) {
   const { source } = stem.grant
   const pattern = useId()
   let seed = 0
   for (const c of source + stem.title.trim()) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0
-  const slot = stem.grant.slot ?? seed % 3
+  // Keep the same print family and palette across a pack, with distinct geometry per part.
+  let family = seed
+  if (pack) {
+    family = 0
+    for (const c of pack) family = (Math.imul(family, 31) + c.charCodeAt(0)) >>> 0
+  }
+  const slot = stem.grant.slot ?? family % 3
   const offset = (seed % 34) - 17
   const tilt = (seed >>> 8) % 38
   const mirror = (seed >>> 15) % 2
   return (
-    <svg className="sleeve-print recording-cover" data-slot={slot} viewBox="0 0 240 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <svg className="sleeve-print recording-cover" style={pack ? {filter: 'hue-rotate(' + (family % 360) + 'deg)'} : undefined} data-slot={slot} viewBox="0 0 240 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
         <pattern id={pattern} patternUnits="userSpaceOnUse" width="3" height="3">
           <circle cx="1" cy="1" r=".64" fill="var(--keyline)" />

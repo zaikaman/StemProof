@@ -528,6 +528,7 @@
   .ar-history strong { max-width:100%; }
   .ar-monitor button { min-height:34px; }
 }
+.ar-panel:has(> details) { grid-auto-rows: max-content; }
 .ar-filters,
 .ar-panel > details {
   border: 1px solid var(--border-faint);

@@ -32,6 +32,7 @@ test('Studio requires an external payout and preserves self-owned pricing with p
     await expect(dialog).toContainText('Include a paid recording from another wallet')
     await page.keyboard.press('Escape')
     await button('Browse recordings').click()
+    await page.getByLabel('Musical pack').selectOption('First Session')
     await dialog.locator('.ar-record').filter({hasText:'bass'}).getByRole('button',{name:'Add preview'}).click()
     await button('Back to mix').click()
     await button('Review licenses · 2 XLM').click()

@@ -1,5 +1,6 @@
 // Signs expanded arrangement catalog cues with the existing operator demo accounts.
 // Leaves fixtures/arrangement-catalog.json untouched so replay fixtures stay exact.
+import { renderPacks } from './packs.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
@@ -38,13 +39,13 @@ const base = JSON.parse(readFileSync('fixtures/arrangement-catalog.json', 'utf8'
 assert.equal(base.length, 4, 'Expected 4 base arrangement catalog entries')
 const { validFrom, validUntil } = base[0].grant
 
-const signed = additions.map((item) => {
+const signed = [...additions, ...renderPacks()].map((item) => {
   const signer = key(item.keyName)
   const audio = readFileSync('fixtures/audio/' + item.file + '.wav')
   const { digest } = JSON.parse(wasm.importRecording(audio))
   const agreement =
     'Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic ' +
-    instruments[item.slot] + ' recording created for StemProof fixtures; no samples, external performers or third-party compositions. ' +
+    (instruments[item.slot] ?? item.tags[1]) + ' recording created for StemProof fixtures; no samples, external performers or third-party compositions. ' +
     'The holder of the signing musician key grants permission to publish "' + item.title + '" by ' + item.artistName +
     ', to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.'
   const grant = {

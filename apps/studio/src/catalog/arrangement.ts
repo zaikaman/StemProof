@@ -48,6 +48,7 @@ export const editRights = [
   [512, 'Pan'],
 ] as const
 export type Listing = {
+  seeded?: boolean
   id: string
   title: string
   tags?: string[]
@@ -62,6 +63,10 @@ export type Listing = {
   grantSignature: string
   agreement: string
 }
+export function packName(row: Listing) {
+  return row.seeded ? row.tags?.find(tag => tag.startsWith('Pack: '))?.slice(6) : undefined
+}
+
 export type Saved = {
   editionDigest?:string
   masterDigest?:string

@@ -21,7 +21,7 @@ import {
 import { formatXlm } from '../orders/money'
 import type { AuditionController } from './useAudition'
 
-import { type Listing as Stem, validateListing } from '../catalog/arrangement'
+import { type Listing as Stem, packName, validateListing } from '../catalog/arrangement'
 
 type MusicianProfileData = Omit<Profile, 'stems'> & { stems: Stem[] }
 async function getMusicianProfile(wallet: string): Promise<MusicianProfileData> {
@@ -105,7 +105,7 @@ export function MusicianProfile({
           <div className="sp-modal-head">
             {data?.stems.length ? (
               <div className="mp-artist-stack" aria-hidden="true">
-                {data.stems.slice(0, 3).reverse().map(stem => <RecordingCover key={stem.id} stem={stem} />)}
+                {data.stems.slice(0, 3).reverse().map(stem => <RecordingCover key={stem.id} stem={stem} pack={packName(stem)} />)}
               </div>
             ) : null}
             <div>
@@ -175,7 +175,7 @@ export function MusicianProfile({
                       return (
                         <li key={stem.id} className="mp-profile-row">
                           <div className="mp-profile-row-main">
-                            <RecordingCover stem={stem} />
+                            <RecordingCover stem={stem} pack={packName(stem)} />
                             <div className="mp-profile-row-info">
                               <div className="mp-card-title-row">
                                 <strong>{stem.title}</strong>

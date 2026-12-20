@@ -1,10 +1,11 @@
 import { expect, type Page } from '@playwright/test'
 
-// The disposable catalog contains the signed rehearsal recordings only.
+// Select the original three-wallet score even when other packs share instrument names.
 // Stop at review so the offline suite never broadcasts a transaction.
 export async function reviewStudioCheckout(page: Page) {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await button('Browse recordings').click()
+  await page.getByLabel('Musical pack').selectOption('First Session')
   const dialog = page.getByRole('dialog')
   for (const name of ['drums', 'bass', 'keys']) {
     const recording = dialog.locator('.ar-record').filter({ hasText: name })

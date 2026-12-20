@@ -43,7 +43,7 @@ import { importRecording } from '../audio/arrange'
 import { backupMix, restoreMix } from './arrangement'
 import { formatXlm, totalStroops } from '../orders/money'
 import { download, isPreviewOnly } from './api'
-import { editRights, previewUrl, type collect, type Listing, type Saved } from './arrangement'
+import { packName, editRights, previewUrl, type collect, type Listing, type Saved } from './arrangement'
 import { seconds } from '../timeline/ArrangementLane'
 import { licenseStatus } from '../workspace/store'
 
@@ -64,17 +64,19 @@ export function RecordingRow({
   audition?: ReactNode
   children?: ReactNode
 }) {
+  const pack = packName(row)
   const edits = editRights.filter(([bit]) => row.grant.allowedFlags & bit).map(([, label]) => label)
   return (
     <div className="ar-record">
       <div className="ar-cover" data-tone={parseInt(row.grant.source.slice(0, 2), 16) % 3}>
-        <SleevePrint id={row.grant.source} />
+        {row.seeded ? <RecordingCover stem={row} pack={pack} /> : <SleevePrint id={row.grant.source} />}
         {audition}
       </div>
       <div className="ar-track">
         <strong>{row.title}</strong>
+        {row.seeded && <span>{[pack, pack ? row.tags?.[1] : row.tags?.[0], 'Project-controlled demo'].filter(Boolean).join(' · ')}</span>}
         <span>
-          {row.artistName} · {row.channels === 2 ? 'Stereo' : 'Mono'} · {seconds(row.frames)} s
+          {row.artistName} · {row.channels === 2 ? 'Stereo' : 'Mono'} · {Number(seconds(row.frames).toFixed(2))} s
           {row.genre && ' · ' + row.genre}
           {row.bpm && ' · ' + row.bpm + ' BPM'}
           {row.musicalKey && ' · ' + row.musicalKey}
@@ -117,6 +119,11 @@ export function Catalog({
   selected: Listing[]
   loading: boolean
 }) {
+  const [pack, setPack] = useState('')
+  const packs = new Map(rows.flatMap(row => {
+    const name = packName(row)
+    return name ? [[name, row] as const] : []
+  }))
   const [search, setSearch] = useState('')
   const player = useRef<HTMLAudioElement | null>(null)
   const [playing, play] = useState('')
@@ -143,6 +150,7 @@ export function Catalog({
   const matches = rows
     .filter(
       (r) =>
+        (!pack || packName(r) === pack) &&
         (!genre || r.genre?.toLowerCase().includes(genre.toLowerCase())) &&
         (!key || r.musicalKey?.toLowerCase().includes(key.toLowerCase())) &&
         (!bpm || (r.bpm && Math.abs(r.bpm - Number(bpm)) <= 5)) &&
@@ -152,7 +160,7 @@ export function Catalog({
         (!price || r.grant.payee === account || Number(r.grant.minPrice) <= Number(price) * 1e7) &&
         (rights & r.grant.allowedFlags) === rights,
     )
-    .filter((r) => (r.title + ' ' + r.artistName).toLowerCase().includes(search.trim().toLowerCase()))
+    .filter((r) => [r.title, r.artistName, r.genre, r.musicalKey, ...(r.tags ?? [])].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
   useEffect(
     () => () => {
       player.current?.pause()
@@ -188,7 +196,7 @@ export function Catalog({
           type="search"
           className="sp-input"
           aria-label="Search recordings"
-          placeholder="Search recordings or artists"
+          placeholder="Search titles, artists or sounds"
           value={search}
           onChange={(e) => {
             stop()
@@ -205,6 +213,15 @@ export function Catalog({
           Refresh catalog
         </button>
       </div>
+      {(packs.size > 0 || pack) && (
+        <select className="sp-input" aria-label="Musical pack" value={pack}
+          onChange={event => { stop(); setPack(event.target.value) }}>
+          <option value="">All recordings</option>
+          {[...packs].sort(([a],[b]) => a.localeCompare(b)).map(([name, row]) =>
+            <option key={name} value={name}>{name} · {row.genre} · {row.bpm} BPM</option>
+          )}
+        </select>
+      )}
       <details className="ar-filters">
         <summary>
           Filters · {matches.length} of {rows.length}
