@@ -6,7 +6,7 @@ type Review = Pick<ProducerReview,
 
 // Review links have independent version IDs. Rank decisions across links before
 // comparing the selected preview with the delivery on its own link.
-export function latestDecision(reviews: Review[], edition: string, txHash: string, order: string) {
+export function deliveryDecision(reviews: Review[], edition: string, txHash: string, order: string) {
   const decisions = reviews.filter(r =>
     r.editionDigest === edition && r.txHash === txHash && r.status !== 'pending',
   )
@@ -27,5 +27,11 @@ export function latestDecision(reviews: Review[], edition: string, txHash: strin
   if (latest.decisionVersionId !== latest.deliveryVersionId)
     return 'Latest decision concerns a different preview. ' + label + date + '. Delivery approval unknown.'
   if (event.orderDigest !== order || event.editionDigest !== edition) return 'Unknown'
-  return 'Latest recorded decision for the delivery preview. ' + label + date + '. Check delivery access separately.'
+  return { status: latest.status, label, date }
+}
+
+export function latestDecision(reviews: Review[], edition: string, txHash: string, order: string) {
+  const result = deliveryDecision(reviews, edition, txHash, order)
+  if (typeof result === 'string') return result
+  return 'Latest recorded decision for the delivery preview. ' + result.label + result.date + '. Check delivery access separately.'
 }

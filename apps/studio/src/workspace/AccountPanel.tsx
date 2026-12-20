@@ -19,6 +19,7 @@ type Offer = { summary: string; answer(copy: boolean): void }
 
 function routeMetaFromHash(hash: string): { nav: string; skeleton: PageSkeletonVariant } {
   const clean = (hash.split('?')[0] ?? hash).toLowerCase()
+  if (clean === '#campaigns') return { nav: 'campaigns', skeleton: 'projects' }
   if (clean === '#projects') return { nav: 'projects', skeleton: 'projects' }
   if (clean === '#library') return { nav: 'library', skeleton: 'panel' }
   if (clean === '#marketplace') return { nav: 'marketplace', skeleton: 'projects' }

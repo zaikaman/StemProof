@@ -44,6 +44,7 @@ const sections: Array<{ title: string; items: Array<{ id: string; label: string;
       { id: 'marketplace', label: 'Marketplace', icon: <SymbolIcon name="marketplace" /> },
       { id: 'studio', label: 'Studio', icon: <SymbolIcon name="studio" /> },
       { id: 'projects', label: 'Projects', icon: <SymbolIcon name="projects" /> },
+      { id: 'campaigns', label: 'Campaigns', icon: <SymbolIcon name="team" /> },
       { id: 'library', label: 'Library', icon: <SymbolIcon name="library" /> },
     ],
   },

@@ -12,10 +12,13 @@ const Library = lazy(() => import('./workspace/PurchasedLibrary'))
 const RecutPanel = lazy(() => import('./recut/RecutPanel').then((m) => ({ default: m.RecutPanel })))
 const Marketplace = lazy(() => import('./marketplace/Marketplace').then((m) => ({ default: m.Marketplace })))
 
-type AppView = 'projects' | 'library' | 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'editor'
+const Campaigns = lazy(() => import('./workspace/Campaigns'))
+
+type AppView = 'campaigns' | 'projects' | 'library' | 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'editor'
 
 function viewFromHash(hash: string): AppView {
   const clean = (hash.split('?')[0] ?? hash).toLowerCase()
+  if (clean === '#campaigns') return 'campaigns'
   if (clean === '#projects') return 'projects'
   if (clean === '#library') return 'library'
   if (clean === '#marketplace') return 'marketplace'
@@ -27,7 +30,7 @@ function viewFromHash(hash: string): AppView {
 
 const MusicianDashboard = lazy(() => import('./dashboard/MusicianDashboard').then(m => ({ default: m.MusicianDashboard })))
 
-function StudioAppShell({ status, compact }: { status: React.ReactNode; compact: boolean }) {
+function StudioAppShell({ scope, status, compact }: { scope: string; status: React.ReactNode; compact: boolean }) {
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 901px)').matches)
   useEffect(() => {
     const query = window.matchMedia('(min-width: 901px)')
@@ -95,6 +98,9 @@ function StudioAppShell({ status, compact }: { status: React.ReactNode; compact:
             {view === 'dashboard' && account === wallet?.account && <WalletStatusStrip />}
             {error && <p role="alert">{error}</p>}
 
+            {view === 'campaigns' && <Suspense fallback={<PageSkeleton variant="projects" label="Opening campaigns…" />}>
+              <Campaigns scope={scope} key={wallet?.account} selected={params.get('id')} />
+            </Suspense>}
             {view === 'projects' && <Suspense fallback={<PageSkeleton variant="projects" label="Opening projects…" />}>
               <Projects onArchive={id => {
                 if (project?.id === id) {
@@ -130,7 +136,7 @@ function StudioAppShell({ status, compact }: { status: React.ReactNode; compact:
 export function App() {
   return (
     <WalletProvider>
-      <AccountProvider>{(scope, status, compact) => <StudioAppShell key={scope} status={status} compact={!!compact} />}</AccountProvider>
+      <AccountProvider>{(scope, status, compact) => <StudioAppShell scope={scope} key={scope} status={status} compact={!!compact} />}</AccountProvider>
     </WalletProvider>
   )
 }

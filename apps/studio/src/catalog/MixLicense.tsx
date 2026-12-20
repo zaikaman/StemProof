@@ -41,6 +41,7 @@ import { formatDb, levels } from '../audio/levels'
 import { analyzeAudio } from './audioAnalysis'
 import { importRecording } from '../audio/arrange'
 import { backupMix, restoreMix } from './arrangement'
+import { recordDownload } from '../workspace/campaignStore'
 import { formatXlm, totalStroops } from '../orders/money'
 import { download, isPreviewOnly } from './api'
 import { packName, editRights, previewUrl, type collect, type Listing, type Saved } from './arrangement'
@@ -1453,7 +1454,7 @@ export function MixDownloads({
     copy(false)
   }
   const fileButton = (name: string, data: Uint8Array, hint: string) => (
-    <button onClick={() => download(prefix + '-' + name, data)}>
+    <button onClick={() => { download(prefix + '-' + name, data); recordDownload(files.txHash, name) }}>
       <IconFile size={18} />
       <span>{name}<small>{hint}</small></span>
       <IconDownload size={17} />
@@ -1471,6 +1472,7 @@ export function MixDownloads({
             onClick={() => {
               const file = productionPackage(prefix, files.wav, files.backup)
               download(file.name, file)
+              recordDownload(files.txHash, 'Private delivery ZIP')
             }}
           >
             <IconDownload size={18} />

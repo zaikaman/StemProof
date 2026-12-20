@@ -63,6 +63,14 @@ For local development, run **pnpm dev** with Docker Desktop running and the [pin
 4. After settlement, use **Orders** to resume delivery with the paying wallet. Studio checks each original against the signed recording fingerprint. Allow time for the archive proof before signing the edition. Keep the listening WAV and private evidence backup together.
 5. Open **Verify** offline with the listening WAV and matching `.stpf`, an independent client brief, policy and validators. Compare the historical campaign pair separately to see the eligible file change while both payments stay valid.
 
+## Manage several cuts for one client
+
+Open **Campaigns** with the paying wallet. Choose **New campaign** and import the client's `brief.json` or enter the client, campaign and intended UTC use time. Save the XLM budget and requirements. Use **New mix** twice, once for each cut. Both Studio projects inherit the same brief. Compare the IDs under **Rights** with a second campaign bearing the same name. Campaign and recipient IDs keep the two sets of purchases separate.
+
+**Music** totals settled external transfers for this wallet, excluding network fees. A wallet can receive several transfers. **Deliverables** separates editable mixes from purchased editions. Refresh **Reviews** before delivery. Draft comments are matched by project and label and cannot approve a purchased edition. **Ready** depends on local evidence, current license dates, intended use and a recorded decision for the delivery preview. Check the WAV independently.
+
+Budget and requirements stay in this browser's guest or account workspace. **Activity** includes saved versions, checkouts, loaded decisions and local download requests recorded since this feature was installed. It cannot confirm client receipt. **Export evidence** saves a private JSON report with purchase data, available settlement proofs and loaded delivery decision receipts. Download each WAV and `.stpf` from its order. Keep the independently obtained brief separate.
+
 ## Return to a project
 
 In **Studio**, open **Mix projects** to name the draft, then enter a version name and select **Save version**. Change a track or campaign, wait for **Saved locally** and reload. Save a second version to compare the brief and track settings side by side. **Restore** replaces the working draft, so save a version first to keep current edits. **Duplicate** starts an independent copy without version history or payment rights. By default, drafts and versions stay in this browser. Anyone with access to this profile can read local data.
