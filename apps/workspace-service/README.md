@@ -22,15 +22,15 @@ Start **pnpm dev** separately. The service uses a new schema per run, local temp
 
 ## Marketplace rehearsal
 
-After `pnpm build`, start Docker Desktop, install Playwright Chromium and set EXNODE_PATH to the pinned collector. From the repository root run `node apps/workspace-service/test/marketplace.live.mjs`. Leave port 5279 free. The command starts a disposable PostgreSQL 17 container and temporary object storage. It creates a browser-local Testnet wallet, publishes drums, tests Marketplace and Studio, pays 7 test XLM plus fees and checks a signed client delivery. The archive checkpoint can take several minutes.
+After `pnpm build`, start Docker Desktop, install Playwright Chromium and set EXNODE_PATH to the pinned collector. From the repository root run `node apps/workspace-service/test/marketplace.live.mjs`. Leave port 5279 free. The command starts a disposable PostgreSQL 17 container and temporary object storage. It creates a browser-local Testnet wallet, reviews three signed recordings in Studio, pays 6 test XLM plus fees and checks the downloaded WAV and evidence in the CLI. The archive checkpoint can take several minutes.
 
-Each fresh run can pay again. To resume, set STEMPROOF_PILOT_DIR to the printed run name and repeat the command. Keep the ignored .local browser profile, journal and private files together. Never publish them.
+Each fresh run can pay again. A named run only resumes an existing Studio payment. To resume, set STEMPROOF_PILOT_DIR to the printed run name and repeat the command. Keep the ignored .local browser profile, journal and private files together. Never publish them.
 
 ## CLI wallet test
 
 The operator test uses external CLI Testnet keys outside the repository. Use the pinned Stellar CLI in the local tools directory and Friendbot-funded keys named standing-0 and standing-3 under the Stellar configuration directory **$env:LOCALAPPDATA/StemProof/standing-v2**. Use only dedicated test accounts. The web application never receives the keys.
 
-With the dev frontend running and port 8788 free, append **--settle RUN-NAME** to the catalog command. A new name authorizes a new purchase for 9 test XLM plus the network fee. Reuse the same name for recovery. The script checks Chromium selection, the signed transaction and balance deltas, waits for exnode, and verifies the exported WAV against matching and conflicting briefs. It stores the journal under the ignored .local directory. The test signs with CLI-managed keys and does not automate wallet extensions.
+For the separate v2 contract regression, with port 8788 free, append **--settle RUN-NAME** to the catalog command. A new name authorizes a new purchase for 9 test XLM plus the network fee. Reuse the same name for recovery. The script checks the signed transaction and balance deltas, waits for exnode, and verifies the exported WAV against matching and conflicting briefs. It stores the journal under the ignored .local directory. The test signs with CLI-managed keys and does not automate wallet extensions.
 
 For the full two-minute Testnet purchase, use **--settle RUN-NAME --long-review** with dedicated keys **standing-0** through **standing-3**. This mode repeats the three cleared fixture recordings to two minutes, publishes each grant, settles the same 9 test XLM purchase, signs the full-length edition and checks the downloaded private WAV against the original brief in Chromium and the CLI. Use the same mode and run name when resuming. The live pilot uses disposable local file storage. The separate CI test exercises multipart object storage.
 

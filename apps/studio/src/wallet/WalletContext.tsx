@@ -455,8 +455,8 @@ export function RecoveryGuide() {
     <summary>What can I recover?</summary>
     <div>
       <p>Disconnecting keeps your Testnet session key in this browser. Reconnect here with Testnet wallet. Clearing site data or replacing that key permanently removes signing access. A new session uses a different account.</p>
-      <p>After storage loss, reconnect the same external wallet and import your encrypted Library backup with its passphrase. Export Quick mix and multitrack orders separately. A transaction hash alone cannot restore private terms, recordings or wallet keys.</p>
-      <p>Save your WAV, matching evidence and brief separately for offline checks. A multitrack project file restores audio and edits only. Local drafts, versions and campaign fields are lost if you clear storage.</p>
+      <p>After storage loss, reconnect the same external wallet and import your encrypted Library backup with its passphrase. Save a separate .sporder backup for each purchase. A transaction hash alone cannot restore private terms, recordings or wallet keys.</p>
+      <p>Save your WAV, matching evidence and brief separately for offline checks. A Studio project file restores audio and edits only. Local drafts, versions and campaign fields are lost if you clear storage.</p>
     </div>
   </details>
 }

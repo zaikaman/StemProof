@@ -457,7 +457,7 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
     const bytes = await storage.get(key)
     if (hash(bytes) !== checksum) throw Error('Invalid delivery')
     // A verified private delivery includes listening rights. Never use the
-    // audition preview or forward ancillary chunks from a Quick mix.
+    // audition preview or forward ancillary chunks from an embedded master.
     const listening = c.req.path.endsWith('/listening')
     const reference =
       'stemproof-' +

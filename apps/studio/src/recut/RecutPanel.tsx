@@ -2,12 +2,14 @@ import { TESTNET_IDENTITY } from '../../../../packages/stellar/src/identity'
 import { readReviewKit, takeEditorFiles } from '@stemproof/ui'
 import { loadWasmModule } from '@stemproof/wasm-source'
 import { useEffect, useRef, useState } from 'react'
+import './recut.css'
 import {
   Dialog,
   Fingerprint,
   MessageCopy,
   formatUtcSeconds,
   IconArrowRight,
+  IconDownload,
   IconExternalLink,
   IconFile,
   IconInfo,
@@ -202,7 +204,7 @@ export function RecutPanel({
         <p>Keep six seconds of the original mix. Reuse its payment and sign a new edition.</p>
       </StudioHeading>
       {!original && (
-        <section className="fc-band recut-files">
+        <section className="rc-loader recut-files">
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -212,8 +214,8 @@ export function RecutPanel({
             }}
           >
             <fieldset className="fieldset-reset" disabled={!!busy || loadingExample}>
-              <div className="console-header-bar">
-                <p className="sp-field-hint">
+              <div className="rc-loader-head">
+                <p>
                   Get the WAV and backup from the producer and the brief from the client. Use a separate reviewer’s kit or policy and validator files.
                 </p>
                 <label className="fc-btn fc-btn-secondary fc-btn-sm relative">
@@ -240,38 +242,45 @@ export function RecutPanel({
                   Open review kit
                 </label>
               </div>
-              <div className="trust-console-rows">
-                {fields.map(([key, label, accept, hint]) => (
-                  <div key={key} className="flex items-center border-b border-[var(--border-faint)]">
-                    <label className="trust-console-row flex-1 min-w-0 focus-within:bg-[var(--accent-soft)]">
-                      <span className="trust-file-meta">
-                        <strong>{label}</strong>
-                        <span>{files[key] ? <bdi>{files[key]!.name}</bdi> : hint}</span>
-                      </span>
-                      <input
-                        type="file"
-                        accept={accept}
-                        className="sr-only-file"
-                        aria-label={label}
-                        onChange={(e) => {
-                          select(key, e.target.files?.[0])
-                          e.target.value = ''
-                        }}
-                      />
-                      <span className="fc-btn fc-btn-secondary fc-btn-sm" aria-hidden="true">
-                        <IconFile size={13} />
-                        {files[key] ? 'Replace' : 'Browse'}
-                      </span>
-                    </label>
-                    {key === 'backup' && files.backup && (
-                      <button type="button" className="fc-btn fc-btn-ghost mr-2" onClick={() => select(key)}>
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                ))}
+              <div className="rc-file-rows">
+                {fields.map(([key, label, accept, hint]) => {
+                  const loaded = Boolean(files[key])
+                  return (
+                    <div key={key} className="rc-file-row" data-loaded={loaded ? 'true' : undefined}>
+                      <label className="rc-file-label">
+                        <span className="rc-ext-chip" aria-hidden="true">{accept}</span>
+                        <span className="rc-file-meta">
+                          <strong>{label}</strong>
+                          <span>{files[key] ? <bdi className="sp-mono">{files[key]!.name}</bdi> : hint}</span>
+                        </span>
+                        <span className="rc-file-state" data-loaded={loaded ? 'true' : undefined}>
+                          {loaded ? 'Loaded' : key === 'backup' ? 'Optional' : 'Required'}
+                        </span>
+                        <input
+                          type="file"
+                          accept={accept}
+                          className="sr-only-file"
+                          aria-label={label}
+                          onChange={(e) => {
+                            select(key, e.target.files?.[0])
+                            e.target.value = ''
+                          }}
+                        />
+                        <span className="fc-btn fc-btn-secondary fc-btn-sm" aria-hidden="true">
+                          <IconFile size={13} />
+                          {loaded ? 'Replace' : 'Browse'}
+                        </span>
+                      </label>
+                      {key === 'backup' && files.backup && (
+                        <button type="button" className="fc-btn fc-btn-ghost fc-btn-sm mr-3" onClick={() => select(key)}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
-              <div className="console-footer-bar">
+              <div className="rc-loader-foot">
                 <span className="sp-field-hint">
                   Brief, policy and validators · 128 KiB each.
                 </span>
@@ -289,21 +298,21 @@ export function RecutPanel({
       )}
       {original && context && (
         <>
-          <section className="fc-band">
-            <div className="section-top">
-              <h3 className="break-all">
+          <section className="rc-verified">
+            <div className="rc-verified-head">
+              <h3>
                 {files.wav?.name} · {duration(original.recipe.masterFrames)}
               </h3>
               <StatusBadge tone="pass">Verified original</StatusBadge>
             </div>
             {!original.blocked && (
-              <p className="section-lead">
+              <p>
                 Each selection is checked against the signed permissions for that exact six-second cut.
                 Only the authorized editor can sign the new mix. The original grants and settlement cover
                 the licensed use; the editor signs this cut separately.
               </p>
             )}
-            <div className="mt-3">
+            <div>
               <button
                 type="button"
                 className="fc-btn fc-btn-secondary fc-btn-sm"
@@ -382,25 +391,35 @@ export function RecutPanel({
             />
           )}
           {preview && (
-            <section className="fc-band">
+            <section className="rc-sign-card">
               <h3>{saved ? 'Verified recut' : 'Sign this selection'}</h3>
-              <div className="flex flex-wrap items-center gap-3 my-3">
-                <span className="sp-field-hint">Recut edition</span>
-                <Fingerprint label="Recut edition" value={preview.digest} />
-                <span className="sp-field-hint">Editor</span>
-                <Fingerprint label="Editor" value={original.editor} />
+              <div className="rc-id-strip">
+                <span className="rc-id-pair">
+                  <span>Recut edition</span>
+                  <Fingerprint label="Recut edition" value={preview.digest} />
+                </span>
+                <span className="rc-id-pair">
+                  <span>Editor</span>
+                  <Fingerprint label="Editor" value={original.editor} />
+                </span>
               </div>
               {saved ? (
                 <>
-                  <p className="section-lead">
+                  <p>
                     Send the private licensed WAV and private evidence backup only to the named recipient. Both contain original recordings
                     and agreements. The listening WAV contains audio only.
                   </p>
-                  <div className="flex flex-wrap gap-2 mt-4">
-                    {(['private', 'listening', 'backup'] as const).map((mode) => (
+                  <div className="rc-download-grid">
+                    {([
+                      ['private', 'Download private licensed WAV', 'Includes embedded evidence for authorized recipients'],
+                      ['listening', 'Download listening WAV', 'Audio-only copy for review playback'],
+                      ['backup', 'Download private evidence backup', 'Standalone .stpf evidence archive'],
+                    ] as const).map(([mode, label, hint]) => (
                       <button
                         key={mode}
-                        className="fc-btn fc-btn-secondary"
+                        type="button"
+                        className="rc-download-btn"
+                        aria-label={label}
                         onClick={() => {
                           try {
                             downloadBytes(context.txHash, preview.digest, mode, saved.outputs[mode])
@@ -409,14 +428,18 @@ export function RecutPanel({
                           }
                         }}
                       >
-                        {mode === 'private' ? 'Download private licensed WAV' : mode === 'listening' ? 'Download listening WAV' : 'Download private evidence backup'}
+                        <IconDownload size={16} />
+                        <span>
+                          <strong>{label}</strong>
+                          <small>{hint}</small>
+                        </span>
                       </button>
                     ))}
                   </div>
                 </>
               ) : (
                 active && (original.epoch === TESTNET_IDENTITY.epoch ? (
-                  signWithWallet ? <button className="fc-btn fc-btn-primary mt-3" disabled={signing}
+                  signWithWallet ? <div><button className="fc-btn fc-btn-primary" disabled={signing}
                     onClick={async () => {
                       const id = ++version.current
                       setBusy('sign')
@@ -430,7 +453,7 @@ export function RecutPanel({
                         setBusy(undefined)
                         setError('Connect the paying wallet and approve this recut.')
                       }
-                    }}>Sign recut with wallet</button> : <p>Open Studio with the paying wallet to sign a new recut.</p>
+                    }}>Sign recut with wallet</button></div> : <p>Open Studio with the paying wallet to sign a new recut.</p>
                 ) : <p>Use the matching Testnet deployment to sign.</p>)
               )}
             </section>

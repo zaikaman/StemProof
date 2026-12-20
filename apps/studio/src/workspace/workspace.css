@@ -1,9 +1,28 @@
 .recovery-files { max-width:74ch; line-height:1.55; }
 .recovery-files h2:not(:first-child) { padding-top:16px; border-top:1px solid var(--border-muted); }
 .recovery-files a:not(.fc-btn), .sp-field-hint a[href="#library?recovery"] { text-decoration:underline; }
-.recovery-guide { font-size:14px; line-height:1.5; }
-.recovery-guide summary { cursor:pointer; font-weight:550; }
-.recovery-guide > div { display:grid; gap:10px; padding-top:12px; max-width:68ch; }
+.recovery-guide {
+  font-size: 13.5px;
+  line-height: 1.5;
+  border: 1px solid var(--border-faint);
+  border-radius: var(--radius-10);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+.recovery-guide > summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 10px 14px;
+  color: var(--ink);
+  transition: background-color var(--ease-out);
+}
+.recovery-guide > summary:hover { background: var(--alpha-3); }
+.recovery-guide[open] > summary {
+  border-bottom: 1px solid var(--border-faint);
+  background: var(--alpha-2);
+}
+.recovery-guide > div { display: grid; gap: 10px; padding: 14px; max-width: 68ch; }
 
 /* A single jacket for a release, a draft or a set of private licenses. */
 .studio-start, .artist-panel, .publish-result, .pw-license {

@@ -180,6 +180,7 @@ export function ArrangementLane({
           Gain <span>{Math.round((100 * channel.gain) / limits.unity)}%</span>
           <input
             type="range"
+            className="ar-range-custom"
             min={0}
             max={limits.unity * 2}
             value={channel.gain}
@@ -202,6 +203,7 @@ export function ArrangementLane({
           </span>
           <input
             type="range"
+            className="ar-range-custom"
             min={-limits.pan}
             max={limits.pan}
             step="100"
@@ -335,43 +337,47 @@ export function ArrangementLane({
               Remove
             </button>
           </div>
-          <Fades
-            key={selected}
-            clip={chosen.clip}
-            allowed={!!(flags & 16)}
-            change={(patch) => edit(selected, patch)}
-          />
-          <details className="ar-clip-tools">
-            <summary>Clip tools · {source.name}</summary>
-            <div className="ar-import">
-              <label>
-                Channel name
-                <input
-                  className="sp-input"
-                  maxLength={80}
-                  placeholder={source.name}
-                  value={channel.label ?? ''}
-                  onChange={(e) => change({ label: e.target.value })}
-                />
-              </label>
-              <label>
-                Clip name
-                <input
-                  className="sp-input"
-                  maxLength={80}
-                  placeholder={source.name}
-                  value={chosen.clip.label ?? ''}
-                  onChange={(e) => edit(selected, { label: e.target.value })}
-                />
-              </label>
-              <button className="fc-btn fc-btn-sm fc-btn-secondary" onClick={copy}>
-                Copy clip
-              </button>
-              <button className="fc-btn fc-btn-sm fc-btn-secondary" disabled={!paste} onClick={paste}>
-                Paste after clip
-              </button>
-            </div>
-          </details>
+          <div className="ar-edit-drawers">
+            <Fades
+              key={selected}
+              clip={chosen.clip}
+              allowed={!!(flags & 16)}
+              change={(patch) => edit(selected, patch)}
+            />
+            <details className="ar-clip-tools">
+              <summary>
+                <span>Clip tools · {source.name}</span>
+              </summary>
+              <div className="ar-import">
+                <label>
+                  Channel name
+                  <input
+                    className="sp-input"
+                    maxLength={80}
+                    placeholder={source.name}
+                    value={channel.label ?? ''}
+                    onChange={(e) => change({ label: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Clip name
+                  <input
+                    className="sp-input"
+                    maxLength={80}
+                    placeholder={source.name}
+                    value={chosen.clip.label ?? ''}
+                    onChange={(e) => edit(selected, { label: e.target.value })}
+                  />
+                </label>
+                <button className="fc-btn fc-btn-sm fc-btn-secondary" onClick={copy}>
+                  Copy clip
+                </button>
+                <button className="fc-btn fc-btn-sm fc-btn-secondary" disabled={!paste} onClick={paste}>
+                  Paste after clip
+                </button>
+              </div>
+            </details>
+          </div>
           {repair?.(chosen.clip.source)}
         </div>
       )}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { audio, issue, type Stem } from '../catalog/api'
+import { preview as loadPreview, type Listing as Stem } from '../catalog/arrangement'
+import { issue } from '../catalog/api'
 import { RATE } from '../timeline/units'
 
 export interface AuditionController {
@@ -20,18 +21,19 @@ interface Preview {
   peaks: Int16Array
 }
 
-function pcmToMonoBuffer(context: AudioContext, pcm: Uint8Array): Preview {
-  const frameCount = Math.floor(pcm.byteLength / 2)
-  const buffer = context.createBuffer(1, frameCount, RATE)
-  const channel = buffer.getChannelData(0)
-  const view = new DataView(pcm.buffer, pcm.byteOffset, frameCount * 2)
+function pcmToBuffer(context: AudioContext, pcm: Uint8Array, channels: number): Preview {
+  const frameCount = Math.floor(pcm.byteLength / (2 * channels))
+  const buffer = context.createBuffer(channels, frameCount, RATE)
+  const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength)
   const peaks = new Int16Array(140)
-  const scale = 1 / 32768
-  for (let i = 0; i < frameCount; i++) {
-    const sample = view.getInt16(i * 2, true)
-    channel[i] = sample * scale
-    const bucket = Math.floor(i * peaks.length / frameCount)
-    if (Math.abs(sample) > Math.abs(peaks[bucket]!)) peaks[bucket] = sample
+  for (let ch = 0; ch < channels; ch++) {
+    const channel = buffer.getChannelData(ch)
+    for (let i = 0; i < frameCount; i++) {
+      const sample = view.getInt16((i * channels + ch) * 2, true)
+      channel[i] = sample / 32768
+      const bucket = Math.floor(i * peaks.length / frameCount)
+      if (Math.abs(sample) > Math.abs(peaks[bucket]!)) peaks[bucket] = sample
+    }
   }
   return { buffer, peaks }
 }
@@ -158,9 +160,9 @@ export function useAudition(): AuditionController {
           let preview = bufferCacheRef.current.get(stem.id)
           if (!preview) {
             setLoadingId(stem.id)
-            const source = await audio(stem)
+            const source = await loadPreview(stem)
             if (generationRef.current !== requestGen) return
-            preview = pcmToMonoBuffer(ctx, source.pcm)
+            preview = pcmToBuffer(ctx, source.pcm, source.channels)
             bufferCacheRef.current.set(stem.id, preview)
             setLoadingId(null)
           }

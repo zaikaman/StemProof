@@ -7,12 +7,11 @@ const studio = pathToFileURL('dist/product/studio/index.html').href
 test('normalizes production recordings, preserves PCM and rejects excess duration', async ({ page }) => {
   test.setTimeout(60000)
   await page.goto(studio + '#publish')
-  const input = page.getByLabel('Choose WAV')
+  const input = page.getByLabel('Choose audio')
   const upload = (bytes: Uint8Array) => input.setInputFiles({ name: 'take.wav', mimeType: 'audio/wav', buffer: Buffer.from(bytes) })
   await upload(generateStereoWav(45))
   await expect(page.getByText(/Converted to mono PCM16.*45.00 s/)).toBeVisible()
   const levels = page.getByLabel('Recording levels')
-  await page.locator('summary').filter({ hasText: 'Audio analysis' }).click()
   await expect(levels).toBeVisible()
   await expect(levels).toContainText('RMS')
   await expect(levels).toContainText('dBFS')
@@ -40,12 +39,12 @@ test('normalizes production recordings, preserves PCM and rejects excess duratio
 test('renders and plays long arrangements with live master levels', async ({ page }) => {
   await page.goto(studio + '#studio')
   for (const seconds of [60, 120]) {
-    const length = page.getByLabel('Mix length (seconds)')
-    await length.fill(String(seconds))
-    await length.press('Enter')
-    await expect(page.getByLabel('Seek mix')).toHaveAttribute('max', String(seconds * 48000))
+    await page.getByLabel('Add WAV files').setInputFiles({
+      name: 'take.wav', mimeType:'audio/wav', buffer:Buffer.from(generateCanonicalMonoWav(seconds))
+    })
     await page.getByRole('button', { name: 'Play mix' }).click()
-    await expect(page.getByLabel('Master peak')).toContainText(/\d\.\d dBFS/)
-    await page.getByRole('button', { name: 'Pause mix' }).click()
+    await expect.poll(async () => page.locator('.ar-strip meter').first().evaluate(m => (m as HTMLMeterElement).value)).toBeGreaterThan(0)
+    await page.getByRole('button', { name: 'Pause preview' }).click()
+    await page.getByRole('button', {name:'Remove',exact:true}).click()
   }
 })

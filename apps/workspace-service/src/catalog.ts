@@ -365,7 +365,10 @@ function parseSeed(raw: unknown) {
   return { ...submission.parse(metadata), audio: seedAudio.parse(audio) }
 }
 export async function seedArrangementStems(sql: postgres.Sql, storage: Storage) {
-  const rows = JSON.parse(file('fixtures/arrangement-catalog.json').toString())
+  const rows = [
+    ...JSON.parse(file('fixtures/arrangement-catalog.json').toString()),
+    ...JSON.parse(file('fixtures/arrangement-catalog-additions.json').toString()),
+  ]
   for (const {audio, ...metadata} of rows) {
     const bytes = file('fixtures/' + seedAudio.parse(audio))
     const stem = validateRecording(metadata, bytes, ARRANGEMENT)

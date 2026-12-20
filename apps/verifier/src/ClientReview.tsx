@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import './verifier-tools.css'
 import {
-  ReviewHistory, signDecision, subject, asHex, type Signed, AppShell, DeliveryStatus, productionPackage, IconAlert, SleevePrint, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
+  ReviewHistory, signDecision, subject, asHex, type Signed, AppShell, DeliveryStatus, productionPackage, IconAlert, SleevePrint, SoundField, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
   purchaseFileName, reviewKit, reviewRequest, reviewStatus, submitDecision, testnetTxUrl, Unavailable,
   type ClientSession, type ReviewDecision,
 } from '@stemproof/ui'
@@ -169,9 +170,14 @@ export default function ClientReview({ token }: { token: string }) {
     </div>
   }>
     <main className="fc-frame cr">
-      {gone ? <section className="fc-band">
-        <h1 className="fc-page-title">Review unavailable</h1>
-        <p>Ask the producer for a new link. This one is invalid, expired or revoked.</p>
+      {gone ? <section className="cr-unavailable">
+        <SoundField scene="review" />
+        <div className="cr-unavailable-body">
+          <span className="cr-unavailable-icon" aria-hidden="true"><IconAlert size={20} /></span>
+          <h1 className="fc-page-title">Review unavailable</h1>
+          <p>Ask the producer for a new link. This one is invalid, expired or revoked.</p>
+          <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#home">Return to StemProof</a>
+        </div>
       </section> : <>
         {error && <div className="fc-band cr-row" role="alert">{error}
           <button className={secondary} onClick={() => { fail(''); reload(retry + 1) }}>Reload review</button>

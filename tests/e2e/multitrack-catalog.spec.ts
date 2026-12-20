@@ -3,26 +3,17 @@ import { pathToFileURL } from 'node:url'
 import { arrangementSidecar, renderArrangement } from '@stemproof/generated/stemproof.js'
 import { importRecording, pack } from '../../apps/studio/src/audio/arrange'
 import { expect, test } from './offline'
-import { dashboardCatalog } from '../setup/dashboard'
+import { studioCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
-import { catalog, seedArrangementStems } from '../../apps/workspace-service/src/catalog'
-import { ARRANGEMENT } from '../../packages/stellar/src/deployment'
 
 test('multitrack catalog keeps previews, local drafts and license costs distinct', async ({ page }, info) => {
-  test.setTimeout(60000)
-  const { app, db, sql, storage } = await dashboardCatalog()
+  test.setTimeout(100000)
+  const { app, db } = await studioCatalog()
   try {
-    await seedArrangementStems(sql, storage)
-    const multi = catalog(sql, storage, 'http://localhost', ARRANGEMENT)
-    app.all('/api/v3/*', c => {
-      const url = new URL(c.req.url)
-      url.pathname = url.pathname.replace('/api/v3/', '/api/v2/')
-      return multi.fetch(new Request(url, c.req.raw))
-    })
     await workspaceHost(page, app)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
-    const dialog = page.getByRole('dialog').last()
+    const dialog = page.getByRole('dialog').or(page.getByRole('region', { name: 'Studio licensing' })).last()
     const check = async (name: string) => {
       for (const width of [1440, 320, 768, 390]) {
         await page.setViewportSize({width, height: 860})
@@ -38,15 +29,15 @@ test('multitrack catalog keeps previews, local drafts and license costs distinct
     }
 
     await page.goto('http://localhost/#studio')
-    await page.getByRole('link', {name:'Multitrack Studio'}).click()
+    await expect(page.getByRole('heading', { name: 'Studio', exact: true })).toBeVisible()
     await expect(button('Browse recordings')).toBeVisible()
     await check('start')
     await button('Testnet wallet').click()
     await expect(button('Disconnect')).toBeVisible()
     await button('Publish recording').click()
-    for (const label of ['Artist', 'Price in Testnet XLM', 'End date (00:00 UTC)', 'Repeat or layer']) {
-      await expect(dialog.getByLabel(label)).toHaveCSS('opacity','1')
-    }
+    await expect(dialog.getByLabel('Publishing progress')).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: 'Drop a recording here' })).toHaveCSS('opacity','1')
+    await expect(dialog.getByLabel('Choose audio')).toBeAttached()
     await check('publish')
     await page.keyboard.press('Escape')
     await expect(button('Publish recording')).toBeFocused()
@@ -69,11 +60,19 @@ test('multitrack catalog keeps previews, local drafts and license costs distinct
     await expect(dialog).toContainText('Report recorded')
     await dialog.locator('.ar-record summary').first().click()
     await dialog.locator('summary').first().click()
-    for (let count=1; count<=3; count++) {
-      await button('Add preview').first().click()
+    await button('Add preview').first().click()
+    await expect(button('In mix')).toHaveCount(1)
+    await button('Back to mix').click()
+    await page.setViewportSize({width:1440,height:860})
+    await page.getByRole('link',{name:'Marketplace',exact:true}).click()
+    await page.getByRole('link',{name:'Browse recordings'}).click()
+    await expect(button('In mix')).toHaveCount(1)
+    await check('marketplace')
+    for (let count=2; count<=3; count++) {
+      await button('Add to project').first().click()
       await expect(button('In mix')).toHaveCount(count)
     }
-    await button('Back to mix').click()
+    await button('Open project').click()
     await button('Repeat').click()
     await button('Layer').click()
     await expect(page.locator('.ar-channel')).toHaveCount(4)
@@ -119,7 +118,16 @@ test('multitrack catalog keeps previews, local drafts and license costs distinct
     await expect(dialog).toContainText('All recordings cover the intended time')
     await consent.check()
     await expect(pay).toBeEnabled()
+    await expect(page.getByRole('heading', { name: 'Studio', exact: true })).toBeHidden()
+    await expect(dialog.getByRole('heading', { name: 'Musician payouts' })).toBeVisible()
     await check('review')
+    await dialog.locator('.ar-record summary').first().click()
+    await dialog.getByText('Download encrypted backup at checkout').click()
+    await check('checkout-terms')
+    await button('Back to mix').click()
+    await expect(review).toBeFocused()
+    await review.click()
+    await expect(dialog.getByLabel('Campaign', { exact: true })).toHaveValue('Spring')
     await page.keyboard.press('Escape')
     await review.click()
     await expect(consent).not.toBeChecked()
@@ -152,7 +160,9 @@ test('multitrack catalog keeps previews, local drafts and license costs distinct
     await consent.check()
     await expect(dialog).toContainText('Use this mix before')
     await dialog.getByLabel('Import brief').setInputFiles('fixtures/briefs/b.json')
-    await expect(dialog).toContainText('outside the license period')
+    await expect(consent).toBeDisabled()
+    await expect(consent).toHaveAccessibleDescription(/Confirmation blocked.*Replace the brief/)
+    await expect(dialog.locator('#license-date-error')).toContainText('before the license starts')
     await expect(pay).toBeDisabled()
     await expect(consent).not.toBeChecked()
     await check('imported')
@@ -172,14 +182,24 @@ test('multitrack catalog keeps previews, local drafts and license costs distinct
     await button(/^First mix /).click()
     await review.click()
     await expect(dialog).toContainText('Northstar Winter')
+    const revisedBrief = JSON.parse(readFileSync('fixtures/briefs/b.json', 'utf8'))
+    revisedBrief.useAt = String(Date.parse(release + 'Z') / 1000)
+    await dialog.getByLabel('Replace brief').setInputFiles({
+      name: 'updated.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(revisedBrief)),
+    })
+    await expect(consent).toBeEnabled()
+    await expect(consent).not.toBeChecked()
+    await expect(dialog.locator('#license-date-error')).toHaveCount(0)
+    await expect(dialog.locator('#license-blocker')).toHaveCount(0)
     await button('Remove brief').click()
     await expect(pay).toBeDisabled()
     await consent.check()
     await expect(pay).toBeEnabled()
     await page.keyboard.press('Escape')
     await expect(review).toBeFocused()
-    await page.getByRole('link',{name:'Quick mix'}).click()
-    await page.getByRole('link',{name:'Multitrack Studio'}).click()
+    await page.setViewportSize({width:1440,height:860})
+    await page.getByRole('link',{name:'Marketplace',exact:true}).click()
+    await page.getByRole('link',{name:'Studio',exact:true}).click()
     await expect(page.locator('.ar-channel')).toHaveCount(4)
     await page.getByLabel('Add WAV files').setInputFiles('fixtures/audio/drums.wav')
     await expect(page.locator('.ar-channel')).toHaveCount(5)
@@ -257,12 +277,25 @@ test('multitrack catalog keeps previews, local drafts and license costs distinct
     await page.locator('.mix-entry').filter({hasText:'Northstar · the alternate'}).click()
     await expect(page.locator('.ar-channel')).toHaveCount(5)
     await page.goto('http://localhost/#dashboard')
-    await button('Multitrack catalog').click()
-    await expect(button('Multitrack catalog')).toHaveAttribute('aria-pressed','true')
+    await expect(page.getByRole('heading',{name:'Musician dashboard'})).toBeVisible()
     await check('dashboard')
     await page.getByRole('link',{name:'Publish recording'}).click()
-    await expect(dialog.getByLabel('Artist')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Publish recording' }).getByRole('heading', { name: 'Drop a recording here' })).toBeVisible()
     await page.keyboard.press('Escape')
+    await expect(page.locator('.ar-channel')).toHaveCount(5)
+    await page.setViewportSize({width: 1440, height: 860})
+    await page.getByRole('link', {name: 'Marketplace', exact: true}).click()
+    const catalogLink = page.getByRole('link', {name: 'Browse recordings'})
+    await catalogLink.click()
+    await expect(dialog).toContainText('Northstar · the alternate')
+    await expect(dialog.getByRole('button', {name: 'Close', exact: true})).toBeEnabled()
+    await page.keyboard.press('Escape')
+    await expect(catalogLink).toBeFocused()
+    await catalogLink.press('Enter')
+    await button('New project').first().click()
+    await expect(page.locator('.ar-channel')).toHaveCount(1)
+    await button('Mix projects').click()
+    await button(/^Northstar · the alternate/).first().click()
     await expect(page.locator('.ar-channel')).toHaveCount(5)
   } finally { await db.close() }
 })

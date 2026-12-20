@@ -1,21 +1,21 @@
 import { test, expect } from './offline'
-import { dashboardCatalog } from '../setup/dashboard'
+import { studioCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
 
 test('product headings, controls and consoles reflow together', async ({ page }, info) => {
   test.setTimeout(120_000)
-  const { db, app } = await dashboardCatalog()
+  const { db, app } = await studioCatalog()
   const positions = new Map<number, unknown>()
   try {
     await workspaceHost(page, app)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     for (const [route, ready] of [
-      ['marketplace', '.mp-card'], ['publish', '.release-drop'], ['dashboard', '.sg-row'],
-      ['studio', '.mix-deck'], ['library', '.sg-form h2'], ['verify', '.record-drop'],
+      ['marketplace', '.mp-card'], ['dashboard', '.sg-row'],
+      ['studio', '.arrange'], ['library', '.sg-form h2'], ['verify', '.record-drop'],
     ] as const) {
       await page.goto('http://localhost/#' + route)
       await page.locator('main ' + ready).first().waitFor()
-      if (route === 'studio') await expect(page.getByRole('button', { name: 'Play mix' })).toBeEnabled()
+      if (route === 'studio') await expect(page.getByRole('button', { name: 'Browse recordings' })).toBeEnabled()
       for (const width of [1440, 1024, 901, 900, 375, 320, 1920]) {
         await page.setViewportSize({ width, height: width === 1024 ? 768 : 900 })
         await page.evaluate(() => document.fonts.ready)
@@ -50,8 +50,7 @@ test('product headings, controls and consoles reflow together', async ({ page },
           expect.soft(layout.title, label).toEqual(positions.get(width))
           expect.soft(layout.overflow, label).toBeLessThanOrEqual(0)
           if (width === 1024 || width === 1440) {
-            const target = route === 'publish' ? '.release-drop .fc-btn-primary'
-              : route === 'studio' ? '.sg-dock .fc-btn-primary' : undefined
+            const target = route === 'studio' ? '.arrange .fc-btn-primary' : undefined
             if (target) await expect.soft(page.locator(target), label).toBeInViewport({ ratio: 1, timeout: 750 })
           }
         }

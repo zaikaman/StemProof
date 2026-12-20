@@ -1,5 +1,5 @@
 export const shortcuts = [
-  { key: ' ', label: 'Space', action: 'Play or pause', scope: 'Quick mix playback deck or Multitrack Studio' },
+  { key: ' ', label: 'Space', action: 'Play or pause', scope: 'Studio' },
   { key: 'ArrowLeft', label: 'Left arrow', action: 'Seek back', scope: 'Playback deck or seek slider' },
   { key: 'ArrowRight', label: 'Right arrow', action: 'Seek forward', scope: 'Playback deck or seek slider' },
   { key: 'z', label: 'Ctrl or Command + Z', action: 'Undo', scope: 'Mixer' },
@@ -8,7 +8,7 @@ export const shortcuts = [
     key: 'Tab',
     label: 'Tab, Enter and arrows',
     action: 'Select a clip with Enter. Left and right move it one snap step',
-    scope: 'Multitrack Studio',
+    scope: 'Studio',
   },
 ] as const
 export function mixerKey(e: KeyboardEvent) {

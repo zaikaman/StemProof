@@ -1,114 +1,98 @@
 import '../arrangement.css'
-import { OrderSummary } from '../catalog/OrderSummary'
+import './library.css'
 import { liveQuery } from 'dexie'
 import { history, type Saved } from '../catalog/arrangement'
 import { Orders } from '../catalog/MixLicense'
 import { useEffect, useState } from 'react'
-import { IconWallet, IconDownload, IconExternalLink, SoundField, StatusBadge, StudioHeading, testnetTxUrl } from '@stemproof/ui'
-import { RecordingCover } from '../catalog/RecordingCover'
-import { LicenseFace } from '../catalog/LicenseFace'
+import { IconWallet, SoundField, StudioHeading } from '@stemproof/ui'
 import { RecoveryGuide, useWallet } from '../wallet/WalletContext'
-import { parts } from '../catalog/api'
-import type { Journal } from '../catalog/payment'
-import { recutEligibility } from '../recut/eligibility'
-import { RecoveryDialog } from './RecoveryDialog'
-import { licenseStatus } from './store'
-
-type Props = {
-  backups: boolean
-  account: string | undefined
-  orders: Journal[]
-  remote: { tx_hash: string; ledger: number }[]
-  onExport: (entry: Journal) => void
-  onLicense: (entry: Journal) => Promise<void>
-  onOrdersChanged?: () => void
-  busy: boolean
-}
-
-export function licenseWindow(entry: Journal) {
-  const terms = entry.order.privateTerms
-  return {
-    start: Math.max(...terms.map(t => Number(t.validFrom))),
-    end: Math.min(...terms.map(t => Number(t.validUntil))),
-  }
-}
-const timestamp = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 19).replace('T', ' ')
 
 const groups = ['Licensed', 'Processing', 'Unsuccessful'] as const
 
-function isSettled(order: Saved | Journal) {
-  return 'state' in order ? order.state === 'settled' : order.attempt?.stage === 'confirmed'
+function group(order: Saved): typeof groups[number] {
+  if (order.state === 'failed') return 'Unsuccessful'
+  return order.state === 'settled' && order.proof ? 'Licensed' : 'Processing'
 }
 
-function group(order: Saved | Journal): typeof groups[number] {
-  if (isSettled(order)) return order.proof ? 'Licensed' : 'Processing'
-  const failed = 'state' in order ? order.state === 'failed' : order.expired || order.attempt?.stage === 'failed'
-  return failed ? 'Unsuccessful' : 'Processing'
-}
-
-export function PurchasedLibrary({ backups, account, orders, remote, onExport, onLicense, onOrdersChanged, busy }: Props) {
+export default function PurchasedLibrary({ backups, account }: { backups: boolean; account: string | undefined }) {
   const { setPickerOpen } = useWallet()
   const [query, search] = useState('')
+  const [selectedGroup, setSelectedGroup] = useState<'All' | typeof groups[number]>('All')
   const [mixes, setMixes] = useState<Saved[]>([])
   useEffect(() => {
     if (!account) return
     const subscription = liveQuery(() => history(account)).subscribe({
-      next: setMixes, error: () => fail('Could not open multitrack orders.'),
+      next: setMixes, error: () => fail('Could not open Studio orders.'),
     })
     return () => subscription.unsubscribe()
   }, [account])
-  const [now, tick] = useState(Date.now)
   const [error, fail] = useState('')
-  const [opening, setOpening] = useState(false)
-  useEffect(() => {
-    const timer = setInterval(() => tick(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
   const term = query.trim().toLowerCase()
-  const local = orders.filter(j => j.account === account)
-  const multi = mixes.filter(m => m.account === account)
-  const count = local.filter(isSettled).length + multi.filter(isSettled).length
-  const hasOrders = local.length + multi.length > 0
-  const matches = local.filter(j => !term || [
-    j.brief.label, j.clientName, j.campaignName, j.txHash, ...j.stems.flatMap(s => [s.title, s.artistName]),
-  ].some(value => value?.toLowerCase().includes(term)))
-  const found = multi.filter(m => !term || [m.brief.label, m.txHash, ...(m.artists ?? [])]
+  const local = mixes.filter(m => m.account === account)
+  const count = local.filter(m => m.state === 'settled').length
+  const hasOrders = local.length > 0
+  const found = local.filter(m => !term || [m.brief.label, m.txHash, ...(m.titles ?? []), ...(m.artists ?? [])]
     .some(value => value.toLowerCase().includes(term)))
-  const visible = matches.filter(isSettled).length + found.filter(isSettled).length
-  const localHashes = new Set([...local, ...multi].map(order => order.txHash))
-  const elsewhere = remote.filter(r => !localHashes.has(r.tx_hash))
-  const tools = account && <div className="library-recovery-tools" key={account}>
-      <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#studio?mode=arrange&orders">Multitrack orders &amp; recovery</a>
-      {local.length > 0 && <RecoveryDialog account={account} mode="export" disabled={opening || busy} />}
-      <RecoveryDialog account={account} mode="import" disabled={opening || busy} onImported={() => onOrdersChanged?.()} />
+  const visible = found.filter(m => m.state === 'settled').length
+  const groupCounts = new Map<typeof groups[number], number>()
+  for (const name of groups) groupCounts.set(name, local.filter(m => group(m) === name).length)
+  const activeGroups = groups.filter(name => (groupCounts.get(name) ?? 0) > 0)
+  const effectiveGroup = selectedGroup !== 'All' && !activeGroups.includes(selectedGroup) ? 'All' : selectedGroup
+  const visibleGroups = effectiveGroup === 'All' ? groups : [effectiveGroup]
+  const recoveryLink = account && (
+    <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#studio?orders">Studio orders &amp; recovery</a>
+  )
+  const headerActions = (
+    <div className="library-recovery-tools" key={account ?? 'guest'}>
+      <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#library?recovery">Backups and recovery</a>
+      {recoveryLink}
     </div>
+  )
   if (backups) return <>
-    <StudioHeading title="Backups and recovery" actions={<a className="fc-btn fc-btn-secondary" href="#library">Back to library</a>}>
+    <StudioHeading title="Backups and recovery" actions={<a className="fc-btn fc-btn-secondary fc-btn-sm" href="#library">Back to library</a>}>
       <p>Keep the paying wallet, recovery file and passphrase accessible. No StemProof file restores a wallet key.</p>
     </StudioHeading>
     <section className="fc-band sg-form recovery-files">
-      <h2>Wallet access</h2>
-      <p>Only the paying wallet can sign and unlock protected recordings. Disconnecting keeps the Testnet key in this browser. Replacing the key or clearing site data permanently loses that session. An external wallet can reconnect on another device.</p>
-      <h2>Restore a purchase</h2>
-      <p><strong>.stemproof</strong> · Quick mix orders, private terms and briefs for one wallet.</p>
-      <p><strong>.sporder</strong> · One multitrack order. Recheck the payment after importing. Both formats need their passphrase and the original wallet for delivery.</p>
-      {tools || <button className="fc-btn fc-btn-secondary" onClick={() => setPickerOpen(true)}>Connect paying wallet</button>}
-      <h2>Restore a mix</h2>
-      <p><strong>.spmix</strong> · One arrangement with private recordings and catalog previews. Save each version separately. Client fields, review links, licenses and project history stay separate.</p>
-      <a href="#studio?mode=arrange&projects">Open multitrack project files</a>
-      <h2>Verify without the wallet</h2>
-      <p><strong>.stpf</strong> · Private evidence for the matching WAV. Keep both files together.</p>
-      <p><strong>.spteam</strong> · Review policy and validators. Confirm them independently and supply the intended campaign’s <strong>brief.json</strong>.</p>
-      <a href="#verify">Open verifier</a>
+      <div className="lib-recovery-grid">
+        <article className="lib-recovery-card" data-tone="warn">
+          <h2>Wallet access</h2>
+          <p>Only the paying wallet can sign and unlock protected recordings. Disconnecting keeps the Testnet key in this browser. Replacing the key or clearing site data permanently loses that session. An external wallet can reconnect on another device.</p>
+        </article>
+        <article className="lib-recovery-card">
+          <h2>Restore a purchase</h2>
+          <p><span className="lib-ext-chip">.sporder</span> One Studio order. Recheck the payment after importing. You need the backup passphrase and the original wallet for delivery.</p>
+          <div className="lib-recovery-card-actions">
+            {recoveryLink || (
+              <button className="fc-btn fc-btn-primary fc-btn-sm" onClick={() => setPickerOpen(true)}>
+                Connect paying wallet
+              </button>
+            )}
+          </div>
+        </article>
+        <article className="lib-recovery-card">
+          <h2>Restore a mix</h2>
+          <p><span className="lib-ext-chip">.spmix</span> One arrangement with private recordings and catalog previews. Save each version separately. Client fields, review links, licenses and project history stay separate.</p>
+          <div className="lib-recovery-card-actions">
+            <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#studio?projects">Open Studio project files</a>
+          </div>
+        </article>
+        <article className="lib-recovery-card">
+          <h2>Verify without the wallet</h2>
+          <p><span className="lib-ext-chip">.stpf</span> Private evidence for the matching WAV. Keep both files together.</p>
+          <p><span className="lib-ext-chip">.spteam</span> Review policy and validators. Confirm them independently and supply the intended campaign’s <strong>brief.json</strong>.</p>
+          <div className="lib-recovery-card-actions">
+            <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#verify">Open verifier</a>
+          </div>
+        </article>
+      </div>
     </section>
   </>
   return <>
-    <StudioHeading title="Purchased library" actions={tools}>
+    <StudioHeading title="Purchased library" actions={headerActions}>
       <p>{account ? 'Keep an independent recovery file for your purchases.' : 'Track license dates and download your masters.'}</p>
     </StudioHeading>
-    <div className="fc-band sg-row"><a className="fc-btn fc-btn-secondary fc-btn-sm" href="#library?recovery">Backups and recovery</a><RecoveryGuide /></div>
-    {error && <p role="alert">{error}</p>}
-    {!hasOrders && !elsewhere.length && <section className="sp-card studio-start">
+    {error && <p className="fc-band" role="alert">{error}</p>}
+    {!hasOrders && <section className="sp-card studio-start">
       <SoundField scene="review" />
       <div className="sg-form">
         <h2>{account ? 'No settled licenses yet' : 'Find your licensed mixes'}</h2>
@@ -121,89 +105,75 @@ export function PurchasedLibrary({ backups, account, orders, remote, onExport, o
         </div>
       </div>
     </section>}
-    {hasOrders && <div className="sg-row library-tools">
-      <input type="search" className="sp-input" placeholder="Search campaign, client, recording or artist"
-        aria-label="Search licenses" value={query} onChange={e => search(e.target.value)} />
-      <span role="status" className="sp-field-hint">{term && visible + ' of '}{count} {count === 1 ? 'license' : 'licenses'}</span>
-      {term && <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => search('')}>Clear search</button>}
+    {hasOrders && <div className="fc-band library-bar">
+      <div className="library-tools">
+        <div className="library-search-wrap">
+          <svg
+            className="library-search-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.7}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input type="search" className="sp-input" placeholder="Search campaign, client, recording or artist"
+            aria-label="Search licenses" value={query} onChange={e => search(e.target.value)} />
+        </div>
+        {term && <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => search('')}>Clear search</button>}
+        <span role="status" className="library-count">{term && visible + ' of '}{count} {count === 1 ? 'license' : 'licenses'}</span>
+      </div>
+      {activeGroups.length > 1 && (
+        <div className="fc-segmented" role="group" aria-label="Filter by status">
+          <button
+            type="button"
+            aria-pressed={effectiveGroup === 'All'}
+            onClick={() => setSelectedGroup('All')}
+          >
+            All ({local.length})
+          </button>
+          {activeGroups.map(name => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={effectiveGroup === name}
+              onClick={() => setSelectedGroup(name)}
+            >
+              {name} ({groupCounts.get(name) ?? 0})
+            </button>
+          ))}
+        </div>
+      )}
     </div>}
-    {term && !found.length && !matches.length && <p className="fc-band" role="status">No orders match your search.</p>}
-    {groups.map(name => {
+    {term && !found.length && <p className="fc-band lib-empty-search" role="status">No orders match your search.</p>}
+    {visibleGroups.map(name => {
       const rows = found.filter(m => group(m) === name)
-      const quick = matches.filter(j => group(j) === name)
-      if (!rows.length && !quick.length) return null
-      return <section key={name} aria-label={name}>
-        <div className="fc-band sg-form library-group">
-          <h2>{name}</h2>
+      if (!rows.length) return null
+      return <section key={name} aria-label={name} className="lib-section" data-group={name.toLowerCase()}>
+        <div className="sg-form library-group">
+          <div className="lib-group-head">
+            <span className="lib-group-dot" aria-hidden="true" />
+            <h2>{name}</h2>
+            <span className="lib-group-count">{rows.length}</span>
+          </div>
           {name === 'Processing' && <p>Check pending payments before paying again. Confirmed payments count while evidence is collected.</p>}
           {name === 'Unsuccessful' && <p>No license was issued. Review the transaction and reopen your mix in Studio to start a new checkout.</p>}
         </div>
-        {rows.length > 0 && <div className="sp-card sg-form pw-license">
-          <h3>Multitrack orders</h3>
-          <Orders orders={rows} check={row => { location.hash = '#studio?mode=arrange&orders=' + row.txHash }} />
-        </div>}
-        {quick.map(j => isSettled(j) ? renderLicense(j) : (
-          <article key={j.txHash} className="sp-card sg-form pw-license">
-            <h3>{j.brief.label}</h3>
-            <p>{j.expired ? 'Payment expired' : j.attempt?.stage === 'failed' ? 'Payment failed' : 'Check payment status'}</p>
-            <div className="sg-row">
-              {name === 'Processing' && <button className="fc-btn fc-btn-secondary" disabled={opening || busy}
-                onClick={() => onExport(j)}>Resume verification</button>}
-              <a href={testnetTxUrl(j.txHash)} className="library-tx" target="_blank" rel="noreferrer">
-                Testnet transaction <IconExternalLink size={14} />
-              </a>
-            </div>
-          </article>
-        ))}
+        <div className="sp-card pw-license lib-list">
+          <Orders
+            orders={rows}
+            renew={row => { location.hash = '#studio?orders=' + row.txHash + '&renew=1' }}
+            check={row => { location.hash = '#studio?orders=' + row.txHash }}
+          />
+        </div>
       </section>
     })}
-    {!!elsewhere.length && <section className="fc-band sg-form">
-      <h2>Other purchases</h2>
-      <p>Open the original browser to see private terms and export these orders.</p>
-      {elsewhere.map(r => <a href={testnetTxUrl(r.tx_hash)} key={r.tx_hash}>Testnet ledger {r.ledger} · {r.tx_hash.slice(0, 12)}</a>)}
-    </section>}
+    <aside className="lib-recovery-strip" aria-label="Recovery guide">
+      <RecoveryGuide />
+    </aside>
   </>
-
-  function renderLicense(j: Journal) {
-    const { start, end } = licenseWindow(j)
-    const status = licenseStatus(start, end, now / 1000)
-    const recut = recutEligibility(j.mix, j.order.privateTerms.map((terms, slot) => ({
-      flags: terms.flags,
-      frames: j.stems[slot]?.frames ?? 0,
-      label: j.stems[slot]?.artistName ?? 'Track ' + (slot + 1),
-    })))
-    return <article className="sp-card sg-form pw-license" key={j.txHash}>
-      <h3 className="sr-only">{j.brief.label}</h3>
-      <LicenseFace campaign={j.campaignName ?? j.brief.label} client={j.clientName ?? ''}
-        frames={j.mix.masterFrames} recuts={recut.allowed}
-        recutNote={recut.allowed ? undefined : recut.blockers[0]} />
-      <div className="sg-row pw-window">
-        <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-        {(!j.proof || !j.masters) && <StatusBadge tone="info">Verification pending</StatusBadge>}
-        <span className="library-period">
-          <span>From {timestamp(start)}</span> <span>to {timestamp(end)} UTC</span>
-        </span>
-      </div>
-      <OrderSummary entry={j}/>
-      <ul className="sg-grid">{j.stems.map((s, i) => <li key={s.id}>
-        <RecordingCover stem={s} />
-        <div><strong>{s.title}</strong><p className="sp-field-hint">{parts[i]} · {s.artistName}</p></div>
-      </li>)}</ul>
-      <div className="sg-row">
-        <button className="fc-btn fc-btn-primary" disabled={opening || busy} onClick={() => onExport(j)}>
-          <IconDownload size={16} />{!j.proof || !j.masters ? 'Resume verification' : 'Re-export WAV'}
-        </button>
-        <button className="fc-btn fc-btn-secondary" disabled={opening || busy}
-          onClick={() => {
-            setOpening(true)
-            fail('')
-            void onLicense(j).catch(e => fail(e instanceof Error ? e.message : 'Could not open this mix.'))
-              .finally(() => setOpening(false))
-          }}>License again</button>
-        <a href={testnetTxUrl(j.txHash)} className="library-tx" target="_blank" rel="noreferrer">
-          Testnet transaction <IconExternalLink size={14} />
-        </a>
-      </div>
-    </article>
-  }
 }

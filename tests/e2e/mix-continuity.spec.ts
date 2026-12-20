@@ -7,7 +7,7 @@ test('private project survives reload, undo, playback, backup and damaged import
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(pathToFileURL(resolve('dist/studio-offline.html')).href)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  const open = () => page.getByRole('main').getByRole('button', { name: 'Multitrack Studio' }).click()
+  const open = () => page.getByRole('main').getByRole('button', { name: 'Studio' }).click()
   await open()
   await page.locator('.arrange input[type=file]').setInputFiles('fixtures/audio/drums.wav')
   await button('Repeat').click()
@@ -138,7 +138,7 @@ test('batch checks reverse eligibility with independent brief offline', async ({
 test('compare saved durations and rescue a deleted draft after cleanup in another tab', async ({ page, context }, info) => {
   const open = async (tab: typeof page) => {
     await tab.goto(pathToFileURL(resolve('dist/studio-offline.html')).href)
-    await tab.getByRole('main').getByRole('button', { name: 'Multitrack Studio' }).click()
+    await tab.getByRole('main').getByRole('button', { name: 'Studio' }).click()
   }
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.setViewportSize({ width: 1440, height: 920 })
@@ -184,7 +184,7 @@ test('compare saved durations and rescue a deleted draft after cleanup in anothe
   await other.getByRole('button', { name: 'Keep my changes as a copy' }).click()
   await expect(other.locator('.ar-history')).toContainText('copy')
   await other.reload()
-  await other.getByRole('main').getByRole('button', { name: 'Multitrack Studio' }).click()
+  await other.getByRole('main').getByRole('button', { name: 'Studio' }).click()
   await expect(other.locator('.ar-clip')).toHaveCount(3)
 })
 
@@ -193,7 +193,7 @@ for (const keepCopy of [true, false]) {
     const other = await context.newPage()
     const open = async (tab: typeof page) => {
       await tab.goto(pathToFileURL(resolve('dist/studio-offline.html')).href)
-      await tab.getByRole('main').getByRole('button', { name: 'Multitrack Studio' }).click()
+      await tab.getByRole('main').getByRole('button', { name: 'Studio' }).click()
     }
     await open(page)
     await page.locator('.arrange input[type=file]').setInputFiles('fixtures/audio/drums.wav')
@@ -229,7 +229,7 @@ for (const keepCopy of [true, false]) {
     await expect(dialog).toBeHidden()
     await expect(other.locator('.ar-history')).toContainText('Saved locally')
     await other.reload()
-    await other.getByRole('main').getByRole('button', { name: 'Multitrack Studio' }).click()
+    await other.getByRole('main').getByRole('button', { name: 'Studio' }).click()
     if (keepCopy) {
       await expect(other.locator('.ar-history')).toContainText('Northstar alternate take copy')
       await expect(other.locator('.ar-clip')).toHaveCount(2)

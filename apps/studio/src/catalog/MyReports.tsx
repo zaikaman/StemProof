@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { StatusBadge } from '@stemproof/ui'
 import { authorize, enc, hex, request } from './api'
 import { useWallet } from '../wallet/WalletContext'
+import '../dashboard/dashboard.css'
 
 type Case = {
   id: string
@@ -53,64 +55,71 @@ export function MyReports({ multi }: { multi: boolean }) {
   }
   if (!wallet) return null
   return (
-    <details className="fc-band" style={{ overflowWrap: 'anywhere' }}>
+    <details className="md-reports">
       <summary>My reports</summary>
-      <button className="fc-btn fc-btn-secondary" disabled={busy} onClick={() => load()}>
-        Load my reports with wallet
-      </button>
-      {operator && (
-        <button className="fc-btn fc-btn-secondary" disabled={busy} onClick={() => load(true)}>
-          Review private queue
-        </button>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {rows && (
-        <h3>
-          {queue ? 'Private queue' : 'My submissions'} · {rows.length}
-        </h3>
-      )}
-      {rows?.map((row) => (
-        <section key={row.id}>
-          <strong>
-            {row.title} · {row.reviewed_at ? 'Reviewed' : 'Open'}
-          </strong>
-          <p>
-            {row.submitted_at} · Reference {row.id} · Recording {row.stem_id}
-          </p>
-          {row.reviewed_at && (
-            <p>
-              {row.reviewed_at} · {row.resolution}
+      <div className="md-reports-body">
+        <div className="md-reports-actions">
+          <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy} onClick={() => load()}>
+            Load my reports with wallet
+          </button>
+          {operator && (
+            <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy} onClick={() => load(true)}>
+              Review private queue
+            </button>
+          )}
+        </div>
+        {error && <p role="alert" className="sp-alert sp-alert-fail" style={{ margin: 0 }}>{error}</p>}
+        {rows && (
+          <h3>
+            {queue ? 'Private queue' : 'My submissions'} · {rows.length}
+          </h3>
+        )}
+        {rows?.map((row) => (
+          <section className="md-report-card" key={row.id}>
+            <div className="md-report-head">
+              <strong>{row.title}</strong>
+              <StatusBadge tone={row.reviewed_at ? 'pass' : 'warn'}>
+                {row.reviewed_at ? 'Reviewed' : 'Open'}
+              </StatusBadge>
+            </div>
+            <p className="sp-mono">
+              {row.submitted_at} · Reference {row.id} · Recording {row.stem_id}
             </p>
-          )}
-          {queue && (
-            <form
-              className="sg-form"
-              onSubmit={(e) => {
-                e.preventDefault()
-                void load(true, row.id, new FormData(e.currentTarget))
-              }}
-            >
+            {row.reviewed_at && (
               <p>
-                {row.reporter_wallet} · {row.statement}
+                {row.reviewed_at} · {row.resolution}
               </p>
-              <label>
-                Internal notes
-                <input className="sp-input" name="internal" maxLength={1500} required />
-              </label>
-              <label>
-                Outcome for reporter
-                <input className="sp-input" name="resolution" maxLength={1500} required />
-              </label>
-              <label>
-                <input type="checkbox" required /> I reviewed this report. Closing it leaves the listing unchanged.
-              </label>
-              <button disabled={busy} className="fc-btn fc-btn-primary">
-                Sign and close report
-              </button>
-            </form>
-          )}
-        </section>
-      ))}
+            )}
+            {queue && (
+              <form
+                className="sg-form"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void load(true, row.id, new FormData(e.currentTarget))
+                }}
+              >
+                <p>
+                  {row.reporter_wallet} · {row.statement}
+                </p>
+                <label>
+                  Internal notes
+                  <input className="sp-input" name="internal" maxLength={1500} required />
+                </label>
+                <label>
+                  Outcome for reporter
+                  <input className="sp-input" name="resolution" maxLength={1500} required />
+                </label>
+                <label>
+                  <input type="checkbox" required /> I reviewed this report. Closing it leaves the listing unchanged.
+                </label>
+                <button disabled={busy} className="fc-btn fc-btn-primary fc-btn-sm">
+                  Sign and close report
+                </button>
+              </form>
+            )}
+          </section>
+        ))}
+      </div>
     </details>
   )
 }

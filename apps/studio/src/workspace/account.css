@@ -1,0 +1,248 @@
+/* Listening Room styles for AccountProvider sync fallback, conflict, and import UI. */
+
+.sg-account-stage {
+  padding: clamp(24px, 5vh, 56px) var(--studio-gutter, 24px);
+}
+
+.sg-account-card {
+  max-width: 920px;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.15fr);
+  border: 1px solid var(--border-muted);
+  border-radius: var(--radius-16);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.sg-account-visual {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  border-right: 1px solid var(--audio-border);
+  background: radial-gradient(ellipse at 45% 40%, var(--accent-8), transparent 76%), var(--audio-surface);
+}
+
+.sg-account-visual .sound-field {
+  min-height: 300px;
+  background: transparent;
+}
+
+.sg-account-chip {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100% - 32px);
+  padding: 6px 10px;
+  border-radius: var(--radius-10);
+  border: 1px solid var(--audio-border);
+  background: var(--surface);
+  color: var(--muted);
+  font: 12px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sg-account-body {
+  padding: clamp(24px, 4vw, 44px);
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sg-account-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1;
+  border: 1px solid var(--border-muted);
+}
+
+.sg-account-badge.is-failed {
+  background: var(--fail-bg);
+  border-color: var(--fail-border);
+  color: var(--fail);
+}
+
+.sg-account-badge.is-conflict {
+  background: var(--unknown-bg);
+  border-color: var(--unknown-border);
+  color: var(--unknown);
+}
+
+.sg-account-body h1 {
+  margin: 0;
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  line-height: 1.16;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+/* Override .sg [role='alert'] margin in catalog.css:92 */
+.sg .sg-account-alert[role='alert'] {
+  margin: 0;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--radius-10);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.sg .sg-account-alert.is-conflict[role='alert'] {
+  background: var(--unknown-bg);
+  border-color: var(--unknown-border);
+  color: var(--unknown);
+}
+
+.sg-account-hint {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  max-width: 48ch;
+}
+
+.sg-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding-top: 4px;
+}
+
+.sg-account-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  padding-top: 4px;
+}
+
+.sg-account-choice {
+  display: grid;
+  align-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-12);
+  border: 1px solid var(--border-muted);
+  background: var(--audio-surface);
+  min-width: 0;
+}
+
+.sg-account-choice p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--alpha-72);
+}
+
+.sg-account-choice .fc-btn {
+  width: 100%;
+  justify-content: center;
+  white-space: normal;
+  text-align: center;
+}
+
+.sg-account-exit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-faint);
+}
+
+.sg-import-wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-10);
+  border: 1px solid var(--border-muted);
+  background: var(--audio-surface);
+  color: var(--ink);
+  font: 12.5px/1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Inline sync status strip when rendered inside <main class="fc-frame sg"> */
+.sg > .sg-sync-status {
+  padding: 10px var(--studio-gutter, 24px);
+  border-bottom: 1px solid var(--border-muted);
+  background: var(--audio-surface);
+}
+
+@media (max-width: 740px) {
+  .sg-account-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sg-account-visual {
+    border-right: 0;
+    border-bottom: 1px solid var(--audio-border);
+  }
+
+  .sg-account-visual .sound-field {
+    min-height: 150px;
+  }
+
+  .sg-account-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .sg-account-stage {
+    padding: 16px var(--studio-gutter, 16px);
+  }
+
+  .sg-account-body {
+    padding: 20px 18px;
+  }
+
+  .sg-account-chip {
+    left: 12px;
+    bottom: 12px;
+  }
+
+  .sg-account-actions .fc-btn,
+  .sg-account-exit .fc-btn {
+    flex: 1 1 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-account-card,
+  .sg-account-choice,
+  .sg-account-chip {
+    transition: none;
+  }
+}
+
+html.still .sg-account-card,
+html.still .sg-account-choice,
+html.still .sg-account-chip {
+  transition: none;
+}

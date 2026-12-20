@@ -157,18 +157,18 @@ export function Selection({
     void player.play()
   }
   return (
-    <section className="fc-band">
-      <div className="section-top mb-4">
+    <section className="rc-deck">
+      <div className="rc-deck-head">
         <h2>Six-second selection</h2>
-        <span className="sp-mono">
+        <span className="rc-window-pill">
           {duration(start)} – {duration(start + SIX_SECONDS)}
         </span>
       </div>
-      <p className="sp-field-hint mb-3">
+      <p className="sp-field-hint" style={{ margin: 0 }}>
         Tap the waveform or drag the highlighted six seconds. Preview volume only changes what you hear.
       </p>
       <div
-        className="relative mt-3 overflow-hidden rounded-xl bg-[var(--audio-surface)] cursor-grab touch-none"
+        className="rc-waveform"
         onPointerDown={(e) => {
           if (disabled || !e.isPrimary || e.button !== 0) return
           const node = e.currentTarget
@@ -206,7 +206,7 @@ export function Selection({
           style={{ display: 'none' }}
         />
       </div>
-      <div className="flex gap-4 items-center mt-3">
+      <div className="rc-scrub-row">
         <input
           type="range"
           aria-label="Move selection"
@@ -215,10 +215,10 @@ export function Selection({
           value={start}
           aria-valuetext={duration(start)}
           disabled={disabled}
-          className="min-w-0 flex-1 accent-[var(--accent)]"
+          className="rc-scrub-slider"
           onChange={(e) => move(e.target.valueAsNumber)}
         />
-        <label className="sp-field">
+        <label className="rc-start-field">
           Start (seconds)
           <input
             type="number"
@@ -226,7 +226,7 @@ export function Selection({
             max={max / RATE}
             step="any"
             disabled={disabled}
-            className="sp-input sp-input-mono w-32"
+            className="sp-input"
             value={seconds}
             required
             onChange={(e) => {
@@ -238,51 +238,53 @@ export function Selection({
           />
         </label>
       </div>
-      <div className="flex items-center gap-3 flex-wrap mt-3">
-        {(['original', 'recut'] as const).map((name) => {
-          const pcm = name === 'original' ? original.pcm : preview?.pcm
-          return (
-            <button
-              key={name}
-              type="button"
-              className="fc-btn fc-btn-secondary"
-              disabled={!pcm}
-              onClick={() => pcm && toggle(name, pcm)}
-            >
-              {which === name && playing ? 'Pause' : 'Play'} {name}
-            </button>
-          )
-        })}
-        <span ref={timeRef} className="sp-mono">
-          {duration(frameRef.current)} / {duration(which === 'original' ? total : SIX_SECONDS)}
-        </span>
+      <div className="rc-transport">
+        <div className="rc-transport-left">
+          {(['original', 'recut'] as const).map((name) => {
+            const pcm = name === 'original' ? original.pcm : preview?.pcm
+            return (
+              <button
+                key={name}
+                type="button"
+                className="fc-btn fc-btn-secondary fc-btn-sm"
+                data-active={which === name ? 'true' : undefined}
+                disabled={!pcm}
+                onClick={() => pcm && toggle(name, pcm)}
+              >
+                {which === name && playing ? 'Pause' : 'Play'} {name}
+              </button>
+            )
+          })}
+          <span ref={timeRef} className="rc-timecode">
+            {duration(frameRef.current)} / {duration(which === 'original' ? total : SIX_SECONDS)}
+          </span>
+        </div>
+        <label className="rc-volume">
+          Preview volume
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={volume}
+            onChange={(e) => {
+              setVolume(e.target.valueAsNumber)
+              player.volume(e.target.valueAsNumber / 100)
+            }}
+          />
+          <span className="sp-mono">{volume}%</span>
+        </label>
       </div>
       {failed && (
-        <p role="alert" className="sp-alert sp-alert-fail mt-3">
+        <p role="alert" className="sp-alert sp-alert-fail" style={{ margin: 0 }}>
           Playback stopped. Check your audio device and try again.
         </p>
       )}
-      <label className="flex items-center flex-wrap gap-3 mt-4">
-        Preview volume
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={volume}
-          className="accent-[var(--accent)]"
-          onChange={(e) => {
-            setVolume(e.target.valueAsNumber)
-            player.volume(e.target.valueAsNumber / 100)
-          }}
-        />
-        <span className="sp-mono">{volume}%</span>
-      </label>
       {!!preview?.clipped && (
-        <p role="alert" className="sp-alert sp-alert-warn mt-3">
+        <p role="alert" className="sp-alert sp-alert-warn" style={{ margin: 0 }}>
           The preview clips. Check the loudest part before signing.
         </p>
       )}
-      <div className="mt-4">
+      <div>
         <button
           type="button"
           className="fc-btn fc-btn-secondary fc-btn-sm"
@@ -293,7 +295,7 @@ export function Selection({
           {showAdvanced ? 'Hide precision controls' : 'Advanced timing and levels'}
         </button>
       </div>
-      <div className="sp-card mt-3" hidden={!showAdvanced}>
+      <div className="rc-advanced" hidden={!showAdvanced}>
           <div className="flex items-end justify-between gap-4 flex-wrap">
             <div>
               <strong>Precision frame &amp; gain readout</strong>

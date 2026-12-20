@@ -11,9 +11,9 @@ test('a private client compares, comments, approves and verifies before revocati
   test.setTimeout(90000)
   await withDeliveryReplay(page, info, async ({ app, sql }) => {
     page.setDefaultTimeout(10000)
-    const account = page.waitForRequest(r => r.url().includes('/orders?payer='))
     await page.goto('http://localhost/#studio')
-    const wallet = new URL((await account).url()).searchParams.get('payer')!
+    await page.getByRole('button', { name: 'Share review' }).waitFor()
+    const wallet = await page.locator('body').getAttribute('data-owner')
     // Mirror the historical order under the disposable signer in this isolated database only.
     const { purchase, transactionHash } = JSON.parse(readFileSync('fixtures/receipts/a/order.json', 'utf8'))
     const digest = Buffer.from(orderDigest(Buffer.from(JSON.stringify(purchase)))).toString('hex')

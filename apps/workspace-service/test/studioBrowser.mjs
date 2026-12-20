@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { chromium } from '@playwright/test'
-import { catalog, seedDefaultStems } from '../src/catalog.ts'
+import { ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
+import { catalog, seedDefaultStems, seedArrangementStems } from '../src/catalog.ts'
 import { startDisposablePostgres, createTempStorage } from './pg-harness.ts'
 
 const pg = await startDisposablePostgres()
@@ -15,6 +16,9 @@ try {
   browser = await chromium.launch()
   await seedDefaultStems(pg.sql, storage)
   const app = catalog(pg.sql, storage, 'http://127.0.0.1')
+  await seedArrangementStems(pg.sql, storage)
+  const studio = catalog(pg.sql, storage, 'http://127.0.0.1', ARRANGEMENT)
+  app.all('/api/v3/*', c => studio.fetch(new Request(c.req.url.replace('/api/v3/', '/api/v2/'), c.req.raw)))
   app.use('*', serveStatic({ root: './apps/studio/dist' }))
   server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 })
   await once(server, 'listening')
@@ -52,14 +56,12 @@ try {
   try {
     await page.goto(origin + '/#studio')
     await provisionWallet(page)
-    await page.getByLabel('Bass volume percent').press('ArrowLeft')
-    await page.getByRole('button', { name: /^Projects ·/ }).click()
-    const picker = page.getByRole('dialog', { name: 'Projects' })
-    await picker.getByRole('button', { name: 'Rename project' }).click()
-    await picker.getByLabel('Project name').fill('Private campaign mix')
-    await picker.getByRole('button', { name: 'Rename' }).click()
-    await page.keyboard.press('Escape')
-    await page.goto(origin + '/#studio?mode=arrange')
+    await page.getByLabel('Add WAV files').setInputFiles('fixtures/audio/bass.wav')
+    await page.getByLabel('Gain').first().press('ArrowLeft')
+    await button('Mix projects').click()
+    await page.getByLabel('Project name').fill('Private campaign mix')
+    await button('New mix').click()
+    await page.getByRole('heading', { name: 'Start a mix' }).waitFor()
     await page.locator('.arrange input[type=file]').first().setInputFiles('fixtures/audio/drums.wav')
     await page.locator('.arrange').getByRole('region').first().waitFor()
     await page.goto(origin + '/#projects')
@@ -142,7 +144,7 @@ try {
     await page.locator('.mp-favorite[aria-pressed=true]').first().waitFor()
     await page.goto(origin + '/#projects')
     assert.equal(await page.locator('.mix-entry').filter({hasText:'Private campaign mix'}).first().getAttribute('href'),originalLink)
-    await page.locator('.mix-entry').filter({ hasText: 'Multitrack Studio' }).first().click()
+    await page.locator('.mix-entry').filter({ hasNotText: 'Private campaign mix' }).first().click()
     await page.locator('.arrange').getByRole('region').first().waitFor()
     await context.setOffline(true)
     await button('Render draft').click()
@@ -175,7 +177,7 @@ try {
     assert.equal(await other.locator('.mix-entry').count(), 0)
     assert.equal((await pg.sql`select wallet from studio_workspaces`).length, 2)
     await other.getByRole('button', { name: 'Disconnect' }).click()
-    await other.goto(origin + '/#studio?mode=arrange')
+    await other.goto(origin + '/#studio')
     await other.locator('.arrange input[type=file]').first().setInputFiles('fixtures/audio/bass.wav')
     await other.locator('.arrange').getByRole('region').first().waitFor()
     await other.goto(origin + '/#projects')

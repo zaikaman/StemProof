@@ -241,7 +241,7 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
   useEffect(() => {
     const requested = new URLSearchParams(location.hash.split('?')[1]).get('project')
     if (active && ready && requested) {
-      history.replaceState(history.state, '', '#studio?mode=arrange')
+      history.replaceState(history.state, '', '#studio')
       if (requested === project.id) return
       void run(async () => {
         toggle(true)
@@ -251,8 +251,8 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
         await load(requested)
       })
     }
-    if (active && ready && location.hash.includes('mode=arrange&projects')) {
-      history.replaceState(history.state, '', '#studio?mode=arrange')
+    if (active && ready && new URLSearchParams(location.hash.split('?')[1]).has('projects')) {
+      history.replaceState(history.state, '', '#studio')
       toggle(true)
       void run(refresh)
     }
@@ -501,12 +501,14 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
       <span role="status">
         {!ready ? 'Opening…' : conflict ? 'Autosave paused' : failure ? 'Storage unavailable' : dirty ? 'Saving…' : 'Saved locally'}
       </span>
-      <button className={button} disabled={!past.current.length} onClick={() => travel(true)}>
-        Undo
-      </button>
-      <button className={button} disabled={!future.current.length} onClick={() => travel(false)}>
-        Redo
-      </button>
+      <div className="ar-history-actions">
+        <button className={button} disabled={!past.current.length} onClick={() => travel(true)}>
+          Undo
+        </button>
+        <button className={button} disabled={!future.current.length} onClick={() => travel(false)}>
+          Redo
+        </button>
+      </div>
     </div>
   )
   return {

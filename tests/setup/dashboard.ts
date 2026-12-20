@@ -2,7 +2,8 @@
 import { buffer } from 'node:stream/consumers'
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
-import { catalog, seedDefaultStems, type Storage } from '../../apps/workspace-service/src/catalog.ts'
+import { ARRANGEMENT } from '../../packages/stellar/src/deployment'
+import { catalog, seedArrangementStems, seedDefaultStems, type Storage } from '../../apps/workspace-service/src/catalog.ts'
 
 // Run the actual migrations and parameterized statements in process, without a network socket.
 export async function dashboardCatalog() {
@@ -27,5 +28,17 @@ export async function dashboardCatalog() {
   const sql = adapter(db)
   await seedDefaultStems(sql, storage)
   const app = catalog(sql, storage, 'http://localhost')
+  return { db, app, sql, files, storage }
+}
+
+export async function studioCatalog() {
+  const {db, app, sql, files, storage} = await dashboardCatalog()
+  await seedArrangementStems(sql, storage)
+  const studio = catalog(sql, storage, 'http://localhost', ARRANGEMENT)
+  app.all('/api/v3/*', c => {
+    const url = new URL(c.req.url)
+    url.pathname = url.pathname.replace('/api/v3/', '/api/v2/')
+    return studio.fetch(new Request(url, c.req.raw))
+  })
   return { db, app, sql, files, storage }
 }

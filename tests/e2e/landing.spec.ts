@@ -34,7 +34,7 @@ test('offline landing previews the mix and reaches the verifier', async ({ page 
     .toBe(true)
   await page.getByRole('button', { name: 'How it works' }).click()
   await expect(page.getByRole('link', { name: 'Marketplace' })).toHaveAttribute('href', '#marketplace')
-  await expect(page.getByText(/Compatibility Engine/)).toBeVisible()
+  await expect(page.getByText(/Find compatible/)).toBeVisible()
   await page.getByRole('button', { name: 'Bass Solo' }).click()
   await expect(page.getByRole('button', { name: 'Bass Full mix' })).toHaveAttribute('aria-pressed', 'true')
   for (const step of ['Musicians', 'Payment']) {

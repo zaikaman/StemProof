@@ -30,7 +30,7 @@ export function RecordingStorage({ rows }: { rows: readonly unknown[] }) {
       <p role="status">{busy ? 'Checking recordings…' : error || (stats &&
         size(stats.bytes) + ' of local audio and previews · ' +
         (stats.free == null ? 'Site quota unavailable' : 'About ' + size(stats.free) + ' available to this site'))}</p>
-      <p>Cleanup removes only audio unused by saved multitrack projects and versions. Keep private backups of your originals. Orders and wallet keys are separate.</p>
+      <p>Cleanup removes only audio unused by saved Studio projects and versions. Keep private backups of your originals. Orders and wallet keys are separate.</p>
       <div className="ar-import">
         <button className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy} onClick={() => void scan()}>Refresh storage</button>
         {stats && <button className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy || !stats.unused}

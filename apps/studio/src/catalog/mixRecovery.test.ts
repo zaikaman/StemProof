@@ -30,6 +30,8 @@ test('encrypted multitrack recovery retains the historical purchase, requires th
     expires: Number(JSON.parse(read('attempt.json').toString()).maxTime),
     state: 'settled',
     created: Date.now(),
+    artists: purchase.items.map((_: unknown, i: number) => 'Artist ' + (i + 1)),
+    titles: purchase.items.map((_: unknown, i: number) => 'Recording ' + (i + 1)),
   }
   const scope = { client: '', campaign: '', brief: saved.brief }
   const { ids, recipe } = saved
@@ -49,6 +51,12 @@ test('encrypted multitrack recovery retains the historical purchase, requires th
   await restoreMix(file, password, account)
   await restoreMix(file, password, account)
   expect(await history(account)).toMatchObject([
-    { txHash: saved.txHash, digest: saved.digest, state: 'pending', ids: saved.ids, recipe: saved.recipe },
+    { txHash: saved.txHash, digest: saved.digest, state: 'pending', ids: saved.ids, recipe: saved.recipe, artists: saved.artists, titles: saved.titles },
   ])
+  const legacySaved: Saved = { ...saved, txHash: '1'.repeat(64) }
+  delete legacySaved.titles
+  const legacyFile = new File([await backupMix(legacySaved, password)], 'legacy.sporder')
+  await restoreMix(legacyFile, password, account)
+  const restored = await history(account)
+  expect(restored.find((row) => row.txHash === legacySaved.txHash)?.titles).toBeUndefined()
 })

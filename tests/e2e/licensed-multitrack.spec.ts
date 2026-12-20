@@ -136,6 +136,7 @@ test('historical licensed multitrack master and private evidence stay paired thr
       await page.route('http://localhost/' + name, (route) => route.fulfill({ body: Buffer.from(content) }))
     await page.goto('http://localhost/replay')
     const create = page.getByRole('button', { name: 'Create licensed link' })
+    await page.getByText('Share a private client link').click()
     await expect(create).toBeDisabled()
     await page.getByLabel('I authorize sharing').check()
     await page.getByRole('button', { name: '1 day' }).click()

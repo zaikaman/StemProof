@@ -13,7 +13,6 @@ import {
   IconPlay,
   IconPlus,
   IconTrash,
-  Instrument,
   ListRowsSkeleton,
   StatusBadge,
   StudioHeading,
@@ -25,11 +24,6 @@ import {
   isPreviewOnly,
   isSelfOwned,
   issue,
-  labels,
-  list,
-  parts,
-  searchStems,
-  type Stem,
   type StemFilter,
 } from '../catalog/api'
 import { formatXlm, parseXlm } from '../orders/money'
@@ -42,17 +36,18 @@ import {
   toggleStemInCollection,
   type StemCollection,
 } from './favorites'
+import { listings, editRights, type Listing as Stem } from '../catalog/arrangement'
 import { MusicianProfile } from './MusicianProfile'
 import { useAudition } from './useAudition'
 import './discovery.css'
 
-const PERMISSION_FILTERS = [
-  { bit: 4, label: 'Trim' },
-  { bit: 8, label: 'Offset' },
-  { bit: 16, label: 'Gain' },
-  { bit: 32, label: 'Mute' },
-  { bit: 64, label: 'Recut' },
-] as const
+const PERMISSION_FILTERS = editRights.map(([bit, label]) => ({ bit, label }))
+
+function searchStems(filter: StemFilter) {
+  const query = new URLSearchParams({ checkout: '1' })
+  for (const [key, value] of Object.entries(filter)) query.set(key, String(value))
+  return listings(query.toString())
+}
 
 const BASE_GENRES = ['Electronic', 'Lo-Fi', 'Synthwave', 'House', 'Hip-Hop', 'Ambient']
 
@@ -65,7 +60,7 @@ type SavedMarketplace = {
   expanded: boolean
   view: ViewTab
   sort: string
-  slotFilter: number | null
+  channelFilter: number | null
   genreFilter: string
   bpmMinInput: string
   bpmMaxInput: string
@@ -78,7 +73,7 @@ type SavedMarketplace = {
 
 function readMarketplaceState(): SavedMarketplace {
   const empty: SavedMarketplace = {
-    expanded: false, view: 'all', sort: 'catalog', slotFilter: null, genreFilter: '',
+    expanded: false, view: 'all', sort: 'catalog', channelFilter: null, genreFilter: '',
     bpmMinInput: '', bpmMaxInput: '', keyFilter: '', priceMaxInput: '', requiredFlags: 0,
     queryInput: '', activeCollectionId: '',
   }
@@ -89,19 +84,19 @@ function readMarketplaceState(): SavedMarketplace {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return empty
     const record = data as Record<string, unknown>
     const text = (key: string) => (typeof record[key] === 'string' ? record[key] as string : '')
-    const slot = record.slotFilter
+    const channels = record.channelFilter
     return {
       expanded: record.expanded === true,
       view: record.view === 'favorites' || record.view === 'collections' ? record.view : 'all',
       sort: ['catalog', 'price', 'tempo', 'title'].includes(String(record.sort)) ? String(record.sort) : 'catalog',
-      slotFilter: typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot <= 2 ? slot : null,
+      channelFilter: channels === 1 || channels === 2 ? channels : null,
       genreFilter: text('genreFilter'),
       bpmMinInput: text('bpmMinInput'),
       bpmMaxInput: text('bpmMaxInput'),
       keyFilter: text('keyFilter'),
       priceMaxInput: text('priceMaxInput'),
       requiredFlags: typeof record.requiredFlags === 'number' && Number.isInteger(record.requiredFlags)
-        ? Math.max(0, Math.min(127, record.requiredFlags))
+        ? Math.max(0, Math.min(1023, record.requiredFlags))
         : 0,
       queryInput: text('queryInput'),
       activeCollectionId: text('activeCollectionId'),
@@ -120,12 +115,13 @@ function saveMarketplaceScroll() {
 }
 
 interface MarketplaceProps {
+  projectName: string
   inStudio: readonly string[]
   wallet: PayoutWallet | undefined
-  onAddToStudio: (stem: Stem) => void
+  browsing: boolean
 }
 
-export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProps) {
+export function Marketplace({ projectName, inStudio, wallet, browsing }: MarketplaceProps) {
   const initial = useRef<SavedMarketplace | undefined>(undefined)
   if (!initial.current) initial.current = readMarketplaceState()
   const saved = initial.current
@@ -138,7 +134,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
     try { return localStorage.getItem('sp-catalog-view') === 'list' } catch { return false }
   })
   const [sort, setSort] = useState(saved.sort)
-  const [slotFilter, setSlotFilter] = useState<number | undefined>(saved.slotFilter ?? undefined)
+  const [channelFilter, setChannelFilter] = useState<number | undefined>(saved.channelFilter ?? undefined)
   const [genreFilter, setGenreFilter] = useState(saved.genreFilter)
   const [bpmMinInput, setBpmMinInput] = useState(saved.bpmMinInput)
   const [bpmMaxInput, setBpmMaxInput] = useState(saved.bpmMaxInput)
@@ -170,7 +166,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
 
   useEffect(() => {
     const state: SavedMarketplace = {
-      expanded, view, sort, slotFilter: slotFilter ?? null, genreFilter, bpmMinInput, bpmMaxInput,
+      expanded, view, sort, channelFilter: channelFilter ?? null, genreFilter, bpmMinInput, bpmMaxInput,
       keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId,
     }
     try {
@@ -178,7 +174,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
     } catch {
       /* In-memory only. */
     }
-  }, [expanded, view, sort, slotFilter, genreFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId])
+  }, [expanded, view, sort, channelFilter, genreFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId])
 
   useEffect(() => {
     try {
@@ -196,7 +192,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
     }
     const onNavigate = (event: MouseEvent) => {
       const anchor = (event.target as Element | null)?.closest?.('a[href^="#"]')
-      if (!anchor) return
+      if (!anchor || anchor.getAttribute('href') === '#marketplace?browse') return
       leaving.current = true
       saveMarketplaceScroll()
     }
@@ -209,11 +205,22 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
     }
   }, [])
 
-  const handleAddToStudio = useCallback((stem: Stem) => {
-    leaving.current = true
+  const returnFocus = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (browsing || !returnFocus.current) return
+    const frame = requestAnimationFrame(() => {
+      returnFocus.current?.focus()
+      returnFocus.current = null
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [browsing])
+
+  const handleAddToStudio = useCallback((stem: Stem, trigger: HTMLElement | null) => {
+    returnFocus.current = trigger
+    audition.stop()
     saveMarketplaceScroll()
-    onAddToStudio(stem)
-  }, [onAddToStudio])
+    location.hash = 'marketplace?browse=' + encodeURIComponent(stem.id)
+  }, [audition.stop])
 
   // Load persisted favorites, collections, and baseline genre choices once
   useEffect(() => {
@@ -229,7 +236,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
       })
       .catch(() => {})
 
-    void list()
+    void listings()
       .then((catalogRows) => {
         if (closed) return
         const merged = Array.from(
@@ -249,7 +256,6 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
 
   const filterState = useMemo<StemFilter>(() => {
     const filter: StemFilter = {}
-    if (slotFilter !== undefined) filter.slot = slotFilter
     if (genreFilter) filter.genre = genreFilter
     const minBpm = Number(bpmMinInput)
     if (bpmMinInput.trim() && Number.isInteger(minBpm) && minBpm >= 40 && minBpm <= 240) {
@@ -273,7 +279,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
     if (requiredFlags > 0) filter.flags = requiredFlags
     if (queryInput.trim()) filter.q = queryInput.trim()
     return filter
-  }, [slotFilter, genreFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput])
+  }, [genreFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput])
 
   const filterIssue = (bpmMinInput && filterState.bpmMin === undefined) ||
     (bpmMaxInput && filterState.bpmMax === undefined)
@@ -283,7 +289,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
       : ''
   const hasActiveFilters = useMemo(
     () =>
-      slotFilter !== undefined ||
+      channelFilter !== undefined ||
       Boolean(genreFilter) ||
       Boolean(bpmMinInput.trim()) ||
       Boolean(bpmMaxInput.trim()) ||
@@ -291,7 +297,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
       Boolean(priceMaxInput.trim()) ||
       requiredFlags > 0 ||
       Boolean(queryInput.trim()),
-    [slotFilter, genreFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput],
+    [channelFilter, genreFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput],
   )
 
   useEffect(() => {
@@ -304,7 +310,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
       searchStems(filterState)
         .then((rows) => {
           if (!closed && requestSeq.current === seq) {
-            setStems(rows)
+            setStems(rows.filter(row => !channelFilter || row.channels === channelFilter))
             setLoading(false)
           }
         })
@@ -320,7 +326,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
       closed = true
       clearTimeout(timer)
     }
-  }, [filterState, reloadToken, queryInput, bpmMinInput, bpmMaxInput, priceMaxInput])
+  }, [channelFilter, filterState, reloadToken, queryInput, bpmMinInput, bpmMaxInput, priceMaxInput])
 
   const selectedCollection = useMemo(
     () => collections.find((c) => c.id === activeCollectionId) ?? collections[0] ?? null,
@@ -365,7 +371,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
   }, [loading, error, view, rows, sort, visibleStems.length])
 
   const resetFilters = useCallback(() => {
-    setSlotFilter(undefined)
+    setChannelFilter(undefined)
     setGenreFilter('')
     setBpmMinInput('')
     setBpmMaxInput('')
@@ -439,7 +445,15 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
             ]} />
         }
       >
-        <p>Listen to previews and check edit permissions before you mix. <a href="#studio?mode=arrange&browse">Browse multitrack recordings</a></p>
+        <p className="mp-current-mix">
+          <span>{projectName ? <>Studio · <strong>{projectName}</strong></> : 'Audition recordings and add previews to Studio.'}</span>
+          <a href="#marketplace?browse" aria-haspopup="dialog" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={event => {
+              returnFocus.current = event.currentTarget
+              audition.stop()
+            }}>
+            Browse recordings
+          </a>
+        </p>
       </StudioHeading>
 
       <section className="fc-band mp-filters" aria-label="Filter stems" onKeyDown={e => {
@@ -449,24 +463,23 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
         filterButton.current?.focus()
       }}>
         <div className="mp-filter-top">
-          <div className="mp-slot-pills" role="group" aria-label="Instrument">
+          <div className="mp-slot-pills" role="group" aria-label="Channels">
             <button
               type="button"
               className="mp-chip"
-              aria-pressed={slotFilter === undefined}
-              onClick={() => setSlotFilter(undefined)}
+              aria-pressed={channelFilter === undefined}
+              onClick={() => setChannelFilter(undefined)}
             >
               All
             </button>
-            {parts.map((label, idx) => (
+            {['Mono', 'Stereo'].map((label, idx) => (
               <button
                 key={label}
                 type="button"
                 className="mp-chip"
-                aria-pressed={slotFilter === idx}
-                onClick={() => setSlotFilter(slotFilter === idx ? undefined : idx)}
+                aria-pressed={channelFilter === idx + 1}
+                onClick={() => setChannelFilter(channelFilter === idx + 1 ? undefined : idx + 1)}
               >
-                <Instrument index={idx} />
                 <span>{label}</span>
               </button>
             ))}
@@ -738,7 +751,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
               const saved = favoriteIds.has(stem.id)
               const camelot = camelotForKey(stem.musicalKey)
               const durationSec = stem.durationSeconds ?? Number((stem.frames / 48000).toFixed(1))
-              const lockedLabels = labels.filter((_, idx) => !(stem.grant.allowedFlags & (1 << idx)))
+              const lockedLabels = editRights.filter(([bit]) => !(stem.grant.allowedFlags & bit)).map(([, label]) => label)
               const progressPct =
                 isActive && (audition.duration || durationSec) > 0
                   ? Math.min(100, Math.round((audition.currentTime / (audition.duration || durationSec)) * 100))
@@ -750,7 +763,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
                   <div className="mp-card-head">
                     <div className="mp-card-sleeve-wrap">
                       <RecordingCover stem={stem} />
-                      <span className="mp-imprint"><Instrument index={stem.grant.slot} />{parts[stem.grant.slot]}</span>
+                      <span className="mp-imprint">{stem.channels === 2 ? 'Stereo' : 'Mono'}</span>
                       <button
                         type="button"
                         className="fc-btn fc-btn-icon mp-play-btn"
@@ -774,8 +787,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
                       <div className="mp-card-title-row">
                         <h3>{stem.title}</h3>
                         <span className="mp-slot-pill">
-                          <Instrument index={stem.grant.slot} />
-                          <span>{parts[stem.grant.slot]}</span>
+                          <span>{stem.channels === 2 ? 'Stereo' : 'Mono'}</span>
                         </span>
                       </div>
                       <div className="mp-card-artist-row">
@@ -821,7 +833,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
                     {previewOnly && <p>Checkout requires permission to distribute the mix and hand off the source recording.</p>}
                     {(previewOnly || lockedLabels.length > 1) && <p>Locked · {lockedLabels.join(', ')}</p>}
                     <p className="terms-copy">{stem.agreement}</p>
-                    {stem.id.length===36 && <ReportRecording id={stem.id}/>}
+                    {stem.id.length===36 && <ReportRecording multi id={stem.id}/>}
                     {stem.tags?.length ? <p>{stem.tags.join(' · ')}</p> : null}
                   </details>
 
@@ -902,7 +914,8 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
                     {!previewOnly && <button
                       type="button"
                       className="fc-btn fc-btn-primary fc-btn-sm mp-add-studio-btn"
-                      onClick={() => handleAddToStudio(stem)}
+                      aria-haspopup="dialog"
+                      onClick={event => handleAddToStudio(stem, event.currentTarget)}
                     >
                       {inStudio.includes(stem.id) ? 'In Studio' : 'Add to Studio'}
                     </button>}
@@ -923,7 +936,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
         audition={audition}
         onClose={() => setProfileWallet(null)}
         onToggleFavorite={handleToggleFavorite}
-        onAddToStudio={handleAddToStudio}
+        onAddToStudio={stem => handleAddToStudio(stem, profileTrigger.current)}
       />
     </div>
   )

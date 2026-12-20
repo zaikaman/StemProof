@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { recoveryFor } from './Findings'
-import { IconFolder } from '@stemproof/ui'
+import { IconFolder, StatusBadge } from '@stemproof/ui'
 import { read, type Inputs } from './files'
 import { verify } from './session'
 import Worker from './worker?worker&inline'
@@ -112,12 +112,12 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
     input.value = ''
   }
   return (
-    <details className="batch-check">
+    <details className="batch-check vt-strip">
       <summary>
         <IconFolder size={16} />
         Check a folder of masters
       </summary>
-      <div>
+      <div className="vt-body">
         <p>
           Use the current brief, policy and validators. Pair each WAV with a same-name .stpf backup when
           needed. Checks run locally. Opening a result replaces the current masters. Reports include filenames and payment details.
@@ -156,7 +156,7 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
             </button>
           )}
         </div>
-        <p role="status">
+        <p role="status" className="batch-status">
           {error ||
             (!ready
               ? 'Add brief, policy and validators to start.'
@@ -170,37 +170,56 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
                   ' eligible')}
         </p>
         {rows.length > 0 && !visible.length && <p>No results match this filter.</p>}
-        {visible.map((r, i) => (
-          <article key={i}>
-            <strong>{r.name}
-              {r.report && brief && policy && validators && <button className="fc-btn fc-btn-secondary fc-btn-sm"
-                aria-label={'Open result for ' + r.name} onClick={event => {
-                  const panel = event.currentTarget.closest('details')
-                  if (panel) panel.open = false
-                  open({
-                    brief, policy, validators, 'wav-a': r.master, ...(r.backup && { 'backup-a': r.backup }),
-                  })
-                }}>Open result</button>}
-              {r.backup && <span>Evidence · {r.backup.name}</span>}
-              {r.report?.overall !== 'pass' && <label className="batch-attach fc-btn fc-btn-secondary fc-btn-sm">
-                {r.backup ? 'Replace evidence' : 'Attach evidence'}
-                <input type="file" accept=".stpf" aria-label={'Attach evidence to ' + r.name} onChange={e => {
-                  const file = e.target.files?.[0]
-                  e.target.value = ''
-                  if (!file) return
-                  attach(new Map(attachments).set(r.master, file))
-                  setFilter('all')
-                }} />
-              </label>}
-            </strong>
-            <span>Audio · {status(r.report, 'audio')}</span>
-            <span>Payment · {status(r.report, 'settlement')}</span>
-            <span>Scope · {status(r.report, 'scope')}</span>
-            <b data-pass={r.report?.overall === 'pass'}>{r.message}</b>
-            {r.report&&r.report.overall!=='pass'&&<details><summary>Recovery steps</summary>
-            {[...new Set(r.report.findings.filter(f=>f.status!=='pass').map(f=>f.reason))].map(code=><p key={code}>{code} · {recoveryFor([code])??'Open the result and ask the producer for the original evidence.'}</p>)}</details>}
-          </article>
-        ))}
+        {visible.map((r, i) => {
+          const checkTone = (s: string): 'pass' | 'fail' | 'unknown' =>
+            s === 'Pass' ? 'pass' : s === 'Fail' ? 'fail' : 'unknown'
+          return (
+            <article className="batch-row" key={i}>
+              <div className="batch-row-head">
+                <strong className="batch-row-title">{r.name}</strong>
+                <div className="batch-row-actions">
+                  {r.backup && <span className="batch-row-evidence">Evidence · {r.backup.name}</span>}
+                  {r.report?.overall !== 'pass' && (
+                    <label className="batch-attach fc-btn fc-btn-secondary fc-btn-sm">
+                      {r.backup ? 'Replace evidence' : 'Attach evidence'}
+                      <input type="file" accept=".stpf" aria-label={'Attach evidence to ' + r.name} onChange={e => {
+                        const file = e.target.files?.[0]
+                        e.target.value = ''
+                        if (!file) return
+                        attach(new Map(attachments).set(r.master, file))
+                        setFilter('all')
+                      }} />
+                    </label>
+                  )}
+                  {r.report && brief && policy && validators && (
+                    <button className="fc-btn fc-btn-secondary fc-btn-sm"
+                      aria-label={'Open result for ' + r.name} onClick={event => {
+                        const panel = event.currentTarget.closest('details')
+                        if (panel) panel.open = false
+                        open({
+                          brief, policy, validators, 'wav-a': r.master, ...(r.backup && { 'backup-a': r.backup }),
+                        })
+                      }}>Open result</button>
+                  )}
+                </div>
+              </div>
+              <div className="batch-row-checks">
+                <StatusBadge tone={checkTone(status(r.report, 'audio'))}>Audio · {status(r.report, 'audio')}</StatusBadge>
+                <StatusBadge tone={checkTone(status(r.report, 'settlement'))}>Payment · {status(r.report, 'settlement')}</StatusBadge>
+                <StatusBadge tone={checkTone(status(r.report, 'scope'))}>Scope · {status(r.report, 'scope')}</StatusBadge>
+              </div>
+              <span className="batch-row-verdict" data-pass={r.report?.overall === 'pass'}>{r.message}</span>
+              {r.report && r.report.overall !== 'pass' && (
+                <details>
+                  <summary>Recovery steps</summary>
+                  {[...new Set(r.report.findings.filter(f => f.status !== 'pass').map(f => f.reason))].map(code => (
+                    <p key={code}>{code} · {recoveryFor([code]) ?? 'Open the result and ask the producer for the original evidence.'}</p>
+                  ))}
+                </details>
+              )}
+            </article>
+          )
+        })}
       </div>
     </details>
   )

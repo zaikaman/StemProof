@@ -3,21 +3,22 @@ import { saveEvidence } from '@stemproof/ui'
 import { payouts, payoutCsv } from './payouts'
 import { RecordingCover } from '../catalog/RecordingCover'
 import { useEffect, useState } from 'react'
+import './dashboard.css'
 import {
   SoundField,
+  IconDownload,
   IconWallet,
-  IconEdit,
   IconTrash,
   IconExternalLink,
   Fingerprint,
   ListRowsSkeleton,
   StatusBadge,
+  formatUtcSeconds,
 } from '@stemproof/ui'
 import {
   getDashboard,
   isPreviewOnly,
   issue,
-  parts,
   unlistStem,
   updateMusicianProfile,
   type Dashboard,
@@ -45,47 +46,54 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
   const { sales, total, transactions, trend } = payouts(rows, recording, from, to)
   const peak = trend.reduce((m, [, x]) => (x.amount > m ? x.amount : m), 1n)
   return (
-    <section className="fc-band sg-form md-history">
-      <h2>Sales history</h2>
-      <div className="flex flex-wrap gap-2">
-        <label style={{ minWidth: 0 }}>
-          Recording
-          <select
-            className="sp-input"
-            style={{ maxWidth: '100%' }}
-            value={recording}
-            onChange={(e) => select(e.target.value)}
-          >
-            <option value="">All recordings</option>
-            {[...new Map(rows.map((r) => [r.stemId, r.stemTitle]))].map(([id, name]) => (
-              <option key={id} value={id}>
-                {name} · {id.slice(0, 8)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Recorded from (UTC)
-          <input className="sp-input" type="date" value={from} onChange={(e) => start(e.target.value)} />
-        </label>
-        <label>
-          Through (UTC)
-          <input className="sp-input" type="date" value={to} onChange={(e) => end(e.target.value)} />
-        </label>
+    <section className="md-section md-history" aria-label="Payouts">
+      <div className="md-section-title">
+        <h2>Sales history</h2>
       </div>
-      <p role="status">
-        {formatXlm(total)} Testnet XLM · {sales.length} {sales.length === 1 ? 'payout' : 'payouts'} · {transactions}{' '}
-        {transactions === 1 ? 'transaction' : 'transactions'}
-      </p>
-      <button
-        className={secondary}
-        disabled={!sales.length}
-        onClick={() => saveEvidence('testnet-payouts.csv', payoutCsv(sales), 'text/csv;charset=utf-8')}
-      >
-        Export payouts CSV
-      </button>
+      <div className="md-payout-toolbar">
+        <div className="md-payout-filters">
+          <label>
+            Recording
+            <select
+              className="sp-input"
+              value={recording}
+              onChange={(e) => select(e.target.value)}
+            >
+              <option value="">All recordings</option>
+              {[...new Map(rows.map((r) => [r.stemId, r.stemTitle]))].map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name} · {id.slice(0, 8)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Recorded from (UTC)
+            <input className="sp-input" type="date" value={from} onChange={(e) => start(e.target.value)} />
+          </label>
+          <label>
+            Through (UTC)
+            <input className="sp-input" type="date" value={to} onChange={(e) => end(e.target.value)} />
+          </label>
+        </div>
+        <button
+          type="button"
+          className={secondary}
+          disabled={!sales.length}
+          onClick={() => saveEvidence('testnet-payouts.csv', payoutCsv(sales), 'text/csv;charset=utf-8')}
+        >
+          <IconDownload size={14} />
+          Export payouts CSV
+        </button>
+      </div>
+      <div className="md-payout-summary">
+        <p role="status">
+          {formatXlm(total)} Testnet XLM · {sales.length} {sales.length === 1 ? 'payout' : 'payouts'} · {transactions}{' '}
+          {transactions === 1 ? 'transaction' : 'transactions'}
+        </p>
+      </div>
       {!!trend.length && (
-        <details>
+        <details className="md-trend-box">
           <summary>Monthly earnings by recording · UTC</summary>
           <table className="sp-table md-trend" aria-label="Monthly earnings in Testnet XLM">
             <thead>
@@ -118,12 +126,15 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
           </table>
         </details>
       )}
-      {!sales.length ? (
-        <p className="sp-field-hint">
-          {rows.length ? 'No payouts match these filters.' : 'Settled Testnet payments will appear here.'}
-        </p>
-      ) : (
-        <table className="sp-table" aria-label="Sales history">
+      <div className="md-console">
+        {!sales.length ? (
+          <div className="md-empty-console">
+            <p>
+              {rows.length ? 'No payouts match these filters.' : 'Settled Testnet payments will appear here.'}
+            </p>
+          </div>
+        ) : (
+          <table className="sp-table" aria-label="Sales history">
           <thead>
             <tr>
               <th>Recording</th>
@@ -180,18 +191,15 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
           </tbody>
         </table>
       )}
+      </div>
     </section>
   )
 }
 
 export function MusicianDashboard({
   account,
-  multi,
-  setMulti,
 }: {
   account: string | undefined
-  multi: boolean
-  setMulti: (value: boolean) => void
 }) {
   const { wallet, connectSession, setPickerOpen, busy: connecting } = useWallet()
   const owner = wallet?.account === account ? wallet : undefined
@@ -215,7 +223,7 @@ export function MusicianDashboard({
     let closed = false
     fail('')
     setData(undefined)
-    getDashboard(account, multi)
+    getDashboard(account, true)
       .then((result) => {
         if (!closed) setData(result)
       })
@@ -225,7 +233,7 @@ export function MusicianDashboard({
     return () => {
       closed = true
     }
-  }, [account, revision, multi])
+  }, [account, revision])
 
   async function save(action: () => Promise<void>) {
     wait(true)
@@ -294,31 +302,20 @@ export function MusicianDashboard({
   for (const item of statuses) counts[item.status.label]++
   return (
     <>
-      <section className="sp-card sg-form artist-panel">
-        <div className="fc-segmented md-catalog" role="group" aria-label="Catalog">
-          {['Three-part catalog', 'Multitrack catalog'].map((label, i) => (
-            <button
-              key={label}
-              aria-pressed={multi === Boolean(i)}
-              disabled={busy}
-              onClick={() => {
-                if (multi !== Boolean(i)) {
-                  retire('')
-                  setData(undefined)
-                  setMulti(Boolean(i))
-                }
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="sg-row md-heading">
+      <section className="sp-card sg-form artist-panel md-hero">
+        <div className="md-hero-top">
           <div className="artist-id">
             <span aria-hidden="true">{Array.from(profile.displayName.trim())[0]?.toUpperCase()}</span>
-            <div>
+            <div className="md-artist-meta">
               <h2>{profile.displayName}</h2>
-              {profile.genres.length > 0 && <p className="sp-field-hint">{profile.genres.join(' · ')}</p>}
+              {profile.bio && <p className="md-artist-bio">{profile.bio}</p>}
+              {profile.genres.length > 0 && (
+                <div className="md-genre-list">
+                  {profile.genres.map((g) => (
+                    <span className="md-genre-chip" key={g}>{g}</span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
           {owner ? (
@@ -339,6 +336,7 @@ export function MusicianDashboard({
           )}
         </div>
         {editing && owner && (
+          <div className="md-editor-wrap">
           <form
             className="sg-form md-editor"
             onSubmit={(e) => {
@@ -391,6 +389,7 @@ export function MusicianDashboard({
               {error && <p role="alert">{error}</p>}
             </div>
           </form>
+          </div>
         )}
         <dl className="md-totals">
           <div>
@@ -407,178 +406,191 @@ export function MusicianDashboard({
           </div>
         </dl>
       </section>
-      <div className="fc-band md-switch">
+      <div className="fc-band md-bar">
         <div className="fc-segmented" role="group" aria-label="Dashboard view">
           {(['Listings', 'Payouts', 'Best sellers'] as const).map((tab) => (
-            <button key={tab} aria-pressed={view === tab} onClick={() => setView(tab)}>
+            <button key={tab} type="button" aria-pressed={view === tab} onClick={() => setView(tab)}>
               {tab}
             </button>
           ))}
         </div>
+        <span className="md-bar-meta">
+          {listings.length} {listings.length === 1 ? 'listing' : 'listings'} · {data.totalSalesCount}{' '}
+          {data.totalSalesCount === 1 ? 'payout' : 'payouts'}
+        </span>
       </div>
       {view === 'Best sellers' && (
-        <section className="fc-band md-history">
-          <h2>Best sellers by earnings</h2>
-          {!bestSellers.length ? (
-            <p className="sp-field-hint">No settled sales yet.</p>
-          ) : (
-            <table className="sp-table">
-              <thead>
-                <tr>
-                  <th>Recording</th>
-                  <th>Earnings</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bestSellers.map((s) => (
-                  <tr key={s.id}>
-                    <td>
-                      <div className="mp-profile-row-main">
-                        <RecordingCover stem={s} />
-                        {s.title}
-                      </div>
-                    </td>
-                    <td className="sp-mono">
-                      {highest > 0 && (
-                        <meter
-                          className="artist-sales"
-                          aria-label={s.title + ' earnings relative to the top seller'}
-                          value={Number(s.earnedStroops)}
-                          max={highest}
-                        />
-                      )}
-                      {formatXlm(s.earnedStroops)} XLM
-                    </td>
+        <section className="md-section md-history" aria-label="Best sellers">
+          <div className="md-section-title">
+            <h2>Best sellers by earnings</h2>
+          </div>
+          <div className="md-console">
+            {!bestSellers.length ? (
+              <div className="md-empty-console">
+                <p>No settled sales yet.</p>
+              </div>
+            ) : (
+              <table className="sp-table">
+                <thead>
+                  <tr>
+                    <th>Recording</th>
+                    <th>Earnings</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+                </thead>
+                <tbody>
+                  {bestSellers.map((s) => (
+                    <tr key={s.id}>
+                      <td>
+                        <div className="mp-profile-row-main">
+                          <RecordingCover stem={s} />
+                          {s.title}
+                        </div>
+                      </td>
+                      <td className="sp-mono">
+                        {highest > 0 && (
+                          <meter
+                            className="artist-sales"
+                            aria-label={s.title + ' earnings relative to the top seller'}
+                            value={Number(s.earnedStroops)}
+                            max={highest}
+                          />
+                        )}
+                        {formatXlm(s.earnedStroops)} XLM
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </section>
       )}
       {view === 'Listings' && (
-        <section className="fc-band sg-form md-history md-listings">
-          <div className="sg-row md-heading">
-            <h2>Listings</h2>
-            <span className="sp-field-hint">
-              {counts.Available} available · {counts.Scheduled} scheduled · {counts.Expired} expired ·{' '}
-              {counts.Unlisted} unlisted
-            </span>
+        <section className="md-section md-history md-listings" aria-label="Listings">
+          <div className="md-section-bar">
+            <div className="md-section-title">
+              <h2>Listings</h2>
+              <div className="md-status-summary">
+                <span className="md-status-dot" data-tone="pass"><i aria-hidden="true" />{counts.Available} available</span>
+                <span className="md-status-dot" data-tone="info"><i aria-hidden="true" />{counts.Scheduled} scheduled</span>
+                <span className="md-status-dot" data-tone="warn"><i aria-hidden="true" />{counts.Expired} expired</span>
+                <span className="md-status-dot"><i aria-hidden="true" />{counts.Unlisted} unlisted</span>
+              </div>
+            </div>
+            <label className="md-expiry-filter">
+              Listing expiry
+              <select className="sp-input" value={days} onChange={(e) => windowDays(+e.target.value)}>
+                <option value={0}>All listings</option>
+                <option value={7}>Within 7 days</option>
+                <option value={30}>Within 30 days</option>
+              </select>
+            </label>
           </div>
-          <label>
-            Listing expiry
-            <select className="sp-input" value={days} onChange={(e) => windowDays(+e.target.value)}>
-              <option value={0}>All listings</option>
-              <option value={7}>Within 7 days</option>
-              <option value={30}>Within 30 days</option>
-            </select>
-          </label>
           {days > 0 && (
-            <p>
+            <p className="md-console-note">
               Available through cutoff · {new Date((now + days * 86400) * 1000).toISOString()} · {visible.length}{' '}
               expiring
             </p>
           )}
-          <p className="sp-field-hint">
+          <p className="md-console-note">
             New prices, dates and allowed edits apply to future licenses. Completed purchases keep their signed terms.
           </p>
-          {!listings.length && <p className="sp-field-hint">No recordings published for this wallet yet.</p>}
-          {!!listings.length && (
-            <table className="sp-table">
-              <thead>
-                <tr>
-                  <th>Recording</th>
-                  <th>Earned</th>
-                  <th>Status</th>
-                  {owner && <th>Manage</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map(({ stem, status }) => (
-                  <tr key={stem.id}>
-                    <td>
-                      <div className="mp-profile-row-main">
-                        <RecordingCover stem={stem} />
+          <div className="md-console">
+            {!listings.length ? (
+              <div className="md-empty-console">
+                <p>No recordings published for this wallet yet.</p>
+                {owner && (
+                  <a className="fc-btn fc-btn-primary fc-btn-sm" href="#publish">
+                    Publish recording
+                  </a>
+                )}
+              </div>
+            ) : (
+              <table className="sp-table">
+                <thead>
+                  <tr>
+                    <th>Recording</th>
+                    <th>Earned</th>
+                    <th>Status</th>
+                    {owner && <th>Manage</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map(({ stem, status }) => (
+                    <tr key={stem.id}>
+                      <td>
+                        <div className="mp-profile-row-main">
+                          <RecordingCover stem={stem} />
+                          <div className="mp-profile-row-info">
+                            <strong>{stem.title}</strong>
+                            <small>Ends {formatUtcSeconds(stem.grant.validUntil)}</small>
+                            <span className="sp-field-hint">
+                              {isPreviewOnly(stem) ? 'Preview only' : formatXlm(stem.grant.minPrice) + ' XLM'}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
                         <div className="mp-profile-row-info">
-                          <strong>{stem.title}</strong>
-                          <small>Ends {new Date(Number(stem.grant.validUntil) * 1000).toISOString()}</small>
+                          <strong className="sp-mono">{formatXlm(stem.earnedStroops)} XLM</strong>
                           <span className="sp-field-hint">
-                            {multi ? 'Multitrack' : parts[stem.grant.slot]} ·{' '}
-                            {isPreviewOnly(stem) ? 'Preview only' : formatXlm(stem.grant.minPrice) + ' XLM'}
+                            {stem.salesCount} {stem.salesCount === 1 ? 'sale' : 'sales'}
                           </span>
                         </div>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="mp-profile-row-info">
-                        <strong className="sp-mono">{formatXlm(stem.earnedStroops)} XLM</strong>
-                        <span className="sp-field-hint">
-                          {stem.salesCount} {stem.salesCount === 1 ? 'sale' : 'sales'}
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-                    </td>
-                    {owner && (
-                      <td>
-                        {retiring === stem.id ? (
-                          <div className="md-confirm">
-                            <p>Stop future sales of {stem.title}? Existing licenses stay valid.</p>
-                            <div className="sg-row">
-                              <button className={secondary} disabled={busy} onClick={() => retire('')}>
-                                Cancel
-                              </button>
-                              <button
-                                className={primary}
-                                disabled={busy}
-                                onClick={() => void save(() => unlistStem(owner, stem.id, multi))}
-                              >
-                                {busy ? 'Unlisting…' : 'Confirm unlist'}
-                              </button>
-                            </div>
-                            {error && <p role="alert">{error}</p>}
-                          </div>
-                        ) : (
-                          <div className="sg-row md-actions">
-                            {stem.active && (
-                              <button
-                                className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
-                                title="Unlist"
-                                aria-label="Unlist"
-                                disabled={busy}
-                                onClick={() => {
-                                  retire(stem.id)
-                                  edit(false)
-                                  fail('')
-                                }}
-                              >
-                                <IconTrash />
-                              </button>
-                            )}
-                            {!multi && (
-                              <a
-                                className={secondary + ' fc-btn-icon'}
-                                title="Publish updated version"
-                                aria-label="Publish updated version"
-                                href={'#publish?replaces=' + stem.id}
-                              >
-                                <IconEdit />
-                              </a>
-                            )}
-                          </div>
-                        )}
                       </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+                      <td>
+                        <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+                      </td>
+                      {owner && (
+                        <td>
+                          {retiring === stem.id ? (
+                            <div className="md-confirm">
+                              <p>Stop future sales of {stem.title}? Existing licenses stay valid.</p>
+                              <div className="sg-row">
+                                <button className={secondary} disabled={busy} onClick={() => retire('')}>
+                                  Cancel
+                                </button>
+                                <button
+                                  className={primary}
+                                  disabled={busy}
+                                  onClick={() => void save(() => unlistStem(owner, stem.id, true))}
+                                >
+                                  {busy ? 'Unlisting…' : 'Confirm unlist'}
+                                </button>
+                              </div>
+                              {error && <p role="alert">{error}</p>}
+                            </div>
+                          ) : (
+                            <div className="sg-row md-actions">
+                              {stem.active && (
+                                <button
+                                  className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                                  title="Unlist"
+                                  aria-label="Unlist"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    retire(stem.id)
+                                    edit(false)
+                                    fail('')
+                                  }}
+                                >
+                                  <IconTrash />
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </section>
       )}
-      {view === 'Payouts' && <SalesHistory key={account + String(multi)} sales={sales} />}
-      {owner && <MyReports key={owner.account + String(multi)} multi={multi} />}
+      {view === 'Payouts' && <SalesHistory key={account} sales={sales} />}
+      {owner && <MyReports key={owner.account} multi />}
     </>
   )
 }

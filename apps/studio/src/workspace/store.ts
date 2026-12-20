@@ -101,21 +101,6 @@ export const getProject = (id: string) => db.projects.get(id)
 export const currentProject = () => db.projects.where('active').equals(1).first()
 export const allProjects = () => db.projects.orderBy('updatedAt').reverse().toArray()
 export const projects = async () => (await allProjects()).filter(p=>!p.archivedAt)
-export async function archiveQuick(id:string,revision:number,archive:boolean){
- const database=db
- await database.transaction('rw',database.projects,async()=>{
-  const row=await database.projects.get(id)
-  if(!row||row.revision!==revision||!!row.archivedAt===archive)throw Error('Project changed. Refresh before trying again.')
-  let active=row.active
-  if(archive&&active){
-   active=0
-   const next=(await database.projects.orderBy('updatedAt').reverse().toArray()).find(p=>!p.archivedAt&&p.id!==id)
-   if(next)await database.projects.update(next.id,{active:1})
-  }else if(!archive&&!await database.projects.where('active').equals(1).count())active=1
-  await database.projects.update(id,{active,revision:revision+1,updatedAt:Date.now(),archivedAt:archive?Date.now():null})
- })
- notifyProjectChanged(id,revision+1)
-}
 export const versions = (id: string) => db.mixVersions.where('projectId').equals(id).reverse().sortBy('versionNumber')
 export const recoverySnapshots = (id: string) => db.recoverySnapshots.where('projectId').equals(id).reverse().sortBy('createdAt')
 

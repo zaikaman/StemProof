@@ -1,5 +1,6 @@
 import { Approval,type Outcome } from './Approval'
 import { Batch } from './Batch'
+import './verifier-tools.css'
 import { useEffect, useRef, useState } from 'react'
 import {
   ProductionSummary, AppShell,

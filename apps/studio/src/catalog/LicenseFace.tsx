@@ -3,11 +3,12 @@ import { formatXlm } from '../orders/money'
 import { duration } from '../timeline/units'
 import './license.css'
 
-export function LicenseFace({ campaign, client, frames, recuts, recutNote }: {
+export function LicenseFace({ campaign, client, frames, recordings, recuts, recutNote }: {
   campaign: string
   client: string
   frames: number
-  recuts: boolean
+  recordings?: number
+  recuts?: boolean
   recutNote?: string | undefined
 }) {
   return (
@@ -18,7 +19,7 @@ export function LicenseFace({ campaign, client, frames, recuts, recutNote }: {
       <div>
         {client && <span>{client}</span>}
         <strong>{campaign || 'Campaign'}</strong>
-        <span><span className="license-duration">{duration(frames)}</span> · {recuts ? '6s recuts allowed' : '6s recuts off'}</span>
+        <span><span className="license-duration">{duration(frames)}</span> · {recordings !== undefined ? recordings + (recordings === 1 ? ' recording' : ' recordings') : recuts ? '6s recuts allowed' : '6s recuts off'}</span>
         {!recuts && recutNote && <span className="license-recut-note">{recutNote}</span>}
       </div>
     </div>
@@ -35,7 +36,7 @@ export function PayoutTotal({ amounts, total, label }: {
       {total !== undefined && total > 0n && (
         <div className="license-split" aria-hidden="true">
           {amounts.filter(a => BigInt(a.priceStroops) > 0n).map(a => (
-            <span key={a.slot} data-slot={a.slot} style={{ flexGrow: Number(a.priceStroops) }} />
+            <span key={a.slot} data-slot={a.slot % 3} style={{ flexGrow: Number(a.priceStroops) }} />
           ))}
         </div>
       )}

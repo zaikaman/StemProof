@@ -1,0 +1,311 @@
+/* Scoped Listening Room styles for Verifier secondary tools and Client Review unavailable state. */
+
+/* Collapsible decision checker & batch folder drawer strips */
+.sp-evidence.vt-strip,
+.batch-check.vt-strip {
+  margin: 12px var(--studio-gutter);
+  padding: 0;
+  border: 1px solid var(--audio-border);
+  border-radius: var(--radius-12);
+  background: var(--audio-surface);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.sp-evidence.vt-strip > summary,
+.batch-check.vt-strip > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 13px 18px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+  transition: color var(--ease-out), background var(--ease-out);
+}
+
+.sp-evidence.vt-strip > summary:hover,
+.batch-check.vt-strip > summary:hover {
+  color: var(--accent-solid);
+}
+
+.sp-evidence.vt-strip[open] > summary,
+.batch-check.vt-strip[open] > summary {
+  border-bottom: 1px solid var(--audio-border);
+}
+
+.vt-body {
+  padding: 16px 18px;
+  display: grid;
+  gap: 14px;
+  background: var(--surface);
+}
+
+.vt-body > p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.5;
+  max-width: 72ch;
+}
+
+/* Decision checker file pickers */
+.vt-file-grid {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 10px 12px;
+  align-items: end;
+}
+
+.vt-file-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-10);
+  border: 1px solid var(--border-muted);
+  background: var(--alpha-2);
+  font-size: 12.5px;
+  font-weight: 540;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.vt-file-card input[type="file"] {
+  font-size: 12.5px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  background: var(--surface);
+}
+
+.vt-result-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-12);
+  border: 1px solid var(--border-muted);
+  background: var(--audio-surface);
+}
+
+.vt-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vt-result-card p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--alpha-72);
+  line-height: 1.45;
+}
+
+.vt-result-card details {
+  padding-top: 8px;
+  border-top: 1px solid var(--audio-border);
+}
+
+.vt-result-card summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--ink);
+}
+
+.vt-result-card details p {
+  margin-top: 6px;
+  font: 12px/1.55 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* Batch folder ledger rows */
+.batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.batch-check.vt-strip .batch-status {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-8);
+  background: var(--audio-surface);
+  border: 1px solid var(--audio-border);
+  font: 550 12.5px/1.3 var(--font-mono);
+  color: var(--ink);
+}
+
+.batch-row {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--radius-12);
+  border: 1px solid var(--border-muted);
+  background: var(--surface);
+}
+
+.batch-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.batch-row-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.batch-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.batch-row-checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.batch-row-verdict {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--alpha-72);
+}
+
+.batch-row-verdict[data-pass="true"] {
+  color: var(--pass);
+}
+
+.batch-row-evidence {
+  font: 12px/1.3 var(--font-mono);
+  color: var(--muted);
+}
+
+.batch-row details {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-faint);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.batch-row details summary {
+  cursor: pointer;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.batch-row details p {
+  margin: 6px 0 0;
+  line-height: 1.45;
+}
+
+/* Client Review unavailable state */
+.cr-unavailable {
+  margin: 36px var(--studio-gutter);
+  border-radius: var(--radius-16);
+  border: 1px solid var(--border-muted);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+
+.cr-unavailable .sound-field {
+  min-height: 280px;
+  background: radial-gradient(ellipse at 45% 40%, var(--accent-8), transparent 76%), var(--audio-surface);
+  border-right: 1px solid var(--audio-border);
+}
+
+.cr-unavailable-body {
+  padding: clamp(28px, 4vw, 48px);
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 14px;
+}
+
+.cr-unavailable-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-10);
+  background: var(--unknown-bg);
+  border: 1px solid var(--unknown-border);
+  color: var(--unknown);
+}
+
+.cr-unavailable-body h1 {
+  margin: 0;
+}
+
+.cr-unavailable-body p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--alpha-72);
+  max-width: 42ch;
+}
+
+/* Responsive */
+@media (max-width: 740px) {
+  .cr-unavailable {
+    grid-template-columns: minmax(0, 1fr);
+    margin-block: 20px;
+  }
+
+  .cr-unavailable .sound-field {
+    min-height: 170px;
+    border-right: 0;
+    border-bottom: 1px solid var(--audio-border);
+  }
+}
+
+@media (max-width: 480px) {
+  .sp-evidence.vt-strip > summary,
+  .batch-check.vt-strip > summary {
+    padding: 12px 14px;
+  }
+
+  .vt-body {
+    padding: 14px;
+  }
+
+  .vt-file-grid .fc-btn {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .cr-unavailable-body {
+    padding: 22px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-evidence.vt-strip > summary,
+  .batch-check.vt-strip > summary {
+    transition: none;
+  }
+}
+
+html.still .sp-evidence.vt-strip > summary,
+html.still .batch-check.vt-strip > summary {
+  transition: none;
+}

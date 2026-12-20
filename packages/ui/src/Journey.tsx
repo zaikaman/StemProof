@@ -77,10 +77,10 @@ const topics: [string, string][] = [
   ['Mixer keyboard shortcuts',shortcuts.map(s=>s.label+' · '+s.action+' ('+s.scope+')').join('. ')],
   [
     'Find a recording',
-    'Use Filters for tempo, key, price and edit permissions. The heart saves favorites locally. Collect groups stems by project. Add to Studio replaces one instrument.',
+    'Use Filters for tempo, key, price and edit permissions. The heart saves favorites locally. Collect groups stems by project. Add to Studio lets you choose the current project or start a new one.',
   ],
   [
-    'Publish a stem',
+    'Publish a recording',
     'Check the preview, price, edit permissions and dates. Sign with your payout wallet. The listing shows your marked preview, terms and payout address. Buyers unlock the original after settlement.',
   ],
   [
@@ -89,11 +89,11 @@ const topics: [string, string][] = [
   ],
   [
     'Mix and pay',
-    'Choose drums, bass and keys. Check the arrangement against each signed rule. Swap conflicting stems before checkout. Self-owned stems cost 0 XLM. Review external payouts before signing. Keep this browser for recovery while the archive catches up.',
+    'Add catalog previews to Studio. Check the arrangement against each signed rule. Swap conflicting stems before checkout. Self-owned stems cost 0 XLM. Review external payouts before signing. Keep this browser for recovery while the archive catches up.',
   ],
   [
     'Save and share',
-    'Open Projects to resume Quick mix or Multitrack Studio. Use the project name in Quick mix or Mix projects in Multitrack Studio to manage versions. Share review creates an expiring link. Anyone with the link can access the material you attach. Revoke the link to stop future access.',
+    'Open a saved mix in Projects. Use Mix projects in Studio to manage versions. Client review creates an expiring link. Anyone with the link can access the material you attach. Revoke the link to stop future access.',
   ],
   [
     'Verify offline',

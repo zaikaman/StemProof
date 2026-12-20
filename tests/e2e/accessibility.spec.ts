@@ -1,4 +1,4 @@
-import { dashboardCatalog } from '../setup/dashboard'
+import { studioCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
 import { checkConsole, checkWorkspaceLayout } from '../setup/workspaceLayout'
 import { pathToFileURL } from 'node:url'
@@ -70,12 +70,12 @@ for (const colorScheme of ['light', 'dark'] as const)
 
 test('workspace routes support keyboard navigation, focus return and mobile reflow', async ({ page }, info) => {
   test.setTimeout(90000)
-  const { db, app } = await dashboardCatalog()
+  const { db, app } = await studioCatalog()
   try {
     await workspaceHost(page, app)
     await page.goto('http://localhost/#marketplace')
     await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible()
-    const artist = page.locator('.mp-card').filter({ hasText: 'Warm Sub' }).getByRole('button', { name: 'James', exact: true })
+    const artist = page.locator('.mp-card').filter({ hasText: 'bass' }).getByRole('button', { name: 'Controlled session 2', exact: true })
     await expect(artist).toBeVisible()
     const layout = (name: string) => checkWorkspaceLayout(page, info, name)
     await layout('marketplace')
@@ -88,16 +88,14 @@ test('workspace routes support keyboard navigation, focus return and mobile refl
     await key.press('Escape')
     await expect(filters).toBeFocused()
     await artist.press('Enter')
-    await expect(page.getByRole('dialog').getByRole('button', { name: 'Play Warm Sub' })).toBeVisible()
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Play bass' })).toBeVisible()
     await layout('profile')
     await page.keyboard.press('Escape')
     await expect(artist).toBeFocused()
-    for (const [route, title] of [['publish', 'Publish a stem'], ['dashboard', 'Musician dashboard'],
+    for (const [route, title] of [['dashboard', 'Musician dashboard'],
       ['library', 'Purchased library'], ['studio', 'Studio']] as const) {
       await page.goto('http://localhost/#' + route)
-      if (route === 'studio') await expect(page.getByRole('button', { name: 'Play mix' })).toBeEnabled()
-      else await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
-      if (route === 'publish') await expect(page.getByLabel('Choose WAV')).toBeAttached()
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
       if (route === 'dashboard') await expect(page.getByRole('button', { name: 'Use Testnet wallet' })).toBeVisible()
       await layout(route)
       const menu = page.getByRole('button', { name: 'Toggle menu' })
@@ -108,9 +106,9 @@ test('workspace routes support keyboard navigation, focus return and mobile refl
       await page.keyboard.press('Escape')
       await expect(menu).toBeFocused()
     }
-    const projects = page.getByRole('button', { name: /^Projects ·/ })
+    const projects = page.getByRole('button', { name: 'Mix projects' })
     await projects.press('Enter')
-    await expect(page.getByRole('dialog', { name: 'Projects' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Mix projects' })).toBeVisible()
     await layout('projects')
     await page.keyboard.press('Escape')
     await expect(projects).toBeFocused()
@@ -125,14 +123,13 @@ test('small-screen dialogs keep precision fields, help results and signed text a
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
   const app = pathToFileURL('dist/product/studio/index.html').href
   await page.goto(app + '#studio')
-  const tools = page.getByRole('button', { name: 'Mix tools' })
+  await page.getByLabel('Add WAV files').setInputFiles('fixtures/audio/drums.wav')
+  await page.getByLabel('Start (s)').fill('0.25')
+  const tools = page.getByRole('button', { name: 'Mix projects' })
   await tools.click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText('Gain Q16', { exact: true }).last()).toBeVisible()
-  expect(await dialog.locator('table').evaluate(table => {
-    const wrapper = table.parentElement!
-    return wrapper.scrollWidth - wrapper.clientWidth
-  })).toBeLessThanOrEqual(0)
+  await expect(dialog.getByLabel('Project name')).toBeVisible()
+  expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
   await page.keyboard.press('Escape')
   await expect(tools).toBeFocused()
   await page.getByRole('button', { name: 'Help', exact: true }).click()

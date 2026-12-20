@@ -2,13 +2,14 @@ import { memo, useId } from 'react'
 import './covers.css'
 
 // Different listings can use identical audio. Include the title to distinguish those covers.
-type CoverStem = { title: string; grant: { source: string; slot: number } }
+type CoverStem = { title: string; grant: { source: string; slot?: number } }
 
 export const RecordingCover = memo(function RecordingCover({ stem }: { stem: CoverStem }) {
-  const { source, slot } = stem.grant
+  const { source } = stem.grant
   const pattern = useId()
   let seed = 0
   for (const c of source + stem.title.trim()) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0
+  const slot = stem.grant.slot ?? seed % 3
   const offset = (seed % 34) - 17
   const tilt = (seed >>> 8) % 38
   const mirror = (seed >>> 15) % 2

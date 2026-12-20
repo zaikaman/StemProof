@@ -20,7 +20,7 @@ export const history = (account: string) => db.orders.where('account').equals(ac
 
 const format = 'stemproof-multitrack-recovery/1'
 export async function backupMix(row: Saved, password: string) {
-  const { account, txHash, digest, ids, recipe, brief, order, setup, created, expires, artists } = row
+  const { account, txHash, digest, ids, recipe, brief, order, setup, created, expires, artists, titles } = row
   return encryptBackup(
     account,
     password,
@@ -35,6 +35,7 @@ export async function backupMix(row: Saved, password: string) {
       created,
       expires,
       artists,
+      titles,
       projectId: row.projectId,
       ...(row.proof ? { evidence: toBase64(row.proof) } : {}),
       policy: toBase64(setup.policy),
@@ -50,7 +51,7 @@ export async function restoreMix(file: File, password: string, account: string) 
     validators: string
     recipe: string
   }
-  const { txHash, digest, ids, order, created, expires, artists } = data
+  const { txHash, digest, ids, order, created, expires, artists, titles } = data
   const { purchase, privateTerms } = order
   const brief = validateBrief(data.brief)
   const recipe = fromBase64(data.recipe)
@@ -76,6 +77,7 @@ export async function restoreMix(file: File, password: string, account: string) 
     ids.length > 16 ||
     ids.some((id) => typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) ||
     (artists !== undefined && (!Array.isArray(artists) || artists.some((a) => typeof a !== 'string'))) ||
+    (titles !== undefined && (!Array.isArray(titles) || titles.some((t) => typeof t !== 'string'))) ||
     (recipe[0] !== 2 && recipe[0] !== 3) ||
     recipe.length < 10 ||
     recipe.length !==
@@ -118,6 +120,7 @@ export async function restoreMix(file: File, password: string, account: string) 
       ...(typeof data.projectId === 'string' ? { projectId: data.projectId } : {}),
       ...(proof ? { proof } : {}),
       ...(artists ? { artists } : {}),
+      ...(titles ? { titles } : {}),
     })
   })
 }

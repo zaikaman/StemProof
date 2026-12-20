@@ -6,23 +6,29 @@ import {
   IconFavorite,
   IconPause,
   IconPlay,
-  Instrument,
   ListRowsSkeleton,
   StatusBadge,
   formatAudioTime,
 } from '@stemproof/ui'
 import {
   camelotForKey,
-  getMusicianProfile,
+  request,
   isPreviewOnly,
   isSelfOwned,
   issue,
-  parts,
-  type MusicianProfileData,
-  type Stem,
+  type MusicianProfileData as Profile,
 } from '../catalog/api'
 import { formatXlm } from '../orders/money'
 import type { AuditionController } from './useAudition'
+
+import { type Listing as Stem, validateListing } from '../catalog/arrangement'
+
+type MusicianProfileData = Omit<Profile, 'stems'> & { stems: Stem[] }
+async function getMusicianProfile(wallet: string): Promise<MusicianProfileData> {
+  const profile = await request('musicians/' + encodeURIComponent(wallet), undefined, 'GET', '/api/v3/')
+  profile.stems.forEach(validateListing)
+  return profile
+}
 
 interface MusicianProfileProps {
   inStudio: readonly string[]
@@ -174,8 +180,7 @@ export function MusicianProfile({
                               <div className="mp-card-title-row">
                                 <strong>{stem.title}</strong>
                                 <span className="mp-slot-pill">
-                                  <Instrument index={stem.grant.slot} />
-                                  <span>{parts[stem.grant.slot]}</span>
+                                  <span>{stem.channels === 2 ? 'Stereo' : 'Mono'}</span>
                                 </span>
                               </div>
                               <div className="mp-card-specs">

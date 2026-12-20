@@ -1,0 +1,117 @@
+.license-flow { overflow-wrap: anywhere; }
+.license-path, .license-path li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.license-path { margin-top: 8px; flex-wrap: wrap; }
+.license-path li + li::before {
+  content: "";
+  width: clamp(8px, 1.6vw, 26px);
+  border-top: 1px solid var(--border-loud);
+}
+.license-path svg, .license-path [aria-current], .studio-license .ar-confirm { color: var(--pass); }
+.license-path [aria-current] { font-weight: 600; }
+.license-feedback:not(:empty) {
+  margin: 16px var(--studio-gutter, 24px);
+  scroll-margin: 84px;
+}
+.license-feedback [role=status] {
+  background: var(--audio-surface);
+  padding: 16px;
+  border-radius: 12px;
+}
+.studio-license { line-height: 1.45; }
+.studio-license .ar-record {
+  grid-template-columns: 46px minmax(0,1fr) auto;
+  gap: 2px 14px;
+  padding-block: 14px;
+}
+.studio-license .ar-record .sleeve-print { width: 46px; height: 46px; }
+.studio-license .ar-cover { grid-row: 1 / 3; align-self: start; }
+.studio-license .ar-record .ar-track { grid-column: 2; }
+.studio-license .ar-record details { grid-column: 2 / -1; }
+.studio-license .ar-price { align-self: start; padding-top: 3px; }
+.studio-license .ar-consent { border: 0; padding-block: 12px; }
+.studio-license input[type=checkbox] { flex: none; }
+.license-action .fc-btn {
+  width: 100%;
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+  margin-bottom: 8px;
+}
+.studio-license .sp-alert { margin-block: 10px; }
+.studio-license .ar-file:focus-within { outline: 2px solid var(--accent-solid); outline-offset: 3px; }
+.delivery-share {
+  border: 1px solid var(--border-faint);
+  border-radius: var(--radius-10);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+.delivery-share > summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 10px 14px;
+  color: var(--ink);
+  transition: background-color var(--ease-out);
+}
+.delivery-share > summary:hover { background: var(--alpha-3); }
+.delivery-share[open] > summary {
+  border-bottom: 1px solid var(--border-faint);
+  background: var(--alpha-2);
+}
+.delivery-share .ar-handoff { margin-top: 0; border: 0; border-radius: 0; }
+.delivery-share .fc-btn { min-height: 40px; }
+.delivery-share .ar-handoff > .fc-btn { min-height: 44px; }
+.delivery-receipt {
+  border-left: 1px solid var(--border-muted);
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-content: start;
+  gap: 20px;
+}
+.delivery-receipt .license-payouts { border: 0; background: none; }
+.receipt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-muted);
+  padding-block: 12px;
+}
+.receipt-row > div { display: grid; gap: 4px; min-width: 0; }
+.studio-license .license-sum + a { margin-top: 12px; }
+.studio-license .ar-files h3 { font-weight: 550; font-size: 16px; margin-top: 6px; }
+.studio-license .ar-files .delivery-zip { background: var(--audio-surface); border-color: var(--accent-48); }
+.studio-license .delivery-zip span { font-size: 16px; font-weight: 600; }
+.studio-license .delivery-zip small { font-weight: 400; }
+@container license (max-width: 750px) {
+  .delivery-receipt { border-left: 0; border-top: 1px solid var(--border-muted); }
+}
+@container license (max-width: 450px) {
+  .studio-license .ar-fields { grid-auto-flow: row; }
+  .studio-license .ar-record { grid-template-columns: 42px minmax(0,1fr); gap: 4px 12px; }
+  .studio-license .ar-record .sleeve-print { width: 42px; height: 42px; }
+  .studio-license .ar-price { grid-column: 2; }
+  .studio-license .ar-record details { grid-column: 1 / -1; }
+  .studio-license .sp-input { font-size: 16px; min-height: 42px; }
+  .studio-license .ar-files button { padding: 12px; gap: 8px; }
+  .studio-license .ar-agreement { padding: 8px; }
+}
+
+.studio-license .license-blocker {
+  display: grid;
+  gap: 4px;
+  color: var(--ink);
+  border-inline-start: 3px solid var(--fail);
+}
+.studio-license .license-blocker strong { font-weight: 600; }
+.studio-license .ar-brief .license-blocker { margin: 0; }
+.studio-license .ar-consent:has(:disabled) { cursor: not-allowed; color: var(--muted); }

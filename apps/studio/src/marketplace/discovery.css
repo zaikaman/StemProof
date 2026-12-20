@@ -1,6 +1,12 @@
 .mp-page {
   container: catalog / inline-size;
 }
+.mp-current-mix { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; overflow-wrap: anywhere; }
+.inspector.mp-destination { display: grid; gap: 14px; overflow-wrap: anywhere; }
+.mp-destination p { margin: 0; line-height: 1.5; }
+.mp-destination-track { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: center; }
+.mp-destination-track .recording-cover { width: 52px; height: 52px; border-radius: 8px; }
+.mp-destination a { color: var(--accent-solid); text-decoration: underline; }
 .mp-page .mp-filters { gap: 14px; padding-block: 20px 12px; }
 .mp-page .mp-filter-summary { width: 100%; gap: 6px 12px; }
 .mp-arrange { margin-left: auto; order: 1; display: flex; align-items: center; gap: 8px; }

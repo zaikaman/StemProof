@@ -1,5 +1,7 @@
 // Browser-only replay entry. No historical private keys are needed or included.
 import '../src/style.css'
+import '../src/arrangement.css'
+import { LicenseScreen, DeliveryProgress } from '../src/catalog/LicenseScreen'
 import '../src/catalog/catalog.css'
 import '../src/workspace/workspace.css'
 import { createRoot } from 'react-dom/client'
@@ -15,6 +17,60 @@ async function replay() {
   const bytes = async path => new Uint8Array(await (await fetch('/' + path)).arrayBuffer())
   const json = async path => (await fetch('/fixtures/' + path)).json()
   initSync({ module: await bytes('generated/stemproof_bg.wasm') })
+  if (location.search === '?studioDelivery') {
+    const { collect, listings, preview } = await import('../src/catalog/arrangement')
+    const { db } = await import('../src/catalog/mixRecovery')
+    const { MixDownloads } = await import('../src/catalog/MixLicense')
+    const { licenseOrderDigest, arrangementEditionDigest } = await import('@stemproof/generated/stemproof.js')
+    const manifest = await json('receipts/arrangement/manifest.json')
+    const { purchase, privateTerms, edition } = manifest
+    const policy = await bytes('fixtures/receipts/arrangement/policy.json')
+    const catalog = await listings()
+    const recordings = purchase.items.map(item => catalog.find(s => s.grantSignature === item.grantSignature))
+    await Promise.all(recordings.map(preview))
+    const saved = {
+      artists: recordings.map(r => r.artistName),
+      titles: recordings.map(r => r.title),
+      account: purchase.payer, state: 'settled', created: Date.now(),
+      txHash: edition.transactionHash, digest: hex(licenseOrderDigest(enc(purchase))),
+      order: { purchase, privateTerms, profile: JSON.parse(new TextDecoder().decode(policy)).epoch },
+      setup: { policy, validators: await bytes('fixtures/trust/validators.toml') },
+      recipe: Uint8Array.fromHex(edition.recipe), ids: recordings.map(r => r.id),
+      proof: await bytes('fixtures/receipts/arrangement/proof.json'), brief: await json('receipts/arrangement/brief.json'),
+    }
+    await db.orders.put(saved)
+    // Replay only the captured signature. Changed editions have no signing key here.
+    const signer = Keypair.random()
+    const wallet = {
+      account: purchase.payer,
+      async signMessage(message) { return hex(signer.signMessage(encText(message))) },
+      async signApproval(action, digest) {
+        if (action !== 'sign edition' || digest !== hex(arrangementEditionDigest(enc(manifest)))) throw Error('Edition changed')
+        return edition.signature
+      },
+    }
+    const root = createRoot(document.body)
+    const resume = async () => {
+      let step = 'receipt'
+      function showProgress(message, error) {
+        root.render(createElement('main', {className: 'fc-frame sg'},
+          createElement(LicenseScreen, {stage: 'preparing', message, error, busy: !error, back: () => history.back()},
+            createElement(DeliveryProgress, {order: saved, busy: !error, step, resume}))))
+      }
+      try {
+        const files = await collect(saved, wallet, (message, next) => {
+          step = next
+          showProgress(message)
+        })
+        root.render(createElement('main', {className: 'fc-frame sg'},
+          createElement(LicenseScreen, {stage: 'delivery', back: () => history.back()},
+            createElement(MixDownloads, {files, label: saved.brief.label}))))
+      } catch (error) {
+        showProgress('', String(error))
+      }
+    }
+    return resume()
+  }
   const catalog = await list()
 
   const policy = await bytes('fixtures/trust/policy.json')
@@ -40,9 +96,13 @@ async function replay() {
     const brief = await json('receipts/arrangement/brief.json')
     const attempt = await json('receipts/arrangement/attempt.json')
     if (attempt.stage !== 'confirmed' || attempt.txHash !== edition.transactionHash) throw Error('Unexpected receipt')
+    const arrangementCatalog = await json('arrangement-catalog.json')
+    const matched = purchase.items.map(item => arrangementCatalog.find(s => s.grant.source === item.source))
     const row = { account: purchase.payer, created: Date.now(), order: { purchase, privateTerms },
       ids: purchase.items.map(item => item.source), brief }
     await db.orders.add({ ...row, state: 'settled', txHash: attempt.txHash,
+      artists: matched.map(s => s.artistName),
+      titles: matched.map(s => s.title),
       proof: await bytes('fixtures/receipts/arrangement/proof.json') })
     // Exercise the two unsettled states with distinct local references in this isolated browser.
     await db.orders.bulkAdd(['pending', 'failed'].map(state => ({
@@ -64,10 +124,11 @@ async function replay() {
   }
   const root = createRoot(document.body)
   if (location.hash === '#studio') {
-    // Historical signing keys are unavailable. Use a real disposable signer for review actions.
+    // Historical delivery review with the original signed edition and a disposable link owner.
     wallet.account = session.publicKey()
-    await orders.update(txHash, { account: wallet.account })
+    entry.account = wallet.account
     const { activate, newProject, saveVersion } = await import('../src/workspace/store')
+    const { ReviewShareModal } = await import('../src/workspace/ReviewShareModal')
     const project = newProject(entry.brief.label, {
       stemIds: stems.map(s => s.id), arrangement: entry.mix, clientName: '', campaignName: entry.brief.label,
       validFrom: '', validUntil: '', recutsAllowed: true,
@@ -77,15 +138,16 @@ async function replay() {
     alternate.arrangement.tracks[1].gainQ16 /= 2
     await saveVersion(alternate, 'Soft bass')
     await saveVersion(project, 'Full mix')
-  }
-  if (['#library', '#studio'].includes(location.hash)) {
-    const { StudioWorkspace } = await import('../src/StudioWorkspace')
+    document.body.className = 'fc-frame sg'
+    const close = () => root.render(createElement('button', { onClick: share }, 'Share review'))
+    const share = () => root.render(createElement(ReviewShareModal, { project, catalog, wallet, orders: [entry], close }))
+    document.body.dataset.owner = wallet.account
+    close()
+  } else if (location.hash === '#library') {
+    const { default: Library } = await import('../src/workspace/PurchasedLibrary')
     const { WalletProvider } = await import('../src/wallet/WalletContext')
     document.body.className = 'fc-frame sg'
-    const render = () => root.render(createElement(WalletProvider, null,
-      createElement(StudioWorkspace, { wallet, view: location.hash.slice(1) })))
-    window.addEventListener('hashchange', render)
-    render()
+    root.render(createElement(WalletProvider, null, createElement(Library, { account, backups: false })))
   } else root.render(createElement(Delivery, { entry, wallet }))
 }
 const encText = text => new TextEncoder().encode(text)

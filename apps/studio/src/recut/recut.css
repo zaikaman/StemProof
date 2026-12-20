@@ -1,0 +1,481 @@
+/* Scoped styles for Recut Editor (#editor) and 6-second selection deck. */
+
+/* File loader console */
+.rc-loader {
+  margin: 22px var(--studio-gutter) 28px;
+  padding: 0;
+  border-radius: var(--radius-16);
+  border: 1px solid var(--border-muted);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.rc-loader-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 16px 20px;
+  background: var(--alpha-2);
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.rc-loader-head p {
+  margin: 0;
+  flex: 1 1 280px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.rc-file-rows {
+  display: grid;
+}
+
+.rc-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-faint);
+  transition: background var(--ease-out);
+}
+
+.rc-file-row:last-child {
+  border-bottom: 0;
+}
+
+.rc-file-row:hover {
+  background: var(--alpha-2);
+}
+
+.rc-file-row[data-loaded="true"] {
+  background: var(--accent-4);
+}
+
+.rc-file-label {
+  position: relative;
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px 20px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.rc-file-label:focus-within {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: -2px;
+}
+
+.rc-ext-chip {
+  font: 600 11.5px/1.2 var(--font-mono);
+  padding: 5px 6px;
+  text-align: center;
+  border-radius: 6px;
+  background: var(--audio-surface);
+  border: 1px solid var(--audio-border);
+  color: var(--accent-solid);
+}
+
+.rc-file-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rc-file-meta strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rc-file-meta span {
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.rc-file-state {
+  font: 500 11.5px/1 var(--font-mono);
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--alpha-4);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.rc-file-state[data-loaded="true"] {
+  background: var(--pass-bg);
+  color: var(--pass);
+}
+
+.rc-loader-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 20px;
+  background: var(--alpha-2);
+  border-top: 1px solid var(--border-faint);
+}
+
+.rc-loader-foot .sp-field-hint {
+  margin: 0;
+}
+
+/* Verified original header card */
+.rc-verified {
+  margin: 20px var(--studio-gutter) 0;
+  padding: 16px 20px;
+  border-radius: var(--radius-16);
+  border: 1px solid var(--border-muted);
+  border-left: 3px solid var(--pass);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  display: grid;
+  gap: 10px;
+}
+
+.rc-verified-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.rc-verified-head h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.rc-verified p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--alpha-72);
+  max-width: 72ch;
+}
+
+/* Six-second selection mastering deck */
+.rc-deck {
+  margin: 18px var(--studio-gutter) 0;
+  padding: 20px 22px;
+  border-radius: var(--radius-16);
+  border: 1px solid var(--border-muted);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.rc-deck-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.rc-deck-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.rc-window-pill {
+  font: 550 12.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  padding: 6px 10px;
+  border-radius: var(--radius-8);
+  background: var(--audio-surface);
+  border: 1px solid var(--audio-border);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.rc-waveform {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-12);
+  background: var(--audio-surface);
+  border: 1px solid var(--audio-border);
+  cursor: grab;
+  touch-action: none;
+}
+
+.rc-waveform:active {
+  cursor: grabbing;
+}
+
+.rc-scrub-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+.rc-scrub-slider {
+  min-width: 160px;
+  flex: 1 1 200px;
+  accent-color: var(--accent-solid);
+  height: 36px;
+  cursor: pointer;
+}
+
+.rc-start-field {
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 520;
+  color: var(--muted);
+  flex: none;
+}
+
+.rc-start-field .sp-input {
+  width: 128px;
+  height: 36px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Integrated studio transport strip */
+.rc-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding: 12px 14px;
+  border-radius: var(--radius-12);
+  background: var(--audio-surface);
+  border: 1px solid var(--audio-border);
+}
+
+.rc-transport-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.rc-transport-left .fc-btn[data-active="true"] {
+  background: var(--accent-8);
+  border-color: var(--accent-48);
+  color: var(--accent-solid);
+}
+
+.rc-timecode {
+  font: 550 12.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.rc-volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0;
+}
+
+.rc-volume input[type="range"] {
+  width: 112px;
+  accent-color: var(--accent-solid);
+  cursor: pointer;
+}
+
+.rc-volume .sp-mono {
+  min-width: 38px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+/* Advanced precision readout card */
+.rc-advanced {
+  padding: 16px 18px;
+  border-radius: var(--radius-12);
+  border: 1px solid var(--border-faint);
+  background: var(--alpha-2);
+}
+
+/* Sign & export console */
+.rc-sign-card {
+  margin: 18px var(--studio-gutter) 28px;
+  padding: 20px 22px;
+  border-radius: var(--radius-16);
+  border: 1px solid var(--border-muted);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  display: grid;
+  gap: 14px;
+}
+
+.rc-sign-card h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.rc-sign-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--alpha-72);
+  max-width: 68ch;
+}
+
+.rc-id-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 10px 14px;
+  border-radius: var(--radius-10);
+  background: var(--alpha-2);
+  border: 1px solid var(--border-faint);
+}
+
+.rc-id-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.rc-download-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.rc-download-btn {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 4px 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-12);
+  border: 1px solid var(--border-muted);
+  background: var(--audio-surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ease-out), background var(--ease-out);
+}
+
+.rc-download-btn:hover {
+  border-color: var(--accent-48);
+  background: var(--accent-8);
+}
+
+.rc-download-btn:focus-visible {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 2px;
+}
+
+.rc-download-btn svg {
+  color: var(--accent-solid);
+  margin-top: 2px;
+}
+
+.rc-download-btn strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rc-download-btn small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+/* Responsive */
+@media (max-width: 780px) {
+  .rc-download-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .rc-file-label {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 8px 12px;
+    padding: 14px 16px;
+  }
+
+  .rc-file-state {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .rc-file-label > .fc-btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .rc-file-row {
+    flex-wrap: wrap;
+  }
+
+  .rc-deck,
+  .rc-sign-card {
+    padding: 16px;
+  }
+
+  .rc-verified {
+    padding: 14px 16px;
+  }
+
+  .rc-start-field,
+  .rc-start-field .sp-input {
+    width: 100%;
+  }
+
+  .rc-volume {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .rc-volume input[type="range"] {
+    flex: 1;
+    width: auto;
+  }
+
+  .rc-loader-foot .fc-btn-primary {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-file-row,
+  .rc-download-btn {
+    transition: none;
+  }
+}
+
+html.still .rc-file-row,
+html.still .rc-download-btn {
+  transition: none;
+}

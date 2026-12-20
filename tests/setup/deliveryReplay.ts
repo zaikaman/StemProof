@@ -2,7 +2,7 @@ import { build } from 'vite'
 import { resolve, sep } from 'node:path'
 import type { Page, TestInfo } from '@playwright/test'
 import { expect } from '@playwright/test'
-import { dashboardCatalog } from './dashboard'
+import { dashboardCatalog, studioCatalog } from './dashboard'
 
 export async function withDeliveryReplay(page: Page, info: TestInfo, run: (state: Pick<Awaited<ReturnType<typeof dashboardCatalog>>, 'app' | 'sql'> & { previews: Set<string>; originals: Set<string>; allowOriginals: () => void }) => Promise<void>) {
   const outDir = info.outputPath('replay')
@@ -11,7 +11,7 @@ export async function withDeliveryReplay(page: Page, info: TestInfo, run: (state
     configFile: 'apps/studio/vite.config.ts', logLevel: 'error',
     build: { outDir, lib: { entry: 'apps/studio/test/delivery-replay.jsx', formats: ['es'], cssFileName: 'replay', fileName: () => 'entry.js' } },
   })
-  const { app, files, db, sql } = await dashboardCatalog()
+  const { app, files, db, sql } = await studioCatalog()
   const previews = new Set<string>(), originals = new Set<string>()
   let corrupt = true
   try {

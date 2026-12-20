@@ -50,6 +50,8 @@ export const editRights = [
 export type Listing = {
   id: string
   title: string
+  tags?: string[]
+  durationSeconds?: number
   genre?: string
   bpm?: number | null
   musicalKey?: string | null
@@ -77,10 +79,11 @@ export type Saved = {
   created: number
   proof?: Uint8Array
   artists?: string[]
+  titles?: string[]
   projectId?: string
 }
-export async function listings(): Promise<Listing[]> {
-  const rows: Listing[] = await request('stems?checkout=1', undefined, 'GET', api)
+export async function listings(query = 'checkout=1'): Promise<Listing[]> {
+  const rows: Listing[] = await request('stems?' + query, undefined, 'GET', api)
   for (const row of rows) validateListing(row)
   return rows
 }
@@ -185,6 +188,7 @@ export async function purchaseMix(
     return s.listing
   })
   const account = wallet.account
+  if (stems.every(s => s.grant.payee === account)) throw Error('Include a paid recording from another wallet.')
   const editor = hex(StrKey.decodeEd25519PublicKey(account))
   const { recipe, packed } = pack(session)
   const { flags, commitment } = JSON.parse(arrangementInputs(recipe, packed))
@@ -240,6 +244,7 @@ export async function purchaseMix(
   const saved: Saved = {
     projectId,
     artists: stems.map((s) => s.artistName),
+    titles: stems.map((s) => s.title),
     account,
     txHash,
     digest,
@@ -267,7 +272,9 @@ export async function purchaseMix(
   return saved
 }
 
-export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: string) => void) {
+export type DeliveryStep = 'receipt' | 'originals' | 'signature'
+
+export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: string, step: DeliveryStep) => void) {
   const { order, txHash, digest, ids, setup, brief, recipe } = saved
   const { purchase, privateTerms } = order
   if (wallet.account !== purchase.payer || hex(licenseOrderDigest(enc(purchase))) !== digest)
@@ -316,6 +323,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
       ' · ' +
       purchase.items.filter((i) => BigInt(i.price) > 0n).length +
       ' paid recordings. Checking ledger evidence…',
+    'receipt',
   )
   const collector = new ReceiptClient(location.origin)
   let proof = saved.proof
@@ -344,6 +352,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
         ' originals verified. Approve access to recording ' +
         (i + 1) +
         '.',
+      'originals',
     )
     const auth = await authorize(wallet, 'download_original', id)
     const query = new URLSearchParams({ mode: 'buyer', payer: wallet.account, orderId: purchase.orderId, ...auth })
@@ -363,6 +372,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
   const manifest = { schema: 'stemproof/manifest/3', purchase, privateTerms, edition }
   progress(
     sources.length + ' originals verified. Sign the lossless edition to bind this arrangement to the receipt.',
+    'signature',
   )
   edition.signature = await wallet.signApproval('sign edition', hex(arrangementEditionDigest(enc(manifest))))
   const backup = arrangementSidecar(enc(manifest), packed, proof)

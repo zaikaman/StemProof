@@ -6,7 +6,7 @@ import type { Arrangement } from '../orders/project'
 const encJson = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 const toHex = (bytes: Uint8Array) => Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')
 
-export function isSelfOwned(stem: Pick<Stem, 'grant'>, payer?: string): boolean {
+export function isSelfOwned(stem: { grant: { payee: string } }, payer?: string): boolean {
   return Boolean(payer && stem.grant.payee === payer)
 }
 
@@ -15,8 +15,8 @@ export function effectivePriceStroops(stem: Pick<Stem, 'grant'>, payer?: string)
 }
 
 /** A recording needs both distribution and source handoff rights to enter checkout. */
-export function isPreviewOnly(stem: Pick<Stem, 'grant'>): boolean {
-  return (stem.grant.allowedFlags & 3) !== 3
+export function isPreviewOnly(stem: { grant: { allowedFlags: number } }): boolean {
+  return (stem.grant.allowedFlags & 3) !== 3 || Boolean(stem.grant.allowedFlags & 128)
 }
 
 export interface PricingSummary {

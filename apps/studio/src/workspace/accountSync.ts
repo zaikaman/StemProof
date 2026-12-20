@@ -1,7 +1,6 @@
 import { liveQuery } from 'dexie'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { getStoredTheme } from '@stemproof/ui'
-import { db } from '../orders/db'
 import { db as mixes } from '../catalog/mixRecovery'
 import { connectCloud, conflict, type RemoteFile } from './cloudFiles'
 import { decryptBackup, encryptBackup } from './recoveryExport'
@@ -31,11 +30,11 @@ async function cachesExist(scope: string) {
 
 async function dispose(target: Cache) {
   target.multi.close()
-  target.quick.close()
+  target.catalog.close()
 }
 async function discard(target: Cache) {
   await dispose(target)
-  await target.quick.delete()
+  await target.catalog.delete()
   indexedDB.deleteDatabase(target.multi.name)
   for (const key of Object.keys(localStorage)) if (key.startsWith(target.scope + 'stemproof-review-')) localStorage.removeItem(key)
 }
@@ -70,18 +69,21 @@ export async function openAccount(wallet: PayoutWallet, options: Options,
         throw Error('Incomplete account copy. Check your connection.')
     } else if (revision !== 0) throw Error('Missing account copy.')
     const prior = JSON.parse(localStorage.getItem(pointerKey) ?? 'null') as Pointer | null
-    if (prior && (!/^:[a-f0-9-]{36}$/.test(prior.scope) || prior.revision > revision))
+    if (prior && !/^:[a-f0-9-]{36}$/.test(prior.scope))
       throw Error('Account revision unavailable. Keep your local backup.')
+    const ahead = Boolean(prior && prior.revision > revision)
     let data: Snapshot
     if (prior && await cachesExist(prior.scope)) {
       target = await cache(prior.scope)
       data = await snapshot(target)
       const localChanged = await projectHash(data) !== prior.original
-      if (prior.revision !== revision && localChanged && !options.resolve) throw Error(chooseCopy)
-      if (prior.revision !== revision && (!localChanged || options.resolve === 'remote')) {
+      if (prior.revision !== revision && (ahead || localChanged) && !options.resolve) throw Error(chooseCopy)
+      if (prior.revision !== revision && (options.resolve === 'remote' || (!ahead && !localChanged))) {
         await dispose(target)
         target = undefined
       }
+    } else if (ahead && options.resolve !== 'remote') {
+      throw Error('Account revision unavailable. Keep your local backup.')
     }
     if (!target) {
       target = await cache(':' + crypto.randomUUID())
@@ -173,12 +175,11 @@ export async function openAccount(wallet: PayoutWallet, options: Options,
         if (pending) schedule()
       }
     }
-    const quick = local.quick
+    const catalog = local.catalog
     let first = true
     const sub = liveQuery(() => Promise.all([
-      quick.projects.toArray(), quick.mixVersions.toArray(), quick.recoverySnapshots.toArray(),
-      quick.favorites.toArray(), quick.collections.toArray(),
-      db.orders.where('account').equals(owner).toArray(), mixes.orders.where('account').equals(owner).toArray(),
+      catalog.favorites.toArray(), catalog.collections.toArray(),
+      mixes.orders.where('account').equals(owner).toArray(),
     ]).then(() => true)).subscribe({ next: () => {
       if (!first) schedule()
       first = false

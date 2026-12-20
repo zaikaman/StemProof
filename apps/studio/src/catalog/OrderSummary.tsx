@@ -19,7 +19,7 @@ export function OrderSummary({ entry, ledger }: { entry: Journal | Saved; ledger
   const multi = 'ids' in entry
   const credits = purchase.items.map((item, i) => ({
     credit: multi
-      ? (entry.artists?.[i] ?? 'Recording ' + (i + 1))
+      ? [entry.titles?.[i], entry.artists?.[i]].filter(Boolean).join(' / ') || 'Recording ' + (i + 1)
       : [entry.stems[i]?.title, entry.stems[i]?.artistName].join(' / '),
     validFrom: item.validFrom,
     validUntil: item.validUntil,
@@ -28,7 +28,7 @@ export function OrderSummary({ entry, ledger }: { entry: Journal | Saved; ledger
   }))
   const id = entry.editionDigest
   return (
-    <div style={{ minWidth: 0 }}>
+    <div className="sp-order-summary" style={{ minWidth: 0 }}>
       {id && (
         <button
           className="fc-btn fc-btn-sm fc-btn-secondary"

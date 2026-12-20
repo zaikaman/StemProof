@@ -1,9 +1,11 @@
+import { LicenseFace, PayoutTotal } from './catalog/LicenseFace'
+import { LicenseScreen, DeliveryProgress } from './catalog/LicenseScreen'
 import { PreviewPermission } from '@stemproof/ui'
 import { workingDifference, draftIdentity, versionStatus } from './timeline/versionStatus'
 import { Overview } from './timeline/Overview'
 import { Activity } from './workspace/Activity'
-import { duration, pack } from './audio/arrange'
-import { createReviewLink, listProducerReviews, hex, revokeReviewLink } from './catalog/api'
+import { channel, duration, pack } from './audio/arrange'
+import { isPreviewOnly, createReviewLink, listProducerReviews, hex, revokeReviewLink } from './catalog/api'
 import { type ProducerReview, type ReviewLink } from '@stemproof/ui'
 import { DeliveryStatus, unixSecondsToUtcInput, utcInputToUnixSeconds } from '@stemproof/ui'
 import { list, original, type Licensing } from './timeline/projects'
@@ -11,12 +13,14 @@ import { renewMix, editRights, requiredEdits, resetEdit } from './catalog/arrang
 import { useEffect, useRef, useState } from 'react'
 import {
   Dialog,
+  IconCheck,
   IconFolder,
   IconLayers,
   IconShieldCheck,
   IconUpload,
   IconWallet,
   IconX,
+  StudioHeading,
   formatUtcSeconds,
 } from '@stemproof/ui'
 import Arrangement from './Arrangement'
@@ -29,6 +33,7 @@ import {
   preview,
   publishRecording,
   purchaseMix,
+  type DeliveryStep,
   type Listing,
   type Saved,
 } from './catalog/arrangement'
@@ -40,6 +45,7 @@ import {
   PublishRecording,
   RecordingRow,
   type Delivery,
+  type PublishStage,
 } from './catalog/MixLicense'
 import { formatXlm, totalStroops } from './orders/money'
 import { readBriefFile } from './catalog/brief'
@@ -56,23 +62,20 @@ const panels = {
     'Share a rendered listening copy. Anyone with the link can hear the draft and leave feedback.',
   ],
   browse: ['Browse recordings', 'Add up to 16 catalog previews. Review each recording’s terms before licensing.'],
-  review: ['Review licenses', 'Each recording is charged once, even when you repeat or layer it.'],
-  publish: [
-    'Publish a recording',
-    'Your filename becomes the title. The preview, price, agreement and payout address will be public.',
-  ],
   orders: [
-    'Multitrack orders',
+    'Studio orders',
     'Orders for this wallet in this browser. If the receipt is pending, check again in a few minutes.',
   ],
-  delivery: [
-    'Licensed export',
-    'Keep the backup private. Check the policy and validators against a trusted source.',
-  ],
 }
-type Panel = keyof typeof panels
+type Panel = keyof typeof panels | 'publish' | 'review' | 'preparing' | 'delivery' | 'published'
 
-export default function LicensedMix({ active, publish }: { active: boolean; publish: boolean }) {
+export default function LicensedMix({ active, publish, browsing, onProject, onSelection }: {
+  active: boolean
+  browsing: boolean
+  publish: boolean
+  onProject: (project: {id: string; name: string}) => void
+  onSelection: (ids: string[]) => void
+}) {
   const { wallet, setPickerOpen, busy: connecting, error: walletError } = useWallet()
   const [reviews, inbox] = useState<ProducerReview[]>([])
   const [previewAllowed,permit]=useState(false)
@@ -88,30 +91,82 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
   const [message, status] = useState('')
   const [error, report] = useState('')
   const [handoff, setHandoff] = useState<ReviewLink>()
+  const [step, setStep] = useState<DeliveryStep>('receipt')
+  const [processing, setProcessing] = useState<Saved>()
   const [delivery, deliver] = useState<{ account: string; label: string; files: Delivery }>()
   const trigger = useRef<HTMLElement | null>(null)
   const publisher = useRef<HTMLButtonElement>(null)
+  const returningFocus = useRef(false)
+  const pubHeadingRef = useRef<HTMLHeadingElement>(null)
+  const [pubStage, setPubStage] = useState<PublishStage>('audio')
   const [published, confirm] = useState('')
   const account = wallet?.account
   const orders = saved.filter((s) => s.account === account)
-  const requested = new URLSearchParams(location.hash.split('?')[1]).get('orders')
+  const params = new URLSearchParams(location.hash.split('?')[1])
+  const requestedRecording = browsing && params.get('browse')
+  const requested = params.get('orders')
+  const renewRequested = params.get('renew') === '1' ? requested : null
+  const renewRef = useRef<((order: Saved) => void) | undefined>(undefined)
+  const handledRenew = useRef<string | null>(null)
   const sorted = orders.slice().sort((a, b) => Number(b.txHash === requested) - Number(a.txHash === requested))
   const pending = orders.some((s) => s.state === 'pending')
   useEffect(() => {
+    if (!renewRequested) {
+      handledRenew.current = null
+      return
+    }
+    if (!active || !account || busy || handledRenew.current === renewRequested) return
+    const order = orders.find((o) => o.txHash === renewRequested && o.state === 'settled')
+    if (!order || !renewRef.current) return
+    handledRenew.current = renewRequested
+    renewRef.current(order)
+  }, [active, account, busy, orders, renewRequested])
+  useEffect(() => {
     if (active && publish) {
-      trigger.current = publisher.current
+      trigger.current ??= publisher.current
+      setPubStage('audio')
       setPanel('publish')
-    } else if (active && location.hash.includes('&orders')) setPanel('orders')
-    else if (active && location.hash.includes('&browse')) {
-      setPanel('browse')
+    } else if (active && requested !== null) open('orders')
+    else if (active && browsing) {
+      open('browse')
+      show([])
       void refresh()
-    } else if (!active) {
+    } else {
       protect('')
       setPanel(undefined)
       replaceAt(undefined)
       setLocal(undefined)
     }
-  }, [active, publish])
+  }, [active, publish, browsing, requested, requestedRecording])
+  const publishPage = active && publish
+  useEffect(() => {
+    if (publishPage) {
+      pubHeadingRef.current?.focus({ preventScroll: true })
+      window.scrollTo(0, 0)
+    } else if (active && returningFocus.current) {
+      returningFocus.current = false
+      trigger.current?.focus()
+    }
+  }, [publishPage, active, pubStage, panel])
+  useEffect(() => {
+    if (!publishPage) return
+    function escape(event: KeyboardEvent) {
+      if (
+        event.key === 'Escape' &&
+        !busy &&
+        !event.defaultPrevented &&
+        !document.querySelector('[aria-modal="true"]')
+      ) {
+        setPanel(undefined)
+        report('')
+        confirm('')
+        returningFocus.current = true
+        location.replace('#studio')
+      }
+    }
+    document.addEventListener('keydown', escape)
+    return () => document.removeEventListener('keydown', escape)
+  }, [publishPage, busy])
   useEffect(() => {
     let current = true
     save([])
@@ -120,6 +175,8 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
     share(undefined)
     protect('')
     deliver(undefined)
+    setProcessing(undefined)
+    setPanel(current => current === 'delivery' || current === 'preparing' ? undefined : current)
     if (account)
       void history(account)
         .then((result) => {
@@ -133,6 +190,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
 
   function open(next: Panel) {
     setConfirmed(undefined)
+    if (next === 'publish') setPubStage('audio')
     if (!panel) trigger.current = document.activeElement as HTMLElement
     status('')
     report('')
@@ -158,12 +216,18 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
   }
   const refresh = () => run(async () => show(await listings()), 'Checking catalog signatures…')
   async function exportOrder(order: Saved) {
-    const files = await collect(order, wallet!, status)
+    setProcessing(order)
+    setPanel('preparing')
+    setStep('receipt')
+    const files = await collect(order, wallet!, (message, next) => {
+      status(message)
+      setStep(next)
+    })
     setHandoff(undefined)
     deliver({ account: order.account, label: order.brief.label, files })
     setPanel('delivery')
   }
-  function submit(form: HTMLFormElement, required: number) {
+  function submit(form: HTMLFormElement, required: number, file: File) {
     const data = new FormData(form)
     void run(async () => {
       const allowed = data.getAll('rights').reduce<number>((f, n) => f | Number(n), 3)
@@ -172,7 +236,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
           'This arrangement uses edits outside the proposed grant. Adjust the mix or select the permissions you want to grant before publishing.',
         )
       await publishRecording(
-        local ?? (data.get('wav') as File),
+        file,
         wallet!,
         String(data.get('artist')),
         String(data.get('price')),
@@ -185,14 +249,14 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
           ...(data.get('key') ? { musicalKey: String(data.get('key')) } : {}),
         },
       )
-      setPanel('browse')
+      setPanel(publish ? 'published' : 'browse')
       confirm('Your signed recording is listed.')
       show([])
       status('Recording published. Refreshing catalog…')
       show(await listings())
     }, 'Preparing your recording for signature…')
   }
-  if (location.protocol === 'file:') return <Arrangement active={active} />
+  if (location.protocol === 'file:' && !publish) return <Arrangement active={active} onProject={onProject} />
   const connect = (
     <button className={primary} type="button" disabled={connecting} onClick={() => setPickerOpen(true)}>
       <IconWallet size={16} />
@@ -201,6 +265,8 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
   )
   return (
     <Arrangement
+      onSelection={onSelection}
+      onProject={onProject}
       active={active}
       versionInfo={{
         status: row => wallet ? versionStatus(row, orders, reviews) : 'Connect the paying wallet to check approval and licenses',
@@ -235,21 +301,44 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
         const useAt = brief?.useAt ?? licensing.useAt
         const outside = useAt ? selected.filter(({ grant }) =>
           +useAt < +grant.validFrom || +useAt >= +grant.validUntil) : []
+        const dateError = dates && +dates.validUntil > +dates.validFrom && useAt !== undefined
+          && (!useAt || +useAt < +dates.validFrom || +useAt >= +dates.validUntil)
+        const dateReason = dateError && dates
+          ? !useAt ? 'Enter a valid time or use the license start.'
+            : +useAt < +dates.validFrom
+              ? 'The requested use is before the license starts on ' + formatUtcSeconds(dates.validFrom) + '.'
+              : 'The requested use must be before ' + formatUtcSeconds(dates.validUntil) + '.'
+          : ''
         const issue =
           session.sources.length !== selected.length
             ? 'Remove local files or select each local clip to register or replace it.'
+            : selected.some(isPreviewOnly)
+              ? 'A recording needs approval for distribution and source handoff. Choose another recording.'
             : conflict >= 0
               ? session.sources[conflict]!.name + ' has restricted edits. Select its clip to resolve them.'
               : invalid
                 ? 'Check your clip times before licensing.'
                 : dates && +dates.validUntil <= +dates.validFrom
                   ? 'These licenses no longer overlap. Choose another recording.'
-                  : dates && useAt !== undefined && (!useAt || +useAt < +dates.validFrom || +useAt >= +dates.validUntil)
-                    ? outside.length ? 'The intended use falls outside the license period for ' + outside.map(s => s.title).join(', ') + '.'
-                      : 'Choose an intended use time at or after the license start.'
+                  : dateError
+                    ? brief
+                      ? 'The brief’s intended use is outside the license period. Replace the brief with an updated one, or remove it to enter a new campaign.'
+                      : 'Change the intended use time or choose “Use license start” to confirm this mix.'
                     : total === 0n
                       ? 'Include a paid recording from another wallet.'
                       : ''
+        const startRenew = (order: Saved) =>
+          void run(async () => {
+            try {
+              await newProject(await renewMix(order), order.brief.label + ' · New campaign')
+              setPanel(undefined)
+              if (location.hash.includes('renew=')) location.replace('#studio')
+            } catch (err) {
+              if (location.hash.includes('renew=')) window.history.replaceState(window.history.state, '', '#studio?orders=' + order.txHash)
+              throw err
+            }
+          }, 'Checking current terms and loading previews…')
+        renewRef.current = startRenew
         const purchased=orders.filter(o=>o.state==='settled'&&o.projectId===projectId).sort((a,b)=>b.created-a.created)[0]
         const ready = brief || (campaign.trim() && client.trim())
         const activity = wallet && (
@@ -302,8 +391,376 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
           </>
         )
         const files = delivery?.account === account ? delivery : undefined
+        const screen = panel === 'review' || panel === 'preparing' || panel === 'delivery' ? panel : undefined
+        const showPublishPage = publishPage && (panel === 'publish' || panel === 'published' || !panel)
+        const modal = !showPublishPage && panel && panel in panels ? panel as keyof typeof panels : undefined
+        const currentOrder = orders.find(item => item.txHash === processing?.txHash) ?? processing
+        const wallets = new Set(selected.filter(s => s.grant.payee !== account).map(s => s.grant.payee)).size
         return {
           busy,
+          screen: (active && screen && (
+            <LicenseScreen stage={screen} busy={busy} message={message} error={error || walletError}
+              back={() => {
+                setPanel(undefined)
+                protect('')
+                report('')
+                if (requested !== null) location.replace('#studio')
+                requestAnimationFrame(() => trigger.current?.focus())
+              }}>
+              {screen === 'review' && (
+                <div className="fc-console license-sheet studio-license">
+                  <div className="license-delivery">
+                    <LicenseFace campaign={brief?.label || campaign.trim() || projectName || 'Untitled mix'}
+                      client={brief ? 'Imported brief' : client.trim()} frames={duration(session)} recordings={selected.length} />
+                    <div className="ar-brief">
+                      <div className="ar-brief-head">
+                        <h2>Campaign brief</h2>
+                        <div className="ar-import">
+                          {brief && <button className={secondary} onClick={() => setLicensing({ ...licensing, brief: undefined })}>
+                            Remove brief
+                          </button>}
+                          <label className={'ar-file ' + secondary}>
+                            <IconUpload size={15} />
+                            {brief ? 'Replace brief' : 'Import brief'}
+                            <input
+                              type="file"
+                              accept=".json"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0]
+                                e.target.value = ''
+                                if (file)
+                                  void run(
+                                    async () => setLicensing({ ...licensing, brief: await readBriefFile(file) }),
+                                    'Reading brief…',
+                                  )
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                      {brief ? (
+                        <div className="ar-brief-ids">
+                          <p>{brief.label} · Intended use {formatUtcSeconds(brief.useAt)}</p>
+                          <p>Campaign ID <code>{brief.campaignId}</code></p>
+                          <p>Recipient ID <code>{brief.recipientId}</code></p>
+                        </div>
+                      ) : (
+                        <div className="ar-fields">
+                          <label>
+                            Client
+                            <input
+                              className="sp-input"
+                              placeholder="Client name" value={client}
+                              onChange={(e) => setLicensing({ ...licensing, client: e.target.value })}
+                              maxLength={55}
+                            />
+                          </label>
+                          <label>
+                            Campaign
+                            <input
+                              className="sp-input"
+                              placeholder="Campaign name" value={campaign}
+                              onChange={(e) => setLicensing({ ...licensing, campaign: e.target.value })}
+                              maxLength={60}
+                            />
+                          </label>
+                        </div>
+                      )}
+                      {!brief && dates && <label>
+                        Intended use (UTC)
+                        <input type="datetime-local" className="sp-input" step="1" aria-label="Intended use (UTC)"
+                          min={unixSecondsToUtcInput(dates.validFrom)}
+                          max={unixSecondsToUtcInput(+dates.validUntil - 1)}
+                          aria-invalid={!!dateError}
+                          aria-describedby={dateError ? 'license-date-error' : undefined}
+                          value={unixSecondsToUtcInput(useAt)}
+                          onChange={e => setLicensing({ ...licensing, useAt: e.target.value
+                            ? utcInputToUnixSeconds(e.target.value) : undefined })} />
+                      </label>}
+                      {!brief && useAt && <button className={secondary} onClick={() =>
+                          setLicensing({ ...licensing, useAt: undefined })}>Use license start</button>}
+                      {dateError && (
+                        <div className="sp-alert sp-alert-fail license-blocker" id="license-date-error" role="alert">
+                          <strong>{brief ? 'Brief date outside the license period' : 'Intended use outside the license period'}</strong>
+                          {dateReason}
+                          {outside.length > 0 && <span>Not covered by {outside.map(s => s.title).join(', ')}.</span>}
+                        </div>
+                      )}
+                      {dates && +dates.validUntil > +dates.validFrom && <p className="sp-field-hint">
+                        Starts {formatUtcSeconds(dates.validFrom)}. Use this mix before {formatUtcSeconds(dates.validUntil)}.
+                        {!dateError && (selected.length !== session.sources.length ? ' Local files still need terms.'
+                          : ' All recordings cover ' + (useAt ? 'the intended time.' : 'the license start (default).'))}
+                      </p>}
+                    </div>
+                    <details className="ar-filters">
+                      <summary>Download encrypted backup at checkout</summary>
+                      <label>
+                        Recovery passphrase
+                        <input
+                          className="sp-input"
+                          type="password"
+                          autoComplete="off"
+                          minLength={8}
+                          placeholder="At least 8 characters"
+                          value={password}
+                          onChange={(e) => protect(e.target.value)}
+                        />
+                      </label>
+                      <p className="sp-field-hint">
+                        Leave blank to back up later. Keep the file and passphrase separately. You still
+                        need the paying wallet.
+                      </p>
+                      <CheckoutRecovery />
+                    </details>
+                    <p className="sp-field-hint">Keep this browser and the paying wallet. You can also back up your order later in Library.</p>
+                  </div>
+                  <div className="license-payouts">
+                    <h2>Musician payouts</h2>
+                    <p className="sp-field-hint">Pay once per recording, even if you repeat or layer it.</p>
+                    {session.sources.map(
+                      (source, i) =>
+                        source.listing && (
+                          <RecordingRow
+                            key={source.id}
+                            row={source.listing}
+                            count={session.clips.filter((c) => c.source === i).length}
+                            price={
+                              source.listing.grant.payee === account ? '0' : source.listing.grant.minPrice
+                            }
+                          />
+                        ),
+                    )}
+                    <PayoutTotal amounts={prices.map((priceStroops, slot) => ({ slot, priceStroops }))} total={total}
+                      label={wallets + (wallets === 1 ? ' payout wallet' : ' payout wallets') + ' · Before fees'} />
+                    {issue ? (
+                      <div className="sp-alert sp-alert-fail license-blocker" role="alert" id="license-blocker">
+                        <strong>Confirmation blocked</strong>
+                        {issue}
+                      </div>
+                    ) : !ready && (
+                      <p className="sp-field-hint" id="license-blocker">Enter a client and campaign or import a brief to enable confirmation.</p>
+                    )}
+                    <label className="ar-consent">
+                      <input
+                        type="checkbox"
+                        disabled={!ready || !!issue}
+                        aria-describedby={!ready || issue ? 'license-blocker' : undefined}
+                        checked={confirmed === licensing}
+                        onChange={(e) => setConfirmed(e.target.checked ? licensing : undefined)}
+                      />
+                      I confirm the campaign and recipient for this mix.
+                    </label>
+                    <div className="license-action">
+                      {pending ? (
+                        <button className={secondary} onClick={() => open('orders')}>
+                          Check pending order
+                        </button>
+                      ) : !wallet ? (
+                        connect
+                      ) : (
+                        <button
+                          className={primary}
+                          disabled={busy || !!issue || !ready || confirmed !== licensing || (!!password && password.length < 8)}
+                          onClick={() =>
+                            void run(
+                              async () => {
+                                const order = await purchaseMix(
+                                  session,
+                                  wallet,
+                                  licensing,
+                                  projectId,
+                                  password,
+                                )
+                                protect('')
+                                status('Checking payment. Keep this browser for recovery.')
+                                await exportOrder(order)
+                              },
+                              'Checking permissions and preparing the wallet request…',
+                              true,
+                            )
+                          }
+                        >
+                          License mix for {formatXlm(total)} Testnet XLM
+                        </button>
+                      )}
+                    </div>
+                    <p className="sp-field-hint">One Stellar Testnet transaction. Then approve each original and sign the final mix.</p>
+                  </div>
+                </div>
+              )}
+              {screen === 'preparing' && currentOrder && (
+                <DeliveryProgress order={currentOrder} step={step} busy={busy}
+                  resume={() => void run(() => exportOrder(currentOrder), 'Checking saved order…', true)} />
+              )}
+              {screen === 'delivery' && files && (
+                <MixDownloads
+                  label={files.label}
+                  files={files.files}
+                  link={handoff}
+                  publish={(input) =>
+                    void run(async () => {
+                      const sourceProject = orders.find(o => o.txHash === files.files.txHash)?.projectId
+                      const result = await createReviewLink(wallet!, {
+                        ...input, versions: input.versions.map(v => sourceProject ? { ...v, sourceProject } : v),
+                      })
+                      setHandoff(result)
+                    }, 'Verifying the master, originals and ledger evidence…')
+                  }
+                  revoke={() =>
+                    void run(async () => {
+                      if (handoff) await revokeReviewLink(wallet!, handoff.id)
+                      setHandoff(undefined)
+                    }, 'Revoking access…')
+                  }
+                />
+              )}
+            </LicenseScreen>
+          )) || (showPublishPage && (() => {
+            const pubSteps: Array<{ id: PublishStage | 'listed'; label: string }> = [
+              { id: 'audio', label: 'Audio' },
+              { id: 'details', label: 'Details' },
+              { id: 'terms', label: 'Rights & terms' },
+              { id: 'listed', label: 'Listed' },
+            ]
+            const pubCurrent = panel === 'published' ? 3 : pubSteps.findIndex((s) => s.id === pubStage)
+            const pubTitle =
+              panel === 'published'
+                ? 'Recording listed'
+                : pubStage === 'details'
+                  ? 'Release details & pricing'
+                  : pubStage === 'terms'
+                    ? 'Rights & agreement'
+                    : 'Publish a recording'
+            return (
+              <section className="pub-page" aria-label="Publish recording">
+                <StudioHeading
+                  title={pubTitle}
+                  headingRef={pubHeadingRef}
+                  actions={
+                    <div className="library-recovery-tools">
+                      <a className={secondary} href="#dashboard">Dashboard</a>
+                      <a className={secondary} href="#studio">Back to studio</a>
+                    </div>
+                  }
+                >
+                  <ol className="license-path pub-path" aria-label="Publishing progress">
+                    {pubSteps.map((step, index) => (
+                      <li key={step.id} aria-current={index === pubCurrent ? 'step' : undefined}>
+                        {index < pubCurrent && step.id !== 'listed' && panel !== 'published' ? (
+                          <button
+                            type="button"
+                            className="pub-path-btn"
+                            disabled={busy}
+                            onClick={() => setPubStage(step.id as PublishStage)}
+                          >
+                            <IconCheck size={14} />
+                            {step.label}
+                          </button>
+                        ) : (
+                          <>
+                            {index < pubCurrent && <IconCheck size={14} />}
+                            {step.label}
+                          </>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                </StudioHeading>
+                <div className="pub-feedback">
+                  {message && <p role="status">{message}</p>}
+                  {(error || walletError) && (
+                    <p role="alert" className="sp-alert sp-alert-fail">
+                      {error || walletError}
+                    </p>
+                  )}
+                </div>
+                {panel === 'published' ? (
+                  <div className="pub-published">
+                    <div className="pub-success-banner">
+                      <div className="pub-success-copy">
+                        <IconShieldCheck size={20} />
+                        <div>
+                          <strong>{published || 'Your signed recording is listed.'}</strong>
+                          <span>Available in the catalog and ready to add to a Studio mix.</span>
+                        </div>
+                      </div>
+                      <div className="pub-success-actions">
+                        <button
+                          type="button"
+                          className={primary}
+                          onClick={() => {
+                            setPanel(undefined)
+                            location.replace('#studio')
+                          }}
+                        >
+                          Back to mix
+                        </button>
+                        <button
+                          type="button"
+                          className={secondary}
+                          onClick={() => {
+                            confirm('')
+                            setPubStage('audio')
+                            setPanel('publish')
+                          }}
+                        >
+                          Publish another
+                        </button>
+                        <a className={secondary} href="#dashboard">Open dashboard</a>
+                      </div>
+                    </div>
+                    <div className="pub-published-catalog">
+                      <Catalog
+                        rows={candidates}
+                        account={account}
+                        selected={selected}
+                        loading={busy || !project.ready}
+                        reload={refresh}
+                        add={(row) =>
+                          void run(
+                            async () => {
+                              const recording = await preview(row)
+                              if (target === undefined) await add(recording)
+                              else {
+                                replace(target, recording)
+                                replaceAt(undefined)
+                                setLocal(undefined)
+                                setPanel(undefined)
+                                location.replace('#studio')
+                              }
+                            },
+                            'Adding ' + row.title + '…',
+                          )
+                        }
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div inert={busy} aria-busy={busy}>
+                    <PublishRecording
+                      layout="page"
+                      stage={pubStage}
+                      onStageChange={setPubStage}
+                      original={local}
+                      required={required}
+                      walletAccount={wallet?.account}
+                      onConnectWallet={() => setPickerOpen(true)}
+                      submit={(form, file) => submit(form, required, file)}
+                      action={
+                        wallet ? (
+                          <button className={primary} type="submit">
+                            Sign and publish
+                          </button>
+                        ) : (
+                          connect
+                        )
+                      }
+                    />
+                  </div>
+                )}
+              </section>
+            )
+          })()),
           panelOpen: !!panel,
           share: (
             <button
@@ -346,10 +803,11 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                 {!source.listing && (
                   <button
                     className={secondary}
-                    onClick={() => {
+                    onClick={(event) => {
+                      trigger.current = event.currentTarget
                       replaceAt(i)
                       setLocal(original(source))
-                      open('publish')
+                      location.hash = '#publish'
                     }}
                   >
                     Register as mine
@@ -370,7 +828,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
           },
           actions: (
             <>
-              {purchased&&<button className={secondary} disabled={busy} onClick={()=>void run(()=>exportOrder(purchased),'Checking saved order…',true)}>{workingDifference({session,licensing},purchased)} · Open purchase</button>}
+              {purchased&&<button className={secondary} disabled={busy} onClick={(event)=>{trigger.current = event.currentTarget; void run(()=>exportOrder(purchased),'Checking saved order…',true)}}>{workingDifference({session,licensing},purchased)} · Open purchase</button>}
               {account && (
                 <button className={secondary} disabled={busy} onClick={() => open('orders')}>
                   <IconFolder size={15} />
@@ -388,7 +846,17 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                   Licensed export
                 </button>
               )}
-              <button ref={publisher} className={secondary} disabled={busy} onClick={() => open('publish')}>
+              <button
+                ref={publisher}
+                className={secondary}
+                disabled={busy}
+                onClick={() => {
+                  replaceAt(undefined)
+                  setLocal(undefined)
+                  trigger.current = publisher.current
+                  location.hash = '#publish'
+                }}
+              >
                 <IconUpload size={15} />
                 Publish recording
               </button>
@@ -417,7 +885,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
             <>
               {!panel && error && <p role="alert">{error}</p>}
               <Dialog.Root
-                open={active && !!panel}
+                open={active && !!modal}
                 onOpenChange={(show) => {
                   if (!show && !busy) {
                     setPanel(undefined)
@@ -425,7 +893,8 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                     replaceAt(undefined)
                     setLocal(undefined)
                     report('')
-                    if (publish || /&(orders|browse)/.test(location.hash)) location.replace('#studio?mode=arrange')
+                    if (browsing) location.replace('#marketplace')
+                    else if (publish || requested !== null) location.replace('#studio')
                   }
                 }}
               >
@@ -435,19 +904,21 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                     className="inspector inspector-wide ar-dialog"
                     onCloseAutoFocus={(e) => {
                       e.preventDefault()
-                      if (active)
+                      if (active && !location.hash.startsWith('#marketplace'))
                         (trigger.current?.isConnected
                           ? trigger.current
                           : document.querySelector<HTMLElement>('.ar-import button')
                         )?.focus()
                     }}
                   >
-                    {panel && (
+                    {modal && (
                       <>
                         <div className="sp-modal-head">
                           <div>
-                            <Dialog.Title>{panels[panel][0]}</Dialog.Title>
-                            <Dialog.Description>{panels[panel][1]}</Dialog.Description>
+                            <Dialog.Title>{browsing ? 'Add to Studio' : panels[modal][0]}</Dialog.Title>
+                            <Dialog.Description>{browsing
+                              ? <>Add previews to <strong>{projectName || 'Untitled mix'}</strong> or start a new project.</>
+                              : panels[modal][1]}</Dialog.Description>
                           </div>
                           <Dialog.Close
                             className="fc-btn fc-btn-ghost fc-btn-sm fc-btn-icon"
@@ -502,7 +973,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                               ...(sourceVersion?{sourceVersion}:{}),draftDigest: identity,
                                               versionNumber: 1,
                                               label: (projectName.trim() || 'Draft').slice(0, 80),
-                                              notes: 'Multitrack listening draft',
+                                              notes: 'Studio listening draft',
                                               recipeHex,
                                               durationSeconds: duration(session) / 48000,
                                               wav,
@@ -539,11 +1010,20 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                 </p>
                               )}
                               <Catalog
-                                rows={candidates}
+                                rows={requestedRecording ? candidates.filter(r => r.id === requestedRecording) : candidates}
                                 account={account}
                                 selected={selected.filter((s) => s !== session.sources[target ?? -1]?.listing)}
-                                loading={busy}
+                                loading={busy || !project.ready}
                                 reload={refresh}
+                                start={browsing ? row => void run(async () => {
+                                  const source = await preview(row)
+                                  await newProject({
+                                    sources: [source], tracks: [channel()],
+                                    clips: [{ source: 0, track: 0, from: 0, to: source.frames, start: 0 }],
+                                  }, row.title)
+                                  setPanel(undefined)
+                                  location.replace('#studio')
+                                }, 'Starting a new project…') : undefined}
                                 add={(row) =>
                                   void run(
                                     async () => {
@@ -564,202 +1044,10 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                 <span>
                                   {selected.length} of 16 recordings · {formatXlm(total)} XLM before fees
                                 </span>
-                                <Dialog.Close className={primary}>Back to mix</Dialog.Close>
-                              </div>
-                            </>
-                          )}
-                          {panel === 'publish' && (
-                            <PublishRecording
-                              original={local}
-                              required={required}
-                              submit={(form) => submit(form, required)}
-                              action={
-                                wallet ? (
-                                  <button className={primary} type="submit">
-                                    Sign and publish
-                                  </button>
-                                ) : (
-                                  connect
-                                )
-                              }
-                            />
-                          )}
-                          {panel === 'review' && (
-                            <>
-                              <div className="ar-brief">
-                                <div className="ar-brief-head">
-                                  <strong>Campaign brief</strong>
-                                  {brief ? (
-                                    <button className={secondary} onClick={() => setLicensing({ ...licensing, brief: undefined })}>
-                                      Remove brief
-                                    </button>
-                                  ) : (
-                                    <label className={'ar-file ' + secondary}>
-                                      <IconUpload size={15} />
-                                      Import brief
-                                      <input
-                                        type="file"
-                                        accept=".json"
-                                        onChange={(e) => {
-                                          const file = e.target.files?.[0]
-                                          e.target.value = ''
-                                          if (file)
-                                            void run(
-                                              async () => setLicensing({ ...licensing, brief: await readBriefFile(file) }),
-                                              'Reading brief…',
-                                            )
-                                        }}
-                                      />
-                                    </label>
-                                  )}
-                                </div>
-                                {brief ? (
-                                  <div className="ar-brief-ids">
-                                    <p>{brief.label} · {formatUtcSeconds(brief.useAt)}</p>
-                                    <p>Campaign ID <code>{brief.campaignId}</code></p>
-                                    <p>Recipient ID <code>{brief.recipientId}</code></p>
-                                  </div>
-                                ) : (
-                                  <div className="ar-fields">
-                                    <label>
-                                      Client
-                                      <input
-                                        className="sp-input"
-                                        value={client}
-                                        onChange={(e) => setLicensing({ ...licensing, client: e.target.value })}
-                                        maxLength={55}
-                                      />
-                                    </label>
-                                    <label>
-                                      Campaign
-                                      <input
-                                        className="sp-input"
-                                        value={campaign}
-                                        onChange={(e) => setLicensing({ ...licensing, campaign: e.target.value })}
-                                        maxLength={60}
-                                      />
-                                    </label>
-                                  </div>
-                                )}
-                                {!brief && dates && <label>
-                                  Intended use (UTC)
-                                  <input type="datetime-local" className="sp-input" step="1" aria-label="Intended use (UTC)"
-                                    min={unixSecondsToUtcInput(dates.validFrom)}
-                                    max={unixSecondsToUtcInput(+dates.validUntil - 1)}
-                                    aria-invalid={useAt !== undefined && (!useAt || +useAt < +dates.validFrom || +useAt >= +dates.validUntil)}
-                                    value={unixSecondsToUtcInput(useAt)}
-                                    onChange={e => setLicensing({ ...licensing, useAt: e.target.value
-                                      ? utcInputToUnixSeconds(e.target.value) : undefined })} />
-                                </label>}
-                                {!brief && useAt && <button className={secondary} onClick={() =>
-                                    setLicensing({ ...licensing, useAt: undefined })}>Use license start</button>}
-                                {dates && <p role="status" className="sp-field-hint">
-                                  Starts {formatUtcSeconds(dates.validFrom)}. Use this mix before {formatUtcSeconds(dates.validUntil)}.
-                                  {' '}{outside.length ? 'Not covered by ' + outside.map(s => s.title).join(', ') + '.'
-                                    : selected.length !== session.sources.length ? 'Local files still need terms.'
-                                    : +(useAt ?? dates.validFrom) < +dates.validFrom || +(useAt ?? dates.validFrom) >= +dates.validUntil
-                                      ? 'Outside the checkout window.'
-                                      : 'All recordings cover ' + (useAt ? 'the intended time.' : 'the license start (default).')}
-                                </p>}
-                                <CheckoutRecovery />
-                                <label className="ar-consent">
-                                  <input
-                                    type="checkbox"
-                                    disabled={!ready || !!issue}
-                                    checked={confirmed === licensing}
-                                    onChange={(e) => setConfirmed(e.target.checked ? licensing : undefined)}
-                                  />
-                                  I confirm the campaign and recipient for this mix.
-                                </label>
-
-                                <p className="sp-field-hint">
-                                  This browser stores your private order. Back it up in Library before switching
-                                  devices. Delivery needs one approval per original and one edition signature.
-                                </p>
-                                <details className="ar-filters">
-                                  <summary>Download encrypted backup at checkout</summary>
-                                  <label>
-                                    Recovery passphrase
-                                    <input
-                                      className="sp-input"
-                                      type="password"
-                                      autoComplete="off"
-                                      minLength={8}
-                                      placeholder="At least 8 characters"
-                                      value={password}
-                                      onChange={(e) => protect(e.target.value)}
-                                    />
-                                  </label>
-                                  <p className="sp-field-hint">
-                                    Leave blank to back up later. Keep the file and passphrase separately. You still
-                                    need the paying wallet.
-                                  </p>
-                                </details>
-                                {issue && (
-                                  <p className="sp-alert" role="alert">
-                                    {issue}
-                                  </p>
-                                )}
-                              </div>
-                              {session.sources.map(
-                                (source, i) =>
-                                  source.listing && (
-                                    <RecordingRow
-                                      key={source.id}
-                                      row={source.listing}
-                                      count={session.clips.filter((c) => c.source === i).length}
-                                      price={
-                                        source.listing.grant.payee === account ? '0' : source.listing.grant.minPrice
-                                      }
-                                    />
-                                  ),
-                              )}
-                              <div className="ar-total">
-                                <span>
-                                  {selected.length} {selected.length === 1 ? 'recording' : 'recordings'} ·{' '}
-                                  {
-                                    new Set(
-                                      selected.filter((s) => s.grant.payee !== account).map((s) => s.grant.payee),
-                                    ).size
-                                  }{' '}
-                                  payout wallets · {formatXlm(total)} XLM before fees
-                                  {dates && (
-                                    <small>Ends {new Date(+dates.validUntil * 1000).toLocaleString()} local</small>
-                                  )}
-                                </span>
-                                {pending ? (
-                                  <button className={secondary} onClick={() => open('orders')}>
-                                    Check pending order
-                                  </button>
-                                ) : !wallet ? (
-                                  connect
-                                ) : (
-                                  <button
-                                    className={primary}
-                                    disabled={busy || !!issue || !ready || confirmed !== licensing || (!!password && password.length < 8)}
-                                    onClick={() =>
-                                      void run(
-                                        async () => {
-                                          const order = await purchaseMix(
-                                            session,
-                                            wallet,
-                                            licensing,
-                                            projectId,
-                                            password,
-                                          )
-                                          protect('')
-                                          setPanel('orders')
-                                          status('Checking payment. Keep this browser for recovery.')
-                                          await exportOrder(order)
-                                        },
-                                        'Checking permissions and preparing the wallet request…',
-                                        true,
-                                      )
-                                    }
-                                  >
-                                    License mix for {formatXlm(total)} Testnet XLM
-                                  </button>
-                                )}
+                                {browsing ? <button className={primary} onClick={() => {
+                                  setPanel(undefined)
+                                  location.replace('#studio')
+                                }}>Open project</button> : <Dialog.Close className={primary}>Back to mix</Dialog.Close>}
                               </div>
                             </>
                           )}
@@ -775,40 +1063,11 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                           {panel === 'orders' && (
                             <Orders
                               orders={sorted}
-                              renew={(order) =>
-                                void run(async () => {
-                                  await newProject(await renewMix(order), order.brief.label + ' · New campaign')
-                                  setPanel(undefined)
-                                }, 'Checking current terms and loading previews…')
-                              }
+                              renew={startRenew}
                               check={(order) => void run(() => exportOrder(order), 'Checking saved order…', true)}
                             />
                           )}
-                          {panel === 'delivery' && files && (
-                            <>
-                              <h3>{files.label}</h3>
-                              <MixDownloads
-                                label={files.label}
-                                files={files.files}
-                                link={handoff}
-                                publish={(input) =>
-                                  void run(async () => {
-                                    const sourceProject = orders.find(o => o.txHash === files.files.txHash)?.projectId
-                                    const result = await createReviewLink(wallet!, {
-                                      ...input, versions: input.versions.map(v => sourceProject ? { ...v, sourceProject } : v),
-                                    })
-                                    setHandoff(result)
-                                  }, 'Verifying the master, originals and ledger evidence…')
-                                }
-                                revoke={() =>
-                                  void run(async () => {
-                                    if (handoff) await revokeReviewLink(wallet!, handoff.id)
-                                    setHandoff(undefined)
-                                  }, 'Revoking access…')
-                                }
-                              />
-                            </>
-                          )}
+
                         </div>
                         {message && <p role="status">{message}</p>}
                         {(error || walletError) && (

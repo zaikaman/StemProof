@@ -36,7 +36,8 @@ export function Fades({
   return (
     <details className="ar-fades">
       <summary>
-        Fades <span>{rise || fall ? time(rise) + ' s in · ' + time(fall) + ' s out' : 'Off'}</span>
+        <span>Fades</span>
+        <span className="ar-disclosure-meta">{rise || fall ? time(rise) + ' s in · ' + time(fall) + ' s out' : 'Off'}</span>
       </summary>
       <div className="ar-fade-grid">
         {(['fadeIn', 'fadeOut'] as const).map((key) => {

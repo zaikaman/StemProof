@@ -24,6 +24,8 @@ const primary = 'fc-btn fc-btn-primary'
 type Props = {
   versionInfo?: import('./timeline/ProjectShelf').VersionInfo
   active: boolean
+  onSelection?: (ids: string[]) => void
+  onProject?: (project: {id: string; name: string}) => void
   onBack?: () => void
   market?: (
     session: Session,
@@ -31,7 +33,7 @@ type Props = {
     invalid: boolean,
     replace: (i: number, r: Recording) => void,
     update: (next: Session, index: number) => void,
-    project: Pick<ReturnType<typeof useProject>, 'id' | 'name' | 'licensing' | 'setLicensing'>,
+    project: Pick<ReturnType<typeof useProject>, 'id' | 'name' | 'ready' | 'licensing' | 'setLicensing'>,
     draft: string,
     newProject: (session: Session, name: string) => Promise<void>,
     seek: (seconds: number) => void,
@@ -41,13 +43,14 @@ type Props = {
     actions: React.ReactNode
     browse: React.ReactNode
     checkout: React.ReactNode
+    screen: React.ReactNode
     dialogs: React.ReactNode
     busy: boolean
     panelOpen: boolean
   }
 }
 
-export default function Arrangement({ active, onBack, market, versionInfo }: Props) {
+export default function Arrangement({ active, onSelection, onProject, onBack, market, versionInfo }: Props) {
   const [solo, setSolo] = useState(-1)
   const [copied, copy] = useState<{ clip: Placement; source: Recording }>()
   const [cue, setCue] = useState<{ seconds: number }>()
@@ -67,7 +70,13 @@ export default function Arrangement({ active, onBack, market, versionInfo }: Pro
     report('')
   }, versionInfo)
   const { session, selected, select, update } = project
+  useEffect(() => {
+    if (active && project.ready) onProject?.({id: project.id, name: project.name || 'Untitled mix'})
+  }, [active, project.ready, project.id, project.name, onProject])
   const { sources, tracks, clips } = session
+  useEffect(() => {
+    if (project.ready) onSelection?.(sources.flatMap(s => s.listing ? [s.listing.id] : []))
+  }, [project.ready, sources, onSelection])
   useEffect(() => setSolo(-1), [sources])
   useEffect(() => setCue(undefined), [project.id])
   const frames = duration(session)
@@ -245,22 +254,18 @@ export default function Arrangement({ active, onBack, market, versionInfo }: Pro
   )
   return (
     <>
+      <div hidden={!!shop?.screen}>
       <StudioHeading
-        title="Multitrack Studio"
+        title="Studio"
         actions={
           <>
             {project.controls}
             {shop?.actions}
-            {onBack ? (
+            {onBack && (
               <button className={secondary} onClick={onBack}>
                 <IconArrowLeft size={15} />
                 Back to recut
               </button>
-            ) : (
-              <a href="#studio" className={secondary}>
-                <IconArrowLeft size={15} />
-                Quick mix
-              </a>
             )}
           </>
         }
@@ -292,7 +297,7 @@ export default function Arrangement({ active, onBack, market, versionInfo }: Pro
         }}
       >
         <legend className="sr-only">
-          Multitrack editor · {sources.length} {sources.length === 1 ? 'recording' : 'recordings'} · {clips.length}{' '}
+          Studio · {sources.length} {sources.length === 1 ? 'recording' : 'recordings'} · {clips.length}{' '}
           {clips.length === 1 ? 'clip' : 'clips'}
         </legend>
         {project.strip}
@@ -429,6 +434,8 @@ export default function Arrangement({ active, onBack, market, versionInfo }: Pro
           </p>
         )}
       </fieldset>
+      </div>
+      {shop?.screen}
       {shop?.dialogs}
     </>
   )

@@ -1,0 +1,121 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import { Fingerprint, IconArrowLeft, IconCheck, IconExternalLink, StudioHeading } from '@stemproof/ui'
+import { testnetTxUrl } from '@stemproof/stellar'
+import { formatXlm, totalStroops } from '../orders/money'
+import { LicenseFace, PayoutTotal } from './LicenseFace'
+import type { DeliveryStep, Saved } from './arrangement'
+import './studio-license.css'
+
+const stages = {
+  review: 'Review licenses',
+  preparing: 'Prepare master',
+  delivery: 'Licensed export',
+}
+
+export function LicenseScreen({ stage, busy, message, error, back, children }: {
+  stage: keyof typeof stages
+  busy: boolean
+  message?: string | undefined
+  error?: string | undefined
+  back: () => void
+  children: ReactNode
+}) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const feedback = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }, [stage])
+  useEffect(() => {
+    if (error || message) feedback.current?.scrollIntoView({ block: 'nearest' })
+  }, [error, message])
+  useEffect(() => {
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !busy && !event.defaultPrevented && !document.querySelector('[aria-modal="true"]')) back()
+    }
+    document.addEventListener('keydown', escape)
+    return () => document.removeEventListener('keydown', escape)
+  }, [busy, back])
+  const steps = ['Mix', 'License', 'Prepare', 'Download']
+  const current = Object.keys(stages).indexOf(stage) + 1
+  return (
+    <section className="license-flow" aria-label="Studio licensing">
+      <StudioHeading title={stages[stage]} headingRef={heading} actions={
+        <button className="fc-btn fc-btn-secondary" disabled={busy} onClick={back}>
+          <IconArrowLeft size={16} />Back to mix
+        </button>
+      }>
+        <ol className="license-path" aria-label="Licensing progress">
+          {steps.map((step, index) => (
+            <li key={step} aria-current={index === current ? 'step' : undefined}>
+              {index < current && <IconCheck size={14} />}{step}
+            </li>
+          ))}
+        </ol>
+      </StudioHeading>
+      <div ref={feedback} className="license-feedback">
+        {message && <p role="status">{message}</p>}
+        {error && <p role="alert" className="sp-alert sp-alert-fail">{error}</p>}
+      </div>
+      <div inert={busy} aria-busy={busy}>{children}</div>
+    </section>
+  )
+}
+
+export function Receipt({ order }: { order: Saved }) {
+  const items = order.order.purchase.items
+  const amounts = items.map((item, slot) => ({ slot, priceStroops: item.price }))
+  return (
+    <div className="license-payouts">
+      <h2>Musician payouts</h2>
+      {items.map((item, i) => (
+        <div className="receipt-row" key={i}>
+          <div>
+            <strong>{order.artists?.[i] || 'Recording ' + (i + 1)}</strong>
+            <Fingerprint label={'Recording ' + (i + 1) + ' payout wallet'} value={item.payee} />
+          </div>
+          <span className="ar-price">{item.payee === order.account ? 'Yours · 0' : formatXlm(item.price)} XLM</span>
+        </div>
+      ))}
+      <PayoutTotal amounts={amounts} total={totalStroops(items.map(i => i.price))} label="Total before fees" />
+      <a className="fc-btn fc-btn-secondary fc-btn-sm" href={testnetTxUrl(order.txHash)} target="_blank" rel="noreferrer">
+        View Testnet transaction <IconExternalLink size={14} />
+      </a>
+    </div>
+  )
+}
+
+const checks = [
+  ['receipt', 'Check the Stellar receipt'],
+  ['originals', 'Unlock and verify originals'],
+  ['signature', 'Sign and verify the master'],
+] as const
+
+export function DeliveryProgress({ order, step, busy, resume }: {
+  order: Saved
+  step: DeliveryStep
+  busy: boolean
+  resume: () => void
+}) {
+  const current = checks.findIndex(([id]) => id === step)
+  return (
+    <div className="fc-console license-sheet studio-license">
+      <div className="license-delivery">
+        <LicenseFace campaign={order.brief.label} client="Stellar Testnet"
+          frames={new DataView(order.recipe.buffer, order.recipe.byteOffset).getUint32(2)} recordings={order.ids.length} />
+        <ol className="license-steps">
+          {checks.map(([id, label], index) => (
+            <li key={id} aria-current={current === index ? 'step' : undefined}>
+              {index < current ? <IconCheck size={16} /> : <i aria-hidden="true" />}
+              {label}
+              {index === current && <span>{busy ? 'In progress' : 'Stopped'}</span>}
+            </li>
+          ))}
+        </ol>
+        {order.state !== 'failed' && <p>You can resume this order later from Library without paying again.</p>}
+        {!busy && order.state !== 'failed' && <button className="fc-btn fc-btn-primary" onClick={resume}>Resume delivery</button>}
+      </div>
+      <Receipt order={order} />
+    </div>
+  )
+}

@@ -236,18 +236,19 @@ export function Transport({
     <div className="ar-live">
       <div className="ar-transport">
         <button
-          className="fc-btn fc-btn-primary fc-btn-sm"
+          className="fc-btn fc-btn-primary fc-btn-sm ar-play-btn"
           disabled={!active}
           onClick={toggle}
           aria-label={playing ? 'Pause preview' : 'Play mix'}
         >
-          {playing ? <IconPause size={16} /> : <IconPlay size={16} />}
+          {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
         </button>
-        <span className="sp-mono">{position.toFixed(2)} s</span>
+        <span className="sp-mono ar-timecode">{position.toFixed(2)} s</span>
         <div className="ar-seek">
           <Overview session={session} selected={selected} />
           <input
             aria-label="Playhead"
+            className="ar-range-custom"
             type="range"
             min={0}
             max={length}
@@ -256,15 +257,17 @@ export function Transport({
             onChange={(e) => jump(+e.target.value)}
           />
         </div>
-        <button className={button} aria-pressed={loop} onClick={() => cycle(!loop)}>
-          Loop clip
-        </button>
-        <button className={button} aria-label="Timeline zoom" onClick={() => setZoom(zoom === 4 ? 1 : zoom * 2)}>
-          {zoom}×
-        </button>
-        <button className={button} onClick={() => setSnap(snap === 480 ? 4800 : snap === 4800 ? 24000 : 480)}>
-          Snap {snap / 48000}s
-        </button>
+        <div className="ar-transport-tools">
+          <button className={button} aria-pressed={loop} onClick={() => cycle(!loop)}>
+            Loop clip
+          </button>
+          <button className={button} aria-label="Timeline zoom" onClick={() => setZoom(zoom === 4 ? 1 : zoom * 2)}>
+            {zoom}×
+          </button>
+          <button className={button} onClick={() => setSnap(snap === 480 ? 4800 : snap === 4800 ? 24000 : 480)}>
+            Snap {snap / 48000}s
+          </button>
+        </div>
       </div>
       <button
         className="ar-locate"
