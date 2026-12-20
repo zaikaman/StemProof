@@ -24,7 +24,7 @@ type Limits = Record<'sources' | 'tracks' | 'clips' | 'bytes' | 'frames' | 'unit
 let cached: Limits | undefined
 export const getLimits = (): Limits => (cached ??= JSON.parse(arrangementLimits()) as Limits)
 export const channel = (): Channel => ({ gain: getLimits().unity, pan: 0, mute: false })
-export const duration = (s: Session) => Math.max(0, ...s.clips.map((c) => c.start + c.to - c.from))
+export const duration = (s: Pick<Session, 'clips'>) => Math.max(0, ...s.clips.map((c) => c.start + c.to - c.from))
 
 export async function importRecording(file: File): Promise<Recording> {
   if (file.size > getLimits().bytes) throw Error('This recording exceeds the import limit.')

@@ -5,7 +5,8 @@ import type { Brief } from '../catalog/brief'
 
 export type Licensing = { client: string; campaign: string; brief?: Brief | undefined }
 export type Project = { id: string; name: string; session: Session; selected: number; licensing: Licensing }
-type Stored = Omit<Project, 'session'> & {
+export type Stored = Omit<Project, 'session'> & {
+  revision: number
   session: Omit<Session, 'sources'> & { sources: Omit<Recording, 'pcm'>[] }
   updated: number
   parent: string
@@ -40,51 +41,90 @@ export const fresh = (): Project => ({
   selected: 0,
   session: { sources: [], tracks: [], clips: [] },
 })
-function metadata(p: Project, parent = ''): Stored {
+function metadata(p: Project) {
   const sources = p.session.sources.map(({ pcm: _, ...rest }) => rest)
-  return { ...p, parent, updated: Date.now(), session: { ...p.session, sources } }
+  return { ...p, parent: '', updated: Date.now(), session: { ...p.session, sources } }
 }
 export async function list(): Promise<Stored[]> {
   const db = await open()
   const rows: Stored[] = await result(db.transaction('mixes').objectStore('mixes').getAll())
   return rows.sort((a, b) => b.updated - a.updated)
 }
-export async function read(id?: string): Promise<Project | undefined> {
+export async function read(id?: string, activate = false) {
   const db = await open()
   const key = id ?? (await result(db.transaction('current').objectStore('current').get('active')))
   if (!key) return
-  const row: Stored = await result(db.transaction('mixes').objectStore('mixes').get(key))
+  const tx = db.transaction(['mixes', 'audio', 'current'], activate ? 'readwrite' : 'readonly')
+  const row: Stored = await result(tx.objectStore('mixes').get(key))
   if (!row) throw Error('Project unavailable.')
-  const store = db.transaction('audio').objectStore('audio')
+  const store = tx.objectStore('audio')
   const audio = await Promise.all(row.session.sources.map((s) => result(store.get(s.id))))
   const sources = row.session.sources.map((s, i) => {
     const pcm = audio[i]
     if (!pcm) throw Error('Missing recording. Open a project backup.')
     return { ...s, pcm }
   })
-  return {
+  if (activate) {
+    tx.objectStore('current').put(key, 'active')
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve()
+      tx.onabort = () => reject(tx.error)
+    })
+  }
+  const project: Project = {
     id: row.id, name: row.name, selected: row.selected,
     licensing: row.licensing ?? { client: '', campaign: '' },
     session: { ...row.session, sources },
   }
+  return { project, revision: row.revision ?? 0 }
 }
-export async function persist(p: Project, version = false) {
+export class ProjectConflict extends Error {
+  constructor(readonly newer: Stored) {
+    super('Another tab saved this mix. Resolve the conflict before switching projects.')
+  }
+}
+
+async function persist(p: Project, expected: number, version: boolean) {
   const db = await open()
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<number>((resolve, reject) => {
     const tx = db.transaction(['audio', 'mixes', 'current'], 'readwrite')
-    tx.oncomplete = () => resolve()
+    const revision = expected + 1
+    tx.oncomplete = () => resolve(revision)
     tx.onabort = () => reject(tx.error)
-    const audio = tx.objectStore('audio')
-    for (const s of p.session.sources) {
-      const request = audio.getKey(s.id)
-      request.onsuccess = () => {
-        if (!request.result) audio.add(s.pcm, s.id)
+    const mixes = tx.objectStore('mixes')
+    const check = mixes.get(p.id)
+    check.onsuccess = () => {
+      const current: Stored | undefined = check.result
+      if (current && (current.revision ?? 0) !== expected) {
+        reject(new ProjectConflict(current))
+        tx.abort()
+        return
       }
+      const audio = tx.objectStore('audio')
+      for (const s of p.session.sources) {
+        const request = audio.getKey(s.id)
+        request.onsuccess = () => {
+          if (!request.result) audio.add(s.pcm, s.id)
+        }
+      }
+      const row = { ...metadata(p), revision }
+      mixes.put(row)
+      if (version) mixes.add({ ...row, parent: p.id, id: crypto.randomUUID() })
+      tx.objectStore('current').put(p.id, 'active')
     }
-    tx.objectStore('mixes').put(metadata(p))
-    if (version) tx.objectStore('mixes').add({ ...metadata(p, p.id), id: crypto.randomUUID() })
-    tx.objectStore('current').put(p.id, 'active')
   })
+}
+
+// One queue per open mix. Edits made during a commit inherit its revision only on success.
+export function projectWriter(revision = 0) {
+  let pending = Promise.resolve()
+  return (project: Project, version = false) => {
+    const save = pending.then(async () => {
+      revision = await persist(project, revision, version)
+    })
+    pending = save.catch(() => {})
+    return save
+  }
 }
 export function exportProject(p: Project) {
   // Client details stay in this browser. Opening a backup creates a new project.

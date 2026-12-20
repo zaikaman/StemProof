@@ -88,3 +88,56 @@ test('batch checks reverse eligibility with independent brief offline', async ({
   await expect(batch.locator('article').nth(1)).toContainText('Eligible for this brief')
   await expect(batch.locator('article').first()).toContainText('Wrong campaign')
 })
+
+for (const keepCopy of [true, false]) {
+  test('competing multitrack edits preserve the original when choosing ' + (keepCopy ? 'copy' : 'load'), async ({ page, context }, info) => {
+    const other = await context.newPage()
+    const open = async (tab: typeof page) => {
+      await tab.goto(pathToFileURL(resolve('dist/studio-offline.html')).href)
+      await tab.getByRole('main').getByRole('button', { name: 'Multitrack mix' }).click()
+    }
+    await open(page)
+    await page.locator('.arrange input[type=file]').setInputFiles('fixtures/audio/drums.wav')
+    const repeat = page.getByRole('button', { name: 'Repeat', exact: true }).first()
+    await repeat.click()
+    await expect(page.locator('.ar-clip')).toHaveCount(2)
+    await expect(page.locator('.ar-history')).toContainText('Saved locally')
+    await open(other)
+    if (keepCopy) await other.getByRole('button', { name: 'Toggle color theme' }).click()
+    await expect(other.locator('.ar-clip')).toHaveCount(2)
+    await repeat.click()
+    await expect(page.locator('.ar-clip')).toHaveCount(3)
+    await expect(page.locator('.ar-history')).toContainText('Saved locally')
+
+    const button = (name: string) => other.getByRole('button', { name, exact: true })
+    await button('Mix projects').click()
+    await other.getByLabel('Project name').fill(keepCopy ? 'Northstar alternate take' : 'Northstar alternate take ' + 'A'.repeat(75))
+    const dialog = other.getByRole('dialog', { name: 'Another tab saved this mix' })
+    await expect(dialog).toBeVisible()
+    await other.keyboard.press('Escape')
+    await expect(other.locator('.ar-history')).toContainText('Autosave paused')
+    await button('Resolve conflict').click()
+    await dialog.getByText('Compare versions').press('Enter')
+    await expect(dialog.getByText(/2 clips/)).toBeVisible()
+    await expect(dialog.getByText(/3 clips/)).toBeVisible()
+    await expect(dialog).toContainText('Northstar alternate take')
+    for (const width of [1440, 600, 390, 320]) {
+      await other.setViewportSize({ width, height: 720 })
+      await expect.poll(() => dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      await dialog.screenshot({ path: info.outputPath('conflict-' + width + '.png') })
+    }
+    await button(keepCopy ? 'Keep my changes as a copy' : 'Load newer changes').click()
+    await expect(dialog).toBeHidden()
+    await expect(other.locator('.ar-history')).toContainText('Saved locally')
+    await other.reload()
+    await other.getByRole('main').getByRole('button', { name: 'Multitrack mix' }).click()
+    if (keepCopy) {
+      await expect(other.locator('.ar-history')).toContainText('Northstar alternate take copy')
+      await expect(other.locator('.ar-clip')).toHaveCount(2)
+      await button('Mix projects').click()
+      await other.getByRole('button', { name: /Untitled mix.*Open/ }).click()
+    }
+    await expect(other.locator('.ar-clip')).toHaveCount(3)
+    await expect(other.locator('.ar-history')).toContainText('Untitled mix')
+  })
+}

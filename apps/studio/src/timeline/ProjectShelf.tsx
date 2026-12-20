@@ -1,13 +1,35 @@
 import { Overview } from './Overview'
 import { useEffect, useRef, useState } from 'react'
 import { Dialog, IconFolder, IconX, IconDownload, IconUpload, SleevePrint } from '@stemproof/ui'
-import { fresh, list, read, persist, importProject, exportProject, type Project } from './projects'
-import type { Session } from '../audio/arrange'
+import { fresh, list, read, projectWriter, ProjectConflict, importProject, exportProject, type Project, type Stored } from './projects'
+import { duration, type Session } from '../audio/arrange'
 
 const button = 'fc-btn fc-btn-sm fc-btn-secondary'
 type Entry = Pick<Project, 'session' | 'selected'>
+
+function MixComparison({ mix, label }: { mix: Project | Stored; label: string }) {
+  const { session, licensing } = mix
+  return (
+    <div className="ar-comparison">
+      <strong>{label} · {mix.name || 'Untitled mix'}</strong>
+      <Overview session={session} />
+      <span>
+        {session.tracks.length} {session.tracks.length === 1 ? 'track' : 'tracks'} ·{' '}
+        {session.clips.length} {session.clips.length === 1 ? 'clip' : 'clips'} ·{' '}
+        {(duration(session) / 48000).toFixed(2)} s
+      </span>
+      <span>{session.sources.map(s => s.name).join(', ') || 'No recordings'}</span>
+      {(licensing?.client || licensing?.campaign) && (
+        <span>Client {licensing.client || 'unset'} · Campaign {licensing.campaign || 'unset'}</span>
+      )}
+    </div>
+  )
+}
+
 export function useProject(active: boolean, busy: boolean, invalidate: () => void) {
   const [project, set] = useState(fresh)
+  const writer = useRef(projectWriter())
+  const [conflict, setConflict] = useState<Stored>()
   const [ready, loaded] = useState(false)
   const [dirty, mark] = useState(false)
   const [failure, fail] = useState(false)
@@ -16,6 +38,10 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
   const [open, toggle] = useState(false)
   const [working, wait] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  const comparison = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (conflict && open && !working) comparison.current?.focus()
+  }, [conflict, open, working])
   const past = useRef<Entry[]>([])
   const future = useRef<Entry[]>([])
   const { session, selected } = project
@@ -25,7 +51,10 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     let current = true
     read()
       .then((p) => {
-        if (current && p) set(p)
+        if (current && p) {
+          writer.current = projectWriter(p.revision)
+          set(p.project)
+        }
       })
       .catch(() => {
         if (current) fail(true)
@@ -37,20 +66,34 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
       current = false
     }
   }, [active, ready])
+  async function save(version = false) {
+    const write = writer.current
+    try {
+      await write(project, version)
+    } catch (e) {
+      if (write === writer.current && e instanceof ProjectConflict) {
+        setConflict(e.newer)
+        mark(true)
+        report('')
+        toggle(true)
+      }
+      throw e
+    }
+  }
   useEffect(() => {
-    if (!ready || !dirty) return
+    if (!ready || !dirty || conflict || working) return
     let current = true
     const task = setTimeout(
       () =>
-        void persist(project)
+        void save()
           .then(() => {
             if (current) {
               mark(false)
               fail(false)
             }
           })
-          .catch(() => {
-            if (current) fail(true)
+          .catch((e) => {
+            if (current && !(e instanceof ProjectConflict)) fail(true)
           }),
       100,
     )
@@ -58,7 +101,7 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
       current = false
       clearTimeout(task)
     }
-  }, [project, ready, dirty])
+  }, [project, ready, dirty, conflict, working])
   useEffect(() => {
     if (!dirty) return
     function warn(e: BeforeUnloadEvent) {
@@ -119,18 +162,35 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     try {
       await task()
     } catch (e) {
-      report(e instanceof Error ? e.message : 'Could not open local projects.')
+      if (!(e instanceof ProjectConflict)) report(e instanceof Error ? e.message : 'Could not open local projects.')
     } finally {
       wait(false)
     }
   }
-  async function switchTo(next: Project) {
-    if (dirty) await persist(project)
+  function adopt(next: Project, write: ReturnType<typeof projectWriter>) {
+    writer.current = write
     past.current = []
     future.current = []
     invalidate()
-    change(next)
+    set(next)
+    mark(false)
+    fail(false)
+    setConflict(undefined)
     toggle(false)
+  }
+  async function create(next: Project) {
+    const write = projectWriter()
+    await write(next)
+    adopt(next, write)
+  }
+  async function switchTo(next: Project) {
+    if (dirty) await save()
+    await create(next)
+  }
+  async function load(id: string) {
+    const saved = await read(id, true)
+    if (!saved) throw Error('Project unavailable.')
+    adopt(saved.project, projectWriter(saved.revision))
   }
   async function refresh() {
     show(await list())
@@ -151,14 +211,14 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
         disabled={busy || !ready}
         onClick={() => {
           toggle(true)
-          void run(refresh)
+          if (!conflict) void run(refresh)
         }}
       >
         <IconFolder size={15} />
         Mix projects
       </button>
       <Dialog.Root
-        open={open}
+        open={active && open}
         onOpenChange={(value) => {
           if (!working) toggle(value)
         }}
@@ -172,6 +232,45 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
             }}
             className="inspector inspector-wide ar-dialog"
           >
+            {conflict ? (
+              <>
+                <div className="sp-modal-head">
+                  <div>
+                    <Dialog.Title>Another tab saved this mix</Dialog.Title>
+                    <Dialog.Description>
+                      Autosave is paused. Loading the newer mix discards your edits in this tab.
+                      Save a copy to keep both versions.
+                    </Dialog.Description>
+                  </div>
+                  <Dialog.Close className={button} aria-label="Close"><IconX size={16} /></Dialog.Close>
+                </div>
+                <div className="ar-panel" inert={working}>
+                  <details>
+                    <summary ref={comparison}>Compare versions</summary>
+                    <div className="ar-comparisons">
+                      <MixComparison mix={project} label="This tab" />
+                      <MixComparison mix={conflict} label={'Saved ' + new Date(conflict.updated).toLocaleTimeString()} />
+                    </div>
+                    {JSON.stringify(session.tracks) !== JSON.stringify(conflict.session.tracks) && (
+                      <p>Track settings differ.</p>
+                    )}
+                    {JSON.stringify(session.clips) !== JSON.stringify(conflict.session.clips) && (
+                      <p>Clip placements or edits differ.</p>
+                    )}
+                  </details>
+                  {error && <p role="alert">{error}</p>}
+                  <div className="ar-import">
+                    <button className="fc-btn fc-btn-primary fc-btn-sm" onClick={() => void run(() =>
+                      create({ ...project, id: crypto.randomUUID(), name: (project.name || 'Untitled mix').slice(0, 95) + ' copy' })
+                    )}>Keep my changes as a copy</button>
+                    <button className={button} onClick={() => void run(() => load(project.id))}>
+                      Load newer changes
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+            <>
             <div className="sp-modal-head">
               <div>
                 <Dialog.Title>Mix projects</Dialog.Title>
@@ -202,7 +301,9 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                   disabled={!session.clips.length}
                   onClick={() =>
                     void run(async () => {
-                      await persist(project, true)
+                      await save(true)
+                      mark(false)
+                      fail(false)
                       await refresh()
                     })
                   }
@@ -262,12 +363,15 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                           className="ar-snapshot"
                           onClick={() =>
                             void run(async () => {
-                              const p = await read(row.id)
-                              if (!p) throw Error('Project unavailable.')
                               if (row.parent) {
-                                update(p.session, p.selected)
+                                const p = await read(row.id)
+                                if (!p) throw Error('Project unavailable.')
+                                update(p.project.session, p.project.selected)
                                 toggle(false)
-                              } else await switchTo(p)
+                              } else {
+                                if (dirty) await save()
+                                await load(row.id)
+                              }
                             })
                           }
                         >
@@ -289,6 +393,8 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                   ),
               )}
             </div>
+            </>
+            )}
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
@@ -298,7 +404,7 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     <div className="ar-history">
       <strong>{project.name || 'Untitled mix'}</strong>
       <span role="status">
-        {!ready ? 'Opening…' : failure ? 'Storage unavailable' : dirty ? 'Saving…' : 'Saved locally'}
+        {!ready ? 'Opening…' : conflict ? 'Autosave paused' : failure ? 'Storage unavailable' : dirty ? 'Saving…' : 'Saved locally'}
       </span>
       <button className={button} disabled={!past.current.length} onClick={() => travel(true)}>
         Undo
@@ -325,7 +431,13 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     strip,
     update,
     select: (selected: number) => change({ selected }),
-    warning: failure && (
+    warning: conflict ? (
+      <p className="sp-alert" role="alert">
+        This tab has unsaved changes.{' '}
+        <button className={button} onClick={() => toggle(true)}>Resolve conflict</button>{' '}
+        <button className={button} onClick={() => exportProject(project)}>Download project</button>
+      </p>
+    ) : failure && (
       <p className="sp-alert" role="alert">
         Local storage failed. Download your project before leaving.{' '}
         <button className={button} onClick={() => exportProject(project)}>

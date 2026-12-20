@@ -452,3 +452,11 @@
   .ar-handoff-head .ar-track strong { font-size:15px; }
   .ar-handoff .ar-consent { align-items:flex-start; }
 }
+.ar-comparisons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+.ar-comparison { display: grid; align-content: start; gap: 6px; }
+.ar-comparison .ar-overview { padding: 4px; background: var(--audio-surface); border-radius: 6px; }
