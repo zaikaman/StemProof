@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  AppShell, IconAlert, SleevePrint, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
+  AppShell, productionPackage, IconAlert, SleevePrint, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
   purchaseFileName, reviewKit, reviewRequest, reviewStatus, submitDecision, testnetTxUrl, Unavailable,
   type ClientSession, type ReviewDecision,
 } from '@stemproof/ui'
@@ -27,6 +27,8 @@ export default function ClientReview({ token }: { token: string }) {
   const resume = useRef(false)
   const [time, seek] = useState(0)
   const [authorName, name] = useState('')
+  const [unresolved,filterOpen]=useState(false)
+  const [replyId,reply]=useState('')
   const [commentsByVersion, write] = useState<Record<string, string>>({})
   const [notesByVersion, setNote] = useState<Record<string, string>>({})
   const [busy, wait] = useState(false)
@@ -37,7 +39,9 @@ export default function ClientReview({ token }: { token: string }) {
   const body = version ? commentsByVersion[version.id] ?? '' : ''
   const note = version ? notesByVersion[version.id] ?? '' : ''
   const duration = version?.durationSeconds ?? 0
-  const comments = data?.comments.filter(c => c.versionId === version?.id) ?? []
+  const thread=data?.comments.filter(c=>c.versionId===version?.id)??[]
+  const replying=thread.find(c=>c.id===replyId)
+  const comments=thread.filter(c=>!unresolved||!c.resolved)
   const versionTag = (id: string | null | undefined) => {
     if (!id) return undefined
     const match = data?.versions.find(v => v.id === id)
@@ -101,10 +105,11 @@ export default function ClientReview({ token }: { token: string }) {
   async function decide(decision: ReviewDecision['decision']) {
     if (!version || !data) return
     const result = await submitDecision(token, { decision, versionId: version.id, authorName, note })
-    setData({ ...data, ...result, decisionVersionId: version.id, decisionAuthor: authorName, decisionNote: note })
+    const decisions=[...(data.decisions??[]),{status:decision,versionId:version.id,decidedAt:result.decidedAt!,authorName,note,previewHash:null}]
+    setData({ ...data, decisions, ...result, decisionVersionId: version.id, decisionAuthor: authorName, decisionNote: note })
     setNote(prev => ({ ...prev, [version.id]: '' }))
   }
-  async function deliver(action: 'verify' | 'wav' | 'brief' | 'kit') {
+  async function deliver(action: 'verify' | 'wav' | 'brief' | 'kit' | 'backup' | 'package') {
     // Recheck access even for locally assembled setup files.
     const latest = await fetchReview(token)
     if (!latest.deliverableAllowed || !latest.reviewKitJson || !latest.briefJson) throw new Unavailable()
@@ -121,11 +126,20 @@ export default function ClientReview({ token }: { token: string }) {
       return download(new File([reviewKit(enc.encode(kit.policy), enc.encode(kit.validators))],
         purchaseFileName(hash, 'review-kit')))
     }
+    const filename=latest.multitrack?
+      latest.campaignLabel.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,75)+'-'+hash.slice(0,12)+'-master.wav':
+      purchaseFileName(hash,'private')
+    const backup=latest.multitrack && (action==='verify'||action==='backup'||action==='package')?
+      new File([await (await reviewRequest(token,'/evidence')).blob()],filename.replace(/\.wav$/,'.stpf')):undefined
+    if(action==='backup' && backup)return download(backup)
     const response = await reviewRequest(token, '/deliverable')
-    const wav = new File([await response.blob()], purchaseFileName(hash, 'private'), { type: 'audio/wav' })
+    const wav = new File([await response.blob()], filename, { type: 'audio/wav' })
     if (action === 'wav') return download(wav)
+    if(action==='package' && backup){
+      return download(productionPackage(filename.replace(/-master\.wav$/,''),new Uint8Array(await wav.arrayBuffer()),new Uint8Array(await backup.arrayBuffer())))
+    }
     openVerifier({
-      wav,
+      wav,...(backup?{backup}:{}),
       brief,
       policy: new File([kit.policy], purchaseFileName(hash, 'brief').replace(/-brief\.json$/, '-policy.json'), { type: 'application/json' }),
       validators: new File([kit.validators], purchaseFileName(hash, 'brief').replace(/-brief\.json$/, '-validators.toml'), { type: 'text/plain' }),
@@ -184,7 +198,7 @@ export default function ClientReview({ token }: { token: string }) {
                   onPlay={() => play(true)} onPause={() => play(false)} onEnded={() => jump(0)} />}
                 <button className={'play' + (playing ? ' playing' : '')} aria-label={playing ? 'Pause' : 'Play'}
                   disabled={!audio} onClick={() => playing ? player.current?.pause() : void player.current?.play().catch(report)} />
-                <div className="now"><span className="now-label">{audio ? 'Preview' : 'Loading…'}</span>
+                <div className="now"><span className="now-label">{audio ? (data.multitrack?'Master':'Preview') : 'Loading…'}</span>
                   <time className="numeric">{formatAudioTime(time)}</time></div>
                 <div className="timeline">
                   {audio && <Wave pcm={audio.samples} count={240} played={time / duration} />}
@@ -219,9 +233,11 @@ export default function ClientReview({ token }: { token: string }) {
               <section className="fc-band">
                 <h2>Feedback</h2>
                 <label>Your name<input className="sp-input" disabled={busy} required value={authorName} maxLength={80} autoComplete="name" onChange={e => name(e.target.value)} /></label>
+                {replying && <p>Replying to {replying.authorName} · {replying.body} <button className={secondary} onClick={()=>reply('')}>Cancel reply</button></p>}
                 <label>Comment<input className="sp-input" disabled={busy} onFocus={() => player.current?.pause()} value={body} maxLength={1500} onChange={e => write({ ...commentsByVersion, [version.id]: e.target.value })} /></label>
                 <button className={secondary} disabled={disabled || !body.trim() || !audio} onClick={() => run(async () => {
-                  const created = await postComment(token, { versionId: version.id, authorName, timestampMs: Math.round(time * 1000), body })
+                  const created = await postComment(token, { versionId: version.id, authorName, timestampMs: Math.round(time * 1000), body, ...(replying?{replyTo:replying.id}:{}) })
+                  reply('')
                   setData({ ...data, comments: [...data.comments, created] })
                   write(prev => ({ ...prev, [version.id]: '' }))
                   show('Comments')
@@ -229,15 +245,30 @@ export default function ClientReview({ token }: { token: string }) {
               </section>
               <section className="fc-band" hidden={view !== 'Comments'}>
                 <h2>Comments · {version.label}</h2>
-                {!comments.length && <p>No comments yet.</p>}
+                {!!thread.length && <label><input type="checkbox" checked={unresolved} onChange={()=>filterOpen(!unresolved)}/> Unresolved only</label>}
+                {!comments.length && <p>{thread.length?'All comments resolved.':'No comments yet.'}</p>}
                 {comments.map(c => <div className="cr-comment" key={c.id}>
                   <button onClick={() => jump(c.timestampMs / 1000)}>{formatAudioTime(c.timestampMs / 1000)}</button>
-                  <div><strong>{c.authorName}</strong><p>{c.body}</p></div>
+                  <div>
+                    <strong>{c.authorName}</strong>
+                    {c.replyTo && <p className="sp-field-hint">Reply to {thread.find(p=>p.id===c.replyTo)?.body}</p>}
+                    <p>{c.body}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <button className={secondary} disabled={busy} onClick={()=>{jump(c.timestampMs/1000);reply(c.id);show('Listen')}}>Reply</button>
+                      <button className={secondary} disabled={busy} onClick={()=>run(async()=>{
+                        await reviewRequest(token,'/comments/'+c.id+'/state',{resolved:!c.resolved})
+                        setData({...data,comments:data.comments.map(row=>row.id===c.id?{...row,resolved:!row.resolved}:row)})
+                      })}>{c.resolved?'Reopen':'Resolve'}</button>
+                    </div>
+                  </div>
                 </div>)}
               </section>
               <section className="fc-band" hidden={view !== 'Listen'}>
                 <h2>Decision · {version.label}</h2>
                 {data.decisionNote && <p>{data.decisionNote}</p>}
+                {!!data.decisions?.length && <details><summary>Decision history · {data.decisions.length}</summary>
+                  {data.decisions.map((d,i)=><p key={i}>{new Date(d.decidedAt).toLocaleString()} · {versionTag(d.versionId)} · {reviewStatus[d.status]} · {d.authorName} {d.note}</p>)}
+                </details>}
                 {!mismatch && data.deliverableAllowed && data.deliveryVersionId && data.deliveryVersionId !== version.id &&
                   <p className="sp-alert sp-alert-warn">Approving {versionTag(version.id)} will lock downloads.
                     {' '}This link only licenses {versionTag(data.deliveryVersionId)}.</p>}
@@ -246,21 +277,31 @@ export default function ClientReview({ token }: { token: string }) {
                   <button className={primary} disabled={disabled} onClick={() => run(() => decide('approved'))}>Approve</button>
                   <button className={secondary} disabled={disabled} onClick={() => run(() => decide('changes_requested'))}>Request changes</button>
                 </div>
-                <p className="sp-field-hint">{!authorName.trim() ? 'Enter your name to comment or decide.' : 'A new decision replaces the previous one.'}</p>
+                <p className="sp-field-hint">{!authorName.trim() ? 'Enter your name to comment or decide.' : 'The latest decision applies. Names are self-reported.'}</p>
               </section>
             </div>
-            {data.deliverableAllowed && data.txHash && <section hidden={view !== 'Delivery'} className="fc-band cr-delivery">
-              {!mismatch && <h2>Licensed delivery · {deliveryLabel}</h2>}
+            {data.deliverableAllowed && data.txHash && <section hidden={view !== 'Delivery'} className="fc-band cr-delivery" data-multi={!!data.multitrack}>
+              {!mismatch && <h2>{data.multitrack?'Licensed delivery':'Licensed delivery · '+deliveryLabel}</h2>}
               {mismatch ? view === 'Delivery' && warning : <p>Checked against the brief and trust files supplied with this review link and the <a href={testnetTxUrl(data.txHash)} target="_blank" rel="noreferrer">Stellar Testnet payment</a>.
                 {' '}These inputs come from the producer. Confirm the brief and trust files independently before use.</p>}
-              <div className="cr-row">
-                <button disabled={busy || mismatch} className={primary} onClick={() => run(() => deliver('wav'))}>Download WAV</button>
+              {data.multitrack && !mismatch && <div className="cr-pair">
+                <SleevePrint id={data.orderDigest??data.txHash}/>
+                <div><strong>Keep the master and backup together</strong>
+                <p>Open both files in the verifier. The private backup includes the original recordings and agreements. Share only the WAV for listening.</p></div>
+              </div>}
+              <div className="cr-row" hidden={!data.multitrack}>
+                {data.multitrack && <button disabled={busy||mismatch} className={primary} onClick={()=>run(()=>deliver('package'))}>Download private ZIP</button>}
+                {data.multitrack && <button className={secondary} disabled={busy||mismatch} onClick={()=>run(()=>deliver('verify'))}>Verify this edition</button>}
+              </div>
+              <div className="cr-row cr-separate">
+                <button disabled={busy || mismatch} className={data.multitrack?secondary:primary} onClick={() => run(() => deliver('wav'))}>Download WAV</button>
+                  {data.multitrack && <button disabled={busy || mismatch} className={secondary} onClick={()=>run(()=>deliver('backup'))}>Download private backup</button>}
                 <button disabled={busy || mismatch} className={secondary} onClick={() => run(() => deliver('brief'))}>Download brief</button>
                 <button disabled={busy || mismatch} className={secondary} onClick={() => run(() => deliver('kit'))}>Download review kit</button>
               </div>
               {!mismatch && <div className="cr-row">
                 <a className={secondary} href="./downloads/verifier.html" download>Offline verifier</a>
-                <button className="cr-verify" disabled={busy} onClick={() => run(() => deliver('verify'))}>Verify deliverable in offline verifier</button>
+                {!data.multitrack && <button className="cr-verify" disabled={busy} onClick={() => run(() => deliver('verify'))}>Verify deliverable in offline verifier</button>}
               </div>}
             </section>}
             {busy && <p role="status" className="fc-band">Updating review…</p>}

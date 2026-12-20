@@ -21,7 +21,7 @@ interface WarmWorker {
   initialized: boolean
 }
 
-function verify(
+export function verify(
   request: Request,
   signal: AbortSignal,
   getWorker: () => WarmWorker,

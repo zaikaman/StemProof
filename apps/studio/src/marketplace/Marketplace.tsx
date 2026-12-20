@@ -1,3 +1,4 @@
+import { ReportRecording } from '../catalog/ReportRecording'
 import { RecordingCover } from '../catalog/RecordingCover'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PayoutWallet } from '@stemproof/stellar'
@@ -438,7 +439,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
             ]} />
         }
       >
-        <p>Listen to previews and check edit permissions before you mix.</p>
+        <p>Listen to previews and check edit permissions before you mix. <a href="#studio?mode=arrange&browse">Browse multitrack recordings</a></p>
       </StudioHeading>
 
       <section className="fc-band mp-filters" aria-label="Filter stems" onKeyDown={e => {
@@ -820,6 +821,7 @@ export function Marketplace({ inStudio, wallet, onAddToStudio }: MarketplaceProp
                     {previewOnly && <p>Checkout requires permission to distribute the mix and hand off the source recording.</p>}
                     {(previewOnly || lockedLabels.length > 1) && <p>Locked · {lockedLabels.join(', ')}</p>}
                     <p className="terms-copy">{stem.agreement}</p>
+                    {stem.id.length===36 && <ReportRecording id={stem.id}/>}
                     {stem.tags?.length ? <p>{stem.tags.join(' · ')}</p> : null}
                   </details>
 

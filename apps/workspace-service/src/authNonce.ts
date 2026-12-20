@@ -5,6 +5,7 @@ import type postgres from 'postgres'
 import { z } from 'zod'
 
 export const AUTH_ACTIONS = [
+  'report_recording',
   'unlist_stem',
   'update_profile',
   'download_original',

@@ -1,23 +1,39 @@
 import { arrangementLimits, importRecording as decode } from '@stemproof/generated/stemproof.js'
 
-export type Recording = { listing?: import('../catalog/arrangement').Listing; name: string; channels: number; frames: number; pcm: Uint8Array; id: string }
-export type Channel = { gain: number; pan: number; mute: boolean }
-export type Placement = { source: number; track: number; start: number; from: number; to: number }
+export type Recording = {
+  listing?: import('../catalog/arrangement').Listing
+  name: string
+  channels: number
+  frames: number
+  pcm: Uint8Array
+  id: string
+}
+export type Channel = { label?: string; gain: number; pan: number; mute: boolean }
+export type Placement = {
+  fadeIn?: number
+  fadeOut?: number
+  label?: string
+  source: number
+  track: number
+  start: number
+  from: number
+  to: number
+}
 export type Session = { sources: Recording[]; tracks: Channel[]; clips: Placement[] }
-type Limits = Record<'sources'|'tracks'|'clips'|'bytes'|'frames'|'unity'|'pan', number>
+type Limits = Record<'sources' | 'tracks' | 'clips' | 'bytes' | 'frames' | 'unity' | 'pan', number>
 let cached: Limits | undefined
-export const getLimits = (): Limits => cached ??= JSON.parse(arrangementLimits()) as Limits
+export const getLimits = (): Limits => (cached ??= JSON.parse(arrangementLimits()) as Limits)
 export const channel = (): Channel => ({ gain: getLimits().unity, pan: 0, mute: false })
-export const duration = (s: Session) => Math.max(0, ...s.clips.map(c => c.start + c.to - c.from))
+export const duration = (s: Session) => Math.max(0, ...s.clips.map((c) => c.start + c.to - c.from))
 
 export async function importRecording(file: File): Promise<Recording> {
   if (file.size > getLimits().bytes) throw Error('This recording exceeds the import limit.')
   const buffer = await file.arrayBuffer()
 
   try {
-    const {digest,channels,frames,offset} = JSON.parse(decode(new Uint8Array(buffer)))
-    const pcm = new Uint8Array(buffer.slice(offset,offset+frames*channels*2))
-    return {id:digest,name:file.name,channels,frames,pcm}
+    const { digest, channels, frames, offset } = JSON.parse(decode(new Uint8Array(buffer)))
+    const pcm = new Uint8Array(buffer.slice(offset, offset + frames * channels * 2))
+    return { id: digest, name: file.name, channels, frames, pcm }
   } catch {
     throw Error('Choose an original mono or stereo 48 kHz, 16-bit PCM WAV up to 120 seconds.')
   }
@@ -25,7 +41,13 @@ export async function importRecording(file: File): Promise<Recording> {
 
 export function pack(s: Session) {
   const size = s.sources.reduce((sum, source) => sum + source.pcm.length, 0)
-  if (size > getLimits().bytes || s.sources.length > getLimits().sources || s.tracks.length > getLimits().tracks || s.clips.length > getLimits().clips) throw Error('This mix is too large. Remove a recording or clip and try again.')
+  if (
+    size > getLimits().bytes ||
+    s.sources.length > getLimits().sources ||
+    s.tracks.length > getLimits().tracks ||
+    s.clips.length > getLimits().clips
+  )
+    throw Error('This mix is too large. Remove a recording or clip and try again.')
   const packed = new Uint8Array(1 + size + 5 * s.sources.length)
   const data = new DataView(packed.buffer)
   packed[0] = s.sources.length
@@ -36,9 +58,10 @@ export function pack(s: Session) {
     packed.set(source.pcm, offset + 4)
     offset += 4 + source.pcm.length
   }
-  const recipe = new Uint8Array(10 + 7 * s.tracks.length + 14 * s.clips.length)
+  const fades = s.clips.some((c) => c.fadeIn || c.fadeOut)
+  const recipe = new Uint8Array(10 + 7 * s.tracks.length + (fades ? 22 : 14) * s.clips.length)
   const v = new DataView(recipe.buffer)
-  recipe[0] = 2
+  recipe[0] = fades ? 3 : 2
   v.setUint32(2, duration(s))
   recipe[6] = s.sources.length
   recipe[7] = s.tracks.length
@@ -53,7 +76,9 @@ export function pack(s: Session) {
   for (const c of s.clips) {
     recipe[offset++] = c.source
     recipe[offset++] = c.track
-    for (const n of [c.from, c.to, c.start]) {
+    const ramp = [c.fadeIn ?? 0, c.fadeOut ?? 0]
+    if ((c.fadeIn ?? 0) + (c.fadeOut ?? 0) >= c.to - c.from) throw Error('Shorten the fades or extend the clip.')
+    for (const n of [c.from, c.to, c.start, ...(fades ? ramp : [])]) {
       if (!Number.isInteger(n) || n < 0 || n > getLimits().frames) throw Error('Check the clip times.')
       v.setUint32(offset, n)
       offset += 4

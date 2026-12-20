@@ -16,6 +16,8 @@ fn mix() -> Arrangement {
             from: 0,
             to: 2,
             start: 1023,
+            fade_in: 0,
+            fade_out: 0,
         }],
     }
 }
@@ -60,4 +62,30 @@ fn invalid_sizes_and_references_fail_closed() {
     assert_eq!(a.encode(), Err("UNUSED_SOURCE"));
     a.clips[0].start = u32::MAX;
     assert_eq!(a.encode(), Err("CLIP_RANGE"));
+}
+
+#[test]
+fn fades_cross_blocks_and_require_gain_permission() {
+    let mut a = mix();
+    a.frames = 1028;
+    a.clips[0].to = 5;
+    a.clips[0].fade_in = 2;
+    a.clips[0].fade_out = 2;
+    let bytes = a.encode().unwrap();
+    assert_eq!(bytes[0], 3);
+    assert_eq!(Arrangement::parse(&bytes).unwrap(), a);
+    assert_eq!(a.required_flags(&[5]).unwrap(), [8 | 16]);
+    let data = [0, 64].repeat(5);
+    let (pcm, _) = a.render(&[Source::new(&data, 1).unwrap()]).unwrap();
+    let levels: Vec<_> = pcm[4092..]
+        .chunks_exact(4)
+        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+        .collect();
+    assert_eq!(levels, [0, 8192, 16384, 8192, 0]);
+    a.clips[0].fade_out = 3;
+    assert_eq!(a.encode(), Err("CLIP_RANGE"));
+    let mut redundant = bytes;
+    let end = redundant.len();
+    redundant[end - 8..].fill(0);
+    assert_eq!(Arrangement::parse(&redundant), Err("NON_CANONICAL_RECIPE"));
 }

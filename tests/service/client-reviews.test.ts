@@ -110,6 +110,14 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
     const list = await app.request(base + '?' + new URLSearchParams(await auth('list_reviews')))
     const reviews = await list.json()
     expect(reviews[0]).toMatchObject({ commentCount: 1, comments: [note], status: 'approved' })
+    expect(reviews[0].decisions).toMatchObject([{status:'changes_requested',versionId},{status:'approved',versionId}])
+    const commentId=reviews[0].comments[0].id
+    for(const resolved of [true,false]){
+      const response=await post(path+'/comments/'+commentId+'/state',{resolved})
+      expect(await response.json()).toMatchObject({id:commentId,resolved})
+    }
+    expect((await post(path+'/comments',{...note,replyTo:commentId,body:'Done'})).status).toBe(201)
+    expect((await post(path+'/comments',{...note,replyTo:versionId})).status).toBe(400)
     expect(JSON.stringify(reviews)).not.toContain(token)
     const revoke = base + '/' + id + '/revoke'
     expect((await post(revoke, await auth('revoke_review', Keypair.random(), id))).ok).toBe(false)
@@ -119,6 +127,8 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
     expect((await post(path + '/decision', { decision: 'approved', versionId: other, authorName: 'Editor' })).status).toBe(400)
     await sql`update review_links set expires_at=now() where id=${expired.id}`
     expect((await app.request(base + '/' + expired.token)).status).toBe(410)
+    const [access] = await sql`select last_expired_access from review_links where id=${expired.id}`
+    expect(access?.last_expired_access).toBeTruthy()
     await pruneReviews(sql, storage)
     expect((await app.request(audio)).ok).toBe(true)
     expect((await post(revoke, await auth('revoke_review', owner, id))).ok).toBe(true)

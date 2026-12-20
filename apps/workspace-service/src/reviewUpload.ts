@@ -1,7 +1,7 @@
 import Busboy from 'busboy'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { deliveryLimit, MiB, reviewLimit } from './r2.ts'
+import { backupLimit, MiB, reviewLimit } from './r2.ts'
 
 export class UploadError extends Error {
   readonly status: 400 | 403 | 413
@@ -27,7 +27,7 @@ export async function receiveReview(
   try {
     parser = Busboy({
       headers: { 'content-type': type },
-      limits: { fields: 1, files: 7, fieldSize: MiB, fileSize: deliveryLimit + 1 },
+      limits: { fields: 1, files: 7, fieldSize: MiB, fileSize: backupLimit + 1 },
     })
   } catch { throw invalid }
 
@@ -50,7 +50,7 @@ export async function receiveReview(
   })
   parser.on('file', (name, stream) => {
     stream.on('error', () => fail(invalid))
-    stream.on('limit', () => fail(new UploadError('File exceeds 96 MiB', 413)))
+    stream.on('limit', () => fail(new UploadError('File exceeds 149 MiB', 413)))
     if (!gotMetadata) {
       stream.resume()
       return fail(invalid)

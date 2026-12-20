@@ -139,6 +139,7 @@ export function ProjectManager({
     {error && <p role="alert">{error}</p>}
     <div inert={busy} aria-busy={busy} className="project-body" data-browsing={browsing}>
       <div className="project-list">
+          <a className={secondary} onClick={close} href="#studio?mode=arrange&projects">Mix projects</a>
         <button className={secondary} onClick={() => {
           fail('')
           browse(false)

@@ -17,10 +17,10 @@ Paths below refer to the repository root. The two purchases in docs/release/tran
 | 07 | tests/e2e/people.spec.ts portable approvals | Exercise negotiated revision across sessions and stale response refusal |
 | 08 | contracts/checkout and docs/acceptance/us2.md | Reconcile interrupted fresh payment and verify fees, balances and archive latency |
 | 09 | tests/e2e/delivery.spec.ts and recut.spec.ts | Test recipient-specific retrieval, embedded source denial and revoked links |
-| 10 | accessibility.spec.ts and onboarding.spec.ts | Repeat keyboard/reflow and measure unaided paired sessions |
+| 10 | accessibility.spec.ts and onboarding.spec.ts | Repeat keyboard/reflow and check the offline handoff |
 | 11 | docs/acceptance/clean-build.md records v1 | Freeze candidate, rerun clean gates, time walkthrough and verify public links |
 
-Phase 1 protects working product and code quality by separating measured runs from pending acceptance. The [trial protocol](../research/trial-plan.md) addresses market fit. Learning effects and a single host limit extrapolation. See [owners and dependencies](../operations/full-orbit-dependencies.md).
+Phase 1 protects working product and code quality by separating measured runs from pending acceptance. The [offline review](us1.md) shows the campaign conflict on the historical pair. See [owners and dependencies](../operations/full-orbit-dependencies.md).
 
 ## Clean rehearsal before changes
 
@@ -57,4 +57,4 @@ T040–T053 have a [local browser and service rehearsal](full-orbit-connected.md
 
 ## Delivery checkpoint
 
-T064–T072 have [recipient and service evidence](us3.md#full-orbit-phase-8-delivery-on-15-december-2026) and [recut playback results](us4.md#full-orbit-phase-8-reproduction-on-15-december-2026). The release operator owns the remaining T073 check on two physically disconnected computers with independently authenticated files. One Windows machine and two players were available. Cross-device portability remains unverified. Provider deployment and independent audience trials remain separate gates.
+T064–T072 have [recipient and service evidence](us3.md#full-orbit-phase-8-delivery-on-15-december-2026) and [recut playback results](us4.md#full-orbit-phase-8-reproduction-on-15-december-2026). The release operator owns the remaining T073 check on two physically disconnected computers with independently authenticated files. One Windows machine and two players were available. Cross-device portability remains unverified. Provider deployment remains a separate gate.

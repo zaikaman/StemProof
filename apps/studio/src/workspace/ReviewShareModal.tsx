@@ -1,3 +1,4 @@
+import { Activity } from './Activity'
 import { useEffect, useRef, useState } from 'react'
 import { Select, SleevePrint, Unavailable, formatAudioTime, IconX, purchaseFileName, reviewStatus, fetchReview, type ProducerReview, type ReviewLink } from '@stemproof/ui'
 import { WorkspaceFile } from './WorkspaceFile'
@@ -208,6 +209,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
             {' '}Send a new review link with the matching licensed version.
           </p>}
           {r.decisionNote && <p>{r.decisionNote}</p>}
+          <Activity review={r}/>
           {r.comments.map(c => <p key={c.id}><b>{tag(c.versionId)} · {formatAudioTime(c.timestampMs / 1000)} · {c.authorName}</b> {c.body}</p>)}
           <div className="sg-row">
             <span className="sp-field-hint">{r.revoked ? 'Revoked' : (expired ? 'Expired ' : 'Expires ') + new Date(r.expiresAt).toLocaleString()}</span>

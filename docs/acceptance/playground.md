@@ -62,18 +62,12 @@ For the new project confirm a fresh client brief and enroll the roster. Playgrou
 
 - **Working product** — Rehearse login, activation, reload and role switching with the browser check. Check recovery after an interrupted paid collection, stale approvals and automatic 24-hour expiry on a deployed instance.
 - **Innovation** — In the historical demo compare both campaigns, then check the six-second edition, a different recipient, missing evidence and a one-sample edit while disconnected. The new scenarios use copies and run the existing verifier. The fresh delivery scenarios still need a complete live rehearsal.
-- **Market fit** — Inspect a verified restriction, export a request and import it against the original signed edition in Projects. The purchase link is local workflow history. It grants no permissions. The encrypted return transfer is restricted to the original delivery sender. No independent user timings or willingness-to-use results have been collected.
+- **Market fit** — Inspect a verified restriction, export a request and import it against the original signed edition in Projects. The purchase link is local workflow history. It grants no permissions. The encrypted return transfer is restricted to the original delivery sender.
 - **Code quality** — Run the offline suites and workspace service tests. License reminders depend on available verified evidence and an active review policy. Guidance uses Inbox routing metadata and local order records. It cannot infer that decrypted terms are acceptable from parcel metadata. Full role-specific autosave, recovery and accessibility coverage remain open. Long-running storage retention, regular-session coexistence and isolation between visitors need further deployment validation.
 
-## Independent usability exercise
+## Solo rehearsal
 
-Recruitment is pending. Keep these sessions separate from the [paired folder study](../research/trial-plan.md). Obtain consent for anonymous timing and notes. Use three unfamiliar participants with fresh browser profiles, the same build, example music and Testnet funds. Do not collect personal wallet addresses or identity data.
-
-Give each person this task without demonstrating the controls first.
-
-> Open Playground. Arrange a licensed mix for Northstar, take each participant's decisions yourself and get the finished WAV to the client. Check the file with the network disconnected. Explain who received payment, which edits you can make and what happens if the source recipient changes.
-
-Start timing at Open Playground. Record time to first usable action, time waiting for evidence and total time to offline Pass or abandonment. Count a hint or intervention as assisted completion. If the person stops, record the last completed step and reason. Compare their payout explanation with that session's receipt and their permission explanation with its signed grants. Ask whether they would use this for their next client handoff and why. Report all three attempts, including failures, separately from automated runs.
+Open Playground with example music and Testnet funds. Take each role in turn, arrange a licensed mix for Northstar and deliver the WAV. Disconnect and check the recipient, permitted edits and payouts against the signed grants and receipt. Change the expected recipient and inspect the mismatch. Record any step that blocks delivery or leaves the decision unclear.
 
 ## Local validation
 

@@ -62,8 +62,6 @@ I searched the title/description portion of 957 project YAML entries in the [Lum
 
 **Adoption boundary.** [SoundCloud](https://help.soundcloud.com/hc/en-us/articles/39687296360091-Verify-your-Rights-for-Monetization-Distribution) requests actual agreements and places restrictions on nonexclusive material. [Soundstripe](https://www.soundstripe.com/knowledge/licensing-usage/proof-of-license) supplies project-specific evidence and [sells single-use licenses](https://www.soundstripe.com/knowledge/plans-coverage/pricing-faq). Those are evidence of a real transaction and paperwork, with no evidence yet that a producer will switch payment rails. Include human-readable terms, names disclosed by consent, the receipt and a printable summary. No assumed distributor integration. Never redistribute isolated third-party samples unless expressly allowed. See [Splice terms](https://splice.com/terms). Build the demo with original, deliberately redistributable parts.
 
-**Commercial test.** Find three small studios that already pay collaborators. Ask each to reconstruct the evidence for the most recent real commission, then try a version change with this package. Time both tasks including wallet setup. A proposed decision threshold is two unaided handoffs, at least one request to use it on another job and no recurring objection to artist payouts. If users value the report but reject the wallet, test studio-funded checkout first. No interviews or adoption are claimed.
-
 ## 4. Feasibility of offline settlement evidence
 
 The exact hash path is what makes this worth attempting. The network does not supply a per-transaction Merkle branch here. [Stellar documentation issue 2611](https://github.com/stellar/stellar-docs/issues/2611) describes that distinction. The path below is a proposed composition of verified source-level primitives. It is not a tested proof implementation.
@@ -127,7 +125,7 @@ Each stream had 64 records in each sampled checkpoint. Units are bytes. These 25
 | 5–6 · Dec 19–20 | Finish archive assembler, local persistence and offline verifier with a real fixture. |
 | 7–8 · Dec 21–22 | Build a single musical scene, export and re-render. Prove a fresh edit from an earlier purchase on a second machine. |
 | 9–10 · Dec 23–24 | Complete the checkout, evidence status, private handoff, public listening file and human-readable receipt. |
-| 11–12 · Dec 25–26 | Run buyer trials if available, test mutation cases and compatibility, capture final real receipts. Recruit testers earlier given the holiday. |
+| 11–12 · Dec 25–26 | Test mutation cases and compatibility, then capture final real receipts. |
 | 13 · Dec 27 | Fresh clone on another machine, pin dependencies, record fees and hashes. Freeze scope. |
 | 14 · Dec 28 | Submit an initial complete build, source links, evidence, limitations and 90-second video. |
 | 15 · Dec 29 | Verify the posted entry, repeat the cold start and reserve the day for defects. Target final submission before 20:00 Bangkok. |

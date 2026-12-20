@@ -124,3 +124,30 @@ ALTER TABLE catalog_stems DROP CONSTRAINT IF EXISTS catalog_stems_allowed_flags_
 ALTER TABLE catalog_stems ADD CONSTRAINT catalog_stems_allowed_flags_check CHECK (
   allowed_flags BETWEEN 0 AND CASE WHEN slot IS NULL THEN 1023 ELSE 255 END
 );
+
+CREATE TABLE IF NOT EXISTS review_decisions (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  review_id uuid NOT NULL REFERENCES review_links(id) ON DELETE CASCADE,
+  version_id uuid REFERENCES review_versions(id) ON DELETE CASCADE,
+  status text NOT NULL CHECK (status IN ('approved','changes_requested')),
+  author_name text NOT NULL,
+  note text NOT NULL,
+  decided_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS review_decision_history ON review_decisions(review_id,id);
+
+ALTER TABLE review_comments
+  ADD COLUMN IF NOT EXISTS reply_to uuid REFERENCES review_comments(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS resolved boolean NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS recording_reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  stem_id uuid NOT NULL REFERENCES catalog_stems(id),
+  reporter_wallet text NOT NULL,
+  statement text NOT NULL,
+  submitted_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_at timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS recording_report_open
+  ON recording_reports(stem_id, reporter_wallet) WHERE reviewed_at IS NULL;
+ALTER TABLE review_links ADD COLUMN IF NOT EXISTS last_expired_access timestamptz;

@@ -1,0 +1,43 @@
+import 'fake-indexeddb/auto'
+import { readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { expect, test } from 'vitest'
+import { initSync, licenseOrderDigest } from '@stemproof/generated/stemproof.js'
+import type { Saved } from './arrangement'
+import { backupMix, history, restoreMix } from './mixRecovery'
+
+test('encrypted multitrack recovery retains the historical purchase, requires the payer and rechecks settlement', async () => {
+  initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
+  const read = (name: string) => readFileSync('fixtures/receipts/arrangement/' + name)
+  const { purchase, privateTerms, edition } = JSON.parse(read('manifest.json').toString())
+  const policy = read('policy.json')
+  const order = { purchase, privateTerms, profile: JSON.parse(policy.toString()).epoch }
+  const account = purchase.payer
+  const saved: Saved = {
+    account,
+    txHash: edition.transactionHash,
+    digest: Buffer.from(licenseOrderDigest(new TextEncoder().encode(JSON.stringify(purchase)))).toString('hex'),
+    order,
+    ids: purchase.items.map(() => randomUUID()),
+    recipe: new Uint8Array(Buffer.from(edition.recipe, 'hex')),
+    brief: JSON.parse(read('brief.json').toString()),
+    setup: {
+      policy: new Uint8Array(policy),
+      validators: new Uint8Array(readFileSync('fixtures/trust/validators.toml')),
+    },
+    expires: Number(JSON.parse(read('attempt.json').toString()).maxTime),
+    state: 'settled',
+    created: Date.now(),
+  }
+  const password = randomUUID()
+  const file = new File([await backupMix(saved, password)], 'purchase.sporder')
+  expect(await file.text()).not.toContain(privateTerms[0].agreement)
+  await expect(restoreMix(file, password, 'wrong')).rejects.toThrow()
+  await expect(restoreMix(file, randomUUID(), account)).rejects.toThrow()
+  expect(await history(account)).toHaveLength(0)
+  await restoreMix(file, password, account)
+  await restoreMix(file, password, account)
+  expect(await history(account)).toMatchObject([
+    { txHash: saved.txHash, digest: saved.digest, state: 'pending', ids: saved.ids, recipe: saved.recipe },
+  ])
+})

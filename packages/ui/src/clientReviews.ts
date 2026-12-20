@@ -1,4 +1,6 @@
 export type ReviewComment = {
+  replyTo?:string|null
+  resolved?:boolean
   id: string
   versionId: string
   timestampMs: number
@@ -23,11 +25,13 @@ export type Feedback = {
   decisionNote: string | null
   deliveryVersionId: string | null
   versions: { id: string; label: string; notes: string; durationSeconds: number; versionNumber: number }[]
+  decisions?: { status:ReviewDecision['decision']; versionId:string|null; decidedAt:string; authorName:string; note:string; previewHash:string|null }[]
   comments: ReviewComment[]
   commentCount: number
 }
-export type ProducerReview = Feedback & { id: string; revoked: boolean }
+export type ProducerReview = Feedback & { id: string; revoked: boolean; lastExpiredAccess?:string|null }
 export type ClientSession = Feedback & {
+  multitrack?:boolean
   deliverableAllowed: boolean
   orderDigest: string | null
   txHash: string | null

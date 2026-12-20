@@ -1,3 +1,6 @@
+import { liveQuery } from 'dexie'
+import { history, type Saved } from '../catalog/arrangement'
+import { Orders } from '../catalog/MixLicense'
 import { useEffect, useState } from 'react'
 import { IconWallet, IconDownload, IconExternalLink, SoundField, StatusBadge, StudioHeading, testnetTxUrl } from '@stemproof/ui'
 import { RecordingCover } from '../catalog/RecordingCover'
@@ -31,6 +34,12 @@ const timestamp = (seconds: number) => new Date(seconds * 1000).toISOString().sl
 export function PurchasedLibrary({ account, orders, remote, onExport, onLicense, onOrdersChanged, busy }: Props) {
   const { setPickerOpen } = useWallet()
   const [query, search] = useState('')
+  const [mixes,setMixes]=useState<Saved[]>([])
+  useEffect(()=>{
+    if(!account)return
+    const query=liveQuery(()=>history(account)).subscribe({next:setMixes,error:()=>fail('Could not open multitrack orders.')})
+    return ()=>query.unsubscribe()
+  },[account])
   const [now, tick] = useState(Date.now)
   const [error, fail] = useState('')
   const [opening, setOpening] = useState(false)
@@ -40,19 +49,23 @@ export function PurchasedLibrary({ account, orders, remote, onExport, onLicense,
   }, [])
   const settled = orders.filter(j => j.account === account && j.attempt?.stage === 'confirmed')
   const term = query.trim().toLowerCase()
+  const all=mixes.filter(m=>m.account===account)
+  const found=all.filter(m=>[m.brief.label,m.txHash,...(m.artists??[])].some(s=>s.toLowerCase().includes(term)))
+  const count=settled.length+all.length
   const matches = settled.filter(j => !term || [
     j.brief.label, j.clientName, j.campaignName, ...j.stems.flatMap(s => [s.title, s.artistName]),
   ].some(value => value?.toLowerCase().includes(term)))
   const elsewhere = remote.filter(r => !settled.some(j => j.txHash === r.tx_hash))
   return <>
     <StudioHeading title="Purchased library" actions={account && <div className="library-recovery-tools" key={account}>
+      <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#studio?mode=arrange&orders">Multitrack orders &amp; recovery</a>
       {orders.some(j => j.account === account) && <RecoveryDialog account={account} mode="export" disabled={opening || busy} />}
       <RecoveryDialog account={account} mode="import" disabled={opening || busy} onImported={() => onOrdersChanged?.()} />
     </div>}>
       <p>{account ? 'Private orders stay in this browser. Export a recovery file before switching devices.' : 'Track license dates and download your masters.'}</p>
     </StudioHeading>
     {error && <p role="alert">{error}</p>}
-    {!settled.length && !elsewhere.length && <section className="sp-card studio-start">
+    {!count && !elsewhere.length && <section className="sp-card studio-start">
       <SoundField scene="review" />
       <div className="sg-form">
         <h2>{account ? 'No settled licenses yet' : 'Find your licensed mixes'}</h2>
@@ -65,12 +78,16 @@ export function PurchasedLibrary({ account, orders, remote, onExport, onLicense,
         </div>
       </div>
     </section>}
-    {settled.length > 0 && <div className="sg-row library-tools">
+    {count > 0 && <div className="sg-row library-tools">
       <input type="search" className="sp-input" placeholder="Search campaign, client, recording or artist"
         aria-label="Search licenses" value={query} onChange={e => search(e.target.value)} />
-      <span role="status" className="sp-field-hint">{matches.length} of {settled.length} {settled.length === 1 ? 'license' : 'licenses'}</span>
+      <span role="status" className="sp-field-hint">{matches.length+found.length} of {count} {count === 1 ? 'license' : 'licenses'}</span>
       {term && <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => search('')}>Clear search</button>}
     </div>}
+    {found.length>0 && <section className="sp-card sg-form pw-license">
+      <h2>Multitrack orders</h2>
+      <Orders orders={found} check={row=>{location.hash='#studio?mode=arrange&orders='+row.txHash}}/>
+    </section>}
     {matches.map(j => {
       const { start, end } = licenseWindow(j)
       const status = licenseStatus(start, end, now / 1000)

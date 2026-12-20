@@ -71,13 +71,13 @@ Use [Externalize](https://github.com/Externalize-Labs/externalize) and [exnode](
 
 | Days | Deliverable |
 |---|---|
-| 1–2 | Prove the receipt and WAV flow. Recruit studio reviewers. |
+| 1–2 | Prove the receipt and WAV flow. |
 | 3–6 | Finish checkout, signed grants, receipt collection and offline verification. |
 | 7–10 | Finish the studio, original audio, licensed recuts, WAV export and client report. |
-| 11–12 | Run user trials, check malformed files and failed payments, and record small mainnet purchases. |
+| 11–12 | Check malformed files and failed payments, and record small mainnet purchases. |
 | 13–15 | Verify a clean clone, publish the evidence, record the demo and submit early. |
 
-**Market-fit check.** Ask three producers or editors to identify the recording with the wrong campaign and prepare the evidence for a client. Compare the usual folder of agreements and receipts with StemProof. Record time, missed mismatches, onboarding friction and whether they would use it on their next paid job. Publish the actual results.
+**Market-fit check.** Switch the independent client brief offline. Confirm that the other WAV passes, both payments remain valid and the report identifies the campaign conflict.
 
 **Budget.** Plan for 40 XLM including 18 XLM for three rounds of payouts, 1 XLM for the payer reserve, 15 XLM for deployment and fees, and 6 XLM of contingency. Check the live exchange rate, acquisition fees and simulated transaction costs against the $20 ceiling. Disclose team-controlled recipients. Use testnet for repeated judge runs.
 

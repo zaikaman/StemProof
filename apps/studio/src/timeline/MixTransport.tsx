@@ -1,0 +1,282 @@
+import { Overview } from './Overview'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { IconPlay, IconPause } from '@stemproof/ui'
+import { duration, getLimits, type Session, type Recording } from '../audio/arrange'
+import { seconds } from './ArrangementLane'
+
+const buffers = new WeakMap<Recording, AudioBuffer>()
+function decode(ctx: AudioContext, s: Recording) {
+  const cached = buffers.get(s)
+  if (cached) return cached
+  const buffer = ctx.createBuffer(s.channels, s.frames, 48000)
+  const input = new DataView(s.pcm.buffer, s.pcm.byteOffset, s.pcm.length)
+  for (let i = 0; i < s.channels; i++) {
+    const channel = buffer.getChannelData(i)
+    for (let j = 0; j < s.frames; j++) channel[j] = input.getInt16((j * s.channels + i) * 2, true) / 32768
+  }
+  buffers.set(s, buffer)
+  return buffer
+}
+// Analyse each side independently. A mono downmix can hide peaks in
+// hard-panned recordings or cancel opposite-phase stereo signals.
+function levels(ctx: AudioContext, source: AudioNode) {
+  const split = ctx.createChannelSplitter(2)
+  source.connect(split)
+  return [0, 1].map((i) => {
+    const meter = ctx.createAnalyser()
+    split.connect(meter, i)
+    return meter
+  })
+}
+function channel(ctx: AudioContext, output: AudioNode) {
+  const split = ctx.createChannelSplitter(2)
+  const merge = ctx.createChannelMerger(2)
+  const gains = [0, 1].map((i) => {
+    const gain = ctx.createGain()
+    split.connect(gain, i)
+    gain.connect(merge, 0, i)
+    return gain
+  })
+  merge.connect(output)
+  return { split, gains, meter: levels(ctx, merge), initialized: false }
+}
+const button = 'fc-btn fc-btn-sm fc-btn-secondary'
+export function Transport({
+  session,
+  cue,
+  active,
+  board,
+  solo,
+  selected,
+  zoom,
+  setZoom,
+  snap,
+  setSnap,
+}: {
+  cue: { seconds: number } | undefined
+  session: Session
+  active: boolean
+  board: RefObject<HTMLDivElement | null>
+  solo: number
+  selected: number
+  zoom: number
+  setZoom: (n: number) => void
+  snap: number
+  setSnap: (n: number) => void
+}) {
+  const context = useRef<AudioContext | null>(null)
+  const clock = useRef(0)
+  const buses = useRef<ReturnType<typeof channel>[]>([])
+  const [playing, play] = useState(false)
+  const [position, seek] = useState(0)
+  const [loop, cycle] = useState(false)
+  const [clip, warn] = useState(false)
+  const [error, report] = useState(false)
+  const [revision, restart] = useState(0)
+  const { sources, tracks, clips } = session
+  const length = seconds(duration(session))
+  const chosen = clips[selected]!
+  const start = loop ? seconds(chosen.start) : 0
+  const end = loop ? seconds(chosen.start + chosen.to - chosen.from) : length
+  function jump(value: number) {
+    clock.current = value
+    seek(value)
+    restart((n) => n + 1)
+  }
+  useEffect(() => {
+    if (!cue) return
+    cycle(false)
+    play(false)
+    jump(Math.min(cue.seconds, length))
+    board.current?.querySelector<HTMLInputElement>('.ar-seek input')?.focus()
+  }, [cue])
+  function toggle() {
+    if (playing) {
+      play(false)
+      return
+    }
+    try {
+      board.current?.querySelector('audio')?.pause()
+      const ctx = (context.current ??= new AudioContext())
+      void ctx.resume().catch(() => {
+        report(true)
+        play(false)
+      })
+      report(false)
+      warn(false)
+      play(true)
+    } catch {
+      report(true)
+    }
+  }
+  useEffect(
+    () => () => {
+      void context.current?.close()
+      context.current = null
+    },
+    [],
+  )
+  useEffect(() => {
+    if (!active) play(false)
+  }, [active])
+  useEffect(() => {
+    const root = board.current
+    const stop = () => play(false)
+    root?.addEventListener('play', stop, true)
+    return () => root?.removeEventListener('play', stop, true)
+  }, [board])
+  useEffect(() => {
+    if (!active) return
+    function key(e: KeyboardEvent) {
+      if (
+        e.code !== 'Space' ||
+        (e.target instanceof HTMLElement &&
+          e.target.closest('input,button,textarea,select,summary,a,[contenteditable]'))
+      )
+        return
+      e.preventDefault()
+      if (!e.repeat) toggle()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+  useEffect(() => {
+    const ctx = context.current
+    if (!ctx || !playing || !active) return
+    const master = ctx.createGain()
+    const masterMeters = levels(ctx, master)
+    master.connect(ctx.destination)
+    const channels = (buses.current = Array.from({ length: tracks.length }, () => channel(ctx, master)))
+    const offset = clock.current >= end ? start : Math.max(start, clock.current)
+    const decoded = sources.map((s) => decode(ctx, s))
+    const when = ctx.currentTime + 0.015
+    const nodes: AudioBufferSourceNode[] = []
+    for (const c of clips) {
+      const begin = Math.max(offset, seconds(c.start))
+      const stop = Math.min(end, seconds(c.start + c.to - c.from))
+      if (stop <= begin) continue
+      const node = ctx.createBufferSource()
+      node.buffer = decoded[c.source]!
+      const bus = channels[c.track]!
+      let signal: AudioNode = node
+      if (c.fadeIn || c.fadeOut) {
+        const envelope = ctx.createGain()
+        signal = node.connect(envelope)
+        const at = when + begin - offset
+        const pos = Math.round(begin * 48000) - c.start
+        const last = c.to - c.from - 1
+        const rise = c.fadeIn ?? 0
+        const fall = c.fadeOut ?? 0
+        const level = pos < rise ? pos / rise : last - pos < fall ? (last - pos) / fall : 1
+        envelope.gain.setValueAtTime(Math.max(0, level), at)
+        if (pos < rise) envelope.gain.linearRampToValueAtTime(1, at + (rise - pos) / 48000)
+        if (fall) {
+          if (pos < last - fall) envelope.gain.setValueAtTime(1, at + (last - fall - pos) / 48000)
+          envelope.gain.linearRampToValueAtTime(0, at + Math.max(0, last - pos) / 48000)
+        }
+      }
+      if (node.buffer.numberOfChannels === 1) bus.gains.forEach((g) => signal.connect(g))
+      else signal.connect(bus.split)
+      node.start(when + begin - offset, seconds(c.from) + begin - seconds(c.start), stop - begin)
+      nodes.push(node)
+    }
+    const samples = new Float32Array(masterMeters[0]!.fftSize)
+    const meters = board.current?.querySelectorAll<HTMLMeterElement>('.ar-strip meter')
+    function peak(m: AnalyserNode) {
+      m.getFloatTimeDomainData(samples)
+      let high = 0
+      for (const v of samples) high = Math.max(high, Math.abs(v))
+      return high
+    }
+    const timer = setInterval(() => {
+      const t = offset + Math.max(0, ctx.currentTime - when)
+      meters?.forEach((m, i) => {
+        m.value = Math.max(...channels[i]!.meter.map(peak))
+      })
+      if (masterMeters.some((m) => peak(m) > 1)) warn(true)
+      if (t >= end) {
+        jump(start)
+        if (!loop) play(false)
+      } else {
+        clock.current = t
+        seek(t)
+      }
+    }, 32)
+    return () => {
+      clearInterval(timer)
+      nodes.forEach((n) => {
+        n.stop()
+        n.disconnect()
+      })
+      master.disconnect()
+      meters?.forEach((m) => {
+        m.value = 0
+      })
+    }
+  }, [active, playing, clips, sources, tracks.length, start, end, loop, revision, board])
+  useEffect(() => {
+    const { unity, pan } = getLimits()
+    tracks.forEach((t, i) => {
+      const bus = buses.current[i]
+      if (!bus) return
+      const gain = t.mute || (solo >= 0 && solo !== i) ? 0 : t.gain / unity
+      bus.gains.forEach((g, j) => {
+        const value = gain * (1 - Math.max(0, j ? -t.pan : t.pan) / pan)
+        if (bus.initialized) g.gain.setTargetAtTime(value, g.context.currentTime, 0.004)
+        else g.gain.value = value
+      })
+      bus.initialized = true
+    })
+  }, [tracks, solo, playing, clips, sources, start, end, loop, revision, active])
+  useEffect(() => {
+    board.current?.style.setProperty('--position', (100 * position) / length + '%')
+  }, [position, length, board])
+  return (
+    <div className="ar-live">
+      <div className="ar-transport">
+        <button
+          className="fc-btn fc-btn-primary fc-btn-sm"
+          disabled={!active}
+          onClick={toggle}
+          aria-label={playing ? 'Pause preview' : 'Play mix'}
+        >
+          {playing ? <IconPause size={16} /> : <IconPlay size={16} />}
+        </button>
+        <span className="sp-mono">{position.toFixed(2)} s</span>
+        <div className="ar-seek">
+          <Overview session={session} selected={selected} />
+          <input
+            aria-label="Playhead"
+            type="range"
+            min={0}
+            max={length}
+            step="0.01"
+            value={position}
+            onChange={(e) => jump(+e.target.value)}
+          />
+        </div>
+        <button className={button} aria-pressed={loop} onClick={() => cycle(!loop)}>
+          Loop clip
+        </button>
+        <button className={button} aria-label="Timeline zoom" onClick={() => setZoom(zoom === 4 ? 1 : zoom * 2)}>
+          {zoom}×
+        </button>
+        <button className={button} onClick={() => setSnap(snap === 480 ? 4800 : snap === 4800 ? 24000 : 480)}>
+          Snap {snap / 48000}s
+        </button>
+      </div>
+      <button
+        className="ar-locate"
+        onClick={() => {
+          const control = board.current?.querySelector<HTMLButtonElement>('.ar-clip[aria-pressed=true]')
+          control?.scrollIntoView({ block: 'center', inline: 'nearest' })
+          control?.focus({ preventScroll: true })
+        }}
+      >
+        Show clip · {chosen.label || sources[chosen.source]?.name}
+      </button>
+      {clip && <span role="status">Clipping detected. Lower channel gains.</span>}
+      {error && <span role="alert">Preview unavailable. Render a draft to listen.</span>}
+    </div>
+  )
+}

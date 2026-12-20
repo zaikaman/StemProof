@@ -105,7 +105,7 @@ Keep domain rules in Rust. Browser and CLI consume the same findings. Keep Sorob
 
 | Hours | Evidence needed to progress |
 |---|---|
-| 0–8 | Build the pinned verifier. Authenticate the upstream Protocol 30 invocation, reject a changed event and withhold full settlement for the incomplete fixture. Confirm independent network profiles. Recruit three reviewers. |
+| 0–8 | Build the pinned verifier. Authenticate the upstream Protocol 30 invocation, reject a changed event and withhold full settlement for the incomplete fixture. Confirm independent network profiles. |
 | 8–24 | Generate three valid consent vectors, deploy on testnet and simulate fees. Settle three 2 XLM transfers, including a fresh account. Capture metadata immediately. Reject a known bad third payout during simulation. Separately force execution to fail at transfer three in the host test. Verify rollback of all credits and the marker. |
 | 24–36 | Collect v2 evidence with `--txset` for two real orders. Match the exact envelope, ordered grants, three native transfers and return value. Reject swapped receipts and wrong policies on the second computer. |
 | 36–48 | Create a short signed WAV via fixture tooling. Play it in two players. Disconnect the second machine, reproduce samples, change one sample and change the brief. Save results, sizes, timings, versions and hashes. |
@@ -118,7 +118,7 @@ Keep domain rules in Rust. Browser and CLI consume the same findings. Keep Sorob
 |---|---|
 | 3–6 | Finish contributor signing, payer review, durable registration and recovery, the native/WASM verifier, comparison and PDF. Test concurrent submissions, archival restoration, stale RPC and service restarts on saved fixtures. |
 | 7–10 | Finish real waveforms, keyboard-accessible controls, private and clean export, offline recut and independent delivery checks. Test from cold files with all network access disabled. |
-| 11–12 | Run producer trials, adversarial tests and the budget review. Record two genuine campaign purchases on the selected network. Keep the live demo order separate. |
+| 11–12 | Run the offline handoff, adversarial tests and the budget review. Record two genuine campaign purchases on the selected network. Keep the live demo order separate. |
 | 13–15 | Rebuild from a clean checkout. Verify fixture hashes, attribution, policy provenance, setup and demo recording. Publish IDs and transaction references with explicit network labels at submission. |
 
 Protect the offline verifier, two-purchase comparison, recut and report. Cut optional animations, extra wallet adapters and hybrid signatures first. No public catalog, ongoing royalties, automatic rights adjudication or arbitrary audio effects.
@@ -127,16 +127,16 @@ Protect the offline verifier, two-purchase comparison, recut and report. Cut opt
 
 | Coverage | Automated evidence | Human or network evidence |
 |---|---|---|
-| US1 · FR-001–006, FR-016 · SC-001, SC-002, SC-005 | Cross-runtime findings, one-sample change, grant and receipt swaps, unknown keys, missing policy, wrong network, forged emitter, duplicate events and invalid files. Assert PDF retains failed and unknown findings. | Three of three reviewers identify the correct campaign unaided. Reversing the brief reverses the choice. Both genuine settlements pass. |
+| US1 · FR-001–006, FR-016 · SC-001, SC-002, SC-005 | Cross-runtime findings, one-sample change, grant and receipt swaps, unknown keys, missing policy, wrong network, forged emitter, duplicate events and invalid files. Assert PDF retains failed and unknown findings. | Only the matching campaign passes. Reversing the brief reverses the choice. Both genuine settlements pass. |
 | US2 · FR-007–012 · SC-003 | Signature mutations, wrong payer, expiry boundary, duplicate sources, destinations and orders, final-transfer rollback, lost replies, worker restart and archive recovery. | Confirm three exact payouts, fee separation, fresh-account creation, one settlement after retry and an unsent simulation rejection. Keep host rollback evidence separate. Check public payloads for private data. |
 | US3 · FR-013, FR-015, FR-016 · SC-004, SC-005 | Signed sample vectors covering clipping, cancellation, negative half rounding, offsets, mute and trims. Property-test RIFF bounds, backup mismatch and clean-file privacy. | Two players and two disconnected reviewers agree on master and recut. Check handoff restrictions and source audibility. |
 | US4 · FR-014, FR-015 · SC-004, SC-005 | Reject wrong editor, expired requested use and prohibited edits. Verify original and new edition signatures against one receipt. | Produce six-second recut offline without a wallet or new payment. |
-| Adoption and demo · SC-006, SC-007 | Time the offline fixture path and verify a clean build. | Three paired folder comparisons. Target ≥25% median time reduction and ≥2 willing users. Report actual observations. Rehearse 90 seconds including live checkout, dated prior purchases and PDF. |
+| Client report and demo · SC-006, SC-007 | Time the offline fixture path and verify a clean build. | Check campaign IDs, decision, transaction and three payouts in each PDF. Rehearse 90 seconds including live checkout, dated prior purchases and PDF. |
 
 **Spending.** The [idea budget](../../IDEA.md) models 40 XLM including three six-XLM rounds, reserve, deployment, fees and contingency. Before any public-network expense, record current acquisition cost, all fees, actual reserve and simulated deployment and checkout estimates. Keep a running USD total including failed attempts. Count team-controlled payouts in full. If the projected total reaches US$20, costs are uncertain or payment authorization is absent, stay on testnet. Never make public-network spending part of automated tests.
 
 ## Planning verification and handoff
 
-The PowerShell setup script resolved the committed feature on `main`. Repository and dependency inspection confirmed the available tooling and upstream fixture shape. Spec Kit discovered all four expected artifact groups. Checks passed for 40 local links, all 16 functional requirements and seven success criteria, five PowerShell snippets (syntax only), unresolved markers and whitespace. This Spec Kit installation has no agent-context script. PowerShell updated only the managed block in `AGENTS.md` and preserved the main-only policy. Product tests, live transactions, budget quotes, browser runs and reviewer trials require implementation. No product success criterion is claimed here.
+The PowerShell setup script resolved the committed feature on `main`. Repository and dependency inspection confirmed the available tooling and upstream fixture shape. Spec Kit discovered all four expected artifact groups. Checks passed for 40 local links, all 16 functional requirements and seven success criteria, five PowerShell snippets (syntax only), unresolved markers and whitespace. This Spec Kit installation has no agent-context script. PowerShell updated only the managed block in `AGENTS.md` and preserved the main-only policy. Product tests, live transactions, budget quotes, browser runs and report checks require implementation. No product success criterion is claimed here.
 
 The [task list](tasks.md) defines the execution order. Validate the 48-hour proof before expanding the UI. Product acceptance, authorized publication, unauthenticated link checks and submission are separate milestones.

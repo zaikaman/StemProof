@@ -1,3 +1,4 @@
+import { Batch } from './Batch'
 import { useEffect, useRef, useState } from 'react'
 import {
   AppShell,
@@ -349,7 +350,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
             )
           }
         >
-          {!file && <p>Check the producer’s recording, permissions and payment against your brief and trust files.</p>}
+          {!file && <p>Can I use this file for this campaign? Check the recording, permissions and payment against your independent brief.</p>}
           {result && (
             <div className="review-verdict" role="status">
               {!(a && b) && (
@@ -388,6 +389,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
             </div>
           )}
         </StudioHeading>
+        <Batch files={session.files} />
         <section className="fc-console console-band">
           {packageError && (
             <p role="alert" className="sp-alert sp-alert-fail">

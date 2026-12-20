@@ -1,0 +1,197 @@
+import { verifyLicenseGrant, agreementDigest } from '@stemproof/generated/stemproof.js'
+import { getLimits, importRecording, type Recording, type Session } from '../audio/arrange'
+
+export type Project = { id: string; name: string; session: Session; selected: number }
+type Stored = Omit<Project, 'session'> & {
+  session: Omit<Session, 'sources'> & { sources: Omit<Recording, 'pcm'>[] }
+  updated: number
+  parent: string
+}
+let database: Promise<IDBDatabase> | undefined
+function open() {
+  return (database ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('stemproof-multitrack', 1)
+    request.onupgradeneeded = () => {
+      const db = request.result
+      db.createObjectStore('mixes', { keyPath: 'id' })
+      db.createObjectStore('audio')
+      db.createObjectStore('current')
+    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => {
+      database = undefined
+      reject(request.error)
+    }
+  }))
+}
+function result<T>(request: IDBRequest<T>) {
+  return new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+}
+export const fresh = (): Project => ({
+  id: crypto.randomUUID(),
+  name: 'Untitled mix',
+  selected: 0,
+  session: { sources: [], tracks: [], clips: [] },
+})
+function metadata(p: Project, parent = ''): Stored {
+  const sources = p.session.sources.map(({ pcm: _, ...rest }) => rest)
+  return { ...p, parent, updated: Date.now(), session: { ...p.session, sources } }
+}
+export async function list(): Promise<Stored[]> {
+  const db = await open()
+  const rows: Stored[] = await result(db.transaction('mixes').objectStore('mixes').getAll())
+  return rows.sort((a, b) => b.updated - a.updated)
+}
+export async function read(id?: string): Promise<Project | undefined> {
+  const db = await open()
+  const key = id ?? (await result(db.transaction('current').objectStore('current').get('active')))
+  if (!key) return
+  const row: Stored = await result(db.transaction('mixes').objectStore('mixes').get(key))
+  if (!row) throw Error('Project unavailable.')
+  const store = db.transaction('audio').objectStore('audio')
+  const audio = await Promise.all(row.session.sources.map((s) => result(store.get(s.id))))
+  const sources = row.session.sources.map((s, i) => {
+    const pcm = audio[i]
+    if (!pcm) throw Error('Missing recording. Open a project backup.')
+    return { ...s, pcm }
+  })
+  return { id: row.id, name: row.name, selected: row.selected, session: { ...row.session, sources } }
+}
+export async function persist(p: Project, version = false) {
+  const db = await open()
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['audio', 'mixes', 'current'], 'readwrite')
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error)
+    const audio = tx.objectStore('audio')
+    for (const s of p.session.sources) {
+      const request = audio.getKey(s.id)
+      request.onsuccess = () => {
+        if (!request.result) audio.add(s.pcm, s.id)
+      }
+    }
+    tx.objectStore('mixes').put(metadata(p))
+    if (version) tx.objectStore('mixes').add({ ...metadata(p, p.id), id: crypto.randomUUID() })
+    tx.objectStore('current').put(p.id, 'active')
+  })
+}
+export function exportProject(p: Project) {
+  const header = new TextEncoder().encode(JSON.stringify({ format: 'stemproof-mix/1', ...metadata(p) }))
+  const size = new DataView(new ArrayBuffer(4))
+  size.setUint32(0, header.length)
+  const file = new Blob([size, header, ...p.session.sources.map((s) => s.pcm.slice())])
+  const a = document.createElement('a')
+  a.download = (p.name.trim() || 'Untitled mix') + '.spmix'
+  a.href = URL.createObjectURL(file)
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+}
+
+export function original(s: Recording) {
+  const header = new DataView(new ArrayBuffer(44))
+  header.setUint32(0, 0x52494646)
+  header.setUint32(4, 36 + s.pcm.length, true)
+  header.setUint32(8, 0x57415645)
+  header.setUint32(12, 0x666d7420)
+  header.setUint32(16, 16, true)
+  header.setUint16(20, 1, true)
+  header.setUint16(22, s.channels, true)
+  header.setUint32(24, 48000, true)
+  header.setUint32(28, 96000 * s.channels, true)
+  header.setUint16(32, 2 * s.channels, true)
+  header.setUint16(34, 16, true)
+  header.setUint32(36, 0x64617461)
+  header.setUint32(40, s.pcm.length, true)
+  return new File([header, s.pcm.slice()], s.name, { type: 'audio/wav' })
+}
+
+export async function importProject(file: File): Promise<Project> {
+  const lim = getLimits()
+  const cap = 2 * 1024 * 1024
+  const bad = Error('Invalid project. Choose a complete .spmix file.')
+  if (file.size > lim.bytes + cap + 4) throw bad
+  let offset = new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0) + 4
+  if (offset > cap + 4 || file.size - offset > lim.bytes) throw bad
+  const row: Stored & { format: string } = JSON.parse(await file.slice(4, offset).text())
+  const { sources, tracks, clips } = row.session
+  const int = (v: number, max: number) => Number.isInteger(v) && v >= 0 && v <= max
+  const label = (v: string) => typeof v === 'string' && v.length <= 512
+  if (
+    row.format !== 'stemproof-mix/1' ||
+    !label(row.name) ||
+    !Array.isArray(sources) ||
+    !Array.isArray(tracks) ||
+    !Array.isArray(clips) ||
+    sources.length > lim.sources ||
+    tracks.length > lim.tracks ||
+    clips.length > lim.clips ||
+    !int(row.selected, Math.max(0, clips.length - 1)) ||
+    tracks.some(
+      (t, i) =>
+        (t.label !== undefined && !label(t.label)) ||
+        !int(t.gain, lim.unity * 2) ||
+        !int(Math.abs(t.pan), lim.pan) ||
+        typeof t.pan !== 'number' ||
+        typeof t.mute !== 'boolean' ||
+        new Set(clips.filter((c) => c.track === i).map((c) => c.source)).size !== 1,
+    ) ||
+    clips.some(
+      (c) =>
+        (c.label !== undefined && !label(c.label)) ||
+        !int(c.source, sources.length - 1) ||
+        !int(c.track, tracks.length - 1) ||
+        (c.fadeIn !== undefined && !int(c.fadeIn, lim.frames)) ||
+        (c.fadeOut !== undefined && !int(c.fadeOut, lim.frames)) ||
+        ((c.fadeIn || c.fadeOut) && (c.fadeIn ?? 0) + (c.fadeOut ?? 0) >= c.to - c.from) ||
+        !int(c.start, lim.frames) ||
+        !int(c.from, sources[c.source]!.frames) ||
+        !int(c.to, sources[c.source]!.frames),
+    )
+  )
+    throw bad
+  const recordings: Recording[] = []
+  for (const [i, s] of sources.entries()) {
+    if (
+      !label(s.name) ||
+      ![1, 2].includes(s.channels) ||
+      !int(s.frames, lim.frames) ||
+      !clips.some((c) => c.source === i)
+    )
+      throw bad
+    const end = offset + s.channels * s.frames * 2
+    const pcm = new Uint8Array(await file.slice(offset, end).arrayBuffer())
+    const rec = await importRecording(original({ ...s, pcm }))
+    if (rec.id !== s.id || recordings.some((r) => r.id === rec.id)) throw bad
+    if (s.listing) {
+      const { grant, title, artistName, agreement, grantSignature, id } = s.listing
+      if (
+        (s.listing.genre !== undefined && !label(s.listing.genre)) ||
+        (s.listing.musicalKey != null && !label(s.listing.musicalKey)) ||
+        (s.listing.bpm != null && !int(s.listing.bpm, 240)) ||
+        typeof grantSignature !== 'string' ||
+        typeof id !== 'string' ||
+        typeof title !== 'string' ||
+        typeof artistName !== 'string' ||
+        typeof agreement !== 'string' ||
+        !/^[0-9a-f-]{36}$/.test(id) ||
+        !/^[0-9a-f]{128}$/.test(grantSignature) ||
+        !verifyLicenseGrant(
+          new TextEncoder().encode(JSON.stringify(grant)),
+          Uint8Array.from(grantSignature.match(/../g)!, (v) => parseInt(v, 16)),
+        ) ||
+        Array.from(agreementDigest(agreement), (v) => v.toString(16).padStart(2, '0')).join('') !==
+          grant.agreementDigest
+      )
+        throw bad
+      if (s.listing.frames !== rec.frames || s.listing.channels !== rec.channels) throw bad
+      rec.listing = s.listing
+    }
+    recordings.push(rec)
+    offset = end
+  }
+  if (offset !== file.size) throw bad
+  return { ...fresh(), name: row.name, selected: row.selected, session: { sources: recordings, tracks, clips } }
+}

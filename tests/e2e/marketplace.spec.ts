@@ -397,7 +397,7 @@ test('Preview-only listings explain the missing permission in the catalog and ar
       if (region === profile) await artist.click()
       await expect(region.getByText('Preview only')).toHaveCount(1)
       await expect(region.getByRole('button', { name: 'Add to Studio' })).toHaveCount(0)
-      const summary = region.locator('.mp-rights summary')
+      const summary = region.locator('.mp-rights > summary')
       await summary.click()
       await expect(region.getByText(/Checkout requires permission/)).toBeVisible()
       await region.screenshot({ path: info.outputPath((region === profile ? 'artist-' : 'terms-') + width + '.png') })

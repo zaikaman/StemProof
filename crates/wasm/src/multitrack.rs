@@ -91,3 +91,25 @@ pub fn verify(
         wav, backup, brief, policy, validators,
     )?)
 }
+
+/// Return only the identifiers needed to bind a verified pair to a review.
+#[wasm_bindgen(js_name=verifiedDelivery)]
+pub fn verified_delivery(
+    wav: &[u8],
+    backup: &[u8],
+    brief: &[u8],
+    policy: &[u8],
+    validators: &[u8],
+) -> Result<String, BindingError> {
+    let ledger = verify(wav, backup, brief, policy, validators)?;
+    let manifest = Sidecar::decode(backup)?.manifest;
+    Ok(json!({
+        "ledger": ledger,
+        "orderDigest": digest::order(&manifest.purchase),
+        "txHash": manifest.edition.transaction_hash,
+        "recipe": manifest.edition.recipe,
+        "orderId": manifest.purchase.order_id,
+        "payer": manifest.purchase.payer,
+    })
+    .to_string())
+}

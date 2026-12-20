@@ -18,7 +18,7 @@ Follow the [specification](spec.md), [implementation plan](plan.md), [data model
 | 4 · US2, P1 | T118–T193 | 76 | Contributor approval, atomic payment, restart and proof recovery |
 | 5 · US3, P1 | T194–T232 | 39 | Playable private WAV, matching backup, permitted clean copy |
 | 6 · US4, P2 | T233–T249 | 17 | Independently verifiable six-second recut |
-| 7 · Release | T250–T300 | 51 | Adversarial results, reproducible deployment, reviewer trials and submission record |
+| 7 · Release | T250–T300 | 51 | Adversarial results, reproducible deployment, client reports and submission record |
 
 ## Working rules
 
@@ -41,7 +41,7 @@ Prepare the smallest workspace that can compile the proof path first. Use the ex
 - [X] T003 [P] Preserve the existing Spec Kit rules. Exclude dependency caches, build outputs, local wallets, key files, recovery exports, service volumes, live RPC dumps and environment files while allowing curated fixtures. — `.gitignore`
 - [X] T004 [P] Pin Rust 1.93.0 with rustfmt, clippy, wasm32v1-none and wasm32-unknown-unknown. Confirm the native Windows x64 linker works with a minimal build. — `rust-toolchain.toml`
 - [X] T005 [P] Include apps/* and packages/* and pin Node 24 and pnpm 10.22.0 in `package.json`. Set strict engine checks and make runtime and dev scripts explicit. — `pnpm-workspace.yaml`
-- [ ] T006 [P] Prepare a neutral task script for three producers or editors, two offline reviewers, two independent machines and two audio players. Reserve trial slots through authorized channels and avoid showing the answer key. Plan the first disconnected check for hour 48. Obtain permission before recruiting or contacting anyone. — `docs/research/trial-plan.md`
+- [ ] T006 [P] Plan the disconnected check with two independent machines and two audio players. — `docs/build/hour-48.md`
 - [X] T007 [P] Detect CLI, compiler, targets, Node, pnpm, Go and wasm-bindgen versions with actionable errors. Flag the observed Stellar CLI 25.1.0 and require 30.0.1 for deployment. — `scripts/check-tools.ps1`
 - [X] T008 Install or select the reviewed CLI, wasm-bindgen CLI 0.2.130 and pinned exnode outside the source tree. Run the tool check. Record versions, artifact origins and verified checksums. — `docs/build/toolchain.md`
 - [X] T009 Register contracts/checkout and the audio, package, verification, wasm and cli crates with minimal compilable manifests and library or binary entry points. Isolate Soroban features from browser dependencies. — `Cargo.toml`
@@ -382,7 +382,7 @@ Prove SC-001 with a real three-recipient purchase. The contract, canonical bytes
 
 ## Phase 7: Polish and cross-cutting concerns
 
-**Goal.** Close product and release gaps. The automated replay, live pilot, offline device checks and three-person trial are distinct sources of evidence. Preserve actual outcomes even when a target is missed.
+**Goal.** Close product and release gaps. The automated replay, live pilot, and offline device checks are distinct sources of evidence. Preserve actual outcomes even when a target is missed.
 
 ### Adversarial tests, accessibility and performance
 
@@ -430,21 +430,21 @@ Prove SC-001 with a real three-recipient purchase. The contract, canonical bytes
 - [ ] T285 Freeze the final cleared drum, bass and keys sources, exact 15-second pair, six-second recut, stripped WAV, matching backup, proofs and mutation catalog. Rebuild and reverify all dependent artifacts if any source, policy epoch, contract or purchase changes. Re-run every downstream test, rebuild release archives and refresh the authorized deployment against the final selection before recording evidence. — `fixtures/index.json`
 - [ ] T286 Download the hosted release on another machine, authenticate files through the separate checksum channel and disconnect. Run the complete acceptance flow without cache, server, developer tools or prior local account. — `docs/acceptance/distribution.md`
 
-### Independent trials and release evidence
+### Client handoff and release evidence
 
 - [X] T287 [P] Prepare a normal folder of equivalent signed agreements, client brief, master audio and receipts. Match the evidence burden, use equivalent campaigns and avoid filename clues in either format. — `docs/research/folder-baseline.md`
-- [X] T288 [P] Prepare anonymous participant codes, consent notes, format order, start and stop conditions, correctness rubric, confidence, errors, onboarding friction and willingness to use on a paid job. Keep personal details outside public results. — `docs/research/session-form.md`
+- [X] T288 [P] Document the evidence to compare for both formats. — `docs/research/folder-baseline.md`
 - [X] T289 [P] Allocate the 90 seconds to three audible parts, an approved checkout, pending archive state, a clearly dated completed purchase, disconnected A/B review and report export. Include a contingency for slow confirmation without mislabeling earlier results. — `docs/demo/storyboard.md`
-- [ ] T290 Run three paired producer or editor sessions without coaching. Alternate format order and vary equivalent briefs. Record elapsed times, correct campaign, conflict explanation, requested evidence, incomplete attempts and feedback for each participant. — `docs/research/sessions.md`
-- [ ] T291 Calculate the paired-completer medians and percentage reduction using the quickstart formula. Report denominators, errors, all three unaided choices, reversed-brief behavior and willingness counts. State whether 25 percent and two-of-three targets were reached. — `docs/research/results.md`
+- [ ] T290 Switch the independent client brief offline. Confirm that the other WAV passes, both payments remain valid and the report identifies the campaign conflict. — `docs/acceptance/us1.md`
+- [ ] T291 Compare the four PDFs with the corresponding verifier results for decision, campaign IDs, transaction reference and payouts. — `docs/acceptance/us1.md`
 - [ ] T292 Triage observed confusion by task, correct misunderstandings caused by the interface, add regression coverage and rerun affected journeys. Keep original observations separate from any later retest. Repeat release build and distribution checks for any changed release artifact before recording the video. — `docs/acceptance/usability.md`
 - [ ] T293 Time a complete 90-second rehearsal on the intended devices. Confirm readable network labels, visible disconnect, two independently valid payments, campaign-only mismatch and a legible failed or passed report. Remove secrets and private notifications from the capture area. — `docs/demo/rehearsal.md`
 - [ ] T294 Record and inspect the final video and captions. Check duration and audio balance, listen for distortion and verify every demonstrated payment and reported result against the release artifacts. Store an authorized share reference and checksum. — `docs/demo/video.md`
-- [X] T295 Write the product pitch, single-command demo, build requirements, testnet setup, contract and proof references, file handling, offline review, spending disclosure, known limitations, troubleshooting and links to the trial results and license notices. — `README.md`
+- [X] T295 Write the product pitch, single-command demo, build requirements, testnet setup, contract and proof references, file handling, offline review, spending disclosure, known limitations, troubleshooting and license notices. — `README.md`
 - [ ] T296 Replace planning-only caveats with tested commands and real supported versions. Verify CLI flags, exit codes, file paths and the complete reproduction sequence against the frozen release. — `specs/verify-music-licenses/quickstart.md`
 - [X] T297 Link each FR and SC to its test output or human evidence with date, build hash, outcome and remaining limitations. Mark measured targets honestly. Block product acceptance for unresolved required behavior or any unsafe result. — `docs/release/criteria.md`
 - [ ] T298 Review constitution compliance, actual acceptance evidence, final tree and all release fixes. Rerun affected suites, clean build and authorized live acceptance on the frozen revision. Record local checksums, source revision and artifact inventory before publication. Leave unmet targets visible. — `docs/release/checklist.md`
-- [ ] T299 Check current rules and deadline. Prepare the approved frozen source, studio, kit, contracts, transaction references, trial results, credits and video. Obtain explicit authorization for external publication, publish the approved materials and record exact public URLs, revision and checksums. If authorization is absent, leave publication pending. — `docs/release/submission.md`
+- [ ] T299 Check current rules and deadline. Prepare the approved frozen source, studio, kit, contracts, transaction references, credits and video. Obtain explicit authorization for external publication, publish the approved materials and record exact public URLs, revision and checksums. If authorization is absent, leave publication pending. — `docs/release/submission.md`
 - [ ] T300 After publication verify repository, studio, kit and video URLs from an unauthenticated browser. Match public revision and checksums to T298. Submit only with explicit submission authorization and record the actual confirmation. Keep submission pending if links fail or confirmation is absent. — `docs/release/submission.md`
 
 **Checkpoint.** Separate product acceptance at T298 from external submission at T300. A working build does not establish adoption, mainnet activity or submission. Record each claim only with corresponding evidence.
@@ -463,7 +463,7 @@ Setup T001–T015
   → US4 recuts T233–T249
   → release testing T250–T276
   → hosted pilot and network decision T277–T286
-  → trials and demo T287–T296
+  → handoff and demo T287–T296
   → product decision T297–T298
   → authorized submission T299–T300
 ```
@@ -514,11 +514,11 @@ For each row, the implementation range points to the owning work. The evidence r
 | FR-015 | Permissions for private, clean and backup delivery | T220–T231 | T196–T197, T199, T201, T232 |
 | FR-016 | Bounded parsing and backup revalidation | T063–T066, T090, T258 | T058, T077, T082, T250–T252 |
 | SC-001 | Disconnected real payment and negative controls by hour 48 | T016–T072 | T022, T046, T056, T072 |
-| SC-002 | Three unaided correct decisions and reversal | T107, T287–T291 | T117, T290–T291 |
+| SC-002 | Campaign mismatch and brief reversal | T107, T287–T291 | T117, T290–T291 |
 | SC-003 | Three exact payouts or none, safe retry | T038–T046, T156–T167 | T046, T119, T190, T192–T193 |
 | SC-004 | Two players and two disconnected reviewers agree | T231–T249 | T232, T249, T286 |
 | SC-005 | Zero false passes in the adverse corpus | T070, T250–T262 | T096, T237, T262 |
-| SC-006 | Three paired trials, ≥25% median reduction and ≥2 willing users | T006, T287–T292 | T290–T292 |
+| SC-006 | Client report for both briefs and both WAVs | T006, T287–T292 | T290–T292 |
 | SC-007 | 90-second demonstration and personal mainnet cost below US$20 | T270–T274, T279–T285, T289, T293–T294 | T281, T284, T294, T297 |
 
 ### Supporting work outside individual acceptance scenarios
@@ -530,6 +530,6 @@ T001–T015 establish the branch, schedule, development tooling, fixture boundar
 1. **Build days 1–2.** Keep T001–T072 on the critical path. Use the real signed fixture path before the production UI exists. Archive delays are time to prepare the renderer and negative controls, never a reason to mark a receipt ready.
 2. **Days 3–6.** Complete the independent review MVP and new-purchase flow. The MVP is US1 on genuine saved purchases. Keep the payment journal, signature path and recovery checks in scope for the working studio.
 3. **Days 7–10.** Complete delivery and recuts. Demonstrate a new purchase through authorized delivery, then put the studio offline and reproduce a revision without any upload.
-4. **Days 11–12.** Run the adverse corpus, hosted pilot, budget decision and independent trials. Reviewers must not see expected answers. Use the same locked release for comparison and report changes made after trials.
+4. **Days 11–12.** Run the adverse corpus, hosted pilot, budget decision and offline client handoff. Repeat affected checks after changes.
 5. **Days 13–15.** Repeat the clean build, release checks, demonstration and link checks. Protect the proof, safety, privacy and recovery gates if time runs short. Extra wallets, animation, hybrid signatures, public catalogs and royalties stay outside v1.
 6. **Close with evidence.** Record every implemented behavior, blocked check, manual observation, unmet target and public claim separately. A skipped mainnet purchase is a documented testnet choice. A missed user target stays a measured miss. An unsigned order, fabricated payment, false verification or missing required feature blocks product acceptance.

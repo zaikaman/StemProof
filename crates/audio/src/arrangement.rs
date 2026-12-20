@@ -9,7 +9,7 @@ pub const UNITY: u32 = 65536;
 pub const PAN: i16 = 10000;
 pub const REUSE: u16 = 256;
 pub const BALANCE: u16 = 512;
-pub const MAX_RECIPE: usize = 10 + MAX_TRACKS * 7 + MAX_CLIPS * 14;
+pub const MAX_RECIPE: usize = 10 + MAX_TRACKS * 7 + MAX_CLIPS * 22;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Track {
@@ -24,6 +24,8 @@ pub struct Clip {
     pub from: u32,
     pub to: u32,
     pub start: u32,
+    pub fade_in: u32,
+    pub fade_out: u32,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Arrangement {
@@ -84,6 +86,7 @@ impl Arrangement {
             if c.source >= self.sources
                 || c.track as usize >= self.tracks.len()
                 || c.from >= c.to
+                || c.fade_in.saturating_add(c.fade_out) >= c.to - c.from
                 || c.to > MAX as u32
                 || c.start > self.frames
                 || c.to - c.from > self.frames - c.start
@@ -104,7 +107,9 @@ impl Arrangement {
 
     pub fn encode(&self) -> Result<Vec<u8>, &'static str> {
         self.validate()?;
-        let mut b = vec![2, self.kind];
+        // Keep the signed representation unique, including the archived v2 purchases.
+        let fades = self.clips.iter().any(|c| c.fade_in != 0 || c.fade_out != 0);
+        let mut b = vec![if fades { 3 } else { 2 }, self.kind];
         b.extend(self.frames.to_be_bytes());
         b.extend([self.sources, self.tracks.len() as u8]);
         b.extend((self.clips.len() as u16).to_be_bytes());
@@ -118,17 +123,23 @@ impl Arrangement {
             for v in [c.from, c.to, c.start] {
                 b.extend(v.to_be_bytes());
             }
+            if fades {
+                b.extend(c.fade_in.to_be_bytes());
+                b.extend(c.fade_out.to_be_bytes());
+            }
         }
         Ok(b)
     }
 
     pub fn parse(b: &[u8]) -> Result<Self, &'static str> {
-        if b.len() < 10 || b[0] != 2 {
+        if b.len() < 10 || !matches!(b[0], 2 | 3) {
             return Err("RECIPE_VERSION");
         }
+        let fades = b[0] == 3;
+        let stride = if fades { 22 } else { 14 };
         let nt = b[7] as usize;
         let nc = u16::from_be_bytes([b[8], b[9]]) as usize;
-        if nt > MAX_TRACKS || nc > MAX_CLIPS || b.len() != 10 + 7 * nt + 14 * nc {
+        if nt > MAX_TRACKS || nc > MAX_CLIPS || b.len() != 10 + 7 * nt + stride * nc {
             return Err("RECIPE_LENGTH");
         }
         let read = |s: &[u8]| u32::from_be_bytes(s[..4].try_into().unwrap());
@@ -150,14 +161,19 @@ impl Arrangement {
                 mute: t[6] == 1,
             });
         }
-        for c in clips.chunks_exact(14) {
+        for c in clips.chunks_exact(stride) {
             a.clips.push(Clip {
                 source: c[0],
                 track: c[1],
                 from: read(&c[2..]),
                 to: read(&c[6..]),
                 start: read(&c[10..]),
+                fade_in: if fades { read(&c[14..]) } else { 0 },
+                fade_out: if fades { read(&c[18..]) } else { 0 },
             });
+        }
+        if fades && a.clips.iter().all(|c| c.fade_in == 0 && c.fade_out == 0) {
+            return Err("NON_CANONICAL_RECIPE");
         }
         a.validate()?;
         Ok(a)
@@ -179,7 +195,7 @@ impl Arrangement {
             for (active, bit) in [
                 (c.from != 0 || c.to != lengths[i], 4),
                 (c.start != 0, 8),
-                (t.gain != UNITY, 16),
+                (t.gain != UNITY || c.fade_in != 0 || c.fade_out != 0, 16),
                 (t.mute || t.gain == 0, 32),
                 (self.kind == 1, 64),
                 (seen[i], REUSE),
@@ -220,11 +236,24 @@ impl Arrangement {
                     continue;
                 }
                 let src = sources[c.source as usize];
-                let weights = [PAN - t.pan.max(0), PAN + t.pan.min(0)]
-                    .map(|p| i64::from(p) * i64::from(t.gain));
+                let weights = [PAN - t.pan.max(0), PAN + t.pan.min(0)].map(i64::from);
                 for f in base.max(c.start)..end.min(c.start + c.to - c.from) {
+                    let pos = f - c.start;
+                    let remaining = c.to - c.from - 1 - pos;
+                    // Linear ramps include the silent endpoint. Round the Q16
+                    // gain before applying balance so the accumulator stays bounded.
+                    let ramp = |n: u32, d: u32| {
+                        (i64::from(t.gain) * i64::from(n) + i64::from(d / 2)) / i64::from(d)
+                    };
+                    let gain = if pos < c.fade_in {
+                        ramp(pos, c.fade_in)
+                    } else if remaining < c.fade_out {
+                        ramp(remaining, c.fade_out)
+                    } else {
+                        i64::from(t.gain)
+                    };
                     for (ch, w) in weights.iter().enumerate() {
-                        sums[(f - base) as usize][ch] += src.sample(c.from + f - c.start, ch) * w;
+                        sums[(f - base) as usize][ch] += src.sample(c.from + pos, ch) * w * gain;
                     }
                 }
             }

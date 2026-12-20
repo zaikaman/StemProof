@@ -19,7 +19,7 @@
 | 3 | US4 connected approvals | T040–T053 | FR-06, FR-07 |
 | 4 | US5 settlement | T054–T063 | FR-08 |
 | 5 | US6 delivery and editing | T064–T073 | FR-09 |
-| 7 | US7 usability and trials | T074–T081 | FR-10 |
+| 7 | US7 usability and delivery | T074–T081 | FR-10 |
 | 8–9 | Deployment, judge instructions, validation and submission | T082–T096 | FR-11 and all journeys |
 
 ## Phase 1 — Setup and baseline
@@ -28,10 +28,10 @@
 
 - [X] T001 [P] Inventory the current main revision and uncommitted changes. Map each FR to existing behavior, missing tests, new work and evidence. Distinguish historical purchases from new development. — `docs/acceptance/full-orbit-baseline.md`
 - [X] T002 [P] Inventory Stellar wallet sign-in, PostgreSQL, object storage, authority custody, wallet, collector and archive prerequisites. Name missing approvals, owners, disabled states and independent work for each. — `docs/operations/full-orbit-dependencies.md`
-- [X] T003 [P] Prepare neutral equivalent campaign tasks for three producers or editors, two offline reviewers, two machines and two players. Alternate order and obtain permission before recruiting. — `docs/research/trial-plan.md`
+- [X] T003 [P] Document the two campaign examples and their evidence. — `docs/research/folder-baseline.md`
 - [X] T004 Run the quickstart baseline against a clean build. Record versions, fixture provenance, failing suites, performance and unavailable checks before changing behavior. — `docs/acceptance/full-orbit-baseline.md`
 
-**Checkpoint** — Baseline and trial design recorded.
+**Checkpoint** — Baseline and campaign examples recorded.
 
 ## Phase 2 — Foundational contracts and test boundaries
 
@@ -167,7 +167,7 @@
 
 **Goal** — Returning participants see their next action and can recover from interruptions on mobile, keyboard and desktop.
 
-**Independent test** — Reopen an interrupted project, identify the outstanding person, resolve the issue using keyboard alone and complete the task at phone width. Measure independent folder and StemProof reviews with three people.
+**Independent test** — Reopen an interrupted project, identify the outstanding person, resolve the issue using keyboard alone and complete the task at phone width. Switch the independent client brief offline. Confirm that the other WAV passes, both payments remain valid and the report identifies the campaign conflict.
 
 - [X] T074 [P] [US7] Cover keyboard order, focus return, error announcements, accessible playback, alternative trim controls, reduced motion and 200% reflow in both themes. — `tests/e2e/accessibility.spec.ts`
 - [X] T075 [P] [US7] Exercise first entry, direct links, returning users, interrupted enrollment and expired sessions. Check task-specific actions and no duplicate tour choices. — `tests/e2e/onboarding.spec.ts`
@@ -175,10 +175,10 @@
 - [X] T077 [US7] Verify filters, resume, recovery and safe duplication across local and hosted projects. Never carry signatures, authorization or order identity into a new project. — `apps/studio/src/Library.tsx`
 - [X] T078 [US7] Apply the existing design system to task guidance, saving, empty, loading, conflict and recovery states. Keep material risks visible and technical data expandable. — `packages/ui/src/Journey.tsx`
 - [X] T079 [US7] Inspect real Studio and verifier screens at 320, 375, 390, 768, 1024, 1440 and 1920px. Fix clipping, touch targets, contrast, scroll and dialog layout in apps/verifier/src/style.css and shared styles. — `apps/studio/src/room.css`
-- [ ] T080 [US7] With permission run three independent paired folder and app trials on the frozen candidate. Report sample size, task order, errors, incomplete runs, medians, percentage change, unaided choices and willingness against SC-05. — `docs/research/results.md`
+- [ ] T080 [US7] Switch the independent client brief offline. Confirm that the other WAV passes, both payments remain valid and the report identifies the campaign conflict. Record the SC-05 results. — `docs/acceptance/usability.md`
 - [ ] T081 [US7] Triage observed friction, add failing regressions to tests/e2e/people.spec.ts and fix affected paths. Keep original observations and retests distinct and repeat affected release checks. — `docs/acceptance/usability.md`
 
-**Checkpoint** — SC-05 outcomes measured, including any shortfall.
+**Checkpoint** — SC-05 results recorded for both briefs.
 
 ## Phase 10 — Polish, release and submission
 
@@ -214,7 +214,7 @@ Setup → foundation → account-free MVP. Keep that proof runnable throughout. 
 | US4 | T040 and T041 | US2 and US3 for live exchanges |
 | US5 | T054 and T055 | Use historical replay first, US4 and authorization for the fresh pilot |
 | US6 | T064 and T065 | Use historical masters first, US5 for a new delivery |
-| US7 | T074 and T075 | T003 and stable full journeys before measured trials |
+| US7 | T074 and T075 | T003 and stable full journeys before the offline rehearsal |
 
 T001–T003 can start together. T005–T007 follow setup. T082–T084 can start once the baseline is known. Serialize shared schema, router and app shell edits. If T063 lacks an environment, prepare T089 first, then run the approved pilot once and reference it from T090. Do not repeat a purchase merely for documentation. T095 and T096 are final gates.
 

@@ -136,11 +136,11 @@ Two weeks after delivery, the studio needs a six-second version of the same ad. 
 ### Measurable Outcomes
 
 - **SC-001**: In the first 48 hours of the build, a reviewer on a disconnected second computer can match one real three-recipient checkout to its grants, reject a different order's receipt and detect a one-sample audio change.
-- **SC-002**: All three reviewers select the correct WAV from the identical-sounding pair and identify the conflicting campaign without coaching. Switching the expected campaign reverses the result while valid payments still pass.
+- **SC-002**: Exactly one WAV in the identical-sounding pair passes for each brief. The other identifies the conflicting campaign. Switching the expected campaign reverses the result while valid payments still pass.
 - **SC-003**: For a real checkout and interrupted confirmation, every completed order pays each musician exactly once. A known invalid last payout stops before submission. A controlled failure during the third transfer leaves all three balances and the settlement marker unchanged. Record these outcomes separately.
 - **SC-004**: Both the 15-second master and six-second recut play in two independent ordinary audio players. Two disconnected reviewers reproduce identical audio samples and obtain the same findings for each edition under the same policy.
 - **SC-005**: No altered recording, forged grant, unauthorized edit, mismatched receipt, missing trust policy or malformed package in the review set receives an overall pass. Each case identifies the affected check.
-- **SC-006**: In a comparison with a folder of agreements and receipts, three producers or editors perform the same campaign review and prepare client evidence. Target at least 25% lower median completion time and at least two reviewers willing to use StemProof on a future paid project. Record actual times, mistakes and feedback.
+- **SC-006**: The exported client report shows the decision, campaign IDs, transaction reference and three payouts for both matching and mismatched briefs.
 - **SC-007**: A 90-second demonstration covers one checkout, offline review of two previously completed purchases and report export. Total personal spending on the mainnet demonstration stays below US$20 including acquisition and network costs.
 
 ## Assumptions

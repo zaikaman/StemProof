@@ -11,7 +11,7 @@ const ITERATIONS = 310000
 const MAX_FILE_BYTES = 16 * 1024 * 1024
 const MAX_ORDERS = 1000
 
-const toBase64 = (bytes: Uint8Array) => {
+export const toBase64 = (bytes: Uint8Array) => {
   let binary = ''
   for (let offset = 0; offset < bytes.length; offset += 0x8000) {
     const end = Math.min(bytes.length, offset + 0x8000)
@@ -21,7 +21,7 @@ const toBase64 = (bytes: Uint8Array) => {
   }
   return btoa(binary)
 }
-const fromBase64 = (value: unknown) => {
+export const fromBase64 = (value: unknown) => {
   if (typeof value !== 'string' || value.length > MAX_FILE_BYTES * 2) throw Error('Recovery file is damaged.')
   let binary: string
   try { binary = atob(value) } catch { throw Error('Recovery file is damaged.') }
@@ -118,33 +118,40 @@ async function deriveKey(password: string, salt: Uint8Array, iterations: number,
 export async function createRecoveryFile(account: string, password: string) {
   const rows = await db.orders.where('account').equals(account).reverse().sortBy('created')
   if (!rows.length) throw Error('No local purchases found for this wallet.')
-  const salt = crypto.getRandomValues(new Uint8Array(16))
-  const iv = crypto.getRandomValues(new Uint8Array(12))
-  const key = await deriveKey(password, salt, ITERATIONS, 'encrypt')
   const payload = {
     schema: PAYLOAD,
     exportedAt: new Date().toISOString(),
     orders: rows.map(packJournal),
   }
-  const plaintext = new TextEncoder().encode(JSON.stringify(payload))
+  const blob = await encryptBackup(account,password,payload,FORMAT)
+  const date = new Date().toISOString().slice(0, 10)
+  const name = 'stemproof-recovery-' + account.slice(0, 8) + '-' + date + '.stemproof'
+  return { blob,name,count:rows.length }
+}
+
+export async function encryptBackup(account:string,password:string,payload:unknown,format:string) {
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const key = await deriveKey(password, salt, ITERATIONS, 'encrypt')
+  const plaintext = encodeJson(payload)
   const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv.slice() }, key, plaintext))
   const envelope = {
-    format: FORMAT,
+    format,
     wallet: account,
     kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: ITERATIONS, salt: toBase64(salt) },
     cipher: { name: 'AES-GCM', iv: toBase64(iv) },
     payload: toBase64(encrypted),
   }
-  const date = new Date().toISOString().slice(0, 10)
-  const name = 'stemproof-recovery-' + account.slice(0, 8) + '-' + date + '.stemproof'
-  return { blob: new Blob([JSON.stringify(envelope)], { type: 'application/json' }), name, count: rows.length }
+  const blob = new Blob([JSON.stringify(envelope)], { type: 'application/json' })
+  if (blob.size > MAX_FILE_BYTES) throw Error('Recovery file is too large.')
+  return blob
 }
 
-export async function importRecoveryFile(file: File, password: string, wallet: string) {
+export async function decryptBackup(file: File, password: string, wallet: string, format:string) {
   if (file.size > MAX_FILE_BYTES) throw Error('Recovery file is too large.')
   let envelope: unknown
   try { envelope = JSON.parse(await file.text()) } catch { throw Error('Choose a StemProof recovery file.') }
-  if (!isRecord(envelope) || envelope.format !== FORMAT || !isRecord(envelope.kdf) || !isRecord(envelope.cipher)) {
+  if (!isRecord(envelope) || envelope.format !== format || !isRecord(envelope.kdf) || !isRecord(envelope.cipher)) {
     throw Error('Choose a StemProof recovery file.')
   }
   if (typeof envelope.wallet !== 'string' || envelope.wallet !== wallet) {
@@ -164,6 +171,11 @@ export async function importRecoveryFile(file: File, password: string, wallet: s
   }
   let payload: unknown
   try { payload = JSON.parse(new TextDecoder().decode(plaintext)) } catch { throw Error('Recovery file is damaged.') }
+  return payload
+}
+
+export async function importRecoveryFile(file: File, password: string, wallet: string) {
+  const payload=await decryptBackup(file,password,wallet,FORMAT)
   if (!isRecord(payload) || payload.schema !== PAYLOAD || !Array.isArray(payload.orders) ||
       !payload.orders.length || payload.orders.length > MAX_ORDERS) {
     throw Error('Recovery file has no valid orders.')

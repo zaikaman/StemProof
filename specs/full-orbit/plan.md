@@ -16,7 +16,7 @@ Keep local drafts local until explicit migration. Preserve client-side encryptio
 | 17–19 | US4 | Market fit. Limit cross-account exposure. Demonstrate two devices, a revised quote and revoked access. |
 | 20–22 | US5 | Working product and code quality. Reconcile a lost response and inspect three actual transfers. |
 | 23–24 | US6 and repeat US1 | Innovation. Check a protected delivery and an independent offline recut without leaking stems. |
-| 25–26 | US7 and release preparation | Market fit and code quality. Capture independent trials, accessible UI and clean setup. |
+| 25–26 | US7 and release preparation | Market fit and code quality. Check the offline handoff, accessible UI and clean setup. |
 | 27–28 | Freeze, test and rehearse | Protect the working product tiebreaker. Check links, contract, README, disclosures and optional recording. Reserve Dec 29 for contingency. |
 
 The [task list](tasks.md) maps the original prompt phases to independently testable increments. Use separate release gates for local replay, connected staging and approved live testnet proof. External dependencies must never block the offline rehearsal. Follow the repository branch, skill and authorization rules.

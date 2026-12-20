@@ -25,7 +25,7 @@ pnpm demo
 1. Start without an account. Compare A and B, switch campaigns and inspect the matching report. Authenticate the downloaded kit separately. Disconnect a second computer, repeat, change one sample and record findings.
 2. For connected rehearsal use isolated test identities, private storage, the configured test services and authorized recipients. Exercise US2–US4 on distinct profiles and interrupt sync. Check a revoked invitation. No production messages.
 3. Replay receipts without spending. Only with explicit approval and configured testnet wallet run `pnpm test:testnet` as described in the original quickstart. Reconcile uncertainty before any further attempt.
-4. Deliver to an isolated client, test revocation and offline recut, then run the paired review sessions. Record failures and blocked gates separately from passes.
+4. Deliver to an isolated client, test revocation and offline recut, then switch briefs and inspect the exported report. Record failures and blocked gates separately from passes.
 
 Use [tasks](tasks.md) for evidence paths. All new feature and test paths there are planned unless already present. The [previous checklist](../verify-music-licenses/tasks.md) remains the historical record.
 

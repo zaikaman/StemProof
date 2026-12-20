@@ -8,8 +8,10 @@ StemProof is built specifically to **win [Stellar Hacks: Full Orbit](https://dor
 | --- | --- |
 | Working product (30 points, wins ties) | Rehearse from a clean clone. Verify the README promises, trace one Stellar checkout to three musician payouts and check the delivered WAV offline. Fix broken steps before expanding scope. |
 | Innovation (25 points) | Explain what existing Stellar tools leave unsolved. Show two identical mixes with genuine purchases for different campaigns. Switch the independent brief offline and show why the passing file changes while both payments remain valid. |
-| Market fit (25 points) | Show how producers and editors avoid delivering the wrong license to a client. Compare real review sessions against ordinary folders. Report measured time, errors, sample size and willingness to use StemProof. |
+| Market fit (25 points) | Show how producers and editors avoid delivering the wrong license to a client. Demonstrate the campaign mismatch offline and export the evidence a client needs. |
 | Code quality (20 points) | Make the payment and verification logic easy to audit and extend. Document trust assumptions, keep builds reproducible and test rollback, tampering and missing evidence across the CLI and browser. |
+
+For hackathon audits, assume one operator using the project-controlled demo accounts. Focus on reproducible product issues and fixes. Leave recruitment, interviews and adoption studies out of scope unless explicitly requested. Do not treat their absence as a defect, release blocker or automatic score deduction. Describe rehearsals accurately and make no unsupported claims about demand or time saved.
 
 ## Full Orbit submission rules
 

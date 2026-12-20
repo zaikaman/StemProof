@@ -17,6 +17,7 @@ const requiredPaths = [
   'fixtures/audio',
   'fixtures/catalog.json',
   'fixtures/arrangement-catalog.json',
+  'fixtures/receipts/arrangement/policy.json',
   'fixtures/trust/validators.toml',
   'fixtures/trust/policy.json',
 ]

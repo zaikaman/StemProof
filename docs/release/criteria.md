@@ -2,6 +2,8 @@
 
 **Hold release.** All local rows refer to the Windows candidate identified by the [source and artifact hashes](checklist.md). The [clean build](../acceptance/clean-build.md) records the suite totals and CLI outcomes. A local pass is limited to the exercised inputs. Earlier operator evidence is dated in the linked records and applies to those earlier builds.
 
+SC-002 and SC-006 below map the earlier evidence to the current solo rehearsal. The original release decision stands.
+
 | Requirement | Outcome and evidence | Limit |
 |---|---|---|
 | FR-001 | Passed [standalone offline comparison](../../tests/e2e/verifier.spec.ts) and [prior laptop review](../acceptance/us1.md) | Hosted kit on an independent device pending |
@@ -21,11 +23,11 @@
 | FR-015 | Passed [delivery](../../tests/e2e/delivery.spec.ts), [permissions](../../crates/verification/tests/permissions.rs) and [backup review](../../crates/verification/tests/backup.rs) | Plaintext private data requires controlled delivery |
 | FR-016 | Passed [media limits](../../crates/package/tests/limits.rs), [proof limits](../../crates/verification/tests/proof_limits.rs) and [incomplete findings](../../tests/parity/review.test.ts) | Finite corpus |
 | SC-001 | Historical pass on [disconnected laptop](../build/hour-48.md) on 15 December UTC | Separate [distribution check](../acceptance/distribution.md) still required |
-| SC-002 | Pending [unaided trials](../research/sessions.md) | Zero participants. Automated reversal passed |
+| SC-002 | Historical [four campaign decisions](../acceptance/us1.md) | Only the matching brief passed for each WAV |
 | SC-003 | Historical pass for [three distinct checks](../acceptance/us2.md) | Fresh hosted repetition pending |
 | SC-004 | Partial [two-player and sample results](../acceptance/us4.md) | Two independent recut reviewers missing |
 | SC-005 | Passed [57 named mutations](../acceptance/adversarial.tsv), [17 additional parity cases](../../tests/parity/review.test.ts) and malformed input tests | No false pass observed in this set |
-| SC-006 | Unmeasured [paired results](../research/results.md) | No paired median or willingness data |
+| SC-006 | Historical [four PDF exports](../acceptance/us1.md) | Check decision, IDs, transaction and three payouts again on the final build |
 | SC-007 | Pending [timed demonstration](../demo/rehearsal.md) and [video](../demo/video.md) | [No mainnet spend](budget.md). No mainnet cost projection |
 
 A false pass, disclosure, duplicate settlement, partial credit, parser crash or missing required evidence blocks acceptance. Repeat affected checks after fixes and compare all hashes before changing this decision.

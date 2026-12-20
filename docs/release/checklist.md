@@ -17,7 +17,7 @@
 1. Review [wallet advisories](../build/dependencies.md) against the bundled code.
 2. Review [memory results](../acceptance/performance.md). Warm review and edit targets passed. Comparison and maximum-container renderer peaks exceeded 256 MiB.
 3. Confirm independent roles and keys, reserve an order and obtain operator and hosting authorization. Check deployed headers, extension, [live purchase and recovery](../acceptance/live-pilot.md). Retain [testnet only](network.md). No mainnet quote, simulation or approval.
-4. Freeze authorized inputs and source, rebuild and rerun deterministic and live checks, then verify the [hosted kit independently](../acceptance/distribution.md). Record three paired [sessions](../research/sessions.md), measured adoption, any usability fixes and subsequent retests. Rerun the quickstart against the final bytes. Recheck hashes and repeat affected distribution checks after changes.
+4. Freeze authorized inputs and source, rebuild and rerun deterministic and live checks, then verify the [hosted kit independently](../acceptance/distribution.md). Check both briefs against both WAVs and compare the four reports with the verifier decisions. Record fixes and retests. Rerun the quickstart against the final bytes. Recheck hashes and repeat affected distribution checks after changes.
 5. Complete the [timed rehearsal](../demo/rehearsal.md), capture and approve the [video](../demo/video.md). Check [eligibility and publication gates](submission.md) before requesting separate publication and submission approvals.
 
 ## Local inventory

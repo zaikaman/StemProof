@@ -44,4 +44,4 @@ The signed proposal specified 124,598 stroops. The network charged 106,686 stroo
 
 For future approved pilots, Examples offers contributor and reviewer setup. Opening the pilot clears the active draft selection and trust inputs and rejects published example signing keys. The operator must still check custody independently. The [operator procedure](us2.md#t192-operator-procedure) separates preflight, one wallet authorization and observation.
 
-Hosted acceptance, independent participant trials, protected delivery, and a second live pilot repetition remain separate checks.
+Hosted acceptance, protected delivery, and a second live pilot repetition remain separate checks.

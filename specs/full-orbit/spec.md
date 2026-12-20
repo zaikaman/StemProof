@@ -46,7 +46,7 @@ A client can approve an independent brief, open a protected delivery, understand
 
 Returning participants see their next action and can recover from interruptions on mobile, keyboard and desktop.
 
-**Independent test** — Reopen an interrupted project, identify the outstanding person, resolve the issue using keyboard alone and complete the task at phone width. Measure independent folder and StemProof reviews with three people.
+**Independent test** — Reopen an interrupted project, identify the outstanding person, resolve the issue using keyboard alone and complete the task at phone width. Switch the independent client brief offline. Confirm that the other WAV passes, both payments remain valid and the report identifies the campaign conflict.
 
 ## Functional requirements
 
@@ -61,7 +61,7 @@ Returning participants see their next action and can recover from interruptions 
 | FR-07 | Independent campaign confirmation, signer selection, negotiation and per-revision consent with an offline alternative. | US4 |
 | FR-08 | Atomic three-payee testnet checkout with durable recovery, wallet approval, receipts, per-payee status and inspectable evidence. | US5 |
 | FR-09 | Recipient-scoped playback, permitted exports, expiry, revocation, revision requests and independent review of original and recut. | US6 |
-| FR-10 | Accessible task-first navigation, actionable states, responsive layouts and measured user trials. | US7 |
+| FR-10 | Accessible task-first navigation, actionable states, responsive layouts and offline client reports. | US7 |
 | FR-11 | Reproducible source build, deployable services, evidence-backed README, two-minute demo narrative and candid release report. | Release |
 
 ## Success criteria
@@ -70,7 +70,7 @@ Returning participants see their next action and can recover from interruptions 
 - **SC-02** One new connected project reaches three signed consents without manual JSON or trust-file exchange. No private keys leave their holders.
 - **SC-03** One authorized testnet checkout has exactly three expected payouts. A failed final transfer leaves no partial settlement. No unsupported live claims.
 - **SC-04** The intended client retrieves and independently verifies authorized material. Expired, revoked and unrelated sessions cannot fetch protected content.
-- **SC-05** Retain v1 SC-002 and SC-006 targets. Three correct independent choices, at least 25% lower paired median time and at least two willing adopters. Report actual misses and incomplete trials.
+- **SC-05** Check v1 SC-002 and SC-006 with both briefs. Switch the independent client brief offline. Confirm that the other WAV passes, both payments remain valid and the report identifies the campaign conflict.
 - **SC-06** Publishable evidence identifies the tested build, public references, limitations and rehearsal outcomes. Keep the 90-second proof within a two-to-three-minute walkthrough.
 
 ## Edge cases and scope

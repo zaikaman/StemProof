@@ -7,10 +7,11 @@ import type { Storage } from './catalog.ts'
 
 export const MiB = 1024 * 1024
 export const previewLimit = 24 * MiB
+export const backupLimit = 149 * MiB
 export const deliveryLimit = 96 * MiB
 export const reviewLimit = 240 * MiB
 const partSize = 8 * MiB
-const limitFor = (key: string) => key.endsWith('/licensed.wav') ? deliveryLimit : previewLimit
+const limitFor = (key: string) => key.endsWith('/licensed.stpf') ? backupLimit : key.endsWith('/licensed.wav') ? deliveryLimit : previewLimit
 
 // At most one part is in flight. Do not reuse its buffer until the SDK has
 // finished sending it (including retries). Only the final part may be short.
@@ -48,7 +49,7 @@ export function r2Storage(client: S3Client, Bucket: string): Storage {
       return bytes
     },
     async put(Key, source) {
-      const target = { Key, Bucket, ContentType: 'audio/wav' }
+      const target = { Key, Bucket, ContentType: Key.endsWith('.stpf') ? 'application/octet-stream' : 'audio/wav' }
       const limit = limitFor(Key)
       if (source instanceof Uint8Array && source.length > 0 && source.length < partSize) {
         await client.send(new PutObjectCommand({ ...target, Body: source, IfNoneMatch: '*',

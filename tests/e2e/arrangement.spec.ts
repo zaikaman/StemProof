@@ -19,6 +19,12 @@ for (const width of [390, 1440]) {
     await first.getByLabel('Pan').press('End')
     await first.getByLabel('Mute').check()
     await first.getByLabel('Mute').uncheck()
+    await first.locator('.ar-fades summary').click()
+    await first.getByLabel('Fade in seconds').fill('1.5')
+    await first.getByLabel('Fade out seconds').fill('3')
+    await expect(first.locator('.ar-clip .ar-envelope')).toHaveCount(1)
+    await first.locator('.ar-fades').scrollIntoViewIfNeeded()
+    await page.screenshot({path:info.outputPath('fades'+width+'.png')})
     await expect(mix).toContainText('4 recordings · 6 clips')
     await mix.getByRole('button',{name:'Render draft'}).click()
     const wavLink = mix.getByText('Download WAV')
@@ -34,8 +40,9 @@ for (const width of [390, 1440]) {
       return dest
     }
     const wav = await download('Download WAV')
-    const recipe = await download('Save recipe')
-    const sources = await download('Save private sources')
+    const recipe = await download('Save arrangement')
+    const sources = await download('Save original recordings')
+    expect(readFileSync(recipe)[0]).toBe(3)
     const out = info.outputPath('cli.wav')
     execFileSync(resolve(process.platform==='win32'?'dist/stemproof.exe':'dist/stemproof'),['arrange',recipe,'--sources',sources,'--out',out])
     const bytes = readFileSync(wav)
@@ -46,4 +53,3 @@ for (const width of [390, 1440]) {
     await expect(wavLink).toBeHidden()
   })
 }
-

@@ -714,6 +714,19 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     c.header('Cache-Control', 'public, max-age=3')
     return c.json(rawRows.map(formatStemRow))
   })
+  app.post('/api/v2/stems/:id/report', async c => {
+    const id = uuid.parse(c.req.param('id'))
+    const { statement, ...proof } = authorization.extend({ wallet, statement: shortText(1500) })
+      .parse(await c.req.json().catch(() => null))
+    const resourceId = id + '/' + createHash('sha256').update(statement).digest('hex')
+    if (!await consumeVerifiedNonce(sql, { ...proof, action: 'report_recording', resourceId }))
+      return c.json({ error: 'Invalid authorization' }, 403)
+    const [row] = await sql`insert into recording_reports(stem_id,reporter_wallet,statement)
+      select id,${proof.wallet},${statement} from catalog_stems
+      where id=${id} and checkout_contract=${checkout} and network_id=${networkId}
+      on conflict do nothing returning id`
+    return row ? c.json(row, 201) : c.json({ error: 'Unavailable recording or existing report' }, 409)
+  })
   app.post('/api/v2/stems/:id/unlist', async c => {
     const id = uuid.parse(c.req.param('id'))
     const input = authorization.extend({ wallet }).parse(await c.req.json().catch(() => null))

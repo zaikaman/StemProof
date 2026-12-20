@@ -10,5 +10,5 @@ The live run used dedicated Testnet accounts through operator tooling. A person 
 
 - For working product, use **pnpm demo** and check both payment reports. The live archive delay is separate from settlement.
 - For innovation, switch campaign without changing the audio. Recheck the matching WAV and the six-second cut offline.
-- For market fit, compare the campaign error with an ordinary folder review in an independent editor session. Measure mistakes, time and willingness to reuse before making claims.
+- For market fit, show how the report identifies a campaign mismatch even when the payment is valid.
 - For code quality, run **pnpm test** and inspect the rollback, grant tampering, balance, archive and CLI/browser parity checks. The contract cannot read private terms, so the verifier checks their preimages and the client supplies intent independently.

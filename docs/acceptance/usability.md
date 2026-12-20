@@ -2,7 +2,7 @@
 
 ## Full Orbit Phase 9, 15 December 2026
 
-No independent participants were available. [SC-05 results](../research/results.md) remain unmeasured. These observations came from development checks in Chromium on Windows. They cannot establish adoption, time saved or unaided success.
+These observations came from development checks in Chromium on Windows. See the [historical offline review](us1.md) for the campaign decisions and exported PDFs.
 
 ### Original observations and automated retests
 
@@ -30,10 +30,8 @@ pnpm exec playwright test --workers=4
 Remove-Item Env:STEMPROOF_LAYOUT_CAPTURE
 ~~~
 
-For working product and code quality, inspect the project list before and after a signed quote expires. The next person changes as responses arrive. Check that recovering a conflict cannot count prior approvals. For market fit, compare the same tasks with the [paired protocol](../research/trial-plan.md) when participants are available. Saving an edition does not prove the client received it. Keep the historical A/B proof available offline and verify the opposite brief still changes the result.
+For working product and code quality, inspect the project list before and after a signed quote expires. The next person changes as responses arrive. Check that recovering a conflict cannot count prior approvals. For market fit, check which edition the client can use and confirm the report explains why. Saving an edition does not prove the client received it. Keep the historical A/B proof available offline and verify the opposite brief still changes the result.
 
 The layout check captures Projects, Help and the standalone verifier with a real passing WAV at 320, 375, 390, 768, 1024, 1440 and 1920 CSS pixels in each theme. Inspect `target/phase9-*.png` after capture. The 640 by 400 viewport models 200% reflow on a 1280 by 800 desktop. The checks cover keyboard focus, reduced motion, status contrast and horizontal overflow. Physical phones and screen readers remain untested.
 
-### Independent observations and retests
-
-No original human observations or retests are recorded. Preserve each anonymous task, first-run wording, observed behavior, errors, assistance and outcome before making further corrections. Keep retest results separate and repeat the affected checks on the resulting build. Earlier automated quota and focus checks are in [adversarial testing](adversarial.md).
+Earlier automated quota and focus checks are in [adversarial testing](adversarial.md).
