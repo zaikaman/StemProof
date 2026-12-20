@@ -54,6 +54,9 @@
 .md-history .sp-table tbody tr:hover { background: var(--alpha-3); }
 
 .library-tools { margin: 20px var(--studio-gutter) 0; }
+.sg .library-group { gap: 6px; }
+.library-group h2 { font-size: 20px; font-weight: 600; letter-spacing: -.025em; }
+.library-group p { font-size: 14px; color: var(--alpha-72); line-height: 1.5; }
 .library-tools .sp-input { width: min(100%, 400px); font-size: 14px; }
 .library-tools .sp-field-hint { margin: 0; }
 .library-recovery-tools { display: flex; gap: 8px; flex-wrap: wrap; }

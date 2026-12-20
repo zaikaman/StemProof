@@ -188,12 +188,44 @@ test('imports a client brief, keeps its IDs and dates, and restores it after rel
   }
 })
 
+test('Library counts one license across a confirmed purchase, a pending order and a failed order', async ({ page }, info) => {
+  await withDeliveryReplay(page, info, async () => {
+    await page.goto('http://localhost/?mixedHistory#library')
+    const group = (name: string) => page.getByRole('region', { name, exact: true })
+    await expect(group('Licensed')).toContainText('Delivery ready')
+    await expect(group('Processing')).toContainText('Check payment status')
+    await expect(group('Unsuccessful')).toContainText('Payment failed')
+    const total = page.locator('.library-tools [role="status"]')
+    await expect(total).toHaveText('1 license')
+    for (const width of [1440, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 850 })
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate(dark => document.documentElement.classList.toggle('dark', dark), theme === 'dark')
+        await page.screenshot({ path: info.outputPath('history-' + width + '-' + theme + '.png'),
+          animations: 'disabled', fullPage: true })
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+      }
+    }
+    const search = page.getByLabel('Search licenses')
+    await search.fill('failed')
+    await expect(total).toHaveText('0 of 1 license')
+    await expect(group('Unsuccessful')).toBeVisible()
+    await expect(group('Processing')).toHaveCount(0)
+    await search.fill('no matching order')
+    await expect(page.getByText('No orders match your search.')).toBeVisible()
+    await search.press('Tab')
+    await page.keyboard.press('Enter')
+    await expect(total).toHaveText('1 license')
+  })
+})
+
 test('verify offline review files and start a separate campaign from a settled historical order', async ({ page }, info) => {
   test.setTimeout(90000)
   await withDeliveryReplay(page, info, async ({ allowOriginals }) => {
     await page.goto('http://localhost/#library')
     await expect(page.getByRole('heading', { name: 'Purchased library' })).toBeVisible()
     await expect(page.getByText(/Active ·|Expired|Expiring soon|Starts in/).first()).toBeVisible()
+    await expect(page.locator('.library-tools [role="status"]')).toHaveText('1 license')
     const search = page.getByLabel('Search licenses')
     await search.fill('unrelated campaign')
     await expect(page.locator('.pw-license')).toHaveCount(0)

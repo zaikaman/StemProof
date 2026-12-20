@@ -33,10 +33,27 @@ async function replay() {
     proof: await bytes('fixtures/receipts/a/proof.json'), brief: await json('briefs/a.json'),
     mix: decodeArrangement(Uint8Array.fromHex(edition.recipe)), created: Date.now(), expires: Date.now() + 3600000,
   }
-  await orders.put(entry)
+  let account = purchase.payer
+  if (location.search === '?mixedHistory') {
+    const { db } = await import('../src/catalog/mixRecovery')
+    const { purchase, privateTerms, edition } = await json('receipts/arrangement/manifest.json')
+    const brief = await json('receipts/arrangement/brief.json')
+    const attempt = await json('receipts/arrangement/attempt.json')
+    if (attempt.stage !== 'confirmed' || attempt.txHash !== edition.transactionHash) throw Error('Unexpected receipt')
+    const row = { account: purchase.payer, created: Date.now(), order: { purchase, privateTerms },
+      ids: purchase.items.map(item => item.source), brief }
+    await db.orders.add({ ...row, state: 'settled', txHash: attempt.txHash,
+      proof: await bytes('fixtures/receipts/arrangement/proof.json') })
+    // Exercise the two unsettled states with distinct local references in this isolated browser.
+    await db.orders.bulkAdd(['pending', 'failed'].map(state => ({
+      ...row, state, brief: { ...brief, label: brief.label + ' ' + state },
+      txHash: hex(crypto.getRandomValues(new Uint8Array(32))),
+    })))
+    account = purchase.payer
+  } else await orders.put(entry)
   const session = Keypair.random()
   const wallet = {
-    account: purchase.payer,
+    account,
     async signMessage(message) {
       return hex(session.signMessage(encText(message)))
     },

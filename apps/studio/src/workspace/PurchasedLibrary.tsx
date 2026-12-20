@@ -1,4 +1,5 @@
-import {OrderSummary} from '../catalog/OrderSummary'
+import '../arrangement.css'
+import { OrderSummary } from '../catalog/OrderSummary'
 import { liveQuery } from 'dexie'
 import { history, type Saved } from '../catalog/arrangement'
 import { Orders } from '../catalog/MixLicense'
@@ -33,15 +34,29 @@ export function licenseWindow(entry: Journal) {
 }
 const timestamp = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 19).replace('T', ' ')
 
+const groups = ['Licensed', 'Processing', 'Unsuccessful'] as const
+
+function isSettled(order: Saved | Journal) {
+  return 'state' in order ? order.state === 'settled' : order.attempt?.stage === 'confirmed'
+}
+
+function group(order: Saved | Journal): typeof groups[number] {
+  if (isSettled(order)) return order.proof ? 'Licensed' : 'Processing'
+  const failed = 'state' in order ? order.state === 'failed' : order.expired || order.attempt?.stage === 'failed'
+  return failed ? 'Unsuccessful' : 'Processing'
+}
+
 export function PurchasedLibrary({ backups, account, orders, remote, onExport, onLicense, onOrdersChanged, busy }: Props) {
   const { setPickerOpen } = useWallet()
   const [query, search] = useState('')
-  const [mixes,setMixes]=useState<Saved[]>([])
-  useEffect(()=>{
-    if(!account)return
-    const query=liveQuery(()=>history(account)).subscribe({next:setMixes,error:()=>fail('Could not open multitrack orders.')})
-    return ()=>query.unsubscribe()
-  },[account])
+  const [mixes, setMixes] = useState<Saved[]>([])
+  useEffect(() => {
+    if (!account) return
+    const subscription = liveQuery(() => history(account)).subscribe({
+      next: setMixes, error: () => fail('Could not open multitrack orders.'),
+    })
+    return () => subscription.unsubscribe()
+  }, [account])
   const [now, tick] = useState(Date.now)
   const [error, fail] = useState('')
   const [opening, setOpening] = useState(false)
@@ -49,18 +64,22 @@ export function PurchasedLibrary({ backups, account, orders, remote, onExport, o
     const timer = setInterval(() => tick(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  const settled = orders.filter(j => j.account === account && j.attempt?.stage === 'confirmed')
   const term = query.trim().toLowerCase()
-  const all=mixes.filter(m=>m.account===account)
-  const found=all.filter(m=>[m.brief.label,m.txHash,...(m.artists??[])].some(s=>s.toLowerCase().includes(term)))
-  const count=settled.length+all.length
-  const matches = settled.filter(j => !term || [
-    j.brief.label, j.clientName, j.campaignName, ...j.stems.flatMap(s => [s.title, s.artistName]),
+  const local = orders.filter(j => j.account === account)
+  const multi = mixes.filter(m => m.account === account)
+  const count = local.filter(isSettled).length + multi.filter(isSettled).length
+  const hasOrders = local.length + multi.length > 0
+  const matches = local.filter(j => !term || [
+    j.brief.label, j.clientName, j.campaignName, j.txHash, ...j.stems.flatMap(s => [s.title, s.artistName]),
   ].some(value => value?.toLowerCase().includes(term)))
-  const elsewhere = remote.filter(r => !settled.some(j => j.txHash === r.tx_hash))
+  const found = multi.filter(m => !term || [m.brief.label, m.txHash, ...(m.artists ?? [])]
+    .some(value => value.toLowerCase().includes(term)))
+  const visible = matches.filter(isSettled).length + found.filter(isSettled).length
+  const localHashes = new Set([...local, ...multi].map(order => order.txHash))
+  const elsewhere = remote.filter(r => !localHashes.has(r.tx_hash))
   const tools = account && <div className="library-recovery-tools" key={account}>
       <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#studio?mode=arrange&orders">Multitrack orders &amp; recovery</a>
-      {orders.some(j => j.account === account) && <RecoveryDialog account={account} mode="export" disabled={opening || busy} />}
+      {local.length > 0 && <RecoveryDialog account={account} mode="export" disabled={opening || busy} />}
       <RecoveryDialog account={account} mode="import" disabled={opening || busy} onImported={() => onOrdersChanged?.()} />
     </div>
   if (backups) return <>
@@ -89,7 +108,7 @@ export function PurchasedLibrary({ backups, account, orders, remote, onExport, o
     </StudioHeading>
     <div className="fc-band sg-row"><a className="fc-btn fc-btn-secondary fc-btn-sm" href="#library?recovery">Backups and recovery</a><RecoveryGuide /></div>
     {error && <p role="alert">{error}</p>}
-    {!count && !elsewhere.length && <section className="sp-card studio-start">
+    {!hasOrders && !elsewhere.length && <section className="sp-card studio-start">
       <SoundField scene="review" />
       <div className="sg-form">
         <h2>{account ? 'No settled licenses yet' : 'Find your licensed mixes'}</h2>
@@ -102,57 +121,41 @@ export function PurchasedLibrary({ backups, account, orders, remote, onExport, o
         </div>
       </div>
     </section>}
-    {count > 0 && <div className="sg-row library-tools">
+    {hasOrders && <div className="sg-row library-tools">
       <input type="search" className="sp-input" placeholder="Search campaign, client, recording or artist"
         aria-label="Search licenses" value={query} onChange={e => search(e.target.value)} />
-      <span role="status" className="sp-field-hint">{matches.length+found.length} of {count} {count === 1 ? 'license' : 'licenses'}</span>
+      <span role="status" className="sp-field-hint">{term && visible + ' of '}{count} {count === 1 ? 'license' : 'licenses'}</span>
       {term && <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => search('')}>Clear search</button>}
     </div>}
-    {found.length>0 && <section className="sp-card sg-form pw-license">
-      <h2>Multitrack orders</h2>
-      <Orders orders={found} check={row=>{location.hash='#studio?mode=arrange&orders='+row.txHash}}/>
-    </section>}
-    {matches.map(j => {
-      const { start, end } = licenseWindow(j)
-      const status = licenseStatus(start, end, now / 1000)
-      const recut = recutEligibility(j.mix, j.order.privateTerms.map((terms, slot) => ({
-        flags: terms.flags,
-        frames: j.stems[slot]?.frames ?? 0,
-        label: j.stems[slot]?.artistName ?? 'Track ' + (slot + 1),
-      })))
-      return <article className="sp-card sg-form pw-license" key={j.txHash}>
-        <h2 className="sr-only">{j.brief.label}</h2>
-        <LicenseFace campaign={j.campaignName ?? j.brief.label} client={j.clientName ?? ''}
-          frames={j.mix.masterFrames} recuts={recut.allowed}
-          recutNote={recut.allowed ? undefined : recut.blockers[0]} />
-        <div className="sg-row pw-window">
-          <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-          {(!j.proof || !j.masters) && <StatusBadge tone="info">Verification pending</StatusBadge>}
-          <span className="library-period">
-            <span>From {timestamp(start)}</span> <span>to {timestamp(end)} UTC</span>
-          </span>
+    {term && !found.length && !matches.length && <p className="fc-band" role="status">No orders match your search.</p>}
+    {groups.map(name => {
+      const rows = found.filter(m => group(m) === name)
+      const quick = matches.filter(j => group(j) === name)
+      if (!rows.length && !quick.length) return null
+      return <section key={name} aria-label={name}>
+        <div className="fc-band sg-form library-group">
+          <h2>{name}</h2>
+          {name === 'Processing' && <p>Check pending payments before paying again. Confirmed payments count while evidence is collected.</p>}
+          {name === 'Unsuccessful' && <p>No license was issued. Review the transaction and reopen your mix in Studio to start a new checkout.</p>}
         </div>
-        <OrderSummary entry={j}/>
-          <ul className="sg-grid">{j.stems.map((s, i) => <li key={s.id}>
-          <RecordingCover stem={s} />
-          <div><strong>{s.title}</strong><p className="sp-field-hint">{parts[i]} · {s.artistName}</p></div>
-        </li>)}</ul>
-        <div className="sg-row">
-          <button className="fc-btn fc-btn-primary" disabled={opening || busy} onClick={() => onExport(j)}>
-            <IconDownload size={16} />{!j.proof || !j.masters ? 'Resume verification' : 'Re-export WAV'}
-          </button>
-          <button className="fc-btn fc-btn-secondary" disabled={opening || busy}
-            onClick={() => {
-              setOpening(true)
-              fail('')
-              void onLicense(j).catch(e => fail(e instanceof Error ? e.message : 'Could not open this mix.'))
-                .finally(() => setOpening(false))
-            }}>License again</button>
-          <a href={testnetTxUrl(j.txHash)} className="library-tx" target="_blank" rel="noreferrer">
-            Testnet transaction <IconExternalLink size={14} />
-          </a>
-        </div>
-      </article>
+        {rows.length > 0 && <div className="sp-card sg-form pw-license">
+          <h3>Multitrack orders</h3>
+          <Orders orders={rows} check={row => { location.hash = '#studio?mode=arrange&orders=' + row.txHash }} />
+        </div>}
+        {quick.map(j => isSettled(j) ? renderLicense(j) : (
+          <article key={j.txHash} className="sp-card sg-form pw-license">
+            <h3>{j.brief.label}</h3>
+            <p>{j.expired ? 'Payment expired' : j.attempt?.stage === 'failed' ? 'Payment failed' : 'Check payment status'}</p>
+            <div className="sg-row">
+              {name === 'Processing' && <button className="fc-btn fc-btn-secondary" disabled={opening || busy}
+                onClick={() => onExport(j)}>Resume verification</button>}
+              <a href={testnetTxUrl(j.txHash)} className="library-tx" target="_blank" rel="noreferrer">
+                Testnet transaction <IconExternalLink size={14} />
+              </a>
+            </div>
+          </article>
+        ))}
+      </section>
     })}
     {!!elsewhere.length && <section className="fc-band sg-form">
       <h2>Other purchases</h2>
@@ -160,4 +163,47 @@ export function PurchasedLibrary({ backups, account, orders, remote, onExport, o
       {elsewhere.map(r => <a href={testnetTxUrl(r.tx_hash)} key={r.tx_hash}>Testnet ledger {r.ledger} · {r.tx_hash.slice(0, 12)}</a>)}
     </section>}
   </>
+
+  function renderLicense(j: Journal) {
+    const { start, end } = licenseWindow(j)
+    const status = licenseStatus(start, end, now / 1000)
+    const recut = recutEligibility(j.mix, j.order.privateTerms.map((terms, slot) => ({
+      flags: terms.flags,
+      frames: j.stems[slot]?.frames ?? 0,
+      label: j.stems[slot]?.artistName ?? 'Track ' + (slot + 1),
+    })))
+    return <article className="sp-card sg-form pw-license" key={j.txHash}>
+      <h3 className="sr-only">{j.brief.label}</h3>
+      <LicenseFace campaign={j.campaignName ?? j.brief.label} client={j.clientName ?? ''}
+        frames={j.mix.masterFrames} recuts={recut.allowed}
+        recutNote={recut.allowed ? undefined : recut.blockers[0]} />
+      <div className="sg-row pw-window">
+        <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+        {(!j.proof || !j.masters) && <StatusBadge tone="info">Verification pending</StatusBadge>}
+        <span className="library-period">
+          <span>From {timestamp(start)}</span> <span>to {timestamp(end)} UTC</span>
+        </span>
+      </div>
+      <OrderSummary entry={j}/>
+      <ul className="sg-grid">{j.stems.map((s, i) => <li key={s.id}>
+        <RecordingCover stem={s} />
+        <div><strong>{s.title}</strong><p className="sp-field-hint">{parts[i]} · {s.artistName}</p></div>
+      </li>)}</ul>
+      <div className="sg-row">
+        <button className="fc-btn fc-btn-primary" disabled={opening || busy} onClick={() => onExport(j)}>
+          <IconDownload size={16} />{!j.proof || !j.masters ? 'Resume verification' : 'Re-export WAV'}
+        </button>
+        <button className="fc-btn fc-btn-secondary" disabled={opening || busy}
+          onClick={() => {
+            setOpening(true)
+            fail('')
+            void onLicense(j).catch(e => fail(e instanceof Error ? e.message : 'Could not open this mix.'))
+              .finally(() => setOpening(false))
+          }}>License again</button>
+        <a href={testnetTxUrl(j.txHash)} className="library-tx" target="_blank" rel="noreferrer">
+          Testnet transaction <IconExternalLink size={14} />
+        </a>
+      </div>
+    </article>
+  }
 }
