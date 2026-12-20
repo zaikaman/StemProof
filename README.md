@@ -36,6 +36,16 @@ The editor accepts 32 sources, 64 mixer channels and 512 clips within 120 second
 
 See the [continuity rehearsal](docs/acceptance/multitrack-continuity.md) for two-device recovery and review service operations. After `pnpm build`, run `pnpm demo:arrangement` to replay a four-license purchase offline. Inspect the four transfers to three wallets and the files in `dist/arrangement`. The replay checks CLI and WebAssembly agreement and rejects changed audio, a different campaign and damaged evidence.
 
+### Score a commercial
+
+1. Drop a local MP4 or WebM into Studio, or use **Add WAV files or video**. Choose a browser-decodable cut up to 120 seconds. The short [test picture](tests/e2e/picture.mp4) changes color at two seconds and includes a tone for checking original sound.
+2. Scrub the filmstrip or focus **Playhead** and use the arrow keys. The monitor shows minutes, seconds and milliseconds. Type a marker name and choose **+ Scene** or **+ Beat**. Select a music clip and use **Snap clip** beside the marker, or drag its start near the marker. Click the marker time to return to the cut.
+3. Use **Browse recordings** to audition catalog previews against picture. Toggle **Mute original** to isolate the music. For narration already in the video, open **Voiceover ducking**, set the speech range and apply the desired percentage of each unmuted channel's gain. The range is manual. Partial dips use additional clips with fades and can require trim, offset, gain and layering rights. A blocked edit leaves the mix unchanged.
+4. **Export cue sheet** saves JSON with credits, clip placements, source ranges, channel settings and markers. Positions are 48 kHz audio frames. Save it before changing projects, replacing the video or reloading. Video and markers stay in the current session. Music edits save with the project.
+5. **Review licenses** shows the payouts. After settlement, open **Licensed export** with the same ordered recordings and arrangement to save the unchanged local video and purchase-specific cue sheet beside the soundtrack. The master ends at the last music clip. It excludes the video's original audio. Video and cue sheet stay out of client links and delivery archives.
+
+Only the licensed WAV and its matching evidence participate in offline verification. The reference video is a separate file. No rendered video, synchronization rights beyond the signed agreements, or cue sheet is certified.
+
 ## How to run
 
 On Windows x64 install PowerShell 7, MSVC build tools and Windows SDK, Rust 1.93.0 with the repository targets, Node 24, pnpm 10.22.0, Stellar CLI 30.0.1 and wasm-bindgen 0.2.130. See the [toolchain checks](docs/build/toolchain.md). From the repository root run the following in PowerShell.

@@ -1,3 +1,4 @@
+import { matchesScore, exportCues } from './timeline/score'
 import { LicenseFace, PayoutTotal } from './catalog/LicenseFace'
 import { LicenseScreen, DeliveryProgress } from './catalog/LicenseScreen'
 import { PreviewPermission } from '@stemproof/ui'
@@ -14,6 +15,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Dialog,
   IconCheck,
+  IconDownload,
   IconFolder,
   IconLayers,
   IconShieldCheck,
@@ -276,7 +278,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
           save(purchases)
         } : undefined,
       }}
-      market={(session, add, invalid, replace, update, project, draft, newProject, seek) => {
+      market={(session, add, invalid, replace, update, project, draft, newProject, seek, picture) => {
         const { id: projectId, name: projectName, licensing, setLicensing } = project
         const { client, campaign, brief } = licensing
         const missing = (i: number) =>
@@ -594,6 +596,25 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
               )}
               {screen === 'delivery' && files && (
                 <MixDownloads
+                  reference={picture && matchesScore(session, files.files.saved) && (
+                    <div className="picture-delivery">
+                      <div className="picture-delivery-head">
+                        <h3>Local reference</h3>
+                        <span className="picture-delivery-tag">Unverified · Local only</span>
+                      </div>
+                      <p>Verify the licensed WAV with its evidence backup. The original video and cue sheet are unverified and stay outside the delivery ZIP and client link.</p>
+                      <div className="picture-delivery-actions">
+                        <a className={secondary} href={picture.url} download={picture.file.name}>
+                          <IconDownload size={14} />
+                          Save reference video
+                        </a>
+                        <button className={secondary} onClick={() => exportCues(session, picture, projectName, files.files.saved)}>
+                          <IconDownload size={14} />
+                          Export cue sheet
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   label={files.label}
                   files={files.files}
                   link={handoff}

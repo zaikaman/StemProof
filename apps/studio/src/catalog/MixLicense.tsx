@@ -1401,12 +1401,14 @@ export function MixRecovery({
 export type Delivery = Awaited<ReturnType<typeof collect>>
 
 export function MixDownloads({
+  reference,
   files,
   label,
   link,
   publish,
   revoke,
 }: {
+  reference?: React.ReactNode
   files: Delivery
   label: string
   link: ReviewLink | undefined
@@ -1489,6 +1491,7 @@ export function MixDownloads({
           {fileButton('policy.json', files.policy, 'Trusted verification settings')}
           {fileButton('validators.toml', files.validators, 'Validator list')}
         </div>
+        {reference}
       </div>
       <div className="delivery-receipt">
         {files.saved && <>

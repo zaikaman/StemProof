@@ -2,7 +2,8 @@ import {mixerKey} from '@stemproof/ui'
 import { Overview } from './Overview'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { IconPlay, IconPause } from '@stemproof/ui'
-import { duration, getLimits, type Session, type Recording } from '../audio/arrange'
+import { timecode, type Picture } from './score'
+import { getLimits, type Session, type Recording } from '../audio/arrange'
 import { seconds } from './ArrangementLane'
 
 const buffers = new WeakMap<Recording, AudioBuffer>()
@@ -44,6 +45,7 @@ function channel(ctx: AudioContext, output: AudioNode) {
 const button = 'fc-btn fc-btn-sm fc-btn-secondary'
 export function Transport({
   session,
+  video, picture, clock, span,
   cue,
   active,
   board,
@@ -54,7 +56,11 @@ export function Transport({
   snap,
   setSnap,
 }: {
-  cue: { seconds: number } | undefined
+  video: RefObject<HTMLVideoElement | null>
+  clock: RefObject<number>
+  picture: Picture | undefined
+  span: number
+  cue: { seconds: number; scrub?: boolean } | undefined
   session: Session
   active: boolean
   board: RefObject<HTMLDivElement | null>
@@ -66,7 +72,7 @@ export function Transport({
   setSnap: (n: number) => void
 }) {
   const context = useRef<AudioContext | null>(null)
-  const clock = useRef(0)
+  useEffect(() => { jump(0); play(false) }, [picture?.url])
   const buses = useRef<ReturnType<typeof channel>[]>([])
   const [playing, play] = useState(false)
   const [position, seek] = useState(0)
@@ -75,10 +81,10 @@ export function Transport({
   const [error, report] = useState(false)
   const [revision, restart] = useState(0)
   const { sources, tracks, clips } = session
-  const length = seconds(duration(session))
-  const chosen = clips[selected]!
-  const start = loop ? seconds(chosen.start) : 0
-  const end = loop ? seconds(chosen.start + chosen.to - chosen.from) : length
+  const length = seconds(span)
+  const chosen = clips[selected]
+  const start = loop && chosen ? seconds(chosen.start) : 0
+  const end = loop && chosen ? seconds(chosen.start + chosen.to - chosen.from) : length
   function jump(value: number) {
     clock.current = value
     seek(value)
@@ -87,8 +93,9 @@ export function Transport({
   useEffect(() => {
     if (!cue) return
     cycle(false)
-    play(false)
+    if (!cue.scrub) play(false)
     jump(Math.min(cue.seconds, length))
+    if (cue.scrub) return
     board.current?.querySelector<HTMLInputElement>('.ar-seek input')?.focus()
   }, [cue])
   function toggle() {
@@ -122,7 +129,7 @@ export function Transport({
   }, [active])
   useEffect(() => {
     const root = board.current
-    const stop = () => play(false)
+    const stop = (event: Event) => { if (event.target instanceof HTMLAudioElement) play(false) }
     root?.addEventListener('play', stop, true)
     return () => root?.removeEventListener('play', stop, true)
   }, [board])
@@ -189,8 +196,21 @@ export function Transport({
       for (const v of samples) high = Math.max(high, Math.abs(v))
       return high
     }
+    const film = video.current
+    const filmEnd = (picture?.frames ?? 0) / 48000
+    let disposed = false
+    if (film) film.currentTime = Math.min(offset, filmEnd)
+    if (film && offset < filmEnd) {
+      void film.play().catch(() => {
+        if (!disposed) { report(true); play(false) }
+      })
+    }
     const timer = setInterval(() => {
       const t = offset + Math.max(0, ctx.currentTime - when)
+      if (film && !film.seeking) {
+        if (t >= filmEnd && !film.paused) film.pause()
+        else if (t < filmEnd && Math.abs(film.currentTime - t) > 0.08) film.currentTime = t
+      }
       meters?.forEach((m, i) => {
         m.value = Math.max(...channels[i]!.meter.map(peak))
       })
@@ -204,6 +224,8 @@ export function Transport({
       }
     }, 32)
     return () => {
+      disposed = true
+      film?.pause()
       clearInterval(timer)
       nodes.forEach((n) => {
         n.stop()
@@ -214,7 +236,7 @@ export function Transport({
         m.value = 0
       })
     }
-  }, [active, playing, clips, sources, tracks.length, start, end, loop, revision, board])
+  }, [active, playing, clips, sources, tracks.length, start, end, loop, revision, board, picture?.url])
   useEffect(() => {
     const { unity, pan } = getLimits()
     tracks.forEach((t, i) => {
@@ -230,8 +252,12 @@ export function Transport({
     })
   }, [tracks, solo, playing, clips, sources, start, end, loop, revision, active])
   useEffect(() => {
+    if (position > length) jump(length)
+    const display = board.current?.querySelector('.picture-clock')
+    if (display) display.textContent = timecode(Math.round(position * 48000))
+    if (video.current && !playing) video.current.currentTime = Math.min(position, (picture?.frames ?? 0)/48000)
     board.current?.style.setProperty('--position', (100 * position) / length + '%')
-  }, [position, length, board])
+  }, [position, length, board, playing, picture?.url])
   return (
     <div className="ar-live">
       <div className="ar-transport">
@@ -245,7 +271,7 @@ export function Transport({
         </button>
         <span className="sp-mono ar-timecode">{position.toFixed(2)} s</span>
         <div className="ar-seek">
-          <Overview session={session} selected={selected} />
+          <Overview span={span} session={session} selected={selected} />
           <input
             aria-label="Playhead"
             className="ar-range-custom"
@@ -258,7 +284,7 @@ export function Transport({
           />
         </div>
         <div className="ar-transport-tools">
-          <button className={button} aria-pressed={loop} onClick={() => cycle(!loop)}>
+          <button className={button} disabled={!chosen} aria-pressed={loop} onClick={() => cycle(!loop)}>
             Loop clip
           </button>
           <button className={button} aria-label="Timeline zoom" onClick={() => setZoom(zoom === 4 ? 1 : zoom * 2)}>
@@ -269,7 +295,7 @@ export function Transport({
           </button>
         </div>
       </div>
-      <button
+      {chosen && <button
         className="ar-locate"
         onClick={() => {
           const control = board.current?.querySelector<HTMLButtonElement>('.ar-clip[aria-pressed=true]')
@@ -278,7 +304,7 @@ export function Transport({
         }}
       >
         Show clip · {chosen.label || sources[chosen.source]?.name}
-      </button>
+      </button>}
       {clip && <span role="status">Clipping detected. Lower channel gains.</span>}
       {error && <span role="alert">Preview unavailable. Render a draft to listen.</span>}
     </div>

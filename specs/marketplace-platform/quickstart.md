@@ -82,3 +82,14 @@ Use a disposable profile and an operator-controlled external wallet. Keep a loca
 ## Signed review and handoff
 
 Follow the [controlled Testnet trace and judge rehearsal](../../docs/acceptance/review-decisions.md). Use `pnpm typecheck`, `pnpm build`, `pnpm test` and `pnpm demo -Check -Port 5307` from the root. Run `./apps/workspace-service/test.ps1` with Docker for disposable PostgreSQL, object storage and the offline review round trip. Use the [operator guide](../../docs/operations/full-orbit-trust.md#decision-signing-and-rotation) for service key enrollment and report access.
+
+## Score a local cut
+
+Use [Score a commercial](../../README.md#score-a-commercial) and a short cut you control. Run `pnpm exec playwright test score.spec.ts` after the build for the network-blocked file rehearsal and the isolated catalog rehearsal. The catalog check stops at payout review.
+
+| Criterion | Judge check | Risk to watch |
+| --- | --- | --- |
+| Working product | Drop the test MP4, mark the color change at two seconds, snap a clip and play across the cut. Review three musician payouts, then follow the controlled purchase rehearsal and verify the WAV offline. | Container support depends on the browser codec. Monitoring follows the audio clock and can drift during decoding. |
+| Innovation | Keep the picture independent of the soundtrack evidence. Compare the two historical masters against separate briefs offline. | A matching cut or cue sheet cannot establish campaign clearance. |
+| Market fit | Mark a product reveal, duck music under speech, then compare the cue sheet with the timeline. | Save the cue sheet before closing. Reference files can contain confidential client material. |
+| Code quality | Run `pnpm exec vitest run score.test.ts` to check rendered levels, denied edits and delivery matching. | Layered fades consume clip and track capacity. A blocked dip must leave all tracks unchanged. |

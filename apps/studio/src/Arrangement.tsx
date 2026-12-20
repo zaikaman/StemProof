@@ -1,3 +1,5 @@
+import { Monitor, Filmstrip, usePicture } from './timeline/Picture'
+import type { Picture } from './timeline/score'
 import { useProject } from './timeline/ProjectShelf'
 import { Transport } from './timeline/MixTransport'
 import { useEffect, useRef, useState } from 'react'
@@ -37,6 +39,7 @@ type Props = {
     draft: string,
     newProject: (session: Session, name: string) => Promise<void>,
     seek: (seconds: number) => void,
+    picture: Picture | undefined,
   ) => {
     share: React.ReactNode
     repair: (i: number) => React.ReactNode
@@ -53,7 +56,7 @@ type Props = {
 export default function Arrangement({ active, onSelection, onProject, onBack, market, versionInfo }: Props) {
   const [solo, setSolo] = useState(-1)
   const [copied, copy] = useState<{ clip: Placement; source: Recording }>()
-  const [cue, setCue] = useState<{ seconds: number }>()
+  const [cue, setCue] = useState<{ seconds: number; scrub?: boolean }>()
   const [zoom, setZoom] = useState(1)
   const [snap, setSnap] = useState(480)
   const [dragging, drag] = useState(false)
@@ -80,6 +83,18 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
   useEffect(() => setSolo(-1), [sources])
   useEffect(() => setCue(undefined), [project.id])
   const frames = duration(session)
+  const controls = usePicture(project.id)
+  const { picture, video } = controls
+  const position = useRef(0)
+  function jump(frame: number) {
+    setCue({ seconds: frame / 48000, scrub: true })
+  }
+  function importFiles(files: File[]) {
+    const movies = files.filter(f => f.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(f.name))
+    if (movies.length > 1) return controls.report('Choose one reference video at a time.')
+    if (movies[0]) controls.open(movies[0])
+    void add(files.filter(f => !movies.includes(f)))
+  }
   const size = sources.reduce((sum, s) => sum + s.pcm.length, 0)
   useEffect(
     () => () => {
@@ -213,12 +228,13 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
     url,
     project.newProject,
     (seconds) => setCue({ seconds }),
+    picture,
   )
   useEffect(() => {
     if (!active || project.open || shop?.panelOpen) audio.current?.pause()
   }, [active, project.open, shop?.panelOpen])
   const disabled = busy || shop?.busy || !project.ready
-  const length = Math.max(1, frames)
+  const length = Math.max(1, frames, picture?.frames ?? 0)
   const emptyMix = !tracks.length
   const current = clips[selected]
   const after = current ? current.start + current.to - current.from : 0
@@ -239,13 +255,13 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
       {shop?.browse}
       <label className={'ar-file ' + (emptyMix && !shop ? primary : secondary)}>
         <IconUpload size={16} />
-        Add WAV files
+        Add WAV files or video
         <input
           type="file"
-          accept=".wav"
+          accept=".wav,.mp4,.webm,.mov,.m4v"
           multiple
           onChange={(e) => {
-            void add(Array.from(e.target.files ?? []))
+            importFiles(Array.from(e.target.files ?? []))
             e.target.value = ''
           }}
         />
@@ -293,7 +309,7 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
         onDrop={(e) => {
           e.preventDefault()
           drag(false)
-          if (!disabled) void add(Array.from(e.dataTransfer.files))
+          if (!disabled) importFiles(Array.from(e.dataTransfer.files))
         }}
       >
         <legend className="sr-only">
@@ -301,7 +317,8 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
           {clips.length === 1 ? 'clip' : 'clips'}
         </legend>
         {project.strip}
-        {emptyMix ? (
+        {controls.message && <p className="sp-alert picture-status" role="status">{controls.message}</p>}
+        {emptyMix && !picture ? (
           <div className="ar-welcome">
             <ReelDeck />
             <div>
@@ -312,7 +329,7 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
                   : 'Arrange mono and stereo recordings together. Your files stay on this device.'}
               </p>
               {imports}
-              <small>16-bit PCM WAV · 48 kHz · Up to {seconds(limits.frames)} s</small>
+              <small>Local MP4 / WebM or 16-bit PCM WAV · 48 kHz · Up to {seconds(limits.frames)} s</small>
             </div>
           </div>
         ) : (
@@ -320,12 +337,12 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
             <div className="ar-toolbar">
               {imports}
               <div className="ar-export">
-                {!url && (
+                {!emptyMix && !url && (
                   <button className={shop?.checkout ? secondary : primary} disabled={invalid} onClick={render}>
                     Render draft
                   </button>
                 )}
-                {shop?.checkout}
+                {!emptyMix && shop?.checkout}
               </div>
             </div>
             {(invalid || error) && (
@@ -333,6 +350,11 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
                 {error || 'Set In before Out and keep the last clip within 120 seconds.'}
               </p>
             )}
+            {picture && <Monitor key={picture.url} controls={controls} session={session} selected={selected}
+              update={next => {
+                if (next.tracks !== tracks) setSolo(-1)
+                update(next)
+              }} project={project.name} position={position} jump={jump} />}
             {typeof AudioContext === 'undefined' ? (
               <p className="ar-noaudio">
                 Live monitoring is unavailable in this browser. Render a draft to play or download your mix.
@@ -341,6 +363,10 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
               <Transport
                 session={session}
                 cue={cue}
+                video={video}
+                picture={picture}
+                clock={position}
+                span={length}
                 key={project.id}
                 active={active && !disabled && !invalid && !project.open && !shop?.panelOpen}
                 board={board}
@@ -389,11 +415,13 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
                     ))}
                   </div>
                 </div>
+                {picture && <Filmstrip key={picture.url} picture={picture} span={length} jump={jump} />}
                 {tracks.map((_, t) => (
                   <ArrangementLane
                     key={t}
                     session={session}
                     track={t}
+                    markers={picture?.markers}
                     length={length}
                     copy={() => copy({ clip: current!, source: sources[current!.source]! })}
                     paste={paste}
@@ -423,7 +451,7 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
           </div>
         )}
         {busy && <p role="status">Processing audio…</p>}
-        {emptyMix && error && (
+        {emptyMix && !picture && error && (
           <p className="sp-alert sp-alert-fail" role="alert">
             {error}
           </p>
