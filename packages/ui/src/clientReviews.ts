@@ -76,10 +76,16 @@ export const reviewStatus = {
 }
 
 export class Unavailable extends Error {}
-export async function reviewRequest(token: string, path = '', data?: unknown) {
+export async function reviewRequest(
+  token: string,
+  path = '',
+  data?: unknown,
+  options?: { signal?: AbortSignal },
+) {
   if (!/^[\w-]{43}$/.test(token)) throw new Unavailable()
   const response = await fetch('/api/v2/reviews/' + token + path, {
     ...(data ? { method: 'POST', body: JSON.stringify(data) } : {}),
+    ...(options?.signal ? { signal: options.signal } : {}),
     cache: 'no-store',
     credentials: 'omit',
     redirect: 'error',
@@ -94,8 +100,8 @@ export async function reviewRequest(token: string, path = '', data?: unknown) {
     )
   return response
 }
-export async function fetchReview(token: string): Promise<ClientSession> {
-  return (await reviewRequest(token)).json()
+export async function fetchReview(token: string, options?: { signal?: AbortSignal }): Promise<ClientSession> {
+  return (await reviewRequest(token, '', undefined, options)).json()
 }
 export async function postComment(
   token: string,

@@ -152,3 +152,188 @@ test('a private client compares, comments, approves and verifies before revocati
     } finally { await client.close() }
   })
 })
+
+test('client review reconciles live changes, preserves drafts and playback, and alerts on superseded decisions', async ({ page, browser }, info) => {
+  test.setTimeout(90000)
+  await withDeliveryReplay(page, info, async ({ app, sql }) => {
+    page.setDefaultTimeout(10000)
+    await page.goto('http://localhost/#studio')
+    await page.getByRole('button', { name: 'Share review' }).waitFor()
+    const wallet = await page.locator('body').getAttribute('data-owner')
+    const { purchase, transactionHash } = JSON.parse(readFileSync('fixtures/receipts/a/order.json', 'utf8'))
+    const digest = Buffer.from(orderDigest(Buffer.from(JSON.stringify(purchase)))).toString('hex')
+    const { ledger } = JSON.parse(readFileSync('fixtures/receipts/a/capture.json', 'utf8'))
+    await sql`insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label)
+      values(${purchase.orderId},${wallet},${digest},${transactionHash},${ledger},'{}',
+      ${purchase.items.reduce((sum: number, i: { price: string }) => sum + Number(i.price), 0)},'')`
+    await page.getByRole('button', { name: 'Share review' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Licensed delivery').selectOption({ index: 1 })
+    await dialog.getByLabel('Private licensed WAV').setInputFiles('fixtures/masters/a.wav')
+    await dialog.getByText('Create link').click()
+    const link = await dialog.getByLabel('Private link').inputValue({ timeout: 20000 })
+
+    const root = resolve('dist/product/studio')
+    let failFirstGet = false
+    let clientGetCount = 0
+    const mountReview = async (target: typeof page, trackClientGets = false) => {
+      await target.route('**/*', async route => {
+        const req = route.request(), url = new URL(req.url())
+        if (url.origin !== 'http://localhost') return route.abort()
+        if (url.pathname.startsWith('/api/')) {
+          if (trackClientGets && req.method() === 'GET' && /^\/api\/v2\/reviews\/[\w-]{43}$/.test(url.pathname)) {
+            clientGetCount += 1
+            if (failFirstGet) {
+              return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Temporary outage' }) })
+            }
+          }
+          const response = await app.request(req.url(), {
+            method: req.method(),
+            body: req.postDataBuffer() ? new Uint8Array(req.postDataBuffer()!) : null,
+          })
+          return route.fulfill({
+            status: response.status,
+            headers: Object.fromEntries(response.headers),
+            body: Buffer.from(await response.arrayBuffer()),
+          })
+        }
+        const path = resolve(root, url.pathname.slice(1) || 'index.html')
+        if (!path.startsWith(root + sep)) return route.abort()
+        return route.fulfill({ path })
+      })
+      await target.goto(link)
+      await target.getByRole('button', { name: 'Play', exact: true }).waitFor()
+    }
+
+    const reviewerOne = await browser.newPage()
+    const reviewerTwo = await browser.newPage()
+    reviewerOne.setDefaultTimeout(10000)
+    reviewerTwo.setDefaultTimeout(10000)
+    try {
+      await mountReview(reviewerOne, true)
+      await mountReview(reviewerTwo, false)
+
+      await expect(reviewerOne.locator('.cr-sync-status')).toContainText(/Updated /)
+      await reviewerOne.getByRole('button', { name: /Full mix/ }).click()
+      await reviewerOne.getByLabel('Your name').fill('Alex')
+      await reviewerOne.getByLabel('Comment').fill('Initial note from Alex')
+      await reviewerOne.getByRole('button', { name: /^Post at / }).click()
+      await expect(reviewerOne.getByText('Initial note from Alex', { exact: true })).toBeVisible()
+
+      await reviewerOne.getByRole('button', { name: 'Listen', exact: true }).click()
+      const seek = reviewerOne.getByLabel('Playback position')
+      await seek.press('Home')
+      for (let i = 0; i < 3; i++) await seek.press('ArrowRight')
+      await expect(seek).toHaveValue('3')
+      await reviewerOne.getByRole('button', { name: 'Approve', exact: true }).click()
+      await expect(reviewerOne.locator('.cr-verdict')).toContainText('Approved · V2 · Full mix · Alex')
+
+      // Keep unsent drafts and playback position in Reviewer 1's open tab.
+      await reviewerOne.getByLabel('Comment').fill('Unsent draft comment')
+      await reviewerOne.getByLabel('Decision note (optional)').fill('Unsent follow-up note')
+
+      // Reviewer 2 resolves Alex's comment, posts feedback on V2, and supersedes Alex's decision.
+      await reviewerTwo.getByRole('button', { name: /Full mix/ }).click()
+      await reviewerTwo.getByRole('button', { name: /^Comments/ }).click()
+      await expect(reviewerTwo.getByText('Initial note from Alex', { exact: true })).toBeVisible({ timeout: 8000 })
+      await reviewerTwo.getByRole('button', { name: 'Resolve', exact: true }).click()
+      await expect(reviewerTwo.getByRole('button', { name: 'Reopen', exact: true })).toBeVisible()
+      await reviewerTwo.getByLabel('Your name').fill('Sam')
+      await reviewerTwo.getByLabel('Comment').fill('Please soften the snare')
+      await reviewerTwo.getByRole('button', { name: /^Post at / }).click()
+      await expect(reviewerTwo.getByText('Please soften the snare', { exact: true })).toBeVisible()
+      await reviewerTwo.getByRole('button', { name: /Soft bass/ }).click()
+      await reviewerTwo.getByRole('button', { name: 'Listen', exact: true }).click()
+      await reviewerTwo.getByLabel('Decision note (optional)').fill('Needs warmer intro')
+      await reviewerTwo.getByRole('button', { name: 'Request changes', exact: true }).click()
+      await expect(reviewerTwo.locator('.cr-verdict')).toContainText('Changes requested · V1 · Soft bass · Sam')
+
+      // Periodic refresh on Reviewer 1 picks up the superseding decision automatically.
+      const superseded = reviewerOne.getByRole('alert', { name: 'Decision superseded' })
+      await expect(superseded).toBeVisible({ timeout: 10000 })
+      await expect(superseded).toContainText('Your decision was superseded')
+      await expect(superseded).toContainText('Sam submitted Changes requested for V1 · Soft bass')
+      await expect(superseded).toContainText('replacing your Approved on V2 · Full mix')
+      await expect(superseded).toContainText('Note: Needs warmer intro')
+      await expect(reviewerOne.locator('.cr-verdict')).toContainText('Changes requested · V1 · Soft bass · Sam')
+      await expect(reviewerOne.getByLabel('Comment')).toHaveValue('Unsent draft comment')
+      await expect(reviewerOne.getByLabel('Decision note (optional)')).toHaveValue('Unsent follow-up note')
+      await expect(seek).toHaveValue('3')
+
+      // Inspect superseded notice screenshots on desktop & phone, light & dark.
+      await reviewerOne.setViewportSize({ width: 1440, height: 960 })
+      await reviewerOne.screenshot({ path: info.outputPath('superseded-1440-light.png'), fullPage: true })
+      await reviewerOne.getByRole('button', { name: 'Toggle color theme', exact: true }).click()
+      await reviewerOne.screenshot({ path: info.outputPath('superseded-1440-dark.png'), fullPage: true })
+      await reviewerOne.setViewportSize({ width: 390, height: 844 })
+      expect(await reviewerOne.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+      await reviewerOne.screenshot({ path: info.outputPath('superseded-390-dark.png'), fullPage: true })
+      await reviewerOne.setViewportSize({ width: 320, height: 740 })
+      expect(await reviewerOne.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+      await reviewerOne.getByRole('button', { name: 'Toggle color theme', exact: true }).click()
+      await reviewerOne.setViewportSize({ width: 1440, height: 960 })
+
+      // View decision history action expands history.
+      await superseded.getByRole('button', { name: 'View decision history', exact: true }).click()
+      await expect(reviewerOne.locator('details').filter({ hasText: 'Decision history' })).toHaveAttribute('open', '')
+
+      // Dismiss persists across subsequent refreshes.
+      await superseded.getByRole('button', { name: 'Dismiss', exact: true }).click()
+      await expect(superseded).toHaveCount(0)
+      await reviewerOne.getByRole('button', { name: 'Refresh', exact: true }).click()
+      await expect(superseded).toHaveCount(0)
+
+      // Comments tab reflects resolved comment and new comment from Reviewer 2.
+      await reviewerOne.getByRole('button', { name: /^Comments/ }).click()
+      await expect(reviewerOne.getByText('Please soften the snare', { exact: true })).toBeVisible()
+      await expect(reviewerOne.getByRole('button', { name: 'Reopen', exact: true })).toBeVisible()
+
+      // Hidden tab does not trigger periodic polls; returning refreshes immediately.
+      const getsBeforeHidden = clientGetCount
+      await reviewerOne.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await reviewerOne.waitForTimeout(5600)
+      expect(clientGetCount).toBe(getsBeforeHidden)
+
+      await reviewerOne.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await expect.poll(() => clientGetCount).toBeGreaterThan(getsBeforeHidden)
+
+      // Transient refresh error preserves loaded review, drafts, and playback position, then recovers.
+      failFirstGet = true
+      await reviewerOne.getByRole('button', { name: 'Refresh', exact: true }).click()
+      const staleAlert = reviewerOne.getByRole('status', { name: 'Refresh status' })
+      await expect(staleAlert).toContainText('Could not refresh review.')
+      await expect(staleAlert).toContainText('Showing last update from')
+      await expect(reviewerOne.locator('.cr-sync-status')).toHaveAttribute('data-stale', 'true')
+      await expect(reviewerOne.getByLabel('Comment')).toHaveValue('Unsent draft comment')
+      await expect(seek).toHaveValue('3')
+      await reviewerOne.screenshot({ path: info.outputPath('refresh-error-1440.png'), fullPage: true })
+
+      failFirstGet = false
+      await staleAlert.getByRole('button', { name: 'Retry', exact: true }).click()
+      await expect(staleAlert).toHaveCount(0)
+      await expect(reviewerOne.locator('.cr-sync-status')).toHaveAttribute('data-stale', 'false')
+
+      // Check existing delivery recheck still catches mismatch and locks downloads even before the next poll.
+      await reviewerOne.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await reviewerTwo.getByRole('button', { name: 'Approve', exact: true }).click()
+      await expect(reviewerTwo.locator('.cr-verdict')).toContainText('Approved · V1 · Soft bass · Sam')
+      await reviewerOne.getByRole('button', { name: 'Delivery', exact: true }).click()
+      await reviewerOne.getByRole('button', { name: 'Download listening WAV', exact: true }).click()
+      await expect(reviewerOne.getByRole('alert', { name: 'Approval and delivery mismatch' })).toBeVisible()
+      await expect(reviewerOne.getByRole('button', { name: 'Download listening WAV', exact: true })).toBeDisabled()
+      await expect(reviewerOne.getByRole('alert').filter({ hasText: 'does not match this licensed delivery' })).toBeVisible()
+    } finally {
+      await reviewerOne.close()
+      await reviewerTwo.close()
+    }
+  })
+})

@@ -1,11 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import './verifier-tools.css'
 import {
-  ReviewHistory, signDecision, subject, asHex, type Signed, AppShell, DeliveryStatus, productionPackage, IconAlert, SleevePrint, SoundField, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
+  ReviewHistory, signDecision, subject, asHex, type Signed, AppShell, DeliveryStatus, productionPackage, IconAlert, IconClock, IconInfo, IconRefresh, SleevePrint, SoundField, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
   purchaseFileName, reviewKit, reviewRequest, reviewStatus, submitDecision, testnetTxUrl, Unavailable,
   type ClientSession, type ReviewDecision,
 } from '@stemproof/ui'
 import { Mark } from '@stemproof/ui/site'
+import {
+  decisionRefFromReceipt,
+  FOCUS_REFRESH_COOLDOWN_MS,
+  formatRefreshDateTime,
+  formatRefreshTime,
+  isAbortError,
+  isOwnDecision,
+  latestDecision,
+  reconcileDecision,
+  REVIEW_REFRESH_INTERVAL_MS,
+  type DecisionNotice,
+  type DecisionRef,
+} from './clientReviewSync'
 
 const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
 const primary = 'fc-btn fc-btn-primary fc-btn-sm'
@@ -37,7 +50,28 @@ export default function ClientReview({ token }: { token: string }) {
   const [error, fail] = useState('')
   const [gone, unavailable] = useState(false)
   const [retry, reload] = useState(0)
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<number | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshError, setRefreshError] = useState('')
+  const [notice, setNotice] = useState<DecisionNotice | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const dataRef = useRef<ClientSession | undefined>(undefined)
+  const busyRef = useRef(false)
+  const indexRef = useRef(0)
+  const selectedVersionIdRef = useRef<string | undefined>(undefined)
+  const inFlightRef = useRef<AbortController | null>(null)
+  const latestSeqRef = useRef(0)
+  const appliedSeqRef = useRef(0)
+  const ownDecisionRef = useRef<DecisionRef | null>(null)
+  const ownIdsRef = useRef<Set<string>>(new Set())
+  const dismissedKeyRef = useRef<string | null>(null)
+  const pendingRefetchRef = useRef(false)
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastFocusRefreshRef = useRef(0)
+  const isMountedRef = useRef(true)
   const version = data?.versions[index]
+  selectedVersionIdRef.current = version?.id
+  indexRef.current = index
   const body = version ? commentsByVersion[version.id] ?? '' : ''
   const note = version ? notesByVersion[version.id] ?? '' : ''
   const duration = version?.durationSeconds ?? 0
@@ -68,20 +102,193 @@ export default function ClientReview({ token }: { token: string }) {
     <p>Ask the producer for a new link with the approved version to unlock downloads.</p>
   </section>
 
-  function report(e: unknown) {
-    if (e instanceof Unavailable) { unavailable(true); setData(undefined) }
-    else fail(e instanceof Error ? e.message : 'Could not open this review. Please retry.')
-  }
+  const clearPollTimer = useCallback(() => {
+    if (pollTimerRef.current !== null) {
+      clearTimeout(pollTimerRef.current)
+      pollTimerRef.current = null
+    }
+  }, [])
+
+  const invalidatePendingPolls = useCallback(() => {
+    inFlightRef.current?.abort()
+    inFlightRef.current = null
+    latestSeqRef.current += 1
+    appliedSeqRef.current = latestSeqRef.current
+  }, [])
+
+  const report = useCallback((e: unknown) => {
+    if (e instanceof Unavailable) {
+      clearPollTimer()
+      inFlightRef.current?.abort()
+      inFlightRef.current = null
+      dataRef.current = undefined
+      unavailable(true)
+      setData(undefined)
+      setLastRefreshedAt(null)
+      setRefreshError('')
+      setNotice(null)
+    } else {
+      fail(e instanceof Error ? e.message : 'Could not open this review. Please retry.')
+    }
+  }, [clearPollTimer])
+
+  const commitSession = useCallback((next: ClientSession, seq: number, refreshedAt: number) => {
+    if (!isMountedRef.current || seq < appliedSeqRef.current) return false
+    appliedSeqRef.current = seq
+    const previous = dataRef.current
+    dataRef.current = next
+    setData(next)
+    setLastRefreshedAt(refreshedAt)
+    setRefreshError('')
+    const currentId = selectedVersionIdRef.current
+    if (currentId) {
+      const nextIndex = next.versions.findIndex(v => v.id === currentId)
+      if (nextIndex >= 0 && nextIndex !== indexRef.current) {
+        indexRef.current = nextIndex
+        select(nextIndex)
+      } else if (nextIndex < 0 && next.versions.length > 0) {
+        indexRef.current = 0
+        select(0)
+      }
+    }
+    const nextNotice = reconcileDecision({
+      previous,
+      next,
+      ownDecision: ownDecisionRef.current,
+      ownIds: ownIdsRef.current,
+      dismissedKey: dismissedKeyRef.current,
+    })
+    const nextLatest = latestDecision(next)
+    if (nextNotice) {
+      setNotice(nextNotice)
+    } else if (!nextLatest || isOwnDecision(nextLatest, ownIdsRef.current) || dismissedKeyRef.current === nextLatest.key) {
+      setNotice(null)
+    }
+    return true
+  }, [])
+
+  const refreshReview = useCallback(async (options?: { initial?: boolean; manual?: boolean; force?: boolean; reason?: 'poll' | 'visibility' | 'focus' | 'online' }) => {
+    if (!isMountedRef.current) return false
+    if (!options?.initial && !options?.force && busyRef.current) {
+      if (options?.reason === 'visibility' || options?.reason === 'focus' || options?.reason === 'online' || options?.manual) {
+        pendingRefetchRef.current = true
+      }
+      return false
+    }
+    if (inFlightRef.current && (options?.reason === 'poll' || options?.reason === 'focus')) {
+      return false
+    }
+    inFlightRef.current?.abort()
+    const controller = new AbortController()
+    inFlightRef.current = controller
+    const seq = ++latestSeqRef.current
+    if (!options?.initial) setRefreshing(true)
+    if (options?.manual) fail('')
+    try {
+      const latest = await fetchReview(token, { signal: controller.signal })
+      if (controller.signal.aborted || !isMountedRef.current) return false
+      commitSession(latest, seq, Date.now())
+      if (options?.initial) fail('')
+      return true
+    } catch (e) {
+      if (controller.signal.aborted || isAbortError(e) || !isMountedRef.current) return false
+      if (e instanceof Unavailable || !dataRef.current) {
+        report(e)
+      } else {
+        setRefreshError('Could not refresh review.')
+      }
+      return false
+    } finally {
+      if (inFlightRef.current === controller) inFlightRef.current = null
+      if (isMountedRef.current && !options?.initial) setRefreshing(false)
+    }
+  }, [commitSession, report, token])
+
   useEffect(() => {
-    let current = true
-    void fetchReview(token).then(r => { if (current) setData(r) }).catch(e => { if (current) report(e) })
-    return () => { current = false }
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+      clearPollTimer()
+      inFlightRef.current?.abort()
+      inFlightRef.current = null
+    }
+  }, [clearPollTimer])
+
+  useEffect(() => {
+    clearPollTimer()
+    invalidatePendingPolls()
+    dataRef.current = undefined
+    ownDecisionRef.current = null
+    ownIdsRef.current = new Set()
+    dismissedKeyRef.current = null
+    pendingRefetchRef.current = false
+    unavailable(false)
+    setData(undefined)
+    setLastRefreshedAt(null)
+    setRefreshError('')
+    setNotice(null)
+    setHistoryOpen(false)
+    void refreshReview({ initial: true, force: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, retry])
+
   useEffect(() => {
-    if (!data) return
-    const timer = setTimeout(() => report(new Unavailable()), Math.max(0, Date.parse(data.expiresAt) - Date.now()))
+    if (gone || !data) {
+      clearPollTimer()
+      return
+    }
+    let active = true
+    const schedule = () => {
+      clearPollTimer()
+      if (!active || document.visibilityState !== 'visible') return
+      pollTimerRef.current = setTimeout(() => {
+        void runAndSchedule('poll')
+      }, REVIEW_REFRESH_INTERVAL_MS)
+    }
+    const runAndSchedule = async (reason: 'poll' | 'visibility' | 'focus' | 'online') => {
+      if (!active || document.visibilityState !== 'visible') return
+      clearPollTimer()
+      await refreshReview({ reason })
+      if (!active) return
+      schedule()
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        lastFocusRefreshRef.current = Date.now()
+        void runAndSchedule('visibility')
+      } else {
+        clearPollTimer()
+      }
+    }
+    const onFocus = () => {
+      if (document.visibilityState !== 'visible') return
+      const now = Date.now()
+      if (now - lastFocusRefreshRef.current < FOCUS_REFRESH_COOLDOWN_MS) return
+      lastFocusRefreshRef.current = now
+      void runAndSchedule('focus')
+    }
+    const onOnline = () => {
+      if (document.visibilityState === 'visible') void runAndSchedule('online')
+    }
+    schedule()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('online', onOnline)
+    return () => {
+      active = false
+      clearPollTimer()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [clearPollTimer, gone, Boolean(data), refreshReview])
+
+  const expiresAt = data?.expiresAt
+  useEffect(() => {
+    if (!expiresAt) return
+    const timer = setTimeout(() => report(new Unavailable()), Math.max(0, Date.parse(expiresAt) - Date.now()))
     return () => clearTimeout(timer)
-  }, [data])
+  }, [expiresAt, report])
   useEffect(() => {
     if (!version) return
     let current = true
@@ -98,9 +305,17 @@ export default function ClientReview({ token }: { token: string }) {
   }, [token, version?.id, retry])
 
   async function run(action: () => Promise<void>) {
+    busyRef.current = true
     wait(true)
     fail('')
-    try { await action() } catch (e) { report(e) } finally { wait(false) }
+    try { await action() } catch (e) { report(e) } finally {
+      busyRef.current = false
+      wait(false)
+      if (pendingRefetchRef.current && document.visibilityState === 'visible' && isMountedRef.current) {
+        pendingRefetchRef.current = false
+        void refreshReview({ reason: 'visibility' })
+      }
+    }
   }
   function jump(t: number) {
     if (player.current) player.current.currentTime = t
@@ -114,16 +329,31 @@ export default function ClientReview({ token }: { token: string }) {
         pending.current=await signDecision({...subject(data,version),decision,authorName:authorName.trim(),note:note.trim()})
       }catch{throw Error('Could not sign. Retry in a current browser over HTTPS. Your note is still here.')}
     }
+    inFlightRef.current?.abort()
+    inFlightRef.current = null
+    const submittedRequestId = pending.current!.event.requestId
+    ownIdsRef.current.add(submittedRequestId)
     const saved=await submitDecision(token,pending.current!)
-    if(saved.event.requestId!==pending.current!.event.requestId)throw Error('Could not confirm this decision. Retry.')
-    setData(await fetchReview(token))
+    if(saved.event.requestId!==submittedRequestId)throw Error('Could not confirm this decision. Retry.')
+    const ownRef = decisionRefFromReceipt(saved)
+    ownDecisionRef.current = ownRef
+    ownIdsRef.current.add(ownRef.key)
+    ownIdsRef.current.add(submittedRequestId)
+    dismissedKeyRef.current = null
+    setNotice(null)
     pending.current=undefined
     setNote(prev => ({ ...prev, [version.id]: '' }))
+    const seq = ++latestSeqRef.current
+    const latest = await fetchReview(token)
+    commitSession(latest, seq, Date.now())
   }
   async function deliver(action: 'verify' | 'listening' | 'wav' | 'brief' | 'kit' | 'backup' | 'package') {
     // Recheck access even for locally assembled setup files.
+    inFlightRef.current?.abort()
+    inFlightRef.current = null
+    const seq = ++latestSeqRef.current
     const latest = await fetchReview(token)
-    setData(latest)
+    commitSession(latest, seq, Date.now())
     if (!latest.deliverableAllowed || !latest.reviewKitJson || !latest.briefJson) throw new Unavailable()
     if (latest.status === 'approved' && latest.deliveryVersionId &&
         latest.decisionVersionId !== latest.deliveryVersionId) {
@@ -163,6 +393,38 @@ export default function ClientReview({ token }: { token: string }) {
     })
   }
   const disabled = busy || !authorName.trim()
+  const noticeBanner = notice && (() => {
+    const newAuthor = notice.current.authorName || 'Another reviewer'
+    const newVersion = versionTag(notice.current.versionId) ?? 'a version'
+    const newStatus = reviewStatus[notice.current.status]
+    const decidedMs = notice.current.decidedAt ? Date.parse(notice.current.decidedAt) : Number.NaN
+    const atTime = Number.isFinite(decidedMs) ? ' at ' + formatRefreshTime(decidedMs) : ''
+    const prevSummary = notice.previous
+      ? `${reviewStatus[notice.previous.status]} on ${versionTag(notice.previous.versionId) ?? 'a version'}`
+      : ''
+    const isSuperseded = notice.kind === 'superseded'
+    return <section
+      className="cr-notice"
+      data-kind={notice.kind}
+      role={isSuperseded ? 'alert' : 'status'}
+      aria-label={isSuperseded ? 'Decision superseded' : 'Decision updated'}
+    >
+      <div className="cr-notice-title">
+        {isSuperseded ? <IconAlert size={16} /> : <IconInfo size={16} />}
+        <span>{isSuperseded ? 'Your decision was superseded' : 'Decision updated'}</span>
+      </div>
+      <p>
+        {isSuperseded
+          ? `${newAuthor} submitted ${newStatus} for ${newVersion}${atTime}${prevSummary ? `, replacing your ${prevSummary}` : ''}.`
+          : `${newAuthor} submitted ${newStatus} for ${newVersion}${atTime}.${prevSummary ? ` Previous decision: ${prevSummary}.` : ''}`}
+      </p>
+      {notice.current.note && <p className="cr-notice-note">Note: {notice.current.note}</p>}
+      <div className="cr-notice-actions">
+        {!!data?.decisions?.length && <button type="button" className={secondary} onClick={() => { show('Listen'); setHistoryOpen(true) }}>View decision history</button>}
+        <button type="button" className={secondary} onClick={() => { dismissedKeyRef.current = notice.key; setNotice(null) }}>Dismiss</button>
+      </div>
+    </section>
+  })()
   return <AppShell className="viewer" groups={[]} hideHelp headerLeft={
     <div className="offline-brand-bar">
       <span className="fc-brand-link"><Mark /><span className="fc-brand-name">StemProof</span></span>
@@ -189,9 +451,35 @@ export default function ClientReview({ token }: { token: string }) {
               <span className="record-disc"><Mark /></span>
               <SleevePrint id={data.orderDigest ?? data.projectTitle} />
             </div>
-            <div><h1 className="fc-page-title">{data.projectTitle}</h1>
+            <div className="cr-heading-copy">
+              <h1 className="fc-page-title">{data.projectTitle}</h1>
               <p className="sp-field-hint">{data.campaignLabel !== data.projectTitle && data.campaignLabel ? data.campaignLabel + ' · ' : ''}
                 Link expires {new Date(data.expiresAt).toLocaleString()}</p>
+              <div className="cr-sync-row">
+                <span
+                  className="cr-sync-status"
+                  data-stale={Boolean(refreshError)}
+                  title={lastRefreshedAt ? 'Last successful refresh: ' + formatRefreshDateTime(lastRefreshedAt) : undefined}
+                >
+                  <IconClock size={13} />
+                  <span className="numeric">
+                    {lastRefreshedAt
+                      ? 'Updated ' + formatRefreshTime(lastRefreshedAt)
+                      : 'Refreshing…'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className={secondary + ' cr-refresh-btn'}
+                  data-refreshing={refreshing}
+                  aria-busy={refreshing}
+                  disabled={busy || refreshing}
+                  onClick={() => void refreshReview({ manual: true })}
+                >
+                  <IconRefresh size={13} />
+                  Refresh
+                </button>
+              </div>
             </div>
           </header>
           <div className="fc-console cr-console">
@@ -206,6 +494,8 @@ export default function ClientReview({ token }: { token: string }) {
                     setAudio(undefined)
                     seek(time >= v.durationSeconds ? 0 : time)
                     pending.current=undefined
+                    selectedVersionIdRef.current = v.id
+                    indexRef.current = i
                     select(i)
                   }}>V{v.versionNumber} · {v.label}</button>)}
               </div>
@@ -251,6 +541,17 @@ export default function ClientReview({ token }: { token: string }) {
                 </div>
               </div>
             </section>
+            {refreshError && <div className="cr-refresh-alert" role="status" aria-label="Refresh status">
+              <div className="cr-refresh-alert-body">
+                <IconAlert size={16} />
+                <span>
+                  {refreshError}
+                  {lastRefreshedAt ? ` Showing last update from ${formatRefreshTime(lastRefreshedAt)}.` : ''}
+                </span>
+              </div>
+              <button type="button" className={secondary} disabled={busy || refreshing} onClick={() => void refreshReview({ manual: true })}>Retry</button>
+            </div>}
+            {noticeBanner}
             <DeliveryStatus review={data} />
             {view !== 'Delivery' && warning}
             <div className="cr-columns" hidden={view === 'Delivery'}>
@@ -262,7 +563,13 @@ export default function ClientReview({ token }: { token: string }) {
                 <button className={secondary} disabled={disabled || !body.trim() || !audio} onClick={() => run(async () => {
                   const created = await postComment(token, { versionId: version.id, authorName, timestampMs: Math.round(time * 1000), body, ...(replying?{replyTo:replying.id}:{}) })
                   reply('')
-                  setData({ ...data, comments: [...data.comments, created] })
+                  invalidatePendingPolls()
+                  setData(prev => {
+                    if (!prev) return prev
+                    const updated = { ...prev, comments: [...prev.comments, created], commentCount: prev.comments.length + 1 }
+                    dataRef.current = updated
+                    return updated
+                  })
                   write(prev => ({ ...prev, [version.id]: '' }))
                   show('Comments')
                 })}>Post at {formatAudioTime(time)}</button>
@@ -280,8 +587,15 @@ export default function ClientReview({ token }: { token: string }) {
                     <div className="flex flex-wrap gap-2">
                       <button className={secondary} disabled={busy} onClick={()=>{jump(c.timestampMs/1000);reply(c.id);show('Listen')}}>Reply</button>
                       <button className={secondary} disabled={busy} onClick={()=>run(async()=>{
-                        await reviewRequest(token,'/comments/'+c.id+'/state',{resolved:!c.resolved})
-                        setData({...data,comments:data.comments.map(row=>row.id===c.id?{...row,resolved:!row.resolved}:row)})
+                        const nextResolved = !c.resolved
+                        await reviewRequest(token,'/comments/'+c.id+'/state',{resolved:nextResolved})
+                        invalidatePendingPolls()
+                        setData(prev => {
+                          if (!prev) return prev
+                          const updated = { ...prev, comments: prev.comments.map(row => row.id === c.id ? { ...row, resolved: nextResolved } : row) }
+                          dataRef.current = updated
+                          return updated
+                        })
                       })}>{c.resolved?'Reopen':'Resolve'}</button>
                     </div>
                   </div>
@@ -291,8 +605,8 @@ export default function ClientReview({ token }: { token: string }) {
                 <h2>Decision · {version.label}</h2>
                 {data.decisionNote && <p>{data.decisionNote}</p>}
                 <p className="sp-field-hint">Save the signed JSON for verification. {data.previewAllowed?'The current approval also permits saving the reviewed WAV.':'Receipt only. Ask the producer for the exact reviewed WAV.'}</p>
-                {!!data.decisions?.length && <details><summary>Decision history · {data.decisions.length}</summary>
-                  <ReviewHistory review={data} token={token} jump={(id,t)=>{show("Listen");if(id!==version.id){pending.current=undefined;setAudio(undefined);select(data.versions.findIndex(x=>x.id===id));seek(t)}else jump(t)}}/>
+                {!!data.decisions?.length && <details open={historyOpen} onToggle={e => setHistoryOpen(e.currentTarget.open)}><summary>Decision history · {data.decisions.length}</summary>
+                  <ReviewHistory review={data} token={token} jump={(id,t)=>{show("Listen");if(id!==version.id){pending.current=undefined;setAudio(undefined);const nextIndex=data.versions.findIndex(x=>x.id===id);selectedVersionIdRef.current=id;indexRef.current=nextIndex;select(nextIndex);seek(t)}else jump(t)}}/>
                 </details>}
                 {!mismatch && data.deliverableAllowed && data.deliveryVersionId && data.deliveryVersionId !== version.id &&
                   <p className="sp-alert sp-alert-warn">Approving {versionTag(version.id)} will lock downloads.
