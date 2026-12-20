@@ -430,7 +430,7 @@ jobs:
             $PSNativeCommandUseErrorActionPreference = $true
             pnpm exec playwright install-deps chromium-headless-shell
           }
-      - name: Build browser bindings (fallback) and exercise workspace access (${{ matrix.suite }})
+      - name: Build browser bindings and CLI (fallback) and exercise workspace access (${{ matrix.suite }})
         env:
           CARGO_NET_OFFLINE: 'true'
           RUST_OUTPUTS_HIT: ${{ steps.rust-outputs.outputs.cache-hit }}
@@ -440,8 +440,12 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           if ($env:RUST_OUTPUTS_HIT -ne 'true') {
             cargo build --locked --offline --release -p stemproof-wasm --target wasm32-unknown-unknown
+            cargo build --locked --offline --release -p stemproof-cli --bin stemproof
+            New-Item -ItemType Directory -Force dist | Out-Null
+            Copy-Item -LiteralPath target/release/stemproof -Destination dist/stemproof -Force
             & "$HOME/.local/share/stemproof-tools/bin/wasm-bindgen" target/wasm32-unknown-unknown/release/stemproof_wasm.wasm --target web --out-dir generated --out-name stemproof --typescript
           }
+          chmod +x dist/stemproof
           if ($env:WORKSPACE_SUITE -eq 'core') {
             node scripts/build-offline.ts --verifier-only
           }
