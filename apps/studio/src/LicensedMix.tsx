@@ -3,7 +3,7 @@ import { Activity } from './workspace/Activity'
 import { duration, pack } from './audio/arrange'
 import { createReviewLink, listProducerReviews, hex, revokeReviewLink } from './catalog/api'
 import { type ProducerReview, type ReviewLink } from '@stemproof/ui'
-import { original } from './timeline/projects'
+import { original, type Licensing } from './timeline/projects'
 import { renewMix, editRights, requiredEdits, resetEdit } from './catalog/arrangement'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -39,7 +39,7 @@ import {
   type Delivery,
 } from './catalog/MixLicense'
 import { formatXlm, totalStroops } from './orders/money'
-import { readBriefFile, type Brief } from './catalog/brief'
+import { readBriefFile } from './catalog/brief'
 
 const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
 const primary = 'fc-btn fc-btn-primary'
@@ -92,10 +92,8 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
   const [local, setLocal] = useState<File>()
   const [rows, show] = useState<Listing[]>([])
   const [saved, save] = useState<Saved[]>([])
-  const [client, name] = useState('')
+  const [confirmed, setConfirmed] = useState<Licensing>()
   const [password, protect] = useState('')
-  const [campaign, title] = useState('')
-  const [brief, select] = useState<Brief>()
   const [panel, setPanel] = useState<Panel>()
   const [busy, wait] = useState(false)
   const [message, status] = useState('')
@@ -129,6 +127,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
     let current = true
     save([])
     inbox([])
+    setConfirmed(undefined)
     share(undefined)
     protect('')
     deliver(undefined)
@@ -144,6 +143,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
   }, [account])
 
   function open(next: Panel) {
+    setConfirmed(undefined)
     if (!panel) trigger.current = document.activeElement as HTMLElement
     status('')
     report('')
@@ -213,7 +213,9 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
   return (
     <Arrangement
       active={active}
-      market={(session, add, invalid, replace, update, projectId, projectName, draft, newProject, seek) => {
+      market={(session, add, invalid, replace, update, project, draft, newProject, seek) => {
+        const { id: projectId, name: projectName, licensing, setLicensing } = project
+        const { client, campaign, brief } = licensing
         const missing = (i: number) =>
           requiredEdits(session, i) & ~(session.sources[i]!.listing?.grant.allowedFlags ?? 1023)
         const conflict = session.sources.findIndex((_, i) => missing(i) !== 0)
@@ -577,7 +579,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                 <div className="ar-brief-head">
                                   <strong>Campaign brief</strong>
                                   {brief ? (
-                                    <button className={secondary} onClick={() => select(undefined)}>
+                                    <button className={secondary} onClick={() => setLicensing({ client, campaign })}>
                                       Remove brief
                                     </button>
                                   ) : (
@@ -592,7 +594,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                           e.target.value = ''
                                           if (file)
                                             void run(
-                                              async () => select(await readBriefFile(file)),
+                                              async () => setLicensing({ client, campaign, brief: await readBriefFile(file) }),
                                               'Reading brief…',
                                             )
                                         }}
@@ -601,9 +603,11 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                   )}
                                 </div>
                                 {brief ? (
-                                  <p>
-                                    {brief.label} · {formatUtcSeconds(brief.useAt)}
-                                  </p>
+                                  <div className="ar-brief-ids">
+                                    <p>{brief.label} · {formatUtcSeconds(brief.useAt)}</p>
+                                    <p>Campaign ID <code>{brief.campaignId}</code></p>
+                                    <p>Recipient ID <code>{brief.recipientId}</code></p>
+                                  </div>
                                 ) : (
                                   <div className="ar-fields">
                                     <label>
@@ -611,7 +615,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                       <input
                                         className="sp-input"
                                         value={client}
-                                        onChange={(e) => name(e.target.value)}
+                                        onChange={(e) => setLicensing({ client: e.target.value, campaign })}
                                         maxLength={55}
                                       />
                                     </label>
@@ -620,12 +624,21 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                       <input
                                         className="sp-input"
                                         value={campaign}
-                                        onChange={(e) => title(e.target.value)}
+                                        onChange={(e) => setLicensing({ client, campaign: e.target.value })}
                                         maxLength={60}
                                       />
                                     </label>
                                   </div>
                                 )}
+                                <label className="ar-consent">
+                                  <input
+                                    type="checkbox"
+                                    disabled={!ready || !!issue}
+                                    checked={confirmed === licensing}
+                                    onChange={(e) => setConfirmed(e.target.checked ? licensing : undefined)}
+                                  />
+                                  I confirm the campaign and recipient for this mix.
+                                </label>
                                 {dates && (
                                   <p className="sp-field-hint">
                                     Use this mix before {formatUtcSeconds(dates.validUntil)}.
@@ -695,7 +708,7 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                                 ) : (
                                   <button
                                     className={primary}
-                                    disabled={!!issue || !ready || (!!password && password.length < 8)}
+                                    disabled={busy || !!issue || !ready || confirmed !== licensing || (!!password && password.length < 8)}
                                     onClick={() =>
                                       void run(
                                         async () => {
@@ -739,9 +752,6 @@ export default function LicensedMix({ active, publish }: { active: boolean; publ
                               renew={(order) =>
                                 void run(async () => {
                                   await newProject(await renewMix(order), order.brief.label + ' · New campaign')
-                                  select(undefined)
-                                  title('')
-                                  name('')
                                   setPanel(undefined)
                                 }, 'Checking current terms and loading previews…')
                               }

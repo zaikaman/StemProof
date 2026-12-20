@@ -212,7 +212,7 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                 <button
                   className={button}
                   onClick={() =>
-                    void run(() => switchTo({ ...project, id: crypto.randomUUID(), name: project.name + ' copy' }))
+                    void run(() => switchTo({ ...fresh(), session, selected, name: project.name + ' copy' }))
                   }
                 >
                   Duplicate
@@ -309,6 +309,11 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     </div>
   )
   return {
+    licensing: project.licensing,
+    setLicensing: (licensing: Project['licensing']) => {
+      mark(true)
+      set((p) => p.id === project.id ? { ...p, licensing } : p)
+    },
     newProject: (session: Session, name: string) => switchTo({ ...fresh(), session, name }),
     id: project.id,
     name: project.name,

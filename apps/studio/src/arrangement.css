@@ -256,6 +256,8 @@
 .ar-agreement p { white-space: pre-wrap; line-height: 1.55; }
 .ar-agreement span { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ar-brief { display: grid; gap: 12px; padding-bottom: 20px; border-bottom: 1px solid var(--border-muted); }
+.ar-brief-ids { display: grid; gap: 6px; overflow-wrap: anywhere; }
+.ar-brief-ids code { font-size: 13px; white-space: normal; }
 .ar-total { font-size: 13px; color: var(--muted); }
 .ar-fields { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 14px; }
 .ar-fields label, .ar-form > label:has(textarea) { display: grid; gap: 6px; font-weight: 520; min-width: 0; }

@@ -1,7 +1,10 @@
 import { verifyLicenseGrant, agreementDigest } from '@stemproof/generated/stemproof.js'
 import { getLimits, importRecording, type Recording, type Session } from '../audio/arrange'
 
-export type Project = { id: string; name: string; session: Session; selected: number }
+import type { Brief } from '../catalog/brief'
+
+export type Licensing = { client: string; campaign: string; brief?: Brief | undefined }
+export type Project = { id: string; name: string; session: Session; selected: number; licensing: Licensing }
 type Stored = Omit<Project, 'session'> & {
   session: Omit<Session, 'sources'> & { sources: Omit<Recording, 'pcm'>[] }
   updated: number
@@ -33,6 +36,7 @@ function result<T>(request: IDBRequest<T>) {
 export const fresh = (): Project => ({
   id: crypto.randomUUID(),
   name: 'Untitled mix',
+  licensing: { client: '', campaign: '' },
   selected: 0,
   session: { sources: [], tracks: [], clips: [] },
 })
@@ -58,7 +62,11 @@ export async function read(id?: string): Promise<Project | undefined> {
     if (!pcm) throw Error('Missing recording. Open a project backup.')
     return { ...s, pcm }
   })
-  return { id: row.id, name: row.name, selected: row.selected, session: { ...row.session, sources } }
+  return {
+    id: row.id, name: row.name, selected: row.selected,
+    licensing: row.licensing ?? { client: '', campaign: '' },
+    session: { ...row.session, sources },
+  }
 }
 export async function persist(p: Project, version = false) {
   const db = await open()
@@ -79,7 +87,9 @@ export async function persist(p: Project, version = false) {
   })
 }
 export function exportProject(p: Project) {
-  const header = new TextEncoder().encode(JSON.stringify({ format: 'stemproof-mix/1', ...metadata(p) }))
+  // Client details stay in this browser. Opening a backup creates a new project.
+  const { licensing: _, ...mix } = metadata(p)
+  const header = new TextEncoder().encode(JSON.stringify({ format: 'stemproof-mix/1', ...mix }))
   const size = new DataView(new ArrayBuffer(4))
   size.setUint32(0, header.length)
   const file = new Blob([size, header, ...p.session.sources.map((s) => s.pcm.slice())])
@@ -115,7 +125,7 @@ export async function importProject(file: File): Promise<Project> {
   if (file.size > lim.bytes + cap + 4) throw bad
   let offset = new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0) + 4
   if (offset > cap + 4 || file.size - offset > lim.bytes) throw bad
-  const row: Stored & { format: string } = JSON.parse(await file.slice(4, offset).text())
+  const row: Omit<Stored, 'licensing'> & { format: string } = JSON.parse(await file.slice(4, offset).text())
   const { sources, tracks, clips } = row.session
   const int = (v: number, max: number) => Number.isInteger(v) && v >= 0 && v <= max
   const label = (v: string) => typeof v === 'string' && v.length <= 512
