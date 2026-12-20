@@ -500,13 +500,13 @@ export function Review({ brief = false }: { brief?: boolean }) {
                       <div className="review-next-summary">
                         <IconAlert size={16} />
                         <p>
-                          This may be a listening copy. Ask the producer for the original private WAV or its
-                          matching evidence backup. We can’t check the license yet.
+                          This may be a listening WAV. Ask the producer for the private licensed WAV or its
+                          matching private evidence backup. We can’t check the license yet.
                         </p>
                       </div>
                       <MessageCopy
                         label="Copy request for producer"
-                        text="Could you send me the private StemProof WAV for this mix or its matching .stpf evidence backup? I can’t check the license from the listening copy alone."
+                        text="Could you send me the private licensed WAV for this mix or its matching private evidence backup (.stpf)? I can’t check the license from the listening WAV alone."
                       />
                     </div>
                   </div>
@@ -525,8 +525,8 @@ export function Review({ brief = false }: { brief?: boolean }) {
                         label="Copy message to producer"
                         text={
                           reasons.includes('CAMPAIGN_MISMATCH')
-                            ? 'This mix does not match our campaign brief. Could you send the private WAV licensed for our campaign?'
-                            : 'This delivery failed a StemProof check. Could you review it and send the original private WAV and matching evidence?'
+                            ? 'This mix does not match our campaign brief. Could you send the private licensed WAV for our campaign?'
+                            : 'This delivery failed a StemProof check. Could you review it and send the private licensed WAV and matching evidence?'
                         }
                       />
                     </div>

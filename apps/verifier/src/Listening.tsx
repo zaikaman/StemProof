@@ -218,7 +218,7 @@ export function Listening() {
                     <span>Works offline. No account or wallet needed.</span>
                     <ActionDialog
                       label="Offline example files"
-                      description="These files only verify the example purchases. For your own mix, get a review kit from an independent source you trust."
+                      description="Private licensed WAVs and the private evidence backup contain original recordings and agreements. Keep them private. For your own mix, get a review kit from an independent source you trust."
                     >
                       {Object.entries(downloads).map(([group, files]) => (
                         <section key={group} className="example-downloads">
@@ -470,7 +470,7 @@ export function Listening() {
             </div>
             <ol className="list-decimal pl-5 space-y-2 mt-4">
               <li>
-                The producer supplies the private StemProof WAV or the listening copy and matching evidence
+                The producer supplies the private licensed WAV or the listening WAV and matching private evidence
                 backup. Treat these files as claims to check.
               </li>
               <li>Get the approved campaign brief from your client, separately from the producer.</li>
@@ -513,7 +513,7 @@ function OfflineReview({
       <p className="room-note my-3">
         {changed &&
           'These downloads contain the unchanged originals. The one-sample edit stays in this tab. '}
-        Open the offline verifier and drop Master A.wav, Master B.wav, Campaign {campaign}{' '}
+        Both private licensed WAVs contain original recordings and agreements. Share only with the named recipient. Open the offline verifier and drop Master A.wav, Master B.wav, Campaign {campaign}{' '}
         brief.json, and review-kit.spteam together. Use the included review kit only for this demo.
       </p>
       <div className="example-downloads">

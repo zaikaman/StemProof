@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { Hono } from 'hono'
 import type postgres from 'postgres'
 import { z } from 'zod'
-import { review, verifiedDelivery } from '../../../generated/stemproof.js'
+import { listeningWav, review, verifiedDelivery } from '../../../generated/stemproof.js'
 import type { Storage } from './catalog.ts'
 import { consumeVerifiedNonce } from './authNonce.ts'
 
@@ -436,7 +436,7 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
       'Content-Disposition': 'attachment; filename="licensed.stpf"',
     })
   })
-  client.get('/deliverable', async (c) => {
+  client.on('GET', ['/deliverable', '/listening'], async (c) => {
     const link = c.get('link')
     if (
       !link.deliverableAllowed ||
@@ -446,7 +446,8 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
       return c.json({ error: 'Unavailable' }, 403)
     let key = link.key
     let checksum = link.checksum
-    if (key === 'reviews/' + link.id + '/licensed.stpf') {
+    const multitrack = key === 'reviews/' + link.id + '/licensed.stpf'
+    if (multitrack) {
       const [v] =
         await sql`select preview_object_key,preview_sha256 from review_versions where id=${link.deliveryVersionId} and review_id=${link.id}`
       if (!v || v.preview_object_key !== 'reviews/' + link.id + '/0.wav') throw Error('Invalid master key')
@@ -455,14 +456,17 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
     } else if (key !== 'reviews/' + link.id + '/licensed.wav') throw Error('Invalid delivery key')
     const bytes = await storage.get(key)
     if (hash(bytes) !== checksum) throw Error('Invalid delivery')
+    // A verified private delivery includes listening rights. Never use the
+    // audition preview or forward ancillary chunks from a Quick mix.
+    const listening = c.req.path.endsWith('/listening')
     const reference =
       'stemproof-' +
       (String(link.txHash ?? '')
         .replace(/[^0-9a-f]/gi, '')
         .slice(0, 12)
         .toLowerCase() || 'purchase') +
-      '-licensed.wav'
-    return c.body(new Uint8Array(bytes), 200, {
+      (multitrack || listening ? '-listening.wav' : '-licensed.wav')
+    return c.body(new Uint8Array(listening && !multitrack ? listeningWav(bytes) : bytes), 200, {
       'Content-Type': 'audio/wav',
       'Content-Disposition': `attachment; filename="${reference}"`,
     })

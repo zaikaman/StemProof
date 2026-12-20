@@ -181,10 +181,10 @@ export function PreviewPermission({ allowed, set }: { allowed: boolean; set: (va
     <div>
       <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <input type="checkbox" checked={allowed} onChange={(e) => set(e.target.checked)} /> Allow export of the
-        approved listening copy
+        approved preview
       </label>
       <p className="sp-field-hint">
-        Playback sends audio to the browser. Signed receipts and saved files remain usable after expiry or revocation.
+        This setting only controls preview export. Playback sends audio to the browser. Signed receipts and saved files remain usable after expiry or revocation.
       </p>
     </div>
   )

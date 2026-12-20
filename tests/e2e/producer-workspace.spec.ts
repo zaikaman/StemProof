@@ -259,11 +259,11 @@ test('verify offline review files and start a separate campaign from a settled h
       await file.saveAs(path)
       return path
     }
-    const wav = await save(page.getByText('Sign & download licensed WAV'), 'stemproof-dee93ffafadf-licensed.wav')
+    const wav = await save(page.getByText('Sign & download private licensed WAV'), 'stemproof-dee93ffafadf-licensed.wav')
     expect(readFileSync(wav).equals(readFileSync('fixtures/masters/a.wav'))).toBe(true)
     const listening = await save(page.getByRole('button', { name: 'Download listening WAV' }), 'stemproof-dee93ffafadf-listening.wav')
     expect(readFileSync(listening).subarray(0, 4).toString('latin1')).toBe('RIFF')
-    const backup = await save(page.getByRole('button', { name: 'Download evidence backup' }), 'stemproof-dee93ffafadf-evidence.stpf')
+    const backup = await save(page.getByRole('button', { name: 'Download private evidence backup' }), 'stemproof-dee93ffafadf-evidence.stpf')
     expect(readFileSync(backup).length).toBeGreaterThan(0)
     const summary = page.getByText('Offline review files', { exact: true })
     await summary.press('Enter')

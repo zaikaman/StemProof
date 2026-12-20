@@ -122,7 +122,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
     if (match && file) {
       const { j, deliveryIndex } = match
       const { policy, validators } = j.setup
-      if (file.size > 96 * 1024 * 1024) throw Error('Choose a signed WAV up to 96 MiB.')
+      if (file.size > 96 * 1024 * 1024) throw Error('Choose a private licensed WAV up to 96 MiB.')
       const bytes = await file.arrayBuffer()
       const { report, manifest } = JSON.parse(review(new Uint8Array(bytes), undefined, enc(j.brief), policy, validators))
       if (report.overall !== 'pass' || report.context.orderDigest !== j.digest ||
@@ -182,8 +182,8 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
           {matches.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
         </Select></label>
         {match ? <>
-          <WorkspaceFile key={attachment} label="Signed WAV" hint="Signed WAV · Up to 96 MiB" accept=".wav" file={file} onChange={setFile}/>
-          <p className="sp-field-hint">Anyone with this link can download the WAV, recordings, agreements, brief and kit. Share only with the named recipient.</p>
+          <WorkspaceFile key={attachment} label="Private licensed WAV" hint="Private licensed WAV · Up to 96 MiB" accept=".wav" file={file} onChange={setFile}/>
+          <p className="sp-field-hint">Anyone with this link can download the listening WAV and the private licensed WAV, including original recordings and agreements. Share only with the named recipient.</p>
           {deliveryVersion && selected.some(v => v.id !== deliveryVersion.id) &&
             <p className="sp-alert sp-alert-warn">Only V{deliveryVersion.versionNumber} · {deliveryVersion.label} is licensed here.
               {' '}Approving another version locks downloads until you share a matching license.</p>}

@@ -129,7 +129,7 @@ export function Scenarios({
               'The shorter edition uses the original purchase.'}
             {scenario === 'recipient' &&
               recipient &&
-              'Keep the private WAV and backup with the named recipient. The original mix has not changed.'}
+              'Keep the private licensed WAV and private evidence backup with the named recipient. The original mix has not changed.'}
             {scenario === 'stripped' &&
               report.findings.some((f) => f.reason === 'EVIDENCE_MISSING') &&
               'Recover the matching backup before relying on this WAV.'}

@@ -32,7 +32,7 @@ const progress = {
 }
 const fields = [
   ['wav', 'Production WAV', '.wav', 'Producer-supplied · private or stripped WAV · 96 MiB max'],
-  ['backup', 'Evidence backup', '.stpf', 'Producer-supplied · optional for a private WAV · 60 MiB max'],
+  ['backup', 'Private evidence backup', '.stpf', 'Producer-supplied · optional for a private licensed WAV · 60 MiB max'],
   ['brief', 'Client brief', '.json', 'Confirm independently · campaign, recipient and use date'],
   ['policy', 'Trust policy', '.json', 'Confirm independently · dated deployment policy'],
   ['validators', 'Validators', '.toml', 'Confirm independently · matching validator snapshot'],
@@ -393,7 +393,7 @@ export function RecutPanel({
               {saved ? (
                 <>
                   <p className="section-lead">
-                    Send the private WAV and backup only to the named recipient. Both contain the recordings
+                    Send the private licensed WAV and private evidence backup only to the named recipient. Both contain original recordings
                     and agreements. The listening WAV contains audio only.
                   </p>
                   <div className="flex flex-wrap gap-2 mt-4">
@@ -409,7 +409,7 @@ export function RecutPanel({
                           }
                         }}
                       >
-                        {mode === 'private' ? 'Download private WAV' : mode === 'listening' ? 'Download listening WAV' : 'Download evidence backup'}
+                        {mode === 'private' ? 'Download private licensed WAV' : mode === 'listening' ? 'Download listening WAV' : 'Download private evidence backup'}
                       </button>
                     ))}
                   </div>

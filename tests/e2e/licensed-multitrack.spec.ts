@@ -198,7 +198,7 @@ test('historical licensed multitrack master and private evidence stay paired thr
     expect(readFileSync(await (await preview).path()).equals(Buffer.from(wav))).toBe(true)
     await page.getByText(/Decision history/).click()
     await button('Delivery').click()
-    await expect(page.getByText('Keep the master and backup together')).toBeVisible()
+    await expect(page.getByText('Named recipient only')).toBeVisible()
     await page.emulateMedia({ reducedMotion: 'reduce' })
     for (const width of [1440, 390, 320, 768]) {
       await page.setViewportSize({ width, height: 900 })
@@ -215,7 +215,7 @@ test('historical licensed multitrack master and private evidence stay paired thr
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     }
     const packedDownload = page.waitForEvent('download')
-    await button('Download private ZIP').click()
+    await button('Download private delivery ZIP').click()
     const bundle = await packedDownload
     await bundle.saveAs(info.outputPath('private.zip'))
     const archive = readFileSync(await bundle.path())
@@ -223,8 +223,8 @@ test('historical licensed multitrack master and private evidence stay paired thr
     expect(archive.includes(Buffer.from(backup))).toBe(true)
     expect(archive.includes(brief)).toBe(false)
     for (const [title, bytes] of [
-      ['Download WAV', wav],
-      ['Download private backup', backup],
+      ['Download listening WAV', wav],
+      ['Download private evidence backup', backup],
     ] as const) {
       const pending = page.waitForEvent('download')
       await button(title).click()

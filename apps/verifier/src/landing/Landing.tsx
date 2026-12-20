@@ -34,7 +34,7 @@ const questions = [
   ],
   [
     'Can I send the original recordings to another editor?',
-    'Check source handoff permission and the named recipient for every recording. A private WAV and its recovery backup both contain the original recordings.',
+    'Check source handoff permission and the named recipient for every recording. A private licensed WAV and its private evidence backup both contain the original recordings.',
   ],
   [
     'Who is StemProof for?',
@@ -54,11 +54,11 @@ const questions = [
   ],
   [
     'What do I need to check a mix offline?',
-    'Save the standalone verifier. Get the private StemProof WAV from the producer, the approved brief from your client and an independently verified review kit. Open the verifier on your device to check the files without uploading them.',
+    'Save the standalone verifier. Get the private licensed WAV from the producer, the approved brief from your client and an independently verified review kit. Open the verifier on your device to check the files without uploading them.',
   ],
   [
-    'Can I check a listening copy?',
-    'Only with the matching .stpf backup. It contains the original recordings and agreements, so keep it private. The same backup works if another app stripped the evidence from your WAV.',
+    'Can I check a listening WAV?',
+    'Only with the matching private evidence backup (.stpf). It contains the original recordings and agreements, so keep it private. The same backup works if another app stripped the evidence from your WAV.',
   ],
   [
     'What does a pass mean?',

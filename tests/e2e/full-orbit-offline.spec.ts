@@ -56,7 +56,7 @@ test('offline replay isolates a one-sample edit from both historical settlements
   await page.getByRole('button',{name:'Check a six-second cut'}).click()
   await expect(page.getByText(/shorter edition uses the original purchase/)).toBeVisible()
   await page.getByRole('button',{name:'Change the source recipient'}).click()
-  await expect(page.getByText(/Keep the private WAV/)).toBeVisible()
+  await expect(page.getByText(/Keep the private licensed WAV/)).toBeVisible()
   await page.getByRole('button',{name:'Remove embedded evidence'}).click()
   await expect(page.getByText(/Recover the matching backup/)).toBeVisible()
   await page.getByRole('button',{name:'Restore original'}).click()

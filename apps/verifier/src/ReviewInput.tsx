@@ -154,10 +154,10 @@ export function ReviewInput({
             />
             <span>
               {session.files[sidecar]
-                ? 'Replace evidence backup'
+                ? 'Replace private evidence backup'
                 : missing
-                  ? 'Add evidence backup'
-                  : 'Add backup (optional)'}
+                  ? 'Add private evidence backup'
+                  : 'Add private evidence backup (optional)'}
             </span>
           </label>
           {session.files[sidecar] && (

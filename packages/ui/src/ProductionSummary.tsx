@@ -23,7 +23,7 @@ export function summaryModel(data: Production, privateCopy: boolean, includeTx: 
   const producer = privateCopy ? data.producer : undefined
   const checklist = [
     'Master WAV · ' + (data.master ?? 'Request the original from the producer'),
-    'Private backup · ' + data.backup,
+    'Private evidence backup · ' + data.backup,
     'Obtain brief.json independently from the client. Confirm the campaign and recipient.',
     'Obtain policy.json and validators.toml from the trust administrator. Confirm producer-supplied settings separately.',
     ...(data.approval ? ['Keep the signed decision JSON, reviewed WAV and independent service keys.'] : []),

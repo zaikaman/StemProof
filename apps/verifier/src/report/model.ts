@@ -45,7 +45,7 @@ export async function snapshot(source: Review, inputSummary?: string) {
     {
       title: 'Verification inputs',
       fields: [
-        ['Delivery', 'Private WAV or listening copy, optional evidence backup, embedded claims'],
+        ['Delivery', 'Private licensed WAV or listening WAV with private evidence backup, embedded claims'],
         ['Review inputs', inputSummary ?? 'Supplied brief, trust policy and validator snapshot.'],
       ],
     },

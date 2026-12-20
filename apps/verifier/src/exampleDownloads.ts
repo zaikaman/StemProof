@@ -1,5 +1,5 @@
 export const downloads = {
-  Masters: [
+  'Private licensed WAVs': [
     ['Master A', 'masters/a.wav'],
     ['Master B', 'masters/b.wav'],
   ],
@@ -16,9 +16,9 @@ export const downloads = {
     ['Proof B', 'receipts/b/proof.json'],
   ],
   'Other versions': [
-    ['Six-second recut', 'masters/recut.wav'],
+    ['Private licensed WAV · 6s recut', 'masters/recut.wav'],
     ['Listening WAV', 'masters/stripped.wav'],
-    ['Backup', 'masters/a.stpf'],
+    ['Private evidence backup', 'masters/a.stpf'],
   ],
 } as const
 

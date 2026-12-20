@@ -119,7 +119,7 @@ export default function ClientReview({ token }: { token: string }) {
     pending.current=undefined
     setNote(prev => ({ ...prev, [version.id]: '' }))
   }
-  async function deliver(action: 'verify' | 'wav' | 'brief' | 'kit' | 'backup' | 'package') {
+  async function deliver(action: 'verify' | 'listening' | 'wav' | 'brief' | 'kit' | 'backup' | 'package') {
     // Recheck access even for locally assembled setup files.
     const latest = await fetchReview(token)
     setData(latest)
@@ -137,6 +137,10 @@ export default function ClientReview({ token }: { token: string }) {
       return download(new File([reviewKit(enc.encode(kit.policy), enc.encode(kit.validators))],
         purchaseFileName(hash, 'review-kit')))
     }
+    if (action === 'listening' && !latest.multitrack) {
+      const audio = await reviewRequest(token, '/listening')
+      return download(new File([await audio.blob()], purchaseFileName(hash, 'listening'), { type: 'audio/wav' }))
+    }
     const filename=latest.multitrack?
       latest.campaignLabel.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,75)+'-'+hash.slice(0,12)+'-master.wav':
       purchaseFileName(hash,'private')
@@ -145,7 +149,7 @@ export default function ClientReview({ token }: { token: string }) {
     if(action==='backup' && backup)return download(backup)
     const response = await reviewRequest(token, '/deliverable')
     const wav = new File([await response.blob()], filename, { type: 'audio/wav' })
-    if (action === 'wav') return download(wav)
+    if (action === 'wav' || action === 'listening') return download(wav)
     if(action==='package' && backup){
       return download(productionPackage(filename.replace(/-master\.wav$/,''),new Uint8Array(await wav.arrayBuffer()),new Uint8Array(await backup.arrayBuffer())))
     }
@@ -295,22 +299,31 @@ export default function ClientReview({ token }: { token: string }) {
                 <p className="sp-field-hint">{!authorName.trim() ? 'Enter your name to comment or decide.' : 'The latest decision applies. Names are self-reported.'}</p>
               </section>
             </div>
-            {data.deliverableAllowed && data.txHash && <section hidden={view !== 'Delivery'} className="fc-band cr-delivery" data-multi={!!data.multitrack}>
+            {data.deliverableAllowed && data.txHash && <section hidden={view !== 'Delivery'} className="fc-band cr-delivery">
               {!mismatch && <h2>{data.multitrack?'Licensed delivery':'Licensed delivery · '+deliveryLabel}</h2>}
               {mismatch ? view === 'Delivery' && warning : <p>Checked against the brief and trust files supplied with this review link and the <a href={testnetTxUrl(data.txHash)} target="_blank" rel="noreferrer">Stellar Testnet payment</a>.
                 {' '}These inputs come from the producer. Confirm the brief and trust files independently before use.</p>}
-              {data.multitrack && !mismatch && <div className="cr-pair">
-                <SleevePrint id={data.orderDigest??data.txHash}/>
-                <div><strong>Keep the master and backup together</strong>
-                <p>Open both files in the verifier. The private backup includes the original recordings and agreements. Share only the WAV for listening.</p></div>
-              </div>}
-              <div className="cr-row" hidden={!data.multitrack}>
-                {data.multitrack && <button disabled={busy||mismatch} className={primary} onClick={()=>run(()=>deliver('package'))}>Download private ZIP</button>}
-                {data.multitrack && <button className={secondary} disabled={busy||mismatch} onClick={()=>run(()=>deliver('verify'))}>Verify this edition</button>}
+              <div className="cr-row">
+                <button disabled={busy || mismatch} className={primary} onClick={() => run(() => deliver('listening'))}>Download listening WAV</button>
+                <p>Audio only. Use for playback and authorized distribution.</p>
+              </div>
+              <div className="cr-pair">
+                <SleevePrint id={data.orderDigest ?? data.txHash}/>
+                <div>
+                  <strong>Named recipient only</strong>
+                  <p id="private-delivery">{data.multitrack
+                    ? 'The private delivery ZIP and private evidence backup contain original recordings and agreements. The ZIP includes the listening WAV and backup. Open both in the verifier.'
+                    : 'The private licensed WAV contains original recordings, agreements and verification evidence. Keep it private.'}</p>
+                  <div className="cr-row">
+                    {data.multitrack ? <>
+                      <button aria-describedby="private-delivery" disabled={busy || mismatch} className={secondary} onClick={() => run(() => deliver('package'))}>Download private delivery ZIP</button>
+                      <button aria-describedby="private-delivery" disabled={busy || mismatch} className={secondary} onClick={() => run(() => deliver('backup'))}>Download private evidence backup</button>
+                    </> : <button aria-describedby="private-delivery" disabled={busy || mismatch} className={secondary} onClick={() => run(() => deliver('wav'))}>Download private licensed WAV</button>}
+                  </div>
+                </div>
               </div>
               <div className="cr-row cr-separate">
-                <button disabled={busy || mismatch} className={data.multitrack?secondary:primary} onClick={() => run(() => deliver('wav'))}>Download WAV</button>
-                  {data.multitrack && <button disabled={busy || mismatch} className={secondary} onClick={()=>run(()=>deliver('backup'))}>Download private backup</button>}
+                {data.multitrack && <button className={secondary} disabled={busy || mismatch} onClick={() => run(() => deliver('verify'))}>Verify this edition</button>}
                 <button disabled={busy || mismatch} className={secondary} onClick={() => run(() => deliver('brief'))}>Download brief</button>
                 <button disabled={busy || mismatch} className={secondary} onClick={() => run(() => deliver('kit'))}>Download review kit</button>
               </div>

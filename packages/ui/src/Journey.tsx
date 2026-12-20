@@ -97,7 +97,7 @@ const topics: [string, string][] = [
   ],
   [
     'Verify offline',
-    'Use the private WAV or listening WAV with its matching .stpf file. Get the brief and trust inputs independently. A pass confirms the evidence for that use. It cannot establish copyright ownership.',
+    'Use the private licensed WAV or listening WAV with its matching private evidence backup (.stpf). Get the brief and trust inputs independently. A pass confirms the evidence for that use. It cannot establish copyright ownership.',
   ],
 ]
 export function Help() {

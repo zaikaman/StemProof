@@ -21,9 +21,9 @@ export function productionPackage(prefix: string, wav: Uint8Array, backup: Uint8
       'README.txt',
       text.encode(
         [
-          'StemProof private production files',
+          'StemProof private delivery ZIP',
           '',
-          'Keep the WAV and same-name STPF backup together. The backup contains originals and private terms.',
+          'Keep the listening WAV and private evidence backup (.stpf) together. The backup contains original recordings and agreements.',
           'Share the WAV alone for listening. Give the backup only to authorized recipients.',
           'Confirm the campaign brief and trusted verification settings through independent channels.',
           'Open the WAV, backup, brief, policy and validators in the offline verifier.',

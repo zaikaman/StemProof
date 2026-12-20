@@ -27,7 +27,7 @@ for (const width of [390, 1440]) {
     await page.screenshot({path:info.outputPath('fades'+width+'.png')})
     await expect(mix).toContainText('4 recordings · 6 clips')
     await mix.getByRole('button',{name:'Render draft'}).click()
-    const wavLink = mix.getByText('Download WAV')
+    const wavLink = mix.getByText('Download draft WAV')
     await expect(wavLink).toBeVisible({timeout:10000})
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     await page.screenshot({path:info.outputPath('mix.png')})
@@ -39,7 +39,7 @@ for (const width of [390, 1440]) {
       await file.saveAs(dest)
       return dest
     }
-    const wav = await download('Download WAV')
+    const wav = await download('Download draft WAV')
     const recipe = await download('Save arrangement')
     const sources = await download('Save original recordings')
     expect(readFileSync(recipe)[0]).toBe(3)

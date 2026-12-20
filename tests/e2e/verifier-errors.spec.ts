@@ -53,8 +53,8 @@ test('recovers from invalid, cancelled, unsupported and replaced inputs without 
 
 
 for (const [path, reason, guidance] of [
-  ['audio/mix.wav', 'EVIDENCE_MISSING', 'matching evidence backup'],
-  ['masters/stripped.wav', 'EVIDENCE_MISSING', 'matching evidence backup'],
+  ['audio/mix.wav', 'EVIDENCE_MISSING', 'matching private evidence backup'],
+  ['masters/stripped.wav', 'EVIDENCE_MISSING', 'matching private evidence backup'],
   ['tampered/sample.wav', 'PCM_MISMATCH', 'Audio differs from the signed mix'],
   ['masters/b.wav', 'CAMPAIGN_MISMATCH', 'Confirm the brief with the client'],
   ['masters/a.wav', 'TERMS_CHANGED', 'Ask the musician for the signed agreement'],

@@ -146,7 +146,7 @@ try {
     await page.locator('.arrange').getByRole('region').first().waitFor()
     await context.setOffline(true)
     await button('Render draft').click()
-    await page.getByText('Download WAV').first().waitFor()
+    await page.getByText('Download draft WAV').first().waitFor()
     await page.locator('.arrange').getByLabel('Mute').first().check()
     await page.getByText(/Offline. Changes saved on this device/).waitFor()
     const [before] = await pg.sql`select revision from studio_workspaces`

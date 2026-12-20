@@ -701,8 +701,8 @@ export function MixDownloads({
             </span>
           </div>
         </div>
-        <p className="sp-field-hint">Playback uses the licensed master. Delivery restrictions also apply to preview export.</p>
-        {link?<p>Decision export · {link.previewAllowed?'Receipt and approved master':'Receipt only'}</p>:<PreviewPermission allowed={previewAllowed} set={permit}/>}
+        <p className="sp-field-hint">The preview plays the listening WAV. Delivery restrictions also apply to preview export.</p>
+        {link?<p>Decision export · {link.previewAllowed?'Receipt and approved preview':'Receipt only'}</p>:<PreviewPermission allowed={previewAllowed} set={permit}/>}
         {link ? (
           <>
             <label>
@@ -735,7 +735,7 @@ export function MixDownloads({
         ) : (
           <>
             <p>
-              Anyone with this link can download the master, private backup with original recordings, agreement
+              Anyone with this link can download the listening WAV, private evidence backup with original recordings, agreement
               terms and campaign brief. Send only to an authorized recipient.
             </p>
             <div className="ar-import">
@@ -756,7 +756,7 @@ export function MixDownloads({
         )}
       </div>
       <p>
-        For listening only, send the WAV. Keep the backup private. Confirm the brief and trusted verification
+        Use the listening WAV for playback and authorized distribution. Confirm the brief and trusted verification
         settings independently.
       </p>
       <div className="ar-files">
@@ -768,13 +768,13 @@ export function MixDownloads({
         >
           <IconDownload size={18} />
           <span>
-            Private production package<small>ZIP · WAV, verification backup and instructions</small>
+            Private delivery ZIP<small>Listening WAV, backup and instructions. Contains original recordings. Authorized recipients only.</small>
           </span>
         </button>
         {(
           [
-            ['master.wav', files.wav, 'Listening copy'],
-            ['master.stpf', files.backup, 'Private verification backup'],
+            ['master.wav', files.wav, 'Listening WAV'],
+            ['master.stpf', files.backup, 'Private evidence backup · Contains original recordings and agreements. Authorized recipients only.'],
             ['brief.json', files.brief, 'Send the campaign brief separately'],
             ['policy.json', files.policy, 'Trusted verification settings'],
             ['validators.toml', files.validators, 'Validator list'],

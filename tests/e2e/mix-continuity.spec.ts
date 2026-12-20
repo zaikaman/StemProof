@@ -31,7 +31,7 @@ test('private project survives reload, undo, playback, backup and damaged import
   } else {
     await expect(page.getByText(/Live monitoring is unavailable/)).toBeVisible()
     await button('Render draft').click()
-    await expect(page.getByText('Download WAV')).toBeVisible()
+    await expect(page.getByText('Download draft WAV')).toBeVisible()
   }
   await button('Mix projects').click()
   await page.getByLabel('Project name').fill('Northstar · alternate take')

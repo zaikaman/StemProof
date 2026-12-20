@@ -43,7 +43,7 @@ const recovery = new Map([
   ],
   ['CAMPAIGN_MISMATCH','Ask the producer for the edition licensed for the supplied campaign brief.'],
   ['RECIPIENT_MISMATCH','Ask the producer for the edition licensed to this recipient.'],
-  ['EVIDENCE_MISSING','Ask the producer for the matching .stpf backup or original private WAV.'],
+  ['EVIDENCE_MISSING','Ask the producer for the matching private evidence backup (.stpf) or private licensed WAV.'],
   ['OUT_OF_SCOPE','Ask the producer for terms covering the intended date in brief.json.'],
   ['BAD_EDITION_SIGNATURE','Ask the editor for the original signed edition and matching WAV.'],
   ['NO_COVERAGE','Ask the trust administrator for a policy covering the purchase ledger.'],

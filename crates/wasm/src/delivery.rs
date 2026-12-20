@@ -74,6 +74,13 @@ impl DeliveryContext {
     }
 }
 
+// The review service authenticates the licensed file before extracting audio.
+#[wasm_bindgen(js_name = listeningWav)]
+pub fn listening_wav(wav: &[u8]) -> Result<Vec<u8>, BindingError> {
+    let (pcm, _) = stemproof_package::riff::read(wav)?;
+    Ok(stemproof_package::listening::write(pcm)?)
+}
+
 // Offsets are for the original JS buffers. Structural selection must agree
 // with review, including embedded evidence taking precedence over a sidecar.
 #[wasm_bindgen(js_name = packageRanges)]

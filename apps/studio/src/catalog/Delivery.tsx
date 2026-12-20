@@ -145,7 +145,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
               </p>
               <p>
                 Your payment and lossless recordings are confirmed. What remains: verify the archive receipt for
-                this transaction, then unlock the signed WAV, listening copy and evidence backup.
+                this transaction, then unlock the private licensed WAV, listening WAV and private evidence backup.
               </p>
               <p>
                 You can leave this page while the archive catches up. The settled order stays in this browser. To
@@ -181,14 +181,14 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
           )}
           {ready && (
             <>
-              <p>Share the private WAV only with the named recipient. Purchase reference: <code>{purchaseReference(j.txHash)}</code></p>
+              <p>The private licensed WAV, 6s recut and private evidence backup contain original recordings and agreements. Share only with the named recipient. Purchase reference: <code>{purchaseReference(j.txHash)}</code></p>
               <div className="license-downloads">
                 <button
                   className="fc-btn fc-btn-primary"
                   disabled={busy || wallet?.account !== j.account}
                   onClick={() => exportFile(false, 'private')}
                 >
-                  {busy ? 'Signing…' : 'Sign & download licensed WAV'}
+                  {busy ? 'Signing…' : 'Sign & download private licensed WAV'}
                 </button>
                 <button
                   className="fc-btn fc-btn-secondary"
@@ -202,7 +202,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
                   disabled={busy || wallet?.account !== j.account}
                   onClick={() => exportFile(false, 'backup')}
                 >
-                  Download evidence backup
+                  Download private evidence backup
                 </button>
                 {j.mix.masterFrames >= 288000 && (
                   <button
@@ -211,7 +211,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
                     title={recut.allowed ? undefined : recut.blockers.join(' ')}
                     onClick={() => exportFile(true, 'private')}
                   >
-                    Create 6s recut
+                    Download 6s private licensed WAV
                   </button>
                 )}
                 {file && (
@@ -232,7 +232,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
                 )}
               </div>
               {!recut.allowed && <p className="sp-field-hint">6s recut unavailable: {recut.blockers[0]}</p>}
-              <p className="sp-field-hint">Listening WAV has no embedded evidence. Private WAV and evidence backup require source handoff permission.</p>
+              <p className="sp-field-hint">Use the audio-only listening WAV for playback and authorized distribution.</p>
             </>
           )}
         </div>

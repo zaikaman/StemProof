@@ -363,13 +363,13 @@ export default function Arrangement({ active, onBack, market, versionInfo }: Pro
                 />
                 <a className={primary} download="draft.wav" href={url}>
                   <IconDownload size={16} />
-                  Download WAV
+                  Download draft WAV
                 </a>
                 <button className={secondary} onClick={() => save('recipe')}>
                   Save arrangement
                 </button>
                 <button className={secondary} onClick={() => save('packed')}>
-                  Save original recordings
+                  Save original recordings · Keep private
                 </button>
                 {shop?.share}
               </div>

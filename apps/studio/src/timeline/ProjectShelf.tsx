@@ -534,13 +534,13 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     select: (selected: number) => change({ selected }),
     warning: conflict ? (
       <p className="sp-alert" role="alert">
-        This tab has unsaved changes.{' '}
+        This tab has unsaved changes. Keep project audio private.{' '}
         <button className={button} onClick={() => toggle(true)}>Resolve conflict</button>{' '}
         <button className={button} onClick={() => exportProject(project)}>Download project</button>
       </p>
     ) : failure && (
       <p className="sp-alert" role="alert">
-        Local storage failed. Download your project before leaving.{' '}
+        Local storage failed. Download your project before leaving. Keep its audio private.{' '}
         <button className={button} onClick={() => exportProject(project)}>
           Download project
         </button>
