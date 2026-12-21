@@ -6,6 +6,7 @@ Set-Location "$PSScriptRoot/.."
 $env:CARGO_NET_OFFLINE='true'
 # The contract check type-checks @stemproof/stellar, including permission.ts.
 ./scripts/build-bindings.ps1
+node scripts/build-sdk.mjs
 ./scripts/build-contract.ps1 -Check
 $wasm='target/wasm32v1-none/release/stemproof_checkout.wasm'
 $profile=node --input-type=module -e "import {TESTNET_IDENTITY} from './packages/stellar/src/identity.ts'; console.log(JSON.stringify(TESTNET_IDENTITY))" | ConvertFrom-Json
@@ -15,6 +16,7 @@ node scripts/build-offline.ts
 ./scripts/check-fixtures.ps1
 node scripts/fixtures/index.mjs --check
 node scripts/fixtures/replay-arrangement.mjs
+node scripts/check-sdk.mjs
 ./scripts/check-enrollment.ps1
 # Preserve earlier evidence and unrelated local files in dist. Only replace the generated product.
 $stage=(New-Item -ItemType Directory "dist/build-$([guid]::NewGuid())").FullName
@@ -23,6 +25,10 @@ Copy-Item $wasm,packages/stellar/src/generated/checkout.ts,contracts/checkout/ab
 Copy-Item generated/stemproof* "$stage/wasm"
 Copy-Item dist/stemproof.exe,dist/SHA256SUMS,dist/studio-offline.html,dist/verifier.html "$stage/offline"
 Copy-Item apps/verifier/dist "$stage/studio" -Recurse
+New-Item -ItemType Directory "$stage/studio/integrations" | Out-Null
+foreach ($file in 'verify.tgz','SHA256SUMS','browser.ts','intake.mjs','receiver.mjs') {
+    Copy-Item "dist/integrations/$file" "$stage/studio/integrations"
+}
 $headers=Get-Content apps/studio/public/_headers -Raw
 if ($env:VITE_RECEIPT_ORIGIN) {
     $url=[uri]$env:VITE_RECEIPT_ORIGIN

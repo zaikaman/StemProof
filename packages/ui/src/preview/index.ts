@@ -9,6 +9,7 @@ export function usePreview() {
   const length = useRef(15)
   const sources = useRef<AudioBufferSourceNode[]>([])
   const started = useRef(0)
+  const offset = useRef(0)
   const [error, setError] = useState(false)
   const context = useRef<AudioContext | null>(null)
   const gains = useRef<GainNode[]>([])
@@ -75,20 +76,25 @@ export function usePreview() {
       source.loop = true
       source.loopEnd = length.current
       source.connect(gains.current[i]!)
-      source.start(start)
+      source.start(start, offset.current)
       return source
     })
   }
 
-  function edition(seconds: number, play = true) {
-    length.current = seconds
-    setDuration(seconds)
+  function seek(seconds: number) {
+    offset.current = Math.min(length.current, Math.max(0, seconds))
     if (context.current && sources.current.length) {
       cue(
         context.current,
         sources.current.map((source) => source.buffer!),
       )
     }
+  }
+
+  function edition(seconds: number, play = true) {
+    length.current = seconds
+    setDuration(seconds)
+    seek(0)
     if (play && !desired.current) void toggle(true)
   }
   async function toggle(on = !desired.current) {
@@ -115,7 +121,12 @@ export function usePreview() {
     playing,
     duration,
     edition,
-    position: () => Math.max(0, (context.current?.currentTime ?? 0) - started.current) % length.current,
+    seek,
+    position: () => {
+      if (!sources.current.length) return offset.current
+      const elapsed = Math.max(0, context.current!.currentTime - started.current)
+      return (offset.current + elapsed) % length.current
+    },
     solo,
     analyser,
     error,

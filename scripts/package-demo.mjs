@@ -10,6 +10,8 @@ import { importRecording } from '../generated/stemproof.js'
 // evidence in fixtures/ so there is only one copy of each example in Git.
 const site = 'dist/product/studio'
 const files = ['index.html', 'studio/index.html', 'favicon.ico', 'favicon.svg',
+  'integrations/verify.tgz', 'integrations/SHA256SUMS', 'integrations/browser.ts',
+  'integrations/intake.mjs', 'integrations/receiver.mjs',
   'downloads/verifier.html', 'downloads/studio-offline.html', 'downloads/EXAMPLE-SHA256SUMS']
 for (const name of (await readdir(join(site, 'assets'))).sort()) {
   if (!/^[\w.-]+\.(js|mjs|css|wasm|mp3|woff2|ttf|webp)$/.test(name)) throw Error('Review asset ' + name)

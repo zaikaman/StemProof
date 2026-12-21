@@ -1,4 +1,5 @@
 import { workspace } from './workspace.ts'
+import { startWebhooks } from './webhooks.ts'
 import { serve } from '@hono/node-server'
 import {
   S3Client,
@@ -16,6 +17,7 @@ import { loadConfig } from './config.ts'
 const config = loadConfig()
 const { origin, bucket: Bucket, port, hostname } = config
 const sql = postgres(config.database, {
+  connection: config.webhook ? { 'stemproof.webhook': config.webhook.destination } : {},
   ssl: config.databaseTLS,
   max: 10,
   idle_timeout: 20,
@@ -27,6 +29,7 @@ const storage = r2Storage(r2, Bucket)
 await seedDefaultStems(sql, storage)
 const receiptShutdown = new AbortController()
 const app = await workspace(sql, storage, origin, receiptShutdown.signal)
+if (config.webhook) startWebhooks(sql, config.webhook, receiptShutdown.signal)
 let pruning = false
 async function prune() {
   if (pruning) return

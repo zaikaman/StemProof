@@ -229,3 +229,42 @@ create table if not exists preview_vectors (
   embedding real[] not null check (cardinality(embedding)=512),
   primary key(listing,revision,processing)
 );
+
+-- Only workspace connections configured for webhooks enqueue events.
+-- Destination hashes keep pending events bound to the original endpoint.
+CREATE TABLE IF NOT EXISTS webhook_outbox (
+  id uuid PRIMARY KEY,
+  destination text NOT NULL,
+  event jsonb NOT NULL,
+  attempts integer NOT NULL DEFAULT 0,
+  due timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS webhook_pending ON webhook_outbox(destination,due) WHERE attempts < 8;
+
+CREATE OR REPLACE FUNCTION enqueue_webhook() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  destination_hash text := current_setting('stemproof.webhook', true);
+  event_id uuid := gen_random_uuid();
+  payload jsonb;
+BEGIN
+  IF nullif(destination_hash, '') IS NULL THEN RETURN NEW; END IF;
+  CASE TG_TABLE_NAME
+    WHEN 'license_orders' THEN
+      payload := jsonb_build_object('orderId',NEW.order_id,'txHash',NEW.tx_hash,
+        'ledger',NEW.ledger,'totalStroops',NEW.total_stroops::text);
+    WHEN 'review_comments' THEN
+      payload := jsonb_build_object('reviewId',NEW.review_id,'versionId',NEW.version_id,'commentId',NEW.id);
+    WHEN 'review_decisions' THEN
+      payload := jsonb_build_object('reviewId',NEW.review_id,'versionId',NEW.version_id,'status',NEW.status);
+  END CASE;
+  INSERT INTO webhook_outbox(id,destination,event)
+    VALUES(event_id,destination_hash,jsonb_build_object('schema','stemproof/event/1',
+      'id',event_id,'type',TG_ARGV[0],'createdAt',now(),'data',payload));
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER payment_confirmed AFTER INSERT ON license_orders
+  FOR EACH ROW EXECUTE FUNCTION enqueue_webhook('payment.confirmed');
+CREATE OR REPLACE TRIGGER review_commented AFTER INSERT ON review_comments
+  FOR EACH ROW EXECUTE FUNCTION enqueue_webhook('review.commented');
+CREATE OR REPLACE TRIGGER review_decided AFTER INSERT ON review_decisions
+  FOR EACH ROW EXECUTE FUNCTION enqueue_webhook('review.decided');

@@ -236,12 +236,12 @@ Keep routine test output local. When the design direction changes intentionally,
 
 ### Primary
 
-- **Mint Emerald** (`#059669` accent / `#047857` solid primary button, hover `#066749`) marks primary actions, active navigation items, timeline selection, and focus rings. In dark mode, use `#34d399` (hover `#2dd4bf`) with `#022c22` lettering. On the desktop landing stage, light mode uses `#046646` (hover `#03573c`); mobile landing uses `#047857`. Reserve luminous mint (`#34d399`) for played waveform progress, transport controls, and vinyl center labels.
+- **Mint Emerald** (`#059669` accent / `#047857` solid primary button, hover `#066749`) marks primary actions, active navigation items, timeline selection, and focus rings. In dark mode, use `#34d399` (hover `#2dd4bf`) with `#022c22` lettering. The desktop landing stage uses `#5df5bd` on dark imagery. The mobile landing uses `#047857` on Paper and `#34d399` on dark surfaces. Keep instrument labels consistent across records, sleeves and payouts. Drums use mint, bass uses amber and keys use blue.
 
 ### Neutral
 
 - **Vinyl Black** (`#101817`) anchors the dark audio surfaces. In light mode use pale silver (`#f3f7f5`) with dark lettering.
-- **Paper** (`#efefeb`) gives the landing page its warm cast, paired with `#0e0e0e` dark chapters. In the workspace, separate elevated cards (`#ffffff` / `#171717`) from the base (`#f9f9f9` / `#0a0a0a`) with faint 1px rules (`#ededed` / `#2a2a2a`).
+- **Paper** (`#efefeb`) pairs with `#0e0e0e` dark chapters on the mobile landing page. In the workspace, separate elevated cards (`#ffffff` / `#171717`) from the base (`#f9f9f9` / `#0a0a0a`) with faint 1px rules (`#ededed` / `#2a2a2a`).
 
 **The Status Rule.** Pair every semantic color with an explicit word. Green means Pass / Allowed / Compatible, red means Fail / Blocked / Restricted, amber means Unknown / Needs review / Partial fit, and blue carries informational notices. Each status uses a matching translucent background and border token (`--pass-bg`, `--fail-bg`, `--unknown-bg`, `--info-bg`). Keep mint emerald for interaction and illustration.
 
@@ -258,7 +258,7 @@ Keep routine test output local. When the design direction changes intentionally,
 | Pass and Fail | `#047857` and `#bc2020` | `#5cd47f` and `#f05545` |
 | Unknown and Information | `#984506` and `#1d4ed8` | `#f0c550` and `#5a8ffc` |
 
-The workspace follows the saved theme preference. The landing page shifts between light Paper and dark `#0e0e0e` bands according to the chapter. The studio, demo, verifier, client review and recut players share the audio surface, border and waveform tokens in `theme.css`. Redraw canvas waveforms on a theme change without moving the playhead or selection. Vinyl stays black in both themes.
+The workspace follows the saved theme preference. The desktop landing keeps white text over shaded alpine scenery. Mobile shifts between Paper and dark bands. The studio, demo, verifier, client review and recut players share the audio surface, border and waveform tokens in `theme.css`. Redraw canvas waveforms on a theme change without moving the playhead or selection. Vinyl stays black in both themes.
 
 ### Transparency and interaction
 
@@ -276,7 +276,7 @@ Use `.inside-border` or the secondary button pseudo-element for a pointer-transp
 
 ### Hierarchy
 
-- **Display** (`Tight`, weight `640`, `18vw` before viewport fitting): Landing masthead (`letter-spacing: -0.03em`).
+- **Display** uses `Tight` at weight `620`, sized to `min(6.52vw, 11.8svh)` on desktop with `-0.044em` tracking.
 - **Chapter Heading** (`Tight`, weight `590`, `min(5.3vw, 10vh)` desktop / `clamp(32px, 9vw, 46px)` mobile): Landing story headings.
 - **Page Headline** (`Tight`, weight `500`, `32px` desktop / `24px` tablet / `22px` mobile, `1.15` line height): Workspace page titles (`.fc-page-title`).
 - **Section Heading** (`Tight`, weight `500`, `20px`, `1.25` line height): Console and band `h2` headings inside `.studio-app`.
@@ -348,8 +348,9 @@ Use the three-loop `Mark`, instrument line icons (`Drums`, `Bass`, `Keys`), and 
 ### Motion and landing experience
 
 - **Workspace Motion:** Keep routine feedback crisp (`200ms ease` for colors and borders, `150ms cubic-bezier(0.215, 0.61, 0.355, 1)` ease-out, `320ms cubic-bezier(0.165, 0.84, 0.44, 1)` spring reveals, `50ms` active press scale).
-- **Record Split Transition (`RecordSplit.tsx`):** On desktop viewports crossing between the Landing page and Workspace routes, two tilted (`-12deg`) vinyl halves close in `530ms`, swap the route behind the closed seam, hold for the first `12%` of the `670ms` opening phase, and part. Skip the split whenever `prefers-reduced-motion: reduce` matches, `.still` (`sp-still` in localStorage) is enabled, or the viewport is compact (`<= 759px` or `pointer: coarse`).
-- **Desktop vs. Mobile Landing:** Desktop uses fixed-stage 3D vinyl pressings, interactive tape recorder (`Chapter 4`), gatefold triptych, and chapter nav across 10 chapters (`1270svh`). Below `759px` or on coarse pointers, `MobileLanding` renders static vertical `.m-band` sections with native scrolling, zero transitions/animations, and a fixed `.m-dock` play/step bar.
+- **Record Split Transition (`RecordSplit.tsx`):** On desktop viewports crossing between the Landing page and Workspace routes, two tilted (`-12deg`) vinyl halves close in `530ms`, swap the route behind the closed seam, hold for the first `12%` of the `670ms` opening phase, and part. Skip the split whenever `prefers-reduced-motion: reduce` matches, `.still` (`sp-still` in localStorage) is enabled, or the viewport is compact (width up to `759px`, height up to `520px` or `pointer: coarse`).
+- **Desktop landing** follows Northstar through ten chapters. The studio window frames the same landscape as the opening. Each of the three records travels from the stack into a matching sleeve and on to the checkout dial. Use the Spring order for amounts. Keep the mix control, chapter navigation and direct verifier link available. Reduced motion switches between still compositions.
+- **Mobile landing** uses the same compact query as the route transition. Keep the artwork strictly 2D and the layout in native document flow. Do not mount the desktop scene, generate vinyl textures, animate playback progress or run frame loops. Use instant chapter jumps and the fixed play and step controls. Check touch layouts with reduced motion off, including landscape during playback.
 
 ## Rehearsal and tradeoffs
 

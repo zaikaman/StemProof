@@ -22,7 +22,7 @@ export function useMotion(
     if (root.current)
       window.scrollTo({
         top: ((root.current.offsetHeight - innerHeight) * i) / lastChapter,
-        behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth',
+        behavior: matchMedia('(prefers-reduced-motion:reduce)').matches || document.documentElement.classList.contains('still') ? 'instant' : 'smooth',
       })
   }
 
@@ -36,10 +36,14 @@ export function useMotion(
     const reduced = matchMedia('(prefers-reduced-motion:reduce)')
     const coarse = matchMedia('(pointer: coarse)')
     const stage = find('.stage'),
-      darkLayer = find('.stage-dark'),
-      waveform = find('.mix-grid svg'),
+      vista = find('.vista'),
+      room = find('.control-room'),
+      desk = find('.mixing-desk'),
+      dawn = find('.sunrise'),
+      shade = find('.shade'),
       art = find('.chapter-art'),
-      mast = find('.mast'),
+      opening = find('.opening'),
+      title = find('.opening h1'),
       shadow = find('.cast-shadow')
     const traces = find<HTMLCanvasElement>('.traces')
     const verses = Array.from(scene.querySelectorAll<HTMLElement>('.verse'))
@@ -49,12 +53,8 @@ export function useMotion(
       light: el.querySelector<HTMLElement>('.shine')!,
       shade: el.querySelector<HTMLElement>('.occlusion')!,
     }))
-    const gate = find('.gatefold')
-    const prints = Array.from(gate.querySelectorAll<HTMLElement>('.print'), (el) => ({
-      el,
-      photo: el.querySelector<HTMLElement>('.photo')!,
-      price: el.querySelector<HTMLElement>('.price')!,
-    }))
+    const jackets = Array.from(scene.querySelectorAll<HTMLElement>('.press-jacket'))
+    const hub = find('.payout-hub')
     const deck = find('.recorder'),
       cases = find('.releases'),
       papers = find('.papers')
@@ -64,7 +64,6 @@ export function useMotion(
     const needles = deck.querySelectorAll<HTMLElement>('.vu i')
     const bars = Array.from(scene.querySelectorAll<HTMLElement>('.equalizer i'))
     const levels = new Uint8Array(128)
-    const promise = find('.promise')
     const visibilityState = new WeakMap<HTMLElement, boolean>()
     const verseHidden = new Array<boolean>(verses.length).fill(false)
 
@@ -91,18 +90,13 @@ export function useMotion(
       span = 0,
       mobile = false,
       lastTrace = -1
-    let gateW = 1,
-      gateH = 1,
-      gateCoverScale = 1,
-      hero = 1,
+    let hero = 1,
       base = 1,
       area = 1,
       discPerspective = 1000,
       prevStageWidth = -1,
       prevStageHeight = -1
-    let prevDark = -1,
-      prevDarkClass = false,
-      prevScrollY = -1
+    let prevScrollY = -1
     let lastStaticState = ''
 
     function wake() {
@@ -127,25 +121,16 @@ export function useMotion(
         lastTrace = -1
       }
 
-      gateW = Math.min(width * (mobile ? 0.86 : 0.5), height * (mobile ? 0.46 : 0.87))
-      gateH = gateW / 1.6
-      gateCoverScale = Math.max((width * 1.025) / Math.max(1, gateW), (height * 1.04) / Math.max(1, gateH))
-      gate.style.width = gateW + 'px'
-      gate.style.height = gateH + 'px'
-      gate.style.fontSize = gateW * 0.062 + 'px'
-
-      hero = Math.min(width * (mobile ? 0.84 : 0.45), height * (height < 550 ? 0.6 : 0.697))
+      hero = Math.min(width * (mobile ? 0.61 : 0.39), height * (mobile ? 0.39 : 0.64))
       base = mobile
-        ? Math.min(width * 0.7, height * 0.42)
+        ? Math.min(width * 0.61, height * 0.35)
         : Math.min(width * 0.48, height * (height < 550 ? 0.56 : 0.66))
       area = Math.min(width * (mobile ? 0.74 : 0.41), height * (mobile ? 0.34 : 0.66))
       discPerspective = Math.round(hero * 3.8)
       shadow.style.width = hero * 0.85 + 'px'
 
       lastStaticState = ''
-      if (mast.offsetWidth > 0) {
-        mast.style.setProperty('--fit', String(Math.min(width * 0.925, height * 1.65) / mast.offsetWidth))
-      }
+
       wake()
     }
 
@@ -177,7 +162,7 @@ export function useMotion(
       last = now
       // Leave a short hold on each chapter without intercepting wheel or touch events.
       const section = Math.floor(scroll)
-      const target = section + ease(scroll - section, 0, 1)
+      const target = section + ease(scroll - section, 0.07, 0.93)
       if (index === 4 || Math.round(target) === 4) {
         const position = live.current.position()
         playhead.style.transform = 'translateX(' + (still ? 0 : (position / 15) * 100) + '%)'
@@ -186,6 +171,7 @@ export function useMotion(
       }
       const staticState = still ? [Math.round(target), solo, scene.dataset.brief].join('/') : ''
       if (still && staticState === lastStaticState) {
+        if (playing && index === 4) wake()
         last = 0
         return
       }
@@ -194,7 +180,7 @@ export function useMotion(
       const isTouch = coarse.matches
       p = still ? Math.round(target) : isTouch ? target : lerp(p, target, smoothing)
       if (Math.abs(p - target) < 0.0005) p = target
-      const pointerActive = !mobile && !isTouch
+      const pointerActive = !still && !mobile && !isTouch
       if (!still) {
         if (pointerActive) {
           px = lerp(px, x, smoothing)
@@ -208,7 +194,8 @@ export function useMotion(
         if (playing || moving) {
           clock += dt * 0.001
           if (playing) spoolAngle += dt * 0.168
-          angle += dt * (playing ? 0.062 : 0.004)
+          // Freeze a bounded phase before aligning each label to the payout dial.
+          if (p < 2.14) angle = (angle + dt * (playing ? 0.062 : 0.004)) % 360
         }
       } else {
         px = py = clock = angle = 0
@@ -220,7 +207,7 @@ export function useMotion(
         stage.dataset.chapter = String(chapter)
         select(chapter)
       }
-      if (playing && analyser.current) analyser.current.getByteFrequencyData(levels)
+      if (!still && playing && analyser.current) analyser.current.getByteFrequencyData(levels)
       else levels.fill(0)
       const beat = still || mobile ? 0 : levels[1]! / 255
       if (!mobile) {
@@ -230,39 +217,47 @@ export function useMotion(
         }
       }
 
+      // Pull through the control-room window. The nearer desk crosses the
+      // frame faster than the walls, while the valley stays on the horizon.
       const pull = ease(p, 0, 1)
-      const unwind = ease(p, 1.04, 1.94)
-      const finish = ease(p, 7.04, 7.9)
-      const fold = ease(p, 2.05, 2.96)
-      const photoIn = ease(p, 1.3, 1.86)
-      const photoOut = ease(p, 3.1, 3.85)
-      const wave = ease(p, 4.23, 4.8) * (1 - ease(p, 5.25, 5.8))
-      const dark = Math.max(
-        ease(p, 1.35, 1.56) * (1 - ease(p, 2.32, 2.56)),
-        ease(p, 4.37, 4.6) * (1 - ease(p, 5.36, 5.59)),
-        ease(p, 8.34, 8.62),
-      )
-      if (Math.abs(dark - prevDark) > 0.002 || dark === 0 || dark === 1) {
-        prevDark = dark
-        darkLayer.style.opacity = String(dark)
+      const unpack = ease(p, 1.04, 1.92)
+      const payout = ease(p, 2.14, 2.97)
+      const rewind = ease(p, 3.1, 3.9)
+      const showSleeves = ease(p, 1.27, 1.91) * (1 - ease(p, 2.08, 2.65))
+      const finish = ease(p, 7.12, 7.95)
+      const wave = ease(p, 4.08, 4.94) * (1 - ease(p, 5.14, 5.98))
+      const inside = ease(p, 0, 1.03) * (1 - ease(p, 4.12, 5.05))
+      const focus = ease(p, 0.25, 0.98) * (1 - ease(p, 4, 4.74))
+      const reverse = ease(p, 2.4, 3) - ease(p, 3.45, 4) + ease(p, 5.36, 6) - ease(p, 6.35, 7) + ease(p, 7.4, 8) - ease(p, 8.3, 9)
+      const horizon = ease(p, 5, 8.8)
+      const emergence = ease(p, 5.65, 6.98)
+      const skyScale = 1.04 + 0.16 * Math.sin(Math.PI * horizon) + 0.08 * inside
+      vista.style.transform = `translate3d(${px * -1.6}%,${py * -1.2 - focus * 18 - wave * 11 - 7 * Math.sin(horizon * Math.PI)}%,0) scale(${skyScale})`
+      setLayerVisible(room, inside > 0)
+      if (inside > 0) {
+        const distance = 1 - inside
+        const depth = 1.07 + 2.86 * distance ** 2 + 0.27 * showSleeves + 0.13 * payout * (1 - rewind)
+        room.style.transform = `translate(-50%,-50%) translate3d(${px * -2.8 - 3 * Math.sin(p * 2)}%,${py * -2.4 + 12 * distance}%,0) scale(${depth})`
+        desk.style.transform = `translateY(${distance * 6 - py * 0.85}%)`
       }
-      const darkClass = dark > 0.5
-      if (darkClass !== prevDarkClass) {
-        prevDarkClass = darkClass
-        stage.classList.toggle('dark', darkClass)
+      shade.style.setProperty('--direction', (90 + reverse * 180) + 'deg')
+      shade.style.opacity = String(0.34 + 0.55 * focus + 0.48 * emergence + 0.38 * wave + 0.42 * ease(p, 5.3, 5.95))
+      shade.style.setProperty('--ceiling', String(showSleeves * 0.93))
+      dawn.style.opacity = scene.dataset.brief === 'A' ? String(emergence) : '0'
+      stage.style.setProperty('--master', String(1 - ease(p, 0.32, 0.71)))
+      const reveal = ease(p, 0.06, 0.49)
+      setLayerVisible(opening, reveal < 1)
+      if (reveal < 1) {
+        opening.style.opacity = String(1 - reveal)
+        opening.style.transform = `translateY(${-reveal * 22}vh)`
+        title.style.transform = `translateY(${-reveal * 9}vh)`
       }
-
-      mast.style.transform =
-        'translate(-50%,-50%) translateY(' + -pull * height * 0.55 + 'px) scale(var(--fit))'
-      mast.style.opacity = String(1 - ease(p, 0.04, 0.62))
-      waveform.style.opacity = String(0.42 * (1 - pull + ease(p, 8.55, 9)))
-      art.style.opacity = String(1 - ease(Math.abs(p - chapter), 0.12, 0.49))
-      promise.style.opacity = String(1 - ease(p, 0, 0.55))
+      art.style.opacity = String(1 - ease(Math.abs(p - chapter), 0.1, 0.48))
 
       for (let i = 0; i < verses.length; i++) {
         const v = verses[i]!
         const delta = p - i - 1
-        const visible = 1 - ease(Math.abs(delta), 0.14, 0.42)
+        const visible = 1 - ease(Math.abs(delta), 0.12, 0.53)
         if (visible === 0) {
           if (!verseHidden[i]) {
             verseHidden[i] = true
@@ -278,46 +273,54 @@ export function useMotion(
         v.style.transform = 'translate3d(0,' + -Math.min(0.6, Math.max(-0.6, delta)) * height * 0.36 + 'px,0)'
       }
 
-      traces.style.opacity = String(wave)
+      traces.style.opacity = String(0.62 + wave * 0.38)
       const traceInterval = mobile ? 45 : 32
-      if (wave > 0.01 && ((!still && now - lastTrace > traceInterval) || lastTrace <= 0)) {
-        traceSound(traces, clock * 0.65 + p * 2.8, wave, levels, mobile)
+      if (still || !playing || now - lastTrace > traceInterval || lastTrace <= 0) {
+        traceSound(traces, clock * 0.65 + p * 2.8, wave, levels, mobile, p, px, py)
         lastTrace = now
-      } else if (wave === 0) {
-        lastTrace = 0
       }
 
-      // Full-bleed photographs contract into the three faces of a paper insert.
-      const insert = photoIn * (1 - photoOut)
-      setLayerVisible(gate, insert > 0)
-      if (insert > 0) {
-        gate.style.setProperty('--edge-opacity', String(0.55 * photoIn * (1 - fold)))
-        const gx = lerp(width * 0.5, width * (mobile ? 0.5 : 0.304), fold)
-        const gy = lerp(height * 0.5, height * (mobile ? 0.313 : 0.49), fold)
-        const gs = lerp(gateCoverScale, 1, fold)
-        gate.style.opacity = String(1 - ease(photoOut, 0.26, 0.86))
-        gate.style.transform = `translate3d(${gx}px,${gy - photoOut * height * 0.66}px,0) perspective(${gateW * 2}px) rotateZ(${fold * (-5 + px * 5) - photoOut * 20}deg) rotateX(${fold * (9 + py * 9) + photoOut * 52}deg) rotateY(${fold * (-8 + px * 12)}deg) scale3d(${gs},${gs},1) translate(-50%,-50%)`
-        prints.forEach(({ el, photo, price }, i) => {
-          const reveal = ease(p, 1.19 + i * 0.1, 1.72 + i * 0.1)
-          el.style.transform = `translate3d(0,${(1 - reveal) * 115}%,0) rotateY(${i === 1 ? 0 : fold * (31 + px * 8)}deg)`
-          photo.style.transform = `scale(${1 + (1 - fold) * 0.09}) translate3d(${px * 5}%,${py * 5 + (1 - reveal) * 18}%,0)`
-          price.style.opacity = String(ease(fold, 0.45, 0.96))
-        })
+      // Spread the original pressings across the desk. Each sleeve passes
+      // in front of its record, then slides down as the three amounts orbit.
+      const jacketWidth = Math.min(width * 0.247, height * 0.359)
+      const spacing = Math.min(width * 0.303, height * 0.448)
+      const hubSize = Math.min(width * (mobile ? 0.66 : 0.5), height * (mobile ? 0.42 : 0.75))
+      const hubX = width * (mobile ? 0.5 : 0.287) - px * 12
+      const hubY = height * (mobile ? 0.29 : 0.507) - py * 9
+      const orbit = 1 - ease(Math.abs(p - 3), 0.14, 0.62)
+      setLayerVisible(hub, orbit > 0)
+      if (orbit > 0) {
+        hub.style.transform = `translate3d(${hubX}px,${hubY}px,0) translate(-50%,-50%) scale(${hubSize / 600 * orbit})`
+        hub.style.opacity = String(orbit)
+        hub.style.strokeDashoffset = String((3 - p) * 180)
       }
+      jackets.forEach((jacket, i) => {
+        const rise = ease(p, 1.28 + i * 0.085, 1.82 + i * 0.075)
+        const exit = ease(p, 2.07 + i * 0.075, 2.55 + i * 0.075)
+        setLayerVisible(jacket, rise > 0 && exit < 1)
+        if (!rise || exit === 1) return
+        const order = i - 1
+        const x = width * 0.5 + order * spacing - px * 20
+        const y = height * (mobile ? 0.6 : 0.663) + Math.abs(order) * jacketWidth * 0.04 - py * 16
+        const offset = (1 - rise + exit) * height * 0.73
+        const roll = order * 6 + px * 3 + (exit - 1 + rise) * 22
+        jacket.style.transform = `translate3d(${x}px,${y + offset}px,0) perspective(1200px) rotateZ(${roll}deg) rotateX(${8 + py * 6 + exit * 45}deg) scale(${jacketWidth / 300}) translate(-50%,-50%)`
+      })
 
       // Each object travels on a separate arc through the camera's focal plane.
       function object(el: HTMLElement, at: number, right: boolean, scale: number, turn: number) {
         const d = p - at
-        const opacity = 1 - ease(Math.abs(d), 0.28, 0.8)
+        const opacity = 1 - ease(Math.abs(d), 0.53, 0.83)
         setLayerVisible(el, opacity > 0)
         if (!opacity) return false
         const ox = width * (mobile ? 0.5 : right ? 0.711 : 0.28)
         const oy = height * (mobile ? 0.307 : 0.49)
         const travel = d * Math.abs(d)
+        const approach = scale * (1 + (el === deck && d > 0 ? 2.6 : 0.45) * travel)
         // Keep the transport still under the pointer while the reels move.
         const drift = el === deck || mobile ? 0 : Math.sin(clock + at) * 3
         el.style.opacity = String(opacity)
-        el.style.transform = `translate3d(${ox + width * 0.12 * travel}px,${oy - height * 0.95 * travel + drift}px,0) perspective(${Math.round(scale * 1750)}px) rotateZ(${turn + px * 6 + 25 * travel}deg) rotateY(${(right ? -15 : 12) + px * 13 - d * 54}deg) rotateX(${9 + py * 11 + d * 40}deg) scale3d(${scale},${scale},${scale}) translate(-50%,-50%)`
+        el.style.transform = `translate3d(${ox + width * 0.12 * travel}px,${oy - height * 0.95 * travel + drift}px,0) perspective(${Math.round(scale * 1750)}px) rotateZ(${turn + px * 6 + 25 * travel}deg) rotateY(${(right ? -15 : 12) + px * 13 - d * 54}deg) rotateX(${9 + py * 11 + d * 40}deg) scale3d(${approach},${approach},${approach}) translate(-50%,-50%)`
         return true
       }
 
@@ -332,10 +335,10 @@ export function useMotion(
       object(cases, 6, false, area / 520, -3)
       object(papers, 8, false, area / 525, -1)
 
-      const cx = width * lerp(0.5, mobile ? 0.5 : 0.702, pull)
-      const cy = height * lerp(mobile ? 0.506 : height < 550 ? 0.583 : 0.565, mobile ? 0.307 : 0.484, pull)
+      const cx = width * (mobile ? 0.5 : 0.702)
+      const cy = height * (mobile ? 0.307 : 0.484)
       const lift = mobile ? 0 : Math.sin(clock * 1.1) * height * 0.006
-      const shadowOpacity = (1 - unwind) * (1 - finish) * 0.64
+      const shadowOpacity = pull * (1 - unpack) * 0.64
       setLayerVisible(shadow, shadowOpacity > 0.005)
       if (shadowOpacity > 0.005) {
         shadow.style.opacity = String(shadowOpacity)
@@ -343,51 +346,69 @@ export function useMotion(
       }
 
       discs.forEach(({ el, label, light, shade }, i) => {
-        if ((p >= 2 && p <= 6.15) || (p > 8 && i !== 0)) {
+        if ((p >= 3.91 && p <= 6.15) || (p > 8 && i !== 0)) {
           setLayerVisible(el, false)
           return
         }
         const order = i - 1
         const soloed = solo === i
-        const layer = ease(p, 0.035 * i, 0.9 + 0.04 * i)
-        const open = ease(p, 1.05 + i * 0.08, 1.74 + i * 0.08)
-        const enter = ease(p, 6.15 + i * 0.09, 6.86 + i * 0.05)
-        const opacity = 1 - ease(open, 0.66, 1) + (i === 2 ? 0 : enter * (1 - finish)) + (i === 0 ? outroOrZero(p) : 0)
+        const layer = ease(p, 0.07 + 0.032 * i, 0.92 + 0.04 * i)
+        const enter = ease(p, 6.25 + i * 0.06, 6.91 + i * 0.04)
+        const stem = (i === 0 ? 1 : ease(p, 0.13, 0.32)) * (1 - ease(rewind, 0.54, 0.95))
+        const master = i === 2 ? 0 : ease(enter, 0, 0.27) * (1 - ease(finish, 0.53, 0.94))
+        const opacity = stem + master + (i === 0 ? outroOrZero(p) : 0)
         setLayerVisible(el, opacity > 0)
         if (opacity <= 0) return
 
         const fan = Math.sin(layer * Math.PI)
         const size = lerp(hero, base, layer)
-        let left =
-          cx +
-          order * size * lerp(0.04, -0.025, layer) +
-          fan * order * size * 0.26 +
-          px * size * 0.055 * (1 - order)
-        let top =
-          cy +
-          order * size * lerp(mobile ? 0.206 : 0.174, 0.296, layer) +
-          lift +
-          py * size * 0.04 +
-          beat * size * 0.014 * order
-        let tilt =
-          lerp(68, 65, layer) + py * 8 + (mobile ? 0 : 1.5 * Math.sin(clock * 0.62 + i * 0.47)) + fan * order * 18
-        let roll = lerp(-11, 7, layer) + px * 9 + order * 2 + fan * order * 19
-        left = lerp(left, width * 0.5, unwind)
-        top = lerp(top, height * 0.5, unwind)
-        tilt = lerp(tilt, 89, open)
-        roll = lerp(roll, order * 27, open)
+        const originX = width * (mobile ? 0.5 : 0.723)
+        const originY = height * (mobile ? 0.294 : 0.446)
+        let left = lerp(originX, cx - order * size * 0.025, layer)
+          + fan * order * size * 0.17 + px * size * 0.058
+        let top = lerp(originY, cy + order * size * 0.296, layer)
+          + lift + py * size * 0.04 + beat * size * 0.014 * order
+        let tilt = lerp(39, 65, layer) + py * 10 + fan * order * 18
+        let roll = lerp(-36, 7 + order * 2, layer) + px * 10 + fan * order * 19
+        const lane = ease(p, 1.04 + 0.06 * i, 1.86 + 0.06 * i)
+        const arc = Math.sin(Math.PI * lane)
+        const jacketX = width * 0.5 + order * spacing - px * 14
+        const jacketY = height * (mobile ? 0.53 : 0.55) + Math.abs(order) * jacketWidth * 0.04 - py * 10
+        left = lerp(left, jacketX, lane) + order * arc * size * 0.14
+        top = lerp(top, jacketY, lane) - arc * (1 - i) * size * 0.085
+        tilt = lerp(tilt, 9 + py * 6, lane)
+        roll = lerp(roll, order * 6 + px * 3, lane)
+        // Route the middle pressing to the top hub, the outer two to its sides.
+        const theta = (1 - i) * -2 * Math.PI / 3
+        const radius = hubSize / 3
+        const orbitX = hubX + Math.sin(theta) * radius
+        const orbitY = hubY - Math.cos(theta) * radius
+        left = lerp(left, orbitX, payout)
+        top = lerp(top, orbitY, payout) - Math.sin(payout * Math.PI) * jacketWidth * (i === 1 ? 0.41 : 0.14)
+        tilt = lerp(tilt, py * 5, payout)
+        roll *= 1 - payout
+        const reelX = width * (mobile ? 0.5 : 0.711) + order * area * 0.187
+        left = lerp(left, reelX, rewind)
+        top = lerp(top, height * (mobile ? 0.307 : 0.49) - area * 0.22, rewind)
+          - Math.sin(rewind * Math.PI) * height * (i === 1 ? 0.16 : 0.08)
+        tilt += rewind * 69
         const choice = scene.dataset.brief === (i === 0 ? 'A' : 'B')
         const side = i === 0 ? -1 : 1
         const finalSize = mobile
           ? Math.min(width * 0.46, height * 0.26)
           : Math.min(width * 0.316, height * 0.55)
+        if (p > 6) {
+          left = width * (0.32 + i * 0.11)
+          top = height * 0.52
+          tilt = 58
+        }
         left = lerp(left, width * (mobile ? 0.5 : 0.702) + side * finalSize * 0.32, enter)
         top = lerp(top, height * (mobile ? 0.288 : 0.49) + side * finalSize * 0.12, enter)
         roll = lerp(roll, side * 16 + px * 6, enter)
         tilt = lerp(tilt, 20 + py * 6, enter)
         const outro = outroOrZero(p)
-        left -= finish * width * 0.45
-        top -= finish * height * 0.42
+        left -= finish * width * 0.32
+        top -= finish * height * 0.75
         roll -= finish * 50
         tilt += finish * 60
         if (p > 8) {
@@ -396,8 +417,10 @@ export function useMotion(
           tilt = 26 + py * 12 + 28 * (1 - outro)
           roll = px * 14
         }
-        const diameter =
-          p > 8 ? Math.max(width * 1.16, height * 1.35) : lerp(size * (1 + open * 0.35), finalSize, enter)
+        const sleeved = lerp(size * (1 + 0.1 * fan), jacketWidth * 0.97, lane)
+        const paid = lerp(sleeved, hubSize * 0.349, payout)
+        const diameter = p > 8 ? Math.max(width * 1.16, height * 1.35)
+          : p > 6 ? lerp(area * 0.51, finalSize, enter) : lerp(paid, area * 0.29, rewind)
         const lpScale = diameter / 800
         el.style.zIndex = String(enter > 0.3 ? (choice ? 5 : 2) : 4 - i)
         el.style.opacity = String(opacity)
@@ -405,14 +428,18 @@ export function useMotion(
         const active = chapter === 7 ? choice : solo === -1 || soloed
         el.classList.toggle('dimmed', !active)
         el.classList.toggle('forward', soloed || (chapter === 7 && choice))
-        label.style.transform = `rotate(${angle * (i % 2 ? -1 : 1) + p * 360 + i * 24 - enter * (i * 24 + side * 16)}deg)`
-        light.style.transform = `rotate(${14 + (mobile ? 0 : Math.sin(clock * 0.45 + i * 0.6) * 6) + px * 34 + py * 18 + layer * 60 + open * 85 + enter * 100 + outro * 90}deg)`
-        shade.style.opacity = String(i === 0 ? 0 : (1 - open) * (0.88 - layer * 0.42))
+        const spin = (angle > 180 ? angle - 360 : angle) * (i % 2 ? -1 : 1) + (1 - layer) * 22 + i * 24
+        const bearing = p < 6 ? spin * (1 - payout) + 360 * (Math.min(p, 2) + payout + rewind)
+          : p * 360 - enter * side * 16
+        label.style.transform = `rotate(${bearing}deg) scale(${1 + 0.79 * payout * (1 - rewind)})`
+        light.style.transform = `rotate(${14 + (mobile ? 0 : Math.sin(clock * 0.45 + i * 0.6) * 6) + px * 34 + py * 18 + layer * 60 + unpack * 85 + enter * 100 + outro * 90}deg)`
+        shade.style.opacity = String(i === 0 ? 0 : (1 - unpack) * (0.88 - layer * 0.42))
       })
 
       const scrollMoved = prevScrollY !== currentScrollY
       prevScrollY = currentScrollY
       const keepRunning =
+        (still && playing && index === 4) ||
         !still && (playing || scrollMoved || p !== target || (pointerActive && (px !== x || py !== y)))
       if (keepRunning) {
         frame = requestAnimationFrame(draw)
@@ -425,20 +452,8 @@ export function useMotion(
       return val > 8 ? ease(val, 8.18, 9) : 0
     }
 
-    let readyTimer = 0
-    const revealMast = () => {
-      if (!scene.isConnected || mast.dataset.ready === 'true') return
-      clearTimeout(readyTimer)
-      resize()
-      mast.dataset.ready = 'true'
-    }
     resize()
-    if (!document.fonts || document.fonts.check('640 16px Tight')) {
-      mast.dataset.ready = 'true'
-    } else {
-      readyTimer = window.setTimeout(revealMast, 500)
-      void document.fonts.ready.then(revealMast)
-    }
+    cancelAnimationFrame(frame)
     draw(performance.now())
 
     const observer = new MutationObserver(wake)
@@ -456,7 +471,6 @@ export function useMotion(
     coarse.addEventListener('change', wake)
     return () => {
       wakeRef.current = null
-      clearTimeout(readyTimer)
       cancelAnimationFrame(frame)
       observer.disconnect()
       removeEventListener('scroll', wake)

@@ -4,13 +4,13 @@ import './style.css'
 
 import { applyStoredTheme, WorkspaceShellSkeleton } from '@stemproof/ui'
 
-import { Landing } from './landing/Landing'
+import { COMPACT_QUERY, Landing } from './landing/Landing'
 import { RecordSplit } from './landing/RecordSplit'
 
 const loadWorkspace = () => import('./Workspace')
 const Workspace = lazy(loadWorkspace)
 
-type SiteRoute = 'landing' | 'review' | 'verify' | 'studio' | 'listen' | 'brief'
+type SiteRoute = 'landing' | 'review' | 'verify' | 'studio' | 'listen' | 'brief' | 'developers'
 
 const studioHashes = new Set(['#studio', '#projects', '#campaigns', '#library', '#marketplace', '#publish', '#dashboard', '#orders', '#editor'])
 
@@ -20,6 +20,7 @@ function baseHash(hash: string): string {
 
 function routeFromHash(hash = location.hash): SiteRoute {
   const clean = baseHash(hash)
+  if (import.meta.env.STEMPROOF_SITE && clean === '#developers') return 'developers'
   if (import.meta.env.STEMPROOF_SITE && (clean === '#listen' || clean === '#brief'))
     return clean.slice(1) as SiteRoute
   if (import.meta.env.STEMPROOF_SITE && clean.startsWith('#review/')) return 'review'
@@ -44,6 +45,7 @@ function prefetchRoute(next: SiteRoute) {
 }
 
 function pageTitle(route: SiteRoute, hash: string): string {
+  if (route === 'developers') return 'StemProof developers'
   if (route === 'review') return 'StemProof client review'
   if (route === 'verify') return 'StemProof verifier'
   if (route === 'listen') return 'StemProof guided demo'
@@ -79,7 +81,7 @@ function Site() {
         enteringOrLeavingHome &&
         !document.documentElement.classList.contains('still') &&
         !matchMedia('(prefers-reduced-motion: reduce)').matches &&
-        !matchMedia('(max-width: 759px), (pointer: coarse)').matches
+        !matchMedia(COMPACT_QUERY).matches
       ) {
         setSplit('close')
         return
@@ -123,7 +125,7 @@ function Site() {
   return (
     <>
       {route !== 'landing' ? (
-        <Suspense fallback={<WorkspaceShellSkeleton route={route === 'review' ? 'verify' : route} />}>
+        <Suspense fallback={<WorkspaceShellSkeleton route={route === 'review' || route === 'developers' ? 'verify' : route} />}>
           <Workspace route={route} token={token} />
         </Suspense>
       ) : (

@@ -1,23 +1,68 @@
 import type { usePreview } from '@stemproof/ui/preview'
 import { Mark } from '@stemproof/ui/site'
-import session from '@stemproof/session-image'
-import { instruments } from './chapters'
+import cover from './assets/northstar.webp'
+import type { DeliveryMode } from './Session'
+import { instruments, payouts, total } from './chapters'
 
-export function Gatefold() {
+export function Jackets() {
   return (
-    <div className="gatefold" aria-hidden="true">
-      {instruments.map((part, i) => (
-        <div className="print" key={part}>
-          <div
-            className="photo"
-            style={{ backgroundImage: 'url(' + session + ')', backgroundPositionX: i * 50 + '%' }}
-          />
-          <div className="price">
-            <span>{part}</span>{i+2} XLM
-          </div>
+    <div className="pressings" aria-hidden="true">
+      {instruments.map((name, i) => (
+        <div className="press-jacket" data-disc={i} key={name}>
+          <svg viewBox="0 0 300 300" fill="none" stroke="currentColor">
+            <text x="16" y="53" fontSize="48" fontWeight="660" letterSpacing="-2.5" fill="currentColor" stroke="none">{name}</text>
+            <g transform="translate(245 17) scale(.9)"><Mark /></g>
+            {Array.from({ length: 22 }, (_, n) => {
+              if (i === 0) return <ellipse key={n} cx="150" cy={127 + n * 2.65} rx={124 - n * 3.7} ry="52" strokeWidth="2.6" transform="rotate(-13 150 157)" />
+              if (i === 1) return <path key={n} d={`M-5 ${150 - n * 2.8} C90 ${-20 + n * 9} 200 ${305 - n * 9} 305 ${205 - n * 3}`} strokeWidth="3.2" />
+              return <path key={n} d={`M${21 + n * 12.25} ${110 - 28 * Math.sin(n * 0.41)}v95`} strokeWidth={n % 7 === 1 || n % 7 === 4 ? 3 : 10} />
+            })}
+            <path d="M18 246H282" strokeWidth="1.6" />
+            <g fontSize="23" fontWeight="560" fill="currentColor" stroke="none">
+              <text x="17" y="281">Northstar</text>
+              <text x="282" y="281" textAnchor="end">{payouts[i]} test XLM</text>
+            </g>
+          </svg>
         </div>
       ))}
     </div>
+  )
+}
+
+export function PayoutHub({ compact = false }: { compact?: boolean }) {
+  return (
+    <svg className="payout-hub" viewBox={compact ? '-300 -332 600 580' : '-300 -300 600 600'} aria-hidden="true">
+      <g fill="none" stroke="currentColor">
+        <circle r="200" opacity=".5" />
+        <circle r="215" strokeDasharray="1 6" strokeWidth="8" opacity=".6" />
+        {[-120, 0, 120].map((angle, index) => (
+          <g transform={`rotate(${angle})`} key={angle} data-disc={index} stroke="var(--press-color)">
+            <path d="M0 -69V-115" strokeWidth="2" />
+            <path className="pulse" d="M0 -69V-115" strokeWidth="5" strokeLinecap="round" strokeDasharray="6 40" />
+          </g>
+        ))}
+      </g>
+      <circle r="70" fill="#071412" stroke="#7cc2a8" />
+      <circle r="64" fill="#0f211e" stroke="#688478" />
+      <g fill="#effff9" textAnchor="middle">
+        <text y="9" fontWeight="620" fontSize="66">{total}</text>
+        <text y="40" fontWeight="500" fontSize="22">test XLM</text>
+      </g>
+      {compact && instruments.map((name, index) => (
+        <g key={name} data-disc={index} textAnchor="middle" transform={`rotate(${120 * (index - 1)}) translate(0 -200) rotate(${120 * (1 - index)})`}>
+          <circle r="105" fill="#0c1010" stroke="#60857c" />
+          {Array.from({ length: 13 }, (_, i) => (
+            <circle key={i} r={67 + i * 2.8} fill="none" stroke="#30423e" />
+          ))}
+          <circle r="63" fill="var(--press-color)" />
+          <circle r="5" fill="#111" />
+          <g fontSize="27" fontWeight="640" fill="#041716">
+            <text y="-10">{name}</text>
+            <text y="35">{payouts[index]} XLM</text>
+          </g>
+        </g>
+      ))}
+    </svg>
   )
 }
 
@@ -97,16 +142,31 @@ export function Recorder({ music, active }: { music: ReturnType<typeof usePrevie
   )
 }
 
-export function Releases({ privateCopy }: { privateCopy: boolean }) {
+export function ReviewSlip() {
   return (
-    <div className="releases" data-private={privateCopy} aria-hidden="true">
+    <div className="review-slip">
+      <img src={cover} alt="" />
+      <div>
+        <span>Private review</span>
+        <strong>Northstar</strong>
+        <span>Spring · 15 s</span>
+      </div>
+      <Waveform />
+    </div>
+  )
+}
+
+export function Releases({ delivery }: { delivery: DeliveryMode }) {
+  return (
+    <div className="releases" data-private={delivery === 'production'} data-review={delivery === 'review'} aria-hidden="true">
+      {delivery === 'review' && <ReviewSlip />}
       {['Production', 'Listening'].map((title, i) => (
         <div className="case-wrap" key={title}>
           <div className="jewel">
             <div className="compact">
               <div />
             </div>
-            <div className="booklet" style={i ? { backgroundImage: 'url(' + session + ')' } : undefined}>
+            <div className="booklet" style={i ? { backgroundImage: 'linear-gradient(140deg, #071117d9, transparent 80%), url(' + cover + ')' } : undefined}>
               <div className="case-title">
                 {title}
                 <br />

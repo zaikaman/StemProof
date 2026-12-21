@@ -1,4 +1,5 @@
 import { existsSync, readFile, readFileSync } from 'node:fs'
+import { hash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import { browserNotices } from '../../scripts/browser-notices.ts'
@@ -35,9 +36,28 @@ const devDownloads: Plugin = {
       'SHA256SUMS',
       'EXAMPLE-SHA256SUMS',
     ])
+    server.middlewares.use('/integrations', (request, response, next) => {
+      const name = request.url?.slice(1)
+      if (!name || !['verify.tgz','SHA256SUMS','intake.mjs','browser.ts','receiver.mjs'].includes(name)) return next()
+      readFile(resolve(import.meta.dirname, '../../dist/integrations', name), (error, data) => {
+        if (error) return next(error)
+        response.setHeader('Content-Disposition', `attachment; filename="${name}"`)
+        response.end(data)
+      })
+    })
     server.middlewares.use('/downloads', (request, response, next) => {
       const name = ((request.url ?? '').split('?')[0] ?? '').replace(/^\/+/, '')
       if (!name || !allowed.has(name)) return next()
+      if (name === 'EXAMPLE-SHA256SUMS') {
+        const paths: string[] = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../scripts/example-files.json'), 'utf8'))
+        const lines = paths.sort().map(path => {
+          const file = path.startsWith('receipts/') ? 'proof-' + path.split('/')[1] + '.json' : path.split('/').at(-1)
+          return hash('sha256', readFileSync(resolve(import.meta.dirname, '../../fixtures', path))) + '  ' + file
+        })
+        response.setHeader('Content-Type', 'text/plain; charset=utf-8')
+        response.end(lines.join('\n') + '\n')
+        return
+      }
       const candidates = [
         resolve(import.meta.dirname, '../../dist', name),
         resolve(import.meta.dirname, '../../dist/product/studio/downloads', name),

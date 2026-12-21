@@ -4,7 +4,7 @@
 
 **License a mix, pay its musicians in one Stellar transaction, and check the delivered WAV offline.**
 
-[**Play the two masters**](https://stemproof.vercel.app/#listen) · [Open Studio](https://stemproof.vercel.app/#studio) · [Verify a WAV](https://stemproof.vercel.app/#verify) · [How to run](#how-to-run) · [Testnet evidence](#stellar-testnet-evidence)
+[**Play the two masters**](https://stemproof.vercel.app/#listen) · [Open Studio](https://stemproof.vercel.app/#studio) · [Verify a WAV](https://stemproof.vercel.app/#verify) · [How to run](#how-to-run) · [Developers](#developer-platform) · [Testnet evidence](#stellar-testnet-evidence)
 
 [![Verify StemProof](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) [Stellar Hacks · Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail) · Stellar Testnet · Soroban · Rust · WebAssembly · [MIT](LICENSE)
 
@@ -44,6 +44,7 @@ The two briefs specify the **same recipient, use and use time**. Their campaign 
 | A producer scores a spot | Can I repeat the bass line and duck it under dialogue within budget? | A playable arrangement, checks against the grants and an itemized checkout before signing. |
 | A client reviews the cut | Which version did I approve? | Timestamped comments, version-specific decisions and a downloadable decision receipt. |
 | An editor delivers the files | Which WAV belongs in the Winter campaign folder? | An offline verdict per file and a combined report to keep with the delivery. |
+| A developer integrates an asset library | Should this file enter the delivery queue? | An [offline SDK](#developer-platform), structured findings and signed notifications for connected workflows. |
 
 **Explore further** · [Run locally](#how-to-run) · [Trace the payouts](#stellar-testnet-evidence) · [Reproduce the checks](#offline-rehearsal) · [Make a new mix](#work-with-a-new-campaign) · [Deliver an edition](#deliver-a-specific-commercial-edition) · [Architecture](#architecture) · [Trust assumptions](#trust-assumptions) · [Tests](#tests-and-reproducibility)
 
@@ -114,6 +115,75 @@ After browser, WASM or catalog changes, run `pnpm demo:package` to refresh the b
 | Check a master from a script | Run [the native verifier](#offline-rehearsal) at `dist/stemproof.exe` |
 
 The build resolves Cargo dependencies offline. If it reports a missing crate, repeat `cargo fetch --locked` online. For a CLI mismatch, check `stellar --version` and `wasm-bindgen --version` against the pins above, including any copies in the local tools directory.
+
+## Developer platform
+
+An asset library imports a WAV for Northstar Winter. The payment is genuine, but the producer sent the Spring license. **How does the library catch that before an editor publishes the ad?** Run the same Rust verifier that powers StemProof inside the import process. The library can hold the file, show the campaign mismatch and keep the three confirmed payouts in its audit record.
+
+### Try the developer portal
+
+Start [the bundled demo](#run-locally-without-internet) with `node demo.mjs` or `pnpm demo`. Choose **Developers** in the sidebar or open [the local portal](http://127.0.0.1:5173/#developers) on the default port.
+
+1. In **Testnet replay**, keep **Master A** selected and choose **Northstar Winter**. Look for `CAMPAIGN_MISMATCH` under campaign rights and **Pass** under Stellar settlement. Choose **Save JSON** and inspect `context.transfers` in `license-report.json`.
+2. Switch to **Master B**. The verdict changes to **Pass**. Compare the two reports. The audio digest stays the same while the transaction and edition identifiers change.
+3. In **Local files**, load `stripped.wav`, `a.json`, `policy.json` and `validators.toml` from **Download test fixtures**. Expect **Unknown**. Attach `a.stpf` as the evidence backup to get **Pass**. Remove it to reproduce the missing-evidence case.
+
+The portal checks local files on the device. For a real delivery, get the brief from the client and the policy and validator list from an independent trusted source. Keep the WAV, private evidence and reports together in restricted storage.
+
+### Run a Node.js intake check
+
+In a new project folder, save **Download SDK** (`verify.tgz`), `SHA256SUMS` and [`intake.mjs`](sdk/intake.mjs) from the portal. Download `a.wav`, `a.json`, `b.json`, `policy.json` and `validators.toml` into the same folder. Check the archive against a trusted copy of the checksum before installation.
+
+~~~powershell
+if ((Get-FileHash ./verify.tgz).Hash -ne ((Get-Content ./SHA256SUMS -Raw) -split '\s+')[0]) {
+    throw 'SDK checksum mismatch'
+}
+npm install --offline --ignore-scripts --no-audit --no-fund ./verify.tgz
+node intake.mjs a.wav a.json policy.json validators.toml
+node intake.mjs a.wav b.json policy.json validators.toml
+~~~
+
+The first command that runs `intake.mjs` passes. The second deliberately exits with code 1. Both write a `stemproof/review/1` report to stdout. For a listening copy, pass its matching `.stpf` as the fifth file. The [native CLI](#offline-rehearsal) follows the same exit convention.
+
+| Exit | Result | Suggested action for an asset library |
+| ---: | --- | --- |
+| 0 | `pass` | Mark the asset eligible for the checked brief. Retain the exact inputs and report. |
+| 1 | `fail` | Hold the asset. Show the failed findings so the producer can correct the delivery. |
+| 2 | `unknown` | Request missing evidence or resolve a pending decision. |
+| 3 | Execution error | Read stderr and check file access, arguments and limits before retrying. |
+
+### Embed verification in Node or a browser
+
+[`@stemproof/verify`](sdk/README.md) ships as a downloadable ES module with TypeScript declarations and the Rust WebAssembly engine embedded. The installed SDK has no runtime dependencies and needs no wallet, API key or network connection. Supply the exact file bytes as `Uint8Array` or Node `Buffer` values.
+
+~~~ts
+import { verify, type VerificationInput } from '@stemproof/verify'
+
+export function inspectDelivery(files: VerificationInput) {
+  const report = verify(files)
+  return {
+    eligible: report.overall === 'pass',
+    issues: report.findings.filter(finding => finding.status !== 'pass'),
+    report,
+  }
+}
+~~~
+
+The [input type](sdk/index.d.ts) requires `wav`, `brief`, `policy` and `validators`, plus `backup` for detached evidence. Verification runs synchronously and throws on invalid arguments or engine errors. Use the [browser adapter](sdk/browser.ts) in a module worker to keep the interface responsive. See [input limits](sdk/README.md#api), [evidence formats](sdk/README.md#evidence-and-reports) and [report types](sdk/report.d.ts).
+
+Use `overall` for eligibility and `findings[].reason` for diagnostics. A single check can produce several findings, one per recording. Keep `context.masterDigest`, `editionDigest`, `txHash` and `policyHash` when indexing reports. Recheck the original inputs before relying on a report supplied by someone else.
+
+### Receive payment and review events
+
+A connected workspace can notify one trusted HTTPS receiver for the entire deployment. The offline demo emits no events. Use notifications to schedule work and verify the actual WAV against the brief before release.
+
+| Event | Trigger | Suggested use |
+| --- | --- | --- |
+| `payment.confirmed` | First registration of a confirmed Testnet order | Reconcile the order ID, transaction hash, ledger and total stroops. |
+| `review.commented` | A new comment or reply | Route feedback to the correct review and version. |
+| `review.decided` | Approval or change request | Refresh the version’s review status before delivery. |
+
+The [receiver example](sdk/receiver.mjs) authenticates the timestamp and original request bytes with HMAC-SHA256 before parsing JSON. Persist each `stemproof/event/1` event by unique `id` before returning a 2xx response. Delivery can repeat or arrive out of order. The [dispatcher](apps/workspace-service/src/webhooks.ts) retries failed deliveries up to eight total attempts. See [webhook setup and recovery](apps/workspace-service/README.md#webhooks) for configuration and exhausted deliveries.
 
 ## Stellar Testnet evidence
 
@@ -385,6 +455,7 @@ This separation lets the reviewer identify the next action. A missing backup cal
 
 | Component | Responsibility |
 | --- | --- |
+| [`sdk`](sdk) and [developer portal](apps/verifier/src/Developers.tsx) | Offline verification package, Node intake, browser adapter, webhook receiver and interactive examples |
 | [`apps/studio`](apps/studio) and [`packages/ui`](packages/ui) | React and TypeScript marketplace, mixer, projects, publishing, checkout, client reviews and shared UI |
 | [`apps/verifier`](apps/verifier) | Guided comparison, file and folder review, delivery specifications, JSON and PDF reporting |
 | [`packages/stellar`](packages/stellar) | Wallet integration, Soroban bindings, transaction simulation, inspection and reconstruction |
@@ -432,6 +503,7 @@ The [environment template](.env.example) lists configuration names. Keep secrets
 | Storage | `DATABASE_URL` with `sslmode=verify-full`, `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and optional `R2_JURISDICTION`. Keep the bucket private. |
 | Routing and receipts | `WORKSPACE_API_ORIGIN` for the frontend proxy, `WORKSPACE_BIND` and `PORT` for the service, `EXNODE_PATH` for a custom collector path. |
 | Review operations | `REVIEW_SIGNING_SEED` for service-signed decisions and optional `REPORT_OPERATORS` for moderation. Follow [key rotation and verification](docs/operations/full-orbit-trust.md#decision-signing-and-rotation). |
+| Optional webhooks | Set `STEMPROOF_WEBHOOK_URL` and `STEMPROOF_WEBHOOK_SECRET` together on the server. Use a dedicated HTTPS endpoint and a high-entropy secret of at least 32 non-whitespace characters. Leave both unset to disable delivery. |
 | Optional Supervisor | `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL=gpt-6-luna` on the server. Restart after changes. Checkout and verification work without them. |
 
 See the [workspace service guide](apps/workspace-service/README.md), [Vercel and Heroku packaging](docs/operations/vercel-heroku.md) and [collector operations](docs/operations/collector.md) for deployment, storage, media processing and rollback.
@@ -461,6 +533,8 @@ pnpm test
 | Native and browser checks agree on valid, damaged and incomplete evidence | [Parity tests](tests/parity) and [arrangement replay](scripts/fixtures/replay-arrangement.mjs) |
 | A reviewer can switch briefs on a disconnected machine | [Campaign downloads and review](tests/e2e/campaign.spec.ts) and [network guard](tests/e2e/offline.ts) |
 | Original downloads, recovery and edition selection respect the purchase | [Protected originals](tests/e2e/protected-originals.spec.ts), [mix continuity](tests/e2e/mix-continuity.spec.ts) and [commercial editions](tests/e2e/editions.spec.ts) |
+
+After `pnpm build`, run [`node scripts/check-sdk.mjs`](scripts/check-sdk.mjs) to install the packed SDK in a temporary project, typecheck the browser adapter and compare Node reports with the native CLI. The build stages the downloads in `dist/product/studio/integrations`. See the [portal test](tests/e2e/developers.spec.ts) and [webhook rollback and retry test](apps/workspace-service/test/webhooks.test.mjs).
 
 For the additional integration checks, build first and run Docker with Linux containers. The workspace suite starts disposable PostgreSQL and object storage. The collector smoke test starts and restarts its container with network access disabled.
 

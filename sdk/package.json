@@ -1,0 +1,12 @@
+{
+  "name": "@stemproof/verify",
+  "version": "1.0.0",
+  "description": "Offline StemProof WAV and campaign verification for Node and browsers",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" }
+  },
+  "types": "./index.d.ts",
+  "files": ["index.js", "*.d.ts", "notices", "examples"]
+}

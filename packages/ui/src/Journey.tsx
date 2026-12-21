@@ -4,6 +4,7 @@ import { IconChevronDown, IconShieldCheck, IconX } from './Icons'
 import type { NavGroup } from './AppShell'
 
 const symbols = {
+  code: 'M7 6l-6 6 6 6m10-12 6 6-6 6M14 3l-4 18',
   home: 'M3 10 12 3l9 7v11h-7v-7h-4v7H3Z',
   edit: 'M3 9v6m4-10v14m5-17v20m5-17v14m4-10v6',
   team: 'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 21v-2a8 5 0 0 1 16 0v2m-1-17a4 4 0 0 1 0 8m2 3q3 1 3 6',
@@ -60,6 +61,7 @@ const sections: Array<{ title: string; items: Array<{ id: string; label: string;
     items: [
       { id: 'verify', label: 'Verify', icon: <IconShieldCheck /> },
       { id: 'listen', label: 'Demo', icon: <SymbolIcon name="edit" /> },
+      { id: 'developers', label: 'Developers', icon: <SymbolIcon name="code" /> },
     ],
   },
 ]
@@ -70,7 +72,8 @@ export function navigation(active: string): NavGroup[] {
     items: section.items.map((item) => ({
       ...item,
       active: item.id === active,
-      href: '#' + item.id,
+      href: item.id === 'developers' && document.querySelector('meta[name="stemproof-root"]')
+        ? '../#developers' : '#' + item.id,
     })),
   }))
 }

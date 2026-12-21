@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { webhookConfig } from './webhooks.ts'
 import { TESTNET } from '../../receipt-service/src/config.ts'
 
 export const capabilities = Object.freeze({
@@ -66,6 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   const port = Number(env.PORT ?? 8788)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid port')
   return {
+    webhook: webhookConfig(env),
     origin, database: database.href, databaseTLS, bucket, port,
     storage,
     hostname: env.WORKSPACE_BIND ?? '127.0.0.1',

@@ -1,4 +1,5 @@
 import { chromium, expect } from '@playwright/test'
+import { hash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -43,6 +44,16 @@ export async function checkDemo(origin) {
     await visible(page.getByRole('row', { name: 'Payments Pass Pass' }))
     await button('Restore Master B').click()
     await visible(page.getByText('Master B matches the brief for Campaign B.'))
+    await page.goto(origin + '/#developers')
+    await expect(page.locator('.dev-output h2')).toContainText('Pass')
+    await page.getByRole('button', { name: /^Northstar Winter\b/ }).click()
+    await expect(page.locator('.dev-output h2')).toContainText('Fail')
+    const [sdk] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download SDK' }).click(),
+    ])
+    const sums = await (await fetch(origin + '/integrations/SHA256SUMS')).text()
+    expect(hash('sha256', await readFile(await sdk.path()))).toBe(sums.split(' ')[0])
     await page.goto(origin + '/#marketplace')
     const cards = page.locator('.mp-card')
     await visible(cards.first())

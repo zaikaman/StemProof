@@ -139,3 +139,21 @@ node --test apps/workspace-service/test/supervisor.test.ts
 | Remaining checks | External wallet rehearsal, physical-phone latency and memory, longer video cuts, full proxy limits, provider retention and spending controls, and a fresh producer-authorized three-payee Testnet purchase remain unverified. Historical settlement replay remains separate. |
 
 The working-product and market-fit checks are the playable switch and reversible edit. The main risk is stale or overly restrictive results. Verify by changing a date or removing a required edit. For innovation and code quality, disconnect the network, switch the independent historical briefs and inspect the offline verdicts. AI cannot alter settlement, campaign evidence or the WAV.
+
+## Webhooks
+
+The workspace service supports one trusted receiver for the entire deployment. Keep it under operator control. Do not expose this stream directly to individual tenants. Leave both settings empty to disable it. Set STEMPROOF_WEBHOOK_URL to the exact HTTPS endpoint without credentials, query or fragment and STEMPROOF_WEBHOOK_SECRET to a high-entropy secret of at least 32 characters. Restart all workspace processes. Use a dedicated Postgres connection that accepts the custom startup parameter stemproof.webhook. Its value is the SHA-256 of the endpoint URL. The database never receives the signing secret.
+
+Each committed insert produces one JSON event with schema stemproof/event/1, a UUID id, createdAt timestamp, type and data. Enabling delivery does not backfill history.
+
+| Type | When recorded | Data |
+| --- | --- | --- |
+| payment.confirmed | First registration of a confirmed Testnet order | orderId, txHash, ledger, totalStroops (decimal string) |
+| review.commented | New comment or reply | reviewId, versionId, commentId |
+| review.decided | New decision | reviewId, versionId, status (approved or changes_requested) |
+
+Use [receiver.mjs](../../sdk/receiver.mjs) before parsing JSON. Compute HMAC-SHA256 with the UTF-8 secret over the ASCII StemProof-Timestamp (Unix seconds), a period and the original request bytes. Compare the lowercase hex digest with the v1= value of StemProof-Signature in constant time. Reject timestamps more than five minutes from local time. Store the event by unique id in the same transaction as your processing queue before returning 2xx. Do not rely on ordering. Treat events as notifications and verify the delivery separately.
+
+A worker claims up to eight rows every three seconds. Each request has an eight-second timeout. Redirects are rejected. Failed deliveries retry after 15 seconds, doubling the delay up to eight total attempts. Abandoned leases recover after 60 seconds. Successful rows are removed. An exhausted row remains in webhook_outbox for investigation. Monitor attempts >= 8 and rows whose destination differs from the configured hash. After correcting a delivery problem, reset attempts to 0 and due to now() for the affected event id only. Changing the endpoint leaves old events bound to their original destination. Rotate secrets in coordination with the receiver.
+
+Run the isolated database rehearsal with node --test apps/workspace-service/test/webhooks.test.mjs. It uses disposable PostgreSQL and an in-process receiver.

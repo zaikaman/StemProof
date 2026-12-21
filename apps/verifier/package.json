@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "dev": "vite",
+    "dev": "node ../../scripts/build-sdk.mjs && vite",
     "start": "vite preview",
     "build": "vite build"
   },

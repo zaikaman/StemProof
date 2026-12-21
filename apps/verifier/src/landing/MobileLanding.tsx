@@ -1,9 +1,11 @@
+import { Opening } from './Opening'
+import { Handoff, Session, type DeliveryMode } from './Session'
 import { Mark } from '@stemproof/ui/site'
 import type { usePreview } from '@stemproof/ui/preview'
 import { useEffect, useRef, useState } from 'react'
-import session from '@stemproof/session-image'
-import { chapters, instruments, lastChapter, studioCopy } from './chapters'
-import { Waveform } from './Objects'
+import cover from './assets/northstar.webp'
+import { campaignResult, chapters, instruments, lastChapter, studioCopy } from './chapters'
+import { Jackets, PayoutHub, ReviewSlip, Waveform } from './Objects'
 import './mobile.css'
 
 function Arrow() {
@@ -24,11 +26,13 @@ function Arrow() {
 
 function VinylSvg({
   code,
+  disc,
   sub,
   dimmed = false,
   selected = false,
   onClick,
 }: {
+  disc?: number
   code: string
   sub?: string
   dimmed?: boolean
@@ -36,7 +40,7 @@ function VinylSvg({
   onClick?: () => void
 }) {
   const inner = (
-    <svg viewBox="0 0 200 200" className="m-disc-svg" aria-hidden="true">
+    <svg viewBox="0 0 200 200" data-disc={disc} className="m-disc-svg" aria-hidden="true">
       <circle
         cx="100"
         cy="100"
@@ -45,7 +49,6 @@ function VinylSvg({
         stroke={selected ? '#059669' : '#2a2e2d'}
         strokeWidth={selected ? 3.5 : 1.5}
       />
-      {Array.from({length:38},(_,i)=><circle key={i} cx="100" cy="100" r={41+i*1.4} fill="none" stroke="#d6ddd9" strokeWidth=".35" opacity={i%7===0?.2:.085}/>)}
       <circle cx="100" cy="100" r="88" fill="none" stroke="#222a28" strokeWidth="1" />
       <circle cx="100" cy="100" r="78" fill="none" stroke="#1c2322" strokeWidth="1" />
       <circle cx="100" cy="100" r="68" fill="none" stroke="#242c2a" strokeWidth="1" />
@@ -53,7 +56,7 @@ function VinylSvg({
       <circle cx="100" cy="100" r="48" fill="none" stroke="#262f2d" strokeWidth="1" />
       <path d="M36 42 A86 86 0 0 1 82 16 L90 58 A44 44 0 0 0 66 72 Z" fill="#ffffff" opacity="0.06" />
       <path d="M164 158 A86 86 0 0 1 118 184 L110 142 A44 44 0 0 0 134 128 Z" fill="#ffffff" opacity="0.05" />
-      <circle cx="100" cy="100" r="36" fill="#efefeb" stroke="#c8c8c2" strokeWidth="1" />
+      <circle cx="100" cy="100" r="36" fill="var(--press-color, #efefeb)" stroke="#c8c8c2" strokeWidth="1" />
       <circle cx="100" cy="100" r="31" fill="none" stroke="#101817" strokeWidth="0.6" opacity="0.35" />
       {sub ? (
         <>
@@ -89,34 +92,6 @@ function VinylSvg({
   return <div className={`m-disc-wrap${dimmed ? ' is-dimmed' : ''}${selected ? ' is-selected' : ''}`}>{inner}</div>
 }
 
-function PayoutDiagram() {
-  return (
-    <svg viewBox="0 0 340 160" className="m-payout-svg" fill="none" aria-hidden="true">
-      <rect x="108" y="10" width="124" height="36" rx="18" fill="#ffffff" stroke="#059669" strokeWidth="1.5" />
-      <text x="170" y="32" textAnchor="middle" fill="#111110" fontSize="12" fontWeight="600">
-        1 Stellar checkout
-      </text>
-      <path d="M170 46 V78 M56 78 H284 M56 78 V106 M170 78 V106 M284 78 V106" stroke="#059669" strokeWidth="1.5" />
-      <circle cx="170" cy="78" r="3.5" fill="#059669" />
-      {instruments.map((name, i) => {
-        const cx = 56 + i * 114
-        return (
-          <g key={name}>
-            <circle cx={cx} cy="106" r="3" fill="#059669" />
-            <rect x={cx - 46} y="112" width="92" height="38" rx="10" fill="#ffffff" stroke="#d4d4ce" strokeWidth="1" />
-            <text x={cx} y="128" textAnchor="middle" fill="#111110" fontSize="11.5" fontWeight="600">
-              {name}
-            </text>
-            <text x={cx} y="142" textAnchor="middle" fill="#059669" fontSize="10.5" fontWeight="600">
-              {i+2} XLM
-            </text>
-          </g>
-        )
-      })}
-    </svg>
-  )
-}
-
 function ProofWaves() {
   return (
     <svg viewBox="0 0 360 124" className="m-proof-svg" fill="none" aria-hidden="true">
@@ -146,8 +121,8 @@ export function MobileLanding({
   setBrief,
   showMismatch,
   setShowMismatch,
-  privateCopy,
-  setPrivateCopy,
+  delivery,
+  setDelivery,
   onOpenFaq,
 }: {
   music: ReturnType<typeof usePreview>
@@ -155,12 +130,11 @@ export function MobileLanding({
   setBrief: (value: string) => void
   showMismatch: boolean
   setShowMismatch: (value: boolean) => void
-  privateCopy: boolean
-  setPrivateCopy: (value: boolean) => void
+  delivery: DeliveryMode
+  setDelivery: (value: DeliveryMode) => void
   onOpenFaq: () => void
 }) {
   const [chapter, setChapter] = useState(0)
-  const [elapsed, setElapsed] = useState('00')
   const sectionRefs = useRef<(HTMLElement | null)[]>([])
   const ignoreObserverUntil = useRef(0)
 
@@ -184,15 +158,9 @@ export function MobileLanding({
   }, [])
 
   useEffect(() => {
-    if (!music.playing) {
-      setElapsed(String(Math.floor(music.position())).padStart(2, '0'))
-      return
-    }
-    const tick = () => setElapsed(String(Math.floor(music.position())).padStart(2, '0'))
-    tick()
-    const id = window.setInterval(tick, 250)
-    return () => clearInterval(id)
-  }, [music.playing, music.duration])
+    if (chapter !== 1 && music.solo !== -1) music.mix(-1)
+    if (chapter !== 4 && music.duration !== 15) music.edition(15, false)
+  }, [chapter])
 
   const jump = (i: number) => {
     ignoreObserverUntil.current = performance.now() + 250
@@ -213,7 +181,6 @@ export function MobileLanding({
       press: () => {
         if (music.playing) void music.toggle(false)
         music.edition(music.duration, false)
-        setElapsed('00')
       },
     },
     { icon: '▶', name: 'Start tape', press: () => void music.toggle(true) },
@@ -226,7 +193,7 @@ export function MobileLanding({
     },
   ]
 
-  const isDarkChapter = chapter === 2 || chapter === 5 || chapter === 9
+  const isDarkChapter = chapter === 0 || chapter === 2 || chapter === 3 || chapter === 5 || chapter === 9
 
   return (
     <div className="m-landing" data-brief={brief}>
@@ -242,12 +209,8 @@ export function MobileLanding({
             </button>
             {import.meta.env.STEMPROOF_SITE ? (
               <>
-                <a className="m-text-btn" aria-label="Open Licensing Studio" href="#studio">
-                  Studio
-                </a>
-                <a className="m-pill m-pill-primary" aria-label="Try 60s offline demo" href="#listen">
-                  60s demo
-                </a>
+                <a className="m-text-btn" href="#studio">Studio</a>
+                <a className="m-pill m-pill-primary" href="#verify">Verify a WAV</a>
               </>
             ) : (
               <a className="m-pill m-pill-primary" href="#verify">
@@ -265,26 +228,7 @@ export function MobileLanding({
               sectionRefs.current[0] = el
             }}
           >
-            <h1 className="m-mast">StemProof</h1>
-            <div className="m-hero-discs" aria-hidden="true">
-              <VinylSvg code="01" sub="48 kHz" />
-            </div>
-            <p className="promise m-promise">
-              {import.meta.env.STEMPROOF_SITE ? (
-                <>
-                  Know exactly what you can deliver.
-                  <br />
-                  License music for ads. Verify the WAV offline.
-                </>
-              ) : (
-                <>
-                  Check a mix against your client’s brief.
-                  <br />
-                  Verify the license and payments offline.
-                </>
-              )}
-            </p>
-
+            <Opening active music={music} />
           </section>
 
           <section
@@ -299,28 +243,14 @@ export function MobileLanding({
                 <VinylSvg
                   key={name}
                   code={'0' + (i + 1)}
+                  disc={i}
                   sub={name}
                   dimmed={music.solo !== -1 && music.solo !== i}
                   selected={music.solo === i}
                 />
               ))}
             </div>
-            <h2>{import.meta.env.STEMPROOF_SITE ? <a href="#marketplace">Marketplace</a> : 'Mix your stems'}</h2>
-            <p>{import.meta.env.STEMPROOF_SITE ? studioCopy.match : 'Trim each stem, adjust its level and choose when it comes into the mix.'}</p>
-            <div className="m-parts-list">
-              {instruments.map((name, i) => (
-                <button
-                  key={name}
-                  type="button"
-                  className="m-part"
-                  aria-pressed={music.solo === i}
-                  onClick={() => music.audition(i)}
-                >
-                  {name}
-                  <span>{music.solo === i ? 'Full mix' : 'Solo'}</span>
-                </button>
-              ))}
-            </div>
+            <Session music={music} />
           </section>
 
           <section
@@ -330,49 +260,30 @@ export function MobileLanding({
               sectionRefs.current[2] = el
             }}
           >
-            <div className="m-triptych" aria-hidden="true">
-              {instruments.map((part, i) => (
-                <div className="m-panel" key={part}>
-                  <div
-                    className="m-panel-photo"
-                    style={{ backgroundImage: `url(${session})`, backgroundPositionX: `${i * 50}%` }}
-                  />
-                  <div className="m-panel-price">
-                    <span>{part}</span>{i+2} XLM
-                  </div>
-                </div>
-              ))}
-            </div>
-            <h2>
-              Their sound.
-              <br />
-              Their terms.
-            </h2>
+            <Jackets />
+            <h2>Three stems. Three signatures.</h2>
             <p>
               {import.meta.env.STEMPROOF_SITE ? <a href="#publish">Publish a stem</a> : 'Publish a stem'}{studioCopy.publish}
             </p>
           </section>
 
           <section
-            className="m-band payment-story"
+            className="m-band m-band-dark payment-story"
             data-index={3}
             ref={(el) => {
               sectionRefs.current[3] = el
             }}
           >
-            <PayoutDiagram />
+            <PayoutHub compact />
             <h2>
               One checkout.
               <br />
               Three payouts.
             </h2>
-            <p>
-              Each musician gets their agreed share in one Stellar testnet transaction. All three payments succeed
-              together or none do. Funds have no cash value.
-            </p>
+            <p>{studioCopy.payment}</p>
             {import.meta.env.STEMPROOF_SITE && (
               <a className="m-cta" href="#listen">
-                See example payments <Arrow />
+                Trace the payouts <Arrow />
               </a>
             )}
           </section>
@@ -390,7 +301,7 @@ export function MobileLanding({
                   <Mark /> StemProof
                 </span>
                 <span className="m-deck-readout">
-                  <b className="counter">{elapsed}</b> / {String(music.duration).padStart(2, '0')} s
+                  {music.duration === 6 ? 'Recut' : 'Original'} · {music.duration} s
                 </span>
               </div>
               <div className="m-cut-wave" data-short={music.duration === 6} aria-hidden="true">
@@ -411,11 +322,8 @@ export function MobileLanding({
                 ))}
               </div>
             </div>
-            <h2>Shorter cuts</h2>
-            <p>
-              When the license allows it, the producer can cut a six-second ad and sign it with the paying wallet without buying the
-              music again.
-            </p>
+            <h2>Now make it six.</h2>
+            <p>{studioCopy.recut}</p>
             <div className="m-tabs">
               {[15, 6].map((n) => (
                 <button
@@ -451,8 +359,9 @@ export function MobileLanding({
               sectionRefs.current[6] = el
             }}
           >
-            <div className="m-sleeves" aria-hidden="true">
-              <div className={`m-sleeve m-sleeve-prod${privateCopy ? ' is-active' : ''}`}>
+            <div className="m-sleeves" data-review={delivery === 'review'} aria-hidden="true">
+              {delivery === 'review' && <ReviewSlip />}
+              <div className={`m-sleeve m-sleeve-prod${delivery === 'production' ? ' is-active' : ''}`}>
                 <strong>
                   Production
                   <br />
@@ -461,8 +370,8 @@ export function MobileLanding({
                 <span>Stems + proof</span>
               </div>
               <div
-                className={`m-sleeve m-sleeve-listen${!privateCopy ? ' is-active' : ''}`}
-                style={{ backgroundImage: `url(${session})` }}
+                className={`m-sleeve m-sleeve-listen${delivery === 'listening' ? ' is-active' : ''}`}
+                style={{ backgroundImage: `url(${cover})` }}
               >
                 <strong>
                   Listening
@@ -472,20 +381,7 @@ export function MobileLanding({
                 <span>Stereo mix only</span>
               </div>
             </div>
-            <h2>Who gets the stems?</h2>
-            <p aria-live="polite">
-              {privateCopy
-                ? 'Send the private production WAV to an authorized editor or reviewer when all three musicians allow you to share their stems.'
-                : 'The listening WAV contains only the stereo mix. The stems and agreements stay private. Release it when all three musicians allow distribution.'}
-            </p>
-            <div className="m-tabs">
-              <button type="button" aria-pressed={privateCopy} onClick={() => setPrivateCopy(true)}>
-                Production
-              </button>
-              <button type="button" aria-pressed={!privateCopy} onClick={() => setPrivateCopy(false)}>
-                Listening
-              </button>
-            </div>
+            <Handoff mode={delivery} onChange={setDelivery} />
           </section>
 
           <section
@@ -506,11 +402,8 @@ export function MobileLanding({
                 />
               ))}
             </div>
-            <h2>Check the license</h2>
-            <p>
-              Two masters can sound identical but have different licenses. Check each one against your client’s brief
-              offline.
-            </p>
+            <h2>Same music. New campaign.</h2>
+            <p>{studioCopy.compare}</p>
             <div className="m-tabs">
               {['A', 'B'].map((s) => (
                 <button key={s} type="button" aria-pressed={brief === s} onClick={() => setBrief(s)}>
@@ -519,7 +412,7 @@ export function MobileLanding({
               ))}
             </div>
             <p className="m-note" aria-live="polite">
-              In this example, Master {brief} matches Campaign {brief}.
+              {campaignResult(brief)}
             </p>
             <a className="m-cta" href="#verify">
               Check your WAV <Arrow />
@@ -560,11 +453,8 @@ export function MobileLanding({
                 )
               })}
             </div>
-            <h2>Export the review</h2>
-            <p>
-              Keep a record of every check, including missing evidence. Save the results as JSON or a private PDF when
-              permitted.
-            </p>
+            <h2>Send the right WAV.</h2>
+            <p>{studioCopy.report}</p>
             <div className="m-tabs" role="group" aria-label="Sample reports">
               <button type="button" aria-pressed={!showMismatch} onClick={() => setShowMismatch(false)}>
                 Pass
@@ -587,9 +477,9 @@ export function MobileLanding({
               sectionRefs.current[9] = el
             }}
           >
-            <p className="m-finale-title">StemProof</p>
+            <p className="m-finale-title">Your turn.</p>
             <a className="m-cta m-cta-dark" href={import.meta.env.STEMPROOF_SITE ? '#studio' : '#verify'}>
-              {import.meta.env.STEMPROOF_SITE ? 'Launch StemProof' : 'Verify a WAV'} <Arrow />
+              {import.meta.env.STEMPROOF_SITE ? 'Open Studio' : 'Verify a WAV'} <Arrow />
             </a>
           </section>
         </main>
@@ -614,9 +504,7 @@ export function MobileLanding({
               <path d="M16 4v24M7 18l9 10 9-10" />
             </svg>
           </button>
-          {import.meta.env.STEMPROOF_SITE && chapter === 0 && (
-            <a className="m-listen" href="#verify">Verify WAV</a>
-          )}
+          {chapter === 0 && <span className="m-now">Northstar · 15 s</span>}
           <button
             type="button"
             className="m-listen"

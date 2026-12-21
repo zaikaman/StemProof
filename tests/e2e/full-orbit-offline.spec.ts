@@ -40,7 +40,7 @@ test('records fit beside each other and switch mid-play by keyboard with reduced
 
 test('offline replay isolates a one-sample edit from both historical settlements', async ({ page }) => {
   await page.goto(site)
-  await page.getByRole('link', { name: 'Try 60s offline demo' }).click()
+  await page.getByRole('link', { name: 'Compare two masters' }).click()
   await expect(page.getByRole('heading', { name: 'Which mix can you send?' })).toBeVisible()
   await expect(page.getByText('One purchase, 3 payouts')).toBeVisible()
   await expect(page.getByText(/9 XLM.*Stellar testnet/)).toBeVisible()

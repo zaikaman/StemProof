@@ -102,6 +102,7 @@ async function startCatalog() {
 try {
   if (!existsSync('generated/stemproof_bg.wasm') || !existsSync('generated/stemproof.js'))
     execFileSync('pwsh', ['-NoProfile', '-File', 'scripts/build-bindings.ps1'], { stdio: 'inherit' })
+  if (!catalogOnly) execFileSync(process.execPath, ['scripts/build-sdk.mjs'], { stdio: 'inherit' })
 
   if (catalogOnly || !process.env.WORKSPACE_API_ORIGIN) {
     if (await existingCatalog()) {

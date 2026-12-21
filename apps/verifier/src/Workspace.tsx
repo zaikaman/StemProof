@@ -13,8 +13,10 @@ const VerifierApp = lazy(() =>
 )
 
 const ClientReview = lazy(() => import('./ClientReview'))
+const Developers = lazy(() => import('./Developers'))
 
-export default function Workspace({ route, token }: { token: string; route: 'review' | 'studio' | 'listen' | 'brief' | 'verify' }) {
+export default function Workspace({ route, token }: { token: string; route: 'review' | 'studio' | 'listen' | 'brief' | 'verify' | 'developers' }) {
+  if (route === 'developers') return <Developers />
   if (route === 'review') return <ClientReview key={token} token={token} />
   return (
     <Suspense fallback={<WorkspaceShellSkeleton route={route} />}>

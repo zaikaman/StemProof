@@ -22,25 +22,11 @@ function FrameMarks() {
 
 export const ChapterArt = memo(function ChapterArt({ chapter }: { chapter: number }) {
   const name = chapters[chapter]
-  const left = name === 'Payment' || name === 'Delivery' || name === 'Report'
+  const left = name === 'Delivery' || name === 'Report'
   let drawing
   switch (name) {
     case 'Stems':
       drawing = <Grooves />
-      break
-    case 'Payment':
-      drawing = (
-        <>
-          <FrameMarks />
-          <path d="M-180-130v-96h360v96M0-226v96M-180 130v96h360v-96M0 226v-96" />
-          {[-180, 0, 180].map(x => (
-            <g key={x} fill="currentColor">
-              <circle cx={x} cy="-226" r="4" />
-              <circle cx={x} cy="226" r="4" />
-            </g>
-          ))}
-        </>
-      )
       break
     case 'Recut':
       drawing = (

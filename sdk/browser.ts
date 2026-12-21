@@ -1,0 +1,13 @@
+import { verify, type Report } from '@stemproof/verify'
+
+// Call from a module worker. The File objects stay on the device.
+export async function inspect(wav: File, brief: File, policy: File, validators: File, backup?: File): Promise<Report> {
+  const read = async (file: File) => new Uint8Array(await file.arrayBuffer())
+  return verify({
+    wav: await read(wav),
+    brief: await read(brief),
+    policy: await read(policy),
+    validators: await read(validators),
+    ...(backup && { backup: await read(backup) }),
+  })
+}

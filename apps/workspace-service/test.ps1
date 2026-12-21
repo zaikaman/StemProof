@@ -6,7 +6,7 @@ $PSNativeCommandUseErrorActionPreference=$false
 if ($Suite -in 'all','core') {
     node "$PSScriptRoot/config.test.mjs"
     if ($LASTEXITCODE) { throw 'Invalid startup checks' }
-    node --test "$PSScriptRoot/test/studioSync.test.ts" "$PSScriptRoot/test/supervisor.test.ts"
+    node --test "$PSScriptRoot/test/studioSync.test.ts" "$PSScriptRoot/test/supervisor.test.ts" "$PSScriptRoot/test/webhooks.test.mjs"
     if ($LASTEXITCODE) { throw 'Workspace sync checks failed' }
     pnpm --filter @stemproof/studio build
     if ($LASTEXITCODE) { throw 'Studio build failed' }

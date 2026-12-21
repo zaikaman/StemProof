@@ -1,3 +1,5 @@
+import { Landscape, NorthstarLabel, Opening, PreviewTimeline } from './Opening'
+import { Handoff, Session, type DeliveryMode } from './Session'
 import { Mark } from '@stemproof/ui/site'
 import { useEffect, useRef, useState } from 'react'
 import { usePreview } from '@stemproof/ui/preview'
@@ -6,12 +8,12 @@ import { pressRecordUrl } from '@stemproof/ui/record'
 import './landing.css'
 import './objects.css'
 
-import { chapters, instruments, lastChapter, studioCopy } from './chapters'
+import { campaignResult, chapters, instruments, lastChapter, payouts, studioCopy } from './chapters'
 import { ChapterArt } from './ChapterArt'
 import { MobileLanding } from './MobileLanding'
-import { Gatefold, Recorder, Releases, Report, Waveform } from './Objects'
+import { Jackets, PayoutHub, Recorder, Releases, Report, Waveform } from './Objects'
 
-const COMPACT_QUERY = '(max-width: 759px), (pointer: coarse)'
+export const COMPACT_QUERY = '(max-width: 759px), (max-height: 520px), (pointer: coarse)'
 
 function useCompactLanding() {
   const [compact, setCompact] = useState(() => matchMedia(COMPACT_QUERY).matches)
@@ -30,7 +32,7 @@ const questions = [
   ],
   [
     'Can I create a shorter version without paying again?',
-    'The authorized editor can reuse the purchase if all three grants cover the recut and each edit. Check the new edition against the client’s brief.',
+    'The authorized editor can reuse the purchase if all the grants cover the recut and each edit. Check the new edition against the client’s brief.',
   ],
   [
     'Can I send the original recordings to another editor?',
@@ -38,11 +40,23 @@ const questions = [
   ],
   [
     'Who is StemProof for?',
-    'StemProof helps music studios check which recordings, edits and source files a client’s license covers. Verify contributor approvals, payments and the exact music, even offline.',
+    'Musicians publish stems and set terms. Producers score a video, negotiate rights and pay contributors. Clients review versions by private link. Editors can verify the exact WAV against a campaign brief offline.',
   ],
   [
     'What recordings can I use?',
-    'Pick drums, bass and keys from the catalog. Publish up to 120 seconds of audio and preview the full recording in 48 kHz mono PCM16.',
+    'Audition marked previews in the Marketplace or bring your own recordings into Studio. Layer mono and stereo tracks, repeat clips and license up to 16 distinct recordings in one checkout. Repeating a licensed part adds no extra charge, but the grant must allow the edit.',
+  ],
+  [
+    'Can I score a video in Studio?',
+    'Load an MP4 or WebM up to two minutes long. Snap clips to scene markers, lower the music under dialogue and export a cue sheet. The signed WAV contains the score alone. Keep the video and cue sheet separately.',
+  ],
+  [
+    'Who can hear a review link?',
+    'Anyone with the private link can open it until it expires or you revoke it. Clients can compare versions, leave timed comments and download a decision receipt without creating an account. Share it only with the intended reviewers.',
+  ],
+  [
+    'What if a musician’s terms block an edit?',
+    'Swap the stem with Find compatible, change the edit or request permission for your campaign. The musician can sign a private offer for that buyer without changing their public terms.',
   ],
   [
     'Can I pay musicians with real money?',
@@ -50,7 +64,7 @@ const questions = [
   ],
   [
     'What happens if checkout is interrupted?',
-    'Reopen the order in the same browser. The studio checks the original payment before allowing another attempt. If it went through, you can collect the receipt without paying again.',
+    'Open Orders with the paying wallet. The studio checks the original payment before allowing another attempt. If it went through, you can collect the receipt without paying again.',
   ],
   [
     'What do I need to check a mix offline?',
@@ -105,7 +119,8 @@ function Vinyl({
           <div className="shine" />
           <div className="occlusion" />
           <div className="lp-label">
-            <svg viewBox="0 0 240 240">
+            {index === 0 && <NorthstarLabel />}
+            <svg className="stem-label" viewBox="0 0 240 240">
               <defs>
                 <path id={'rim' + index} d="M120,120 m-101,0 a101,101 0 1,1 202,0 a101,101 0 1,1 -202,0" />
               </defs>
@@ -123,24 +138,9 @@ function Vinyl({
                 </text>
               ) : (
                 <>
-                  <text
-                    x="120"
-                    y="82"
-                    fontWeight="800"
-                    fontSize="26"
-                    letterSpacing="-1.6"
-                    textAnchor="middle"
-                  >
-                    StemProof
-                  </text>
-                  <text x="59" y="130" fontSize="24" fontWeight="700" textAnchor="middle">
-                    {side}
-                  </text>
-                  <text x="180" y="126" fontSize="13" fontWeight="700" textAnchor="middle">
-                    48 kHz
-                  </text>
-                  <g transform="translate(98 143)">
-                    <Mark />
+                  <g textAnchor="middle" fontWeight="660" letterSpacing="-1">
+                    <text x="120" y="96" fontSize="41">{instruments[index]}</text>
+                    <text x="120" y="172" fontSize="40">{payouts[index]} XLM</text>
                   </g>
                 </>
               )}
@@ -160,8 +160,8 @@ function DesktopLanding({
   setBrief,
   showMismatch,
   setShowMismatch,
-  privateCopy,
-  setPrivateCopy,
+  delivery,
+  setDelivery,
   onOpenFaq,
 }: {
   music: ReturnType<typeof usePreview>
@@ -169,8 +169,8 @@ function DesktopLanding({
   setBrief: (value: string) => void
   showMismatch: boolean
   setShowMismatch: (value: boolean) => void
-  privateCopy: boolean
-  setPrivateCopy: (value: boolean) => void
+  delivery: DeliveryMode
+  setDelivery: (value: DeliveryMode) => void
   onOpenFaq: () => void
 }) {
   const root = useRef<HTMLDivElement>(null)
@@ -189,11 +189,8 @@ function DesktopLanding({
   }, [chapter, music.duration])
   return (
     <div className="landing" ref={root} data-brief={brief}>
-      <div className="stage">
-        <div className="stage-dark" aria-hidden="true" />
-        <div className="mix-grid" aria-hidden="true">
-          <Waveform />
-        </div>
+      <div className="stage dark">
+        <Landscape />
         <div className="chapter-art" aria-hidden="true">
           <ChapterArt chapter={chapter} />
         </div>
@@ -206,28 +203,24 @@ function DesktopLanding({
             <button className="how land-link" onClick={() => jump(1)}>
               How it works
             </button>
-            <button className="land-link" onClick={onOpenFaq}>
-              FAQ
-            </button>
             {import.meta.env.STEMPROOF_SITE && (
-              <a className="land-link" href="#studio">
-                Studio
-              </a>
+              <>
+                <a className="land-link" href="#studio">Studio</a>
+                <a className="land-link" href="#publish">Publish</a>
+              </>
             )}
+            <button className="land-link" onClick={onOpenFaq}>FAQ</button>
           </nav>
-          <a
-            className="open-tool land-cta"
-            href={import.meta.env.STEMPROOF_SITE ? '#listen' : '#verify'}
-          >
-            {import.meta.env.STEMPROOF_SITE ? 'Try 60s offline demo' : 'Open verifier'} <Arrow />
+          <a className="open-tool land-cta" href="#verify">
+            {import.meta.env.STEMPROOF_SITE ? 'Verify a WAV' : 'Open verifier'} <Arrow />
           </a>
         </header>
 
-        <h1 className="mast">
-          <span>StemProof</span>
-        </h1>
+        <Opening active={chapter === 0} />
+        <canvas className="traces" aria-hidden="true" />
         <div className="composition" aria-hidden="true">
           <div className="cast-shadow" />
+          <PayoutHub />
           {instruments.map((name, i) => (
             <Vinyl
               key={name}
@@ -236,37 +229,22 @@ function DesktopLanding({
               action={() => {
                 if (chapter === 7) setBrief(i === 0 ? 'A' : 'B')
                 else if (chapter === 1) music.audition(i)
-                else if (chapter === 0) jump(1)
+                else if (chapter === 0) void music.toggle()
               }}
-              side={chapter === 7 ? ['A', 'B', ''][i]! : '0' + (i + 1)}
+              side={chapter >= 6 && chapter <= 8 ? ['A', 'B', ''][i]! : ''}
             />
           ))}
         </div>
-        <canvas className="traces" aria-hidden="true" />
-        <Gatefold />
+
+        <Jackets />
         <Recorder music={music} active={chapter === 4} />
-        <Releases privateCopy={privateCopy} />
+        <Releases delivery={delivery} />
         <Report brief={brief} showMismatch={showMismatch} />
         <section className="verse parts" inert={chapter !== 1}>
-          <h2>{import.meta.env.STEMPROOF_SITE ? <a href="#marketplace">Marketplace</a> : 'Mix your stems'}</h2>
-          <p>{import.meta.env.STEMPROOF_SITE ? studioCopy.match : 'Trim each stem, adjust its level and choose when it comes into the mix.'}</p>
-          {instruments.map((name, i) => (
-            <button
-              key={name}
-              className="part"
-              aria-pressed={music.solo === i}
-              onClick={() => music.audition(i)}
-            >
-              {name}
-              <span>{music.solo === i ? 'Full mix' : 'Solo'}</span>
-            </button>
-          ))}
+          <Session music={music} />
         </section>
         <section className="verse musicians" inert={chapter !== 2}>
-          <h2>
-            Their sound. <br />
-            Their terms.
-          </h2>
+          <h2>Three stems. Three signatures.</h2>
           <p>
             {import.meta.env.STEMPROOF_SITE ? <a href="#publish">Publish a stem</a> : 'Publish a stem'}{studioCopy.publish}
           </p>
@@ -276,22 +254,16 @@ function DesktopLanding({
             One checkout. <br />
             Three payouts.
           </h2>
-          <p>
-            Each musician gets their agreed share in one Stellar testnet transaction. All three payments
-            succeed together or none do. Funds have no cash value.
-          </p>
+          <p>{studioCopy.payment}</p>
           {import.meta.env.STEMPROOF_SITE && (
             <a className="open-tool" href="#listen">
-              See example payments <Arrow />
+              Trace the payouts <Arrow />
             </a>
           )}
         </section>
         <section className="verse recut" inert={chapter !== 4}>
-          <h2>Shorter cuts</h2>
-          <p>
-            When the license allows it, the producer can cut a six-second ad and sign it with the paying
-            wallet without buying the music again.
-          </p>
+          <h2>Now make it six.</h2>
+          <p>{studioCopy.recut}</p>
           <div className="cut-wave" data-short={music.duration === 6} aria-hidden="true">
             <Waveform />
             <Waveform />
@@ -312,33 +284,11 @@ function DesktopLanding({
           </p>
         </section>
         <section className="verse copies right-copy" inert={chapter !== 6}>
-          <h2>
-            Who gets <br />
-            the stems?
-          </h2>
-          <p aria-live="polite">
-            {privateCopy
-              ? 'Send the private production WAV to an authorized editor or reviewer when all three musicians allow you to share their stems.'
-              : 'The listening WAV contains only the stereo mix. The stems and agreements stay private. Release it when all three musicians allow distribution.'}
-          </p>
-          <div className="brief-choice">
-            <button aria-pressed={privateCopy} onClick={() => setPrivateCopy(true)}>
-              Production
-            </button>
-            <button aria-pressed={!privateCopy} onClick={() => setPrivateCopy(false)}>
-              Listening
-            </button>
-          </div>
+          <Handoff mode={delivery} onChange={setDelivery} />
         </section>
         <section className="verse compare-demo" inert={chapter !== 7}>
-          <h2>
-            Check the <br />
-            license
-          </h2>
-          <p>
-            Two masters can sound identical but have different licenses. Check each one against your client’s
-            brief offline.
-          </p>
+          <h2>Same music. New campaign.</h2>
+          <p>{studioCopy.compare}</p>
           <div className="brief-choice">
             {['A', 'B'].map((s) => (
               <button key={s} aria-pressed={brief === s} onClick={() => setBrief(s)}>
@@ -347,21 +297,15 @@ function DesktopLanding({
             ))}
           </div>
           <p aria-live="polite">
-            In this example, Master {brief} matches Campaign {brief}.
+            {campaignResult(brief)}
           </p>
           <a className="open-tool" href="#verify">
             Check your WAV <Arrow />
           </a>
         </section>
         <section className="verse report-story right-copy" inert={chapter !== 8}>
-          <h2>
-            Export the <br />
-            review
-          </h2>
-          <p>
-            Keep a record of every check, including missing evidence. Save the results as JSON or a private
-            PDF when permitted.
-          </p>
+          <h2>Send the right WAV.</h2>
+          <p>{studioCopy.report}</p>
           <div className="brief-choice" role="group" aria-label="Sample reports">
             <button aria-pressed={!showMismatch} onClick={() => setShowMismatch(false)}>
               Pass
@@ -377,29 +321,25 @@ function DesktopLanding({
           </p>
         </section>
         <section className="verse finale" inert={chapter !== 9}>
-          <h2>StemProof</h2>
+          <h2>Your turn.</h2>
           <div>
             <a className="open-tool" href={import.meta.env.STEMPROOF_SITE ? '#studio' : '#verify'}>
-              {import.meta.env.STEMPROOF_SITE ? 'Open Licensing Studio' : 'Verify a WAV'} <Arrow />
+              {import.meta.env.STEMPROOF_SITE ? 'Open Studio' : 'Verify a WAV'} <Arrow />
             </a>
           </div>
         </section>
         <div className="land-base">
-          <p className="promise">
-            {import.meta.env.STEMPROOF_SITE ? (
-              <>
-                Know exactly what you can deliver.
-                <br />
-                License music for ads. Verify the WAV offline.
-              </>
-            ) : (
-              <>
-                Check a mix against your client’s brief.
-                <br />
-                Verify the license and payments offline.
-              </>
-            )}
-          </p>
+          <button className="listen" onClick={() => void music.toggle()} aria-pressed={music.playing}>
+            <span className="play-symbol" />
+            <span>
+              <strong>{music.solo < 0 ? 'Northstar' : instruments[music.solo]}</strong>
+              {music.error ? 'Retry audio' : music.playing ? 'Pause' : music.solo >= 0 ? 'Resume' : 'Play mix'}
+            </span>
+            <span className="equalizer" aria-hidden="true">
+              {Array.from({ length: 24 }, (_, i) => <i key={i} />)}
+            </span>
+          </button>
+          {chapter === 0 && <PreviewTimeline music={music} />}
           <div role="navigation" aria-label="Chapters" className="track-nav" inert={chapter === 0}>
             {chapters.map((name, i) => (
               <button
@@ -418,6 +358,7 @@ function DesktopLanding({
             onClick={() => jump((chapter + 1) % chapters.length)}
             aria-label={chapter === lastChapter ? 'Back to top' : 'Scroll to ' + chapters[chapter + 1]}
           >
+            {chapter === 0 ? 'Scroll through the mix' : chapter === lastChapter ? 'Back to top' : chapters[chapter + 1]}
             <svg
               viewBox="0 0 32 32"
               fill="none"
@@ -430,15 +371,6 @@ function DesktopLanding({
               <path d="M16 3v25M6 18l10 10 10-10" />
             </svg>
           </button>
-          <button className="listen" onClick={() => void music.toggle()} aria-pressed={music.playing}>
-            <span className="play-symbol" />
-            {music.error ? 'Retry audio' : music.playing ? 'Pause' : music.solo >= 0 ? 'Resume' : 'Play mix'}
-            <span className="equalizer" aria-hidden="true">
-              {Array.from({ length: 24 }, (_, i) => (
-                <i key={i} />
-              ))}
-            </span>
-          </button>
         </div>
       </div>
     </div>
@@ -450,7 +382,7 @@ export function Landing() {
   const faq = useRef<HTMLDialogElement>(null)
   const [brief, setBrief] = useState('A')
   const [showMismatch, setShowMismatch] = useState(false)
-  const [privateCopy, setPrivateCopy] = useState(true)
+  const [delivery, setDelivery] = useState<DeliveryMode>('review')
   const compact = useCompactLanding()
   const music = usePreview()
 
@@ -514,7 +446,7 @@ export function Landing() {
             <p>
               {questions[topic]?.[1] ?? (
                 <>
-                  The session photos are AI-generated illustrations. We synthesized the drums, bass and keys
+                  The alpine views, studio and Northstar cover are AI-generated illustrations. We synthesized the drums, bass and keys
                   for StemProof. The prices, campaigns and reports on this page are examples. Open the
                   verifier to check your own files.
                 </>
@@ -532,8 +464,8 @@ export function Landing() {
     setBrief,
     showMismatch,
     setShowMismatch,
-    privateCopy,
-    setPrivateCopy,
+    delivery,
+    setDelivery,
     onOpenFaq: () => faq.current?.showModal(),
   }
 
