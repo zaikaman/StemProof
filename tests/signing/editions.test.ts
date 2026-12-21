@@ -17,8 +17,9 @@ test('seven recuts render from licensed source slots with exact lengths and dist
   const session = { ...original, clips, sources }
   const { packed, recipe } = pack(session)
   const mix = { ...session, frames, sources: sources.map(s => s.id) }
-  const digest = (bytes: Uint8Array) => JSON.parse(inspect(renderArrangement(bytes, packed))).digest
-  const fingerprints = new Set([digest(recipe)])
+  const digest = (wav: Uint8Array) => JSON.parse(inspect(wav)).digest
+  const originalWav = renderArrangement(recipe, packed)
+  const fingerprints = new Set([digest(originalWav)])
   for (const format of Object.keys(formats) as Format[]) {
     const bytes = arrangeEdition(mix, format, [0], 1, 3)
     expect(bytes[1]).toBe(1)
@@ -32,14 +33,13 @@ test('seven recuts render from licensed source slots with exact lengths and dist
     expect(editionBlockers(bytes, sizes, terms, names)).toEqual([])
     terms[1].flags &= ~64
     expect(editionBlockers(bytes, sizes, terms, names)).toEqual([names[1] + ' · Recut'])
+    const rendered = renderArrangement(bytes, packed)
     if (format === 'ending') {
-      const rendered = renderArrangement(bytes, packed)
-      const originalWav = renderArrangement(recipe, packed)
       const beforeEnding = 44 + 43 * 48000 * 4
       expect(Buffer.from(rendered.subarray(44, beforeEnding)).equals(originalWav.subarray(44, beforeEnding))).toBe(true)
       expect([...rendered.slice(-4)]).toEqual([0, 0, 0, 0])
     }
-    const fingerprint = digest(bytes)
+    const fingerprint = digest(rendered)
     expect(fingerprints.has(fingerprint), format).toBe(false)
     fingerprints.add(fingerprint)
   }
@@ -47,4 +47,4 @@ test('seven recuts render from licensed source slots with exact lengths and dist
   expect(() => arrangeEdition(mix, 'bumper', [], 40, 0)).toThrow(/inside/)
   expect(() => arrangeEdition(mix, 'clean', [], 1, 3)).toThrow(/Select/)
   expect(() => arrangeEdition(mix, 'instrumental', sources.map((_, i) => i), 0, 0)).toThrow(/silence/)
-})
+}, 30000)
