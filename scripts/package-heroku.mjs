@@ -12,6 +12,8 @@ const requiredPaths = [
   'apps/workspace-service/config.test.mjs',
   'apps/workspace-service/catalog-bundle.test.mjs',
   'apps/receipt-service/src',
+  'apps/studio/src/supervisor/clap.ts',
+  'apps/studio/src/catalog/fft.ts',
   'packages/stellar/src',
   'packages/ui/src/receipt.ts',
   'generated/stemproof.js',
