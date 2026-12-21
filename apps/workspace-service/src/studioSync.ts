@@ -45,13 +45,10 @@ export function studioSync(sql: postgres.Sql, storage: Storage) {
     return c.json({ token, workspaceKey: Buffer.from(secret).toString('hex') })
   })
   app.use('*', async (c, next) => {
-    const token = /^Bearer ([a-f0-9]{64})$/.exec(c.req.header('Authorization') ?? '')?.[1]
-    if (!token) return c.body(null, 401)
-    const session = digest(token)
-    const [row] = await sql`select wallet from studio_sessions where digest=${session} and expires_at > now()`
-    if (!row) return c.body(null, 401)
-    c.set('owner', row.wallet)
-    c.set('session', session)
+    const session = await studioIdentity(sql, c.req.header('Authorization'))
+    if (!session) return c.body(null, 401)
+    c.set('owner', session.wallet)
+    c.set('session', session.digest)
     await next()
   })
   app.post('/close', async c => {
@@ -121,4 +118,12 @@ export async function pruneStudio(sql: postgres.Sql, storage: Storage) {
     await storage.remove(key(id))
     await sql`delete from studio_objects where id=${id} and discard_after <= now()`
   }
+}
+
+export async function studioIdentity(sql: postgres.Sql, header?: string) {
+  const token = /^Bearer ([a-f0-9]{64})$/.exec(header ?? '')?.[1]
+  if (!token) return
+  const session = digest(token)
+  const [row] = await sql`select wallet from studio_sessions where digest=${session} and expires_at > now()`
+  if (row) return { wallet: String(row.wallet), digest: session }
 }

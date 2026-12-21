@@ -210,3 +210,22 @@ CREATE TABLE IF NOT EXISTS license_requests (
 CREATE UNIQUE INDEX IF NOT EXISTS license_request_pending
  ON license_requests(stem_id,buyer,(request->>'campaignId'),(request->>'recipientId')) WHERE status='pending';
 CREATE INDEX IF NOT EXISTS license_request_inbox ON license_requests(stem_id,created_at DESC);
+
+-- Short-lived usage ledger. No prompts, model output or wallet addresses.
+create table if not exists supervisor_calls (
+  id uuid primary key,
+  actor text not null,
+  started timestamptz not null default clock_timestamp(),
+  running boolean not null default true,
+  tokens integer
+);
+create index if not exists supervisor_time on supervisor_calls(started);
+
+create table if not exists preview_vectors (
+  listing uuid not null references catalog_stems(id),
+  checksum text not null,
+  revision text not null,
+  processing text not null,
+  embedding real[] not null check (cardinality(embedding)=512),
+  primary key(listing,revision,processing)
+);

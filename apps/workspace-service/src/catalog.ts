@@ -790,7 +790,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
           and (${parsed.priceMax ?? null}::numeric is null or min_price_stroops <= ${parsed.priceMax ?? null}::numeric)
           and (${parsed.flags ?? null}::integer is null or (allowed_flags & ${parsed.flags ?? null}::integer) = ${parsed.flags ?? null}::integer)
           and (${parsed.payee ?? null}::text is null or payee_wallet = ${parsed.payee ?? null}::text)
-          and (${qPattern}::text is null or title ilike ${qPattern}::text or artist_name ilike ${qPattern}::text or exists (select 1 from unnest(tags) as t where t ilike ${qPattern}::text))
+          and (${qPattern}::text is null or title ilike ${qPattern}::text or artist_name ilike ${qPattern}::text or genre ilike ${qPattern}::text or exists (select 1 from unnest(tags) as t where t ilike ${qPattern}::text))
       `
       const rawRows = await sql<RawStemRow[]>`
         select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
@@ -809,7 +809,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
           and (${parsed.priceMax ?? null}::numeric is null or min_price_stroops <= ${parsed.priceMax ?? null}::numeric)
           and (${parsed.flags ?? null}::integer is null or (allowed_flags & ${parsed.flags ?? null}::integer) = ${parsed.flags ?? null}::integer)
           and (${parsed.payee ?? null}::text is null or payee_wallet = ${parsed.payee ?? null}::text)
-          and (${qPattern}::text is null or title ilike ${qPattern}::text or artist_name ilike ${qPattern}::text or exists (select 1 from unnest(tags) as t where t ilike ${qPattern}::text))
+          and (${qPattern}::text is null or title ilike ${qPattern}::text or artist_name ilike ${qPattern}::text or genre ilike ${qPattern}::text or exists (select 1 from unnest(tags) as t where t ilike ${qPattern}::text))
         order by slot,created_at desc,id
         limit ${limit} offset ${offset}
       `
@@ -835,7 +835,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
         and (${parsed.priceMax ?? null}::numeric is null or min_price_stroops <= ${parsed.priceMax ?? null}::numeric)
         and (${parsed.flags ?? null}::integer is null or (allowed_flags & ${parsed.flags ?? null}::integer) = ${parsed.flags ?? null}::integer)
         and (${parsed.payee ?? null}::text is null or payee_wallet = ${parsed.payee ?? null}::text)
-        and (${qPattern}::text is null or title ilike ${qPattern}::text or artist_name ilike ${qPattern}::text or exists (select 1 from unnest(tags) as t where t ilike ${qPattern}::text))
+        and (${qPattern}::text is null or title ilike ${qPattern}::text or artist_name ilike ${qPattern}::text or genre ilike ${qPattern}::text or exists (select 1 from unnest(tags) as t where t ilike ${qPattern}::text))
       order by slot,created_at desc,id
     `
     c.header('Cache-Control', 'public, max-age=3')

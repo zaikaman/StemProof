@@ -24,6 +24,7 @@ const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
 const primary = 'fc-btn fc-btn-primary'
 
 type Props = {
+  Supervisor?: typeof import('./supervisor/Supervisor').Supervisor
   versionInfo?: import('./timeline/ProjectShelf').VersionInfo
   active: boolean
   onSelection?: (ids: string[]) => void
@@ -50,10 +51,12 @@ type Props = {
     dialogs: React.ReactNode
     busy: boolean
     panelOpen: boolean
+    offers: import('../../../packages/stellar/src/permission').Permission[]
+    review: () => void
   }
 }
 
-export default function Arrangement({ active, onSelection, onProject, onBack, market, versionInfo }: Props) {
+export default function Arrangement({ active, onSelection, onProject, onBack, market, Supervisor, versionInfo }: Props) {
   const [solo, setSolo] = useState(-1)
   const [copied, copy] = useState<{ clip: Placement; source: Recording }>()
   const [cue, setCue] = useState<{ seconds: number; scrub?: boolean }>()
@@ -233,7 +236,7 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
   useEffect(() => {
     if (!active || project.open || shop?.panelOpen) audio.current?.pause()
   }, [active, project.open, shop?.panelOpen])
-  const disabled = busy || shop?.busy || !project.ready
+  const disabled = busy || shop?.busy || !project.ready || project.working
   const length = Math.max(1, frames, picture?.frames ?? 0)
   const emptyMix = !tracks.length
   const current = clips[selected]
@@ -294,6 +297,7 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
         )}
       </StudioHeading>
       {project.warning}
+      {active && Supervisor && shop && !shop.screen && <Supervisor offers={shop.offers} review={shop.review} controls={controls} project={project} disabled={busy || !!shop?.busy || !!shop?.panelOpen} />}
       <fieldset
         disabled={disabled}
         className="arrange"

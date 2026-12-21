@@ -69,3 +69,73 @@ A single-use wallet challenge opens a one-hour session. The server stores only a
 A compare-and-swap transaction checks ownership and upload completion for every chunk before replacing the snapshot. The service limits the encrypted envelope to 16 MiB, files to 4 MiB per chunk and each wallet to 4 GiB including staged data. A snapshot can reference 4,096 chunks. Uncommitted and superseded chunks expire after 24 hours. The service checks for cleanup every 15 minutes. Keep the bucket private and include the database and bucket together in disaster recovery. Set deployment request and abuse limits for public access. Per-wallet quotas do not bound the number of wallets.
 
 Run `pwsh -NoProfile -File apps/workspace-service/test.ps1 -Suite core` from the repository root after generating the bindings, CLI and offline verifier. The checks use disposable PostgreSQL, temporary storage, Chromium and a local S3-compatible service. They do not require production credentials.
+
+## Supervisor
+
+The hosted Marketplace and Studio share an in-memory search. The current profile mounts `/api/v3/supervisor` before the v3 rewrite. The offline editor and verifier do not import the hosted panel. A disabled service reports configuration guidance at `GET /api/v3/supervisor/capabilities`.
+
+Configure only these server values for the provider. Do not put the credential in Vite, the browser, command arguments, error reports or version control.
+
+| Variable | Value |
+| --- | --- |
+| AI_BASE_URL | CheapKeyAI HTTPS API base including the Luna API version, without query, credentials or fragment |
+| AI_API_KEY | Server bearer credential |
+| AI_MODEL | gpt-6-luna |
+
+Restart the workspace service. A fresh `pnpm dev` process reads just those values from the root .env for its disposable backend. If an older catalog is already listening, restart that catalog first. For production use the normal service startup after configuring the service environment. The existing schema initialization adds supervisor_calls and preview_vectors. No purchase or permission table is changed by Supervisor. To roll back, remove any one AI setting and restart every replica. Keep the tables, projects and orders.
+
+### Access and limits
+
+- A signed one-hour guest token is valid only for public search. New sessions are possible. The shared database ceiling limits all actors together. Studio uses the existing one-hour signed workspace session for privileged calls. Invalid or expired bearer credentials fail closed. Reconnect to continue. The browser authorizes the local commit separately.
+- `POST /turn` allows 16 KiB of JSON, 1,600 characters of text, up to 64 clip descriptions and at most 24 changes. Whole structured replies only, 1,200 output tokens, 64 KiB response limit, 45 seconds per request and no autonomous tool rounds. The service never sends credentials from the editor to either model. The only outbound credential is the configured gateway bearer.
+- PostgreSQL serializes reservations across replicas. The initial policy allows 50 starts per UTC day, five per guest session and 15 per wallet, up to three concurrent requests and one per actor. The crash lease expires after 60 seconds. Failures, canceled work, retries and frame fallbacks consume reservations. A retry gets a new UUID. Duplicate UUIDs are rejected while retained. Old rows are pruned on new reservations after two days. The ledger contains UUID, keyed actor digest, time, running state and token count when available. It contains no media or conversation. These are operational limits. They do not guarantee a currency cap. Configure spending controls on the provider account separately.
+- A model can propose edits by clip number, a relative voiceover reduction or a timed edition. Only the client compiles a complete candidate. Search and licensing use signed grants and integer stroops. Prices exclude network fees. The editor checks active public listings again and validates relevant campaign offers with the existing permission functions. A signed offer locked to another recipe blocks its use. License review and final checkout remain authoritative. PDF text, scene descriptions and similarity have no permission authority.
+
+### Media handling
+
+Install a maintained FFmpeg binary on the service PATH for media decoding. Run the service with least privilege and bounded resources. Decode runs with a pipe-only protocol allowlist, independent process deadline, pixel and frame limits, and no inherited provider keys. Keep private or confidential client material out until the operator verifies CheapKeyAI retention, training, deletion, subprocessor and upload terms. Cancel stops pending client work. A request already received by a provider cannot be recalled.
+
+- The authenticated media endpoint accepts a single bounded in-memory payload up to 4,100,000 bytes. No durable chat or server upload store exists. Larger files are rejected. The browser keeps the local picture and manual markers. Reuse reviewed notes locally or explicitly send again. Replacing the reference clears its analysis. There is no background re-upload or cross-session media reuse.
+- The MP4 limit is 3,000,000 bytes before base64, 120 seconds and 2,073,600 pixels. The native Gemini route receives the complete MP4, including sound. Scene labels and times are estimates. Review them before adding markers. With separate consent a failed technical attempt can trigger one Luna request with at most 12 silent, reduced JPEGs. Refusal, session errors, withdrawal and quota failures do not trigger fallback. Unsupported codecs and non-streamable files may fail local validation.
+- Artwork is resized to at most 512 pixels per side. PDF.js extracts up to 1,600 characters across the first ten pages locally. Only displayed text goes to Luna after a send action. The critique uses locally rendered preview measurements. It does not establish that a model heard the music. Standalone audio uploads remain disabled.
+- CLAP compares a mono 48 kHz reference in a browser worker. Center crop ten seconds or repeat whole short passages then zero-pad. Both paths use a 1,024-sample Hann window, 480-sample hop, 64 Slaney bands and normalized 512-value embeddings. No reference audio or reference vector is sent. Optional assets are cached separately from projects. Metadata matching remains available if assets, worker or vectors are missing.
+
+### Optional preview index
+
+Run from the repository root. The download verifies the pinned SHA-256. The backfill writes preview vectors to the configured database. Select an authorized deployment explicitly. Leave production credentials out of local rehearsals.
+
+~~~powershell
+node apps/workspace-service/prepare-vectors.mjs --download
+node apps/workspace-service/prepare-vectors.mjs --backfill
+~~~
+
+Install the encoder in target/clap on each serving replica and keep the [notices](../../THIRD_PARTY_NOTICES.md) with it. Run the second command after schema startup and repeat as an independent maintenance job after catalog changes. It reads active current-profile protected previews, checks their hashes, computes missing or changed vectors and reports failures. A paused or changed listing cannot serve a stale vector. The endpoint returns up to 250 active vectors. The publisher never waits for indexing. No model is downloaded by offline verification, ordinary browsing or checkout.
+
+### Rehearsal and status on 21 December 2026
+
+For an isolated rehearsal, install the repository prerequisites, build bindings, install FFmpeg and Playwright Chromium, and use a local PostgreSQL 17 installation or Docker. The following commands download the pinned encoder and run the integration test with a new database and temporary storage. The launcher reads only the three AI settings from .env, starts Studio on loopback port 5342, checks preview rankings and runs the browser walkthrough. It shuts down the service and removes the disposable storage on completion. Leave any production database settings out of the shell.
+
+~~~powershell
+node apps/workspace-service/prepare-vectors.mjs --download
+node apps/workspace-service/test/supervisor.live.mjs --live
+~~~
+
+Run the opt-in tools only against the project-controlled test inputs. The browser rehearsal requires a fresh disposable seeded service with FFmpeg, an indexed catalog, Playwright Chromium and a loopback Studio origin. It uses a fresh built-in Testnet session and copies only its own guest draft to the disposable account. It does not submit a purchase.
+
+~~~powershell
+node --env-file=.env scripts/check-supervisor.mjs --live
+node scripts/check-preview-rank.mjs http://127.0.0.1:8788
+node tests/live/supervisor.mjs http://localhost:5173 --live
+node --test apps/workspace-service/test/supervisor.test.ts
+~~~
+
+| Capability | Observation |
+| --- | --- |
+| Luna text, stream, strict JSON, tool choice and cancellation | Successful individual probes. The service uses validated whole replies. Cancellation confirms client interruption only. Reported model names and token counts are provider statements. |
+| Native video | The no-video control returned NONE after joining visible parts. One response placed the change on the correct side at two seconds but named the wrong color. Another request returned no usable cues. The app rehearsal produced reviewable cues. Verify each scene against the actual picture. |
+| Browser workflow | Disposable runs passed search, protected playback, replacement, separate draft, wallet sync, local match, comparison, Agent, Undo, six-second preview, critique, PDF, picture and artwork. In one desktop Chromium run local matching took 2,408 ms cold and 1,353 ms warm with the encoder served over loopback. A separate Agent request timed out. No sustained reliability claim. |
+| Audio listening | Disabled. Earlier direct audio tests had timeouts and wrong answers. Re-evaluate with isolated instruments, mixtures, timed changes and silence before considering it. |
+| Retrieval | Among 23 eligible seeded references, a same-family result appeared in the top three for 9 with tempo and key and 14 with cosine similarity added. Excluded identical source digests. Misses were Lock In, Fresh Start, Hot Mustard, Folded Wings, Bent Corners, Glass Pad, Slow Tide, keys and bass. This tag-based check measures discovery only. |
+| Remaining checks | External wallet rehearsal, physical-phone latency and memory, longer video cuts, full proxy limits, provider retention and spending controls, and a fresh producer-authorized three-payee Testnet purchase remain unverified. Historical settlement replay remains separate. |
+
+The working-product and market-fit checks are the playable switch and reversible edit. The main risk is stale or overly restrictive results. Verify by changing a date or removing a required edit. For innovation and code quality, disconnect the network, switch the independent historical briefs and inspect the offline verdicts. AI cannot alter settlement, campaign evidence or the WAV.

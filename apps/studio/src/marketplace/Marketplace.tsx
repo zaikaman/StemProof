@@ -1,3 +1,4 @@
+import { Supervisor } from '../supervisor/Supervisor'
 import { ReportRecording } from '../catalog/ReportRecording'
 import { RecordingCover } from '../catalog/RecordingCover'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -492,6 +493,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
           </a>
         </p>
       </StudioHeading>
+      {!browsing && <Supervisor stop={audition.stop} />}
 
       <section className="fc-band mp-filters" aria-label="Filter stems" onKeyDown={e => {
         if (e.key !== 'Escape' || !expanded) return
@@ -816,7 +818,10 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                         className="fc-btn fc-btn-icon mp-play-btn"
                         aria-label={isPlaying ? `Pause ${stem.title}` : `Play ${stem.title}`}
                         aria-pressed={isPlaying}
-                        onClick={() => audition.toggle(stem)}
+                        onClick={e => {
+                          e.currentTarget.closest('main')?.querySelector<HTMLAudioElement>('.supervisor audio')?.pause()
+                          audition.toggle(stem)
+                        }}
                       >
                         <span>{isPlaying ? <IconPause size={18} /> : <IconPlay size={18} />}</span>
                       </button>

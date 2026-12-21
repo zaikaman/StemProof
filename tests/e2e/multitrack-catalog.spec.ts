@@ -152,6 +152,7 @@ test('multitrack catalog keeps previews, local drafts and license costs distinct
     await dialog.getByLabel('Project name').fill('First mix')
     await button('New mix').click()
     await button('Browse recordings').click()
+    await packs.selectOption('First Session')
     await button('Add preview').first().click()
     await button('Back to mix').click()
     await button('Review licenses · 2 XLM').click()

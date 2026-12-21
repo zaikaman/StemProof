@@ -1,5 +1,10 @@
 [
   {
+    "component": "npm/onnxruntime-web@1.31.1",
+    "source": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.31.1/LICENSE",
+    "file": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c.txt"
+  },
+  {
     "component": "cargo/soroban-builtin-sdk-macros@30.0.1",
     "source": "https://github.com/stellar/rs-soroban-env/blob/59925c1dd67ab98446a3cfabf02b8bc233a82be6/LICENSE",
     "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt"

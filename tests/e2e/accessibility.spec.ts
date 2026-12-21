@@ -76,6 +76,7 @@ test('workspace routes support keyboard navigation, focus return and mobile refl
     await page.goto('http://localhost/#marketplace')
     await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible()
     await page.getByLabel('Marketplace pagination page size').selectOption('36')
+    await page.getByLabel('Sort stems').selectOption('title')
     const artist = page.locator('.mp-card').filter({ hasText: 'bass' }).getByRole('button', { name: 'Controlled session 2', exact: true })
     await expect(artist).toBeVisible()
     const layout = (name: string) => checkWorkspaceLayout(page, info, name)

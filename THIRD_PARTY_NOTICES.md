@@ -21,3 +21,7 @@ For packages declaring a license without a standalone file, entries marked “De
 ## Demo recordings
 
 The drums, bass and keys are original StemProof synthesis for redistribution with these examples. Pulse, Sub and Glass are aliases. The controlled demo operator authorized the example agreements and recordings in the signed grants. These permissions do not cover other projects. Testnet participants are team-controlled. No real client endorsement is implied.
+
+## Optional audio matching
+
+The [unfused CLAP model](https://huggingface.co/laion/clap-htsat-unfused) and the [INT8 ONNX export](https://huggingface.co/bdrgon/clap-htsat-unfused-audio-embedder-onnx/tree/49bc4fb0d489530de1f4752b1ad0a875e280e876) are marked Apache-2.0. The optional download is the unmodified audio_model_int8.onnx. Keep the Apache license in fixtures/receipts/upstream/LICENSE with any distribution. The browser processor uses the [LAION settings](https://huggingface.co/laion/clap-htsat-unfused/blob/8fa0f1c6d0433df6e97c127f64b2a1d6c0dcda8a/preprocessor_config.json) with a deterministic center crop. Microsoft ONNX Runtime Web 1.31.1 uses the MIT license in third-party/notices. PDF.js 6.5.438 is distributed under Apache-2.0.

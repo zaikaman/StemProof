@@ -103,7 +103,7 @@ export function Monitor({ controls, session, selected, update, project, position
         <div className="picture-head">
           <div className="picture-file">
             <strong title={picture.file.name}>{picture.file.name}</strong>
-            <span className="picture-meta">{timecode(picture.frames)} · Local only</span>
+            <span className="picture-meta">{timecode(picture.frames)} · Local playback</span>
           </div>
           <button
             className={button + ' picture-remove'}
@@ -259,7 +259,7 @@ export function Monitor({ controls, session, selected, update, project, position
           </div>
           <p className="picture-note">
             <IconInfo size={13} />
-            <span>Video and markers stay in this session. Original sound is for monitoring only.</span>
+            <span>The video stays on this device unless you send it through Supervisor. Its sound is excluded from the mix.</span>
           </p>
         </div>
       </div>

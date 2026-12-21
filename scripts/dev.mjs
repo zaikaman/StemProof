@@ -1,3 +1,4 @@
+import { parseEnv } from 'node:util'
 import { execFileSync, fork, spawn } from 'node:child_process'
 import { randomBytes,randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
@@ -48,6 +49,11 @@ async function existingCatalog() {
     throw Error('Port 8788 is in use by another service.')
   if (!capabilities.auditionPreviews)
     throw Error('The catalog on port 8788 lacks audition previews. Save any local work, stop the old catalog and rerun pnpm dev.')
+  const supervisor = await fetch('http://127.0.0.1:8788/api/v3/supervisor/capabilities', {
+    signal: AbortSignal.timeout(3000), redirect: 'error',
+  })
+  if (!supervisor.ok || typeof (await supervisor.json().catch(() => null))?.enabled !== 'boolean')
+    console.warn('Supervisor is missing from the running catalog. Save your work before restarting the catalog. Restarting resets disposable orders and accounts.')
   // A catalog started before a seed change keeps its own disposable database.
   const stems = await fetch('http://127.0.0.1:8788/api/v2/stems', {
     signal: AbortSignal.timeout(3000), redirect: 'error',
@@ -83,8 +89,11 @@ async function startCatalog() {
     }
   }
   if (stopping) return
+  // Only the disposable service receives optional provider credentials.
+  const local = existsSync('.env') ? parseEnv(readFileSync('.env','utf8')) : {}
+  const ai = Object.fromEntries(['AI_BASE_URL','AI_MODEL','AI_API_KEY'].map(k=>[k,process.env[k] ?? local[k]]))
   const child = monitor(fork('apps/workspace-service/test/marketplace.live.mjs', [port, '--docker'], {
-    env: { ...process.env, REVIEW_SIGNING_SEED:process.env.REVIEW_SIGNING_SEED||randomBytes(32).toString('hex'), EXNODE_PATH: exnode, PGTESTPASSWORD: password,
+    env: { ...process.env, ...ai, REVIEW_SIGNING_SEED:process.env.REVIEW_SIGNING_SEED||randomBytes(32).toString('hex'), EXNODE_PATH: exnode, PGTESTPASSWORD: password,
       STUDIO_ORIGIN: process.env.STUDIO_ORIGIN || 'http://localhost:5173' },
   }), 'Catalog')
   await Promise.race([stopped, new Promise(resolve => child.once('message', resolve))])

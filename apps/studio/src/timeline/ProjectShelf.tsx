@@ -110,10 +110,10 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
       current = false
     }
   }, [active, ready])
-  async function save(version = '') {
+  async function save(version = '', candidate = project, signal?: AbortSignal) {
     const write = writer.current
     try {
-      await write(project, version)
+      await write(candidate, version, signal)
     } catch (e) {
       if (write === writer.current && e instanceof ProjectConflict) {
         setConflict(e.newer ?? 'deleted')
@@ -158,10 +158,10 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     mark(true)
     set((p) => ({ ...p, ...patch }))
   }
-  function update(next: Session, index = selected, licensing?: Project['licensing']) {
+  function update(next: Session, index = selected, licensing?: Project['licensing'], separate = false) {
     const now = performance.now()
     if (
-      licensing || !past.current.length ||
+      separate || licensing || !past.current.length ||
       now - lastEdit.current > 350 ||
       next.clips !== session.clips ||
       next.sources !== session.sources
@@ -169,7 +169,7 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
       past.current.push({ session, selected, ...(licensing && { licensing: project.licensing }) })
       if (past.current.length > 60) past.current.shift()
     }
-    lastEdit.current = now
+    lastEdit.current = separate ? -Infinity : now
     future.current = []
     invalidate()
     change({ session: next, selected: index, ...(licensing && { licensing }) })
@@ -185,7 +185,7 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     change(target)
   }
   useEffect(() => {
-    if (!active || busy || open) return
+    if (!active || busy || open || working) return
     function keys(e: KeyboardEvent) {
       const action=mixerKey(e)
       if(action==='Undo'||action==='Redo'){
@@ -221,14 +221,15 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     setConflict(undefined)
     toggle(false)
   }
-  async function create(next: Project) {
+  async function create(next: Project, signal?: AbortSignal) {
     const write = projectWriter()
-    await write(next)
+    await write(next, '', signal)
     adopt(next, write)
   }
-  async function switchTo(next: Project) {
+  async function switchTo(next: Project, signal?: AbortSignal) {
     if (dirty) await save()
-    await create(next)
+    signal?.throwIfAborted()
+    await create(next, signal)
   }
   async function load(id: string) {
     const saved = await read(id, true)
@@ -267,7 +268,7 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
       <button
         ref={trigger}
         className={button}
-        disabled={busy || !ready}
+        disabled={busy || working || !ready}
         onClick={() => {
           toggle(true)
           setRefreshed(false)
@@ -520,10 +521,10 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
         {!ready ? 'Opening…' : conflict ? 'Autosave paused' : failure ? 'Storage unavailable' : dirty ? 'Saving…' : 'Saved locally'}
       </span>
       <div className="ar-history-actions">
-        <button className={button} disabled={!past.current.length} onClick={() => travel(true)}>
+        <button className={button} disabled={working || !past.current.length} onClick={() => travel(true)}>
           Undo
         </button>
-        <button className={button} disabled={!future.current.length} onClick={() => travel(false)}>
+        <button className={button} disabled={working || !future.current.length} onClick={() => travel(false)}>
           Redo
         </button>
       </div>
@@ -541,7 +542,29 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
       }
       set((p) => p.id === project.id ? { ...p, licensing } : p)
     },
-    newProject: (session: Session, name: string) => switchTo({ ...fresh(), session, name }),
+    canPropose: ready && !working && !conflict && !open && !failure,
+    working,
+    async commitProposal(next: Session, signal: AbortSignal) {
+      if (working || conflict || !ready || open || failure) throw Error('Resolve the project save before applying edits.')
+      wait(true)
+      try {
+        // Check the IndexedDB revision and persist the entire change before invalidating any approved output.
+        await save('', { ...project, session: next }, signal)
+        update(next, selected, undefined, true)
+        mark(false)
+      } finally {
+        wait(false)
+      }
+    },
+    async newProject(session: Session, name: string, useAt?: string, signal?: AbortSignal) {
+      const next = fresh()
+      wait(true)
+      try {
+        await switchTo({ ...next, session, name, licensing: { ...next.licensing, useAt } }, signal)
+      } finally {
+        wait(false)
+      }
+    },
     id: project.id,
     name: project.name,
     session,

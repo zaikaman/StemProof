@@ -1,3 +1,5 @@
+import { supervisor } from './supervisor.ts'
+import { supervisorConfig } from './config.ts'
 import { ARRANGEMENT, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 import type postgres from 'postgres'
 import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
@@ -18,6 +20,7 @@ export async function workspace(sql:postgres.Sql,storage:Storage,origin:string,s
     if (!/^\/api\/v2\/(orders|stems\/[a-f0-9-]{36}\/original)$/.test(url.pathname)) return c.notFound()
     return historical.fetch(new Request(url, c.req.raw))
   })
+  app.route('/api/v3/supervisor', supervisor(sql, origin, supervisorConfig(), signal))
   app.all('/api/v3/*', c => {
     const url = new URL(c.req.url)
     url.pathname = url.pathname.replace('/api/v3/', '/api/v2/')

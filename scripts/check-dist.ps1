@@ -3,7 +3,7 @@ param([string]$Directory="$PSScriptRoot/../dist/product")
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath $Directory).Path
 $items=Get-ChildItem -LiteralPath $root -Recurse -File -Force
-$secrets=Get-ChildItem Env: | Where-Object { $_.Name -match '(SECRET|TOKEN|PASSWORD|PRIVATE_KEY|WALLET_SEED)$' -and $_.Value.Length -ge 12 }
+$secrets=Get-ChildItem Env: | Where-Object { $_.Name -match '(SECRET|TOKEN|PASSWORD|PRIVATE_KEY|WALLET_SEED|AI_API_KEY)$' -and $_.Value.Length -ge 12 }
 $expected=@('stemproof.exe','studio-offline.html','verifier.html')
 $lines=Get-Content "$root/offline/SHA256SUMS"
 if($lines.Count -ne 3){throw 'Incomplete offline checksums'}

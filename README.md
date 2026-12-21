@@ -63,6 +63,18 @@ Choose **Check both licenses**, then **Try another campaign**. Switch to **Campa
 
 Use **pnpm demo -Check -Port 5307** for a headless smoke test. The full local gates are **pnpm typecheck**, **pnpm test** and **pnpm build**. A build also checks the contract WASM against the [deployment record](docs/release/deployments.md) and verifies the archived purchases and fixture hashes.
 
+## Supervisor in Marketplace and Studio
+
+Try “Japanese music with flute,” “a heroic superhero trailer with brass” or “something soft with piano.” Compare the suggestions with Moon Gate, Sky Guard and First Snow in the [72-recording demo catalog](fixtures/audio/README.md#arrangement-packs). All three packs use original synthesized music. A film reference asks for a similar mood or instrumentation, with no soundtrack rights implied.
+
+In a configured hosted workspace, open **Marketplace → Supervisor**. Try “30-second energetic ad, 110–130 BPM, up to 12 test XLM, drums at the 18-second reveal. Require trim, repeat, fade and recut.” Review **Edit constraints**, enter the intended UTC use for a dated campaign and check the catalog again. Play an option and replace a recording. **Audition in Studio** preserves the current project. **Build this mix** saves a separate draft. Catalog prices exclude network fees. An unresolved use date still needs review against the independent brief.
+
+For a synced wallet project, choose **Edit current mix** and review the clip details before sending. Compare the current and proposed audio. Agent mode explicitly opts into applying valid edits immediately, with one Studio Undo per change. Try “Lower the voiceover bed from 3 to 7 seconds to 40 percent of its current level.” A six-second bumper proposal checks the specific cut against edit flags. Review signed offers, the campaign and the final price at checkout. Only the producer requests permissions, signs, pays or shares.
+
+Use only nonconfidential, authorized examples with the gateway while provider retention is unverified. The reference matcher runs locally. Mix critique sends reviewed measurements, PDF analysis sends reviewed text, artwork sends a reduced image and video sends the MP4 including its soundtrack. Optional frame fallback is a separate request. Scene estimates need human review. No direct model listening is enabled.
+
+The optional workspace service reads `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL=gpt-6-luna` on the server. Restart the service after changing them. See [Supervisor operations and limits](apps/workspace-service/README.md#supervisor) for the opt-in live checks, FFmpeg, optional CLAP assets and rollback. The offline verifier, checkout and `pnpm demo` need no AI configuration.
+
 ## Work with a new campaign
 
 For local development, run **pnpm dev** with Docker Desktop running and the [pinned exnode binary](apps/workspace-service/README.md) installed. It starts the catalog, receipt service and frontend together. Local listings and order history reset when the disposable catalog stops. Stellar transactions still use Testnet. For deployment, follow [production packaging](docs/operations/vercel-heroku.md).

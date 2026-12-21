@@ -104,7 +104,7 @@ export function Transport({
       return
     }
     try {
-      board.current?.querySelector('audio')?.pause()
+      board.current?.closest('main')?.querySelectorAll('audio').forEach(player=>player.pause())
       const ctx = (context.current ??= new AudioContext())
       void ctx.resume().catch(() => {
         report(true)
@@ -128,7 +128,7 @@ export function Transport({
     if (!active) play(false)
   }, [active])
   useEffect(() => {
-    const root = board.current
+    const root = board.current?.closest('main') ?? board.current
     const stop = (event: Event) => { if (event.target instanceof HTMLAudioElement) play(false) }
     root?.addEventListener('play', stop, true)
     return () => root?.removeEventListener('play', stop, true)

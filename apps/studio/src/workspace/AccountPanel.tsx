@@ -29,7 +29,7 @@ function routeMetaFromHash(hash: string): { nav: string; skeleton: PageSkeletonV
   return { nav: 'studio', skeleton: 'workspace' }
 }
 
-export function AccountProvider({ children }: { children: (scope: string, status: ReactNode, compact?: boolean) => ReactNode }) {
+export function AccountProvider({ children }: { children: (scope: string, status: ReactNode, compact?: boolean, supervisor?: Session['supervisor']) => ReactNode }) {
   const { wallet, disconnect, busy } = useWallet()
   const [route, setRoute] = useState(location.hash)
   const [session, setSession] = useState<Session>()
@@ -120,7 +120,7 @@ export function AccountProvider({ children }: { children: (scope: string, status
     return children(session.owner, <div className="sg-sync-status">
       <span role="status">{status}</span>
       {retryable && <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={session.save}>Retry</button>}
-    </div>, !retryable && !status.startsWith('Offline'))
+    </div>, !retryable && !status.startsWith('Offline'), session.supervisor)
   }
 
   return <AppShell className="studio-app" homeHref="#home" groups={navigation(routeMeta.nav)}

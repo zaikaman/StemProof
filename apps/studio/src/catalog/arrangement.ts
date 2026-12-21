@@ -42,6 +42,7 @@ const api = '/api/v3/'
 const { networkId, checkout, nativeSac, epoch: profile } = net
 const context = { networkId, checkout, nativeSac }
 export type Listing = {
+  active?: boolean
   seeded?: boolean
   id: string
   title: string
@@ -104,13 +105,13 @@ export function validateListing(row: Listing) {
 }
 const assetUrl = (id: string, suffix: string, base = api) => base + 'stems/' + encodeURIComponent(id) + '/' + suffix
 export const previewUrl = (row: Listing) => assetUrl(row.id, 'preview')
-async function load(id: string, suffix: string, title: string, base = api) {
-  const r = await fetch(assetUrl(id, suffix, base), { credentials: 'omit', redirect: 'error', cache: 'no-store' })
+async function load(id: string, suffix: string, title: string, base = api, signal?: AbortSignal) {
+  const r = await fetch(assetUrl(id, suffix, base), { signal:signal??null, credentials: 'omit', redirect: 'error', cache: 'no-store' })
   if (!r.ok || Number(r.headers.get('Content-Length')) > 24 * 1024 * 1024) throw Error('Recording unavailable.')
   return importRecording(new File([await r.blob()], title))
 }
-export async function preview(listing: Listing) {
-  const source = await load(listing.id, 'preview', listing.title)
+export async function preview(listing: Listing, signal?:AbortSignal) {
+  const source = await load(listing.id, 'preview', listing.title, api, signal)
   if (source.frames !== listing.frames || source.channels !== listing.channels)
     throw Error('Preview format changed.')
   return { ...source, listing }

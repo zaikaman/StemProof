@@ -25,7 +25,7 @@ Run `node scripts/fixtures/catalog-additions.mjs` from the root with the operato
 
 ## Arrangement packs
 
-The [Testnet catalog](https://stemproof.vercel.app/api/v3/stems?checkout=1) includes the four original First Session recordings, eight individual cues from the table above and 24 new parts in eight packs. The [arrangement grants](../arrangement-catalog-additions.json) use the multitrack checkout contract. The aliases and payout accounts are project-controlled. A signature grants permission under the stated terms. It does not demonstrate a purchase.
+The bundled Testnet catalog contains 72 recordings. Four belong to First Session, eight are individual cues from the table above and 60 form the 20 packs below. The [arrangement grants](../arrangement-catalog-additions.json) use the multitrack checkout contract. The aliases and payout accounts are project-controlled. A signature grants permission under the stated terms. It does not demonstrate a purchase.
 
 In Marketplace, select a pack and audition the parts. Add all three to the same Studio project at zero to hear the arrangement. Each pack uses three payout wallets. Check the edit restrictions before changing a clip. In Night Ferry, Cabin Lights locks gain and fades while Pier Four and Slipstream allow both.
 
@@ -39,8 +39,22 @@ In Marketplace, select a pack and audition the parts. Add all three to the same 
 | Side Street | Funk groove | 108 BPM, E minor | Heel Click, Rubber Sole, Hot Mustard |
 | Daybreak | Advertising cue | 96 BPM, C major | Fresh Start, Open Road, Sunroof |
 | Signal | Sonic branding | 100 BPM, D major | Switch On, Lock In, Three Sparks |
+| Moon Gate | Japanese | 76 BPM, D minor | Lantern Steps, Silk Bridge, Bamboo Mist |
+| Sky Guard | Cinematic | 112 BPM, E minor | Titan March, Rising Fleet, Solar Crest |
+| First Snow | Neo Classical | 68 BPM, F major | Snowfall, Wool Blanket, Quiet Letter |
+| Last Train | City Pop | 104 BPM, A major | Neon Crossing, Rush Line, Station Glow |
+| Cold Corridor | Horror | 60 BPM, C minor | Loose Wire, Below Ground, Exit Light |
+| Pixel Sprint | Chiptune | 144 BPM, G major | Token Drop, Power Cell, Extra Heart |
+| After Rain | Jazz | 86 BPM, Bb major | Velour, Cellar Walk, Table Nine |
+| Heat Index | Afrobeats | 106 BPM, B minor | Palm Shade, Low Sun, Lime Peel |
+| Redline | Synthwave | 118 BPM, A minor | Ignition, Tail Lights, Fast Lane |
+| High Mesa | Western | 92 BPM, E minor | Trail Dust, Saddle Bag, Copper String |
+| Sub Level | Trap | 140 BPM, F minor | Split Hats, Pressure, Night Watch |
+| Clear Water | Ambient | 72 BPM, C major | Dew Point, Still Pool, Morning Air |
 
-The [scores and synthesizer](../../scripts/fixtures/packs.mjs) render mono 48 kHz PCM16. Signal lasts one bar. The others last four. Each part peaks at 10,400 or less so the unity sum fits PCM16. Run the following in a disposable checkout to render the 24 files without signing keys.
+The [additional scores](../../scripts/fixtures/styles.mjs) and [instrument voices](../../scripts/fixtures/style-voices.mjs) cover Moon Gate through Clear Water. These are original synthesized interpretations. For a quick Supervisor rehearsal, try “Japanese music with flute” (Moon Gate), “Marvel music” (heroic orchestral music from Sky Guard) and “something soft with piano” (First Snow). Check the selected instruments, tempo, price and permissions before building a mix. Film references describe musical qualities only. No soundtrack audio is included.
+
+The [scores and synthesizer](../../scripts/fixtures/packs.mjs) render mono 48 kHz PCM16. Signal lasts one bar. The others last four. Each part peaks at 10,400 or less so the unity sum fits PCM16. Run the following in a disposable checkout to render the 60 files without signing keys.
 
 ```powershell
 node --input-type=module -e "import {renderPacks} from './scripts/fixtures/packs.mjs'; renderPacks()"

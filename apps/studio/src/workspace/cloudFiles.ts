@@ -39,6 +39,13 @@ export async function connectCloud(wallet: PayoutWallet, signal: AbortSignal) {
     return response
   }
   return {
+    supervisor(body: string, signal: AbortSignal, operation:'turn'|'media'|'session'='turn') {
+      return fetch('/api/v3/supervisor/'+operation, {
+        ...(operation==='session'?{}:{method:'POST',body}), credentials: 'omit', redirect: 'error', cache: 'no-store',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type':'application/json' },
+        signal: AbortSignal.any([controller.signal, signal]),
+      })
+    },
     workspaceKey: initial.workspaceKey,
     close() {
       if (controller.signal.aborted) return

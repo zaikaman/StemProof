@@ -124,15 +124,20 @@ export class ProjectConflict extends Error {
   }
 }
 
-async function persist(p: Project, expected: number, version: string, db: IDBDatabase) {
+async function persist(p: Project, expected: number, version: string, db: IDBDatabase, signal?: AbortSignal) {
   return new Promise<number>((resolve, reject) => {
     const tx = db.transaction(['audio', 'mixes', 'current'], 'readwrite')
+    signal?.throwIfAborted()
+    const abort = () => tx.abort()
+    signal?.addEventListener('abort', abort, { once:true })
+    const release = () => signal?.removeEventListener('abort', abort)
     const revision = expected + 1
     tx.oncomplete = () => {
+      release()
       if (typeof window !== 'undefined') window.dispatchEvent(new Event('stemproof-mix-saved'))
       resolve(revision)
     }
-    tx.onabort = () => reject(tx.error)
+    tx.onabort = () => { release(); reject(signal?.reason ?? tx.error) }
     const mixes = tx.objectStore('mixes')
     const check = mixes.get(p.id)
     check.onsuccess = () => {
@@ -167,9 +172,9 @@ async function persist(p: Project, expected: number, version: string, db: IDBDat
 export function projectWriter(revision = 0) {
   const source = database
   let pending = Promise.resolve()
-  const write = (project: Project, version = '') => {
+  const write = (project: Project, version = '', signal?: AbortSignal) => {
     const save = pending.then(async () => {
-      revision = await persist(project, revision, version, await (source ?? localDatabase()))
+      revision = await persist(project, revision, version, await (source ?? localDatabase()), signal)
     })
     pending = save.catch(() => {})
     return save

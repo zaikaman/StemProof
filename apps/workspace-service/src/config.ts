@@ -71,3 +71,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     hostname: env.WORKSPACE_BIND ?? '127.0.0.1',
   }
 }
+
+export function supervisorConfig(env: NodeJS.ProcessEnv = process.env) {
+  const raw = env.AI_BASE_URL?.trim() ?? ''
+  const url = URL.parse(raw)
+  const key = env.AI_API_KEY?.trim()
+  if (!url || url.protocol !== 'https:' || url.username || url.password ||
+    /[?#\\]/.test(raw) || !key || /\s/.test(key) || env.AI_MODEL !== 'gpt-6-luna') return
+  const base = url.pathname.replace(/\/+$/, '').replace(/(\/chat\/completions)+$/, '')
+  return {
+    chat: url.origin + base + '/chat/completions',
+    video: url.origin + '/v1beta/models/gemini-3.5-flash-lite:generateContent',
+    model: env.AI_MODEL, key,
+  }
+}

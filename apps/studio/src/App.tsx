@@ -1,3 +1,4 @@
+import { SupervisorProvider } from './supervisor/state'
 import { AccountProvider } from './workspace/AccountPanel'
 import { hex } from './catalog/api'
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -136,7 +137,7 @@ function StudioAppShell({ scope, status, compact }: { scope: string; status: Rea
 export function App() {
   return (
     <WalletProvider>
-      <AccountProvider>{(scope, status, compact) => <StudioAppShell scope={scope} key={scope} status={status} compact={!!compact} />}</AccountProvider>
+      <AccountProvider>{(scope, status, compact, send) => <SupervisorProvider key={scope} send={send}><StudioAppShell scope={scope} key={scope} status={status} compact={!!compact} /></SupervisorProvider>}</AccountProvider>
     </WalletProvider>
   )
 }

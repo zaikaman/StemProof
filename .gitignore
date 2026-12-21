@@ -63,6 +63,7 @@ live/
 /tests/live/*
 !/tests/live/*.ps1
 !/tests/live/testnet.mjs
+!/tests/live/supervisor.mjs
 !/tests/live/checks.ts
 !/tests/live/connected.spec.ts
 !/tests/live/connected.ts

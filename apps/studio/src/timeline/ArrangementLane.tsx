@@ -26,7 +26,7 @@ function envelope(source: Recording) {
   return levels
 }
 
-const Waveform = memo(function Waveform({ source, from, to }: { source: Recording; from: number; to: number }) {
+export const Waveform = memo(function Waveform({ source, from, to }: { source: Recording; from: number; to: number }) {
   const levels = envelope(source)
   const { channels } = source
   const width = Math.min(960, Math.max(1, Math.ceil((to - from) / block)))

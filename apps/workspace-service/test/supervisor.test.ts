@@ -1,0 +1,101 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { supervisorConfig } from '../src/config.ts'
+import { reserve, supervisor } from '../src/supervisor.ts'
+import { parseCues } from '../src/media.ts'
+import { turn, search } from '../src/planner.ts'
+import { startDisposablePostgres } from './pg-harness.ts'
+
+const origin = 'https://studio.example.test'
+const env = { AI_BASE_URL: origin + '/v1/chat/completions/', AI_API_KEY: randomUUID(), AI_MODEL: 'gpt-6-luna' }
+test('closed server policy and strict request fields', () => {
+  const config = supervisorConfig(env)!
+  assert.equal(config.chat, origin + '/v1/chat/completions')
+  assert.equal(config.video, origin + '/v1beta/models/gemini-3.5-flash-lite:generateContent')
+  for (const AI_BASE_URL of ['http://example.test', 'https://a@host', origin + '?', origin + '#', origin + '?a=b'])
+    assert.equal(supervisorConfig({ ...env, AI_BASE_URL }), undefined)
+  assert.equal(supervisorConfig({ ...env, AI_MODEL: 'other' }), undefined)
+  assert.equal(supervisorConfig({}), undefined)
+  assert.equal(turn.safeParse({ action: 'search', id: randomUUID(), prompt: 'music', url: origin }).success, false)
+  assert.equal(search.safeParse({ seconds: Infinity }).success, false)
+})
+
+test('no outbound access for guests editing or invalid sessions, atomic shared reservations', async (t) => {
+  const pg = await startDisposablePostgres()
+  t.after(() => pg.stop())
+  await pg.applySchemas()
+  const sql = pg.sql
+  const disabled = supervisor(sql, origin)
+  assert.equal((await (await disabled.request('/capabilities')).json()).enabled, false)
+  const app = supervisor(sql, origin, supervisorConfig(env))
+  const caps = await app.request('/capabilities')
+  assert.equal(caps.headers.get('cache-control'), 'private, no-store')
+  const details = await caps.json()
+  assert.equal(
+    (
+      await app.request('/media', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Supervisor-Session': details.guest },
+        body: JSON.stringify({
+          kind: 'artwork',
+          data: Buffer.from('not an image').toString('base64'),
+          id: randomUUID(),
+        }),
+      })
+    ).status,
+    401,
+  )
+  assert.equal((await app.request('/session')).status, 401)
+  assert.ok(!JSON.stringify(details).includes(env.AI_API_KEY))
+  const post = (data: unknown, headers = {}) =>
+    app.request('/turn', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Supervisor-Session': details.guest, ...headers },
+      body: JSON.stringify(data),
+    })
+  const input = { action: 'search', id: randomUUID(), prompt: 'Find music' }
+  for (const action of ['preview', 'agent'])
+    assert.equal(
+      (
+        await post({
+          ...input,
+          action,
+          clips: [{ number: 1, name: 'bass', length: 3, start: 0, gainPercent: 100 }],
+        })
+      ).status,
+      401,
+    )
+  assert.equal((await post(input, { Authorization: 'Bearer ' + 'a'.repeat(64) })).status, 401)
+  assert.equal((await post(input, { Origin: 'https://other.example.test' })).status, 403)
+  assert.equal((await post({ ...input, model: 'other' })).status, 400)
+  assert.equal((await post({ ...input, prompt: 'x'.repeat(17000) })).status, 413)
+  assert.equal((await sql`select * from supervisor_calls`).length, 0)
+  const results = await Promise.all(Array.from({ length: 8 }, () => reserve(sql, randomUUID(), 'a', false)))
+  assert.equal(results.filter((v) => v === null).length, 1)
+  assert.equal(results.filter((v) => v === 'busy').length, 7)
+  assert.equal(await reserve(sql, input.id, 'b', true), null)
+  assert.equal(await reserve(sql, input.id, 'b', true), 'duplicate')
+  assert.equal(await reserve(sql, randomUUID(), 'c', true), null)
+  assert.equal(await reserve(sql, randomUUID(), 'd', true), 'busy')
+  await sql`update supervisor_calls set running=false`
+  for (let i = 0; i < 4; i++) {
+    assert.equal(await reserve(sql, randomUUID(), 'a', false), null)
+    await sql`update supervisor_calls set running=false`
+  }
+  assert.equal(await reserve(sql, randomUUID(), 'a', false), 'quota')
+  await sql`insert into supervisor_calls(id,actor,running) select gen_random_uuid(),'other',false from generate_series(1,43)`
+  assert.equal((await post(input)).status, 409)
+  assert.equal(await reserve(sql, randomUUID(), 'fresh', true), 'quota')
+  await sql`update supervisor_calls set started=now()-interval '1 day'`
+  assert.equal(await reserve(sql, randomUUID(), 'fresh', true), null)
+})
+
+test('scene timestamps use 48 kHz frames and reject repeated, unordered and out of bounds estimates', () => {
+  const parse = (times: number[]) =>
+    parseCues(JSON.stringify(times.map((seconds) => ({ seconds, label: 'Scene' }))), 192000)
+  assert.deepEqual(parse([0]), [{ frame: 0, name: 'Scene' }])
+  assert.equal(parse([0, 2])[1]!.frame, 96000)
+  for (const samples of [[], [-1], [4], [2, 1], [0, 0.000001]]) assert.throws(() => parse(samples))
+  assert.throws(() => parseCues('[{"label":"x","seconds":1e500}]', 192000))
+})

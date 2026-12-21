@@ -19,6 +19,14 @@ describe('Server-side API pagination', () => {
       const all = (await fullRes.json()) as Array<{ id: string }>
       expect(all.length).toBeGreaterThan(20)
 
+      // Moon Gate matches by genre and Last Train by tag.
+      const japanese = await app.request('/api/v3/stems?q=japanese')
+      const matches = await japanese.json() as Array<{ id: string; genre: string }>
+      expect(new Set(matches.map(row => row.genre))).toEqual(new Set(['Japanese', 'City Pop']))
+      const page = await app.request('/api/v3/stems?q=japanese&limit=3')
+      expect(page.headers.get('X-Total-Count')).toBe(String(matches.length))
+      expect(await page.json()).toEqual(matches.slice(0, 3))
+
       const p1 = await app.request('/api/v3/stems?limit=12&offset=0')
       expect(p1.status).toBe(200)
       expect(p1.headers.get('X-Total-Count')).toBe(String(all.length))

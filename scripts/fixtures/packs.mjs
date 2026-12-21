@@ -1,3 +1,5 @@
+import { styles } from './styles.mjs'
+import { playStyle } from './style-voices.mjs'
 import { writeFileSync } from 'node:fs'
 
 // Each bar carries a root offset and a chord quality. Patterns use sixteenth notes.
@@ -39,7 +41,7 @@ const artists = {Maya:'standing-0', Nia:'catalog-nia', Mateo:'catalog-mateo', So
 const rate = 48000
 const sin = cycles => Math.sin(2*Math.PI*cycles)
 
-function render(bpm, root, bars, voice, pattern, slot) {
+function render(bpm, root, bars, voice, pattern, slot, style, melody) {
   const step = 15/bpm
   const samples = new Float64Array(Math.round(rate*step*16*bars.length))
   let seed = bpm
@@ -51,7 +53,8 @@ function render(bpm, root, bars, voice, pattern, slot) {
     }
   }
   const noise = () => (seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648-1
-  bars.forEach(([offset, third], bar) => {
+  if (style) playStyle({play,noise,step,root,bars,voice,pattern,melody})
+  else bars.forEach(([offset, third], bar) => {
     let n=0
     const intervals=[0,third,7,12,7,third,12,7]
     for(let i=0;i<16;i++) {
@@ -102,12 +105,16 @@ function render(bpm, root, bars, voice, pattern, slot) {
 }
 
 export function renderPacks() {
-  return scores.flatMap(([pack,genre,bpm,musicalKey,root,bars,parts]) =>
-    parts.map(([title,artistName,voice,pattern,xlm,flags],slot)=>{
+  const extra = styles.map(([name,genre,bpm,key,root,bars,tags,...parts]) => [
+    name,genre,bpm,key,root,bars,parts.map(([title,voice,pattern,melody],i) =>
+      [title,['Maya','Mateo','Sofia'][i],voice,pattern,[2.5,3,3.5][i],127,melody]),tags
+  ])
+  return [...scores,...extra].flatMap(([pack,genre,bpm,musicalKey,root,bars,parts,tags]) =>
+    parts.map(([title,artistName,voice,pattern,xlm,flags,melody],slot)=>{
       const file=title.toLowerCase().replaceAll(' ','-')
-      const audio=render(bpm,root,bars,voice,pattern,slot)
+      const audio=render(bpm,root,bars,voice,pattern,slot,tags,melody)
       writeFileSync('fixtures/audio/'+file+'.wav',audio)
       return {title,artistName,keyName:artists[artistName],file,genre,bpm,musicalKey,
-        tags:['Pack: '+pack,voice],price:String(xlm*1e7),allowedFlags:flags|256|512}
+        tags:['Pack: '+pack,voice,...(tags ? tags.split(' ') : [])],price:String(xlm*1e7),allowedFlags:flags|256|512}
     }))
 }

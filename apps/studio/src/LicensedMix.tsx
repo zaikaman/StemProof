@@ -1,3 +1,4 @@
+import { Supervisor } from './supervisor/Supervisor'
 import { EditionPanel } from './catalog/EditionPanel'
 import { RequestPermission } from './catalog/Permissions'
 import type { Permission } from '../../../packages/stellar/src/permission'
@@ -296,6 +297,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
   )
   return (
     <Arrangement
+      Supervisor={Supervisor}
       onSelection={onSelection}
       onProject={onProject}
       active={active}
@@ -857,6 +859,8 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
             )
           })()),
           panelOpen: !!panel,
+          offers: activeOffers,
+          review: () => open('review'),
           share: (
             <button
               className={secondary}
