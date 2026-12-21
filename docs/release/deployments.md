@@ -1,4 +1,12 @@
-# Marketplace checkout v2.1 deployment
+# Stellar Testnet deployments
+
+## Private and standing arrangement grants
+
+Protocol 30 profile `testnet-p30-20261221-v3-2` uses [contract CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7](https://lab.stellar.org/r/testnet/contract/CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7). The [WASM upload](https://stellar.expert/explorer/testnet/tx/2a823574b200bda66988799df4a8cc0ba2be8ac6c4a5c33bc22d0149fab670b9) succeeded at ledger 6360650. The [constructor](https://stellar.expert/explorer/testnet/tx/bcef9b51f0290af22c711d3e0538638730f1cd7737cf157f55f1d08fcc266f1c) enrolled the native XLM asset contract at ledger 6360655.
+
+The [deployment record](../../fixtures/trust/private-deployment.json) includes the verified code hash, contract, native asset, ledger and constructor fee in stroops. The contract fetched from Testnet matched the optimized build byte for byte. Run `./scripts/build-contract.ps1 -Check` and compare `target/private-offers/stemproof_arrangement_checkout.wasm` against the record. Historical multitrack orders continue to use `testnet-p30-20261219-v3-1`. The original campaign pair retains the deployment below.
+
+## Marketplace checkout v2.1 deployment
 
 Stellar Testnet Protocol 30, testnet-p30-20261218-v2-1. [Deployment transaction](https://stellar.expert/explorer/testnet/tx/c9b0c5cb692a51968ed9c0ce9cbb0298811e39dbf1b1405bd8f6f5aa82c63924) at ledger 6301544. The [deployment record](../../fixtures/trust/deployment.json) pins the instance used by both fixture purchases.
 

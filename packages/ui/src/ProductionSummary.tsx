@@ -92,35 +92,43 @@ export function ProductionSummary({ data }: { data: Production }) {
       }}
     >
       <summary>Production summary and offline checklist</summary>
-      {data.producer && (
-        <label>
-          Audience
-          <select
-            className="sp-input"
-            value={model.audience}
-            onChange={(e) => {
-              choose(e.target.value === 'Producer')
-              include(false)
-            }}
-          >
-            <option>Client</option>
-            <option>Producer</option>
-          </select>
-        </label>
-      )}
-      {!producer && (
-        <label>
-          <input type="checkbox" checked={tx} onChange={(e) => include(e.target.checked)} /> Include Stellar
-          transaction. Public details can reveal payouts.
-        </label>
-      )}
-      <div className="sp-summary-values" style={{ maxHeight: '19rem', overflow: 'auto' }} tabIndex={0}>
-        {lines.map((line, i) => (
-          <p className="sp-field-hint" key={i}>
-            <strong>{line.split(' / ')[0]}</strong> {line.slice(line.indexOf(' / ') + 3)}
-          </p>
-        ))}
+      <div className="sp-summary-controls">
+        {data.producer && (
+          <label className="sp-summary-select">
+            <span>Audience</span>
+            <select
+              className="sp-input"
+              value={model.audience}
+              onChange={(e) => {
+                choose(e.target.value === 'Producer')
+                include(false)
+              }}
+            >
+              <option>Client</option>
+              <option>Producer</option>
+            </select>
+          </label>
+        )}
+        {!producer && (
+          <label className="sp-summary-check">
+            <input type="checkbox" checked={tx} onChange={(e) => include(e.target.checked)} />
+            <span>Include Stellar transaction. Public details can reveal payouts.</span>
+          </label>
+        )}
       </div>
+      <dl className="sp-summary-values" tabIndex={0}>
+        {lines.map((line, i) => {
+          const split = line.indexOf(' / ')
+          const key = split >= 0 ? line.slice(0, split) : 'Note'
+          const value = split >= 0 ? line.slice(split + 3) : line
+          return (
+            <div className="sp-summary-row" key={i}>
+              <dt>{key}</dt>
+              <dd>{value}</dd>
+            </div>
+          )
+        })}
+      </dl>
       <ExportPair
         key={JSON.stringify(model)}
         name={id}

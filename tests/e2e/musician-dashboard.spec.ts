@@ -7,7 +7,7 @@ import { studioCatalog } from '../setup/dashboard'
 
 test('musician can publish and unlist a recording while historical payouts and offline WAV evidence survive', async ({ page }, info) => {
   test.setTimeout(60000)
-  const { db, app, sql } = await studioCatalog()
+  const { db, app, sql } = await studioCatalog(true)
   try {
     await workspaceHost(page, app)
     await page.setViewportSize({ width: 1280, height: 900 })

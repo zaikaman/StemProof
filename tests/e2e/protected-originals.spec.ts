@@ -3,6 +3,45 @@ import { withDeliveryReplay } from '../setup/deliveryReplay'
 import { readFileSync } from 'node:fs'
 import { test, expect } from './offline'
 
+test('A paid mix waits for archive evidence and completes without another checkout or click', async ({ page }, info) => {
+  test.setTimeout(60000)
+  await withDeliveryReplay(page, info, async ({ allowOriginals, originals }) => {
+    allowOriginals()
+    const { ledger, txHash } = JSON.parse(readFileSync('fixtures/receipts/arrangement/attempt.json', 'utf8'))
+    const requests: string[] = []
+    await page.route('**/v1/receipts/**', route => {
+      const [, profile, hash, bundle] = new URL(route.request().url()).pathname.split('/').slice(2)
+      expect(hash).toBe(txHash)
+      requests.push(bundle ?? route.request().method())
+      if (bundle) return route.fulfill({ path: 'fixtures/receipts/arrangement/proof.json' })
+      if (requests.length === 1) return route.fulfill({ status: 404 })
+      const pending = requests.length === 2
+      return route.fulfill({ status: pending ? 202 : 200, json: {
+        profile, txHash, ledger, reason: null, retryAfterSeconds: pending ? 5 : null,
+        state: pending ? 'waiting_archive' : 'available',
+      } })
+    })
+    await page.goto('http://localhost/?pendingReceipt')
+    await expect(page.getByRole('status')).toContainText('Delivery will continue automatically')
+    const timer = page.getByRole('timer')
+    await expect(timer).toHaveText(/Next check in 0:0[1-5]/)
+    const initial = await timer.innerText()
+    await expect(timer).not.toHaveText(initial)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByRole('button', {name: 'Pause and return to mix'})).toBeEnabled()
+    expect(originals.size).toBe(0)
+    for (const width of [1440, 390, 768, 320]) {
+      await page.setViewportSize({ width, height: 860 })
+      await page.evaluate(dark => document.documentElement.classList.toggle('dark', dark), width === 1440 || width === 320)
+      await page.screenshot({path:info.outputPath('waiting'+width+'.png'), fullPage:true, animations:'disabled'})
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    }
+    await expect(page.getByText(/Verified offline at ledger/)).toBeVisible({ timeout: 15000 })
+    await expect(timer).toHaveCount(0)
+    expect(requests).toEqual(['GET', 'PUT', 'GET', 'bundle'])
+  })
+})
+
 test('Studio auditions previews and only signs the exact historical edition after all originals verify', async ({ page }, info) => {
   test.setTimeout(90000)
   await withDeliveryReplay(page, info, async ({ originals, previews, allowOriginals }) => {

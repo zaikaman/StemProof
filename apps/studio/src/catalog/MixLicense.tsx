@@ -29,11 +29,13 @@ import {
   IconPause,
   IconShieldCheck,
   IconUpload,
+  Pagination,
   SleevePrint,
   SoundField,
   StatusBadge,
   Wave,
   formatAudioTime,
+  usePagination,
 } from '@stemproof/ui'
 import { testnetTxUrl } from '@stemproof/stellar'
 import { formats, normalize } from './audioConvert'
@@ -86,17 +88,54 @@ export function RecordingRow({
       </div>
       <strong className="ar-price">{price === '0' ? 'Yours · 0 XLM' : formatXlm(price) + ' XLM'}</strong>
       {children}
-      <details>
+      <details className="ar-terms-details">
         <summary>License terms</summary>
         <div className="ar-agreement">
-          <p>{row.agreement}</p>
-          {groups}
-          {audition && <ReportRecording id={row.id} multi />}
-          <p>Permitted edits · {edits.join(', ') || 'None'}</p>
-          <p>Ends before {formatUtcSeconds(row.grant.validUntil)}</p>
-          <span>
-            Payout wallet <Fingerprint label={row.title + ' payout wallet'} value={row.grant.payee} />
-          </span>
+          <div className="ar-terms-head">
+            <span className="ar-terms-label">Agreement</span>
+            <StatusBadge tone={edits.length === editRights.length ? 'pass' : edits.length ? 'info' : 'warn'}>
+              {edits.length === editRights.length
+                ? 'All edits allowed'
+                : edits.length
+                  ? `${edits.length} edits allowed`
+                  : 'No edits allowed'}
+            </StatusBadge>
+          </div>
+          <p className="ar-terms-copy">{row.agreement}</p>
+          <div className="ar-terms-section">
+            <span className="ar-terms-label">Permitted edits</span>
+            <div className="ar-terms-chips">
+              {edits.length ? (
+                edits.map((label) => (
+                  <span className="ar-terms-chip" key={label}>
+                    <IconCheck size={11} />
+                    {label}
+                  </span>
+                ))
+              ) : (
+                <span className="ar-terms-chip ar-terms-chip-muted">None</span>
+              )}
+            </div>
+          </div>
+          <div className="ar-terms-meta">
+            <div className="ar-terms-cell">
+              <span className="ar-terms-label">Ends before</span>
+              <span className="ar-terms-value">
+                <IconClock size={12} />
+                {formatUtcSeconds(row.grant.validUntil)}
+              </span>
+            </div>
+            <div className="ar-terms-cell">
+              <span className="ar-terms-label">Payout wallet</span>
+              <Fingerprint label={row.title + ' payout wallet'} value={row.grant.payee} />
+            </div>
+          </div>
+          {(groups || audition) && (
+            <div className="ar-terms-foot">
+              {groups}
+              {audition && <ReportRecording id={row.id} multi />}
+            </div>
+          )}
         </div>
       </details>
     </div>
@@ -162,6 +201,10 @@ export function Catalog({
         (rights & r.grant.allowedFlags) === rights,
     )
     .filter((r) => [r.title, r.artistName, r.genre, r.musicalKey, ...(r.tags ?? [])].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
+  const catalogPage = usePagination(matches, {
+    defaultPageSize: 8,
+    resetKey: [pack, search, stereo, genre, key, bpm, price, rights, saved, collection].join('|'),
+  })
   useEffect(
     () => () => {
       player.current?.pause()
@@ -175,6 +218,10 @@ export function Catalog({
     play('')
     report('')
   }
+  useEffect(() => {
+    if (playing && !catalogPage.items.some(row => row.id === playing)) stop()
+  }, [playing, catalogPage.items])
+
   function listen(row: Listing) {
     stop()
     if (playing === row.id) return
@@ -291,7 +338,7 @@ export function Catalog({
       {!loading && !matches.length && (
         <p>{rows.length ? 'No matches. Try another title or artist.' : 'No recordings to show.'}</p>
       )}
-      {matches.map((row) => {
+      {catalogPage.items.map((row) => {
         const unavailable = isPreviewOnly(row)
         const included = selected.some((s) => s.grant.source === row.grant.source)
         return (
@@ -376,6 +423,23 @@ export function Catalog({
           </RecordingRow>
         )
       })}
+      <Pagination
+        compact
+        page={catalogPage.page}
+        pageSize={catalogPage.pageSize}
+        totalItems={catalogPage.totalItems}
+        onPageChange={(next) => {
+          stop()
+          catalogPage.setPage(next)
+        }}
+        pageSizeOptions={[8, 16, 32]}
+        onPageSizeChange={(next) => {
+          stop()
+          catalogPage.setPageSize(next)
+        }}
+        label="Catalog recordings pagination"
+        itemLabel={['recording', 'recordings']}
+      />
     </>
   )
 }
@@ -1328,6 +1392,10 @@ export function MixRecovery({
 }) {
   const [message, status] = useState('')
   const [busy, wait] = useState(false)
+  const recoveryPage = usePagination(orders, {
+    defaultPageSize: 8,
+    resetKey: account,
+  })
   return (
     <details className="ar-filters">
       <summary>Encrypted purchase recovery</summary>
@@ -1387,11 +1455,20 @@ export function MixRecovery({
         <button className={secondary} disabled={busy}>
           Restore purchase
         </button>
-        {orders.map((o) => (
+        {recoveryPage.items.map((o) => (
           <button className={secondary} key={o.txHash} name="order" value={o.txHash} disabled={busy}>
             Back up {o.brief.label} · {o.txHash.slice(0, 8)}
           </button>
         ))}
+        <Pagination
+          compact
+          page={recoveryPage.page}
+          pageSize={recoveryPage.pageSize}
+          totalItems={recoveryPage.totalItems}
+          onPageChange={recoveryPage.setPage}
+          label="Purchase backups pagination"
+          itemLabel={['purchase', 'purchases']}
+        />
         {message && <p role="status">{message}</p>}
       </form>
     </details>

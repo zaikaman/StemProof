@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Fingerprint, IconArrowLeft, IconCheck, IconExternalLink, StudioHeading } from '@stemproof/ui'
 import { testnetTxUrl } from '@stemproof/stellar'
 import { formatXlm, totalStroops } from '../orders/money'
@@ -12,9 +12,27 @@ const stages = {
   delivery: 'Licensed export',
 }
 
-export function LicenseScreen({ stage, busy, message, error, back, children }: {
+function ReceiptCountdown({ deadline }: { deadline: number }) {
+  const [now, setNow] = useState(Date.now)
+  const seconds = Math.ceil((deadline - now) / 1000)
+  useEffect(() => {
+    if (seconds <= 0) return
+    const nextTick = deadline - (seconds - 1) * 1000
+    const tick = setTimeout(() => setNow(Date.now()), Math.max(1, nextTick - Date.now()))
+    return () => clearTimeout(tick)
+  }, [deadline, seconds, now])
+  return (
+    <span role="timer">
+      {seconds > 0 ? <>Next check in <strong>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</strong></> : 'Checking now…'}
+    </span>
+  )
+}
+
+export function LicenseScreen({ stage, busy, canPause, nextCheck, message, error, back, children }: {
   stage: keyof typeof stages
   busy: boolean
+  canPause?: boolean
+  nextCheck?: number | undefined
   message?: string | undefined
   error?: string | undefined
   back: () => void
@@ -41,8 +59,8 @@ export function LicenseScreen({ stage, busy, message, error, back, children }: {
   return (
     <section className="license-flow" aria-label="Studio licensing">
       <StudioHeading title={stages[stage]} headingRef={heading} actions={
-        <button className="fc-btn fc-btn-secondary" disabled={busy} onClick={back}>
-          <IconArrowLeft size={16} />Back to mix
+        <button className="fc-btn fc-btn-secondary" disabled={busy && !canPause} onClick={back}>
+          <IconArrowLeft size={16} />{busy && canPause ? 'Pause and return to mix' : 'Back to mix'}
         </button>
       }>
         <ol className="license-path" aria-label="Licensing progress">
@@ -54,7 +72,12 @@ export function LicenseScreen({ stage, busy, message, error, back, children }: {
         </ol>
       </StudioHeading>
       <div ref={feedback} className="license-feedback">
-        {message && <p role="status">{message}</p>}
+        {message && (
+          <div className="license-status">
+            <p role="status">{message}</p>
+            {busy && nextCheck !== undefined && <ReceiptCountdown key={nextCheck} deadline={nextCheck} />}
+          </div>
+        )}
         {error && <p role="alert" className="sp-alert sp-alert-fail">{error}</p>}
       </div>
       <div inert={busy} aria-busy={busy}>{children}</div>

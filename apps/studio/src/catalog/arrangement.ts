@@ -1,3 +1,4 @@
+import { privateLicense, type Permission } from '../../../../packages/stellar/src/permission'
 import { backupMix, db, history } from './mixRecovery'
 export { history, backupMix, restoreMix } from './mixRecovery'
 import {
@@ -25,7 +26,7 @@ import {
   arrangementSidecar,
   verifyArrangement,
 } from '@stemproof/generated/stemproof.js'
-import { ARRANGEMENT as net } from '../../../../packages/stellar/src/deployment'
+import { ARRANGEMENT as net, HISTORICAL_ARRANGEMENT as previous } from '../../../../packages/stellar/src/deployment'
 import { getLimits, importRecording, pack, type Session } from '../audio/arrange'
 import { authorize, download, enc, hex, request, trust } from './api'
 import { resolveCheckoutBrief, type Brief } from './brief'
@@ -106,10 +107,10 @@ export function validateListing(row: Listing) {
   )
     throw Error('Could not verify this catalog.')
 }
-const assetUrl = (id: string, suffix: string) => api + 'stems/' + encodeURIComponent(id) + '/' + suffix
+const assetUrl = (id: string, suffix: string, base = api) => base + 'stems/' + encodeURIComponent(id) + '/' + suffix
 export const previewUrl = (row: Listing) => assetUrl(row.id, 'preview')
-async function load(id: string, suffix: string, title: string) {
-  const r = await fetch(assetUrl(id, suffix), { credentials: 'omit', redirect: 'error', cache: 'no-store' })
+async function load(id: string, suffix: string, title: string, base = api) {
+  const r = await fetch(assetUrl(id, suffix, base), { credentials: 'omit', redirect: 'error', cache: 'no-store' })
   if (!r.ok || Number(r.headers.get('Content-Length')) > 24 * 1024 * 1024) throw Error('Recording unavailable.')
   return importRecording(new File([await r.blob()], title))
 }
@@ -180,19 +181,35 @@ export function licenseWindow(stems: Listing[]) {
   return { validFrom, validUntil }
 }
 
+export function applyPermission(row: Listing, permission: Permission, account: string, licensing: Licensing) {
+  const scope = licensing.brief ?? licensing.ids
+  const label = licensing.brief?.label ?? licensing.client.trim() + ' / ' + licensing.campaign.trim()
+  if (!permission.signature || !permission.response || permission.stemId !== row.id ||
+      permission.buyer !== account || permission.campaignId !== scope?.campaignId ||
+      permission.recipientId !== scope.recipientId || permission.label !== label)
+    throw Error('This permission belongs to another buyer, recording or campaign.')
+  const { grant, terms } = privateLicense(row.grant, permission, account, permission.response, permission.signature)
+  return { ...row, grant, agreement: terms.agreement, grantSignature: permission.signature, signedTerms: terms }
+}
+
 export async function purchaseMix(
   session: Session,
   wallet: PayoutWallet,
   licensing: Licensing,
   projectId: string,
   password?: string,
+  permissions: Permission[] = [],
 ) {
   if (!session.sources.length || session.sources.length > 16) throw Error('Choose 1 to 16 licensed recordings.')
-  const stems = session.sources.map((s) => {
+  const originals = session.sources.map((s) => {
     if (!s.listing) throw Error('Choose published recordings for checkout.')
     return s.listing
   })
   const account = wallet.account
+  const stems: (Listing & { signedTerms?: import('@stemproof/stellar').Terms })[] = originals.map(row => {
+    const permission = permissions.find(p => p.stemId === row.id)
+    return permission ? applyPermission(row, permission, account, licensing) : row
+  })
   if (stems.every(s => s.grant.payee === account)) throw Error('Include a paid recording from another wallet.')
   const editor = hex(StrKey.decodeEd25519PublicKey(account))
   const { recipe, packed } = pack(session)
@@ -209,6 +226,12 @@ export async function purchaseMix(
       throw Error(
         title + ' does not allow these edits (' + edits.join(', ') + '). Undo them or choose another recording.',
       )
+    }
+    const signed = stems[i]!.signedTerms
+    if (signed) {
+      if (signed.initialRecipe !== null && signed.initialRecipe !== commitment)
+        throw Error(title + ' was signed for a different arrangement. Request permission again.')
+      return signed
     }
     return {
       salt: randomId(),
@@ -228,7 +251,7 @@ export async function purchaseMix(
     slot,
     grantSignature,
     price: g.payee === account ? '0' : g.minPrice,
-    grantedFlags: g.allowedFlags,
+    grantedFlags: g.allowedFlags & 1023,
     terms: hex(licenseTermsDigest(enc(privateTerms[slot]))),
   }))
   const purchase = { ...context, payer: account, orderId: randomId(), items }
@@ -244,7 +267,7 @@ export async function purchaseMix(
   if (ledger + 2 > JSON.parse(new TextDecoder().decode(setup.policy)).lastLedger)
     throw Error('Refresh the trust policy before checkout.')
   const current = await listings()
-  if (stems.some((s) => !current.some((x) => x.id === s.id && x.grantSignature === s.grantSignature)))
+  if (originals.some((s) => !current.some((x) => x.id === s.id && x.grantSignature === s.grantSignature)))
     throw Error('A listing changed. Refresh the catalog.')
   const saved: Saved = {
     projectId,
@@ -279,15 +302,68 @@ export async function purchaseMix(
 
 export type DeliveryStep = 'receipt' | 'originals' | 'signature'
 
-export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: string, step: DeliveryStep) => void) {
+function pause(seconds: number, signal: AbortSignal) {
+  signal.throwIfAborted()
+  return new Promise<void>((resolve, reject) => {
+    function cancel() {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', cancel)
+      resolve()
+    }, seconds * 1000)
+    signal.addEventListener('abort', cancel, { once: true })
+  })
+}
+
+async function awaitEvidence(profile: string, txHash: string, signal: AbortSignal, status: (message: string, nextCheck: number) => void) {
+  const collector = new ReceiptClient(location.origin)
+  let failures = 0
+  while (true) {
+    signal.throwIfAborted()
+    try {
+      const job = await collector.status(profile, txHash, signal).catch((error) => {
+        if (error instanceof ReceiptError && error.status === 404) return collector.register(profile, txHash, signal)
+        throw error
+      })
+      if (job.state === 'blocked') throw Error('Receipt blocked. Keep the transaction hash for recovery.')
+      if (job.state === 'available') return await collector.bundle(profile, txHash, signal)
+      failures = 0
+      const seconds = Math.max(5, Math.min(120, job.retryAfterSeconds ?? 0))
+      status({
+        pending_rpc: 'Waiting for Stellar to index the transaction.',
+        waiting_archive: 'Waiting for the Stellar archive. This can take a few minutes.',
+        assembling: 'Preparing verification evidence.',
+      }[job.state], Date.now() + seconds * 1000)
+      await pause(seconds, signal)
+    } catch (error) {
+      signal.throwIfAborted()
+      const temporary = error instanceof ReceiptError
+        ? error.status === 429 || error.status >= 500
+        : error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')
+      if (!temporary || ++failures > 5) throw error
+      const retry = error instanceof ReceiptError ? error.retryAfterSeconds : null
+      const seconds = Math.max(5 * 2 ** (failures - 1), Math.min(120, retry ?? 0))
+      status('Reconnecting to the receipt service.', Date.now() + seconds * 1000)
+      await pause(seconds, signal)
+    }
+  }
+}
+
+export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: string, step: DeliveryStep, nextCheck?: number) => void,
+  signal = new AbortController().signal) {
   const { order, txHash, digest, ids, setup, brief, recipe } = saved
+  const profile = order.profile
+  const api = profile === previous.epoch ? '/api/v3/history/' : '/api/v3/'
   const { purchase, privateTerms } = order
   if (wallet.account !== purchase.payer || hex(licenseOrderDigest(enc(purchase))) !== digest)
     throw Error('Check the paying wallet and order.')
   if (saved.state === 'failed') throw Error('This checkout failed.')
   let confirmed = saved.state === 'settled'
-  if (!confirmed) {
-    const attempt = await lookup(order, txHash, digest)
+  while (!confirmed) {
+    const attempt = await lookup(order, txHash, digest, signal)
+    signal.throwIfAborted()
     if (attempt) {
       if (attempt.stage !== 'confirmed') {
         await db.orders.update(txHash, { state: 'failed' })
@@ -318,8 +394,12 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
             throw Error('Checkout expired without payment.')
           }
         }
-        throw Error('Waiting for confirmation. Check this transaction again before paying.')
+        const seconds = 5
+        progress('Waiting for payment confirmation.', 'receipt', Date.now() + seconds * 1000)
+        await pause(seconds, signal)
+        continue
       }
+      break
     }
   }
   const payment = confirmed ? 'Payment confirmed' : 'Catalog order located'
@@ -330,24 +410,12 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
       ' paid recordings. Checking ledger evidence…',
     'receipt',
   )
-  const collector = new ReceiptClient(location.origin)
-  let proof = saved.proof
-  if (!proof) {
-    const job = await collector.status(profile, txHash).catch((error) => {
-      if (error instanceof ReceiptError && error.status === 404) return collector.register(profile, txHash)
-      throw error
-    })
-    if (job.state !== 'available')
-      throw Error(
-        job.state === 'blocked'
-          ? 'Receipt blocked. Keep the transaction hash for recovery.'
-          : payment + '. Verification evidence is being prepared. Reopen this order in a few minutes.',
-      )
-    proof = await collector.bundle(profile, txHash)
-  }
+  const proof = saved.proof ?? await awaitEvidence(profile, txHash, signal, (message, nextCheck) =>
+    progress(payment + '. ' + message + ' Delivery will continue automatically.', 'receipt', nextCheck))
 
   const sources = []
   for (const [i, id] of ids.entries()) {
+    signal.throwIfAborted()
     progress(
       payment +
         ' · Evidence available · ' +
@@ -360,8 +428,9 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
       'originals',
     )
     const auth = await authorize(wallet, 'download_original', id)
+    signal.throwIfAborted()
     const query = new URLSearchParams({ mode: 'buyer', payer: wallet.account, orderId: purchase.orderId, ...auth })
-    const source = await load(id, 'original?' + query, id)
+    const source = await load(id, 'original?' + query, id, api)
     if (source.id !== purchase.items[i]?.source) throw Error('The delivered recording does not match the license.')
     sources.push(source)
   }
@@ -379,7 +448,9 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
     sources.length + ' originals verified. Sign the lossless edition to bind this arrangement to the receipt.',
     'signature',
   )
+  signal.throwIfAborted()
   edition.signature = await wallet.signApproval('sign edition', hex(arrangementEditionDigest(enc(manifest))))
+  signal.throwIfAborted()
   const backup = arrangementSidecar(enc(manifest), packed, proof)
   const ledger = verifyArrangement(wav, backup, enc(brief), setup.policy, setup.validators)
   const evidence={editionDigest:hex(arrangementEditionDigest(enc(manifest))),masterDigest:edition.masterDigest,ledger}

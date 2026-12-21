@@ -3,12 +3,17 @@ import { useEffect, useState } from 'react'
 import {
   Dialog,
   Fingerprint,
+  IconCheck,
+  IconClock,
   IconFavorite,
   IconPause,
   IconPlay,
   ListRowsSkeleton,
+  Pagination,
   StatusBadge,
   formatAudioTime,
+  formatUtcSeconds,
+  usePagination,
 } from '@stemproof/ui'
 import {
   camelotForKey,
@@ -21,7 +26,7 @@ import {
 import { formatXlm } from '../orders/money'
 import type { AuditionController } from './useAudition'
 
-import { type Listing as Stem, packName, validateListing } from '../catalog/arrangement'
+import { type Listing as Stem, editRights, packName, validateListing } from '../catalog/arrangement'
 
 type MusicianProfileData = Omit<Profile, 'stems'> & { stems: Stem[] }
 async function getMusicianProfile(wallet: string): Promise<MusicianProfileData> {
@@ -57,6 +62,10 @@ export function MusicianProfile({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [retryCount, setRetryCount] = useState(0)
+  const stemsPage = usePagination(data?.stems ?? [], {
+    defaultPageSize: 6,
+    resetKey: wallet ?? '',
+  })
 
   useEffect(() => {
     if (!wallet) {
@@ -85,6 +94,11 @@ export function MusicianProfile({
       closed = true
     }
   }, [wallet, retryCount])
+
+  useEffect(() => {
+    if (wallet && data && audition.activeId && !stemsPage.items.some(stem => stem.id === audition.activeId))
+      audition.stop()
+  }, [wallet, data, audition.activeId, audition.stop, stemsPage.items])
 
   return (
     <Dialog.Root
@@ -162,7 +176,7 @@ export function MusicianProfile({
                   <p className="sp-field-hint">No active listings for this wallet right now.</p>
                 ) : (
                   <ul className="mp-profile-list">
-                    {data.stems.map((stem) => {
+                    {stemsPage.items.map((stem) => {
                       const self = isSelfOwned(stem, viewerWallet)
                       const previewOnly = isPreviewOnly(stem)
                       const isActive = audition.activeId === stem.id
@@ -203,8 +217,29 @@ export function MusicianProfile({
                               </div>
                               <details className="mp-rights">
                                 <summary>{previewOnly && <StatusBadge tone="warn">Preview only</StatusBadge>} {previewOnly ? 'Terms' : 'License terms'}</summary>
-                                {previewOnly && <p>Checkout requires permission to distribute the mix and hand off the source recording.</p>}
-                                <p className="terms-copy">{stem.agreement}</p>
+                                <div className="mp-terms-sheet">
+                                  {previewOnly && (
+                                    <p className="mp-terms-warn">
+                                      Checkout requires permission to distribute the mix and hand off the source recording.
+                                    </p>
+                                  )}
+                                  <p className="terms-copy">{stem.agreement}</p>
+                                  <div className="mp-terms-group">
+                                    <span className="mp-terms-label">Permitted edits</span>
+                                    <div className="mp-terms-chips">
+                                      {editRights.filter(([bit]) => stem.grant.allowedFlags & bit).map(([, label]) => (
+                                        <span className="mp-terms-chip mp-terms-chip-pass" key={label}>
+                                          <IconCheck size={10} />
+                                          {label}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                  <div className="mp-terms-expiry">
+                                    <IconClock size={12} />
+                                    <span>Ends before {formatUtcSeconds(stem.grant.validUntil)}</span>
+                                  </div>
+                                </div>
                               </details>
                               {isActive && (
                                 <p className="mp-audition-time" role="status">
@@ -251,6 +286,17 @@ export function MusicianProfile({
                     })}
                   </ul>
                 )}
+                <Pagination
+                  compact
+                  page={stemsPage.page}
+                  pageSize={stemsPage.pageSize}
+                  totalItems={stemsPage.totalItems}
+                  onPageChange={stemsPage.setPage}
+                  pageSizeOptions={[6, 12, 24]}
+                  onPageSizeChange={stemsPage.setPageSize}
+                  label="Published stems pagination"
+                  itemLabel={['stem', 'stems']}
+                />
               </div>
             </div>
           )}

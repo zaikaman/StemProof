@@ -13,6 +13,18 @@ The [v2.1 deployment](deployments.md) at `CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNB
 
 See the [rehearsal](../acceptance/marketplace.md) and [walkthrough](../../README.md#work-with-a-new-campaign). Marketplace and Dashboard report catalog data. Studio’s RPC report is provisional until archive verification. Client approval records a decision about a version. Check the signed file against the client’s independently supplied brief.
 
+## December 21 negotiated checkout on Stellar Testnet
+
+The [private checkout](https://stellar.expert/explorer/testnet/tx/870491270f7685dfc73fef1894cfb77b74412b6910f4d6a762897a92789f8c37) settled at ledger 6360708 on the [December 21 deployment](deployments.md). The producer requested recuts for 6 XLM on a new musician listing of Golden Chords priced publicly at 3.5 XLM. The musician signed a 7 XLM counteroffer. The producer accepted it and paid 11 XLM plus a 230,197 stroop network fee. RPC transaction metadata confirmed all three balance increases.
+
+| Recording | Testnet payee | XLM |
+| --- | --- | ---: |
+| Drums | `GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4` | 2 |
+| Bass | `GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM` | 2 |
+| Golden Chords | `GAP2E23VFQF2XJJGVH37VVIWBAGPDHO5K2YQXXZ2SJT5SS7TWDG5ZCYU` | 7 |
+
+This [controlled rehearsal](../acceptance/private-permissions.md) used two browser profiles and a disposable workspace service. The ledger proves settlement. The negotiation and agreement text remain off chain.
+
 ## December 19 multitrack checkout on Stellar Testnet
 
 The [deployment](https://stellar.expert/explorer/testnet/tx/ed1e3946fd57141f2a647b64420edccfb2f2ceef90f6889e013cab362b1036b7) created contract `CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF` at ledger 6334216. The build compares its optimized WASM hash with the deployment pin and checks the shared checkout interface.

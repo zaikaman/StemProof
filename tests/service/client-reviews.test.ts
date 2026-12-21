@@ -125,6 +125,12 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
     expect((await app.request(base + '?wallet=' + owner.publicKey())).status).toBe(403)
     const list = await app.request(base + '?' + new URLSearchParams(await auth('list_reviews')))
     const reviews = await list.json()
+    const page = await app.request(base + '?' + new URLSearchParams({
+      ...await auth('list_reviews'), limit: '1', offset: '0',
+    }))
+    expect(page.status).toBe(200)
+    expect(page.headers.get('X-Total-Count')).toBe(String(reviews.length))
+    expect(await page.json()).toEqual(reviews.slice(0, 1))
     expect(reviews[0]).toMatchObject({ commentCount: 1, comments: [note], status: 'approved' })
     expect(reviews[0].decisions).toMatchObject([{status:'changes_requested',versionId},{status:'approved',versionId}])
     const accepted=reviews[0].decisions[1].receipt

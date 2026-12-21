@@ -75,8 +75,8 @@ test('multitrack catalog keeps previews, local drafts and license costs distinct
     await page.setViewportSize({width:1440,height:860})
     await page.getByRole('link',{name:'Marketplace',exact:true}).click()
     await page.getByRole('link',{name:'Browse recordings'}).click()
-    await expect(button('In mix')).toHaveCount(1)
     await packs.selectOption('First Session')
+    await expect(button('In mix')).toHaveCount(1)
     await check('marketplace')
     for (let count=2; count<=3; count++) {
       await button('Add to project').first().click()

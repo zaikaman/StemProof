@@ -33,6 +33,20 @@ test('private ownership queue separates reports, moderation and reporter outcome
     vi.stubEnv('REPORT_OPERATORS', operator.publicKey())
     expect((await queue(other)).status).toBe(403)
     expect(await (await queue(operator)).json()).toMatchObject([{ id: item.id, statement }])
+    for (const [path, action, pair] of [
+      ['reports', 'list_reports', reporter],
+      ['reports/queue', 'review_reports', operator],
+    ] as const) {
+      const page = await post(path, { ...(await proof(pair, action)), limit: 1, offset: 0 })
+      expect(page.status, path).toBe(200)
+      expect(page.headers.get('X-Total-Count')).toBe('1')
+      expect(page.headers.get('X-Has-More')).toBe('0')
+      const data = await page.json()
+      expect(data.reports ?? data).toMatchObject([{ id: item.id }])
+      const next = await post(path, { ...(await proof(pair, action)), offset: 1 })
+      const end = await next.json()
+      expect(end.reports ?? end).toEqual([])
+    }
     const resolution = 'Contact the publisher',
       internal = 'Operator only'
     const close = async (pair: typeof reporter) =>
@@ -60,4 +74,4 @@ test('private ownership queue separates reports, moderation and reporter outcome
     vi.unstubAllEnvs()
     await db.close()
   }
-})
+}, 30000)

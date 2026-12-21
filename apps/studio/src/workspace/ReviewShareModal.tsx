@@ -2,7 +2,7 @@ import { PreviewPermission } from '@stemproof/ui'
 import { Activity } from './Activity'
 import { DeliveryStatus } from '@stemproof/ui'
 import { useEffect, useRef, useState } from 'react'
-import { Select, SleevePrint, Unavailable, formatAudioTime, IconX, purchaseFileName, reviewStatus, fetchReview, type ProducerReview, type ReviewLink } from '@stemproof/ui'
+import { Pagination, Select, SleevePrint, Unavailable, formatAudioTime, IconX, purchaseFileName, reviewStatus, fetchReview, usePagination, type ProducerReview, type ReviewLink } from '@stemproof/ui'
 import { WorkspaceFile } from './WorkspaceFile'
 import { renderMix, review } from '@stemproof/generated/stemproof.js'
 import type { PayoutWallet } from '@stemproof/stellar'
@@ -65,7 +65,11 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
   const [copied, copy] = useState(false)
-  const selected = saved.filter(v => ids.includes(v.id))
+  const savedPage = usePagination(saved, { defaultPageSize: 6, resetKey: project.id })
+  const rowsPage = usePagination(rows, { defaultPageSize: 6, resetKey: project.id })
+  // Show recent versions first, but preserve chronological delivery indexes.
+  const selected = saved.filter(v => ids.includes(v.id)).reverse()
+  const offPage = selected.filter(v => !savedPage.items.includes(v))
   const matches = selected.flatMap((v, deliveryIndex) => orders.filter(j =>
     j.account === wallet.account && j.proof && j.attempt?.stage === 'confirmed' &&
     j.stems.every((s, i) => s.id === v.stemIds[i]) && hex(encodeArrangement(j.mix, 0)) === hex(recipe(v)) &&
@@ -83,9 +87,8 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
     const node = dialog.current!
     node.showModal()
     void versions(project.id).then(history => {
-      const ascending = history.reverse()
-      setSaved(ascending)
-      select(ascending.slice(-2).map(v => v.id))
+      setSaved(history)
+      select(history.slice(0, 2).map(v => v.id))
     }).catch(() => fail('Could not read saved versions. Check browser storage.'))
     return () => node.close()
   }, [project.id])
@@ -161,7 +164,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
         <p className="sp-field-hint">Copy this link before closing. It won’t be shown again.</p>
       </> : saved.length ? <>
         <div className="pw-version-count"><strong>Saved versions</strong><span>{ids.length} selected · Up to 6</span></div>
-        <ol className="pw-review-versions">{saved.map(v => <li key={v.id}>
+        <ol className="pw-review-versions">{savedPage.items.map(v => <li key={v.id}>
           <label className="pw-choice"><input type="checkbox" checked={ids.includes(v.id)}
             disabled={ids.length >= 6 && !ids.includes(v.id)} onChange={e => {
               select(e.target.checked ? [...ids, v.id] : ids.filter(id => id !== v.id))
@@ -173,6 +176,20 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
             </span>
           </label>
         </li>)}</ol>
+        <Pagination
+          compact
+          page={savedPage.page}
+          pageSize={savedPage.pageSize}
+          totalItems={savedPage.totalItems}
+          onPageChange={savedPage.setPage}
+          label="Saved versions pagination"
+          itemLabel={['version', 'versions']}
+        />
+        {offPage.length > 0 && (
+          <p className="sp-field-hint" role="status">
+            Also sharing {offPage.map(v => 'V' + v.versionNumber + ' · ' + v.label).join(', ')}
+          </p>
+        )}
         <PreviewPermission allowed={previewAllowed} set={permit}/>
 <label>Expires after<Select value={hours} onChange={e => setHours(+e.target.value)}>
           {[1, 24, 72, 168, 336].map(h => <option key={h} value={h}>{h === 1 ? '1 hour' : h === 24 ? '1 day' : h / 24 + ' days'}</option>)}
@@ -199,7 +216,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
         setRows(list)
         if (!list.length) fail('No links for this wallet yet.')
       })}>Refresh all links with wallet</button>
-      {rows.map(r => {
+      {rowsPage.items.map(r => {
         const tag = (id: string | null) => {
           const version = r.versions.find(v => v.id === id)
           return version ? `V${version.versionNumber} · ${version.label}` : undefined
@@ -228,6 +245,15 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
           </div>
         </section>
       })}
+      <Pagination
+        compact
+        page={rowsPage.page}
+        pageSize={rowsPage.pageSize}
+        totalItems={rowsPage.totalItems}
+        onPageChange={rowsPage.setPage}
+        label="Client feedback links pagination"
+        itemLabel={['link', 'links']}
+      />
     </fieldset>
   </dialog>
 }

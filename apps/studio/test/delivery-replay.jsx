@@ -17,17 +17,21 @@ async function replay() {
   const bytes = async path => new Uint8Array(await (await fetch('/' + path)).arrayBuffer())
   const json = async path => (await fetch('/fixtures/' + path)).json()
   initSync({ module: await bytes('generated/stemproof_bg.wasm') })
-  if (location.search === '?studioDelivery') {
-    const { collect, listings, preview } = await import('../src/catalog/arrangement')
+  if (location.search === '?studioDelivery' || location.search === '?pendingReceipt') {
+    const { collect } = await import('../src/catalog/arrangement')
     const { db } = await import('../src/catalog/mixRecovery')
     const { MixDownloads } = await import('../src/catalog/MixLicense')
     const { licenseOrderDigest, arrangementEditionDigest } = await import('@stemproof/generated/stemproof.js')
     const manifest = await json('receipts/arrangement/manifest.json')
     const { purchase, privateTerms, edition } = manifest
     const policy = await bytes('fixtures/receipts/arrangement/policy.json')
-    const catalog = await listings()
+    const catalog = await (await fetch('/api/v3/history/stems?checkout=1')).json()
     const recordings = purchase.items.map(item => catalog.find(s => s.grantSignature === item.grantSignature))
-    await Promise.all(recordings.map(preview))
+    await Promise.all(recordings.map(async row => {
+      const response = await fetch('/api/v3/history/stems/' + row.id + '/preview')
+      if (!response.ok) throw Error('Historical preview unavailable')
+      await response.arrayBuffer()
+    }))
     const saved = {
       artists: recordings.map(r => r.artistName),
       titles: recordings.map(r => r.title),
@@ -36,7 +40,8 @@ async function replay() {
       order: { purchase, privateTerms, profile: JSON.parse(new TextDecoder().decode(policy)).epoch },
       setup: { policy, validators: await bytes('fixtures/trust/validators.toml') },
       recipe: Uint8Array.fromHex(edition.recipe), ids: recordings.map(r => r.id),
-      proof: await bytes('fixtures/receipts/arrangement/proof.json'), brief: await json('receipts/arrangement/brief.json'),
+      proof: location.search === '?pendingReceipt' ? undefined : await bytes('fixtures/receipts/arrangement/proof.json'),
+      brief: await json('receipts/arrangement/brief.json'),
     }
     await db.orders.put(saved)
     // Replay only the captured signature. Changed editions have no signing key here.
@@ -52,15 +57,15 @@ async function replay() {
     const root = createRoot(document.body)
     const resume = async () => {
       let step = 'receipt'
-      function showProgress(message, error) {
+      function showProgress(message, error, nextCheck) {
         root.render(createElement('main', {className: 'fc-frame sg'},
-          createElement(LicenseScreen, {stage: 'preparing', message, error, busy: !error, back: () => history.back()},
+          createElement(LicenseScreen, {stage: 'preparing', message, error, nextCheck, busy: !error, canPause: step === 'receipt', back: () => history.back()},
             createElement(DeliveryProgress, {order: saved, busy: !error, step, resume}))))
       }
       try {
-        const files = await collect(saved, wallet, (message, next) => {
+        const files = await collect(saved, wallet, (message, next, deadline) => {
           step = next
-          showProgress(message)
+          showProgress(message, undefined, deadline)
         })
         root.render(createElement('main', {className: 'fc-frame sg'},
           createElement(LicenseScreen, {stage: 'delivery', back: () => history.back()},
@@ -136,6 +141,9 @@ async function replay() {
     await activate(project)
     const alternate = structuredClone(project)
     alternate.arrangement.tracks[1].gainQ16 /= 2
+    if (location.search === '?versionPages') {
+      for (let i = 1; i <= 6; i++) await saveVersion(alternate, 'Early take ' + i)
+    }
     await saveVersion(alternate, 'Soft bass')
     await saveVersion(project, 'Full mix')
     document.body.className = 'fc-frame sg'

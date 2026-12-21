@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { reviewRequest, reviewStatus, type Feedback } from './clientReviews'
+import { Pagination, usePagination } from './Pagination'
 
 export function saveEvidence(name: string, data: BlobPart, type: string) {
   const link = document.createElement('a')
@@ -60,6 +61,43 @@ export function ExportPair({
       </button>
       {error && <span role="alert">{error}</span>}
     </div>
+  )
+}
+
+function HistoryVersionEntries({
+  version: v,
+  prior,
+  entries,
+}: {
+  version: Feedback['versions'][number]
+  prior: Feedback['versions'][number] | undefined
+  entries: { date: string; id: string; content: React.ReactNode }[]
+}) {
+  const paged = usePagination(entries, { defaultPageSize: 10, resetKey: v.id })
+  return (
+    <section>
+      <h4>
+        V{v.versionNumber} · {v.label} · {v.durationSeconds.toFixed(1)} s
+      </h4>
+      {prior && prior.durationSeconds !== v.durationSeconds && (
+        <p>Previous length · {prior.durationSeconds.toFixed(1)} s</p>
+      )}
+      {v.notes && <p>Producer note · {v.notes}</p>}
+      {paged.items.map((x) => (
+        <div key={x.id}>
+          <time>{new Date(x.date).toLocaleString()}</time> · {x.content}
+        </div>
+      ))}
+      <Pagination
+        compact
+        page={paged.page}
+        pageSize={paged.pageSize}
+        totalItems={paged.totalItems}
+        onPageChange={paged.setPage}
+        label={`V${v.versionNumber} history pagination`}
+        itemLabel={['entry', 'entries']}
+      />
+    </section>
   )
 }
 
@@ -156,20 +194,7 @@ export function ReviewHistory({
             })),
         ].sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || a.id.localeCompare(b.id))
         return (
-          <section key={v.id}>
-            <h4>
-              V{v.versionNumber} · {v.label} · {v.durationSeconds.toFixed(1)} s
-            </h4>
-            {prior && prior.durationSeconds !== v.durationSeconds && (
-              <p>Previous length · {prior.durationSeconds.toFixed(1)} s</p>
-            )}
-            {v.notes && <p>Producer note · {v.notes}</p>}
-            {entries.map((x) => (
-              <div key={x.id}>
-                <time>{new Date(x.date).toLocaleString()}</time> · {x.content}
-              </div>
-            ))}
-          </section>
+          <HistoryVersionEntries key={v.id} version={v} prior={prior} entries={entries} />
         )
       })}
       {error && <p role="alert">{error}</p>}

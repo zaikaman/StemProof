@@ -480,3 +480,10 @@ html.still .proj-art-stack .proj-art-tile {
 html.still a.mix-entry.proj-entry[href]:hover .proj-art-stack .proj-art-tile {
   transform: none;
 }
+
+.proj-pagination-wrap {
+  padding: 0 20px 12px;
+}
+.proj-pagination-wrap .sp-pagination {
+  margin-top: 0;
+}

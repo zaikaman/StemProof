@@ -193,3 +193,20 @@ ALTER TABLE recording_reports ADD COLUMN IF NOT EXISTS reviewed_by text;
 ALTER TABLE recording_reports ADD COLUMN IF NOT EXISTS resolution text;
 ALTER TABLE recording_reports ADD COLUMN IF NOT EXISTS internal_note text;
 ALTER TABLE review_links ADD COLUMN IF NOT EXISTS edition_digest text;
+
+CREATE TABLE IF NOT EXISTS license_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  stem_id uuid NOT NULL REFERENCES catalog_stems(id),
+  buyer text NOT NULL,
+  request jsonb NOT NULL,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','countered','declined','expired')),
+  response jsonb,
+  grant_signature text UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  answered_at timestamptz,
+  CHECK ((status IN ('accepted','countered')) = (response IS NOT NULL)),
+  CHECK ((status IN ('accepted','countered')) = (grant_signature IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS license_request_pending
+ ON license_requests(stem_id,buyer,(request->>'campaignId'),(request->>'recipientId')) WHERE status='pending';
+CREATE INDEX IF NOT EXISTS license_request_inbox ON license_requests(stem_id,created_at DESC);

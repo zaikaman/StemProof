@@ -14,6 +14,7 @@ import {
   IconUpload,
   IconWallet,
   PageSkeleton,
+  Pagination,
   SleevePrint,
   SoundField,
   StatusBadge,
@@ -21,6 +22,7 @@ import {
   ViewTabs,
   formatAudioTime,
   reviewStatus,
+  usePagination,
   type BadgeTone,
   type ProducerReview,
 } from '@stemproof/ui'
@@ -28,6 +30,7 @@ import { useWallet } from '../wallet/WalletContext'
 import { download, enc, listProducerReviews } from '../catalog/api'
 import { history } from '../catalog/mixRecovery'
 import { newBriefIds, readBriefFile, validateBrief, type Brief } from '../catalog/brief'
+import { duration } from '../audio/arrange'
 import { formatXlm, parseXlm } from '../orders/money'
 import { fresh, list, projectWriter } from '../timeline/projects'
 import { Overview } from '../timeline/Overview'
@@ -255,13 +258,155 @@ function PlanForm({ scope, current, done }: { scope: string; current?: Campaign;
   )
 }
 
+function safeParseXlm(value?: string): bigint | undefined {
+  if (!value) return undefined
+  try {
+    return parseXlm(value)
+  } catch {
+    return undefined
+  }
+}
+
+function campaignHealth(c: Campaign, hasWallet: boolean, nowSec: number) {
+  const roots = c.mixes.filter((m) => !m.parent)
+  const activeMixes = roots.filter((m) => !m.archivedAt)
+  const { spent, payees } = payments(c.orders)
+  const budget = safeParseXlm(c.plan?.budget)
+  const overBudget = hasWallet && budget !== undefined && spent > budget
+  const settledOrders = c.orders.filter((o) => o.state === 'settled')
+  const hasFailed = c.orders.some((o) => o.state === 'failed')
+  const hasPending = c.orders.some((o) => o.state === 'pending')
+  const hasLicenseIssue = settledOrders.some((o) => {
+    const rights = delivery(o, c.brief, undefined, nowSec).rights
+    return rights === 'Check brief' || rights === 'Expired'
+  })
+  const needsEvidence = settledOrders.some((o) => !(o.proof?.length && o.editionDigest && o.masterDigest && o.ledger))
+
+  let rail: 'pass' | 'warn' | 'fail' | 'neutral' = 'neutral'
+  let badge: { tone: BadgeTone; label: string } = { tone: 'neutral', label: 'Brief saved' }
+
+  if (hasWallet && overBudget) {
+    rail = 'fail'
+    badge = { tone: 'fail', label: 'Over budget' }
+  } else if (hasWallet && hasFailed) {
+    rail = 'fail'
+    badge = { tone: 'fail', label: 'Payment failed' }
+  } else if (hasWallet && hasLicenseIssue) {
+    rail = 'fail'
+    badge = { tone: 'fail', label: 'Check license' }
+  } else if (hasWallet && hasPending) {
+    rail = 'warn'
+    badge = { tone: 'warn', label: 'Payment pending' }
+  } else if (hasWallet && needsEvidence) {
+    rail = 'warn'
+    badge = { tone: 'warn', label: 'Needs evidence' }
+  } else if (hasWallet && settledOrders.length > 0) {
+    rail = 'pass'
+    badge = { tone: 'pass', label: 'Licensed' }
+  } else if (activeMixes.length > 0) {
+    badge = { tone: 'neutral', label: 'In progress' }
+  } else if (roots.length > 0) {
+    badge = { tone: 'neutral', label: 'Archived' }
+  }
+
+  return {
+    mixCount: roots.length,
+    activeMixCount: activeMixes.length,
+    spent,
+    payees,
+    budget,
+    overBudget,
+    rail,
+    badge,
+  }
+}
+
+function CampaignArt({ campaign: c }: { campaign: Campaign }) {
+  const slipIds =
+    c.orders.length > 0
+      ? c.orders.slice(0, 2).map((o) => o.editionDigest ?? o.digest ?? o.txHash)
+      : c.mixes
+          .filter((m) => !m.parent)
+          .slice(0, 2)
+          .map((m) => m.session.sources[0]?.id ?? m.id)
+
+  if (!slipIds.length) {
+    return (
+      <div className="cp-art cp-art-single" aria-hidden="true">
+        <SleevePrint id={c.id} />
+      </div>
+    )
+  }
+
+  return (
+    <div className="cp-art cp-art-folio" data-count={slipIds.length} aria-hidden="true">
+      {slipIds.map((id, idx) => (
+        <div className="cp-art-slip" key={id + '-' + idx}>
+          <SleevePrint id={id} />
+        </div>
+      ))}
+      <div className="cp-art-cover">
+        <SleevePrint id={c.id} />
+      </div>
+    </div>
+  )
+}
+
+function CampaignReviewComments({
+  review: r,
+  comments,
+}: {
+  review: ProducerReview
+  comments: ProducerReview['comments']
+}) {
+  const paged = usePagination(comments, { defaultPageSize: 8, resetKey: r.id })
+  if (!comments.length) return null
+  return (
+    <div className="cp-comments">
+      {paged.items.map((k) => (
+        <div className="cp-comment" key={k.id}>
+          <div className="cp-comment-head">
+            <strong>{r.versions.find((v) => v.id === k.versionId)?.label}</strong>
+            <span className="cp-id-pill">{formatAudioTime(k.timestampMs / 1000)}</span>
+            <span className="cp-muted">{k.authorName}</span>
+          </div>
+          <p>{k.body}</p>
+        </div>
+      ))}
+      <Pagination
+        compact
+        page={paged.page}
+        pageSize={paged.pageSize}
+        totalItems={paged.totalItems}
+        onPageChange={paged.setPage}
+        label="Open review comments pagination"
+        itemLabel={['comment', 'comments']}
+      />
+    </div>
+  )
+}
+
+function PayoutSplit({ payees }: { payees: Map<string, bigint> }) {
+  const entries = Array.from(payees.entries()).filter(([, amount]) => amount > 0n)
+  if (entries.length < 2) return null
+  return (
+    <div className="cp-split" aria-hidden="true">
+      {entries.map(([addr, amount], i) => (
+        <span key={addr} data-slot={i % 3} style={{ flexGrow: Number(amount) }} />
+      ))}
+    </div>
+  )
+}
+
 export default function Campaigns({ scope, selected }: { scope: string; selected: string | null }) {
   const { wallet, setPickerOpen } = useWallet()
   const [data, set] = useState<Data>()
   const [error, fail] = useState(false)
   const [creating, create] = useState(false)
   const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<'all' | 'orders' | 'drafts'>('all')
   const [revision, refresh] = useState(0)
+  const [nowSec] = useState(() => Math.floor(Date.now() / 1000))
   useEffect(() => {
     const update = () => refresh((n) => n + 1)
     window.addEventListener('stemproof-mix-saved', update)
@@ -281,6 +426,24 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
   }, [scope, wallet?.account, revision])
 
   const current = data?.groups.find((g) => g.id === selected)
+  const term = query.trim().toLowerCase()
+  const withOrdersCount = data?.groups.filter((c) => c.orders.length > 0).length ?? 0
+  const draftsCount = (data?.groups.length ?? 0) - withOrdersCount
+  const showFilter = !!wallet && withOrdersCount > 0 && draftsCount > 0
+  const activeFilter = showFilter ? filter : 'all'
+  const matches = (data?.groups ?? []).filter((c) => {
+    if (activeFilter === 'orders' && c.orders.length === 0) return false
+    if (activeFilter === 'drafts' && c.orders.length > 0) return false
+    if (!term) return true
+    return [c.brief.label, c.id, c.brief.recipientId, c.plan?.requirements ?? '']
+      .join(' ')
+      .toLowerCase()
+      .includes(term)
+  })
+  const campaignsPage = usePagination(matches, {
+    defaultPageSize: 10,
+    resetKey: `${scope}|${activeFilter}|${term}`,
+  })
 
   if (error) {
     return (
@@ -327,10 +490,7 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
     )
   }
 
-  const term = query.trim().toLowerCase()
-  const matches = term
-    ? data.groups.filter((c) => [c.brief.label, c.id, c.brief.recipientId].join(' ').toLowerCase().includes(term))
-    : data.groups
+  const matchedSpend = wallet ? matches.reduce((sum, c) => sum + payments(c.orders).spent, 0n) : 0n
 
   return (
     <>
@@ -338,11 +498,17 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
         title="Campaigns"
         actions={
           <div className="cp-tools">
-            {!wallet && location.protocol !== 'file:' && (
-              <button className={secondary} onClick={() => setPickerOpen(true)}>
-                <IconWallet size={14} />
-                Connect paying wallet
-              </button>
+            {wallet ? (
+              <a className={secondary} href="#library">
+                Purchased library
+              </a>
+            ) : (
+              location.protocol !== 'file:' && (
+                <button className={secondary} onClick={() => setPickerOpen(true)}>
+                  <IconWallet size={14} />
+                  Connect paying wallet
+                </button>
+              )
             )}
             {!creating && (
               <button className={primary} onClick={() => create(true)}>
@@ -377,7 +543,7 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
                 type="search"
                 className="sp-input"
                 aria-label="Search campaigns"
-                placeholder="Search campaigns or clients"
+                placeholder="Search campaigns, clients or requirements"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -387,10 +553,31 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
                 Clear search
               </button>
             )}
+            <span className="cp-count" role="status">
+              {matches.length} {matches.length === 1 ? 'campaign' : 'campaigns'}
+              {wallet && matchedSpend > 0n ? ` · ${formatXlm(matchedSpend)} XLM settled` : ''}
+            </span>
           </div>
-          <span className="cp-count" role="status">
-            {matches.length} {matches.length === 1 ? 'campaign' : 'campaigns'}
-          </span>
+          {showFilter && (
+            <div className="fc-segmented" role="group" aria-label="Filter campaigns">
+              {(
+                [
+                  ['all', `All (${data.groups.length})`],
+                  ['orders', `Purchased (${withOrdersCount})`],
+                  ['drafts', `Drafts (${draftsCount})`],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={activeFilter === value}
+                  onClick={() => setFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -432,53 +619,140 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
       )}
 
       {data.groups.length > 0 && !creating && (
-        <section className="cp-console" aria-label="Campaigns directory">
-          {!matches.length ? (
-            <div className="cp-empty-panel">
-              <p role="status">No matching campaigns.</p>
-              <button type="button" className={secondary} onClick={() => setQuery('')}>
-                Clear search
-              </button>
-            </div>
-          ) : (
-            matches.map((c) => {
-              const mixCount = c.mixes.filter((m) => !m.parent).length
-              const spent = payments(c.orders).spent
-              return (
-                <a className="cp-row cp-link cp-campaign-row" href={href(c.id)} key={c.id}>
-                  <div className="cp-row-art" aria-hidden="true">
-                    <SleevePrint id={c.id} />
-                  </div>
-                  <div className="cp-row-id">
-                    <strong className="cp-row-title">{c.brief.label}</strong>
-                    <div className="cp-row-meta">
-                      <span className="cp-mono">Campaign {c.id.slice(0, 8)}</span>
-                      <span className="cp-dot" aria-hidden="true">·</span>
-                      <span className="cp-mono">Recipient {c.brief.recipientId.slice(0, 8)}</span>
-                      {c.brief.useAt && (
-                        <>
-                          <span className="cp-dot" aria-hidden="true">·</span>
+        <>
+          <section className="cp-console cp-directory" aria-label="Campaigns directory">
+            {!matches.length ? (
+              <div className="cp-empty-panel">
+                <p role="status">No matching campaigns.</p>
+                <div className="cp-tools">
+                  {term && (
+                    <button type="button" className={secondary} onClick={() => setQuery('')}>
+                      Clear search
+                    </button>
+                  )}
+                  {activeFilter !== 'all' && (
+                    <button type="button" className={secondary} onClick={() => setFilter('all')}>
+                      Show all campaigns
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
+              {campaignsPage.items.map((c) => {
+                const h = campaignHealth(c, !!wallet, nowSec)
+                const subText = c.plan?.requirements
+                  ? c.plan.requirements
+                  : c.orders.length > 0
+                    ? `${h.payees.size === 1 ? '1 paid wallet' : `${h.payees.size} paid wallets`} · Stellar Testnet`
+                    : h.mixCount > 0
+                      ? 'No private requirements saved yet'
+                      : 'Add requirements, budget or a mix'
+                const meterPct =
+                  wallet && h.budget !== undefined && h.budget > 0n
+                    ? Math.min(100, Math.round((Number(h.spent) / Number(h.budget)) * 100))
+                    : 0
+                return (
+                  <a
+                    className="cp-row cp-link cp-campaign-row"
+                    data-status={h.rail}
+                    href={href(c.id)}
+                    key={c.id}
+                  >
+                    <CampaignArt campaign={c} />
+                    <div className="cp-row-id">
+                      <div className="cp-row-title-line">
+                        <strong className="cp-row-title">{c.brief.label}</strong>
+                        <StatusBadge tone={h.badge.tone}>{h.badge.label}</StatusBadge>
+                        {wallet && h.budget !== undefined && !h.overBudget && (
+                          <StatusBadge tone="pass">Within budget</StatusBadge>
+                        )}
+                      </div>
+                      <p className={c.plan?.requirements ? 'cp-row-sub' : 'cp-row-sub cp-row-sub-muted'}>
+                        {subText}
+                      </p>
+                      {wallet && <PayoutSplit payees={h.payees} />}
+                      <div className="cp-row-meta">
+                        <span className="cp-id-pill">Campaign {c.id.slice(0, 8)}</span>
+                        <span className="cp-id-pill">Recipient {c.brief.recipientId.slice(0, 8)}</span>
+                        {c.brief.useAt && (
                           <span className="cp-meta-icon">
                             <IconClock size={12} />
                             {date(+c.brief.useAt * 1000)}
                           </span>
-                        </>
-                      )}
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  <span className="cp-metric">Mixes · {mixCount}</span>
-                  <span className="cp-metric">Orders · {c.orders.length}</span>
-                  <div className="cp-row-end">
-                    <span className={wallet ? 'cp-spend' : 'cp-spend cp-spend-offline'}>
-                      {wallet ? formatXlm(spent) + ' XLM' : 'Wallet offline'}
-                    </span>
-                    <IconChevronRight size={15} className="cp-row-arrow" />
-                  </div>
-                </a>
-              )
-            })
-          )}
-        </section>
+                    <div className="cp-row-panel">
+                      <div className="cp-panel-top">
+                        {wallet ? (
+                          <strong className="cp-panel-amount">
+                            {formatXlm(h.spent)}
+                            <span>{h.budget !== undefined ? ` / ${formatXlm(h.budget)} XLM` : ' XLM'}</span>
+                          </strong>
+                        ) : (
+                          <strong className="cp-panel-amount cp-panel-offline">
+                            {h.budget !== undefined ? `${formatXlm(h.budget)} XLM` : 'Wallet offline'}
+                          </strong>
+                        )}
+                        <span className={h.overBudget ? 'cp-panel-note cp-over' : 'cp-panel-note'}>
+                          {wallet
+                            ? h.budget !== undefined
+                              ? h.overBudget
+                                ? `${formatXlm(h.spent - h.budget)} over`
+                                : `${formatXlm(h.budget - h.spent)} left`
+                              : h.spent > 0n
+                                ? 'Budget unset'
+                                : 'No spend'
+                            : h.budget !== undefined
+                              ? 'Budget'
+                              : 'Offline'}
+                        </span>
+                      </div>
+                      {wallet && h.budget !== undefined && (
+                        <div className="cp-panel-meter" data-over={String(h.overBudget)} aria-hidden="true">
+                          <span style={{ width: `${meterPct}%` }} />
+                        </div>
+                      )}
+                      <div className="cp-panel-foot">
+                        <span>
+                          {h.mixCount === 1 ? '1 mix' : `${h.mixCount} mixes`} ·{' '}
+                          {c.orders.length === 1 ? '1 order' : `${c.orders.length} orders`}
+                        </span>
+                        {wallet && h.payees.size > 0 && (
+                          <span>{h.payees.size === 1 ? '1 wallet' : `${h.payees.size} wallets`}</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="cp-row-end">
+                      <IconChevronRight size={16} className="cp-row-arrow" />
+                    </div>
+                  </a>
+                )
+              })}
+              <div className="cp-pagination-wrap">
+                <Pagination
+                  page={campaignsPage.page}
+                  pageSize={campaignsPage.pageSize}
+                  totalItems={campaignsPage.totalItems}
+                  onPageChange={campaignsPage.setPage}
+                  pageSizeOptions={[10, 20, 50]}
+                  onPageSizeChange={campaignsPage.setPageSize}
+                  label="Campaigns pagination"
+                  itemLabel={['campaign', 'campaigns']}
+                />
+              </div>
+              </>
+            )}
+          </section>
+          <p className="cp-footnote">
+            <IconInfo size={14} />
+            <span>
+              Campaign plans stay in this browser’s {scope === 'guest' ? 'guest' : 'account'} workspace. Settled
+              spend and orders reflect the connected paying wallet on Stellar Testnet.
+            </span>
+          </p>
+        </>
       )}
     </>
   )
@@ -510,7 +784,7 @@ function Workspace({
   const { brief, orders, mixes, plan } = c
   const roots = mixes.filter((m) => !m.parent)
   const { spent, payees } = payments(orders)
-  const budget = plan?.budget ? parseXlm(plan.budget) : undefined
+  const budget = safeParseXlm(plan?.budget)
   const overBudget = budget !== undefined && spent > budget
   const rows = orders.map((o) => ({ o, ...delivery(o, brief, reviews, now / 1000) }))
   const matched =
@@ -538,6 +812,15 @@ function Workspace({
       })),
     ),
   ].sort((a, b) => b.at - a.at)
+  const payeeEntries = Array.from(payees.entries())
+  const wsResetKey = `${c.id}|${view}`
+  const mixesPage = usePagination(roots, { defaultPageSize: 10, resetKey: wsResetKey })
+  const ordersPage = usePagination(rows, { defaultPageSize: 10, resetKey: wsResetKey })
+  const payeesPage = usePagination(payeeEntries, { defaultPageSize: 10, resetKey: wsResetKey })
+  const breakdownsPage = usePagination(orders, { defaultPageSize: 10, resetKey: wsResetKey })
+  const reviewsPage = usePagination(matched, { defaultPageSize: 10, resetKey: wsResetKey })
+  const rightsPage = usePagination(rows, { defaultPageSize: 10, resetKey: wsResetKey })
+  const eventsPage = usePagination(events, { defaultPageSize: 20, resetKey: wsResetKey })
 
   async function run(fn: () => Promise<void>, message: string) {
     wait(true)
@@ -618,6 +901,7 @@ function Workspace({
       >
         <p className="cp-heading-meta">
           <span className="cp-id-pill">Campaign {c.id.slice(0, 8)}</span>
+          <span className="cp-id-pill">Recipient {brief.recipientId.slice(0, 8)}</span>
           <span className="cp-meta-icon">
             <IconClock size={13} />
             {brief.useAt ? 'Intended use ' + date(+brief.useAt * 1000) : 'Use date set at checkout'}
@@ -729,6 +1013,7 @@ function Workspace({
               <p className="cp-bento-foot">
                 {wallet ? payees.size + ' paid wallets · Stellar Testnet' : 'Expenditure unavailable'}
               </p>
+              {wallet && <PayoutSplit payees={payees} />}
             </section>
 
             <section className="cp-card cp-bento">
@@ -782,8 +1067,12 @@ function Workspace({
               </div>
             )}
 
-            {roots.map((m) => {
+            {mixesPage.items.map((m) => {
               const versionCount = mixes.filter((v) => v.parent === m.id).length
+              const trackCount = m.session.tracks.length
+              const clipCount = m.session.clips.length
+              const localCount = m.session.sources.filter((s) => !s.listing).length
+              const secs = duration(m.session) / 48000
               return (
                 <div className="cp-row cp-mix-row" key={m.id}>
                   <div className="cp-row-art" aria-hidden="true">
@@ -792,23 +1081,44 @@ function Workspace({
                   <div className="cp-row-id">
                     <div className="cp-row-title-line">
                       <strong className="cp-row-title">{m.name}</strong>
+                      <StatusBadge tone={m.archivedAt ? 'neutral' : 'pass'}>
+                        {m.archivedAt ? 'Archived' : 'Working mix'}
+                      </StatusBadge>
+                      {localCount > 0 && (
+                        <StatusBadge tone="warn">
+                          {localCount === 1 ? '1 local' : `${localCount} local`}
+                        </StatusBadge>
+                      )}
+                    </div>
+                    <div className="cp-row-meta">
                       <span className="cp-id-pill">
-                        {versionCount} {versionCount === 1 ? 'saved version' : 'saved versions'}
+                        {versionCount} {versionCount === 1 ? 'version' : 'versions'}
+                      </span>
+                      <span>
+                        {m.session.sources.length === 1 ? '1 recording' : `${m.session.sources.length} recordings`}
+                      </span>
+                      <span className="cp-meta-icon">
+                        <IconClock size={12} />
+                        {date(m.updated)}
                       </span>
                     </div>
                   </div>
                   <div className="cp-timeline" aria-hidden="true">
-                    {m.session.clips.length ? (
+                    {clipCount > 0 ? (
                       <div className="cp-timeline-lane">
                         <Overview session={m.session} />
                       </div>
                     ) : (
-                      <div className="cp-timeline-empty">No clips yet</div>
+                      <div className="cp-timeline-empty">Empty timeline</div>
                     )}
+                    <div className="cp-timeline-foot">
+                      <span>
+                        {trackCount === 1 ? '1 track' : `${trackCount} tracks`} ·{' '}
+                        {clipCount === 1 ? '1 clip' : `${clipCount} clips`}
+                      </span>
+                      <span>{secs > 0 ? `${secs.toFixed(1)}s` : '0.0s'}</span>
+                    </div>
                   </div>
-                  <StatusBadge tone={m.archivedAt ? 'neutral' : 'pass'}>
-                    {m.archivedAt ? 'Archived' : 'Working mix'}
-                  </StatusBadge>
                   <div className="cp-row-end">
                     <a className={secondary} href={m.archivedAt ? '#projects' : '#studio?project=' + m.id}>
                       {m.archivedAt ? 'Projects' : 'Open mix'}
@@ -817,33 +1127,75 @@ function Workspace({
                 </div>
               )
             })}
+            <div className="cp-pagination-wrap">
+              <Pagination
+                compact
+                page={mixesPage.page}
+                pageSize={mixesPage.pageSize}
+                totalItems={mixesPage.totalItems}
+                onPageChange={mixesPage.setPage}
+                pageSizeOptions={[10, 25, 50]}
+                onPageSizeChange={mixesPage.setPageSize}
+                label="Campaign mixes pagination"
+                itemLabel={['mix', 'mixes']}
+              />
+            </div>
 
             {!!orders.length && (
               <>
                 <div className="cp-subhead">
                   <h3>Purchased editions</h3>
+                  <span className="cp-id-pill">
+                    {orders.length} {orders.length === 1 ? 'edition' : 'editions'}
+                  </span>
                 </div>
-                {rows.map(({ o, rights, review, status }) => (
-                  <div className="cp-row cp-order-row" key={o.txHash}>
-                    <div className="cp-row-id">
-                      <strong className="cp-row-title">
-                        {mixes.find((m) => m.id === o.projectId)?.name || o.brief.label}
-                      </strong>
-                      <span className="cp-mono cp-muted">{o.txHash.slice(0, 12)}</span>
+                {ordersPage.items.map(({ o, rights, review, status }) => {
+                  const statusTone = deliveryStatusTone(status)
+                  const orderTotal = o.order.purchase.items.reduce((sum, i) => sum + BigInt(i.price), 0n)
+                  return (
+                    <div className="cp-row cp-order-row" data-status={statusTone} key={o.txHash}>
+                      <div className="cp-row-art cp-row-art-sm" aria-hidden="true">
+                        <SleevePrint id={o.editionDigest ?? o.digest ?? o.txHash} />
+                      </div>
+                      <div className="cp-row-id">
+                        <div className="cp-row-title-line">
+                          <strong className="cp-row-title">
+                            {mixes.find((m) => m.id === o.projectId)?.name || o.brief.label}
+                          </strong>
+                          <StatusBadge tone={reviewTone(review)}>{review}</StatusBadge>
+                          <StatusBadge tone={rightsTone(rights)}>{rights}</StatusBadge>
+                        </div>
+                        <div className="cp-row-meta">
+                          <span className="cp-id-pill">Edition {o.txHash.slice(0, 8)}</span>
+                          <span className="cp-mono">{formatXlm(orderTotal)} XLM</span>
+                          <span>{o.ids.length === 1 ? '1 recording' : `${o.ids.length} recordings`}</span>
+                        </div>
+                      </div>
+                      <div className="cp-row-end">
+                        <a
+                          className={secondary + ' cp-status-link'}
+                          data-tone={statusTone}
+                          href={'#studio?orders=' + o.txHash}
+                        >
+                          {status} · Files
+                        </a>
+                      </div>
                     </div>
-                    <StatusBadge tone={reviewTone(review)}>{review}</StatusBadge>
-                    <StatusBadge tone={rightsTone(rights)}>{rights}</StatusBadge>
-                    <div className="cp-row-end">
-                      <a
-                        className={secondary + ' cp-status-link'}
-                        data-tone={deliveryStatusTone(status)}
-                        href={'#studio?orders=' + o.txHash}
-                      >
-                        {status} · Files
-                      </a>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
+                <div className="cp-pagination-wrap">
+                  <Pagination
+                    compact
+                    page={ordersPage.page}
+                    pageSize={ordersPage.pageSize}
+                    totalItems={ordersPage.totalItems}
+                    onPageChange={ordersPage.setPage}
+                    pageSizeOptions={[10, 25, 50]}
+                    onPageSizeChange={ordersPage.setPageSize}
+                    label="Purchased editions pagination"
+                    itemLabel={['edition', 'editions']}
+                  />
+                </div>
                 <p className="cp-console-foot">
                   <IconInfo size={14} />
                   <span>
@@ -871,16 +1223,31 @@ function Workspace({
                   <p>No paid contributors in this view.</p>
                 </div>
               ) : (
-                Array.from(payees, ([addr, total]) => (
+                <>
+                {payeesPage.items.map(([addr, total]) => (
                   <div className="cp-row cp-payee-row" key={addr}>
                     <code className="cp-wallet-code">{addr}</code>
                     <strong className="cp-amount-pass">{formatXlm(total)} XLM</strong>
                   </div>
-                ))
+                ))}
+                <div className="cp-pagination-wrap">
+                  <Pagination
+                    compact
+                    page={payeesPage.page}
+                    pageSize={payeesPage.pageSize}
+                    totalItems={payeesPage.totalItems}
+                    onPageChange={payeesPage.setPage}
+                    pageSizeOptions={[10, 25, 50]}
+                    onPageSizeChange={payeesPage.setPageSize}
+                    label="Contributors pagination"
+                    itemLabel={['wallet', 'wallets']}
+                  />
+                </div>
+                </>
               )}
             </section>
 
-            {orders.map((o) => (
+            {breakdownsPage.items.map((o) => (
               <article className="cp-console cp-order-breakdown" key={o.txHash}>
                 <div className="cp-console-head">
                   <div className="cp-console-title">
@@ -900,6 +1267,16 @@ function Workspace({
                 ))}
               </article>
             ))}
+            <Pagination
+              page={breakdownsPage.page}
+              pageSize={breakdownsPage.pageSize}
+              totalItems={breakdownsPage.totalItems}
+              onPageChange={breakdownsPage.setPage}
+              pageSizeOptions={[10, 25, 50]}
+              onPageSizeChange={breakdownsPage.setPageSize}
+              label="Order payment breakdowns pagination"
+              itemLabel={['order', 'orders']}
+            />
           </div>
         )}
 
@@ -922,7 +1299,7 @@ function Workspace({
               )}
             </div>
 
-            {matched.map((r) => {
+            {reviewsPage.items.map((r) => {
               const openComments = r.comments.filter((k) => !k.resolved)
               return (
                 <article className="cp-card cp-review-card" key={r.id}>
@@ -945,23 +1322,20 @@ function Workspace({
                   <p className="cp-comment-count">
                     {openComments.length} open {openComments.length === 1 ? 'comment' : 'comments'}
                   </p>
-                  {openComments.length > 0 && (
-                    <div className="cp-comments">
-                      {openComments.map((k) => (
-                        <div className="cp-comment" key={k.id}>
-                          <div className="cp-comment-head">
-                            <strong>{r.versions.find((v) => v.id === k.versionId)?.label}</strong>
-                            <span className="cp-id-pill">{formatAudioTime(k.timestampMs / 1000)}</span>
-                            <span className="cp-muted">{k.authorName}</span>
-                          </div>
-                          <p>{k.body}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <CampaignReviewComments review={r} comments={openComments} />
                 </article>
               )
             })}
+            <Pagination
+              page={reviewsPage.page}
+              pageSize={reviewsPage.pageSize}
+              totalItems={reviewsPage.totalItems}
+              onPageChange={reviewsPage.setPage}
+              pageSizeOptions={[10, 25, 50]}
+              onPageSizeChange={reviewsPage.setPageSize}
+              label="Client reviews pagination"
+              itemLabel={['review', 'reviews']}
+            />
           </div>
         )}
 
@@ -989,7 +1363,8 @@ function Workspace({
                   <p>No purchases in this view.</p>
                 </div>
               ) : (
-                rows.map(({ o, rights, from, until }) => (
+                <>
+                {rightsPage.items.map(({ o, rights, from, until }) => (
                   <article className="cp-row cp-rights-row" key={o.txHash}>
                     <div className="cp-row-title-line">
                       <StatusBadge tone={rightsTone(rights)}>{rights}</StatusBadge>
@@ -1007,7 +1382,20 @@ function Workspace({
                       </a>
                     </div>
                   </article>
-                ))
+                ))}
+                <div className="cp-pagination-wrap">
+                  <Pagination
+                    page={rightsPage.page}
+                    pageSize={rightsPage.pageSize}
+                    totalItems={rightsPage.totalItems}
+                    onPageChange={rightsPage.setPage}
+                    pageSizeOptions={[10, 25, 50]}
+                    onPageSizeChange={rightsPage.setPageSize}
+                    label="License windows pagination"
+                    itemLabel={['order', 'orders']}
+                  />
+                </div>
+                </>
               )}
             </section>
           </div>
@@ -1029,15 +1417,29 @@ function Workspace({
                   <p>No recorded activity yet.</p>
                 </div>
               ) : (
+                <>
                 <div className="cp-event-list">
-                  {events.map((e, i) => (
-                    <div className="cp-event" key={i}>
+                  {eventsPage.items.map((e, i) => (
+                    <div className="cp-event" key={eventsPage.startIndex + i}>
                       <span className="cp-event-dot" aria-hidden="true" />
                       <time>{date(e.at)}</time>
                       <span className="cp-event-text">{e.text}</span>
                     </div>
                   ))}
                 </div>
+                <div className="cp-pagination-wrap">
+                  <Pagination
+                    page={eventsPage.page}
+                    pageSize={eventsPage.pageSize}
+                    totalItems={eventsPage.totalItems}
+                    onPageChange={eventsPage.setPage}
+                    pageSizeOptions={[20, 50, 100]}
+                    onPageSizeChange={eventsPage.setPageSize}
+                    label="Delivery history pagination"
+                    itemLabel={['event', 'events']}
+                  />
+                </div>
+                </>
               )}
             </section>
           </div>

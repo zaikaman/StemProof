@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises'
@@ -102,16 +102,22 @@ export async function startDisposablePostgres(dockerOnly = false): Promise<Dispo
       await rm(pwFile, { force: true })
     }
     try {
-      await execFileAsync(pgCtl, [
-        '-D',
-        dataDir,
-        '-o',
-        `-h 127.0.0.1 -p ${port} -k ${dataDir}`,
-        '-l',
-        logFile,
-        '-w',
-        'start',
-      ])
+      // PostgreSQL can inherit execFile's pipes on Windows and keep them
+      // open for the lifetime of the server. Wait only for pg_ctl.
+      await new Promise<void>((resolve, reject) => {
+        const ctl = spawn(pgCtl, [
+          '-D',
+          dataDir,
+          '-o',
+          `-h 127.0.0.1 -p ${port} -k ${dataDir}`,
+          '-l',
+          logFile,
+          '-w',
+          'start',
+        ], { stdio: 'ignore', windowsHide: true })
+        ctl.once('error', reject)
+        ctl.once('exit', code => code === 0 ? resolve() : reject(Error('pg_ctl failed with code ' + code)))
+      })
       started = true
     } catch (error) {
       await rm(dataDir, { recursive: true, force: true })

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { recoveryFor } from './Findings'
-import { IconFolder, StatusBadge } from '@stemproof/ui'
+import { IconFolder, Pagination, StatusBadge, usePagination } from '@stemproof/ui'
 import { read, type Inputs } from './files'
 import { verify } from './session'
 import Worker from './worker?worker&inline'
@@ -51,6 +51,10 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
   const [rows, show] = useState<Row[]>([])
   const [error, fail] = useState('')
   const visible = rows.filter(row => filter === 'all' || (row.report?.overall ?? 'unknown') === filter)
+  const batchPage = usePagination(visible, {
+    defaultPageSize: 10,
+    resetKey: `${filter}|${selection.length}`,
+  })
   function reset(files: File[]) {
     attach(new Map())
     setFilter('all')
@@ -170,11 +174,11 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
                   ' eligible')}
         </p>
         {rows.length > 0 && !visible.length && <p>No results match this filter.</p>}
-        {visible.map((r, i) => {
+        {batchPage.items.map((r, i) => {
           const checkTone = (s: string): 'pass' | 'fail' | 'unknown' =>
             s === 'Pass' ? 'pass' : s === 'Fail' ? 'fail' : 'unknown'
           return (
-            <article className="batch-row" key={i}>
+            <article className="batch-row" key={r.name + '-' + (batchPage.startIndex + i)}>
               <div className="batch-row-head">
                 <strong className="batch-row-title">{r.name}</strong>
                 <div className="batch-row-actions">
@@ -220,6 +224,16 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
             </article>
           )
         })}
+        <Pagination
+          page={batchPage.page}
+          pageSize={batchPage.pageSize}
+          totalItems={batchPage.totalItems}
+          onPageChange={batchPage.setPage}
+          pageSizeOptions={[10, 25, 50]}
+          onPageSizeChange={batchPage.setPageSize}
+          label="Batch results pagination"
+          itemLabel={['result', 'results']}
+        />
       </div>
     </details>
   )

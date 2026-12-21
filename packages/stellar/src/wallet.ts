@@ -31,7 +31,7 @@ export interface Wallet {
 
 export interface PayoutWallet extends Wallet {
   signMessage(message: string): Promise<string>
-  signApproval(action: 'publish stem' | 'sign edition' | 'manage listing', digest: string): Promise<string>
+  signApproval(action: 'sign permission' | 'publish stem' | 'sign edition' | 'manage listing', digest: string): Promise<string>
   funded(): Promise<boolean>
   balance(): Promise<string | null>
 }

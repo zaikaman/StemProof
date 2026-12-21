@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './verifier-tools.css'
 import {
-  ReviewHistory, signDecision, subject, asHex, type Signed, AppShell, DeliveryStatus, productionPackage, IconAlert, IconClock, IconInfo, IconRefresh, SleevePrint, SoundField, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
-  purchaseFileName, reviewKit, reviewRequest, reviewStatus, submitDecision, testnetTxUrl, Unavailable,
+  Pagination, ReviewHistory, signDecision, subject, asHex, type Signed, AppShell, DeliveryStatus, productionPackage, IconAlert, IconClock, IconInfo, IconRefresh, SleevePrint, SoundField, Wave, fetchReview, formatAudioTime, openVerifier, postComment,
+  purchaseFileName, reviewKit, reviewRequest, reviewStatus, submitDecision, testnetTxUrl, Unavailable, usePagination,
   type ClientSession, type ReviewDecision,
 } from '@stemproof/ui'
 import { Mark } from '@stemproof/ui/site'
@@ -78,6 +78,18 @@ export default function ClientReview({ token }: { token: string }) {
   const thread=data?.comments.filter(c=>c.versionId===version?.id)??[]
   const replying=thread.find(c=>c.id===replyId)
   const comments=thread.filter(c=>!unresolved||!c.resolved)
+  const commentsPage = usePagination(comments, {
+    defaultPageSize: 10,
+    resetKey: `${version?.id ?? ''}|${unresolved}`,
+  })
+  const postedComment = useRef<string | null>(null)
+  useEffect(() => {
+    if (!postedComment.current) return
+    // Wait for the new page count before navigating across a page boundary.
+    const index = comments.findIndex(comment => comment.id === postedComment.current)
+    postedComment.current = null
+    if (index >= 0) commentsPage.setPage(Math.floor(index / commentsPage.pageSize) + 1)
+  }, [comments, commentsPage.pageSize, commentsPage.setPage])
   const versionTag = (id: string | null | undefined) => {
     if (!id) return undefined
     const match = data?.versions.find(v => v.id === id)
@@ -524,9 +536,12 @@ export default function ClientReview({ token }: { token: string }) {
                         jump(Math.min(duration, Math.max(0, time + (e.key === 'ArrowRight' ? 1 : -1))))
                       }
                     }} />
-                  {comments.map(c => <button key={c.id} className="cr-marker" title={c.body}
+                  {comments.map((c, i) => <button key={c.id} className="cr-marker" title={c.body}
                     aria-label={'Jump to ' + formatAudioTime(c.timestampMs / 1000) + ' by ' + c.authorName}
-                    style={{ left: c.timestampMs / (duration * 10) + '%' }} onClick={() => jump(c.timestampMs / 1000)} />)}
+                    style={{ left: c.timestampMs / (duration * 10) + '%' }} onClick={() => {
+                      commentsPage.setPage(Math.floor(i / commentsPage.pageSize) + 1)
+                      jump(c.timestampMs / 1000)
+                    }} />)}
                 </div>
                 <time className="duration numeric">{formatAudioTime(duration)}</time>
               </div>
@@ -562,6 +577,7 @@ export default function ClientReview({ token }: { token: string }) {
                 <label>Comment<input className="sp-input" disabled={busy} onFocus={() => player.current?.pause()} value={body} maxLength={1500} onChange={e => write({ ...commentsByVersion, [version.id]: e.target.value })} /></label>
                 <button className={secondary} disabled={disabled || !body.trim() || !audio} onClick={() => run(async () => {
                   const created = await postComment(token, { versionId: version.id, authorName, timestampMs: Math.round(time * 1000), body, ...(replying?{replyTo:replying.id}:{}) })
+                  postedComment.current = created.id
                   reply('')
                   invalidatePendingPolls()
                   setData(prev => {
@@ -578,7 +594,7 @@ export default function ClientReview({ token }: { token: string }) {
                 <h2>Comments · {version.label}</h2>
                 {!!thread.length && <label><input type="checkbox" checked={unresolved} onChange={()=>filterOpen(!unresolved)}/> Unresolved only</label>}
                 {!comments.length && <p>{thread.length?'All comments resolved.':'No comments yet.'}</p>}
-                {comments.map(c => <div className="cr-comment" key={c.id}>
+                {commentsPage.items.map(c => <div className="cr-comment" key={c.id}>
                   <button onClick={() => jump(c.timestampMs / 1000)}>{formatAudioTime(c.timestampMs / 1000)}</button>
                   <div>
                     <strong>{c.authorName}</strong>
@@ -600,6 +616,17 @@ export default function ClientReview({ token }: { token: string }) {
                     </div>
                   </div>
                 </div>)}
+                <Pagination
+                  compact
+                  page={commentsPage.page}
+                  pageSize={commentsPage.pageSize}
+                  totalItems={commentsPage.totalItems}
+                  onPageChange={commentsPage.setPage}
+                  pageSizeOptions={[10, 25, 50]}
+                  onPageSizeChange={commentsPage.setPageSize}
+                  label="Comments pagination"
+                  itemLabel={['comment', 'comments']}
+                />
               </section>
               <section className="fc-band" hidden={view !== 'Listen'}>
                 <h2>Decision · {version.label}</h2>

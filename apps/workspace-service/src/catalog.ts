@@ -9,9 +9,10 @@ import { cors } from 'hono/cors'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import * as wasm from '../../../generated/stemproof.js'
-import { TESTNET as net, ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET as net, ARRANGEMENT, HISTORICAL_ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
 import { lookup } from '../../../packages/stellar/src/lookup.ts'
 import { consumeVerifiedNonce, mountAuthNonceRoutes } from './authNonce.ts'
+import { mountPermissions } from './permissions.ts'
 import { studioSync } from './studioSync.ts'
 import { reviews } from './reviews.ts'
 import { synthesizePreviewWav } from './previewAudio.ts'
@@ -383,14 +384,18 @@ export async function seedArrangementStems(sql: postgres.Sql, storage: Storage) 
     })),
     ...JSON.parse(file('fixtures/arrangement-catalog-additions.json').toString()),
   ]
+  await seedRecordings(sql, storage, ARRANGEMENT, rows)
+}
+
+export async function seedRecordings(sql: postgres.Sql, storage: Storage, deployment: Profile, rows: { audio: string }[]) {
   const profiles = new Map<string, {name: string, genres: Set<string>}>()
   const existing = await sql<{grant_signature:string, bpm:number|null}[]>`
-    select grant_signature,bpm from catalog_stems where checkout_contract=${ARRANGEMENT.checkout} and seeded=true
+    select grant_signature,bpm from catalog_stems where checkout_contract=${deployment.checkout} and seeded=true
   `
   const known = new Map(existing.map(row => [row.grant_signature,row.bpm]))
   for (const {audio, ...metadata} of rows) {
     const bytes = file('fixtures/' + seedAudio.parse(audio))
-    const stem = validateRecording(metadata, bytes, ARRANGEMENT)
+    const stem = validateRecording(metadata, bytes, deployment)
     const wallet = stem.grant.payee
     const artist = profiles.get(wallet) ?? {name:stem.artistName, genres:new Set<string>()}
     artist.genres.add(stem.genre)
@@ -462,6 +467,11 @@ function etagMatches(header: string | undefined, etag: string): boolean {
   })
 }
 
+const pageQuerySchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
+})
+
 const stemQuerySchema = z
   .strictObject({
     slot: z.enum(['0', '1', '2']).transform(Number).optional(),
@@ -474,11 +484,39 @@ const stemQuerySchema = z
     payee: wallet.optional(),
     q: shortText(80).optional(),
     includeInactive: z.enum(['0', '1']).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
   })
   .refine(
     (v) => v.bpmMin === undefined || v.bpmMax === undefined || v.bpmMin <= v.bpmMax,
     'bpmMin must not exceed bpmMax',
   )
+
+function parseOptionalPage(query: (k: string) => string | undefined, defaultLimit = 20) {
+  const rawLimit = query('limit')
+  const rawOffset = query('offset')
+  if ((rawLimit === undefined || rawLimit === '') && (rawOffset === undefined || rawOffset === '')) {
+    return null
+  }
+  const parsed = pageQuerySchema.parse({
+    ...(rawLimit !== undefined && rawLimit !== '' ? { limit: rawLimit } : {}),
+    ...(rawOffset !== undefined && rawOffset !== '' ? { offset: rawOffset } : {}),
+  })
+  return {
+    limit: parsed.limit ?? defaultLimit,
+    offset: parsed.offset ?? 0,
+  }
+}
+
+function setPageHeaders(
+  c: { header: (k: string, v: string) => void },
+  total: number,
+  offset: number,
+  returned: number,
+) {
+  c.header('X-Total-Count', String(total))
+  c.header('X-Has-More', offset + returned < total ? '1' : '0')
+}
 
 type RawStemRow = {
   id: string
@@ -549,7 +587,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   if (deployment.networkId !== networkId || deployment.nativeSac !== nativeSac || deployment.networkPassphrase !== net.networkPassphrase)
     throw Error('Unsupported network')
   const app = new Hono()
-  app.use('/api/v2/*', cors({ origin }))
+  app.use('/api/v2/*', cors({ origin, exposeHeaders: ['X-Total-Count', 'X-Has-More'] }))
   const uploadLimit = bodyLimit({
     maxSize: 24 * 1024 * 1024,
     onError: (c) => c.json({ error: 'Upload exceeds 24 MiB' }, 413),
@@ -611,7 +649,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
         const fetchedAt = Date.now()
         const rawRows = await sql<RawStemRow[]>`select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
  channels, json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
- from catalog_stems where checkout_contract=${checkout} and network_id=${networkId} and active = true and valid_from<=extract(epoch from now()) and valid_until>extract(epoch from now()) order by slot,created_at desc`
+ from catalog_stems where checkout_contract=${checkout} and network_id=${networkId} and active = true and valid_from<=extract(epoch from now()) and valid_until>extract(epoch from now()) order by slot,created_at desc,id`
         const rows = rawRows.map(formatStemRow)
         const json = JSON.stringify(rows)
         const etag = '"' + createHash('sha256').update(json).digest('hex').slice(0, 32) + '"'
@@ -702,6 +740,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     return c.json({ ready: true })
   })
   mountAuthNonceRoutes(app, sql)
+  if (multi) mountPermissions(app, sql, deployment)
   app.get('/api/v2/capabilities', (c) => {
     c.header('Cache-Control', 'public, max-age=300')
     c.header('ETag', capabilitiesEtag)
@@ -714,7 +753,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   })
   app.get('/api/v2/stems', async (c) => {
     const rawQuery: Record<string, string> = {}
-    for (const key of ['slot', 'genre', 'bpmMin', 'bpmMax', 'key', 'priceMax', 'flags', 'payee', 'q', 'includeInactive']) {
+    for (const key of ['slot', 'genre', 'bpmMin', 'bpmMax', 'key', 'priceMax', 'flags', 'payee', 'q', 'includeInactive', 'limit', 'offset']) {
       const val = c.req.query(key)
       if (val !== undefined && val !== '') rawQuery[key] = val
     }
@@ -730,6 +769,54 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const includeInactive = parsed.includeInactive === '1' && Boolean(parsed.payee)
     const normalizedKey = parsed.key ? (normalizeMusicalKey(parsed.key) ?? parsed.key) : null
     const qPattern = parsed.q ? `%${escapeLike(parsed.q)}%` : null
+    const hasPaging = parsed.limit !== undefined || parsed.offset !== undefined
+
+    if (hasPaging) {
+      const limit = parsed.limit ?? 12
+      const offset = parsed.offset ?? 0
+      const [countRow] = await sql<{ total: number }[]>`
+        select count(*)::int as total
+        from catalog_stems
+        where checkout_contract=${checkout}
+          and network_id=${networkId}
+          and valid_from<=extract(epoch from now())
+          and valid_until>extract(epoch from now())
+          and (${includeInactive}::boolean or active = true)
+          and (${parsed.slot ?? null}::smallint is null or slot = ${parsed.slot ?? null}::smallint)
+          and (${parsed.genre ?? null}::text is null or lower(genre) = lower(${parsed.genre ?? null}::text))
+          and (${parsed.bpmMin ?? null}::smallint is null or bpm >= ${parsed.bpmMin ?? null}::smallint)
+          and (${parsed.bpmMax ?? null}::smallint is null or bpm <= ${parsed.bpmMax ?? null}::smallint)
+          and (${normalizedKey}::text is null or lower(musical_key) = lower(${normalizedKey}::text))
+          and (${parsed.priceMax ?? null}::numeric is null or min_price_stroops <= ${parsed.priceMax ?? null}::numeric)
+          and (${parsed.flags ?? null}::integer is null or (allowed_flags & ${parsed.flags ?? null}::integer) = ${parsed.flags ?? null}::integer)
+          and (${parsed.payee ?? null}::text is null or payee_wallet = ${parsed.payee ?? null}::text)
+          and (${qPattern}::text is null or title ilike ${qPattern}::text or artist_name ilike ${qPattern}::text or exists (select 1 from unnest(tags) as t where t ilike ${qPattern}::text))
+      `
+      const rawRows = await sql<RawStemRow[]>`
+        select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
+          channels, json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
+        from catalog_stems
+        where checkout_contract=${checkout}
+          and network_id=${networkId}
+          and valid_from<=extract(epoch from now())
+          and valid_until>extract(epoch from now())
+          and (${includeInactive}::boolean or active = true)
+          and (${parsed.slot ?? null}::smallint is null or slot = ${parsed.slot ?? null}::smallint)
+          and (${parsed.genre ?? null}::text is null or lower(genre) = lower(${parsed.genre ?? null}::text))
+          and (${parsed.bpmMin ?? null}::smallint is null or bpm >= ${parsed.bpmMin ?? null}::smallint)
+          and (${parsed.bpmMax ?? null}::smallint is null or bpm <= ${parsed.bpmMax ?? null}::smallint)
+          and (${normalizedKey}::text is null or lower(musical_key) = lower(${normalizedKey}::text))
+          and (${parsed.priceMax ?? null}::numeric is null or min_price_stroops <= ${parsed.priceMax ?? null}::numeric)
+          and (${parsed.flags ?? null}::integer is null or (allowed_flags & ${parsed.flags ?? null}::integer) = ${parsed.flags ?? null}::integer)
+          and (${parsed.payee ?? null}::text is null or payee_wallet = ${parsed.payee ?? null}::text)
+          and (${qPattern}::text is null or title ilike ${qPattern}::text or artist_name ilike ${qPattern}::text or exists (select 1 from unnest(tags) as t where t ilike ${qPattern}::text))
+        order by slot,created_at desc,id
+        limit ${limit} offset ${offset}
+      `
+      setPageHeaders(c, Number(countRow?.total ?? 0), offset, rawRows.length)
+      c.header('Cache-Control', 'public, max-age=3')
+      return c.json(rawRows.map(formatStemRow))
+    }
 
     const rawRows = await sql<RawStemRow[]>`
       select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
@@ -749,15 +836,33 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
         and (${parsed.flags ?? null}::integer is null or (allowed_flags & ${parsed.flags ?? null}::integer) = ${parsed.flags ?? null}::integer)
         and (${parsed.payee ?? null}::text is null or payee_wallet = ${parsed.payee ?? null}::text)
         and (${qPattern}::text is null or title ilike ${qPattern}::text or artist_name ilike ${qPattern}::text or exists (select 1 from unnest(tags) as t where t ilike ${qPattern}::text))
-      order by slot,created_at desc
+      order by slot,created_at desc,id
     `
     c.header('Cache-Control', 'public, max-age=3')
     return c.json(rawRows.map(formatStemRow))
   })
   const operator=(account:string)=>process.env.REPORT_OPERATORS?.split(',').map(x=>x.trim()).includes(account)
+  const reportQuery = authorization.extend({
+    wallet,
+    limit: z.int().min(1).max(100).optional(),
+    offset: z.int().min(0).max(1_000_000).optional(),
+  })
   app.post('/api/v2/reports',async c=>{
-    const proof=authorization.extend({wallet}).parse(await c.req.json().catch(()=>null))
+    const { limit: take, offset: skip, ...proof } = reportQuery.parse(await c.req.json().catch(() => null))
     if(!await consumeVerifiedNonce(sql,{...proof,action:'list_reports',resourceId:proof.wallet}))return c.json({error:'Unauthorized'},403)
+    if (take !== undefined || skip !== undefined) {
+      const limit = take ?? 10
+      const offset = skip ?? 0
+      const [countRow] = await sql<{ total: number }[]>`select count(*)::int as total
+        from recording_reports r join catalog_stems s on s.id=r.stem_id
+        where r.reporter_wallet=${proof.wallet} and s.checkout_contract=${checkout} and s.network_id=${networkId}`
+      const reports = await sql`select r.id,s.title,r.stem_id,r.submitted_at,r.reviewed_at,r.resolution
+        from recording_reports r join catalog_stems s on s.id=r.stem_id
+        where r.reporter_wallet=${proof.wallet} and s.checkout_contract=${checkout} and s.network_id=${networkId}
+        order by r.submitted_at desc,r.id limit ${limit} offset ${offset}`
+      setPageHeaders(c, Number(countRow?.total ?? 0), offset, reports.length)
+      return c.json({reports,operator:!!operator(proof.wallet)})
+    }
     const reports=await sql`select r.id,s.title,r.stem_id,r.submitted_at,r.reviewed_at,r.resolution
       from recording_reports r join catalog_stems s on s.id=r.stem_id
       where r.reporter_wallet=${proof.wallet} and s.checkout_contract=${checkout} and s.network_id=${networkId}
@@ -765,8 +870,21 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     return c.json({reports,operator:!!operator(proof.wallet)})
   })
   app.post('/api/v2/reports/queue',async c=>{
-    const proof=authorization.extend({wallet}).parse(await c.req.json().catch(()=>null))
+    const { limit: take, offset: skip, ...proof } = reportQuery.parse(await c.req.json().catch(() => null))
     if(!operator(proof.wallet)||!await consumeVerifiedNonce(sql,{...proof,action:'review_reports',resourceId:proof.wallet}))return c.json({error:'Unauthorized'},403)
+    if (take !== undefined || skip !== undefined) {
+      const limit = take ?? 10
+      const offset = skip ?? 0
+      const [countRow] = await sql<{ total: number }[]>`select count(*)::int as total
+        from recording_reports r join catalog_stems s on s.id=r.stem_id
+        where r.reviewed_at is null and s.checkout_contract=${checkout} and s.network_id=${networkId}`
+      const rows = await sql`select r.id,s.title,r.stem_id,r.submitted_at,r.statement,r.reporter_wallet
+        from recording_reports r join catalog_stems s on s.id=r.stem_id
+        where r.reviewed_at is null and s.checkout_contract=${checkout} and s.network_id=${networkId}
+        order by r.submitted_at,r.id limit ${limit} offset ${offset}`
+      setPageHeaders(c, Number(countRow?.total ?? 0), offset, rows.length)
+      return c.json(rows)
+    }
     return c.json(await sql`select r.id,s.title,r.stem_id,r.submitted_at,r.statement,r.reporter_wallet
       from recording_reports r join catalog_stems s on s.id=r.stem_id
       where r.reviewed_at is null and s.checkout_contract=${checkout} and s.network_id=${networkId}
@@ -845,7 +963,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
         and (${all}::boolean or (active = true
           and valid_from<=extract(epoch from now())
           and valid_until>extract(epoch from now())))
-      order by created_at desc
+      order by created_at desc,id
     `
     const stems = rawStems.map(formatStemRow)
     const genres = profileRow
@@ -870,6 +988,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
 
   app.get('/api/v2/musicians/:wallet', async (c) => {
     const targetWallet = wallet.parse(c.req.param('wallet'))
+    const page = parseOptionalPage((k) => c.req.query(k), 12)
     const { profile, stems, exists } = await musician(targetWallet, false)
     if (!exists) return c.json({ error: 'Musician not found' }, 404)
     const [salesAgg] = await sql<{ count: number }[]>`
@@ -878,9 +997,11 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       where s.payee_wallet = ${targetWallet} and o.payer_wallet <> ${targetWallet}
       and s.network_id=${networkId} and s.checkout_contract=${checkout}
     `
+    const pagedStems = page ? stems.slice(page.offset, page.offset + page.limit) : stems
+    if (page) setPageHeaders(c, stems.length, page.offset, pagedStems.length)
     c.header('Cache-Control', 'no-store')
     return c.json({
-      profile, stems,
+      profile, stems: pagedStems,
       stats: {
         activeCount: stems.length,
         totalSalesCount: Number(salesAgg?.count ?? 0),
@@ -889,6 +1010,8 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   })
   app.get('/api/v2/musicians/:wallet/dashboard', async c => {
     const account = wallet.parse(c.req.param('wallet'))
+    const listingsPage = parseOptionalPage((k) => c.req.query(k === 'limit' ? 'listingsLimit' : 'listingsOffset'), 10)
+    const salesPage = parseOptionalPage((k) => c.req.query(k === 'limit' ? 'salesLimit' : 'salesOffset'), 10)
     const { profile, stems } = await musician(account, true)
     const sales = await sql<{ stemId: string, priceStroops: string, txHash: string, ledger: number,
       orderId: string, stemTitle: string, buyerWallet: string, createdAt: Date }[]>`
@@ -898,9 +1021,10 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       from license_orders o cross join lateral jsonb_array_elements(o.item_payouts) p
       join catalog_stems s on s.id=(p->>'stemId')::uuid
       where s.payee_wallet=${account} and p->>'payee'=${account} and o.payer_wallet<>${account}
-        and s.network_id=${networkId} and s.checkout_contract=${checkout}
+        and s.network_id=${networkId}
+        and s.checkout_contract in (${checkout}, ${checkout === ARRANGEMENT.checkout ? HISTORICAL_ARRANGEMENT.checkout : checkout})
         and (p->>'priceStroops')::numeric > 0
-      order by o.ledger desc, o.created_at desc, s.slot`
+      order by o.ledger desc, o.created_at desc, o.order_id, s.slot, s.id`
     let total = 0n
     const totals = new Map<string, { count: number, earned: bigint }>()
     for (const sale of sales) {
@@ -918,9 +1042,11 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       BigInt(a.earnedStroops) > BigInt(b.earnedStroops) ? -1 :
       BigInt(a.earnedStroops) < BigInt(b.earnedStroops) ? 1 : b.salesCount - a.salesCount
     ).slice(0, 3)
+    const pagedListings = listingsPage ? listings.slice(listingsPage.offset, listingsPage.offset + listingsPage.limit) : listings
+    const pagedSales = salesPage ? sales.slice(salesPage.offset, salesPage.offset + salesPage.limit) : sales
     c.header('Cache-Control', 'no-store')
-    return c.json({ wallet: account, profile, listings, bestSellers, sales,
-      totalEarnedStroops: total.toString(), totalSalesCount: sales.length })
+    return c.json({ wallet: account, profile, listings: pagedListings, bestSellers, sales: pagedSales,
+      totalListingsCount: listings.length, totalEarnedStroops: total.toString(), totalSalesCount: sales.length })
   })
 
   const access = z.discriminatedUnion('mode', [
@@ -993,10 +1119,20 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   })
   app.get('/api/v2/orders', async (c) => {
     const payer = wallet.parse(c.req.query('payer'))
+    const page = parseOptionalPage((k) => c.req.query(k), 20)
+    if (page) {
+      const [countRow] = await sql<{ total: number }[]>`select count(*)::int as total from license_orders o where o.payer_wallet=${payer} and exists
+        (select 1 from catalog_stems s where s.id=any(o.stem_ids) and s.checkout_contract=${checkout} and s.network_id=${networkId})`
+      const rows = await sql`select o.* from license_orders o where o.payer_wallet=${payer} and exists
+        (select 1 from catalog_stems s where s.id=any(o.stem_ids) and s.checkout_contract=${checkout} and s.network_id=${networkId})
+        order by o.created_at desc, o.order_id limit ${page.limit} offset ${page.offset}`
+      setPageHeaders(c, Number(countRow?.total ?? 0), page.offset, rows.length)
+      return c.json(rows)
+    }
     return c.json(
       await sql`select o.* from license_orders o where o.payer_wallet=${payer} and exists
         (select 1 from catalog_stems s where s.id=any(o.stem_ids) and s.checkout_contract=${checkout} and s.network_id=${networkId})
-        order by o.created_at desc`,
+        order by o.created_at desc, o.order_id`,
     )
   })
   app.post('/api/v2/orders', async (c) => {
@@ -1010,11 +1146,15 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     } catch {
       return c.json({ error: 'Invalid order' }, 400)
     }
-    const rows = await sql`select id,grant_signature from catalog_stems
+    const rows = await sql`select id,grant_signature,source_digest,musician_key,payee_wallet from catalog_stems
       where id = any(${stemIds}::uuid[]) and network_id=${networkId} and checkout_contract=${checkout}`
-    if (
-      p.items.some((x, i) => !rows.some((r) => r.id === stemIds[i] && r.grant_signature === x.grantSignature))
-    )
+    // licenseOrderDigest verified the private signature over the payer, terms and
+    // source. A settled grant remains recoverable without retaining the conversation.
+    if (p.items.some((x, i) => !rows.some(r => r.id === stemIds[i] && (
+      multi && (x.allowedFlags & 1024)
+        ? r.source_digest === x.source && r.musician_key === x.musician && r.payee_wallet === x.payee
+        : r.grant_signature === x.grantSignature
+    ))))
       return c.json({ error: 'Wrong stems' }, 400)
     const [prior] = await sql`select tx_hash,ledger,order_digest from license_orders
       where payer_wallet=${p.payer} and order_id=${p.orderId}`

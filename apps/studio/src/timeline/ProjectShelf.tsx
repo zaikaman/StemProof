@@ -4,7 +4,7 @@ import { newBriefIds } from '../catalog/brief'
 import { versionChanges } from './versionStatus'
 import { Overview } from './Overview'
 import { useEffect, useRef, useState } from 'react'
-import { Dialog, IconFolder, IconX, IconDownload, IconUpload, SleevePrint } from '@stemproof/ui'
+import { Dialog, IconFolder, IconX, IconDownload, IconUpload, Pagination, SleevePrint, usePagination } from '@stemproof/ui'
 import { RecordingStorage } from './RecordingStorage'
 import { fresh, removeMix, list, read, projectWriter, ProjectConflict, importProject, exportProject, type Project, type Stored } from './projects'
 import { getLimits, duration, type Session } from '../audio/arrange'
@@ -259,6 +259,9 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     if (!active) toggle(false)
   }, [active, ready])
   const versions = rows.filter((r) => r.parent === project.id)
+  const otherProjects = rows.filter((r) => !r.parent && r.id !== project.id)
+  const versionsPage = usePagination(versions, { defaultPageSize: 6, resetKey: project.id })
+  const othersPage = usePagination(otherProjects, { defaultPageSize: 6, resetKey: project.id })
   const controls = (
     <>
       <button
@@ -423,11 +426,14 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
               </p>
               {error && <p role="alert">{error}</p>}
               <RecordingStorage rows={rows} />
-              {[versions, rows.filter((r) => !r.parent && r.id !== project.id)].map(
-                (group, i) =>
+              {([
+                [versions, versionsPage, 'Version history', ['version', 'versions']],
+                [otherProjects, othersPage, 'Other projects', ['project', 'projects']],
+              ] as const).map(
+                ([group, pagedGroup, heading, itemLabel], i) =>
                   group.length > 0 && (
                     <div key={i}>
-                      <h3>{i ? 'Other projects' : 'Version history'}</h3>
+                      <h3>{heading}</h3>
                       {!i && info?.refresh && <div className="ar-import">
                         <button className={button} onClick={() => void run(async () => {
                           setRefreshed(false)
@@ -436,7 +442,9 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                         })}>Refresh decisions with wallet</button>
                         {refreshed && <span role="status">Review decisions and local orders refreshed.</span>}
                       </div>}
-                      {group.map((row, index) => (
+                      {pagedGroup.items.map((row, localIndex) => {
+                        const index = pagedGroup.startIndex + localIndex
+                        return (
                         <div key={row.id} className="ar-version-row" role="group" aria-label={row.name || 'Untitled mix'}>
                         <button
                           className="ar-snapshot"
@@ -483,7 +491,17 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                           {compare === row.id && <VersionComparison version={row} versions={versions} draft={project} />}
                         </>}
                         </div>
-                      ))}
+                        )
+                      })}
+                      <Pagination
+                        compact
+                        page={pagedGroup.page}
+                        pageSize={pagedGroup.pageSize}
+                        totalItems={pagedGroup.totalItems}
+                        onPageChange={pagedGroup.setPage}
+                        label={`${heading} pagination`}
+                        itemLabel={itemLabel}
+                      />
                     </div>
                   ),
               )}

@@ -1,5 +1,5 @@
 // Signs expanded arrangement catalog cues with the existing operator demo accounts.
-// Leaves fixtures/arrangement-catalog.json untouched so replay fixtures stay exact.
+// Historical orders keep their own grants in the signed receipt manifest.
 import { renderPacks } from './packs.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -38,6 +38,26 @@ const instruments = ['drums', 'bass', 'keys']
 const base = JSON.parse(readFileSync('fixtures/arrangement-catalog.json', 'utf8'))
 assert.equal(base.length, 4, 'Expected 4 base arrangement catalog entries')
 const { validFrom, validUntil } = base[0].grant
+
+// First Session originally used ephemeral rehearsal keys. Reissue only the
+// project-owned synthesized recordings, keeping the three payout roles distinct.
+if (base.some(row => row.grant.checkout !== net.checkout)) {
+  const players = ['standing-3', 'standing-1', 'standing-4'].map(key)
+  const names = ['drums', 'bass', 'keys', 'mix']
+  for (const [index, row] of base.entries()) {
+    assert.equal(row.audio, 'audio/' + names[index] + '.wav')
+    const { digest } = JSON.parse(wasm.importRecording(readFileSync('fixtures/' + row.audio)))
+    assert.equal(row.grant.source, digest)
+    assert.equal(row.grant.agreementDigest, hex(wasm.agreementDigest(row.agreement)))
+    assert(wasm.verifyLicenseGrant(enc(row.grant), Buffer.from(row.grantSignature, 'hex')))
+    const signer = players[index % 3]
+    Object.assign(row.grant, {checkout: net.checkout, musician: hex(signer.rawPublicKey()), payee: signer.publicKey()})
+    const message = 'StemProof: publish stem\n' + hex(wasm.licenseGrantDigest(enc(row.grant)))
+    row.grantSignature = hex(signer.signMessage(Buffer.from(message)))
+    assert(wasm.verifyLicenseGrant(enc(row.grant), Buffer.from(row.grantSignature,'hex')))
+  }
+  writeFileSync('fixtures/arrangement-catalog.json', JSON.stringify(base, null, 2) + '\n')
+}
 
 const signed = [...additions, ...renderPacks()].map((item) => {
   const signer = key(item.keyName)

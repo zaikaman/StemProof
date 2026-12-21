@@ -10,7 +10,18 @@ pub fn items(e: &Env, payer: &Address, items: &Vec<StandingItem>) -> Result<(), 
         hash::account(&x.payee)?;
         let self_owned = x.payee == *payer;
         if x.slot != i as u32
-            || x.allowed_flags > 1023
+            || x.allowed_flags
+                > if cfg!(any(test, feature = "private-offers")) {
+                    2047
+                } else {
+                    1023
+                }
+            || (cfg!(any(test, feature = "private-offers"))
+                && x.allowed_flags & 1024 != 0
+                && (self_owned
+                    || x.price != x.min_price
+                    || x.granted_flags != (x.allowed_flags & 1023)
+                    || hash::account(&x.payee)? != x.musician))
             || x.granted_flags > 1023
             || x.use_code != 1
             || x.valid_from >= x.valid_until
@@ -42,9 +53,21 @@ pub fn items(e: &Env, payer: &Address, items: &Vec<StandingItem>) -> Result<(), 
     }
     Ok(())
 }
-pub fn grants(e: &Env, asset: &Address, items: &Vec<StandingItem>) -> Result<(), Error> {
+pub fn grants(
+    e: &Env,
+    asset: &Address,
+    _payer: &Address,
+    items: &Vec<StandingItem>,
+) -> Result<(), Error> {
     for x in items.iter() {
         let digest = hash::standing_grant(e, asset, &x)?;
+        #[cfg(any(test, feature = "private-offers"))]
+        if x.allowed_flags & 1024 != 0 {
+            let message = hash::wallet_private(e, &digest, _payer, &x.terms)?;
+            e.crypto()
+                .ed25519_verify(&x.musician, &message, &x.grant_signature);
+            continue;
+        }
         let message = if hash::account(&x.payee)? == x.musician {
             hash::wallet_grant(e, &digest)
         } else {

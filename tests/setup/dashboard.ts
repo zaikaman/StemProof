@@ -2,8 +2,8 @@
 import { buffer } from 'node:stream/consumers'
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
-import { ARRANGEMENT } from '../../packages/stellar/src/deployment'
-import { catalog, seedArrangementStems, seedDefaultStems, type Storage } from '../../apps/workspace-service/src/catalog.ts'
+import { ARRANGEMENT, HISTORICAL_ARRANGEMENT } from '../../packages/stellar/src/deployment'
+import { catalog, seedRecordings, seedArrangementStems, seedDefaultStems, type Storage } from '../../apps/workspace-service/src/catalog.ts'
 
 // Run the actual migrations and parameterized statements in process, without a network socket.
 export async function dashboardCatalog() {
@@ -31,9 +31,18 @@ export async function dashboardCatalog() {
   return { db, app, sql, files, storage }
 }
 
-export async function studioCatalog() {
+export async function studioCatalog(archive = false) {
   const {db, app, sql, files, storage} = await dashboardCatalog()
   await seedArrangementStems(sql, storage)
+  if (archive) {
+    await seedRecordings(sql, storage, HISTORICAL_ARRANGEMENT, JSON.parse(readFileSync('tests/setup/archived-recordings.json', 'utf8')))
+    const historical = catalog(sql, storage, 'http://localhost', HISTORICAL_ARRANGEMENT)
+    app.all('/api/v3/history/*', c => {
+      const url = new URL(c.req.url)
+      url.pathname = url.pathname.replace('/api/v3/history/', '/api/v2/')
+      return historical.fetch(new Request(url, c.req.raw))
+    })
+  }
   const studio = catalog(sql, storage, 'http://localhost', ARRANGEMENT)
   app.all('/api/v3/*', c => {
     const url = new URL(c.req.url)

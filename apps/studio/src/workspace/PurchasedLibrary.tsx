@@ -4,7 +4,7 @@ import { liveQuery } from 'dexie'
 import { history, type Saved } from '../catalog/arrangement'
 import { Orders } from '../catalog/MixLicense'
 import { useEffect, useState } from 'react'
-import { IconWallet, SoundField, StudioHeading } from '@stemproof/ui'
+import { IconWallet, Pagination, SoundField, StudioHeading, usePagination } from '@stemproof/ui'
 import { RecoveryGuide, useWallet } from '../wallet/WalletContext'
 
 const groups = ['Licensed', 'Processing', 'Unsuccessful'] as const
@@ -12,6 +12,49 @@ const groups = ['Licensed', 'Processing', 'Unsuccessful'] as const
 function group(order: Saved): typeof groups[number] {
   if (order.state === 'failed') return 'Unsuccessful'
   return order.state === 'settled' && order.proof ? 'Licensed' : 'Processing'
+}
+
+function LibraryGroup({
+  name,
+  rows,
+  resetKey,
+}: {
+  name: typeof groups[number]
+  rows: Saved[]
+  resetKey: string
+}) {
+  const paged = usePagination(rows, { defaultPageSize: 8, resetKey: `${name}|${resetKey}` })
+  if (!rows.length) return null
+  return (
+    <section aria-label={name} className="lib-section" data-group={name.toLowerCase()}>
+      <div className="sg-form library-group">
+        <div className="lib-group-head">
+          <span className="lib-group-dot" aria-hidden="true" />
+          <h2>{name}</h2>
+          <span className="lib-group-count">{rows.length}</span>
+        </div>
+        {name === 'Processing' && <p>Check pending payments before paying again. Confirmed payments count while evidence is collected.</p>}
+        {name === 'Unsuccessful' && <p>No license was issued. Review the transaction and reopen your mix in Studio to start a new checkout.</p>}
+      </div>
+      <div className="sp-card pw-license lib-list">
+        <Orders
+          orders={paged.items}
+          renew={row => { location.hash = '#studio?orders=' + row.txHash + '&renew=1' }}
+          check={row => { location.hash = '#studio?orders=' + row.txHash }}
+        />
+        <Pagination
+          page={paged.page}
+          pageSize={paged.pageSize}
+          totalItems={paged.totalItems}
+          onPageChange={paged.setPage}
+          pageSizeOptions={[8, 16, 32]}
+          onPageSizeChange={paged.setPageSize}
+          label={`${name} licenses pagination`}
+          itemLabel={['order', 'orders']}
+        />
+      </div>
+    </section>
+  )
 }
 
 export default function PurchasedLibrary({ backups, account }: { backups: boolean; account: string | undefined }) {
@@ -150,28 +193,14 @@ export default function PurchasedLibrary({ backups, account }: { backups: boolea
       )}
     </div>}
     {term && !found.length && <p className="fc-band lib-empty-search" role="status">No orders match your search.</p>}
-    {visibleGroups.map(name => {
-      const rows = found.filter(m => group(m) === name)
-      if (!rows.length) return null
-      return <section key={name} aria-label={name} className="lib-section" data-group={name.toLowerCase()}>
-        <div className="sg-form library-group">
-          <div className="lib-group-head">
-            <span className="lib-group-dot" aria-hidden="true" />
-            <h2>{name}</h2>
-            <span className="lib-group-count">{rows.length}</span>
-          </div>
-          {name === 'Processing' && <p>Check pending payments before paying again. Confirmed payments count while evidence is collected.</p>}
-          {name === 'Unsuccessful' && <p>No license was issued. Review the transaction and reopen your mix in Studio to start a new checkout.</p>}
-        </div>
-        <div className="sp-card pw-license lib-list">
-          <Orders
-            orders={rows}
-            renew={row => { location.hash = '#studio?orders=' + row.txHash + '&renew=1' }}
-            check={row => { location.hash = '#studio?orders=' + row.txHash }}
-          />
-        </div>
-      </section>
-    })}
+    {visibleGroups.map(name => (
+      <LibraryGroup
+        key={name}
+        name={name}
+        rows={found.filter(m => group(m) === name)}
+        resetKey={`${account ?? ''}|${term}|${effectiveGroup}`}
+      />
+    ))}
     <aside className="lib-recovery-strip" aria-label="Recovery guide">
       <RecoveryGuide />
     </aside>

@@ -39,7 +39,7 @@ impl Checkout {
             .get(&Key::Native)
             .ok_or(Error::InvalidItems)?;
         validate::items(&e, &payer, &items)?;
-        validate::grants(&e, &asset, &items)?;
+        validate::grants(&e, &asset, &payer, &items)?;
         let digest = hash::order(&e, &asset, &payer, &order_id, &items)?;
 
         settle::pay(&e, &asset, &payer, &order_id, &digest, &items)?;

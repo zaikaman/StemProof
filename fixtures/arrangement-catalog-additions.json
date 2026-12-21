@@ -2,7 +2,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "b8ed0a97290054615c242ded0a9a17cdaea502506a2ae1b689dc753df5ff42d4",
       "payee": "GC4O2CUXFEAFIYK4EQW62CU2C7G25JICKBVCVYNWRHOHKPPV75BNIUST",
@@ -15,7 +15,7 @@
       "agreementDigest": "b17d01bb7693df12f11dec1707a226fe49229c31fd69ce6d88272c0f8ee4d4ec"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic drums recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Dusty Break\" by Nia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "414a49cb0a70f3498d2ac4170f50b79c6ecc0708ec78b6bdd29a80a4bf731200b25f24e6703cf633602d885f909d69d3f7dc60c038d6ecf0f5e761895e20950b",
+    "grantSignature": "5421c98a6e796daae52225409ee6e028139b34d103d4e5115b976e2c93d2ae9437c1332cc592e5a74e7f78a3899f3aa15ef651bd60e4a47fde38973cd46b8501",
     "title": "Dusty Break",
     "artistName": "Nia",
     "genre": "Hip-Hop",
@@ -33,7 +33,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "b8ed0a97290054615c242ded0a9a17cdaea502506a2ae1b689dc753df5ff42d4",
       "payee": "GC4O2CUXFEAFIYK4EQW62CU2C7G25JICKBVCVYNWRHOHKPPV75BNIUST",
@@ -46,7 +46,7 @@
       "agreementDigest": "fbcd1d4726177ad840e2c4baf9f8faa6d2f1e071641a54531af430795c3dbc10"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic drums recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Peak Hour\" by Nia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "e3c8061e79178c8d589c833609cd9db5de6280b5ff670c2e1733839066bc7dcd044ff006ab407ad3e51efa7d0d274b59f7d982785dff20fcfb9782e2e397640e",
+    "grantSignature": "7c37d0960bf05bcd191ca21e36a450bc62573c13263b55ebc26b28c4f82020e26b7fa07e87d9173cb5ea7f897d2d8b1d37d0e2f2069b03dd343c303ef94c8e0a",
     "title": "Peak Hour",
     "artistName": "Nia",
     "genre": "House",
@@ -64,7 +64,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "02552e8e009b3552afec1501f914f173180b01a41a46058a2be89a8b1a7e01ad",
       "payee": "GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A",
@@ -77,7 +77,7 @@
       "agreementDigest": "92a2d669cb570ca53402dd620279d4212674c9c30dce81c3af2fac0038540008"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic drums recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Half-Time Halls\" by Maya, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "43b2a484adca640b989bd38637f5e9ed7ff0ca6ceb78e2e7f32bcf5304a30ddb6d8f84f908e5d3aa8a709e865a1624f6da6668ad90a35dc4237dbaf74a2e350f",
+    "grantSignature": "bb880fcc8030e2e0a0e78228b69d4b5eb5c7a554fb7d9f70534be39765d5983c9a80aa9f99ae484daf449d7d45d6d2e1e06c1d73dbd430e959b14bbfcc7aab05",
     "title": "Half-Time Halls",
     "artistName": "Maya",
     "genre": "Cinematic",
@@ -95,7 +95,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "7538bbbbe8f01a093b0fbfb91218ca2e6c22ace49375f881aee9c76f64e89ffa",
       "payee": "GB2TRO535DYBUCJ3B673SEQYZIXGYIVM4SJXL6EBV3U4O33E5CP7VHOQ",
@@ -108,7 +108,7 @@
       "agreementDigest": "1de6fda76c8bd1bf23841eca1245ac06272dc1fe6ffb1097079c8285ab40ecd5"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic bass recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Roundhouse\" by Mateo, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "13ca35f829c7a357907b9964a3bc9dc62f21941766a178bf9b01924479623f5853202adcc69ac5cd8e19b21bc5332e93adb2b43baadeaa221eff6a58eed7cf0f",
+    "grantSignature": "a35c9955e84ebab7a4988937fbc824e924d143288f8a401e93756ce55d34cb30460a215fdb8de7e293f7396cc170dcb830be3ab45c1cb152ce38b98adf0a940b",
     "title": "Roundhouse",
     "artistName": "Mateo",
     "genre": "Funk",
@@ -126,7 +126,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "7538bbbbe8f01a093b0fbfb91218ca2e6c22ace49375f881aee9c76f64e89ffa",
       "payee": "GB2TRO535DYBUCJ3B673SEQYZIXGYIVM4SJXL6EBV3U4O33E5CP7VHOQ",
@@ -139,7 +139,7 @@
       "agreementDigest": "b37e7ec28d440fab0c80cc2eddad7e86b496cf204524e63f50e8c43861904ae8"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic bass recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Slow Tide\" by Mateo, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "ccf7abda7505976e6c70f82be39d689bff190a1f642e0ba3df01ceff4d2fe2a030714ab27b6ee91e181a29ccaada90d65c28256637e16f91b782015f9b4bb500",
+    "grantSignature": "49e006dd46403bd054e6bfc44504b7626184b75a678d7750841aebe9e8302bf6db6ed7f89a36b3e8502df38d9d29a4208ab864679735dfa30af06df9e8194900",
     "title": "Slow Tide",
     "artistName": "Mateo",
     "genre": "Lo-Fi",
@@ -157,7 +157,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
       "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
@@ -170,7 +170,7 @@
       "agreementDigest": "f4886d82b3cd66c059f3c497dd63fe7dc86c25b44e8aac9ec01cabed365408d3"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic keys recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Golden Chords\" by Sofia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "bec0f1e623c3ae52428f9502a5ef31cb8714aaaa5b856c4bcca2fe559492559888a53a2fa22ef63a50d3016d23412cc023f5eb79ed44e757baeb28a1414bbb00",
+    "grantSignature": "41060a469afbd19b416c13851b3aa4f1287b7f9cde8778e49f55c3f8fc019163b3216e941343cb3432e55e0e49433d3b277c6752a20d8f2d075b8290349d6007",
     "title": "Golden Chords",
     "artistName": "Sofia",
     "genre": "Soul",
@@ -188,7 +188,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
       "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
@@ -201,7 +201,7 @@
       "agreementDigest": "ff0e5f0ed6214d69b5b13f692e416db51e3970dc1b0ecad52b22146c7ec72e93"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic keys recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Glass Pad\" by Sofia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "05678252e84feb79e12d4b135a499dc5b4a2c3ac26b35ae6b11434bd8a84327033cafd7c7211f46cc149bd130b019b87467d92e6bf2803fc4c65f540fb441304",
+    "grantSignature": "0a481144a41fca531a1ffd8dfd8265e8fcda09113abcdb6abe509649c368bfbfb3009be0c1a1c7eb784ec96b6f4bcaa956a3d7694df9fec99770379c529d6507",
     "title": "Glass Pad",
     "artistName": "Sofia",
     "genre": "Ambient",
@@ -219,7 +219,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "3de89da33f8b3dbd0b15c751455215267b5f7216a73f36c6146855ca6f57b0bf",
       "payee": "GA66RHNDH6FT3PILCXDVCRKSCUTHWX3SC2TT6NWGCRUFLSTPK6YL7245",
@@ -232,7 +232,7 @@
       "agreementDigest": "98875b0308319fda0d02729f2718782087a1f2795f6ca3c07a409e21f891996c"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic keys recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Rainy Window\" by Imani, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "a04f86d81f53704c5018160ad0ed9febb504d8753bfe87cca2ba988267eca0ad965841eb99e78f396e21f178374b5aba2002d61411460e53e8879d42e6fdf50a",
+    "grantSignature": "da2ee44de08e517a2d219e2e907174634f53bd567a7882c9c34f09c6c6c86c058ca47b7681390ce383a5411ed06fb19d6d76cf6851da39968273652626905302",
     "title": "Rainy Window",
     "artistName": "Imani",
     "genre": "Lo-Fi",
@@ -250,7 +250,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "02552e8e009b3552afec1501f914f173180b01a41a46058a2be89a8b1a7e01ad",
       "payee": "GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A",
@@ -263,7 +263,7 @@
       "agreementDigest": "0008962bdc0f65ab709a01143ee82bf757dabff42539fd8172df5e2a6b7387d3"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic taiko recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Gate Drums\" by Maya, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "dfbf5c3dc8ac088a937688850e28ee1a9337c493212b9a83f5a7777d447ecef34cdbc25dd91bf88dad496c0a71941282fad1d165040ae8b124c739b221804d07",
+    "grantSignature": "e75357cb94e68facede9e81a9f279eba893620e5e76e50db23eecbbbed494bf5bec2a43faf3a252d15358c4672761ae63082fbf6c571765be4125f039557b60e",
     "title": "Gate Drums",
     "artistName": "Maya",
     "genre": "Cinematic",
@@ -278,7 +278,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "b8ed0a97290054615c242ded0a9a17cdaea502506a2ae1b689dc753df5ff42d4",
       "payee": "GC4O2CUXFEAFIYK4EQW62CU2C7G25JICKBVCVYNWRHOHKPPV75BNIUST",
@@ -291,7 +291,7 @@
       "agreementDigest": "2b68eb51e82ad86a991f89d6475c75f6f1d0d12fc110f5e76e7679a615033817"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic snare recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Chain March\" by Nia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "c4dd3a84aeaeeb47bff89a6dcc4b931a4066e606169d98667aef1770ff8724b66a1b6453e8e26875380e0cccb047b4da490541aaa4c7ec18b7a67b16ae76c50e",
+    "grantSignature": "c142eec56ac08093f83c43552c23bc04c71d8155ad4bddb6d6f82b786cc6d7d06e71ec370860fbd9f6dcd8fb1caf9afdf6a33caf2c140acdc1042f7f708ab107",
     "title": "Chain March",
     "artistName": "Nia",
     "genre": "Cinematic",
@@ -306,7 +306,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "7538bbbbe8f01a093b0fbfb91218ca2e6c22ace49375f881aee9c76f64e89ffa",
       "payee": "GB2TRO535DYBUCJ3B673SEQYZIXGYIVM4SJXL6EBV3U4O33E5CP7VHOQ",
@@ -319,7 +319,7 @@
       "agreementDigest": "d5004e5f47ad06161bd91223d33437a25062490542e50fdc59b9505e52905a7d"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic timpani recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Under Siege\" by Mateo, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "fbb9507fec7bab6c2b4a8c977820247a5a4803417cc7fb80567adfe651ea0ad07b8fa5b4cfd4e3f38c83eda7f88eac4fe6c3dbf23476dee268f1204850935604",
+    "grantSignature": "83a280cf3873a3606592a69ae85d84a7dd3267d6f8522c5d1fc8f92b9a0ed0254f4b2bf2c62b19829dbbeea9e93dc9cadc546cc0617f809770bb4199d95f6309",
     "title": "Under Siege",
     "artistName": "Mateo",
     "genre": "Cinematic",
@@ -334,7 +334,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "b8ed0a97290054615c242ded0a9a17cdaea502506a2ae1b689dc753df5ff42d4",
       "payee": "GC4O2CUXFEAFIYK4EQW62CU2C7G25JICKBVCVYNWRHOHKPPV75BNIUST",
@@ -347,7 +347,7 @@
       "agreementDigest": "42d55f8f2112ce2e1f1eb3f9b9bbe2d6150b0b6d9277d1e34a277cc0c34331bc"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic brush recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Felt Dust\" by Nia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "48382e3945084207aaf193eb6d169849a384746fddf9d66bd284339eb9f8c40d5a232adc52d77b1eacdc5f06861839ecd95750343ac9ca68eb6db46b366fe200",
+    "grantSignature": "c69659ca1c7952b597070fa43326b819dc48530cad2b54a458a29903b903827432a60b5ba942613cde39b72bd718732ce94e875dfefeb5f0bb02ed3836978a03",
     "title": "Felt Dust",
     "artistName": "Nia",
     "genre": "Lo-Fi",
@@ -362,7 +362,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "7538bbbbe8f01a093b0fbfb91218ca2e6c22ace49375f881aee9c76f64e89ffa",
       "payee": "GB2TRO535DYBUCJ3B673SEQYZIXGYIVM4SJXL6EBV3U4O33E5CP7VHOQ",
@@ -375,7 +375,7 @@
       "agreementDigest": "1fabf3fccb03bf1bfe873110ff98447e7192427b299af02db6427bf85666c2e5"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic pluck recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Pocket Change\" by Mateo, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "cb2b0fab5e947e4cff7318c02731fd83704ffb9a791b0498c327430c0bb5ea2af7d3a303fd2ec0df0ff64fccc2d1d5d24a47368a0e60639a46358453540c8802",
+    "grantSignature": "14684f36a1b6c526f5ab0df77a371fb07847faf53227ed37880872393db1fd2d517564f01765f17e10ea05a4abd5f5eca0bce71733e3d4a935c0003b5f42510f",
     "title": "Pocket Change",
     "artistName": "Mateo",
     "genre": "Lo-Fi",
@@ -390,7 +390,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "3de89da33f8b3dbd0b15c751455215267b5f7216a73f36c6146855ca6f57b0bf",
       "payee": "GA66RHNDH6FT3PILCXDVCRKSCUTHWX3SC2TT6NWGCRUFLSTPK6YL7245",
@@ -403,7 +403,7 @@
       "agreementDigest": "f56b4a234711ad29bedce3830fbbe6bb5d75d43a38f83c2d52d81576911e45b4"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic rhodes recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Bent Corners\" by Imani, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "66e01fb35a97aeee2ec2f154c9e86c8fb64b0cc8297b9166b7b738a5c5be7d9190c7950f6d22385eb1c678fe429946bff4dee1ec5a3c5ba1e985da103c633c06",
+    "grantSignature": "e674c4901b686453d75cd0901c4d7cfaef61a7a71d9429d773e71492dee4dd5ac008acfa7b5c693e05f8c0fb58c37f68d5db325f84fb60187e9930f06a0f940c",
     "title": "Bent Corners",
     "artistName": "Imani",
     "genre": "Lo-Fi",
@@ -418,7 +418,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "b8ed0a97290054615c242ded0a9a17cdaea502506a2ae1b689dc753df5ff42d4",
       "payee": "GC4O2CUXFEAFIYK4EQW62CU2C7G25JICKBVCVYNWRHOHKPPV75BNIUST",
@@ -431,7 +431,7 @@
       "agreementDigest": "fa580f8cf6f9edca24094d27cde5ca5df470490d22320fa7adcfc1fb68482d9b"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic kick recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Pier Four\" by Nia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "a33e41cdea17727de952a8a5b4143aeb097000532859602498d4a31998d5544232b946ed2231c37bdaa909018a5973de2714093eb8b546a7dc76b1d52cede602",
+    "grantSignature": "de57c880bf0df8b3e345798b0b63d4b5f8367d3f830498046dc01174fc334bf3585993d3f0594dbc0b03a9d8fe9206ec7f8c8eca20250d5d7813592e93e72d0b",
     "title": "Pier Four",
     "artistName": "Nia",
     "genre": "House",
@@ -446,7 +446,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "7538bbbbe8f01a093b0fbfb91218ca2e6c22ace49375f881aee9c76f64e89ffa",
       "payee": "GB2TRO535DYBUCJ3B673SEQYZIXGYIVM4SJXL6EBV3U4O33E5CP7VHOQ",
@@ -459,7 +459,7 @@
       "agreementDigest": "ec55e49a9bf8b2530f0f2ea57c1acc2b00cc6f344d7dbfba888ef6f93c0011fd"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic synth recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Slipstream\" by Mateo, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "3398255e82f2f2c5d4123c4d23076721fb7cc1bea6951e3df83705b21aa1c590115c518697acb04d17904c9358b09c91ddee5e7a3ad48c688668b849fe790d08",
+    "grantSignature": "c484f7dbe65eedc87790fc9d7b48a2c568f323b9031abf17bfb0f1612fb8c9c01b38f759b4d03bea39442f55160059f2a040dc3b027463268952c17a69b3ba0c",
     "title": "Slipstream",
     "artistName": "Mateo",
     "genre": "House",
@@ -474,7 +474,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
       "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
@@ -487,7 +487,7 @@
       "agreementDigest": "aa21494e745e67b8077667f300542599f67a6eed0cff33d69312b46ef83213c7"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic stab recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Cabin Lights\" by Sofia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "c954b9dd1955038d6e4e60c2dd2bba77f6335fa07319212f246cc1813b9c70a4c5dccf74585d9343b6a1231351348a7ce9b2605ed6d2f587215eb88adf0c3409",
+    "grantSignature": "fe5b2df2b55bd0c605114c47ae77d862deffd33ab4361c0722192c8b0946f231ddd19f805b54dd6173a28d18833f33bbac39b17be98cef95d899f7f80be7630b",
     "title": "Cabin Lights",
     "artistName": "Sofia",
     "genre": "House",
@@ -502,7 +502,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "3de89da33f8b3dbd0b15c751455215267b5f7216a73f36c6146855ca6f57b0bf",
       "payee": "GA66RHNDH6FT3PILCXDVCRKSCUTHWX3SC2TT6NWGCRUFLSTPK6YL7245",
@@ -515,7 +515,7 @@
       "agreementDigest": "d7bcb057c37c1d85856e366928f6b53212f53728f1578b7504494c13f3b3d02f"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic bell recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Distant Buoy\" by Imani, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "889adb45bd5c7f7fc0cf798f2527a27c70468b3eaee766963ca59c588fabce6811997f7e6663481eae1e978b68193ea53b0641a90aa14438ad07c62b9546f209",
+    "grantSignature": "73e692efe12ea769bfe6b5871fbc437720e033c6b124842d68223ded42f6cb7e6a80c3088303c218e08f5d62b223da5e88e9c5b0d640f319c43f44af4623d501",
     "title": "Distant Buoy",
     "artistName": "Imani",
     "genre": "Ambient",
@@ -530,7 +530,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
       "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
@@ -543,7 +543,7 @@
       "agreementDigest": "5fea7a865dc5dcc4339e073503e8e38d142d921b4bcd65c10df7402e32d65972"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic pad recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Blue Horizon\" by Sofia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "0efdfaffe4ff144548b8e4cdb1c75c23a9da1a9bebd2a5d6bfb2c83367218983025d6e416e86ae16be06cd0b42082c350b794ff9fe1d499642e7566381efa80e",
+    "grantSignature": "1c4d105f59a11bc43b03977835445b3277087755c8e45116fdf62bb223bce0827bb11d86016da5a9a151ae29abf2a4560399bdecd17bd34596d975656be4bb09",
     "title": "Blue Horizon",
     "artistName": "Sofia",
     "genre": "Ambient",
@@ -558,7 +558,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "7538bbbbe8f01a093b0fbfb91218ca2e6c22ace49375f881aee9c76f64e89ffa",
       "payee": "GB2TRO535DYBUCJ3B673SEQYZIXGYIVM4SJXL6EBV3U4O33E5CP7VHOQ",
@@ -571,7 +571,7 @@
       "agreementDigest": "c5e62f7033beff634f197724ac70e48e34f4193ac62f7eff0fb48ca85c8b36f8"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic bow recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Deep Current\" by Mateo, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "b106738ab943b1b536edd7ab1ce2ea15fd636862c16152f9fadbf49958f829f33d888c5f5f6a68c2b2e9fd701e54edfaf3dd0295617e920396d68d58eeddd208",
+    "grantSignature": "5ad3c523e8fd51f6bef1a78eeb42c9e68b9c4b7539be2cd36d70ad2b18e448ea68731710eb25d82638c87d1ddb68d50cff77f7abdc423f0c7de5f8bd239e5a00",
     "title": "Deep Current",
     "artistName": "Mateo",
     "genre": "Ambient",
@@ -586,7 +586,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "3de89da33f8b3dbd0b15c751455215267b5f7216a73f36c6146855ca6f57b0bf",
       "payee": "GA66RHNDH6FT3PILCXDVCRKSCUTHWX3SC2TT6NWGCRUFLSTPK6YL7245",
@@ -599,7 +599,7 @@
       "agreementDigest": "afae0e9faf23fc590a0035246906de733165582d60b9c335178bbb81cd963895"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic piano recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Folded Wings\" by Imani, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "93f56688b21349cd65652859652838b363aca57cc196f6dc90bd40a04086fbf61c3b89b81ed21390b4ca5770f30bf7bc99951cbb15b0429576b0c7c42467fb0b",
+    "grantSignature": "be59f6e4c925a5b0670ef1b6ecc77ff0bc55f2403295047f56a61c456f5fe7992ae2fba90aae5cb84a17617cb9e88ab2384de92bd0fa8dd92c1bc06b2aa7cf0f",
     "title": "Folded Wings",
     "artistName": "Imani",
     "genre": "Orchestral",
@@ -614,7 +614,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
       "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
@@ -627,7 +627,7 @@
       "agreementDigest": "82c7d37318a56976290faae000b5b7827def68a994730d262a301e8f2a8c279f"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic strings recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Velvet Curtain\" by Sofia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "3fcbecad69604c36697ccf668b851880130113f80ac8b665985bba55435c6785e2192661ecb70f12f72f4aafa524e680bb2bbb7fa9deea3ea09a2c672c21af09",
+    "grantSignature": "8b6e6d610b44f24d41bc6731adf60de5146bfdeeaca0c340ec5b0ffd6b701a021b2de540a620dccb759f26ece69fb474d9a3a8db37e99ddc18f8f6d94d29e70f",
     "title": "Velvet Curtain",
     "artistName": "Sofia",
     "genre": "Orchestral",
@@ -642,7 +642,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "7538bbbbe8f01a093b0fbfb91218ca2e6c22ace49375f881aee9c76f64e89ffa",
       "payee": "GB2TRO535DYBUCJ3B673SEQYZIXGYIVM4SJXL6EBV3U4O33E5CP7VHOQ",
@@ -655,7 +655,7 @@
       "agreementDigest": "1c2b79efb57cd6541a320e84d1cfa0dc8e89d1d905d4f356b97cb71009408ed4"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic pizzicato recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Stage Left\" by Mateo, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "eb5f6cb08911b01f099da2a301451ac86008c5037842dc731cdadc1d169823e01d0ebfd7744f2ffabc5f36a6864448ae09397664c1b0a34771597782a2b8a10a",
+    "grantSignature": "cf3f8598fd99315b9849087b64dc6465a6b75d64980fab1cb165c6051c8b7e3329a8ef0386f02b4a8dbea27d6b8e56196ecfca4b08f76ff0a5fa7460368c0302",
     "title": "Stage Left",
     "artistName": "Mateo",
     "genre": "Orchestral",
@@ -670,7 +670,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "b8ed0a97290054615c242ded0a9a17cdaea502506a2ae1b689dc753df5ff42d4",
       "payee": "GC4O2CUXFEAFIYK4EQW62CU2C7G25JICKBVCVYNWRHOHKPPV75BNIUST",
@@ -683,7 +683,7 @@
       "agreementDigest": "afa7023abb7b082f76df553c21f0fde4d4f47282bd39085399634526e2079dc5"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic kit recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Heel Click\" by Nia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "6e254b891f5a065072aebc8dde5f86a78dc67b5900d3933e0fec1bb3ee0888d5153c9308c413cf5321a50d45b507ae0f4947c948dcd82f02085355e55497dc06",
+    "grantSignature": "7947df87bf054dd8b7f82241d70f95a16fccc1dc8479acef2cfbf8840df6e63e5e1b63803dc5de3781337453b802557abbd4feb7b0bad76bc7d624d4efe8a805",
     "title": "Heel Click",
     "artistName": "Nia",
     "genre": "Funk",
@@ -698,7 +698,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "7538bbbbe8f01a093b0fbfb91218ca2e6c22ace49375f881aee9c76f64e89ffa",
       "payee": "GB2TRO535DYBUCJ3B673SEQYZIXGYIVM4SJXL6EBV3U4O33E5CP7VHOQ",
@@ -711,7 +711,7 @@
       "agreementDigest": "7cc069a53743ecde33f0d47c51b426614a8e183d485d58bcd44ca9e7595e923f"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic slap recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Rubber Sole\" by Mateo, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "e71197527c522b9c2895906ddfa3bef3fafa044c1f46a546430c218ba4d938211ea4b1103c89749fcb34e08c1980e7b14443647675286d8b77ba766d7dcc6800",
+    "grantSignature": "c3f82831faa6abe2ecbf2452857a23dbf78589ba979c032dc2d571101dbd7322fd0b78b6103d005e46b753d0ace517111372f3e07c1c4e56ebd661ede980590f",
     "title": "Rubber Sole",
     "artistName": "Mateo",
     "genre": "Funk",
@@ -726,7 +726,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
       "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
@@ -739,7 +739,7 @@
       "agreementDigest": "b4b5871dc726c546bf5ce7102fa3cc8539fd9755c53dd3b1844394d8c91aedf5"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic organ recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Hot Mustard\" by Sofia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "b325ff94fd51ba64c7157ee3b57508f5e12a136ac3a3576ff349fcde4ca9d61892d62bcce98d83ca647c20c91f1e24dc2d2037d8622a8a2119e5973ae3d34e00",
+    "grantSignature": "55f9bed746bdd72249cdd36768bd17c5ad6b75b353d97d65f377082980448b2587ecfb2d3d3596982be429bca3cfe6b862a5b18411f4f505e4c92d038d15bb07",
     "title": "Hot Mustard",
     "artistName": "Sofia",
     "genre": "Funk",
@@ -754,7 +754,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "02552e8e009b3552afec1501f914f173180b01a41a46058a2be89a8b1a7e01ad",
       "payee": "GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A",
@@ -767,7 +767,7 @@
       "agreementDigest": "78109f6f4b920183f62fab40d6ef3fc0a031f73946681c82e96ddfcfe4e8f403"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic clap recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Fresh Start\" by Maya, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "5efada775233c3b09977c5738d0263a8f532d79f1878e99c4f5eef72f8853d607a2c46a921fcabfb7283626fbcec82ae187ea89e5f4543bec2bd84c26ac61905",
+    "grantSignature": "7f2f53ec3d78ab9049ae8921bb417e07fab966df05b50f1d00ea6fc58b9efb0d0ec736012e6351878d1e7ac0703467c8b3f60ce9fe9fe636cc0ec8f7be4a220b",
     "title": "Fresh Start",
     "artistName": "Maya",
     "genre": "Advertising",
@@ -782,7 +782,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "7538bbbbe8f01a093b0fbfb91218ca2e6c22ace49375f881aee9c76f64e89ffa",
       "payee": "GB2TRO535DYBUCJ3B673SEQYZIXGYIVM4SJXL6EBV3U4O33E5CP7VHOQ",
@@ -795,7 +795,7 @@
       "agreementDigest": "0db9ebe89abe1495e8b6dd491a2c9c4d13b41700ed7816195efb243281030e48"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic pulse recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Open Road\" by Mateo, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "a21745c57048d56ee2fb2d65cd888d4bc650cb4b981c9d656322c7f47316e29e345db9af605c98270dd24af4eeec7658460d15e0ca8f1ec9e5be82a2efaac100",
+    "grantSignature": "3464e900f07bd9f72c943f8b3d08979f0362417d762b99286c84dd021a69b2a997679f75d343f329b9114e676d4bcb37df68a01487236ed395efd69dc2807b09",
     "title": "Open Road",
     "artistName": "Mateo",
     "genre": "Advertising",
@@ -810,7 +810,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "3de89da33f8b3dbd0b15c751455215267b5f7216a73f36c6146855ca6f57b0bf",
       "payee": "GA66RHNDH6FT3PILCXDVCRKSCUTHWX3SC2TT6NWGCRUFLSTPK6YL7245",
@@ -823,7 +823,7 @@
       "agreementDigest": "a4ce3a139764a69cd636ef0618298da864ef59d4cb0c147ea41b0b8d6f7756b4"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic marimba recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Sunroof\" by Imani, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "9e63d6cc0fa1be6e631add96387fa8eaf0ea28db869055e83a432ee6220517ccdd674c6c3960a45714726135270f81d4d27136c3cd4279a4fc48cc31a983dc00",
+    "grantSignature": "4c971bb046a1f851ca2b7a79983bee531929ab0133fee2e953571b66fb906789135fb052c99d33fcf57845967ba81fae6dc52a4466cb0304c1b9d5fd9fbe6501",
     "title": "Sunroof",
     "artistName": "Imani",
     "genre": "Advertising",
@@ -838,7 +838,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "02552e8e009b3552afec1501f914f173180b01a41a46058a2be89a8b1a7e01ad",
       "payee": "GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A",
@@ -851,7 +851,7 @@
       "agreementDigest": "335fc1598bc9cb28591038b2194ac67b99b2c03092cfafcd30d60b0308a9a62b"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic pop recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Switch On\" by Maya, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "5414af9de58f8c5c029b93618fb0d9f20b90475f6f1550c743274d9ce40c70e452cf57b432467f834be065256f73de335366b98339fe84e27fb74fc1d3ec600f",
+    "grantSignature": "2b0cdd70962803ce404896b1cd5804832ef46cb00f414b2b23912c3679405ce594713a6e953a38428ed063fec2776ef389be63430b66ebe04ea411bf4be35b06",
     "title": "Switch On",
     "artistName": "Maya",
     "genre": "Sonic branding",
@@ -866,7 +866,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "7538bbbbe8f01a093b0fbfb91218ca2e6c22ace49375f881aee9c76f64e89ffa",
       "payee": "GB2TRO535DYBUCJ3B673SEQYZIXGYIVM4SJXL6EBV3U4O33E5CP7VHOQ",
@@ -879,7 +879,7 @@
       "agreementDigest": "0ed29ec15387ec43a552541a06163c41b3189c42c6c73f6988751e1d5453f47c"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic sub recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Lock In\" by Mateo, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "80faf2b5f690fa6f143ee662052be23db2e2a7b3c7cbf95e8773426fd21095ac2e9f7a2b920e38c0619cdbbf58bcf310881fd8e30053173ec90e3ab87c665d04",
+    "grantSignature": "b3f3ea646512f035b098124937ed01a10463d87712b6dd41263f35783e7624234153744c16c5a4d0f5364c8321511d229c9f012cc80ab6b847c7d4722282db09",
     "title": "Lock In",
     "artistName": "Mateo",
     "genre": "Sonic branding",
@@ -894,7 +894,7 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       "musician": "f52ffcaae3c5211e20c173d303e36176bcefe22337c9e1475570c4b482a43111",
       "payee": "GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY",
@@ -907,7 +907,7 @@
       "agreementDigest": "6dcadab73d94cd7954e40b8771d996f3db371dccf2736f33de9b173caac43f1d"
     },
     "agreement": "Controlled testnet demonstration catalog license. Original deterministic synthesis of a synthetic chime recording created for StemProof fixtures; no samples, external performers or third-party compositions. The holder of the signing musician key grants permission to publish \"Three Sparks\" by Sofia, to distribute finished mixes, to deliver sources to the licensed recipient and to make only the edits marked in the signed grant within the signed window.",
-    "grantSignature": "41e80c242eb9416e086341fe694f1ce9b0f686d2786c244c91b44fd3d3d6887c7acff777eed5f490c032c96fddd1b8df8e4446a9542de08602e2adfba54db70b",
+    "grantSignature": "bde9be2e1939bcd74616d975dadcd435a02cc3d50ef8fff17f60666947b23b351a2988843287653e4504c18158543909e73f46455c15afa3f7dd9812272ff409",
     "title": "Three Sparks",
     "artistName": "Sofia",
     "genre": "Sonic branding",

@@ -2,10 +2,10 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-      "musician": "5baea1624ff4291fda8fceaa5632467179aace238595c46637af86154ca67617",
-      "payee": "GBN25ILCJ72CSH62R7HKUVRSIZYXTKWOEOCZLRDGG6XYMFKMUZ3BOWIW",
+      "musician": "c68723d4d13104df66a0f3a1d49e0080fdb07e289ab0043541c10e809b7118b8",
+      "payee": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
       "source": "054e87c48b736805380d972cfa65862b1c47d68dc57bd5afbefb60ba1238fe73",
       "minPrice": "20000000",
       "allowedFlags": 895,
@@ -14,7 +14,7 @@
       "validUntil": "1805470857",
       "agreementDigest": "0440ac377566d0d0320a421dd314a04ae9790f0fa3a541ac47032a3722fa31d6"
     },
-    "grantSignature": "ca34a165330838d0ba003e5b9e4e5ff458003bea84d2c3b1ae46b8947a1e62f1775b44ddcdeeb4c52b12bf2c980c88e7f13a640399ac35bdeb1bb4efb6c20502",
+    "grantSignature": "bf292496facd60a02c8dc3ec79e6fbf0dcb8d60b1c12b3c9a1438f850ebcc82f90c3cc1099af4763b155625758510d638717db035697511c5c50b48deab67a0b",
     "agreement": "Controlled StemProof Testnet rehearsal of drums. Allows stereo balance, reuse, gain, edits and private handoff for this synthetic demonstration.",
     "artistName": "Controlled session 1",
     "title": "drums",
@@ -23,10 +23,10 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-      "musician": "1e23ee9fd3741d29c323c4bff80d6544d6ca75fb2d19ad7add3ca81abe54150c",
-      "payee": "GAPCH3U72N2B2KODEPCL76ANMVCNNSTV7MWRTLL23U6KQGV6KQKQZ2UR",
+      "musician": "d92977612716c36e445cf1a4e8ae0614a3dffbf89d2ad28a559d612898223537",
+      "payee": "GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM",
       "source": "a7f0009fffe272fe03c07895982650c1d7ccd5c3c50855fb82009e530136696f",
       "minPrice": "20000000",
       "allowedFlags": 895,
@@ -35,7 +35,7 @@
       "validUntil": "1805470857",
       "agreementDigest": "6fdb2a596e4ecb87d24d921fa83efa281227414ef785fad73be19a0653c67096"
     },
-    "grantSignature": "910eef8f45769a6a931ece3d536f4a82f49701360bbc0b3fa6e440b2d36f92df5f050047fb6fcbd067df0abad88cc8fb98b0ad412e82ed0391169e2ddfbda109",
+    "grantSignature": "78b3177adfcddbf00d783f6d6f0696757c0d2e39c0a0d7b2000479ca89c8f8491d48cb6361fa30080dadc7b81188623bb85f2542992dbf5d3b0e1f8d84152e04",
     "agreement": "Controlled StemProof Testnet rehearsal of bass. Allows stereo balance, reuse, gain, edits and private handoff for this synthetic demonstration.",
     "artistName": "Controlled session 2",
     "title": "bass",
@@ -44,10 +44,10 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-      "musician": "89d4810fac08341b4e7f5d024cdb95e1c6f96595325c714afd526c3a7b975b59",
-      "payee": "GCE5JAIPVQEDIG2OP5OQETG3SXQ4N6LFSUZFY4KK7VJGYOT3S5NVTFDM",
+      "musician": "e42073d3ea5efe94a05911460e72372c2bfe27f5358ced3634e13d8d7afd6536",
+      "payee": "GDSCA46T5JPP5FFALEIUMDTSG4WCX7RH6U2YZ3JWGTQT3DL27VSTN6VB",
       "source": "f38b942da1e6a37685c2f99c908bd79088d6c4a0e3942a61ef1b84805bfe58f7",
       "minPrice": "20000000",
       "allowedFlags": 895,
@@ -56,7 +56,7 @@
       "validUntil": "1805470857",
       "agreementDigest": "480952003078e80b4825841852ef0ac5d551b078a29fbd127fbd13514d40a8d5"
     },
-    "grantSignature": "c0839c430f19511cd03e323f025770a51730938dea4dd18dd9f3f5010d5d0b59c5a191d505c917923897915b6b41b49b213e143c4e5eba1d3ffce2703ed02f05",
+    "grantSignature": "ae9e06fb2992f0a8f14c9f6fe5a7004020342a165722fab9e4989498997ab489f8395f68dfd34a96a2128c5c180663e8c630ea8410bc06bf04d867eac240270f",
     "agreement": "Controlled StemProof Testnet rehearsal of keys. Allows stereo balance, reuse, gain, edits and private handoff for this synthetic demonstration.",
     "artistName": "Controlled session 3",
     "title": "keys",
@@ -65,10 +65,10 @@
   {
     "grant": {
       "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
-      "checkout": "CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF",
+      "checkout": "CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7",
       "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-      "musician": "5baea1624ff4291fda8fceaa5632467179aace238595c46637af86154ca67617",
-      "payee": "GBN25ILCJ72CSH62R7HKUVRSIZYXTKWOEOCZLRDGG6XYMFKMUZ3BOWIW",
+      "musician": "c68723d4d13104df66a0f3a1d49e0080fdb07e289ab0043541c10e809b7118b8",
+      "payee": "GDDIOI6U2EYQJX3GUDZ2DVE6ACAP3MD6FCNLABBVIHAQ5AE3OEMLQQB4",
       "source": "26d2a50e93b230656051a74820ff1959ba4bf4e5e8d35a410b8c077dcde9db89",
       "minPrice": "20000000",
       "allowedFlags": 895,
@@ -77,7 +77,7 @@
       "validUntil": "1805470857",
       "agreementDigest": "11ce5130f3d6ccaede0bf8604afea306e3b60ac562c2e93904aa95330fc8abd2"
     },
-    "grantSignature": "f7f8864d20b411098c870148db4c196d0053ce53c84d15c73fc7751dd0fcffe8dc8338d295385f2ba1bb3b76f589f9cd70e14878eb52306abba8e7cc7ff66e02",
+    "grantSignature": "34c0075e5bf3c535b414de9ec1dc163f1d911d91ce3326f21693e728bbe32693dab3340c3f92d1651acbf1d3cb262fddaab347f0ff9d362b23f683c0911d250e",
     "agreement": "Controlled StemProof Testnet rehearsal of mix. Allows stereo balance, reuse, gain, edits and private handoff for this synthetic demonstration.",
     "artistName": "Controlled session 1",
     "title": "mix",

@@ -1,4 +1,4 @@
-import { ARRANGEMENT } from './deployment.ts'
+import { TESTNET } from './deployment.ts'
 import {
   Account,
   Address,
@@ -41,7 +41,7 @@ function authorize(call: xdr.InvokeContractArgs, children: xdr.SorobanAuthorized
 /** Encode the reviewed public order independently of any wallet or simulation output. */
 export function checkoutOperation(p: Purchase, profile: Profile) {
   assertProfile(profile, p)
-  return encodeCheckout(p,profile,profile.epoch === ARRANGEMENT.epoch)
+  return encodeCheckout(p,profile,profile.epoch !== TESTNET.epoch)
 }
 
 function encodeCheckout(p: Purchase, profile: Profile, multi: boolean) {
@@ -67,7 +67,10 @@ function encodeCheckout(p: Purchase, profile: Profile, multi: boolean) {
       !/^(0|[1-9]\d{0,19})$/.test(i.validFrom) ||
       BigInt(i.validFrom) >= positive(i.validUntil) ||
       i.useCode !== 1 ||
-      ![i.allowedFlags, i.grantedFlags].every((f) => Number.isInteger(f) && f >= 0 && f <= (multi ? 1023 : 255))
+      !Number.isInteger(i.allowedFlags) || i.allowedFlags < 0 || i.allowedFlags > (multi ? 2047 : 255) ||
+      !Number.isInteger(i.grantedFlags) || i.grantedFlags < 0 || i.grantedFlags > (multi ? 1023 : 255) ||
+      (i.allowedFlags >= 1024 && (selfOwned || i.price !== i.minPrice ||
+        i.grantedFlags !== (i.allowedFlags & 1023) || i.musician !== Buffer.from(StrKey.decodeEd25519PublicKey(i.payee)).toString('hex')))
     )
       throw new CheckoutError('InvalidItems')
     let price: bigint

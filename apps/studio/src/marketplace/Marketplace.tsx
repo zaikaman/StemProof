@@ -14,9 +14,11 @@ import {
   IconPlus,
   IconTrash,
   ListRowsSkeleton,
+  Pagination,
   StatusBadge,
   StudioHeading,
   formatAudioTime,
+  paginateItems,
 } from '@stemproof/ui'
 import {
   MUSICAL_KEYS,
@@ -56,6 +58,8 @@ type ViewTab = 'all' | 'favorites' | 'collections'
 const MARKETPLACE_STATE_KEY = 'sp-marketplace-state'
 const MARKETPLACE_SCROLL_KEY = 'sp-marketplace-scroll'
 
+const MARKETPLACE_PAGE_SIZES = [12, 24, 36] as const
+
 type SavedMarketplace = {
   expanded: boolean
   view: ViewTab
@@ -70,13 +74,15 @@ type SavedMarketplace = {
   requiredFlags: number
   queryInput: string
   activeCollectionId: string
+  page: number
+  pageSize: number
 }
 
 function readMarketplaceState(): SavedMarketplace {
   const empty: SavedMarketplace = {
     expanded: false, view: 'all', sort: 'catalog', channelFilter: null, genreFilter: '', pack: '',
     bpmMinInput: '', bpmMaxInput: '', keyFilter: '', priceMaxInput: '', requiredFlags: 0,
-    queryInput: '', activeCollectionId: '',
+    queryInput: '', activeCollectionId: '', page: 1, pageSize: 12,
   }
   try {
     const raw = sessionStorage.getItem(MARKETPLACE_STATE_KEY)
@@ -86,6 +92,8 @@ function readMarketplaceState(): SavedMarketplace {
     const record = data as Record<string, unknown>
     const text = (key: string) => (typeof record[key] === 'string' ? record[key] as string : '')
     const channels = record.channelFilter
+    const page = typeof record.page === 'number' && Number.isInteger(record.page) && record.page >= 1 ? record.page : 1
+    const pageSize = MARKETPLACE_PAGE_SIZES.includes(record.pageSize as 12 | 24 | 36) ? Number(record.pageSize) : 12
     return {
       expanded: record.expanded === true,
       view: record.view === 'favorites' || record.view === 'collections' ? record.view : 'all',
@@ -101,6 +109,8 @@ function readMarketplaceState(): SavedMarketplace {
         : 0,
       queryInput: text('queryInput'),
       activeCollectionId: text('activeCollectionId'),
+      page,
+      pageSize,
     }
   } catch {
     return empty
@@ -145,6 +155,9 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   const [priceMaxInput, setPriceMaxInput] = useState(saved.priceMaxInput)
   const [requiredFlags, setRequiredFlags] = useState(saved.requiredFlags)
   const [queryInput, setQueryInput] = useState(saved.queryInput)
+  const [page, setPage] = useState(saved.page)
+  const [pageSize, setPageSize] = useState(saved.pageSize)
+  const resultsTopRef = useRef<HTMLDivElement>(null)
 
   const [stems, setStems] = useState<Stem[]>([])
   const [allGenres, setAllGenres] = useState<string[]>(BASE_GENRES)
@@ -170,14 +183,14 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   useEffect(() => {
     const state: SavedMarketplace = {
       expanded, view, sort, channelFilter: channelFilter ?? null, genreFilter, pack, bpmMinInput, bpmMaxInput,
-      keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId,
+      keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId, page, pageSize,
     }
     try {
       sessionStorage.setItem(MARKETPLACE_STATE_KEY, JSON.stringify(state))
     } catch {
       /* In-memory only. */
     }
-  }, [expanded, view, sort, channelFilter, genreFilter, pack, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId])
+  }, [expanded, view, sort, channelFilter, genreFilter, pack, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId, page, pageSize])
 
   useEffect(() => {
     try {
@@ -361,10 +374,27 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
     })
   }, [sort, matches, pack, wallet?.account])
 
+  const pageResetKey = JSON.stringify([
+    view, sort, channelFilter ?? null, pack, genreFilter, bpmMinInput, bpmMaxInput,
+    keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId,
+  ])
+  const prevPageResetKey = useRef(pageResetKey)
   useEffect(() => {
-    if (audition.activeId && !visibleStems.some(stem => stem.id === audition.activeId) && !profileWallet)
+    if (prevPageResetKey.current !== pageResetKey) {
+      prevPageResetKey.current = pageResetKey
+      setPage(1)
+    }
+  }, [pageResetKey])
+
+  const paged = useMemo(
+    () => paginateItems(visibleStems, page, pageSize),
+    [visibleStems, page, pageSize],
+  )
+
+  useEffect(() => {
+    if (audition.activeId && !paged.items.some(stem => stem.id === audition.activeId) && !profileWallet)
       audition.stop()
-  }, [audition.activeId, audition.stop, visibleStems, profileWallet])
+  }, [audition.activeId, audition.stop, paged.items, profileWallet])
 
   useEffect(() => {
     if (loading || error || restoreScroll.current === null) return
@@ -634,7 +664,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
         </div>
       </section>
 
-      <div role="tabpanel" id="market-results" aria-label={view === 'all' ? 'All stems' : view}>
+      <div role="tabpanel" id="market-results" ref={resultsTopRef} aria-label={view === 'all' ? 'All stems' : view}>
         {view === 'collections' && (
           <section className="fc-band mp-collections-bar" aria-label="Stem collections">
             <form
@@ -756,8 +786,9 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
         )}
 
         {!loading && !error && visibleStems.length > 0 && (
+          <>
           <div className="mp-grid" data-layout={rows ? 'list' : 'covers'}>
-            {visibleStems.map((stem) => {
+            {paged.items.map((stem) => {
               const self = isSelfOwned(stem, wallet?.account)
               const previewOnly = isPreviewOnly(stem)
               const priceLabel = previewOnly ? 'Not for sale' : self ? '0 XLM (Your stem)' : `${formatXlm(stem.grant.minPrice)} XLM`
@@ -847,11 +878,40 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                       {previewOnly ? 'Preview only' : lockedLabels.length > 1 ? `${lockedLabels.length} restrictions`
                         : lockedLabels.length ? `${lockedLabels[0]} locked` : 'All edits allowed'}
                     </StatusBadge> Terms</summary>
-                    {previewOnly && <p>Checkout requires permission to distribute the mix and hand off the source recording.</p>}
-                    {(previewOnly || lockedLabels.length > 1) && <p>Locked · {lockedLabels.join(', ')}</p>}
-                    <p className="terms-copy">{stem.agreement}</p>
-                    {stem.id.length===36 && <ReportRecording multi id={stem.id}/>}
-                    {stem.tags?.length ? <p>{stem.tags.join(' · ')}</p> : null}
+                    <div className="mp-terms-sheet">
+                      {previewOnly && (
+                        <p className="mp-terms-warn">
+                          Checkout requires permission to distribute the mix and hand off the source recording.
+                        </p>
+                      )}
+                      {(previewOnly || lockedLabels.length > 1) && (
+                        <div className="mp-terms-group">
+                          <span className="mp-terms-label">Locked</span>
+                          <div className="mp-terms-chips">
+                            {lockedLabels.map((label) => (
+                              <span className="mp-terms-chip mp-terms-chip-warn" key={label}>
+                                {label}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <p className="terms-copy">{stem.agreement}</p>
+                      {stem.tags?.length ? (
+                        <div className="mp-terms-chips">
+                          {stem.tags.map((tag) => (
+                            <span className="mp-terms-chip" key={tag}>
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                      {stem.id.length === 36 && (
+                        <div className="mp-terms-foot">
+                          <ReportRecording multi id={stem.id} />
+                        </div>
+                      )}
+                    </div>
                   </details>
 
                   <div className="mp-card-actions">
@@ -941,6 +1001,20 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
               )
             })}
           </div>
+          <div className="mp-pagination-wrap">
+            <Pagination
+              page={paged.page}
+              pageSize={paged.pageSize}
+              totalItems={paged.totalItems}
+              onPageChange={setPage}
+              pageSizeOptions={MARKETPLACE_PAGE_SIZES}
+              onPageSizeChange={(next) => { setPageSize(next); setPage(1) }}
+              label="Marketplace pagination"
+              itemLabel={['stem', 'stems']}
+              scrollTargetRef={resultsTopRef}
+            />
+          </div>
+          </>
         )}
 
       </div>

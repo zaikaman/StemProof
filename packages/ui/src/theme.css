@@ -2377,8 +2377,227 @@ html.still .fc-shell *::before, html.still .fc-shell *::after {
 .sp-evidence-files label {display:grid;gap:5px;min-width:0}
 .sp-evidence-files input {width:100%;min-width:0}
 .sp-evidence-files button {min-height:36px}
-.sp-evidence-result {display:grid;gap:6px;padding:14px;margin-top:16px;background:var(--audio-surface);border-radius:10px}
-.sp-evidence-result details p {font:12px/1.65 monospace;margin:6px 0}
-.sp-summary-values {padding-right:8px;margin-block:12px}
-.sp-summary-values p {display:grid;gap:5px;margin:0;padding:8px 0;border-top:1px solid var(--border-muted)}
-.sp-summary-values strong {text-transform:capitalize;color:var(--ink);font-weight:550}
+.sp-evidence-result {display:grid;gap:6px;padding:14px;margin-top:16px;background:var(--audio-surface);border:1px solid var(--audio-border);border-radius:var(--radius-10)}
+.sp-evidence-result details p {font:12px/1.65 var(--font-mono);margin:6px 0}
+.sp-summary-controls {display:grid;gap:10px;padding:10px 12px;margin-bottom:10px;border-radius:var(--radius-8);border:1px solid var(--border-faint);background:var(--bg-subtle)}
+.sp-summary-select {display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;font-weight:550;color:var(--ink)}
+.sp-summary-select .sp-input {width:auto;min-width:130px;height:32px;font-size:12.5px}
+.sp-summary-check {display:flex;align-items:flex-start;gap:8px;font-size:12.5px;line-height:1.45;color:var(--muted);cursor:pointer}
+.sp-summary-check input[type="checkbox"] {width:15px;height:15px;margin-top:2px;flex:none;accent-color:var(--accent-solid)}
+.sp-summary-values {
+  margin: 0 0 12px;
+  max-height: 19rem;
+  overflow: auto;
+  border-radius: var(--radius-10);
+  border: 1px solid var(--border-faint);
+  background: var(--bg-base);
+}
+.sp-summary-row {
+  display: grid;
+  grid-template-columns: minmax(84px, 112px) minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: baseline;
+  padding: 9px 12px;
+  border-top: 1px solid var(--border-faint);
+}
+.sp-summary-row:first-child { border-top: 0; }
+.sp-summary-row dt {
+  font: 600 10.5px/1.3 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.sp-summary-row dd {
+  margin: 0;
+  font: 12px/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .sp-summary-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
+/* Shared Pagination */
+.sp-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--border-faint);
+  font-size: 13px;
+  color: var(--muted);
+  min-width: 0;
+}
+.sp-pagination-info {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--alpha-72);
+  white-space: nowrap;
+}
+.sp-pagination-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-left: auto;
+  min-width: 0;
+}
+.sp-pagination-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--alpha-72);
+  white-space: nowrap;
+}
+.sp-pagination-size .sp-select {
+  width: auto;
+  min-width: 60px;
+  height: 32px;
+  padding: 0 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sp-pagination-pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.sp-pagination-nums {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.sp-pagination-num {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-8);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--alpha-72);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 50ms ease;
+}
+.sp-pagination-num:hover:not(:disabled):not(.is-current) {
+  background: var(--alpha-4);
+  border-color: var(--alpha-8);
+  color: var(--ink);
+}
+.sp-pagination-num:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.sp-pagination-num.is-current {
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.sp-pagination-num:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sp-pagination-num:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.sp-pagination-ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 32px;
+  color: var(--alpha-48);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  user-select: none;
+}
+.sp-pagination-step {
+  gap: 4px;
+  padding-inline: 10px;
+  min-height: 32px;
+  height: 32px;
+}
+.sp-pagination-ratio {
+  display: none;
+  padding: 0 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.sp-pagination-ratio.is-visible,
+.sp-pagination-compact .sp-pagination-ratio {
+  display: inline-flex;
+  align-items: center;
+}
+.sp-pagination-compact {
+  padding: 10px 0 2px;
+  gap: 8px 12px;
+}
+.sp-pagination-compact .sp-pagination-nums {
+  display: none;
+}
+@media (max-width: 600px) {
+  .sp-pagination {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .sp-pagination-info {
+    text-align: center;
+  }
+  .sp-pagination-controls {
+    margin-left: 0;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .sp-pagination-pages {
+    margin-left: auto;
+    gap: 6px;
+  }
+  .sp-pagination-nums {
+    display: none;
+  }
+  .sp-pagination-ratio {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+@media (max-width: 480px) {
+  .sp-pagination-step {
+    min-height: 40px;
+    height: 40px;
+    padding-inline: 12px;
+  }
+  .sp-pagination-size .sp-select {
+    height: 40px;
+  }
+}
+@media (max-width: 360px) {
+  .sp-pagination-step-label {
+    display: none;
+  }
+  .sp-pagination-controls {
+    justify-content: center;
+  }
+  .sp-pagination-pages {
+    margin-left: 0;
+  }
+}

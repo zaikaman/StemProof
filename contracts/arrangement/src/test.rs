@@ -46,6 +46,9 @@ pub(crate) struct Fixture {
 }
 
 pub(crate) fn fixture(fixed: usize) -> Fixture {
+    fixture_with_contract(fixed, None)
+}
+pub(crate) fn fixture_with_contract(fixed: usize, wasm: Option<&[u8]>) -> Fixture {
     CALLS.with_borrow_mut(|c| c.clear());
     let e = Env::default();
     let cases: serde_json::Value =
@@ -65,7 +68,11 @@ pub(crate) fn fixture(fixed: usize) -> Fixture {
         b(&p["orderId"]),
     );
     e.register_at(&asset, Asset, ());
-    e.register_at(&id, Checkout, (&asset,));
+    if let Some(bytes) = wasm {
+        e.register_at(&id, bytes, (&asset,));
+    } else {
+        e.register_at(&id, Checkout, (&asset,));
+    }
 
     let mut items = Vec::new(&e);
     for x in p["items"].as_array().unwrap() {

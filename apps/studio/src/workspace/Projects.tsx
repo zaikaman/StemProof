@@ -3,10 +3,12 @@ import {
   IconClock,
   IconInfo,
   IconLayers,
+  Pagination,
   SleevePrint,
   SoundField,
   StatusBadge,
   StudioHeading,
+  usePagination,
 } from '@stemproof/ui'
 import { duration } from '../audio/arrange'
 import { RecordingCover } from '../catalog/RecordingCover'
@@ -124,6 +126,10 @@ export default function Projects({ onArchive }: { onArchive: (id: string) => voi
         .toLowerCase()
         .includes(term),
   )
+  const projectsPage = usePagination(matches ?? [], {
+    defaultPageSize: 10,
+    resetKey: `${archived}|${term}`,
+  })
   const hasAny = !!items && items.length > 0
   return (
     <>
@@ -237,7 +243,8 @@ export default function Projects({ onArchive }: { onArchive: (id: string) => voi
               ) : null}
             </div>
           ) : (
-            matches.map((p) => {
+            <>
+            {projectsPage.items.map((p) => {
               const allCatalog = p.sources.length > 0 && p.localCount === 0
               return (
                 <div className="mix-project-row proj-row" data-archived={String(p.archived)} key={p.id}>
@@ -316,7 +323,20 @@ export default function Projects({ onArchive }: { onArchive: (id: string) => voi
                   </div>
                 </div>
               )
-            })
+            })}
+            <div className="proj-pagination-wrap">
+              <Pagination
+                page={projectsPage.page}
+                pageSize={projectsPage.pageSize}
+                totalItems={projectsPage.totalItems}
+                onPageChange={projectsPage.setPage}
+                pageSizeOptions={[10, 20, 50]}
+                onPageSizeChange={projectsPage.setPageSize}
+                label="Projects pagination"
+                itemLabel={['project', 'projects']}
+              />
+            </div>
+            </>
           )}
         </section>
       )}

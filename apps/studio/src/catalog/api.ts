@@ -63,7 +63,12 @@ export const hex = (bytes: Uint8Array) => Array.from(bytes, (x) => x.toString(16
 export const parts = ['Drums', 'Bass', 'Keys']
 export const labels = ['Distribute', 'Source handoff', 'Trim', 'Offset', 'Gain', 'Mute', 'Recut']
 export { TESTNET }
-export async function request(path: string, body?: BodyInit, method = 'POST', api = '/api/v2/') {
+export async function requestWithMeta<T = unknown>(
+  path: string,
+  body?: BodyInit,
+  method = 'POST',
+  api = '/api/v2/',
+): Promise<{ data: T; totalCount: number | null; hasMore: boolean | null }> {
   const response = await fetch(api + path, {
     ...(body ? { method, body } : {}),
     cache: 'no-store',
@@ -79,10 +84,18 @@ export async function request(path: string, body?: BodyInit, method = 'POST', ap
         : response.status === 413
         ? path === 'reviews' ? 'Review too large. Choose a smaller WAV or fewer versions.' : 'Upload exceeds 24 MiB.'
         : response.status === 409
-        ? path === 'sync/open' ? 'This account has a passphrase-protected copy. It has been preserved and needs recovery.' : 'This record already exists or settlement is pending.'
+        ? path === 'permissions' ? 'This request is pending or has already been answered. Refresh requests to check.' : path === 'sync/open' ? 'This account has a passphrase-protected copy. It has been preserved and needs recovery.' : 'This record already exists or settlement is pending.'
         : 'Catalog unavailable. Check your connection and retry.',
     )
-  return response.json()
+  const rawTotal = response.headers.get('X-Total-Count')
+  const parsedTotal = rawTotal !== null && /^\d+$/.test(rawTotal) ? Number(rawTotal) : null
+  const rawMore = response.headers.get('X-Has-More')
+  const hasMore = rawMore === '1' ? true : rawMore === '0' ? false : null
+  return { data: await response.json() as T, totalCount: parsedTotal, hasMore }
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function request(path: string, body?: BodyInit, method = 'POST', api = '/api/v2/'): Promise<any> {
+  return (await requestWithMeta(path, body, method, api)).data
 }
 type Capabilities = {
   profile: string
@@ -235,7 +248,7 @@ export async function getDashboard(account: string, multi = false): Promise<Dash
   return request('musicians/' + encodeURIComponent(account) + '/dashboard', undefined, 'GET', multi ? '/api/v3/' : '/api/v2/')
 }
 
-export async function authorize(wallet: PayoutWallet, action: 'list_reports'|'review_reports'|'close_report'|'sync_workspace' | 'report_recording' | 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original', resourceId: string) {
+export async function authorize(wallet: PayoutWallet, action: 'license_request'|'license_inbox'|'license_reply'|'list_reports'|'review_reports'|'close_report'|'sync_workspace' | 'report_recording' | 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original', resourceId: string) {
   const { nonceId, nonce, message } = await request('auth/nonce', enc({ wallet: wallet.account, action, resourceId }))
   const expected = ['StemProof: authorize ' + action, wallet.account, resourceId, nonce].join('\n')
   if (!/^[a-f0-9]{64}$/.test(nonce) || message !== expected) throw Error('Invalid wallet challenge.')

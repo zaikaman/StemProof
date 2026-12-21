@@ -81,7 +81,14 @@ impl Manifest {
             if sources[i].digest != x.source.0 {
                 return Err("SOURCE_MISMATCH");
             }
-            if t.initial_recipe != commitment {
+            // A private recut grant is independent of other recordings. Any
+            // recording prohibiting recuts still locks the entire arrangement.
+            let expected = if x.allowed_flags & 1024 != 0 && t.flags & 64 != 0 {
+                None
+            } else {
+                commitment
+            };
+            if t.initial_recipe != expected {
                 return Err("ARRANGEMENT_MISMATCH");
             }
             if t.editor != self.edition.editor {

@@ -1,16 +1,17 @@
 import { Asset, Networks, hash, rpc } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
-import { TESTNET, ARRANGEMENT } from './deployment.ts'
+import { TESTNET, ARRANGEMENT, HISTORICAL_ARRANGEMENT } from './deployment.ts'
 import { CheckoutError } from './errors.ts'
 import type { Purchase } from './types.ts'
 
 export type Profile = Readonly<{[K in keyof typeof TESTNET]: typeof TESTNET[K] extends number ? number : string}>
 
 export function resolveProfile(epoch: string): Profile {
-  if ((epoch !== TESTNET.epoch && epoch !== ARRANGEMENT.epoch) || Networks.TESTNET !== TESTNET.networkPassphrase ||
+  if ((epoch !== TESTNET.epoch && epoch !== ARRANGEMENT.epoch && epoch !== HISTORICAL_ARRANGEMENT.epoch) || Networks.TESTNET !== TESTNET.networkPassphrase ||
       Asset.native().contractId(Networks.TESTNET) !== TESTNET.nativeSac ||
       Buffer.from(hash(Buffer.from(Networks.TESTNET))).toString('hex') !== TESTNET.networkId)
     throw new CheckoutError('UntrustedNetwork')
+  if (epoch === HISTORICAL_ARRANGEMENT.epoch) return HISTORICAL_ARRANGEMENT
   return epoch === ARRANGEMENT.epoch ? ARRANGEMENT : TESTNET
 }
 

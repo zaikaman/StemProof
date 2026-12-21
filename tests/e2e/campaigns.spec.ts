@@ -63,6 +63,17 @@ test('campaign plans persist and carry the brief into Studio', async ({ page }, 
     await page.getByRole('tab', { name: 'Reviews' }).click()
     await button('Refresh reviews').click()
     await expect(page.getByText('0 matching review links')).toBeVisible()
+    await page.getByRole('link', { name: 'All campaigns' }).click()
+    await expect(page.locator('.cp-campaign-row')).toHaveCount(2)
+    for (const [width, theme] of [[1440, 'dark'], [1440, 'light'], [390, 'light']] as const) {
+      await page.setViewportSize({ width, height: 920 })
+      if ((await page.locator('html.dark').count()) !== Number(theme === 'dark'))
+        await button('Toggle color theme').click()
+      await expect
+        .poll(() => page.locator('main').evaluate((m) => m.scrollWidth - m.clientWidth))
+        .toBeLessThanOrEqual(0)
+      await page.screenshot({ path: info.outputPath(`directory-${width}${theme}.png`) })
+    }
   } finally {
     await db.close()
   }

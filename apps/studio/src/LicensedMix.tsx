@@ -1,3 +1,5 @@
+import { RequestPermission } from './catalog/Permissions'
+import type { Permission } from '../../../packages/stellar/src/permission'
 import { matchesScore, exportCues } from './timeline/score'
 import { LicenseFace, PayoutTotal } from './catalog/LicenseFace'
 import { LicenseScreen, DeliveryProgress } from './catalog/LicenseScreen'
@@ -10,7 +12,7 @@ import { isPreviewOnly, createReviewLink, listProducerReviews, hex, revokeReview
 import { type ProducerReview, type ReviewLink } from '@stemproof/ui'
 import { DeliveryStatus, unixSecondsToUtcInput, utcInputToUnixSeconds } from '@stemproof/ui'
 import { list, original, type Licensing } from './timeline/projects'
-import { renewMix, editRights, requiredEdits, resetEdit } from './catalog/arrangement'
+import { applyPermission, renewMix, editRights, requiredEdits, resetEdit } from './catalog/arrangement'
 import { useEffect, useRef, useState } from 'react'
 import {
   Dialog,
@@ -86,6 +88,8 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
   const [local, setLocal] = useState<File>()
   const [rows, show] = useState<Listing[]>([])
   const [saved, save] = useState<Saved[]>([])
+  const [permissions,setPermissions]=useState<Permission[]>([])
+  const [requestStem,setRequestStem]=useState<string>()
   const [confirmed, setConfirmed] = useState<Licensing>()
   const [password, protect] = useState('')
   const [panel, setPanel] = useState<Panel>()
@@ -94,6 +98,8 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
   const [error, report] = useState('')
   const [handoff, setHandoff] = useState<ReviewLink>()
   const [step, setStep] = useState<DeliveryStep>('receipt')
+  const [nextCheck, setNextCheck] = useState<number>()
+  const deliveryTask = useRef<AbortController | null>(null)
   const [processing, setProcessing] = useState<Saved>()
   const [delivery, deliver] = useState<{ account: string; label: string; files: Delivery }>()
   const trigger = useRef<HTMLElement | null>(null)
@@ -123,6 +129,9 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
     handledRenew.current = renewRequested
     renewRef.current(order)
   }, [active, account, busy, orders, renewRequested])
+  useEffect(() => {
+    return () => deliveryTask.current?.abort()
+  }, [account, active, publish, browsing, requested, requestedRecording])
   useEffect(() => {
     if (active && publish) {
       trigger.current ??= publisher.current
@@ -191,6 +200,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
   }, [account])
 
   function open(next: Panel) {
+    setRequestStem(undefined)
     setConfirmed(undefined)
     if (next === 'publish') setPubStage('audio')
     if (!panel) trigger.current = document.activeElement as HTMLElement
@@ -203,31 +213,49 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
     wait(true)
     status(progress)
     report('')
+    let failure = ''
     try {
       await task()
     } catch (e) {
-      report(e instanceof Error ? e.message : 'Unable to verify this request. Check permissions and the order.')
+      failure = e instanceof Error ? e.message : 'Unable to verify this request. Check permissions and the order.'
     } finally {
-      if (refreshOrders && account)
-        await history(account)
-          .then(save)
-          .catch(() => report('Cannot read saved orders in this browser.'))
+      if (refreshOrders && account) {
+        try {
+          save(await history(account))
+        } catch {
+          failure = [failure, 'Cannot read saved orders in this browser.'].filter(Boolean).join(' ')
+        }
+      }
+      // Show the failure once order history is current and navigation is available again.
+      if (failure) report(failure)
       status('')
       wait(false)
     }
   }
   const refresh = () => run(async () => show(await listings()), 'Checking catalog signatures…')
   async function exportOrder(order: Saved) {
+    const task = new AbortController()
+    deliveryTask.current = task
     setProcessing(order)
     setPanel('preparing')
     setStep('receipt')
-    const files = await collect(order, wallet!, (message, next) => {
-      status(message)
-      setStep(next)
-    })
-    setHandoff(undefined)
-    deliver({ account: order.account, label: order.brief.label, files })
-    setPanel('delivery')
+    try {
+      const files = await collect(order, wallet!, (message, next, deadline) => {
+        task.signal.throwIfAborted()
+        setNextCheck(deadline)
+        status(message)
+        setStep(next)
+      }, task.signal)
+      if (task.signal.aborted) return
+      setHandoff(undefined)
+      deliver({ account: order.account, label: order.brief.label, files })
+      setPanel('delivery')
+    } catch (error) {
+      if (!task.signal.aborted) throw error
+    } finally {
+      setNextCheck(undefined)
+      deliveryTask.current = null
+    }
   }
   function submit(form: HTMLFormElement, required: number, file: File) {
     const data = new FormData(form)
@@ -278,9 +306,20 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
           save(purchases)
         } : undefined,
       }}
-      market={(session, add, invalid, replace, update, project, draft, newProject, seek, picture) => {
+      market={(originalSession, add, invalid, replace, update, project, draft, newProject, seek, picture) => {
         const { id: projectId, name: projectName, licensing, setLicensing } = project
         const { client, campaign, brief } = licensing
+        const scope = brief ?? licensing.ids
+        const label = brief?.label ?? client.trim() + ' / ' + campaign.trim()
+        const activeOffers = permissions.filter(p => p.buyer===account && scope?.campaignId===p.campaignId &&
+          scope.recipientId===p.recipientId && label===p.label)
+        const session = panel === 'review' && account && activeOffers.length ? {
+          ...originalSession,
+          sources: originalSession.sources.map(source=>{
+            const permission=activeOffers.find(p=>p.stemId===source.listing?.id)
+            return permission && source.listing ? {...source,listing:applyPermission(source.listing,permission,account,licensing)} : source
+          })
+        } : originalSession
         const missing = (i: number) =>
           requiredEdits(session, i) & ~(session.sources[i]!.listing?.grant.allowedFlags ?? 1023)
         const conflict = session.sources.findIndex((_, i) => missing(i) !== 0)
@@ -314,8 +353,10 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
         const issue =
           session.sources.length !== selected.length
             ? 'Remove local files or select each local clip to register or replace it.'
+            : selected.some(s=>s.grant.allowedFlags & 1024 && +s.grant.validFrom>Date.now()/1000)
+              ? 'Wait until the signed permission starts before paying.'
             : selected.some(isPreviewOnly)
-              ? 'A recording needs approval for distribution and source handoff. Choose another recording.'
+              ? 'A recording needs approval for distribution and source handoff. Request permission from its musician or replace it.'
             : conflict >= 0
               ? session.sources[conflict]!.name + ' has restricted edits. Select its clip to resolve them.'
               : invalid
@@ -402,7 +443,10 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
           busy,
           screen: (active && screen && (
             <LicenseScreen stage={screen} busy={busy} message={message} error={error || walletError}
+              canPause={screen === 'preparing' && step === 'receipt'}
+              nextCheck={nextCheck}
               back={() => {
+                deliveryTask.current?.abort()
                 setPanel(undefined)
                 protect('')
                 report('')
@@ -522,14 +566,33 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                     {session.sources.map(
                       (source, i) =>
                         source.listing && (
+                          <div key={source.id}>
                           <RecordingRow
-                            key={source.id}
                             row={source.listing}
                             count={session.clips.filter((c) => c.source === i).length}
                             price={
                               source.listing.grant.payee === account ? '0' : source.listing.grant.minPrice
                             }
                           />
+                          {!source.listing.seeded && source.listing.grant.payee!==account && (wallet ?
+                            <RequestPermission key={wallet.account + source.listing.id}
+                              wallet={wallet} stem={originalSession.sources[i]!.listing!} index={i} session={originalSession}
+                              licensing={licensing} expanded={requestStem===source.listing.id}
+                              applied={activeOffers.some(p=>p.stemId===source.listing!.id)}
+                              apply={row=>{
+                                if (row?.response) totalStroops(selected.map((stem, slot) =>
+                                  stem.id === row.stemId ? row.response!.price : prices[slot]!))
+                                setConfirmed(undefined)
+                                setPermissions(prev=>[...prev.filter(p=>p.stemId!==source.listing!.id),...(row?[row]:[])])
+                              }}/> : (
+                            <div className="perm-connect-row">
+                              <button type="button" className={secondary} onClick={()=>setPickerOpen(true)}>
+                                <IconWallet size={14} />
+                                Connect to request permission
+                              </button>
+                            </div>
+                          ))}
+                          </div>
                         ),
                     )}
                     <PayoutTotal amounts={prices.map((priceStroops, slot) => ({ slot, priceStroops }))} total={total}
@@ -567,11 +630,12 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                             void run(
                               async () => {
                                 const order = await purchaseMix(
-                                  session,
+                                  originalSession,
                                   wallet,
                                   licensing,
                                   projectId,
                                   password,
+                                  activeOffers,
                                 )
                                 protect('')
                                 status('Checking payment. Keep this browser for recovery.')
@@ -803,9 +867,14 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                   {!source.listing
                     ? 'Private draft only. Register or replace this recording to license the mix.'
                     : restricted.length
-                      ? 'Restricted edits · Reset individual changes or find a compatible recording.'
+                      ? 'Restricted edits · Reset changes, request permission where available or find a compatible recording.'
                       : 'Catalog preview · ' + source.listing.artistName}
                 </span>
+                {source.listing && !source.listing.seeded && source.listing.grant.payee!==account &&
+                  <button type="button" className={secondary} onClick={()=>{
+                    open('review')
+                    setRequestStem(source.listing!.id)
+                  }}>Request permission</button>}
                 {restricted.map(([bit, label]) => (
                   <button
                     key={bit}

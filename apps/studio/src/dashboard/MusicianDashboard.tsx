@@ -4,6 +4,7 @@ import { payouts, payoutCsv } from './payouts'
 import { RecordingCover } from '../catalog/RecordingCover'
 import { useEffect, useState } from 'react'
 import './dashboard.css'
+import { MusicianRequests } from '../catalog/Permissions'
 import {
   SoundField,
   IconDownload,
@@ -12,8 +13,10 @@ import {
   IconExternalLink,
   Fingerprint,
   ListRowsSkeleton,
+  Pagination,
   StatusBadge,
   formatUtcSeconds,
+  usePagination,
 } from '@stemproof/ui'
 import {
   getDashboard,
@@ -45,6 +48,9 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
   const [to, end] = useState('')
   const { sales, total, transactions, trend } = payouts(rows, recording, from, to)
   const peak = trend.reduce((m, [, x]) => (x.amount > m ? x.amount : m), 1n)
+  const filterKey = `${recording}|${from}|${to}`
+  const salesPage = usePagination(sales, { defaultPageSize: 10, resetKey: filterKey })
+  const trendPage = usePagination(trend, { defaultPageSize: 10, resetKey: filterKey })
   return (
     <section className="md-section md-history" aria-label="Payouts">
       <div className="md-section-title">
@@ -105,7 +111,7 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
               </tr>
             </thead>
             <tbody>
-              {trend.map(([id, x]) => (
+              {trendPage.items.map(([id, x]) => (
                 <tr key={id}>
                   <td>{x.month}</td>
                   <td>
@@ -124,6 +130,17 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
               ))}
             </tbody>
           </table>
+          <div className="md-pagination-wrap">
+            <Pagination
+              compact
+              page={trendPage.page}
+              pageSize={trendPage.pageSize}
+              totalItems={trendPage.totalItems}
+              onPageChange={trendPage.setPage}
+              label="Monthly earnings pagination"
+              itemLabel={['entry', 'entries']}
+            />
+          </div>
         </details>
       )}
       <div className="md-console">
@@ -144,7 +161,7 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
             </tr>
           </thead>
           <tbody>
-            {sales.map((sale) => (
+            {salesPage.items.map((sale) => (
               <tr key={sale.txHash + sale.stemId}>
                 <td>
                   <details>
@@ -191,6 +208,20 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
           </tbody>
         </table>
       )}
+      {sales.length > 0 && (
+        <div className="md-pagination-wrap">
+          <Pagination
+            page={salesPage.page}
+            pageSize={salesPage.pageSize}
+            totalItems={salesPage.totalItems}
+            onPageChange={salesPage.setPage}
+            pageSizeOptions={[10, 25, 50]}
+            onPageSizeChange={salesPage.setPageSize}
+            label="Sales history pagination"
+            itemLabel={['payout', 'payouts']}
+          />
+        </div>
+      )}
       </div>
     </section>
   )
@@ -234,6 +265,16 @@ export function MusicianDashboard({
       closed = true
     }
   }, [account, revision])
+
+  const allStatuses = (data?.listings ?? []).map((stem) => ({ stem, status: listingStatus(stem, now) }))
+  const filteredListings = allStatuses.filter(
+    ({ stem, status }) =>
+      !days || (status.label === 'Available' && Number(stem.grant.validUntil) <= now + days * 86400),
+  )
+  const listingsPage = usePagination(filteredListings, {
+    defaultPageSize: 10,
+    resetKey: `${account ?? ''}|${days}`,
+  })
 
   async function save(action: () => Promise<void>) {
     wait(true)
@@ -293,12 +334,9 @@ export function MusicianDashboard({
 
   const { profile, listings, bestSellers, sales } = data
   const highest = bestSellers.reduce((max, s) => Math.max(max, Number(s.earnedStroops)), 0)
-  const statuses = listings.map((stem) => ({ stem, status: listingStatus(stem, now) }))
+  const statuses = allStatuses
   const counts = { Available: 0, Scheduled: 0, Expired: 0, Unlisted: 0 }
-  const visible = statuses.filter(
-    ({ stem, status }) =>
-      !days || (status.label === 'Available' && Number(stem.grant.validUntil) <= now + days * 86400),
-  )
+  const visible = filteredListings
   for (const item of statuses) counts[item.status.label]++
   return (
     <>
@@ -406,6 +444,7 @@ export function MusicianDashboard({
           </div>
         </dl>
       </section>
+      {owner && <MusicianRequests wallet={owner} rows={listings}/>}
       <div className="fc-band md-bar">
         <div className="fc-segmented" role="group" aria-label="Dashboard view">
           {(['Listings', 'Payouts', 'Best sellers'] as const).map((tab) => (
@@ -462,6 +501,20 @@ export function MusicianDashboard({
                 </tbody>
               </table>
             )}
+            {visible.length > 0 && (
+              <div className="md-pagination-wrap">
+                <Pagination
+                  page={listingsPage.page}
+                  pageSize={listingsPage.pageSize}
+                  totalItems={listingsPage.totalItems}
+                  onPageChange={listingsPage.setPage}
+                  pageSizeOptions={[10, 25, 50]}
+                  onPageSizeChange={listingsPage.setPageSize}
+                  label="Listings pagination"
+                  itemLabel={['listing', 'listings']}
+                />
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -516,7 +569,7 @@ export function MusicianDashboard({
                   </tr>
                 </thead>
                 <tbody>
-                  {visible.map(({ stem, status }) => (
+                  {listingsPage.items.map(({ stem, status }) => (
                     <tr key={stem.id}>
                       <td>
                         <div className="mp-profile-row-main">
@@ -585,6 +638,20 @@ export function MusicianDashboard({
                   ))}
                 </tbody>
               </table>
+            )}
+            {visible.length > 0 && (
+              <div className="md-pagination-wrap">
+                <Pagination
+                  page={listingsPage.page}
+                  pageSize={listingsPage.pageSize}
+                  totalItems={listingsPage.totalItems}
+                  onPageChange={listingsPage.setPage}
+                  pageSizeOptions={[10, 25, 50]}
+                  onPageSizeChange={listingsPage.setPageSize}
+                  label="Listings pagination"
+                  itemLabel={['listing', 'listings']}
+                />
+              </div>
             )}
           </div>
         </section>

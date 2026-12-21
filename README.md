@@ -73,6 +73,12 @@ For local development, run **pnpm dev** with Docker Desktop running and the [pin
 4. After settlement, use **Orders** to resume delivery with the paying wallet. Studio checks each original against the signed recording fingerprint. Allow time for the archive proof before signing the edition. Keep the listening WAV and private evidence backup together.
 5. Open **Verify** offline with the listening WAV and matching `.stpf`, an independent client brief, policy and validators. Compare the historical campaign pair separately to see the eligible file change while both payments stay valid.
 
+### Request permission for a campaign
+
+A musician can quote new rights for one buyer without changing the public listing. In **Review licenses**, enter the client and campaign, then open **Request permission** on a recording published by another wallet. The musician opens **Dashboard → Open private requests** to decline, accept or edit and sign a counteroffer. The buyer uses **Check replies** in the same project to review the signed terms and revised payout.
+
+The [Stellar Testnet checkout](https://stellar.expert/explorer/testnet/tx/870491270f7685dfc73fef1894cfb77b74412b6910f4d6a762897a92789f8c37) paid 2 XLM each for drums and bass plus 7 XLM for the negotiated keyboard license. This was a controlled rehearsal using synthetic recordings. See [private permission rehearsal and deployment](docs/acceptance/private-permissions.md).
+
 ## Manage several cuts for one client
 
 Open **Campaigns** with the paying wallet. Choose **New campaign** and import the client's `brief.json` or enter the client, campaign and intended UTC use time. Save the XLM budget and requirements. Use **New mix** twice, once for each cut. Both Studio projects inherit the same brief. Compare the IDs under **Rights** with a second campaign bearing the same name. Campaign and recipient IDs keep the two sets of purchases separate.
@@ -118,7 +124,7 @@ With the matching brief the CLI exits 0. A contradictory brief or changed sample
 
 ## Trust assumptions
 
-Studio uses Stellar Testnet checkout `CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF`. The historical campaign pair uses checkout v2.1 at `CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ`. Compare the [deployment](docs/release/deployments.md) and [marketplace rehearsal](docs/acceptance/marketplace.md). The service controls access to originals. Signed fingerprints let the buyer detect substitutions. A browser session key still depends on the integrity of the site and device.
+Studio uses Stellar Testnet checkout `CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7`. The archived multitrack purchase retains its December 19 contract and trust policy. The historical campaign pair uses checkout v2.1 at `CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ`. Compare the [deployment](docs/release/deployments.md) and [marketplace rehearsal](docs/acceptance/marketplace.md). The service controls access to originals. Signed fingerprints let the buyer detect substitutions. A browser session key still depends on the integrity of the site and device.
 
 The [contract](contracts/checkout/src/lib.rs) checks signatures, minimum prices, permission subsets and validity before paying external musicians atomically. A self-owned slot has a zero price and no transfer. Campaign terms remain private commitments. The [verifier](crates/verification/src) checks structure, audio, recognition, signatures, scope and settlement. A wallet match binds a key to a payout address or paying editor. Display names, copyright ownership, undisclosed samples and legal clearance require independent checks. The Testnet quorum uses two of three SDF validators in one organization. Recheck the policy, validators and deployment after resets.
 

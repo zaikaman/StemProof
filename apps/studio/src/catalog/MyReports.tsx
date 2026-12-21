@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { StatusBadge } from '@stemproof/ui'
+import { Pagination, StatusBadge, usePagination } from '@stemproof/ui'
 import { authorize, enc, hex, request } from './api'
 import { useWallet } from '../wallet/WalletContext'
 import '../dashboard/dashboard.css'
@@ -21,6 +21,10 @@ export function MyReports({ multi }: { multi: boolean }) {
   const [queue, review] = useState(false)
   const [error, fail] = useState('')
   const [busy, set] = useState(false)
+  const reportsPage = usePagination(rows ?? [], {
+    defaultPageSize: 10,
+    resetKey: queue ? 'queue' : 'mine',
+  })
   const base = multi ? '/api/v3/' : '/api/v2/'
   async function load(privateQueue = false, id?: string, form?: FormData) {
     if (!wallet) return
@@ -74,7 +78,7 @@ export function MyReports({ multi }: { multi: boolean }) {
             {queue ? 'Private queue' : 'My submissions'} · {rows.length}
           </h3>
         )}
-        {rows?.map((row) => (
+        {reportsPage.items.map((row) => (
           <section className="md-report-card" key={row.id}>
             <div className="md-report-head">
               <strong>{row.title}</strong>
@@ -119,6 +123,17 @@ export function MyReports({ multi }: { multi: boolean }) {
             )}
           </section>
         ))}
+        <Pagination
+          compact
+          page={reportsPage.page}
+          pageSize={reportsPage.pageSize}
+          totalItems={reportsPage.totalItems}
+          onPageChange={reportsPage.setPage}
+          pageSizeOptions={[10, 25]}
+          onPageSizeChange={reportsPage.setPageSize}
+          label="Reports pagination"
+          itemLabel={['report', 'reports']}
+        />
       </div>
     </details>
   )

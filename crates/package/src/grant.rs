@@ -66,7 +66,12 @@ pub fn public<I: OrderItems>(p: &Purchase<I>) -> Result<(), &'static str> {
         if x.slot as usize != i
             || (self_owned && x.price.0 != 0)
             || (!self_owned && (x.min_price.0 == 0 || x.price.0 < x.min_price.0))
-            || x.allowed_flags > if I::MULTI { 1023 } else { 255 }
+            || x.allowed_flags > if I::MULTI { 2047 } else { 255 }
+            || (x.allowed_flags & 1024 != 0
+                && (self_owned
+                    || x.price != x.min_price
+                    || x.granted_flags != (x.allowed_flags & 1023)
+                    || x.payee.0 != x.musician.0))
             || x.granted_flags & !x.allowed_flags != 0
             || x.use_code != 1
             || x.valid_from.0 >= x.valid_until.0

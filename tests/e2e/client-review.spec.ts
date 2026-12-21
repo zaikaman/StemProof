@@ -7,6 +7,22 @@ import { test, expect } from './offline'
 import { checkConsole, checkWorkspaceLayout } from '../setup/workspaceLayout'
 import { withDeliveryReplay } from '../setup/deliveryReplay'
 
+test('review sharing keeps the latest versions visible and identifies selections on other pages', async ({ page }, info) => {
+  await withDeliveryReplay(page, info, async () => {
+    await page.goto('http://localhost/?versionPages#studio')
+    await page.getByRole('button', { name: 'Share review' }).click()
+    const dialog = page.getByRole('dialog')
+    const versions = dialog.getByRole('navigation', { name: 'Saved versions pagination' })
+    await expect(dialog.getByRole('checkbox', { name: /Full mix/ })).toBeChecked()
+    await expect(dialog.getByRole('checkbox', { name: /Soft bass/ })).toBeChecked()
+    await versions.getByRole('button', { name: 'Next page' }).click()
+    await expect(dialog.getByText(/Also sharing V7 · Soft bass, V8 · Full mix/)).toBeVisible()
+    await dialog.getByRole('checkbox', { name: /Early take 1/ }).check()
+    await versions.getByRole('button', { name: 'Previous page' }).click()
+    await expect(dialog.getByText('Also sharing V1 · Early take 1')).toBeVisible()
+  })
+})
+
 test('a private client compares, comments, approves and verifies before revocation', async ({ page, browser }, info) => {
   test.setTimeout(90000)
   await withDeliveryReplay(page, info, async ({ app, sql }) => {
@@ -331,6 +347,16 @@ test('client review reconciles live changes, preserves drafts and playback, and 
       await expect(reviewerOne.getByRole('alert', { name: 'Approval and delivery mismatch' })).toBeVisible()
       await expect(reviewerOne.getByRole('button', { name: 'Download listening WAV', exact: true })).toBeDisabled()
       await expect(reviewerOne.getByRole('alert').filter({ hasText: 'does not match this licensed delivery' })).toBeVisible()
+
+      // A new comment and its timeline marker must reveal the correct page.
+      for (let n = 1; n <= 11; n++) {
+        const body = 'Bass mix note ' + n
+        await reviewerTwo.getByLabel('Comment').fill(body)
+        await reviewerTwo.getByRole('button', { name: /^Post at / }).click()
+        await expect(reviewerTwo.locator('.cr-comment').getByText(body, { exact: true })).toBeVisible()
+      }
+      await reviewerTwo.locator('.cr-marker').first().press('Enter')
+      await expect(reviewerTwo.locator('.cr-comment').getByText('Bass mix note 1', { exact: true })).toBeVisible()
     } finally {
       await reviewerOne.close()
       await reviewerTwo.close()

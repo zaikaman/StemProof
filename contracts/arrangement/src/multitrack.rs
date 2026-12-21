@@ -9,6 +9,99 @@ pub(super) fn sign(e: &Env, asset: &Address, mut x: StandingItem, key: u8) -> St
     x
 }
 #[test]
+fn private_permission_binds_payer_terms_and_exact_price() {
+    let f = test::fixture(0);
+    let e = &f.e;
+    e.mock_all_auths();
+    let key = SigningKey::from_bytes(&[42; 32]);
+    let mut x = f.items.get(0).unwrap();
+    x.musician = BytesN::from_array(e, key.verifying_key().as_bytes());
+    x.payee = Address::from_payload(
+        e,
+        soroban_sdk::address_payload::AddressPayload::AccountIdPublicKeyEd25519(x.musician.clone()),
+    );
+    x.allowed_flags = x.granted_flags | 1024;
+    e.as_contract(&f.id, || {
+        let grant = hash::standing_grant(e, &f.asset, &x).unwrap();
+        let message = hash::wallet_private(e, &grant, &f.payer, &x.terms).unwrap();
+        let mut bytes = [0; 32];
+        message.copy_into_slice(&mut bytes);
+        x.grant_signature = BytesN::from_array(e, &key.sign(&bytes).to_bytes());
+    });
+    let list = |item| soroban_sdk::vec![e, item];
+    f.fund(30000000);
+    let client = f.client();
+    let mut changed = x.clone();
+    changed.terms = BytesN::from_array(e, &[3; 32]);
+    assert!(
+        client
+            .try_checkout(&f.payer, &f.oid, &list(changed))
+            .is_err()
+    );
+    let mut changed = x.clone();
+    changed.price += 1;
+    assert!(
+        client
+            .try_checkout(&f.payer, &f.oid, &list(changed))
+            .is_err()
+    );
+    assert!(
+        client
+            .try_checkout(&f.items.get(1).unwrap().payee, &f.oid, &list(x.clone()))
+            .is_err()
+    );
+    test::CALLS.with_borrow(|calls| assert!(calls.is_empty()));
+    client.checkout(&f.payer, &f.oid, &list(x));
+}
+// Run after pnpm build so both the optimized contract and browser bindings exist.
+#[cfg(feature = "private-offers")]
+#[test]
+fn browser_signature_settles_on_compiled_candidate() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let wasm =
+        std::fs::read(root.join("target/private-offers/stemproof_arrangement_checkout.wasm"))
+            .unwrap();
+    let result = std::process::Command::new("node")
+        .current_dir(root)
+        .arg("scripts/fixtures/private-permission.mjs")
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        std::string::String::from_utf8_lossy(&result.stderr)
+    );
+    let signed: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    let f = test::fixture_with_contract(0, Some(&wasm));
+    let e = &f.e;
+    let bytes = |field: &str| hex::decode(signed[field].as_str().unwrap()).unwrap();
+    let hash = |field: &str| BytesN::from_array(e, &bytes(field).try_into().unwrap());
+    let mut x = f.items.get(0).unwrap();
+    x.musician = hash("musician");
+    x.payee = Address::from_str(e, signed["payee"].as_str().unwrap());
+    x.terms = hash("terms");
+    x.agreement_digest = hash("agreementDigest");
+    x.grant_signature = BytesN::from_array(e, &bytes("grantSignature").try_into().unwrap());
+    x.granted_flags = signed["grantedFlags"].as_u64().unwrap() as u32;
+    x.allowed_flags = x.granted_flags | 1024;
+    x.valid_until = signed["validUntil"].as_str().unwrap().parse().unwrap();
+    x.price = signed["price"].as_str().unwrap().parse().unwrap();
+    x.min_price = x.price;
+    e.mock_all_auths();
+    f.fund(x.price.into());
+    let items = soroban_sdk::vec![e, x.clone()];
+    let client = f.client();
+    let digest = client.checkout(&f.payer, &f.oid, &items);
+    assert_eq!(digest, hash("orderDigest"));
+    assert!(client.try_checkout(&f.payer, &f.oid, &items).is_err());
+    e.as_contract(&f.asset, || {
+        let store = e.storage().persistent();
+        assert_eq!(store.get::<_, i128>(&f.payer), Some(0));
+        assert_eq!(store.get::<_, i128>(&x.payee), Some(x.price.into()));
+    });
+}
+
+#[test]
 fn repeated_artist_and_payee_at_multiple_sizes() {
     for n in [1, 2, 4, 8, MAX_LICENSES] {
         let f = test::fixture(0);

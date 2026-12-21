@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import * as wasm from '../../generated/stemproof.js'
-import { ARRANGEMENT } from '../../packages/stellar/src/deployment.ts'
+import { HISTORICAL_ARRANGEMENT as ARRANGEMENT } from '../../packages/stellar/src/deployment.ts'
 import { paymentSummary } from '../../packages/stellar/src/lookup.ts'
 import { reconstruct } from '../../packages/stellar/src/reconstruct.ts'
 

@@ -23,6 +23,13 @@ pub fn verify_standing_grant<I: OrderItems>(
     p: &Purchase<I>,
     x: &crate::grant::Item,
 ) -> Result<(), ed25519_dalek::SignatureError> {
+    if I::MULTI && x.allowed_flags & 1024 != 0 {
+        return verify(
+            x.musician,
+            wallet_message(crate::digest::private_grant(p, x), "sign permission"),
+            x.grant_signature,
+        );
+    }
     let d = crate::digest::standing_grant(p, x);
     verify(
         x.musician,

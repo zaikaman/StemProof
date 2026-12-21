@@ -1,0 +1,584 @@
+import { useState } from 'react'
+import {
+  Fingerprint,
+  IconClock,
+  IconInfo,
+  IconRefresh,
+  IconShieldCheck,
+  Pagination,
+  Spinner,
+  StatusBadge,
+  formatUtcSeconds,
+  unixSecondsToUtcInput,
+  utcInputToUnixSeconds,
+  type BadgeTone,
+} from '@stemproof/ui'
+import type { PayoutWallet } from '@stemproof/stellar'
+import { arrangementInputs } from '@stemproof/generated/stemproof.js'
+import { privateLicense, type Permission, type Proposal } from '../../../../packages/stellar/src/permission'
+import { authorize, enc, hex, requestWithMeta, type Dashboard } from './api'
+import {
+  editRights,
+  requiredEdits,
+  type Listing,
+  applyPermission,
+} from './arrangement'
+import { pack, type Session } from '../audio/arrange'
+import { randomId } from '../orders/project'
+import { formatXlm, parseXlm } from '../orders/money'
+import type { Licensing } from '../timeline/projects'
+import { resolveCheckoutBrief } from './brief'
+import './permissions.css'
+
+const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
+const primary = 'fc-btn fc-btn-primary fc-btn-sm'
+
+function statusTone(status: string): BadgeTone {
+  if (status === 'accepted' || status === 'approved' || status === 'signed') return 'pass'
+  if (status === 'declined' || status === 'rejected' || status === 'expired') return 'fail'
+  if (status === 'countered' || status === 'pending') return 'warn'
+  return 'neutral'
+}
+
+async function send(
+  wallet: PayoutWallet,
+  kind: 'license_request' | 'license_reply' | 'license_inbox',
+  fields: object,
+) {
+  const payload = JSON.stringify({ kind, ...fields })
+  const resource = hex(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload))),
+  )
+  const proof = await authorize(wallet, kind, resource)
+  return requestWithMeta('permissions', enc({ ...proof, wallet: wallet.account, payload }), 'POST', '/api/v3/')
+}
+
+function useAction() {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function run(action: () => Promise<void>) {
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Check the wallet and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return {
+    busy,
+    run,
+    feedback: error ? (
+      <p className="sp-alert sp-alert-fail perm-alert" role="alert">
+        {error}
+      </p>
+    ) : busy ? (
+      <p className="perm-status" role="status">
+        <Spinner size={14} />
+        <span>Waiting for wallet authorization…</span>
+      </p>
+    ) : null,
+  }
+}
+
+function Offer({ proposal }: { proposal: Proposal }) {
+  const rights = ['Distribution', 'Source handoff', ...editRights.filter(([bit]) => proposal.flags & bit).map(([, label]) => label)]
+  return (
+    <div className="perm-offer">
+      <strong className="perm-offer-price">{formatXlm(proposal.price)} XLM</strong>
+      <div className="perm-rights-chips" aria-label="Included rights">
+        {rights.map((label) => (
+          <span className="perm-chip" key={label}>
+            {label}
+          </span>
+        ))}
+      </div>
+      <div className="perm-offer-window">
+        <IconClock size={13} />
+        <span>
+          From {formatUtcSeconds(proposal.validFrom)} until {formatUtcSeconds(proposal.validUntil)} (exclusive)
+        </span>
+      </div>
+      <div className="perm-agreement">{proposal.agreement}</div>
+    </div>
+  )
+}
+
+function TermsForm({
+  initial,
+  reply,
+  submit,
+  decline,
+}: {
+  decline?: () => Promise<void>
+  initial: Proposal
+  reply: boolean
+  submit: (offer: Proposal) => Promise<void>
+}) {
+  const { busy, run, feedback } = useAction()
+  const [price, setPrice] = useState(formatXlm(initial.price))
+  const [draft, setDraft] = useState(initial)
+  const changed =
+    price !== formatXlm(initial.price) ||
+    draft.flags !== initial.flags ||
+    draft.validFrom !== initial.validFrom ||
+    draft.validUntil !== initial.validUntil ||
+    draft.agreement !== initial.agreement
+  return (
+    <form
+      className="perm-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void run(async () => {
+          const amount = parseXlm(price)
+          if (!amount || amount > 9223372036854775807n)
+            throw Error('Enter a positive Stellar payment amount.')
+          if (+draft.validUntil <= Math.max(Date.now() / 1000, +draft.validFrom))
+            throw Error('Choose a future end time after the start.')
+          await submit({ ...draft, price: String(amount) })
+        })
+      }}
+    >
+      <label className="perm-field">
+        <span>Offered price in XLM</span>
+        <div className="perm-price-input">
+          <input
+            className="sp-input perm-mono"
+            required
+            inputMode="decimal"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+          />
+          <span className="perm-price-unit" aria-hidden="true">
+            XLM
+          </span>
+        </div>
+      </label>
+
+      <fieldset className="perm-fieldset">
+        <legend>Allowed edits</legend>
+        <div className="perm-rights-grid">
+          {editRights.map(([bit, label]) => (
+            <label className="perm-right-tile" key={bit}>
+              <input
+                type="checkbox"
+                checked={!!(draft.flags & bit)}
+                onChange={() => setDraft({ ...draft, flags: draft.flags ^ bit })}
+              />
+              <span>{bit === 64 ? 'Recut shorter editions' : label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="perm-pair">
+        {(['validFrom', 'validUntil'] as const).map((k) => (
+          <label className="perm-field" key={k}>
+            <span>{k === 'validFrom' ? 'Starts' : 'Ends before'} (UTC)</span>
+            <input
+              className="sp-input perm-mono"
+              required
+              type="datetime-local"
+              step="1"
+              value={unixSecondsToUtcInput(draft[k])}
+              onChange={(e) => setDraft({ ...draft, [k]: utcInputToUnixSeconds(e.target.value) })}
+            />
+          </label>
+        ))}
+      </div>
+
+      <label className="perm-field">
+        <span>Agreement for distribution and source handoff</span>
+        <textarea
+          className="sp-textarea"
+          required
+          rows={4}
+          value={draft.agreement}
+          onChange={(e) => setDraft({ ...draft, agreement: e.target.value })}
+        />
+      </label>
+
+      {feedback}
+
+      <div className="perm-form-foot">
+        <p className="perm-note">
+          <IconInfo size={14} />
+          <span>
+            {reply
+              ? 'Signing authorizes this buyer to pay under these terms for this campaign until expiry.'
+              : 'The musician receives your wallet, campaign label, campaign and recipient IDs, arrangement digest and proposed terms. No payment yet.'}
+          </span>
+        </p>
+        <div className="perm-form-actions">
+          {decline && (
+            <button
+              type="button"
+              className={secondary + ' perm-decline'}
+              disabled={busy}
+              onClick={() => void run(decline)}
+            >
+              Decline request
+            </button>
+          )}
+          <button className={primary} disabled={busy}>
+            {reply ? (changed ? 'Sign counteroffer' : 'Accept and sign') : 'Send request'}
+          </button>
+        </div>
+      </div>
+    </form>
+  )
+}
+
+function Scope({ row }: { row: Permission }) {
+  return (
+    <div className="perm-scope">
+      <div className="perm-scope-head">
+        <span className="perm-scope-label">Campaign brief</span>
+        <strong>{row.label}</strong>
+      </div>
+      <div className="perm-scope-grid">
+        <div className="perm-scope-cell">
+          <span className="perm-cell-key">Buyer</span>
+          <Fingerprint label="Buyer" value={row.buyer} />
+        </div>
+        <div className="perm-scope-cell">
+          <span className="perm-cell-key">Campaign</span>
+          <Fingerprint label="Campaign" value={row.campaignId} />
+        </div>
+        <div className="perm-scope-cell">
+          <span className="perm-cell-key">Recipient</span>
+          <Fingerprint label="Recipient" value={row.recipientId} />
+        </div>
+        <div className="perm-scope-cell">
+          <span className="perm-cell-key">Arrangement</span>
+          <Fingerprint label="Arrangement" value={row.commitment} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Inbox({
+  wallet,
+  stem,
+  apply,
+  rows,
+  title,
+  subtitle,
+}: {
+  wallet: PayoutWallet
+  stem?: Listing
+  apply?: (row: Permission) => void
+  rows?: Dashboard['listings']
+  title?: string
+  subtitle?: string
+}) {
+  const { busy, run, feedback } = useAction()
+  const [items, setItems] = useState<Permission[]>()
+  const [offset, setOffset] = useState(0)
+  const [totalCount, setTotalCount] = useState<number | null>(null)
+  const [hasMore, setHasMore] = useState(false)
+  const pageSize = 20
+  function load(start: number) {
+    void run(async () => {
+      const result = await send(wallet, 'license_inbox', { stemId: stem?.id, offset: start })
+      const page = result.data as Permission[]
+      setItems(page)
+      setOffset(start)
+      setTotalCount(result.totalCount)
+      setHasMore(result.hasMore ?? page.length === pageSize)
+    })
+  }
+  const toolbar = (
+    <div className="perm-actions">
+      <button type="button" className={secondary} disabled={busy} onClick={() => load(0)}>
+        <IconRefresh size={13} />
+        {items ? 'Refresh requests' : stem ? 'Check replies' : 'Open private requests'}
+      </button>
+    </div>
+  )
+  return (
+    <div className={title ? 'perm-inbox-console' : 'perm-inbox-inline'}>
+      {title ? (
+        <div className="perm-console-head">
+          <div className="perm-console-title">
+            <div className="perm-title-row">
+              <h2>{title}</h2>
+              {items && (
+                <span className="perm-count-pill">
+                  {totalCount ?? items.length} {(totalCount ?? items.length) === 1 ? 'request' : 'requests'}
+                </span>
+              )}
+            </div>
+            {subtitle && <p className="perm-sub">{subtitle}</p>}
+          </div>
+          {toolbar}
+        </div>
+      ) : (
+        <div className="perm-inline-bar">
+          <span className="perm-inline-label">Previous replies</span>
+          {toolbar}
+        </div>
+      )}
+
+      {(feedback || items?.length === 0) && (
+        <div className={title ? 'perm-inbox-body' : 'perm-inline-feedback'}>
+          {feedback}
+          {items?.length === 0 && (
+            <div className="perm-empty">
+              <p>No requests on this page.</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {items && items.length > 0 && (
+        <div className="perm-req-list">
+          {items.map((row) => {
+            const recording = stem ?? rows?.find((s) => s.id === row.stemId)
+            if (!recording) return null
+            async function reply(proposal?: Proposal) {
+              let offer = null
+              if (proposal) {
+                const { digest } = privateLicense(recording!.grant, row, row.buyer, proposal)
+                const signature = await wallet.signApproval('sign permission', digest)
+                privateLicense(recording!.grant, row, row.buyer, proposal, signature)
+                offer = { proposal, signature }
+              }
+              const { data: replyData } = await send(wallet, 'license_reply', { id: row.id, offer })
+              const { status } = replyData as { status: Permission['status'] }
+              setItems((prev) =>
+                prev?.map((r) =>
+                  r.id === row.id
+                    ? { ...r, status, response: proposal ?? null, signature: offer?.signature ?? null }
+                    : r,
+                ),
+              )
+            }
+            return (
+              <details className="perm-req" key={row.id}>
+                <summary className="perm-req-summary">
+                  <span className="perm-req-title">
+                    <strong>{recording.title}</strong>
+                    <span className="perm-req-label">{row.label}</span>
+                  </span>
+                  <StatusBadge tone={statusTone(row.status)}>{row.status}</StatusBadge>
+                </summary>
+                <div className="perm-req-body">
+                  <div className="perm-req-meta">
+                    <Scope row={row} />
+                    <div className="perm-current-price">
+                      <span className="perm-cell-key">Current catalog price</span>
+                      <strong>{formatXlm(recording.grant.minPrice)} XLM</strong>
+                    </div>
+                  </div>
+                  <div className="perm-compare">
+                    <div className="perm-offer-card">
+                      <div className="perm-offer-head">
+                        <strong>Requested terms</strong>
+                      </div>
+                      <Offer proposal={row.proposal} />
+                    </div>
+                    <div className="perm-offer-card">
+                      {row.response && (
+                        <>
+                          <div className="perm-offer-head">
+                            <strong>Signed terms</strong>
+                            <IconShieldCheck size={15} />
+                          </div>
+                          <Offer proposal={row.response} />
+                        </>
+                      )}
+                      {stem && row.response && (
+                        <div className="perm-apply-bar">
+                          <button
+                            type="button"
+                            className={primary}
+                            disabled={busy}
+                            onClick={() => void run(async () => apply?.(row))}
+                          >
+                            {row.status === 'countered' ? 'Accept counteroffer' : 'Apply signed permission'}
+                          </button>
+                        </div>
+                      )}
+                      {!stem && row.status === 'pending' && (
+                        <>
+                          <div className="perm-offer-head">
+                            <strong>Your reply</strong>
+                          </div>
+                          <TermsForm initial={row.proposal} reply submit={reply} decline={() => reply()} />
+                        </>
+                      )}
+                      {!row.response && (stem || row.status !== 'pending') && (
+                        <div className="perm-empty perm-empty-compact">
+                          <p>
+                            {row.status === 'declined'
+                              ? 'Request declined.'
+                              : 'Waiting for the musician to respond.'}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </details>
+            )
+          })}
+        </div>
+      )}
+      {items && (
+        <div className={title ? 'perm-pagination-wrap' : undefined}>
+          <Pagination
+            compact={!title}
+            page={Math.floor(offset / pageSize) + 1}
+            pageSize={pageSize}
+            {...(totalCount !== null ? { totalItems: totalCount } : { hasMore, currentCount: items.length })}
+            disabled={busy}
+            onPageChange={(nextPage) => load((nextPage - 1) * pageSize)}
+            label={title ? 'License requests pagination' : 'Previous replies pagination'}
+            itemLabel={['request', 'requests']}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function MusicianRequests({ wallet, rows }: { wallet: PayoutWallet; rows: Dashboard['listings'] }) {
+  return (
+    <section className="md-section perm-console" aria-label="License requests">
+      <Inbox
+        key={wallet.account}
+        wallet={wallet}
+        rows={rows}
+        title="License requests"
+        subtitle="Review buyer offers and sign campaign permissions with your payout wallet."
+      />
+    </section>
+  )
+}
+
+export function RequestPermission({
+  wallet,
+  stem,
+  session,
+  index,
+  licensing,
+  apply,
+  applied,
+  expanded,
+}: {
+  wallet: PayoutWallet
+  stem: Listing
+  session: Session
+  index: number
+  licensing: Licensing
+  apply: (row?: Permission) => void
+  applied: boolean
+  expanded: boolean
+}) {
+  const [sent, setSent] = useState<string>()
+  const [opened, setOpened] = useState(expanded)
+  const scope = licensing.brief ?? licensing.ids
+  const label = licensing.brief?.label ?? licensing.client.trim() + ' / ' + licensing.campaign.trim()
+  const scopeId = scope && scope.campaignId + scope.recipientId
+  return (
+    <details
+      className="perm-inline-disclosure"
+      data-applied={String(applied)}
+      open={opened}
+      onToggle={(e) => setOpened(e.currentTarget.open)}
+    >
+      <summary className="perm-inline-summary">
+        <span className="perm-inline-summary-title">
+          <span>{applied ? 'Signed permission applied' : 'Request permission'}</span>
+        </span>
+        {applied && <StatusBadge tone="pass">Active</StatusBadge>}
+      </summary>
+
+      <div className="perm-inline-body">
+        {applied ? (
+          <div className="perm-applied-row">
+            <p className="perm-sub">
+              Private signed terms are overriding public catalog terms for this campaign.
+            </p>
+            <button type="button" className={secondary} onClick={() => apply()}>
+              Restore public terms
+            </button>
+          </div>
+        ) : (
+          <>
+            <Inbox
+              wallet={wallet}
+              stem={stem}
+              apply={(row) => {
+                const { signedTerms } = applyPermission(stem, row, wallet.account, licensing)
+                if (+signedTerms.validUntil <= Date.now() / 1000) throw Error('This offer has expired.')
+                if (signedTerms.initialRecipe) {
+                  const { recipe, packed } = pack(session)
+                  if (JSON.parse(arrangementInputs(recipe, packed)).commitment !== signedTerms.initialRecipe)
+                    throw Error('This offer is locked to a different arrangement.')
+                }
+                apply(row)
+              }}
+            />
+
+            <div className="perm-request-compose">
+              {sent && sent === scopeId ? (
+                <p className="perm-status perm-status-pass" role="status">
+                  <IconShieldCheck size={15} />
+                  <span>Request sent. Check replies here with the same wallet.</span>
+                </p>
+              ) : !scope || (!licensing.brief && (!licensing.client.trim() || !licensing.campaign.trim())) ? (
+                <p className="perm-empty-hint">
+                  <IconInfo size={14} />
+                  <span>Enter the client and campaign or import a brief above.</span>
+                </p>
+              ) : (
+                <>
+                  <div className="perm-compose-head">
+                    <div>
+                      <strong>
+                        {stem.title} · {label}
+                      </strong>
+                      <span className="perm-sub">Current price · {formatXlm(stem.grant.minPrice)} XLM</span>
+                    </div>
+                  </div>
+                  <TermsForm
+                    key={scopeId}
+                    reply={false}
+                    initial={{
+                      price: stem.grant.minPrice,
+                      flags: (stem.grant.allowedFlags | 3 | requiredEdits(session, index)) & ~128,
+                      validFrom: String(Math.max(+stem.grant.validFrom, Math.floor(Date.now() / 1000))),
+                      validUntil: stem.grant.validUntil,
+                      agreement: stem.agreement,
+                    }}
+                    submit={async (proposal) => {
+                      const brief = resolveCheckoutBrief({ ...licensing, imported: licensing.brief, ...proposal })
+                      const { recipe, packed } = pack(session)
+                      const request = {
+                        stemId: stem.id,
+                        campaignId: brief.campaignId,
+                        recipientId: brief.recipientId,
+                        label: brief.label,
+                        commitment: JSON.parse(arrangementInputs(recipe, packed)).commitment,
+                        salt: randomId(),
+                        proposal,
+                      }
+                      privateLicense(stem.grant, request, wallet.account, proposal)
+                      await send(wallet, 'license_request', { request })
+                      setSent(scopeId)
+                    }}
+                  />
+                </>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </details>
+  )
+}

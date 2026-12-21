@@ -9,11 +9,23 @@ stellar contract build --locked --optimize --manifest-path contracts/checkout/Ca
 $spec = stellar contract info interface --wasm $wasm --output json | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 $expected = Get-Content contracts/checkout/abi.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 if ($spec -cne $expected) { throw 'Checkout v2 ABI drift' }
+# The new deployment is kept separately from the historical replay artifact.
+stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features private-offers --out-dir target/private-offers
+$candidate = 'target/private-offers/stemproof_arrangement_checkout.wasm'
+$active = node --input-type=module -e "import { ARRANGEMENT } from './packages/stellar/src/deployment.ts'; console.log(JSON.stringify(ARRANGEMENT))" | ConvertFrom-Json
+$record = Get-Content fixtures/trust/private-deployment.json -Raw | ConvertFrom-Json
+if ($active.epoch -cne $record.profile -or $active.checkout -cne $record.checkout -or
+    $active.nativeSac -cne $record.nativeSac -or $active.firstLedger -ne $record.ledger -or
+    $active.deploymentWasmHash -cne $record.wasmHash -or (Get-FileHash $candidate).Hash -ne $record.wasmHash) {
+    throw 'Private checkout deployment mismatch'
+}
+$privateSpec = stellar contract info interface --wasm $candidate --output json | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
+if ($privateSpec -cne $expected) { throw 'Private checkout ABI drift' }
 $arrangement = 'target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm'
 stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml
 $interface = stellar contract info interface --wasm $arrangement --output json | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 if ($interface -cne $expected) { throw 'Arrangement checkout no longer matches the shared bindings' }
-$pin = node --input-type=module -e "import { ARRANGEMENT } from './packages/stellar/src/deployment.ts'; console.log(ARRANGEMENT.deploymentWasmHash)"
+$pin = node --input-type=module -e "import { HISTORICAL_ARRANGEMENT as ARRANGEMENT } from './packages/stellar/src/deployment.ts'; console.log(ARRANGEMENT.deploymentWasmHash)"
 if ((Get-FileHash $arrangement).Hash -ne $pin) { throw 'Arrangement checkout differs from its Testnet deployment' }
 node -e "const m=new WebAssembly.Module(require('fs').readFileSync(process.argv[1]));require('assert').deepStrictEqual(WebAssembly.Module.exports(m).filter(x=>x.kind==='function').map(x=>x.name).sort(),['__constructor','checkout','settled'])" $wasm
 stellar contract bindings typescript --wasm $wasm --output-dir target/checkout-ts --overwrite

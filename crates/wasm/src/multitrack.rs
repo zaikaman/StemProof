@@ -32,6 +32,16 @@ pub fn order(raw: &[u8]) -> Result<Vec<u8>, BindingError> {
     Ok(digest::order(&p).0.to_vec())
 }
 
+#[wasm_bindgen(js_name=privateGrantDigest)]
+pub fn private_digest(raw: &[u8]) -> Result<Vec<u8>, BindingError> {
+    let p: LicenseOrder = record(raw)?;
+    grant::public(&p)?;
+    if p.items.len() != 1 || p.items[0].allowed_flags & 1024 == 0 {
+        return Err("INVALID_GRANT".into());
+    }
+    Ok(digest::private_grant(&p, &p.items[0]).0.to_vec())
+}
+
 fn recording(raw: &[u8]) -> Result<grant::RecordingGrant, BindingError> {
     let g: grant::RecordingGrant = record(raw)?;
     if g.min_price.0 == 0

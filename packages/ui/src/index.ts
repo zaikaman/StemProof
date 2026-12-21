@@ -1,5 +1,16 @@
 export { Select } from './Select'
 export { ViewTabs } from './ViewTabs'
+export {
+  Pagination,
+  paginate,
+  paginateItems,
+  pageWindow,
+  usePagination,
+  type PageMeta,
+  type PageToken,
+  type PaginationProps,
+  type UsePaginationOptions,
+} from './Pagination'
 export { ActionDialog } from './ActionDialog'
 export { StudioHeading } from './StudioHeading'
 export { activity, recordAction } from './activity'

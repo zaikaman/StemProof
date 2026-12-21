@@ -1,4 +1,4 @@
-import { ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
+import { ARRANGEMENT as current, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 import { receiveReview, UploadError } from './reviewUpload.ts'
 import { backupLimit, deliveryLimit, previewLimit } from './r2.ts'
 import { encodeFields, eventFields, receiptFields, type Receipt } from '../../../packages/ui/src/receipt.ts'
@@ -161,6 +161,7 @@ async function licensed(
     const kit = JSON.parse(m.reviewKitJson)
     const setup = JSON.parse(kit.policy)
     if (m.multitrack) {
+      const ARRANGEMENT = setup.epoch === previous.epoch ? previous : current
       if (
         !master ||
         kit.validators !== validators ||
@@ -369,11 +370,36 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
       }))
     )
       return c.json({ error: 'Unauthorized' }, 403)
+    const rawLimit = c.req.query('limit')
+    const rawOffset = c.req.query('offset')
+    const hasPaging = (rawLimit !== undefined && rawLimit !== '') || (rawOffset !== undefined && rawOffset !== '')
+    if (hasPaging) {
+      const page = z.strictObject({
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+        offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
+      }).parse({
+        ...(rawLimit !== undefined && rawLimit !== '' ? { limit: rawLimit } : {}),
+        ...(rawOffset !== undefined && rawOffset !== '' ? { offset: rawOffset } : {}),
+      })
+      const limit = page.limit ?? 20
+      const offset = page.offset ?? 0
+      const [countRow] = await sql<{ total: number }[]>`select count(*)::int as total
+        from review_links where producer_wallet=${input.data.wallet}`
+      const rows = await sql`select id, project_title as "projectTitle", campaign_label as "campaignLabel", status,
+        last_expired_access as "lastExpiredAccess",expires_at as "expiresAt", revoked, decided_at as "decidedAt", decision_author as "decisionAuthor",
+        decision_version_id as "decisionVersionId", decision_note as "decisionNote",
+        delivery_version_id as "deliveryVersionId", edition_digest as "editionDigest", verified_campaign as "campaignId", preview_allowed as "previewAllowed", deliverable_allowed as "deliverableAllowed", tx_hash as "txHash"
+        from review_links where producer_wallet=${input.data.wallet} order by created_at desc, id limit ${limit} offset ${offset}`
+      const total = Number(countRow?.total ?? 0)
+      c.header('X-Total-Count', String(total))
+      c.header('X-Has-More', offset + rows.length < total ? '1' : '0')
+      return c.json(await Promise.all(rows.map(async (row) => ({ ...row, ...(await details(sql, row.id, true)) }))))
+    }
     const rows = await sql`select id, project_title as "projectTitle", campaign_label as "campaignLabel", status,
       last_expired_access as "lastExpiredAccess",expires_at as "expiresAt", revoked, decided_at as "decidedAt", decision_author as "decisionAuthor",
       decision_version_id as "decisionVersionId", decision_note as "decisionNote",
       delivery_version_id as "deliveryVersionId", edition_digest as "editionDigest", verified_campaign as "campaignId", preview_allowed as "previewAllowed", deliverable_allowed as "deliverableAllowed", tx_hash as "txHash"
-      from review_links where producer_wallet=${input.data.wallet} order by created_at desc`
+      from review_links where producer_wallet=${input.data.wallet} order by created_at desc, id`
     return c.json(await Promise.all(rows.map(async (row) => ({ ...row, ...(await details(sql, row.id, true)) }))))
   })
   app.post('/:id/revoke', async (c) => {

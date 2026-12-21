@@ -11,7 +11,7 @@ export async function withDeliveryReplay(page: Page, info: TestInfo, run: (state
     configFile: 'apps/studio/vite.config.ts', logLevel: 'error',
     build: { outDir, lib: { entry: 'apps/studio/test/delivery-replay.jsx', formats: ['es'], cssFileName: 'replay', fileName: () => 'entry.js' } },
   })
-  const { app, files, db, sql } = await studioCatalog()
+  const { app, files, db, sql } = await studioCatalog(true)
   const previews = new Set<string>(), originals = new Set<string>()
   let corrupt = true
   try {
@@ -20,7 +20,7 @@ export async function withDeliveryReplay(page: Page, info: TestInfo, run: (state
       if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<link rel="stylesheet" href="/replay.css"><body><script type="module" src="/entry.js"></script>' })
       if (path === '/api/v2/orders' && req.method() === 'POST') return route.fulfill({ json: await req.postDataJSON() })
       if (path.startsWith('/api/')) {
-        const id = path.split('/')[4]!
+        const id = path.split('/').at(-2)!
         if (path.endsWith('/preview')) previews.add(id)
         // Replay the authorized response only. Service tests enforce SEP-53 against disposable keys.
         if (path.endsWith('/original')) {

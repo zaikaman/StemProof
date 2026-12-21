@@ -1,11 +1,10 @@
 import { Dexie, type Table } from 'dexie'
 import { validatePolicy, licenseOrderDigest, licenseTermsDigest } from '@stemproof/generated/stemproof.js'
-import { ARRANGEMENT as net } from '../../../../packages/stellar/src/deployment'
+import { ARRANGEMENT as current, HISTORICAL_ARRANGEMENT as previous } from '../../../../packages/stellar/src/deployment'
 import { validateBrief } from './brief'
 import { decryptBackup, encryptBackup, fromBase64, toBase64 } from '../workspace/recoveryExport'
 import type { Saved } from './arrangement'
 
-const { networkId, checkout, nativeSac, epoch: profile } = net
 const enc = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 const hex = (bytes: Uint8Array) => Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')
 class MixOrders extends Dexie {
@@ -52,6 +51,8 @@ export async function restoreMix(file: File, password: string, account: string) 
     recipe: string
   }
   const { txHash, digest, ids, order, created, expires, artists, titles } = data
+  const net = order.profile === previous.epoch ? previous : current
+  const { networkId, checkout, nativeSac, epoch: profile } = net
   const { purchase, privateTerms } = order
   const brief = validateBrief(data.brief)
   const recipe = fromBase64(data.recipe)

@@ -550,3 +550,10 @@
     padding: 12px 14px;
   }
 }
+
+.md-pagination-wrap {
+  padding: 0 18px 12px;
+}
+.md-pagination-wrap .sp-pagination {
+  margin-top: 0;
+}

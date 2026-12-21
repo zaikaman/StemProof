@@ -76,3 +76,32 @@ pub fn wallet_grant(e: &Env, digest: &BytesN<32>) -> Bytes {
     payload.extend_from_slice(&hex);
     e.crypto().sha256(&payload).to_bytes().into()
 }
+#[cfg(any(test, feature = "private-offers"))]
+pub fn wallet_private(
+    e: &Env,
+    grant: &BytesN<32>,
+    payer: &Address,
+    terms: &BytesN<32>,
+) -> Result<Bytes, Error> {
+    let mut b = Bytes::from_slice(e, b"StemProof/v3/private_grant\0");
+    b.append(grant.as_bytes());
+    b.append(account(payer)?.as_bytes());
+    b.append(terms.as_bytes());
+    let payload = Bytes::from_slice(e, b"Stellar Signed Message:\nStemProof: sign permission\n");
+    Ok(wallet_payload(
+        e,
+        payload,
+        &e.crypto().sha256(&b).to_bytes(),
+    ))
+}
+#[cfg(any(test, feature = "private-offers"))]
+fn wallet_payload(e: &Env, mut payload: Bytes, digest: &BytesN<32>) -> Bytes {
+    let digits = b"0123456789abcdef";
+    let mut hex = [0u8; 64];
+    for (i, b) in digest.as_bytes().iter().enumerate() {
+        hex[2 * i] = digits[(b >> 4) as usize];
+        hex[2 * i + 1] = digits[(b & 15) as usize];
+    }
+    payload.extend_from_slice(&hex);
+    e.crypto().sha256(&payload).to_bytes().into()
+}

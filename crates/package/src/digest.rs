@@ -53,6 +53,13 @@ pub fn standing_grant<I: OrderItems>(p: &Purchase<I>, x: &Item) -> Hash {
     }
     RecordingGrant::new(p, x).digest()
 }
+pub fn private_grant<I: OrderItems>(p: &Purchase<I>, x: &Item) -> Hash {
+    versioned(
+        true,
+        "private_grant",
+        &[&standing_grant(p, x).0, &p.payer.0, &x.terms.0],
+    )
+}
 pub fn item<I: OrderItems>(p: &Purchase<I>, x: &Item) -> Hash {
     versioned(
         I::MULTI,
