@@ -304,6 +304,9 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
+      - name: Test judge startup before installing dependencies
+        if: matrix.shard == 1
+        run: node demo.mjs -Check -Port 5307
       - name: Cache Playwright headless shell
         id: pw-cache
         uses: actions/cache@v4
@@ -334,6 +337,9 @@ jobs:
             $PSNativeCommandUseErrorActionPreference = $true
             pnpm exec playwright install-deps chromium-headless-shell
           }
+      - name: Exercise the bundled judge demo with external requests blocked
+        if: matrix.shard == 1
+        run: node demo.mjs -BrowserCheck -Port 5307
       - name: Run Playwright E2E shard ${{ matrix.shard }}/6
         run: |
           $ErrorActionPreference = 'Stop'

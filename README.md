@@ -1,159 +1,479 @@
+<div align="center">
+
 # StemProof
 
-Two ads can sound identical and have different licenses. StemProof lets an editor reproduce the exact mix, check the signed permissions against an independent client brief and verify three Stellar payments from a WAV on a disconnected computer.
+**License a mix, pay its musicians in one Stellar transaction, and check the delivered WAV offline.**
 
-**Stellar Testnet only.** The demo replays two genuine [December 18 purchases](docs/release/transactions.md). The recordings are original synthetic fixtures and the project controls the demo accounts. Test XLM has no cash value.
+[**Play the two masters**](https://stemproof.vercel.app/#listen) · [Open Studio](https://stemproof.vercel.app/#studio) · [Verify a WAV](https://stemproof.vercel.app/#verify) · [How to run](#how-to-run) · [Testnet evidence](#stellar-testnet-evidence)
 
-## Studio
+[![Verify StemProof](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) [Stellar Hacks · Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail) · Stellar Testnet · Soroban · Rust · WebAssembly · [MIT](LICENSE)
 
-Open **Projects** to search Studio drafts in this browser. **Library** groups purchases for the connected wallet and links to **Backups and recovery**.
+</div>
 
-Open [Studio](https://stemproof.vercel.app/#studio). Add local 48 kHz 16-bit PCM WAVs for a private draft. Use **Layer** for another mixer channel or **Repeat** for another clip. A stereo source keeps its left and right samples. Press Space to preview and use Solo or Loop clip to check a passage. Preview meters sample the playing audio. Render the draft to hear the deterministic export. Solo and looping affect monitoring only. Select a clip and open **Fades** to set linear fade-in and fade-out times. The envelope is shown on the waveform. Fades require gain permission for a licensed export. Shortening a clip limits its fades to fit. Undo restores the previous settings.
+[![Play StemProof’s guided example. Two vinyl records represent Master A and Master B. Which one can you send for Campaign A?](docs/demo/listen.png)](https://stemproof.vercel.app/#listen)
 
-**Keep your work.** Open **Mix projects** to name the draft, save a version, duplicate it or download a private `.spmix` file. Wait for **Saved locally** before closing. Reload the same browser profile and reopen Studio to resume. **Open project file** imports a new copy. Undo and redo apply within the current session. If two tabs edit the same mix, save a copy or load the newer draft. Name each version and compare it with the draft or another version. Restoring a version brings back its arrangement and brief. Refresh decisions with the wallet to check linked reviews. A draft approval applies to that listening copy. A matching settlement requires the recording IDs, arrangement and campaign scope to agree. Before delivery, open **Delivery readiness** and confirm the brief and trust settings independently.
+In the demo, Northstar uses the same 15 seconds of music for its Spring and Winter ads. The producer buys both licenses. Each musician’s wallet receives two payments. Now the editor has two WAVs that sound identical and a request for the Winter master.
 
-Deleting a project removes its local versions. **Recording storage** shows audio usage and the estimated site quota remaining when available. Remove unused audio only after saving private backups. The cleanup keeps audio referenced by any saved multitrack draft or version.
+**Which file goes to the client?** Listening cannot tell you. Both receipts are genuine. Even a sample-by-sample comparison finds no difference.
 
-Studio caches drafts and audio in IndexedDB on this device. Connecting a wallet in the hosted Studio starts automatic account sync. Anyone with access to this profile can open them. Files opened directly from disk may have different storage across browsers or paths. Back up before moving or clearing site data. Project files are unencrypted and include local audio and catalog previews. Removing a clip does not erase stored audio. Clearing site data removes local projects, browser wallets and order history. Preserve wallet access and purchase backups first.
+StemProof lets the editor check what the musicians signed, what Stellar settled and how the producer made the exact audio in each file. The client supplies the campaign brief separately. Change just that brief and the passing file changes, even on a disconnected computer.
 
-**Resolve edits.** Select a local clip and choose **Register as mine** only for audio you control, or **Find compatible** to replace a recording. Check that the grant covers every edit before signing. Choose the published preview to complete the switch. The replacement applies to all clips using that recording.
+> **Try it without signing in.** The [guided example](https://stemproof.vercel.app/#listen) replays two historical Stellar Testnet purchases. It never submits a transaction. The project controls the demo wallets and generated the [original synthetic recordings](fixtures/audio/README.md). Test XLM has no cash value.
 
-For a licensed export, start with **Browse recordings** and use catalog previews throughout. Choose **Review licenses** to check the campaign, payees, prices and edit permissions. **Back to mix** keeps your campaign fields. Choose **Intended use (UTC)** for a scheduled release. The default is the license start. The end is exclusive. Importing a client brief fixes its IDs and use time. The checkout charges once per distinct licensed recording. Repeating or layering requires permission.
+## See the difference
 
-After checkout, **Prepare master** tracks the Stellar receipt, the original recordings and the final signature. The receipt archive can take several minutes. If delivery stops, use **Resume delivery** on that order. In **Licensed export**, download the listening WAV and matching private evidence. Share the private ZIP only with authorized recipients. Send the brief separately and confirm the verification settings independently.
+1. **Listen.** Play Master A, then click Master B mid-song. Playback continues at the same position. Open **View receipt** to see 2 test XLM for drums, 3 for bass and 4 for keys.
+2. **Compare.** Choose **Check both licenses**. For Campaign A, only Master A passes. Inspect the separate rows for audio, signatures, payments and campaign rights.
+3. **Switch.** Select **Try another campaign** and choose **Campaign B**. Both payments still pass. Now only Master B matches. Choose **Show differences** to inspect the underlying records.
+4. **Challenge the result.** Choose **Change one sample in Master B**. The audio check catches the edit while the payment evidence remains intact. Choose **Restore Master B** and save the matching report as PDF or JSON.
 
-Choose a recovery passphrase at checkout to download an encrypted `.sporder` file, or back up later from **Library → Studio orders & recovery**. Keep the passphrase separately. Connect the paying wallet, restore the file and choose **Resume delivery**. Recovery checks payment again without submitting another transaction. It depends on catalog access to the originals and available settlement evidence. The file cannot restore a lost wallet key. A browser-only session wallet cannot move with the order.
+![Campaign B selected in the working demo. Both masters pass audio, signatures and payments. Master A fails campaign rights and Master B passes.](docs/demo/campaign-b.png)
 
-**Share a draft.** After **Render draft**, open **Client review** to create a 72-hour listening link. This uploads the stereo mix, including local audio. Share only with permission. Use **Refresh review activity** to check feedback and revoke access. Use **Review inbox** to find earlier links without rendering again. For a review linked to this local project, a comment can take you to the corresponding timestamp in the current mix.
+| Independent client brief | Master A | Master B | Stellar settlement |
+| --- | --- | --- | --- |
+| [Northstar Spring](fixtures/briefs/a.json) | Pass | Fail · wrong campaign | Both pass |
+| [Northstar Winter](fixtures/briefs/b.json) | Fail · wrong campaign | Pass | Both pass |
 
-**Deliver a licensed edition.** After verification, open **Licensed export**. The **Private delivery ZIP** contains the **Listening WAV**, **Private evidence backup** and instructions. Only the listening WAV is for playback and authorized distribution. The backup and ZIP contain original recordings and agreements. To share the signed edition with an authorized recipient, choose a link lifetime of 1, 3 or 7 days, authorize release of the originals and private terms, then choose **Create licensed link**. Anyone with the link can download these files until expiry or revocation. Previously downloaded copies remain accessible. The client can use **Delivery → Verify this edition** to check both files together. A **Pass** here means the delivery matches the producer-supplied brief under the supplied policy and validators.
+The two briefs specify the **same recipient, use and use time**. Their campaign IDs differ. The names help people read the result. The IDs decide the match.
 
-**Check the sources.** Choose **Use my own brief** to rerun the checks against a copy obtained from the client. Replacing the brief leaves the policy and validators in place. Open **View input identifiers** to check each file’s source and compare its fingerprint with a trusted copy obtained outside the delivery. Only tick the confirmation after independently checking all three inputs. This records your judgment in the current session. It cannot change a technical result, and changing any file clears it.
+### Who uses StemProof
 
-**Verify a folder.** In the verifier, open the independent brief, policy and validators, then expand **Check a folder of masters**. Choose a folder or multiple files. Pair each WAV with a same-name `.stpf` when necessary. Filter eligible, failed or unresolved results. Choose **Attach evidence** on a row to pair a differently named backup. **Open result** loads the master and its evidence into the full verifier. **Export combined report (JSON)** includes every result, filenames, payment details and errors. Keep the report private. Change the brief to rerun all checks. Only a full pass indicates eligibility under the supplied settings. Keep the STPF backup private because it contains the originals. Supply the brief independently and check the trust files against a trusted source.
+| At this point in a job | The decision | What StemProof gives you |
+| --- | --- | --- |
+| A musician lists a keyboard part | Can a buyer turn it into a shorter ad? | A signed grant with edit permissions, a price and a payout wallet. A private counteroffer can cover one buyer’s campaign. |
+| A producer scores a spot | Can I repeat the bass line and duck it under dialogue within budget? | A playable arrangement, checks against the grants and an itemized checkout before signing. |
+| A client reviews the cut | Which version did I approve? | Timestamped comments, version-specific decisions and a downloadable decision receipt. |
+| An editor delivers the files | Which WAV belongs in the Winter campaign folder? | An offline verdict per file and a combined report to keep with the delivery. |
 
-The editor accepts 32 sources, 64 mixer channels and 512 clips within 120 seconds, 128 MiB of source PCM and a bounded render workload. One Testnet transaction supports 1–16 licenses. The Studio catalog uses the [December 19 contract](docs/release/transactions.md). The original three-part demo and its recut tools still use the earlier contract.
-
-See the [continuity rehearsal](docs/acceptance/multitrack-continuity.md) for two-device recovery and review service operations. After `pnpm build`, run `pnpm demo:arrangement` to replay a four-license purchase offline. Inspect the four transfers to three wallets and the files in `dist/arrangement`. The replay checks CLI and WebAssembly agreement and rejects changed audio, a different campaign and damaged evidence.
-
-### Score a commercial
-
-1. Drop a local MP4 or WebM into Studio, or use **Add WAV files or video**. Choose a browser-decodable cut up to 120 seconds. The short [test picture](tests/e2e/picture.mp4) changes color at two seconds and includes a tone for checking original sound.
-2. Scrub the filmstrip or focus **Playhead** and use the arrow keys. The monitor shows minutes, seconds and milliseconds. Type a marker name and choose **+ Scene** or **+ Beat**. Select a music clip and use **Snap clip** beside the marker, or drag its start near the marker. Click the marker time to return to the cut.
-3. Use **Browse recordings** to audition catalog previews against picture. Toggle **Mute original** to isolate the music. For narration already in the video, open **Voiceover ducking**, set the speech range and apply the desired percentage of each unmuted channel's gain. The range is manual. Partial dips use additional clips with fades and can require trim, offset, gain and layering rights. A blocked edit leaves the mix unchanged.
-4. **Export cue sheet** saves JSON with credits, clip placements, source ranges, channel settings and markers. Positions are 48 kHz audio frames. Save it before changing projects, replacing the video or reloading. Video and markers stay in the current session. Music edits save with the project.
-5. **Review licenses** shows the payouts. After settlement, open **Licensed export** with the same ordered recordings and arrangement to save the unchanged local video and purchase-specific cue sheet beside the soundtrack. The master ends at the last music clip. It excludes the video's original audio. Video and cue sheet stay out of client links and delivery archives.
-
-Only the licensed WAV and its matching evidence participate in offline verification. The reference video is a separate file. No rendered video, synchronization rights beyond the signed agreements, or cue sheet is certified.
+**Explore further** · [Run locally](#how-to-run) · [Trace the payouts](#stellar-testnet-evidence) · [Reproduce the checks](#offline-rehearsal) · [Make a new mix](#work-with-a-new-campaign) · [Deliver an edition](#deliver-a-specific-commercial-edition) · [Architecture](#architecture) · [Trust assumptions](#trust-assumptions) · [Tests](#tests-and-reproducibility)
 
 ## How to run
 
-On Windows x64 install PowerShell 7, MSVC build tools and Windows SDK, Rust 1.93.0 with the repository targets, Node 24, pnpm 10.22.0, Stellar CLI 30.0.1 and wasm-bindgen 0.2.130. See the [toolchain checks](docs/build/toolchain.md). From the repository root run the following in PowerShell.
+### Run locally without internet
 
-~~~powershell
-cargo fetch --locked
-pnpm install --frozen-lockfile
-pnpm exec playwright install chromium
-pnpm demo
+Use **Node.js 24** and desktop Chromium. Get the repository once with Git or download and extract its ZIP. You can disconnect as soon as you have the files.
+
+~~~sh
+git clone --depth 1 https://github.com/zaikaman/StemProof.git
+cd StemProof
+node demo.mjs
 ~~~
 
-The demo needs no environment variables, wallet or database. It opens at **#listen**. Play Master A, then click Master B while the music is playing to switch at the same point. **View receipt** shows how the selected purchase split between drums, bass and keys.
+Already have pnpm 10.22.0? **`pnpm demo`** runs the same launcher. Skip `pnpm install`. You don't need a wallet, keys, an AI account, a database, Docker, Rust or an `.env` file.
 
-Choose **Check both licenses**, then **Try another campaign**. Switch to **Campaign B** and compare the **Payments** and **Campaign & rights** rows. Both payments still pass, but the matching master changes. Try altering one sample or opening the six-second recut.
+1. Open [the local comparison](http://127.0.0.1:5173/#listen) if it doesn't open automatically. Play both masters and choose **Check both licenses**.
+2. Choose **Try another campaign** and switch to **Campaign B**. The matching master changes from A to B. Both payments still pass. Download the matching PDF or change one sample to test the audio check.
+3. In **Marketplace**, audition one of 72 demo recordings and choose **Add to Studio** to try a mix. The read-only catalog runs in memory. Browser projects and favorites can persist on this computer.
 
-Use **pnpm demo -Check -Port 5307** for a headless smoke test. The full local gates are **pnpm typecheck**, **pnpm test** and **pnpm build**. A build also checks the contract WASM against the [deployment record](docs/release/deployments.md) and verifies the archived purchases and fixture hashes.
+Press Ctrl+C to stop. If port 5173 is busy, use the alternate URL printed in the terminal. For a terminal-only check, run `node demo.mjs -Check`.
 
-## Supervisor in Marketplace and Studio
+The launcher serves a [bundled browser build](demo/) on loopback and checks the example files against their recorded hashes. It replays historical Testnet purchases. New purchases, publishing, shared workspaces and optional AI assistance require [connected setup](#connected-development-and-hosting). Explorer links need internet.
 
-Try “Japanese music with flute,” “a heroic superhero trailer with brass” or “something soft with piano.” Compare the suggestions with Moon Gate, Sky Guard and First Snow in the [72-recording demo catalog](fixtures/audio/README.md#arrangement-packs). All three packs use original synthesized music. A film reference asks for a similar mood or instrumentation, with no soundtrack rights implied.
+### Open the hosted demo
 
-In a configured hosted workspace, open **Marketplace → Supervisor**. Try “30-second energetic ad, 110–130 BPM, up to 12 test XLM, drums at the 18-second reveal. Require trim, repeat, fade and recut.” Review **Edit constraints**, enter the intended UTC use for a dated campaign and check the catalog again. Play an option and replace a recording. **Audition in Studio** preserves the current project. **Build this mix** saves a separate draft. Catalog prices exclude network fees. An unresolved use date still needs review against the independent brief.
+Go to [stemproof.vercel.app/#listen](https://stemproof.vercel.app/#listen) in desktop Chromium. No account, wallet, extension or install is required. For a completely disconnected check, download the files first.
 
-For a synced wallet project, choose **Edit current mix** and review the clip details before sending. Compare the current and proposed audio. Agent mode explicitly opts into applying valid edits immediately, with one Studio Undo per change. Try “Lower the voiceover bed from 3 to 7 seconds to 40 percent of its current level.” A six-second bumper proposal checks the specific cut against edit flags. Review signed offers, the campaign and the final price at checkout. Only the producer requests permissions, signs, pays or shares.
+1. In **Switch campaign**, select **Campaign A → Review offline**. Save both private WAVs, the Campaign A brief, the review kit and the offline verifier.
+2. Close the dialog. Select **Campaign B → Review offline** and save just the Campaign B brief.
+3. Disconnect. Open the downloaded verifier HTML directly in Chromium. Drop both WAVs, the Campaign A brief and `review-kit.spteam` together. Then drop **only** the Campaign B brief. Compare the results with the table above.
 
-Use only nonconfidential, authorized examples with the gateway while provider retention is unverified. The reference matcher runs locally. Mix critique sends reviewed measurements, PDF analysis sends reviewed text, artwork sends a reduced image and video sends the MP4 including its soundtrack. Optional frame fallback is a separate request. Scene estimates need human review. No direct model listening is enabled.
+The kit bundles the policy and validator list for this example. In a client handoff, obtain those trust settings independently and confirm the brief with the client. A sender who chooses all the inputs can choose the question the verifier answers.
 
-The optional workspace service reads `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL=gpt-6-luna` on the server. Restart the service after changing them. See [Supervisor operations and limits](apps/workspace-service/README.md#supervisor) for the opt-in live checks, FFmpeg, optional CLAP assets and rollback. The offline verifier, checkout and `pnpm demo` need no AI configuration.
+### Build from a clean clone
 
-## Work with a new campaign
+The optional source rebuild targets **Windows x64**. Install Git, PowerShell 7 (`pwsh`), MSVC C++ Build Tools with the Windows SDK, rustup, Node.js 24.x and pnpm 10.22.0. The [Rust toolchain file](rust-toolchain.toml) selects Rust 1.93.0, `wasm32v1-none` for Soroban and `wasm32-unknown-unknown` for the browser.
 
-For local development, run **pnpm dev** with Docker Desktop running and the [pinned exnode binary](apps/workspace-service/README.md) installed. It starts the catalog, receipt service and frontend together. Local listings and order history reset when the disposable catalog stops. Stellar transactions still use Testnet. For deployment, follow [production packaging](docs/operations/vercel-heroku.md).
+Install **Stellar CLI 30.0.1** and **wasm-bindgen CLI 0.2.130** using the [Windows downloads and checksums](docs/build/toolchain.md). Put the executables on `PATH` or in `$env:LOCALAPPDATA\StemProof\tools\bin`. You can stop before the exnode instructions for this demo.
 
-1. **Marketplace** lets you audition previews without a wallet. Filter by [musical pack](fixtures/audio/README.md#arrangement-packs), channel count, BPM, key, price or permissions. Try **Night Ferry** for three aligned house parts or **First Session** for the original checkout rehearsal. Choose **Add to Studio** and select **Add to project** or **New project**.
-2. Choose **Testnet wallet** for a browser-local signing key. In **Publish**, select a recording you control. Studio preserves 48 kHz PCM16 mono or stereo WAVs and converts other supported formats to mono. Check the preview, price, end date and permissions before signing. Open **Dashboard** to manage listings and inspect sales.
-3. In **Studio**, add drums, bass and keys from the catalog for a three-musician rehearsal. Select **Review licenses** and check the campaign, intended use, grants and payout wallets. A recording you own costs 0 XLM. Include at least one paid recording from another wallet. Confirm the campaign and recipient before signing.
-4. After settlement, use **Orders** to resume delivery with the paying wallet. Studio checks each original against the signed recording fingerprint. Allow time for the archive proof before signing the edition. Keep the listening WAV and private evidence backup together.
-5. Open **Verify** offline with the listening WAV and matching `.stpf`, an independent client brief, policy and validators. Compare the historical campaign pair separately to see the eligible file change while both payments stay valid.
+Run these setup commands in PowerShell with network access.
 
-### Request permission for a campaign
+~~~powershell
+git clone https://github.com/zaikaman/StemProof.git
+Set-Location StemProof
+rustup show active-toolchain
+cargo fetch --locked
+pnpm install --frozen-lockfile
+~~~
 
-A musician can quote new rights for one buyer without changing the public listing. In **Review licenses**, enter the client and campaign, then open **Request permission** on a recording published by another wallet. The musician opens **Dashboard → Open private requests** to decline, accept or edit and sign a counteroffer. The buyer uses **Check replies** in the same project to review the signed terms and revised payout.
+**Rebuild and open the source preview.**
 
-The [Stellar Testnet checkout](https://stellar.expert/explorer/testnet/tx/870491270f7685dfc73fef1894cfb77b74412b6910f4d6a762897a92789f8c37) paid 2 XLM each for drums and bass plus 7 XLM for the negotiated keyboard license. This was a controlled rehearsal using synthetic recordings. See [private permission rehearsal and deployment](docs/acceptance/private-permissions.md).
+~~~powershell
+pnpm demo:source
+~~~
 
-## Deliver a specific commercial edition
+It builds the contracts, native verifier and browser apps, checks the deployment hashes, replays the archived multitrack purchase and opens [the comparison on localhost](http://127.0.0.1:5173/#listen). Leave the terminal running. Press Ctrl+C to stop.
 
-In **Studio → Licensed export**, open **Create a commercial edition**. Select a 30, 15 or 6 second window within the master. For an instrumental, choose vocal recordings to mute. For a clean version, silence selected recordings within one interval. The voiceover bed halves channel gains. The alternate ending fades clips in the last two seconds of the master. Audition the result, especially edit boundaries. These controls do not detect lyrics or separate vocals from mixed recordings.
+After browser, WASM or catalog changes, run `pnpm demo:package` to refresh the bundled snapshot, its checksum and [license notices](demo/notices.zip). The fast launcher uses that snapshot until you rebuild it. The native CLI is available through the source build.
 
-**Sign and verify edition** reuses the original transaction, sources and signed terms. Every recording must permit recuts. The editor also checks each required trim, offset, gain, fade, mute, repeat and pan. If blocked, change the edit or negotiate new terms and license a new mix. Studio verifies the new audio and sidecar before making them available. Each edition has a separate review link and decision history. Use **Check latest decision** on the selected export. Campaigns lists editions separately while counting the purchase once.
+| If you want to… | Use |
+| --- | --- |
+| Choose another port and open the browser yourself | `pnpm demo -NoOpen -Port 5307`, then [open the comparison](http://127.0.0.1:5307/#listen) |
+| Check the packaged walkthrough, Studio and disconnected verifier | `pnpm exec playwright install chromium` once, then `pnpm demo -BrowserCheck -Port 5307` |
+| Smoke-test the full source build and served files | `pnpm demo:source -Check -Port 5307` with Playwright Chromium installed |
+| Use a standalone file after building | Open `dist/product/offline/verifier.html` or `dist/product/offline/studio-offline.html` in Chromium |
+| Check a master from a script | Run [the native verifier](#offline-rehearsal) at `dist/stemproof.exe` |
 
-Keep each matching WAV and private .stpf together. Signed edit recipes and signatures stay with the purchase in this browser. A portable purchase backup alone will not restore these edits. Reopening a purchase can require wallet access and retrieval of originals.
+The build resolves Cargo dependencies offline. If it reports a missing crate, repeat `cargo fetch --locked` online. For a CLI mismatch, check `stellar --version` and `wasm-bindgen --version` against the pins above, including any copies in the local tools directory.
 
-### Rehearse the delivery matrix offline
+## Stellar Testnet evidence
 
-1. Open Verify and load `fixtures/briefs/a.json`, `fixtures/trust/policy.json` and `fixtures/trust/validators.toml`. Under **Check a folder of masters**, choose `fixtures/masters/a.wav` and `fixtures/masters/recut.wav`. Both pass the Spring campaign. Neither has an edition selection yet.
-2. As the rehearsal client, open **Choose editions for delivery**. Leave the master excluded. Name the recut Bumper, require six seconds, choose **Approve for delivery** and download the delivery brief.
-3. Load that file as the independent brief. Both payment checks pass against one historical Stellar Testnet transaction. The original now shows No and the bumper shows Yes. Rename a file and repeat. Names never decide the result. Change the requested duration or select Pending to test Fail or Review. Export the combined JSON for the delivery record.
+### Follow one checkout to three musicians
 
-The client supplies the delivery brief through an independent trusted channel. It is an unsigned instruction. A producer could create a different one. Only rely on a copy confirmed by the client. `stemproof/brief/2` extends the campaign fields with 1–64 uniquely named editions. Each entry pins an `editionDigest`, an exact `frames` count at 48 kHz, a `label` and an `approval` value. The CLI and browser check the same rules. Only `approved` can pass. `changesRequested` fails. Both `pending` and `currentRequired` remain unresolved offline. A signed review receipt proves a historical event. It cannot establish whether a later decision superseded it. Check the live review separately when required.
+Open [Northstar Spring on Stellar Expert](https://stellar.expert/explorer/testnet/tx/dee93ffafadfe121cbd48f1b11c1cccb6b9ef4901757f789793d73fa986e2761) or the [Horizon transaction record](https://horizon-testnet.stellar.org/transactions/dee93ffafadfe121cbd48f1b11c1cccb6b9ef4901757f789793d73fa986e2761). The [signed order](fixtures/receipts/a/order.json) identifies the payer and expected recipients. The [archived proof](fixtures/receipts/a/proof.json) lets you check the invocation and transfer events without either website.
 
-## Manage several cuts for one client
+| Recording | Payout account | Test XLM | Stroops |
+| --- | --- | ---: | ---: |
+| [Drums](fixtures/audio/drums.wav) | `GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A` | 2 | 20,000,000 |
+| [Bass](fixtures/audio/bass.wav) | `GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM` | 3 | 30,000,000 |
+| [Keys](fixtures/audio/keys.wav) | `GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY` | 4 | 40,000,000 |
+| **Total** | **Three transfers in one checkout** | **9** | **90,000,000** |
 
-Open **Campaigns** with the paying wallet. Choose **New campaign** and import the client's `brief.json` or enter the client, campaign and intended UTC use time. Save the XLM budget and requirements. Use **New mix** twice, once for each cut. Both Studio projects inherit the same brief. Compare the IDs under **Rights** with a second campaign bearing the same name. Campaign and recipient IDs keep the two sets of purchases separate.
+Spring transaction hash on Stellar Testnet
 
-**Music** totals settled external transfers for this wallet, excluding network fees. A wallet can receive several transfers. **Deliverables** separates editable mixes from purchased editions. Refresh **Reviews** before delivery. Draft comments are matched by project and label and cannot approve a purchased edition. **Ready** depends on local evidence, current license dates, intended use and a recorded decision for the delivery preview. Check the WAV independently.
+~~~text
+dee93ffafadfe121cbd48f1b11c1cccb6b9ef4901757f789793d73fa986e2761
+~~~
 
-Budget and requirements stay in this browser's guest or account workspace. **Activity** includes saved versions, checkouts, loaded decisions and local download requests recorded since this feature was installed. It cannot confirm client receipt. **Export evidence** saves a private JSON report with purchase data, available settlement proofs and loaded delivery decision receipts. Download each WAV and `.stpf` from its order. Keep the independently obtained brief separate.
+The Spring transaction fee was another 171,779 stroops. The same three grants were used for [Winter’s separate order](fixtures/receipts/b/order.json). Each campaign has its own payment, committed terms and signed edition.
 
-## Return to a project
+~~~powershell
+$trust = @('--policy', 'fixtures/trust/policy.json', '--validators', 'fixtures/trust/validators.toml')
+./dist/stemproof.exe proof fixtures/receipts/a/order.json --proof fixtures/receipts/a/proof.json @trust
+~~~
 
-In **Studio**, open **Mix projects** to name the draft, then enter a version name and select **Save version**. Change a track or campaign, wait for **Saved locally** and reload. Save a second version to compare the brief and track settings side by side. **Restore** replaces the working draft, so save a version first to keep current edits. **Duplicate** starts an independent copy without version history or payment rights. By default, drafts and versions stay in this browser. Anyone with access to this profile can read local data.
+Compare the returned `transfers` with the table. Substitute `fixtures/receipts/b/proof.json` while keeping order A. The CLI rejects the pairing with `WRONG_ORDER` even though all three payees and amounts agree.
 
-Open **Library** with the paying wallet and choose **Resume delivery** to locate the order in Studio. Use **New campaign** for a separate draft. Review the new brief and payment before signing.
+### Purchases and deployments
 
-### Automatic wallet sync
+All rows below are successful **Stellar Testnet** transactions from December 2026. Each shortened hash links to the full explorer record. The [transaction log](docs/release/transactions.md) records fees, accounts and rehearsal conditions.
 
-Connect your wallet in the hosted Studio and sign the account challenge. Your wallet is your account. Studio opens its workspace automatically and saves both mixers, recordings, versions, briefs, purchase recovery data, favorites, collections, review read markers, theme and catalog view. There is no sync passphrase. The service manages the encryption keys and can read synced work. Use a trusted device because the browser retains a readable cache.
+| Purchase | Ledger | Transaction | What it demonstrates |
+| --- | ---: | --- | --- |
+| Dec 18 · Spring | 6301558 | [`dee93ffafa…986e2761`](https://stellar.expert/explorer/testnet/tx/dee93ffafadfe121cbd48f1b11c1cccb6b9ef4901757f789793d73fa986e2761) | Master A, three payouts |
+| Dec 18 · Winter | 6301576 | [`699aa323ef…916b72ee`](https://stellar.expert/explorer/testnet/tx/699aa323efd447f51ada8d731e6cf9755496382c66a6f7afca11b49d916b72ee) | Master B, identical audio, different scope |
+| Self-owned drums | 6311881 | [`25cee31772…9c718627`](https://stellar.expert/explorer/testnet/tx/25cee317727aa149bd70594d0098123f6ae4e2fa1a2ca34c22e692849c718627) | 0 for the buyer’s drums, 3 and 4 to external wallets |
+| Dec 19 · Multitrack | 6334243 | [`6963f42b9b…173ee50b`](https://stellar.expert/explorer/testnet/tx/6963f42b9b575c0134a7303c31b349ddc5222765d41efd47899e85cd173ee50b) | Five clips, four licenses, four 2 XLM transfers to three wallets |
+| Dec 21 · Private offer | 6360708 | [`870491270f…789f8c37`](https://stellar.expert/explorer/testnet/tx/870491270f7685dfc73fef1894cfb77b74412b6910f4d6a762897a92789f8c37) | 2 for drums, 2 for bass, 7 for negotiated keyboard rights |
 
-- **Guest work** stays local. If Studio finds existing guest work it offers to copy it once for this wallet. Choose **Keep local** on shared devices. **Copy to account** includes referenced recordings and version history. Only copy material you can upload.
-- **Switching devices** requires the same external wallet. Wait for **Saved to account** before switching. The built-in Testnet wallet stays in one browser. Disconnect to return to the guest workspace.
-- **Recovery** keeps optional passphrase-protected downloads separate. Keep an independent backup and wallet access. Restoring a project or listening approval cannot grant payment rights. Verify the recovered delivery before sharing it.
-- **Offline editing** continues in an open editor. When the connection returns, changes sync automatically. A wallet may request another signature after session expiry. If two devices edited the same workspace, reload and choose which copy to replace. This choice affects the whole workspace. Purchases merge separately.
-- **Offline verification** uses the standalone verifier, licensed WAV, independent brief, trust files and any required sidecar. It requires no account, service or network access.
+| Protocol 30 checkout | Soroban contract ID |
+| --- | --- |
+| [Current Studio · standing and private offers](fixtures/trust/private-deployment.json) | `CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7` |
+| [Archived multitrack](packages/stellar/src/deployment.ts) | `CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF` |
+| [Guided pair and self-owned drums](fixtures/trust/deployment.json) | `CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ` |
 
-## Share a client review
-
-In hosted Studio, render the draft, then choose **Client review** to create a listening link for 72 hours. Share a verified purchase separately from **Licensed export**. Anyone with a licensed link may receive original recordings, agreements, the brief and the review kit. Send it only to authorized recipients.
-
-Copy the link before closing the drawer. Open it in a separate browser without a wallet, pause at 0:04, post a comment and approve the mix. Names are self-reported. The latest decision controls the current status. Review activity retains earlier decisions with timestamps and version IDs. Open Decision history to save the signed JSON and reading PDF. If enabled, save the approved preview separately. Verify the receipt offline with independently trusted service keys. See the [judge walkthrough and three payouts](docs/acceptance/review-decisions.md) and [operator setup](docs/operations/full-orbit-trust.md#decision-signing-and-rotation). Hosted signing uses `REVIEW_SIGNING_SEED`. Optional report moderation uses `REPORT_OPERATORS`. Anyone with the link can reply, resolve or reopen comments. For a licensed delivery, check the named version, download the WAV, brief, kit and offline verifier, then compare the supplied brief and trust files against independent copies.
-
-Open **Review inbox** and select **Refresh review activity** for feedback. **Revoke link** blocks future requests immediately. It cannot recall audio or files already received. The browser test uses a historical Testnet purchase and a disposable signer in an isolated database.
+Use each purchase’s own policy. The [contract build](scripts/build-contract.ps1) compares optimized WASM and interfaces with the recorded deployments. A Testnet reset can affect explorer history and live contracts. Keep the original evidence and trust files for replay and [recheck the deployment](docs/release/deployments.md) before new purchases.
 
 ## Offline rehearsal
 
-Open **dist/product/offline/verifier.html** in Chromium and disconnect. It opens directly to the offline verifier. Use the example files under **dist/product/studio/examples**. Alternatively run the native checker.
+### Verify a delivery from PowerShell
+
+After building, run this from the repository root. The first command checks Master A for Spring. The second changes only the brief and deliberately returns exit code 1.
 
 ~~~powershell
-./dist/stemproof.exe verify fixtures/masters/a.wav --brief fixtures/briefs/a.json --policy fixtures/trust/policy.json --validators fixtures/trust/validators.toml --json
+$trust = @('--policy', 'fixtures/trust/policy.json', '--validators', 'fixtures/trust/validators.toml')
+./dist/stemproof.exe verify fixtures/masters/a.wav --brief fixtures/briefs/a.json @trust --json
+./dist/stemproof.exe verify fixtures/masters/a.wav --brief fixtures/briefs/b.json @trust --json
+~~~
+
+In the `stemproof/review/1` JSON, inspect `overall`, then `findings` for each check. Compare `context.masterDigest`, `context.editionDigest`, `context.txHash` and `context.transfers` across masters. Both A and B have the following [stereo PCM digest](crates/audio/src/pcm.rs).
+
+~~~text
+26d2a50e93b230656051a74820ff1959ba4bf4e5e8d35a410b8c077dcde9db89
+~~~
+
+That digest covers the audio format domain, frame count and samples. The complete WAV files differ because they carry different evidence. Their edition and transaction identifiers differ too.
+
+| Try this file with the Spring brief | Result | What to inspect |
+| --- | --- | --- |
+| [`masters/a.wav`](fixtures/masters/a.wav) | Pass · 0 | `PCM_MATCH`, `SCOPE_MATCH` and `TRANSFERS_MATCH` |
+| [`masters/b.wav`](fixtures/masters/b.wav) | Fail · 1 | `CAMPAIGN_MISMATCH` alongside `TRANSFERS_MATCH` |
+| [`tampered/sample.wav`](fixtures/tampered/sample.wav) | Fail · 1 | `PCM_MISMATCH` at frame 1, channel 0. Payment still passes. |
+| [`tampered/receipt.wav`](fixtures/tampered/receipt.wav) | Fail · 1 | `WRONG_ORDER` despite matching audio |
+| [`masters/stripped.wav`](fixtures/masters/stripped.wav) | Unknown · 2 | `EVIDENCE_MISSING`. The samples alone cannot identify the purchase. |
+| Same file with [`a.stpf`](fixtures/masters/a.stpf) | Pass · 0 | `BACKUP_USED`. The supplied backup establishes which purchase was checked. |
+| [`masters/recut.wav`](fixtures/masters/recut.wav) | Pass · 0 | Six seconds, a different signed edition and the original Spring payment |
+
+~~~powershell
+./dist/stemproof.exe verify fixtures/masters/stripped.wav --backup fixtures/masters/a.stpf --brief fixtures/briefs/a.json @trust --json
 ./scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust
 ~~~
 
-With the matching brief the CLI exits 0. A contradictory brief or changed sample exits 1. Missing evidence can produce Unknown and exit 2. The offline Studio can review and preview cuts. Sign in connected Studio with the Testnet session or a supported external wallet.
+The [rehearsal script](scripts/rehearse-phase2.ps1) asserts the payouts, both campaign directions, swapped proofs, a changed sample, reordered events and an incorrect network. For automation, treat **only exit 0** as a pass. Exit 1 means a contradiction or malformed data, 2 means incomplete evidence, and 3 means a usage or I/O error.
+
+### Check a multitrack purchase and an exact cut
+
+~~~powershell
+pnpm demo:arrangement
+~~~
+
+The [replay](scripts/fixtures/replay-arrangement.mjs) rebuilds a five-clip mix from three mono recordings and one stereo recording. It checks the [archived purchase](fixtures/receipts/arrangement), prints four transfers to three wallets and compares native and WebAssembly reports. It also tests a changed sample, missing or damaged evidence and a different campaign.
+
+Open `dist/product/offline/verifier.html`. From `dist/arrangement` load `master.wav`, `master.stpf`, `policy.json` and `validators.toml`. Try the generated client briefs one at a time.
+
+| Brief | Client instruction | Expected result |
+| --- | --- | --- |
+| `rehearsal-pass.json` | Deliver this approved edition at its exact length | Pass |
+| `rehearsal-fail.json` | Deliver it one frame shorter | Fail |
+| `rehearsal-unknown.json` | Require the latest online decision | Unknown offline |
+
+The payment passes in all three cases. At 48 kHz, even a one-frame duration discrepancy is enough to fail an exact delivery instruction.
+
+## Work with a new campaign
+
+Use the [hosted Marketplace](https://stemproof.vercel.app/#marketplace) or [start the connected services](#connected-development-and-hosting). Browsing and auditioning are wallet-free. Publishing, buying and signing an edition require a Testnet wallet. **Signing a new checkout submits a real Testnet transaction.**
+
+### Publish a recording
+
+A stem is an individual part of a mix, such as a drum track or a keyboard line. In **Publish**, choose audio you control. Review the preview and local estimates for tempo, key, energy and loudness. Set a price in XLM, UTC validity window and permitted edits. Sign the standing grant with the payout wallet. A standing grant lets a producer buy within those terms without waiting for the musician to sign every order.
+
+The public catalog serves marked previews. The service gates access to the full-quality originals. In **Dashboard**, inspect listings, unlist or replace terms, follow sales to the explorer and export the payout history. [The dashboard rehearsal](docs/acceptance/review-decisions.md) compares catalog records with actual Testnet balance changes.
+
+### Find compatible parts
+
+Filter by pack, BPM, key, channel count, price and rights. Save favorites or collections and choose **Add to Studio**. The [72-recording demo catalog](fixtures/audio/README.md#arrangement-packs) includes **Night Ferry** for aligned house parts and **First Session** for a multitrack checkout.
+
+Try **Golden Chords** for a concrete licensing problem. Its public grant excludes recuts. A producer who owes the client a six-second bumper can choose **Find compatible** to replace the recording across its clips, or negotiate a new grant. The signed permissions determine whether an edit qualifies. A musical match alone cannot authorize it.
+
+### Studio
+
+Arrange mono and stereo parts on a waveform timeline. **Layer** adds a mixer channel. **Repeat** adds a clip. Set source ranges, start times, gain, pan, mutes and linear fades. Use Space, Solo and Loop to hear a passage, then **Render draft** to hear the deterministic export. Monitoring choices stay out of the render. A draft carries no proof of payment.
+
+| Studio limit | Value |
+| --- | --- |
+| Draft | 32 source recordings, 64 channels, 512 clips |
+| Audio | Up to 120 seconds, 128 MiB of decoded source PCM and a bounded render workload |
+| Licensed checkout | 1–16 distinct recordings, at least one paid external recording |
+| Master | 48 kHz, stereo, signed 16-bit PCM WAV |
+
+Studio preserves 48 kHz PCM16 mono and stereo WAVs. Other supported imports are converted to mono. Use **Register as mine** only for recordings you control. For a licensed purchase, resolve local clips to signed catalog recordings. A license follows a distinct recording across the mix. Repeating it can require extra permissions but does not add another charge.
+
+### Score a commercial
+
+1. Load a browser-decodable MP4 or WebM up to 120 seconds. The [test cut](tests/e2e/picture.mp4) changes color at two seconds and has a tone for checking the original soundtrack.
+2. Scrub the filmstrip, place a **Scene** or **Beat** marker and use **Snap clip** to align a musical entrance. Toggle **Mute original** to hear the score alone.
+3. Select a speech range in **Voiceover ducking** and choose how much gain to keep. The range is manual. Studio checks the edits needed for a partial dip, including cuts and fades.
+4. **Export cue sheet** saves credits, clip positions, source ranges, channel settings and markers as JSON in 48 kHz frames. Save it before reloading or replacing the picture. Video and markers stay in the session.
+
+The master ends with the last music clip and excludes the film’s original audio. The verifier checks the soundtrack WAV. The picture, rendered video and cue sheet are outside that verdict.
+
+### Request permission for a campaign
+
+A musician can make a buyer-specific offer without changing the listing for everyone else.
+
+1. The producer enters the client and campaign in **Review licenses**, selects **Request permission**, and proposes rights, dates and a price.
+2. The musician opens **Dashboard → Open private requests**, reviews the scope, then declines, accepts or signs a counteroffer.
+3. The producer uses **Check replies** in the same project and inspects the revised terms and payout before approving checkout.
+
+In the [two-wallet rehearsal](docs/acceptance/private-permissions.md), the musician published a fresh Golden Chords listing for 3.5 test XLM. The buyer offered 6 for recut rights. The musician countered at 7. The [settled order](https://stellar.expert/explorer/testnet/tx/870491270f7685dfc73fef1894cfb77b74412b6910f4d6a762897a92789f8c37) paid **2 + 2 + 7 = 11 test XLM** plus a network fee. The counteroffer replaced the public price for that recording. The conversation and agreement text stayed off chain.
+
+To try both roles, use two browser profiles and publish your own listing. The seeded musicians have no operator waiting to reply. The private order’s local files are excluded from the public clone.
+
+### Checkout and recovery
+
+1. **Review licenses.** Import the client brief or enter the campaign, recipient and intended UTC use. The license start is inclusive and the end is exclusive. Check every grant, payee and price. A buyer-owned recording contributes zero XLM and creates no self-transfer.
+2. **Sign once for the checkout.** The wallet authorizes the ordered selection and external transfers. Studio separately tracks transaction confirmation, receipt collection, original downloads and the final edition signature.
+3. **Prepare master.** Archive evidence can take several minutes. Studio checks each original against its signed fingerprint. Sign the completed edition and download the verified WAV and matching evidence.
+4. **Resume delivery if interrupted.** Open **Orders** with the paying wallet and recover the existing purchase. Check its transaction before considering another checkout. In the negotiated rehearsal, receipt registration initially failed after payment. The operator fixed the service origin and [recovered the original transaction](docs/acceptance/private-permissions.md) without paying twice.
+
+### Supervisor in Marketplace and Studio
+
+In a configured workspace, try **Supervisor** with this brief.
+
+> Find a 30-second energetic ad bed at 110–130 BPM for at most 12 test XLM. Bring in drums at the 18-second reveal. I need trims, repeats, fades and a six-second recut.
+
+Review **Edit constraints**, confirm the intended date and compare playable options. **Audition in Studio** leaves the project intact. **Build this mix** creates a separate draft. For a synced mix, try “Lower the music under the voiceover from 3 to 7 seconds to 40 percent.” Compare the proposed audio. Optional Agent mode applies valid edits with one Undo per change.
+
+The producer controls permission requests, signing, payments and sharing. Supervisor cannot grant rights or change a verification result. The reference matcher runs locally. Optional critique sends measurements, PDF analysis sends text, artwork analysis sends a reduced image and video analysis sends the MP4 **including its soundtrack**. Direct model listening is disabled. Use authorized, nonconfidential material. Scene estimates need review and provider retention remains unverified. See the [measured results and limitations](apps/workspace-service/README.md#supervisor).
+
+## Deliver a specific commercial edition
+
+A client can have the right campaign license and still receive the wrong cut. A 15-second master and its six-second bumper can share a purchase. Each has its own edit recipe, audio, signature and edition digest.
+
+In **Studio → Licensed export → Create a commercial edition**, audition an edit before choosing **Sign and verify edition**.
+
+| Edition | What Studio changes |
+| --- | --- |
+| 30, 15 or 6 seconds | Selects a window that fits inside the master |
+| Instrumental | Mutes recordings you identify as vocals |
+| Clean version | Silences selected recordings over a chosen interval |
+| Voiceover bed | Halves channel gains |
+| Alternate ending | Fades clips in the final two seconds of the master |
+
+Every recording must permit recuts. Studio also checks the individual trims, offsets, gain changes, fades, mutes, repeats and pan changes. A permitted edition reuses the original purchase. A blocked edit requires a different edit or new terms and checkout. Listen across the boundaries. The controls cannot detect lyrics or extract a vocal from a mixed recording.
+
+### Rehearse the delivery matrix offline
+
+1. In **Verify**, load [Spring’s brief](fixtures/briefs/a.json), the [policy](fixtures/trust/policy.json) and [validators](fixtures/trust/validators.toml). Open **Check a folder of masters** and select `fixtures/masters/a.wav` and `fixtures/masters/recut.wav`. Both pass for Spring.
+2. Acting as the client, open **Choose editions for delivery**. Exclude the full master. Name the recut **Bumper**, require six seconds and choose **Approve for delivery**. Download `delivery-brief.json`.
+3. Load that file as the new brief. The full master is now excluded. The bumper qualifies. Both still show the same valid payment. Rename either file and repeat.
+4. Use **Open result** for details or **Export combined report (JSON)** for the whole folder. For separate evidence files, use matching WAV and `.stpf` names for automatic pairing or **Attach evidence** to select a backup manually.
+
+The [brief format](crates/verification/src/brief.rs) supports a campaign alone (`stemproof/brief/1`) or 1–64 named editions (`stemproof/brief/2`). Each edition pins a digest, frame count at 48 kHz and approval state. Only `approved` can pass. `changesRequested` fails. `pending` and `currentRequired` remain unresolved offline.
+
+**The delivery brief is an unsigned client instruction.** Confirm it through an independent channel. Anyone can create a different brief that asks for a different cut.
+
+### Share a client review
+
+After **Render draft**, open **Client review** to share a 72-hour listening link. A reviewer can compare versions, comment at a timestamp and approve or request changes without a wallet. Open **Review inbox** to refresh activity and return to the relevant point in a mix. Draft approval applies to that listening copy.
+
+For a verified export, choose a separate licensed link for 1, 3 or 7 days. Confirm the recipient may receive the originals and agreements. Each edition has its own history. Use **Check latest decision** before delivery. From **Decision history**, keep the signed JSON and the reading PDF. A [decision receipt](docs/acceptance/review-decisions.md) records what the service saw at that time. Names are self-reported and a later decision can supersede it.
+
+Anyone holding a link can use it until expiry or revocation. Revoking access cannot recall downloaded copies. In **Delivery → Verify this edition**, choose **Use my own brief** and compare **View input identifiers** with trusted copies of the policy and validators.
+
+### What to keep and who should receive it
+
+| File | Purpose and handling |
+| --- | --- |
+| Listening WAV | Playback and authorized distribution. Keep its matching evidence for verification. |
+| Private `.stpf` or delivery ZIP | Contains original recordings and agreements. Share only with authorized reviewers. The guided demo’s private WAVs embed evidence directly. |
+| `brief.json` or `delivery-brief.json` | The client supplies the intended campaign, recipient, use time and optional edition requirements separately. |
+| `policy.json` and `validators.toml`, or `.spteam` | The reviewer chooses trusted signers, deployment and validator settings. Match the purchase’s network and ledger range. |
+| PDF and JSON findings | Save a readable record and machine-readable results. Reports can expose identifiers, payment details and private terms. Retain the source evidence for a fresh check. |
+
+### Manage several cuts for one client
+
+Open **Campaigns → New campaign**, import the brief, record a budget and start a mix for each cut. Compare campaign and recipient IDs under **Rights** when titles overlap. **Music** totals settled external transfers for this wallet, excluding network fees. **Deliverables** separates drafts and editions so a recut does not count as another purchase.
+
+Refresh **Reviews** before relying on a decision. **Export evidence** collects purchase data, available settlement proofs and loaded decision receipts. Download each WAV and private backup separately. Budget, requirements and activity belong to the workspace. A download request in that history cannot establish client receipt.
+
+### Return to a project
+
+Use **Mix projects → Save version** before a major change. Compare the arrangement and brief side by side. **Restore** replaces the working draft. **Duplicate** starts an independent copy without payment rights. **Projects** finds saved work and **Library** finds purchases for the paying wallet.
+
+- **Drafts.** Guests save locally in IndexedDB. A portable `.spmix` is unencrypted and can include local audio and catalog previews. Back up before clearing storage or removing unused recordings.
+- **Wallet sync.** Signing the account challenge opens the wallet workspace. Choose whether to copy guest work. Wait for **Saved to account** before switching devices with the same external wallet. If devices diverge, review which workspace to keep. The service manages the encryption keys and can read synced work. The browser keeps a readable cache.
+- **Orders.** Save an encrypted `.sporder` from checkout or **Library → Backups and recovery**. Keep the passphrase separately. Restoring requires the paying wallet, available originals and settlement evidence. A backup cannot restore the wallet key. The built-in Testnet wallet stays in its browser profile.
+- **Editions.** Retain each signed WAV and sidecar pair. A purchase backup alone cannot restore every locally saved edit recipe and signature.
+
+See the [multitrack continuity rehearsal](docs/acceptance/multitrack-continuity.md) and [workspace sync design](apps/workspace-service/README.md#encrypted-studio-sync).
+
+## Architecture
+
+### What Stellar contributes
+
+A native XLM transfer can show that a wallet was paid. An editor also needs to know which recording the payment licensed, what edits the musician permitted, who may use the result and whether the delivered file is that exact edit.
+
+StemProof puts the checks that must succeed together in **one Soroban invocation**. It keeps private audio and agreement text outside the ledger. The editor can recover the connection between them from the signed delivery and independently chosen verification inputs.
+
+~~~mermaid
+flowchart TD
+    A["Musician signs a recording grant"] --> B["Studio builds an ordered purchase"]
+    C["Producer authorizes checkout"] --> B
+    B --> D["Soroban validates grants and order"]
+    D --> E["Native XLM transfers and settlement event"]
+    E --> F["Collector assembles archived ledger evidence"]
+    B --> G["Studio checks originals and signs the edition"]
+    F --> G
+    G --> H["Listening WAV and private evidence"]
+    H --> I["Offline Rust verifier in Chromium or CLI"]
+    J["Client brief"] --> I
+    K["Reviewer policy and validators"] --> I
+    I --> L["Audio, signatures, scope, settlement and delivery findings"]
+~~~
+
+### How checkout works
+
+1. **Grant.** The musician signs a recording fingerprint, payout terms, permitted edits, agreement commitment and validity window. A private offer additionally binds the buyer and salted terms commitment. Those private terms include the campaign, recipient and any locked arrangement.
+2. **Authorization.** The [Stellar client](packages/stellar/src) builds and simulates the ordered checkout. The [contract](contracts/arrangement/src/lib.rs) requires payer authorization. [Validation](contracts/arrangement/src/validate.rs) checks slot order, unique sources, signatures, time windows, price floors and requested rights. A private offer requires its exact signed price and rights. The current contract accepts use code 1.
+3. **Atomic payment.** The [settlement function](contracts/checkout/src/settle.rs) records a marker keyed by payer and order ID and invokes the native Stellar Asset Contract for each external recording. If a later transfer fails, prior transfers and the marker roll back together. The checkout returns the order digest and emits `Settled`. Reusing the same ID and digest returns `AlreadySettled`. A changed digest under that ID returns `OrderConflict`.
+4. **Evidence.** RPC confirmation gives Studio an early status. The collector uses exnode to assemble the historical proof. The offline verifier uses Externalize Core to [authenticate the ledger](crates/verification/src/certificate.rs), then [checks inclusion and the invocation](crates/verification/src/settlement.rs) against the expected transaction, envelope, returned digest and ordered events. A valid Stellar proof for a different order fails here.
+5. **Edition.** Studio verifies original fingerprints, renders the arrangement and signs the edition. The [multitrack verifier](crates/verification/src/multitrack.rs) streams the recipe over the supplied originals and compares both channels frame by frame. It checks the signed terms against the client brief and reports settlement separately.
+
+This separation lets the reviewer identify the next action. A missing backup calls for the evidence. A wrong campaign calls for the correct license. A wrong cut calls for another export. Repeating a payment cannot repair altered audio.
+
+### Where to read the code
+
+| Component | Responsibility |
+| --- | --- |
+| [`apps/studio`](apps/studio) and [`packages/ui`](packages/ui) | React and TypeScript marketplace, mixer, projects, publishing, checkout, client reviews and shared UI |
+| [`apps/verifier`](apps/verifier) | Guided comparison, file and folder review, delivery specifications, JSON and PDF reporting |
+| [`packages/stellar`](packages/stellar) | Wallet integration, Soroban bindings, transaction simulation, inspection and reconstruction |
+| [`contracts/arrangement`](contracts/arrangement) and [`contracts/checkout`](contracts/checkout) | Rust multitrack and original three-part checkouts, shared transfer logic and rollback tests |
+| [`crates/audio`](crates/audio) and [`crates/package`](crates/package) | PCM fingerprints, bounded integer rendering, recipes, signatures, WAV chunks and sidecar formats |
+| [`crates/verification`](crates/verification), [`crates/wasm`](crates/wasm) and [`crates/cli`](crates/cli) | Shared verification rules, WebAssembly bindings and native command line |
+| [`apps/workspace-service`](apps/workspace-service) | Catalog, protected originals, private offers, wallet sync, reviews, optional Supervisor and hosted receipts |
+| [`apps/receipt-service`](apps/receipt-service) | Testnet receipt collection, archive assembly and isolated collector deployment |
+| [`fixtures`](fixtures) and [`tests`](tests) | Signed examples, historical proofs, tampered files, cross-runtime checks and browser journeys |
 
 ## Trust assumptions
 
-Studio uses Stellar Testnet checkout `CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7`. The archived multitrack purchase retains its December 19 contract and trust policy. The historical campaign pair uses checkout v2.1 at `CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ`. Compare the [deployment](docs/release/deployments.md) and [marketplace rehearsal](docs/acceptance/marketplace.md). The service controls access to originals. Signed fingerprints let the buyer detect substitutions. A browser session key still depends on the integrity of the site and device.
+A **Pass** means the supplied evidence supports this audio, purchase and intended use under the selected policy. A reviewer still has to decide whether to trust the inputs.
 
-The [contract](contracts/checkout/src/lib.rs) checks signatures, minimum prices, permission subsets and validity before paying external musicians atomically. A self-owned slot has a zero price and no transfer. Campaign terms remain private commitments. The [verifier](crates/verification/src) checks structure, audio, recognition, signatures, scope and settlement. A wallet match binds a key to a payout address or paying editor. Display names, copyright ownership, undisclosed samples and legal clearance require independent checks. The Testnet quorum uses two of three SDF validators in one organization. Recheck the policy, validators and deployment after resets.
+| Boundary | What the reviewer should know |
+| --- | --- |
+| Identity and rights | Ed25519 signatures identify signing keys. [Recognition](crates/verification/src/identity.rs) checks their relationship to the policy or wallet. Verify ownership, uncleared samples, legal authority and any additional client requirements separately. |
+| Campaign | The client must confirm the brief independently. A label, filename or producer-supplied brief alone cannot establish the client’s intent. The use time is checked against the signed window. |
+| Stellar | The [example policy](fixtures/trust/policy.json) pins the network, protocol, ledger range, checkout, asset and validator file. The [Testnet quorum](fixtures/trust/validators.toml) requires two of three SDF validators, all in one organization. Review the deployment and trust set after a reset. |
+| Availability | Settlement is atomic. Collecting archive evidence and retrieving originals happen afterward and can be delayed or unavailable. Preserve a complete private delivery while you have access. |
+| Privacy | Public transactions reveal addresses, amounts and commitments. Private agreement text and audio stay off chain. The workspace operator can read hosted negotiations and synced work. Keep private files, review links and wallet access protected. |
+| Freshness | Offline review checks historical evidence. It cannot discover a later review decision or guarantee current service availability. Reconnect if a current decision is required. |
 
-See the [v2 protocol and rollout plan](specs/standing-grants/plan.md), [testnet run](docs/acceptance/standing-grants.md), [audio provenance](fixtures/audio/README.md) and [third-party notices](THIRD_PARTY_NOTICES.md). The test runs demonstrate technical behavior. No new user study or market adoption is claimed.
+These are controlled technical rehearsals on Testnet. The examples use project-controlled accounts and fictional musician labels. See [operational trust boundaries](docs/operations/full-orbit-trust.md) and [audio provenance](fixtures/audio/README.md).
+
+## Connected development and hosting
+
+### Disposable local workspace
+
+After the [build setup](#build-from-a-clean-clone), start Docker Desktop and install the [pinned exnode binary](docs/build/toolchain.md) at `$env:LOCALAPPDATA\StemProof\tools\bin\exnode.exe` or set `EXNODE_PATH` to its absolute path.
+
+~~~powershell
+pnpm dev
+~~~
+
+Open [Marketplace on localhost](http://localhost:5173/#marketplace). The [launcher](scripts/dev.mjs) starts a disposable PostgreSQL 17 catalog, temporary recording storage, the API and receipt service on port 8788, and Vite on 5173. It reuses an existing local catalog if one is running. Leave `WORKSPACE_API_ORIGIN` unset for local startup. Ctrl+C stops the services it started. Disposable listings and order history disappear. Testnet transactions persist independently.
+
+### Hosted configuration
+
+The [environment template](.env.example) lists configuration names. Keep secrets in the server environment. Never put a wallet secret in frontend variables. The following settings are for operating connected services only.
+
+| Purpose | Configuration |
+| --- | --- |
+| API identity | `WORKSPACE_ORIGIN` is the exact frontend origin. `WORKSPACE_NETWORK`, `WORKSPACE_PROFILE` and `WORKSPACE_CHECKOUT` must match the [service configuration](apps/receipt-service/src/config.ts). The service checks its base profile separately from [Studio’s arrangement profiles](packages/stellar/src/deployment.ts). |
+| Storage | `DATABASE_URL` with `sslmode=verify-full`, `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and optional `R2_JURISDICTION`. Keep the bucket private. |
+| Routing and receipts | `WORKSPACE_API_ORIGIN` for the frontend proxy, `WORKSPACE_BIND` and `PORT` for the service, `EXNODE_PATH` for a custom collector path. |
+| Review operations | `REVIEW_SIGNING_SEED` for service-signed decisions and optional `REPORT_OPERATORS` for moderation. Follow [key rotation and verification](docs/operations/full-orbit-trust.md#decision-signing-and-rotation). |
+| Optional Supervisor | `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL=gpt-6-luna` on the server. Restart after changes. Checkout and verification work without them. |
+
+See the [workspace service guide](apps/workspace-service/README.md), [Vercel and Heroku packaging](docs/operations/vercel-heroku.md) and [collector operations](docs/operations/collector.md) for deployment, storage, media processing and rollback.
+
+## Tests and reproducibility
+
+**Clean-clone rehearsal, 21 December 2026** · On Windows x64 at [`20c9b6d`](https://github.com/zaikaman/StemProof/commit/20c9b6d830d8982db8938c57e2d6ace3c9ca1600), 101 Cargo tests, 270 Vitest tests and 73 Playwright tests passed. The workspace suite also verified a 60 MiB downloaded review offline in Chromium and the CLI. The isolated collector passed startup and restart with network access disabled. These checks replayed existing payments. They did not submit a new checkout.
+
+The [verification workflow](.github/workflows/verify.yml) builds Windows release artifacts, builds the web test product on Linux, checks Rust and TypeScript, and exercises browser, workspace and collector paths. The [build script](scripts/build.ps1) also checks fixture hashes, enrollment, archived purchases and the [offline distribution](scripts/check-dist.ps1).
+
+Run from a clean shell without live Stellar credentials or verification overrides. These commands use the locked dependencies from [How to run](#how-to-run).
+
+~~~powershell
+pnpm exec playwright install chromium
+cargo fmt --all -- --check
+cargo clippy --offline --locked --workspace --all-targets -- -D warnings
+pnpm typecheck
+pnpm test
+~~~
+
+`pnpm test` runs Cargo, Vitest, a product build and Chromium. For focused checks, use `pnpm test:cargo`, `pnpm test:signing`, `pnpm test:service`, `pnpm test:replay` or `pnpm test:browser`. The separate `test:testnet` path is operator-only and is excluded from the deterministic suite.
+
+| Invariant | Test to inspect |
+| --- | --- |
+| A failed transfer cannot leave a partial payout or a settled marker | [Contract atomicity](contracts/checkout/src/test_atomicity.rs) and [restored order markers](contracts/checkout/src/test_storage.rs) |
+| A private grant cannot silently change buyer, terms or price | [Contract validation](contracts/arrangement/src/multitrack.rs) and [permission service](tests/service/permissions.test.ts) |
+| Native and browser checks agree on valid, damaged and incomplete evidence | [Parity tests](tests/parity) and [arrangement replay](scripts/fixtures/replay-arrangement.mjs) |
+| A reviewer can switch briefs on a disconnected machine | [Campaign downloads and review](tests/e2e/campaign.spec.ts) and [network guard](tests/e2e/offline.ts) |
+| Original downloads, recovery and edition selection respect the purchase | [Protected originals](tests/e2e/protected-originals.spec.ts), [mix continuity](tests/e2e/mix-continuity.spec.ts) and [commercial editions](tests/e2e/editions.spec.ts) |
+
+For the additional integration checks, build first and run Docker with Linux containers. The workspace suite starts disposable PostgreSQL and object storage. The collector smoke test starts and restarts its container with network access disabled.
+
+~~~powershell
+pnpm build
+./apps/workspace-service/test.ps1 -Suite core
+./scripts/smoke-collector.ps1
+~~~
+
+## License and credits
+
+StemProof’s software is available under the [MIT License](LICENSE). Third-party components retain their respective licenses. Music licenses for individual recordings are separate from the software license.
+
+The demo audio comes from [StemProof’s deterministic synthesis](fixtures/audio/README.md). The Stellar proof path uses pinned versions of Externalize Labs’ Core and exnode. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the upstream replay material, fonts and dependency inventory. The example grants cover the demo recordings for the stated uses. Check the signed terms before using any recording in another project.
+
+[Play the comparison](https://stemproof.vercel.app/#listen) · [Inspect the transactions](docs/release/transactions.md) · [Build locally](#how-to-run)

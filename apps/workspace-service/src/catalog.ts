@@ -376,15 +376,18 @@ const demoBios = new Map([
   ['Controlled session 3', 'Keyboard part for the original checkout rehearsal.'],
 ])
 
-export async function seedArrangementStems(sql: postgres.Sql, storage: Storage) {
-  const rows = [
+export function arrangementSeeds() {
+  return [
     // The original score in scripts/fixtures/audio.mjs uses a 120 BPM D minor progression.
     ...JSON.parse(file('fixtures/arrangement-catalog.json').toString()).map((row: {title:string}) => ({
       ...row, bpm:120, musicalKey:'D minor', tags:['Pack: First Session',row.title],
     })),
     ...JSON.parse(file('fixtures/arrangement-catalog-additions.json').toString()),
   ]
-  await seedRecordings(sql, storage, ARRANGEMENT, rows)
+}
+
+export async function seedArrangementStems(sql: postgres.Sql, storage: Storage) {
+  await seedRecordings(sql, storage, ARRANGEMENT, arrangementSeeds())
 }
 
 export async function seedRecordings(sql: postgres.Sql, storage: Storage, deployment: Profile, rows: { audio: string }[]) {

@@ -81,7 +81,7 @@ if ((!(Test-Path node_modules/.bin/vitest) -and !(Test-Path node_modules/.bin/vi
 }
 if ($Suite -in 'all','vitest','signing','service','replay') {
     if ($Suite -ne 'service' -and !$SkipBindings) { Run-Check pnpm @('bindings') }
-    $options = @('exec','vitest','run')
+    $options = @('exec','vitest','run',"--maxWorkers=$Workers")
     if ($Suite -notin 'all','vitest') { $options += @('--project',$Suite) }
     $report="target/vitest-$Suite.json"
     New-Item -ItemType Directory -Force target | Out-Null
