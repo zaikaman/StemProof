@@ -1,0 +1,336 @@
+/* Scoped styles for Studio commercial editions panel (#studio delivery view). */
+
+.commercial-editions {
+  margin: 18px var(--studio-gutter, 24px) 0;
+  border: 1px solid var(--border-muted);
+  border-radius: var(--radius-16);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  container: editions / inline-size;
+}
+
+.ed-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 14px 20px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.ed-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.ed-title-group strong {
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.ed-duration {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--alpha-4);
+  border: 1px solid var(--border-faint);
+  font: 12px/1.3 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.ed-label {
+  font: 600 10.5px/1.2 var(--font-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ed-prints {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.ed-print-cell {
+  display: grid;
+  gap: 4px;
+  padding: 9px 12px;
+  border-radius: var(--radius-8);
+  background: var(--audio-surface);
+  border: 1px solid var(--audio-border);
+  min-width: 0;
+}
+
+.ed-print-cell .fingerprint {
+  max-width: 100%;
+  font-size: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ed-saved-wrap {
+  display: grid;
+  gap: 8px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.ed-saved {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ed-cut-btn {
+  gap: 7px;
+}
+
+.ed-cut-btn code {
+  font: 11px/1 var(--font-mono);
+  color: var(--muted);
+}
+
+.ed-cut-btn[aria-pressed="true"] {
+  border-color: var(--accent-border);
+  background: var(--accent-8);
+  color: var(--accent-solid);
+  opacity: 1;
+}
+
+.ed-cut-btn[aria-pressed="true"] code {
+  color: inherit;
+}
+
+.ed-player {
+  padding: 12px 20px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.ed-player audio {
+  display: block;
+  width: 100%;
+  max-width: 580px;
+  height: 38px;
+}
+
+/* Create commercial edition hairline accordion */
+.ed-create {
+  background: var(--surface);
+}
+
+.ed-create > summary {
+  padding: 12px 20px;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color var(--ease-out);
+}
+
+.ed-create > summary:hover {
+  background: var(--alpha-2);
+}
+
+.ed-create[open] > summary {
+  border-bottom: 1px solid var(--border-faint);
+  background: var(--bg-subtle);
+}
+
+.ed-create-body {
+  display: grid;
+  gap: 14px;
+  padding: 16px 20px 20px;
+}
+
+.ed-note {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-8);
+  background: var(--audio-surface);
+  border: 1px solid var(--audio-border);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.ed-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ed-controls {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.4fr) repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.ed-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ed-field > span {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.ed-field .sp-input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  font-size: 13.5px;
+}
+
+.ed-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ed-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ed-fieldset legend {
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.ed-tracks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 6px;
+}
+
+.ed-track-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  min-height: 38px;
+  border-radius: var(--radius-8);
+  border: 1px solid var(--border-faint);
+  background: var(--bg-subtle);
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color var(--ease-out), background-color var(--ease-out);
+}
+
+.ed-track-tile:hover {
+  border-color: var(--border-loud);
+  background: var(--alpha-2);
+}
+
+.ed-track-tile:has(:checked) {
+  border-color: var(--accent-border);
+  background: var(--accent-8);
+}
+
+.ed-track-tile input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent-solid);
+}
+
+.ed-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.ed-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-faint);
+}
+
+.ed-status {
+  margin: 0;
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.ed-status-pass {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pass);
+  font-weight: 500;
+}
+
+.ed-status-pass svg {
+  flex: none;
+}
+
+@container editions (max-width: 640px) {
+  .ed-head,
+  .ed-prints,
+  .ed-saved-wrap,
+  .ed-player,
+  .ed-create > summary,
+  .ed-create-body {
+    padding-inline: 16px;
+  }
+
+  .ed-prints,
+  .ed-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ed-foot .fc-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ed-create > summary,
+  .ed-track-tile {
+    transition: none;
+  }
+}
+
+html.still .ed-create > summary,
+html.still .ed-track-tile {
+  transition: none;
+}

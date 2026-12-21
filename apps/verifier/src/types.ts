@@ -1,5 +1,5 @@
 export type Status = 'pass' | 'fail' | 'unknown'
-export type Check = 'structure' | 'audio' | 'recognition' | 'signatures' | 'scope' | 'settlement'
+export type Check = 'structure' | 'audio' | 'recognition' | 'signatures' | 'scope' | 'settlement' | 'edition'
 export interface Finding {
   check: Check
   target: string

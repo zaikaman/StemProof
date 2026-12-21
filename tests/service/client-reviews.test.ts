@@ -36,6 +36,32 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
   }
   try {
     expect((await post(base, await form(true))).ok).toBe(false)
+    // Both multitrack recipe encodings accept recuts only through licensed delivery.
+    // An unrelated sidecar must still fail after the metadata and preview checks.
+    for (const stride of [14, 22]) {
+      const recipe = Buffer.alloc(10 + 7 + stride)
+      recipe[0] = stride === 14 ? 2 : 3
+      recipe[1] = 1
+      recipe.writeUInt32BE(5 * 48000, 2)
+      recipe[6] = recipe[7] = recipe[9] = 1
+      recipe.writeUInt32BE(65536, 10)
+      recipe.writeUInt32BE(5 * 48000, 23)
+      if (stride === 22) recipe.writeUInt32BE(48000, 35)
+      for (const licensed of [false, true]) {
+        const cut = await form(licensed)
+        const input = JSON.parse(String(cut.get('metadata')))
+        input.versions[0].recipeHex = recipe.toString('hex')
+        if (licensed) {
+          input.multitrack = true
+          input.deliveryIndex = 0
+          cut.set('deliverable', new Blob([readFileSync('fixtures/masters/a.stpf')]), 'other.stpf')
+        }
+        cut.set('metadata', JSON.stringify(input))
+        const response = await post(base, cut)
+        expect(response.status).toBe(licensed ? 403 : 400)
+        if (licensed) expect(await response.json()).toEqual({ error: 'Invalid licensed delivery' })
+      }
+    }
     const unauthorized = await form(true)
     const { purchase, transactionHash } = JSON.parse(readFileSync('fixtures/receipts/a/order.json', 'utf8'))
     const signed = readFileSync('fixtures/masters/a.wav')

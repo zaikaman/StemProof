@@ -4,11 +4,12 @@ $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Set-Location "$PSScriptRoot/.."
 $env:CARGO_NET_OFFLINE='true'
+# The contract check type-checks @stemproof/stellar, including permission.ts.
+./scripts/build-bindings.ps1
 ./scripts/build-contract.ps1 -Check
 $wasm='target/wasm32v1-none/release/stemproof_checkout.wasm'
 $profile=node --input-type=module -e "import {TESTNET_IDENTITY} from './packages/stellar/src/identity.ts'; console.log(JSON.stringify(TESTNET_IDENTITY))" | ConvertFrom-Json
 if((Get-FileHash $wasm).Hash -ne $profile.deploymentWasmHash){throw 'Deployment hash mismatch'}
-./scripts/build-bindings.ps1
 pnpm -r run build
 node scripts/build-offline.ts
 ./scripts/check-fixtures.ps1

@@ -9,6 +9,7 @@ import { reviewStudioCheckout } from '../../../tests/setup/studioCheckout.ts'
 import { ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
 
 export async function rehearse(base, origin) {
+  const editions = process.env.STEMPROOF_LIVE_EDITIONS === 'yes'
   const run = process.env.STEMPROOF_PILOT_DIR || crypto.randomUUID()
   assert.match(run, /^[a-zA-Z0-9-]{1,48}$/)
   const dir = resolve('.local', ARRANGEMENT.epoch, 'live-' + run)
@@ -46,10 +47,11 @@ export async function rehearse(base, origin) {
     }, '/@fs/' + resolve('packages/stellar/src/sessionWallet.ts').replaceAll('\\', '/'))
     if (!resume) {
       assert(await wallet.evaluate(w => w.funded()), 'Session wallet needs Testnet funding')
-      const pay = await reviewStudioCheckout(page)
+      const pay = await reviewStudioCheckout(page, editions ? 3 : 1)
       // Write before clicking. A crash must never turn a resume into a second purchase.
       writeFileSync(marker, await wallet.evaluate(w => w.account), { flag: 'wx' })
       await pay.click()
+      console.log('Checkout submitted to Studio')
     } else {
       assert.equal(await wallet.evaluate(w => w.account), readFileSync(marker, 'utf8'), 'Reconnect the original wallet')
       // The disposable database allocates new UUIDs. Match only the exact signed grants.
@@ -78,7 +80,7 @@ export async function rehearse(base, origin) {
     const dialog = page.getByRole('region', { name: 'Studio licensing' }).or(page.getByRole('dialog'))
     const verified = dialog.getByText(/Verified offline at ledger/)
     for (let attempt = 0; attempt < 100; attempt++) {
-      await verified.or(dialog.getByRole('alert')).first().waitFor({ timeout: 90000 })
+      await verified.or(dialog.getByRole('alert')).first().waitFor({ timeout: 900000 })
       if (await verified.isVisible()) break
       const error = await dialog.getByRole('alert').first().innerText()
       if (!/Waiting for confirmation|evidence is being prepared/i.test(error)) throw Error(error)
@@ -96,6 +98,17 @@ export async function rehearse(base, origin) {
         '--validators', 'validators.toml', '--json'], { cwd: dir, encoding: 'utf8' }))
     assert.equal(report.overall, 'pass')
     console.log('Verified Studio delivery', report.context.txHash, report.context.ledger)
+    if (editions) {
+      const { rehearseEditions } = await import('./editions.live.mjs')
+      await rehearseEditions(page, dir, report)
+    }
+  } catch (error) {
+    const page = context?.pages().at(-1)
+    if (page && !page.isClosed()) {
+      await page.screenshot({ path: resolve(dir, 'interrupted.png') }).catch(() => {})
+      console.error(await page.locator('.license-feedback').allTextContents().catch(() => []))
+    }
+    throw error
   } finally {
     await context?.close()
     await vite.close()

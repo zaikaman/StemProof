@@ -8,6 +8,7 @@ const names: Record<Check, string> = {
   signatures: 'Signatures',
   scope: 'Campaign & rights',
   settlement: 'Stellar settlement',
+  edition: 'Approved edition',
 }
 
 const actions: Record<Check, string> = {
@@ -16,10 +17,17 @@ const actions: Record<Check, string> = {
   recognition: 'Confirm the key, role and payout with the signer using a separate channel.',
   signatures: 'Obtain the original signed agreement and edition.',
   scope: 'Compare the brief with the signed grants. Request permission for any missing rights.',
+  edition: 'Confirm the requested version and approval with the client.',
   settlement: 'Check the dated policy and validators independently. Ask for a complete receipt.',
 }
 
 const recovery = new Map([
+  ['EDITION_MISMATCH', 'Request the exact edition selected by the client.'],
+  ['EDITION_DURATION', 'Check the frame count against the delivery brief.'],
+  ['EDITION_PENDING', 'Ask the client for approval of this edition.'],
+  ['EDITION_CURRENT_REQUIRED', 'Check the latest decision online before delivery.'],
+  ['EDITION_REJECTED', 'Ask for a revised edition and an updated delivery brief.'],
+  ['EDITION_UNAVAILABLE', 'Restore the original signed edition and evidence.'],
   [
     'TERMS_CHANGED',
     'The agreement differs from the signed terms. Ask the musician for the signed agreement and request a corrected WAV.',
@@ -103,6 +111,7 @@ export function Findings({ report }: { report: Report }) {
       <div className="checks-list">
         {(Object.keys(names) as Check[]).map((check) => {
           const rows = report.findings.filter((f) => f.check === check)
+          if (!rows.length && check === 'edition') return null
           const status: Status = rows.some((f) => f.status === 'fail')
             ? 'fail'
             : rows.length && rows.every((f) => f.status === 'pass')

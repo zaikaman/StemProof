@@ -44,7 +44,9 @@ pub fn review(
         }
     };
     let mut context = Context::external(brief.as_ref(), policy.as_ref().ok(), policy_bytes);
+    let mut frames = 0;
     let parsed = riff::read(wav).and_then(|(pcm, embedded)| {
+        frames = pcm.len() / 4;
         let master_hash = stemproof_audio::pcm::stereo(pcm)?.digest();
         context.master_digest = Some(hex::encode(master_hash));
         backup::select(embedded, sidecar).map(|s| (pcm, master_hash, s))
@@ -121,6 +123,12 @@ pub fn review(
             Some(m)
         }
     };
+    if let Some(b) = brief.as_ref() {
+        let valid = findings.iter().all(|f| {
+            !matches!(f.check, Check::Signatures | Check::Audio) || f.status == Status::Pass
+        });
+        findings.extend(b.check_edition(context.edition_digest.filter(|_| valid), frames));
+    }
     for check in CHECKS {
         if !findings.iter().any(|f| f.check == check) {
             findings.push(Finding::error(check, "UNAVAILABLE"))

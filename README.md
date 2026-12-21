@@ -79,6 +79,22 @@ A musician can quote new rights for one buyer without changing the public listin
 
 The [Stellar Testnet checkout](https://stellar.expert/explorer/testnet/tx/870491270f7685dfc73fef1894cfb77b74412b6910f4d6a762897a92789f8c37) paid 2 XLM each for drums and bass plus 7 XLM for the negotiated keyboard license. This was a controlled rehearsal using synthetic recordings. See [private permission rehearsal and deployment](docs/acceptance/private-permissions.md).
 
+## Deliver a specific commercial edition
+
+In **Studio → Licensed export**, open **Create a commercial edition**. Select a 30, 15 or 6 second window within the master. For an instrumental, choose vocal recordings to mute. For a clean version, silence selected recordings within one interval. The voiceover bed halves channel gains. The alternate ending fades clips in the last two seconds of the master. Audition the result, especially edit boundaries. These controls do not detect lyrics or separate vocals from mixed recordings.
+
+**Sign and verify edition** reuses the original transaction, sources and signed terms. Every recording must permit recuts. The editor also checks each required trim, offset, gain, fade, mute, repeat and pan. If blocked, change the edit or negotiate new terms and license a new mix. Studio verifies the new audio and sidecar before making them available. Each edition has a separate review link and decision history. Use **Check latest decision** on the selected export. Campaigns lists editions separately while counting the purchase once.
+
+Keep each matching WAV and private .stpf together. Signed edit recipes and signatures stay with the purchase in this browser. A portable purchase backup alone will not restore these edits. Reopening a purchase can require wallet access and retrieval of originals.
+
+### Rehearse the delivery matrix offline
+
+1. Open Verify and load `fixtures/briefs/a.json`, `fixtures/trust/policy.json` and `fixtures/trust/validators.toml`. Under **Check a folder of masters**, choose `fixtures/masters/a.wav` and `fixtures/masters/recut.wav`. Both pass the Spring campaign. Neither has an edition selection yet.
+2. As the rehearsal client, open **Choose editions for delivery**. Leave the master excluded. Name the recut Bumper, require six seconds, choose **Approve for delivery** and download the delivery brief.
+3. Load that file as the independent brief. Both payment checks pass against one historical Stellar Testnet transaction. The original now shows No and the bumper shows Yes. Rename a file and repeat. Names never decide the result. Change the requested duration or select Pending to test Fail or Review. Export the combined JSON for the delivery record.
+
+The client supplies the delivery brief through an independent trusted channel. It is an unsigned instruction. A producer could create a different one. Only rely on a copy confirmed by the client. `stemproof/brief/2` extends the campaign fields with 1–64 uniquely named editions. Each entry pins an `editionDigest`, an exact `frames` count at 48 kHz, a `label` and an `approval` value. The CLI and browser check the same rules. Only `approved` can pass. `changesRequested` fails. Both `pending` and `currentRequired` remain unresolved offline. A signed review receipt proves a historical event. It cannot establish whether a later decision superseded it. Check the live review separately when required.
+
 ## Manage several cuts for one client
 
 Open **Campaigns** with the paying wallet. Choose **New campaign** and import the client's `brief.json` or enter the client, campaign and intended UTC use time. Save the XLM budget and requirements. Use **New mix** twice, once for each cut. Both Studio projects inherit the same brief. Compare the IDs under **Rights** with a second campaign bearing the same name. Campaign and recipient IDs keep the two sets of purchases separate.

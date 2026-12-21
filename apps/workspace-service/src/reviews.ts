@@ -54,7 +54,7 @@ const metadata = auth
           recipeHex: z
             .string()
             .max(24576)
-            .regex(/^(?:0100[a-f0-9]{110}|0[23]00(?:[a-f0-9]{2}){29,})$/),
+            .regex(/^(?:0100[a-f0-9]{110}|0[23]0[01](?:[a-f0-9]{2}){29,})$/),
           durationSeconds: z.number().positive().max(120),
         }),
       )
@@ -62,6 +62,10 @@ const metadata = auth
       .max(6),
   })
   .superRefine((value, ctx) => {
+    // A recut must go through licensed() and match its verified sidecar.
+    if (!value.multitrack && value.versions.some(v => v.recipeHex.slice(2, 4) === '01')) {
+      ctx.addIssue({ code: 'custom', message: 'A recut needs a licensed multitrack delivery.' })
+    }
     if (
       value.multitrack &&
       (!value.deliverableAllowed ||

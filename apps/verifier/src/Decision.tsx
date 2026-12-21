@@ -86,7 +86,7 @@ export function Decision({ review }: { review: Review }) {
             {state === 'Allowed'
               ? 'This edition for the use in the brief'
               : state === 'Blocked'
-                ? 'This delivery falls outside the signed terms'
+                ? issues.some(f => f.check === 'edition') ? 'This edition does not meet the delivery specification' : 'This delivery falls outside the signed terms'
                 : 'Check the evidence before delivery'}
           </strong>
         </div>

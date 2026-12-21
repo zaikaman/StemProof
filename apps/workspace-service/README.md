@@ -26,6 +26,14 @@ After `pnpm build`, start Docker Desktop, install Playwright Chromium and set EX
 
 Each fresh run can pay again. A named run only resumes an existing Studio payment. To resume, set STEMPROOF_PILOT_DIR to the printed run name and repeat the command. Keep the ignored .local browser profile, journal and private files together. Never publish them.
 
+### Seven-edition Testnet rehearsal
+
+Set `$env:STEMPROOF_LIVE_EDITIONS = 'yes'` before running the marketplace rehearsal above. A fresh run repeats each First Session recording three times and pays once for the 45-second master. To repeat the checks without another purchase, keep this option enabled and set `$env:STEMPROOF_PILOT_DIR` to the printed run identifier. Use a run created with this option. Resume requires the original wallet profile and a transaction still available to Testnet RPC.
+
+Studio signs seven edits, reusing a saved signature for an identical edition. The instrumental and clean checks mute the keys throughout or for seconds 3–4 respectively. The pack has no vocals. A single rehearsal operator creates local review links, records test decisions, checks the latest status and verifies each saved decision against its WAV. The temporary service and its links expire when the run ends. Review keys and decisions belong to that run only. Copy the evidence before resuming if you need to retain an earlier review history.
+
+Find the private results under `.local/<deployment epoch>/live-<run identifier>/`. The offline browser exports `delivery-matrix.json` and `matrix.png`. The rehearsal brief selects all seven edits and excludes the master. The CLI checks the same files. Keep the private backups, wallet profile and originals out of source control.
+
 ## CLI wallet test
 
 The operator test uses external CLI Testnet keys outside the repository. Use the pinned Stellar CLI in the local tools directory and Friendbot-funded keys named standing-0 and standing-3 under the Stellar configuration directory **$env:LOCALAPPDATA/StemProof/standing-v2**. Use only dedicated test accounts. The web application never receives the keys.

@@ -104,7 +104,7 @@ test('batch checks reverse eligibility with independent brief offline', async ({
     'fixtures/trust/validators.toml',
   ])
   const batch = page.locator('.batch-check')
-  await batch.locator('summary').click()
+  await batch.locator(':scope > summary').click()
   await batch
     .getByLabel('Choose files')
     .setInputFiles(['fixtures/masters/a.wav', 'fixtures/masters/b.wav', 'fixtures/masters/stripped.wav'])
@@ -119,7 +119,7 @@ test('batch checks reverse eligibility with independent brief offline', async ({
   await expect(batch.locator('article')).toHaveCount(1)
   await batch.getByRole('button', {name:'Open result for b.wav'}).click()
   await expect(page.getByTestId('status-a')).toContainText(/pass/i)
-  await batch.locator('summary').click()
+  await batch.locator(':scope > summary').click()
   await filter.selectOption('fail')
   await expect(batch.locator('article').first()).toContainText('Wrong campaign')
   await filter.selectOption('unknown')

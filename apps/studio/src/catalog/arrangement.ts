@@ -1,3 +1,5 @@
+import { decodeMix, editRights, editionBlockers, type Format } from './editions'
+export { editRights, requiredEdits } from './editions'
 import { privateLicense, type Permission } from '../../../../packages/stellar/src/permission'
 import { backupMix, db, history } from './mixRecovery'
 export { history, backupMix, restoreMix } from './mixRecovery'
@@ -39,15 +41,6 @@ import { parseXlm } from '../orders/money'
 const api = '/api/v3/'
 const { networkId, checkout, nativeSac, epoch: profile } = net
 const context = { networkId, checkout, nativeSac }
-export const editRights = [
-  [4, 'Trim'],
-  [8, 'Offset'],
-  [16, 'Gain and fades'],
-  [32, 'Mute'],
-  [64, 'Recut'],
-  [256, 'Repeat or layer'],
-  [512, 'Pan'],
-] as const
 export type Listing = {
   seeded?: boolean
   id: string
@@ -68,7 +61,9 @@ export function packName(row: Listing) {
   return row.seeded ? row.tags?.find(tag => tag.startsWith('Pack: '))?.slice(6) : undefined
 }
 
+export type SignedCut = { masterDigest: string; format: Format; recipe: Uint8Array; signature: string; editionDigest: string }
 export type Saved = {
+  cuts?: SignedCut[]
   editionDigest?:string
   masterDigest?:string
   ledger?:number
@@ -435,55 +430,79 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
     sources.push(source)
   }
   const { packed } = pack({ sources, tracks: [], clips: [] })
-  const wav = renderArrangement(recipe, packed)
-  const edition = {
-    transactionHash: txHash,
-    editor: privateTerms[0]!.editor,
-    recipe: hex(recipe),
-    masterDigest: JSON.parse(inspectRecording(wav)).digest,
-    signature: '00'.repeat(64),
+  const lengths = sources.map(s => s.frames)
+  function blocks(candidate: Uint8Array) {
+    return editionBlockers(candidate, lengths, privateTerms, saved.titles ?? ids)
   }
-  const manifest = { schema: 'stemproof/manifest/3', purchase, privateTerms, edition }
-  progress(
-    sources.length + ' originals verified. Sign the lossless edition to bind this arrangement to the receipt.',
-    'signature',
-  )
-  signal.throwIfAborted()
-  edition.signature = await wallet.signApproval('sign edition', hex(arrangementEditionDigest(enc(manifest))))
-  signal.throwIfAborted()
-  const backup = arrangementSidecar(enc(manifest), packed, proof)
-  const ledger = verifyArrangement(wav, backup, enc(brief), setup.policy, setup.validators)
-  const evidence={editionDigest:hex(arrangementEditionDigest(enc(manifest))),masterDigest:edition.masterDigest,ledger}
-  await db.orders.update(txHash, { proof, state: 'settled',...evidence })
-  return {
-    wav,
-    backup,
-    brief: enc(brief),
-    ...setup,
-    ledger,
-    saved:{...saved,...evidence,state:"settled" as const},edition: txHash.slice(0, 12),
-    txHash,
-    orderId: purchase.orderId,
-    orderDigest: digest,
-    recipeHex: edition.recipe,
-    frames: new DataView(recipe.buffer, recipe.byteOffset).getUint32(2),
-    recordings: ids.length,
+  let cuts = (await db.orders.get(txHash))?.cuts ?? []
+  function signCut(candidate: Uint8Array, label: Format, signer: PayoutWallet) {
+    const bytes = candidate.slice()
+    if (signer.account !== purchase.payer || bytes[1] !== 1) throw Error('Reconnect the purchasing wallet.')
+    const denied = blocks(bytes)
+    if (denied.length) throw Error(denied.join('. '))
+    const actual: number[] = JSON.parse(arrangementInputs(bytes, packed)).flags
+    if (actual.some((flags, i) => flags & ~privateTerms[i]!.flags))
+      throw Error('The signed terms do not cover this arrangement.')
+    return sign(bytes, label, signer, original.saved.masterDigest)
   }
+  async function sign(recipe: Uint8Array, label: Format | 'master', wallet: PayoutWallet, originalDigest?: string) {
+    const wav = renderArrangement(recipe, packed)
+    const edition = {
+      transactionHash: txHash,
+      editor: privateTerms[0]!.editor,
+      recipe: hex(recipe),
+      masterDigest: JSON.parse(inspectRecording(wav)).digest,
+      signature: '00'.repeat(64),
+    }
+    if (recipe[1] && edition.masterDigest === originalDigest)
+      throw Error('This edit sounds identical to the original master. Choose another edit or use the master.')
+    const manifest = { schema: 'stemproof/manifest/3', purchase, privateTerms, edition }
+    if (!recipe[1]) progress(
+      lengths.length + ' originals verified. Sign the lossless edition to bind this arrangement to the receipt.',
+      'signature',
+    )
+    signal.throwIfAborted()
+    const editionDigest = hex(arrangementEditionDigest(enc(manifest)))
+    const existing = cuts.find(c => c.editionDigest === editionDigest)
+    edition.signature = existing?.signature ?? await wallet.signApproval('sign edition', editionDigest)
+    signal.throwIfAborted()
+    const backup = arrangementSidecar(enc(manifest), packed, proof)
+    const ledger = verifyArrangement(wav, backup, enc(brief), setup.policy, setup.validators)
+    const evidence = { editionDigest, masterDigest: edition.masterDigest as string, ledger }
+    if (label === 'master') {
+      await db.orders.update(txHash, { proof, state: 'settled', ...evidence })
+    } else if (!existing) {
+      const cut = { format: label, recipe, signature: edition.signature, editionDigest, masterDigest: evidence.masterDigest }
+      cuts = await db.transaction('rw', db.orders, async () => {
+        const row = await db.orders.get(txHash)
+        if (!row || row.digest !== saved.digest) throw Error('Reopen the original purchase before saving edits.')
+        const next = [...(row.cuts ?? []).filter(c => c.editionDigest !== editionDigest), cut]
+        await db.orders.update(txHash, { cuts: next })
+        return next
+      })
+    }
+    return {
+      wav,
+      backup,
+      brief: enc(brief),
+      ...setup,
+      ledger,
+      saved: { ...saved, ...evidence, state: 'settled' as const },
+      edition: label === 'master' ? txHash.slice(0, 12) : (existing?.format ?? label) + '-' + editionDigest.slice(0, 12),
+      signedCuts: () => cuts,
+      txHash,
+      orderId: purchase.orderId,
+      orderDigest: digest,
+      recipeHex: edition.recipe,
+      frames: new DataView(recipe.buffer, recipe.byteOffset).getUint32(2),
+      recordings: ids.length,
+      blocks,
+    }
+  }
+  const original = await sign(recipe, 'master', wallet)
+  return { ...original, signCut }
 }
 
-export function requiredEdits(session: Session, index: number, frames = session.sources[index]!.frames) {
-  const clips = session.clips.filter((c) => c.source === index)
-  let flags = clips.length > 1 ? 259 : 3
-  for (const c of clips) {
-    const t = session.tracks[c.track]!
-    if (c.from || c.to !== frames) flags |= 4
-    if (c.start) flags |= 8
-    if (t.gain !== getLimits().unity || c.fadeIn || c.fadeOut) flags |= 16
-    if (t.mute || !t.gain) flags |= 32
-    if (t.pan) flags |= 512
-  }
-  return flags
-}
 export function resetEdit(session: Session, index: number, bit: number): Session {
   const { sources, tracks, clips } = session
   const first = clips.find((c) => c.source === index)
@@ -516,22 +535,7 @@ export async function renewMix(row: Saved): Promise<Session> {
     sources.push(await preview(match))
   }
   const bytes = row.recipe
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
-  const tracks = Array.from({ length: bytes[7]! }, (_, i) => {
-    const at = 10 + i * 7
-    return { gain: view.getUint32(at), pan: view.getInt16(at + 4), mute: !!bytes[at + 6] }
-  })
-  const clips = Array.from({ length: view.getUint16(8) }, (_, i) => {
-    const at = 10 + 7 * tracks.length + i * (bytes[0] === 3 ? 22 : 14)
-    return {
-      source: bytes[at]!,
-      track: bytes[at + 1]!,
-      from: view.getUint32(at + 2),
-      to: view.getUint32(at + 6),
-      start: view.getUint32(at + 10),
-      ...(bytes[0] === 3 ? { fadeIn: view.getUint32(at + 14), fadeOut: view.getUint32(at + 18) } : {}),
-    }
-  })
+  const { tracks, clips } = decodeMix(bytes)
   const next = { sources, tracks, clips }
   const { recipe, packed } = pack(next)
   arrangementInputs(recipe, packed)

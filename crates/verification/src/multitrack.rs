@@ -44,7 +44,9 @@ pub fn review(
     context.backup_used = true;
     let mut findings = vec![];
     let pass = |check, code| Finding::new(check, None, Status::Pass, code);
+    let mut frames = 0;
     let parsed = riff::read(wav).and_then(|(pcm, embedded)| {
+        frames = pcm.len() / 4;
         if embedded.is_some() {
             return Err("AMBIGUOUS_EVIDENCE");
         }
@@ -76,7 +78,7 @@ pub fn review(
                 Err(code) => Finding::error(Check::Audio, code),
             });
             findings.extend(identity::order(p, m.edition.editor, policy.as_ref().ok()));
-            match b {
+            match b.as_ref() {
                 Err(code) => findings.push(Finding::error(Check::Scope, code)),
                 Ok(b) => {
                     for (i, t) in m.private_terms.iter().enumerate() {
@@ -128,6 +130,12 @@ pub fn review(
                 }
             }
         }
+    }
+    if let Ok(b) = b.as_ref() {
+        let valid = findings.iter().all(|f| {
+            !matches!(f.check, Check::Signatures | Check::Audio) || f.status == Status::Pass
+        });
+        findings.extend(b.check_edition(context.edition_digest.filter(|_| valid), frames));
     }
     for check in CHECKS {
         if !findings.iter().any(|f| f.check == check) {

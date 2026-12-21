@@ -1,3 +1,4 @@
+import { EditionPanel } from './catalog/EditionPanel'
 import { RequestPermission } from './catalog/Permissions'
 import type { Permission } from '../../../packages/stellar/src/permission'
 import { matchesScore, exportCues } from './timeline/score'
@@ -101,7 +102,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
   const [nextCheck, setNextCheck] = useState<number>()
   const deliveryTask = useRef<AbortController | null>(null)
   const [processing, setProcessing] = useState<Saved>()
-  const [delivery, deliver] = useState<{ account: string; label: string; files: Delivery }>()
+  const [delivery, deliver] = useState<{ account: string; label: string; master: Delivery; files: Delivery }>()
   const trigger = useRef<HTMLElement | null>(null)
   const publisher = useRef<HTMLButtonElement>(null)
   const returningFocus = useRef(false)
@@ -248,7 +249,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
       }, task.signal)
       if (task.signal.aborted) return
       setHandoff(undefined)
-      deliver({ account: order.account, label: order.brief.label, files })
+      deliver({ account: order.account, label: order.brief.label, master: files, files })
       setPanel('delivery')
     } catch (error) {
       if (!task.signal.aborted) throw error
@@ -659,45 +660,54 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                   resume={() => void run(() => exportOrder(currentOrder), 'Checking saved order…', true)} />
               )}
               {screen === 'delivery' && files && (
-                <MixDownloads
-                  reference={picture && matchesScore(session, files.files.saved) && (
-                    <div className="picture-delivery">
-                      <div className="picture-delivery-head">
-                        <h3>Local reference</h3>
-                        <span className="picture-delivery-tag">Unverified · Local only</span>
-                      </div>
-                      <p>Verify the licensed WAV with its evidence backup. The original video and cue sheet are unverified and stay outside the delivery ZIP and client link.</p>
-                      <div className="picture-delivery-actions">
-                        <a className={secondary} href={picture.url} download={picture.file.name}>
-                          <IconDownload size={14} />
-                          Save reference video
-                        </a>
-                        <button className={secondary} onClick={() => exportCues(session, picture, projectName, files.files.saved)}>
-                          <IconDownload size={14} />
-                          Export cue sheet
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  label={files.label}
-                  files={files.files}
-                  link={handoff}
-                  publish={(input) =>
-                    void run(async () => {
-                      const sourceProject = orders.find(o => o.txHash === files.files.txHash)?.projectId
-                      const result = await createReviewLink(wallet!, {
-                        ...input, versions: input.versions.map(v => sourceProject ? { ...v, sourceProject } : v),
-                      })
-                      setHandoff(result)
-                    }, 'Verifying the master, originals and ledger evidence…')
-                  }
-                  revoke={() =>
-                    void run(async () => {
-                      if (handoff) await revokeReviewLink(wallet!, handoff.id)
+                <>
+                  <EditionPanel master={files.master} current={files.files} key={files.master.txHash}
+                    restore={() => { setHandoff(undefined); deliver({ ...files, files: files.master }) }}
+                    sign={(bytes, format) => void run(async () => {
+                      const cut = await files.master.signCut(bytes, format, wallet!)
                       setHandoff(undefined)
-                    }, 'Revoking access…')
-                  }
-                />
+                      deliver({ ...files, files: { ...cut, signCut: files.master.signCut } })
+                    }, 'Signing and verifying this edition…')} />
+                  <MixDownloads key={files.files.saved.editionDigest}
+                    reference={files.files === files.master && picture && matchesScore(session, files.files.saved) && (
+                      <div className="picture-delivery">
+                        <div className="picture-delivery-head">
+                          <h3>Local reference</h3>
+                          <span className="picture-delivery-tag">Unverified · Local only</span>
+                        </div>
+                        <p>Verify the licensed WAV with its evidence backup. The original video and cue sheet are unverified and stay outside the delivery ZIP and client link.</p>
+                        <div className="picture-delivery-actions">
+                          <a className={secondary} href={picture.url} download={picture.file.name}>
+                            <IconDownload size={14} />
+                            Save reference video
+                          </a>
+                          <button className={secondary} onClick={() => exportCues(session, picture, projectName, files.files.saved)}>
+                            <IconDownload size={14} />
+                            Export cue sheet
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    label={files.label}
+                    files={files.files}
+                    link={handoff}
+                    publish={(input) =>
+                      void run(async () => {
+                        const sourceProject = orders.find(o => o.txHash === files.files.txHash)?.projectId
+                        const result = await createReviewLink(wallet!, {
+                          ...input, versions: input.versions.map(v => sourceProject ? { ...v, sourceProject } : v),
+                        })
+                        setHandoff(result)
+                      }, 'Verifying the master, originals and ledger evidence…')
+                    }
+                    revoke={() =>
+                      void run(async () => {
+                        if (handoff) await revokeReviewLink(wallet!, handoff.id)
+                        setHandoff(undefined)
+                      }, 'Revoking access…')
+                    }
+                  />
+                </>
               )}
             </LicenseScreen>
           )) || (showPublishPage && (() => {

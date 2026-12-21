@@ -57,6 +57,11 @@ impl Inputs<'_> {
         if stereo(&pcm)?.digest() != m.edition.master_digest.0 {
             blockers.push(Finding::error(Check::Audio, "MASTER_MISMATCH"))
         }
+        blockers.extend(
+            brief
+                .check_edition(Some(m.edition.digest(&m.purchase)), pcm.len() / 4)
+                .filter(|f| f.status != Status::Pass),
+        );
         let roster = policy::read(self.policy, self.validators);
         blockers.extend(
             identity::check(&m, roster.as_ref().ok())

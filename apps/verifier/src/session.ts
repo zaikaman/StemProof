@@ -83,7 +83,7 @@ async function preview(kind: External, bytes: Uint8Array<ArrayBuffer>): Promise<
   if (kind !== 'validators') {
     try {
       const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-      if (data?.schema === 'stemproof/' + kind + '/1') values = data
+      if ((kind === 'brief' && data?.schema === 'stemproof/brief/2') || data?.schema === 'stemproof/' + kind + '/1') values = data
     } catch {
       /* Report the Rust finding when the master is supplied. */
     }

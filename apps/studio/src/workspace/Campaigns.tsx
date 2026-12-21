@@ -1,3 +1,4 @@
+import { formats } from '../catalog/editions'
 import { useEffect, useState, type FormEvent } from 'react'
 import { liveQuery } from 'dexie'
 import {
@@ -786,11 +787,18 @@ function Workspace({
   const { spent, payees } = payments(orders)
   const budget = safeParseXlm(plan?.budget)
   const overBudget = budget !== undefined && spent > budget
-  const rows = orders.map((o) => ({ o, ...delivery(o, brief, reviews, now / 1000) }))
+  const purchases = orders.map((o) => ({ o, ...delivery(o, brief, reviews, now / 1000) }))
+  const rows = purchases.flatMap(row => [
+    { ...row, format: '' },
+    ...(row.o.cuts ?? []).map(cut => {
+      const o = { ...row.o, editionDigest: cut.editionDigest, masterDigest: cut.masterDigest }
+      return { o, format: formats[cut.format], ...delivery(o, brief, reviews, now / 1000) }
+    }),
+  ])
   const matched =
     reviews?.filter((r) =>
       r.txHash
-        ? orders.some((o) => o.txHash === r.txHash && o.editionDigest === r.editionDigest)
+        ? rows.some(({ o }) => o.txHash === r.txHash && o.editionDigest === r.editionDigest)
         : !r.campaignId &&
           r.versions.some((v) =>
             roots.some(
@@ -819,7 +827,7 @@ function Workspace({
   const payeesPage = usePagination(payeeEntries, { defaultPageSize: 10, resetKey: wsResetKey })
   const breakdownsPage = usePagination(orders, { defaultPageSize: 10, resetKey: wsResetKey })
   const reviewsPage = usePagination(matched, { defaultPageSize: 10, resetKey: wsResetKey })
-  const rightsPage = usePagination(rows, { defaultPageSize: 10, resetKey: wsResetKey })
+  const rightsPage = usePagination(purchases, { defaultPageSize: 10, resetKey: wsResetKey })
   const eventsPage = usePagination(events, { defaultPageSize: 20, resetKey: wsResetKey })
 
   async function run(fn: () => Promise<void>, message: string) {
@@ -856,6 +864,9 @@ function Workspace({
         orderDigest: o.digest,
         editionDigest: o.editionDigest,
         masterDigest: o.masterDigest,
+        editions: o.cuts?.map(({ format, editionDigest, masterDigest, recipe, signature }) => ({
+          format, editionDigest, masterDigest, recipeBase64: toBase64(recipe), signature,
+        })),
         brief: o.brief,
         purchase: o.order.purchase,
         settlementProofBase64: o.proof ? toBase64(o.proof) : null,
@@ -1049,8 +1060,8 @@ function Workspace({
               <div className="cp-console-title">
                 <h2>Deliverables</h2>
                 <span className="cp-id-pill">
-                  {roots.length} {roots.length === 1 ? 'mix' : 'mixes'} · {orders.length}{' '}
-                  {orders.length === 1 ? 'edition' : 'editions'}
+                  {roots.length} {roots.length === 1 ? 'mix' : 'mixes'} · {rows.length}{' '}
+                  {rows.length === 1 ? 'edition' : 'editions'}
                 </span>
               </div>
               {wallet && (
@@ -1146,28 +1157,28 @@ function Workspace({
                 <div className="cp-subhead">
                   <h3>Purchased editions</h3>
                   <span className="cp-id-pill">
-                    {orders.length} {orders.length === 1 ? 'edition' : 'editions'}
+                    {rows.length} {rows.length === 1 ? 'edition' : 'editions'}
                   </span>
                 </div>
-                {ordersPage.items.map(({ o, rights, review, status }) => {
+                {ordersPage.items.map(({ o, format, rights, review, status }) => {
                   const statusTone = deliveryStatusTone(status)
                   const orderTotal = o.order.purchase.items.reduce((sum, i) => sum + BigInt(i.price), 0n)
                   return (
-                    <div className="cp-row cp-order-row" data-status={statusTone} key={o.txHash}>
+                    <div className="cp-row cp-order-row" data-status={statusTone} key={o.editionDigest ?? o.txHash}>
                       <div className="cp-row-art cp-row-art-sm" aria-hidden="true">
                         <SleevePrint id={o.editionDigest ?? o.digest ?? o.txHash} />
                       </div>
                       <div className="cp-row-id">
                         <div className="cp-row-title-line">
                           <strong className="cp-row-title">
-                            {mixes.find((m) => m.id === o.projectId)?.name || o.brief.label}
+                            {format || mixes.find((m) => m.id === o.projectId)?.name || o.brief.label}
                           </strong>
                           <StatusBadge tone={reviewTone(review)}>{review}</StatusBadge>
                           <StatusBadge tone={rightsTone(rights)}>{rights}</StatusBadge>
                         </div>
                         <div className="cp-row-meta">
-                          <span className="cp-id-pill">Edition {o.txHash.slice(0, 8)}</span>
-                          <span className="cp-mono">{formatXlm(orderTotal)} XLM</span>
+                          <span className="cp-id-pill">Edition {(o.editionDigest ?? o.txHash).slice(0, 8)}</span>
+                          <span className="cp-mono">{format ? 'Same purchase' : formatXlm(orderTotal) + ' XLM'}</span>
                           <span>{o.ids.length === 1 ? '1 recording' : `${o.ids.length} recordings`}</span>
                         </div>
                       </div>

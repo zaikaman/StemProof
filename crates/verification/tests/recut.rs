@@ -101,3 +101,69 @@ fn independent_replay_preserves_original_purchase_and_grants() {
     x.edition = y.edition;
     assert_eq!(x.encode().unwrap(), child.manifest);
 }
+
+#[test]
+fn delivery_spec_is_independent_of_license_and_payment() {
+    use serde_json::json;
+    use stemproof_verification::{brief::Brief, findings::Check};
+    let file = |s: &str| read(format!("../../fixtures/{s}")).unwrap();
+    let policy = file("trust/policy.json");
+    let validators = file("trust/validators.toml");
+    let original = file("masters/a.wav");
+    let cut = file("masters/recut.wav");
+    let campaign = file("briefs/a.json");
+    let digest = review(&cut, None, &campaign, &policy, &validators)
+        .context
+        .edition_digest
+        .unwrap();
+    let mut spec: serde_json::Value = serde_json::from_slice(&campaign).unwrap();
+    spec["schema"] = json!("stemproof/brief/2");
+    spec["editions"] =
+        json!([{"label":"Bumper","editionDigest":digest,"frames":288000,"approval":"approved"}]);
+    let check = |wav: &[u8], brief: &serde_json::Value, status, reason| {
+        let report = review(
+            wav,
+            None,
+            brief.to_string().as_bytes(),
+            &policy,
+            &validators,
+        );
+        assert_eq!(report.overall, status);
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|r| r.check == Check::Edition && r.reason.as_str() == reason)
+        );
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|r| r.check == Check::Settlement && r.status == Status::Pass)
+        );
+    };
+    check(&cut, &spec, Status::Pass, "EDITION_APPROVED");
+    check(&original, &spec, Status::Fail, "EDITION_MISMATCH");
+    let mut wrong_campaign = spec.clone();
+    wrong_campaign["campaignId"] = json!("00".repeat(32));
+    check(&cut, &wrong_campaign, Status::Fail, "EDITION_APPROVED");
+    spec["editions"][0]["frames"] = json!(287999);
+    check(&cut, &spec, Status::Fail, "EDITION_DURATION");
+    spec["editions"][0]["frames"] = json!(288000);
+    for (approval, status, reason) in [
+        ("pending", Status::Unknown, "EDITION_PENDING"),
+        (
+            "currentRequired",
+            Status::Unknown,
+            "EDITION_CURRENT_REQUIRED",
+        ),
+        ("changesRequested", Status::Fail, "EDITION_REJECTED"),
+    ] {
+        spec["editions"][0]["approval"] = json!(approval);
+        check(&cut, &spec, status, reason);
+    }
+    spec["editions"] = json!([spec["editions"][0], spec["editions"][0]]);
+    assert!(Brief::decode(spec.to_string().as_bytes()).is_err());
+    spec["editions"] = json!([]);
+    assert!(Brief::decode(spec.to_string().as_bytes()).is_err());
+}

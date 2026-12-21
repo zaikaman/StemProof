@@ -9,6 +9,7 @@ pub enum Check {
     Signatures,
     Scope,
     Settlement,
+    Edition,
 }
 pub const CHECKS: [Check; 6] = [
     Check::Structure,

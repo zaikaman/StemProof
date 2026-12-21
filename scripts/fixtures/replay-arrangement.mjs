@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import * as wasm from '../../generated/stemproof.js'
 import { HISTORICAL_ARRANGEMENT as ARRANGEMENT } from '../../packages/stellar/src/deployment.ts'
@@ -66,6 +66,36 @@ for(const [file,data] of Object.entries({'master.wav':wav,'master.stpf':side,'po
 const native=JSON.parse(execFileSync(resolve(process.platform==='win32'?'dist/stemproof.exe':'dist/stemproof'),
   ['verify','master.wav','--backup','master.stpf','--brief','brief.json','--policy','policy.json','--validators','validators.toml','--json'],{cwd:out,encoding:'utf8'}))
 assert.deepEqual(native,report)
+
+// Rehearsal client choices only. Never attribute a decision to the historical buyer.
+const request = {
+  editionDigest: report.context.editionDigest,
+  frames: JSON.parse(wasm.importRecording(wav)).frames,
+  label: 'Rehearsal master',
+}
+const clientBrief = fields => enc({
+  ...JSON.parse(read('brief.json')),
+  schema: 'stemproof/brief/2',
+  editions: [{ ...request, approval: 'approved', ...fields }],
+})
+for (const [fields, status, code] of [
+  [{}, 'pass', 0],
+  [{ frames: request.frames - 1 }, 'fail', 1],
+  [{ approval: 'currentRequired' }, 'unknown', 2],
+]) {
+  const brief = clientBrief(fields)
+  const checked = verify(wav, side, brief)
+  assert.equal(checked.overall, status)
+  assert(checked.findings.some(f => f.check === 'edition' && f.status === status))
+  assert(checked.findings.some(f => f.check === 'settlement' && f.status === 'pass'))
+  writeFileSync(resolve(out, 'rehearsal-' + status + '.json'), brief)
+  const cli = spawnSync(resolve(process.platform === 'win32' ? 'dist/stemproof.exe' : 'dist/stemproof'),
+    ['verify', 'master.wav', '--backup', 'master.stpf', '--brief', 'rehearsal-' + status + '.json',
+      '--policy', 'policy.json', '--validators', 'validators.toml', '--json'], { cwd: out, encoding: 'utf8' })
+  assert.equal(cli.status, code)
+  assert.deepEqual(JSON.parse(cli.stdout), checked)
+}
+assert(verify(changed, side, clientBrief({})).findings.some(f => f.check === 'edition' && f.status === 'unknown'))
 console.log('Historical Stellar Testnet purchase verified offline in WASM and CLI',report.context.txHash,report.context.ledger)
 console.table(summary.transfers)
 console.log('Files in',out)

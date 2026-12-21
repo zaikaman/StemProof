@@ -1,3 +1,4 @@
+import { DeliverySpec, type Request } from './DeliverySpec'
 import { useEffect, useState } from 'react'
 import { recoveryFor } from './Findings'
 import { IconFolder, Pagination, StatusBadge, usePagination } from '@stemproof/ui'
@@ -8,13 +9,14 @@ import type { Check, Report } from './types'
 
 function verdict(report: Report) {
   const reasons = report.findings.filter((f) => f.status !== 'pass').map((f) => f.reason)
-  if (report.overall === 'pass') return 'Eligible for this brief · Deliver this master'
   if (reasons.includes('EVIDENCE_MISSING')) return 'Add the matching private backup'
   if (report.findings.some((f) => f.check === 'audio' && f.status === 'fail'))
     return 'Audio mismatch. Request the original master.'
   if (reasons.includes('CAMPAIGN_MISMATCH')) return 'Wrong campaign. Request the correct edition.'
   if (reasons.includes('RECIPIENT_MISMATCH')) return 'Wrong client. Request the correct edition.'
   if (reasons.includes('OUT_OF_SCOPE')) return 'Outside license dates. Check the intended use.'
+  const issue = report.findings.find(f => f.check === 'edition' && f.status !== 'pass')
+  if (issue) return issue.detail
   return recoveryFor(reasons)??'Open the result to inspect failed or missing checks.'
 }
 function status(report: Report | undefined, key: Check) {
@@ -25,16 +27,27 @@ function status(report: Report | undefined, key: Check) {
       ? 'Pass'
       : 'Unknown'
 }
-type Row = { master: File; backup?: File | undefined; name: string; report?: Report; message: string }
+type Row = { frames?: number; master: File; backup?: File | undefined; name: string; report?: Report; message: string }
 const path = (f: File) => f.webkitRelativePath || f.name
-function exportBatch(rows: Row[]) {
+function matrix(report?: Report) {
+  const edition = report?.findings.find(f => f.check === 'edition')
+  return {
+    campaign: status(report, 'scope'),
+    payment: status(report, 'settlement'),
+    approvedEdition: edition ? status(report, 'edition') : 'Unknown',
+    deliver: report?.overall === 'fail' ? 'No' : report?.overall === 'pass' && edition?.status === 'pass' ? 'Yes' : 'Review',
+  }
+}
+function exportBatch(rows: Row[], missing: string[]) {
   const data = {
     schema: 'stemproof/batch/1',
+    missingEditions: missing,
     exportedAt: new Date().toISOString(),
     total: rows.length,
     eligible: rows.filter(r => r.report?.overall === 'pass').length,
-    results: rows.map(({ name, backup, message, report }) => ({
-      name, backup: backup ? path(backup) : null, message, report: report ?? null,
+    deliverable: rows.filter(r => matrix(r.report).deliver === 'Yes').length,
+    results: rows.map(({ name, backup, message, report, frames }) => ({
+      name, frames, ...matrix(report), backup: backup ? path(backup) : null, message, report: report ?? null,
     })),
   }
   const link = document.createElement('a')
@@ -48,6 +61,7 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
   const [filter, setFilter] = useState('all')
   const [attachments, attach] = useState(new Map<File, File>())
   const [selection, choose] = useState<File[]>([])
+  const [campaign, setCampaign] = useState<{ schema: string; editions?: Request[] }>()
   const [rows, show] = useState<Row[]>([])
   const [error, fail] = useState('')
   const visible = rows.filter(row => filter === 'all' || (row.report?.overall ?? 'unknown') === filter)
@@ -65,6 +79,7 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
   const masters = selection.filter((f) => /\.wav$/i.test(f.name))
   useEffect(() => {
     show([])
+    setCampaign(undefined)
     fail('')
     if (!selection.length || !brief || !policy || !validators) return
     const controller = new AbortController()
@@ -81,6 +96,10 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
         policy: await read(policy!, 'policy', signal),
         validators: await read(validators!, 'validators', signal),
       }
+      try {
+        const parsed = JSON.parse(new TextDecoder().decode(trust.brief))
+        if (!signal.aborted) setCampaign(parsed)
+      } catch { /* Rust reports invalid briefs for each file. */ }
       for (const f of masters) {
         const name = path(f)
         const override = attachments.get(f)
@@ -92,8 +111,12 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
           if (pairs.length > 1) throw Error('Select just one matching backup.')
           const wav = await read(f, 'wav', signal)
           const backup = pairs[0] ? await read(pairs[0], 'backup', signal) : undefined
-          const { report } = await verify({ wav, backup, ...trust }, signal, get, drop)
-          row = { master: f, backup: pairs[0], name, report, message: verdict(report) }
+          const { report, audio } = await verify({ wav, backup, ...trust }, signal, get, drop)
+          const frames = audio ? audio.master.length / 2 : 0
+          const edition = report.findings.find(f => f.check === 'edition')
+          const message = report.overall !== 'pass' ? verdict(report)
+            : edition?.detail ?? 'Eligible for this brief. Load a delivery brief to confirm the edition.'
+          row = { master: f, backup: pairs[0], name, report, frames, message }
         } catch (e) {
           row = { master: f, backup: pairs[0], name, message: e instanceof Error ? e.message : 'Cannot read file.' }
         }
@@ -111,6 +134,12 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
       drop()
     }
   }, [selection, attachments, brief, policy, validators])
+  const complete = rows.length > 0 && rows.length === masters.length && ready
+  const validBrief = complete && rows.some(r => r.report?.findings.some(f => f.check === 'edition'))
+  const missing = validBrief && campaign?.schema === 'stemproof/brief/2' && Array.isArray(campaign.editions)
+    ? campaign.editions.filter(e => !rows.some(r => r.report?.context.editionDigest === e.editionDigest &&
+        r.frames === e.frames && status(r.report, 'audio') === 'Pass')).map(e => e.label)
+    : []
   function pick(input: HTMLInputElement) {
     reset(Array.from(input.files ?? []).filter((f) => /\.(wav|stpf)$/i.test(f.name)))
     input.value = ''
@@ -150,7 +179,7 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
             <option value="unknown">Unresolved</option>
           </select>}
           {rows.length > 0 && rows.length === masters.length && ready && (
-            <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => exportBatch(rows)}>
+            <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => exportBatch(rows, missing)}>
               Export combined report (JSON)
             </button>
           )}
@@ -171,10 +200,23 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
                   masters.length +
                   ' checked · ' +
                   rows.filter((r) => r.report?.overall === 'pass').length +
-                  ' eligible')}
+                  ' eligible · ' + rows.filter(r => matrix(r.report).deliver === 'Yes').length + ' ready to deliver')}
         </p>
+        {complete && campaign?.schema === 'stemproof/brief/1' && <DeliverySpec rows={rows} campaign={campaign} />}
+        {missing.length > 0 && (
+          <p className="sp-alert sp-alert-fail batch-missing" role="status">
+            Missing requested audio · {missing.join(', ')}
+          </p>
+        )}
+        {rows.length > 0 && (
+          <div className="batch-matrix-head">
+            <h3>Delivery verification matrix</h3>
+            <span className="batch-matrix-count">{visible.length} {visible.length === 1 ? 'file' : 'files'}</span>
+          </div>
+        )}
         {rows.length > 0 && !visible.length && <p>No results match this filter.</p>}
         {batchPage.items.map((r, i) => {
+          const result = matrix(r.report)
           const checkTone = (s: string): 'pass' | 'fail' | 'unknown' =>
             s === 'Pass' ? 'pass' : s === 'Fail' ? 'fail' : 'unknown'
           return (
@@ -208,11 +250,13 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
                 </div>
               </div>
               <div className="batch-row-checks">
-                <StatusBadge tone={checkTone(status(r.report, 'audio'))}>Audio · {status(r.report, 'audio')}</StatusBadge>
-                <StatusBadge tone={checkTone(status(r.report, 'settlement'))}>Payment · {status(r.report, 'settlement')}</StatusBadge>
-                <StatusBadge tone={checkTone(status(r.report, 'scope'))}>Scope · {status(r.report, 'scope')}</StatusBadge>
+                <StatusBadge tone={checkTone(result.campaign)}>Campaign &amp; rights · {result.campaign}</StatusBadge>
+                <StatusBadge tone={checkTone(result.payment)}>Payment · {result.payment}</StatusBadge>
+                <StatusBadge tone={checkTone(result.approvedEdition)}>Approved edition · {result.approvedEdition}</StatusBadge>
+                <StatusBadge tone={result.deliver === 'Yes' ? 'pass' : result.deliver === 'No' ? 'fail' : 'unknown'}>Deliver · {result.deliver}</StatusBadge>
+                <span className="batch-audio-pill">Audio · {status(r.report, 'audio')}{!!r.frames && ' · ' + Number((r.frames / 48000).toFixed(6)) + ' s'}</span>
               </div>
-              <span className="batch-row-verdict" data-pass={r.report?.overall === 'pass'}>{r.message}</span>
+              <span className="batch-row-verdict" data-pass={result.deliver === 'Yes'}>{r.message}</span>
               {r.report && r.report.overall !== 'pass' && (
                 <details>
                   <summary>Recovery steps</summary>
