@@ -862,12 +862,16 @@ jobs:
           if (Test-Path target/browser-downloads) {
             foreach ($shardDir in Get-ChildItem target/browser-downloads -Directory) {
               $shardId = ($shardDir.Name -split '-')[-1]
-              $rawSrc = Join-Path $shardDir.FullName 'target/browser-coverage/raw'
-              if (!(Test-Path $rawSrc)) { $rawSrc = Join-Path $shardDir.FullName 'raw' }
-              if (Test-Path $rawSrc) { Copy-Item (Join-Path $rawSrc '*') target/browser-coverage/raw -Force }
-              $scriptsSrc = Join-Path $shardDir.FullName 'target/browser-coverage/scripts'
-              if (!(Test-Path $scriptsSrc)) { $scriptsSrc = Join-Path $shardDir.FullName 'scripts' }
-              if (Test-Path $scriptsSrc) { Copy-Item (Join-Path $scriptsSrc '*') target/browser-coverage/scripts -Force }
+              $rawSrc = @('browser-coverage/raw', 'target/browser-coverage/raw', 'raw') |
+                ForEach-Object { Join-Path $shardDir.FullName $_ } |
+                Where-Object { Test-Path $_ } |
+                Select-Object -First 1
+              if ($rawSrc) { Copy-Item (Join-Path $rawSrc '*') target/browser-coverage/raw -Force }
+              $scriptsSrc = @('browser-coverage/scripts', 'target/browser-coverage/scripts', 'scripts') |
+                ForEach-Object { Join-Path $shardDir.FullName $_ } |
+                Where-Object { Test-Path $_ } |
+                Select-Object -First 1
+              if ($scriptsSrc) { Copy-Item (Join-Path $scriptsSrc '*') target/browser-coverage/scripts -Force }
               $pwFile = Get-ChildItem $shardDir.FullName -Recurse -File -Filter 'playwright.json' | Select-Object -First 1
               if ($pwFile) { Copy-Item -LiteralPath $pwFile.FullName -Destination (Join-Path 'target/playwright-shards' "playwright-$shardId.json") -Force }
             }
