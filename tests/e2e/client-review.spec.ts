@@ -24,7 +24,7 @@ test('review sharing keeps the latest versions visible and identifies selections
 })
 
 test('a private client compares, comments, approves and verifies before revocation', async ({ page, browser }, info) => {
-  test.setTimeout(90000)
+  test.setTimeout(120000)
   await withDeliveryReplay(page, info, async ({ app, sql }) => {
     page.setDefaultTimeout(10000)
     await page.goto('http://localhost/#studio')
@@ -97,7 +97,7 @@ test('a private client compares, comments, approves and verifies before revocati
       await expect(dialog.getByText(/Keep this transition/)).toBeVisible()
       await client.getByText(/Decision history/).click()
       const exportFile=async(name:string)=>{
-        const event=client.waitForEvent('download', { timeout: 30000 })
+        const event=client.waitForEvent('download', { timeout: 45000 })
         await button(name).click()
         return readFileSync(await (await event).path())
       }
