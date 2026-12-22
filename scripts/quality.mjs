@@ -206,7 +206,7 @@ command('Root type checking', 'pnpm exec tsc --noEmit', null, { needs: build })
 command('Workspace type checking', 'pnpm -r run typecheck', null, { needs: build })
 
 if (build.status === 'passed') {
-  for (const file of ['target/vitest-vitest.json', 'target/parity.json', 'coverage/coverage-summary.json',
+  for (const file of ['target/vitest-vitest.json', 'target/parity.json', 'coverage/unit/coverage-summary.json',
     'target/playwright.json', 'dist/benchmark.json']) rmSync(file, { force: true })
 }
 let assertions = []
@@ -219,7 +219,7 @@ const vitest = command('Vitest', suite + 'vitest -SkipBindings -Coverage', row =
   if (!results.numPassedTests || results.numPassedTests !== results.numTotalTests) row.status = 'failed'
 }, { needs: build })
 check('TypeScript coverage', row => {
-  const summary = read('coverage/coverage-summary.json')
+  const summary = read('coverage/unit/coverage-summary.json')
   const relative = Object.fromEntries(Object.entries(summary).map(([path, data]) =>
     [path.replaceAll('\\', '/').replace(process.cwd().replaceAll('\\', '/') + '/', ''), data]))
   write('coverage/coverage-summary', relative)

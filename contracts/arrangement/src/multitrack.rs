@@ -1,6 +1,30 @@
 use super::*;
 use ed25519_dalek::{Signer, SigningKey};
-use soroban_sdk::testutils::Events;
+use soroban_sdk::{Bytes, testutils::Events};
+fn private_permission_message(
+    e: &Env,
+    grant: &BytesN<32>,
+    payer: &Address,
+    terms: &BytesN<32>,
+) -> BytesN<32> {
+    let mut b = Bytes::from_slice(e, b"StemProof/v3/private_grant\0");
+    b.append(grant.as_bytes());
+    b.append(hash::account(payer).unwrap().as_bytes());
+    b.append(terms.as_bytes());
+    let inner = e.crypto().sha256(&b).to_bytes();
+    let payload = format!(
+        "Stellar Signed Message:\nStemProof: sign permission\n{}",
+        hex::encode(inner.to_array())
+    );
+    e.crypto()
+        .sha256(&Bytes::from_slice(e, payload.as_bytes()))
+        .to_bytes()
+}
+fn assert_message(actual: Bytes, expected: &BytesN<32>) {
+    let mut bytes = [0u8; 32];
+    actual.copy_into_slice(&mut bytes);
+    assert_eq!(bytes, expected.to_array());
+}
 pub(super) fn sign(e: &Env, asset: &Address, mut x: StandingItem, key: u8) -> StandingItem {
     let signer = SigningKey::from_bytes(&[key; 32]);
     x.musician = BytesN::from_array(e, signer.verifying_key().as_bytes());
@@ -23,10 +47,12 @@ fn private_permission_binds_payer_terms_and_exact_price() {
     x.allowed_flags = x.granted_flags | 1024;
     e.as_contract(&f.id, || {
         let grant = hash::standing_grant(e, &f.asset, &x).unwrap();
-        let message = hash::wallet_private(e, &grant, &f.payer, &x.terms).unwrap();
-        let mut bytes = [0; 32];
-        message.copy_into_slice(&mut bytes);
-        x.grant_signature = BytesN::from_array(e, &key.sign(&bytes).to_bytes());
+        let expected = private_permission_message(e, &grant, &f.payer, &x.terms);
+        assert_message(
+            hash::wallet_private(e, &grant, &f.payer, &x.terms).unwrap(),
+            &expected,
+        );
+        x.grant_signature = BytesN::from_array(e, &key.sign(&expected.to_array()).to_bytes());
     });
     let list = |item| soroban_sdk::vec![e, item];
     f.fund(30000000);

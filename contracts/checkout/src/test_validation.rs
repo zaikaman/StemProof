@@ -2,6 +2,7 @@ use super::{
     test::{CALLS, fixture},
     *,
 };
+use soroban_sdk::Bytes;
 use soroban_sdk::testutils::{Events, Ledger};
 
 #[test]
@@ -202,4 +203,85 @@ fn invalid_contract_id_and_scval_conversions_are_rejected() {
         .try_into()
         .unwrap();
     let _ = Key::try_from_val(&f.e, &key_val).unwrap();
+}
+
+#[test]
+fn wallet_grant_message_matches_sep53_hex_payload() {
+    let f = fixture(0);
+    let digest = BytesN::from_array(
+        &f.e,
+        &[
+            0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x10, 0x00, 0xfe, 0xdc, 0xba, 0x98,
+            0x76, 0x54, 0x32, 0x10, 0x0f, 0x1e, 0x2d, 0x3c, 0x4b, 0x5a, 0x69, 0x78, 0x87, 0x96,
+            0xa5, 0xb4, 0xc3, 0xd2,
+        ],
+    );
+    let expected_hex = "0123456789abcdef1000fedcba98765432100f1e2d3c4b5a69788796a5b4c3d2";
+    let payload = format!(
+        "Stellar Signed Message:\nStemProof: publish stem\n{}",
+        expected_hex
+    );
+    let expected =
+        f.e.crypto()
+            .sha256(&Bytes::from_slice(&f.e, payload.as_bytes()))
+            .to_bytes();
+    let actual = hash::wallet_grant(&f.e, &digest);
+    let mut bytes = [0u8; 32];
+    actual.copy_into_slice(&mut bytes);
+    assert_eq!(bytes, expected.to_array());
+}
+
+#[test]
+fn enforces_flag_boundaries_and_validity_order() {
+    let f = fixture(0);
+    let mut items = f.items.clone();
+    let mut x = items.get(2).unwrap();
+    x.allowed_flags = 255;
+    x.granted_flags = 255;
+    items.set(2, x.clone());
+    assert_eq!(validate::items(&f.e, &f.payer, &items), Ok(()));
+
+    let mut too_high = items.clone();
+    let mut bad = too_high.get(2).unwrap();
+    bad.allowed_flags = 256;
+    too_high.set(2, bad);
+    assert_eq!(
+        validate::items(&f.e, &f.payer, &too_high),
+        Err(Error::InvalidItems)
+    );
+
+    let mut reversed = f.items.clone();
+    let mut bad = reversed.get(2).unwrap();
+    bad.valid_from = bad.valid_until + 1;
+    reversed.set(2, bad);
+    assert_eq!(
+        validate::items(&f.e, &f.payer, &reversed),
+        Err(Error::InvalidItems)
+    );
+
+    let mut zero_price = f.items.clone();
+    let mut bad = zero_price.get(2).unwrap();
+    bad.price = 0;
+    bad.min_price = 0;
+    zero_price.set(2, bad);
+    assert_eq!(
+        validate::items(&f.e, &f.payer, &zero_price),
+        Err(Error::InvalidItems)
+    );
+
+    // A self-owned slot and an external slot cannot share a musician.
+    let mut mixed = f.items.clone();
+    let mut self_slot = mixed.get(0).unwrap();
+    self_slot.payee = f.payer.clone();
+    self_slot.price = 0;
+    self_slot.source = BytesN::from_array(&f.e, &[31; 32]);
+    mixed.set(0, self_slot.clone());
+    let mut external = mixed.get(1).unwrap();
+    external.musician = self_slot.musician.clone();
+    external.source = BytesN::from_array(&f.e, &[32; 32]);
+    mixed.set(1, external);
+    assert_eq!(
+        validate::items(&f.e, &f.payer, &mixed),
+        Err(Error::InvalidItems)
+    );
 }

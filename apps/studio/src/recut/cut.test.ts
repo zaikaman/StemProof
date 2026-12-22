@@ -35,5 +35,8 @@ test('a track touching the boundary is excluded and cannot be silently dropped',
   expect(selected.tracks[2]).toEqual({ ...recipe.tracks[2], startFrame: 0 })
 })
 test.each([[-1, 1], [NaN, 1], [1, 1], [1, 0], [0.5, 4], [1, 2.4], [0, 720001]])(
-  'reject invalid interval [%i, %i)', (start, end) => expect(() => cut(recipe, start, end)).toThrow(),
+  'reject invalid interval [%i, %i)', (start, end) =>
+    expect(() => cut(recipe, start, end)).toThrow(
+      'Choose a nonempty range of whole frames inside the original master.',
+    ),
 )

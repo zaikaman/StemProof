@@ -172,6 +172,98 @@ fn self_owned_slots_allow_zero_price_and_require_at_least_one_paid_external_slot
 }
 
 #[test]
+fn enforces_item_count_and_flag_boundaries() {
+    let f = fixture(0);
+    let mut list = Vec::new(&f.e);
+    for i in 0..MAX_LICENSES {
+        let mut x = f.items.get(0).unwrap();
+        x.slot = i;
+        x.source = BytesN::from_array(&f.e, &[i as u8; 32]);
+        list.push_back(x);
+    }
+    assert_eq!(validate::items(&f.e, &f.payer, &list), Ok(()));
+    let mut over = list.clone();
+    let mut extra = over.get(0).unwrap();
+    extra.slot = MAX_LICENSES;
+    extra.source = BytesN::from_array(&f.e, &[200; 32]);
+    over.push_back(extra);
+    assert_eq!(
+        validate::items(&f.e, &f.payer, &over),
+        Err(Error::InvalidItems)
+    );
+
+    let base = || {
+        let mut items = f.items.clone();
+        for (i, source) in [10u8, 11, 12].iter().enumerate() {
+            let mut x = items.get(i as u32).unwrap();
+            x.source = BytesN::from_array(&f.e, &[*source; 32]);
+            items.set(i as u32, x);
+        }
+        items
+    };
+    let mut public_max = base();
+    let mut x = public_max.get(2).unwrap();
+    x.allowed_flags = 1023;
+    x.granted_flags = 1023;
+    public_max.set(2, x.clone());
+    assert_eq!(validate::items(&f.e, &f.payer, &public_max), Ok(()));
+
+    let mut private_max = base();
+    let mut x = private_max.get(2).unwrap();
+    x.allowed_flags = 2047;
+    x.granted_flags = 1023;
+    x.musician = hash::account(&x.payee).unwrap();
+    private_max.set(2, x.clone());
+    assert_eq!(validate::items(&f.e, &f.payer, &private_max), Ok(()));
+
+    let mut allowed_too_high = private_max.clone();
+    let mut bad = allowed_too_high.get(2).unwrap();
+    bad.allowed_flags = 2048;
+    allowed_too_high.set(2, bad);
+    assert_eq!(
+        validate::items(&f.e, &f.payer, &allowed_too_high),
+        Err(Error::InvalidItems)
+    );
+
+    let mut private_mismatch = private_max.clone();
+    let mut bad = private_mismatch.get(2).unwrap();
+    bad.granted_flags = 126;
+    private_mismatch.set(2, bad);
+    assert_eq!(
+        validate::items(&f.e, &f.payer, &private_mismatch),
+        Err(Error::InvalidItems)
+    );
+
+    let mut private_wrong_musician = private_max.clone();
+    let mut bad = private_wrong_musician.get(2).unwrap();
+    bad.musician = BytesN::from_array(&f.e, &[99; 32]);
+    private_wrong_musician.set(2, bad);
+    assert_eq!(
+        validate::items(&f.e, &f.payer, &private_wrong_musician),
+        Err(Error::InvalidItems)
+    );
+
+    let mut private_wrong_price = private_max.clone();
+    let mut bad = private_wrong_price.get(2).unwrap();
+    bad.price = bad.min_price + 1;
+    private_wrong_price.set(2, bad);
+    assert_eq!(
+        validate::items(&f.e, &f.payer, &private_wrong_price),
+        Err(Error::InvalidItems)
+    );
+
+    let mut private_self_owned = private_max.clone();
+    let mut bad = private_self_owned.get(2).unwrap();
+    let payer = bad.payee.clone();
+    bad.price = 0;
+    private_self_owned.set(2, bad);
+    assert_eq!(
+        validate::items(&f.e, &payer, &private_self_owned),
+        Err(Error::InvalidItems)
+    );
+}
+
+#[test]
 fn invalid_constructor_and_scval_conversions_fail_closed() {
     use soroban_sdk::{TryFromVal, xdr::ScVal};
     let f = fixture(0);
@@ -216,10 +308,19 @@ fn wallet_account_payee_uses_wallet_grant_message() {
     );
     f.e.as_contract(&f.id, || {
         let grant = hash::standing_grant(&f.e, &f.asset, &x).unwrap();
+        let payload = format!(
+            "Stellar Signed Message:\nStemProof: publish stem\n{}",
+            hex::encode(grant.to_array())
+        );
+        let expected =
+            f.e.crypto()
+                .sha256(&soroban_sdk::Bytes::from_slice(&f.e, payload.as_bytes()))
+                .to_bytes();
         let message = hash::wallet_grant(&f.e, &grant);
         let mut bytes = [0; 32];
         message.copy_into_slice(&mut bytes);
-        x.grant_signature = BytesN::from_array(&f.e, &key.sign(&bytes).to_bytes());
+        assert_eq!(bytes, expected.to_array());
+        x.grant_signature = BytesN::from_array(&f.e, &key.sign(&expected.to_array()).to_bytes());
     });
     let mut items = f.items.clone();
     items.set(0, x);

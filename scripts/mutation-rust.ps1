@@ -12,6 +12,7 @@ param(
     [double]$MinScore = 0
 )
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
 Set-Location "$PSScriptRoot/.."
 
 function Stop-Setup($reason) {

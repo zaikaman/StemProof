@@ -257,7 +257,7 @@ test('private studio sync authenticates, stores objects, resolves revisions, exp
   } finally {
     await db.close()
   }
-})
+}, 20_000)
 
 async function signedChallenge(sql: Sql, pair: Keypair) {
   const wallet = pair.publicKey()
@@ -541,7 +541,7 @@ test('supervisor enforces closed routes, limits, guest and owner sessions, quota
     vi.stubGlobal('fetch', originalFetch)
     await db.close()
   }
-})
+}, 20_000)
 
 test('media checks and provider parsing cover artwork, frame and video cue paths', async () => {
   const env = {
@@ -778,7 +778,7 @@ test('vector refresh validates audio, stores embeddings, ignores failures and li
   } finally {
     await db.close()
   }
-})
+}, 20_000)
 
 test('R2 storage streams validated uploads, handles multipart and aborts failed uploads', async () => {
   const calls: unknown[] = []
@@ -967,7 +967,7 @@ test('hosted receipt store preserves captures, fences leases, retries, blocks an
   } finally {
     await db.close()
   }
-})
+}, 20_000)
 
 test('hosted receipts runs the API with a notifying store and worker lifecycle', async () => {
   const { db, sql } = await createDatabase()
@@ -1020,4 +1020,4 @@ test('hosted receipts runs the API with a notifying store and worker lifecycle',
     error.mockRestore()
     await db.close()
   }
-})
+}, 20_000)

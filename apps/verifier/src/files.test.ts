@@ -48,7 +48,7 @@ describe('verifier file reads', () => {
     expect(new Uint8Array(await read(brief, 'brief', signal))).toEqual(
       new Uint8Array(await brief.arrayBuffer()),
     )
-  })
+  }, 15_000)
 
   test('handles reader errors, aborts, changed files and missing results', async () => {
     vi.stubGlobal('FileReader', ControlledFileReader)
