@@ -329,8 +329,7 @@ async function insert(
   const preview = synthesizePreviewWav(audio)
   const checksum = createHash('sha256').update(preview).digest('hex')
   try {
-    await storage.put(key, audio)
-    await storage.put(previewKey, preview)
+    await Promise.all([storage.put(key, audio), storage.put(previewKey, preview)])
     const save = async (tx: postgres.Sql | postgres.TransactionSql) => {
       if (stem.replacesStemId) {
         const [old] = await tx`select active from catalog_stems where id=${stem.replacesStemId}
@@ -396,6 +395,7 @@ export async function seedRecordings(sql: postgres.Sql, storage: Storage, deploy
     select grant_signature,bpm from catalog_stems where checkout_contract=${deployment.checkout} and seeded=true
   `
   const known = new Map(existing.map(row => [row.grant_signature,row.bpm]))
+  const missing: { audio: string, metadata: Record<string, unknown> }[] = []
   for (const {audio, ...metadata} of rows) {
     const bytes = file('fixtures/' + seedAudio.parse(audio))
     const stem = validateRecording(metadata, bytes, deployment)
@@ -410,9 +410,23 @@ export async function seedRecordings(sql: postgres.Sql, storage: Storage, deploy
       }
       continue
     }
-    try { await insert(sql,storage,stem,bytes,true) }
-    catch (e) { if (!(e instanceof Error && 'code' in e && e.code === '23505')) throw e }
+    missing.push({ audio, metadata })
   }
+  let next = 0
+  await Promise.all(Array.from({ length: Math.min(4, missing.length) }, async () => {
+    while (next < missing.length) {
+      const { audio, metadata } = missing[next++]!
+      const bytes = file('fixtures/' + seedAudio.parse(audio))
+      const stem = validateRecording(metadata, bytes, deployment)
+      try { await insert(sql, storage, stem, bytes, true) }
+      catch (e) {
+        if (!(e instanceof Error && 'code' in e && e.code === '23505')) {
+          next = missing.length
+          throw e
+        }
+      }
+    }
+  }))
   for (const [wallet,{name,genres}] of profiles) {
     const description = demoBios.get(name)
     if (!description) continue

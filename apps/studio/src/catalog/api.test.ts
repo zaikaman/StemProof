@@ -1,0 +1,226 @@
+import { readFileSync } from 'node:fs'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { initSync } from '@stemproof/generated/stemproof.js'
+import type { PayoutWallet } from '@stemproof/stellar'
+import {
+  assertListed,
+  authorize,
+  authorizeUnlist,
+  download,
+  enc,
+  filterStemsLocally,
+  hex,
+  history,
+  issue,
+  publish,
+  record,
+  request,
+  requestWithMeta,
+  seconds,
+  unlistStem,
+  updateMusicianProfile,
+  utc,
+  type Stem,
+  type StemFilter,
+} from './api'
+
+const originalFetch = globalThis.fetch
+const seeds = JSON.parse(readFileSync('fixtures/catalog.json', 'utf8')) as Array<Record<string, unknown>>
+const stems = seeds.map(s => ({
+  ...s,
+  id: String(s.grantSignature),
+  seeded: true,
+  active: true,
+  frames: 720_000,
+})) as unknown as Stem[]
+const wallet = {
+  account: 'G' + 'A'.repeat(55),
+  signMessage: vi.fn(async (message: string) => 'signed:' + message),
+  signApproval: vi.fn(),
+  sign: vi.fn(),
+} as unknown as PayoutWallet
+
+beforeAll(() => {
+  initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
+})
+
+afterEach(() => {
+  globalThis.fetch = originalFetch
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+function mockFetch(handler: (url: string, init: RequestInit) => Response | Promise<Response>) {
+  const calls: Array<{ url: string; init: RequestInit }> = []
+  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    calls.push({ url, init: init ?? {} })
+    return handler(url, init ?? {})
+  }) as unknown as typeof fetch
+  return calls
+}
+
+function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...headers },
+  })
+}
+
+describe('catalog request helpers', () => {
+  test('parses metadata headers and reports response errors', async () => {
+    let calls = mockFetch(() => json({ ok: true }, 200, { 'X-Total-Count': '12', 'X-Has-More': '1' }))
+    expect(await requestWithMeta('stems')).toEqual({ data: { ok: true }, totalCount: 12, hasMore: true })
+    expect(calls[0]!.url).toBe('/api/v2/stems')
+    expect(calls[0]!.init.method).toBeUndefined()
+
+    calls = mockFetch(() => json({ ok: true }, 200, { 'X-Total-Count': 'x', 'X-Has-More': '0' }))
+    expect(await requestWithMeta('stems', 'body', 'PUT', '/api/v3/'))
+      .toEqual({ data: { ok: true }, totalCount: null, hasMore: false })
+    expect(calls[0]!.url).toBe('/api/v3/stems')
+    expect(calls[0]!.init).toMatchObject({ method: 'PUT', body: 'body', cache: 'no-store', credentials: 'omit', redirect: 'error' })
+
+    mockFetch(() => json({ ok: true }, 200, { 'X-Total-Count': '3', 'X-Has-More': 'yes' }))
+    expect((await requestWithMeta('stems')).hasMore).toBeNull()
+    mockFetch(() => json({ ok: true }))
+    expect(await request('stems')).toEqual({ ok: true })
+
+    const cases: Array<[number, string, string]> = [
+      [403, 'stems', 'Wallet authorization failed.'],
+      [400, 'stems', 'Check the submitted details'],
+      [413, 'reviews', 'Review too large.'],
+      [413, 'stems', 'Upload exceeds 24 MiB.'],
+      [409, 'permissions', 'This request is pending'],
+      [409, 'sync/open', 'passphrase-protected copy'],
+      [409, 'stems', 'This record already exists'],
+      [500, 'stems', 'Catalog unavailable.'],
+    ]
+    for (const [status, path, message] of cases) {
+      mockFetch(() => new Response('{}\n', { status, headers: { 'Content-Type': 'application/json' } }))
+      await expect(request(path)).rejects.toThrow(message)
+    }
+    mockFetch(() => new Response('text', { status: 200, headers: { 'Content-Type': 'text/plain' } }))
+    await expect(request('stems')).rejects.toThrow('Catalog unavailable.')
+  })
+
+  test('encodes data, errors and UTC values consistently', () => {
+    expect(enc({ a: 1 })).toEqual(new TextEncoder().encode('{"a":1}'))
+    expect(hex(new Uint8Array([0, 15, 255]))).toBe('000fff')
+    expect(issue(new Error('broken'))).toBe('broken')
+    expect(issue('broken')).toBe('Could not validate the signed evidence.')
+    expect(utc(Date.UTC(2026, 0, 2, 3, 4, 5))).toBe('2026-01-02T03:04')
+    expect(seconds('2026-01-02T03:04')).toBe(String(Date.UTC(2026, 0, 2, 3, 4) / 1000))
+  })
+
+  test('downloads files through a temporary link', () => {
+    const click = vi.fn()
+    const revoke = vi.fn()
+    const links: Array<{ href: string; download: string; click: () => void }> = []
+    vi.stubGlobal('document', {
+      createElement: () => {
+        const link = { href: '', download: '', click }
+        links.push(link)
+        return link
+      },
+    })
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: revoke })
+    vi.useFakeTimers()
+    try {
+      download('one.bin', new Blob(['x']))
+      download('two.bin', new Uint8Array([1, 2]))
+      download('three.bin', new Uint8Array([3]).buffer)
+      expect(links.map(l => l.download)).toEqual(['one.bin', 'two.bin', 'three.bin'])
+      expect(click).toHaveBeenCalledTimes(3)
+      vi.advanceTimersByTime(30000)
+      expect(revoke).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('stem filtering', () => {
+  test('filters every field and combines text and inactive rules', () => {
+    const all = filterStemsLocally(stems, {})
+    expect(all.length).toBe(stems.length)
+    expect(filterStemsLocally([{ ...stems[0]!, active: false, grant: { ...stems[0]!.grant, payee: wallet.account } }], { payee: wallet.account })).toHaveLength(0)
+    expect(filterStemsLocally([{ ...stems[0]!, active: false, grant: { ...stems[0]!.grant, payee: wallet.account } }], { payee: wallet.account, includeInactive: true })).toHaveLength(1)
+    expect(filterStemsLocally(stems, { slot: stems[0]!.grant.slot }).every(s => s.grant.slot === stems[0]!.grant.slot)).toBe(true)
+    const genre = stems.find(s => s.genre)?.genre ?? 'Electronic'
+    expect(filterStemsLocally(stems, { genre: '  ' + genre.toUpperCase() + ' ' }).length).toBeGreaterThan(0)
+    expect(filterStemsLocally(stems, { genre: 'NoSuchGenre' })).toEqual([])
+    const withBpm = stems.find(s => typeof s.bpm === 'number')!
+    expect(filterStemsLocally(stems, { bpmMin: withBpm.bpm! }).length).toBeGreaterThan(0)
+    expect(filterStemsLocally(stems, { bpmMax: withBpm.bpm! }).length).toBeGreaterThan(0)
+    expect(filterStemsLocally([{ ...stems[0]!, bpm: null }], { bpmMin: 1 })).toEqual([])
+    const withoutBpm = { ...stems[0]! }
+    delete withoutBpm.bpm
+    expect(filterStemsLocally([withoutBpm], { bpmMax: 200 })).toEqual([])
+    const keyed = stems.find(s => s.musicalKey)!
+    expect(filterStemsLocally(stems, { key: keyed.musicalKey!.toLowerCase() }).some(s => s.id === keyed.id)).toBe(true)
+    expect(filterStemsLocally([{ ...stems[0]!, musicalKey: null }], { key: 'C' })).toEqual([])
+    const price = stems.map(s => BigInt(s.grant.minPrice)).sort((a, b) => a < b ? -1 : a > b ? 1 : 0)[0]!
+    const under = filterStemsLocally(stems, { priceMax: String(price) })
+    expect(under.length).toBeGreaterThan(0)
+    expect(under.every(s => BigInt(s.grant.minPrice) <= price)).toBe(true)
+    expect(filterStemsLocally(stems, { flags: 1 }).every(s => (s.grant.allowedFlags & 1) === 1)).toBe(true)
+    expect(filterStemsLocally(stems, { payee: stems[0]!.grant.payee }).every(s => s.grant.payee === stems[0]!.grant.payee)).toBe(true)
+    expect(filterStemsLocally(stems, { q: ' ' + stems[0]!.title.slice(0, 3) + ' ' }).some(s => s.id === stems[0]!.id)).toBe(true)
+    expect(filterStemsLocally(stems, { q: 'definitely-no-match' })).toEqual([])
+    expect(filterStemsLocally([{ ...stems[0]!, tags: ['tag-one'] }], { q: 'tag-one' })).toHaveLength(1)
+    const emptyFilter: StemFilter = {}
+    expect(filterStemsLocally(stems, emptyFilter)).toHaveLength(stems.length)
+  })
+})
+
+describe('wallet authorization and catalog mutations', () => {
+  test('authorizes signed challenges and rejects invalid ones', async () => {
+    const nonce = 'a'.repeat(64)
+    const message = ['StemProof: authorize unlist_stem', wallet.account, 'stem-1', nonce].join('\n')
+    let calls = mockFetch(() => json({ nonceId: 'nonce-1', nonce, message }))
+    const proof = await authorizeUnlist(wallet, 'stem-1')
+    expect(proof).toEqual({ nonceId: 'nonce-1', signature: 'signed:' + message })
+    expect(calls[0]!.url).toBe('/api/v2/auth/nonce')
+
+    mockFetch(() => json({ nonceId: 'nonce-1', nonce: 'short', message }))
+    await expect(authorize(wallet, 'unlist_stem', 'stem-1')).rejects.toThrow('Invalid wallet challenge.')
+    mockFetch(() => json({ nonceId: 'nonce-1', nonce, message: 'wrong' }))
+    await expect(authorize(wallet, 'unlist_stem', 'stem-1')).rejects.toThrow('Invalid wallet challenge.')
+  })
+
+  test('unlists, updates profiles, checks listings, publishes and records orders', async () => {
+    const nonce = 'b'.repeat(64)
+    const message = ['StemProof: authorize unlist_stem', wallet.account, 'stem-1', nonce].join('\n')
+    let calls = mockFetch((url) => {
+      if (url.endsWith('/auth/nonce')) return json({ nonceId: 'n', nonce, message })
+      return json({ id: 'published-1' })
+    })
+    await unlistStem(wallet, 'stem-1', true)
+    expect(calls.some(c => c.url === '/api/v3/stems/stem-1/unlist')).toBe(true)
+
+    const message2 = ['StemProof: authorize update_profile', wallet.account, wallet.account, nonce].join('\n')
+    calls = mockFetch((url) => {
+      if (url.endsWith('/auth/nonce')) return json({ nonceId: 'n2', nonce, message: message2 })
+      return json({ ok: true })
+    })
+    await updateMusicianProfile(wallet, { displayName: 'Artist', bio: 'Bio', genres: ['Jazz'] })
+    expect(calls.some(c => c.url === '/api/v2/musicians/' + wallet.account && c.init.method === 'PUT')).toBe(true)
+
+    mockFetch(() => json(stems))
+    await assertListed(stems)
+    await expect(assertListed([{ ...stems[0]!, grantSignature: '0'.repeat(128) }]))
+      .rejects.toThrow('is no longer listed. Choose another Drums recording.')
+
+    calls = mockFetch(() => json({ id: 'published-1' }))
+    const meta = { title: 'T', artistName: 'A', agreement: 'terms', grant: stems[0]!.grant, grantSignature: stems[0]!.grantSignature }
+    expect(await publish(meta as never, new Uint8Array([1]))).toBe('published-1')
+    expect(calls[0]!.url).toBe('/api/v2/stems')
+    expect(calls[0]!.init.body).toBeInstanceOf(FormData)
+
+    calls = mockFetch(() => json({ ok: true }))
+    await record({} as never, 'tx', ['s'])
+    await history(wallet.account)
+    expect(calls[0]!.url).toBe('/api/v2/orders')
+    expect(calls[1]!.url).toBe('/api/v2/orders?payer=' + encodeURIComponent(wallet.account))
+  })
+})

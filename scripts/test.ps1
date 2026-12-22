@@ -3,6 +3,7 @@ param(
     [ValidateSet('all','cargo','vitest','signing','replay','service','browser','testnet')]
     [string]$Suite = 'all',
     [switch]$SkipBindings,
+    [switch]$Coverage,
     [switch]$SkipBuild,
     [string]$Shard = '',
     [ValidateRange(1,16)]
@@ -25,7 +26,7 @@ if ($Suite -eq 'testnet') {
     exit $LASTEXITCODE
 }
 
-$forbidden = '^(STELLAR_|SOROBAN_|STEMPROOF_|EXNODE_)|(^|_)(RPC_URL|PRIVATE_KEY|SECRET_KEY|WALLET_SEED|WALLET_SECRET|LIVE_KEY|TESTNET_KEY|SECRET_SEED|SKIP_VERIFICATION|BYPASS_VERIFICATION|SKIP_VERIFY|BYPASS_VERIFY|DISABLE_VERIFICATION)$'
+$forbidden = '^(STELLAR_|SOROBAN_|STEMPROOF_(?!COVERAGE$|BROWSER_COVERAGE$)|EXNODE_)|(^|_)(RPC_URL|PRIVATE_KEY|SECRET_KEY|WALLET_SEED|WALLET_SECRET|LIVE_KEY|TESTNET_KEY|SECRET_SEED|SKIP_VERIFICATION|BYPASS_VERIFICATION|SKIP_VERIFY|BYPASS_VERIFY|DISABLE_VERIFICATION)$'
 if (Get-ChildItem Env: | Where-Object Name -Match $forbidden) {
     Stop-Setup 'Remove live configuration, keys and verification overrides from the test environment'
 }
@@ -73,7 +74,21 @@ if ($Suite -in 'all','cargo') {
     if ($LASTEXITCODE) { Stop-Setup 'Check Cargo.lock and run cargo fetch --locked online' }
     Run-Check pwsh @('-NoProfile','-File','tests/setup/testnet.ps1')
     Run-Check pwsh @('-NoProfile','-File','tests/setup/runner.ps1')
-    Run-Check cargo @('test','--workspace','--locked','--offline')
+    if ($Coverage) {
+        $tools = Join-Path $env:LOCALAPPDATA 'StemProof/tools/bin'
+        if (Test-Path -LiteralPath $tools) { $env:PATH = "$tools;$env:PATH" }
+        if (!(Get-Command cargo-llvm-cov -ErrorAction SilentlyContinue)) {
+            Stop-Setup 'Install cargo-llvm-cov into %LOCALAPPDATA%\StemProof\tools\bin or PATH'
+        }
+        $covDir = 'dist/quality/coverage'
+        New-Item -ItemType Directory -Force $covDir | Out-Null
+        Run-Check cargo @('llvm-cov','--offline','--locked','--workspace','--no-report')
+        Run-Check cargo @('llvm-cov','report','--json','--summary-only','--output-path',"$covDir/rust-coverage.json")
+        Run-Check cargo @('llvm-cov','report','--lcov','--output-path',"$covDir/rust.lcov")
+        Run-Check cargo @('llvm-cov','report','--summary-only')
+    } else {
+        Run-Check cargo @('test','--workspace','--locked','--offline')
+    }
 }
 if ($Suite -eq 'cargo') { exit 0 }
 if ((!(Test-Path node_modules/.bin/vitest) -and !(Test-Path node_modules/.bin/vitest.cmd)) -or !(Get-Command pnpm -ErrorAction SilentlyContinue)) {
@@ -83,6 +98,9 @@ if ($Suite -in 'all','vitest','signing','service','replay') {
     if ($Suite -ne 'service' -and !$SkipBindings) { Run-Check pnpm @('bindings') }
     $options = @('exec','vitest','run',"--maxWorkers=$Workers")
     if ($Suite -notin 'all','vitest') { $options += @('--project',$Suite) }
+    if ($Coverage) {
+        $options += @('--coverage','--coverage.reporter=json','--coverage.reporter=json-summary','--coverage.reportsDirectory=coverage/unit')
+    }
     $report="target/vitest-$Suite.json"
     New-Item -ItemType Directory -Force target | Out-Null
     Run-Check pnpm ($options + @('--reporter=default','--reporter=json',"--outputFile.json=$report"))

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { initSync, review } from '@stemproof/generated/stemproof.js'
+import { verify, type Report } from '../../sdk/index.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'stemproof-negative-'))
 const read = (file: string) => readFileSync('fixtures/' + file)
@@ -53,10 +54,16 @@ function rebuild(x: Inputs) {
 }
 const flip = (hex: string) => (hex.startsWith('0') ? '1' : '0') + hex.slice(1)
 const rows: string[] = []
+const observe = ({ overall, findings }: Report) => ({
+  overall, findings: findings.map(({ check, reason, status }) => ({ check, reason, status })),
+})
+type Observation = ReturnType<typeof observe>
+const cases: object[] = []
 initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true })
   writeFileSync('dist/adversarial.tsv', rows.join('\n') + '\n')
+  writeFileSync('target/parity.json', JSON.stringify(cases))
 })
 function mutation(
   name: string,
@@ -94,12 +101,26 @@ function mutation(
         ],
         { encoding: 'utf8', timeout: 30000 },
       )
+      const evidence = {
+        name, wavSha256: sha(wav), briefSha256: sha(brief), policySha256: sha(policy), validatorsSha256: sha(validators),
+        expected: { check, reason, status: expected },
+        cliExit: result.status, cli: null as Observation | null,
+        wasm: null as Observation | null, sdk: null as Observation | null,
+        status: 'failed',
+      }
+      cases.push(evidence)
       const native = JSON.parse(result.stdout)
+      evidence.cli = observe(native)
       const { report } = JSON.parse(review(wav, undefined, brief, policy, validators))
+      evidence.wasm = observe(report)
+      const sdk = verify({ wav, brief, policy, validators })
+      evidence.sdk = observe(sdk)
       expect(result.status).toBe(expected === 'unknown' ? 2 : expected==='pass'?0:1)
       expect(report).toStrictEqual(native)
+      expect(sdk).toStrictEqual(native)
       expect(report.overall).toBe(expected)
       expect(report.findings).toContainEqual(expect.objectContaining({ check, reason, status: expected }))
+      evidence.status = 'passed'
       rows.push(
         [
           name,

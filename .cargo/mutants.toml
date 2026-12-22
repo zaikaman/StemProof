@@ -1,0 +1,14 @@
+# Offline, reproducible mutation testing configuration for StemProof.
+# Run via `pnpm mutation:rust` or `pwsh -NoProfile -File scripts/mutation-rust.ps1`.
+additional_cargo_args = ["--offline", "--locked"]
+exclude_globs = [
+  "**/tests/**",
+  "**/test*.rs",
+  "**/examples/**",
+]
+output = "dist/quality/mutation"
+copy_target = false
+copy_vcs = false
+gitignore = true
+minimum_test_timeout = 30
+timeout_multiplier = 4.0

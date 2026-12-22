@@ -9,7 +9,11 @@ export async function withDeliveryReplay(page: Page, info: TestInfo, run: (state
   await build({
     define: { 'process.env.NODE_ENV': JSON.stringify('production') },
     configFile: 'apps/studio/vite.config.ts', logLevel: 'error',
-    build: { outDir, lib: { entry: 'apps/studio/test/delivery-replay.jsx', formats: ['es'], cssFileName: 'replay', fileName: () => 'entry.js' } },
+    build: {
+      outDir,
+      lib: { entry: 'apps/studio/test/delivery-replay.jsx', formats: ['es'], cssFileName: 'replay', fileName: () => 'entry.js' },
+      ...(process.env.STEMPROOF_COVERAGE || process.env.STEMPROOF_BROWSER_COVERAGE ? { sourcemap: 'inline' as const, minify: false } : {}),
+    },
   })
   const { app, files, db, sql } = await studioCatalog(true)
   const previews = new Set<string>(), originals = new Set<string>()

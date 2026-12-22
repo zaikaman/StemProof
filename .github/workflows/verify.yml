@@ -9,46 +9,6 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  rust-checks:
-    if: github.ref == 'refs/heads/main'
-    runs-on: windows-2025
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Cache Rust toolchain
-        id: rustup-cache
-        uses: actions/cache@v4
-        with:
-          path: ~\.rustup\toolchains\1.93.0-x86_64-pc-windows-msvc
-          key: rustup-windows-${{ hashFiles('rust-toolchain.toml') }}
-      - name: Install Rust toolchain
-        if: steps.rustup-cache.outputs.cache-hit != 'true'
-        run: rustup toolchain install --no-self-update
-      - name: Cache Cargo registry and build artifacts
-        uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: rust-checks
-          cache-on-failure: true
-      - name: Fetch locked Cargo dependencies
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          rustup show active-toolchain
-          cargo fetch --locked
-      - name: Format, clippy, and Cargo tests
-        env:
-          CARGO_NET_OFFLINE: 'true'
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          cargo fmt --all -- --check
-          cargo clippy --offline --locked --workspace --all-targets -- -D warnings
-          ./scripts/test.ps1 -Suite cargo
-
   build-windows:
     if: github.ref == 'refs/heads/main'
     runs-on: windows-2025
@@ -83,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~\AppData\Local\StemProof\tools\bin
-          key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
+          key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-llvm-cov-0.9.4-mutants-27.1.0-v1
       - name: Fetch locked Cargo dependencies
         run: |
           $ErrorActionPreference = 'Stop'
@@ -96,26 +56,54 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           pnpm install --frozen-lockfile --prefer-offline
           $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
-          if (!(Test-Path -LiteralPath "$tools/stellar.exe") -or !(Test-Path -LiteralPath "$tools/wasm-bindgen.exe")) {
+          if (!(Test-Path -LiteralPath "$tools/stellar.exe") -or !(Test-Path -LiteralPath "$tools/wasm-bindgen.exe") -or !(Test-Path -LiteralPath "$tools/cargo-llvm-cov.exe") -or !(Test-Path -LiteralPath "$tools/cargo-mutants.exe")) {
             foreach ($tool in @(
-              @('stellar/stellar-cli','v30.0.1','stellar-cli-30.0.1','stellar.exe','5511d1c40f733b936bb6cd61d9296c318581b2fffc534402d0be0aea3a2427e3'),
-              @('wasm-bindgen/wasm-bindgen','0.2.130','wasm-bindgen-0.2.130','wasm-bindgen.exe','844d23f1b56097549b936dd2e0d561fadebc1e8c9e985d5068b6b919654104ad')
+              @('stellar/stellar-cli','v30.0.1','stellar-cli-30.0.1-x86_64-pc-windows-msvc.tar.gz','stellar.exe','5511d1c40f733b936bb6cd61d9296c318581b2fffc534402d0be0aea3a2427e3'),
+              @('wasm-bindgen/wasm-bindgen','0.2.130','wasm-bindgen-0.2.130-x86_64-pc-windows-msvc.tar.gz','wasm-bindgen.exe','844d23f1b56097549b936dd2e0d561fadebc1e8c9e985d5068b6b919654104ad'),
+              @('taiki-e/cargo-llvm-cov','v0.9.4','cargo-llvm-cov-x86_64-pc-windows-msvc.tar.gz','cargo-llvm-cov.exe','143edde62449357235268790a7a30577636d977100e37e5177b91ded2c84389f'),
+              @('sourcefrog/cargo-mutants','v27.1.0','cargo-mutants-x86_64-pc-windows-msvc.zip','cargo-mutants.exe','2a2f00e47d4b458262a41501b0820aa26015fd35779903d2c8b30b2993f36791')
             )) {
-              $archive = "$($tool[2])-x86_64-pc-windows-msvc.tar.gz"
-              Invoke-WebRequest "https://github.com/$($tool[0])/releases/download/$($tool[1])/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
-              if ((Get-FileHash "$env:RUNNER_TEMP/$archive").Hash -ne $tool[4]) { throw 'Tool hash mismatch' }
-              tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
-              Get-ChildItem $env:RUNNER_TEMP -Filter $tool[3] -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
+              $binPath = Join-Path $tools $tool[3]
+              if (Test-Path -LiteralPath $binPath) { continue }
+              $archive = $tool[2]
+              $archivePath = Join-Path $env:RUNNER_TEMP $archive
+              $extractDir = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetFileNameWithoutExtension($tool[3]) + '-extract')
+              Invoke-WebRequest "https://github.com/$($tool[0])/releases/download/$($tool[1])/$archive" -OutFile $archivePath
+              if ((Get-FileHash $archivePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $tool[4]) { throw "Tool hash mismatch for $archive" }
+              if (Test-Path -LiteralPath $extractDir) { Remove-Item -Recurse -Force $extractDir }
+              New-Item -ItemType Directory -Force $extractDir | Out-Null
+              if ($archive.EndsWith('.zip')) {
+                Expand-Archive -Path $archivePath -DestinationPath $extractDir -Force
+              } else {
+                tar -xzf $archivePath -C $extractDir
+              }
+              Get-ChildItem $extractDir -Filter $tool[3] -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
             }
           }
-      - name: Build release artifacts, verify licenses, and rehearse Phase 2
+      - name: Install offline browser test runtime
+        run: pnpm exec playwright install --only-shell chromium
+      - name: Verify submission candidate
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: pnpm quality
+      - name: Publish quality report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stemproof-quality-${{ github.sha }}
+          path: dist/quality/
+          retention-days: 90
+          if-no-files-found: error
+      - name: Show quality report in run summary
+        if: always() && hashFiles('dist/quality/report.md') != ''
+        run: Get-Content dist/quality/report.md -Raw | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+      - name: Verify licenses and rehearse Phase 2
         env:
           CARGO_NET_OFFLINE: 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH"
-          pnpm build
           ./scripts/licenses.ps1 -Destination "$env:RUNNER_TEMP/notices"
           ./scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust
       - name: Upload verified build artifacts
@@ -210,6 +198,8 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item -LiteralPath target/release/stemproof -Destination dist/stemproof -Force
       - name: Install pnpm dependencies and build web test product
+        env:
+          STEMPROOF_COVERAGE: '1'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -282,7 +272,14 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           pnpm exec tsc --noEmit
           pnpm -r run typecheck
-          ./scripts/test.ps1 -Suite vitest -SkipBindings
+          ./scripts/test.ps1 -Suite vitest -SkipBindings -Coverage
+      - name: Upload unit coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-coverage
+          path: coverage/unit
+          retention-days: 1
+          if-no-files-found: error
 
   playwright:
     if: github.ref == 'refs/heads/main'
@@ -341,10 +338,64 @@ jobs:
         if: matrix.shard == 1
         run: node demo.mjs -BrowserCheck -Port 5307
       - name: Run Playwright E2E shard ${{ matrix.shard }}/6
+        env:
+          STEMPROOF_COVERAGE: '1'
+          STEMPROOF_BROWSER_COVERAGE: '1'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           ./scripts/test.ps1 -Suite browser -SkipBuild -Shard "${{ matrix.shard }}/6" -Workers 2
+      - name: Upload browser coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-coverage-${{ matrix.shard }}
+          path: target/browser-coverage
+          retention-days: 1
+          if-no-files-found: error
+
+  coverage:
+    if: github.ref == 'refs/heads/main'
+    needs: [build-web, vitest-checks, playwright]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Download unit coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: unit-coverage
+          path: coverage/unit
+      - name: Download browser coverage shards
+        uses: actions/download-artifact@v4
+        with:
+          pattern: browser-coverage-*
+          path: target/browser-shards
+      - name: Install pnpm dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Merge coverage and enforce thresholds
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Force target/browser-coverage/raw, target/browser-coverage/scripts | Out-Null
+          if (!(Test-Path target/browser-shards)) { throw 'Missing browser coverage shards' }
+          foreach ($shard in Get-ChildItem target/browser-shards -Directory) {
+            foreach ($part in 'raw', 'scripts') {
+              $source = Join-Path $shard.FullName $part
+              if (Test-Path $source) {
+                Copy-Item (Join-Path $source '*') (Join-Path target/browser-coverage $part) -Force
+              }
+            }
+          }
+          node scripts/coverage-merge.mjs
 
   workspace:
     if: github.ref == 'refs/heads/main'
@@ -456,6 +507,76 @@ jobs:
             node scripts/build-offline.ts --verifier-only
           }
           ./apps/workspace-service/test.ps1 -Suite $env:WORKSPACE_SUITE
+
+  mutation:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Cache Rust toolchain
+        id: rustup-cache
+        uses: actions/cache@v4
+        with:
+          path: ~\.rustup\toolchains\1.93.0-x86_64-pc-windows-msvc
+          key: rustup-windows-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install Rust toolchain
+        if: steps.rustup-cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-release
+          save-if: false
+      - name: Cache pinned build tools
+        id: tools-cache
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\StemProof\tools\bin
+          key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-llvm-cov-0.9.4-mutants-27.1.0-v1
+      - name: Fetch locked Cargo dependencies and install cargo-mutants
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo fetch --locked
+          pnpm install --frozen-lockfile --prefer-offline
+          $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
+          if (!(Test-Path -LiteralPath "$tools/cargo-mutants.exe")) {
+            $archive = 'cargo-mutants-x86_64-pc-windows-msvc.zip'
+            $archivePath = Join-Path $env:RUNNER_TEMP $archive
+            $extractDir = Join-Path $env:RUNNER_TEMP 'cargo-mutants-extract'
+            Invoke-WebRequest "https://github.com/sourcefrog/cargo-mutants/releases/download/v27.1.0/$archive" -OutFile $archivePath
+            if ((Get-FileHash $archivePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne '2a2f00e47d4b458262a41501b0820aa26015fd35779903d2c8b30b2993f36791') { throw 'Tool hash mismatch for cargo-mutants' }
+            New-Item -ItemType Directory -Force $extractDir | Out-Null
+            Expand-Archive -Path $archivePath -DestinationPath $extractDir -Force
+            Get-ChildItem $extractDir -Filter 'cargo-mutants.exe' -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
+          }
+      - name: Run Rust contract mutation tests
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          ./scripts/mutation-rust.ps1 -Package stemproof-checkout,stemproof-arrangement-checkout -Jobs 2 -Output dist/quality/mutation/rust
+      - name: Run TypeScript critical-module mutation tests
+        run: pnpm mutation:ts
+      - name: Upload mutation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stemproof-mutation-${{ github.sha }}
+          path: dist/quality/mutation/
+          retention-days: 90
+          if-no-files-found: error
 
   collector:
     if: github.ref == 'refs/heads/main'

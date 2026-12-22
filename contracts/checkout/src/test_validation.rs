@@ -173,3 +173,33 @@ fn self_owned_slots_allow_zero_price_and_require_at_least_one_paid_external_slot
         Err(Error::InvalidItems)
     );
 }
+
+#[test]
+fn invalid_contract_id_and_scval_conversions_are_rejected() {
+    use soroban_sdk::{TryFromVal, xdr::ScVal};
+    let f = fixture(0);
+    assert_eq!(
+        f.e.as_contract(&f.id, || hash::contract_id(&f.payer)),
+        Err(Error::InvalidItems)
+    );
+    let item = f.items.get(0).unwrap();
+    let item_val: ScVal = (&item).try_into().unwrap();
+    let _: ScVal = item.clone().try_into().unwrap();
+    assert_eq!(
+        StandingItem::try_from_val(&f.e, &item_val).unwrap().slot,
+        item.slot
+    );
+    let marker = Marker {
+        digest: f.digest.clone(),
+        ledger: 101,
+    };
+    let marker_val: ScVal = (&marker).try_into().unwrap();
+    let _: ScVal = marker.clone().try_into().unwrap();
+    assert_eq!(Marker::try_from_val(&f.e, &marker_val).unwrap(), marker);
+    let key = Key::Order(f.payer.clone(), f.oid.clone());
+    let key_val: ScVal = (&key).try_into().unwrap();
+    let _: ScVal = Key::Order(f.payer.clone(), f.oid.clone())
+        .try_into()
+        .unwrap();
+    let _ = Key::try_from_val(&f.e, &key_val).unwrap();
+}

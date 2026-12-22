@@ -1,4 +1,8 @@
 use super::*;
+#[cfg(any(test, feature = "private-offers"))]
+const MAX_ALLOWED_FLAGS: u32 = 2047;
+#[cfg(not(any(test, feature = "private-offers")))]
+const MAX_ALLOWED_FLAGS: u32 = 1023;
 pub fn items(e: &Env, payer: &Address, items: &Vec<StandingItem>) -> Result<(), Error> {
     hash::account(payer)?;
     if items.is_empty() || items.len() > MAX_LICENSES {
@@ -10,12 +14,7 @@ pub fn items(e: &Env, payer: &Address, items: &Vec<StandingItem>) -> Result<(), 
         hash::account(&x.payee)?;
         let self_owned = x.payee == *payer;
         if x.slot != i as u32
-            || x.allowed_flags
-                > if cfg!(any(test, feature = "private-offers")) {
-                    2047
-                } else {
-                    1023
-                }
+            || x.allowed_flags > MAX_ALLOWED_FLAGS
             || (cfg!(any(test, feature = "private-offers"))
                 && x.allowed_flags & 1024 != 0
                 && (self_owned

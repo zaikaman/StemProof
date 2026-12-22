@@ -1,0 +1,138 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ARRANGEMENT, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+
+const mocks = vi.hoisted(() => ({
+  apps: [] as Array<{
+    all: ReturnType<typeof vi.fn>
+    route: ReturnType<typeof vi.fn>
+    handlers: Record<string, (c: unknown) => unknown>
+  }>,
+  collectors: [] as Array<{ fetch: ReturnType<typeof vi.fn> }>,
+  catalog: vi.fn(),
+  hostedReceipts: vi.fn(),
+  seedArrangementStems: vi.fn(async () => {}),
+  supervisor: vi.fn(() => ({ fetch: vi.fn() })),
+  supervisorApp: { fetch: vi.fn() },
+  supervisorConfig: vi.fn(() => ({ config: true })),
+}))
+
+vi.mock('./catalog.ts', () => ({
+  catalog: mocks.catalog,
+  seedArrangementStems: mocks.seedArrangementStems,
+}))
+vi.mock('./hostedReceipts.ts', () => ({ hostedReceipts: mocks.hostedReceipts }))
+vi.mock('./supervisor.ts', () => ({ supervisor: mocks.supervisor }))
+vi.mock('./config.ts', () => ({ supervisorConfig: mocks.supervisorConfig }))
+
+import { workspace } from './workspace'
+
+const sql = { sql: true } as never
+const storage = { storage: true } as never
+const signal = new AbortController().signal
+
+function context(url: string, profile?: string) {
+  return {
+    req: {
+      url,
+      raw: new Request(url),
+      param: (name: string) => (name === 'profile' ? profile : undefined),
+    },
+    notFound: () => new Response('not found', { status: 404 }),
+  }
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  mocks.apps = []
+  mocks.collectors = []
+  mocks.seedArrangementStems.mockResolvedValue(undefined)
+  mocks.supervisorConfig.mockReturnValue({ config: true })
+  const supervisorApp = { fetch: vi.fn(async () => new Response('supervisor')) }
+  mocks.supervisorApp = supervisorApp
+  mocks.supervisor.mockReturnValue(supervisorApp)
+  mocks.catalog.mockImplementation(() => {
+    const handlers: Record<string, (c: unknown) => unknown> = {}
+    const app = {
+      handlers,
+      all: vi.fn((path: string, handler: (c: unknown) => unknown) => {
+        handlers[path] = handler
+      }),
+      route: vi.fn(),
+    }
+    mocks.apps.push(app)
+    return app
+  })
+  mocks.hostedReceipts.mockImplementation(async () => {
+    const collector = { fetch: vi.fn(async (request: Request) => new Response('collector:' + new URL(request.url).pathname)) }
+    mocks.collectors.push(collector)
+    return collector
+  })
+})
+
+describe('workspace service composition', () => {
+  it('seeds catalogs, mounts v2/v3 routes and dispatches v1 receipt profiles', async () => {
+    const app = await workspace(sql, storage, 'https://origin.test', signal)
+    expect(mocks.seedArrangementStems).toHaveBeenCalledWith(sql, storage)
+    expect(mocks.catalog).toHaveBeenNthCalledWith(1, sql, storage, 'https://origin.test')
+    expect(mocks.catalog).toHaveBeenNthCalledWith(2, sql, storage, 'https://origin.test', ARRANGEMENT)
+    expect(mocks.catalog).toHaveBeenNthCalledWith(3, sql, storage, 'https://origin.test', previous)
+    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(1, sql, 'https://origin.test', signal)
+    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(2, sql, 'https://origin.test', signal, {
+      profile: previous.epoch,
+      checkout: previous.checkout,
+    })
+    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(3, sql, 'https://origin.test', signal, {
+      profile: ARRANGEMENT.epoch,
+      checkout: ARRANGEMENT.checkout,
+    })
+    expect(mocks.supervisor).toHaveBeenCalledWith(sql, 'https://origin.test', { config: true }, signal)
+    expect(mocks.apps[0]!.route).toHaveBeenCalledWith('/api/v3/supervisor', mocks.supervisorApp)
+    expect(app).toBe(mocks.apps[0])
+
+    const handlers = mocks.apps[0]!.handlers
+    const arrangements = mocks.apps[1]!
+    const historical = mocks.apps[2]!
+    arrangements.handlers['/x'] = () => {}
+    // Give arrangements/historical fetching mock behavior.
+    const arrangementApp = { fetch: vi.fn(async (request: Request) => new Response('arrangements:' + new URL(request.url).pathname)) }
+    const historicalApp = { fetch: vi.fn(async (request: Request) => new Response('historical:' + new URL(request.url).pathname)) }
+    // Replace catalog app methods via closures? The route handler uses captured apps' fetch.
+    // Since catalog mock returns apps without fetch, add fetch to the captured app objects.
+    Object.assign(mocks.apps[1]!, arrangementApp)
+    Object.assign(mocks.apps[2]!, historicalApp)
+
+    // history route forwards allowed paths and rejects others.
+    const history = handlers['/api/v3/history/*']!
+    const denied = await history(context('https://origin.test/api/v3/history/unknown'))
+    expect((denied as Response).status).toBe(404)
+    const forwarded = await history(context('https://origin.test/api/v3/history/orders?limit=1'))
+    expect(await (forwarded as Response).text()).toBe('historical:/api/v2/orders')
+    const originalAudio = await history(
+      context('https://origin.test/api/v3/history/stems/00000000-0000-0000-0000-000000000000/original'),
+    )
+    expect(await (originalAudio as Response).text()).toBe(
+      'historical:/api/v2/stems/00000000-0000-0000-0000-000000000000/original',
+    )
+
+    // v3 route rewrites to v2 for arrangements.
+    const v3 = handlers['/api/v3/*']!
+    const v3Response = await v3(context('https://origin.test/api/v3/stems?slot=0'))
+    expect(await (v3Response as Response).text()).toBe('arrangements:/api/v2/stems')
+
+    // v1 receipts route selects default, historical and new collectors.
+    const receipts = handlers['/v1/receipts/:profile/*']!
+    expect(await (await receipts(context('https://origin.test/v1/receipts/other/x', 'other')) as Response).text()).toBe(
+      'collector:/v1/receipts/other/x',
+    )
+    expect(
+      await (await receipts(context('https://origin.test/v1/receipts/p/x', previous.epoch)) as Response).text(),
+    ).toBe('collector:/v1/receipts/p/x')
+    expect(
+      await (await receipts(context('https://origin.test/v1/receipts/p/x', ARRANGEMENT.epoch)) as Response).text(),
+    ).toBe('collector:/v1/receipts/p/x')
+    expect(mocks.collectors[0]!.fetch).toHaveBeenCalledTimes(1)
+    expect(mocks.collectors[1]!.fetch).toHaveBeenCalledTimes(1)
+    expect(mocks.collectors[2]!.fetch).toHaveBeenCalledTimes(1)
+  })
+})

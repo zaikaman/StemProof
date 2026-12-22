@@ -11,6 +11,13 @@ import {
 import { CheckoutError } from './errors.ts'
 import { purchase } from '../../../fixtures/receipts/a/order.json'
 
+const network = vi.hoisted(() => ({ checkNetwork: vi.fn(), rpcServer: vi.fn() }))
+vi.mock('./network.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./network.ts')>()),
+  checkNetwork: network.checkNetwork,
+  rpcServer: network.rpcServer,
+}))
+
 const controls = vi.hoisted(()=>({
   init:vi.fn(), fetchAddress:vi.fn(), getAddress:vi.fn(), getNetwork:vi.fn(),
   signTransaction:vi.fn(), signMessage:vi.fn(), disconnect:vi.fn(),
@@ -210,4 +217,89 @@ test('connectWallet attaches detected wrong-network details to CheckoutError on 
   } finally {
     await wallet.disconnect()
   }
+})
+
+test('wallet balance, funding, signature validation and non-varial connections', async () => {
+  const pair = Keypair.random()
+  const entries = vi.fn(async () => ({ entries: [{ val: { type: 'account', account: { balance: { toString: () => '5000000' } } } }] }))
+  network.checkNetwork.mockResolvedValue(1)
+  network.rpcServer.mockReturnValue({ getLedgerEntries: entries })
+  controls.fetchAddress.mockResolvedValue({ address: pair.publicKey() })
+  controls.signTransaction.mockResolvedValue({ signedTxXdr: 'signed' })
+  const changed = vi.fn()
+
+  const wallet = await connectWallet(changed, 'xbull')
+  try {
+    await expect(wallet.balance()).resolves.toBe('5000000')
+    await expect(wallet.funded()).resolves.toBe(true)
+    entries.mockResolvedValue({ entries: [] } as never)
+    await expect(wallet.balance()).resolves.toBeNull()
+    await expect(wallet.funded()).resolves.toBe(false)
+    await expect(wallet.sign('envelope')).resolves.toBe('signed')
+    await expect(wallet.signApproval('manage listing', 'not-a-digest')).rejects.toThrow(/WalletRefused/)
+    await wallet.sign('envelope')
+  } finally {
+    await wallet.disconnect()
+    await wallet.disconnect()
+  }
+
+  controls.fetchAddress.mockRejectedValueOnce(new Error('denied'))
+  await expect(connectWallet(changed, 'xbull')).rejects.toThrow(/WalletRefused/)
+
+  // Mid-session failed verification invalidates and surfaces WalletChanged.
+  controls.fetchAddress.mockResolvedValue({ address: pair.publicKey() })
+  controls.getAddress.mockResolvedValue({ address: pair.publicKey() })
+  controls.getNetwork.mockResolvedValueOnce({ networkPassphrase: Networks.TESTNET })
+  const active = await connectWallet(changed)
+  controls.getNetwork.mockRejectedValueOnce(new Error('rpc down'))
+  await expect(active.balance()).rejects.toThrow(/WalletChanged/)
+})
+
+test('wallet detection handles rejected and slow wallet probes and module networks', async () => {
+  controls.fetchAddress.mockClear()
+  controls.isAvailable.mockImplementationOnce(() => Promise.reject(new Error('missing')))
+  const failed = await detectWallets()
+  expect(failed.find((wallet) => wallet.id === 'varial')?.available).toBe(false)
+
+  const empty = await (async () => {
+    controls.isAvailable.mockResolvedValueOnce(true)
+    controls.getNetwork.mockResolvedValueOnce({})
+    return detectWallets()
+  })()
+  expect(empty.find((wallet) => wallet.id === 'varial')?.network).toBeNull()
+
+  controls.isAvailable.mockImplementationOnce(() => Promise.reject(new Error('missing')))
+  await expect(readWalletNetwork('varial')).resolves.toBeNull()
+
+  vi.useFakeTimers()
+  try {
+    controls.isAvailable.mockImplementationOnce(() => new Promise(() => {}))
+    const slowProbe = detectWallets()
+    await vi.advanceTimersByTimeAsync(1100)
+    const probed = await slowProbe
+    expect(probed.find((wallet) => wallet.id === 'varial')?.available).toBe(false)
+
+    controls.isAvailable.mockResolvedValueOnce(true)
+    controls.getNetwork.mockImplementationOnce(() => new Promise(() => {}))
+    const slowNetwork = detectWallets()
+    await vi.advanceTimersByTimeAsync(1300)
+    const resolved = await slowNetwork
+    expect(resolved.find((wallet) => wallet.id === 'varial')?.network).toBeNull()
+
+    controls.isAvailable.mockImplementationOnce(() => new Promise(() => {}))
+    const slowRead = readWalletNetwork('varial')
+    await vi.advanceTimersByTimeAsync(1100)
+    await expect(slowRead).resolves.toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('fundTestnetAccount returns friendbot response status', async () => {
+  const spy = vi.spyOn(globalThis, 'fetch')
+  spy.mockResolvedValueOnce(new Response('ok', { status: 200 }))
+  await expect(fundTestnetAccount(Keypair.random().publicKey())).resolves.toBe(true)
+  spy.mockResolvedValueOnce(new Response('down', { status: 503 }))
+  await expect(fundTestnetAccount(Keypair.random().publicKey())).resolves.toBe(false)
+  spy.mockRestore()
 })

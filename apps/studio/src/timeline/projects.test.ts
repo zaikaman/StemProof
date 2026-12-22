@@ -1,6 +1,45 @@
 import 'fake-indexeddb/auto'
-import { expect, test } from 'vitest'
-import { archiveMix, fresh, list, projectWriter, read, recordingStorage, removeMix, ProjectConflict } from './projects'
+import { expect, test, vi } from 'vitest'
+import { archiveMix, committed, fresh, list, openMixDatabase, projectWriter, read, recordingStorage, removeMix, result, selectMixDatabase, ProjectConflict } from './projects'
+
+test('database and transaction failures reject and recover', async () => {
+  const open = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+    const req = { error: new Error('open failed'), onerror: null, onsuccess: null, onupgradeneeded: null } as unknown as IDBOpenDBRequest
+    queueMicrotask(() => (req.onerror as (() => void) | null)?.())
+    return req
+  })
+  await expect(openMixDatabase()).rejects.toThrow('open failed')
+  selectMixDatabase(undefined)
+  await expect(list()).rejects.toThrow('open failed')
+  open.mockRestore()
+  expect(await list()).toEqual([])
+
+  const failed = { error: new Error('request failed'), result: undefined } as unknown as {
+    error: Error
+    onerror: (() => void) | null
+  }
+  const pending = result(failed as unknown as IDBRequest<unknown>)
+  failed.onerror?.()
+  await expect(pending).rejects.toThrow('request failed')
+
+  const tx = { error: new Error('tx failed') } as unknown as { error: Error; onabort: (() => void) | null }
+  const done = committed(tx as unknown as IDBTransaction)
+  tx.onabort?.()
+  await expect(done).rejects.toThrow('tx failed')
+})
+
+test('archiving the active mix activates the newest remaining mix', async () => {
+  const first = fresh()
+  const second = fresh()
+  const third = fresh()
+  await projectWriter()(first)
+  await projectWriter()(second)
+  await projectWriter()(third)
+  await read(first.id, true)
+  await archiveMix(first.id, 1, true)
+  expect([second.id, third.id]).toContain((await read())?.project.id)
+  for (const row of await list()) await removeMix(row)
+})
 
 test('deletion preserves references across versions and projects and blocks stale writers', async () => {
   const first = fresh()

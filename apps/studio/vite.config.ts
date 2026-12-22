@@ -23,6 +23,9 @@ export default defineConfig(({ mode }) => ({
     },
   },
   plugins: [react(), tailwindcss()],
+  build: {
+    ...(process.env.STEMPROOF_COVERAGE ? { sourcemap: 'inline' as const, minify: false } : {}),
+  },
   server: {
     proxy: {
       '/v1/receipts': {target:process.env.WORKSPACE_API_ORIGIN || 'http://127.0.0.1:8788',changeOrigin:false},

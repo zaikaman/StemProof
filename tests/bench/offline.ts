@@ -13,6 +13,11 @@ const browser = await chromium.launch()
 const cdp = await browser.newBrowserCDPSession()
 const context = await browser.newContext({ offline: true, serviceWorkers: 'block' })
 const requests: string[] = []
+let sockets = 0
+await context.routeWebSocket(/.*/, socket => {
+  sockets++
+  return socket.close()
+})
 await context.route(/^https?:/, (route) => {
   requests.push(route.request().resourceType())
   return route.abort()
@@ -176,11 +181,12 @@ try {
   }, { code: readFileSync(join(dir, 'worker.js'), 'utf8'), recipe: Array.from(recipe), frames })
   expect(new Set(longMix.map(r => r.hash)).size).toBe(1)
   expect(longMix[2]!.wasmMiB).toBe(longMix[1]!.wasmMiB)
-  expect(requests).toEqual([])
   const report = {
     cpu: cpus()[0]?.model,
     ramGiB: Math.round(totalmem() / 2 ** 30),
     browser: browser.version(),
+    httpRequests: requests.length,
+    webSockets: sockets,
     cold,
     first,
     warm,
@@ -195,6 +201,8 @@ try {
   }
   console.log(report)
   writeFileSync('dist/benchmark.json', JSON.stringify(report, null, 2))
+  expect(requests).toEqual([])
+  expect(sockets).toBe(0)
 } finally {
   await browser.close()
   rmSync(dir, { force: true, recursive: true })

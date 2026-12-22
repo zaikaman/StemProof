@@ -1,0 +1,424 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PayoutWallet } from '@stemproof/stellar'
+
+const mocks = vi.hoisted(() => ({
+  orders: {
+    add: vi.fn(),
+    update: vi.fn(),
+    where: vi.fn(),
+  },
+  transaction: vi.fn(),
+  marker: vi.fn(),
+  recoverHash: vi.fn(),
+  simulate: vi.fn(),
+  checkFunding: vi.fn(),
+  inspect: vi.fn(),
+  broadcast: vi.fn(),
+  lookup: vi.fn(),
+  paymentSummary: vi.fn(),
+  rpcHead: vi.fn(),
+  checkRecipe: vi.fn(),
+  validateOrder: vi.fn(),
+  renderMix: vi.fn(),
+  editionDigest: vi.fn(),
+  deliveryContext: vi.fn(),
+  encodeArrangement: vi.fn(),
+  randomId: vi.fn(),
+  cut: vi.fn(),
+  signApproval: vi.fn(),
+  signWallet: vi.fn(),
+  receiptRegister: vi.fn(),
+  receiptStatus: vi.fn(),
+  receiptBundle: vi.fn(),
+  verifyReceipt: vi.fn(),
+  assertListed: vi.fn(),
+  originals: vi.fn(),
+  record: vi.fn(),
+  trust: vi.fn(),
+  write: vi.fn(),
+  resolveCheckoutBrief: vi.fn(),
+  blocked: vi.fn(),
+  buildCheckoutItems: vi.fn(),
+  selectionWarnings: vi.fn(),
+}))
+
+vi.mock('../orders/db', () => ({ db: { orders: mocks.orders, transaction: mocks.transaction } }))
+vi.mock('@stemproof/stellar', () => ({
+  StrKey: { decodeEd25519PublicKey: () => new Uint8Array([1, 2, 3]) },
+  marker: mocks.marker,
+  recoverHash: mocks.recoverHash,
+  simulate: mocks.simulate,
+  checkFunding: mocks.checkFunding,
+  inspect: mocks.inspect,
+  broadcast: mocks.broadcast,
+  lookup: mocks.lookup,
+  paymentSummary: mocks.paymentSummary,
+  rpcServer: () => ({ getLatestLedger: mocks.rpcHead }),
+}))
+vi.mock('@stemproof/generated/stemproof.js', () => ({
+  checkRecipe: mocks.checkRecipe,
+  validateOrder: mocks.validateOrder,
+  renderMix: mocks.renderMix,
+  editionDigest: mocks.editionDigest,
+  DeliveryContext: mocks.deliveryContext,
+}))
+vi.mock('../timeline/recipe', () => ({ encodeArrangement: mocks.encodeArrangement }))
+vi.mock('../orders/project', () => ({ randomId: mocks.randomId }))
+vi.mock('../recut/cut', () => ({ cut: mocks.cut, SIX_SECONDS: 6 }))
+vi.mock('../receipts/client', () => ({
+  ReceiptClient: class {
+    register = mocks.receiptRegister
+    status = mocks.receiptStatus
+    bundle = mocks.receiptBundle
+  },
+}))
+vi.mock('../receipts/verify', () => ({ verifyReceipt: mocks.verifyReceipt }))
+vi.mock('./api', () => ({
+  assertListed: mocks.assertListed,
+  enc: (value: unknown) => new TextEncoder().encode(JSON.stringify(value)),
+  hex: (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''),
+  originals: mocks.originals,
+  record: mocks.record,
+  TESTNET: { networkId: 'net', checkout: 'checkout', nativeSac: 'sac', epoch: 'profile', networkPassphrase: 'Test SDF Network ; September 2015' },
+  trust: mocks.trust,
+}))
+vi.mock('../export/validate', () => ({ write: mocks.write }))
+vi.mock('../export/eligibility', () => ({}))
+vi.mock('./brief', () => ({ resolveCheckoutBrief: mocks.resolveCheckoutBrief }))
+vi.mock('./rules', () => ({
+  blocked: mocks.blocked,
+  buildCheckoutItems: mocks.buildCheckoutItems,
+  selectionWarnings: mocks.selectionWarnings,
+  isSelfOwned: () => false,
+  effectivePriceStroops: () => '1',
+  pricingSummary: () => ({}),
+}))
+
+import { checkout, exportEdition, recover, sign } from './payment'
+
+const wallet = { account: 'GPAYER', signApproval: mocks.signApproval, sign: mocks.signWallet } as unknown as PayoutWallet & { signApproval: ReturnType<typeof vi.fn>; sign: ReturnType<typeof vi.fn> }
+const brief = {
+  schema: 'stemproof/brief/1',
+  useCode: 1,
+  campaignId: 'camp1',
+  recipientId: 'recp1',
+  label: 'Client / Campaign',
+  useAt: '1800000000',
+}
+
+function stem(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'stem-1',
+    title: 'Warm Drums',
+    agreement: 'Terms',
+    grant: {
+      validFrom: '1700000000',
+      validUntil: '1900000000',
+      allowedFlags: 127,
+      source: 'hash1',
+    },
+    ...overrides,
+  } as never
+}
+
+const policies = () => ({
+  policy: new TextEncoder().encode(JSON.stringify({ lastLedger: 100 })),
+  validators: new Uint8Array([9]),
+})
+
+const journal = (overrides: Record<string, unknown> = {}) => ({
+  account: 'GPAYER',
+  txHash: 'txhash',
+  digest: 'digest',
+  expires: 1900000000,
+  brief,
+  mix: { tracks: [], clips: [] },
+  stems: [stem()],
+  order: {
+    profile: 'profile',
+    purchase: {
+      payer: 'GPAYER',
+      orderId: 'order-1',
+      items: [
+        { source: 'hash1', payee: 'payee1', price: '10000000' },
+        { source: 'hash2', payee: 'payee2', price: '10000000' },
+        { source: 'hash3', payee: 'payee3', price: '10000000' },
+      ],
+    },
+    privateTerms: [
+      { editor: 'editor', flags: 127 },
+      { editor: 'editor2', flags: 63 },
+      { editor: 'editor3', flags: 63 },
+    ],
+  },
+  setup: policies(),
+  created: 1700000000000,
+  masters: [
+    { digest: 'hash1', pcm: new Uint8Array([1]), frames: 48 },
+    { digest: 'hash2', pcm: new Uint8Array([2]), frames: 48 },
+    { digest: 'hash3', pcm: new Uint8Array([3]), frames: 48 },
+  ],
+  ...overrides,
+}) as never
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  ;(wallet as unknown as { signApproval: ReturnType<typeof vi.fn>; sign: ReturnType<typeof vi.fn> }).signApproval.mockImplementation(async () => 'sig')
+  ;(wallet as unknown as { signApproval: ReturnType<typeof vi.fn>; sign: ReturnType<typeof vi.fn> }).sign.mockImplementation(async () => 'signed')
+  mocks.orders.add.mockResolvedValue(undefined)
+  mocks.orders.update.mockResolvedValue(undefined)
+  mocks.orders.where.mockReturnValue({
+    equals: () => ({
+      filter: (fn: (row: Record<string, unknown>) => boolean) => ({
+        count: async () => {
+          fn({ attempt: undefined, expired: undefined })
+          fn({ attempt: { stage: 'confirmed' }, expired: false })
+          return 0
+        },
+      }),
+    }),
+  })
+  mocks.transaction.mockImplementation(async (_mode: unknown, _table: unknown, fn: () => Promise<unknown>) => fn())
+  mocks.marker.mockResolvedValue({ state: 'absent', closeTime: 0 })
+  mocks.recoverHash.mockResolvedValue({ stage: 'confirmed', ledger: 10 })
+  mocks.simulate.mockResolvedValue({ envelopeXdr: 'xdr', maxTime: 12345 })
+  mocks.checkFunding.mockResolvedValue({ ledger: 5, balance: '100' })
+  mocks.inspect.mockReturnValue({ txHash: 'txhash' })
+  mocks.broadcast.mockResolvedValue(undefined)
+  mocks.lookup.mockResolvedValue({ stage: 'confirmed', ledger: 10 })
+  mocks.rpcHead.mockResolvedValue({ sequence: 10 })
+  mocks.validateOrder.mockReturnValue('digest')
+  mocks.renderMix.mockReturnValue({ info: JSON.stringify({ hash: 'master-hash' }), free: vi.fn() })
+  mocks.editionDigest.mockReturnValue(new Uint8Array([4, 5]))
+  mocks.encodeArrangement.mockReturnValue(new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0]))
+  mocks.randomId.mockReturnValue('rand-1')
+  mocks.cut.mockReturnValue({ tracks: [], clips: [] })
+  mocks.receiptRegister.mockResolvedValue({ state: 'available' })
+  mocks.receiptStatus.mockResolvedValue({ state: 'available' })
+  mocks.receiptBundle.mockResolvedValue(new Uint8Array([6]))
+  mocks.assertListed.mockResolvedValue(undefined)
+  mocks.originals.mockResolvedValue([
+    { digest: 'hash1', pcm: new Uint8Array([1]), frames: 48 },
+    { digest: 'hash2', pcm: new Uint8Array([2]), frames: 48 },
+    { digest: 'hash3', pcm: new Uint8Array([3]), frames: 48 },
+  ])
+  mocks.record.mockResolvedValue(undefined)
+  mocks.trust.mockResolvedValue(policies())
+  mocks.write.mockReturnValue(new Uint8Array([7]))
+  mocks.resolveCheckoutBrief.mockReturnValue(brief)
+  mocks.blocked.mockReturnValue([])
+  mocks.selectionWarnings.mockReturnValue([])
+  mocks.buildCheckoutItems.mockReturnValue([{ slot: 0, price: '10000000' }])
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('catalog payment checkout and recovery', () => {
+  it('checks out, journals and broadcasts orders', async () => {
+    const result = await checkout(
+      wallet,
+      [stem()],
+      [{ frames: 48000 } as never],
+      { tracks: [], clips: [] } as never,
+      'Client',
+      'Campaign',
+      '1700000000',
+      '1900000000',
+      true,
+    )
+    expect(result).toMatchObject({ txHash: 'txhash', digest: 'digest', account: 'GPAYER' })
+    expect(mocks.orders.add).toHaveBeenCalledWith(expect.objectContaining({ txHash: 'txhash' }))
+    expect(mocks.assertListed).toHaveBeenCalledTimes(2)
+    expect(mocks.buildCheckoutItems).toHaveBeenCalledWith(
+      expect.any(Array),
+      [127],
+      [expect.objectContaining({ initialRecipe: null, campaignId: 'camp1' })],
+      'GPAYER',
+    )
+    expect(mocks.checkRecipe).toHaveBeenCalled()
+
+    // Rule warnings block checkout.
+    mocks.blocked.mockReturnValueOnce(['blocked right'])
+    await expect(
+      checkout(wallet, [stem()], [], { tracks: [], clips: [] } as never, 'Client', 'Campaign', '1700000000', '1900000000', false),
+    ).rejects.toThrow('blocked right')
+    mocks.selectionWarnings.mockReturnValueOnce(['duplicate payee'])
+    await expect(
+      checkout(wallet, [stem()], [], { tracks: [], clips: [] } as never, 'Client', 'Campaign', '1700000000', '1900000000', false),
+    ).rejects.toThrow('duplicate payee')
+
+    // Brief outside license window.
+    mocks.resolveCheckoutBrief.mockReturnValueOnce({ ...brief, useAt: '100' })
+    await expect(
+      checkout(wallet, [stem()], [], { tracks: [], clips: [] } as never, 'Client', 'Campaign', '1700000000', '1900000000', false),
+    ).rejects.toThrow("The client brief's intended use date must fall inside every recording's license window.")
+
+    // Policy near expiry.
+    mocks.checkFunding.mockResolvedValueOnce({ ledger: 99, balance: '100' })
+    await expect(
+      checkout(wallet, [stem()], [], { tracks: [], clips: [] } as never, 'Client', 'Campaign', '1700000000', '1900000000', false),
+    ).rejects.toThrow('The review policy is close to expiry.')
+
+    // Pending order conflict.
+    mocks.orders.where.mockReturnValueOnce({
+      equals: () => ({
+        filter: () => ({ count: async () => 1 }),
+      }),
+    })
+    await expect(
+      checkout(wallet, [stem()], [], { tracks: [], clips: [] } as never, 'Client', 'Campaign', '1700000000', '1900000000', false),
+    ).rejects.toThrow('Resume the pending transaction before paying again.')
+
+    // Broadcast errors are ignored after journaling.
+    mocks.broadcast.mockRejectedValueOnce(new Error('timeout'))
+    await expect(
+      checkout(wallet, [stem()], [], { tracks: [], clips: [] } as never, 'Client', 'Campaign', '1700000000', '1900000000', false),
+    ).resolves.toMatchObject({ txHash: 'txhash' })
+  })
+
+  it('recovers confirmed orders, expired orders and archive evidence', async () => {
+    const status = vi.fn()
+    const show = vi.fn()
+    const signal = new AbortController().signal
+
+    // Already expired.
+    await recover(journal({ expired: true }), wallet, signal, show, status)
+    expect(status).toHaveBeenCalledWith('The transaction expired without settling.')
+
+    // Failed stage still reports then throws.
+    mocks.lookup.mockResolvedValueOnce({ stage: 'failed', ledger: 10 })
+    await expect(recover(journal(), wallet, signal, show, status)).rejects.toThrow(
+      'Transaction failed. No musician payouts settled.',
+    )
+    expect(mocks.record).not.toHaveBeenCalled()
+
+    // Confirmed with local proof.
+    await recover(journal({ proof: new Uint8Array([1]) }), wallet, signal, show, status)
+    expect(mocks.verifyReceipt).toHaveBeenCalled()
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ proof: expect.any(Uint8Array) }))
+    expect(status).toHaveBeenLastCalledWith('Offline evidence verified')
+
+    // Confirmed without proof: archive bundle fetched.
+    await recover(journal(), wallet, signal, show, status)
+    expect(mocks.receiptRegister).toHaveBeenCalledWith('profile', 'txhash', signal)
+    expect(mocks.receiptBundle).toHaveBeenCalledWith('profile', 'txhash', signal)
+    expect(mocks.orders.update).toHaveBeenCalledWith('txhash', { proof: expect.any(Uint8Array) })
+
+    // Archive pending review.
+    mocks.receiptRegister.mockResolvedValueOnce({ state: 'blocked' })
+    await expect(recover(journal(), wallet, signal, show, status)).rejects.toThrow('Archive pending review.')
+
+    // Unexpected bundle type.
+    mocks.receiptRegister.mockResolvedValueOnce({ state: 'available' })
+    mocks.receiptBundle.mockResolvedValueOnce('not-bytes')
+    await expect(recover(journal(), wallet, signal, show, status)).rejects.toThrow('Expected an archive proof.')
+
+    // Absent marker after expiry marks expired.
+    mocks.lookup.mockResolvedValueOnce(null)
+    mocks.marker.mockResolvedValueOnce({ state: 'absent', closeTime: 9999999999 })
+    await recover(journal({ expires: 1 }), wallet, signal, show, status)
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ expired: true }))
+
+    // Conflicting marker throws.
+    mocks.lookup.mockResolvedValueOnce(null)
+    mocks.marker.mockResolvedValueOnce({ state: 'conflict' })
+    await expect(recover(journal({ expires: 1 }), wallet, signal, show, status)).rejects.toThrow(
+      'This order ID belongs to another purchase.',
+    )
+
+    // Matching marker recovers by hash.
+    mocks.lookup.mockResolvedValueOnce(null)
+    mocks.marker.mockResolvedValueOnce({ state: 'matching', ledger: 20 })
+    mocks.recoverHash.mockResolvedValueOnce({ stage: 'confirmed', ledger: 20 })
+    await recover(journal({ expires: 1, proof: new Uint8Array([2]) }), wallet, signal, show, status)
+    expect(mocks.recoverHash).toHaveBeenCalledWith(expect.anything(), 'digest', 20)
+
+    // Aborted wait exits promptly.
+    const controller = new AbortController()
+    mocks.lookup.mockImplementationOnce(async () => {
+      controller.abort(new Error('cancelled'))
+      return null
+    })
+    await expect(
+      recover(journal({ expires: 9999999999 }), wallet, controller.signal, show, status),
+    ).rejects.toThrow('cancelled')
+  })
+
+  it('exports and signs editions', async () => {
+    await expect(exportEdition(journal(), wallet, false, 'private')).rejects.toThrow('Reconnect the paying wallet.')
+    await expect(exportEdition(journal({ proof: new Uint8Array([1]) }), { ...wallet, account: 'other' } as never, false, 'private')).rejects.toThrow(
+      'Reconnect the paying wallet.',
+    )
+    await expect(exportEdition(journal({ proof: new Uint8Array([1]), masters: [] }), wallet, false, 'private')).rejects.toThrow(
+      'Verify all lossless recordings before signing.',
+    )
+
+    const exported = await exportEdition(journal({ proof: new Uint8Array([1]) }), wallet, false, 'private')
+    expect(exported).toMatchObject({ digest: 'master-hash', reference: '0405' })
+    expect(mocks.orders.update).toHaveBeenCalledWith('txhash', { editionDigest: '0405', masterDigest: 'master-hash' })
+
+    mocks.orders.update.mockClear()
+    const recut = await exportEdition(journal({ proof: new Uint8Array([1]) }), wallet, true, 'private')
+    expect(recut.bytes).toBeInstanceOf(Uint8Array)
+    expect(mocks.cut).toHaveBeenCalledWith(expect.anything(), 0, 6)
+    expect(mocks.encodeArrangement).toHaveBeenCalledWith(expect.anything(), 1)
+    expect(mocks.orders.update).not.toHaveBeenCalled()
+
+    const signed = await sign(journal({ proof: new Uint8Array([1]) }), wallet, false)
+    expect(signed).toBeInstanceOf(Uint8Array)
+  })
+
+  it('waits through archive polling with timers and aborts an active wait', async () => {
+    vi.useFakeTimers()
+    try {
+      const show = vi.fn()
+      const status = vi.fn()
+
+      // Abort while waiting for the next lookup.
+      const aborted = new AbortController()
+      mocks.lookup.mockResolvedValueOnce(null)
+      const cancelled = recover(journal({ expires: 9999999999 }), wallet, aborted.signal, show, status)
+      await Promise.resolve()
+      await Promise.resolve()
+      aborted.abort(new Error('cancelled in wait'))
+      await expect(cancelled).rejects.toThrow('cancelled in wait')
+
+      // Timer fires, lookup confirms, archive is pending with RPC down then available.
+      mocks.lookup.mockResolvedValueOnce(null).mockResolvedValueOnce({ stage: 'confirmed', ledger: 10 })
+      mocks.receiptRegister.mockResolvedValueOnce({ state: 'pending_rpc', ledger: 10, retryAfterSeconds: 1 })
+      mocks.rpcHead.mockRejectedValueOnce(new Error('rpc down'))
+      mocks.receiptStatus.mockResolvedValueOnce({ state: 'available' })
+      const pending = recover(
+        journal({ expires: 9999999999 }),
+        wallet,
+        new AbortController().signal,
+        show,
+        status,
+      )
+      await vi.advanceTimersByTimeAsync(5000)
+      await vi.advanceTimersByTimeAsync(5000)
+      await pending
+      expect(status).toHaveBeenCalledWith(expect.stringContaining('has not indexed ledger 10'))
+      expect(mocks.receiptBundle).toHaveBeenCalled()
+
+      // RPC head resolves and remaining ledgers are reported.
+      mocks.lookup.mockResolvedValueOnce(null).mockResolvedValueOnce({ stage: 'confirmed', ledger: 10 })
+      mocks.receiptRegister.mockResolvedValueOnce({ state: 'waiting_archive', retryAfterSeconds: 1 })
+      mocks.rpcHead.mockResolvedValueOnce({ sequence: 0 })
+      mocks.receiptStatus.mockResolvedValueOnce({ state: 'available' })
+      const waiting = recover(
+        journal({ expires: 9999999999 }),
+        wallet,
+        new AbortController().signal,
+        show,
+        status,
+      )
+      await vi.advanceTimersByTimeAsync(5000)
+      await vi.advanceTimersByTimeAsync(5000)
+      await waiting
+      expect(status).toHaveBeenCalledWith(expect.stringContaining('remaining until archive checkpoint'))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

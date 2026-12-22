@@ -35,9 +35,9 @@ async function bundle(app: string, entry: string, title: string) {
       write: false,
       lib: { entry: resolve(root, entry), formats: ['iife'], name: 'StemProof' },
       cssCodeSplit: false,
-      sourcemap: false,
+      sourcemap: process.env.STEMPROOF_COVERAGE ? 'inline' : false,
       target: 'es2022',
-      minify: true,
+      minify: !process.env.STEMPROOF_COVERAGE,
     },
   })
   let script = ''

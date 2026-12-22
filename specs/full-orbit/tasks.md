@@ -142,7 +142,7 @@
 - [X] T062 [US5] Run the atomic rollback, invalid third payout and eligible fresh-account tests against contracts/checkout. Match Rust, browser and CLI replay. Record balance deltas separately from fees. — `docs/acceptance/us2.md`
 - [X] T063 [US5] Prepare fresh role bindings and approvals in apps/studio/src/demo/LiveOrder.tsx. Only with authorization run pnpm test:testnet, interrupt after submission, reconcile, verify all payouts and archive timing. Record a blocked pilot if prerequisites are missing. — `docs/acceptance/live-pilot.md`
 
-**Checkpoint** — [Historical replay and rollback](../../docs/acceptance/us2.md#full-orbit-phase-7-replay-on-14-december-2026) passed. SC-03 passed in the [authorized controlled testnet pilot](../../docs/acceptance/live-pilot.md) on 15 December 2026.
+**Checkpoint** — [Historical replay and rollback](../../docs/acceptance/us2.md#full-orbit-phase-7-replay-on-15-december-2026) passed. SC-03 passed in the [authorized controlled testnet pilot](../../docs/acceptance/live-pilot.md) on 15 December 2026.
 
 ## Phase 8 — User Story 6 — Deliver the right licensed mix (P1)
 
@@ -161,7 +161,7 @@
 - [X] T072 [US6] Route approved changes through the authorized editor. Keep original references, block denied edits, sign the new edition and re-request approval when outside the original scope. — `apps/studio/src/recut/RecutPanel.tsx`
 - [ ] T073 [US6] Run recipient delivery and revoked-access checks. Reproduce the master and permitted cut on two disconnected machines and in two ordinary players. Record exact outcomes in docs/acceptance/us4.md. — `docs/acceptance/us3.md`
 
-**Checkpoint** — [SC-04 passed locally](../../docs/acceptance/us3.md#full-orbit-phase-8-delivery-on-14-december-2026). [Two disconnected machines](../../docs/acceptance/us4.md#full-orbit-phase-8-reproduction-on-14-december-2026) remain outstanding for T073.
+**Checkpoint** — [SC-04 passed locally](../../docs/acceptance/us3.md#full-orbit-phase-8-delivery-on-15-december-2026). [Two disconnected machines](../../docs/acceptance/us4.md#full-orbit-phase-8-reproduction-on-15-december-2026) remain outstanding for T073.
 
 ## Phase 9 — User Story 7 — Resume and recover without coaching (P2)
 

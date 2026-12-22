@@ -170,3 +170,59 @@ fn self_owned_slots_allow_zero_price_and_require_at_least_one_paid_external_slot
         Err(Error::InvalidItems)
     );
 }
+
+#[test]
+fn invalid_constructor_and_scval_conversions_fail_closed() {
+    use soroban_sdk::{TryFromVal, xdr::ScVal};
+    let f = fixture(0);
+    assert_eq!(
+        f.e.as_contract(&f.id, || hash::contract_id(&f.payer)),
+        Err(Error::InvalidItems)
+    );
+    let item = f.items.get(0).unwrap();
+    let item_val: ScVal = (&item).try_into().unwrap();
+    let _: ScVal = item.clone().try_into().unwrap();
+    assert_eq!(
+        StandingItem::try_from_val(&f.e, &item_val).unwrap().slot,
+        item.slot
+    );
+    let marker = Marker {
+        digest: f.digest.clone(),
+        ledger: 101,
+    };
+    let marker_val: ScVal = (&marker).try_into().unwrap();
+    let _: ScVal = marker.clone().try_into().unwrap();
+    assert_eq!(Marker::try_from_val(&f.e, &marker_val).unwrap(), marker);
+    let key = Key::Order(f.payer.clone(), f.oid.clone());
+    let key_val: ScVal = (&key).try_into().unwrap();
+    let _: ScVal = Key::Order(f.payer.clone(), f.oid.clone())
+        .try_into()
+        .unwrap();
+    let _ = Key::try_from_val(&f.e, &key_val).unwrap();
+}
+
+#[test]
+fn wallet_account_payee_uses_wallet_grant_message() {
+    use ed25519_dalek::{Signer, SigningKey};
+    let f = fixture(0);
+    f.fund(60_000_000);
+    f.e.mock_all_auths();
+    let key = SigningKey::from_bytes(&[42; 32]);
+    let mut x = f.items.get(0).unwrap();
+    x.musician = BytesN::from_array(&f.e, key.verifying_key().as_bytes());
+    x.payee = Address::from_payload(
+        &f.e,
+        soroban_sdk::address_payload::AddressPayload::AccountIdPublicKeyEd25519(x.musician.clone()),
+    );
+    f.e.as_contract(&f.id, || {
+        let grant = hash::standing_grant(&f.e, &f.asset, &x).unwrap();
+        let message = hash::wallet_grant(&f.e, &grant);
+        let mut bytes = [0; 32];
+        message.copy_into_slice(&mut bytes);
+        x.grant_signature = BytesN::from_array(&f.e, &key.sign(&bytes).to_bytes());
+    });
+    let mut items = f.items.clone();
+    items.set(0, x);
+    let digest = f.client().checkout(&f.payer, &f.oid, &items);
+    assert_ne!(digest, f.digest);
+}

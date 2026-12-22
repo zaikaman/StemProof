@@ -4,6 +4,20 @@ import { Buffer } from 'buffer'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { connectSessionWallet, hasSessionWallet, resetSessionWallet } from './sessionWallet.ts'
 
+const network = vi.hoisted(() => ({ balance: '0' as string | null }))
+vi.mock('./network.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./network.ts')>()),
+  checkNetwork: vi.fn(async () => 1),
+  rpcServer: vi.fn(() => ({
+    getLedgerEntries: vi.fn(async () => ({
+      entries:
+        network.balance === null
+          ? []
+          : [{ val: { type: 'account', account: { balance: { toString: () => network.balance } } } }],
+    })),
+  })),
+}))
+
 describe('Testnet Session Wallet', () => {
   beforeEach(async () => {
     await resetSessionWallet()
@@ -73,5 +87,70 @@ describe('Testnet Session Wallet', () => {
     expect(await hasSessionWallet()).toBe(false)
     const fresh = await connectSessionWallet(vi.fn(), { autoFund: false })
     expect(fresh.account).not.toBe(first.account)
+  })
+
+  test('auto-funds an empty session wallet and reports balance and funded state', async () => {
+    network.balance = '0'
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('ok', { status: 200 }))
+    try {
+      const wallet = await connectSessionWallet(vi.fn())
+      expect(fetchSpy).toHaveBeenCalled()
+      await expect(wallet.balance()).resolves.toBe('0')
+      await expect(wallet.funded()).resolves.toBe(false)
+      network.balance = '2500000'
+      const fundedWallet = await connectSessionWallet(vi.fn())
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+      await expect(fundedWallet.balance()).resolves.toBe('2500000')
+      await expect(fundedWallet.funded()).resolves.toBe(true)
+      network.balance = null
+      await expect(fundedWallet.funded()).resolves.toBe(false)
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  test('reports IndexedDB failures as missing wallets and tolerates funding failure', async () => {
+    const openSpy = vi.spyOn(indexedDB, 'open')
+    try {
+      const failedOpen = { error: new Error('open failed'), onerror: null, onsuccess: null, onupgradeneeded: null } as unknown as IDBOpenDBRequest
+      openSpy.mockReturnValueOnce(failedOpen)
+      const pending = hasSessionWallet()
+      ;(failedOpen.onerror as (() => void) | null)?.()
+      await expect(pending).resolves.toBe(false)
+
+      const getRequest = { result: undefined, error: new Error('read failed'), onerror: null, onsuccess: null }
+      const tx = { objectStore: () => ({ get: () => getRequest }), onerror: null, oncomplete: null }
+      const db = { transaction: () => tx, close: vi.fn() }
+      const openRequest = { result: db, onerror: null, onsuccess: null, onupgradeneeded: null } as unknown as IDBOpenDBRequest
+      openSpy.mockReturnValueOnce(openRequest)
+      const readPending = hasSessionWallet()
+      ;(openRequest.onsuccess as (() => void) | null)?.()
+      await Promise.resolve()
+      ;(getRequest.onerror as (() => void) | null)?.()
+      await expect(readPending).resolves.toBe(false)
+
+      const resetTx = { objectStore: () => ({ delete: vi.fn() }), error: new Error('clear failed'), onerror: null, oncomplete: null }
+      const resetDb = { transaction: () => resetTx, close: vi.fn() }
+      const resetOpen = { result: resetDb, onerror: null, onsuccess: null, onupgradeneeded: null } as unknown as IDBOpenDBRequest
+      openSpy.mockReturnValueOnce(resetOpen)
+      const resetPending = resetSessionWallet()
+      ;(resetOpen.onsuccess as (() => void) | null)?.()
+      await Promise.resolve()
+      ;(resetTx.onerror as (() => void) | null)?.()
+      await expect(resetPending).rejects.toThrow('clear failed')
+
+      openSpy.mockRestore()
+      network.balance = '0'
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('friendbot offline'))
+      try {
+        const wallet = await connectSessionWallet(vi.fn())
+        expect(wallet.walletId).toBe('session')
+        expect(fetchSpy).toHaveBeenCalled()
+      } finally {
+        fetchSpy.mockRestore()
+      }
+    } finally {
+      openSpy.mockRestore()
+    }
   })
 })

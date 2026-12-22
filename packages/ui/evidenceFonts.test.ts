@@ -13,4 +13,4 @@ test.each([
   // offsets can leave searchable Unicode text with invisible glyph outlines.
   const { loca } = font as typeof font & { loca: { offsets: number[] } }
   expect(loca.offsets.every(offset => offset % 2 === 0)).toBe(true)
-})
+}, 30_000) // Parsing the full CJK font under V8 coverage can exceed the default five seconds.

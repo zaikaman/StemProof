@@ -95,8 +95,8 @@ export default defineConfig(({ mode }) => ({
   base: './',
   envDir: false,
   define: { 'import.meta.env.STEMPROOF_SITE': JSON.stringify(mode !== 'offline') },
-  build:
-    mode === 'offline'
+  build: {
+    ...(mode === 'offline'
       ? {}
       : {
           rolldownOptions: {
@@ -105,7 +105,9 @@ export default defineConfig(({ mode }) => ({
               studio: resolve(import.meta.dirname, 'studio/index.html'),
             },
           },
-        },
+        }),
+    ...(process.env.STEMPROOF_COVERAGE ? { sourcemap: 'inline' as const, minify: false } : {}),
+  },
   worker: { format: 'iife', ...(mode === 'offline' ? {} : { plugins: notices.workers }) },
   resolve: {
     alias: {

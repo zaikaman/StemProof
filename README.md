@@ -510,6 +510,18 @@ See the [workspace service guide](apps/workspace-service/README.md), [Vercel and
 
 ## Tests and reproducibility
 
+[Latest verified submission candidates](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml?query=branch%3Amain+is%3Asuccess) · Open the newest successful main run. Read its job summary or download `stemproof-quality-<commit>` from Artifacts. Confirm the SHA in `report.json` matches the run. Runs predating this check have no quality artifact.
+
+To reproduce the report, use the [Windows build tools](docs/build/toolchain.md), install the locked dependencies from [How to run](#how-to-run) and install Chromium with `pnpm exec playwright install chromium`. In a PowerShell session without live credentials, run
+
+~~~powershell
+pnpm quality
+~~~
+
+Open `dist/quality/report.md`. For example, find **campaign** in the adversarial table, then compare its expected finding with the CLI, WASM and SDK results in `verification-matrix.json`. The same directory contains `contract-invariants.json`, `build-manifest.json`, `coverage/coverage-summary.json` and the machine-readable `report.json`. These checks replay historical purchases and use local contract tests. Live Testnet, Docker workspace and collector rehearsals are separate.
+
+Required checks must pass. A failure, skipped prerequisite or unavailable result returns a nonzero exit code. Local changes are listed in the report and CI requires a clean checkout. Lint warnings are counted separately from errors. The online `pnpm audit` is advisory so a registry outage cannot block offline reproduction. Open advisories are reported as a failed audit even on a successful run. [Reviewed exceptions](scripts/audit-exceptions.json) require an advisory ID, module, exact version, reason and expiry. No Rust advisory scan is included.
+
 **Clean-clone rehearsal, 21 December 2026** · On Windows x64 at [`20c9b6d`](https://github.com/zaikaman/StemProof/commit/20c9b6d830d8982db8938c57e2d6ace3c9ca1600), 101 Cargo tests, 270 Vitest tests and 73 Playwright tests passed. The workspace suite also verified a 60 MiB downloaded review offline in Chromium and the CLI. The isolated collector passed startup and restart with network access disabled. These checks replayed existing payments. They did not submit a new checkout.
 
 The [verification workflow](.github/workflows/verify.yml) builds Windows release artifacts, builds the web test product on Linux, checks Rust and TypeScript, and exercises browser, workspace and collector paths. The [build script](scripts/build.ps1) also checks fixture hashes, enrollment, archived purchases and the [offline distribution](scripts/check-dist.ps1).

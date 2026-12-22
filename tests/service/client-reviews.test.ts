@@ -127,6 +127,11 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
     files.set(key, signed)
     expect((await app.request(audio)).status).toBe(503)
     files.set(key, wav)
+    expect((await app.request(path + '/evidence')).status).toBe(403)
+    for (const url of [path + '/comments', path + '/comments/' + versionId + '/state', path + '/decision']) {
+      expect((await app.request(url, { method: 'POST', body: 'not json' })).status).toBe(400)
+    }
+    expect((await app.request(base + '/' + id + '/revoke', { method: 'POST', body: 'not json' })).ok).toBe(false)
     const note = { versionId, timestampMs: 4000, authorName: 'Editor', body: 'Lower bass' }
     for (const invalid of [{ versionId: id }, { timestampMs: 5001 }, { body: 'a\0b' }])
       expect((await post(path + '/comments', { ...note, ...invalid })).status).toBe(400)

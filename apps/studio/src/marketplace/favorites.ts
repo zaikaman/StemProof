@@ -173,16 +173,21 @@ export async function deleteCollection(id: string): Promise<void> {
 export async function addStemToCollection(collectionId: string, stemId: string): Promise<StemCollection> {
   const db = getDb()
   if (db) {
+    let found = false
     try {
-      return await db.transaction('rw', db.collections, async () => {
+      const updated = await db.transaction('rw', db.collections, async () => {
         const current = await db.collections.get(collectionId)
-        if (!current) throw new Error('Collection not found.')
+        if (!current) return undefined
+        found = true
         const stemIds = current.stemIds.includes(stemId) ? current.stemIds : [...current.stemIds, stemId]
-        const updated: StemCollection = { ...current, stemIds, updatedAt: Date.now() }
-        await db.collections.put(updated)
-        return updated
+        const next: StemCollection = { ...current, stemIds, updatedAt: Date.now() }
+        await db.collections.put(next)
+        return next
       })
-    } catch {
+      if (!found) throw new Error('Collection not found.')
+      return updated!
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Collection not found.') throw error
       if (db !== guest) throw Error('Could not access account favorites.')
       fallback = true
     }
@@ -199,19 +204,24 @@ export async function addStemToCollection(collectionId: string, stemId: string):
 export async function removeStemFromCollection(collectionId: string, stemId: string): Promise<StemCollection> {
   const db = getDb()
   if (db) {
+    let found = false
     try {
-      return await db.transaction('rw', db.collections, async () => {
+      const updated = await db.transaction('rw', db.collections, async () => {
         const current = await db.collections.get(collectionId)
-        if (!current) throw new Error('Collection not found.')
-        const updated: StemCollection = {
+        if (!current) return undefined
+        found = true
+        const next: StemCollection = {
           ...current,
           stemIds: current.stemIds.filter((id) => id !== stemId),
           updatedAt: Date.now(),
         }
-        await db.collections.put(updated)
-        return updated
+        await db.collections.put(next)
+        return next
       })
-    } catch {
+      if (!found) throw new Error('Collection not found.')
+      return updated!
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Collection not found.') throw error
       if (db !== guest) throw Error('Could not access account favorites.')
       fallback = true
     }

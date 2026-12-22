@@ -113,6 +113,7 @@ test('historical licensed multitrack master and private evidence stay paired thr
           fileName: () => 'entry.js',
           cssFileName: 'producer',
         },
+        ...(process.env.STEMPROOF_COVERAGE || process.env.STEMPROOF_BROWSER_COVERAGE ? { sourcemap: 'inline' as const, minify: false } : {}),
       },
     })
     await page.route('http://localhost/replay', (route) =>

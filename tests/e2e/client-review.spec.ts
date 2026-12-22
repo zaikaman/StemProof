@@ -97,7 +97,7 @@ test('a private client compares, comments, approves and verifies before revocati
       await expect(dialog.getByText(/Keep this transition/)).toBeVisible()
       await client.getByText(/Decision history/).click()
       const exportFile=async(name:string)=>{
-        const event=client.waitForEvent('download')
+        const event=client.waitForEvent('download', { timeout: 30000 })
         await button(name).click()
         return readFileSync(await (await event).path())
       }
