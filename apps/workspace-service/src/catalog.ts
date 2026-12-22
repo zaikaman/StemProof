@@ -395,7 +395,7 @@ export async function seedRecordings(sql: postgres.Sql, storage: Storage, deploy
     select grant_signature,bpm from catalog_stems where checkout_contract=${deployment.checkout} and seeded=true
   `
   const known = new Map(existing.map(row => [row.grant_signature,row.bpm]))
-  const missing: { audio: string, metadata: Record<string, unknown> }[] = []
+  const missing: { stem: ReturnType<typeof validateRecording>, bytes: Buffer }[] = []
   for (const {audio, ...metadata} of rows) {
     const bytes = file('fixtures/' + seedAudio.parse(audio))
     const stem = validateRecording(metadata, bytes, deployment)
@@ -410,14 +410,12 @@ export async function seedRecordings(sql: postgres.Sql, storage: Storage, deploy
       }
       continue
     }
-    missing.push({ audio, metadata })
+    missing.push({ stem, bytes })
   }
   let next = 0
   await Promise.all(Array.from({ length: Math.min(4, missing.length) }, async () => {
     while (next < missing.length) {
-      const { audio, metadata } = missing[next++]!
-      const bytes = file('fixtures/' + seedAudio.parse(audio))
-      const stem = validateRecording(metadata, bytes, deployment)
+      const { stem, bytes } = missing[next++]!
       try { await insert(sql, storage, stem, bytes, true) }
       catch (e) {
         if (!(e instanceof Error && 'code' in e && e.code === '23505')) {

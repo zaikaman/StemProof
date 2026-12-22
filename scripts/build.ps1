@@ -6,18 +6,78 @@ Set-Location "$PSScriptRoot/.."
 $env:CARGO_NET_OFFLINE='true'
 # The contract check type-checks @stemproof/stellar, including permission.ts.
 ./scripts/build-bindings.ps1
-node scripts/build-sdk.mjs
+
+# Run independent contract, SDK, web/offline, and fixture tracks concurrently.
+$logDir = New-Item -ItemType Directory -Force 'target/build-logs'
+$tracks = @(
+    @{
+        Name = 'contracts'
+        Command = @'
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
 ./scripts/build-contract.ps1 -Check
-$wasm='target/wasm32v1-none/release/stemproof_checkout.wasm'
-$profile=node --input-type=module -e "import {TESTNET_IDENTITY} from './packages/stellar/src/identity.ts'; console.log(JSON.stringify(TESTNET_IDENTITY))" | ConvertFrom-Json
-if((Get-FileHash $wasm).Hash -ne $profile.deploymentWasmHash){throw 'Deployment hash mismatch'}
-pnpm -r run build
-node scripts/build-offline.ts
-./scripts/check-fixtures.ps1
-node scripts/fixtures/index.mjs --check
+$wasm = 'target/wasm32v1-none/release/stemproof_checkout.wasm'
+$profile = node --input-type=module -e "import {TESTNET_IDENTITY} from './packages/stellar/src/identity.ts'; console.log(JSON.stringify(TESTNET_IDENTITY))" | ConvertFrom-Json
+if ((Get-FileHash $wasm).Hash -ne $profile.deploymentWasmHash) { throw 'Deployment hash mismatch' }
+'@
+    },
+    @{
+        Name = 'sdk'
+        Command = @'
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+node scripts/build-sdk.mjs
 node scripts/fixtures/replay-arrangement.mjs
 node scripts/check-sdk.mjs
+'@
+    },
+    @{
+        Name = 'web'
+        Command = @'
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+pnpm -r run build
+node scripts/build-offline.ts
+'@
+    },
+    @{
+        Name = 'fixtures'
+        Command = @'
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+./scripts/check-fixtures.ps1
+node scripts/fixtures/index.mjs --check
 ./scripts/check-enrollment.ps1
+'@
+    }
+)
+$running = foreach ($track in $tracks) {
+    $scriptPath = Join-Path $logDir "$($track.Name).ps1"
+    Set-Content -LiteralPath $scriptPath -Value $track.Command -Encoding utf8NoBOM
+    $out = Join-Path $logDir "$($track.Name).out.log"
+    $err = Join-Path $logDir "$($track.Name).err.log"
+    $proc = Start-Process pwsh -ArgumentList @('-NoProfile', '-File', $scriptPath) -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
+    @{ Name = $track.Name; Process = $proc; Out = $out; Err = $err }
+}
+$failed = @()
+foreach ($item in $running) {
+    $item.Process.WaitForExit()
+    if (Test-Path -LiteralPath $item.Out) {
+        $text = Get-Content -LiteralPath $item.Out -Raw
+        if ($text) { Write-Host "[$($item.Name)]`n$($text.TrimEnd())" }
+    }
+    if (Test-Path -LiteralPath $item.Err) {
+        $etext = Get-Content -LiteralPath $item.Err -Raw
+        if ($etext) { [Console]::Error.WriteLine("[$($item.Name) stderr]`n$($etext.TrimEnd())") }
+    }
+    if ($item.Process.ExitCode -ne 0) {
+        $failed += "$($item.Name) (exit $($item.Process.ExitCode))"
+    }
+}
+if ($failed.Count) {
+    throw "Parallel build tracks failed: $($failed -join ', ')"
+}
+$wasm='target/wasm32v1-none/release/stemproof_checkout.wasm'
 # Preserve earlier evidence and unrelated local files in dist. Only replace the generated product.
 $stage=(New-Item -ItemType Directory "dist/build-$([guid]::NewGuid())").FullName
 foreach($dir in 'contract','offline','service','wasm'){New-Item -ItemType Directory "$stage/$dir"|Out-Null}

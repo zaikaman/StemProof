@@ -4,6 +4,7 @@ param(
     [string]$Suite = 'all',
     [switch]$SkipBindings,
     [switch]$Coverage,
+    [string]$CoverageDir = 'coverage/unit',
     [switch]$SkipBuild,
     [string]$Shard = '',
     [ValidateRange(1,16)]
@@ -70,15 +71,17 @@ $env:CARGO_NET_OFFLINE = 'true'
 $env:CI = 'true'
 if ($Suite -in 'all','cargo') {
     if (!(Get-Command cargo -ErrorAction SilentlyContinue)) { Stop-Setup 'Install Rust via rustup' }
-    cargo metadata --locked --offline --format-version 1 --filter-platform x86_64-pc-windows-msvc | Out-Null
+    $hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
+    if (!$hostTriple) { Stop-Setup 'Unable to detect Rust host target triple' }
+    cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
     if ($LASTEXITCODE) { Stop-Setup 'Check Cargo.lock and run cargo fetch --locked online' }
     Run-Check pwsh @('-NoProfile','-File','tests/setup/testnet.ps1')
     Run-Check pwsh @('-NoProfile','-File','tests/setup/runner.ps1')
     if ($Coverage) {
-        $tools = Join-Path $env:LOCALAPPDATA 'StemProof/tools/bin'
-        if (Test-Path -LiteralPath $tools) { $env:PATH = "$tools;$env:PATH" }
+        $tools = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'StemProof/tools/bin' } else { Join-Path $HOME '.local/share/stemproof-tools/bin' }
+        if ($tools -and (Test-Path -LiteralPath $tools)) { $env:PATH = "$tools$([IO.Path]::PathSeparator)$env:PATH" }
         if (!(Get-Command cargo-llvm-cov -ErrorAction SilentlyContinue)) {
-            Stop-Setup 'Install cargo-llvm-cov into %LOCALAPPDATA%\StemProof\tools\bin or PATH'
+            Stop-Setup 'Install cargo-llvm-cov into %LOCALAPPDATA%\StemProof\tools\bin (Windows), ~/.local/share/stemproof-tools/bin (Linux), or PATH'
         }
         $covDir = 'dist/quality/coverage'
         New-Item -ItemType Directory -Force $covDir | Out-Null
@@ -99,7 +102,7 @@ if ($Suite -in 'all','vitest','signing','service','replay') {
     $options = @('exec','vitest','run',"--maxWorkers=$Workers")
     if ($Suite -notin 'all','vitest') { $options += @('--project',$Suite) }
     if ($Coverage) {
-        $options += @('--coverage','--coverage.reporter=json','--coverage.reporter=json-summary','--coverage.reportsDirectory=coverage/unit')
+        $options += @('--coverage','--coverage.reporter=json','--coverage.reporter=json-summary',"--coverage.reportsDirectory=$CoverageDir")
     }
     $report="target/vitest-$Suite.json"
     New-Item -ItemType Directory -Force target | Out-Null
@@ -111,6 +114,9 @@ if ($Suite -in 'all','browser') {
     node --input-type=module -e "import { chromium } from '@playwright/test'; const b = await chromium.launch(); await b.close()"
     if ($LASTEXITCODE) { Stop-Setup 'Run pnpm exec playwright install chromium' }
     if (!$SkipBuild) { Run-Check pnpm @('build') }
+    if ($env:STEMPROOF_KEEP_REPLAY_CACHE -ne '1' -and (Test-Path -LiteralPath 'target/delivery-replay-cache')) {
+        Remove-Item -LiteralPath 'target/delivery-replay-cache' -Recurse -Force
+    }
     $env:PLAYWRIGHT_JSON_OUTPUT_NAME='target/playwright.json'
     $pwArgs = @('exec','playwright','test',"--workers=$Workers",'--reporter=dot,json')
     if ($Shard) { $pwArgs += "--shard=$Shard" }

@@ -41,7 +41,7 @@ export default {
   disableTypeChecks: false,
   reporters: ['clear-text', 'progress', 'json'],
   jsonReporter: {
-    fileName: 'dist/quality/mutation/ts-mutation.json',
+    fileName: process.env.STRYKER_REPORT_FILE || 'dist/quality/mutation/ts-mutation.json',
   },
   coverageAnalysis: 'perTest',
   concurrency: 4,

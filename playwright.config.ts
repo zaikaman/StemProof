@@ -5,6 +5,7 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   testIgnore: ['**/live/**', '**/testnet/**', '**/*.live.*', '**/*.testnet.*'],
   forbidOnly: true,
+  fullyParallel: true,
   use: {
     browserName: 'chromium',
     offline: true,

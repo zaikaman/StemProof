@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { audit, invariants, matrix, requiredPassed } from './quality-evidence.mjs'
+import { assembleQualityReport } from './quality-assemble.mjs'
 
 test('only an explicit pass satisfies each required check', () => {
   assert.equal(requiredPassed([]), false)
@@ -70,4 +71,62 @@ test('an audit error is not a clean scan and exceptions are version and time bou
   assert.equal(result({ ...review, version: '2' }), null)
   assert.equal(result({ ...review, expires: '2000-01-01' }), null)
   assert.equal(result({ ...review, reason: '' }), null)
+})
+
+test('quality assembly merges partial reports and fails on missing shards', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'stemproof-assemble-'))
+  try {
+    mkdirSync(join(cwd, 'dist/quality/coverage'), { recursive: true })
+    mkdirSync(join(cwd, 'target/vitest-shards'), { recursive: true })
+    mkdirSync(join(cwd, 'target/playwright-shards'), { recursive: true })
+    mkdirSync(join(cwd, 'coverage/unit'), { recursive: true })
+    const pass = (name, required = true) => ({ name, required, status: 'passed', ms: 10, summary: 'ok' })
+    writeFileSync(join(cwd, 'dist/quality/windows-partial.json'), JSON.stringify({
+      started: '2026-12-22T00:00:00.000Z',
+      finished: '2026-12-22T00:01:00.000Z',
+      tools: { node: 'v24' },
+      checks: [
+        pass('Source identity'), pass('Tool versions'), pass('Quality report tests'),
+        pass('TypeScript lint'), pass('pnpm dependency audit', false),
+        pass('Production build and SDK replay'), pass('Build integrity'),
+        pass('Root type checking'), pass('Workspace type checking'),
+        pass('CLI, WASM and SDK parity'), pass('Offline verification benchmark'),
+      ],
+    }))
+    writeFileSync(join(cwd, 'dist/quality/rust-partial.json'), JSON.stringify({
+      started: '2026-12-22T00:00:00.000Z',
+      finished: '2026-12-22T00:01:00.000Z',
+      tools: { 'cargo llvm-cov': '0.9.4' },
+      checks: [
+        pass('Tool versions'), pass('Rust formatting'), pass('Clippy'),
+        pass('Rust tests'), pass('Rust coverage'), pass('Contract invariants'),
+      ],
+    }))
+    writeFileSync(join(cwd, 'coverage/unit/coverage-summary.json'), JSON.stringify({
+      total: { lines: { pct: 95 }, branches: { pct: 88 }, functions: { pct: 96 }, statements: { pct: 94 } },
+    }))
+    for (const p of ['signing', 'service', 'replay']) {
+      writeFileSync(join(cwd, 'target/vitest-shards', `vitest-${p}.json`), JSON.stringify({
+        numPassedTests: 10, numTotalTests: 10, testResults: [{ startTime: 0, endTime: 100, assertionResults: [] }],
+      }))
+    }
+    for (const s of [1, 2, 3, 4, 5]) {
+      writeFileSync(join(cwd, 'target/playwright-shards', `playwright-${s}.json`), JSON.stringify({
+        stats: { expected: 10, unexpected: 0, skipped: 0, flaky: 0, duration: 1000 },
+      }))
+    }
+    const missing = assembleQualityReport(cwd)
+    assert.equal(missing.status, 'failed')
+    assert.equal(missing.checks.find(c => c.name === 'Isolated browser journeys').status, 'unavailable')
+    writeFileSync(join(cwd, 'target/playwright-shards/playwright-6.json'), JSON.stringify({
+      stats: { expected: 10, unexpected: 0, skipped: 0, flaky: 0, duration: 1000 },
+    }))
+    const complete = assembleQualityReport(cwd)
+    assert.equal(complete.status, 'passed')
+    assert.equal(complete.checks.length, 19)
+    assert.equal(complete.checks.find(c => c.name === 'Vitest').summary, '30/30 tests passed')
+    assert.equal(complete.checks.find(c => c.name === 'Isolated browser journeys').summary, '60 expected, 0 unexpected, 0 skipped, 0 flaky')
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
 })

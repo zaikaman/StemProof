@@ -1,21 +1,58 @@
 import { build } from 'vite'
-import { resolve, sep } from 'node:path'
+import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 import type { Page, TestInfo } from '@playwright/test'
 import { expect } from '@playwright/test'
 import { dashboardCatalog, studioCatalog } from './dashboard'
 
-export async function withDeliveryReplay(page: Page, info: TestInfo, run: (state: Pick<Awaited<ReturnType<typeof dashboardCatalog>>, 'app' | 'sql'> & { previews: Set<string>; originals: Set<string>; allowOriginals: () => void }) => Promise<void>) {
-  const outDir = info.outputPath('replay')
-  await build({
-    define: { 'process.env.NODE_ENV': JSON.stringify('production') },
-    configFile: 'apps/studio/vite.config.ts', logLevel: 'error',
-    build: {
-      outDir,
-      lib: { entry: 'apps/studio/test/delivery-replay.jsx', formats: ['es'], cssFileName: 'replay', fileName: () => 'entry.js' },
-      ...(process.env.STEMPROOF_COVERAGE || process.env.STEMPROOF_BROWSER_COVERAGE ? { sourcemap: 'inline' as const, minify: false } : {}),
-    },
-  })
-  const { app, files, db, sql } = await studioCatalog(true)
+const replayBundles = new Map<string, Promise<string>>()
+
+function isReplayReady(dir: string) {
+  return existsSync(join(dir, 'entry.js')) && existsSync(join(dir, 'replay.css'))
+}
+
+async function ensureReplayBundle(cov: boolean): Promise<string> {
+  const key = cov ? 'cov' : 'prod'
+  let pending = replayBundles.get(key)
+  if (!pending) {
+    pending = (async () => {
+      const dir = resolve('target/delivery-replay-cache', key)
+      if (isReplayReady(dir)) return dir
+      mkdirSync(dirname(dir), { recursive: true })
+      const tmpDir = `${dir}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`
+      try {
+        await build({
+          define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+          configFile: 'apps/studio/vite.config.ts', logLevel: 'error',
+          build: {
+            outDir: tmpDir,
+            lib: { entry: 'apps/studio/test/delivery-replay.jsx', formats: ['es'], cssFileName: 'replay', fileName: () => 'entry.js' },
+            ...(cov ? { sourcemap: 'inline' as const, minify: false } : {}),
+          },
+        })
+        if (isReplayReady(dir)) return dir
+        try {
+          renameSync(tmpDir, dir)
+        } catch {
+          if (!isReplayReady(dir)) throw Error(`Failed to publish delivery replay bundle at ${dir}`)
+        }
+        return dir
+      } finally {
+        if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true })
+      }
+    })()
+    pending.catch(() => { replayBundles.delete(key) })
+    replayBundles.set(key, pending)
+  }
+  return pending
+}
+
+export async function withDeliveryReplay(page: Page, _info: TestInfo, run: (state: Pick<Awaited<ReturnType<typeof dashboardCatalog>>, 'app' | 'sql'> & { previews: Set<string>; originals: Set<string>; allowOriginals: () => void }) => Promise<void>) {
+  const cov = Boolean(process.env.STEMPROOF_COVERAGE || process.env.STEMPROOF_BROWSER_COVERAGE)
+  const [outDir, { app, files, db, sql }] = await Promise.all([
+    ensureReplayBundle(cov),
+    studioCatalog(true),
+  ])
   const previews = new Set<string>(), originals = new Set<string>()
   let corrupt = true
   try {

@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: deploy-production
@@ -53,6 +54,7 @@ jobs:
           if ((gh api "repos/$env:GITHUB_REPOSITORY/commits/main" --jq .sha) -ne $env:HEAD_SHA) {
             throw 'Refusing to deploy a superseded revision.'
           }
+
       - uses: pnpm/action-setup@v4
         if: env.TARGET == 'all' || env.TARGET == 'backend'
 
@@ -62,26 +64,96 @@ jobs:
           node-version: '24'
           cache: pnpm
 
-      - name: Build pinned verifier bindings for the catalog
+      - name: Restore compiled Linux Rust outputs
         if: env.TARGET == 'all' || env.TARGET == 'backend'
+        id: rust-outputs
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            generated
+            dist/stemproof
+          key: linux-rust-outputs-v2-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'crates/**') }}
+
+      - name: Restore Rust toolchain
+        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.rust-outputs.outputs.cache-hit != 'true'
+        id: rustup-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
+          key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
+
+      - name: Install Rust toolchain
+        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.rust-outputs.outputs.cache-hit != 'true' && steps.rustup-cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install --no-self-update
+
+      - name: Restore Cargo registry and WASM build
+        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.rust-outputs.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-wasm-cli
+          save-if: false
+
+      - name: Cache wasm-bindgen CLI
+        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.rust-outputs.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.local/share/stemproof-tools/bin
+          key: tools-linux-wasm-bindgen-0.2.130-v1
+
+      - name: Build pinned verifier bindings for the catalog (fallback)
+        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.rust-outputs.outputs.cache-hit != 'true'
+        shell: pwsh
         run: |
-          rustup target add wasm32-unknown-unknown
-          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
+          if (!(Test-Path -LiteralPath "$tools/wasm-bindgen")) {
+            $archive = 'wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz'
+            Invoke-WebRequest "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive").Hash -ne '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f') { throw 'Tool hash mismatch' }
+            tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
+            Get-ChildItem $env:RUNNER_TEMP -Filter wasm-bindgen -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
+            chmod +x "$tools/wasm-bindgen"
+          }
           cargo build --release --locked -p stemproof-wasm --target wasm32-unknown-unknown
-          wasm-bindgen target/wasm32-unknown-unknown/release/stemproof_wasm.wasm --target web --out-dir generated --out-name stemproof --typescript
+          & "$tools/wasm-bindgen" target/wasm32-unknown-unknown/release/stemproof_wasm.wasm --target web --out-dir generated --out-name stemproof --typescript
+
+      - name: Cache verified Linux exnode binary
+        if: env.TARGET == 'all' || env.TARGET == 'backend'
+        id: exnode-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/stemproof-tools/exnode/exnode
+          key: exnode-linux-5edf58e46f59420819d81c8ae88da04164f3fddcf8c60359182efd487c5a8186
+
+      - uses: docker/setup-buildx-action@v3
+        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.exnode-cache.outputs.cache-hit != 'true'
+
+      - name: Build verified exnode binary (cache miss)
+        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.exnode-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $destDir = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/exnode"
+          docker buildx build --load --target collector --cache-from 'type=gha,scope=collector' -t stemproof-collector -f apps/receipt-service/Dockerfile .
+          $container = docker create stemproof-collector
+          try {
+            docker cp "${container}:/exnode" "$destDir/exnode"
+          } finally {
+            docker rm $container | Out-Null
+          }
+          chmod +x "$destDir/exnode"
 
       - name: Package workspace backend
         if: env.TARGET == 'all' || env.TARGET == 'backend'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $stage = Join-Path $env:RUNNER_TEMP 'heroku-app'
           New-Item -ItemType Directory -Force .local | Out-Null
-          docker build --target collector -t stemproof-collector -f apps/receipt-service/Dockerfile .
-          $container = docker create stemproof-collector
-          $env:EXNODE_LINUX = Join-Path $env:RUNNER_TEMP 'exnode'
-          docker cp "${container}:/exnode" $env:EXNODE_LINUX
-          docker rm $container
+          $env:EXNODE_LINUX = "$HOME/.local/share/stemproof-tools/exnode/exnode"
           node scripts/package-heroku.mjs $stage
           pnpm --dir $stage install --lockfile-only --ignore-scripts --prefer-offline
           tar -czf .local/backend.tar.gz -C $stage .
@@ -93,93 +165,63 @@ jobs:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
         run: ./scripts/deploy-heroku.ps1 -App $env:BACKEND -Archive .local/backend.tar.gz -HealthPath /ready
 
-  deploy-vercel-build:
+  deploy-vercel:
     needs: deploy-heroku
     if: github.event_name == 'workflow_run' || inputs.target == 'all' || inputs.target == 'frontend'
-    runs-on: windows-2025
+    runs-on: ubuntu-latest
+    env:
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     defaults:
       run:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+          ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
-
-      - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: pnpm
 
-      - name: Cache Rust toolchain
-        id: rustup-cache
-        uses: actions/cache@v4
+      - name: Download verified build artifact from workflow_run
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v4
         with:
-          path: ~\.rustup\toolchains\1.93.0-x86_64-pc-windows-msvc
-          key: rustup-windows-${{ hashFiles('rust-toolchain.toml') }}
+          name: stemproof-build
+          path: .
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install Rust toolchain
-        if: steps.rustup-cache.outputs.cache-hit != 'true'
-        run: rustup toolchain install --no-self-update
-
-      - name: Cache Cargo registry and build artifacts
-        uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: windows-release
-          cache-on-failure: true
-
-      - name: Cache pinned build tools
-        id: tools-cache
-        uses: actions/cache@v4
-        with:
-          path: ~\AppData\Local\StemProof\tools\bin
-          key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
+      - name: Download verified build artifact for manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $runId = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/verify.yml/runs?branch=main&head_sha=$env:HEAD_SHA&status=success&per_page=1" --jq '.workflow_runs[0].id // empty'
+          if ([string]::IsNullOrWhiteSpace($runId)) {
+            throw "No successful Verify StemProof run found for $env:HEAD_SHA with stemproof-build artifact."
+          }
+          gh run download $runId -n stemproof-build -D .
 
       - name: Cache Vercel CLI
         id: vercel-cache
         uses: actions/cache@v4
         with:
-          path: ~\AppData\Local\StemProof\vercel-cli
-          key: vercel-cli-66.6.0-windows-v1
-
-      - name: Fetch locked Cargo dependencies
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          rustup show active-toolchain
-          cargo fetch --locked
-
-      - name: Install locked tools and dependencies
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          pnpm install --frozen-lockfile --prefer-offline
-          $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
-          if (!(Test-Path -LiteralPath "$tools/stellar.exe") -or !(Test-Path -LiteralPath "$tools/wasm-bindgen.exe")) {
-            foreach ($tool in @(
-              @('stellar/stellar-cli', 'v30.0.1', 'stellar-cli-30.0.1', 'stellar.exe', '5511d1c40f733b936bb6cd61d9296c318581b2fffc534402d0be0aea3a2427e3'),
-              @('wasm-bindgen/wasm-bindgen', '0.2.130', 'wasm-bindgen-0.2.130', 'wasm-bindgen.exe', '844d23f1b56097549b936dd2e0d561fadebc1e8c9e985d5068b6b919654104ad')
-            )) {
-              $archive = "$($tool[2])-x86_64-pc-windows-msvc.tar.gz"
-              Invoke-WebRequest "https://github.com/$($tool[0])/releases/download/$($tool[1])/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
-              if ((Get-FileHash "$env:RUNNER_TEMP/$archive").Hash -ne $tool[4]) { throw 'Tool hash mismatch' }
-              tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
-              Get-ChildItem $env:RUNNER_TEMP -Filter $tool[3] -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
-            }
-          }
+          path: ~/.local/share/stemproof-vercel-cli
+          key: vercel-cli-66.6.0-linux-v1
 
       - name: Install Vercel CLI
         if: steps.vercel-cache.outputs.cache-hit != 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          npm install --prefix "$env:LOCALAPPDATA/StemProof/vercel-cli" --no-audit --no-fund vercel@66.6.0
+          npm install --prefix "$HOME/.local/share/stemproof-vercel-cli" --no-audit --no-fund vercel@66.6.0
 
-      - name: Package Vercel bundle
+      - name: Patch receipt origin header and package Vercel bundle
         env:
-          CARGO_NET_OFFLINE: 'true'
           WORKSPACE_API_ORIGIN: ${{ vars.WORKSPACE_API_ORIGIN }}
           VITE_RECEIPT_ORIGIN: ${{ vars.VITE_RECEIPT_ORIGIN }}
         run: |
@@ -188,8 +230,17 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:WORKSPACE_API_ORIGIN)) {
             throw 'Missing WORKSPACE_API_ORIGIN repository variable.'
           }
-          $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH"
-          pnpm build:vercel
+          $headersPath = 'dist/product/studio/_headers'
+          $headers = Get-Content -LiteralPath $headersPath -Raw
+          if ($env:VITE_RECEIPT_ORIGIN) {
+            $url = [uri]$env:VITE_RECEIPT_ORIGIN
+            if ($url.Scheme -ne 'https' -or $url.GetLeftPart([UriPartial]::Authority) -cne $env:VITE_RECEIPT_ORIGIN -or $url.UserInfo) {
+              throw 'Expected an approved HTTPS collector origin'
+            }
+            $headers = $headers.Replace("connect-src 'self'", "connect-src 'self' $env:VITE_RECEIPT_ORIGIN")
+          }
+          $headers | Set-Content -LiteralPath $headersPath -Encoding utf8NoBOM
+          node scripts/package-vercel.mjs
 
       - name: Deploy static site to Vercel
         env:
@@ -204,4 +255,4 @@ jobs:
               throw "Missing $name configuration."
             }
           }
-          & "$env:LOCALAPPDATA/StemProof/vercel-cli/node_modules/.bin/vercel.cmd" deploy --cwd dist/vercel --prod --yes --non-interactive --token "$env:VERCEL_TOKEN"
+          & "$HOME/.local/share/stemproof-vercel-cli/node_modules/.bin/vercel" deploy --cwd dist/vercel --prod --yes --non-interactive --token "$env:VERCEL_TOKEN"

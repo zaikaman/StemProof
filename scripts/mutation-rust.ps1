@@ -4,6 +4,7 @@ param(
     [string[]]$File = @(),
     [string]$Shard = '',
     [switch]$InPlace,
+    [switch]$CopyTarget,
     [switch]$ListOnly,
     [ValidateRange(1, 16)]
     [int]$Jobs = 1,
@@ -25,16 +26,18 @@ if (Get-ChildItem Env: | Where-Object Name -Match $forbidden) {
     Stop-Setup 'Remove live configuration, keys and verification overrides from the test environment'
 }
 
-$tools = Join-Path $env:LOCALAPPDATA 'StemProof/tools/bin'
-if (Test-Path -LiteralPath $tools) { $env:PATH = "$tools;$env:PATH" }
+$tools = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'StemProof/tools/bin' } else { Join-Path $HOME '.local/share/stemproof-tools/bin' }
+if ($tools -and (Test-Path -LiteralPath $tools)) { $env:PATH = "$tools$([IO.Path]::PathSeparator)$env:PATH" }
 if (!(Get-Command cargo-mutants -ErrorAction SilentlyContinue)) {
-    Stop-Setup 'Install cargo-mutants into %LOCALAPPDATA%\StemProof\tools\bin or PATH'
+    Stop-Setup 'Install cargo-mutants into %LOCALAPPDATA%\StemProof\tools\bin (Windows), ~/.local/share/stemproof-tools/bin (Linux), or PATH'
 }
 
 $env:CARGO_NET_OFFLINE = 'true'
 $env:CI = 'true'
 
-cargo metadata --locked --offline --format-version 1 --filter-platform x86_64-pc-windows-msvc | Out-Null
+$hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
+if (!$hostTriple) { Stop-Setup 'Unable to detect Rust host target triple' }
+cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
 if ($LASTEXITCODE) { Stop-Setup 'Check Cargo.lock and run cargo fetch --locked online' }
 
 $argsList = @('mutants', '--output', $Output)
@@ -43,6 +46,7 @@ if ($ListOnly) {
 } else {
     $argsList += @('--jobs', "$Jobs", '--no-shuffle')
     if ($InPlace) { $argsList += '--in-place' }
+    if ($CopyTarget) { $argsList += '--copy-target=true' }
 }
 $packages = @($Package | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($packages.Count -gt 0) {
