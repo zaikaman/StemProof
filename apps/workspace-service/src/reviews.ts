@@ -1,118 +1,18 @@
-import { ARRANGEMENT as current, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 import { receiveReview, UploadError } from './reviewUpload.ts'
-import { backupLimit, deliveryLimit, previewLimit } from './r2.ts'
 import { encodeFields, eventFields, receiptFields, type Receipt } from '../../../packages/ui/src/receipt.ts'
-import { createPrivateKey, createPublicKey, sign, verify, createHash, randomBytes, randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { createPrivateKey, createPublicKey, sign, verify, randomBytes, randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
 import type postgres from 'postgres'
 import { z } from 'zod'
-import { listeningWav, review, verifiedDelivery } from '../../../generated/stemproof.js'
+import { listeningWav } from '../../../generated/stemproof.js'
 import type { Storage } from './catalog.ts'
 import { consumeVerifiedNonce } from './authNonce.ts'
+import { auth, comment, decision, digest, metadata, type Metadata } from './reviewInput.ts'
+import { details, hash, publishStagedReview, type StagedVersion } from './reviewRepository.ts'
+import { storeReviewFile } from './reviewStorage.ts'
+export { publishStagedReview } from './reviewRepository.ts'
+export { pruneReviews } from './reviewStorage.ts'
 
-const hash = (token: string | Uint8Array) => createHash('sha256').update(token).digest('hex')
-const validators = readFileSync(new URL('../../../fixtures/trust/validators.toml', import.meta.url), 'utf8')
-const policy = JSON.parse(readFileSync(new URL('../../../fixtures/trust/policy.json', import.meta.url), 'utf8'))
-const enrollment = readFileSync(
-  new URL('../../../fixtures/receipts/arrangement/policy.json', import.meta.url),
-  'utf8',
-)
-const text = (max: number) =>
-  z
-    .string()
-    .max(max)
-    .regex(/^\P{Cc}*$/u)
-    .trim()
-const auth = z.object({ wallet: z.string(), nonceId: z.uuid(), signature: z.string() })
-const metadata = auth
-  .extend({
-    projectTitle: text(120).min(1),
-    campaignLabel: text(240),
-    expiresInHours: z.int().min(1).max(336),
-    multitrack: z.boolean().default(false),
-    previewAllowed: z.boolean().optional(),
-    deliverableAllowed: z.boolean(),
-    orderId: z.string().optional(),
-    orderDigest: z.string().optional(),
-    txHash: z.string().optional(),
-    briefJson: z.string().max(131072).optional(),
-    reviewKitJson: z.string().max(300000).optional(),
-    deliveryIndex: z.int().nonnegative().optional(),
-    versions: z
-      .array(
-        z.object({
-          sourceProject: z.uuid().optional(),
-          sourceVersion: z.uuid().optional(),
-          draftDigest: z
-            .string()
-            .regex(/^[a-f0-9]{64}$/)
-            .optional(),
-          versionNumber: z.int().positive().max(100000),
-          label: text(80).min(1),
-          notes: text(1000),
-          recipeHex: z
-            .string()
-            .max(24576)
-            .regex(/^(?:0100[a-f0-9]{110}|0[23]0[01](?:[a-f0-9]{2}){29,})$/),
-          durationSeconds: z.number().positive().max(120),
-        }),
-      )
-      .min(1)
-      .max(6),
-  })
-  .superRefine((value, ctx) => {
-    // A recut must go through licensed() and match its verified sidecar.
-    if (!value.multitrack && value.versions.some(v => v.recipeHex.slice(2, 4) === '01')) {
-      ctx.addIssue({ code: 'custom', message: 'A recut needs a licensed multitrack delivery.' })
-    }
-    if (
-      value.multitrack &&
-      (!value.deliverableAllowed ||
-        value.versions.length !== 1 ||
-        value.deliveryIndex !== 0 ||
-        value.versions[0]?.recipeHex.startsWith('01'))
-    ) {
-      ctx.addIssue({ code: 'custom', message: 'A licensed multitrack link needs one exact master and its backup.' })
-    }
-    const seen = new Set<number>()
-    value.versions.forEach((version, index) => {
-      if (seen.has(version.versionNumber)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['versions', index, 'versionNumber'],
-          message: 'Duplicate version number',
-        })
-      }
-      seen.add(version.versionNumber)
-    })
-  })
-const author = z.object({ authorName: text(80).min(1), versionId: z.uuid() })
-const comment = author.extend({
-  replyTo: z.uuid().optional(),
-  timestampMs: z.int().nonnegative(),
-  body: text(1500).min(1),
-})
-const digest = z.string().regex(/^[a-f0-9]{64}$/)
-const decision = z.strictObject({
-  browserSignature: z.string().regex(/^[a-f0-9]{128}$/),
-  event: author
-    .extend({
-      decision: z.enum(['approved', 'changes_requested']),
-      note: text(1500),
-      requestId: z.uuid(),
-      browserKey: digest,
-      reviewId: z.uuid(),
-      versionNumber: z.int().positive(),
-      label: text(80),
-      previewHash: digest,
-      editionDigest: digest.nullable(),
-      campaignLabel: text(240),
-      campaignId: digest.nullable(),
-      orderDigest: digest.nullable(),
-    })
-    .strict(),
-})
 function signingKey() {
   const seed = process.env.REVIEW_SIGNING_SEED
   if (!seed || !digest.safeParse(seed).success) return
@@ -121,165 +21,6 @@ function signingKey() {
     type: 'pkcs8',
     key: Buffer.from('302e020100300506032b657004220420' + seed, 'hex'),
   })
-}
-type Metadata = z.infer<typeof metadata>
-
-// Only accept canonical stereo PCM16. Reject ancillary chunks so an embedded private
-// license or source recording cannot accidentally travel with an audition.
-function validatePreview(data: Buffer, length: number, version: Metadata['versions'][number]) {
-  const recipe = Buffer.from(version.recipeHex, 'hex')
-  const frames = recipe.readUInt32BE(2)
-  if (recipe[0] !== 1 && recipe.length !== 10 + recipe[7]! * 7 + recipe.readUInt16BE(8) * (recipe[0] === 3 ? 22 : 14))
-    throw new UploadError('Invalid multitrack preview')
-  if (
-    data.length !== 44 ||
-    length !== 44 + frames * 4 ||
-    frames / 48000 !== version.durationSeconds ||
-    data.toString('latin1', 0, 4) !== 'RIFF' ||
-    data.readUInt32LE(4) !== length - 8 ||
-    data.toString('latin1', 8, 16) !== 'WAVEfmt ' ||
-    data.readUInt32LE(16) !== 16 ||
-    data.readUInt16LE(20) !== 1 ||
-    data.readUInt16LE(22) !== 2 ||
-    data.readUInt32LE(24) !== 48000 ||
-    data.readUInt32LE(28) !== 192000 ||
-    data.readUInt16LE(32) !== 4 ||
-    data.readUInt16LE(34) !== 16 ||
-    data.toString('latin1', 36, 40) !== 'data' ||
-    data.readUInt32LE(40) !== length - 44
-  )
-    throw new UploadError('Invalid preview')
-}
-
-async function licensed(
-  sql: postgres.Sql,
-  m: Omit<Metadata, 'nonceId' | 'signature'>,
-  bytes: Uint8Array,
-  master?: Uint8Array,
-) {
-  if (!m.orderId || !m.orderDigest || !m.txHash || !m.briefJson || !m.reviewKitJson) return
-  const [order] = await sql`select ledger from license_orders where payer_wallet=${m.wallet}
-    and order_id=${m.orderId} and order_digest=${m.orderDigest} and tx_hash=${m.txHash}`
-  if (!order) return
-  try {
-    const kit = JSON.parse(m.reviewKitJson)
-    const setup = JSON.parse(kit.policy)
-    if (m.multitrack) {
-      const ARRANGEMENT = setup.epoch === previous.epoch ? previous : current
-      if (
-        !master ||
-        kit.validators !== validators ||
-        setup.checkout !== ARRANGEMENT.checkout ||
-        setup.epoch !== ARRANGEMENT.epoch ||
-        setup.deploymentWasmHash !== ARRANGEMENT.deploymentWasmHash ||
-        setup.networkPassphrase !== ARRANGEMENT.networkPassphrase ||
-        setup.nativeSac !== ARRANGEMENT.nativeSac ||
-        setup.firstLedger !== ARRANGEMENT.firstLedger ||
-        (setup.signers?.length && kit.policy !== enrollment)
-      )
-        return
-      const checked = JSON.parse(
-        verifiedDelivery(master, bytes, Buffer.from(m.briefJson), Buffer.from(kit.policy), Buffer.from(validators)),
-      )
-      if (
-        checked.ledger !== order.ledger ||
-        checked.orderDigest !== m.orderDigest ||
-        checked.txHash !== m.txHash ||
-        checked.orderId !== m.orderId ||
-        checked.payer !== m.wallet ||
-        checked.recipe !== m.versions[0]?.recipeHex
-      )
-        return
-      return { index: 0, editionDigest: checked.editionDigest as string }
-    }
-    if (
-      kit.validators !== validators ||
-      setup.checkout !== policy.checkout ||
-      setup.epoch !== policy.epoch ||
-      setup.networkPassphrase !== policy.networkPassphrase ||
-      setup.deploymentWasmHash !== policy.deploymentWasmHash ||
-      setup.nativeSac !== policy.nativeSac
-    )
-      return
-    const { report, manifest } = JSON.parse(
-      review(bytes, undefined, Buffer.from(m.briefJson), Buffer.from(kit.policy), Buffer.from(validators)),
-    )
-    const index = m.deliveryIndex ?? m.versions.findIndex((v) => v.recipeHex === manifest.edition.recipe)
-    if (
-      report.overall !== 'pass' ||
-      report.context.orderDigest !== m.orderDigest ||
-      report.context.ledger !== order.ledger ||
-      manifest.edition.transactionHash !== m.txHash ||
-      manifest.purchase.orderId !== m.orderId ||
-      manifest.edition.recipe !== m.versions[index]?.recipeHex
-    )
-      return
-    return { index, editionDigest: report.context.editionDigest as string }
-  } catch {
-    return
-  }
-}
-
-async function details(sql: postgres.Sql, id: string, producer = false) {
-  const versions = producer
-    ? await sql`select id,preview_sha256 as "previewHash",label,notes,version_number as "versionNumber",duration_seconds as "durationSeconds",
-        source_project as "sourceProject", source_version as "sourceVersion", draft_digest as "draftDigest"
-        from review_versions where review_id=${id} order by version_number`
-    : await sql`select id,preview_sha256 as "previewHash",label,notes,version_number as "versionNumber",duration_seconds as "durationSeconds"
-        from review_versions where review_id=${id} order by version_number`
-  const comments = await sql`select id, version_id as "versionId", author_name as "authorName",
-    timestamp_ms as "timestampMs",body,resolved,reply_to as "replyTo",created_at as "createdAt" from review_comments
-    where review_id=${id} order by created_at`
-  const decisions =
-    await sql`select d.receipt,d.status,d.author_name as "authorName",d.note,d.version_id as "versionId",
-    d.decided_at as "decidedAt",v.preview_sha256 as "previewHash" from review_decisions d
-    left join review_versions v on v.id=d.version_id where d.review_id=${id} order by d.id`
-  return { reviewId: id, versions, comments, decisions, commentCount: comments.length }
-}
-
-type StagedVersion = Metadata['versions'][number] & { id: string; key: string; checksum: string }
-
-// Called after wallet authorization and streaming into private staging storage.
-export async function publishStagedReview(
-  sql: postgres.Sql,
-  storage: Storage,
-  id: string,
-  token: string,
-  m: Omit<Metadata, 'nonceId' | 'signature'>,
-  items: StagedVersion[],
-  deliveryHash?: string,
-) {
-  const deliveryKey = 'reviews/' + id + (m.multitrack ? '/licensed.stpf' : '/licensed.wav')
-  // WASM requires contiguous input. Read back just the staged delivery, verify
-  // its digest and license, then atomically publish the private link.
-  const key = deliveryHash ? deliveryKey : null
-  let delivery: { index: number; editionDigest: string } | undefined
-  if (key) {
-    const bytes = await storage.get(key)
-    if (hash(bytes) !== deliveryHash) throw Error('Stored delivery mismatch')
-    const master = m.multitrack ? await storage.get(items[0]!.key) : undefined
-    if (master && hash(master) !== items[0]!.checksum) throw Error('Stored master mismatch')
-    delivery = await licensed(sql, m, bytes, master)
-    if (!delivery) throw new UploadError('Invalid licensed delivery', 403)
-  }
-  const expiresAt = new Date(Date.now() + m.expiresInHours * 3600000).toISOString()
-  await sql.begin(async (tx) => {
-    const claimed = await tx`delete from review_uploads where id=${id} and expires_at>now() returning id`
-    if (!claimed.length) throw new UploadError('Review upload expired')
-    await tx`insert into review_links(id,token_digest,producer_wallet,project_title,campaign_label,expires_at,
-          edition_digest,verified_campaign,preview_allowed,deliverable_allowed,deliverable_object_key,order_id,order_digest,tx_hash,brief_json,review_kit_json,delivery_version_id,delivery_sha256)
-          values(${id},${hash(token)},${m.wallet},${m.projectTitle},${m.campaignLabel},${expiresAt},
-          ${delivery?.editionDigest ?? null},${delivery ? (JSON.parse(m.briefJson!).campaignId ?? null) : null},${!!m.previewAllowed},${!!delivery},${key},${delivery ? m.orderId! : null},${delivery ? m.orderDigest! : null},
-          ${delivery ? m.txHash! : null},${delivery ? m.briefJson! : null},${delivery ? m.reviewKitJson! : null},
-          ${delivery ? items[delivery.index]!.id : null},${deliveryHash ?? null})`
-    for (const v of items) {
-      await tx`insert into review_versions(id,review_id,version_number,label,notes,recipe_hex,preview_object_key,duration_seconds,preview_sha256,source_project,source_version,draft_digest)
-            values(${v.id},${id},${v.versionNumber},${v.label},${v.notes},${v.recipeHex},${v.key},${v.durationSeconds},${v.checksum},
-              ${v.sourceProject ?? null},${v.sourceVersion ?? null},${v.draftDigest ?? null})`
-    }
-  })
-
-  return expiresAt
 }
 
 export function reviews(sql: postgres.Sql, storage: Storage) {
@@ -322,24 +63,8 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
           if (isDelivery ? !m.deliverableAllowed || version || deliveryHash : !version || name !== 'v' + i)
             throw new UploadError('Unexpected review file')
           const key = isDelivery ? deliveryKey : 'reviews/' + id + '/' + i + '.wav'
-          const checksum = createHash('sha256')
-          async function* checked() {
-            let length = 0
-            const header = Buffer.alloc(44)
-            for await (const chunk of file) {
-              if (length < 44) header.set(chunk.subarray(0, 44 - length), length)
-              length += chunk.byteLength
-              if (length > (isDelivery ? (m.multitrack ? backupLimit : deliveryLimit) : previewLimit))
-                throw new UploadError('Review file too large', 413)
-              checksum.update(chunk)
-              yield chunk
-            }
-            if (length <= 44) throw new UploadError('Empty recording')
-            if (!isDelivery) validatePreview(header, length, version!)
-          }
           uploaded.push(key)
-          await storage.put(key, checked())
-          const digest = checksum.digest('hex')
+          const digest = await storeReviewFile(storage, key, file, m.multitrack, isDelivery ? undefined : version)
           if (isDelivery) deliveryHash = digest
           else items.push({ ...version!, id: randomUUID(), key, checksum: digest })
         },
@@ -594,40 +319,4 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
   })
   app.route('/:token', client)
   return app
-}
-
-// Keep the digest tombstone for 410. Failed deletes remain eligible on the next pass.
-export async function pruneReviews(sql: postgres.Sql, storage: Storage) {
-  // Claim expired uploads by updating them first. This serializes against
-  // publication, which consumes the staging row inside its SQL transaction.
-  const abandoned = await sql`update review_uploads set expires_at=now()
-    where id in (select id from review_uploads where expires_at <= now() order by expires_at limit 100)
-    returning id,preview_count,has_delivery`
-  for (const row of abandoned) {
-    const prefix = 'reviews/' + row.id + '/'
-    for (let i = 0; i < row.preview_count; i++) await storage.remove(prefix + i + '.wav')
-    if (row.has_delivery) {
-      await storage.remove(prefix + 'licensed.wav')
-      await storage.remove(prefix + 'licensed.stpf')
-    }
-    await sql`delete from review_uploads where id=${row.id}`
-  }
-  const rows = await sql`select id,deliverable_object_key from review_links where pruned_at is null
-    and (revoked or expires_at<=now()) order by expires_at limit 100`
-  for (const row of rows) {
-    const items = await sql`select preview_object_key from review_versions where review_id=${row.id}`
-    const prefix = 'reviews/' + row.id + '/'
-    if (
-      items.some((item) => !item.preview_object_key.startsWith(prefix)) ||
-      (row.deliverable_object_key &&
-        row.deliverable_object_key !== prefix + 'licensed.wav' &&
-        row.deliverable_object_key !== prefix + 'licensed.stpf')
-    ) {
-      throw Error('Invalid review object key')
-    }
-    for (const item of items) await storage.remove(item.preview_object_key)
-    if (row.deliverable_object_key) await storage.remove(row.deliverable_object_key)
-    await sql`update review_links set pruned_at=now(),deliverable_object_key=null,brief_json=null,review_kit_json=null
-      where id=${row.id}`
-  }
 }

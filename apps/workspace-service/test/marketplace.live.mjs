@@ -45,6 +45,28 @@ async function checkCatalog(sql, storage, origin) {
   const seedCount = JSON.parse(await readFile('fixtures/catalog.json', 'utf8')).length
   assert.equal(all.length, seedCount)
   for (const s of all) assert.equal((await check.request('/api/v2/stems/' + s.id + '/preview')).status, 200)
+  for (const id of [all[0].id, crypto.randomUUID(), 'invalid']) {
+    const response = await check.request('/api/v2/stems/' + id + '/original')
+    assert.equal(response.status, 403)
+    assert.equal(response.headers.get('cache-control'), 'private, no-store')
+    assert.deepEqual(await response.json(), { error: 'Original access denied' })
+  }
+  const denied = await check.request('/api/v2/reviews')
+  assert.equal(denied.status, 403)
+  assert.deepEqual(await denied.json(), { error: 'Unauthorized' })
+  const metadata = {
+    wallet: 'invalid', nonceId: crypto.randomUUID(), signature: 'invalid',
+    projectTitle: 'Intake', campaignLabel: '', expiresInHours: 1, deliverableAllowed: false,
+    versions: [{ versionNumber: 1, label: 'A', notes: '', recipeHex: '0100' + '00'.repeat(55), durationSeconds: 1 }],
+  }
+  for (const extra of [-1,0,1]) {
+    const form = new FormData()
+    form.set('metadata', JSON.stringify({...metadata,briefJson:'é'.repeat(65535) + 'a'.repeat(2 + extra)}))
+    const result = await check.request('/api/v2/reviews',{method:'POST',body:form})
+    assert.equal(result.status, extra > 0 ? 400 : 403)
+    assert.deepEqual(await result.json(), {error:extra > 0 ? 'Invalid input' : 'Unauthorized'})
+  }
+  assert.equal((await sql`select * from review_uploads`).length,0)
   const invalid = new FormData()
   invalid.set('audio', new Blob([await readFile('fixtures/audio/drums.wav')]), 'bad.wav')
   invalid.set('metadata', JSON.stringify({ ...all[0], grantSignature: '00'.repeat(64) }))

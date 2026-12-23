@@ -28,7 +28,7 @@ export function audition(recipe, sources, label) {
 
 // Both paths use the real review API. Only the operator pilot can sign a new
 // edition. CI exercises a separate full-length audition alongside signed A.
-export async function roundTrip({ base, dir, payer, wav, brief, policy, validators, previews }) {
+export async function roundTrip({ base, dir, payer, wav, brief, policy, validators, previews, rejectPublication = false }) {
   const { manifest, report } = JSON.parse(wasm.review(wav, undefined, encode(brief), encode(policy), Buffer.from(validators)))
   assert.equal(report.overall, 'pass')
   const wallet = payer.publicKey()
@@ -57,7 +57,11 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
   }))
   previews.forEach(({ audio }, i) => body.set('v' + i, new Blob([audio]), 'preview.wav'))
   body.set('deliverable', new Blob([wav]), 'licensed.wav')
-  const { token } = await (await call('reviews', body, 201)).json()
+  if (rejectPublication) {
+    assert.deepEqual(await (await call('reviews', body, 503)).json(), { error:'Service unavailable' })
+    return
+  }
+  const { id, token } = await (await call('reviews', body, 201)).json()
   const link = 'reviews/' + token
   const review = await (await call(link)).json()
   assert.equal(review.versions.length, previews.length)
@@ -128,5 +132,15 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
       await page.getByTestId(id).setInputFiles(paths[name])
     await page.getByTestId('status-a').filter({ hasText: 'Pass' }).waitFor({ timeout: 30000 })
   } finally { await browser.close() }
+  if (previews.length > 1) {
+    const challenge = await (await call('auth/nonce', encode({wallet, resourceId:id, action:'revoke_review'}))).json()
+    const revoke = encode({wallet,nonceId:challenge.nonceId,
+      signature:Buffer.from(await payer.signMessage(Buffer.from(challenge.message))).toString('hex')})
+    await call('reviews/' + id + '/revoke',revoke)
+    await call('reviews/' + id + '/revoke',revoke,403)
+    await call(link,undefined,410)
+    await call(link + '/deliverable',undefined,410)
+    assert.equal(sha(download),sha(wav))
+  }
   console.log('Downloaded review verified offline in Chromium and CLI', download.length, 'bytes')
 }

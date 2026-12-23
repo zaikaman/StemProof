@@ -32,6 +32,19 @@ export async function checkStorage(sql, dir, port) {
     assert.equal((await client.send(new ListMultipartUploadsCommand({ Bucket }))).Uploads?.length ?? 0, 0)
     assert.equal((await client.send(new ListObjectsV2Command({ Bucket }))).KeyCount, 0)
 
+    let consumed = 0
+    async function* oversized() {
+      const part = Buffer.alloc(8 * MiB)
+      for (let i = 0; i < 5; ++i) {
+        consumed++
+        yield part
+      }
+    }
+    await assert.rejects(storage.put('oversized.wav', oversized()), /size limit/)
+    assert.equal(consumed, 4)
+    assert.equal((await client.send(new ListMultipartUploadsCommand({ Bucket }))).Uploads?.length ?? 0, 0)
+    assert.equal((await client.send(new ListObjectsV2Command({ Bucket }))).KeyCount, 0)
+
     const app = catalog(sql, storage, 'http://localhost')
     const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 })
     await once(server, 'listening')
@@ -85,12 +98,43 @@ export async function checkStorage(sql, dir, port) {
         assert.equal(info.frames, 120 * 48000)
         assert.notEqual(info.digest, grant.source)
         long.push(bytes.subarray(info.offset, info.offset + info.frames * 2))
+        if (slot === 0) {
+          const duplicate = await fetch(base + '/api/v2/stems', { method: 'POST', body })
+          assert.equal(duplicate.status, 409)
+          assert.deepEqual(await duplicate.json(), { error:'Already published' })
+          const path = base + '/api/v2/stems/' + id
+          for (const key of [payer, signer]) {
+            const wallet = key.publicKey()
+            const challenge = await (await fetch(base + '/api/v2/auth/nonce', {
+              method:'POST', body: JSON.stringify({ wallet, action:'download_original', resourceId:id }),
+            })).json()
+            const signature = Buffer.from(key.signMessage(Buffer.from(challenge.message))).toString('hex')
+            const url = path + '/original?' + new URLSearchParams({mode:'publisher',wallet,nonceId:challenge.nonceId,signature})
+            const original = await fetch(url)
+            assert.equal(original.status, key === signer ? 200 : 403)
+            if (original.ok) assert.deepEqual(Buffer.from(await original.arrayBuffer()),Buffer.from(audio))
+            assert.equal((await fetch(url)).status,403)
+          }
+        }
       }
       const original = ['drums', 'bass', 'keys'].map(name => read('audio/' + name + '.wav').subarray(44))
-      await roundTrip({ base, dir, payer, wav, brief, policy, validators, previews: [
+      const previews = [
         audition(longRecipe(), long, 'Two-minute audition'),
         audition(Buffer.from(edition.recipe, 'hex'), original, 'Signed historical edition'),
-      ] })
+      ]
+      const input = { base, dir, payer, wav, brief, policy, validators, previews }
+      const objects = async () => (await client.send(new ListObjectsV2Command({ Bucket }))).Contents.map(x => x.Key)
+      const prior = await objects()
+      await sql`alter table review_versions add constraint reject_second check (version_number <> 2)`
+      try {
+        await roundTrip({ ...input, rejectPublication:true })
+        assert.deepEqual(await objects(),prior)
+        assert.equal((await sql`select id from review_links`).length,0)
+        assert.equal((await sql`select id from review_uploads`).length,0)
+      } finally {
+        await sql`alter table review_versions drop constraint reject_second`
+      }
+      await roundTrip(input)
     } finally {
       server.close()
       server.closeAllConnections()
