@@ -28,7 +28,7 @@ export function DeliverySpec({ rows, campaign }: { rows: Candidate[]; campaign: 
           event.preventDefault()
           const data = new FormData(event.currentTarget)
           const editions: Request[] = []
-          for (const [editionDigest, row] of candidates) {
+          for (const editionDigest of candidates.keys()) {
             const approval = String(data.get(editionDigest))
             if (approval === 'omit') continue
             const label = String(data.get(editionDigest + '-label')).trim()

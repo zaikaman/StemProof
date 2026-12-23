@@ -270,7 +270,7 @@ describe('self-owned stem pricing and v2.1 checkout encoding', () => {
       nativeSac: TESTNET.nativeSac,
       orderId: 'ef'.repeat(32),
       payer,
-      items: allSelf.map(({ grant: { networkId, checkout, nativeSac, ...item }, grantSignature }, i) => ({
+      items: allSelf.map(({ grant: { networkId: _networkId, checkout: _checkout, nativeSac: _nativeSac, ...item }, grantSignature }, i) => ({
         ...item,
         grantSignature,
         grantedFlags: 127,

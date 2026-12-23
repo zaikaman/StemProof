@@ -21,7 +21,7 @@ const format = 'stemproof-workspace/1'
 export const saved = 'Saved to account'
 export const message = (error: unknown) => error instanceof Error ? error.message : 'Could not sync. Try again.'
 export const chooseCopy = 'Both copies changed. Choose which projects, versions and favorites to keep. Purchases are merged.'
-const projectHash = ({ prefs: _, ...data }: Snapshot) => fingerprint(data)
+const projectHash = ({ prefs: _prefs, ...data }: Snapshot) => fingerprint(data)
 
 async function cachesExist(scope: string) {
   const names = (await indexedDB.databases()).map(row => row.name)

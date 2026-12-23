@@ -180,8 +180,8 @@ describe('PDF report', () => {
   })
 
   test('decides escaping and wraps escaped and multiline text', () => {
-    expect(needsEscaping('Plain ASCII 123', new Set([...Array(128).keys()]))).toBe(false)
-    expect(needsEscaping('line\nfeed', new Set([...Array(128).keys()]))).toBe(true)
+    expect(needsEscaping('Plain ASCII 123', new Set(Array(128).keys()))).toBe(false)
+    expect(needsEscaping('line\nfeed', new Set(Array(128).keys()))).toBe(true)
     expect(needsEscaping('é', new Set([233]))).toBe(false)
     expect(needsEscaping('e\u0301', new Set([101, 769]))).toBe(true)
     expect(needsEscaping('\u200b', new Set([8203]))).toBe(true)

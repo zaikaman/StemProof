@@ -67,17 +67,17 @@ test('payout CSV writes the exact header, network and row order', () => {
     priceStroops: '10',
   }
   expect(payoutCsv([row])).toBe(
-    '\"Recording\",\"Recording ID\",\"Recorded UTC\",\"Ledger\",\"Transaction\",\"Order\",\"Network\",\"Stroops\"\r\n' +
-      '\"\'=SUM(A1)\",\"stem-1\",\"2026-11-30T23:59:59.000Z\",\"7\",\"tx-1\",\"order-1\",\"Stellar Testnet\",\"10\"',
+    '"Recording","Recording ID","Recorded UTC","Ledger","Transaction","Order","Network","Stroops"\r\n' +
+      '"\'=SUM(A1)","stem-1","2026-11-30T23:59:59.000Z","7","tx-1","order-1","Stellar Testnet","10"',
   )
   const cell = (title: string) => payoutCsv([{ ...row, stemTitle: title, ledger: 1 }]).split('\r\n')[1]!.split(',')[0]!
-  expect(cell('\tTab')).toBe('\"\'\tTab\"')
-  expect(cell('\rCr')).toBe('\"\'\rCr\"')
-  expect(cell('\nLf')).toBe('\"\'\nLf\"')
-  expect(cell('+Plus')).toBe('\"\'+Plus\"')
-  expect(cell('-Minus')).toBe('\"\'-Minus\"')
-  expect(cell('@At')).toBe('\"\'@At\"')
-  expect(cell('  =Indent')).toBe('\"\'  =Indent\"')
-  expect(cell('safe')).toBe('\"safe\"')
-  expect(cell('a\"b')).toBe('\"a\"\"b\"')
+  expect(cell('\tTab')).toBe('"\'\tTab"')
+  expect(cell('\rCr')).toBe('"\'\rCr"')
+  expect(cell('\nLf')).toBe('"\'\nLf"')
+  expect(cell('+Plus')).toBe('"\'+Plus"')
+  expect(cell('-Minus')).toBe('"\'-Minus"')
+  expect(cell('@At')).toBe('"\'@At"')
+  expect(cell('  =Indent')).toBe('"\'  =Indent"')
+  expect(cell('safe')).toBe('"safe"')
+  expect(cell('a"b')).toBe('"a""b"')
 })

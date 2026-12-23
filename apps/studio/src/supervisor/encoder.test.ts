@@ -52,7 +52,9 @@ test('encoder normalizes embeddings and rejects invalid vectors', async () => {
   })
   controls.features.mockReturnValue(new Float32Array(1001 * 64))
   controls.valid.mockReturnValue(true)
-  controls.run.mockResolvedValueOnce({ embedding: { data: Float32Array.from([3, 4, ...new Array(510).fill(0)]) } })
+  const data = new Float32Array(512)
+  data.set([3, 4])
+  controls.run.mockResolvedValueOnce({ embedding: { data } })
   const encode = await encoder(model, wasm)
   const result = await encode(new Float32Array([0.5]))
   expect(result).toHaveLength(512)
@@ -61,7 +63,7 @@ test('encoder normalizes embeddings and rejects invalid vectors', async () => {
   expect(controls.run).toHaveBeenCalledWith({ input_features: expect.anything() })
 
   controls.valid.mockReturnValueOnce(false)
-  controls.run.mockResolvedValueOnce({ embedding: { data: Float32Array.from(new Array(512).fill(0)) } })
+  controls.run.mockResolvedValueOnce({ embedding: { data: new Float32Array(512) } })
   await expect(encode(new Float32Array([0.5]))).rejects.toThrow('Invalid embedding')
 
   controls.features.mockImplementationOnce(() => {

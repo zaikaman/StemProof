@@ -1,6 +1,4 @@
 import { test, expect } from './offline'
-import { pathToFileURL } from 'node:url'
-import { offlineStudio } from './recut-fixture'
 import { reviewPage, outcome } from './review-fixture'
 
 test('worker failure, retry, picker cancellation and reset during comparison', async ({ page }) => {

@@ -53,7 +53,7 @@ class FakeAudioContext {
       length: frames,
       numberOfChannels: channels,
       sampleRate: rate,
-      getChannelData: (channel: number) => new Float32Array(frames + channel * 0),
+      getChannelData: () => new Float32Array(frames),
     } as unknown as AudioBuffer
   }
 
@@ -82,7 +82,6 @@ class FakeAudioContext {
   }
 
   createBufferSource() {
-    const context = this
     const source = {
       buffer: null as unknown,
       loop: false,
@@ -104,7 +103,6 @@ class FakeAudioContext {
         source.disconnected = true
       },
     }
-    expect(context).toBeDefined()
     this.sources.push(source)
     return source as unknown as AudioBufferSourceNode
   }

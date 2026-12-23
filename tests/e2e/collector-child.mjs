@@ -7,7 +7,7 @@ import { startServer } from '../../apps/receipt-service/src/server.ts'
 
 const [, , directory, stage] = process.argv
 const fixture = name => readFileSync(new URL('../../fixtures/receipts/a/' + name, import.meta.url), 'utf8')
-const { hash, fee, status, ...record } = JSON.parse(fixture('capture.json'))
+const { hash, fee, status: _status, ...record } = JSON.parse(fixture('capture.json'))
 
 function deny() {
   process.send('unexpected-outbound-request')

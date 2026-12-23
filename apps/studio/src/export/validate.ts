@@ -1,4 +1,3 @@
-import { review } from '@stemproof/generated/stemproof.js'
 import { eligibility, withEvidence, type Inputs, type Mode } from './eligibility'
 
 export function write(input: Inputs, mode: Mode) {

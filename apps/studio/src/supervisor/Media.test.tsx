@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RATE } from '../timeline/units'
 import type { Picture } from '../timeline/score'
@@ -28,7 +28,7 @@ function fakeVideo() {
     listeners.get(event)?.delete(fn)
   }
   function emit(event: string) {
-    for (const fn of [...(listeners.get(event) ?? [])]) fn()
+    for (const fn of Array.from(listeners.get(event) ?? [])) fn()
   }
   const video = {
     muted: true,

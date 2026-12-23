@@ -110,7 +110,7 @@ test('checked imports and signed fields use the same raw digests as verification
     frames.push(mono.frames)
     const commitment = core.termsDigest(Buffer.from(JSON.stringify(privateTerms[slot])))
     expect(Buffer.from(commitment).toString('hex')).toBe(item.terms)
-    const {grantSignature,terms,price,grantedFlags,...fields}=item
+    const {grantSignature,terms: _terms,price: _price,grantedFlags: _grantedFlags,...fields}=item
     const {networkId,checkout,nativeSac}=purchase
     const grant={networkId,checkout,nativeSac,...fields}
     const signature=Buffer.from(grantSignature,'hex')

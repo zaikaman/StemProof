@@ -93,7 +93,7 @@ export function buildCheckoutItems(
   if (issues.length) {
     throw Error(issues[0]!)
   }
-  return stems.map(({ grant: { networkId, checkout, nativeSac, ...item }, grantSignature }, i) => ({
+  return stems.map(({ grant: { networkId: _networkId, checkout: _checkout, nativeSac: _nativeSac, ...item }, grantSignature }, i) => ({
     ...item,
     grantSignature,
     grantedFlags: flags[i]!,

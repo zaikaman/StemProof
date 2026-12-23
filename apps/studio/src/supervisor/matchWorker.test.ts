@@ -45,7 +45,7 @@ test('match worker scores catalog vectors with cached and fetched assets and rep
   await import('./matchWorker')
   const handler = self.onmessage!
   const data = new Float32Array([0.1])
-  const vector = [1, ...new Array(511).fill(0)]
+  const vector = Array.from({ length: 512 }, (_, i) => i === 0 ? 1 : 0)
 
   const cache = {
     match: vi.fn(async (url: string) => (url.includes('encoder') ? new Response(new Uint8Array([1]).buffer) : undefined)),

@@ -434,7 +434,7 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
     await next()
   })
   client.get('/', async (c) => {
-    const { id, key, checksum, gone, ...publicFields } = c.get('link')
+    const { id, key, checksum: _checksum, gone: _gone, ...publicFields } = c.get('link')
     return c.json({
       ...publicFields,
       multitrack: key === 'reviews/' + id + '/licensed.stpf',

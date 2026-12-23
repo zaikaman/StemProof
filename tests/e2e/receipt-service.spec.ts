@@ -5,9 +5,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { test, expect } from './offline'
 
-test('one durable registration survives missing RPC data and interrupted assembly', async ({}, info) => {
+test('one durable registration survives missing RPC data and interrupted assembly', async () => {
   test.setTimeout(60_000)
-  const directory = info.outputPath('collector')
+  const directory = test.info().outputPath('collector')
   mkdirSync(directory, { recursive: true })
   const { hash, ledger } = JSON.parse(readFileSync('fixtures/receipts/a/capture.json', 'utf8'))
   const proof = JSON.parse(readFileSync('fixtures/receipts/a/proof.json', 'utf8'))

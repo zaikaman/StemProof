@@ -130,7 +130,7 @@ if (!existsSync(state)) {
     }))
     const items = seeds
       .slice(0, 3)
-      .map(({ grant: { checkout, nativeSac, networkId, ...item }, grantSignature }, i) => ({
+      .map(({ grant: { checkout: _checkout, nativeSac: _nativeSac, networkId: _networkId, ...item }, grantSignature }, i) => ({
         ...item,
         grantSignature,
         price: item.minPrice,

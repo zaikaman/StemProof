@@ -135,7 +135,7 @@ describe('MixTransport', () => {
     setupAudioContext(async () => {
       throw Error('denied')
     })
-    const { container, rerender, boardRef, video, clock, setZoom, setSnap } = view()
+    const { rerender, boardRef, video, clock, setZoom, setSnap } = view()
     const play = screen.getByLabelText('Play mix')
     fireEvent.click(play)
     await act(async () => {
@@ -182,7 +182,7 @@ describe('MixTransport', () => {
 
   it('starts playback, renders live meters and falls back when video playback fails', async () => {
     setupAudioContext(async () => {})
-    const { container, video } = view({ active: false })
+    const { video } = view({ active: false })
     video.current = {
       currentTime: 0,
       seeking: false,

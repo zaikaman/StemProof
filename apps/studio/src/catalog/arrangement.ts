@@ -242,7 +242,7 @@ export async function purchaseMix(
       agreement,
     }
   })
-  const items = stems.map(({ grant: { networkId, checkout, nativeSac, ...g }, grantSignature }, slot) => ({
+  const items = stems.map(({ grant: { networkId: _networkId, checkout: _checkout, nativeSac: _nativeSac, ...g }, grantSignature }, slot) => ({
     ...g,
     slot,
     grantSignature,

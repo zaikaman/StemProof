@@ -6,7 +6,6 @@ import './recut.css'
 import {
   Dialog,
   Fingerprint,
-  MessageCopy,
   formatUtcSeconds,
   IconArrowRight,
   IconDownload,

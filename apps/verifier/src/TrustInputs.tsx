@@ -159,7 +159,7 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
                   if (run === session.run.current) session.replace({ ...session.files, ...kit })
                 } catch {
                   if (run === session.run.current) {
-                    const { policy, validators, ...rest } = session.files
+                    const { policy: _policy, validators: _validators, ...rest } = session.files
                     session.replace(rest)
                     fail('This kit could not be opened. Get a fresh copy from a trusted source.')
                   }

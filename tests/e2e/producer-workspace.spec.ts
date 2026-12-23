@@ -1,5 +1,4 @@
 import { pathToFileURL } from 'node:url'
-import { readFileSync } from 'node:fs'
 import { test, expect } from './offline'
 import { withDeliveryReplay } from '../setup/deliveryReplay'
 

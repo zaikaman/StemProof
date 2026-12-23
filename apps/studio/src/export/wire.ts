@@ -1,4 +1,4 @@
-import { BindingError, strictJson } from '@stemproof/generated/stemproof.js'
+import { BindingError } from '@stemproof/generated/stemproof.js'
 
 export const parts = ['drums', 'bass', 'keys'] as const
 export const now = () => Math.floor(Date.now() / 1000)

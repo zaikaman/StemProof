@@ -1,7 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
-import * as core from '@stemproof/generated/stemproof.js'
 
 const read = (path: string) => new Uint8Array(readFileSync('fixtures/' + path))
 const post = vi.fn()

@@ -495,7 +495,6 @@ beforeEach(() => {
   mocks.rights = ['1', '2']
   mocks.publishFields = { genre: 'Rock', bpm: '120', key: 'C' }
   mocks.reviewInput = { projectTitle: 'My mix', campaignLabel: 'Camp', versions: [{ label: 'Draft' }] }
-  mocks.order = mocks.order
   mocks.applyPermission.mockImplementation((row: unknown) => row)
   mocks.editRights = [[1, 'Trim'], [2, 'Fade'], [4, 'Layering'], [8, 'Offset'], [16, 'Duck'], [64, 'Other']]
   mocks.requiredEdits.mockReturnValue(0)
@@ -692,7 +691,7 @@ describe('LicensedMix', () => {
       { id: 'version-1', parent: 'project-1' },
       { id: 'version-other', parent: 'project-1' },
     ])
-    const { container } = renderMix()
+    renderMix()
     await waitFor(() => expect(mocks.history).toHaveBeenCalled())
 
     fireEvent.click(screen.getByTestId('market-share').querySelector('button')!)
@@ -844,7 +843,7 @@ describe('LicensedMix', () => {
     // Missing client/campaign: confirmation disabled.
     mocks.project.licensing = { client: '', campaign: '' }
     mocks.walletState = { wallet: null, setPickerOpen: mocks.setPickerOpen, busy: false, error: '' }
-    const { container, unmount } = renderMix()
+    const { unmount } = renderMix()
     openReview()
     expect(reviewText()).toContain('Enter a client and campaign or import a brief to enable confirmation.')
     expect((screen.getByRole('checkbox') as HTMLInputElement).disabled).toBe(true)

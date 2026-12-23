@@ -245,7 +245,7 @@ describe('musical and legal compatibility engine', () => {
     expect(lockedScore.legalCompatible).toBe(false)
     expect(lockedScore.legalScore).toBe(0)
     expect(lockedScore.missingLabels).toEqual(['gain'])
-    expect(lockedScore.overall).toBe(Math.round(0.3 * 100 + 0.25 * 92 + 0.45 * 0))
+    expect(lockedScore.overall).toBe(53)
     expect(warmScore.overall).toBeGreaterThan(lockedScore.overall)
   })
 

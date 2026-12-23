@@ -468,7 +468,7 @@ export async function createReviewLink(wallet: PayoutWallet, input: ShareInput):
   const { versions, delivery, ...fields } = input
   const { file, ...license } = delivery ?? { file: undefined }
   const form = new FormData()
-  const descriptors = versions.map(({ wav, ...version }) => version)
+  const descriptors = versions.map(({ wav: _wav, ...version }) => version)
   form.set('metadata', JSON.stringify({
     ...fields, versions: descriptors, deliverableAllowed: !!file, ...license, wallet: wallet.account,
     ...await authorize(wallet, 'create_review', wallet.account),

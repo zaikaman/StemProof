@@ -65,7 +65,7 @@ export function useMotion(
     const bars = Array.from(scene.querySelectorAll<HTMLElement>('.equalizer i'))
     const levels = new Uint8Array(128)
     const visibilityState = new WeakMap<HTMLElement, boolean>()
-    const verseHidden = new Array<boolean>(verses.length).fill(false)
+    const verseHidden = verses.map(() => false)
 
     function setLayerVisible(el: HTMLElement, visible: boolean) {
       if (visibilityState.get(el) === visible) return

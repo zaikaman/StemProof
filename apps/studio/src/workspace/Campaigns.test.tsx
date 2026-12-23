@@ -302,7 +302,7 @@ describe('Campaigns', () => {
 
     // Search and clear.
     fireEvent.change(screen.getByLabelText('Search campaigns'), { target: { value: 'northstar' } })
-    expect(screen.getByText('1 campaign · 1 XLM settled')).toBeTruthy
+    expect(screen.getByText('1 campaign · 1 XLM settled')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
     fireEvent.click(screen.getByRole('button', { name: 'Drafts (1)' }))
     fireEvent.change(screen.getByLabelText('Search campaigns'), { target: { value: 'northstar' } })

@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RATE } from '../timeline/units'
 
 const workers = vi.hoisted(() => [] as Array<{
   onmessage: ((event: { data: unknown }) => void) | null

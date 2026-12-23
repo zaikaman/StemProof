@@ -59,7 +59,7 @@ export function privateLicense(
     !offer.agreement.trim() ||
     /\p{Cf}/u.test(agreement) ||
     new TextEncoder().encode(agreement).length > 16384 ||
-    /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(agreement) ||
+    /[^\t\n\r\x20-\x7e\u00a0-\u{10ffff}]/u.test(agreement) ||
     (flags & 131) !== 3 ||
     flags > 1023
   )

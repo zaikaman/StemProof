@@ -88,7 +88,7 @@ describe('project CRUD and versions', () => {
     expect((await renameProject(second.id, '  ')).title).toBe('Untitled project')
     await expect(renameProject('missing', 'x')).rejects.toThrow('Project no longer exists.')
 
-    const version = await saveVersion(second, '  Take 1 ', ' notes ')
+    await saveVersion(second, '  Take 1 ', ' notes ')
     const versionsList = await versions(second.id)
     expect(versionsList).toHaveLength(1)
     expect(versionsList[0]).toMatchObject({ versionNumber: 1, label: 'Take 1', notes: 'notes', projectId: second.id })

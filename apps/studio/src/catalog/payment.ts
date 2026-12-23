@@ -18,7 +18,6 @@ import {
   validateOrder,
   renderMix,
   editionDigest,
-  DeliveryContext,
 } from '@stemproof/generated/stemproof.js'
 import { encodeArrangement } from '../timeline/recipe'
 import { randomId, type Arrangement } from '../orders/project'

@@ -53,7 +53,7 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
     orderId: manifest.purchase.orderId, orderDigest: report.context.orderDigest, txHash: manifest.edition.transactionHash,
     briefJson: JSON.stringify(brief), reviewKitJson: JSON.stringify({ policy: JSON.stringify(policy), validators }),
     deliverableAllowed: true, deliveryIndex: previews.length - 1,
-    versions: previews.map(({ audio, ...v }, i) => ({ versionNumber: i + 1, sourceProject, sourceVersion: sourceVersions[i], ...v })),
+    versions: previews.map(({ audio: _audio, ...v }, i) => ({ versionNumber: i + 1, sourceProject, sourceVersion: sourceVersions[i], ...v })),
   }))
   previews.forEach(({ audio }, i) => body.set('v' + i, new Blob([audio]), 'preview.wav'))
   body.set('deliverable', new Blob([wav]), 'licensed.wav')

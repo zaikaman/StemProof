@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { test, expect } from './offline'
-import { fixture, jsonFile, offlineStudio, selectFiles } from './recut-fixture'
+import { offlineStudio, selectFiles } from './recut-fixture'
 
 test('cold review of each independent edition without a key or previous edition', async ({ page }) => {
   const check = await offlineStudio(page)

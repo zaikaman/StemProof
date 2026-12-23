@@ -62,7 +62,7 @@ export const fresh = (): Project => ({
   session: { sources: [], tracks: [], clips: [] },
 })
 function metadata(p: Project) {
-  const sources = p.session.sources.map(({ pcm: _, ...rest }) => rest)
+  const sources = p.session.sources.map(({ pcm: _pcm, ...rest }) => rest)
   return { ...p, parent: '', updated: Date.now(), session: { ...p.session, sources } }
 }
 export async function archiveMix(id:string,revision:number,archive:boolean){

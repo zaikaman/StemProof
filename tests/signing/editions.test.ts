@@ -37,7 +37,7 @@ test('seven recuts render from licensed source slots with exact lengths and dist
     if (format === 'ending') {
       const beforeEnding = 44 + 43 * 48000 * 4
       expect(Buffer.from(rendered.subarray(44, beforeEnding)).equals(originalWav.subarray(44, beforeEnding))).toBe(true)
-      expect([...rendered.slice(-4)]).toEqual([0, 0, 0, 0])
+      expect(rendered.subarray(-4)).toEqual(new Uint8Array(4))
     }
     const fingerprint = digest(rendered)
     expect(fingerprints.has(fingerprint), format).toBe(false)

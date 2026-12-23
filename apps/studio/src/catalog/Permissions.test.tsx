@@ -215,7 +215,7 @@ describe('Permissions', () => {
     })
     mocks.applyPermission.mockImplementation((_stem: unknown, row: unknown, _account: string, licensing: { brief?: { label: string } }) => ({
       signedTerms: { validUntil: '2100000000', initialRecipe: null, agreement: proposalsAgreement(row) },
-      license: { ...(licensing.brief ?? {}), agreement: proposalsAgreement(row) },
+      license: { ...licensing.brief, agreement: proposalsAgreement(row) },
     }))
     const session = { sources: [], tracks: [], clips: [] }
     const licensing = { brief: { schema: 'stemproof/brief/1', campaignId: 'a'.repeat(64), recipientId: 'b'.repeat(64), label: 'Client / Campaign', useCode: 1, useAt: '2000000000' } }

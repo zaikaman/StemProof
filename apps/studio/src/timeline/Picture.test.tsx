@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => {
     observerCallbacks,
     probes: [] as Array<Record<string, unknown>>,
     samples: [] as Array<Record<string, unknown>>,
-    canvases: [] as Array<Record<string, unknown>>,
     drawImage: vi.fn(),
   }
 })
@@ -53,27 +52,6 @@ function makeProbe(overrides: Record<string, unknown> = {}) {
   return probe
 }
 
-function makeCanvas() {
-  const ctx = {
-    clearRect: vi.fn(),
-    fillRect: vi.fn(),
-    beginPath: vi.fn(),
-    rect: vi.fn(),
-    fill: vi.fn(),
-    drawImage: mocks.drawImage,
-    fillStyle: '',
-  }
-  const canvas: Record<string, unknown> = {
-    width: 0,
-    height: 0,
-    getContext: vi.fn(() => ctx),
-    clientWidth: 340,
-    _ctx: ctx,
-  }
-  mocks.canvases.push(canvas)
-  return canvas
-}
-
 function sessionFixture(overrides: Record<string, unknown> = {}) {
   return {
     sources: [
@@ -113,7 +91,6 @@ beforeEach(() => {
   vi.resetAllMocks()
   mocks.probes.length = 0
   mocks.samples.length = 0
-  mocks.canvases.length = 0
   mocks.observerCallbacks.length = 0
   videoFactory.mode = 'probe'
   mocks.duck.mockImplementation((session: unknown) => session)

@@ -98,7 +98,7 @@ if(action==='status'||action==='package'){
       return {grant,grantSignature,agreement,artistName:'Controlled session '+(i%3+1),title:name}
     })
     const privateTerms=listings.map(({agreement},i)=>({salt:random(),campaignId:brief.campaignId,recipientId:brief.recipientId,editor,useCode:1,validFrom,validUntil,flags:flags[i]|67,initialRecipe:null,agreement}))
-    const purchase={...common,payer,orderId:random(),items:listings.map(({grant:{networkId,checkout,nativeSac,...g},grantSignature},slot)=>({
+    const purchase={...common,payer,orderId:random(),items:listings.map(({grant:{networkId: _networkId,checkout: _checkout,nativeSac: _nativeSac,...g},grantSignature},slot)=>({
       ...g,slot,grantSignature,price:g.minPrice,grantedFlags:privateTerms[slot].flags,terms:hex(wasm.licenseTermsDigest(enc(privateTerms[slot])))
     }))}
     const digest=hex(wasm.licenseOrderDigest(enc(purchase)))

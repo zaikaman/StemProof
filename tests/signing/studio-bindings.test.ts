@@ -12,7 +12,7 @@ test('reject duplicate keys, depth overflow and unsafe numeric values before JS 
 test('isolated standing grant and fixed arrangement use canonical Rust rules', () => {
   const {purchase,privateTerms} = JSON.parse(readFileSync('fixtures/vectors/signing.json','utf8'))[1].manifest
   const {items,networkId,checkout,nativeSac}=purchase
-  const {grantSignature,price,grantedFlags,terms,...item}=items[0]
+  const {grantSignature,price: _price,grantedFlags: _grantedFlags,terms: _terms,...item}=items[0]
   const input=Buffer.from(JSON.stringify({networkId,checkout,nativeSac,...item}))
   const vector=JSON.parse(readFileSync('fixtures/vectors/signing.json','utf8'))[1].vectors.find((v:{label:string})=>v.label==='standing_grant')
   expect(Buffer.from(standingGrantDigest(input)).toString('hex')).toBe(vector.digest)

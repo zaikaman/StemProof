@@ -102,7 +102,7 @@ const label = z
   .trim()
   .min(1)
   .max(100)
-  .regex(/^[^\u0000-\u001f]+$/)
+  .regex(/^[\x20-\uffff]+$/)
 export function parseCues(text: string, frames: number) {
   const cues = z
     .array(z.strictObject({ seconds: z.number().nonnegative(), label }))

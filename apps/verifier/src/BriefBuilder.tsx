@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Dialog, IconX, IconSliders, SleevePrint, utcInputToUnixSeconds, formatUtcSeconds } from '@stemproof/ui'
+import { useState, type FormEvent } from 'react'
+import { Dialog, IconX, IconSliders, SleevePrint, utcInputToUnixSeconds } from '@stemproof/ui'
 
 interface Props {
   existing?: boolean

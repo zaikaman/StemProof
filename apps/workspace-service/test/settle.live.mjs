@@ -107,7 +107,7 @@ export async function settle(base, run) {
       initialRecipe: null,
       agreement: s.agreement,
     }))
-    const items = stems.map(({ grant: { networkId, checkout, nativeSac, ...item }, grantSignature }, i) => ({
+    const items = stems.map(({ grant: { networkId: _networkId, checkout: _checkout, nativeSac: _nativeSac, ...item }, grantSignature }, i) => ({
       ...item,
       grantSignature,
       price: item.payee === payer.publicKey() ? '0' : item.minPrice,

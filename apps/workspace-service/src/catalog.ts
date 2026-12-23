@@ -27,7 +27,7 @@ const file = (name: string) => readFileSync(new URL('../../../' + name, import.m
 wasm.initSync({ module: file('generated/stemproof_bg.wasm') })
 const validators = file('fixtures/trust/validators.toml').toString()
 const validatorsSha256 = createHash('sha256').update(validators).digest('hex')
-const { networkId, checkout, nativeSac, deploymentWasmHash, firstLedger, epoch: profile } = net
+const { networkId, checkout, nativeSac } = net
 const snapshot = JSON.parse(file('fixtures/trust/policy.json').toString())
 async function livePolicy(net: Profile) {
   const {checkout,nativeSac,deploymentWasmHash,firstLedger,epoch:profile}=net

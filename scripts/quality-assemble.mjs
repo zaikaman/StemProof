@@ -160,7 +160,7 @@ export function assembleQualityReport(root = process.cwd(), { coverageThresholds
   }
 
   // Merge tool versions from Windows and Linux Rust jobs.
-  const mergedTools = { ...(winPartial?.tools ?? manifest.tools ?? {}), ...(rustPartial?.tools ?? {}) }
+  const mergedTools = { ...(winPartial?.tools ?? manifest.tools), ...rustPartial?.tools }
   manifest.tools = mergedTools
   if (byName.has('Tool versions')) {
     const toolRow = { ...byName.get('Tool versions') }

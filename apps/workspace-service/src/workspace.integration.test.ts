@@ -91,6 +91,8 @@ async function createDatabase() {
         return {
           strings: text,
           args: values,
+          // Match postgres.js lazy queries so nested SQL fragments only execute with their parent.
+          // oxlint-disable-next-line unicorn/no-thenable
           then(onFulfilled?: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) {
             return execute(text, values).then(onFulfilled, onRejected)
           },

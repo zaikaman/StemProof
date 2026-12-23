@@ -92,7 +92,6 @@ describe('workspace service composition', () => {
 
     const handlers = mocks.apps[0]!.handlers
     const arrangements = mocks.apps[1]!
-    const historical = mocks.apps[2]!
     arrangements.handlers['/x'] = () => {}
     // Give arrangements/historical fetching mock behavior.
     const arrangementApp = { fetch: vi.fn(async (request: Request) => new Response('arrangements:' + new URL(request.url).pathname)) }
