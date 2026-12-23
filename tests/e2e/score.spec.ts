@@ -5,7 +5,9 @@ import { readFileSync } from 'node:fs'
 // Local four-second VP9/Opus MP4 with a color change at two seconds.
 test('score a local picture and render only the music offline', async ({ page }, info) => {
   await page.goto(pathToFileURL('dist/studio-offline.html').href)
-  await page.getByRole('main').getByRole('button',{ name:'Studio' }).click()
+  const menu = page.getByRole('button', { name: 'Toggle menu' })
+  if (await menu.isVisible()) await menu.click()
+  await page.getByRole('button', { name: 'Studio', exact: true }).click()
   const files = page.getByLabel('Add WAV files')
   await files.setInputFiles('tests/e2e/picture.mp4')
   const video = page.locator('.picture video')

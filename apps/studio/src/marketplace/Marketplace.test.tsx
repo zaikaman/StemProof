@@ -151,7 +151,6 @@ beforeEach(() => {
   sessionStorage.clear()
   localStorage.clear()
   location.hash = ''
-  window.confirm = vi.fn(() => true)
 })
 afterEach(() => {
   cleanup()
@@ -327,19 +326,19 @@ describe('Marketplace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Browse all stems' }))
     fireEvent.click(screen.getByRole('tab', { name: /Collections \(2\)/ }))
 
-    // Delete collection with confirm false then true, and error state.
-    vi.mocked(window.confirm).mockReturnValueOnce(false)
+    // Delete collection with cancel then confirm, and error state.
     fireEvent.click(screen.getByLabelText('Delete collection Focus'))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(mocks.deleteCollection).not.toHaveBeenCalled()
-    vi.mocked(window.confirm).mockReturnValue(true)
     mocks.listCollections.mockResolvedValueOnce([
       { id: 'c3', name: 'Autumn', stemIds: [], updatedAt: 3 },
     ])
     fireEvent.click(screen.getByLabelText('Delete collection Focus'))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(mocks.deleteCollection).toHaveBeenCalledWith('c1'))
     mocks.deleteCollection.mockRejectedValueOnce(new Error('Cannot delete'))
-    vi.mocked(window.confirm).mockReturnValue(true)
     fireEvent.click(screen.getByLabelText('Delete collection Autumn'))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await screen.findByText('Cannot delete')
 
     // Create collection error.
@@ -388,7 +387,7 @@ describe('Marketplace', () => {
       <Marketplace projectName="" inStudio={[]} wallet={wallet} browsing />,
     )
     await screen.findByText('Catalog offline')
-    expect(screen.getByRole('link', { name: 'Browse recordings' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Add to Studio' })).toBeTruthy()
     mocks.listings.mockResolvedValue([])
     fireEvent.click(screen.getByRole('button', { name: 'Reload marketplace' }))
     await screen.findByText('No stems match these filters')

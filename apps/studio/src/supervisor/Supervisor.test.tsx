@@ -305,10 +305,10 @@ describe('Supervisor', () => {
     expect(screen.getByLabelText('Supervisor audition')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Supervisor' }))
-    expect(screen.getByText('Describe a brief or ask Luna to propose edits to this mix.')).toBeTruthy()
+    expect(screen.getByText('Describe a brief or ask Supervisor to propose edits to this mix.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Supervisor' }))
     fireEvent.keyDown(document.querySelector('section')!, { key: 'Escape' })
-    expect(screen.getByText('Describe a brief or ask Luna to propose edits to this mix.')).toBeTruthy()
+    expect(screen.getByText('Describe a brief or ask Supervisor to propose edits to this mix.')).toBeTruthy()
   })
 
   it('shows search and constraint errors, retries, allows reference ranking and notes a changed picture', async () => {
@@ -539,5 +539,19 @@ describe('Supervisor', () => {
     render(<Host project={project} disabled send={send} controls={controls} />)
     fireEvent.click(screen.getByRole('button', { name: 'Edit current mix' }))
     expect(screen.getByRole('button', { name: 'Send clip details and preview' })).toBeTruthy()
+  })
+
+  it('hides the prompt form and shows plain copy when Supervisor is disabled', async () => {
+    const err = new Error('Configure AI_BASE_URL, AI_API_KEY and AI_MODEL (gpt-6-luna) on the workspace service.')
+    err.name = 'SupervisorDisabledError'
+    mocks.capabilities.mockRejectedValueOnce(err)
+    render(<Host />)
+    await screen.findByText('Supervisor is not available right now. You can keep browsing the catalog and mixing in Studio.')
+    expect(document.querySelector('textarea')).toBeNull()
+    expect(screen.queryByText(/AI_BASE_URL|AI_API_KEY|AI_MODEL|gpt-6-luna|CheapKeyAI/)).toBeNull()
+
+    mocks.capabilities.mockResolvedValueOnce('guest-2')
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    await waitFor(() => expect(document.querySelector('textarea')).not.toBeNull())
   })
 })

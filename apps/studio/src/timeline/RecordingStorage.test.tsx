@@ -25,8 +25,6 @@ test('shows local storage stats, handles quota, refresh and cleanup confirmation
     configurable: true,
     value: { estimate: vi.fn(async () => ({ quota: 10 * 1024 * 1024, usage: 4 * 1024 * 1024 })) },
   })
-  const confirm = vi.fn(() => false)
-  ;(window as unknown as { confirm: (message: string) => boolean }).confirm = confirm
   const { container } = render(<RecordingStorage rows={[1]} />)
   const details = container.querySelector('details')!
   details.open = true
@@ -37,10 +35,10 @@ test('shows local storage stats, handles quota, refresh and cleanup confirmation
   fireEvent.click(screen.getByRole('button', { name: /Refresh storage/ }))
   await waitFor(() => expect(controls.recordingStorage).toHaveBeenCalledWith(false))
   fireEvent.click(screen.getByRole('button', { name: /Remove unused audio/ }))
-  expect(confirm).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(controls.recordingStorage).not.toHaveBeenCalledWith(true)
-  confirm.mockReturnValue(true)
   fireEvent.click(screen.getByRole('button', { name: /Remove unused audio/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
   await waitFor(() => expect(controls.recordingStorage).toHaveBeenCalledWith(true))
 
   // Missing quota estimate.

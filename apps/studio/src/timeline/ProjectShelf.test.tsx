@@ -64,7 +64,40 @@ vi.mock('@stemproof/ui', async () => {
     const start = (page - 1) * pageSize
     return { page, setPage, pageSize, totalItems: items.length, startIndex: start, items: items.slice(start, start + pageSize) }
   }
+  const ActionDialog = ({
+    label,
+    ariaLabel,
+    title,
+    description,
+    open,
+    onOpenChange,
+    disabled,
+    children,
+  }: {
+    label: string
+    ariaLabel?: string
+    title?: string
+    description: string
+    open?: boolean
+    onOpenChange?: (open: boolean) => void
+    disabled?: boolean
+    children: React.ReactNode
+  }) => (
+    <>
+      <button type="button" disabled={disabled} aria-label={ariaLabel} onClick={() => onOpenChange?.(true)}>
+        {label}
+      </button>
+      {open && (
+        <div role="dialog" aria-label={title ?? label}>
+          <h3>{title ?? label}</h3>
+          <p>{description}</p>
+          {children}
+        </div>
+      )}
+    </>
+  )
   return {
+    ActionDialog,
     Dialog,
     IconFolder: () => <span />,
     IconX: () => <span />,
@@ -309,19 +342,19 @@ describe('useProject', () => {
     })
     await waitFor(() => expect(mocks.writer).toHaveBeenCalledWith(expect.objectContaining({ name: 'Song sketch' }), 'Named version', undefined))
 
-    // Delete versions (confirm rejected then accepted).
-    const confirm = window.confirm as unknown as ReturnType<typeof vi.fn>
-    confirm.mockReturnValueOnce(false)
+    // Delete versions (cancel then confirm).
     fireEvent.click(screen.getAllByRole('button', { name: 'Delete version' })[0]!)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(mocks.removeMix).not.toHaveBeenCalled()
-    confirm.mockReturnValueOnce(true)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete version' })[0]!)
     await act(async () => {
-      fireEvent.click(screen.getAllByRole('button', { name: 'Delete version' })[0]!)
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     })
     await waitFor(() => expect(mocks.removeMix).toHaveBeenCalled())
 
     // Delete the root project.
     fireEvent.click(screen.getByRole('button', { name: 'Delete project' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(mocks.writer.remove).toHaveBeenCalledWith('project-1'))
     expect(meta().name).toBe('Untitled mix')
 

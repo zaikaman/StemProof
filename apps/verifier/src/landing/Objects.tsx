@@ -81,21 +81,40 @@ function Reel() {
   )
 }
 
+export type TransportGlyph = 'rewind' | 'forward' | 'stop' | 'play' | 'pause'
+
+export function TransportIcon({ glyph }: { glyph: TransportGlyph }) {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+      {glyph === 'rewind' && <path d="M8 3.5 2.5 8 8 12.5v-9ZM14 3.5 8.5 8 14 12.5v-9Z" />}
+      {glyph === 'forward' && <path d="M2 3.5 7.5 8 2 12.5v-9ZM8 3.5 13.5 8 8 12.5v-9Z" />}
+      {glyph === 'stop' && <rect x="4" y="4" width="8" height="8" rx="1" />}
+      {glyph === 'play' && <path d="M4.5 3.2 13 8 4.5 12.8V3.2Z" />}
+      {glyph === 'pause' && (
+        <>
+          <rect x="4" y="3.5" width="2.8" height="9" rx=".6" />
+          <rect x="9.2" y="3.5" width="2.8" height="9" rx=".6" />
+        </>
+      )}
+    </svg>
+  )
+}
+
 export function Recorder({ music, active }: { music: ReturnType<typeof usePreview>; active: boolean }) {
-  const keys = [
-    { icon: '◀◀', name: 'Cue original', press: () => music.edition(15) },
-    { icon: '▶▶', name: 'Cue short version', press: () => music.edition(6) },
+  const keys: { glyph: TransportGlyph; name: string; press: () => void }[] = [
+    { glyph: 'rewind', name: 'Cue original', press: () => music.edition(15) },
+    { glyph: 'forward', name: 'Cue short version', press: () => music.edition(6) },
     {
-      icon: '■',
+      glyph: 'stop',
       name: 'Stop tape',
       press: () => {
         if (music.playing) void music.toggle(false)
         music.edition(music.duration, false)
       },
     },
-    { icon: '▶', name: 'Start tape', press: () => void music.toggle(true) },
+    { glyph: 'play', name: 'Start tape', press: () => void music.toggle(true) },
     {
-      icon: 'Ⅱ',
+      glyph: 'pause',
       name: 'Hold tape',
       press: () => {
         if (music.playing) void music.toggle(false)
@@ -130,7 +149,7 @@ export function Recorder({ music, active }: { music: ReturnType<typeof usePrevie
         <div className="transport-keys">
           {keys.map((key) => (
             <button key={key.name} type="button" title={key.name} aria-label={key.name} onClick={key.press}>
-              {key.icon}
+              <TransportIcon glyph={key.glyph} />
             </button>
           ))}
         </div>

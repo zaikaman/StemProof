@@ -4,7 +4,7 @@ import { newBriefIds } from '../catalog/brief'
 import { versionChanges } from './versionStatus'
 import { Overview } from './Overview'
 import { useEffect, useRef, useState } from 'react'
-import { Dialog, IconFolder, IconX, IconDownload, IconUpload, Pagination, SleevePrint, usePagination } from '@stemproof/ui'
+import { ActionDialog, Dialog, IconFolder, IconX, IconDownload, IconUpload, Pagination, SleevePrint, usePagination } from '@stemproof/ui'
 import { RecordingStorage } from './RecordingStorage'
 import { fresh, removeMix, list, read, projectWriter, ProjectConflict, importProject, exportProject, type Project, type Stored } from './projects'
 import { getLimits, duration, type Session } from '../audio/arrange'
@@ -79,6 +79,8 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
   const [open, toggle] = useState(false)
   const [label, nameVersion] = useState('')
   const [compare, compareWith] = useState('')
+  const [deletingProject, setDeletingProject] = useState(false)
+  const [deletingVersionId, setDeletingVersionId] = useState<string | null>(null)
   const [refreshed, setRefreshed] = useState(false)
   const [working, wait] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -211,6 +213,8 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
     show([])
     nameVersion('')
     compareWith('')
+    setDeletingProject(false)
+    setDeletingVersionId(null)
     writer.current = write
     past.current = []
     future.current = []
@@ -384,14 +388,33 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                 >
                   Duplicate
                 </button>
-                <button className={button} disabled={!rows.some(r => r.id === project.id)}
-                  onClick={() => {
-                    if (!window.confirm('Delete “' + project.name + '” and all its versions, including synced copies? Purchases and shared reviews will remain.')) return
-                    void run(async () => {
-                      await writer.current.remove(project.id)
-                      adopt(fresh(), projectWriter())
-                    })
-                  }}>Delete project</button>
+                <ActionDialog
+                  open={deletingProject}
+                  onOpenChange={setDeletingProject}
+                  disabled={!rows.some(r => r.id === project.id)}
+                  label="Delete project"
+                  title={'Delete “' + project.name + '”?'}
+                  description={'Delete “' + project.name + '” and all its versions, including synced copies? Purchases and shared reviews will remain.'}
+                >
+                  <div className="ar-import">
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-primary fc-btn-sm"
+                      onClick={() => {
+                        setDeletingProject(false)
+                        void run(async () => {
+                          await writer.current.remove(project.id)
+                          adopt(fresh(), projectWriter())
+                        })
+                      }}
+                    >
+                      Delete
+                    </button>
+                    <button type="button" className={button} onClick={() => setDeletingProject(false)}>
+                      Cancel
+                    </button>
+                  </div>
+                </ActionDialog>
                 <button className={button} onClick={() => void run(() => switchTo(fresh()))}>
                   New mix
                 </button>
@@ -484,10 +507,29 @@ export function useProject(active: boolean, busy: boolean, invalidate: () => voi
                           <div className="ar-import">
                             <button className={button} aria-expanded={compare === row.id}
                               onClick={() => compareWith(compare === row.id ? '' : row.id)}>Compare</button>
-                            <button className={button} onClick={() => {
-                              if (window.confirm('Delete version “' + row.name + '”? The current mix will stay intact.'))
-                                void run(async () => { await removeMix(row); await refresh() })
-                            }}>Delete version</button>
+                            <ActionDialog
+                              open={deletingVersionId === row.id}
+                              onOpenChange={(isOpen) => setDeletingVersionId(isOpen ? row.id : null)}
+                              label="Delete version"
+                              title={'Delete version “' + row.name + '”?'}
+                              description={'Delete version “' + row.name + '”? The current mix will stay intact.'}
+                            >
+                              <div className="ar-import">
+                                <button
+                                  type="button"
+                                  className="fc-btn fc-btn-primary fc-btn-sm"
+                                  onClick={() => {
+                                    setDeletingVersionId(null)
+                                    void run(async () => { await removeMix(row); await refresh() })
+                                  }}
+                                >
+                                  Delete
+                                </button>
+                                <button type="button" className={button} onClick={() => setDeletingVersionId(null)}>
+                                  Cancel
+                                </button>
+                              </div>
+                            </ActionDialog>
                           </div>
                           {compare === row.id && <VersionComparison version={row} versions={versions} draft={project} />}
                         </>}

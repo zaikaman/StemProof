@@ -172,6 +172,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   const [activeCollectionId, setActiveCollectionId] = useState<string>(saved.activeCollectionId)
   const [newCollectionName, setNewCollectionName] = useState('')
   const [collectionError, setCollectionError] = useState('')
+  const [deletingCollectionId, setDeletingCollectionId] = useState<string | null>(null)
   const [inlineCollectionName, setInlineCollectionName] = useState<Record<string, string>>({})
 
   const profileTrigger = useRef<HTMLButtonElement>(null)
@@ -457,8 +458,6 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
 
   const handleDeleteCollection = useCallback(
     async (collectionId: string) => {
-      const collection = collections.find(item => item.id === collectionId)
-      if (!collection || !window.confirm(`Delete “${collection.name}” from this browser? Stems stay in the catalog.`)) return
       setCollectionError('')
       await deleteCollection(collectionId)
       const nextList = await listCollections()
@@ -467,7 +466,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
         setActiveCollectionId(nextList[0]?.id ?? '')
       }
     },
-    [activeCollectionId, collections],
+    [activeCollectionId],
   )
 
   return (
@@ -489,7 +488,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
               returnFocus.current = event.currentTarget
               audition.stop()
             }}>
-            Browse recordings
+            Add to Studio
           </a>
         </p>
       </StudioHeading>
@@ -713,14 +712,37 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                     >
                       {col.name} ({col.stemIds.length})
                     </button>
-                    <button
-                      type="button"
-                      className="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
-                      aria-label={`Delete collection ${col.name}`}
-                      onClick={() => void handleDeleteCollection(col.id).catch(e => setCollectionError(issue(e)))}
+                    <ActionDialog
+                      open={deletingCollectionId === col.id}
+                      onOpenChange={(open) => setDeletingCollectionId(open ? col.id : null)}
+                      label="Delete collection"
+                      ariaLabel={`Delete collection ${col.name}`}
+                      icon={<IconTrash size={14} />}
+                      iconOnly
+                      triggerClassName="fc-btn fc-btn-ghost fc-btn-icon fc-btn-sm"
+                      title={`Delete “${col.name}”?`}
+                      description={`Delete “${col.name}” from this browser? Stems stay in the catalog.`}
                     >
-                      <IconTrash size={14} />
-                    </button>
+                      <div className="ar-import">
+                        <button
+                          type="button"
+                          className="fc-btn fc-btn-primary fc-btn-sm"
+                          onClick={() => {
+                            setDeletingCollectionId(null)
+                            void handleDeleteCollection(col.id).catch(e => setCollectionError(issue(e)))
+                          }}
+                        >
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          className="fc-btn fc-btn-secondary fc-btn-sm"
+                          onClick={() => setDeletingCollectionId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </ActionDialog>
                   </div>
                 ))}
               </div>

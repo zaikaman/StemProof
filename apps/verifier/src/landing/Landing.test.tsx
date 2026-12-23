@@ -72,6 +72,7 @@ vi.mock('./Objects', () => ({
   Report: () => <div />,
   Waveform: () => <div />,
   ReviewSlip: () => <div data-testid="review-slip" />,
+  TransportIcon: ({ glyph }: { glyph: string }) => <span data-testid={'transport-' + glyph} />,
 }))
 vi.mock('./ChapterArt', () => ({ ChapterArt: () => <div /> }))
 vi.mock('./motion', () => ({

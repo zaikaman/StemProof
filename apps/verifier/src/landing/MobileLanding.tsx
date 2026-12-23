@@ -5,7 +5,7 @@ import type { usePreview } from '@stemproof/ui/preview'
 import { useEffect, useRef, useState } from 'react'
 import cover from './assets/northstar.webp'
 import { campaignResult, chapters, instruments, lastChapter, studioCopy } from './chapters'
-import { Jackets, PayoutHub, ReviewSlip, Waveform } from './Objects'
+import { Jackets, PayoutHub, ReviewSlip, TransportIcon, Waveform, type TransportGlyph } from './Objects'
 import './mobile.css'
 
 function Arrow() {
@@ -172,20 +172,20 @@ export function MobileLanding({
     sectionRefs.current[i]?.scrollIntoView({ behavior: 'instant', block: 'start' })
   }
 
-  const keys = [
-    { icon: '◀◀', name: 'Cue original', press: () => music.edition(15) },
-    { icon: '▶▶', name: 'Cue short version', press: () => music.edition(6) },
+  const keys: { glyph: TransportGlyph; name: string; press: () => void }[] = [
+    { glyph: 'rewind', name: 'Cue original', press: () => music.edition(15) },
+    { glyph: 'forward', name: 'Cue short version', press: () => music.edition(6) },
     {
-      icon: '■',
+      glyph: 'stop',
       name: 'Stop tape',
       press: () => {
         if (music.playing) void music.toggle(false)
         music.edition(music.duration, false)
       },
     },
-    { icon: '▶', name: 'Start tape', press: () => void music.toggle(true) },
+    { glyph: 'play', name: 'Start tape', press: () => void music.toggle(true) },
     {
-      icon: 'Ⅱ',
+      glyph: 'pause',
       name: 'Hold tape',
       press: () => {
         if (music.playing) void music.toggle(false)
@@ -317,7 +317,7 @@ export function MobileLanding({
                     aria-label={key.name}
                     onClick={key.press}
                   >
-                    {key.icon}
+                    <TransportIcon glyph={key.glyph} />
                   </button>
                 ))}
               </div>

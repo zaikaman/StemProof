@@ -21,7 +21,6 @@ function OfflineStudio() {
       ]}
     >
       <main className="fc-frame">
-        {!mix && <button style={{alignSelf:"flex-start", margin:"16px var(--studio-gutter) 0"}} className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => open(true)}>Studio</button>}
         <div hidden={mix}><RecutPanel active={!mix} /></div>
         <div hidden={!mix} className="sg"><Arrangement active={mix} onBack={() => open(false)} /></div>
       </main>

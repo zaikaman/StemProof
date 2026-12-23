@@ -526,9 +526,9 @@ export default function ClientReview({ token }: { token: string }) {
                 <div className="now"><span className="now-label">{audio ? (data.multitrack?'Master':'Preview') : 'Loading…'}</span>
                   <time className="numeric">{formatAudioTime(time)}</time></div>
                 <div className="timeline">
-                  {audio && <Wave pcm={audio.samples} count={240} played={time / duration} />}
-                  <i style={{ left: time / duration * 100 + '%' }} />
-                  <input aria-label="Playback position" type="range" min={0} max={duration} step={0.01} value={time}
+                  {audio && <Wave pcm={audio.samples} count={240} played={duration > 0 ? Math.min(1, Math.max(0, time / duration)) : 0} />}
+                  <i style={{ left: (duration > 0 ? Math.min(100, Math.max(0, (time / duration) * 100)) : 0) + '%' }} />
+                  <input aria-label="Playback position" type="range" min={0} max={duration > 0 ? duration : 0} step={0.01} value={duration > 0 ? Math.min(duration, Math.max(0, time)) : 0}
                     disabled={!audio} onChange={e => jump(+e.target.value)}
                     onKeyDown={e => {
                       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -538,7 +538,7 @@ export default function ClientReview({ token }: { token: string }) {
                     }} />
                   {comments.map((c, i) => <button key={c.id} className="cr-marker" title={c.body}
                     aria-label={'Jump to ' + formatAudioTime(c.timestampMs / 1000) + ' by ' + c.authorName}
-                    style={{ left: c.timestampMs / (duration * 10) + '%' }} onClick={() => {
+                    style={{ left: (duration > 0 ? Math.min(100, Math.max(0, c.timestampMs / (duration * 10))) : 0) + '%' }} onClick={() => {
                       commentsPage.setPage(Math.floor(i / commentsPage.pageSize) + 1)
                       jump(c.timestampMs / 1000)
                     }} />)}

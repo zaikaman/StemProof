@@ -29,7 +29,9 @@ test('no outbound access for guests editing or invalid sessions, atomic shared r
   await pg.applySchemas()
   const sql = pg.sql
   const disabled = supervisor(sql, origin)
-  assert.equal((await (await disabled.request('/capabilities')).json()).enabled, false)
+  const disabledBody = await (await disabled.request('/capabilities')).json()
+  assert.equal(disabledBody.enabled, false)
+  assert.ok(!/AI_BASE_URL|AI_API_KEY|AI_MODEL|gpt-6-luna/i.test(JSON.stringify(disabledBody)))
   const app = supervisor(sql, origin, supervisorConfig(env))
   const caps = await app.request('/capabilities')
   assert.equal(caps.headers.get('cache-control'), 'private, no-store')

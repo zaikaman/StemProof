@@ -9,6 +9,12 @@ const errors: Record<string, string> = {
   size: 'Shorten the request or use fewer clips.',
   input: 'Check the request and clip limits.',
 }
+export class SupervisorDisabledError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'SupervisorDisabledError'
+  }
+}
 export async function capabilities(guest: string, signal: AbortSignal) {
   const response = await fetch(base + 'capabilities', {
     signal,
@@ -18,11 +24,13 @@ export async function capabilities(guest: string, signal: AbortSignal) {
     headers: guest ? { 'X-Supervisor-Session': guest } : {},
   })
   if (response.status === 404 && import.meta.env.DEV)
-    throw Error('The running catalog lacks Supervisor. Save your work before restarting pnpm dev. Restarting resets disposable orders and accounts.')
+    throw new SupervisorDisabledError(
+      'The running catalog lacks Supervisor. Save your work before restarting pnpm dev. Restarting resets disposable orders and accounts.',
+    )
   if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
     throw Error('Supervisor is unavailable. Check the workspace service and its /api/v3/supervisor route.')
   const info = await response.json()
-  if (!info.enabled) throw Error(info.diagnostic)
+  if (!info.enabled) throw new SupervisorDisabledError(String(info.diagnostic || 'Supervisor is not available right now.'))
   return String(info.guest)
 }
 export async function ask(input: object, signal: AbortSignal, guest: string, send?: Cloud['supervisor']) {

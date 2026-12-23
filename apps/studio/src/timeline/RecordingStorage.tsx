@@ -1,3 +1,4 @@
+import { ActionDialog } from '@stemproof/ui'
 import { useEffect, useState } from 'react'
 import { recordingStorage } from './projects'
 
@@ -7,6 +8,7 @@ export function RecordingStorage({ rows }: { rows: readonly unknown[] }) {
   const [stats, set] = useState<{ bytes: number; unused: number; free?: number | undefined }>()
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   async function scan(clean = false) {
     wait(true)
     fail('')
@@ -33,10 +35,32 @@ export function RecordingStorage({ rows }: { rows: readonly unknown[] }) {
       <p>Cleanup removes only audio unused by saved Studio projects and versions. Keep private backups of your originals. Orders and wallet keys are separate.</p>
       <div className="ar-import">
         <button className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy} onClick={() => void scan()}>Refresh storage</button>
-        {stats && <button className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy || !stats.unused}
-          onClick={() => {
-            if (window.confirm('Permanently remove all unused recordings from this browser?')) void scan(true)
-          }}>Remove unused audio · {size(stats.unused)}</button>}
+        {stats && (
+          <ActionDialog
+            open={confirming}
+            onOpenChange={setConfirming}
+            disabled={busy || !stats.unused}
+            label={'Remove unused audio · ' + size(stats.unused)}
+            title="Remove unused audio?"
+            description="Permanently remove all unused recordings from this browser?"
+          >
+            <div className="ar-import">
+              <button
+                type="button"
+                className="fc-btn fc-btn-primary fc-btn-sm"
+                onClick={() => {
+                  setConfirming(false)
+                  void scan(true)
+                }}
+              >
+                Remove
+              </button>
+              <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => setConfirming(false)}>
+                Cancel
+              </button>
+            </div>
+          </ActionDialog>
+        )}
       </div>
     </div>
   </details>

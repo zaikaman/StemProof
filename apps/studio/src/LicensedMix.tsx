@@ -1045,7 +1045,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                                     <strong>{projectName}</strong>
                                     <span>
                                       {session.tracks.length} {session.tracks.length === 1 ? 'channel' : 'channels'}{' '}
-                                      · {duration(session) / 48000} s · Private draft
+                                      · {(duration(session) / 48000).toFixed(2)} s · Private draft
                                     </span>
                                   </div>
                                 </div>

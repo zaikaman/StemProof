@@ -3,11 +3,17 @@ import { pathToFileURL } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+async function openStudio(page: import('@playwright/test').Page) {
+  const menu = page.getByRole('button', { name: 'Toggle menu' })
+  if (await menu.isVisible()) await menu.click()
+  await page.getByRole('button', { name: 'Studio', exact: true }).click()
+}
+
 test('private project survives reload, undo, playback, backup and damaged import', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(pathToFileURL(resolve('dist/studio-offline.html')).href)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  const open = () => page.getByRole('main').getByRole('button', { name: 'Studio' }).click()
+  const open = () => openStudio(page)
   await open()
   await page.locator('.arrange input[type=file]').setInputFiles('fixtures/audio/drums.wav')
   await button('Repeat').click()
@@ -49,8 +55,8 @@ test('private project survives reload, undo, playback, backup and damaged import
   await expect(page.getByRole('button', {name:/Remove unused audio/})).toBeDisabled()
   await page.locator('.ar-storage').first().scrollIntoViewIfNeeded()
   await page.screenshot({path: info.outputPath('storage390.png')})
-  page.once('dialog', d => d.accept())
   await button('Delete version').click()
+  await button('Delete').click()
   await expect(button('Compare')).toHaveCount(0)
   const pending = page.waitForEvent('download')
   await button('Download project').click()
@@ -81,11 +87,11 @@ test('private project survives reload, undo, playback, backup and damaged import
   await page.keyboard.press('Escape')
   await expect(page.locator('.ar-clip')).toHaveCount(2)
   await button('Mix projects').click()
-  page.once('dialog', d => d.dismiss())
   await button('Delete project').click()
+  await button('Cancel').click()
   await expect(button('Delete project')).toBeEnabled()
-  page.once('dialog', d => d.accept())
   await button('Delete project').click()
+  await button('Delete').click()
   await expect(page.locator('.ar-clip')).toHaveCount(0)
   await button('Mix projects').click()
   const originalProject = page.getByRole('button', {name:/Northstar.*Open/})
@@ -138,7 +144,7 @@ test('batch checks reverse eligibility with independent brief offline', async ({
 test('compare saved durations and rescue a deleted draft after cleanup in another tab', async ({ page, context }, info) => {
   const open = async (tab: typeof page) => {
     await tab.goto(pathToFileURL(resolve('dist/studio-offline.html')).href)
-    await tab.getByRole('main').getByRole('button', { name: 'Studio' }).click()
+    await openStudio(tab)
   }
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.setViewportSize({ width: 1440, height: 920 })
@@ -169,22 +175,22 @@ test('compare saved durations and rescue a deleted draft after cleanup in anothe
   await open(other)
   await expect(other.locator('.ar-clip')).toHaveCount(2)
   await button('Mix projects').click()
-  page.once('dialog', d => d.accept())
   await button('Delete project').click()
+  await button('Delete').click()
   await expect(page.locator('.ar-clip')).toHaveCount(0)
   await button('Mix projects').click()
   await page.getByText('Recording storage', { exact: true }).click()
   const remove = page.getByRole('button', { name: /Remove unused audio/ })
   await expect(remove).toBeEnabled()
-  page.once('dialog', d => d.accept())
   await remove.click()
+  await button('Remove').click()
   await expect(page.locator('.ar-storage')).toContainText('0 MiB of local audio')
   await other.getByRole('button', { name: 'Repeat', exact: true }).first().click()
   await expect(other.getByText('Another tab deleted this mix')).toBeVisible()
   await other.getByRole('button', { name: 'Keep my changes as a copy' }).click()
   await expect(other.locator('.ar-history')).toContainText('copy')
   await other.reload()
-  await other.getByRole('main').getByRole('button', { name: 'Studio' }).click()
+  await openStudio(other)
   await expect(other.locator('.ar-clip')).toHaveCount(3)
 })
 
@@ -193,7 +199,7 @@ for (const keepCopy of [true, false]) {
     const other = await context.newPage()
     const open = async (tab: typeof page) => {
       await tab.goto(pathToFileURL(resolve('dist/studio-offline.html')).href)
-      await tab.getByRole('main').getByRole('button', { name: 'Studio' }).click()
+      await openStudio(tab)
     }
     await open(page)
     await page.locator('.arrange input[type=file]').setInputFiles('fixtures/audio/drums.wav')
@@ -229,7 +235,7 @@ for (const keepCopy of [true, false]) {
     await expect(dialog).toBeHidden()
     await expect(other.locator('.ar-history')).toContainText('Saved locally')
     await other.reload()
-    await other.getByRole('main').getByRole('button', { name: 'Studio' }).click()
+    await openStudio(other)
     if (keepCopy) {
       await expect(other.locator('.ar-history')).toContainText('Northstar alternate take copy')
       await expect(other.locator('.ar-clip')).toHaveCount(2)

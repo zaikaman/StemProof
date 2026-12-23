@@ -92,6 +92,7 @@ describe('offline studio entry', () => {
     expect(screen.getByText('Local files only').textContent).toBe('Local files only')
     expect(screen.getByTestId('recut').getAttribute('data-active')).toBe('true')
     const studioButtons = screen.getAllByRole('button', { name: 'Studio' })
+    expect(studioButtons).toHaveLength(1)
     fireEvent.click(studioButtons[0]!)
     expect(screen.getByTestId('arrangement').getAttribute('data-active')).toBe('true')
     expect(screen.getByTestId('recut').getAttribute('data-active')).toBe('false')

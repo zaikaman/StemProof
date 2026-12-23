@@ -292,7 +292,7 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
         {!emptyMix && (
           <p>
             {sources.length} {sources.length === 1 ? 'recording' : 'recordings'} · {clips.length}{' '}
-            {clips.length === 1 ? 'clip' : 'clips'} · {seconds(frames)} s
+            {clips.length === 1 ? 'clip' : 'clips'} · {seconds(frames).toFixed(2)} s
           </p>
         )}
       </StudioHeading>

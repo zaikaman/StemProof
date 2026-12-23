@@ -282,6 +282,8 @@
 .landing .transport-keys button {
   pointer-events: auto;
   flex: 1;
+  display: grid;
+  place-items: center;
   background: linear-gradient(#ddd, #888 20%, #ccc 86%, #fff);
   height: 44px;
   border-radius: 2px;

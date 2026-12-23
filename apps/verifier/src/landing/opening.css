@@ -43,7 +43,8 @@
   inset: 0;
   background: linear-gradient(#0009, transparent 16%, transparent 72%, #000c);
 }
-.opening {
+.landing .opening,
+.m-hero .opening {
   color: #fff;
   display: flex;
   align-items: center;
@@ -57,16 +58,19 @@
   margin-left: 2vw;
   z-index: 1;
 }
-.opening h1 {
+.landing .opening h1,
+.m-hero .opening h1 {
   font: 620 min(6.52vw, 11.8svh)/1.015 Tight, Arial, sans-serif;
   letter-spacing: -.044em;
   margin: 0 0 0 -.043em;
 }
-.opening h1 span,
+.landing .opening h1 span,
+.m-hero .opening h1 span,
 .stage .signature svg {
   color: var(--signal, var(--m-signal-dark));
 }
-.opening .promise {
+.landing .opening .promise,
+.m-hero .opening .promise {
   font-size: clamp(17px, min(1.52vw, 2.9vh), 29px);
   font-weight: 430;
   color: #effbf7;
@@ -76,24 +80,30 @@
   letter-spacing: -.015em;
   margin: 1.35em 0 1.6em;
 }
-.opening-actions,
-.opening .demo-link {
+.landing .opening-actions,
+.m-hero .opening-actions,
+.landing .opening .demo-link,
+.m-hero .opening .demo-link {
   display: flex;
   align-items: center;
 }
-.opening-actions {
+.landing .opening-actions,
+.m-hero .opening-actions {
   gap: clamp(18px, 2vw, 40px);
 }
-.opening .demo-link {
+.landing .opening .demo-link,
+.m-hero .opening .demo-link {
   min-height: 44px;
   gap: .5em;
   font-weight: 540;
   font-size: clamp(15px, 1.15vw, 20px);
 }
-.opening .demo-link:hover {
+.landing .opening .demo-link:hover,
+.m-hero .opening .demo-link:hover {
   color: var(--signal, var(--m-signal));
 }
-.opening .open-tool:hover svg {
+.landing .opening .open-tool:hover svg,
+.m-hero .opening .open-tool:hover svg {
   transform: translateX(3px);
 }
 .landing .opening .open-tool {

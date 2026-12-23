@@ -45,6 +45,7 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
   const [similar, rank] = useState<Map<string, number>>()
   const [progress, status] = useState('')
   const [error, report] = useState('')
+  const [availability, setAvailability] = useState<'unknown' | 'enabled' | 'disabled'>('unknown')
   const [editing, edit] = useState(false)
   const [agent, direct] = useState(false)
   const [instruction, write] = useState('')
@@ -117,6 +118,25 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
     cancel()
     direct(false)
   }, [controls?.picture?.url])
+  const isDisabledError = (e: unknown) =>
+    e instanceof Error &&
+    (e.name === 'SupervisorDisabledError' || /AI_BASE_URL|AI_API_KEY|AI_MODEL/i.test(e.message))
+  useEffect(() => {
+    if (!open || availability !== 'unknown') return
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
+    void capabilities(state.guest, signal)
+      .then((guest) => {
+        if (controller.signal.aborted) return
+        setAvailability('enabled')
+        if (guest && guest !== state.guest) patch({ guest })
+      })
+      .catch((e) => {
+        if (controller.signal.aborted) return
+        if (isDisabledError(e)) setAvailability('disabled')
+      })
+    return () => controller.abort()
+  }, [open, availability, state.guest, patch])
   async function run(label: string, task: (signal: AbortSignal) => Promise<void>) {
     cancel()
     stop?.()
@@ -128,8 +148,14 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
     try {
       await task(signal)
     } catch (e) {
-      if (!controller.signal.aborted)
-        report(signal.aborted ? 'Timed out. Try again.' : e instanceof Error ? e.message : 'Try again.')
+      if (!controller.signal.aborted) {
+        if (isDisabledError(e)) {
+          setAvailability('disabled')
+          report('')
+        } else {
+          report(signal.aborted ? 'Timed out. Try again.' : e instanceof Error ? e.message : 'Try again.')
+        }
+      }
     } finally {
       if (current.current === controller) {
         current.current = null
@@ -338,7 +364,7 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
             Supervisor
           </button>
           <span className="sv-trigger-hint">
-            Describe a brief or ask Luna to propose edits to this mix.
+            Describe a brief or ask Supervisor to propose edits to this mix.
           </span>
         </div>
       ) : (
@@ -377,7 +403,23 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
           </div>
 
           <div className="sv-body">
-            {editing && project ? (
+            {availability === 'disabled' ? (
+              <div className="sv-row">
+                <p className="sv-empty-msg" role="status">
+                  Supervisor is not available right now. You can keep browsing the catalog and mixing in Studio.
+                </p>
+                <button
+                  type="button"
+                  className={button}
+                  onClick={() => {
+                    report('')
+                    setAvailability('unknown')
+                  }}
+                >
+                  Check again
+                </button>
+              </div>
+            ) : editing && project ? (
               !send ? (
                 <p className="sv-empty-msg">Connect a wallet and sync the workspace to propose edits.</p>
               ) : !project.session.clips.length || project.session.sources.some((s) => !s.listing) ? (
@@ -443,7 +485,7 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
                       </details>
                     )}
                     <details className="sv-details">
-                      <summary>What goes to Luna</summary>
+                      <summary>Data and model details</summary>
                       <div className="sv-details-body">
                         <p className="sv-note">
                           <IconInfo size={14} />
@@ -532,8 +574,8 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
                     <p className="sv-note">
                       <IconInfo size={14} />
                       <span>
-                        Only your request goes to Luna via CheapKeyAI. Keep private details out. Confirm the
-                        constraints below before building.
+                        Only your request is sent externally. Keep private details out. Confirm the constraints
+                        below before building.
                       </span>
                     </p>
                     <button
@@ -546,28 +588,38 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
                   </div>
                 </div>
 
-                {(send || specs) && (
-                  <div className="sv-accordions">
-                    {send && (
-                      <Reference
-                        rank={(scores) => {
-                          rank(scores)
-                          reset({})
-                        }}
-                      />
-                    )}
-                    {specs && (
-                      <Constraints
-                        specs={specs}
-                        date={date}
-                        set={(specs) => reset({ specs })}
-                        setDate={(date) => reset({ date })}
-                        retry={() => run('Checking catalog…', (s) => find(s, specs))}
-                        busy={busy}
-                      />
-                    )}
-                  </div>
-                )}
+                <div className="sv-accordions">
+                  {send && (
+                    <Reference
+                      rank={(scores) => {
+                        rank(scores)
+                        reset({})
+                      }}
+                    />
+                  )}
+                  {specs && (
+                    <Constraints
+                      specs={specs}
+                      date={date}
+                      set={(specs) => reset({ specs })}
+                      setDate={(date) => reset({ date })}
+                      retry={() => run('Checking catalog…', (s) => find(s, specs))}
+                      busy={busy}
+                    />
+                  )}
+                  <details className="sv-details">
+                    <summary>Data and model details</summary>
+                    <div className="sv-details-body">
+                      <p className="sv-note">
+                        <IconInfo size={14} />
+                        <span>
+                          Only your request text goes to Luna via CheapKeyAI. No audio or wallet keys are sent.
+                          Provider retention is unverified.
+                        </span>
+                      </p>
+                    </div>
+                  </details>
+                </div>
 
                 {!!options.length && (
                   <div className="sv-options" role="group" aria-label="Mix options">

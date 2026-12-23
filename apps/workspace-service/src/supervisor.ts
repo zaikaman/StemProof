@@ -69,7 +69,7 @@ export function supervisor(
     if (!config)
       return c.json({
         enabled: false,
-        diagnostic: 'Configure AI_BASE_URL, AI_API_KEY and AI_MODEL (gpt-6-luna) on the workspace service.',
+        diagnostic: 'Supervisor is not available right now.',
       })
     const current = c.req.header('X-Supervisor-Session')
     const seed = Date.now() + 3600000 + '.' + randomUUID()

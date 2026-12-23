@@ -101,7 +101,11 @@ function TimeField({
         onBlur={() => setDraft(undefined)}
         onChange={(e) => {
           setDraft(e.target.value)
-          if (e.target.value !== '') onEdit(Math.min(max, Math.max(0, Math.round(+e.target.value * 48000))))
+          const raw = e.target.value.trim()
+          if (raw === '') return
+          const parsed = Number(raw)
+          if (!Number.isFinite(parsed)) return
+          onEdit(Math.min(max, Math.max(0, Math.round(parsed * 48000))))
         }}
       />
     </label>
@@ -275,10 +279,12 @@ export function ArrangementLane({
               if (origin.current === null || !e.currentTarget.hasPointerCapture(e.pointerId)) return
               const dx = e.clientX - origin.current
               if (!drag && Math.abs(dx) < 4) return
-              const offset = Math.round(((dx / e.currentTarget.parentElement!.clientWidth) * length) / snap) * snap
+              const laneWidth = e.currentTarget.parentElement?.clientWidth ?? 0
+              if (!Number.isFinite(laneWidth) || laneWidth <= 0 || !Number.isFinite(length) || length <= 0) return
+              const offset = Math.round(((dx / laneWidth) * length) / snap) * snap
               const pos = Math.max(0, Math.min(limits.frames - size, clip.start + offset))
-              const raw = clip.start + dx * length / e.currentTarget.parentElement!.clientWidth
-              const radius = 8 * length / e.currentTarget.parentElement!.clientWidth
+              const raw = clip.start + (dx * length) / laneWidth
+              const radius = (8 * length) / laneWidth
               const hit = markers?.filter(m => m.frame <= limits.frames - size && (!m.frame || (flags & 8)) &&
                 Math.abs(m.frame - raw) <= radius).sort((a,b) => Math.abs(a.frame-raw)-Math.abs(b.frame-raw))[0]
               move({ index, start: hit?.frame ?? pos })
