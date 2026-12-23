@@ -4,7 +4,7 @@ Host the frontend on one HTTPS origin and proxy /api/v2 and /v1/receipts to the 
 
 ## Heroku
 
-Use Node 24 and pnpm 10.22.0. Build the shared WASM bindings first. Set EXNODE_LINUX to the pinned Linux amd64 collector binary from the collector stage of apps/receipt-service/Dockerfile. Run **node scripts/package-heroku.mjs** to stage the backend under dist/heroku. The deployment workflow installs the staged dependencies and includes the approved audio, grant metadata, policy and validator file.
+Use Node 24 and pnpm 10.22.0. Build the shared WASM bindings first. Set EXNODE_LINUX to the pinned Linux amd64 collector binary from the collector stage of apps/receipt-service/Dockerfile. Run **node scripts/fetch-clap-encoder.mjs** (or set CLAP_ENCODER to the verified file) so **target/clap/&lt;checksum&gt;** and its Apache-2.0 notice (**fixtures/receipts/upstream/LICENSE**) are staged. Run **node scripts/package-heroku.mjs** to stage the backend under dist/heroku. The deployment workflow caches and verifies both binaries, installs the staged dependencies and includes the approved audio, grant metadata, policy and validator file.
 
 Supply WORKSPACE_ORIGIN, WORKSPACE_NETWORK, WORKSPACE_PROFILE and WORKSPACE_CHECKOUT from the frontend origin and [deployment](../../fixtures/trust/deployment.json). Set DATABASE_URL with sslmode=verify-full, R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY through private runtime configuration. See [.env.example](../../.env.example). Restrict R2 access to the designated bucket. Configure request limits for the public upload endpoint. No legacy issuer or Playground variables are required.
 

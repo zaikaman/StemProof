@@ -1,4 +1,6 @@
-import { readFile } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { Readable } from 'node:stream'
 import { checksum } from '../../studio/src/supervisor/clap.ts'
 import { vectors } from './vectors.ts'
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
@@ -9,6 +11,8 @@ import type postgres from 'postgres'
 import { studioIdentity } from './studioSync.ts'
 import { analyze, attachment, checkMedia, InvalidMedia } from './media.ts'
 import { Refused, generate, turn, type Gateway } from './planner.ts'
+
+const encoderFile = new URL('../../../target/clap/' + checksum, import.meta.url)
 
 const limits = { daily: 50, guest: 5, wallet: 15, concurrent: 3, timeout: 45000 }
 const sign = (key: string, data: string) =>
@@ -80,8 +84,16 @@ export function supervisor(
   app.get('/vectors', async (c) => (config ? c.json(await vectors(sql)) : c.notFound()))
   app.get('/encoder/' + checksum, async (c) => {
     if (!config) return c.notFound()
-    const bytes = await readFile(new URL('../../../target/clap/' + checksum, import.meta.url))
-    return c.body(new Uint8Array(bytes), 200, { 'Content-Type': 'application/octet-stream' })
+    const info = await stat(encoderFile)
+    if (!info.isFile()) throw Error('Invalid encoder asset')
+    const headers = {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': String(info.size),
+      'X-Content-Type-Options': 'nosniff',
+    }
+    if (c.req.method === 'HEAD') return c.body(null, 200, headers)
+    const stream = Readable.toWeb(createReadStream(encoderFile)) as ReadableStream<Uint8Array>
+    return c.body(stream, 200, headers)
   })
   app.get('/session', async (c) => {
     if (!config || !(await studioIdentity(sql, c.req.header('Authorization'))))

@@ -1,5 +1,7 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { checksum as clapChecksum } from '../apps/studio/src/supervisor/clap.ts'
+import { sha256File } from './fetch-clap-encoder.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const output = process.argv[2] ? resolve(process.argv[2]) : resolve(root, 'dist/heroku')
@@ -11,6 +13,7 @@ const requiredPaths = [
   'apps/workspace-service/src',
   'apps/workspace-service/config.test.mjs',
   'apps/workspace-service/catalog-bundle.test.mjs',
+  'apps/workspace-service/encoder-bundle.test.mjs',
   'apps/receipt-service/src',
   'apps/studio/src/supervisor/clap.ts',
   'apps/studio/src/catalog/fft.ts',
@@ -23,6 +26,7 @@ const requiredPaths = [
   'fixtures/arrangement-catalog.json',
   'fixtures/arrangement-catalog-additions.json',
   'fixtures/receipts/arrangement/policy.json',
+  'fixtures/receipts/upstream/LICENSE',
   'fixtures/trust/validators.toml',
   'fixtures/trust/policy.json',
 ]
@@ -50,6 +54,22 @@ for (const name of ['capture', 'recover']) {
     ),
   )
 }
+const clapSource = process.env.CLAP_ENCODER
+  ? resolve(process.env.CLAP_ENCODER)
+  : resolve(root, 'target/clap', clapChecksum)
+if (!existsSync(clapSource) || !statSync(clapSource).isFile()) {
+  throw new Error(
+    `Missing CLAP encoder at ${clapSource}. Set CLAP_ENCODER or run node scripts/fetch-clap-encoder.mjs`,
+  )
+}
+const clapActual = await sha256File(clapSource)
+if (clapActual !== clapChecksum) {
+  throw new Error(`Invalid CLAP encoder checksum: expected ${clapChecksum}, got ${clapActual}`)
+}
+const clapDest = resolve(output, 'target/clap', clapChecksum)
+mkdirSync(dirname(clapDest), { recursive: true })
+cpSync(clapSource, clapDest)
+
 if (process.env.EXNODE_LINUX) {
   const { createHash } = await import('node:crypto')
   const binary = readFileSync(process.env.EXNODE_LINUX)
@@ -76,7 +96,7 @@ const herokuPkg = {
     'heroku-postbuild':
       (process.env.EXNODE_LINUX ? 'chmod 755 bin/exnode && ' : '') +
       // Load the packaged routes before release without starting the server or touching storage.
-      'node --import ./apps/workspace-service/src/workspace.ts --test apps/workspace-service/config.test.mjs apps/workspace-service/catalog-bundle.test.mjs',
+      'node --import ./apps/workspace-service/src/workspace.ts --test apps/workspace-service/config.test.mjs apps/workspace-service/catalog-bundle.test.mjs apps/workspace-service/encoder-bundle.test.mjs',
   },
   dependencies: { ...workspacePkg.dependencies },
 }

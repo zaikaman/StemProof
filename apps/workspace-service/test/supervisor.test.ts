@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, statSync } from 'node:fs'
+import { checksum } from '../../studio/src/supervisor/clap.ts'
 import { supervisorConfig } from '../src/config.ts'
 import { reserve, supervisor } from '../src/supervisor.ts'
 import { parseCues } from '../src/media.ts'
@@ -98,4 +100,32 @@ test('scene timestamps use 48 kHz frames and reject repeated, unordered and out 
   assert.equal(parse([0, 2])[1]!.frame, 96000)
   for (const samples of [[], [-1], [4], [2, 1], [0, 0.000001]]) assert.throws(() => parse(samples))
   assert.throws(() => parseCues('[{"label":"x","seconds":1e500}]', 192000))
+})
+
+test('encoder route returns 404 when disabled', async () => {
+  const disabled = supervisor({} as never, origin)
+  const response = await disabled.request('/encoder/' + checksum)
+  assert.equal(response.status, 404)
+})
+
+const localEncoder = new URL('../../../target/clap/' + checksum, import.meta.url)
+test('encoder route streams verified bytes and answers HEAD', { skip: !existsSync(localEncoder) }, async () => {
+  const app = supervisor({} as never, origin, supervisorConfig(env))
+  const expectedSize = String(statSync(localEncoder).size)
+
+  const head = await app.request('/encoder/' + checksum, { method: 'HEAD' })
+  assert.equal(head.status, 200)
+  assert.equal(head.headers.get('content-type'), 'application/octet-stream')
+  assert.equal(head.headers.get('content-length'), expectedSize)
+  assert.equal(head.headers.get('x-content-type-options'), 'nosniff')
+  assert.equal((await head.arrayBuffer()).byteLength, 0)
+
+  const response = await app.request('/encoder/' + checksum)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('content-type'), 'application/octet-stream')
+  assert.equal(response.headers.get('content-length'), expectedSize)
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+  const hash = createHash('sha256')
+  hash.update(Buffer.from(await response.arrayBuffer()))
+  assert.equal(hash.digest('hex'), checksum)
 })

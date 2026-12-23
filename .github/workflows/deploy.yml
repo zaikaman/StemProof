@@ -145,6 +145,22 @@ jobs:
           }
           chmod +x "$destDir/exnode"
 
+      - name: Cache verified CLAP audio encoder
+        if: env.TARGET == 'all' || env.TARGET == 'backend'
+        id: clap-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/stemproof-tools/clap
+          key: clap-encoder-${{ hashFiles('apps/studio/src/supervisor/clap.ts') }}
+
+      - name: Download verified CLAP audio encoder (cache miss)
+        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.clap-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          node scripts/fetch-clap-encoder.mjs "$HOME/.local/share/stemproof-tools/clap"
+
       - name: Package workspace backend
         if: env.TARGET == 'all' || env.TARGET == 'backend'
         shell: pwsh
@@ -154,6 +170,8 @@ jobs:
           $stage = Join-Path $env:RUNNER_TEMP 'heroku-app'
           New-Item -ItemType Directory -Force .local | Out-Null
           $env:EXNODE_LINUX = "$HOME/.local/share/stemproof-tools/exnode/exnode"
+          $clapChecksum = node --input-type=module -e "import { checksum } from './apps/studio/src/supervisor/clap.ts'; console.log(checksum)"
+          $env:CLAP_ENCODER = "$HOME/.local/share/stemproof-tools/clap/$clapChecksum"
           node scripts/package-heroku.mjs $stage
           pnpm --dir $stage install --lockfile-only --ignore-scripts --prefer-offline
           tar -czf .local/backend.tar.gz -C $stage .
