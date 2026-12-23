@@ -68,6 +68,13 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
   const terms = JSON.stringify(offers)
   const latestTerms = useRef(terms)
   const toggle = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (!open && returnFocus.current) {
+      returnFocus.current = false
+      toggle.current?.focus()
+    }
+  }, [open])
   const position = useRef(state.position)
   const busy = !!progress
   const wav = editing ? comparison && (after ? comparison.after : comparison.before) : selected?.wav
@@ -334,12 +341,12 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
   }
   const locked = !!disabled || (!!project && !project.canPropose)
   function close() {
+    returnFocus.current = true
     rank(undefined)
     cancel()
     patch({ open: false })
     direct(false)
     compare(undefined)
-    toggle.current?.focus()
   }
   return (
     <section
@@ -485,13 +492,12 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
                       </details>
                     )}
                     <details className="sv-details">
-                      <summary>Data and model details</summary>
+                      <summary>What gets sent</summary>
                       <div className="sv-details-body">
                         <p className="sv-note">
                           <IconInfo size={14} />
                           <span>
-                            Your instruction and these clip names, start times, lengths and track levels go through
-                            CheapKeyAI for this request. No audio is sent. Provider retention is unverified.
+                            This request includes your instruction, clip names, start times, lengths and track levels. No audio is sent.
                           </span>
                         </p>
                         <div className="sv-payload-list">
@@ -607,18 +613,6 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
                       busy={busy}
                     />
                   )}
-                  <details className="sv-details">
-                    <summary>Data and model details</summary>
-                    <div className="sv-details-body">
-                      <p className="sv-note">
-                        <IconInfo size={14} />
-                        <span>
-                          Only your request text goes to Luna via CheapKeyAI. No audio or wallet keys are sent.
-                          Provider retention is unverified.
-                        </span>
-                      </p>
-                    </div>
-                  </details>
                 </div>
 
                 {!!options.length && (

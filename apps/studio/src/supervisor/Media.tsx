@@ -139,7 +139,7 @@ export function Media({ controls, send, suggest }: Props) {
     try {
       if (kind === 'artwork' && art) {
         show([])
-        report('Preparing artwork for Luna…')
+        report('Preparing artwork…')
         if (!['image/jpeg', 'image/png'].includes(art.type) || art.size > 4000000)
           throw Error('Choose a JPEG or PNG under 4 MB.')
         const image = await createImageBitmap(art)
@@ -151,20 +151,20 @@ export function Media({ controls, send, suggest }: Props) {
         show(result)
       } else if (picture) {
         set([])
-        report('Sending video to Gemini…')
+        report('Sending video…')
         const bytes = new Uint8Array(await picture.file.arrayBuffer())
         signal.throwIfAborted()
         let binary = ''
         for (let i = 0; i < bytes.length; i += 16384)
           binary += String.fromCharCode(...bytes.subarray(i, i + 16384))
         let response = await request({ kind, frames: picture.frames, data: btoa(binary) })
-        let provider = 'Gemini'
+        let provider = 'Video'
         if (!response && fallback) {
-          report('Gemini unavailable. Sampling frames for one Luna request…')
+          report('Video unavailable. Sampling frames once…')
           const images = await sample(picture, signal)
           signal.throwIfAborted()
           response = await request({ kind: 'frames', images, frames: picture.frames })
-          provider = 'Luna frames'
+          provider = 'Sampled frame'
         }
         if (!response) throw Error('No usable cues. Your manual markers are unchanged.')
         via(provider)
@@ -180,7 +180,7 @@ export function Media({ controls, send, suggest }: Props) {
   return (
     <div className="sv-media">
       <p className="sv-note">
-        Use nonconfidential material only. CheapKeyAI retention is unverified. Each send applies to this file and
+        Use nonconfidential material only. Each send applies to this file and
         request only.
       </p>
       {picture && (
@@ -190,11 +190,11 @@ export function Media({ controls, send, suggest }: Props) {
           </strong>
           <label className="sv-check-tile">
             <input type="checkbox" checked={fallback} disabled={busy} onChange={(e) => allow(e.target.checked)} />
-            <span>If Gemini fails, send up to 12 silent timestamped frames to Luna once</span>
+            <span>If video analysis fails, send up to 12 silent timestamped frames once</span>
           </label>
           {picture.file.type === 'video/mp4' && picture.file.size <= 3000000 ? (
             <button className={button} disabled={busy} onClick={() => share('video')}>
-              Send MP4 including soundtrack to Gemini
+              Send MP4 including soundtrack
             </button>
           ) : (
             <p className="sv-note">Keep manual markers or choose an MP4 up to 3 MB.</p>
@@ -283,7 +283,7 @@ export function Media({ controls, send, suggest }: Props) {
       {art && (
         <div className="sv-row">
           <button className={button} disabled={busy} onClick={() => share('artwork')}>
-            Send resized artwork to Luna
+            Send resized artwork
           </button>
           <button
             className={button}

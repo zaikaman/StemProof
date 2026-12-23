@@ -122,7 +122,7 @@ describe('Media', () => {
     const art = new File([new Uint8Array(8)], 'logo.png', { type: 'image/png' })
     fireEvent.change(input, { target: { files: [art] } })
     expect(screen.getByText('logo.png')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Send resized artwork to Luna' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send resized artwork' }))
     await screen.findByText('Visual suggestions · warm, bright')
     expect(send).toHaveBeenCalledWith(expect.any(String), expect.any(AbortSignal), 'media')
     const payload = bodyOf(send.mock.calls[0]![0])
@@ -135,7 +135,7 @@ describe('Media', () => {
 
     const wrong = new File(['text'], 'note.txt', { type: 'text/plain' })
     fireEvent.change(document.querySelector<HTMLInputElement>('input[type="file"]')!, { target: { files: [wrong] } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send resized artwork to Luna' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send resized artwork' }))
     await screen.findByText('Choose a JPEG or PNG under 4 MB.')
   })
 
@@ -153,11 +153,11 @@ describe('Media', () => {
     render(<Media controls={controls} send={send} suggest={() => {}} />)
     for (const [body, status, expected] of cases) {
       next = (raw) => response({ ...(body as object), id: JSON.parse(raw).id }, status)
-      fireEvent.click(screen.getByRole('button', { name: 'Send MP4 including soundtrack to Gemini' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Send MP4 including soundtrack' }))
       await screen.findByText(expected)
     }
     next = () => response({ id: 'other', proposal: [] })
-    fireEvent.click(screen.getByRole('button', { name: 'Send MP4 including soundtrack to Gemini' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send MP4 including soundtrack' }))
     await screen.findByText('Unexpected reply.')
     next = () => response({ id: JSON.parse('{}').id })
     const pending = vi.fn(async (raw: string) => {
@@ -165,7 +165,7 @@ describe('Media', () => {
       return response({ id: parsed.id, proposal: [] })
     })
     send.mockImplementationOnce(pending)
-    fireEvent.click(screen.getByRole('button', { name: 'Send MP4 including soundtrack to Gemini' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send MP4 including soundtrack' }))
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
   })
 
@@ -184,8 +184,8 @@ describe('Media', () => {
     const set = vi.fn()
     const picture = makePicture()
     render(<Media controls={{ picture, set } as never} send={send} suggest={suggest} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Send MP4 including soundtrack to Gemini' }))
-    await screen.findByText('Gemini scene estimates · review against picture')
+    fireEvent.click(screen.getByRole('button', { name: 'Send MP4 including soundtrack' }))
+    await screen.findByText('Video scene estimates · review against picture')
     expect(screen.queryByRole('status')).toBeNull()
     const inputs = [...document.querySelectorAll<HTMLInputElement>('.sv-media input[type="number"]')]
     expect(inputs).toHaveLength(2)
@@ -206,9 +206,9 @@ describe('Media', () => {
     expect(set).toHaveBeenCalledWith({
       ...picture,
       markers: [
-        { frame: 0, kind: 'Scene', name: 'Gemini · Opening' },
+        { frame: 0, kind: 'Scene', name: 'Video · Opening' },
         picture.markers[0],
-        { frame: RATE, kind: 'Scene', name: 'Gemini · Reveal' },
+        { frame: RATE, kind: 'Scene', name: 'Video · Reveal' },
       ],
     })
     expect(screen.getByRole('status').textContent).toContain('Added 2 markers. Existing markers kept.')
@@ -218,7 +218,7 @@ describe('Media', () => {
     expect(screen.queryByText(/scene estimates/)).toBeNull()
   })
 
-  it('falls back to sampled frames when Gemini is unavailable', async () => {
+  it('falls back to sampled frames when Video is unavailable', async () => {
     let calls = 0
     const send = vi.fn(async (body: string) => {
       const payload = JSON.parse(body) as { id: string; kind?: string }
@@ -228,9 +228,9 @@ describe('Media', () => {
     })
     const picture = makePicture()
     render(<Media controls={{ picture, set: vi.fn() } as never} send={send} suggest={() => {}} />)
-    fireEvent.click(screen.getByLabelText(/If Gemini fails/))
-    fireEvent.click(screen.getByRole('button', { name: 'Send MP4 including soundtrack to Gemini' }))
-    await screen.findByText('Luna frames scene estimates · review against picture')
+    fireEvent.click(screen.getByLabelText(/If video analysis fails/))
+    fireEvent.click(screen.getByRole('button', { name: 'Send MP4 including soundtrack' }))
+    await screen.findByText('Sampled frame scene estimates · review against picture')
     expect(calls).toBe(2)
     const fallbackCall = bodyOf(send.mock.calls[1]![0])
     expect(fallbackCall.kind).toBe('frames')
@@ -254,7 +254,7 @@ describe('Media', () => {
     const mp4 = makePicture()
     cleanup()
     render(<Media controls={{ picture: mp4, set: vi.fn() } as never} send={send} suggest={() => {}} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Send MP4 including soundtrack to Gemini' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send MP4 including soundtrack' }))
     await screen.findByRole('button', { name: 'Cancel upload' })
     fireEvent.click(screen.getByRole('button', { name: 'Cancel upload' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel upload' })).toBeNull())

@@ -78,7 +78,7 @@ describe('Advice', () => {
     const prompt = screen.getByText(/Protected preview · 1 s\. Estimates: 120 BPM, C major, energy 0.4\./)
     expect(prompt.textContent).toContain('RMS / peak (dBFS)')
     expect(prompt.textContent).toContain('Clip ranges (s): 0–1')
-    expect(screen.getByText(/Luna via CheapKeyAI receives this text once/)).toBeTruthy()
+    expect(screen.getByText(/Suggestions cannot change a campaign/)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Send shown text for suggestions' }))
     await screen.findByText('Peak is high')

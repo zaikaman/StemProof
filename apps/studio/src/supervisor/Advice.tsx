@@ -176,8 +176,7 @@ export function Advice({ session, send }: { session: Session; send: Cloud['super
               <strong>{material.name}</strong>
               <p className="sv-preview-box">{material.prompt}</p>
               <p className="sv-note">
-                Luna via CheapKeyAI receives this text once. Retention is unverified. Suggestions cannot change a
-                campaign, permissions or payment.
+                Suggestions cannot change a campaign, permissions or payment.
               </p>
               <div className="sv-row">
                 <button

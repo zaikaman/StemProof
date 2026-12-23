@@ -353,7 +353,7 @@
   color: var(--muted);
 }
 
-/* Payload preview table ("What goes to Luna") */
+/* Clip details shared with the request */
 .sv-payload-list {
   display: grid;
   border: 1px solid var(--border-faint);
