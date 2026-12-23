@@ -57,7 +57,7 @@ $crates=foreach($platform in 'x86_64-pc-windows-msvc','wasm32v1-none'){
     $metadata.packages
 }
 foreach($p in $crates | Sort-Object { $_.id } -Unique){
-    if($p.source){
+    if($p.source -or $p.name -in 'soroban-env-host','soroban-sdk'){
         $path=Split-Path $p.manifest_path
         if($p.name -eq 'externalize-core'){$path=Split-Path (Split-Path $path)}
         Add-Attribution "cargo/$($p.name)@$($p.version)" $p.license $path

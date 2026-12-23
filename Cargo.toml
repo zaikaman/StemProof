@@ -14,3 +14,7 @@ overflow-checks = true
 panic = "abort"
 lto = true
 opt-level = "z"
+
+[patch.crates-io]
+soroban-sdk = { path = "third-party/soroban-sdk-30.0.0" }
+soroban-env-host = { path = "third-party/soroban-env-host-30.0.1" }
