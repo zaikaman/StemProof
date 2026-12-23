@@ -45,3 +45,8 @@ Work only on the `main` branch. Do not create, switch to, or use feature, releas
 - The database in the .env is the production database, do not delete any data in it.
 - Make sure everything passes CI before finishing.
 - The app does not need backward compatibility or legacy stuff, simply because it's a brand new app and there are no existing users yet.
+
+## Output Style
+- Answer concisely. No preamble, no recap, no filler, no closing questions.
+- Show code/diffs directly. Only explain non-obvious decisions.
+- Do only what was asked; do not add unrequested refactors or extra features.
