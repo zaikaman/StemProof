@@ -76,18 +76,41 @@ Contract metrics exclude standalone test source files and the declaration-only s
 
 Inspect `dist/quality/coverage/wasm-coverage-summary.json` for the binary SHA-256 and the called and uncalled names. Both the standalone command and CI require **100% export coverage**. CI combines the signing, service and replay shards before checking the full export list from the compiled binary. A newly exported function must be exercised to pass. Missing evidence, empty measurements and mismatched binaries also fail the check.
 
-## Mutation testing on 22 December 2026
+## Mutation testing on 23 December 2026
 
 The `mutation-report` CI job merges shards and requires **at least 95% for Rust** and **at least 90% for TypeScript**. It checks the combined counts for each language before rounding. A language with no scorable mutants fails. The job publishes both scores and uploads the merged reports even when a score falls short.
 
 Rust counts caught mutants out of caught, missed and timed out mutants. TypeScript counts kills and timeouts as detected, and survivors and uncovered mutants as undetected. Individual shards collect results without enforcing a minimum.
 
 - **Rust (`cargo-mutants` v27.1.0, offline)**: Configured in `.cargo/mutants.toml` (`additional_cargo_args = ["--offline", "--locked"]`) and run via `pnpm mutation:rust` (`scripts/mutation-rust.ps1`). The workspace lists 1,773 mutants (`stemproof-checkout`: 76, `stemproof-arrangement-checkout`: 99, `stemproof-audio`: 393, `stemproof-package`: 398, `stemproof-verification`: 520, `stemproof-cli`: 97, `stemproof-wasm`: 190). CI runs both Soroban contracts and uploads `dist/quality/mutation/rust/summary.json`.
-  - Soroban contracts combined: **98.73%** across 175 mutants (155/157 viable caught, 2 missed, 0 timeout, 18 unviable). The two surviving mutants combine the equivalent `paid_count == 0 || total == 0` guards: valid external rows with nonzero price cannot produce one zero without the other.
+  - Soroban contracts combined at `6e640e2` scored **98.73%** across 175 mutants (155/157 viable caught, 2 missed, 0 timeout, 18 unviable).
   - Validation files: `contracts/arrangement/src/validate.rs` **98.41%** (62/63 viable caught, 1 unviable) and `contracts/checkout/src/validate.rs` **98.08%** (51/52 viable caught).
 - **TypeScript (Stryker 10.2.0 + `@stryker-mutator/vitest-runner`)**: Configured in `stryker.config.mjs` and run via `pnpm mutation:ts` against the seven modules with strict coverage floors in `vitest.config.ts`. Uploads `dist/quality/mutation/ts-mutation.json`.
-  - 7-module total (1,119 mutants): **96.60%** total and covered (1,079 killed, 2 timeout, 38 survived, 0 no coverage).
-  - Per file: `cut.ts` 100.00%, `money.ts` 100.00%, `brief.ts` 100.00%, `editions.ts` 99.58%, `payouts.ts` 100.00%, `open.ts` 97.73%, `compatibility.ts` 91.48%.
+  - The seven modules scored **97.85%** (1,115 mutants, 1,089 killed, 2 timeouts, 24 survived, 0 uncovered). This combines the local 407-mutant `compatibility.ts` report with a 708-mutant run of the other six modules. A focused rerun after splitting out the first-stem test caught all 11 mutations in the warning and ranking paths. Those 11 are already in the total.
+  - Per file: `cut.ts` 100.00%, `money.ts` 100.00%, `brief.ts` 100.00%, `editions.ts` 100.00%, `payouts.ts` 100.00%, `open.ts` 100.00%, `compatibility.ts` 94.10% (381 killed, 2 timeout, 24 survived).
+
+### Survivor review
+
+Both [checkout](../../contracts/checkout/src/validate.rs#L44) and [arrangement](../../contracts/arrangement/src/validate.rs#L50) replace the final OR with AND in `items`. Self-owned rows add nothing to either counter. Each external row must satisfy `price >= min_price > 0` before it increments `paid_count` and adds to `total`. Checked addition rejects overflow before the guard. The two zero tests therefore always agree.
+
+All 24 TypeScript survivors are in [compatibility.ts](../../apps/studio/src/catalog/compatibility.ts). Match the location and replacement in the Stryker report when reviewing a new run. Recheck these explanations if the input rules or scoring formula change.
+
+| Lines | Count | Why the result stays the same |
+| --- | ---: | --- |
+| 50–52 | 4 | [Key lookup](../../apps/studio/src/catalog/musicalKeys.ts) returns a complete Camelot code (1–12 followed by A or B) or null. Dropping either regex anchor still matches the entire code. Skipping the null check makes the regex reject the string `"null"`. Skipping the match check is safe with the original null check in place. |
+| 70, 162 | 3 | Each BPM truthiness check already excludes zero, including negative zero. Changing whether the subsequent comparison includes zero cannot affect either input or the anchor filter. |
+| 79 | 1 | The first finite delta overwrites the initial match kind. If none is finite, the score is zero and the note is always `Tempo gap`. |
+| 82 | 1 | Taking the last tied delta preserves the score. Direct and half/double tempos differ by a factor of two, so their equal relative error is about 29.3% at the geometric midpoint. That already yields `Tempo gap`. Both ratio choices share a label. |
+| 89, 91 | 2 | At exactly 2% and 25%, interpolation rounds to 100 and 0 respectively, matching the endpoint branches. The note uses a separate comparison. |
+| 117 | 2 | Distance is null exactly when either normalized key is absent. Dropping the distance check leaves both key checks. Requiring null distance together with a missing first key still catches that key, and the second key has its own check. |
+| 148 | 1 | The extra iteration tests bit 7. Masking with 127 already cleared it, so no extra label is appended. |
+| 165, 169 | 8 | Four guard changes per expression can admit an unset or nonpositive candidate BPM. Every anchor then returns 70 and `Tempo unset` from `scoreTempo`. Averaging those scores and selecting the worst note reproduce the defaults. The empty-anchor guard remains in place. |
+| 272 | 1 | The sign comparison only runs after excluding a zero price difference. Equal prices still use the ID tie-breaker. |
+| 293 | 1 | At index `selected.length` there is no stem. The missing-stem guard skips the extra iteration before it can add a replacement group. |
+
+The two timeouts reverse the loop increments on lines 148 and 293. They count as detected because the loops no longer terminate.
+
+The [first-stem ranking test](../../tests/signing/compatibility.test.ts) covers a behavior change from the earlier report. An empty selection still requires checking the candidate's price. The maximum unsigned 64-bit amount passes and one stroop more produces a checkout warning. Run `pnpm exec vitest run tests/signing/compatibility.test.ts` to verify both outcomes.
 
 ## Requirements to tests
 
@@ -108,7 +131,7 @@ Offline verification examples and recorded mutation checks are in [adversarial.m
 ## Known gaps and trust assumptions
 
 - WASM export coverage measures entry points exercised by Vitest. It cannot establish Rust line or branch coverage inside WASM and excludes Playwright-only calls.
-- CI mutation testing covers the two Soroban contracts and seven strict-coverage TypeScript modules. Remaining Rust crates run on demand via `pnpm mutation:rust`. Surviving TypeScript mutants include equivalent serialization and boundary guards in `compatibility.ts`.
+- CI mutation testing covers the two Soroban contracts and seven strict-coverage TypeScript modules. Remaining Rust crates run on demand via `pnpm mutation:rust`. The [survivor review](#survivor-review) records the assumptions behind each equivalence.
 - Merged coverage meets the 90% line, 85% branch, 95% function and 90% statement targets. It relies on browser coverage from the Playwright suite, so `pnpm coverage` alone does not meet the merged targets.
 - Coverage thresholds are enforced in CI: `vitest-checks` enforces unit-only floors and the `coverage` job enforces the merged targets after downloading browser shard artifacts.
 - Testnet transaction hashes and contract IDs in [transactions.md](transactions.md) are historical evidence from controlled demo accounts. They are not live activity.

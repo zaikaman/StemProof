@@ -184,7 +184,7 @@ export function scoreCandidate(candidate: Stem, ctx: CompatibilityContext): Comp
 
   const missing = missingPermissions(candidate.grant.allowedFlags, ctx.requiredFlags)
   let conflictWarning: string | null = null
-  if (ctx.otherSelected && ctx.otherSelected.length > 0) {
+  if (ctx.otherSelected) {
     const warnings = selectionWarnings([...ctx.otherSelected, candidate], ctx.payer)
     if (warnings.length > 0) {
       conflictWarning = warnings[0]!

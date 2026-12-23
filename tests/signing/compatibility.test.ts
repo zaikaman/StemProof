@@ -506,6 +506,18 @@ describe('compatibility edge cases and tie breaking', () => {
     expect(permitted.reasons).toEqual([permitted.tempoNote, permitted.keyNote, permitted.legalNote])
   })
 
+  test('checks the checkout limit when ranking the first stem in an empty selection', () => {
+    const maxStroops = (1n << 64n) - 1n
+    const atLimit = makeCustomStem({ id: 'at-limit', slot: 0, grant: { minPrice: String(maxStroops) } })
+    const overflow = makeCustomStem({ id: 'overflow', slot: 0, grant: { minPrice: String(maxStroops + 1n) } })
+    const warning = 'The combined price exceeds the checkout limit.'
+
+    expect(rankCompanions([overflow, atLimit], [], 0)).toMatchObject([
+      { stem: { id: atLimit.id }, legalCompatible: true, conflictWarning: null },
+      { stem: { id: overflow.id }, legalCompatible: false, conflictWarning: warning, legalNote: warning },
+    ])
+  })
+
   test('rankCompanions applies defaults, overrides, exclusions and limits', () => {
     const current = makeCustomStem({ id: 'current', slot: 1, title: 'Current' })
     const anchor = makeCustomStem({ id: 'rank-anchor', slot: 0 })
