@@ -27,7 +27,30 @@ export function accepts(files: VerificationInput): boolean {
 }
 ```
 
-Supply Uint8Array or Node Buffer values for wav (up to 96 MiB), brief, policy, validators (128 KiB each) and optional backup (149 MiB). A listening copy needs its matching backup. Read exact bytes without reserializing. Verification runs synchronously. Use a worker with memory and time limits for untrusted input. Invalid arguments and engine errors throw. The examples directory contains Node intake, a browser TypeScript adapter and a signed webhook receiver.
+Supply Uint8Array or Node Buffer values for wav (up to 96 MiB), brief, policy, validators (128 KiB each) and optional backup (60 MiB for v1, 155,320,495 bytes for arrangements). Use the exported `limits` and `withinLimit(kind, byteLength)` to check sizes before reading. A listening copy needs its matching backup. Read exact bytes without reserializing. Verification runs synchronously. Use a worker with memory and time limits for untrusted input. Invalid arguments and engine errors throw.
+
+## Standalone checks
+
+From a built repository run `node scripts/check-sdk.mjs`. It installs the tarball offline outside the workspace, runs the packaged examples and compares complete reports with the native CLI. To try intake separately in PowerShell, run the following from the repository root after `pnpm build`.
+
+```powershell
+$repo = $PWD.Path
+$consumer = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))
+Push-Location $consumer
+try {
+  npm init -y
+  npm install --offline --ignore-scripts --no-audit --no-fund "$repo/dist/integrations/verify.tgz"
+  $examples = './node_modules/@stemproof/verify/examples'
+  $f = "$repo/fixtures"
+  node "$examples/intake.mjs" "$f/masters/a.wav" "$f/briefs/a.json" "$f/trust/policy.json" "$f/trust/validators.toml"
+} finally { Pop-Location }
+```
+
+Intake exits 0 for pass, 1 for fail, 2 for unknown and 3 for an input or runtime error. Swap only the brief to B to see a campaign failure with valid settlement. Use stripped.wav with A for unknown, then append the path to a.stpf for recovery. Authorize delivery only on pass.
+
+Bundle `examples/browser.ts` into a worker. Call `inspect(wav, brief, policy, validators, backup)` with local File objects. Omit the optional fifth argument for a self-contained master. The check runs this adapter with Chromium offline and rejects any network request.
+
+For a local webhook inbox, import `receive` from `examples/receiver.mjs`. Pass a Node SQLite DatabaseSync connection, original request bytes, Fetch Headers and the sender's secret from secure configuration. A true result records one new event. A false result acknowledges an existing ID. Reject authentication errors and return a retryable error on database failure. Keep the inbox durable across restarts and make subsequent work idempotent by event ID. The check uses ephemeral keys and an in-memory database. The disposable workspace suite exercises the actual outbox.
 
 ## Evidence and reports
 

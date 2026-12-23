@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import test from 'node:test'
 import postgres from 'postgres'
-import { authenticate } from '../../../sdk/receiver.mjs'
+import { DatabaseSync } from 'node:sqlite'
+import { authenticate, receive as record } from '../../../sdk/receiver.mjs'
 import { webhookConfig, dispatch } from '../src/webhooks.ts'
 import { startDisposablePostgres } from './pg-harness.ts'
 
@@ -39,10 +40,14 @@ test('only committed events reach the configured receiver, signed and retryable'
     values(${link.id},${version.id},'approved','private','private',now())`
   const signal = new AbortController().signal
   const calls = []
+  const inbox = new DatabaseSync(':memory:')
+  t.after(() => inbox.close())
+  const effects = []
   const receive = async (url, { body, headers, redirect }) => {
     const raw = Buffer.from(body)
     const h = new Headers(headers)
     const event = authenticate(raw, h, secret)
+    if (record(inbox, raw, h, secret)) effects.push(event.id)
     calls.push({ event, url, redirect, body, h })
     return new Response(null, { status: event.type === 'payment.confirmed' && calls.length <= 3 ? 503 : 204 })
   }
@@ -65,5 +70,7 @@ test('only committed events reach the configured receiver, signed and retryable'
   await sql`update webhook_outbox set due=now()`
   await dispatch(sql, config, signal, receive)
   assert.deepEqual(calls[3].event, payment)
+  assert.equal(effects.filter(id => id === payment.id).length, 1)
+  assert.equal(effects.length, 3)
   assert.equal((await sql`select * from webhook_outbox`).length, 0)
 })

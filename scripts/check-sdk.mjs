@@ -1,32 +1,78 @@
 import assert from 'node:assert/strict'
 import { copyFileSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { execSync, spawnSync } from 'node:child_process'
-import { relative, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { randomBytes, randomUUID, createHmac } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { chromium } from '@playwright/test'
+import { build } from 'vite'
+import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const cwd = mkdtempSync(resolve('dist/consumer-'))
+const cwd = mkdtempSync(resolve(tmpdir(),'stemproof-consumer-'))
+let browser
 try {
   writeFileSync(cwd + '/package.json', '{"private":true,"type":"module"}')
-  for (const file of ['verify.tgz', 'browser.ts', 'intake.mjs'])
-    copyFileSync('dist/integrations/' + file, cwd + '/' + file)
+  copyFileSync('dist/integrations/verify.tgz', cwd + '/verify.tgz')
   execSync('npm install --offline --ignore-scripts --no-audit --no-fund ./verify.tgz', { cwd })
+  for (const name of ['intake.mjs','browser.ts','receiver.mjs'])
+    copyFileSync(cwd + '/node_modules/@stemproof/verify/examples/' + name, cwd + '/' + name)
   const typecheck = spawnSync(process.execPath, ['node_modules/typescript/bin/tsc', '--ignoreConfig',
     '--strict', '--noEmit', '--module', 'nodenext', '--target', 'es2023',
-    relative(process.cwd(), cwd + '/browser.ts')], { stdio: 'inherit' })
+    resolve(cwd,'browser.ts')], { stdio: 'inherit' })
   assert.equal(typecheck.status, 0)
-  const { verify } = await import(pathToFileURL(cwd + '/node_modules/@stemproof/verify/index.js'))
+  const { receive } = await import(pathToFileURL(cwd + '/receiver.mjs'))
+  const secret = randomBytes(32)
+  const time = String(Math.floor(Date.now()/1000))
+  const body = Buffer.from(JSON.stringify({schema:'stemproof/event/1',id:randomUUID()}))
+  const headers = new Headers({'stemproof-timestamp':time,
+    'stemproof-signature':'v1=' + createHmac('sha256',secret).update(time+'.').update(body).digest('hex')})
+  const db = new DatabaseSync(':memory:')
+  try {
+    assert.throws(() => receive(db,Buffer.concat([body,Buffer.from(' ')]),headers,secret), /signature/)
+    db.exec('PRAGMA query_only=ON')
+    assert.throws(() => receive(db,body,headers,secret), /readonly/)
+    db.exec('PRAGMA query_only=OFF')
+    assert.equal(receive(db,body,headers,secret),true)
+    assert.equal(receive(db,body,headers,secret),false)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM inbox').get().n,1)
+  } finally { db.close() }
+
+  await build({root:cwd,configFile:false,envDir:false,logLevel:'error',build:{
+    lib:{entry:resolve(cwd,'browser.ts'),formats:['iife'],name:'Adapter',fileName:()=> 'adapter.js'},
+  }})
+  browser = await chromium.launch()
+  const page = await browser.newPage({offline:true,serviceWorkers:'block'})
+  const requests = []
+  page.on('request', r => requests.push(r.url()))
+  await page.setContent('<input type=file multiple>')
+  await page.addScriptTag({path:resolve(cwd,'dist/adapter.js')})
+  const { verify, limits, withinLimit } = await import(pathToFileURL(cwd + '/node_modules/@stemproof/verify/index.js'))
+  for (const [kind,max] of Object.entries(limits)) {
+    for (const delta of [-1,0,1]) {
+      assert.equal(withinLimit(kind,max + delta),delta <= 0)
+      if (kind === 'record') {
+        for (const char of ['a','é']) {
+          const room = max + delta - 2
+          const width = Buffer.byteLength(char)
+          const json = JSON.stringify(char.repeat(Math.floor(room / width)) + 'a'.repeat(room % width))
+          assert.equal(withinLimit(kind,Buffer.byteLength(json)),delta <= 0)
+        }
+      }
+    }
+  }
   const read = path => readFileSync('fixtures/' + path)
   const files = {
     wav: read('masters/a.wav'), brief: read('briefs/a.json'),
     policy: read('trust/policy.json'), validators: read('trust/validators.toml'),
   }
   assert.throws(() => verify({ ...files, policy: '' }), TypeError)
-  assert.throws(() => verify({ ...files, brief: new Uint8Array(131073) }), RangeError)
+  assert.throws(() => verify({ ...files, brief: new Uint8Array(limits.record + 1) }), RangeError)
   const changed = Buffer.from(files.wav)
   changed[45] ^= 1
   assert.equal(verify({ ...files, wav: changed }).overall, 'fail')
   for (const [wav, brief, backup, code] of [
-    ['a', 'a', false, 0], ['a', 'b', false, 1], ['b', 'b', false, 0],
+    ['a', 'a', false, 0], ['a', 'b', false, 1], ['b', 'b', false, 0], ['b','a',false,1],
     ['stripped', 'a', false, 2], ['stripped', 'a', true, 0],
   ]) {
     const args = ['masters/' + wav + '.wav', 'briefs/' + brief + '.json', 'trust/policy.json',
@@ -37,8 +83,17 @@ try {
         ...(backup ? ['--backup', args[4]] : []), '--json'], { encoding: 'utf8' })
     assert.equal(intake.status, code, intake.stderr)
     assert.equal(cli.status, code, cli.stderr)
-    assert.deepEqual(JSON.parse(intake.stdout), JSON.parse(cli.stdout))
+    const report = JSON.parse(cli.stdout)
+    assert.deepEqual(JSON.parse(intake.stdout), report)
+    await page.locator('input').setInputFiles(args)
+    const web = await page.locator('input').evaluate(input => window.Adapter.inspect(...input.files))
+    assert.deepEqual(web,report)
+    if (code === 1) {
+      assert(web.findings.some(f => f.reason === 'CAMPAIGN_MISMATCH'))
+      assert(web.findings.some(f => f.check === 'settlement' && f.status === 'pass'))
+    }
   }
+  assert.deepEqual(requests,[])
   const arrangement = file => readFileSync('dist/arrangement/' + file)
   for (const overall of ['pass', 'fail', 'unknown']) {
     assert.equal(verify({
@@ -49,5 +104,6 @@ try {
   }
   console.log('Packed SDK verified against native reports and arrangement evidence.')
 } finally {
+  await browser?.close()
   rmSync(cwd, { recursive: true, force: true })
 }
