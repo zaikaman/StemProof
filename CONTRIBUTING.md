@@ -1,0 +1,35 @@
+# Extending StemProof
+
+Use main. Start without a .env file or live keys. Run `pnpm demo` before installing dependencies and stop it with Ctrl+C. It replays the historical pair. Follow [How to run](README.md#how-to-run) for Windows tools and the frozen install. Use a full clone for the history scan.
+
+For an integration change, start with [standalone intake](sdk/README.md#standalone-checks). Add a case to [the consumer check](scripts/check-sdk.mjs) and compare the complete native, browser and Node reports. For a protocol change, edit the Rust constants first and run `node scripts/protocol-limits.mjs`. Include the regenerated TypeScript file. Keep application request envelopes separate from the [file limits](docs/architecture-decisions.md#byte-limits).
+
+## Checks from the root
+
+Install Docker with Linux containers, the [security tools](SECURITY.md), cargo-llvm-cov 0.9.4 and cargo-mutants 27.1.0. Allow Docker to pull PostgreSQL 17 and the pinned RustFS image. The workspace script creates random loopback ports and credentials. Never substitute the configured database. Use a clean PowerShell session.
+
+```powershell
+pnpm install --frozen-lockfile
+cargo fetch --locked
+pnpm exec playwright install --only-shell chromium
+node scripts/protocol-limits.mjs --check
+cargo fmt --all -- --check
+cargo clippy --offline --locked --workspace --all-targets -- -D warnings
+pnpm lint
+pnpm typecheck
+pnpm build
+node scripts/check-sdk.mjs
+pnpm quality
+./apps/workspace-service/test.ps1 -Suite core
+./scripts/smoke-collector.ps1
+./scripts/mutation-rust.ps1 -Package stemproof-checkout,stemproof-arrangement-checkout -Jobs 2
+pnpm mutation:ts
+```
+
+Keep the [workflow](.github/workflows/verify.yml) coverage and mutation thresholds. Inspect failures in dist/quality/report.md. Save proptest regression seeds and add the minimized input to the deterministic boundary cases. The generated tests use a fresh local host and an instrumented asset. They submit no transaction.
+
+## Candidate rehearsal
+
+Download the matching successful run's `stemproof-quality-<SHA>` artifact outside the checkout. Compare the files intended for distribution against the Windows build manifest, preserving its paths. From the clean, built checkout run `node scripts/candidate.mjs --release <quality-directory>` with that directory's absolute path. This checks job outcomes, every listed file and both lockfiles, then repeats the full security scan. A different build hash requires investigation before sign-off. Retain the output alongside the downloaded report.
+
+After approval to commit, clone main into an empty directory, record `git rev-parse HEAD` and verify a clean tree. Repeat the demo, setup and checks above. Run the [offline rehearsal](README.md#stellar-testnet-evidence) and compare the two reports with the client's briefs. Retain command output, tool versions, results and SHA-256 values outside the checkout. Check the exact SHA in the workflow run, build manifest, cost file and candidate.json. Require every job to succeed and a fresh `node scripts/security.mjs --release` pass. A candidate summary covers CI only. A clean-clone rehearsal, publication and submission are separate steps.

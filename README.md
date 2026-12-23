@@ -118,6 +118,8 @@ The build resolves Cargo dependencies offline. If it reports a missing crate, re
 
 ## Developer platform
 
+Start with the [packed SDK examples](sdk/README.md#standalone-checks). Follow the [architecture decisions](docs/architecture-decisions.md) from wallet authorization to offline review. See [contribution checks](CONTRIBUTING.md) and [private security reporting](SECURITY.md).
+
 An asset library imports a WAV for Northstar Winter. The payment is genuine, but the producer sent the Spring license. **How does the library catch that before an editor publishes the ad?** Run the same Rust verifier that powers StemProof inside the import process. The library can hold the file, show the campaign mismatch and keep the three confirmed payouts in its audit record.
 
 ### Try the developer portal
@@ -520,7 +522,7 @@ pnpm quality
 
 Open `dist/quality/report.md`. For example, find **campaign** in the adversarial table, then compare its expected finding with the CLI, WASM and SDK results in `verification-matrix.json`. The same directory contains `contract-invariants.json`, `build-manifest.json`, `coverage/coverage-summary.json` and the machine-readable `report.json`. These checks replay historical purchases and use local contract tests. Live Testnet, Docker workspace and collector rehearsals are separate.
 
-Required checks must pass. A failure, skipped prerequisite or unavailable result returns a nonzero exit code. Local changes are listed in the report and CI requires a clean checkout. Lint warnings are counted separately from errors. The online `pnpm audit` is advisory so a registry outage cannot block offline reproduction. Open advisories are reported as a failed audit even on a successful run. [Reviewed exceptions](scripts/audit-exceptions.json) require an advisory ID, module, exact version, reason and expiry. No Rust advisory scan is included.
+Required checks must pass. Local changes are listed in the report and CI requires a clean checkout. Lint warnings are counted separately from errors. [Security checks](SECURITY.md) block deployment for unresolved findings. Only transient advisory failures may produce a warning after two retries. Release sign-off requires a complete, successful audit.
 
 **Clean-clone rehearsal, 21 December 2026** · On Windows x64 at [`20c9b6d`](https://github.com/zaikaman/StemProof/commit/20c9b6d830d8982db8938c57e2d6ace3c9ca1600), 101 Cargo tests, 270 Vitest tests and 73 Playwright tests passed. The workspace suite also verified a 60 MiB downloaded review offline in Chromium and the CLI. The isolated collector passed startup and restart with network access disabled. These checks replayed existing payments. They did not submit a new checkout.
 
