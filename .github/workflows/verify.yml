@@ -791,7 +791,9 @@ jobs:
         with:
           pattern: mutation-ts-*
           path: target/mutation-shards/ts
-      - name: Merge mutation reports
+      - name: Test mutation score thresholds
+        run: node --test scripts/mutation-merge.test.mjs
+      - name: Merge mutation reports and enforce minimum scores
         run: node scripts/mutation-merge.mjs
       - name: Upload merged mutation reports
         if: always()

@@ -355,6 +355,8 @@ describe('compatibility edge cases and tie breaking', () => {
   test('returns exact tempo scores and notes at every boundary', () => {
     expect(scoreTempo(120, 120)).toEqual({ score: 100, note: 'Exact tempo' })
     expect(scoreTempo(120, 122)).toEqual({ score: 100, note: 'Close tempo' })
+    expect(scoreTempo(100, 98)).toEqual({ score: 100, note: 'Close tempo' })
+    expect(scoreTempo(120, 170)).toEqual({ score: 0, note: 'Tempo gap' })
     expect(scoreTempo(120, 60)).toEqual({ score: 100, note: 'Half/double-time match' })
     expect(scoreTempo(60, 120)).toEqual({ score: 100, note: 'Half/double-time match' })
     expect(scoreTempo(200, 95)).toEqual({ score: 87, note: 'Half/double-time match' })
@@ -449,9 +451,21 @@ describe('compatibility edge cases and tie breaking', () => {
     expect(noAnchor.tempoNote).toBe('Tempo unset')
     expect(noAnchor.keyNote).toBe('Key unset')
 
-    const anchorGain = makeCustomStem({ id: 'anchor-gain', slot: 2, bpm: 0, musicalKey: 'A minor' })
-    const zeroAnchor = scoreCandidate(candidate, { anchors: [anchor120, anchorGain], requiredFlags: 3 })
-    expect(zeroAnchor.tempoScore).toBe(100)
+    for (const bpm of [0, -1]) {
+      const invalid = makeCustomStem({ id: 'invalid-tempo', slot: 2, bpm })
+      const scored = scoreCandidate(candidate, { anchors: [anchor120, invalid], requiredFlags: 3 })
+      expect(scored.tempoScore).toBe(100)
+      expect(scored.tempoNote).toBe('Exact tempo')
+    }
+  })
+
+  test('tied tempo and key scores explain the first anchor in selection order', () => {
+    const candidate = makeCustomStem({ id: 'candidate', slot: 1, bpm: 120, musicalKey: 'A minor' })
+    const direct = makeCustomStem({ id: 'direct', slot: 0, bpm: 120, musicalKey: 'Eb minor' })
+    const half = makeCustomStem({ id: 'half', slot: 2, bpm: 60, musicalKey: 'D major' })
+    const score = (anchors: Stem[]) => scoreCandidate(candidate, { anchors, requiredFlags: 3 })
+    expect(score([direct, half])).toMatchObject({ tempoNote: 'Exact tempo', keyNote: 'Key clash (8A vs 2A)' })
+    expect(score([half, direct])).toMatchObject({ tempoNote: 'Half/double-time match', keyNote: 'Key clash (8A vs 10B)' })
   })
 
   test('writes the exact legal note for review, restriction, conflict and permitted candidates', () => {
@@ -535,9 +549,11 @@ describe('compatibility edge cases and tie breaking', () => {
   test('rankCompanions orders by legal, overall, musical sum, price then id', () => {
     const anchor = makeCustomStem({ id: 'tie-anchor', slot: 0, bpm: 120, musicalKey: 'A minor' })
     const current = makeCustomStem({ id: 'tie-current', slot: 1, bpm: 120, musicalKey: 'A minor' })
-    const legal = makeCustomStem({ id: 'legal', slot: 1, bpm: 120, musicalKey: 'A minor', allowedFlags: 127 })
+    // A permitted tempo gap and key clash tie a restricted perfect match at 55.
+    const legal = makeCustomStem({ id: 'legal', slot: 1, bpm: 170, musicalKey: 'Eb minor', allowedFlags: 127 })
     const illegal = makeCustomStem({ id: 'illegal', slot: 1, bpm: 120, musicalKey: 'A minor', allowedFlags: 1 })
     const legalFirst = rankCompanions([illegal, legal], [anchor, current], 1)
+    expect(legalFirst.map((r) => r.overall)).toEqual([55, 55])
     expect(legalFirst.find((r) => r.stem.id === 'illegal')!.legalCompatible).toBe(false)
     expect(legalFirst[0]!.stem.id).toBe('legal')
     expect(legalFirst[1]!.stem.id).toBe('illegal')
@@ -582,13 +598,17 @@ describe('compatibility edge cases and tie breaking', () => {
       { digest: anchor.grant.source, frames: anchor.frames },
       { digest: mr.grant.source, frames: mr.frames },
     ])
+    const restricted = makeCustomStem({ id: 'restricted', slot: 1, allowedFlags: 1 })
     for (const selectedStem of [mr, mrCovered]) {
-      const groups = findConflictReplacements([selectedStem, anchor, replacement, replacement2], [anchor, selectedStem], mix)
+      // Updated catalog terms cannot make the same recording a replacement for itself.
+      const refreshed = { ...selectedStem, grant: { ...selectedStem.grant, allowedFlags: 127 } }
+      const catalog = [refreshed, anchor, restricted, replacement, replacement2]
+      const groups = findConflictReplacements(catalog, [anchor, selectedStem], mix)
       expect(groups).toHaveLength(1)
       expect(groups[0]!.reasons).toEqual(['Session Player · ' + selectedStem.title + ' requires manual review.'])
       expect(groups[0]!.slot).toBe(1)
       expect(groups[0]!.stem.id).toBe(selectedStem.id)
-      expect(groups[0]!.replacements.length).toBeLessThanOrEqual(3)
+      expect(groups[0]!.replacements.map((item) => item.stem.id)).toEqual(['replacement', 'replacement2'])
     }
 
     const legal = makeCustomStem({ id: 'legal-conflict', slot: 1, allowedFlags: 127 })

@@ -1,6 +1,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
+function mutationGate(detected, total, minScorePercent) {
+  return {
+    minScorePercent,
+    passed: total > 0 && detected * 100 >= total * minScorePercent,
+  }
+}
+
 const EXPECTED_TS_FILES = [
   'apps/studio/src/orders/money.ts',
   'apps/studio/src/dashboard/payouts.ts',
@@ -91,7 +98,7 @@ export function mergeRustMutations(rustShardsDir, outDir) {
     tested,
     scorePercent,
     scoreExcludingTimeoutPercent,
-    minScorePercent: 0,
+    ...mutationGate(caught, tested, 95),
     exitCode: maxExit,
     missedMutants,
   }
@@ -122,7 +129,7 @@ function countTsMutants(filesMap) {
   const undetected = counts.survived + counts.noCoverage
   const totalValid = detected + undetected
   const scorePercent = totalValid > 0 ? Math.round((detected / totalValid) * 10000) / 100 : 0
-  return { ...counts, detected, undetected, totalValid, scorePercent }
+  return { ...counts, detected, undetected, totalValid, scorePercent, ...mutationGate(detected, totalValid, 90) }
 }
 
 export function mergeTsMutations(tsShardsDir, outFile) {
@@ -156,8 +163,15 @@ const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(import.me
 if (isMain) {
   const rustResult = mergeRustMutations('target/mutation-shards/rust', 'dist/quality/mutation/rust')
   const tsResult = mergeTsMutations('target/mutation-shards/ts', 'dist/quality/mutation/ts-mutation.json')
+  const gates = [
+    ['Rust', rustResult.summary],
+    ['TypeScript', tsResult.counts],
+  ]
   const lines = [
     '## Mutation testing summary',
+    '',
+    ...gates.map(([language, result]) =>
+      `- **${language}** minimum ${result.minScorePercent}% — **${result.passed ? 'PASS' : 'FAIL'}**`),
     '',
     `- **Rust contracts** (${rustResult.shards} shards): **${rustResult.summary.scorePercent.toFixed(2)}%** (${rustResult.summary.caught}/${rustResult.summary.tested} caught; ${rustResult.summary.missed} missed, ${rustResult.summary.timeout} timeout, ${rustResult.summary.unviable} unviable)`,
     `- **TypeScript critical modules** (${tsResult.shards} shards, ${tsResult.fileCount} files): **${tsResult.counts.scorePercent.toFixed(2)}%** (${tsResult.counts.detected}/${tsResult.counts.totalValid} detected; ${tsResult.counts.killed} killed, ${tsResult.counts.timeout} timeout, ${tsResult.counts.survived} survived, ${tsResult.counts.noCoverage} no coverage)`,
@@ -167,5 +181,11 @@ if (isMain) {
   console.log(text)
   if (process.env.GITHUB_STEP_SUMMARY) {
     writeFileSync(process.env.GITHUB_STEP_SUMMARY, text, { flag: 'a' })
+  }
+  for (const [language, result] of gates) {
+    if (!result.passed) {
+      console.error(`${language} mutation score failed the ${result.minScorePercent}% minimum (checked before rounding).`)
+      process.exitCode = 1
+    }
   }
 }

@@ -82,6 +82,11 @@ test('describe formats slot blockers and plain targets with exact separators', (
   expect(describe([blocker('editor', 'R5', 'D5')])).toBe('editor · R5 · D5')
 }, 30000)
 
+test('files exactly at the review limits reach the package parser', () => {
+  expect(() => inspect({ ...original, wav: new Uint8Array(96 << 20) })).toThrow('BAD_RIFF')
+  expect(() => inspect({ ...stripped, backup: new Uint8Array(60 << 20) })).toThrow('BAD_STPF')
+})
+
 test('inspect rejects each file that exceeds its review limit', () => {
   const limit = 'File exceeds review limits.'
   const sized = (length: number) => ({ length } as unknown as Uint8Array)

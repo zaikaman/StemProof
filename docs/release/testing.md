@@ -74,7 +74,9 @@ Contract metrics exclude standalone test source files and the declaration-only s
 
 ## Mutation testing on 22 December 2026
 
-Both Rust and TypeScript mutation testing are configured and run in the `mutation` CI job:
+The `mutation-report` CI job merges shards and requires **at least 95% for Rust** and **at least 90% for TypeScript**. It checks the combined counts for each language before rounding. A language with no scorable mutants fails. The job publishes both scores and uploads the merged reports even when a score falls short.
+
+Rust counts caught mutants out of caught, missed and timed out mutants. TypeScript counts kills and timeouts as detected, and survivors and uncovered mutants as undetected. Individual shards collect results without enforcing a minimum.
 
 - **Rust (`cargo-mutants` v27.1.0, offline)**: Configured in `.cargo/mutants.toml` (`additional_cargo_args = ["--offline", "--locked"]`) and run via `pnpm mutation:rust` (`scripts/mutation-rust.ps1`). The workspace lists 1,773 mutants (`stemproof-checkout`: 76, `stemproof-arrangement-checkout`: 99, `stemproof-audio`: 393, `stemproof-package`: 398, `stemproof-verification`: 520, `stemproof-cli`: 97, `stemproof-wasm`: 190). CI runs both Soroban contracts and uploads `dist/quality/mutation/rust/summary.json`.
   - Soroban contracts combined: **98.73%** across 175 mutants (155/157 viable caught, 2 missed, 0 timeout, 18 unviable). The two surviving mutants combine the equivalent `paid_count == 0 || total == 0` guards: valid external rows with nonzero price cannot produce one zero without the other.
@@ -102,7 +104,7 @@ Offline verification examples and recorded mutation checks are in [adversarial.m
 ## Known gaps and trust assumptions
 
 - Rust coverage is measured in `pnpm quality` and `pnpm coverage:rust` (74.13% lines, 72.30% regions, 71.05% functions), below the 90%/85% target because `crates/wasm/src/*.rs` and the delivery/multitrack/approval modules are covered through WASM/browser tests rather than Rust unit tests.
-- Mutation testing runs in CI (`mutation` job) for the two Soroban contracts and the seven strict-coverage TypeScript modules. Both meet the 90% target: Soroban contracts 98.73% combined and TypeScript modules 96.60% total. Remaining Rust crates are run on demand via `pnpm mutation:rust`. Neither tool enforces a hard 90% break threshold yet (`-MinScore 0` / `thresholds.break: null`); the surviving TypeScript mutants include equivalent serialization and boundary guards in `compatibility.ts`.
+- CI mutation testing covers the two Soroban contracts and seven strict-coverage TypeScript modules. Remaining Rust crates run on demand via `pnpm mutation:rust`. Surviving TypeScript mutants include equivalent serialization and boundary guards in `compatibility.ts`.
 - Merged coverage meets the 90% line, 85% branch, 95% function and 90% statement targets. It relies on browser coverage from the Playwright suite, so `pnpm coverage` alone does not meet the merged targets.
 - Coverage thresholds are enforced in CI: `vitest-checks` enforces unit-only floors and the `coverage` job enforces the merged targets after downloading browser shard artifacts.
 - Testnet transaction hashes and contract IDs in [transactions.md](transactions.md) are historical evidence from controlled demo accounts. They are not live activity.
