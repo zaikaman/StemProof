@@ -64,3 +64,9 @@ mod test_validation;
 const MAX_LICENSES: u32 = 16;
 #[cfg(test)]
 mod multitrack;
+#[cfg(test)]
+mod test_generated {
+    const MIN: usize = 1;
+    const MAX: usize = super::MAX_LICENSES as usize;
+    include!("../../checkout/src/test_generated.rs");
+}

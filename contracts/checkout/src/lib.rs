@@ -57,3 +57,9 @@ mod test_atomicity;
 mod test_storage;
 #[cfg(test)]
 mod test_validation;
+#[cfg(test)]
+mod test_generated {
+    const MIN: usize = 3;
+    const MAX: usize = 3;
+    include!("../../checkout/src/test_generated.rs");
+}
