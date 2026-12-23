@@ -1,3 +1,4 @@
+import { limits } from '../../../../packages/protocolLimits.ts'
 import { initSync } from '@stemproof/generated/stemproof.js'
 import { parts, reason } from '../export/wire'
 import { openOriginal, type Original } from './open'
@@ -12,15 +13,15 @@ export type Request =
   | { action: 'cut'; start: number }
   | { action: 'wallet'; digest: string; signature: string }
 
-async function read(file: File | undefined, limit = 131072) {
+async function read(file: File | undefined, limit: number = limits.record) {
   if (!file?.size || file.size > limit) throw Error('Choose a nonempty file within the indicated size limit.')
   return new Uint8Array(await file.arrayBuffer())
 }
 
 async function load(files: Selection) {
   return openOriginal({
-    wav: await read(files.wav, 96 << 20),
-    ...(files.backup && { backup: await read(files.backup, 60 << 20) }),
+    wav: await read(files.wav, limits.wav),
+    ...(files.backup && { backup: await read(files.backup, limits.evidence) }),
     brief: await read(files.brief), policy: await read(files.policy), validators: await read(files.validators),
   })
 }

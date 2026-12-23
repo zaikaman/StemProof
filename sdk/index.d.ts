@@ -11,3 +11,5 @@ export interface VerificationInput {
 
 /** Returns all verdicts including fail and unknown. Throws on invalid inputs or engine errors. */
 export function verify(input: VerificationInput): Report
+export const limits: Readonly<Record<"wav" | "backup" | "proof" | "record" | "evidence", number>>
+export function withinLimit(kind: keyof typeof limits, bytes: number): boolean

@@ -174,6 +174,9 @@ pub struct Sidecar<'a> {
 }
 impl<'a> Sidecar<'a> {
     pub fn decode(b: &'a [u8]) -> Result<Self, &'static str> {
+        if b.len() > MAX_SIDECAR {
+            return Err("FIELD_LIMIT");
+        }
         let mut rest = b.strip_prefix(MAGIC).ok_or("BAD_STPF")?;
         let manifest: Manifest = record(field(&mut rest, limits::RECORD)?)?;
         manifest.recipe()?;

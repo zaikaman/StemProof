@@ -34,7 +34,7 @@ pub fn package(path: &str, opts: &Options) -> Result<(String, u8), &'static str>
     let manifest = read(path, SMALL)?;
     let m = Manifest::decode(&manifest)?;
     let sources = load([get("--drums")?, get("--bass")?, get("--keys")?])?;
-    let proof = read(get("--proof")?, 20 << 20)?;
+    let proof = read(get("--proof")?, stemproof_package::limits::PROOF as u64)?;
     let e = Evidence {
         manifest: &manifest,
         sources: sources.each_ref().map(Vec::as_slice),

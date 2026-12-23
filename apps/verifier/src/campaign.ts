@@ -1,3 +1,4 @@
+import { limits } from '../../../packages/protocolLimits.ts'
 import { readReviewKit } from '@stemproof/ui'
 import type { Inputs } from './files'
 
@@ -10,7 +11,7 @@ export function download(file: Blob, name: string) {
 }
 
 async function classifyJson(file: File): Promise<'brief' | 'policy'> {
-  if (file.size > 131072) throw Error('Choose a file no larger than 128 KiB.')
+  if (file.size > limits.record) throw Error('Choose a file no larger than 128 KiB.')
   try {
     const data = JSON.parse(await file.text()) as { schema?: unknown }
     if (typeof data?.schema === 'string') {

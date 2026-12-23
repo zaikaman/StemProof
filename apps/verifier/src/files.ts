@@ -1,13 +1,14 @@
+import { limits } from '../../../packages/protocolLimits.ts'
 export type Slot = 'a' | 'b'
 export type External = 'brief' | 'policy' | 'validators'
 export type Kind = External | 'wav' | 'backup'
 export type Inputs = Partial<Record<External | `${'wav' | 'backup'}-${Slot}`, File>>
 
 export function read(file: File, kind: Kind, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
-  const limit = kind === 'wav' ? 96 : kind === 'backup' ? 149 : 1 / 8
+  const limit = kind === 'wav' || kind === 'backup' ? limits[kind] : limits.record
   if (!file.size) throw new Error('This file is empty. Choose another file.')
-  if (file.size > limit * 1024 ** 2) {
-    throw new Error('Choose a file no larger than ' + (limit < 1 ? '128 KiB' : limit + ' MiB') + '.')
+  if (file.size > limit) {
+    throw new Error('Choose a file no larger than ' + (limit === limits.record ? '128 KiB' : Math.ceil(limit / 1024 ** 2) + ' MiB') + '.')
   }
   signal.throwIfAborted()
   return new Promise((resolve, reject) => {

@@ -44,6 +44,9 @@ impl Trust {
 pub fn run(path: &str, opts: &Options) -> Result<Value, &'static str> {
     let order: Order =
         stemproof_package::scalars::record(&read(path, SMALL)?).map_err(|_| "BAD_ORDER")?;
-    let b = read(opts.get("--proof").ok_or("USAGE")?, 20 << 20)?;
+    let b = read(
+        opts.get("--proof").ok_or("USAGE")?,
+        stemproof_package::limits::PROOF as u64,
+    )?;
     Trust::load(opts)?.audit(&order.purchase, order.transaction_hash, &b)
 }

@@ -1,3 +1,4 @@
+import { limits } from '../../../../packages/protocolLimits.ts'
 import { MAX_FRAMES } from '../timeline/units'
 import { DeliveryContext, permissions, renderMix } from '@stemproof/generated/stemproof.js'
 import type { SignedOrder } from '@stemproof/stellar'
@@ -44,8 +45,8 @@ export function withEvidence<T>(
 ) {
   const { brief, policy, validators, proof, sources, manifest } = input
   if (
-    [brief, policy, validators].some((b) => b.length > 131072) ||
-    proof.length > 20 * 1024 * 1024 ||
+    [brief, policy, validators].some((b) => b.length > limits.record) ||
+    proof.length > limits.proof ||
     sources.length !== 3 ||
     sources.some((s) => s.length > MAX_FRAMES * 2)
   )

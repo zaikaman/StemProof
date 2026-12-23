@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import type { Capture } from './capture.ts'
 import { CollectionError, delaySeconds, type Permanent, type Temporary } from './backoff.ts'
 import { cleanup } from './retention.ts'
+import { limits } from '../../../packages/protocolLimits.ts'
 
 export type State = 'pending_rpc' | 'waiting_archive' | 'assembling' | 'available' | 'blocked'
 export type Job = {
@@ -19,7 +20,7 @@ export type Job = {
 }
 export type Lease = Job & { lease: string, capture: Capture | null }
 export const LEASE_MS = 180_000
-export const MAX_BUNDLE = 20 * 1024 * 1024
+export const MAX_BUNDLE = limits.proof
 const columns = 'profile,txHash,state,created,due,attempts,ledger,reason'
 const migration = readFileSync(new URL('./migrations/001_jobs.sql', import.meta.url), 'utf8')
 

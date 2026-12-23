@@ -72,9 +72,32 @@ fn json_depth_and_size() {
         let s = format!("{}\"[\\\"]\"{}", "[".repeat(n), "]".repeat(n));
         assert_eq!(record::<serde_json::Value>(s.as_bytes()).is_ok(), n <= 16);
     }
-    for n in [131071, 131072, 131073] {
-        let mut s = b"{}".to_vec();
-        s.resize(n, b' ');
-        assert_eq!(record::<serde_json::Value>(&s).is_ok(), n <= 131072);
+    for n in [limits::RECORD - 1, limits::RECORD, limits::RECORD + 1] {
+        for text in ["a", "é"] {
+            let value = format!(
+                "\"{}{}\"",
+                text.repeat((n - 2) / text.len()),
+                "a".repeat((n - 2) % text.len())
+            );
+            assert_eq!(value.len(), n);
+            assert_eq!(
+                record::<serde_json::Value>(value.as_bytes()).is_ok(),
+                n <= limits::RECORD
+            );
+        }
+    }
+}
+
+#[test]
+fn sidecar_budget_precedes_content_validation() {
+    use stemproof_package::multitrack::{MAX_SIDECAR, Sidecar};
+    let bytes = vec![0; MAX_SIDECAR + 1];
+    for n in [MAX_SIDECAR - 1, MAX_SIDECAR, MAX_SIDECAR + 1] {
+        let expected = if n > MAX_SIDECAR {
+            "FIELD_LIMIT"
+        } else {
+            "BAD_STPF"
+        };
+        assert_eq!(Sidecar::decode(&bytes[..n]).err(), Some(expected));
     }
 }

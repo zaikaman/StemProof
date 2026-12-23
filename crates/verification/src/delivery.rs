@@ -35,7 +35,7 @@ pub struct Decision {
 impl Inputs<'_> {
     fn evaluate(&self) -> Result<(Decision, Vec<u8>), &'static str> {
         let e = &self.evidence;
-        if e.proof.len() > 20 << 20 {
+        if e.proof.len() > stemproof_package::limits::PROOF {
             return Err("FIELD_LIMIT");
         }
         let m = Manifest::decode(e.manifest)?;

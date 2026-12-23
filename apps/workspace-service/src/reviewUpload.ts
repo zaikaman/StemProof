@@ -50,7 +50,7 @@ export async function receiveReview(
   })
   parser.on('file', (name, stream) => {
     stream.on('error', () => fail(invalid))
-    stream.on('limit', () => fail(new UploadError('File exceeds 149 MiB', 413)))
+    stream.on('limit', () => fail(new UploadError('File exceeds ' + backupLimit + ' bytes', 413)))
     if (!gotMetadata) {
       stream.resume()
       return fail(invalid)

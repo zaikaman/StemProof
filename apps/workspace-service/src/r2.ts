@@ -1,3 +1,4 @@
+import { limits } from '../../../packages/protocolLimits.ts'
 import { createHash } from 'node:crypto'
 import {
   AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMultipartUploadCommand,
@@ -7,8 +8,8 @@ import type { Storage } from './catalog.ts'
 
 export const MiB = 1024 * 1024
 export const previewLimit = 24 * MiB
-export const backupLimit = 149 * MiB
-export const deliveryLimit = 96 * MiB
+export const backupLimit = limits.backup
+export const deliveryLimit = limits.wav
 export const reviewLimit = 240 * MiB
 const partSize = 8 * MiB
 const limitFor = (key: string) => key.endsWith('/licensed.stpf') ? backupLimit : key.endsWith('/licensed.wav') ? deliveryLimit : previewLimit

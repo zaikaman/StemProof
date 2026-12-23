@@ -4,6 +4,8 @@ param()
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot/.."
 try {
+    node scripts/protocol-limits.mjs --check
+    if ($LASTEXITCODE) { throw 'Regenerate protocol limits' }
     $tool = Join-Path $env:LOCALAPPDATA 'StemProof/tools/bin/wasm-bindgen.exe'
     if (!(Test-Path -LiteralPath $tool)) {
         $tool = (Get-Command wasm-bindgen -CommandType Application).Source

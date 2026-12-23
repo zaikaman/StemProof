@@ -1,3 +1,4 @@
+import { limits } from '../../../../packages/protocolLimits.ts'
 import { packageRanges, review } from '@stemproof/generated/stemproof.js'
 import type { Inputs, Manifest, Decision } from '../export/eligibility'
 import { parts, unhex } from '../export/wire'
@@ -26,8 +27,8 @@ export function describe(blockers: Decision['blockers']) {
 
 export function inspect(files: Files) {
   const { wav, backup, brief, policy, validators } = files
-  if (wav.length > 96 << 20 || (backup?.length ?? 0) > 60 << 20 ||
-      [brief, policy, validators].some(x => x.length > 131072)) throw Error('File exceeds review limits.')
+  if (wav.length > limits.wav || (backup?.length ?? 0) > limits.evidence ||
+      [brief, policy, validators].some(x => x.length > limits.record)) throw Error('File exceeds review limits.')
   const { report, manifest } = JSON.parse(review(wav, backup, brief, policy, validators))
   if (report.overall !== 'pass' || !manifest) {
     const errors = report.findings.filter((f: { status: string }) => f.status !== 'pass')

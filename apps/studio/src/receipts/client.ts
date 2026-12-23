@@ -1,6 +1,7 @@
+import { limits } from '../../../../packages/protocolLimits.ts'
 import { strictJson } from '@stemproof/generated/stemproof.js'
 
-export const MAX_PROOF = 20 * 1024 * 1024
+export const MAX_PROOF = limits.proof
 const states = ['pending_rpc', 'waiting_archive', 'assembling', 'available', 'blocked'] as const
 export interface ReceiptStatus {
   profile: string

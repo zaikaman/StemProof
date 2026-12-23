@@ -1,3 +1,4 @@
+import { limits } from '../../../packages/protocolLimits.ts'
 import { useState } from 'react'
 import { StatusBadge } from '@stemproof/ui'
 import { loadWasmModule } from '@stemproof/wasm-source'
@@ -54,8 +55,8 @@ export function Approval({ onResult }: { onResult: (value: Outcome | undefined) 
               show(
                 JSON.parse(
                   verifyDecision(
-                    await read('receipt', 131072),
-                    await read('keys', 131072),
+                    await read('receipt', limits.record),
+                    await read('keys', limits.record),
                     wav.length ? wav : undefined,
                   ),
                 ),

@@ -25,6 +25,7 @@ COPY --from=collector /exnode /usr/local/bin/exnode
 COPY --from=collector /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=dependencies /app/ /app/
 COPY packages/stellar/src/reconstruct.ts packages/stellar/src/
+COPY packages/protocolLimits.ts packages/
 COPY apps/receipt-service/src/ apps/receipt-service/src/
 RUN install -d -m 0700 -o node -g node /data
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787 RECEIPT_DATA_DIR=/data EXNODE_PATH=/usr/local/bin/exnode

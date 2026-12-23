@@ -1,3 +1,4 @@
+import { limits } from '../../../../packages/protocolLimits.ts'
 import { PreviewPermission } from '@stemproof/ui'
 import { Activity } from './Activity'
 import { DeliveryStatus } from '@stemproof/ui'
@@ -125,7 +126,7 @@ export function ReviewShareModal({ project, catalog, wallet, orders, openProject
     if (match && file) {
       const { j, deliveryIndex } = match
       const { policy, validators } = j.setup
-      if (file.size > 96 * 1024 * 1024) throw Error('Choose a private licensed WAV up to 96 MiB.')
+      if (file.size > limits.wav) throw Error('Choose a private licensed WAV up to 96 MiB.')
       const bytes = await file.arrayBuffer()
       const { report, manifest } = JSON.parse(review(new Uint8Array(bytes), undefined, enc(j.brief), policy, validators))
       if (report.overall !== 'pass' || report.context.orderDigest !== j.digest ||

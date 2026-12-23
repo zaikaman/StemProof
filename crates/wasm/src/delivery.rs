@@ -34,8 +34,8 @@ impl DeliveryContext {
     ) -> Result<Self, BindingError> {
         if [brief.len(), policy.len(), validators.len()]
             .into_iter()
-            .any(|n| n > 131072)
-            || proof.len() > 20 << 20
+            .any(|n| n > stemproof_package::limits::RECORD)
+            || proof.len() > stemproof_package::limits::PROOF
         {
             return Err("LIMIT".into());
         }

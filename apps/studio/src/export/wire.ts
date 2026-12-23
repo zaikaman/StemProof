@@ -1,8 +1,9 @@
+import { limits } from '../../../../packages/protocolLimits.ts'
 import { BindingError } from '@stemproof/generated/stemproof.js'
 
 export const parts = ['drums', 'bass', 'keys'] as const
 export const now = () => Math.floor(Date.now() / 1000)
-const limit = 128 * 1024
+const limit = limits.record
 const encoder = new TextEncoder()
 
 export function encode(value: unknown): string {

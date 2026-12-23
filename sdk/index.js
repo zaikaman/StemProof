@@ -1,19 +1,20 @@
+import { limits, withinLimit } from '../packages/protocolLimits.ts'
 import { initSync, review, BindingError } from '../generated/stemproof.js'
 import engine from '../generated/stemproof_bg.wasm?url&inline'
 
 let ready = false
 
-function check(name, value, limit) {
+function check(name, value, kind) {
   if (!(value instanceof Uint8Array)) throw new TypeError(name + ' requires Uint8Array')
-  if (value.byteLength > limit) throw new RangeError(name + ' exceeds ' + limit + ' bytes')
+  if (!withinLimit(kind,value.byteLength)) throw new RangeError(name + ' exceeds ' + limits[kind] + ' bytes')
 }
 
 export function verify({ wav, backup, brief, policy, validators }) {
-  check('wav', wav, 96 * 1024 ** 2)
-  if (backup !== undefined) check('backup', backup, 149 * 1024 ** 2)
-  check('brief', brief, 131072)
-  check('policy', policy, 131072)
-  check('validators', validators, 131072)
+  check('wav', wav, 'wav')
+  if (backup !== undefined) check('backup', backup, 'backup')
+  check('brief', brief, 'record')
+  check('policy', policy, 'record')
+  check('validators', validators, 'record')
   if (!ready) {
     const bytes = Uint8Array.from(atob(engine.slice(engine.indexOf(',') + 1)), c => c.charCodeAt(0))
     initSync({ module: bytes })
@@ -28,3 +29,5 @@ export function verify({ wav, backup, brief, policy, validators }) {
     throw new Error('Verification stopped: ' + code)
   }
 }
+
+export { limits, withinLimit }

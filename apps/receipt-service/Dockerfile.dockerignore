@@ -21,3 +21,4 @@
 !apps/receipt-service/src/worker.ts
 !packages/stellar/package.json
 !packages/stellar/src/reconstruct.ts
+!packages/protocolLimits.ts

@@ -1,4 +1,5 @@
-const MAX_BRIEF_BYTES = 128 * 1024
+import { limits } from '../../../../packages/protocolLimits.ts'
+const MAX_BRIEF_BYTES = limits.record
 const MAX_UTC_SECOND = 253402300799n
 const HEX_HASH = /^[a-f0-9]{64}$/
 const DECIMAL = /^(0|[1-9]\d{0,19})$/
