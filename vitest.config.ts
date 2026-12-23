@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { resolve } from 'node:path'
 
 const shared = {
-  setupFiles: ['./tests/setup/offline.ts'],
+  setupFiles: ['./tests/setup/offline.ts', './tests/setup/wasmCoverage.ts'],
   exclude: ['**/node_modules/**', '**/dist/**', '**/live/**', '**/testnet/**', '**/*.live.*', '**/*.testnet.*'],
   isolate: true,
 }

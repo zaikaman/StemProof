@@ -4,6 +4,7 @@ param(
     [string]$Suite = 'all',
     [switch]$SkipBindings,
     [switch]$Coverage,
+    [switch]$WasmCoverage,
     [string]$CoverageDir = 'coverage/unit',
     [switch]$SkipBuild,
     [string]$Shard = '',
@@ -86,9 +87,10 @@ if ($Suite -in 'all','cargo') {
         $covDir = 'dist/quality/coverage'
         New-Item -ItemType Directory -Force $covDir | Out-Null
         Run-Check cargo @('llvm-cov','--offline','--locked','--workspace','--no-report')
-        Run-Check cargo @('llvm-cov','report','--json','--summary-only','--output-path',"$covDir/rust-coverage.json")
-        Run-Check cargo @('llvm-cov','report','--lcov','--output-path',"$covDir/rust.lcov")
-        Run-Check cargo @('llvm-cov','report','--summary-only')
+        $nativeReport = @('llvm-cov','report','--ignore-filename-regex','crates[/\\]wasm[/\\]src[/\\]')
+        Run-Check cargo ($nativeReport + @('--json','--summary-only','--output-path',"$covDir/rust-coverage.json"))
+        Run-Check cargo ($nativeReport + @('--lcov','--output-path',"$covDir/rust.lcov"))
+        Run-Check cargo ($nativeReport + @('--summary-only'))
     } else {
         Run-Check cargo @('test','--workspace','--locked','--offline')
     }
@@ -98,6 +100,10 @@ if ((!(Test-Path node_modules/.bin/vitest) -and !(Test-Path node_modules/.bin/vi
     Stop-Setup 'Install pnpm and run pnpm install --frozen-lockfile'
 }
 if ($Suite -in 'all','vitest','signing','service','replay') {
+    if ($Coverage -or $WasmCoverage) {
+        $wasmOutput = if ($Suite -in 'all','vitest') { 'dist/quality/coverage/wasm-coverage-summary.json' } else { "target/vitest-wasm-$Suite.json" }
+        if (Test-Path -LiteralPath $wasmOutput) { Remove-Item -LiteralPath $wasmOutput }
+    }
     if ($Suite -ne 'service' -and !$SkipBindings) { Run-Check pnpm @('bindings') }
     $options = @('exec','vitest','run',"--maxWorkers=$Workers")
     if ($Suite -notin 'all','vitest') { $options += @('--project',$Suite) }
@@ -106,9 +112,25 @@ if ($Suite -in 'all','vitest','signing','service','replay') {
     }
     $report="target/vitest-$Suite.json"
     New-Item -ItemType Directory -Force target | Out-Null
-    Run-Check pnpm ($options + @('--reporter=default','--reporter=json',"--outputFile.json=$report"))
-    $results=Get-Content $report -Raw | ConvertFrom-Json -AsHashtable
-    if(!$results.numPassedTests -or $results.numPassedTests -ne $results.numTotalTests){throw 'Empty or skipped Vitest cases'}
+    try {
+        if ($Coverage -or $WasmCoverage) {
+            $raw = [IO.Directory]::CreateTempSubdirectory('stemproof-wasm-')
+            $env:STEMPROOF_WASM_COVERAGE = $raw.FullName
+        }
+        Run-Check pnpm ($options + @('--reporter=default','--reporter=json',"--outputFile.json=$report"))
+        $results=Get-Content $report -Raw | ConvertFrom-Json -AsHashtable
+        if(!$results.numPassedTests -or $results.numPassedTests -ne $results.numTotalTests){throw 'Empty or skipped Vitest cases'}
+        if ($Coverage -or $WasmCoverage) {
+            $wasmArgs = @('scripts/wasm-coverage.mjs',$env:STEMPROOF_WASM_COVERAGE,$wasmOutput)
+            if ($Suite -in 'signing','service','replay') { $wasmArgs += '--shard' }
+            Run-Check node $wasmArgs
+        }
+    } finally {
+        if ($raw) {
+            Remove-Item Env:STEMPROOF_WASM_COVERAGE
+            $raw.Delete($true)
+        }
+    }
 }
 if ($Suite -in 'all','browser') {
     node --input-type=module -e "import { chromium } from '@playwright/test'; const b = await chromium.launch(); await b.close()"

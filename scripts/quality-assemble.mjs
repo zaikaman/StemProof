@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { requiredPassed } from './quality-evidence.mjs'
 import { markdown } from './quality-markdown.mjs'
+import { mergeWasm, wasmCheck, wasmResult, wasmSummary } from './wasm-coverage.mjs'
 
 const VITEST_PROJECTS = ['signing', 'service', 'replay']
 const PLAYWRIGHT_SHARDS = [1, 2, 3, 4, 5, 6]
@@ -22,6 +23,7 @@ const CHECK_ORDER = [
   'Root type checking',
   'Workspace type checking',
   'Vitest',
+  wasmCheck,
   'TypeScript coverage',
   'CLI, WASM and SDK parity',
   'Isolated browser journeys',
@@ -176,6 +178,19 @@ export function assembleQualityReport(root = process.cwd(), { coverageThresholds
   const buildPassed = byName.get('Production build and SDK replay')?.status === 'passed'
   const vitestRow = summarizeVitest(root, buildPassed)
   byName.set('Vitest', vitestRow)
+  const wasmPath = join(output, wasmSummary)
+  rmSync(wasmPath, { force: true })
+  if (vitestRow.status === 'passed') {
+    const row = { name: wasmCheck, required: true, ms: 0 }
+    try {
+      const wasm = mergeWasm(VITEST_PROJECTS.map(project =>
+        readJson(join(root, 'target/vitest-shards', `vitest-wasm-${project}.json`))))
+      writeFileSync(wasmPath, JSON.stringify(wasm, null, 2) + '\n')
+      byName.set(wasmCheck, { ...row, ...wasmResult(wasm) })
+    } catch (error) {
+      byName.set(wasmCheck, { ...row, status: 'unavailable', summary: error.message })
+    }
+  }
 
   const coverageRow = summarizeCoverage(root, vitestRow.status, buildPassed)
   if (!coverageThresholdsPassed && coverageRow.status === 'passed') {

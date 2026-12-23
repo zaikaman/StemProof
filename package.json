@@ -30,6 +30,7 @@
     "test": "pwsh -NoProfile -File scripts/test.ps1 -Suite all",
     "coverage": "vitest run --coverage",
     "coverage:rust": "pwsh -NoProfile -File scripts/test.ps1 -Suite cargo -Coverage",
+    "coverage:wasm": "pwsh -NoProfile -File scripts/test.ps1 -Suite vitest -WasmCoverage",
     "mutation:rust": "pwsh -NoProfile -File scripts/mutation-rust.ps1",
     "mutation:ts": "stryker run stryker.config.mjs",
     "test:cargo": "pwsh -NoProfile -File scripts/test.ps1 -Suite cargo",

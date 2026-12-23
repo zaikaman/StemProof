@@ -40,6 +40,7 @@ export function markdown(report, contracts, cases, manifest) {
       ]))
   }
   lines.push('## Build artifacts', '', table(['File', 'Bytes', 'SHA-256'], manifest.artifacts.map(a =>
-    [a.path, a.bytes, a.sha256])), 'See build-manifest.json for tool versions, contract-invariants.json for test identities, coverage/coverage-summary.json and coverage/rust-coverage-summary.json for file counts and report.json for command results.', '')
+    [a.path, a.bytes, a.sha256])), 'See build-manifest.json for tool versions, contract-invariants.json for test identities, coverage/coverage-summary.json and coverage/rust-coverage-summary.json for file counts and report.json for command results.', '',
+    'coverage/wasm-coverage-summary.json lists public WASM exports called and missed by offline Vitest tests. The combined suite must call 100% of public entry points. Native Rust line totals exclude crates/wasm/src.', '')
   return lines.join('\n')
 }

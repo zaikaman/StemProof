@@ -4,6 +4,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, write
 import { delimiter, join } from 'node:path'
 import { audit, invariants, matrix, requiredPassed } from './quality-evidence.mjs'
 import { markdown } from './quality-markdown.mjs'
+import { wasmCheck, wasmResult, wasmSummary } from './wasm-coverage.mjs'
 
 const rustCi = process.argv.includes('--rust-ci')
 const windowsCi = process.argv.includes('--windows-ci')
@@ -18,7 +19,7 @@ const cleanList = rustCi
   ? ['rust-partial.json', 'contract-invariants.json', 'coverage/rust-coverage.json', 'coverage/rust-coverage-summary.json', 'coverage/rust.lcov']
   : windowsCi
     ? ['windows-partial.json', 'build-manifest.json', 'verification-matrix.json']
-    : ['report.md', 'report.json', 'verification-matrix.json', 'contract-invariants.json',
+    : ['report.md', 'report.json', 'verification-matrix.json', 'contract-invariants.json', wasmSummary,
       'build-manifest.json', 'coverage/coverage-summary.json', 'coverage/rust-coverage.json',
       'coverage/rust-coverage-summary.json', 'coverage/rust.lcov']
 for (const name of cleanList) rmSync(join(output, name), { force: true })
@@ -171,14 +172,13 @@ function runRustChecks() {
       verification: group('crates/verification/src/'),
       package: group('crates/package/src/'),
       cli: group('crates/cli/src/'),
-      wasm: group('crates/wasm/src/'),
     }
     write('coverage/rust-coverage-summary', {
       total: { lines: totals.lines, regions: totals.regions, functions: totals.functions },
       modules,
       files,
     })
-    row.summary = ['lines', 'regions', 'functions'].map(k => k + ' ' + totals[k].percent.toFixed(2) + '%').join(', ')
+    row.summary = 'Native ' + ['lines', 'regions', 'functions'].map(k => k + ' ' + totals[k].percent.toFixed(2) + '%').join(', ')
     row.summary += ' · ' + Object.entries(modules)
       .map(([name, value]) => name + ' ' + value.percent.toFixed(2) + '%').join(', ')
     // Regression floors from the 22 December 2026 workspace run.
@@ -376,6 +376,7 @@ if (rustCi) {
     row.failedTests = results.testResults.flatMap(t => t.assertionResults.filter(a => a.status === 'failed').map(a => a.fullName))
     if (!results.numPassedTests || results.numPassedTests !== results.numTotalTests) row.status = 'failed'
   }, { needs: build })
+  check(wasmCheck, row => Object.assign(row, wasmResult(read(join(output, wasmSummary)))), { needs: build })
   check('TypeScript coverage', row => {
     const summary = read('coverage/unit/coverage-summary.json')
     const relative = Object.fromEntries(Object.entries(summary).map(([path, data]) =>

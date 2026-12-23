@@ -429,6 +429,7 @@ jobs:
           path: |
             coverage/unit-${{ matrix.project }}
             target/vitest-${{ matrix.project }}.json
+            target/vitest-wasm-${{ matrix.project }}.json
 
   playwright:
     if: github.ref == 'refs/heads/main'
