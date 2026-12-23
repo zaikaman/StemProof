@@ -3,6 +3,8 @@ import { isDeepStrictEqual } from 'node:util'
 export function invariants(log) {
   const tests = [
     'test::atomic_checkout',
+    'test_generated::generated_settlement',
+    'test_generated::settlement_boundaries',
     'test_atomicity::exact_source_authorization_required_through_third_transfer',
     'test_atomicity::self_owned_checkout_requires_exact_external_sub_invocations_and_rolls_back_atomically',
     'test_atomicity::reused_id_cannot_replace_another_digest',
@@ -11,7 +13,8 @@ export function invariants(log) {
   for (const contract of ['stemproof_checkout', 'stemproof_arrangement_checkout']) {
     const suite = log.split(/^[ \t]*Running /m).find(part => part.startsWith('unittests ') && part.split('\n')[0].includes(contract + '-'))
     for (const test of tests) {
-      const result = suite?.split(/\r?\n/).find(line => line.startsWith('test ' + test + ' ... '))
+      const matches = suite?.split(/\r?\n/).filter(line => line.startsWith('test ' + test + ' ... '))
+      const result = matches?.length === 1 ? matches[0] : undefined
       const status = !result ? 'unavailable' : result.endsWith(' ok') ? 'passed'
         : result.includes(' ... ignored') ? 'skipped' : 'failed'
       rows.push({ contract, test, status })
@@ -36,15 +39,54 @@ export function requiredPassed(checks) {
   return checks.some(c => c.required) && checks.every(c => !c.required || c.status === 'passed')
 }
 
-export function audit(data, exceptions) {
-  if (!data.metadata?.vulnerabilities || !data.advisories) throw Error('Audit results unavailable')
-  const findings = Object.values(data.advisories).flatMap(a => a.findings.map(({ version }) => {
-    const id = a.github_advisory_id
-    const review = exceptions.find(e => e.id === id && e.module === a.module_name && e.version === version &&
-      e.reason?.trim() && Date.parse(e.expires) > Date.now())
-    return { id, module: a.module_name, version, severity: a.severity, title: a.title, review: review ?? null }
-  }))
-  const count = Object.values(data.metadata.vulnerabilities).reduce((n, v) => n + v, 0)
-  if (count && !findings.length) throw Error('Incomplete audit results')
-  return { counts: data.metadata.vulnerabilities, findings, exceptions }
+function finding(ecosystem, id, name, version, severity, exceptions) {
+  if (![id, name, version].every(x => typeof x === 'string' && x.trim())) throw Error('Invalid finding')
+  const review = exceptions.find(e => e.ecosystem === ecosystem && e.id === id && e.module === name &&
+    e.version === version && e.disposition === 'inapplicable' && e.scope?.trim() && e.evidence?.trim() &&
+    e.reason?.trim() && Date.parse(e.expires) > Date.now())
+  return { ecosystem, id, module: name, version, severity, review: review ?? null }
+}
+
+export function audit(data, exceptions, ecosystem = 'pnpm') {
+  if (ecosystem === 'cargo') {
+    const v = data.vulnerabilities
+    if (!data.database?.['last-commit'] || !(data.lockfile?.['dependency-count'] > 0) ||
+        !Array.isArray(v?.list) || v.count !== v.list.length || v.found !== (v.count > 0) ||
+        data.settings?.ignore?.length !== 0) throw Error('Incomplete Rust audit')
+    return { findings: v.list.map(({ advisory, package: pkg }) =>
+      finding(ecosystem, advisory.id, pkg.name, pkg.version, advisory.cvss ?? 'unrated', exceptions)) }
+  }
+  const counts = data.metadata?.vulnerabilities
+  if (!counts || !data.advisories || typeof data.advisories !== 'object' || Array.isArray(data.advisories) ||
+      !['info','low','moderate','high','critical'].every(k =>
+    Number.isSafeInteger(counts[k]) && counts[k] >= 0) || data.muted?.length) throw Error('Invalid pnpm audit')
+  const findings = Object.values(data.advisories).flatMap(a => {
+    if (!a.findings.length || !counts[a.severity]) throw Error('Incomplete audit')
+    return a.findings.map(({ version }) =>
+      finding(ecosystem, a.github_advisory_id, a.module_name, version, a.severity, exceptions))
+  })
+  for (const [level, count] of Object.entries(counts)) {
+    if (count > findings.filter(f => f.severity === level).length) throw Error('Incomplete audit results')
+  }
+  return { counts, findings }
+}
+
+export function securityDecision(scan, release = false) {
+  const failed = { status: 'failed', required: true, summary: 'Security evidence missing or blocking' }
+  if (!scan || !Number.isFinite(Date.parse(scan.time)) || !['full','changes'].includes(scan.mode) ||
+      scan.secrets !== 'passed' || !Array.isArray(scan.findings) ||
+      scan.findings.some(f => !f.review ||
+        !finding(f.ecosystem, f.id, f.module, f.version, f.severity, [f.review]).review)) return failed
+  const results = ['pnpm','cargo'].map(key => scan[key])
+  if (results.some(r => !r || ![1,2,3].includes(r.attempts) || !(r.status === 'passed' ||
+    (r.status === 'unavailable' && r.attempts === 3 && r.reason === 'Transient advisory outage')))) return failed
+  const outage = results.some(r => r.status === 'unavailable')
+  for (const key of ['pnpm','cargo']) {
+    const result = scan[key]
+    if (result.status === 'passed' && !isDeepStrictEqual(result.findings,
+      scan.findings.filter(f => f.ecosystem === key))) return failed
+  }
+  if (release && (outage || scan.mode !== 'full')) return failed
+  return { status: outage ? 'unavailable' : 'passed', required: !outage,
+    summary: outage ? 'Warning, transient advisory outage after three attempts' : 'Dependency and secret checks passed' }
 }

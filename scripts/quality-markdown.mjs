@@ -12,13 +12,16 @@ export function markdown(report, contracts, cases, manifest) {
     table(['Check', 'Status', 'Required', 'Measurement', 'Seconds'], report.checks.map(c =>
       [c.name, c.status, c.required ? 'yes' : 'no', c.summary, (c.ms / 1000).toFixed(2)])),
     '## Dependencies', '',
-    'The online pnpm audit is advisory. Findings remain open unless a review names the exact package version and has an unexpired rationale.', '',
+    'Unresolved findings block deployment. Advisory outages prevent release sign-off.', '',
   ]
-  if (report.audit) {
+  if (Array.isArray(report.audit?.findings)) {
+    lines.push(report.audit.time + ' · ' + report.audit.mode + ' · secrets ' + report.audit.secrets,
+      ...['pnpm','cargo'].map(k => k + ' ' + report.audit[k]?.status + ' ' + (report.audit[k]?.reason ?? '')), '')
     lines.push(table(['Advisory', 'Dependency', 'Severity', 'Review'], report.audit.findings.map(f =>
       [f.id, f.module + '@' + f.version, f.severity, f.review ? f.review.reason + ' until ' + f.review.expires : 'Open'])))
   }
   lines.push('## Settlement and rollback', '',
+    'The checkout-costs.json artifact records local Soroban host estimates separately from network fees and browser timings.', '',
     table(['Contract', 'Test', 'Status'], contracts.map(c => [c.contract, c.test, c.status])),
     '## Adversarial verification', '',
     'Each engine must return the same complete report. The columns below show the overall verdict and the observed reasons for the expected check. See verification-matrix.json for all findings and input hashes.', '')

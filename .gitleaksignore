@@ -1,0 +1,2 @@
+# Browser localStorage key for favorites (getItem/setItem), never a credential.
+7cae176555747a557733bc591898239680527fef:apps/studio/src/marketplace/favorites.ts:generic-api-key:16

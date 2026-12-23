@@ -2,8 +2,9 @@ import { spawn, spawnSync } from 'node:child_process'
 import { hash } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import { audit, invariants, matrix, requiredPassed } from './quality-evidence.mjs'
+import { securityDecision, invariants, matrix, requiredPassed } from './quality-evidence.mjs'
 import { markdown } from './quality-markdown.mjs'
+import { artifactPaths } from './candidate.mjs'
 import { wasmCheck, wasmResult, wasmSummary } from './wasm-coverage.mjs'
 
 const rustCi = process.argv.includes('--rust-ci')
@@ -22,6 +23,7 @@ const cleanList = rustCi
     : ['report.md', 'report.json', 'verification-matrix.json', 'contract-invariants.json', wasmSummary,
       'build-manifest.json', 'coverage/coverage-summary.json', 'coverage/rust-coverage.json',
       'coverage/rust-coverage-summary.json', 'coverage/rust.lcov']
+if (!windowsCi) cleanList.push('checkout-costs.json')
 for (const name of cleanList) rmSync(join(output, name), { force: true })
 const checks = []
 const report = { started: new Date().toISOString(), checks }
@@ -196,6 +198,7 @@ function runRustChecks() {
     row.summary = contracts.filter(c => c.status === 'passed').length + '/' + contracts.length + ' settlement, rollback and replay checks'
   })
   write('contract-invariants', contracts)
+  command('Checkout host estimates', 'node scripts/checkout-costs.mjs', null, { needs: rustTests })
   return contracts
 }
 
@@ -209,17 +212,9 @@ function collectLint(row, text) {
 }
 
 function collectAudit(row, text) {
-  try {
-    report.audit = audit(JSON.parse(text), read('scripts/audit-exceptions.json'))
-  } catch (error) {
-    console.error(error.message)
-    row.status = 'unavailable'
-    row.summary = 'Registry response unavailable or incomplete'
-    return
-  }
-  const open = report.audit.findings.filter(f => !f.review).length
-  row.status = open || (row.exit !== 0 && !report.audit.findings.length) ? 'failed' : 'passed'
-  row.summary = open + ' open, ' + (report.audit.findings.length - open) + ' reviewed exceptions'
+  report.audit = JSON.parse(text)
+  Object.assign(row, securityDecision(report.audit))
+  if (row.exit !== 0) Object.assign(row, { status: 'failed', required: true })
 }
 
 function collectBenchmark(row) {
@@ -229,11 +224,8 @@ function collectBenchmark(row) {
 }
 
 function runBuildIntegrity(build) {
-  const artifacts = ['dist/stemproof.exe', 'generated/stemproof_bg.wasm', 'dist/verifier.html', 'dist/studio-offline.html',
-    'dist/integrations/verify.tgz', 'target/wasm32v1-none/release/stemproof_checkout.wasm',
-    'target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm', 'target/private-offers/stemproof_arrangement_checkout.wasm']
   const integrity = check('Build integrity', row => {
-    for (const path of [...artifacts, 'pnpm-lock.yaml', 'Cargo.lock']) {
+    for (const path of artifactPaths) {
       const bytes = readFileSync(path)
       if (!bytes.length) throw Error('Empty ' + path)
       manifest.artifacts.push({ path, bytes: bytes.length, sha256: hash('sha256', bytes) })
@@ -247,7 +239,7 @@ function runBuildIntegrity(build) {
       }
     }
     row.status = 'passed'
-    row.summary = artifacts.length + ' artifacts and two lockfiles hashed with SHA-256, download checksums matched'
+    row.summary = (artifactPaths.length - 2) + ' artifacts and two lockfiles hashed with SHA-256, download checksums matched'
   }, { needs: build })
   write('build-manifest', { ...manifest, status: integrity.status })
   return integrity
@@ -267,7 +259,7 @@ if (rustCi) {
   runRustChecks()
   report.finished = new Date().toISOString()
   report.status = requiredPassed(checks) ? 'passed' : 'failed'
-  write('rust-partial', { started: report.started, finished: report.finished, tools: manifest.tools, checks, status: report.status })
+  write('rust-partial', { commit: value('git rev-parse HEAD'), started: report.started, finished: report.finished, tools: manifest.tools, checks, status: report.status })
   console.log('Rust CI checks ' + report.status)
   if (report.status !== 'passed') process.exitCode = 1
 } else if (windowsCi) {
@@ -298,7 +290,7 @@ if (rustCi) {
   await Promise.all([
     checkAsync('Quality report tests', 'quality-tests', 'node --test scripts/quality.test.mjs'),
     checkAsync('TypeScript lint', 'lint', 'pnpm --silent lint --format json', collectLint),
-    checkAsync('pnpm dependency audit', 'audit', 'pnpm audit --json', collectAudit, { required: false }),
+    checkAsync('Dependency and secret scans', 'audit', 'node scripts/security.mjs', collectAudit),
     checkAsync('Root type checking', 'tsc-root', 'pnpm exec tsc --noEmit', null, { needs: build }),
     checkAsync('Workspace type checking', 'tsc-workspace', 'pnpm -r run typecheck', null, { needs: build }),
     checkAsync('Parity test suite', 'parity', 'pnpm exec vitest run tests/parity/tampered.test.ts --reporter=default --reporter=json --outputFile.json=target/vitest-parity.json', (row) => {
@@ -357,7 +349,7 @@ if (rustCi) {
   command('Clippy', 'cargo clippy --offline --locked --workspace --all-targets -- -D warnings')
   const contracts = runRustChecks()
   command('TypeScript lint', 'pnpm --silent lint --format json', collectLint)
-  command('pnpm dependency audit', 'pnpm audit --json', collectAudit, { required: false })
+  command('Dependency and secret scans', 'node scripts/security.mjs', collectAudit)
   const build = command('Production build and SDK replay', 'pnpm build')
   runBuildIntegrity(build)
   command('Root type checking', 'pnpm exec tsc --noEmit', null, { needs: build })

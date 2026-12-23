@@ -4,7 +4,11 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { audit, invariants, matrix, requiredPassed } from './quality-evidence.mjs'
+import { advisory, resolved, secrets } from './security.mjs'
+import { candidate, artifactPaths, validArtifacts } from './candidate.mjs'
+import { hash } from 'node:crypto'
+import { verifiedRun } from './verified-run.mjs'
+import { audit, securityDecision, invariants, matrix, requiredPassed } from './quality-evidence.mjs'
 import { assembleQualityReport } from './quality-assemble.mjs'
 
 test('only an explicit pass satisfies each required check', () => {
@@ -41,11 +45,12 @@ test('a passing contract cannot mask another contract or a missing test', () => 
     'test test::atomic_checkout ... ok',
     '     Running unittests src/lib.rs (target/debug/deps/stemproof_arrangement_checkout-b)',
     'test test::atomic_checkout ... FAILED',
+    'test test_generated::generated_settlement ... FAILED',
     'test test_atomicity::reused_id_cannot_replace_another_digest ... ignored',
   ].join('\r\n'))
   assert.deepEqual(rows.map(r => r.status), [
-    'passed', 'unavailable', 'unavailable', 'unavailable',
-    'failed', 'unavailable', 'unavailable', 'skipped',
+    'passed', 'unavailable', 'unavailable', 'unavailable', 'unavailable', 'unavailable',
+    'failed', 'failed', 'unavailable', 'unavailable', 'unavailable', 'skipped',
   ])
 })
 
@@ -62,15 +67,88 @@ test('a missing or different SDK finding never counts as parity', () => {
 
 test('an audit error is not a clean scan and exceptions are version and time bound', () => {
   assert.throws(() => audit({}, []))
-  const data = { metadata: { vulnerabilities: { high: 1 } }, advisories: {
-    a: { github_advisory_id: 'id', module_name: 'pkg', findings: [{ version: '1' }] },
+  const data = { metadata: { vulnerabilities: { info:0, low:0, moderate:0, critical:0, high: 1 } }, advisories: {
+    a: { severity:'high', github_advisory_id: 'id', module_name: 'pkg', findings: [{ version: '1' }] },
   } }
-  const review = { module: 'pkg', id: 'id', version: '1', reason: 'test only', expires: '2999-01-01' }
+  const review = { ecosystem:'pnpm', scope:'tests', evidence:'dependency tree', disposition:'inapplicable', module: 'pkg', id: 'id', version: '1', reason: 'test only', expires: '2999-01-01' }
   const result = entry => audit(data, [entry]).findings[0].review
   assert.equal(result(review), review)
   assert.equal(result({ ...review, version: '2' }), null)
   assert.equal(result({ ...review, expires: '2000-01-01' }), null)
   assert.equal(result({ ...review, reason: '' }), null)
+  assert.equal(result({ ...review, scope: '' }), null)
+  assert.equal(result({ ...review, evidence: '' }), null)
+  assert.equal(result({ ...review, disposition: 'affected' }), null)
+})
+
+const cleanScan = { time:new Date().toISOString(), mode:'full', secrets:'passed', findings:[],
+  cargo:{status:'passed',attempts:1,findings:[]}, pnpm:{status:'passed',attempts:1,findings:[]} }
+
+test('lockfile identity is exact and a redacted scanner finding fails', () => {
+  const locks = {pnpm:new Set(['pkg@1.2.10']),cargo:'name = "pkg"\nversion = "1.2.10"'}
+  for (const ecosystem of ['cargo','pnpm']) {
+    assert.equal(resolved({ecosystem,module:'pkg',version:'1.2.1'},locks),false)
+    assert.equal(resolved({ecosystem,module:'pkg',version:'1.2.10'},locks),true)
+  }
+  assert.equal(secrets('changes',(program,args) => {
+    if (program === 'git') return {status:0,stdout:'diff'}
+    assert(args.includes('--redact=100'))
+    return {status:1}
+  }),'failed')
+})
+
+test('candidate requires matching clean artifacts and all job conclusions', () => {
+  const commit = 'a'.repeat(40)
+  const report = {source:{commit,dirty:false},audit:cleanScan,status:'passed'}
+  const manifest = {...report,artifacts:artifactPaths.map(path => ({path,bytes:1,sha256:hash('sha256','a')}))}
+  assert.equal(validArtifacts(manifest.artifacts, () => Buffer.from('a')),true)
+  assert.equal(validArtifacts(manifest.artifacts, () => Buffer.from('b')),false)
+  assert.equal(validArtifacts(manifest.artifacts.slice(1)),false)
+  const rust = {commit,status:'passed'}
+  const costs = {commit,samples:[1,2,3,4,8,16].map(licenses => ({
+    licenses,instructions:1,memoryBytes:1,payees:Array(licenses).fill(1),writes:1,
+  }))}
+  const jobs = Object.fromEntries(Object.keys(candidate(commit,{}).outcomes).map(k=>[k,{result:'success'}]))
+  const run = () => candidate(commit,jobs,report,rust,manifest,costs)
+  assert.equal(run().releaseReady,true)
+  assert.equal(candidate('b'.repeat(40),jobs,report,rust,manifest,costs).verified,false)
+  assert.equal(candidate(commit,jobs,report,rust,manifest).verified,false)
+  for (const result of ['failure','skipped','cancelled']) {
+    jobs.workspace.result = result
+    assert.equal(run().verified,false)
+    assert.equal(run().outcomes.workspace,result)
+  }
+  delete jobs.workspace
+  assert.equal(run().outcomes.workspace,'missing')
+})
+
+test('manual and automatic deploys require the current verified main revision', () => {
+  const sha = 'a'.repeat(40)
+  const other = 'b'.repeat(40)
+  const repo = 'owner/project'
+  const run = {id:42,head_sha:sha,head_branch:'main',head_repository:{full_name:repo},
+    status:'completed',conclusion:'success'}
+  for (const trigger of [undefined,'42']) {
+    assert.equal(verifiedRun(sha,sha,run,repo,trigger),42)
+    assert.throws(() => verifiedRun(sha,other,run,repo,trigger))
+    for (const change of [{head_sha:other},{conclusion:'failure'},{status:'queued'},{head_branch:'other'}])
+      assert.throws(() => verifiedRun(sha,sha,{...run,...change},repo,trigger))
+  }
+  assert.throws(() => verifiedRun(sha,sha,run,repo,'41'))
+})
+
+test('security blocks findings, invalid data, secrets and unavailable release scans', () => {
+  let calls = 0
+  const cargo = advisory('cargo', () => { calls++; return {status:1,stdout:'',stderr:'ETIMEDOUT'} }, [])
+  assert.equal(calls,3)
+  const partial = {...cleanScan,cargo}
+  assert.equal(securityDecision(partial).status,'unavailable')
+  assert.equal(securityDecision(partial,true).status,'failed')
+  assert.equal(securityDecision({...partial,findings:[{review:null}]}).status,'failed')
+  assert.equal(securityDecision({...cleanScan,secrets:'failed'}).status,'failed')
+  assert.equal(securityDecision(cleanScan,true).status,'passed')
+  assert.equal(advisory('cargo',()=>({status:0,stdout:'{}',stderr:''}),[]).status,'failed')
+  assert.equal(advisory('pnpm',()=>({status:null}),[]).status,'failed')
 })
 
 test('quality assembly merges partial reports and fails on missing shards', () => {
@@ -84,10 +162,10 @@ test('quality assembly merges partial reports and fails on missing shards', () =
     writeFileSync(join(cwd, 'dist/quality/windows-partial.json'), JSON.stringify({
       started: '2026-12-22T00:00:00.000Z',
       finished: '2026-12-22T00:01:00.000Z',
-      tools: { node: 'v24' },
+      tools: { node: 'v24' }, audit: cleanScan,
       checks: [
         pass('Source identity'), pass('Tool versions'), pass('Quality report tests'),
-        pass('TypeScript lint'), pass('pnpm dependency audit', false),
+        pass('TypeScript lint'), pass('Dependency and secret scans'),
         pass('Production build and SDK replay'), pass('Build integrity'),
         pass('Root type checking'), pass('Workspace type checking'),
         pass('CLI, WASM and SDK parity'), pass('Offline verification benchmark'),
@@ -99,7 +177,7 @@ test('quality assembly merges partial reports and fails on missing shards', () =
       tools: { 'cargo llvm-cov': '0.9.4' },
       checks: [
         pass('Tool versions'), pass('Rust formatting'), pass('Clippy'),
-        pass('Rust tests'), pass('Rust coverage'), pass('Contract invariants'),
+        pass('Rust tests'), pass('Rust coverage'), pass('Contract invariants'), pass('Checkout host estimates'),
       ],
     }))
     writeFileSync(join(cwd, 'coverage/unit/coverage-summary.json'), JSON.stringify({
@@ -138,7 +216,7 @@ test('quality assembly merges partial reports and fails on missing shards', () =
     writeFileSync(wasm('service'), JSON.stringify({ ...shard, covered: ['sourcePeaks'], uncovered: ['renderMix', 'review'] }))
     const complete = assembleQualityReport(cwd)
     assert.equal(complete.status, 'passed')
-    assert.equal(complete.checks.length, 20)
+    assert.equal(complete.checks.length, 21)
     assert.equal(complete.checks.find(c => c.name === 'WASM export coverage').summary, '3/3 public exports called (100.00%)')
     const summary = JSON.parse(readFileSync(join(cwd, 'dist/quality/coverage/wasm-coverage-summary.json'), 'utf8'))
     assert.deepEqual(summary.uncovered, [])

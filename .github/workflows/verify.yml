@@ -16,17 +16,18 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: pnpm
       - name: Cache Rust toolchain
         id: rustup-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~\.rustup\toolchains\1.93.0-x86_64-pc-windows-msvc
           key: rustup-windows-${{ hashFiles('rust-toolchain.toml') }}
@@ -34,19 +35,19 @@ jobs:
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and build artifacts
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: windows-release
           cache-on-failure: true
       - name: Cache pinned build tools
         id: tools-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~\AppData\Local\StemProof\tools\bin
           key: tools-windows-stellar-30.0.1-wasm-bindgen-0.2.130-v1
       - name: Cache Playwright headless shell
         id: pw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~\AppData\Local\ms-playwright
           key: playwright-windows-shell-${{ hashFiles('pnpm-lock.yaml') }}
@@ -87,13 +88,41 @@ jobs:
       - name: Install offline browser test runtime
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --only-shell chromium
+      - name: Install checked security tools and validate generated limits
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          node scripts/protocol-limits.mjs --check
+          $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
+          foreach ($tool in @(
+            @('rustsec/rustsec/releases/download/cargo-audit%2Fv0.23.0/cargo-audit-x86_64-pc-windows-msvc-v0.23.0.zip','cargo-audit.exe','aafeb61206730029601a72e669a12231f8674427e6248d02f6cb382cb36d56b4'),
+            @('gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip','gitleaks.exe','d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e')
+          )) {
+            $archive = "$env:RUNNER_TEMP/$($tool[1]).zip"
+            Invoke-WebRequest "https://github.com/$($tool[0])" -OutFile $archive
+            if ((Get-FileHash $archive).Hash -ne $tool[2]) { throw 'Security tool checksum mismatch' }
+            Expand-Archive $archive "$archive-extracted"
+            Get-ChildItem "$archive-extracted" -Recurse -Filter $tool[1] | Copy-Item -Destination $tools -Force
+          }
+      - name: Restore previous advisory identities
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/security/open.json
+          key: advisories-main-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: advisories-main-
       - name: Build, lint, typecheck, parity, and benchmark
         env:
           CARGO_NET_OFFLINE: 'true'
         run: node scripts/quality.mjs --windows-ci
+      - name: Preserve unresolved findings even on failed verification
+        if: always() && hashFiles('target/security/open.json') != ''
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/security/open.json
+          key: advisories-main-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload Windows quality partial
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-quality-partial
           retention-days: 1
@@ -133,7 +162,7 @@ jobs:
           }
           if ($failed.Count) { throw "Post-build checks failed: $($failed -join ', ')" }
       - name: Upload verified build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: stemproof-build
           retention-days: 7
@@ -156,17 +185,17 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: pnpm
       - name: Cache compiled Linux Rust outputs
         id: rust-outputs
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             generated
@@ -175,7 +204,7 @@ jobs:
       - name: Cache Rust toolchain
         if: steps.rust-outputs.outputs.cache-hit != 'true'
         id: rustup-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
           key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
@@ -184,14 +213,14 @@ jobs:
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and Linux build
         if: steps.rust-outputs.outputs.cache-hit != 'true'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: linux-wasm-cli
           cache-on-failure: true
       - name: Cache wasm-bindgen CLI
         if: steps.rust-outputs.outputs.cache-hit != 'true'
         id: tools-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.local/share/stemproof-tools/bin
           key: tools-linux-wasm-bindgen-0.2.130-v1
@@ -243,7 +272,7 @@ jobs:
           }
           [IO.File]::WriteAllText("$stage/downloads/EXAMPLE-SHA256SUMS", ($checksums -join "`n") + "`n")
       - name: Upload Linux Rust outputs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux-rust-outputs
           retention-days: 1
@@ -253,7 +282,7 @@ jobs:
             dist/stemproof
             generated
       - name: Upload canonical web test build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: web-test-build
           retention-days: 1
@@ -277,15 +306,15 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
       - name: Restore Rust toolchain
         id: rustup-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
           key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
@@ -293,13 +322,13 @@ jobs:
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and test coverage build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: linux-rust-test-cov
           cache-on-failure: true
       - name: Cache cargo-llvm-cov CLI
         id: llvm-cov-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.local/share/stemproof-tools/bin/cargo-llvm-cov
           key: tools-linux-llvm-cov-0.9.4-v1
@@ -330,7 +359,7 @@ jobs:
         run: node scripts/quality.mjs --rust-ci
       - name: Upload Rust quality partial
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: rust-quality-partial
           retention-days: 1
@@ -339,6 +368,7 @@ jobs:
           path: |
             dist/quality/rust-partial.json
             dist/quality/contract-invariants.json
+            dist/quality/checkout-costs.json
             dist/quality/coverage/rust-coverage.json
             dist/quality/coverage/rust-coverage-summary.json
             dist/quality/coverage/rust.lcov
@@ -350,11 +380,11 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: pnpm
@@ -362,7 +392,7 @@ jobs:
         run: node demo.mjs -Check -Port 5307
       - name: Restore Playwright headless shell
         id: pw-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-linux-shell-${{ hashFiles('pnpm-lock.yaml') }}
@@ -396,16 +426,16 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: pnpm
       - name: Download Linux Rust outputs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: linux-rust-outputs
           path: .
@@ -420,7 +450,7 @@ jobs:
           STEMPROOF_SHARDED_COVERAGE: '1'
         run: ./scripts/test.ps1 -Suite ${{ matrix.project }} -SkipBindings -Coverage -Workers 4 -CoverageDir coverage/unit-${{ matrix.project }}
       - name: Upload unit coverage shard
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-coverage-${{ matrix.project }}
           retention-days: 1
@@ -443,30 +473,30 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: pnpm
       - name: Cache Playwright headless shell
         if: matrix.shard == 1
         id: pw-cache-save
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-linux-shell-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Restore Playwright headless shell
         if: matrix.shard != 1
         id: pw-cache-restore
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-linux-shell-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Download canonical web test build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: web-test-build
           path: .
@@ -496,7 +526,7 @@ jobs:
           STEMPROOF_BROWSER_COVERAGE: '1'
         run: ./scripts/test.ps1 -Suite browser -SkipBuild -Shard "${{ matrix.shard }}/6" -Workers 3
       - name: Upload browser coverage and Playwright report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: browser-coverage-${{ matrix.shard }}
           retention-days: 1
@@ -513,17 +543,17 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: pnpm
       - name: Restore compiled Linux Rust outputs
         id: rust-outputs
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             generated
@@ -532,7 +562,7 @@ jobs:
       - name: Restore Rust toolchain
         if: steps.rust-outputs.outputs.cache-hit != 'true'
         id: rustup-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
           key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
@@ -541,7 +571,7 @@ jobs:
         run: rustup toolchain install --no-self-update
       - name: Restore Cargo registry and WASM build
         if: steps.rust-outputs.outputs.cache-hit != 'true'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: linux-wasm-cli
           save-if: false
@@ -549,13 +579,13 @@ jobs:
       - name: Restore wasm-bindgen CLI
         if: steps.rust-outputs.outputs.cache-hit != 'true'
         id: tools-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.local/share/stemproof-tools/bin
           key: tools-linux-wasm-bindgen-0.2.130-v1
       - name: Restore Playwright headless shell
         id: pw-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-linux-shell-${{ hashFiles('pnpm-lock.yaml') }}
@@ -645,12 +675,12 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Restore Rust toolchain
         id: rustup-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
           key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
@@ -658,7 +688,7 @@ jobs:
         if: steps.rustup-cache.outputs.cache-hit != 'true'
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo registry and contract test artifacts
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: ${{ matrix.cache_key }}
           save-if: ${{ matrix.save_cargo }}
@@ -666,14 +696,14 @@ jobs:
       - name: Cache cargo-mutants CLI
         if: matrix.save_tools
         id: mutants-cache-save
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.local/share/stemproof-tools/bin/cargo-mutants
           key: tools-linux-mutants-27.1.0-v1
       - name: Restore cargo-mutants CLI
         if: ${{ !matrix.save_tools }}
         id: mutants-cache-restore
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.local/share/stemproof-tools/bin/cargo-mutants
           key: tools-linux-mutants-27.1.0-v1
@@ -707,7 +737,7 @@ jobs:
           ./scripts/mutation-rust.ps1 -Package ${{ matrix.package }} -Shard ${{ matrix.shard }} -Jobs 2 -CopyTarget -Output dist/quality/mutation/rust
       - name: Upload Rust mutation shard
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mutation-rust-${{ matrix.id }}
           retention-days: 1
@@ -735,16 +765,16 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: pnpm
       - name: Download Linux Rust outputs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: linux-rust-outputs
           path: .
@@ -760,7 +790,7 @@ jobs:
         run: pnpm exec stryker run stryker.config.mjs --mutate "${{ matrix.mutate }}"
       - name: Upload TypeScript mutation shard
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mutation-ts-${{ matrix.id }}
           retention-days: 1
@@ -776,19 +806,19 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
       - name: Download Rust mutation shards
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: mutation-rust-*
           path: target/mutation-shards/rust
       - name: Download TypeScript mutation shards
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: mutation-ts-*
           path: target/mutation-shards/ts
@@ -798,7 +828,7 @@ jobs:
         run: node scripts/mutation-merge.mjs
       - name: Upload merged mutation reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: stemproof-mutation-${{ github.sha }}
           retention-days: 90
@@ -807,40 +837,40 @@ jobs:
 
   quality-report:
     if: always() && github.ref == 'refs/heads/main'
-    needs: [build-windows, rust-checks, vitest, playwright]
+    needs: [build-windows, build-web, rust-checks, judge-demo, vitest, playwright, workspace, mutation-rust, mutation-ts, mutation-report, collector]
     runs-on: ubuntu-latest
     defaults:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: pnpm
       - name: Download Windows quality partial
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: windows-quality-partial
           path: dist
         continue-on-error: true
       - name: Download Rust quality partial
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: rust-quality-partial
           path: dist/quality
         continue-on-error: true
       - name: Download unit coverage shards
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: unit-coverage-*
           path: target/unit-downloads
         continue-on-error: true
       - name: Download browser coverage shards
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: browser-coverage-*
           path: target/browser-downloads
@@ -893,9 +923,14 @@ jobs:
           }
           node scripts/quality-assemble.mjs
           exit $LASTEXITCODE
+      - name: Record candidate job outcomes
+        if: always()
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        run: node scripts/candidate.mjs
       - name: Publish quality report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: stemproof-quality-${{ github.sha }}
           path: dist/quality/
@@ -909,10 +944,10 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - name: Build and restart isolated collector
         shell: pwsh
         run: ./scripts/smoke-collector.ps1 -CacheFrom 'type=gha,scope=collector' -CacheTo 'type=gha,mode=max,scope=collector'

@@ -1,0 +1,4 @@
+[
+  {"ecosystem":"cargo","id":"RUSTSEC-2026-0387","module":"crypto-bigint","version":"0.5.5"},
+  {"ecosystem":"cargo","id":"RUSTSEC-2026-0620","module":"curve25519-dalek","version":"4.1.3"}
+]

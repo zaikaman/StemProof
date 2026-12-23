@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { requiredPassed } from './quality-evidence.mjs'
+import { requiredPassed, securityDecision } from './quality-evidence.mjs'
 import { markdown } from './quality-markdown.mjs'
 import { mergeWasm, wasmCheck, wasmResult, wasmSummary } from './wasm-coverage.mjs'
 
@@ -16,8 +16,9 @@ const CHECK_ORDER = [
   'Rust tests',
   'Rust coverage',
   'Contract invariants',
+  'Checkout host estimates',
   'TypeScript lint',
-  'pnpm dependency audit',
+  'Dependency and secret scans',
   'Production build and SDK replay',
   'Build integrity',
   'Root type checking',
@@ -204,12 +205,14 @@ export function assembleQualityReport(root = process.cwd(), { coverageThresholds
 
   const checks = CHECK_ORDER.map((name) => byName.get(name) ?? {
     name,
-    required: name !== 'pnpm dependency audit',
+    required: true,
     status: 'unavailable',
     ms: 0,
     summary: 'Evidence missing from partial job report',
   })
 
+  const scan = checks.find(c => c.name === 'Dependency and secret scans')
+  if (scan.status !== 'failed') Object.assign(scan, securityDecision(winPartial?.audit))
   const timestamps = [winPartial?.started, rustPartial?.started].filter(Boolean).sort()
   const finishedTimestamps = [winPartial?.finished, rustPartial?.finished, new Date().toISOString()].filter(Boolean).sort()
   const report = {
