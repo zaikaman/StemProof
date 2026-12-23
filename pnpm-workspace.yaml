@@ -1,5 +1,22 @@
 packages:
   - apps/*
   - packages/*
+# Resolve peers within each workspace package. The wallet kit's Twind
+# dependencies have an optional compiler peer unrelated to the root tsc.
+resolvePeersFromWorkspaceRoot: false
 onlyBuiltDependencies:
   - esbuild
+overrides:
+  # Only the HOT, Ledger and WalletConnect adapters import these packages. Keep
+  # their unused dependency trees out of the install for this kit version.
+  '@creit.tech/stellar-wallets-kit@2.8.0>@hot-wallet/sdk': '-'
+  '@creit.tech/stellar-wallets-kit@2.8.0>@ledgerhq/hw-app-str': '-'
+  '@creit.tech/stellar-wallets-kit@2.8.0>@ledgerhq/hw-transport': '-'
+  '@creit.tech/stellar-wallets-kit@2.8.0>@ledgerhq/hw-transport-webusb': '-'
+  '@creit.tech/stellar-wallets-kit@2.8.0>@reown/appkit': '-'
+  '@creit.tech/stellar-wallets-kit@2.8.0>@walletconnect/sign-client': '-'
+  '@creit.tech/stellar-wallets-kit@2.8.0>@walletconnect/types': '-'
+  '@stellar/freighter-api@6.0.0>semver': 7.8.6
+  '@stellar/stellar-sdk@17.4.0>axios': 1.22.0
+  '@stryker-mutator/core@10.2.0>minimatch': 11.0.22
+  'typed-rest-client@2.3.1>qs': 6.17.2

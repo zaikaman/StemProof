@@ -7,8 +7,12 @@
 
 Compatibility change on 2026-12-15. Selected Go 1.26.12 via GOTOOLCHAIN for the same exnode revision because the highest required fix was net/http in 1.26.12. Two builds matched. Repeated govulncheck -mode binary reported no vulnerabilities. Keep the host installation unchanged. RustSec direct advisory fixed ranges include dalek >=2 and sha2 >=0.9.8. A full release audit remains required.
 
-## JavaScript resolution
+## JavaScript resolution · 2026-12-23
 
-Frozen pnpm 10.22.0 install succeeded without overrides. The wallet kit 2.8.0 graph reports TypeScript 4.x (Twind) and 5.x (Solana) peer ranges against 7.0.2, and ws 7 expects utf-8-validate 5 instead of 6.1.0. pnpm left @reown/appkit, bufferutil, secp256k1 and utf-8-validate install scripts disabled. The empty entries do not exercise wallet code.
+StemProof loads Varial (Freighter), xBull, Lobstr, Hana and Albedo individually in `packages/stellar/src/wallet.ts`. The pnpm workspace excludes dependencies specific to the unused HOT, Ledger and WalletConnect adapters in wallet kit 2.8.0. This removes Reown's Zod 3.22.4, the Solana and NEAR dependency trees and deprecated Ledger packages. The workspace service retains Zod 4.6.7. Review these exclusions before enabling another adapter or importing the kit's full module list.
 
-pnpm audit found six advisories in the wallet dependency tree. One high (zod 3.22.4 via Reown), four moderate (uuid 8.3.2 and three stream-json 1.9.1 findings via jayson), one low (elliptic via secp256k1). Do not ship the wallet integration until the affected paths, upstream updates and Varial bundle have been reviewed. Re-run audit, typecheck, isolated builds and signing tests after any change. No dependency ranges were overridden to silence the findings.
+Version-specific overrides update Axios for the Stellar SDK, semver for Freighter, minimatch for Stryker and qs for typed-rest-client. Recheck these when updating their parents.
+
+pnpm resolves peers within each workspace package (`resolvePeersFromWorkspaceRoot: false`). The wallet kit's Twind packages can omit their optional TypeScript 4 peer. The root compiler stays at TypeScript 7.0.2. To verify peer compatibility after dependency changes, run `pnpm install --lockfile-only --fix-lockfile --strict-peer-dependencies` and review the lockfile diff.
+
+Verify with `pnpm install --frozen-lockfile`, `pnpm audit`, `pnpm typecheck`, `pnpm build`, `pnpm test:signing` and `pnpm exec stryker run --dryRunOnly`. The audit reported zero findings with no exceptions. Rehearse signing with a real wallet before release.
