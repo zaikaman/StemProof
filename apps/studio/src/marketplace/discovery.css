@@ -24,7 +24,7 @@
 .mp-page .mp-chip { flex: auto; justify-content: center; font-weight: 520; }
 .mp-page .mp-chip[aria-pressed=true] { color: var(--accent-ink); background: var(--accent-solid); }
 .mp-grid {
-  --columns: 4;
+  --columns: 3;
   display: grid;
   gap: 30px 20px;
   padding: 22px var(--studio-gutter, 24px) 32px;

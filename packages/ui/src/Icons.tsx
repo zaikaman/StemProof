@@ -160,9 +160,12 @@ export function IconCopy(p: IconProps) {
 export function IconSliders(p: IconProps) {
   return (
     <Icon {...p}>
-      <line x1="4" x2="20" y1="21" y2="21" />
-      <line x1="4" x2="20" y1="14" y2="14" />
-      <line x1="4" x2="20" y1="7" y2="7" />
+      <line x1="4" x2="20" y1="6" y2="6" />
+      <line x1="4" x2="20" y1="12" y2="12" />
+      <line x1="4" x2="20" y1="18" y2="18" />
+      <circle cx="9" cy="6" r="2" fill="var(--surface, #fff)" />
+      <circle cx="15" cy="12" r="2" fill="var(--surface, #fff)" />
+      <circle cx="10" cy="18" r="2" fill="var(--surface, #fff)" />
     </Icon>
   )
 }

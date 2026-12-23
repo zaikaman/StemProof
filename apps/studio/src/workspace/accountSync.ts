@@ -113,10 +113,22 @@ export async function openAccount(wallet: PayoutWallet, options: Options,
       if (hash !== previous || Object.keys(orders).some(key => orders[key] !== manifest?.orders[key])) {
         report('Saving…')
         const audio: Manifest['audio'] = {}
-        for (const id of audioIds(data)) {
+        const pendingAudio = [...audioIds(data)].filter((id) => {
           const name = 'pcm/' + id
-          audio[name] = manifest?.audio[name] ?? await cloud.upload(name, await recording(local, id))
-        }
+          const cached = manifest?.audio[name]
+          if (cached) audio[name] = cached
+          return !cached
+        })
+        let nextAudio = 0
+        await Promise.all(
+          Array.from({ length: Math.min(3, pendingAudio.length) }, async () => {
+            while (nextAudio < pendingAudio.length) {
+              const id = pendingAudio[nextAudio++]!
+              const name = 'pcm/' + id
+              audio[name] = await cloud.upload(name, await recording(local, id))
+            }
+          }),
+        )
         const next = { revision: revision + 1, data, audio, orders }
         const envelope = await encryptBackup(owner, password, next, format)
         await cloud.write(revision, await envelope.text(), [...Object.values(audio), ...Object.values(orders)])

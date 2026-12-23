@@ -101,7 +101,9 @@ describe('Server-side API pagination', () => {
       expect(ordersPage1.status).toBe(200)
       expect(ordersPage1.headers.get('X-Total-Count')).toBe('5')
       expect(ordersPage1.headers.get('X-Has-More')).toBe('1')
-      expect(await ordersPage1.json()).toHaveLength(2)
+      const ordersPage1Rows = (await ordersPage1.json()) as Record<string, unknown>[]
+      expect(ordersPage1Rows).toHaveLength(2)
+      expect('campaign_label' in ordersPage1Rows[0]!).toBe(false)
 
       const ordersPage3 = await app.request(`/api/v3/orders?payer=${encodeURIComponent(buyer)}&limit=2&offset=4`)
       expect(ordersPage3.status).toBe(200)

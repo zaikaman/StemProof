@@ -879,6 +879,10 @@
     gap: 8px;
   }
 
+  .viewer .transport .duration {
+    margin-left: auto;
+  }
+
   .viewer .timeline {
     flex-basis: 100%;
     order: 3;
@@ -1816,7 +1820,7 @@
 .example-downloads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .example-downloads + .example-downloads { margin-top: 18px; }
 .action-dialog .example-downloads h3 { margin: 0; }
-.example-downloads :is(h3, .example-brief, a:last-child:nth-of-type(odd)) { grid-column: 1/-1; }
+.example-downloads :is(h3, .example-brief) { grid-column: 1/-1; }
 .example-downloads .fc-btn { min-height: 40px; height: auto; padding: 8px; line-height: 1.35; }
 .batch-check { margin:12px var(--studio-gutter); font-size:14px; line-height:1.5; }
 .batch-check summary { display:flex; gap:8px; align-items:center; cursor:pointer; width:fit-content; padding:8px 0; font-weight:550; }

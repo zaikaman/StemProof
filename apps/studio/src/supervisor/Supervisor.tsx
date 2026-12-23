@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { IconInfo, IconSliders, StatusBadge, utcInputToUnixSeconds } from '@stemproof/ui'
+import { IconInfo, IconLayers, StatusBadge, utcInputToUnixSeconds } from '@stemproof/ui'
 import type { useProject } from '../timeline/ProjectShelf'
 import { Constraints, Lanes } from './Audition'
 import { duration, getLimits, type Session } from '../audio/arrange'
@@ -360,7 +360,7 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
             aria-expanded={open}
             onClick={() => patch({ open: true })}
           >
-            <IconSliders size={14} />
+            <IconLayers size={14} />
             Supervisor
           </button>
           <span className="sv-trigger-hint">
@@ -377,7 +377,7 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
                 aria-expanded={open}
                 onClick={close}
               >
-                <IconSliders size={14} />
+                <IconLayers size={14} />
                 Supervisor
               </button>
               {project && (

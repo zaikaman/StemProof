@@ -144,8 +144,9 @@ beforeEach(() => {
     },
   }))
   mocks.submitDecision.mockImplementation(async (_token: string, signed: { event: Record<string, unknown> }) => receiptFor(signed))
+  let commentSeq = 0
   mocks.postComment.mockImplementation(async (_token: string, comment: Record<string, unknown>) => ({
-    id: 'new-comment',
+    id: `new-comment-${++commentSeq}`,
     createdAt: '2026-01-01T00:00:00.000Z',
     resolved: false,
     ...comment,

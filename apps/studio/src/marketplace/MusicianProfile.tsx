@@ -153,9 +153,13 @@ export function MusicianProfile({
               <div className="mp-profile-summary">
                 {data.profile.bio && <p className="mp-profile-bio">{data.profile.bio}</p>}
                 <div className="mp-profile-stats">
-                  <StatusBadge tone={data.stats.totalSalesCount ? 'pass' : 'neutral'}>
-                    {data.stats.totalSalesCount} verified {data.stats.totalSalesCount === 1 ? 'sale' : 'sales'}
-                  </StatusBadge>
+                  {data.stats.totalSalesCount > 0 ? (
+                    <StatusBadge tone="pass">
+                      {data.stats.totalSalesCount} verified {data.stats.totalSalesCount === 1 ? 'sale' : 'sales'}
+                    </StatusBadge>
+                  ) : (
+                    <span className="mp-tag">0 verified sales</span>
+                  )}
                   {data.profile.genres.map((genre) => (
                     <span key={genre} className="mp-tag">
                       {genre}

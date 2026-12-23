@@ -79,7 +79,7 @@ fn options(command: &str, mut args: impl Iterator<Item = String>) -> Result<Opti
             "--bass",
             "--keys",
         ],
-        _ => &[],
+        _ => return Err("USAGE"),
     };
     let mut opts = Options::new();
     while let Some(k) = args.next() {

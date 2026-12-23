@@ -488,6 +488,12 @@
   justify-content: center;
   visibility: hidden;
 }
+@media (min-width: 760px) and (min-height: 581px) {
+  .verse:not(.imprint, .musicians, .finale) {
+    box-sizing: border-box;
+    padding-bottom: clamp(84px, 12vh, 130px);
+  }
+}
 .verse h2 {
   font:
     590 min(5.3vw, 10vh) / 0.97 Tight,

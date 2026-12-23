@@ -1138,14 +1138,14 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     if (page) {
       const [countRow] = await sql<{ total: number }[]>`select count(*)::int as total from license_orders o where o.payer_wallet=${payer} and exists
         (select 1 from catalog_stems s where s.id=any(o.stem_ids) and s.checkout_contract=${checkout} and s.network_id=${networkId})`
-      const rows = await sql`select o.* from license_orders o where o.payer_wallet=${payer} and exists
+      const rows = await sql`select o.order_id, o.payer_wallet, o.order_digest, o.tx_hash, o.ledger, o.stem_ids, o.total_stroops, o.item_payouts, o.created_at from license_orders o where o.payer_wallet=${payer} and exists
         (select 1 from catalog_stems s where s.id=any(o.stem_ids) and s.checkout_contract=${checkout} and s.network_id=${networkId})
         order by o.created_at desc, o.order_id limit ${page.limit} offset ${page.offset}`
       setPageHeaders(c, Number(countRow?.total ?? 0), page.offset, rows.length)
       return c.json(rows)
     }
     return c.json(
-      await sql`select o.* from license_orders o where o.payer_wallet=${payer} and exists
+      await sql`select o.order_id, o.payer_wallet, o.order_digest, o.tx_hash, o.ledger, o.stem_ids, o.total_stroops, o.item_payouts, o.created_at from license_orders o where o.payer_wallet=${payer} and exists
         (select 1 from catalog_stems s where s.id=any(o.stem_ids) and s.checkout_contract=${checkout} and s.network_id=${networkId})
         order by o.created_at desc, o.order_id`,
     )
