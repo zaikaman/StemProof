@@ -29,8 +29,14 @@ debug = 0
 [profile.mutants.package."*"]
 opt-level = 2
 
-# Mutating verification relinks every integration test. Keep its dependencies optimized.
+# Keep Soroban optimized while rebuilding the mutated packages without optimization.
 [profile.mutants.package.stemproof-verification]
+opt-level = 0
+
+[profile.mutants.package.stemproof-checkout]
+opt-level = 0
+
+[profile.mutants.package.stemproof-arrangement-checkout]
 opt-level = 0
 
 [patch.crates-io]

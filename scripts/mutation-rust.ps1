@@ -45,10 +45,16 @@ $argsList = @('mutants', '--output', $Output)
 if ($ListOnly) {
     $argsList += @('--list', '--json')
 } else {
-    $argsList += @('--jobs', "$Jobs", '--no-shuffle')
+    $argsList += '--no-shuffle'
+    if ($InPlace) {
+        if ($Jobs -ne 1 -or $CopyTarget) { Stop-Setup 'In-place mutation needs one worker and its own target directory' }
+        # cargo-mutants rejects even --jobs 1 alongside --in-place.
+        $argsList += '--in-place'
+    } else {
+        $argsList += @('--jobs', "$Jobs")
+        if ($CopyTarget) { $argsList += '--copy-target=true' }
+    }
     if ($Profile) { $argsList += @('--profile', $Profile) }
-    if ($InPlace) { $argsList += '--in-place' }
-    if ($CopyTarget) { $argsList += '--copy-target=true' }
 }
 $packages = @($Package | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($packages.Count -gt 0) {

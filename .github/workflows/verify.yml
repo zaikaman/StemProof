@@ -53,21 +53,32 @@ jobs:
         with:
           path: ~\AppData\Local\ms-playwright
           key: playwright-windows-shell-${{ hashFiles('pnpm-lock.yaml') }}
-      - name: Ensure locked Cargo dependencies
+      - name: Install locked Cargo and pnpm dependencies
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
           rustup show active-toolchain
           cargo metadata --locked --offline --format-version 1 --filter-platform x86_64-pc-windows-msvc | Out-Null
+          $fetch = $null
           if ($LASTEXITCODE -ne 0) {
-            $PSNativeCommandUseErrorActionPreference = $true
-            cargo fetch --locked
+            $fetch = Start-Process cargo -ArgumentList 'fetch', '--locked' -WindowStyle Hidden -PassThru -RedirectStandardError "$env:RUNNER_TEMP/cargo-fetch.log"
           }
-      - name: Install locked tools and dependencies
+          $PSNativeCommandUseErrorActionPreference = $true
+          try {
+            pnpm install --frozen-lockfile --prefer-offline
+          } finally {
+            if ($fetch) {
+              $fetch.WaitForExit()
+              if ($fetch.ExitCode -ne 0) {
+                Get-Content "$env:RUNNER_TEMP/cargo-fetch.log"
+                throw "cargo fetch failed with exit code $($fetch.ExitCode)"
+              }
+            }
+          }
+      - name: Install locked build tools
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          pnpm install --frozen-lockfile --prefer-offline
           $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
           if (!(Test-Path -LiteralPath "$tools/stellar.exe") -or !(Test-Path -LiteralPath "$tools/wasm-bindgen.exe")) {
             foreach ($tool in @(
@@ -1074,7 +1085,6 @@ jobs:
         with:
           shared-key: ${{ matrix.cache_key }}
           save-if: ${{ matrix.save_cargo == true }}
-          cache-on-failure: true
       - name: Cache cargo-mutants CLI
         if: matrix.save_tools
         id: mutants-cache-save
@@ -1109,34 +1119,23 @@ jobs:
             Get-ChildItem $env:RUNNER_TEMP -Filter cargo-mutants -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
             chmod +x "$tools/cargo-mutants"
           }
-      - name: Pre-warm Rust tests and run mutation shard ${{ matrix.id }}
+      - name: Run Rust mutation shard ${{ matrix.id }}
         env:
           CARGO_NET_OFFLINE: 'true'
           CARGO_INCREMENTAL: '1'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $warmArgs = @('test', '--no-run', '--locked', '--offline', '--profile', 'mutants', '-p', '${{ matrix.package }}')
-          if ('${{ matrix.package }}' -eq 'stemproof-arrangement-checkout') {
-            $warmArgs += @('--features', 'private-offers')
-          }
-          cargo @warmArgs
           $scope = @{}
           if ('${{ matrix.file }}' -ne '') {
             $scope.File = '${{ matrix.file }}'
           }
-          # cargo-mutants 27 still filters --copy-target through .gitignore.
-          # Include just this profile, including ignored .rlib files, in worker copies.
-          $ignorePath = (Resolve-Path -LiteralPath .gitignore).Path
-          $ignore = [IO.File]::ReadAllBytes($ignorePath)
-          try {
-            Add-Content .gitignore "`n!/target/`n/target/*`n!/target/mutants/`n!/target/mutants/**"
-            $env:CARGO_BUILD_JOBS = '2'
-            $env:RUST_TEST_THREADS = '2'
-            ./scripts/mutation-rust.ps1 -Package ${{ matrix.package }} -Shard ${{ matrix.shard }} @scope -Profile mutants -Jobs 2 -CopyTarget -Output dist/quality/mutation/rust
-          } finally {
-            [IO.File]::WriteAllBytes($ignorePath, $ignore)
-          }
+          # Each shard owns a disposable checkout. Reuse the restored Cargo target
+          # for the baseline and every mutant without compiling in worker copies.
+          git diff --exit-code HEAD -- crates contracts
+          ./scripts/mutation-rust.ps1 -Package ${{ matrix.package }} -Shard ${{ matrix.shard }} @scope -Profile mutants -InPlace -Output dist/quality/mutation/rust
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code HEAD -- crates contracts
       - name: Upload Rust mutation shard
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
