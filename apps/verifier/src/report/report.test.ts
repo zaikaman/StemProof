@@ -219,5 +219,5 @@ describe('PDF report', () => {
     const paged = await createPdf(long, 'Long summary\nwith newline')
     expect(new TextDecoder().decode(paged.slice(0, 5))).toBe('%PDF-')
     expect(paged.byteLength).toBeGreaterThan(simple.byteLength)
-  })
+  }, 30_000) // Subsetting embedded fonts for multi-page PDFs under V8 coverage can exceed 5s.
 })
