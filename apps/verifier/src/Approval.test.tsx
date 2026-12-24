@@ -15,6 +15,8 @@ vi.mock('@stemproof/generated/stemproof.js', () => ({
   verifyDecision: mocks.verifyDecision,
 }))
 vi.mock('@stemproof/ui', () => ({
+  IconChevronDown: () => <span />,
+  IconShieldCheck: () => <span />,
   StatusBadge: ({ tone, children }: { tone: string; children: React.ReactNode }) => (
     <span data-tone={tone}>{children}</span>
   ),

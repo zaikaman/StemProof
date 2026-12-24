@@ -5,13 +5,14 @@ interface Props {
   existing?: boolean
   initial?: boolean | undefined
   onApply: (file: File) => void
+  className?: string
 }
 
 const identifier = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('')
 const hex64 = /^[a-f0-9]{64}$/
 
-export function BriefBuilder({ onApply, initial, existing }: Props) {
+export function BriefBuilder({ onApply, initial, existing, className = 'fc-btn fc-btn-secondary fc-btn-sm' }: Props) {
   const [open, setOpen] = useState(!!initial)
   const [fresh, setFresh] = useState(!existing)
   const [issued, markIssued] = useState(false)
@@ -100,7 +101,7 @@ export function BriefBuilder({ onApply, initial, existing }: Props) {
       }}
     >
       <Dialog.Trigger asChild>
-        <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm">
+        <button type="button" className={className}>
           <IconSliders size={14} />
           <span>Create a brief</span>
         </button>

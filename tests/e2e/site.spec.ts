@@ -23,6 +23,7 @@ test('a recording can be reviewed alone after opening comparison', async ({ page
 
 test('separate review files remain accessible when other options are closed', async ({ page }) => {
   await page.goto(pathToFileURL('dist/verifier.html').href + '#verify')
+  await page.getByTestId('wav-a').setInputFiles('fixtures/masters/a.wav')
   const options = page.getByRole('button', { name: /^(More|Hide) review options$/ })
   await expect(page.getByTestId('policy')).toBeHidden()
   await options.press('Enter')

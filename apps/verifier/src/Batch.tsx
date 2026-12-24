@@ -1,7 +1,7 @@
 import { DeliverySpec, type Request } from './DeliverySpec'
 import { useEffect, useState } from 'react'
 import { recoveryFor } from './Findings'
-import { IconFolder, Pagination, StatusBadge, usePagination } from '@stemproof/ui'
+import { IconChevronDown, IconFolder, Pagination, StatusBadge, usePagination } from '@stemproof/ui'
 import { read, type Inputs } from './files'
 import { verify } from './session'
 import Worker from './worker?worker&inline'
@@ -147,8 +147,9 @@ export function Batch({ files, open }: { files: Inputs; open: (input: Inputs) =>
   return (
     <details className="batch-check vt-strip">
       <summary>
-        <IconFolder size={16} />
-        Check a folder of masters
+        <IconFolder size={15} className="vt-row-icon" />
+        <span>Check a folder of masters</span>
+        <IconChevronDown size={15} className="vt-chevron" />
       </summary>
       <div className="vt-body">
         <p>

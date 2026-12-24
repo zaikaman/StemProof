@@ -1,6 +1,84 @@
 /* Scoped Listening Room styles for Verifier secondary tools and Client Review unavailable state. */
 
+/* Secondary verification tools footer */
+.vt-more {
+  margin: 24px var(--studio-gutter) 8px;
+  display: grid;
+  gap: 8px;
+}
+
+.vt-more-heading {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--muted);
+}
+
+.vt-more-list {
+  border-top: 1px solid var(--border-faint);
+}
+
+.vt-more-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.vt-more-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 10px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--alpha-72);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--ease-out);
+}
+
+.vt-more-action:hover {
+  color: var(--ink);
+}
+
+.vt-more-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius-6);
+}
+
+.vt-row-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.vt-chevron {
+  margin-left: auto;
+  flex: none;
+  color: var(--muted);
+  transition: transform 150ms ease;
+}
+
+details[open] > summary > .vt-chevron {
+  transform: rotate(180deg);
+}
+
 /* Collapsible decision checker & batch folder drawer strips */
+.vt-more .sp-evidence.vt-strip,
+.vt-more .batch-check.vt-strip {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-faint);
+  border-radius: 0;
+  background: transparent;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
 .sp-evidence.vt-strip,
 .batch-check.vt-strip {
   margin: 12px var(--studio-gutter);
@@ -18,23 +96,45 @@
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 13px 18px;
+  padding: 12px 4px;
+  min-height: 44px;
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--ink);
+  color: var(--alpha-72);
   cursor: pointer;
   list-style: none;
   transition: color var(--ease-out), background var(--ease-out);
 }
 
+.sp-evidence.vt-strip > summary::-webkit-details-marker,
+.batch-check.vt-strip > summary::-webkit-details-marker {
+  display: none;
+}
+
 .sp-evidence.vt-strip > summary:hover,
-.batch-check.vt-strip > summary:hover {
+.batch-check.vt-strip > summary:hover,
+.sp-evidence.vt-strip[open] > summary,
+.batch-check.vt-strip[open] > summary {
+  color: var(--ink);
+}
+
+.sp-evidence.vt-strip > summary:hover .vt-row-icon,
+.batch-check.vt-strip > summary:hover .vt-row-icon,
+.vt-more-action:hover .vt-row-icon {
   color: var(--accent-solid);
 }
 
-.sp-evidence.vt-strip[open] > summary,
-.batch-check.vt-strip[open] > summary {
-  border-bottom: 1px solid var(--audio-border);
+.sp-evidence.vt-strip > summary:focus-visible,
+.batch-check.vt-strip > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius-6);
+}
+
+.vt-more .vt-body {
+  margin-bottom: 14px;
+  border: 1px solid var(--border-faint);
+  border-radius: var(--radius-12);
 }
 
 .vt-body {
@@ -460,10 +560,25 @@
   }
 }
 
+@media (max-width: 720px) {
+  .vt-more {
+    margin: 18px 10px 4px;
+  }
+}
+
 @media (max-width: 480px) {
+  .vt-more .vt-more-quick {
+    display: grid;
+    gap: 0;
+  }
+
+  .vt-more-quick .vt-more-action + .vt-more-action {
+    border-top: 1px solid var(--border-faint);
+  }
+
   .sp-evidence.vt-strip > summary,
   .batch-check.vt-strip > summary {
-    padding: 12px 14px;
+    padding: 12px 4px;
   }
 
   .vt-body {
@@ -482,7 +597,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sp-evidence.vt-strip > summary,
-  .batch-check.vt-strip > summary {
+  .batch-check.vt-strip > summary,
+  .vt-more-action,
+  .vt-chevron {
     transition: none;
   }
 
@@ -492,7 +609,9 @@
 }
 
 html.still .sp-evidence.vt-strip > summary,
-html.still .batch-check.vt-strip > summary {
+html.still .batch-check.vt-strip > summary,
+html.still .vt-more-action,
+html.still .vt-chevron {
   transition: none;
 }
 

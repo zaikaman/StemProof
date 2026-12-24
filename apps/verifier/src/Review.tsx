@@ -9,6 +9,7 @@ import {
   IconArrowRight,
   IconFile,
   IconFolder,
+  IconLayers,
   IconShieldCheck,
   MessageCopy,
   StatusBadge,
@@ -21,6 +22,7 @@ import {
   takeVerifierFiles,
 } from '@stemproof/ui'
 import { Mark } from '@stemproof/ui/site'
+import { BriefBuilder } from './BriefBuilder'
 import { Decision } from './Decision'
 import { openVerifierFiles } from './campaign'
 import { useSession, type Selection } from './session'
@@ -157,7 +159,9 @@ export function Review({ brief = false }: { brief?: boolean }) {
       )
     }
   }
+  const hasTrustInput = Boolean(session.files.brief || session.files.policy || session.files.validators)
   const opening = !compare && !session.files['wav-a'] && !session.files['wav-b']
+  const calmOpening = opening && !hasTrustInput
 
 
   const slot: Slot = a && b ? active : b ? 'b' : 'a'
@@ -210,10 +214,25 @@ export function Review({ brief = false }: { brief?: boolean }) {
     <div
       key="checklist"
       className="console-toolbar"
-      hidden={resultsOnly || (!!missing && !brief && !campaign && !policy && !validators)}
+      hidden={calmOpening || resultsOnly || (!!missing && !brief && !campaign && !policy && !validators)}
     >
-      <TrustToolbar key={reset} session={session} brief={brief && reset === 0} />
+      <TrustToolbar key={reset} session={session} brief={brief && reset === 0 && !calmOpening && !campaign} />
     </div>
+  )
+  const campaignInput = (
+    <input
+      ref={campaignPicker}
+      className="sr-only"
+      aria-label="Open campaign and recordings"
+      type="file"
+      multiple
+      accept=".wav,.stpf,.spteam,.json,.toml"
+      onChange={(e) => {
+        const files = Array.from(e.target.files || [])
+        e.target.value = ''
+        if (files.length) void loadFiles(files)
+      }}
+    />
   )
   const needsFiles = !missing && !passed && result?.report.overall !== 'fail'
 
@@ -302,20 +321,8 @@ export function Review({ brief = false }: { brief?: boolean }) {
                     {filesOnly ? 'Show results' : 'Manage files'}
                   </button>
                 )}
-                <label hidden={resultsOnly} className="fc-btn fc-btn-secondary fc-btn-sm relative">
-                  <input
-                    ref={campaignPicker}
-                    className="sr-only"
-                    aria-label="Open campaign and recordings"
-                    type="file"
-                    multiple
-                    accept=".wav,.stpf,.spteam,.json,.toml"
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files || [])
-                      e.target.value = ''
-                      if (files.length) void loadFiles(files)
-                    }}
-                  />
+                <label hidden={calmOpening || resultsOnly} className="fc-btn fc-btn-secondary fc-btn-sm relative">
+                  {!calmOpening && campaignInput}
                   <IconFolder size={14} /> Open files
                 </label>
                 {hasAnyFile && (
@@ -336,7 +343,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
                   </button>
                 )}
               </div>
-              <span className="room-note" hidden={resultsOnly}>
+              <span className="room-note" hidden={calmOpening || resultsOnly}>
                 WAVs, brief and review kit
               </span>
             </div>
@@ -349,7 +356,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
             )
           }
         >
-          {!file && <p>Can I use this file for this campaign? Check the recording, permissions and payment against your independent brief.</p>}
+          {!file && <p>Drop a WAV to check if it’s licensed for your campaign.</p>}
           {result && (
             <div className="review-verdict" role="status">
               {!(a && b) && (
@@ -388,42 +395,31 @@ export function Review({ brief = false }: { brief?: boolean }) {
             </div>
           )}
         </StudioHeading>
-        <Approval onResult={setDecision}/>
-        <Batch files={session.files} open={inputs => {
-          request.current++
-          editFiles(undefined)
-          reportPackage('')
-          showCompare(false)
-          setActive('a')
-          session.replace(inputs)
-          requestAnimationFrame(() => {
-            heading.current?.focus()
-            heading.current?.scrollIntoView({ block: 'center' })
-          })
-        }} />
         <section className="fc-console console-band">
           {packageError && (
             <p role="alert" className="sp-alert sp-alert-fail">
               {packageError}
             </p>
           )}
-          <div className={opening ? 'review-workspace opening' : 'review-workspace'}>
+          <div className={calmOpening ? 'review-workspace calm-opening' : opening ? 'review-workspace opening' : 'review-workspace'}>
             <section className="review-source" hidden={resultsOnly}>
-              <div className="review-first">
-                <div className="review-source-title">
-                  <h3>1. Producer’s mix</h3>
-                  <StatusBadge tone="neutral">Delivery</StatusBadge>
+              {!calmOpening && (
+                <div className="review-first">
+                  <div className="review-source-title">
+                    <h3>Producer’s mix</h3>
+                    <StatusBadge tone="neutral">Delivery</StatusBadge>
+                  </div>
+                  {!session.files['wav-b'] && (
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-secondary fc-btn-sm"
+                      onClick={() => showCompare(!compare)}
+                    >
+                      {compare ? 'Use one mix' : 'Compare another mix'}
+                    </button>
+                  )}
                 </div>
-                {!session.files['wav-b'] && (
-                  <button
-                    type="button"
-                    className="fc-btn fc-btn-secondary fc-btn-sm"
-                    onClick={() => showCompare(!compare)}
-                  >
-                    {compare ? 'Use one mix' : 'Compare another mix'}
-                  </button>
-                )}
-              </div>
+              )}
               <div
                 className={'console-masters' + (!compare && !session.files['wav-b'] ? ' single-master' : '')}
               >
@@ -440,8 +436,18 @@ export function Review({ brief = false }: { brief?: boolean }) {
 
               {opening && (
                 <p className="sp-field-hint review-guidance">
-                  Drop the producer’s WAV or backup here. Load the brief and review kit separately in steps 2
-                  and 3.
+                  {calmOpening ? (
+                    <>
+                      Drop a WAV here, or{' '}
+                      <label className="relative review-multi-link">
+                        {campaignInput}
+                        <span>select multiple files</span>
+                      </label>
+                      .
+                    </>
+                  ) : (
+                    'Drop the producer’s WAV or backup here. Add your brief and review kit separately.'
+                  )}
                 </p>
               )}
             </section>
@@ -538,13 +544,9 @@ export function Review({ brief = false }: { brief?: boolean }) {
 
           <TrustDetailsBar session={session} />
           {!file && import.meta.env.STEMPROOF_SITE && (
-            <div className="review-examples">
-              <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#listen">
+            <div className={calmOpening ? 'review-examples calm-examples' : 'review-examples'}>
+              <a className={calmOpening ? 'review-example-link' : 'fc-btn fc-btn-secondary fc-btn-sm'} href="#listen">
                 <span>Try the example</span>
-                <IconArrowRight size={14} />
-              </a>
-              <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#studio">
-                <span>Open licensing studio</span>
                 <IconArrowRight size={14} />
               </a>
             </div>
@@ -556,6 +558,43 @@ export function Review({ brief = false }: { brief?: boolean }) {
             <Compare a={a} b={b} />
           </div>
         )}
+
+        <section className="vt-more" aria-label="More tools">
+          <h2 className="vt-more-heading">More tools</h2>
+          <div className="vt-more-list">
+            {calmOpening && (
+              <div className="vt-more-quick">
+                <button
+                  type="button"
+                  className="vt-more-action"
+                  onClick={() => showCompare(true)}
+                >
+                  <IconLayers size={15} className="vt-row-icon" />
+                  <span>Compare another mix</span>
+                </button>
+                <BriefBuilder
+                  className="vt-more-action"
+                  existing={false}
+                  initial={brief && reset === 0 && !campaign}
+                  onApply={(generated) => session.select('brief', generated, 'Created here')}
+                />
+              </div>
+            )}
+            <Batch files={session.files} open={inputs => {
+              request.current++
+              editFiles(undefined)
+              reportPackage('')
+              showCompare(false)
+              setActive('a')
+              session.replace(inputs)
+              requestAnimationFrame(() => {
+                heading.current?.focus()
+                heading.current?.scrollIntoView({ block: 'center' })
+              })
+            }} />
+            <Approval onResult={setDecision}/>
+          </div>
+        </section>
 
         <footer className="fc-band viewer-footer">
           <p>{disclaimer}</p>

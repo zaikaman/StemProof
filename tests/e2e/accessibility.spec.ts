@@ -144,6 +144,7 @@ test('small-screen dialogs keep precision fields, help results and signed text a
 
   // Navigate in place so the studio and verifier stylesheets are loaded together.
   await page.goto(app + '#verify')
+  await page.getByTestId('wav-a').setInputFiles('fixtures/masters/a.wav')
   await page.getByRole('button', { name: 'More review options' }).click()
   const files = page.locator('.trust-toolbar.review-files')
   await expect(files).toBeVisible()

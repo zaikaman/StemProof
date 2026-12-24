@@ -1,6 +1,6 @@
 import { limits } from '../../../packages/protocolLimits.ts'
 import { useState } from 'react'
-import { StatusBadge } from '@stemproof/ui'
+import { IconChevronDown, IconShieldCheck, StatusBadge } from '@stemproof/ui'
 import { loadWasmModule } from '@stemproof/wasm-source'
 import { initSync, verifyDecision } from '@stemproof/generated/stemproof.js'
 import type { Event } from '@stemproof/ui'
@@ -27,7 +27,11 @@ export function Approval({ onResult }: { onResult: (value: Outcome | undefined) 
   const [busy, set] = useState(false)
   return (
     <details className="sp-evidence vt-strip">
-      <summary>Check a review decision offline</summary>
+      <summary>
+        <IconShieldCheck size={15} className="vt-row-icon" />
+        <span>Check a review decision offline</span>
+        <IconChevronDown size={15} className="vt-chevron" />
+      </summary>
       <div className="vt-body">
         <p>
           Use service keys from an independent source. This checks a saved choice. Identity, later decisions and

@@ -115,16 +115,17 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
       <section>
         <div>
           <div className="trust-step-title">
-            <h3>2. Campaign brief</h3>
+            <h3>Campaign brief</h3>
             {session.files.brief && <StatusBadge tone="info">{session.source('brief')}</StatusBadge>}
           </div>
           <p className="sp-field-hint">
-            Load the brief your client approved separately. Never take IDs from the producer’s WAV.
+            Approved separately by your client — not taken from the WAV.
           </p>
         </div>
         <div className="trust-toolbar">
           {pick('brief')}
           <BriefBuilder
+            className="fc-btn fc-btn-ghost fc-btn-sm"
             existing={!!(session.files['wav-a'] || session.files['wav-b'])}
             initial={brief}
             onApply={(generated) => session.select('brief', generated, 'Created here')}
@@ -134,11 +135,10 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
       <section>
         <div>
           <div className="trust-step-title">
-            <h3>3. Review kit</h3>
+            <h3>Review kit</h3>
           </div>
           <p className="sp-field-hint">
-            Open an independently verified review kit, or choose policy and validator files from a source you
-            trust, not from the producer.
+            From a trusted source outside this delivery.
           </p>
         </div>
         <div className="trust-toolbar">
@@ -172,7 +172,7 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
             <button
               type="button"
               ref={options}
-              className="fc-btn fc-btn-secondary fc-btn-sm"
+              className="fc-btn fc-btn-ghost fc-btn-sm"
               aria-expanded={showOptions}
               onClick={() => setShowOptions((open) => !open)}
             >
