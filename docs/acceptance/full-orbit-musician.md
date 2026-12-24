@@ -1,5 +1,7 @@
 # Phase 5 musician rehearsal
 
+> Historical rehearsal record for 15 December 2026. The managed enrollment and invitation flows described here were superseded by the current wallet-bound flow. Use [wallet signing and recovery](../operations/signing.md) and the [Marketplace rehearsal](../../specs/marketplace-platform/quickstart.md) for current behavior.
+
 December 15, 2026. Local Windows build, Chromium at 375 × 812 CSS pixels, disposable PostgreSQL 17 and isolated signing keys. This is a portable approval rehearsal. It neither submits a payment nor establishes a live wallet connection.
 
 ## What to verify

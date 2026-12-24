@@ -1,26 +1,28 @@
 # Acceptance decision • 15 December 2026
 
+> Historical release decision for the 15 December candidate. Several source test paths in this record have since been removed; this is not the current release status. See the [current quickstart](../../specs/marketplace-platform/quickstart.md), [deployment records](deployments.md), and [rehearsal records](../acceptance/marketplace.md).
+
 **Hold release.** All local rows refer to the Windows candidate identified by the [source and artifact hashes](checklist.md). The [clean build](../acceptance/clean-build.md) records the suite totals and CLI outcomes. A local pass is limited to the exercised inputs. Earlier operator evidence is dated in the linked records and applies to those earlier builds.
 
-SC-002 and SC-006 below map the earlier evidence to the current solo rehearsal. The original release decision stands.
+SC-002 and SC-006 below map the earlier evidence to the solo rehearsal recorded at that time. The original release decision applies only to that candidate.
 
 | Requirement | Outcome and evidence | Limit |
 |---|---|---|
-| FR-001 | Passed [standalone offline comparison](../../tests/e2e/verifier.spec.ts) and [prior laptop review](../acceptance/us1.md) | Hosted kit on an independent device pending |
+| FR-001 | Passed standalone offline comparison in the historical verifier suite and [prior laptop review](../acceptance/us1.md) | Hosted kit on an independent device pending |
 | FR-002 | Passed [finding and verdict parity](../acceptance/adversarial.tsv) | Tested contradictions only |
 | FR-003 | Passed [both briefs and missing inputs](../../tests/parity/review.test.ts) | Client must authenticate its brief independently |
 | FR-004 | Passed [sample, source and recipe mutations](../acceptance/adversarial.md) | Supported PCM format only |
 | FR-005 | Passed [certificate and settlement cases](../../crates/verification/tests/settlement.rs) and [controlled payments](transactions.md) | Historical testnet epoch |
 | FR-006 | Passed [offline PDF and original agreements](../../tests/e2e/report.spec.ts) | PDF contains private terms |
-| FR-007 | Passed [ephemeral signing](../../tests/signing/project.test.ts) and [revised quotes](../../tests/e2e/release-journey.spec.ts) | Fresh independently enrolled session pending |
-| FR-008 | Passed [project and checkout review](../../tests/e2e/project.spec.ts) and [earlier approval](../acceptance/us2.md#t193-evidence) | Hosted wallet approval pending |
+| FR-007 | Passed ephemeral signing and revised quotes in the historical signing and browser suites | Fresh independently enrolled session pending |
+| FR-008 | Passed project and checkout review in the historical browser suite and [earlier approval](../acceptance/us2.md#t193-evidence) | Hosted wallet approval pending |
 | FR-009 | Passed [atomic rollback and preflight](../build/hour-24.md) and [actual account credits](../acceptance/us2.md#t193-evidence) | Host rollback and RPC simulation are separate tests |
-| FR-010 | Passed [interruption and replay](../../tests/e2e/release-journey.spec.ts) and [prior reconciliation](../acceptance/us2.md) | No new live payment |
-| FR-011 | Passed [restart recovery](../../tests/e2e/receipt-service.spec.ts) and [historical tab closure](../acceptance/us2.md#t193-evidence) | [Hosted pilot](../acceptance/live-pilot.md) pending |
-| FR-012 | Passed [canary tests](../../tests/e2e/private-data.spec.ts) and [fixture audit](../../scripts/check-fixtures.ps1) | Clearance covers the controlled demo material only |
-| FR-013 | Passed [arrangement controls](../../tests/e2e/studio.spec.ts) and [contribution checks](../acceptance/us3.md) | [Memory target](../acceptance/performance.md) missed in comparisons |
+| FR-010 | Passed interruption and replay in the historical browser suite and [prior reconciliation](../acceptance/us2.md) | No new live payment |
+| FR-011 | Passed restart recovery in the historical browser suite and [historical tab closure](../acceptance/us2.md#t193-evidence) | [Hosted pilot](../acceptance/live-pilot.md) pending |
+| FR-012 | Passed canary tests in the historical browser suite and [fixture audit](../../scripts/check-fixtures.ps1) | Clearance covers the controlled demo material only |
+| FR-013 | Passed arrangement controls in the historical browser suite and [contribution checks](../acceptance/us3.md) | [Memory target](../acceptance/performance.md) missed in comparisons |
 | FR-014 | Passed [recut and denied changes](../../crates/verification/tests/recut.rs) and [earlier signed recut](../acceptance/us4.md) | Fresh hosted order recut pending |
-| FR-015 | Passed [delivery](../../tests/e2e/delivery.spec.ts), [permissions](../../crates/verification/tests/permissions.rs) and [backup review](../../crates/verification/tests/backup.rs) | Plaintext private data requires controlled delivery |
+| FR-015 | Passed delivery in the historical browser suite, [permissions](../../crates/verification/tests/permissions.rs) and [backup review](../../crates/verification/tests/backup.rs) | Plaintext private data requires controlled delivery |
 | FR-016 | Passed [media limits](../../crates/package/tests/limits.rs), [proof limits](../../crates/verification/tests/proof_limits.rs) and [incomplete findings](../../tests/parity/review.test.ts) | Finite corpus |
 | SC-001 | Historical pass on [disconnected laptop](../build/hour-48.md) on 15 December UTC | Separate [distribution check](../acceptance/distribution.md) still required |
 | SC-002 | Historical [four campaign decisions](../acceptance/us1.md) | Only the matching brief passed for each WAV |

@@ -2,8 +2,10 @@
 
 **Working Branch**: `main`
 **Created**: 2026-12-18
-**Status**: Ready for Planning
+**Status**: Implemented planning snapshot; task checklist complete
 **Input**: Expand StemProof's Standing Grants foundation into a full self-serve music licensing marketplace and production platform with self-owned stem licensing, non-destructive mixing, instant judge Testnet wallet, marketplace discovery, intelligent musical and legal compatibility, musician earnings dashboard, protected lossless originals with public previews, producer workspace with saved projects and version history, private client review links, and production-quality audio support.
+
+> This specification records the 18 December 2026 implementation scope. See the [current rehearsal](quickstart.md) and [service guide](../../apps/workspace-service/README.md) for operating behavior; verify deployment profiles in [release records](../../docs/release/deployments.md).
 
 ## User Scenarios & Testing *(mandatory)*
 

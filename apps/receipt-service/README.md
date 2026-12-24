@@ -16,7 +16,7 @@ across restarts and `docker compose down`. Keep the volume until every client
 has independently verified and saved its proof. Removing the volume can lose
 the only retained copy of transaction metadata.
 
-Compose selects `RECEIPT_PROFILE=testnet-p30-20261217-v2` and sets
+Compose selects `RECEIPT_PROFILE=testnet-p30-20261218-v2-1` and sets
 `RECEIPT_ORIGINS`. The reviewed checkout, protocol network and upstream URLs
 are fixed in [config.ts](src/config.ts). Re-enroll after a testnet reset.
 The image supplies `RECEIPT_DATA_DIR=/data` and
@@ -31,7 +31,7 @@ service shell, separate from the deterministic test runner.
 
 ```powershell
 $env:RECEIPT_DATA_DIR = (New-Item -Force -ItemType Directory .local/receipts).FullName
-$env:RECEIPT_PROFILE = 'testnet-p30-20261217-v2'
+$env:RECEIPT_PROFILE = 'testnet-p30-20261218-v2-1'
 $env:RECEIPT_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173'
 $env:EXNODE_PATH = "$env:LOCALAPPDATA\StemProof\tools\bin\exnode.exe"
 pnpm dev:service

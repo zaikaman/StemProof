@@ -1,5 +1,7 @@
 # US3 acceptance · master delivery
 
+> Historical acceptance record for the 15 December 2026 implementation. Its service test file was removed during later changes. Use the current [workspace service guide](../../apps/workspace-service/README.md) and [Marketplace rehearsal](../../specs/marketplace-platform/quickstart.md) for runnable instructions.
+
 On 15 December 2026 the working tree on main based on `bd26b66` reproduced the 15-second testnet original for purchase A. The operator approved one local signature with the separate protected demo editor key. The signing run used the original recipe, master, purchase and receipt for ledger 6249523. No payment, wallet authorization, network submission or publication took place. All three instruments and agreements belong to the [cleared demonstration](../../fixtures/audio/README.md).
 
 ## What the run checked
@@ -51,7 +53,7 @@ The three expected exit codes are 0, 0 and 1. Supplying a second argument to the
 
 ## Full Orbit Phase 8 delivery on 15 December 2026
 
-**Local SC-04 passed.** Run `pnpm build` and `pwsh -NoProfile -File apps/workspace-service/test.ps1` on Windows with Docker. [Delivery integration](../../apps/workspace-service/test/deliveries.test.ts) uses disposable PostgreSQL, a temporary object directory and isolated authenticated Chromium profiles. Requests go to the in-process service. No external sign-in, mail, hosted bucket or new payment was involved.
+**Local SC-04 passed in that revision.** The run used `pnpm build` and the then-current workspace service test suite on Windows with Docker. It used disposable PostgreSQL, a temporary object directory and isolated authenticated Chromium profiles. Requests went to the in-process service. No external sign-in, mail, hosted bucket or new payment was involved.
 
 1. Restore historical A, attach all three recordings and reopen its signed private WAV against independent brief A. Share to a project reviewer, matching the recipient ID and OpenPGP fingerprint. The client decrypted the file, supplied policy, validators and A, then approved the review. At 375 px the page fit without horizontal scrolling.
 2. The private download equaled A byte for byte. A fresh offline Chromium context opened the downloaded review kit and WAV with the independent brief and returned Pass. A six-second request reached the sender. Switching to B showed a conflict and matched transfers, removed the private download and cleared approval. Switching back required approval again.

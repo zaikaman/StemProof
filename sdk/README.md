@@ -48,9 +48,9 @@ try {
 
 Intake exits 0 for pass, 1 for fail, 2 for unknown and 3 for an input or runtime error. Swap only the brief to B to see a campaign failure with valid settlement. Use stripped.wav with A for unknown, then append the path to a.stpf for recovery. Authorize delivery only on pass.
 
-Bundle `examples/browser.ts` into a worker. Call `inspect(wav, brief, policy, validators, backup)` with local File objects. Omit the optional fifth argument for a self-contained master. The check runs this adapter with Chromium offline and rejects any network request.
+Bundle `browser.ts` into a worker. Call `inspect(wav, brief, policy, validators, backup)` with local File objects. Omit the optional fifth argument for a self-contained master. The check runs this adapter with Chromium offline and rejects any network request.
 
-For a local webhook inbox, import `receive` from `examples/receiver.mjs`. Pass a Node SQLite DatabaseSync connection, original request bytes, Fetch Headers and the sender's secret from secure configuration. A true result records one new event. A false result acknowledges an existing ID. Reject authentication errors and return a retryable error on database failure. Keep the inbox durable across restarts and make subsequent work idempotent by event ID. The check uses ephemeral keys and an in-memory database. The disposable workspace suite exercises the actual outbox.
+For a local webhook inbox, import `receive` from `receiver.mjs`. Pass a Node SQLite DatabaseSync connection, original request bytes, Fetch Headers and the sender's secret from secure configuration. A true result records one new event. A false result acknowledges an existing ID. Reject authentication errors and return a retryable error on database failure. Keep the inbox durable across restarts and make subsequent work idempotent by event ID. The check uses ephemeral keys and an in-memory database. The disposable workspace suite exercises the actual outbox.
 
 ## Evidence and reports
 

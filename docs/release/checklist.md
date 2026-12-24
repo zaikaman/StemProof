@@ -1,5 +1,7 @@
 # Local candidate • 15 December 2026
 
+> Historical release snapshot for the 15 December candidate. Its blocked status and artifact hashes do not describe the current main branch. See the [current README](../../README.md) and [Marketplace rehearsal](../../specs/marketplace-platform/quickstart.md) for the product and reproducible checks.
+
 **Release blocked.** Testnet 0.1.0 from main at ddc4c1d874074926a53cae6ba79c134fd678c34a with uncommitted Phase 7 changes. Built at 07:17:00 UTC. The base commit alone cannot reproduce the changes. Use the source manifest digest below to identify the build inputs. No frozen revision, public URL or submission exists.
 
 ## Local validation
@@ -9,7 +11,7 @@
 
 - [Clean source export](../acceptance/clean-build.md) and workspace passed all [322 cases](../acceptance/deterministic.tsv). The complete 65-asset deployment inventory matched across both roots. [GitHub workflow](../../.github/workflows/verify.yml) configured. Remote execution unverified.
 - [Adversarial matrix](../acceptance/adversarial.md) regenerated identically. Both testnet purchases and the pre-signed recut verified. The 27 indexed files totaled 50,296,050 bytes. Contract hash and bindings matched. Startup and restart passed for the isolated Linux collector. [Hosted staging](../acceptance/staging.md) pending.
-- [Demo and local handoff](../../specs/verify-music-licenses/quickstart.md#phase-7-demo-and-local-release) checked on loopback and from disk. Extracted all six ZIPs in separate directories and rehashed entries against their inner manifests. Tested the extracted CLI against both briefs in both directions, recut, stripped WAV with backup, damaged sample, borrowed receipt, missing file and missing trust. All ten exit codes matched.
+- [Demo and local handoff](../../specs/verify-music-licenses/quickstart.md#guided-demo) checked on loopback and from disk. Extracted all six ZIPs in separate directories and rehashed entries against their inner manifests. Tested the extracted CLI against both briefs in both directions, recut, stripped WAV with backup, damaged sample, borrowed receipt, missing file and missing trust. All ten exit codes matched.
 - [Constitution](../../.specify/memory/constitution.md) review covered bounded decoding, separate findings, deterministic verification, independently supplied trust, explicit consent and fail-closed delivery. Shared Rust checks are reused in both runtimes. No contract or wire format change. No credential, spending or live acceptance step belongs to CI. Full acceptance remains open under the [requirements matrix](criteria.md).
 
 ## Remaining gates

@@ -1,5 +1,7 @@
 # StemProof
 
+> Original project proposal. It describes the initial scope and schedule, not the current product or release status. See the [current README](README.md) and [Marketplace rehearsal](specs/marketplace-platform/quickstart.md) for the implemented product and run steps.
+
 **A producer pays three musicians in one Stellar transaction and delivers a playable WAV that a client can verify offline.** The client can check which recordings went into the mix, what each contributor signed, and whether each agreed payment succeeded.
 
 **Decision — Build for Stellar Hacks: Full Orbit.** Spend the first 48 hours proving the offline receipt works. The target is a solo build in 15 days with less than $20 of personal funds. This document describes the proposed product. The end-to-end flow still needs to be demonstrated.
@@ -65,7 +67,7 @@ Use [Externalize](https://github.com/Externalize-Labs/externalize) and [exnode](
 | Hours 24–36 | Assemble evidence for our own checkout. On a disconnected machine, match all three transfers and the order digest. Reject a substituted receipt. |
 | Hours 36–48 | Package a short mix. Confirm playback in two independent players, identical reconstruction, detection of one changed audio sample and rejection of the wrong project. |
 
-**Go/no-go rule.** Continue when another computer can verify a real payment against the signed order offline. If Soroban event verification fails, try a single classic Stellar transaction with explicit payment operations and a memo hash binding the grants. Verify the transaction body and successful result. If that also fails by day three, switch to the backup concept in the [research notes](./StemProof-Decision-Research.md).
+**Original go/no-go rule.** Continue when another computer can verify a real payment against the signed order offline. If Soroban event verification fails, try a single classic Stellar transaction with explicit payment operations and a memo hash binding the grants. Verify the transaction body and successful result. This fallback plan was superseded by the implemented product described in the current [README](README.md).
 
 ## Delivery plan
 
@@ -83,4 +85,4 @@ Use [Externalize](https://github.com/Externalize-Labs/externalize) and [exnode](
 
 **Submission.** The scored window opens 2026-12-14 23:00+07:00 (2026-12-14T16:00:00Z) and closes December 30 at 03:00. Target submission December 28. Include a public repository, one-command demo, contract IDs, transaction hashes, offline verifier, example WAVs, documented trust assumptions, dependency credits and a 90-second video. The official countdown governs.
 
-[Full Orbit rules](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules) · [Ideas](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/ideas) · [Resources](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/resources) · [Detailed research](./StemProof-Decision-Research.md)
+[Full Orbit rules](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules) · [Ideas](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/ideas) · [Resources](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/resources) · [Current product and demo](README.md)

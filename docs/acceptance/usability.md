@@ -1,5 +1,7 @@
 # Usability gate
 
+> Historical Phase 9 development checks from 15 December 2026. Their named browser specs were since reorganized. Follow the [Marketplace quickstart](../../specs/marketplace-platform/quickstart.md) for current commands and routes.
+
 ## Full Orbit Phase 9, 15 December 2026
 
 These observations came from development checks in Chromium on Windows. See the [historical offline review](us1.md) for the campaign decisions and exported PDFs.
@@ -17,7 +19,7 @@ These observations came from development checks in Chromium on Windows. See the 
 
 Typechecking, the production build and the demo check passed. Vitest passed 222 tests across 33 files. Playwright passed 76 browser tests. The disposable workspace run passed all three configuration checks and five integration checks. It verified distinct order IDs for copied and recovered drafts, no inherited approvals or payer, a pending preview on Home, and account isolation after session loss. Vite warned about large production chunks.
 
-Run from the repository root with the [rehearsal prerequisites](../../specs/full-orbit/quickstart.md). The workspace service check uses disposable PostgreSQL and an in-process service with isolated browser profiles. It needs Docker. No public deployment, real provider sign-in or fresh Stellar submission is implied.
+The historical run used the then-current rehearsal prerequisites. Its workspace service check used disposable PostgreSQL and an in-process service with isolated browser profiles. It needed Docker. No public deployment, real provider sign-in or fresh Stellar submission is implied.
 
 ~~~powershell
 pnpm typecheck

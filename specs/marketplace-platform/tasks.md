@@ -1,7 +1,7 @@
 # Tasks: StemProof Music Marketplace and Production Platform
 
 **Input**: Design documents from `/specs/marketplace-platform/`
-**Prerequisites**: [plan.md](file:///d:/RealStemProof/specs/marketplace-platform/plan.md), [spec.md](file:///d:/RealStemProof/specs/marketplace-platform/spec.md), [research.md](file:///d:/RealStemProof/specs/marketplace-platform/research.md), [data-model.md](file:///d:/RealStemProof/specs/marketplace-platform/data-model.md), [checkout-v2-1.md](file:///d:/RealStemProof/specs/marketplace-platform/contracts/checkout-v2-1.md), [marketplace-api.md](file:///d:/RealStemProof/specs/marketplace-platform/contracts/marketplace-api.md), [quickstart.md](file:///d:/RealStemProof/specs/marketplace-platform/quickstart.md)
+**Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [checkout-v2-1.md](contracts/checkout-v2-1.md), [marketplace-api.md](contracts/marketplace-api.md), [quickstart.md](quickstart.md)
 
 **Tests**: Automated tests are required across contract, Rust, Vitest (`signing`, `replay`, `service`), Playwright (`browser`), and live Testnet rehearsal boundaries. All deterministic tests must contain zero skipped cases, zero live secrets, and run cleanly from a fresh checkout per `scripts/test.ps1`.
 

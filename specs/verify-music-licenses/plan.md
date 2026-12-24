@@ -2,6 +2,8 @@
 
 **Branch** `main` only · **Date** 2026-12-15 · **Input** [Feature specification](spec.md) · [Product idea](../../IDEA.md)
 
+> Historical v1 implementation plan. The project has since added Marketplace, Studio, Dashboard and client review features. Use the [Marketplace Platform plan](../marketplace-platform/plan.md) and [quickstart](../marketplace-platform/quickstart.md) for the current increment.
+
 ## Summary
 
 A producer buys three recordings in one Stellar transaction. A client opens a normal WAV on a disconnected computer, reproduces the mix and checks permissions and payments against an independent brief. The decisive demo uses two identical mixes and two genuine purchases. The client's campaign determines which file passes.
@@ -12,15 +14,15 @@ A producer buys three recordings in one Stellar transaction. A client opens a no
 
 | Area | Choice and boundary |
 |---|---|
-| Language and build | Rust 1.93.0, Cargo workspace, TypeScript 7.0.2 strict mode, Node 24 LTS, pnpm 10.22.0 workspaces. Rust targets `wasm32v1-none` for Soroban and `wasm32-unknown-unknown` for browsers. Match wasm-bindgen crate and CLI at 0.2.130. |
-| Stellar | Protocol 30, soroban-sdk 30.0.0, stellar-xdr 30.0.0, Stellar CLI 30.0.1, @stellar/stellar-sdk 17.4.0, @creit.tech/stellar-wallets-kit 2.8.0 with Varial for payer signing. Plain G accounts and native XLM only. |
-| Evidence | [Pinned Externalize Core and exnode revisions](research.md#1-what-proves-the-musicians-were-paid), v2 invocation bundle with transaction set. SHA-256 and Ed25519. Web Crypto for local signing, Rust for verification. Go 1.26.2 for building exnode. |
-| Frontend | React 19.3.1, Vite 8.4.2, Tailwind 4, Radix UI dialogs, Zustand 5 for timeline state. Canvas 2D waveforms, Web Audio playback. Motion optional after core acceptance. pdf-lib 1.17.1 with @pdf-lib/fontkit 1.1.1 and embedded licensed fonts. |
-| Storage and hosting | Dexie 4 over IndexedDB for the online studio. Explicit files for offline work. Static studio on Cloudflare Pages. Hono 5 on Node with SQLite and exnode in one Docker deployment with persistent disk. No signing keys or private media on that service. |
-| Tests | Cargo tests, Soroban test utilities, proptest, Vitest 5, Playwright 1.66.0, native/WASM golden vectors, live testnet captures and manual device trials. |
-| Project type and target | Browser studio, downloadable single-file verifier and offline editor, native CLI, one contract and one collection service. Desktop Chromium and Windows x64 are the first release targets. Test an independent second device and two ordinary players. |
-| Performance goals | On a recorded reference laptop, target under 3 seconds for offline review of the 15-second fixture after opening, under 100 ms for visible edit feedback and under 256 MiB peak verifier memory. Measure cold start and archive delay separately. These are engineering targets. |
-| Scale and limits | One studio, three collaborators, one editor, 15-second master, six-second recut. Up to 30 seconds per track, 40 MiB WAV, 32 MiB evidence and 20 MiB proof. Fifteen build days. Personal public-network costs strictly below US$20. |
+| Language and build | Rust 1.93.0, Cargo workspace, strict TypeScript 7.0.2, Node 24.x and pnpm 10.22.0. Rust targets are `wasm32v1-none` for Soroban and `wasm32-unknown-unknown` for browser WASM. Keep the wasm-bindgen crate and CLI at 0.2.130. Confirm exact pins in the toolchain files and lockfiles. |
+| Stellar | Protocol 30, Soroban SDK 30.0.0, Stellar CLI 30.0.1, `@stellar/stellar-sdk` 17.4.0 and `@creit.tech/stellar-wallets-kit` 2.8.0. Wallet adapters are explicitly selected in `packages/stellar/src/wallet.ts`; deployment profiles are in `packages/stellar/src/deployment.ts`. |
+| Evidence | Externalize Core and exnode source revisions are pinned in [research](research.md). Settlement evidence uses the versioned invocation bundle and transaction set. SHA-256 and Ed25519 are verified in Rust and browser WASM. Build the pinned exnode source with Go 1.26.12 per the [toolchain guide](../../docs/build/toolchain.md). |
+| Frontend | React 19.3.1, Vite 8.4.2, Tailwind 4, Zustand 5 and Dexie 4. Canvas and Web Audio support timeline rendering. Review exports use the current packages; check `pnpm-lock.yaml` before relying on older PDF dependency notes in this plan. |
+| Storage and hosting | Guest work remains in browser IndexedDB. Hosted account sync, catalog, reviews, permissions and arrangements use the Node workspace service with PostgreSQL and private R2 storage. The service can read synced work and holds the review-decision seed; see the [workspace service guide](../../apps/workspace-service/README.md) and [trust boundaries](../../docs/operations/full-orbit-trust.md). |
+| Tests | Cargo, Vitest and Playwright suites are invoked through `pnpm test` or focused `pnpm test:cargo`, `test:signing`, `test:replay`, `test:service` and `test:browser` commands. `pnpm demo -Check -Port 5307` checks the deterministic demo. The separate `pnpm test:testnet` path requires operator-controlled Testnet setup. |
+| Project type and target | Hosted Marketplace and production Studio, local guest workspace, private client reviews, offline verifier and editor HTML, Rust CLI, Soroban checkout and arrangement contracts, workspace service and receipt collector. Chromium and Windows x64 are primary release targets; see the [current Marketplace rehearsal](../marketplace-platform/quickstart.md). |
+| Performance goals | The original 15-second verifier targets below are historical planning targets. Current measured build and suite records are in [release testing](../../docs/release/testing.md); compare like-for-like inputs before using historical timing or memory figures. |
+| Scale and limits | Current canonical audio supports up to 120 seconds at 48 kHz (`5,760,000` frames). Current upload limits and service behavior are documented in the [workspace service guide](../../apps/workspace-service/README.md) and [Marketplace API contract](../marketplace-platform/contracts/marketplace-api.md). The original v1 sizes and 15-day schedule below are superseded. |
 
 Treat versions as build candidates until a clean build passes. Record exact resolved versions in `Cargo.lock` and `pnpm-lock.yaml`, pin external source revisions and verify tool checksums. Review advisories, upstream licenses, wallet behavior and actual transaction size before deploying. The installed Stellar CLI is 25.1.0 and wasm-bindgen CLI was absent at planning time. See the [quickstart](quickstart.md) for prerequisites.
 
@@ -110,7 +112,7 @@ Keep domain rules in Rust. Browser and CLI consume the same findings. Keep Sorob
 | 24–36 | Collect v2 evidence with `--txset` for two real orders. Match the exact envelope, ordered grants, three native transfers and return value. Reject swapped receipts and wrong policies on the second computer. |
 | 36–48 | Create a short signed WAV via fixture tooling. Play it in two players. Disconnect the second machine, reproduce samples, change one sample and change the brief. Save results, sizes, timings, versions and hashes. |
 
-**Stop condition.** If settlement cannot be independently established, freeze UI work and isolate archive, trust or event-format errors. Keep all safety checks. A classic transaction experiment may inform a revised design by day three. It cannot pass this plan's checkout gate without equivalent enforcement and a reviewed spec change. If the gate still fails, revisit [the backup decision](../../StemProof-Decision-Research.md) before further feature work.
+**Stop condition.** If settlement cannot be independently established, freeze UI work and isolate archive, trust or event-format errors. Keep all safety checks. A classic transaction experiment may inform a revised design by day three. It cannot pass this plan's checkout gate without equivalent enforcement and a reviewed spec change. This historical contingency was superseded by the implemented product described in the [current README](../../README.md).
 
 ### Remaining build days
 
@@ -139,4 +141,4 @@ Protect the offline verifier, two-purchase comparison, recut and report. Cut opt
 
 The PowerShell setup script resolved the committed feature on `main`. Repository and dependency inspection confirmed the available tooling and upstream fixture shape. Spec Kit discovered all four expected artifact groups. Checks passed for 40 local links, all 16 functional requirements and seven success criteria, five PowerShell snippets (syntax only), unresolved markers and whitespace. This Spec Kit installation has no agent-context script. PowerShell updated only the managed block in `AGENTS.md` and preserved the main-only policy. Product tests, live transactions, budget quotes, browser runs and report checks require implementation. No product success criterion is claimed here.
 
-The [task list](tasks.md) defines the execution order. Validate the 48-hour proof before expanding the UI. Product acceptance, authorized publication, unauthenticated link checks and submission are separate milestones.
+The original v1 task list has been removed because its open items and obsolete flows no longer describe the repository. Use the completed [Marketplace task checklist](../marketplace-platform/tasks.md) for recorded implementation scope. Product acceptance, authorized publication, unauthenticated link checks and submission remain separate milestones.

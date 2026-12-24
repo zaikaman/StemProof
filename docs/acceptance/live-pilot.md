@@ -1,5 +1,7 @@
 # Full Orbit T063 · Controlled testnet checkout
 
+> Historical record of the 15 December 2026 controlled checkout. It documents a retired checkout profile and one completed pilot, not current release status or a current runbook. Use the [Marketplace rehearsal](../../specs/marketplace-platform/quickstart.md) for current steps.
+
 On 15 December 2026 (`2026-12-15 02:41:08 UTC`), the operator approved one live controlled testnet checkout ([T193](us2.md#t193-evidence)) on `CARJ4FWJ6TUOP5HY4JV2XTK3BXIMAEDOCCK4DKLAR5YIGFMBW3VBBXUJ`. No separate second Phase 7 live payment has been broadcast yet; the Phase 7 replay suite exercises the two post-cutoff controlled purchases (`6249523` and `6249541`) alongside the T193 pilot below. All times below are UTC.
 
 ## Public evidence

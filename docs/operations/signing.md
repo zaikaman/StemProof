@@ -1,18 +1,25 @@
 # Musician signing and recovery
 
-## Decision and device coverage
+## Wallet signing
 
-Keep the v1 Ed25519 key file as the portable credential. A WebAuthn assertion covers an authenticator challenge and origin. It cannot replace a v1 Ed25519 signature over an order digest. A passkey PRF could protect a local wrapping key on compatible authenticators, but would still require an independent encrypted backup for lost devices and offline file launches. No PRF enrollment, credential sync or passkey recovery is assumed here.
+Signing, approvals and payments use a Stellar Testnet wallet. The client offers a browser-local 1-Click Testnet Session Wallet and external wallets through Stellar Wallets Kit: Varial/Freighter, xBull, LOBSTR, Hana and Albedo. The session wallet generates a non-extractable Ed25519 key in IndexedDB, funds the account through Friendbot when online, and signs both Stellar transactions and Stellar signed messages. External wallets must support message signing for approval actions; Albedo supports transactions but not message signing.
+
+Wallet message approvals use UTF-8 text consisting of `StemProof: `, the action, a line feed and the lowercase 64-character hex digest of the reviewed input. Actions are `publish stem`, `sign edition`, `sign permission` and `manage listing`. The digest commits to the full terms. Check the details in Studio before approving. Wallet challenges use `StemProof: authorize <action>` followed by lines for the wallet, resource ID and single-use nonce. Wallet proofs establish control of the account only. Verify recording ownership and client intent separately.
 
 | Environment | Signing | Payout |
 |---|---|---|
-| Chromium at 375 px, local site build | Exercise creation, reopening, quote and separate final signature with Web Crypto | Manual public details and independent review |
-| HTTPS with Web Crypto Ed25519 and Varial | Same file and separate enrollment action | Check pinned testnet, account activation and wallet message proof |
-| Physical iOS or Android | Unverified. Check Ed25519 and download/reopen first | Use a supported wallet browser or move the encrypted backup privately to a compatible device |
-| Missing Web Crypto or lost file | Stop. Recover the original backup on a supported device | Account recovery cannot restore signing authority |
+| Chromium at 375 px, local site build | Test the session wallet and external wallet message signing with Web Crypto or the extension | Check pinned Testnet, account activation and balance |
+| Browser-local session wallet | Non-extractable key in IndexedDB for that browser profile. Publish, buy and sign editions | Friendbot funding or Testnet transfer. Keep the profile for recovery |
+| HTTPS with an external wallet | Same message approvals and transaction signing | Check pinned Testnet, account activation and wallet message proof |
+| Physical iOS or Android | Unverified. Check wallet compatibility and download/reopen first | Use a supported wallet browser or move encrypted purchase backups privately |
+| Lost session wallet or missing Web Crypto | Stop. Use a fresh wallet and obtain fresh grants or approvals | A purchase backup cannot restore the wallet key |
 
-Store the passphrase separately. The file uses PBKDF2-HMAC-SHA256 with 600,000 iterations, a fresh salt and AES-256-GCM with role and public key authenticated. Reopening checks the key pair and imports a non-exportable private key. A musician unlock lasts at most five minutes and signs once. Lock or page exit discards pending results. A compromised browser can still misuse unlocked keys. Use a private browser profile and trusted build.
+## Offline recognition and replacement
 
-Restore the same Stellar wallet to sign back in. If the wallet is permanently lost, a workspace administrator must invite a new wallet where possible. That creates a different account. Recover earlier transfers with their separate OpenPGP backup. Report loss to the independent reviewer, revoke the old binding, then prove the new key and payout with Replace. Request fresh quotes and offers. Historical signatures remain independently checkable against dated policy. Never publish the encrypted backup, wallet secret or passphrase.
+A musician's signing key must match the payout wallet for offline `WALLET_VERIFIED` recognition unless an independently reviewed policy roster names that key and payout. A producer signs editions with the paying wallet for the same reason. Wallet control does not establish copyright ownership.
 
-Manual payout details establish format only. Wallet enrollment signs a scoped challenge and requires separate reviewer approval. It authorizes no payment or music use. The testnet account check reveals the public address to the configured RPC. Test XLM has no cash value.
+If a wallet is permanently lost, publish a fresh listing under a new wallet and obtain fresh grants and approvals. Historical signatures remain independently checkable against their dated policy. A lost buyer wallet cannot restore original access or sign a new edition; keep the encrypted purchase backup and wallet recovery separately. Wallet sync stores its account key server-side, so restoring sync still requires the same wallet. Never publish wallet secrets, encrypted backups or passphrases.
+
+## Purchase backups
+
+Purchase recovery exports an encrypted `.sporder`/`.stemproof` envelope bound to the paying wallet. It uses PBKDF2-HMAC-SHA256 with 310,000 iterations, a fresh salt and AES-256-GCM, and requires a passphrase of at least 8 characters. The file can include private terms, arrangement, brief, verification settings and archived evidence, but no wallet key or original recordings. Restoring requires the paying wallet and available originals. Never publish the backup or passphrase. Test XLM has no cash value.

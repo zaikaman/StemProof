@@ -3,6 +3,8 @@
 **Base Path:** `/api/v2` (proxied from Vercel frontend to Heroku `workspace-service`)
 **Content Types:** `application/json` (metadata/auth), `multipart/form-data` (audio uploads), `audio/wav` (audio streams), `application/octet-stream` (review deliverables)
 
+The service also exposes arrangement-profile aliases under `/api/v3` and a separate optional Supervisor under `/api/v3/supervisor`. The route inventory below is supplemented by current permission, report and sync routes near the end of this contract. For mounted paths and implementation details, see the [workspace router](../../../apps/workspace-service/src/workspace.ts), [catalog](../../../apps/workspace-service/src/catalog.ts), [permissions](../../../apps/workspace-service/src/permissions.ts), [reviews](../../../apps/workspace-service/src/reviews.ts) and [sync](../../../apps/workspace-service/src/studioSync.ts). The API shape in this file is a product contract; implementation source is authoritative where a field or route has changed.
+
 ---
 
 ## 1. Public & Discovery Endpoints
@@ -78,7 +80,7 @@ Response `200`: Array of `Stem` objects:
 ## 2. Wallet-Authenticated Challenge & Protected Original Endpoints
 
 ### `POST /api/v2/auth/nonce`
-- **Request:** `{ wallet: "G...", action: "unlist_stem" | "update_profile" | "download_original" | "create_review" | "list_reviews" | "revoke_review", resourceId: string }`
+- **Request:** `{ wallet: "G...", action, resourceId: string }`. The current action enum is `license_request`, `license_inbox`, `license_reply`, `list_reports`, `review_reports`, `close_report`, `report_recording`, `unlist_stem`, `update_profile`, `download_original`, `create_review`, `list_reviews`, `sync_workspace`, or `revoke_review`.
 - **Response `200`:** `{ nonceId: "uuid", nonce: "hex", message: "Stellar Signed Message:\nStemProof: authorize <action>\n<wallet>\n<resourceId>\n<nonce>", expiresAt: "ISO-8601" }`
 - Single-use, 5-minute TTL, consumed atomically via `UPDATE action_nonces SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL AND expires_at > now()`.
 - **Verification:** Caller signs `nonceChallenge` via Stellar SEP-53 (`wallet.signMessage` / `signApproval`) and submits `{ nonceId, signature }` (128-char hex). Backend verifies Ed25519 signature against `wallet`'s raw public key using Stellar's SEP-53 prefix hash.
@@ -144,29 +146,54 @@ Response `200`: Array of `Stem` objects:
 ### `POST /api/v2/reviews`
 - Use the wallet as the resource ID for `create_review`. Submit one to six canonical 48 kHz stereo PCM16 previews, up to 24 MiB each. Send a single multipart request up to 240 MiB in this order. Start with the `metadata` field (up to 1 MiB), follow with `v0` through the last selected version in order and finish with `deliverable` (up to 96 MiB) only when authorized. The service checks the nonce before storing audio. Duplicate, missing and out-of-order files fail validation. The optional zero-based `deliveryIndex` selects the version matching the signed recipe. Send `briefJson` as JSON text and `reviewKitJson` as serialized JSON containing the original UTF-8 `policy` and `validators` strings. The service verifies the WAV against the registered settlement and supplied setup before accepting delivery.
 - **Payload:** Multipart form (`metadata` JSON + `v0`, `v1`... preview mix WAV files) authenticated by producer's SEP-53 `nonceId` + `signature`.
-- **Metadata:** `{ wallet, nonceId, signature, projectTitle, campaignLabel, expiresInHours (1..336), deliverableAllowed, orderId?, orderDigest?, txHash?, briefJson?, reviewKitJson?, versions: [{ label, notes, recipeHex, durationSeconds }] }` plus optional `deliverable` (private licensed WAV bytes when `deliverableAllowed` is true).
+- **Metadata:** `{ wallet, nonceId, signature, projectTitle, campaignLabel, expiresInHours (1..336), multitrack?, previewAllowed?, deliverableAllowed, orderId?, orderDigest?, txHash?, briefJson?, reviewKitJson?, deliveryIndex?, versions: [{ sourceProject?, sourceVersion?, draftDigest?, versionNumber, label, notes, recipeHex, durationSeconds }] }` plus ordered `v0`… preview fields and an optional `deliverable` when licensed delivery is authorized. The current Zod schema in [reviewInput.ts](../../../apps/workspace-service/src/reviewInput.ts) defines exact limits and mode constraints.
 - **Response `201`:** `{ id, token, expiresAt }` (note: raw `token` is returned only on creation; Postgres stores only `SHA-256(token)`).
 
 ### `GET /api/v2/reviews/:token`
 - Returns `404` / `410` if token digest is missing, `revoked = true`, or `expires_at <= now()`.
-- **Response `200`:** `{ projectTitle, campaignLabel, status, expiresAt, deliverableAllowed, orderDigest, txHash, briefJson, reviewKitJson, versions: [...], comments: [...] }`.
+- **Response `200`:** Link metadata plus `versions`, `comments`, decision history and the multitrack marker. Preview and evidence hashes are checked against stored object bytes when served.
 
 ### `GET /api/v2/reviews/:token/versions/:versionId/audio`
 - Streams `audio/wav` preview mix for that review version (`Cache-Control: private, no-store`).
 
 ### `POST /api/v2/reviews/:token/comments`
-- **Request:** `{ versionId, authorName, timestampMs, body }` (bounded lengths, control chars rejected).
+- **Request:** `{ versionId, authorName, timestampMs, body, replyTo? }` (bounded lengths, control chars rejected). `replyTo`, when present, must identify a comment on the same review version.
 - **Response `201`:** Created comment row.
 
-### `POST /api/v2/reviews/:token/decision`
-- **Request:** `{ decision: "approved" | "changes_requested", versionId?, authorName, note? }`
-- **Response `200`:** `{ status, decidedAt }`.
+### `POST /api/v2/reviews/:token/comments/:commentId/state`
+- **Request:** `{ resolved: boolean }` updates the comment's resolved state while the review link remains active.
 
-### `GET /api/v2/reviews/:token/deliverable`
-- Verifies `deliverable_allowed === true`, link active/unexpired, and `deliverable_object_key IS NOT NULL`. Streams licensed WAV deliverable (`Cache-Control: private, no-store`).
+### `POST /api/v2/reviews/:token/decision`
+- **Request:** `{ event, browserSignature }`. The browser signs the canonical event fields, which bind the review, version, preview digest, decision and any licensed delivery associations.
+- **Response `200`:** A `stemproof/decision/1` receipt with the browser signature and service signature. Identical retries return the recorded receipt. See the [canonical receipt fields](../../../packages/ui/src/receipt.ts).
+
+### `GET /api/v2/reviews/:token/deliverable`, `/listening`, `/evidence`
+- Each route requires an active, unexpired link with delivery enabled and enforces the approved-version gate. `/deliverable` returns the licensed WAV, `/listening` returns the listening WAV, and `/evidence` returns the `.stpf` evidence backup for licensed multitrack delivery links. Responses are private and non-cacheable.
+
+### `GET /api/v2/reviews/:token/previews/:request`
+- Streams the preview for the latest approved decision with the matching request ID. It is available only when preview sharing is enabled and the approved version satisfies the delivery gate.
 
 ### `POST /api/v2/reviews/:id/revoke`
 - **Request:** `{ wallet, nonceId, signature }` (authenticated producer wallet). Sets `revoked = true`.
 
 ### `GET /api/v2/reviews?wallet=<G>&nonceId=<uuid>&signature=<hex>`
 - A single-use `list_reviews` challenge with resource ID `wallet` returns the producer links with status, decision, versions, comments, comment counts, expiry and revoke state. Neither the token nor its digest is returned. Use the review ID as the resource ID for `revoke_review`.
+
+## 4. Additional current route groups
+
+These routes are part of the current workspace service even though they were added after the first Marketplace API draft.
+
+| Method and path | Purpose and access |
+|---|---|
+| `POST /api/v2/permissions` | Wallet-challenged private license inbox, request and reply operations. The signed payload selects `license_inbox`, `license_request` or `license_reply`; see [permissions implementation](../../../apps/workspace-service/src/permissions.ts). |
+| `POST /api/v2/stems/:id/report` | Wallet-challenged ownership report for a catalog recording. |
+| `POST /api/v2/reports` | Wallet-challenged list of reports submitted by the caller. |
+| `POST /api/v2/reports/queue` | Operator-wallet-challenged report queue; enabled by `REPORT_OPERATORS`. |
+| `POST /api/v2/reports/:id/close` | Designated operator records a resolution and internal note under a fresh wallet challenge. |
+| `POST /api/v2/sync/open`, `POST /api/v2/sync/close` | Open or close a wallet-bound encrypted Studio sync session. |
+| `GET /api/v2/sync/revision`, `GET /api/v2/sync/state`, `POST /api/v2/sync/state` | Read or compare-and-swap the encrypted workspace revision and envelope. |
+| `POST /api/v2/sync/objects`, `GET /api/v2/sync/objects/:id` | Store and retrieve encrypted workspace chunks owned by the authenticated wallet session. |
+| `/api/v3/*` | Routes to the current arrangement deployment profile. `/api/v3/history/*` forwards only prior-profile order and protected-original routes. |
+| `/api/v3/supervisor/*` | Optional hosted Supervisor routes. Provider credentials and media processing limits are documented in the [workspace service guide](../../../apps/workspace-service/README.md#supervisor). |
+
+`POST /api/v2/auth/nonce` accepts the current action names implemented in [authNonce.ts](../../../apps/workspace-service/src/authNonce.ts). Challenges are single-use and bind a wallet, action, resource ID and nonce. Do not assume that an action string accepted by an older API client is still supported.

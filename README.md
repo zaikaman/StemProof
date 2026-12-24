@@ -543,7 +543,7 @@ Required checks must pass. Local changes are listed in the report and CI require
 
 **Clean-clone rehearsal, 21 December 2026** · On Windows x64 at [`20c9b6d`](https://github.com/zaikaman/StemProof/commit/20c9b6d830d8982db8938c57e2d6ace3c9ca1600), 101 Cargo tests, 270 Vitest tests and 73 Playwright tests passed. The workspace suite also verified a 60 MiB downloaded review offline in Chromium and the CLI. The isolated collector passed startup and restart with network access disabled. These checks replayed existing payments. They did not submit a new checkout.
 
-The [verification workflow](.github/workflows/verify.yml) builds Windows release artifacts, builds the web test product on Linux, checks Rust and TypeScript, and exercises browser, workspace and collector paths. The [build script](scripts/build.ps1) also checks fixture hashes, enrollment, archived purchases and the [offline distribution](scripts/check-dist.ps1).
+The [verification workflow](.github/workflows/verify.yml) builds Windows release artifacts, builds the web test product on Linux, checks Rust and TypeScript, and exercises browser, workspace and collector paths. The [build script](scripts/build.ps1) also checks fixture hashes, policy assembly, archived purchases and the [offline distribution](scripts/check-dist.ps1).
 
 Run from a clean shell without live Stellar credentials or verification overrides. These commands use the locked dependencies from [How to run](#how-to-run).
 

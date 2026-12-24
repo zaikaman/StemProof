@@ -1,5 +1,7 @@
 # Standing grants acceptance
 
+> Historical Testnet acceptance record for the December 2026 deployment. Use current profile IDs and rehearsal steps from the [deployment records](../release/deployments.md) and [Marketplace quickstart](../../specs/marketplace-platform/quickstart.md).
+
 On December 17, 2026 the controlled [Stellar Testnet deployment](../release/deployments.md) completed [two fixture checkouts](../release/transactions.md) with identical mix audio. The campaign switch changes the matching file. The six-second recut reuses the first purchase.
 
 A separate [catalog checkout](https://stellar.expert/explorer/testnet/tx/fd3877155069645bb3f1dff3a0dcdfc96cfef056d7829e136db50e5f29a946de) settled at ledger 6298095 for a fee of 161,010 stroops. The run used PostgreSQL 17, local objects and a pinned exnode collector. A new signed drums listing was selected in Chromium. RPC metadata confirmed credits of 2, 3 and 4 test XLM. The signed private WAV passed offline, then failed with a different campaign while settlement remained valid.

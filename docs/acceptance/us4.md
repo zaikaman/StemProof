@@ -38,7 +38,7 @@ The immutable replay compares the real receipt, grants, source bytes and samples
 
 ## Reproduce the local checks
 
-Run from the repository root after [setup](../../specs/verify-music-licenses/quickstart.md#phase-1-setup).
+Run from the repository root after the current [install and build](../../specs/verify-music-licenses/quickstart.md#install-and-build) steps.
 
 ~~~powershell
 pnpm build

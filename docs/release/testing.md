@@ -2,6 +2,8 @@
 
 22 December 2026. Measured from the main working tree on Windows x64 with Node 24.11.1, pnpm 10.22.0 and Rust 1.93.0. CI jobs run the same suites on Windows and Linux through [Verify StemProof](../../.github/workflows/verify.yml).
 
+> The figures below are a dated quality report, not the latest run totals. Check the [successful main workflow runs](../../README.md#tests-and-reproducibility) for the commit currently being reviewed.
+
 ## Commands
 
 | Check | Command |

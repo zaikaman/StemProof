@@ -1,7 +1,9 @@
 # Implementation Plan: StemProof Music Marketplace and Production Platform
 
-**Branch:** `main` (all work stays on `main`) | **Date:** 2026-12-18 | **Spec:** [spec.md](file:///d:/RealStemProof/specs/marketplace-platform/spec.md)
-**Input:** Feature specification from `/specs/marketplace-platform/spec.md`, [research.md](file:///d:/RealStemProof/specs/marketplace-platform/research.md), [data-model.md](file:///d:/RealStemProof/specs/marketplace-platform/data-model.md), [checkout-v2-1.md](file:///d:/RealStemProof/specs/marketplace-platform/contracts/checkout-v2-1.md), and [marketplace-api.md](file:///d:/RealStemProof/specs/marketplace-platform/contracts/marketplace-api.md).
+**Branch:** `main` (all work stays on `main`) | **Date:** 2026-12-18 | **Spec:** [spec.md](spec.md)
+**Input:** [Feature specification](spec.md), [research](research.md), [data model](data-model.md), [checkout v2.1 contract](contracts/checkout-v2-1.md), and [marketplace API](contracts/marketplace-api.md).
+
+> Completed planning snapshot. Feature scope and task status are recorded below; use the [quickstart](quickstart.md), [workspace service guide](../../apps/workspace-service/README.md), and [current README](../../README.md) for the product and runnable steps.
 
 ## Summary
 

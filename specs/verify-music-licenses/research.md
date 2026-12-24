@@ -1,5 +1,7 @@
 # Phase 0 • StemProof design decisions
 
+> Historical design research from 14 December 2026. Dependency and hosting details are not current; use the [v1 plan](plan.md) only for the original build sequence and the [Marketplace quickstart](../marketplace-platform/quickstart.md) for current commands.
+
 2026-12-14 23:45+07:00 · [Feature](spec.md) · [Implementation plan](plan.md)
 
 These decisions reflect source and registry checks. No checkout, proof collection, playback or device benchmark has run. The most consequential uncertainty is whether a real three-way purchase can be verified on a second machine within the build window.

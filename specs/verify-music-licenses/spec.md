@@ -4,9 +4,11 @@
 
 **Created**: 2026-12-14 23:20+07:00
 
-**Status**: Draft
+**Status**: Historical v1 specification; superseded by Marketplace Platform
 
 **Input**: [StemProof idea](../../IDEA.md) — A producer pays three musicians in one Stellar transaction and delivers a playable WAV. A client can check the recordings, signed permissions and payments offline against an independently supplied campaign brief.
+
+> Historical v1 feature specification. Its original scope and acceptance language do not describe the full current product. See the [Marketplace Platform specification](../marketplace-platform/spec.md) and [current rehearsal](../marketplace-platform/quickstart.md).
 
 ## User Scenarios & Testing *(mandatory)*
 

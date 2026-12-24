@@ -2,6 +2,8 @@
 
 15 December 2026 · Phase 6 · Windows, Chromium and disposable PostgreSQL 17 on one host
 
+> Historical rehearsal record. The test files and managed enrollment flow described below were removed during later product changes, so the exact run is not reproducible from the current tree. Use the [Marketplace rehearsal](../../specs/marketplace-platform/quickstart.md) for current commands and behavior.
+
 ## Reproduce the local checks
 
 From the repository root after the [toolchain setup](../../specs/verify-music-licenses/quickstart.md), start Docker and run these commands in PowerShell.
@@ -16,7 +18,7 @@ pnpm demo -Check -Port 5307
 
 The final run passed typechecking, the production build, all five workspace checks and the demo check on port 5307. The full `pnpm test` run passed 77 Rust tests, 211 Vitest cases and 67 browser cases. The focused eight browser cases below are included in that total. Vite reported large chunk warnings for the hosted builds.
 
-The [service test](../../apps/workspace-service/test/collaboration.test.ts) exercises the Hono routes and PostgreSQL. The [browser setup](../../apps/workspace-service/test/journey.test.ts) builds the real site with an ephemeral issuer root, creates isolated sessions and runs the [approval journey](../../tests/live/connected.ts). HTTP requests go to the in-process service. Temporary files hold ciphertext and the test captures mail in memory. No wallet submission or external message is required.
+The original run exercised Hono routes and PostgreSQL, built the site with an ephemeral issuer root, created isolated sessions and ran an approval journey. HTTP requests went to the in-process service. Temporary files held ciphertext and the test captured mail in memory. No wallet submission or external message was required.
 
 | Check | Observed outcome |
 | --- | --- |
@@ -39,4 +41,4 @@ Use **Share request** and **Share offer** separately. Musicians open the encrypt
 - Innovation retains separate client intent, musician signatures and independent offline review. The preview cannot establish a recording match. No new Stellar settlement is claimed.
 - Code quality gains failure tests around access, retry and revision conflicts. Full encrypted snapshots trade storage and bandwidth for simpler recovery. Revocation stops future downloads. Downloaded copies remain available.
 
-No external OIDC, SMTP, S3 or protected authority credentials were configured. Browser sessions replace physical devices in this rehearsal. The [hosted test](../../tests/live/connected.spec.ts) is opt-in. Only on an approved isolated installation, set STEMPROOF_CONNECTED_TRIAL to a protected local file matching the Trial type in the journey module and run `pnpm exec playwright test --config tests/live/connected.config.ts`. It requires test-only session states, separately registered transfer keys, valid invitations, an authenticated policy and a prepared encrypted round. Keep the private input and browser state outside source control. It can send notifications. Provider delivery, crash recovery across real storage, physical devices and live payment notification remain staging checks.
+No external OIDC, SMTP, S3 or protected authority credentials were configured. Browser sessions replaced physical devices in this rehearsal. The opt-in hosted test from that revision is no longer in the current tree. Provider delivery, crash recovery across real storage, physical devices and live payment notification were staging checks, not verified outcomes.

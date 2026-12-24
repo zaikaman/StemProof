@@ -1,5 +1,7 @@
 # StemProof v1 data model
 
+> Historical v1 model. Current hosted catalog, review, sync and permission storage is described in the [Marketplace data model](../marketplace-platform/data-model.md) and [workspace service guide](../../apps/workspace-service/README.md).
+
 [Plan](plan.md) · [Signing and checkout](contracts/checkout.md) · [Media](contracts/media.md) · [Review](contracts/review.md) · [Collection](contracts/receipts.md)
 
 ## Who retains what

@@ -8,7 +8,7 @@ Run `pnpm demo -Check -Port 5344` from the prepared checkout. Run `pnpm exec pla
 | --- | --- | --- |
 | Working product | Import a local WAV, repeat it, move pan during playback, save a named version, reload and reopen Multitrack. Download the project, create an empty mix and import the file. | Browser storage can be unavailable or evicted. Check the saved indicator and keep the private project file. |
 | Innovation | Open the independent Spring brief and trusted settings in the offline verifier. Choose the two campaign WAVs and the stripped WAV in the folder checker. Change only the brief to Winter. | Eligibility switches between the two masters. Settlement still passes for both. The stripped copy alone supplies insufficient evidence. |
-| Market fit | Run the [paired trial](../research/trial-plan.md) with independent participants. Capture time, errors, assistance, reversal and willingness. | The controlled rehearsal is excluded from the sample. Do not infer adoption from a faster automated run. |
+| Market fit | Switch the independent brief offline and export the delivery evidence for a client to inspect. | This controlled rehearsal does not establish adoption or time saved. |
 | Code quality | Run the recovery, review and tamper suites. Check a wrong passphrase, wrong wallet, damaged project, duplicate import and a decision on another link's version. | Restoring private metadata never establishes payment. The final export requires independent verification against the ledger evidence. |
 
 ## Recovery on two devices

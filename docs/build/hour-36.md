@@ -23,4 +23,4 @@ Both native audits returned the expected ledger, transaction and three 20,000,00
 
 ## T056 · Second computer
 
-The [ASUS laptop run](../acceptance/us1.md#returned-laptop-results--2026-12-15-bangkok-time) on 2026-12-15 +07:00 matched the two archived proofs above (181,795 and 134,719 bytes). Both orders passed with three payments. Both crossed receipts returned WRONG_ORDER, the altered event returned INVALID_PROOF and the other network returned NETWORK_MISMATCH. No false pass. The operator confirmed disconnection throughout. The log's adapter availability flag was true at both endpoints.
+The [ASUS laptop run](../acceptance/us1.md#returned-laptop-results-2026-12-15-bangkok-time) on 2026-12-15 +07:00 matched the two archived proofs above (181,795 and 134,719 bytes). Both orders passed with three payments. Both crossed receipts returned WRONG_ORDER, the altered event returned INVALID_PROOF and the other network returned NETWORK_MISMATCH. No false pass. The operator confirmed disconnection throughout. The log's adapter availability flag was true at both endpoints.

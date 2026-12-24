@@ -1,5 +1,7 @@
 # Private recording permissions
 
+> Historical two-wallet rehearsal from 21 December 2026. Current signing and trust behavior is documented in [wallet signing](../operations/signing.md) and [trust boundaries](../operations/full-orbit-trust.md).
+
 ## Two-wallet rehearsal
 
 Use two browser profiles with distinct project-controlled wallets. Run the local workspace as described in the [README](../../README.md). The seeded demo recordings have no responding musician. Publish a new recording with the musician's own payout wallet.

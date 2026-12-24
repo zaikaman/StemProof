@@ -2,6 +2,8 @@
 
 **T193 · Live pilot on 15 December 2026.** The operator authorized one 6 test XLM payment plus its network fee. The pilot used a disposable software signer and controlled test identities on `testnet-p30-20261215`. It exercised the studio payment journal and the live Docker collector. No mainnet transaction or personal wallet was involved. The Varial approval dialog and independent human enrollment were outside this automated run.
 
+> Historical acceptance evidence and operator procedure. The profile, approval flow and pilot details below refer to that dated run and must not be used as current deployment instructions. Follow the [current Marketplace rehearsal](../../specs/marketplace-platform/quickstart.md) for the current product.
+
 ## Separate failure evidence
 
 - **RPC preflight, T046.** On 2026-12-15 the one-stroop payment to a fresh third destination failed simulation with contract error 14. No wallet signature, transaction or network fee. See the [live preflight record](../build/hour-24.md).
@@ -9,7 +11,7 @@
 
 ## T192 operator procedure
 
-Use an isolated PowerShell 7 session on main. Obtain explicit approval for the testnet payment of 6 test XLM plus the reviewed network fee. Use a dedicated payer, a fresh third destination and no other activity on these four accounts during the measurement. Start the collector with persistent storage and open Studio in testnet mode. Generate new musician and editor keys under operator control. Confirm roles, public fingerprints and payouts independently. Enroll a [dated policy](../../specs/verify-music-licenses/quickstart.md#phase-3-offline-verifier) covering the intended ledger interval. Human confirmation establishes key custody and freshness. The runner also rejects published demo signing keys.
+Use an isolated PowerShell 7 session on main. Obtain explicit approval for the testnet payment of 6 test XLM plus the reviewed network fee. Use a dedicated payer, a fresh third destination and no other activity on these four accounts during the measurement. Start the collector with persistent storage and open Studio in testnet mode. Generate new musician and editor keys under operator control. Confirm roles, public fingerprints and payouts independently. The historical run enrolled a [dated policy](../operations/trust.md) covering the intended ledger interval. Human confirmation establishes key custody and freshness. The runner also rejects published demo signing keys.
 
 Prepare two separate consented orders with identical sources, participants and destinations. Set the third price to 0.0000001 XLM for the negative case and 2 XLM for the valid case. Use 2 XLM for the other two slots in both orders. Choose **Download signed order** for each before wallet approval. Save them as `negative.json` and `order.json` alongside `policy.json` and `validators.toml` in a private directory outside the checkout. Keep encrypted keys elsewhere. Never approve the negative case in a wallet.
 

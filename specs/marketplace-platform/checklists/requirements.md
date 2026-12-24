@@ -2,7 +2,7 @@
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-18
-**Feature**: [spec.md](file:///d:/RealStemProof/specs/marketplace-platform/spec.md)
+**Feature**: [spec.md](../spec.md)
 
 ## Content Quality
 

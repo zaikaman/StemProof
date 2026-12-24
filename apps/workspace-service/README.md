@@ -1,6 +1,6 @@
-# Catalog and receipt service
+# Marketplace and workspace service
 
-Node 24 serves the signed Testnet catalog and the archive collector. Run **pnpm bindings** from the repository root before starting. Supply the variables in [the environment template](../../.env.example) through the service environment. Keep storage credentials and database URLs out of the frontend. The local checks below do not load the root environment file.
+Node 24 serves the signed Testnet catalog, private reviews, encrypted Studio sync, permissions, arrangement APIs and hosted receipt collector. Run **pnpm bindings** from the repository root before starting. Supply the variables in [the environment template](../../.env.example) through the service environment. Keep storage credentials and database URLs out of the frontend. The local checks below do not load the root environment file.
 
 ## Disposable local run
 
@@ -44,7 +44,7 @@ For the full two-minute Testnet purchase, use **--settle RUN-NAME --long-review*
 
 ## Public API
 
-The service exposes /ready, /api/v2/capabilities, /api/v2/trust, /api/v2/stems, /api/v2/stems/:id/preview, /api/v2/stems/:id/original, /api/v2/orders and /v1/receipts/:profile/:hash with an optional /bundle suffix. Publish multipart fields named metadata and audio. [The signed catalog](../../fixtures/catalog.json) shows the metadata format. Public order writes require a matching successful RPC result. Order registration excludes private terms and briefs. Producers can explicitly share them through a client review.
+The service exposes `/ready`, catalog and wallet routes under `/api/v2`, including `/api/v2/permissions`, `/api/v2/reviews`, `/api/v2/sync`, musician reports and `/api/v2/auth/nonce`. It serves receipt routes at `/v1/receipts/:profile/:hash` with an optional `/bundle` suffix. Arrangement-profile routes are mounted under `/api/v3`; `/api/v3/history` serves selected prior-profile order and original routes, and `/api/v3/supervisor` is separate. The [API contract](../../specs/marketplace-platform/contracts/marketplace-api.md) lists feature endpoints; [catalog](src/catalog.ts), [permissions](src/permissions.ts), [reviews](src/reviews.ts), [sync](src/studioSync.ts) and [routing](src/workspace.ts) are authoritative for the mounted route set. Publish multipart fields named `metadata` and `audio`. [The signed catalog](../../fixtures/catalog.json) shows metadata. Public order writes require a matching successful RPC result. Order registration excludes private terms and briefs. Producers can explicitly share them through a client review.
 
 The SQL schema only creates missing tables. Signed seeds are idempotent. R2 keys use fresh UUIDs and conditional writes. On insert failure only a new upload with no associated database row is eligible for cleanup.
 

@@ -1,5 +1,7 @@
 # Second-computer review
 
+> Historical handoff protocol from the v1 release candidate. Its archive layout and review UI predate the current kit. Use the [offline verifier steps](../../specs/verify-music-licenses/quickstart.md#offline-historical-purchase-check) for the current local example.
+
 Use a Windows x64 computer with a fresh Chromium or Edge profile and two WAV players. No editor key, wallet, account, developer tools or installation of StemProof is needed. Have each reviewer perform the review independently.
 
 1. Transfer `StemProof-Review.zip`. Obtain `StemProof-Inputs.zip` and the two expected archive hashes through a separately trusted channel. Compare both SHA-256 values using `Get-FileHash .\StemProof-*.zip` before opening the archives.
