@@ -14,7 +14,7 @@ test('Replacing a Studio preview keeps edits and checkout uses the selected camp
     await button('Browse recordings').click()
     await page.getByLabel('Musical pack').selectOption('First Session')
     for (const title of ['drums','bass']) {
-      await page.locator('.ar-record').filter({hasText:title}).getByRole('button',{name:'Add preview'}).click()
+      await page.locator('.ar-record').filter({hasText:title}).getByRole('button',{name:'Add to mix'}).click()
       await expect(page.locator('.ar-record').filter({hasText:title})).toContainText('In mix')
     }
     await button('Back to mix').click()
@@ -24,7 +24,7 @@ test('Replacing a Studio preview keeps edits and checkout uses the selected camp
     await page.locator('.ar-clip').last().click()
     await button('Find compatible').click()
     await page.getByLabel('Musical pack').selectOption('First Session')
-    await page.locator('.ar-record').filter({hasText:'keys'}).getByRole('button',{name:'Add preview'}).click()
+    await page.locator('.ar-record').filter({hasText:'keys'}).getByRole('button',{name:'Add to mix'}).click()
     await expect(page.locator('.ar-channel').last()).toContainText('keys')
     await expect(gain).toHaveValue(value)
     await button('Review licenses · 4 XLM').click()

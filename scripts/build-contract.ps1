@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Check)
+param([switch]$Check, [switch]$SkipTypecheck)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH"
@@ -42,5 +42,7 @@ if ($Check) {
 } else {
     Set-Content packages/stellar/src/generated/checkout.ts $source.TrimEnd()
 }
-pnpm --filter @stemproof/stellar typecheck
+if (!$SkipTypecheck) {
+    pnpm --filter @stemproof/stellar typecheck
+}
 Get-FileHash $wasm | Format-List

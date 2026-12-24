@@ -6,6 +6,7 @@ param(
     [switch]$InPlace,
     [switch]$CopyTarget,
     [switch]$ListOnly,
+    [string]$Profile = '',
     [ValidateRange(1, 16)]
     [int]$Jobs = 1,
     [string]$Output = 'dist/quality/mutation',
@@ -45,6 +46,7 @@ if ($ListOnly) {
     $argsList += @('--list', '--json')
 } else {
     $argsList += @('--jobs', "$Jobs", '--no-shuffle')
+    if ($Profile) { $argsList += @('--profile', $Profile) }
     if ($InPlace) { $argsList += '--in-place' }
     if ($CopyTarget) { $argsList += '--copy-target=true' }
 }

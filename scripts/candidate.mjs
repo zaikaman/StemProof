@@ -20,8 +20,8 @@ export function validArtifacts(artifacts, read) {
   })
 }
 
-const jobs = ['build-windows','build-web','rust-checks','judge-demo','vitest','playwright',
-  'workspace','mutation-rust','mutation-ts','mutation-report','collector']
+const jobs = ['build-windows','reproduce-windows','reproduce-contracts','security','build-web','rust-checks','judge-demo','vitest','playwright',
+  'coverage-report','workspace','mutation-rust','mutation-ts','collector']
 
 export const engineeringChecks = ['Contract invariants', 'Compiled arrangement contracts',
   'CLI, WASM and SDK parity', 'Independent rebuild']

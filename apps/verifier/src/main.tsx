@@ -55,6 +55,8 @@ function pageTitle(route: SiteRoute, hash: string): string {
     if (hash === '#dashboard') return 'StemProof musician dashboard'
     if (hash === '#publish') return 'StemProof publish'
     if (hash === '#projects') return 'StemProof projects'
+    if (hash === '#campaigns') return 'StemProof campaigns'
+    if (hash === '#orders') return 'StemProof orders'
     if (hash === '#library') return 'StemProof purchased library'
     if (hash === '#editor') return 'StemProof editor'
     return 'StemProof studio'

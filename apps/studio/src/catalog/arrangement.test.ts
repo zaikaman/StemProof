@@ -140,7 +140,9 @@ import { ReceiptError } from '../receipts/client'
 import {
   applyPermission,
   collect,
+  invalidateListings,
   licenseWindow,
+  listings,
   packName,
   preview,
   purchaseMix,
@@ -422,6 +424,34 @@ describe('catalog arrangement helpers', () => {
     expect(resetEdit(session as never, 0, 16).clips[0]).toMatchObject({ fadeIn: 0, fadeOut: 0 })
     expect(resetEdit(session as never, 0, 8).clips[0]).toMatchObject({ start: 0 })
     expect(resetEdit(session as never, 0, 999)).toEqual(session)
+  })
+
+  it('deduplicates in-flight listings calls, caches by query, and supports force/invalidate', async () => {
+    invalidateListings()
+    let resolveRows!: (rows: Listing[]) => void
+    const inflight = new Promise<Listing[]>((resolve) => {
+      resolveRows = resolve
+    })
+    mocks.request.mockReturnValueOnce(inflight)
+    const first = listings('checkout=1')
+    const second = listings('checkout=1')
+    expect(first).toBe(second)
+    expect(mocks.request).toHaveBeenCalledTimes(1)
+    resolveRows([listing()])
+    expect(await first).toHaveLength(1)
+    expect(await listings('checkout=1')).toHaveLength(1)
+    expect(mocks.request).toHaveBeenCalledTimes(1)
+
+    mocks.request.mockResolvedValueOnce([listing()])
+    await listings('checkout=1', true)
+    expect(mocks.request).toHaveBeenCalledTimes(2)
+
+    invalidateListings()
+    mocks.request.mockRejectedValueOnce(new Error('offline'))
+    await expect(listings('checkout=1')).rejects.toThrow('offline')
+    mocks.request.mockResolvedValueOnce([listing()])
+    expect(await listings('checkout=1')).toHaveLength(1)
+    expect(mocks.request).toHaveBeenCalledTimes(4)
   })
 
   it('renews a mix from listings and checks the saved recipe', async () => {

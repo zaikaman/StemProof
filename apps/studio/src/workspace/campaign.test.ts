@@ -25,6 +25,24 @@ test('identical labels never merge other campaigns or recipients', () => {
   ]
   expect(groupCampaigns([], [], orders)).toHaveLength(3)
 })
+test('typing client and campaign without a brief or checkout never creates a campaign', () => {
+  const unbriefedDraft = {
+    id: 'draft-1',
+    name: 'Untitled mix',
+    licensing: {
+      client: 'Acme',
+      campaign: 'Draft Launch',
+      ids: { campaignId: 'e'.repeat(64), recipientId: 'f'.repeat(64) },
+    },
+  }
+  expect(groupCampaigns([], [unbriefedDraft as never], [])).toHaveLength(0)
+
+  const linkedOrder = { ...purchase, brief: { ...brief, campaignId: 'e'.repeat(64), recipientId: 'f'.repeat(64) } }
+  const grouped = groupCampaigns([], [unbriefedDraft as never], [linkedOrder])
+  expect(grouped).toHaveLength(1)
+  expect(grouped[0]!.mixes).toHaveLength(1)
+})
+
 test('only settled external payments count, in integer stroops by wallet', () => {
   const result = payments([purchase, { ...purchase, state: 'failed' }, { ...purchase, state: 'pending' }])
   expect(result.spent).toBe(80000000n)

@@ -84,7 +84,7 @@ test('keep local picture through catalog audition and payout review', async ({ p
     await page.getByRole('button', { name:'Browse recordings' }).click()
     await page.getByLabel('Musical pack').selectOption('First Session')
     for (let i=1; i<=3; i++) {
-      await page.getByRole('button', { name:'Add preview', exact:true }).first().click()
+      await page.getByRole('button', { name:'Add to mix', exact:true }).first().click()
       await expect(page.getByRole('button', { name:'In mix', exact:true })).toHaveCount(i)
     }
     await page.getByRole('button', { name:'Back to mix' }).click()

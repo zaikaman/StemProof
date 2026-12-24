@@ -184,7 +184,7 @@ describe('Marketplace', () => {
 
     // Channel pills.
     fireEvent.click(screen.getByRole('button', { name: 'Stereo' }))
-    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('checkout=1')))
+    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('checkout=1'), false))
     expect(screen.getByText('Bright Keys')).toBeTruthy()
     await waitFor(() => expect(screen.queryByText('Warm Drums')).toBeNull())
     fireEvent.click(screen.getByRole('button', { name: 'All' }))
@@ -207,10 +207,10 @@ describe('Marketplace', () => {
     fireEvent.change(screen.getByLabelText('Max price (XLM)'), { target: { value: '5' } })
     fireEvent.click(screen.getByLabelText('Gain'))
     expect(screen.getByLabelText('Gain')).toBeTruthy()
-    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('genre=Electronic')), { timeout: 2000 })
-    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('bpmMin=90')), { timeout: 2000 })
-    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('key=C+major')), { timeout: 2000 })
-    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('priceMax=50000000')), { timeout: 2000 })
+    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('genre=Electronic'), false), { timeout: 2000 })
+    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('bpmMin=90'), false), { timeout: 2000 })
+    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('key=C+major'), false), { timeout: 2000 })
+    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('priceMax=50000000'), false), { timeout: 2000 })
 
     // Invalid BPM filter message and reset.
     fireEvent.change(screen.getByLabelText('Min BPM'), { target: { value: '200' } })
@@ -225,7 +225,7 @@ describe('Marketplace', () => {
 
     // Search debounce.
     fireEvent.change(screen.getByLabelText('Search stems'), { target: { value: 'warm' } })
-    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('q=warm')), { timeout: 2000 })
+    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('q=warm'), false), { timeout: 2000 })
 
     // Sorting and layout.
     const sort = screen.getByLabelText('Sort stems') as HTMLSelectElement
@@ -257,11 +257,11 @@ describe('Marketplace', () => {
     expect(mocks.audition.stop).toHaveBeenCalled()
 
     // Favorites and failures.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Saved' })[0]!)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Warm Drums from favorites' }))
     await waitFor(() => expect(mocks.toggleFavorite).toHaveBeenCalledWith(rows[0]!.id))
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Save' }).length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save Warm Drums to favorites' })).toBeTruthy())
     mocks.toggleFavorite.mockRejectedValueOnce(new Error('quota'))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0]!)
+    fireEvent.click(screen.getByRole('button', { name: 'Save Warm Drums to favorites' }))
     await screen.findByText('Could not save favorites. Check browser storage.')
 
     // Collect dialog toggles existing collections and creates an inline collection.
@@ -348,7 +348,7 @@ describe('Marketplace', () => {
     fireEvent.submit(second.closest('form')!)
     await screen.findByText('Duplicate collection')
 
-    // Inline collection create error inside card dialog.
+    // Inline collection create error is scoped to the card dialog.
     fireEvent.click(screen.getByRole('tab', { name: /All stems/ }))
     await screen.findByText('Warm Drums')
     fireEvent.click(screen.getAllByRole('button', { name: /Collect/ })[0]!)
@@ -358,12 +358,16 @@ describe('Marketplace', () => {
     fireEvent.change(inline, { target: { value: 'Focus' } })
     fireEvent.submit(inline.closest('form')!)
     await screen.findByText('Inline duplicate')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.click(screen.getAllByRole('button', { name: /Collect/ })[1]!)
+    await screen.findByRole('dialog')
+    expect(screen.queryByText('Inline duplicate')).toBeNull()
 
     // Favorites view and empty state.
     mocks.toggleFavorite.mockResolvedValue(false)
     fireEvent.keyDown(document, { key: 'Escape' })
-    fireEvent.click(screen.getAllByRole('button', { name: 'Saved' })[0]!)
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Save' }).length).toBeGreaterThan(0))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Warm Drums from favorites' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save Warm Drums to favorites' })).toBeTruthy())
     fireEvent.click(screen.getByRole('tab', { name: /Favorites \(0\)/ }))
     await screen.findByText('No saved favorite stems match')
     fireEvent.click(screen.getByRole('button', { name: 'Browse all stems' }))
@@ -378,19 +382,16 @@ describe('Marketplace', () => {
 
   it('reloads after catalog errors and shows empty filtered results', async () => {
     mocks.listings.mockRejectedValueOnce(new Error('Catalog offline'))
-    // Baseline load succeeds, filtered search fails first.
-    mocks.listings.mockImplementation(async (query?: string) => {
-      if (query) throw Error('Catalog offline')
-      return rows
-    })
     render(
       <Marketplace projectName="" inStudio={[]} wallet={wallet} browsing />,
     )
     await screen.findByText('Catalog offline')
-    expect(screen.getByRole('link', { name: 'Add to Studio' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Browse for Studio' })).toBeTruthy()
+    expect(mocks.listings).toHaveBeenCalledTimes(1)
     mocks.listings.mockResolvedValue([])
     fireEvent.click(screen.getByRole('button', { name: 'Reload marketplace' }))
     await screen.findByText('No stems match these filters')
+    expect(mocks.listings).toHaveBeenLastCalledWith('checkout=1', true)
     // Filter state active when empty and reset button present.
     fireEvent.change(screen.getByLabelText('Search stems'), { target: { value: 'zzz' } })
     await screen.findByText('No stems match these filters')

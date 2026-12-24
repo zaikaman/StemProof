@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { relative, resolve } from 'node:path'
@@ -184,34 +185,34 @@ if (existsSync(rawDir)) {
   for (const file of readdirSync(rawDir)) {
     const entries = JSON.parse(readFileSync(resolve(rawDir, file), 'utf8'))
     for (const entry of entries) {
-      const list = byScript.get(entry.key) ?? []
+      // Share source bytes without combining coverage from distinct page URLs.
+      const group = entry.key + ':' + entry.url
+      const list = byScript.get(group) ?? []
       list.push({ scriptId: entry.key, url: entry.url, functions: entry.functions })
-      byScript.set(entry.key, list)
+      byScript.set(group, list)
     }
   }
 }
 const browserByFile = new Map()
 let convertedScripts = 0
-for (const [key, scripts] of byScript) {
-  const cacheFile = resolve(scriptsDir, key + '.json')
-  if (!existsSync(cacheFile)) {
-    console.warn('Missing browser script cache for ' + scripts[0].url)
-    continue
-  }
-  const cached = JSON.parse(readFileSync(cacheFile, 'utf8'))
-  const map = decodeInlineMap(cached.source)
+for (const scripts of byScript.values()) {
+  const { scriptId: key, url: scriptUrl } = scripts[0]
+  if (!/^[a-f0-9]{64}$/.test(key)) throw Error('Invalid browser script key')
+  const source = readFileSync(resolve(scriptsDir, key + '.js'), 'utf8')
+  if (hash('sha256', source) !== key) throw Error('Browser script content mismatch for ' + scriptUrl)
+  const map = decodeInlineMap(source)
   if (!map) {
-    console.warn('Missing inline source map for ' + cached.url)
+    console.warn('Missing inline source map for ' + scriptUrl)
     continue
   }
-  normalizeMap(map, cached.url)
+  normalizeMap(map, scriptUrl)
   const coverage = mergeScriptCovs(scripts)
-  const url = cached.url.startsWith('file:')
-    ? cached.url
+  const url = scriptUrl.startsWith('file:')
+    ? scriptUrl
     : pathToFileURL(resolve(root, 'dist/browser-script.js')).href
   const converted = await convert({
-    code: cached.source,
-    ast: parseAstAsync(cached.source),
+    code: source,
+    ast: parseAstAsync(source),
     coverage: { url, functions: coverage.functions },
     sourceMap: map,
   })

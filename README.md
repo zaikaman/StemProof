@@ -33,7 +33,7 @@ The [verified baseline at `32f69ce`](https://github.com/zaikaman/StemProof/actio
 | Reproducible builds and browser journeys | [Verify workflow](.github/workflows/verify.yml), [quality harness](scripts/quality.mjs) | [Quality tests](scripts/quality.test.mjs), [browser journeys](tests/e2e) | [Verified baseline](https://github.com/zaikaman/StemProof/actions/runs/51518610465/attempts/1), `report.json` |
 | Mutation gates on critical logic | [Mutation merger](scripts/mutation-merge.mjs), [Stryker config](stryker.config.mjs) | [Merge tests](scripts/mutation-merge.test.mjs) | `stemproof-mutation-<sha>` |
 
-For newer revisions, match the run SHA to your checkout. The **quality-report** summary shows compiled contract checks and separate mutation results for contracts, selected Rust modules and Studio. It checks whether two builds in different directories on the same Windows runner produced identical bytes and whether the downloaded `stemproof-build` artifact matches the manifest for all eight outputs and both lockfiles.
+For newer revisions, match the run SHA to your checkout. The **quality-report** summary shows compiled contract checks and separate mutation results for contracts, selected Rust modules and Studio. It checks whether independent Windows jobs with opposite Git line-ending settings produced identical bytes and whether the downloaded `stemproof-build` artifact matches the manifest for all eight outputs and both lockfiles.
 
 ## See the difference
 

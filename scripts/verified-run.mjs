@@ -1,5 +1,6 @@
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { resolve } from 'node:path'
+import { promisify } from 'node:util'
 
 export function verifiedRun(sha, main, run, repository, trigger) {
   if (!/^[a-f0-9]{40}$/.test(sha) || sha !== main || run?.head_sha !== sha ||
@@ -12,7 +13,11 @@ export function verifiedRun(sha, main, run, repository, trigger) {
 
 if (resolve(process.argv[1] ?? '') === import.meta.filename) {
   const { GITHUB_REPOSITORY: repo, HEAD_SHA: sha, VERIFY_TRIGGER: trigger } = process.env
-  const api = path => JSON.parse(execFileSync('gh',['api','repos/' + repo + '/' + path],{encoding:'utf8'}))
-  const latest = api('actions/workflows/verify.yml/runs?branch=main&head_sha=' + sha + '&per_page=1')
-  console.log(verifiedRun(sha,api('commits/main').sha,latest.workflow_runs[0],repo,trigger))
+  const run = promisify(execFile)
+  const api = async path => JSON.parse((await run('gh', ['api', 'repos/' + repo + '/' + path])).stdout)
+  const [latest, main] = await Promise.all([
+    api('actions/workflows/verify.yml/runs?branch=main&head_sha=' + sha + '&per_page=1'),
+    api('commits/main'),
+  ])
+  console.log(verifiedRun(sha, main.sha, latest.workflow_runs[0], repo, trigger))
 }

@@ -14,6 +14,7 @@ import {
   toggleStemInCollection,
   type StemCollection,
 } from '../marketplace/favorites'
+import { parseXlm } from '../orders/money'
 import { isPreviewOnly } from './api'
 import { editRights, packName, previewUrl, type Listing } from './arrangement'
 import { RecordingRow } from './RecordingRow'
@@ -65,6 +66,16 @@ export function Catalog({
       .catch(() => report('Could not load your saved recordings.'))
   }, [])
   const group = collections.find((item) => item.id === collection)
+  const trimmedPrice = price.trim()
+  let maxStroops: bigint | undefined
+  let priceInvalid = false
+  if (trimmedPrice) {
+    try {
+      maxStroops = parseXlm(trimmedPrice)
+    } catch {
+      priceInvalid = true
+    }
+  }
   const matches = rows
     .filter(
       (r) =>
@@ -75,7 +86,7 @@ export function Catalog({
         (!group || group.stemIds.includes(r.id)) &&
         (!saved || favorites.includes(r.id)) &&
         (!stereo || r.channels === 2) &&
-        (!price || r.grant.payee === account || Number(r.grant.minPrice) <= Number(price) * 1e7) &&
+        (!trimmedPrice || priceInvalid || r.grant.payee === account || BigInt(r.grant.minPrice) <= maxStroops!) &&
         (rights & r.grant.allowedFlags) === rights,
     )
     .filter((r) => [r.title, r.artistName, r.genre, r.musicalKey, ...(r.tags ?? [])].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
@@ -203,13 +214,14 @@ export function Catalog({
           Maximum XLM
           <input
             className="sp-input"
-            min="0"
-            step="any"
-            type="number"
+            type="text"
+            inputMode="decimal"
+            placeholder="Any"
             value={price}
             onChange={(e) => max(e.target.value)}
           />
         </label>
+        {priceInvalid && <span role="status" className="sg-field-error">Enter a valid XLM limit.</span>}
       </details>
       {error && <p role="alert">{error}</p>}
       {selected.length >= 16 && <p>All 16 licenses are in use. Remove a recording to add another.</p>}
@@ -289,7 +301,7 @@ export function Catalog({
                 ) : (
                   <>
                     <IconPlus size={14} />
-                    {unavailable ? 'Preview only' : start ? 'Add to project' : 'Add preview'}
+                    {unavailable ? 'Preview only' : 'Add to mix'}
                   </>
                 )}
               </button>

@@ -13,6 +13,7 @@ import {
 } from '@stemproof/ui'
 import { formats } from './audioConvert'
 import { formatDb } from '../audio/levels'
+import { parseXlm } from '../orders/money'
 import { RecordingCover } from './RecordingCover'
 import { editRights } from './arrangement'
 import { seconds } from '../timeline/ArrangementLane'
@@ -130,7 +131,17 @@ export function PublishRecording({
   const progress = totalSec > 0 ? Math.max(0, Math.min(1, currentTime / totalSec)) : 0
   const agreementBytes = new TextEncoder().encode(agreement).length
   const requiredMissing = required > 3 ? required & ~(selectedRights | 3) : 0
-  const hasPrice = Boolean(price.trim() && Number(price) > 0)
+  const trimmedPrice = price.trim()
+  let priceError = ''
+  if (!trimmedPrice) {
+    priceError = 'Enter a price greater than 0 XLM.'
+  } else {
+    try {
+      if (parseXlm(trimmedPrice) <= 0n) priceError = 'Enter a price greater than 0 XLM.'
+    } catch (e) {
+      priceError = e instanceof Error ? e.message : 'Enter a valid XLM price.'
+    }
+  }
   const hasWindow = Boolean(endDate && Date.parse(endDate + 'T00:00:00Z') > Date.now())
   const hasIdentity = Boolean(artist.trim())
   const hasWallet = walletAccount !== undefined || layout === 'modal'
@@ -143,8 +154,8 @@ export function PublishRecording({
       setStepError('Enter an artist or credit name.')
       return
     }
-    if (!hasPrice) {
-      setStepError('Enter a price greater than 0 XLM.')
+    if (priceError) {
+      setStepError(priceError)
       return
     }
     if (!hasWindow) {
@@ -215,7 +226,7 @@ export function PublishRecording({
                   <input
                     name="wav"
                     type="file"
-                    aria-label="Choose audio"
+                    aria-label={source ? 'Change recording' : 'Choose recording'}
                     accept={formats}
                     required
                     onChange={(e) => pickFile(e.target.files?.[0])}
@@ -247,7 +258,7 @@ export function PublishRecording({
                       <input
                         name="wav"
                         type="file"
-                        aria-label="Choose audio"
+                        aria-label="Replace file"
                         accept={formats}
                         required={false}
                         onChange={(e) => pickFile(e.target.files?.[0])}
@@ -533,7 +544,7 @@ export function PublishRecording({
       {currentStage === 'terms' && (
         <div className="pub-section-card">
           <input type="hidden" name="artist" value={artist} />
-          <input type="hidden" name="price" value={price} />
+          <input type="hidden" name="price" value={trimmedPrice} />
           <input type="hidden" name="end" value={endDate} />
           <input type="hidden" name="genre" value={genre} />
           <input type="hidden" name="bpm" value={tempo} />

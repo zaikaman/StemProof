@@ -16,7 +16,7 @@ test('musician can publish and unlist a recording while historical payouts and o
     await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
     await page.goto('http://localhost/#publish')
     const dialog = page.getByRole('region', { name: 'Publish recording' })
-    await dialog.getByLabel('Choose audio').setInputFiles({name:'drums.wav', mimeType:'audio/wav',buffer:readFileSync('fixtures/audio/drums.wav')})
+    await dialog.getByLabel('Choose recording').setInputFiles({name:'drums.wav', mimeType:'audio/wav',buffer:readFileSync('fixtures/audio/drums.wav')})
     await expect(dialog.getByText(/Original PCM preserved/)).toBeVisible()
     await dialog.getByRole('button', { name: 'Continue to details' }).click()
     await dialog.getByLabel('Artist', {exact:true}).fill('Mira')

@@ -33,7 +33,7 @@ for (const rule of headers) {
 }
 headers.push(
   // Only the backend knows whether a preview succeeded. Never stamp errors immutable.
-  { source: '/api/:path((?!v2/stems/[^/]+/(?:preview|audio)$).*)', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
+  { source: '/api/:path((?!v2/stems/[^/]+/(?:preview|audio)$|v3/stems/[^/]+/preview$).*)', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
   { source: '/api/v2/capabilities', headers: [{ key: 'Cache-Control', value: 'public, max-age=300' }] },
 )
 const config = {

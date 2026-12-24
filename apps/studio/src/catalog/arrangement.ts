@@ -84,10 +84,27 @@ export type Saved = {
   titles?: string[]
   projectId?: string
 }
-export async function listings(query = 'checkout=1'): Promise<Listing[]> {
-  const rows: Listing[] = await request('stems?' + query, undefined, 'GET', api)
-  for (const row of rows) validateListing(row)
-  return rows
+const LISTINGS_TTL_MS = 15_000
+const listingsCache = new Map<string, { at: number; promise: Promise<Listing[]> }>()
+export function invalidateListings() {
+  listingsCache.clear()
+}
+export function listings(query = 'checkout=1', force = false): Promise<Listing[]> {
+  const now = Date.now()
+  if (!force) {
+    const hit = listingsCache.get(query)
+    if (hit && now - hit.at <= LISTINGS_TTL_MS) return hit.promise
+  }
+  const pending = (async (): Promise<Listing[]> => {
+    const rows: Listing[] = await request('stems?' + query, undefined, 'GET', api)
+    for (const row of rows) validateListing(row)
+    return rows
+  })()
+  pending.catch(() => {
+    if (listingsCache.get(query)?.promise === pending) listingsCache.delete(query)
+  })
+  listingsCache.set(query, { at: now, promise: pending })
+  return pending
 }
 export function validateListing(row: Listing) {
   const g = row.grant
@@ -169,6 +186,7 @@ export async function publishRecording(
   )
   form.set('audio', file)
   await request('stems', form, 'POST', api)
+  invalidateListings()
 }
 
 export function licenseWindow(stems: Listing[]) {
@@ -262,7 +280,7 @@ export async function purchaseMix(
   const { ledger } = await checkFunding(purchase, candidate, net)
   if (ledger + 2 > JSON.parse(new TextDecoder().decode(setup.policy)).lastLedger)
     throw Error('Refresh the trust policy before checkout.')
-  const current = await listings()
+  const current = await listings('checkout=1', true)
   if (originals.some((s) => !current.some((x) => x.id === s.id && x.grantSignature === s.grantSignature)))
     throw Error('A listing changed. Refresh the catalog.')
   const saved: Saved = {
@@ -529,7 +547,7 @@ export function resetEdit(session: Session, index: number, bit: number): Session
 }
 
 export async function renewMix(row: Saved): Promise<Session> {
-  const rows = await listings()
+  const rows = await listings('checkout=1', true)
   const sources = []
   for (const item of row.order.purchase.items) {
     const match = rows.find((r) => r.grant.source === item.source && r.grant.payee === item.payee)

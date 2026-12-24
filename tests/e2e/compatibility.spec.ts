@@ -28,7 +28,7 @@ test('Studio analyses a recording before publishing and preserves artist edits',
     await workspaceHost(page,app)
     await page.goto('http://localhost/#publish')
     const dialog = page.getByRole('region', { name: 'Publish recording' })
-    await dialog.getByLabel('Choose audio').setInputFiles({
+    await dialog.getByLabel('Choose recording').setInputFiles({
       name:'chords.wav',mimeType:'audio/wav',buffer:Buffer.from(generateRhythmicAMinorWav())
     })
     await expect(dialog.getByText(/Local estimate/)).toBeVisible()
@@ -38,7 +38,7 @@ test('Studio analyses a recording before publishing and preserves artist edits',
     await expect(dialog.getByLabel('BPM')).toHaveValue('120')
     await expect(dialog.getByLabel('Key',{exact:true})).not.toHaveValue('')
     await dialog.getByRole('button', { name: 'Back to audio' }).click()
-    await dialog.getByLabel('Choose audio').setInputFiles({
+    await dialog.getByLabel('Replace file').setInputFiles({
       name:'chords.wav',mimeType:'audio/wav',buffer:Buffer.from(generateRhythmicAMinorWav())
     })
     await expect(dialog.getByText(/Local estimate/)).toBeVisible()

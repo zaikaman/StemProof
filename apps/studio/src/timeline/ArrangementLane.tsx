@@ -4,6 +4,8 @@ import { IconLayers, IconTrash } from '@stemproof/ui'
 import { getLimits, type Recording, type Placement, type Session, type Channel } from '../audio/arrange'
 
 export const seconds = (frames: number) => Number((frames / 48000).toFixed(6))
+const displaySeconds = (frames: number) =>
+  Number.isInteger(frames / 48) ? frames / 48000 : Number((frames / 48000).toFixed(2))
 const peaks = new WeakMap<Recording, Int16Array>()
 const block = 128
 
@@ -97,7 +99,8 @@ function TimeField({
         step="any"
         min={0}
         max={seconds(max)}
-        value={draft ?? seconds(frames)}
+        title={seconds(frames) + ' s'}
+        value={draft ?? displaySeconds(frames)}
         onBlur={() => setDraft(undefined)}
         onChange={(e) => {
           setDraft(e.target.value)

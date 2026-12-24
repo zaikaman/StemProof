@@ -56,7 +56,7 @@ export function scan(mode) {
   }
   const exceptions = JSON.parse(read('scripts/audit-exceptions.json'))
   const pnpm = advisory('pnpm', () => run('pwsh',['-NoProfile','-Command','pnpm audit --json; exit $LASTEXITCODE']), exceptions)
-  const cargo = advisory('cargo', () => run('cargo',['audit','--file','Cargo.lock','--json']), exceptions)
+  const cargo = advisory('cargo', () => run('cargo-audit',['audit','--file','Cargo.lock','--json']), exceptions)
   const findings = [...(pnpm.findings ?? []), ...(cargo.findings ?? [])]
   if (findings.some(f => !resolved(f,locks))) throw Error('Audit does not match lockfile')
   const cache = 'target/security/open.json'

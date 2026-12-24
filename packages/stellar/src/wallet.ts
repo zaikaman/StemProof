@@ -3,6 +3,7 @@ import { Buffer } from 'buffer'
 import { TESTNET } from './deployment.ts'
 import { checkNetwork, rpcServer } from './network.ts'
 import { CheckoutError, type WalletNetworkInfo } from './errors.ts'
+import { connectSessionWallet } from './sessionWallet.ts'
 
 export type WalletId = 'session' | 'varial' | 'xbull' | 'lobstr' | 'hana' | 'albedo'
 
@@ -225,7 +226,6 @@ export async function connectWallet(
   walletId: WalletId = 'varial',
 ): Promise<PayoutWallet> {
   if (walletId === 'session') {
-    const { connectSessionWallet } = await import('./sessionWallet.ts')
     return connectSessionWallet(onChange)
   }
   const id = ++generation

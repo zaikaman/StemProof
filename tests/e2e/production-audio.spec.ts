@@ -7,16 +7,17 @@ const studio = pathToFileURL('dist/product/studio/index.html').href
 test('normalizes production recordings, preserves PCM and rejects excess duration', async ({ page }) => {
   test.setTimeout(60000)
   await page.goto(studio + '#publish')
-  const input = page.getByLabel('Choose audio')
-  const upload = (bytes: Uint8Array) => input.setInputFiles({ name: 'take.wav', mimeType: 'audio/wav', buffer: Buffer.from(bytes) })
-  await upload(generateStereoWav(45))
+  const input = page.getByLabel('Choose recording')
+  const replace = page.getByLabel('Replace file')
+  const upload = (bytes: Uint8Array) => replace.setInputFiles({ name: 'take.wav', mimeType: 'audio/wav', buffer: Buffer.from(bytes) })
+  await input.setInputFiles({ name: 'take.wav', mimeType: 'audio/wav', buffer: Buffer.from(generateStereoWav(45)) })
   await expect(page.getByText(/Converted to mono PCM16.*45.00 s/)).toBeVisible()
   const levels = page.getByLabel('Recording levels')
   await expect(levels).toBeVisible()
   await expect(levels).toContainText('RMS')
   await expect(levels).toContainText('dBFS')
   for (const ext of ['flac', 'aiff', 'mp3', 'ogg']) {
-    await input.setInputFiles('tests/setup/audio/tone.' + ext)
+    await replace.setInputFiles('tests/setup/audio/tone.' + ext)
     await expect(page.getByText(/Converted to mono PCM16.*0\.2\d s/)).toBeVisible()
     await expect(levels).toContainText(/−2[01]\.\d dBFS/)
   }

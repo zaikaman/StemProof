@@ -72,7 +72,7 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
             type="file"
             className="sr-only"
             data-testid={kind}
-            aria-label={labels[kind]}
+            aria-label={(file ? shortLabels[kind] : 'Open ' + shortLabels[kind].toLowerCase()) + ' (' + labels[kind] + ')'}
             accept={kind === 'validators' ? '.toml,text/plain' : '.json,application/json'}
             onChange={(event) => {
               const picked = event.target.files?.[0]
@@ -146,7 +146,7 @@ export function TrustToolbar({ session, brief }: { session: Selection; brief?: b
             <input
               type="file"
               className="sr-only"
-              aria-label="Review kit"
+              aria-label={policy && validators ? 'Replace review kit' : 'Open review kit'}
               accept=".spteam"
               onChange={async (e) => {
                 const file = e.target.files?.[0]

@@ -30,7 +30,7 @@ export function MixRecovery({
           const form = e.currentTarget
           const data = new FormData(form, (e.nativeEvent as SubmitEvent).submitter)
           const password = String(data.get('password'))
-          const file = data.get('backup') as File
+          const file = data.get('backup')
           const order = orders.find((o) => o.txHash === data.get('order'))
           wait(true)
           status('')
@@ -38,7 +38,7 @@ export function MixRecovery({
             if (order) {
               download('purchase-' + order.txHash.slice(0, 12) + '.sporder', await backupMix(order, password))
               status('Keep the recovery file and passphrase separately.')
-            } else if (file.name) {
+            } else if (file instanceof File && file.name) {
               await restoreMix(file, password, account)
               await refresh()
               status('Order restored. Resume delivery to check payment without paying again.')

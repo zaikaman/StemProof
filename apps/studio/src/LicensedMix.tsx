@@ -137,8 +137,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
     } else if (active && requested !== null) open('orders')
     else if (active && browsing) {
       open('browse')
-      show([])
-      void refresh()
+      void run(async () => show(await listings()), 'Loading catalog…')
     } else {
       protect('')
       setPanel(undefined)
@@ -229,7 +228,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
       wait(false)
     }
   }
-  const refresh = () => run(async () => show(await listings()), 'Checking catalog signatures…')
+  const refresh = () => run(async () => show(await listings('checkout=1', true)), 'Checking catalog signatures…')
   function submit(form: HTMLFormElement, required: number, file: File) {
     const data = new FormData(form)
     void run(async () => {
@@ -1097,6 +1096,11 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                                         replaceAt(undefined)
                                         setLocal(undefined)
                                         setPanel(undefined)
+                                        return
+                                      }
+                                      if (requestedRecording) {
+                                        setPanel(undefined)
+                                        location.replace('#studio')
                                       }
                                     },
                                     'Adding ' + row.title + '…',
@@ -1110,7 +1114,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                                 {browsing ? <button className={primary} onClick={() => {
                                   setPanel(undefined)
                                   location.replace('#studio')
-                                }}>Open project</button> : <Dialog.Close className={primary}>Back to mix</Dialog.Close>}
+                                }}>Open mix</button> : <Dialog.Close className={primary}>Back to mix</Dialog.Close>}
                               </div>
                             </>
                           )}

@@ -256,6 +256,27 @@ test('private studio sync authenticates, stores objects, resolves revisions, exp
     expect(files.has('studio/' + objectId + '.stpf')).toBe(false)
     expect((await sql`select * from studio_objects where id=${objectId}`).length).toBe(0)
     expect((await sql`select * from studio_sessions where wallet=${uploadPair.publicKey()}`).length).toBe(0)
+
+    const failingStorage = {
+      ...storage,
+      async put(key: string, data: Uint8Array) {
+        if (key.startsWith('studio/')) throw Error('simulated write failure')
+        return storage.put(key, data)
+      },
+    }
+    const failingApp = studioSync(sql, failingStorage)
+    const retrySession = await signIn(sql, failingApp, uploadPair)
+    expect((await failingApp.request('/objects', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + retrySession },
+      body: 'upload that fails storage put '.repeat(2),
+    })).status).toBe(500)
+    expect((await sql`select * from studio_objects where wallet=${uploadPair.publicKey()} and not ready`).length).toBe(0)
+
+    const orphanId = '00000000-0000-4000-8000-000000000099'
+    await sql`insert into studio_objects(id,wallet,bytes,ready,discard_after) values (${orphanId},${uploadPair.publicKey()},64,false,null)`
+    await pruneStudio(sql, storage)
+    expect((await sql`select * from studio_objects where id=${orphanId}`).length).toBe(0)
   } finally {
     await db.close()
   }

@@ -164,7 +164,7 @@ vi.mock('@stemproof/ui', () => {
     Root: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     Portal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     Overlay: () => null,
-    Content: ({ children, ...props }: { children: React.ReactNode } & Record<string, unknown>) => (
+    Content: ({ children, onCloseAutoFocus: _onCloseAutoFocus, ...props }: { children: React.ReactNode; onCloseAutoFocus?: unknown } & Record<string, unknown>) => (
       <div {...(props as object)}>{children}</div>
     ),
     Title: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,

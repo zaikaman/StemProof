@@ -253,10 +253,34 @@ describe('MixLicense Catalog', () => {
 
     // Unavailable rows are preview-only; add and start actions.
     expect((screen.getAllByRole('button', { name: 'Preview only' })[0] as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add to project' })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add to mix' })[0]!)
     expect(mocks.add).toHaveBeenCalledWith(rows[0])
     fireEvent.click(screen.getAllByRole('button', { name: 'New project' })[0]!)
     expect(mocks.start).toHaveBeenCalledWith(rows[0])
+  })
+
+  it('filters Maximum XLM using exact stroops (no float precision drift)', () => {
+    const base = listing('exact') as Record<string, unknown>
+    const exact = listing('exact', {
+      title: 'Exact 1.15 XLM',
+      grant: { ...(base.grant as Record<string, unknown>), minPrice: '11500000' },
+    })
+    render(
+      <Catalog
+        rows={[exact]}
+        reload={mocks.reload}
+        add={mocks.add}
+        account="other"
+        selected={[]}
+        loading={false}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Maximum XLM'), { target: { value: '1.15' } })
+    expect(screen.getByText('Exact 1.15 XLM')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Maximum XLM'), { target: { value: '1.1499999' } })
+    expect(screen.queryByText('Exact 1.15 XLM')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Maximum XLM'), { target: { value: '1.15000001' } })
+    expect(screen.getByText('Enter a valid XLM limit.')).toBeTruthy()
   })
 
   it('pages the catalog and changes the page size', async () => {
@@ -332,7 +356,7 @@ describe('MixLicense PublishRecording', () => {
     expect(dropzone.getAttribute('data-drag')).toBe('true')
     fireEvent.dragLeave(dropzone)
     expect(dropzone.getAttribute('data-drag')).toBeNull()
-    fireEvent.change(screen.getByLabelText('Choose audio'), { target: { files: [file()] } })
+    fireEvent.change(screen.getByLabelText('Choose recording'), { target: { files: [file()] } })
     await screen.findByRole('region', { name: 'Mastering deck' })
     expect(mocks.importRecording).toHaveBeenCalled()
     expect(mocks.analyzeAudio).toHaveBeenCalled()
@@ -434,7 +458,7 @@ describe('MixLicense PublishRecording', () => {
         onConnectWallet={mocks.onConnectWallet}
       />,
     )
-    fireEvent.change(screen.getByLabelText('Choose audio'), { target: { files: [file()] } })
+    fireEvent.change(screen.getByLabelText('Choose recording'), { target: { files: [file()] } })
     await screen.findByRole('region', { name: 'Mastering deck' })
     expect(mocks.analyzeAudio.mock.calls[0]![0]).toEqual(new Int16Array([1000, -1000, 2000, -2000]))
     expect(new Uint8Array(sourcePcm.buffer)).toEqual(originalBytes)
@@ -510,5 +534,34 @@ describe('MixLicense PublishRecording', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Audio' }))
     expect(mocks.onStageChange).toHaveBeenCalledWith('audio')
     expect(screen.getByText('Release details & pricing')).toBeTruthy()
+  })
+
+  it('rejects invalid XLM decimals and scientific notation before advancing to terms', () => {
+    render(
+      <PublishRecording
+        layout="modal"
+        stage="details"
+        onStageChange={mocks.onStageChange}
+        submit={mocks.submit}
+        action={<button type="submit">Publish</button>}
+        original={file('original.wav')}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Artist'), { target: { value: 'Mira' } })
+    fireEvent.change(document.querySelector('input[name="end"]')!, { target: { value: '2035-01-01' } })
+
+    fireEvent.change(screen.getByLabelText(/Price in Testnet XLM/), { target: { value: '1.12345678' } })
+    fireEvent.click(screen.getByRole('button', { name: /Continue to rights/ }))
+    expect(screen.getByRole('alert').textContent).toContain('seven decimal')
+    expect(mocks.onStageChange).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText(/Price in Testnet XLM/), { target: { value: '1e-5' } })
+    fireEvent.click(screen.getByRole('button', { name: /Continue to rights/ }))
+    expect(screen.getByRole('alert').textContent).toContain('seven decimal')
+    expect(mocks.onStageChange).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText(/Price in Testnet XLM/), { target: { value: '1.15' } })
+    fireEvent.click(screen.getByRole('button', { name: /Continue to rights/ }))
+    expect(mocks.onStageChange).toHaveBeenCalledWith('terms')
   })
 })

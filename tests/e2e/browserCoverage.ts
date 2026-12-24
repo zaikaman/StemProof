@@ -7,6 +7,7 @@ const SCOPED = /(?:^|\/)(?:(?:apps|packages|sdk)\/|(?:studio|verifier|workspace-
 const root = resolve('target/browser-coverage')
 const rawDir = resolve(root, 'raw')
 const scriptsDir = resolve(root, 'scripts')
+// A test server can reuse a URL for different bundles, including /entry.js.
 const scopedCache = new Map<string, boolean>()
 
 type FunctionRange = { startOffset: number; endOffset: number; count: number }
@@ -36,16 +37,17 @@ function isScoped(source: string) {
   }))
 }
 
-function writeCache(key: string, data: { url: string; source: string }) {
+function writeCache(key: string, source: string) {
   mkdirSync(scriptsDir, { recursive: true })
-  const target = resolve(scriptsDir, key + '.json')
+  const target = resolve(scriptsDir, key + '.js')
   if (existsSync(target)) return
   const temporary = target + '.' + process.pid + '.' + Math.random().toString(36).slice(2) + '.tmp'
-  writeFileSync(temporary, JSON.stringify(data))
+  writeFileSync(temporary, source)
   try {
     renameSync(temporary, target)
-  } catch {
+  } catch (error) {
     // Another worker wrote the same immutable script first.
+    if (!existsSync(target)) throw error
   }
 }
 
@@ -62,14 +64,14 @@ async function stopPage(tracked: TrackedPage, testInfo: TestInfo, index: number)
     if (!entry.source || !entry.functions.length) continue
     const url = entry.url || tracked.page.url()
     if (!url || url === 'about:blank') continue
-    const cached = scopedCache.get(url)
-    const scoped = cached ?? isScoped(entry.source)
-    if (cached === undefined) scopedCache.set(url, scoped)
-    if (!scoped) continue
-    const key = createHash('sha256').update(url).digest('hex')
-    if (!existsSync(resolve(scriptsDir, key + '.json'))) {
-      writeCache(key, { url, source: entry.source })
+    const key = createHash('sha256').update(entry.source).digest('hex')
+    let scoped = scopedCache.get(key)
+    if (scoped === undefined) {
+      scoped = isScoped(entry.source)
+      if (scoped) writeCache(key, entry.source)
+      scopedCache.set(key, scoped)
     }
+    if (!scoped) continue
     raw.push({ key, url, functions: entry.functions })
   }
   if (!raw.length) return

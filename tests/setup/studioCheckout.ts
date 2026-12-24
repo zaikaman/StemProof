@@ -9,7 +9,7 @@ export async function reviewStudioCheckout(page: Page, repetitions = 1) {
   const dialog = page.getByRole('dialog')
   for (const name of ['drums', 'bass', 'keys']) {
     const recording = dialog.locator('.ar-record').filter({ hasText: name })
-    await recording.getByRole('button', { name: 'Add preview' }).click()
+    await recording.getByRole('button', { name: 'Add to mix' }).click()
     await expect(recording).toContainText('In mix')
   }
   await button('Back to mix').click()

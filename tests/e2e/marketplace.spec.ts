@@ -79,8 +79,8 @@ test('Marketplace filters, auditions and saves Studio recordings across project 
     await expect(seek).toHaveValue('0.1')
 
     // Save to Favorites and a named collection, then reload to verify persistence.
-    await bassCard.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(bassCard.getByRole('button', { name: 'Saved', exact: true })).toHaveAttribute(
+    await bassCard.getByRole('button', { name: 'Save bass to favorites', exact: true }).click()
+    await expect(bassCard.getByRole('button', { name: 'Remove bass from favorites', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
@@ -115,9 +115,7 @@ test('Marketplace filters, auditions and saves Studio recordings across project 
     await page.keyboard.press('Escape')
     await expect(add).toBeFocused()
     await add.click()
-    await button('Add to project').click()
-    await expect(button('In mix')).toBeVisible()
-    await button('Open project').click()
+    await button('Add to mix').click()
     await expect(page.locator('.ar-channel')).toHaveCount(1)
     await expect(page.locator('.ar-channel')).toContainText('bass')
     await page.goto('http://localhost/#marketplace')

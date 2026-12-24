@@ -47,10 +47,10 @@ import './discovery.css'
 
 const PERMISSION_FILTERS = editRights.map(([bit, label]) => ({ bit, label }))
 
-function searchStems(filter: StemFilter) {
+function searchStems(filter: StemFilter, force = false) {
   const query = new URLSearchParams({ checkout: '1' })
   for (const [key, value] of Object.entries(filter)) query.set(key, String(value))
-  return listings(query.toString())
+  return listings(query.toString(), force)
 }
 
 const BASE_GENRES = ['Electronic', 'Lo-Fi', 'Synthwave', 'House', 'Hip-Hop', 'Ambient']
@@ -100,9 +100,35 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   const [collections, setCollections] = useState<StemCollection[]>([])
   const [activeCollectionId, setActiveCollectionId] = useState<string>(saved.activeCollectionId)
   const [newCollectionName, setNewCollectionName] = useState('')
-  const [collectionError, setCollectionError] = useState('')
+  const [pageCollectionError, setPageCollectionError] = useState('')
+  const [cardCollectionErrors, setCardCollectionErrors] = useState<Record<string, string>>({})
   const [deletingCollectionId, setDeletingCollectionId] = useState<string | null>(null)
   const [inlineCollectionName, setInlineCollectionName] = useState<Record<string, string>>({})
+  const baselineLoaded = useRef(false)
+  const forceReload = useRef(false)
+
+  const updateBaseline = useCallback((catalogRows: Stem[]) => {
+    baselineLoaded.current = true
+    const merged = Array.from(
+      new Set([
+        ...BASE_GENRES,
+        ...catalogRows.map((s) => s.genre).filter((g): g is string => Boolean(g && g.trim())),
+      ]),
+    )
+    setAllGenres(merged)
+    setPacks([...new Set(catalogRows.map(packName).filter((name): name is string => Boolean(name)))].sort())
+  }, [])
+
+  const setCardCollectionError = useCallback((stemId: string, message: string) => {
+    setCardCollectionErrors((prev) => {
+      if (!message && !(stemId in prev)) return prev
+      if (!message) {
+        const { [stemId]: _removed, ...rest } = prev
+        return rest
+      }
+      return { ...prev, [stemId]: message }
+    })
+  }, [])
 
   const profileTrigger = useRef<HTMLButtonElement>(null)
   const [profileWallet, setProfileWallet] = useState<string | null>(null)
@@ -169,7 +195,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
     location.hash = 'marketplace?browse=' + encodeURIComponent(stem.id)
   }, [audition.stop])
 
-  // Load persisted favorites, collections, and baseline genre choices once
+  // Load persisted favorites and collections once
   useEffect(() => {
     let closed = false
     void Promise.all([listFavorites(), listCollections()])
@@ -180,20 +206,6 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
         if (cols.length) {
           setActiveCollectionId((current) => cols.some((c) => c.id === current) ? current : cols[0]!.id)
         }
-      })
-      .catch(() => {})
-
-    void listings()
-      .then((catalogRows) => {
-        if (closed) return
-        const merged = Array.from(
-          new Set([
-            ...BASE_GENRES,
-            ...catalogRows.map((s) => s.genre).filter((g): g is string => Boolean(g && g.trim())),
-          ]),
-        )
-        setAllGenres(merged)
-        setPacks([...new Set(catalogRows.map(packName).filter((name): name is string => Boolean(name)))].sort())
       })
       .catch(() => {})
 
@@ -253,12 +265,16 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
     let closed = false
     const seq = ++requestSeq.current
     const delayMs = queryInput || bpmMinInput || bpmMaxInput || priceMaxInput ? 120 : 0
+    const unfiltered = Object.keys(filterState).length === 0
     const timer = setTimeout(() => {
+      const force = forceReload.current
+      forceReload.current = false
       setLoading(true)
       setError('')
-      searchStems(filterState)
+      searchStems(filterState, force)
         .then((rows) => {
           if (!closed && requestSeq.current === seq) {
+            if (unfiltered) updateBaseline(rows)
             setStems(rows.filter(row => !channelFilter || row.channels === channelFilter))
             setLoading(false)
           }
@@ -269,13 +285,20 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
             setLoading(false)
           }
         })
+      if (!unfiltered && !baselineLoaded.current) {
+        void listings('checkout=1', force)
+          .then((catalogRows) => {
+            if (!closed) updateBaseline(catalogRows)
+          })
+          .catch(() => {})
+      }
     }, delayMs)
 
     return () => {
       closed = true
       clearTimeout(timer)
     }
-  }, [channelFilter, filterState, reloadToken, queryInput, bpmMinInput, bpmMaxInput, priceMaxInput])
+  }, [channelFilter, filterState, reloadToken, queryInput, bpmMinInput, bpmMaxInput, priceMaxInput, updateBaseline])
 
   const selectedCollection = useMemo(
     () => collections.find((c) => c.id === activeCollectionId) ?? collections[0] ?? null,
@@ -363,7 +386,8 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
 
   const handleCreateCollection = useCallback(
     async (name: string, initialStemId?: string) => {
-      setCollectionError('')
+      if (initialStemId) setCardCollectionError(initialStemId, '')
+      else setPageCollectionError('')
       try {
         const created = await createCollection(name, initialStemId ? [initialStemId] : [])
         const nextList = await listCollections()
@@ -374,10 +398,11 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
           setInlineCollectionName((prev) => ({ ...prev, [initialStemId]: '' }))
         }
       } catch (err) {
-        setCollectionError(issue(err))
+        if (initialStemId) setCardCollectionError(initialStemId, issue(err))
+        else setPageCollectionError(issue(err))
       }
     },
-    [],
+    [setCardCollectionError],
   )
 
   const handleToggleStemCollection = useCallback(async (collectionId: string, stemId: string) => {
@@ -387,7 +412,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
 
   const handleDeleteCollection = useCallback(
     async (collectionId: string) => {
-      setCollectionError('')
+      setPageCollectionError('')
       await deleteCollection(collectionId)
       const nextList = await listCollections()
       setCollections(nextList)
@@ -417,7 +442,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
               returnFocus.current = event.currentTarget
               audition.stop()
             }}>
-            Add to Studio
+            Browse for Studio
           </a>
         </p>
       </StudioHeading>
@@ -612,7 +637,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                 placeholder="New collection name (e.g. Spring Campaign)"
                 value={newCollectionName}
                 onChange={(e) => {
-                  setCollectionError('')
+                  setPageCollectionError('')
                   setNewCollectionName(e.target.value)
                 }}
               />
@@ -625,7 +650,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                 <span>Create collection</span>
               </button>
             </form>
-            {collectionError && <p role="alert">{collectionError}</p>}
+            {pageCollectionError && <p role="alert">{pageCollectionError}</p>}
 
             {collections.length > 0 && (
               <div className="mp-collection-pills">
@@ -658,7 +683,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                           className="fc-btn fc-btn-primary fc-btn-sm"
                           onClick={() => {
                             setDeletingCollectionId(null)
-                            void handleDeleteCollection(col.id).catch(e => setCollectionError(issue(e)))
+                            void handleDeleteCollection(col.id).catch(e => setPageCollectionError(issue(e)))
                           }}
                         >
                           Delete
@@ -692,7 +717,10 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
             <button
               type="button"
               className="fc-btn fc-btn-secondary fc-btn-sm"
-              onClick={() => setReloadToken((n) => n + 1)}
+              onClick={() => {
+                forceReload.current = true
+                setReloadToken((n) => n + 1)
+              }}
             >
               Reload marketplace
             </button>
@@ -874,7 +902,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                     <button
                       type="button"
                       className="fc-btn fc-btn-ghost fc-btn-sm fc-btn-icon mp-favorite"
-                      aria-label={saved ? 'Saved' : 'Save'}
+                      aria-label={saved ? `Remove ${stem.title} from favorites` : `Save ${stem.title} to favorites`}
                       title={saved ? 'Remove favorite' : 'Save favorite'}
                       aria-pressed={saved}
                       onClick={() => handleToggleFavorite(stem.id)}
@@ -886,6 +914,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                       label={memberCount > 0 ? `Collect (${memberCount})` : 'Collect'}
                       title={`Save "${stem.title}" to collection`}
                       description="Group stems locally in this browser for upcoming mixes."
+                      onOpenChange={() => setCardCollectionError(stem.id, '')}
                     >
                       <div className="mp-collect-dialog">
                         {collections.length === 0 ? (
@@ -900,7 +929,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                                     <input
                                       type="checkbox"
                                       checked={checked}
-                                      onChange={() => void handleToggleStemCollection(col.id, stem.id).catch(e => setCollectionError(issue(e)))}
+                                      onChange={() => void handleToggleStemCollection(col.id, stem.id).catch(e => setCardCollectionError(stem.id, issue(e)))}
                                     />
                                     <span>
                                       {col.name} ({col.stemIds.length})
@@ -928,7 +957,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                             placeholder="New collection name"
                             value={inlineCollectionName[stem.id] ?? ''}
                             onChange={(e) => {
-                              setCollectionError('')
+                              setCardCollectionError(stem.id, '')
                               setInlineCollectionName((prev) => ({ ...prev, [stem.id]: e.target.value }))
                             }}
                           />
@@ -940,7 +969,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                             Add
                           </button>
                         </form>
-                        {collectionError && <p role="alert">{collectionError}</p>}
+                        {cardCollectionErrors[stem.id] && <p role="alert">{cardCollectionErrors[stem.id]}</p>}
                       </div>
                     </ActionDialog>
 

@@ -37,9 +37,17 @@ export const selectedRustModules = [
 const rustShards = new Map([
   ['checkout-0', { package: 'stemproof-checkout', shard: '0/2' }],
   ['checkout-1', { package: 'stemproof-checkout', shard: '1/2' }],
-  ['arrangement-0', { package: 'stemproof-arrangement-checkout', shard: '0/2' }],
-  ['arrangement-1', { package: 'stemproof-arrangement-checkout', shard: '1/2' }],
-  ...selectedRustModules.map(module => [module.id, { package: module.package, shard: '0/1', file: module.file }]),
+  ['arrangement-0', { package: 'stemproof-arrangement-checkout', shard: '0/4' }],
+  ['arrangement-1', { package: 'stemproof-arrangement-checkout', shard: '1/4' }],
+  ['arrangement-2', { package: 'stemproof-arrangement-checkout', shard: '2/4' }],
+  ['arrangement-3', { package: 'stemproof-arrangement-checkout', shard: '3/4' }],
+  ...selectedRustModules.flatMap(({ id, package: pkg, file }) => {
+    const count = ['policy', 'permissions'].includes(id) ? 2 : 1
+    return Array.from({ length: count }, (_, index) => [
+      count === 1 ? id : id + '-' + index,
+      { package: pkg, shard: index + '/' + count, file, moduleId: id },
+    ])
+  }),
 ])
 
 function findFiles(dir, predicate, results = []) {
@@ -97,14 +105,16 @@ export function mergeRustMutations(rustShardsDir, outDir) {
   const seen = new Set()
   const contracts = []
   const selected = {}
-  const moduleIds = new Set(selectedRustModules.map(module => module.id))
   for (const file of files) {
     const dir = dirname(dirname(file))
     const id = basename(dir).replace(/^mutation-rust-/, '')
     if (!missing.delete(id)) throw Error('Unexpected Rust shard ' + id)
     const results = readShard(dir, id, seen)
-    if (moduleIds.has(id)) selected[id] = results
-    else contracts.push(...results)
+    const entry = rustShards.get(id)
+    if (entry.moduleId) {
+      selected[entry.moduleId] ??= []
+      selected[entry.moduleId].push(...results)
+    } else contracts.push(...results)
   }
   if (missing.size) throw Error('Missing Rust shards: ' + [...missing].join(', '))
   const modules = {}
@@ -116,7 +126,8 @@ export function mergeRustMutations(rustShardsDir, outDir) {
     modules[module.id] = { caught, tested, package: module.package, file: module.file }
   }
   const verification = summarize(Object.values(selected).flat(), join(outDir, 'selected'), modules)
-  return { shards: files.length - selectedRustModules.length, summary: summarize(contracts, outDir), verification }
+  const contractShardCount = [...rustShards.values()].filter(entry => !entry.moduleId).length
+  return { shards: contractShardCount, summary: summarize(contracts, outDir), verification }
 }
 
 function summarize(outcomes, outDir, modules) {
@@ -198,6 +209,17 @@ export function mergeTsMutations(tsShardsDir, outFile) {
   if (!files.length) throw Error(`No TypeScript mutation reports found in ${tsShardsDir}`)
   let base = null
   const mergedFiles = Object.create(null)
+  const seenMutants = new Set()
+  const tsMutantKey = (file, m) => {
+    const start = m.location?.start
+    const end = m.location?.end
+    if (!Number.isSafeInteger(start?.line) || !Number.isSafeInteger(start?.column) ||
+        !Number.isSafeInteger(end?.line) || !Number.isSafeInteger(end?.column) ||
+        typeof m.mutatorName !== 'string' || typeof m.replacement !== 'string') {
+      return null
+    }
+    return JSON.stringify([file, start.line, start.column, end.line, end.column, m.mutatorName, m.replacement])
+  }
   for (const file of files) {
     const data = JSON.parse(readFileSync(file, 'utf8'))
     if (!data.files || !Object.keys(data.files).length) throw Error(`Invalid Stryker report: ${file}`)
@@ -208,8 +230,24 @@ export function mergeTsMutations(tsShardsDir, outFile) {
     for (const [name, content] of Object.entries(data.files)) {
       const normalized = name.replaceAll('\\', '/')
       if (!EXPECTED_TS_FILES.includes(normalized)) throw Error('Unexpected TypeScript module ' + normalized)
-      if (mergedFiles[normalized]) throw Error(`Duplicate TypeScript mutated file across shards: ${normalized}`)
-      mergedFiles[normalized] = content
+      const mutants = content?.mutants
+      if (!Array.isArray(mutants)) throw Error(`Invalid TypeScript mutation list for ${normalized}`)
+      for (const m of mutants) {
+        const key = tsMutantKey(normalized, m)
+        if (key) {
+          if (seenMutants.has(key)) throw Error(`Duplicate TypeScript mutant across shards: ${key}`)
+          seenMutants.add(key)
+        }
+      }
+      if (!mergedFiles[normalized]) {
+        mergedFiles[normalized] = { ...content, mutants: [...mutants] }
+      } else {
+        if (typeof content.source === 'string' && typeof mergedFiles[normalized].source === 'string' &&
+            content.source !== mergedFiles[normalized].source) {
+          throw Error(`Mismatched TypeScript source across shards: ${normalized}`)
+        }
+        mergedFiles[normalized].mutants.push(...mutants)
+      }
     }
   }
   for (const expected of EXPECTED_TS_FILES) {

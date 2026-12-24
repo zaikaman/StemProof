@@ -223,16 +223,22 @@ function collectBenchmark(row) {
   row.summary = b.httpRequests + ' HTTP(S) and ' + b.webSockets + ' WebSocket attempts, first ' + b.first + ' ms, warm ' + b.warm.join('/') + ' ms, renderer peaks summed ' + b.regularPeak + ' MiB'
 }
 
-function runBuildIntegrity(build) {
-  command('Compiled arrangement contracts',
-    'cargo test --locked --offline -p stemproof-arrangement-checkout --features private-offers compiled',
-    (row, log) => {
-      for (const name of ['compiled_exact_transfer_authorization', 'compiled_settlement_rollback_and_replay',
-        'browser_signature_settles_on_compiled_candidate']) {
-        if (!log.includes('::' + name + ' ... ok')) throw Error('Missing compiled contract result for ' + name)
-      }
-      row.summary = 'Both optimized variants checked for exact transfer authorization, settlement, rollback, replay and private permissions'
-    }, { needs: build })
+const compiledCommand = 'cargo test --locked --offline -p stemproof-arrangement-checkout --features private-offers compiled' +
+  (windowsCi ? ' --profile contract-tests' : '')
+
+function collectCompiledContracts(row, log) {
+  if (row.status !== 'passed') return
+  for (const name of ['compiled_exact_transfer_authorization', 'compiled_settlement_rollback_and_replay',
+    'browser_signature_settles_on_compiled_candidate']) {
+    if (!log.includes('::' + name + ' ... ok')) throw Error('Missing compiled contract result for ' + name)
+  }
+  row.summary = 'Both optimized variants checked for exact transfer authorization, settlement, rollback, replay and private permissions'
+}
+
+function runBuildIntegrity(build, { deferCompiled = false } = {}) {
+  if (!deferCompiled) {
+    command('Compiled arrangement contracts', compiledCommand, collectCompiledContracts, { needs: build })
+  }
   const integrity = check('Build integrity', row => {
     for (const path of artifactPaths) {
       const bytes = readFileSync(path)
@@ -272,12 +278,14 @@ if (rustCi) {
   console.log('Rust CI checks ' + report.status)
   if (report.status !== 'passed') process.exitCode = 1
 } else if (windowsCi) {
+  const splitCi = process.env.STEMPROOF_SPLIT_CI === '1'
   check('Source identity', row => {
     const commit = value('git rev-parse HEAD')
     const status = run('git status --porcelain=v1 --untracked-files=all')
     if (status.exit !== 0) throw Error('Git status failed')
     const changes = status.text ? status.text.split(/\r?\n/) : []
-    report.source = { commit, dirty: !!changes.length, changes }
+    const autocrlf = run('git config --get --default false core.autocrlf').text.trim()
+    report.source = { commit, dirty: !!changes.length, changes, autocrlf }
     manifest.source = report.source
     row.summary = commit + (changes.length ? ' · ' + changes.length + ' changed paths' : ' · clean')
     row.status = process.env.GITHUB_ACTIONS === 'true' && (changes.length || process.env.GITHUB_SHA !== commit) ? 'failed' : 'passed'
@@ -290,19 +298,28 @@ if (rustCi) {
       name.replace('pnpm exec ', '') + ' ' + version.replace(/^\S+ (?=\d)/, '')).join(', ')
     row.status = 'passed'
   })
-  const build = command('Production build and SDK replay', 'pnpm build')
-  const integrity = runBuildIntegrity(build)
-  command('Independent rebuild', 'pwsh -NoProfile -File scripts/reproduce-build.ps1', row => {
-    if (row.status === 'passed') row.summary = 'Opposite Git autocrlf settings, identical SHA-256 for all ' + artifactPaths.length + ' files'
-  }, { needs: integrity })
+  // Run build-independent checks alongside the production build.
+  // The native test harness reads the optimized WASM only at runtime.
+  const [build, harness] = await Promise.all([
+    checkAsync('Production build and SDK replay', 'build', 'pnpm build'),
+    checkAsync('Compile contract test harness', 'compile-contracts', compiledCommand + ' --no-run'),
+    checkAsync('Quality report tests', 'quality-tests', 'node --test scripts/quality.test.mjs scripts/mutation-merge.test.mjs'),
+    checkAsync('TypeScript lint', 'lint', 'pnpm --silent lint --format json', collectLint),
+  ])
+  const integrity = runBuildIntegrity(build, { deferCompiled: true })
   if (build.status === 'passed') {
     for (const file of ['target/vitest-parity.json', 'target/parity.json', 'dist/benchmark.json']) rmSync(file, { force: true })
   }
   let parityAssertions = []
   await Promise.all([
-    checkAsync('Quality report tests', 'quality-tests', 'node --test scripts/quality.test.mjs scripts/mutation-merge.test.mjs'),
-    checkAsync('TypeScript lint', 'lint', 'pnpm --silent lint --format json', collectLint),
-    checkAsync('Dependency and secret scans', 'audit', 'node scripts/security.mjs', collectAudit),
+    checkAsync('Compiled arrangement contracts', 'compiled-contracts', compiledCommand,
+      collectCompiledContracts, { needs: build.status === 'passed' ? harness : build }),
+    ...(!splitCi ? [
+      checkAsync('Dependency and secret scans', 'audit', 'node scripts/security.mjs', collectAudit),
+      checkAsync('Independent rebuild', 'reproduce', 'pwsh -NoProfile -File scripts/reproduce-build.ps1', row => {
+        if (row.status === 'passed') row.summary = 'Opposite Git autocrlf settings, identical SHA-256 for all ' + artifactPaths.length + ' files'
+      }, { needs: integrity }),
+    ] : []),
     checkAsync('Root type checking', 'tsc-root', 'pnpm exec tsc --noEmit', null, { needs: build }),
     checkAsync('Workspace type checking', 'tsc-workspace', 'pnpm -r run typecheck', null, { needs: build }),
     checkAsync('Parity test suite', 'parity', 'pnpm exec vitest run tests/parity/tampered.test.ts --reporter=default --reporter=json --outputFile.json=target/vitest-parity.json', (row) => {

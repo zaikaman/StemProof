@@ -15,6 +15,24 @@ panic = "abort"
 lto = true
 opt-level = "z"
 
+# Keep the Windows contract harness off the debug directory lock used by protocol_limits.
+[profile.contract-tests]
+inherits = "test"
+debug = 0
+
+# Keep repeated mutant test executions fast without changing coverage or release builds.
+[profile.mutants]
+inherits = "test"
+opt-level = 1
+debug = 0
+
+[profile.mutants.package."*"]
+opt-level = 2
+
+# Mutating verification relinks every integration test. Keep its dependencies optimized.
+[profile.mutants.package.stemproof-verification]
+opt-level = 0
+
 [patch.crates-io]
 soroban-sdk = { path = "third-party/soroban-sdk-30.0.0" }
 soroban-env-host = { path = "third-party/soroban-env-host-30.0.1" }

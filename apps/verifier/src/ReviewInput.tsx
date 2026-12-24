@@ -31,7 +31,11 @@ export function ReviewInput({
       className="sr-only"
       type="file"
       data-testid={key}
-      aria-label={label}
+      aria-label={opening
+        ? 'Open WAV, ' + label
+        : file
+          ? 'Replace ' + label
+          : (slot === 'a' ? 'Open WAV' : 'Compare WAV') + ', ' + label}
       accept=".wav,audio/wav"
       onChange={(e) => {
         if (e.target.files?.[0]) session.select(key, e.target.files[0])

@@ -76,8 +76,10 @@ export function AppShell({
     const desktop = matchMedia('(min-width: 901px)')
     const close = () => setDrawerOpen(false)
     desktop.addEventListener('change', close)
+    window.addEventListener('hashchange', close)
     return () => {
       desktop.removeEventListener('change', close)
+      window.removeEventListener('hashchange', close)
       panel.close()
     }
   }, [drawerOpen])

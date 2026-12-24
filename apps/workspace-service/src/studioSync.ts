@@ -72,11 +72,16 @@ export function studioSync(sql: postgres.Sql, storage: Storage) {
       await tx`select wallet from studio_workspaces where wallet=${wallet} for update`
       const [usage] = await tx`select count(*) as n, sum(bytes) as size from studio_objects where wallet=${wallet}`
       if (Number(usage!.n) >= 8192 || Number(usage!.size) + bytes.length > 4 * 1024 ** 3) return false
-      await tx`insert into studio_objects(id,wallet,bytes) values (${id},${wallet},${bytes.length})`
+      await tx`insert into studio_objects(id,wallet,bytes,discard_after) values (${id},${wallet},${bytes.length},now()+interval '1 day')`
       return true
     })
     if (!allowed) return c.body(null, 413)
-    await storage.put(key(id), bytes)
+    try {
+      await storage.put(key(id), bytes)
+    } catch (error) {
+      await sql`delete from studio_objects where id=${id} and not ready`
+      throw error
+    }
     await sql`update studio_objects set ready=true where id=${id}`
     return c.json({ id })
   })
@@ -113,10 +118,10 @@ export function studioSync(sql: postgres.Sql, storage: Storage) {
 
 export async function pruneStudio(sql: postgres.Sql, storage: Storage) {
   await sql`delete from studio_sessions where expires_at <= now()`
-  const expired = await sql`select id from studio_objects where discard_after <= now() limit 250`
+  const expired = await sql`select id from studio_objects where discard_after <= now() or (not ready and discard_after is null) limit 250`
   for (const { id } of expired) {
     await storage.remove(key(id))
-    await sql`delete from studio_objects where id=${id} and discard_after <= now()`
+    await sql`delete from studio_objects where id=${id} and (discard_after <= now() or (not ready and discard_after is null))`
   }
 }
 

@@ -168,7 +168,10 @@ export function useSession() {
             read(file, 'wav', signal),
             sidecar ? read(sidecar, 'backup', signal) : Promise.resolve(undefined),
           ])
+          const large = wav.byteLength > 16 * 1024 * 1024 || (backup?.byteLength ?? 0) > 16 * 1024 * 1024
           const result = await verify({ wav, backup, ...trust }, signal, getWorker, dropWorker)
+          // Release grown WASM linear memory after large containers so comparison peaks stay bounded.
+          if (large) dropWorker()
           update(slot, { result })
         } catch (e) {
           update(slot, { error: e instanceof Error ? e.message : 'Review failed. Select the file again.' })

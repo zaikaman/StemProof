@@ -36,7 +36,7 @@ try {
 }
 Write-Host "Submitted build $($build.id) for $App at $env:HEAD_SHA"
 while ($build.status -eq 'pending') {
-    Start-Sleep -Seconds 5
+    Start-Sleep -Seconds 2
     $build = Get-AppResource "/builds/$($build.id)"
 }
 if ($build.status -ne 'succeeded' -or !$build.release.id) {
@@ -46,7 +46,7 @@ if ($build.status -ne 'succeeded' -or !$build.release.id) {
 # A healthy old dyno must not satisfy the rollout check.
 $health = [uri]::new($origin, $HealthPath)
 $expected = if ($HealthPath -eq '/health') { 204 } else { 200 }
-for ($attempt = 0; $attempt -lt 30; $attempt++) {
+for ($attempt = 0; $attempt -lt 90; $attempt++) {
     $dynos = Get-AppResource '/dynos'
     if ($dynos | Where-Object { $_.type -eq 'web' -and $_.release.id -eq $build.release.id -and $_.state -eq 'up' }) {
         try {
@@ -59,6 +59,6 @@ for ($attempt = 0; $attempt -lt 30; $attempt++) {
             Write-Host "Waiting for $App to accept requests."
         }
     }
-    Start-Sleep -Seconds 3
+    Start-Sleep -Seconds 1
 }
 throw "New web release for $App did not pass $HealthPath."

@@ -25,16 +25,11 @@ export function groupCampaigns(plans: Plan[], mixes: Stored[], orders: Saved[]) 
   for (const p of plans) group(p.brief).plan = p
   for (const o of orders) group(o.brief).orders.push(o)
   for (const mix of mixes) {
-    const { brief, ids, client, campaign, useAt } = mix.licensing
+    const { brief, ids } = mix.licensing
     if (brief) group(brief).mixes.push(mix)
-    else if (ids && client.trim() && campaign.trim()) {
-      group({
-        ...ids,
-        schema: 'stemproof/brief/1',
-        useCode: 1,
-        label: client.trim() + ' / ' + campaign.trim(),
-        useAt: useAt ?? '',
-      }).mixes.push(mix)
+    else if (ids) {
+      const existing = groups.get(keyOf(ids))
+      if (existing) existing.mixes.push(mix)
     }
   }
   return Array.from(groups.values())

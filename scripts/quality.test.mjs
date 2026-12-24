@@ -244,3 +244,85 @@ test('quality assembly merges partial reports and fails on missing shards', () =
     rmSync(cwd, { recursive: true, force: true })
   }
 })
+
+test('split CI assembly verifies security and opposite-autocrlf independent rebuilds', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'stemproof-split-assemble-'))
+  try {
+    mkdirSync(join(cwd, 'dist/quality/coverage'), { recursive: true })
+    mkdirSync(join(cwd, 'target/vitest-shards'), { recursive: true })
+    mkdirSync(join(cwd, 'target/playwright-shards'), { recursive: true })
+    mkdirSync(join(cwd, 'coverage/unit'), { recursive: true })
+    const commit = 'a'.repeat(40)
+    const pass = (name, required = true) => ({ name, required, status: 'passed', ms: 10, summary: 'ok' })
+    const artifacts = artifactPaths.map((path, i) => ({ path, bytes: i + 1, sha256: hash('sha256', path) }))
+    writeFileSync(join(cwd, 'dist/quality/build-manifest.json'), JSON.stringify({
+      source: { commit, dirty: false, autocrlf: 'true' }, artifacts, status: 'passed', tools: {},
+    }))
+    writeFileSync(join(cwd, 'dist/quality/windows-partial.json'), JSON.stringify({
+      started: '2026-12-22T00:00:00.000Z', finished: '2026-12-22T00:01:00.000Z',
+      source: { commit, dirty: false, autocrlf: 'true' }, tools: { node: 'v24' },
+      checks: [
+        pass('Source identity'), pass('Tool versions'), pass('Quality report tests'),
+        pass('TypeScript lint'), pass('Production build and SDK replay'),
+        pass('Compiled arrangement contracts'), pass('Build integrity'),
+        pass('Root type checking'), pass('Workspace type checking'),
+        pass('CLI, WASM and SDK parity'), pass('Offline verification benchmark'),
+      ],
+    }))
+    writeFileSync(join(cwd, 'dist/quality/security-partial.json'), JSON.stringify({
+      started: '2026-12-22T00:00:00.000Z', finished: '2026-12-22T00:00:20.000Z',
+      audit: cleanScan, checks: [pass('Dependency and secret scans')],
+    }))
+    writeFileSync(join(cwd, 'dist/quality/rust-partial.json'), JSON.stringify({
+      started: '2026-12-22T00:00:00.000Z', finished: '2026-12-22T00:01:00.000Z',
+      tools: { 'cargo llvm-cov': '0.9.4' },
+      checks: [
+        pass('Tool versions'), pass('Rust formatting'), pass('Clippy'),
+        pass('Rust tests'), pass('Rust coverage'), pass('Contract invariants'), pass('Checkout host estimates'),
+      ],
+    }))
+    writeFileSync(join(cwd, 'coverage/unit/coverage-summary.json'), JSON.stringify({
+      total: { lines: { pct: 95 }, branches: { pct: 88 }, functions: { pct: 96 }, statements: { pct: 94 } },
+    }))
+    const wasmShard = { sha256: 'a'.repeat(64), covered: ['review'], uncovered: [] }
+    for (const p of ['signing', 'service', 'replay']) {
+      writeFileSync(join(cwd, 'target/vitest-shards', `vitest-${p}.json`), JSON.stringify({
+        numPassedTests: 1, numTotalTests: 1, testResults: [],
+      }))
+      writeFileSync(join(cwd, 'target/vitest-shards', `vitest-wasm-${p}.json`), JSON.stringify(wasmShard))
+    }
+    for (const s of [1, 2, 3, 4, 5, 6]) {
+      writeFileSync(join(cwd, 'target/playwright-shards', `playwright-${s}.json`), JSON.stringify({
+        stats: { expected: 1, unexpected: 0, skipped: 0, flaky: 0, duration: 10 },
+      }))
+    }
+    const isContract = p => p.endsWith('checkout.wasm')
+    const writeRepro = (overrides = {}) => {
+      writeFileSync(join(cwd, 'dist/quality/reproduce-windows-partial.json'), JSON.stringify({
+        commit, dirty: false, autocrlf: 'false', status: 'passed', ms: 100,
+        artifacts: artifacts.filter(a => !isContract(a.path)), ...overrides.win,
+      }))
+      writeFileSync(join(cwd, 'dist/quality/reproduce-contracts-partial.json'), JSON.stringify({
+        commit, dirty: false, autocrlf: 'false', status: 'passed', ms: 80,
+        artifacts: artifacts.filter(a => isContract(a.path)), ...overrides.contracts,
+      }))
+    }
+    writeRepro()
+    const ok = assembleQualityReport(cwd)
+    assert.equal(ok.status, 'passed')
+    assert.equal(ok.checks.find(c => c.name === 'Independent rebuild').status, 'passed')
+
+    // Reject matching autocrlf, dirty checkout, and altered artifact hash.
+    writeRepro({ win: { autocrlf: 'true' } })
+    assert.equal(assembleQualityReport(cwd).checks.find(c => c.name === 'Independent rebuild').status, 'failed')
+    writeRepro({ contracts: { dirty: true } })
+    assert.equal(assembleQualityReport(cwd).checks.find(c => c.name === 'Independent rebuild').status, 'failed')
+    const badArtifacts = artifacts.filter(a => isContract(a.path)).map((a, i) => i === 0 ? { ...a, sha256: '0'.repeat(64) } : a)
+    writeRepro({ contracts: { artifacts: badArtifacts } })
+    assert.equal(assembleQualityReport(cwd).checks.find(c => c.name === 'Independent rebuild').status, 'failed')
+    rmSync(join(cwd, 'dist/quality/reproduce-contracts-partial.json'))
+    assert.equal(assembleQualityReport(cwd).checks.find(c => c.name === 'Independent rebuild').status, 'failed')
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})

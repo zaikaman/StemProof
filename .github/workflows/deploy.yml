@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy-heroku:
+  deploy:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
@@ -36,24 +36,37 @@ jobs:
         github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      verified-run: ${{ steps.revision.outputs.run }}
+    defaults:
+      run:
+        shell: pwsh
     env:
       HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       TARGET: ${{ inputs.target || 'all' }}
       BACKEND: ${{ vars.HEROKU_APP_NAME || 'stemproof-backend' }}
+      BACKEND_PATHS: |
+        apps/workspace-service
+        apps/receipt-service
+        apps/studio/src/catalog
+        apps/studio/src/supervisor
+        packages/stellar
+        packages/ui
+        fixtures/audio
+        fixtures/receipts
+        fixtures/trust
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
+          sparse-checkout: |
+            scripts
+            ${{ env.TARGET != 'frontend' && env.BACKEND_PATHS || '' }}
 
       - name: Check deployment targets and verified revision
         id: revision
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERIFY_TRIGGER: ${{ github.event.workflow_run.id }}
-        shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $runId = node scripts/verified-run.mjs
@@ -64,64 +77,16 @@ jobs:
         if: env.TARGET == 'all' || env.TARGET == 'backend'
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: env.TARGET == 'all' || env.TARGET == 'backend'
         with:
           node-version: '24'
-          cache: pnpm
 
-      - name: Restore compiled Linux Rust outputs
-        if: env.TARGET == 'all' || env.TARGET == 'backend'
-        id: rust-outputs
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - name: Download the selected verification run's build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          path: |
-            generated
-            dist/stemproof
-          key: linux-rust-outputs-v2-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'crates/**') }}
-
-      - name: Restore Rust toolchain
-        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.rust-outputs.outputs.cache-hit != 'true'
-        id: rustup-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
-          key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
-
-      - name: Install Rust toolchain
-        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.rust-outputs.outputs.cache-hit != 'true' && steps.rustup-cache.outputs.cache-hit != 'true'
-        run: rustup toolchain install --no-self-update
-
-      - name: Restore Cargo registry and WASM build
-        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.rust-outputs.outputs.cache-hit != 'true'
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: linux-wasm-cli
-          save-if: false
-
-      - name: Cache wasm-bindgen CLI
-        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.rust-outputs.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.local/share/stemproof-tools/bin
-          key: tools-linux-wasm-bindgen-0.2.130-v1
-
-      - name: Build pinned verifier bindings for the catalog (fallback)
-        if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.rust-outputs.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
-          if (!(Test-Path -LiteralPath "$tools/wasm-bindgen")) {
-            $archive = 'wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz'
-            Invoke-WebRequest "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
-            if ((Get-FileHash "$env:RUNNER_TEMP/$archive").Hash -ne '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f') { throw 'Tool hash mismatch' }
-            tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
-            Get-ChildItem $env:RUNNER_TEMP -Filter wasm-bindgen -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
-            chmod +x "$tools/wasm-bindgen"
-          }
-          cargo build --release --locked -p stemproof-wasm --target wasm32-unknown-unknown
-          & "$tools/wasm-bindgen" target/wasm32-unknown-unknown/release/stemproof_wasm.wasm --target web --out-dir generated --out-name stemproof --typescript
+          name: stemproof-build
+          path: .
+          run-id: ${{ steps.revision.outputs.run }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Cache verified Linux exnode binary
         if: env.TARGET == 'all' || env.TARGET == 'backend'
@@ -136,7 +101,6 @@ jobs:
 
       - name: Build verified exnode binary (cache miss)
         if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.exnode-cache.outputs.cache-hit != 'true'
-        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -160,7 +124,6 @@ jobs:
 
       - name: Download verified CLAP audio encoder (cache miss)
         if: (env.TARGET == 'all' || env.TARGET == 'backend') && steps.clap-cache.outputs.cache-hit != 'true'
-        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -168,7 +131,6 @@ jobs:
 
       - name: Package workspace backend
         if: env.TARGET == 'all' || env.TARGET == 'backend'
-        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -179,57 +141,11 @@ jobs:
           $env:CLAP_ENCODER = "$HOME/.local/share/stemproof-tools/clap/$clapChecksum"
           node scripts/package-heroku.mjs $stage
           pnpm --dir $stage install --lockfile-only --ignore-scripts --prefer-offline
+          $env:GZIP = '-1'
           tar -czf .local/backend.tar.gz -C $stage .
 
-      - name: Release backend and check readiness
-        if: env.TARGET == 'all' || env.TARGET == 'backend'
-        shell: pwsh
-        env:
-          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
-        run: ./scripts/deploy-heroku.ps1 -App $env:BACKEND -Archive .local/backend.tar.gz -HealthPath /ready
-
-  deploy-vercel:
-    needs: deploy-heroku
-    if: github.event_name == 'workflow_run' || inputs.target == 'all' || inputs.target == 'frontend'
-    runs-on: ubuntu-latest
-    env:
-      HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ env.HEAD_SHA }}
-          persist-credentials: false
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '24'
-
-      - name: Download the selected verification run's build
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: stemproof-build
-          path: .
-          run-id: ${{ needs.deploy-heroku.outputs.verified-run }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Cache Vercel CLI
-        id: vercel-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.local/share/stemproof-vercel-cli
-          key: vercel-cli-66.6.0-linux-v1
-
-      - name: Install Vercel CLI
-        if: steps.vercel-cache.outputs.cache-hit != 'true'
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          npm install --prefix "$HOME/.local/share/stemproof-vercel-cli" --no-audit --no-fund vercel@66.6.0
-
       - name: Patch receipt origin header and package Vercel bundle
+        if: env.TARGET == 'all' || env.TARGET == 'frontend'
         env:
           WORKSPACE_API_ORIGIN: ${{ vars.WORKSPACE_API_ORIGIN }}
           VITE_RECEIPT_ORIGIN: ${{ vars.VITE_RECEIPT_ORIGIN }}
@@ -251,7 +167,29 @@ jobs:
           $headers | Set-Content -LiteralPath $headersPath -Encoding utf8NoBOM
           node scripts/package-vercel.mjs
 
+      - name: Release backend and check readiness
+        if: env.TARGET == 'all' || env.TARGET == 'backend'
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: ./scripts/deploy-heroku.ps1 -App $env:BACKEND -Archive .local/backend.tar.gz -HealthPath /ready
+
+      - name: Cache Vercel CLI
+        if: env.TARGET == 'all' || env.TARGET == 'frontend'
+        id: vercel-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.local/share/stemproof-vercel-cli
+          key: vercel-cli-66.6.0-linux-v1
+
+      - name: Install Vercel CLI
+        if: (env.TARGET == 'all' || env.TARGET == 'frontend') && steps.vercel-cache.outputs.cache-hit != 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm install --prefix "$HOME/.local/share/stemproof-vercel-cli" --no-audit --no-fund vercel@66.6.0
+
       - name: Deploy static site to Vercel
+        if: env.TARGET == 'all' || env.TARGET == 'frontend'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
