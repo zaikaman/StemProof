@@ -11,6 +11,8 @@ import {
   IconDownload,
   IconFile,
   IconInfo,
+  IconRefresh,
+  IconSliders,
   IconX,
   navigation,
   PageSkeleton,
@@ -341,30 +343,45 @@ export function Listening() {
 
               {step === 2 && (
                 <div className="flex flex-col gap-5 mt-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="m-0 room-note">
-                      {changed
-                        ? 'One sample changed in a local copy of Master ' +
-                          campaign +
-                          '. The payment evidence is untouched.'
-                        : 'Try changing a single audio sample. Will the file still pass?'}
-                    </p>
-                    {changed || (match === campaign && candidate?.audio?.master.length) ? (
-                      <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={toggleSample}>
-                        {changed ? 'Restore Master ' : 'Change one sample in Master '}
-                        {campaign}
-                      </button>
-                    ) : null}
-                  </div>
+                  <div className="demo-lab-console">
+                    <div className={'demo-tamper-row' + (changed ? ' is-altered' : '')}>
+                      <div className="demo-tamper-info">
+                        <span className="demo-scenario-icon">
+                          <IconSliders size={15} />
+                        </span>
+                        <div className="demo-tamper-copy">
+                          <strong>{changed ? 'Audio sample altered' : 'Test audio tamper detection'}</strong>
+                          <p className="m-0 room-note">
+                            {changed
+                              ? 'One sample changed in a local copy of Master ' +
+                                campaign +
+                                '. The payment evidence is untouched.'
+                              : 'Try changing a single audio sample. Will the file still pass?'}
+                          </p>
+                        </div>
+                      </div>
+                      {changed || (match === campaign && candidate?.audio?.master.length) ? (
+                        <button
+                          type="button"
+                          className="fc-btn fc-btn-secondary fc-btn-sm"
+                          onClick={toggleSample}
+                        >
+                          {changed && <IconRefresh size={13} />}
+                          {changed ? 'Restore Master ' : 'Change one sample in Master '}
+                          {campaign}
+                        </button>
+                      ) : null}
+                    </div>
 
-                  {!changed && match && (
-                    <Scenarios
-                      files={files}
-                      order={left.report.context.orderDigest}
-                      campaign={campaignNames.A}
-                      loadExtras={extrasRef.current ? () => extrasRef.current! : undefined}
-                    />
-                  )}
+                    {!changed && match && (
+                      <Scenarios
+                        files={files}
+                        order={left.report.context.orderDigest}
+                        campaign={campaignNames.A}
+                        loadExtras={extrasRef.current ? () => extrasRef.current! : undefined}
+                      />
+                    )}
+                  </div>
                   <section className="study-report" key={campaign}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h2>Reports for {campaignName}</h2>

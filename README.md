@@ -10,7 +10,7 @@
 
 </div>
 
-[![Play StemProof’s guided example. Two vinyl records represent Master A and Master B. Which one can you send for Campaign A?](docs/demo/listen.png)](https://stemproof.vercel.app/#listen)
+[![Play StemProof’s guided example. Two vinyl records represent Master A and Master B. Which one can you send for Northstar Spring?](docs/demo/listen.png)](https://stemproof.vercel.app/#listen)
 
 In the demo, Northstar uses the same 15 seconds of music for its Spring and Winter ads. The producer buys both licenses. Each musician’s wallet receives two payments. Now the editor has two WAVs that sound identical and a request for the Winter master.
 
@@ -38,11 +38,11 @@ For newer revisions, match the run SHA to your checkout. The **quality-report** 
 ## See the difference
 
 1. **Listen.** Play Master A, then click Master B mid-song. Playback continues at the same position. Open **View receipt** to see 2 test XLM for drums, 3 for bass and 4 for keys.
-2. **Compare.** Choose **Check both licenses**. For Campaign A, only Master A passes. Inspect the separate rows for audio, signatures, payments and campaign rights.
-3. **Switch.** Select **Try another campaign** and choose **Campaign B**. Both payments still pass. Now only Master B matches. Choose **Show differences** to inspect the underlying records.
+2. **Compare.** Choose **Check both licenses**. For Northstar Spring, only Master A passes. Inspect the separate rows for audio, signatures, payments and campaign rights.
+3. **Switch.** Select **Try another campaign** and choose **Northstar Winter**. Both payments still pass. Now only Master B matches. Choose **Show differences** to inspect the underlying records.
 4. **Challenge the result.** Choose **Change one sample in Master B**. The audio check catches the edit while the payment evidence remains intact. Choose **Restore Master B** and save the matching report as PDF or JSON.
 
-![Campaign B selected in the working demo. Both masters pass audio, signatures and payments. Master A fails campaign rights and Master B passes.](docs/demo/campaign-b.png)
+![Northstar Winter selected in the working demo. Both masters pass audio, signatures and payments. Master A fails campaign rights and Master B passes.](docs/demo/campaign-b.png)
 
 | Independent client brief | Master A | Master B | Stellar settlement |
 | --- | --- | --- | --- |
@@ -78,7 +78,7 @@ node demo.mjs
 Already have pnpm 10.22.0? **`pnpm demo`** runs the same launcher. Skip `pnpm install`. You don't need a wallet, keys, an AI account, a database, Docker, Rust or an `.env` file.
 
 1. Open [the local comparison](http://127.0.0.1:5173/#listen) if it doesn't open automatically. Play both masters and choose **Check both licenses**.
-2. Choose **Try another campaign** and switch to **Campaign B**. The matching master changes from A to B. Both payments still pass. Download the matching PDF or change one sample to test the audio check.
+2. Choose **Try another campaign** and switch to **Northstar Winter**. The matching master changes from A to B. Both payments still pass. Download the matching PDF or change one sample to test the audio check.
 3. In **Marketplace**, audition one of 72 demo recordings and choose **Add to Studio** to try a mix. The read-only catalog runs in memory. Browser projects and favorites can persist on this computer.
 
 Press Ctrl+C to stop. If port 5173 is busy, use the alternate URL printed in the terminal. For a terminal-only check, run `node demo.mjs -Check`.
@@ -89,9 +89,9 @@ The launcher serves a [bundled browser build](demo/) on loopback and checks the 
 
 Go to [stemproof.vercel.app/#listen](https://stemproof.vercel.app/#listen) in desktop Chromium. No account, wallet, extension or install is required. For a completely disconnected check, download the files first.
 
-1. In **Switch campaign**, select **Campaign A → Review offline**. Save both private WAVs, the Campaign A brief, the review kit and the offline verifier.
-2. Close the dialog. Select **Campaign B → Review offline** and save just the Campaign B brief.
-3. Disconnect. Open the downloaded verifier HTML directly in Chromium. Drop both WAVs, the Campaign A brief and `review-kit.spteam` together. Then drop **only** the Campaign B brief. Compare the results with the table above.
+1. In **Switch campaign**, select **Northstar Spring → Review offline**. Save both private WAVs, the Northstar Spring brief, the review kit and the offline verifier.
+2. Close the dialog. Select **Northstar Winter → Review offline** and save just the Northstar Winter brief.
+3. Disconnect. Open the downloaded verifier HTML directly in Chromium. Drop both WAVs, the Northstar Spring brief and `review-kit.spteam` together. Then drop **only** the Northstar Winter brief. Compare the results with the table above.
 
 The kit bundles the policy and validator list for this example. In a client handoff, obtain those trust settings independently and confirm the brief with the client. A sender who chooses all the inputs can choose the question the verifier answers.
 

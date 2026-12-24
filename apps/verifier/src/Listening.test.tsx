@@ -169,6 +169,8 @@ vi.mock('@stemproof/ui', async () => {
     IconDownload: () => <span />,
     IconFile: () => <span />,
     IconInfo: () => <span />,
+    IconRefresh: () => <span />,
+    IconSliders: () => <span />,
     IconX: () => <span />,
   }
 })
