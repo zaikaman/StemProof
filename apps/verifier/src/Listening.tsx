@@ -33,9 +33,39 @@ import { disclaimer } from './report/model'
 
 const stepLabels = ['1. Listen', '2. Compare', '3. Switch campaign']
 
+async function readBriefLabel(file: File, fallback: string) {
+  try {
+    const data = JSON.parse(await file.text()) as { schema?: unknown; label?: unknown }
+    if (
+      typeof data?.label === 'string' &&
+      data.label.trim() &&
+      (data.schema === 'stemproof/brief/1' || data.schema === 'stemproof/brief/2')
+    ) {
+      return data.label.trim()
+    }
+  } catch {
+    // Fall back only when the brief does not include a readable label.
+  }
+  return fallback
+}
+
+function briefFileName(label: string) {
+  return (
+    Array.from(label, (char) =>
+      char.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(char) ? ' ' : char,
+    )
+      .join('')
+      .trim() + ' brief.json'
+  )
+}
+
 export function Listening() {
   const session = useSession()
   const [files, set] = useState<ComparisonCore & Partial<ComparisonExtras>>()
+  const [campaignNames, setCampaignNames] = useState<Record<'A' | 'B', string>>({
+    A: 'Campaign A',
+    B: 'Campaign B',
+  })
   const extrasRef = useRef<Promise<ComparisonExtras> | null>(null)
   const [error, fail] = useState('')
   const [attempt, retry] = useState(0)
@@ -50,8 +80,13 @@ export function Listening() {
     extrasRef.current = null
     fail('')
     void loadComparisonCore?.(controller.signal)
-      .then((data) => {
+      .then(async (data) => {
+        const [nameA, nameB] = await Promise.all([
+          readBriefLabel(data.brief, 'Campaign A'),
+          readBriefLabel(data.alternate, 'Campaign B'),
+        ])
         if (controller.signal.aborted) return
+        setCampaignNames({ A: nameA, B: nameB })
         set(data)
         session.replace({
           'wav-a': data['wav-a'],
@@ -84,6 +119,7 @@ export function Listening() {
   const problem =
     error || session.error || [a, b].map((s) => (s && 'error' in s ? s.error : '')).find(Boolean)
   const campaign = files && session.files.brief === files.alternate ? 'B' : 'A'
+  const campaignName = campaignNames[campaign]
   const target = campaign === 'A' ? 'wav-a' : 'wav-b'
   const candidate = campaign === 'A' ? left : right
   const changed = !!files && session.files[target] !== files[target]
@@ -117,7 +153,7 @@ export function Listening() {
     left?.report.context.masterDigest &&
     left.report.context.masterDigest === right?.report.context.masterDigest
   const verdict = match
-    ? 'Master ' + match + ' matches the brief for Campaign ' + campaign + '.'
+    ? 'Master ' + match + ' matches the brief for ' + campaignName + '.'
     : 'Neither file passed every check.'
 
   return (
@@ -163,7 +199,7 @@ export function Listening() {
                     <div className="demo-copy">
                       <h1>Which mix can you send?</h1>
                       <p>
-                        Your client needs music for <strong>Campaign {campaign}</strong>. Play both records,
+                        Your client needs music for <strong>{campaignName}</strong>. Play both records,
                         then check which license covers the job.
                       </p>
                     </div>
@@ -271,17 +307,22 @@ export function Listening() {
                                 })
                             }}
                           >
-                            Campaign {c}
+                            {campaignNames[c]}
                           </button>
                         ))}
                       </div>
                     )}
                     <strong role="status">{match && 'Verified example · '}<span>{verdict}</span></strong>
                     {step === 2 && (
-                      <OfflineReview files={files} campaign={campaign} changed={changed} />
+                      <OfflineReview
+                        files={files}
+                        campaign={campaign}
+                        campaignName={campaignName}
+                        changed={changed}
+                      />
                     )}
                   </div>
-                  <DemoChecks left={left} right={right} campaign={campaign} open={setPaymentSlot} />
+                  <DemoChecks left={left} right={right} campaign={campaignName} open={setPaymentSlot} />
                 </div>
               )}
 
@@ -320,12 +361,13 @@ export function Listening() {
                     <Scenarios
                       files={files}
                       order={left.report.context.orderDigest}
+                      campaign={campaignNames.A}
                       loadExtras={extrasRef.current ? () => extrasRef.current! : undefined}
                     />
                   )}
                   <section className="study-report" key={campaign}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2>Reports for Campaign {campaign}</h2>
+                      <h2>Reports for {campaignName}</h2>
                       <div className="flex flex-wrap items-center gap-2">
                         {([left, right] as const).map(
                           (review, i) =>
@@ -497,24 +539,26 @@ export function Listening() {
 function OfflineReview({
   files,
   campaign,
+  campaignName,
   changed,
 }: {
   files: ComparisonCore
   campaign: 'A' | 'B'
+  campaignName: string
   changed: boolean
 }) {
+  const fileName = briefFileName(campaignName)
   return (
     <ActionDialog
       icon={<IconDownload size={14} />}
       label={changed ? 'Download originals' : 'Review offline'}
-      title={'Offline review for Campaign ' + campaign}
+      title={'Offline review for ' + campaignName}
       description="Recheck these past Stellar testnet purchases on your device."
     >
       <p className="room-note my-3">
         {changed &&
           'These downloads contain the unchanged originals. The one-sample edit stays in this tab. '}
-        Both private licensed WAVs contain original recordings and agreements. Share only with the named recipient. Open the offline verifier and drop Master A.wav, Master B.wav, Campaign {campaign}{' '}
-        brief.json, and review-kit.spteam together. Use the included review kit only for this demo.
+        Both private licensed WAVs contain original recordings and agreements. Share only with the named recipient. Open the offline verifier and drop Master A.wav, Master B.wav, {fileName}, and review-kit.spteam together. Use the included review kit only for this demo.
       </p>
       <div className="example-downloads">
         {(['a', 'b'] as const).map((id) => (
@@ -531,11 +575,11 @@ function OfflineReview({
           onClick={() =>
             download(
               campaign === 'A' ? files.brief : files.alternate,
-              'Campaign ' + campaign + ' brief.json',
+              fileName,
             )
           }
         >
-          Campaign {campaign} brief.json
+          {fileName}
         </button>
         <button
           className="fc-btn fc-btn-secondary fc-btn-sm"

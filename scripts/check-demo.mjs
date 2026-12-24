@@ -1,9 +1,27 @@
 import { chromium, expect } from '@playwright/test'
 import { hash } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+
+async function saveDownload(page, trigger, target) {
+  const [download] = await Promise.all([page.waitForEvent('download'), trigger.click()])
+  await download.saveAs(target)
+  return target
+}
+
+async function checkOfflinePaymentsAndScope(page, slot, expectMismatch) {
+  await page.getByRole('button', { name: new RegExp('^Master ' + slot.toUpperCase() + '\\b') }).click()
+  await page.getByRole('tab', { name: 'Payments' }).click()
+  const payments = page.locator('.payments-section')
+  await expect(payments.getByRole('heading', { name: 'Matched transfers' })).toBeVisible()
+  await expect(payments).toContainText('Confirmed against the supplied policy and validator set.')
+  if (expectMismatch) {
+    await page.getByRole('tab', { name: 'Checks' }).click()
+    await expect(page.locator('.checks')).toContainText('CAMPAIGN_MISMATCH')
+  }
+}
 
 export async function checkDemo(origin) {
   const browser = await chromium.launch()
@@ -20,6 +38,7 @@ export async function checkDemo(origin) {
     const button = name => page.getByRole('button', { name, exact: true })
     const visible = locator => locator.waitFor({ state: 'visible' })
     await page.goto(origin + '/#listen')
+    await visible(page.getByText('Northstar Spring'))
     await button('View receipt for Master A').click()
     const receipt = page.getByRole('dialog')
     await visible(receipt.getByText('Matched transfers'))
@@ -30,20 +49,50 @@ export async function checkDemo(origin) {
     await expect.poll(() => page.getByLabel('Playback position').inputValue()).not.toBe('0')
     await button('Pause Master B').click()
     await button('Check both licenses').click()
-    await visible(page.getByText('Master A matches the brief for Campaign A.'))
+    await visible(page.getByText('Master A matches the brief for Northstar Spring.'))
+    await expect(page.getByRole('row', { name: /Campaign & rights/ })).toContainText('Wrong campaign')
     await button('Try another campaign').click()
-    await button('Campaign B').click()
-    await visible(page.getByText('Master B matches the brief for Campaign B.'))
+
+    // Download the exact offline files judges receive under Northstar Spring.
+    await button('Review offline').click()
+    const dialog = page.getByRole('dialog')
+    const masterA = await saveDownload(page, dialog.getByRole('button', { name: 'Master A.wav' }), join(directory, 'Master A.wav'))
+    const masterB = await saveDownload(page, dialog.getByRole('button', { name: 'Master B.wav' }), join(directory, 'Master B.wav'))
+    const springBrief = await saveDownload(
+      page,
+      dialog.getByRole('button', { name: 'Northstar Spring brief.json' }),
+      join(directory, 'Northstar Spring brief.json'),
+    )
+    const kit = await saveDownload(page, dialog.getByRole('button', { name: 'Review kit' }), join(directory, 'review-kit.spteam'))
+    const verifier = await saveDownload(
+      page,
+      dialog.getByRole('link', { name: 'Offline verifier' }),
+      join(directory, 'verifier.html'),
+    )
+    await page.keyboard.press('Escape')
+
+    await button('Northstar Winter').click()
+    await visible(page.getByText('Master B matches the brief for Northstar Winter.'))
+    await expect(page.getByRole('row', { name: /Campaign & rights/ })).toContainText('Wrong campaign')
+    await button('Review offline').click()
+    const winterBrief = await saveDownload(
+      page,
+      page.getByRole('dialog').getByRole('button', { name: 'Northstar Winter brief.json' }),
+      join(directory, 'Northstar Winter brief.json'),
+    )
+    await page.keyboard.press('Escape')
+
     const [report] = await Promise.all([
       page.waitForEvent('download'),
       button('Download matching report · Master B').click(),
     ])
     expect((await readFile(await report.path())).subarray(0, 5).toString()).toBe('%PDF-')
     await button('Change one sample in Master B').click()
-    await visible(page.getByRole('row', { name: 'Audio Pass Fail' }))
+    await visible(page.getByRole('row', { name: /Audio\s+Pass\s+Fail\s+Audio changed/ }))
     await visible(page.getByRole('row', { name: 'Payments Pass Pass' }))
     await button('Restore Master B').click()
-    await visible(page.getByText('Master B matches the brief for Campaign B.'))
+    await visible(page.getByText('Master B matches the brief for Northstar Winter.'))
+
     await page.goto(origin + '/#developers')
     await expect(page.locator('.dev-output h2')).toContainText('Pass')
     await page.getByRole('button', { name: /^Northstar Winter\b/ }).click()
@@ -63,18 +112,26 @@ export async function checkDemo(origin) {
     await button('Add to mix').click()
     await visible(page.locator('.ar-channel').first())
 
-    const verifier = join(directory, 'verifier.html')
-    const response = await fetch(origin + '/downloads/verifier.html')
-    await writeFile(verifier, Buffer.from(await response.arrayBuffer()))
+    // Confirm downloaded brief labels match before offline verification.
+    expect(JSON.parse(await readFile(springBrief, 'utf8')).label).toBe('Northstar Spring')
+    expect(JSON.parse(await readFile(winterBrief, 'utf8')).label).toBe('Northstar Winter')
+
     await page.context().setOffline(true)
     await page.goto(pathToFileURL(verifier).href)
-    for (const [id, path] of Object.entries({
-      policy: 'trust/policy.json', validators: 'trust/validators.toml',
-      brief: 'briefs/a.json', 'wav-a': 'masters/a.wav',
-    })) await page.getByTestId(id).setInputFiles('fixtures/' + path)
+    await page.getByLabel('Open campaign and recordings').setInputFiles([masterA, masterB, springBrief, kit])
     await expect(page.getByTestId('status-a')).toContainText('Pass', { timeout: 15000 })
+    await expect(page.getByTestId('status-b')).toContainText('Fail', { timeout: 15000 })
+    await checkOfflinePaymentsAndScope(page, 'a', false)
+    await checkOfflinePaymentsAndScope(page, 'b', true)
+
+    await page.getByLabel('Use my own brief').setInputFiles(winterBrief)
+    await expect(page.getByTestId('status-a')).toContainText('Fail', { timeout: 15000 })
+    await expect(page.getByTestId('status-b')).toContainText('Pass', { timeout: 15000 })
+    await checkOfflinePaymentsAndScope(page, 'a', true)
+    await checkOfflinePaymentsAndScope(page, 'b', false)
+
     expect(external).toEqual([])
-    console.log('Verified playback, campaign switch, PDF, tamper, restore, catalog and disconnected verifier.')
+    console.log('Verified playback, campaign names, reasons, PDF, tamper, restore, catalog and downloaded offline verifier (both WAVs, both briefs, review kit).')
   } finally {
     await browser.close()
     await rm(directory, { recursive: true, force: true })

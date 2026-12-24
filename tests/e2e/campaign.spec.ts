@@ -13,15 +13,15 @@ test('multi-file offline review downloads from #listen, switches campaign and re
   const briefs: { name: string; mimeType: string; buffer: Buffer }[] = []
   let kitDownload: { name: string; mimeType: string; buffer: Buffer } | undefined
 
-  for (const id of ['A', 'B']) {
-    await page.getByRole('button', { name: 'Campaign ' + id, exact: true }).click()
+  for (const name of ['Northstar Spring', 'Northstar Winter']) {
+    await page.getByRole('button', { name, exact: true }).click()
     const offline = page.getByRole('button', { name: 'Review offline' })
     await offline.click()
-    await expect(page.getByRole('dialog', { name: 'Offline review for Campaign ' + id })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Offline review for ' + name })).toBeVisible()
     await expect(page.getByRole('button', { name: /\.spcheck$/i })).toHaveCount(0)
     const [briefFile] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Campaign ' + id + ' brief.json' }).click(),
+      page.getByRole('button', { name: name + ' brief.json' }).click(),
     ])
     briefs.push({
       name: briefFile.suggestedFilename(),

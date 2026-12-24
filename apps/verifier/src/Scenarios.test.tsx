@@ -69,8 +69,8 @@ describe('Scenarios', () => {
     const stripped = new File(['stripped'], 'Stripped.wav')
     const loadExtras = vi.fn(async () => ({ recut, stripped }))
     const files = filesFixture({ backup: new File(['backup'], 'backup.stpf') })
-    render(<Scenarios files={files as never} order="order-1" loadExtras={loadExtras} />)
-    expect(screen.getByText('Try another scenario · Campaign A')).toBeTruthy()
+    render(<Scenarios files={files as never} order="order-1" campaign="Northstar Spring" loadExtras={loadExtras} />)
+    expect(screen.getByText('Try another scenario · Northstar Spring')).toBeTruthy()
 
     await act(async () => {
       fireEvent.click(screen.getByText('Check a six-second cut'))

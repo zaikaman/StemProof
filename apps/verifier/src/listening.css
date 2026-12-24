@@ -185,14 +185,30 @@ html.dark .demo {
   flex-wrap: wrap;
   border-bottom: 1px solid var(--border-muted);
 }
+.demo-verdict .fc-segmented { flex-wrap: wrap; max-width: 100%; }
 .demo-verdict strong { flex-grow: 1; font-weight: 580; font-size: 18px; }
 .demo-checks { table-layout: fixed; }
-.demo-checks.sp-table :is(td, th) { padding: 10px 4px; font-size: 15px; }
+.demo-checks.sp-table :is(td, th) { padding: 10px 4px; font-size: 15px; overflow-wrap: break-word; }
 .demo-checks.sp-table :is(th,td):not(:first-child) { text-align: center; }
+.demo-check-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+}
+.demo-reason {
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.25;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 .demo-checks .demo-link { margin-inline: auto; }
 .demo-checks .demo-disc { width: 64px; box-shadow: 0 3px 6px #0003; }
 .demo-master { justify-content: center; }
 .demo-master strong { display: block; margin-bottom: 4px; }
+.demo-master .demo-check-cell { justify-content: flex-start; }
 .demo-checks tr:last-child td { border-bottom: 1px solid var(--border-muted); }
 .demo-checks tbody tr:last-child { background-color: var(--alpha-3); }
 .demo .sp-section-pager { padding-bottom: 24px; }
@@ -213,8 +229,10 @@ html.dark .demo {
   .demo-receipt { width: 100%; }
   .demo-verdict { gap: 12px; }
   .demo-master { flex-direction: column; gap: 6px; }
+  .demo-master .demo-check-cell { justify-content: center; }
   .demo-checks .demo-disc { width: 46px; }
   .demo-checks.sp-table :is(td, th), .demo-master strong { font-size: 14px; }
+  .demo-reason { font-size: 12px; }
   .demo-bar { min-height: 54px; }
   .demo-steps, .demo-steps button { gap: 6px; }
   .demo-steps button { font-size: 13px; }

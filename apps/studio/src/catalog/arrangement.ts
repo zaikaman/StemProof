@@ -220,6 +220,8 @@ export async function purchaseMix(
     return s.listing
   })
   const account = wallet.account
+  if ((await history(account)).some((s) => s.state === 'pending'))
+    throw Error('Resolve the pending checkout before paying again.')
   const stems: (Listing & { signedTerms?: import('@stemproof/stellar').Terms })[] = originals.map(row => {
     const permission = permissions.find(p => p.stemId === row.id)
     return permission ? applyPermission(row, permission, account, licensing) : row

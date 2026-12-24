@@ -60,14 +60,15 @@ test('offline replay isolates a one-sample edit from both historical settlements
   await page.getByRole('button',{name:'Remove embedded evidence'}).click()
   await expect(page.getByText(/Recover the matching backup/)).toBeVisible()
   await page.getByRole('button',{name:'Restore original'}).click()
-  for (const id of ['A', 'B']) {
-    await page.getByRole('button', { name: 'Campaign ' + id, exact: true }).click()
+  for (const [id, name] of [['A', 'Northstar Spring'], ['B', 'Northstar Winter']] as const) {
+    await page.getByRole('button', { name, exact: true }).click()
+    await expect(page.getByRole('row', { name: /Campaign & rights/ })).toContainText('Wrong campaign')
     await page.getByRole('button', { name: 'Change one sample in Master ' + id }).click()
-    await expect(page.getByRole('row', { name: id === 'A' ? 'Audio Fail Pass' : 'Audio Pass Fail' })).toBeVisible()
+    await expect(page.getByRole('row', { name: id === 'A' ? /Audio\s+Fail\s+Audio changed\s+Pass/ : /Audio\s+Pass\s+Fail\s+Audio changed/ })).toBeVisible()
     await expect(page.getByRole('row', { name: 'Payments Pass Pass' })).toBeVisible()
     await expect(page.getByText('Neither file passed every check.')).toBeVisible()
     await page.getByRole('button', { name: 'Restore Master ' + id }).click()
-    await expect(page.getByText('Master ' + id + ' matches the brief for Campaign ' + id + '.')).toBeVisible()
+    await expect(page.getByText('Master ' + id + ' matches the brief for ' + name + '.')).toBeVisible()
   }
 })
 

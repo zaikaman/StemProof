@@ -671,4 +671,89 @@ describe('catalog arrangement helpers', () => {
     )
     expect(withPermission).toHaveLength(1)
   })
+
+  it('recovers a pending order after lost connection on broadcast without a second charge', async () => {
+    const second = listing({
+      id: '22222222-2222-2222-2222-222222222222',
+      grant: { ...listing().grant, source: 'hash2', payee: 'payee2', musician: 'musician2' },
+    })
+    const third = listing({
+      id: '33333333-3333-3333-3333-333333333333',
+      grant: { ...listing().grant, source: 'hash3', payee: 'payee3', musician: 'musician3' },
+    })
+    let stored: Record<string, unknown> | undefined
+    mocks.db.orders.add.mockImplementationOnce(async (row: Record<string, unknown>) => {
+      stored = row
+    })
+    mocks.db.orders.get.mockImplementation(async (id: string) => (stored?.txHash === id ? stored : null))
+    mocks.history.mockImplementation(async () => (stored ? [stored] : []))
+    mocks.request.mockResolvedValue([listing(), second, third])
+    mocks.arrangementInputsResult = '{"flags":[3,3,3],"commitment":"commit"}'
+    mocks.broadcast.mockRejectedValueOnce(new Error('Connection lost after signing'))
+
+    const session = {
+      sources: [
+        { listing: listing(), clips: [] },
+        { listing: second, clips: [] },
+        { listing: third, clips: [] },
+      ],
+      tracks: [],
+      clips: [],
+    }
+    const pending = await purchaseMix(
+      session as never,
+      wallet,
+      { client: 'Client', campaign: 'Northstar Spring' } as never,
+      'proj-recovery',
+    )
+    expect(pending.state).toBe('pending')
+    expect(pending.order.purchase.items.map((item) => item.payee)).toEqual(['payee1', 'payee2', 'payee3'])
+    expect(mocks.walletSign).toHaveBeenCalledTimes(1)
+    expect(mocks.broadcast).toHaveBeenCalledTimes(1)
+    expect(stored).toMatchObject({ txHash: pending.txHash, state: 'pending' })
+
+    // Retrying checkout while pending must fail before signing or broadcasting again.
+    await expect(
+      purchaseMix(session as never, wallet, { client: 'Client', campaign: 'Northstar Spring' } as never, 'proj-recovery'),
+    ).rejects.toThrow('Resolve the pending checkout before paying again.')
+    expect(mocks.walletSign).toHaveBeenCalledTimes(1)
+    expect(mocks.broadcast).toHaveBeenCalledTimes(1)
+
+    // Reopen the saved pending order and recover the original receipt without a second charge.
+    mocks.fetch.mockResolvedValue({
+      ok: true,
+      headers: { get: () => null },
+      blob: async () => new Blob([new Uint8Array([1])]),
+    })
+    mocks.importRecording.mockImplementation(async (file: File) => {
+      const map: Record<string, string> = {
+        [listing().id]: 'hash1',
+        [second.id]: 'hash2',
+        [third.id]: 'hash3',
+      }
+      return {
+        id: map[file.name] ?? 'hash1',
+        name: file.name,
+        frames: 96000,
+        channels: 2,
+        pcm: new Uint8Array(32),
+      }
+    })
+    mocks.lookup.mockResolvedValueOnce({ stage: 'confirmed' })
+    mocks.request.mockResolvedValueOnce(undefined)
+    mocks.receiptStatus.mockResolvedValueOnce({ state: 'available' })
+    mocks.receiptBundle.mockResolvedValueOnce(new Uint8Array([8, 8]))
+
+    const delivered = await collect(pending, wallet, vi.fn())
+    expect(delivered.txHash).toBe(pending.txHash)
+    expect(delivered.ledger).toBe(42)
+    expect(delivered.recordings).toBe(3)
+    expect(mocks.broadcast).toHaveBeenCalledTimes(1)
+    expect(mocks.verifyArrangement).toHaveBeenCalled()
+    expect(mocks.db.orders.update).toHaveBeenCalledWith(pending.txHash, { state: 'settled' })
+    expect(mocks.db.orders.update).toHaveBeenCalledWith(
+      pending.txHash,
+      expect.objectContaining({ state: 'settled', ledger: 42, proof: new Uint8Array([8, 8]) }),
+    )
+  })
 })

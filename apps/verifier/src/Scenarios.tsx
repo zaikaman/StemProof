@@ -12,11 +12,13 @@ export function Scenarios({
   files,
   order,
   live,
+  campaign = 'Campaign A',
   loadExtras,
 }: {
   files: Examples
   order: string | null
   live?: Result
+  campaign?: string
   loadExtras?: (() => Promise<{ recut: File; stripped: File }>) | undefined
 }) {
   const session = useSession()
@@ -67,7 +69,7 @@ export function Scenarios({
   }
   return (
     <section aria-label="Delivery scenarios">
-      <h3>Try another scenario{!live && ' · Campaign A'}</h3>
+      <h3>Try another scenario{!live && ' · ' + campaign}</h3>
       <div className="flex flex-wrap gap-2 my-3">
         {live && (
           <>

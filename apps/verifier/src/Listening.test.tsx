@@ -197,8 +197,8 @@ function coreFixture() {
   return {
     'wav-a': new File([new Uint8Array([1, 2, 3, 4])], 'Master A.wav', { type: 'audio/wav' }),
     'wav-b': new File([new Uint8Array([5, 6, 7, 8])], 'Master B.wav', { type: 'audio/wav' }),
-    brief: new File(['{"campaign":"A"}'], 'Campaign A brief.json', { type: 'application/json' }),
-    alternate: new File(['{"campaign":"B"}'], 'Campaign B brief.json', { type: 'application/json' }),
+    brief: new File(['{"schema":"stemproof/brief/1","label":"Northstar Spring"}'], 'Northstar Spring brief.json', { type: 'application/json' }),
+    alternate: new File(['{"schema":"stemproof/brief/1","label":"Northstar Winter"}'], 'Northstar Winter brief.json', { type: 'application/json' }),
     policy: new File(['{"policy":1}'], 'policy.json', { type: 'application/json' }),
     validators: new File(['validators'], 'validators.toml', { type: 'text/plain' }),
     result: new Uint8Array([1, 2, 3]),
@@ -248,7 +248,7 @@ describe('Listening', () => {
     expect(mocks.loadComparisonCore).toHaveBeenCalled()
     expect(mocks.loadScenarioExtras).toHaveBeenCalled()
     expect(screen.getByText('Which mix can you send?')).toBeTruthy()
-    expect(screen.getByText(/Campaign A/)).toBeTruthy()
+    expect(screen.getByText(/Northstar Spring/)).toBeTruthy()
 
     // Play both records and pause one.
     fireEvent.click(screen.getByRole('button', { name: /Play Master A/ }))
@@ -283,7 +283,7 @@ describe('Listening', () => {
     // Step 2: reports, fail report dialog, checks and guide.
     expect(screen.getByText('What if the campaign changes?')).toBeTruthy()
     expect(screen.getByTestId('report-a')).toBeTruthy()
-    expect(screen.getByText(/Master A matches the brief for Campaign A/)).toBeTruthy()
+    expect(screen.getByText(/Master A matches the brief for Northstar Spring/)).toBeTruthy()
     expect(screen.getByTestId('scenarios').getAttribute('data-extras')).toBe('ready')
     fireEvent.click(screen.getByRole('button', { name: /Master B · fail report/ }))
     expect(screen.getByText('Master B · fail report', { selector: 'h2' })).toBeTruthy()
@@ -299,8 +299,8 @@ describe('Listening', () => {
     // Offline review downloads when unchanged.
     fireEvent.click(screen.getByRole('button', { name: 'Master A.wav' }))
     expect(mocks.download).toHaveBeenCalledWith(expect.any(File), 'Master A.wav')
-    fireEvent.click(screen.getByRole('button', { name: 'Campaign A brief.json' }))
-    expect(mocks.download).toHaveBeenLastCalledWith(expect.any(File), 'Campaign A brief.json')
+    fireEvent.click(screen.getByRole('button', { name: 'Northstar Spring brief.json' }))
+    expect(mocks.download).toHaveBeenLastCalledWith(expect.any(File), 'Northstar Spring brief.json')
     fireEvent.click(screen.getByRole('button', { name: 'Review kit' }))
     await flush()
     expect(mocks.download).toHaveBeenLastCalledWith(expect.any(Blob), 'review-kit.spteam')
@@ -316,14 +316,14 @@ describe('Listening', () => {
 
     // Switch campaign to B: no matching audio candidate for the new campaign.
     const files = mocks.core as Record<string, File>
-    fireEvent.click(screen.getByRole('button', { name: 'Campaign B' }))
-    expect(screen.getByRole('heading', { name: 'Reports for Campaign B' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Northstar Winter' }))
+    expect(screen.getByRole('heading', { name: 'Reports for Northstar Winter' })).toBeTruthy()
     expect(mocks.session.replace).toHaveBeenLastCalledWith(
       expect.objectContaining({ brief: files.alternate, 'wav-a': files['wav-a'] }),
     )
     expect(screen.queryByRole('button', { name: /Change one sample in Master B/ })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Campaign B' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Campaign A' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Northstar Winter' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Northstar Spring' }))
 
     // Changing the sample then switching steps via the step bar restores the original file.
     fireEvent.click(screen.getByRole('button', { name: /Change one sample in Master A/ }))

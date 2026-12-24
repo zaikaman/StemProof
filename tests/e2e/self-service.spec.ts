@@ -33,7 +33,7 @@ test('real historical walkthrough switches briefs and leaves an empty personal r
   }
   await page.getByRole('button', { name: 'Check both licenses' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Verified example' })).toBeVisible()
-  await expect(page.getByText('Master A matches the brief for Campaign A.')).toBeVisible()
+  await expect(page.getByText('Master A matches the brief for Northstar Spring.')).toBeVisible()
   await page.getByRole('button', { name: 'Try another campaign' }).click()
   async function matchingReport(id: string) {
     await expect(page.getByRole('row', { name: /Payments Pass Pass/ })).toBeVisible()
@@ -50,8 +50,8 @@ test('real historical walkthrough switches briefs and leaves an empty personal r
       expect(text).toContain(value)
   }
   await matchingReport('a')
-  await page.getByRole('button', { name: 'Campaign B', exact: true }).click()
-  await expect(page.getByText('Master B matches the brief for Campaign B.')).toBeVisible({ timeout: 15000 })
+  await page.getByRole('button', { name: 'Northstar Winter', exact: true }).click()
+  await expect(page.getByText('Master B matches the brief for Northstar Winter.')).toBeVisible({ timeout: 15000 })
   await matchingReport('b')
   await page.getByRole('button', { name: 'Receipt for Master B' }).click()
   const modalFitsViewport = async () => {
