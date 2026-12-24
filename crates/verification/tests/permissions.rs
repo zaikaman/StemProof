@@ -36,6 +36,40 @@ fn finished_and_private_matrix() {
 }
 
 #[test]
+fn tail_trim_requires_permission_only_when_shorter_than_the_source() {
+    let mut m = fixture();
+    m.private_terms[2].flags &= !4;
+    for (source, trimmed) in [(2, false), (3, true)] {
+        let rows = permissions::check(&m, [2, 2, source], Delivery::Private);
+        assert_eq!(
+            rows.iter().any(|row| row.target == Target::Slot(2)
+                && row.reason.as_str() == "PERMISSION_DENIED"
+                && row.expected == "trim"),
+            trimmed
+        );
+    }
+}
+
+#[test]
+fn only_the_locked_grant_requires_an_original_when_recutting() {
+    let mut m = fixture();
+    m.private_terms[1].flags &= !64;
+    for grant in &mut m.private_terms {
+        grant.initial_recipe = Some(m.edition.recipe);
+    }
+    m.edition.recipe.0[1] = 1;
+    let rows = permissions::check(&m, [2; 3], Delivery::Private);
+    let originals: Vec<_> = rows
+        .iter()
+        .filter(|row| {
+            row.reason.as_str() == "ARRANGEMENT_MISMATCH" && row.expected == 0 && row.actual == 1
+        })
+        .collect();
+    assert_eq!(originals.len(), 1);
+    assert_eq!(originals[0].target, Target::Slot(1));
+}
+
+#[test]
 fn enforce_actual_edits_even_when_muted() {
     for denied in [4, 8, 16, 32, 4 | 8 | 16 | 32] {
         let mut m = fixture();

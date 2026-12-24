@@ -239,6 +239,14 @@ pub(crate) fn compiled(private: bool) -> Fixture {
 
 #[cfg(feature = "private-offers")]
 #[test]
+fn compiled_exact_transfer_authorization() {
+    for private in [false, true] {
+        super::test_atomicity::check_source_authorization(compiled(private));
+    }
+}
+
+#[cfg(feature = "private-offers")]
+#[test]
 fn compiled_settlement_rollback_and_replay() {
     for private in [false, true] {
         run(compiled(private));

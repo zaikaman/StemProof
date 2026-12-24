@@ -119,6 +119,20 @@ fn certified_pair() {
         let raw = load(name, "proof");
         let result = verify(&p, tx, &raw, POLICY, VALIDATORS, EPOCH).unwrap();
         assert_eq!(result.ledger, ledger);
+        let mut unsupported: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+        unsupported["format"] = serde_json::json!("unsupported");
+        assert_eq!(
+            verify(
+                &p,
+                tx,
+                &serde_json::to_vec(&unsupported).unwrap(),
+                POLICY,
+                VALIDATORS,
+                EPOCH
+            )
+            .unwrap_err(),
+            "UNSUPPORTED_VERSION"
+        );
         for (i, (to, price)) in result.transfers.iter().enumerate() {
             assert_eq!(*to, p.items[i].payee);
             assert_eq!(*price, (i as u64 + 2) * 10_000_000)

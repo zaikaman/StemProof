@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
 function mutationGate(detected, total, minScorePercent) {
   return {
@@ -18,10 +18,14 @@ const EXPECTED_TS_FILES = [
   'apps/studio/src/recut/open.ts',
 ]
 
-const EXPECTED_RUST_PACKAGES = [
-  'stemproof-checkout',
-  'stemproof-arrangement-checkout',
-]
+export const verifierModules = ['scope', 'campaign', 'permissions', 'settlement', 'transfers', 'policy']
+const rustShards = new Map([
+  ['checkout-0', ['stemproof-checkout', '0/2']],
+  ['checkout-1', ['stemproof-checkout', '1/2']],
+  ['arrangement-0', ['stemproof-arrangement-checkout', '0/2']],
+  ['arrangement-1', ['stemproof-arrangement-checkout', '1/2']],
+  ...verifierModules.map(name => [name, ['stemproof-verification', '0/1']]),
+])
 
 function findFiles(dir, predicate, results = []) {
   if (!existsSync(dir)) return results
@@ -33,35 +37,75 @@ function findFiles(dir, predicate, results = []) {
   return results.sort()
 }
 
-function mutantKey(outcome) {
-  const m = outcome.scenario?.Mutant
-  if (!m) return JSON.stringify(outcome.scenario)
-  return `${m.package}:${m.file}:${m.span?.start?.line}:${m.span?.start?.column}:${m.name}:${m.replacement}`
+function mutantKey(m, pkg, module) {
+  if (m?.package !== pkg || !m.file || !m.name || typeof m.replacement !== 'string' ||
+      !Number.isSafeInteger(m.span?.start?.line) || !Number.isSafeInteger(m.span.start.column) ||
+      (module && m.file !== 'crates/verification/src/' + module + '.rs')) {
+    throw Error('Invalid Rust mutant for ' + pkg)
+  }
+  return JSON.stringify([pkg, m.file, m.span.start.line, m.span.start.column, m.name, m.replacement])
+}
+
+function readShard(dir, id, seen) {
+  const [pkg, shard] = rustShards.get(id)
+  const module = pkg === 'stemproof-verification' ? id : null
+  const read = file => JSON.parse(readFileSync(join(dir, file), 'utf8'))
+  const meta = read('summary.json')
+  const inventory = read('mutants.out/mutants.json')
+  const { outcomes } = read('mutants.out/outcomes.json')
+  if (meta.packages !== pkg || meta.shard !== shard ||
+      meta.privateOffers !== (pkg === 'stemproof-arrangement-checkout') ||
+      !Array.isArray(inventory) || !inventory.length || inventory.length !== meta.total ||
+      !Array.isArray(outcomes) || outcomes.length !== inventory.length + 1 ||
+      outcomes[0]?.scenario !== 'Baseline' || outcomes[0].summary !== 'Success') {
+    throw Error('Incomplete Rust shard ' + id)
+  }
+  const pending = new Set()
+  for (const mutant of inventory) {
+    const key = mutantKey(mutant, pkg, module)
+    if (seen.has(key)) throw Error('Duplicate Rust mutant ' + key)
+    seen.add(key)
+    pending.add(key)
+  }
+  const results = outcomes.slice(1)
+  for (const outcome of results) {
+    if (!['CaughtMutant', 'MissedMutant', 'Timeout', 'Unviable'].includes(outcome.summary))
+      throw Error('Unknown Rust mutation status in ' + id)
+    if (!pending.delete(mutantKey(outcome.scenario?.Mutant, pkg, module)))
+      throw Error('Rust mutation inventory mismatch in ' + id)
+  }
+  return results
 }
 
 export function mergeRustMutations(rustShardsDir, outDir) {
-  const files = findFiles(rustShardsDir, (p) => p.replaceAll('\\', '/').endsWith('/mutants.out/outcomes.json'))
-  if (!files.length) throw Error(`No Rust mutation outcomes found in ${rustShardsDir}`)
-  const seen = new Map()
-  const outcomes = []
-  let maxExit = 0
+  const files = findFiles(rustShardsDir, p => basename(p) === 'outcomes.json')
+  const missing = new Set(rustShards.keys())
+  const seen = new Set()
+  const contracts = []
+  const verifier = {}
   for (const file of files) {
-    const data = JSON.parse(readFileSync(file, 'utf8'))
-    for (const outcome of data.outcomes ?? []) {
-      if (outcome.scenario === 'Baseline') continue
-      const key = mutantKey(outcome)
-      if (seen.has(key)) throw Error(`Duplicate Rust mutant across shards: ${key}`)
-      seen.set(key, true)
-      outcomes.push(outcome)
-    }
+    const dir = dirname(dirname(file))
+    const id = basename(dir).replace(/^mutation-rust-/, '')
+    if (!missing.delete(id)) throw Error('Unexpected Rust shard ' + id)
+    const results = readShard(dir, id, seen)
+    if (verifierModules.includes(id)) verifier[id] = results
+    else contracts.push(...results)
   }
-  if (!outcomes.length) throw Error('Merged Rust mutation report is empty')
-
-  const packages = [...new Set(outcomes.map((o) => o.scenario?.Mutant?.package).filter(Boolean))].sort()
-  for (const pkg of EXPECTED_RUST_PACKAGES) {
-    if (!packages.includes(pkg)) throw Error(`Missing Rust mutation results for package ${pkg}`)
+  if (missing.size) throw Error('Missing Rust shards: ' + [...missing].join(', '))
+  const modules = {}
+  for (const [name, results] of Object.entries(verifier)) {
+    const caught = results.filter(o => o.summary === 'CaughtMutant').length
+    const tested = results.filter(o => o.summary !== 'Unviable').length
+    if (!caught) throw Error('No detected mutations in ' + name)
+    modules[name] = { caught, tested }
   }
+  const verification = summarize(Object.values(verifier).flat(), join(outDir, 'verifier'), modules)
+  return { shards: files.length - verifierModules.length, summary: summarize(contracts, outDir), verification }
+}
 
+function summarize(outcomes, outDir, modules) {
+  let maxExit = 0
+  const packages = [...new Set(outcomes.map(o => o.scenario.Mutant.package))].sort()
   const caught = outcomes.filter((o) => o.summary === 'CaughtMutant').length
   const missed = outcomes.filter((o) => o.summary === 'MissedMutant')
   const timeout = outcomes.filter((o) => o.summary === 'Timeout').length
@@ -98,7 +142,8 @@ export function mergeRustMutations(rustShardsDir, outDir) {
     tested,
     scorePercent,
     scoreExcludingTimeoutPercent,
-    ...mutationGate(caught, tested, 95),
+    ...mutationGate(caught, tested, modules ? 80 : 95),
+    ...(modules && { modules }),
     exitCode: maxExit,
     missedMutants,
   }
@@ -106,7 +151,7 @@ export function mergeRustMutations(rustShardsDir, outDir) {
   mkdirSync(join(outDir, 'mutants.out'), { recursive: true })
   writeFileSync(join(outDir, 'mutants.out', 'outcomes.json'), JSON.stringify({ total_mutants: total, outcomes }, null, 2) + '\n')
   writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2) + '\n')
-  return { shards: files.length, summary }
+  return summary
 }
 
 function countTsMutants(filesMap) {
@@ -121,7 +166,7 @@ function countTsMutants(filesMap) {
         case 'CompileError': counts.compileError++; break
         case 'RuntimeError': counts.runtimeError++; break
         case 'Ignored': counts.ignored++; break
-        default: break
+        default: throw Error('Unknown TypeScript mutation status ' + m.status)
       }
     }
   }
@@ -136,22 +181,26 @@ export function mergeTsMutations(tsShardsDir, outFile) {
   const files = findFiles(tsShardsDir, (p) => p.replaceAll('\\', '/').endsWith('.json'))
   if (!files.length) throw Error(`No TypeScript mutation reports found in ${tsShardsDir}`)
   let base = null
-  const mergedFiles = {}
+  const mergedFiles = Object.create(null)
   for (const file of files) {
     const data = JSON.parse(readFileSync(file, 'utf8'))
-    if (!data.files || typeof data.files !== 'object') throw Error(`Invalid Stryker report: ${file}`)
+    if (!data.files || !Object.keys(data.files).length) throw Error(`Invalid Stryker report: ${file}`)
     if (!base) {
       base = { ...data }
       delete base.files
     }
     for (const [name, content] of Object.entries(data.files)) {
       const normalized = name.replaceAll('\\', '/')
+      if (!EXPECTED_TS_FILES.includes(normalized)) throw Error('Unexpected TypeScript module ' + normalized)
       if (mergedFiles[normalized]) throw Error(`Duplicate TypeScript mutated file across shards: ${normalized}`)
       mergedFiles[normalized] = content
     }
   }
   for (const expected of EXPECTED_TS_FILES) {
-    if (!mergedFiles[expected]) throw Error(`Missing TypeScript mutation results for ${expected}`)
+    const mutants = mergedFiles[expected]?.mutants
+    if (!Array.isArray(mutants) || !mutants.length) throw Error(`Missing TypeScript mutation results for ${expected}`)
+    if (!countTsMutants({ [expected]: mergedFiles[expected] }).totalValid)
+      throw Error('No scorable TypeScript mutations in ' + expected)
   }
   const merged = { ...base, files: mergedFiles }
   mkdirSync(resolve(outFile, '..'), { recursive: true })
@@ -165,6 +214,7 @@ if (isMain) {
   const tsResult = mergeTsMutations('target/mutation-shards/ts', 'dist/quality/mutation/ts-mutation.json')
   const gates = [
     ['Rust', rustResult.summary],
+    ['Offline verifier', rustResult.verification],
     ['TypeScript', tsResult.counts],
   ]
   const lines = [
@@ -174,6 +224,9 @@ if (isMain) {
       `- **${language}** minimum ${result.minScorePercent}% — **${result.passed ? 'PASS' : 'FAIL'}**`),
     '',
     `- **Rust contracts** (${rustResult.shards} shards): **${rustResult.summary.scorePercent.toFixed(2)}%** (${rustResult.summary.caught}/${rustResult.summary.tested} caught; ${rustResult.summary.missed} missed, ${rustResult.summary.timeout} timeout, ${rustResult.summary.unviable} unviable)`,
+    `- **Offline verifier** ${rustResult.verification.scorePercent.toFixed(2)}% (${rustResult.verification.missed} missed, ${rustResult.verification.timeout} timeout, ${rustResult.verification.unviable} unviable)`,
+    ...Object.entries(rustResult.verification.modules).map(([name, counts]) =>
+      '- **Offline verifier · ' + name + '** ' + counts.caught + '/' + counts.tested + ' caught'),
     `- **TypeScript critical modules** (${tsResult.shards} shards, ${tsResult.fileCount} files): **${tsResult.counts.scorePercent.toFixed(2)}%** (${tsResult.counts.detected}/${tsResult.counts.totalValid} detected; ${tsResult.counts.killed} killed, ${tsResult.counts.timeout} timeout, ${tsResult.counts.survived} survived, ${tsResult.counts.noCoverage} no coverage)`,
     '',
   ]

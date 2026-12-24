@@ -4,32 +4,46 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { verifierModules } from './mutation-merge.mjs'
 import stryker from '../stryker.config.mjs'
 
-function runMerge(t, caught, killed, total = 20) {
+function runMerge(t, caught, killed, total = 20, change) {
   const cwd = mkdtempSync(join(tmpdir(), 'mutation-merge-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const shards = join(cwd, 'target/mutation-shards')
-  const packages = ['stemproof-checkout', 'stemproof-arrangement-checkout']
-  for (const [index, pkg] of packages.entries()) {
-    const dir = join(shards, 'rust', pkg, 'mutants.out')
-    mkdirSync(dir, { recursive: true })
-    const outcomes = Array.from({ length: total / 2 }, (_, i) => ({
-      scenario: { Mutant: { package: pkg, span: { start: { line: i + 1 } } } },
-      summary: i * 2 + index < caught ? 'CaughtMutant' : 'Timeout',
+  const ids = ['checkout-0', 'checkout-1', 'arrangement-0', 'arrangement-1', ...verifierModules]
+  for (const [index, id] of ids.entries()) {
+    const verifier = index >= 4
+    const pkg = verifier ? 'stemproof-verification' : index < 2 ? 'stemproof-checkout' : 'stemproof-arrangement-checkout'
+    const dir = join(shards, 'rust', 'mutation-rust-' + id)
+    const inventory = Array.from({ length: verifier ? 5 : total / 4 }, (_, i) => ({
+      package: pkg, file: verifier ? 'crates/verification/src/' + id + '.rs' : 'contracts/' + pkg + '/src/lib.rs',
+      name: 'replace expression', replacement: 'true', span: { start: { line: i * 4 + index + 1, column: 1 } },
     }))
-    writeFileSync(join(dir, 'outcomes.json'), JSON.stringify({ outcomes }))
+    const outcomes = [{ scenario: 'Baseline', summary: 'Success' }, ...inventory.map((Mutant, i) => ({
+      scenario: { Mutant },
+      summary: verifier || i * 4 + index < caught ? 'CaughtMutant' : 'Timeout',
+    }))]
+    const meta = { packages: pkg, shard: verifier ? '0/1' : index % 2 + '/2',
+      privateOffers: pkg === 'stemproof-arrangement-checkout', total: inventory.length }
+    if (change?.({ id, meta, inventory, outcomes }) === 'omit') continue
+    mkdirSync(join(dir, 'mutants.out'), { recursive: true })
+    writeFileSync(join(dir, 'summary.json'), JSON.stringify(meta))
+    writeFileSync(join(dir, 'mutants.out/mutants.json'), JSON.stringify(inventory))
+    writeFileSync(join(dir, 'mutants.out/outcomes.json'), JSON.stringify({ outcomes }))
   }
   const files = Object.fromEntries(stryker.mutate.map(name => [name, { mutants: [] }]))
   for (let i = 0; i < total; i++) {
     files[stryker.mutate[i % stryker.mutate.length]].mutants.push({ status: i < killed ? 'Killed' : 'NoCoverage' })
   }
   mkdirSync(join(shards, 'ts'))
+  change?.({ id: 'ts', files })
   writeFileSync(join(shards, 'ts/report.json'), JSON.stringify({ files }))
   const summary = join(cwd, 'summary.md')
   const result = spawnSync(process.execPath, [resolve(import.meta.dirname, 'mutation-merge.mjs')], {
     cwd, encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: summary },
   })
+  if (change) return result
   assert.match(readFileSync(summary, 'utf8'), /Rust.*95%[\s\S]*TypeScript.*90%/)
   for (const file of ['rust/summary.json', 'ts-mutation.json']) {
     JSON.parse(readFileSync(join(cwd, 'dist/quality/mutation', file), 'utf8'))
@@ -53,3 +67,54 @@ test('fails TypeScript independently for uncovered mutants', t => {
   assert.equal(result.status, 1)
   assert.match(result.stderr, /TypeScript mutation score failed/)
 })
+
+for (const [name, change, message] of [
+  ['missing one half', () => 'omit', /Missing Rust shards/],
+  ['empty inventory', ({ inventory }) => { inventory.length = 0 }, /Incomplete Rust shard/],
+  ['missing outcome', ({ outcomes }) => outcomes.pop(), /Incomplete Rust shard/],
+  ['wrong shard', ({ meta }) => { meta.shard = '1/2' }, /Incomplete Rust shard/],
+  ['feature disabled', ({ meta }) => { meta.privateOffers = false }, /Incomplete Rust shard/],
+  ['unknown status', ({ outcomes }) => { outcomes[1].summary = 'Unknown' }, /Unknown Rust mutation status/],
+  ['duplicate outcome', ({ outcomes }) => { outcomes[2] = outcomes[1] }, /inventory mismatch/],
+  ['duplicate inventory', ({ inventory }) => { inventory[1] = inventory[0] }, /Duplicate Rust mutant/],
+  ['failed baseline', ({ outcomes }) => { outcomes[0].summary = 'Failure' }, /Incomplete Rust shard/],
+]) {
+  test('rejects ' + name, t => {
+    const result = runMerge(t, 20, 20, 20, row => row.id === 'arrangement-0' && change(row))
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, message)
+  })
+}
+
+test('requires actual detections in every verifier module', t => {
+  const result = runMerge(t, 20, 20, 20, row => {
+    if (row.id === 'scope') for (const outcome of row.outcomes.slice(1)) outcome.summary = 'MissedMutant'
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /No detected mutations in scope/)
+})
+
+test('contract detections cannot hide a verifier regression', t => {
+  const result = runMerge(t, 20, 20, 20, row => {
+    if (verifierModules.includes(row.id)) {
+      row.outcomes[1].summary = 'MissedMutant'
+      row.outcomes[2].summary = 'Timeout'
+    }
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /Offline verifier mutation score failed/)
+})
+
+for (const [mutants, expected] of [
+  [[], /Missing TypeScript mutation results/],
+  [[{ status: 'Unknown' }], /Unknown TypeScript mutation status/],
+  [[{ status: 'CompileError' }], /No scorable TypeScript mutations/],
+]) {
+  test('rejects a TypeScript module with ' + (mutants[0]?.status ?? 'no results'), t => {
+    const result = runMerge(t, 20, 20, 20, row => {
+      if (row.id === 'ts') row.files[stryker.mutate[0]].mutants = mutants
+    })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, expected)
+  })
+}

@@ -13,7 +13,8 @@ $other = if ((git config --get --default false core.autocrlf) -eq 'true') { 'fal
 $base = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path
 $name = "stemproof-" + [guid]::NewGuid().ToString('N')
 $clone = Join-Path $base $name
-git clone --local --single-branch --branch main --config "core.autocrlf=$other" . $clone
+# Hosted Windows runners can put the checkout and temporary directory on different volumes.
+git clone --local --no-hardlinks --single-branch --branch main --config "core.autocrlf=$other" . $clone
 Push-Location $clone
 try {
     if ((git rev-parse HEAD) -cne $manifest.source.commit -or (git status --porcelain) -or

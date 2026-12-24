@@ -2,7 +2,7 @@ use stemproof_package::{manifest::Manifest, scalars::Decimal};
 use stemproof_verification::{
     agreements,
     brief::Brief,
-    findings::{Finding, Status},
+    findings::{Finding, Status, Target},
     permissions::Delivery,
     scope,
 };
@@ -27,6 +27,7 @@ fn compare_ids_not_same_label_and_never_infer_missing_brief() {
     let (m, mut b) = fixture();
     let good = scope::check(&m, Some(&b), [2; 3], Some(1));
     assert!(!good.is_empty() && good.iter().all(|x| x.status == Status::Pass));
+    assert!(has(&good, Status::Pass, "SCOPE_MATCH"));
     assert!(has(
         &scope::check(&m, None, [2; 3], Some(1)),
         Status::Unknown,
@@ -36,8 +37,41 @@ fn compare_ids_not_same_label_and_never_infer_missing_brief() {
     b.recipient_id.0[1] ^= 1;
     b.use_code = 2;
     let rows = scope::check(&m, Some(&b), [2; 3], Some(1));
+    assert!(!has(&rows, Status::Pass, "SCOPE_MATCH"));
     for reason in ["CAMPAIGN_MISMATCH", "RECIPIENT_MISMATCH", "USE_MISMATCH"] {
         assert!(has(&rows, Status::Fail, reason));
+    }
+}
+
+#[test]
+fn each_inconsistent_grant_reports_the_specific_scope_failure() {
+    let (m, b) = fixture();
+    let check = |changed: Manifest, reason| {
+        let rows = scope::check(&changed, Some(&b), [2; 3], Some(1));
+        assert!(rows.iter().any(|row| row.target == Target::Slot(1)
+            && row.status == Status::Fail
+            && row.reason.as_str() == reason));
+        assert!(!has(&rows, Status::Pass, "SCOPE_MATCH"));
+    };
+    let mut changed = m.clone();
+    changed.private_terms[1].campaign_id.0[0] ^= 1;
+    check(changed, "PROJECT_MISMATCH");
+    let mut changed = m.clone();
+    changed.private_terms[1].recipient_id.0[0] ^= 1;
+    check(changed, "PROJECT_MISMATCH");
+    let mut changed = m.clone();
+    changed.private_terms[1].editor.0[0] ^= 1;
+    check(changed, "PROJECT_MISMATCH");
+    let mut changed = m.clone();
+    changed.private_terms[1].valid_until = changed.private_terms[1].valid_from;
+    check(changed, "INVALID_TERMS");
+    let mut changed = m.clone();
+    changed.private_terms[1].use_code = 2;
+    check(changed, "INVALID_TERMS");
+    for agreement in ["", "invalid\0text"] {
+        let mut changed = m.clone();
+        changed.private_terms[1].agreement = agreement.into();
+        check(changed, "INVALID_TERMS");
     }
 }
 

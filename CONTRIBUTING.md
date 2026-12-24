@@ -22,7 +22,11 @@ node scripts/check-sdk.mjs
 pnpm quality
 ./apps/workspace-service/test.ps1 -Suite core
 ./scripts/smoke-collector.ps1
-./scripts/mutation-rust.ps1 -Package stemproof-checkout,stemproof-arrangement-checkout -Jobs 2
+./scripts/mutation-rust.ps1 -Package stemproof-checkout -Jobs 2 -Output target/mutation-checkout
+./scripts/mutation-rust.ps1 -Package stemproof-arrangement-checkout -Jobs 2 -Output target/mutation-arrangement
+foreach ($module in 'scope','campaign','permissions','settlement','transfers','policy') {
+    ./scripts/mutation-rust.ps1 -Package stemproof-verification -File "crates/verification/src/$module.rs" -Jobs 2 -Output "target/mutation-$module"
+}
 pnpm mutation:ts
 ```
 
@@ -30,10 +34,12 @@ Keep the [workflow](.github/workflows/verify.yml) coverage and mutation threshol
 
 ## Candidate rehearsal
 
-After `pnpm build`, run `cargo test --locked --offline -p stemproof-arrangement-checkout --features private-offers compiled` to exercise both optimized arrangement contracts in the Soroban test host. The tests use simulated wallet authorization and a local asset with observable rollback. They submit no transaction. The browser signing vector is generated for each run.
+After `pnpm build`, run `cargo test --locked --offline -p stemproof-arrangement-checkout --features private-offers compiled` to exercise both optimized arrangement contracts in the Soroban test host. The explicit source-account authorization test changes the final payee and amount separately and omits the third transfer. Each rejection must leave balances, events and settlement markers unchanged. Other cases simulate wallet authorization. All use a local asset with observable rollback. They submit no transaction. The browser signing vector is generated for each run.
+
+Run `./scripts/rehearse-phase2.ps1 -Verifier ./dist/stemproof.exe -Trust fixtures/trust` for the [Spring transaction trace](docs/release/spring-trace.md). The rehearsal checks both campaign directions, compares the ledger, hash and payouts with the archived proofs, and exercises tampered evidence.
 
 After `pnpm quality` on clean main, run `./scripts/reproduce-build.ps1` to repeat the Windows CI comparison. It builds the same commit in a separate temporary clone with the opposite Git autocrlf setting. Git checks out text with LF and preserves binary and byte-sensitive fixtures. The verifier build remaps absolute workspace and Cargo paths. Use the same pinned toolchain. A match covers the eight files and two lockfiles listed in the manifest, not every platform or runtime.
 
-Download the matching successful run's `stemproof-quality-<SHA>` artifact outside the checkout. Compare the files intended for distribution against the Windows build manifest, preserving its paths. From the clean, built checkout run `node scripts/candidate.mjs --release <quality-directory>` with that directory's absolute path. This checks job outcomes, every listed file and both lockfiles, then repeats the full security scan. A different build hash requires investigation before sign-off. Retain the output alongside the downloaded report.
+Download the matching successful run's `stemproof-quality-<SHA>` and `stemproof-build` artifacts outside the checkout. Preserve their paths. CI downloads its own build and verifies the eight outputs and both lockfiles against the Windows manifest. From the clean, independently built checkout run `node scripts/candidate.mjs --release <quality-directory>` with the quality directory's absolute path. This checks job outcomes and local file hashes, then repeats the full security scan. A different build hash requires investigation before sign-off. Retain the output alongside the downloaded report.
 
 After approval to commit, clone main into an empty directory, record `git rev-parse HEAD` and verify a clean tree. Repeat the demo, setup and checks above. Run the [offline rehearsal](README.md#stellar-testnet-evidence) and compare the two reports with the client's briefs. Retain command output, tool versions, results and SHA-256 values outside the checkout. Check the exact SHA in the workflow run, build manifest, cost file and candidate.json. Require every job to succeed and a fresh `node scripts/security.mjs --release` pass. A candidate summary covers CI only. A clean-clone rehearsal, publication and submission are separate steps.

@@ -176,6 +176,12 @@ jobs:
             dist/studio-offline.html
             dist/stemproof.exe
             dist/SHA256SUMS
+            dist/integrations/verify.tgz
+            target/wasm32v1-none/release/stemproof_checkout.wasm
+            target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm
+            target/private-offers/stemproof_arrangement_checkout.wasm
+            pnpm-lock.yaml
+            Cargo.lock
             generated
             apps/verifier/dist
             apps/studio/dist
@@ -673,6 +679,12 @@ jobs:
             save_tools: false
             save_cargo: false
             cache_key: linux-mutants-arrangement
+          - { id: scope, package: stemproof-verification, shard: 0/1, cache_key: linux-mutants-verification, save_cargo: true }
+          - { id: campaign, package: stemproof-verification, shard: 0/1, cache_key: linux-mutants-verification }
+          - { id: permissions, package: stemproof-verification, shard: 0/1, cache_key: linux-mutants-verification }
+          - { id: settlement, package: stemproof-verification, shard: 0/1, cache_key: linux-mutants-verification }
+          - { id: transfers, package: stemproof-verification, shard: 0/1, cache_key: linux-mutants-verification }
+          - { id: policy, package: stemproof-verification, shard: 0/1, cache_key: linux-mutants-verification }
     defaults:
       run:
         shell: pwsh
@@ -693,7 +705,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: ${{ matrix.cache_key }}
-          save-if: ${{ matrix.save_cargo }}
+          save-if: ${{ matrix.save_cargo == true }}
           cache-on-failure: true
       - name: Cache cargo-mutants CLI
         if: matrix.save_tools
@@ -729,14 +741,18 @@ jobs:
             Get-ChildItem $env:RUNNER_TEMP -Filter cargo-mutants -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
             chmod +x "$tools/cargo-mutants"
           }
-      - name: Pre-warm contract test binary and run mutation shard ${{ matrix.id }}
+      - name: Pre-warm Rust tests and run mutation shard ${{ matrix.id }}
         env:
           CARGO_NET_OFFLINE: 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           cargo test --no-run --locked --offline -p ${{ matrix.package }}
-          ./scripts/mutation-rust.ps1 -Package ${{ matrix.package }} -Shard ${{ matrix.shard }} -Jobs 2 -CopyTarget -Output dist/quality/mutation/rust
+          $scope = @{}
+          if ('${{ matrix.package }}' -eq 'stemproof-verification') {
+            $scope.File = 'crates/verification/src/${{ matrix.id }}.rs'
+          }
+          ./scripts/mutation-rust.ps1 -Package ${{ matrix.package }} -Shard ${{ matrix.shard }} @scope -Jobs 2 -CopyTarget -Output dist/quality/mutation/rust
       - name: Upload Rust mutation shard
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -864,6 +880,12 @@ jobs:
         with:
           name: stemproof-mutation-${{ github.sha }}
           path: dist/quality/mutation
+      - name: Retrieve the distributed Windows build for checksum verification
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: stemproof-build
+          path: target/distributed-build
+        continue-on-error: true
       - name: Download Rust quality partial
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:

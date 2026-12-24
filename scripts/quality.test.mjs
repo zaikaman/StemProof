@@ -111,7 +111,13 @@ test('candidate requires matching clean artifacts and all job conclusions', () =
     licenses,instructions:1,memoryBytes:1,payees:Array(licenses).fill(1),writes:1,
   }))}
   const jobs = Object.fromEntries(Object.keys(candidate(commit,{}).outcomes).map(k=>[k,{result:'success'}]))
-  const run = () => candidate(commit,jobs,report,rust,manifest,costs)
+  const run = () => candidate(commit,jobs,report,rust,manifest,costs,() => Buffer.from('a'))
+  assert.equal(candidate(commit,jobs,report,rust,manifest,costs).verified,false)
+  for (const changed of artifactPaths) {
+    const result = candidate(commit,jobs,report,rust,manifest,costs,path => Buffer.from(path === changed ? 'b' : 'a'))
+    assert.equal(result.artifactsMatch,false)
+    assert.equal(result.releaseReady,false)
+  }
   assert.equal(run().releaseReady,true)
   const summary = engineeringSummary({ ...run(), run: 'run-url' }, checks, 'mutation results')
   assert.ok(summary.includes('[aaaaaaaaaaaa](run-url)'))
@@ -122,8 +128,9 @@ test('candidate requires matching clean artifacts and all job conclusions', () =
     assert.equal(run().verified, false)
     check.status = 'passed'
   }
-  assert.equal(candidate('b'.repeat(40),jobs,report,rust,manifest,costs).verified,false)
-  assert.equal(candidate(commit,jobs,report,rust,manifest).verified,false)
+  const read = () => Buffer.from('a')
+  assert.equal(candidate('b'.repeat(40),jobs,report,rust,manifest,costs,read).verified,false)
+  assert.equal(candidate(commit,jobs,report,rust,manifest,undefined,read).verified,false)
   for (const result of ['failure','skipped','cancelled']) {
     jobs.workspace.result = result
     assert.equal(run().verified,false)

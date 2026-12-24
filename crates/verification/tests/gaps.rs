@@ -123,22 +123,76 @@ fn campaign_scope_checks_editor_required_flags_brief_and_review() {
     let b = brief(&m);
     assert_eq!(campaign::scope(&m, Some(&b), [2; 3]), Ok(()));
 
-    // Every recipe edit requires its matching grant bit.
-    let mut edited = m.clone();
-    let mut r = Recipe::parse(&edited.edition.recipe.0).unwrap();
-    r.tracks[0].to = 1;
-    r.tracks[0].start = 1;
-    r.tracks[0].gain = 1;
-    r.tracks[0].mute = true;
+    // Change one edit at a time so a second denied bit cannot mask a missing check.
+    let original = Recipe::parse(&m.edition.recipe.0).unwrap();
+    let track = original.tracks[0];
+    use stemproof_audio::recipe::Track;
+    for (bit, edit) in [
+        (4, Track { from: 1, ..track }),
+        (4, Track { to: 1, ..track }),
+        (8, Track { start: 1, ..track }),
+        (16, Track { gain: 1, ..track }),
+        (
+            32,
+            Track {
+                mute: true,
+                ..track
+            },
+        ),
+        (32, Track { gain: 0, ..track }),
+    ] {
+        let mut edited = m.clone();
+        edited.private_terms[0].flags &= !bit;
+        sign_grants(&mut edited, &editor);
+        assert_eq!(campaign::scope(&edited, Some(&b), [2; 3]), Ok(()));
+        let mut r = original.clone();
+        r.frames += edit.start;
+        r.tracks[0] = edit;
+        edited.edition.recipe = Fixed(r.encode());
+        sign_grants(&mut edited, &editor);
+        assert_eq!(
+            campaign::scope(&edited, Some(&b), [2; 3]),
+            Err("PERMISSION_DENIED"),
+            "{edit:?}"
+        );
+        edited.private_terms[0].flags |= bit;
+        sign_grants(&mut edited, &editor);
+        assert_eq!(campaign::scope(&edited, Some(&b), [2; 3]), Ok(()));
+    }
+    let mut recut = m.clone();
+    let mut r = original;
     r.kind = 1;
-    edited.edition.recipe = Fixed(r.encode());
-    sign_grants(&mut edited, &editor);
-    assert_eq!(campaign::scope(&edited, Some(&b), [2; 3]), Ok(()));
-    edited.private_terms[0].flags &= !4;
-    sign_grants(&mut edited, &editor);
+    recut.edition.recipe = Fixed(r.encode());
+    sign_grants(&mut recut, &editor);
+    assert_eq!(campaign::scope(&recut, Some(&b), [2; 3]), Ok(()));
+    // Recut permission does not waive a separate edit restriction.
+    recut.private_terms[0].flags &= !16;
+    r.tracks[0].gain = 1;
+    recut.edition.recipe = Fixed(r.encode());
+    sign_grants(&mut recut, &editor);
     assert_eq!(
-        campaign::scope(&edited, Some(&b), [2; 3]),
+        campaign::scope(&recut, Some(&b), [2; 3]),
         Err("PERMISSION_DENIED")
+    );
+    let mut locked = m.clone();
+    locked.private_terms[0].flags &= !64;
+    for terms in &mut locked.private_terms {
+        terms.initial_recipe = Some(locked.edition.recipe);
+    }
+    sign_grants(&mut locked, &editor);
+    assert_eq!(campaign::scope(&locked, Some(&b), [2; 3]), Ok(()));
+    assert_eq!(campaign::scope(&m, None, [2; 3]), Err("NO_BRIEF"));
+    let mut other = brief(&m);
+    other.campaign_id.0[0] ^= 1;
+    assert_eq!(
+        campaign::scope(&m, Some(&other), [2; 3]),
+        Err("CAMPAIGN_MISMATCH")
+    );
+    let mut expired = brief(&m);
+    expired.use_at = m.private_terms[0].valid_until;
+    assert_eq!(
+        campaign::scope(&m, Some(&expired), [2; 3]),
+        Err("OUT_OF_SCOPE")
     );
 
     let (mut m, editor) = fresh();
@@ -240,6 +294,21 @@ fn policy_decoding_validation_and_enrollment_cover_failure_modes() {
         .unwrap()
         .remove("validatorFileSha256");
     let roster = json!({"schema": "stemproof/roster/1", "signers": snapshot["signers"]});
+    let padded = |mut bytes: Vec<u8>| {
+        bytes.resize(limits::RECORD, b' ');
+        bytes
+    };
+    let d = padded(serde_json::to_vec(&deployment).unwrap());
+    let r = padded(serde_json::to_vec(&roster).unwrap());
+    let v = padded(validators.clone());
+    let full = padded(policy::enroll(&d, &r, &v).unwrap());
+    policy::read(&full, &v).unwrap();
+    assert_eq!(policy::read(&[], &v).err(), Some("NO_POLICY"));
+    assert_eq!(policy::read(&full, &[]).err(), Some("NO_POLICY"));
+    let over = vec![b' '; limits::RECORD + 1];
+    assert_eq!(policy::read(&full, &over).err(), Some("LIMIT"));
+    assert_eq!(policy::enroll(&d, &over, &v).err(), Some("LIMIT"));
+    assert_eq!(policy::enroll(&d, &r, &over).err(), Some("LIMIT"));
     let enrolled = policy::enroll(
         deployment.to_string().as_bytes(),
         roster.to_string().as_bytes(),
@@ -249,17 +318,19 @@ fn policy_decoding_validation_and_enrollment_cover_failure_modes() {
     let read: Policy = policy::read(&enrolled, &validators).unwrap();
     assert_eq!(read.signers.len(), 4);
 
-    let mut zero_checkout = deployment.clone();
-    zero_checkout["schema"] = json!("stemproof/deployment/2");
-    assert_eq!(
-        policy::enroll(
-            zero_checkout.to_string().as_bytes(),
-            roster.to_string().as_bytes(),
-            &validators
-        )
-        .err(),
-        Some("BAD_DEPLOYMENT")
-    );
+    for (field, invalid) in [
+        ("schema", json!("stemproof/deployment/2")),
+        ("checkout", json!(Address::<true>([0; 32]))),
+        ("deploymentWasmHash", json!("00".repeat(32))),
+    ] {
+        let mut changed = deployment.clone();
+        changed[field] = invalid;
+        assert_eq!(
+            policy::enroll(&serde_json::to_vec(&changed).unwrap(), &r, &validators).err(),
+            Some("BAD_DEPLOYMENT"),
+            "{field}"
+        );
+    }
     let bad_roster = json!({"schema": "stemproof/roster/2", "signers": snapshot["signers"]});
     assert_eq!(
         policy::enroll(
@@ -546,6 +617,8 @@ fn settlement_covers_policy_dates_envelope_and_network_paths() {
     // Date bounds are checked before transaction inclusion.
     for (from, until, expected) in [
         (close + 1, u64::MAX, "NOT_YET_VALID"),
+        // A grant starting at close passes the time check. Its altered envelope must still fail.
+        (close, close + 1, "WRONG_ORDER"),
         (1, close, "EXPIRED"),
     ] {
         let mut dated = m.clone();

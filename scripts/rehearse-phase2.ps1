@@ -8,11 +8,12 @@ param(
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$false
 $policy=@('--policy',"$Trust/policy.json",'--validators',"$Trust/validators.toml")
-function Test-PhaseTwoResult($Arguments,$Code,$Check,$Reason){
+function Test-PhaseTwoResult($Arguments,$Code,$Check,$Reason,$Purchase){
     $text=& $Verifier @Arguments @policy --json
     $observed=$LASTEXITCODE
     $report=$text | ConvertFrom-Json
     Write-Output "$($Arguments -join ' ') -> $observed $text"
+    if ($Purchase -and $report.schema -cne 'stemproof/review/1') {throw 'Expected a WAV review with transaction evidence'}
     if ($report.schema -ceq 'stemproof/review/1') {
         if ($observed -ne $Code) {throw "Unexpected exit $observed"}
         $expected=$Reason.Split(':')
@@ -29,6 +30,20 @@ function Test-PhaseTwoResult($Arguments,$Code,$Check,$Reason){
             } elseif (@($findings | Where-Object status -CNE 'pass').Count) {throw "Unexpected $field"}
         }
         $payments=$report.context.transfers
+        if ($Purchase) {
+            if ($report.context.txHash -cne $Purchase.transactionHash -or
+                $report.context.ledger -ne $Purchase.ledger -or
+                ($payments.payee -join ',') -cne ($Purchase.transfers.payee -join ',') -or
+                ($payments.stroops -join ',') -cne ($Purchase.transfers.stroops -join ',')) {
+                throw 'WAV settlement differs from the independently verified purchase'
+            }
+            if ($Reason -eq 'CAMPAIGN_MISMATCH') {
+                $slots = @($report.findings | Where-Object {
+                    $_.check -ceq 'scope' -and $_.reason -ceq $Reason -and $_.status -ceq 'fail'
+                } | ForEach-Object target | Sort-Object)
+                if (($slots -join ',') -cne 'slot:0,slot:1,slot:2') {throw 'Expected a mismatch for every grant'}
+            }
+        }
         if ($Check -eq 'settlement' -and $Reason -ne 'PASS') {
             if ($null -ne $payments) {throw 'Unexpected settlement'}
         } elseif ($payments.Count -ne 3 -or ($payments.stroops -join ',') -ne '20000000,30000000,40000000') {
@@ -51,12 +66,13 @@ foreach ($slot in 'a','b'){
     $order="$Fixtures/receipts/$slot/order.json"
     $proof="$Fixtures/receipts/$slot/proof.json"
     $audit=& $Verifier proof $order --proof $proof @policy
-    if ($LASTEXITCODE -ne 0 -or ($audit|ConvertFrom-Json).transfers.Count -ne 3) {throw 'Proof failed'}
+    $purchase=$audit|ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $purchase.transfers.Count -ne 3) {throw 'Proof failed'}
     Write-Output $audit
     Test-PhaseTwoResult @('proof',$order,'--proof',"$Fixtures/receipts/$other/proof.json") 1 error WRONG_ORDER
     $wav="$Fixtures/masters/$slot.wav"
-    Test-PhaseTwoResult @('verify',$wav,'--brief',"$Fixtures/briefs/$slot.json") 0 settlement PASS
-    Test-PhaseTwoResult @('verify',$wav,'--brief',"$Fixtures/briefs/$other.json") 1 scope CAMPAIGN_MISMATCH
+    Test-PhaseTwoResult @('verify',$wav,'--brief',"$Fixtures/briefs/$slot.json") 0 settlement PASS $purchase
+    Test-PhaseTwoResult @('verify',$wav,'--brief',"$Fixtures/briefs/$other.json") 1 scope CAMPAIGN_MISMATCH $purchase
 }
 Test-PhaseTwoResult @('verify',"$Fixtures/tampered/receipt.wav",'--brief',"$Fixtures/briefs/a.json") 1 settlement WRONG_ORDER
 Test-PhaseTwoResult @('verify',"$Fixtures/tampered/sample.wav",'--brief',"$Fixtures/briefs/a.json") 1 audio 'PCM_MISMATCH:1:0'

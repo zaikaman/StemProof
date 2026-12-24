@@ -76,9 +76,15 @@ Contract metrics exclude standalone test source files and the declaration-only s
 
 Inspect `dist/quality/coverage/wasm-coverage-summary.json` for the binary SHA-256 and the called and uncalled names. Both the standalone command and CI require **100% export coverage**. CI combines the signing, service and replay shards before checking the full export list from the compiled binary. A newly exported function must be exercised to pass. Missing evidence, empty measurements and mismatched binaries also fail the check.
 
-## Mutation testing on 23 December 2026
+## Mutation checks
 
-The `mutation-report` CI job merges shards and requires **at least 95% for Rust** and **at least 90% for TypeScript**. It checks the combined counts for each language before rounding. A language with no scorable mutants fails. The job publishes both scores and uploads the merged reports even when a score falls short.
+The `mutation-report` job checks three independent scores before rounding. The two Soroban contracts require 95%, the offline verifier 80% and the seven TypeScript modules 90%. Each verifier module must catch at least one mutation. These are acceptance thresholds. The historical measurements below predate the verifier gate.
+
+The [merger](../../scripts/mutation-merge.mjs) requires both halves of each contract and one job for each of `scope`, `campaign`, `permissions`, `settlement`, `transfers` and `policy`. Each Rust job must pass its baseline and account for every entry in Cargo's generated inventory exactly once. Review surviving changes in `mutation/rust/verifier/summary.json` and the [negative tests for incomplete reports](../../scripts/mutation-merge.test.mjs).
+
+The arrangement mutation run enables `private-offers`. It skips the compiled tests because they execute a fixed binary. The Windows job separately runs those tests against both optimized variants, including exact payer and transfer authorization. See the [local commands](../../CONTRIBUTING.md#checks-from-the-root).
+
+## Mutation testing on 23 December 2026
 
 Rust counts caught mutants out of caught, missed and timed out mutants. TypeScript counts kills and timeouts as detected, and survivors and uncovered mutants as undetected. Individual shards collect results without enforcing a minimum.
 
@@ -135,7 +141,7 @@ Offline verification examples and recorded mutation checks are in [adversarial.m
 ## Known gaps and trust assumptions
 
 - WASM export coverage measures entry points exercised by Vitest. It cannot establish Rust line or branch coverage inside WASM and excludes Playwright-only calls.
-- CI mutation testing covers the two Soroban contracts and seven strict-coverage TypeScript modules. Remaining Rust crates run on demand via `pnpm mutation:rust`. The [survivor review](#survivor-review) records the assumptions behind each equivalence.
+- CI mutation testing covers two Soroban contracts, six verifier modules and seven TypeScript modules. Remaining Rust crates run on demand via `pnpm mutation:rust`. The [survivor review](#survivor-review) records the assumptions behind each equivalence.
 - Merged coverage meets the 90% line, 85% branch, 95% function and 90% statement targets. It relies on browser coverage from the Playwright suite, so `pnpm coverage` alone does not meet the merged targets.
 - Coverage thresholds are enforced in CI: `vitest-checks` enforces unit-only floors and the `coverage` job enforces the merged targets after downloading browser shard artifacts.
 - Testnet transaction hashes and contract IDs in [transactions.md](transactions.md) are historical evidence from controlled demo accounts. They are not live activity.

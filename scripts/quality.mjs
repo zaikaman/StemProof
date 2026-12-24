@@ -227,10 +227,11 @@ function runBuildIntegrity(build) {
   command('Compiled arrangement contracts',
     'cargo test --locked --offline -p stemproof-arrangement-checkout --features private-offers compiled',
     (row, log) => {
-      for (const name of ['compiled_settlement_rollback_and_replay', 'browser_signature_settles_on_compiled_candidate']) {
+      for (const name of ['compiled_exact_transfer_authorization', 'compiled_settlement_rollback_and_replay',
+        'browser_signature_settles_on_compiled_candidate']) {
         if (!log.includes('::' + name + ' ... ok')) throw Error('Missing compiled contract result for ' + name)
       }
-      row.summary = 'Both optimized variants checked for settlement, rollback, replay and private permissions'
+      row.summary = 'Both optimized variants checked for exact transfer authorization, settlement, rollback, replay and private permissions'
     }, { needs: build })
   const integrity = check('Build integrity', row => {
     for (const path of artifactPaths) {
@@ -299,7 +300,7 @@ if (rustCi) {
   }
   let parityAssertions = []
   await Promise.all([
-    checkAsync('Quality report tests', 'quality-tests', 'node --test scripts/quality.test.mjs'),
+    checkAsync('Quality report tests', 'quality-tests', 'node --test scripts/quality.test.mjs scripts/mutation-merge.test.mjs'),
     checkAsync('TypeScript lint', 'lint', 'pnpm --silent lint --format json', collectLint),
     checkAsync('Dependency and secret scans', 'audit', 'node scripts/security.mjs', collectAudit),
     checkAsync('Root type checking', 'tsc-root', 'pnpm exec tsc --noEmit', null, { needs: build }),
@@ -355,7 +356,7 @@ if (rustCi) {
       name.replace('pnpm exec ', '') + ' ' + version.replace(/^\S+ (?=\d)/, '')).join(', ')
     row.status = 'passed'
   })
-  command('Quality report tests', 'node --test scripts/quality.test.mjs')
+  command('Quality report tests', 'node --test scripts/quality.test.mjs scripts/mutation-merge.test.mjs')
   command('Rust formatting', 'cargo fmt --all -- --check')
   command('Clippy', 'cargo clippy --offline --locked --workspace --all-targets -- -D warnings')
   const contracts = runRustChecks()

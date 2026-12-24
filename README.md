@@ -24,7 +24,7 @@ StemProof lets the editor check what the musicians signed, what Stellar settled 
 
 The [verified baseline at `d59b3bf`](https://github.com/zaikaman/StemProof/actions/runs/51399312492/attempts/1) passed 12/12 settlement invariants and 59/59 CLI, WASM and SDK comparisons. Mutation tests caught 155 of 157 viable Rust mutations. Of 1,112 TypeScript mutations, 1,086 were caught, 24 survived and two timed out. [Survivor analysis](docs/release/testing.md#survivor-review)
 
-For newer revisions, match the run SHA to your checkout. The **quality-report** summary shows compiled contract checks, mutation counts and whether two independent builds produced identical bytes for eight artifacts and two lockfiles. The baseline predates the rebuild check.
+For newer revisions, match the run SHA to your checkout. The **quality-report** summary shows compiled contract checks and separate mutation results for contracts, verifier and Studio. It checks whether two builds in different directories on the same Windows runner produced identical bytes and whether the downloaded `stemproof-build` artifact matches the manifest for all eight outputs and both lockfiles. The baseline predates these checks.
 
 ## See the difference
 
@@ -196,6 +196,8 @@ The [receiver example](sdk/receiver.mjs) authenticates the timestamp and origina
 ## Stellar Testnet evidence
 
 ### Follow one checkout to three musicians
+
+[Trace Spring through the code](docs/release/spring-trace.md) from signed grants to three transfers and the offline campaign decision. Each step links its fixture and regression test.
 
 Open [Northstar Spring on Stellar Expert](https://stellar.expert/explorer/testnet/tx/dee93ffafadfe121cbd48f1b11c1cccb6b9ef4901757f789793d73fa986e2761) or the [Horizon transaction record](https://horizon-testnet.stellar.org/transactions/dee93ffafadfe121cbd48f1b11c1cccb6b9ef4901757f789793d73fa986e2761). The [signed order](fixtures/receipts/a/order.json) identifies the payer and expected recipients. The [archived proof](fixtures/receipts/a/proof.json) lets you check the invocation and transfer events without either website.
 

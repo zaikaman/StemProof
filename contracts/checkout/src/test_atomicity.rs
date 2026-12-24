@@ -9,8 +9,15 @@ use soroban_sdk::{
 };
 
 fn authorization(f: &Fixture, count: usize) -> SorobanAuthorizationEntry {
-    let transfers: std::vec::Vec<_> = f
-        .items
+    transfer_authorization(f, &f.items, count)
+}
+
+fn transfer_authorization(
+    f: &Fixture,
+    authorized: &Vec<StandingItem>,
+    count: usize,
+) -> SorobanAuthorizationEntry {
+    let transfers: std::vec::Vec<_> = authorized
         .iter()
         .take(count)
         .map(|x| MockAuthInvoke {
@@ -34,7 +41,10 @@ fn authorization(f: &Fixture, count: usize) -> SorobanAuthorizationEntry {
 
 #[test]
 fn exact_source_authorization_required_through_third_transfer() {
-    let f = fixture(0);
+    check_source_authorization(fixture(0));
+}
+
+pub(crate) fn check_source_authorization(f: Fixture) {
     f.fund(60_000_000);
     let client = f.client();
     let reject = |items: &Vec<StandingItem>, calls: &[i128]| {
@@ -59,6 +69,19 @@ fn exact_source_authorization_required_through_third_transfer() {
     reject(&f.items, &[]);
     f.e.set_auths(&[authorization(&f, 2)]);
     reject(&f.items, &[60_000_000, 40_000_000]);
+    // Keep the signed root intact. Only the last authorized transfer differs.
+    for wrong_payee in [true, false] {
+        let mut authorized = f.items.clone();
+        let mut third = authorized.get(2).unwrap();
+        if wrong_payee {
+            third.payee = authorized.get(0).unwrap().payee;
+        } else {
+            third.price += 1;
+        }
+        authorized.set(2, third);
+        f.e.set_auths(&[transfer_authorization(&f, &authorized, 3)]);
+        reject(&f.items, &[60_000_000, 40_000_000]);
+    }
     let mut changed = f.items.clone();
     let mut item = changed.get(1).unwrap();
     item.price += 1;
@@ -81,6 +104,7 @@ fn exact_source_authorization_required_through_third_transfer() {
     f.e.set_auths(&[authorization(&f, 3)]);
     assert_eq!(client.checkout(&f.payer, &f.oid, &f.items), f.digest);
     f.check_balances(0, true);
+    assert_eq!(client.settled(&f.payer, &f.oid).unwrap().digest, f.digest);
     f.e.set_auths(&[authorization(&f, 3)]);
     assert_eq!(
         client.try_checkout(&f.payer, &f.oid, &f.items),

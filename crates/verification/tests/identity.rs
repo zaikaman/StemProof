@@ -106,6 +106,54 @@ fn known_key_with_wrong_destination_is_a_contradiction() {
 }
 
 #[test]
+fn policy_field_boundaries_are_independent() {
+    let read = |value: &Value| policy::read(&serde_json::to_vec(value).unwrap(), VALIDATORS);
+    let mut valid = snapshot();
+    valid["issuedAt"] = json!("253402300799");
+    valid["lastLedger"] = valid["firstLedger"].clone();
+    valid["epoch"] = json!("a-_1".repeat(16));
+    valid["signers"][0]["displayLabel"] = json!("é".repeat(120));
+    read(&valid).unwrap();
+    for (field, bad) in [
+        ("schema", json!("stemproof/policy/1")),
+        ("protocol", json!(31)),
+        ("issuedAt", json!("253402300800")),
+        ("firstLedger", json!(0)),
+        ("lastLedger", json!(0)),
+        ("deploymentWasmHash", json!("00".repeat(32))),
+        ("epoch", json!("")),
+        ("epoch", json!("x".repeat(65))),
+        ("epoch", json!("epoch.1")),
+        ("networkPassphrase", json!("unrecognized")),
+    ] {
+        let mut changed = valid.clone();
+        changed[field] = bad;
+        assert_eq!(
+            policy::validate_roster(
+                policy::decode(&serde_json::to_vec(&changed).unwrap()).unwrap()
+            )
+            .err(),
+            Some("BAD_POLICY"),
+            "{field}"
+        );
+    }
+    for label in [" ".into(), "a\nb".into(), "é".repeat(121)] {
+        let mut changed = valid.clone();
+        changed["signers"][0]["displayLabel"] = json!(label);
+        assert_eq!(read(&changed).err(), Some("BAD_ROSTER"));
+    }
+    let mut missing = valid.clone();
+    missing["signers"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("payout");
+    assert_eq!(read(&missing).err(), Some("BAD_ROSTER"));
+    let mut extra = valid.clone();
+    extra["signers"][3]["payout"] = valid["signers"][0]["payout"].clone();
+    assert_eq!(read(&extra).err(), Some("BAD_ROSTER"));
+}
+
+#[test]
 fn reject_duplicate_identities_destinations_and_keys() {
     for field in ["participantId", "payout", "publicKey"] {
         let mut p = snapshot();

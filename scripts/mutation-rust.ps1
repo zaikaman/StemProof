@@ -56,6 +56,12 @@ if ($packages.Count -gt 0) {
 }
 foreach ($f in $File) { $argsList += @('--file', $f) }
 if ($Shard) { $argsList += @('--shard', $Shard) }
+$private = $packages.Count -eq 1 -and $packages[0] -eq 'stemproof-arrangement-checkout'
+if ($private) {
+    $argsList += @('--features', 'private-offers')
+    # The compiled tests load prebuilt WASM, so they cannot observe source mutations.
+    if (!$ListOnly) { $argsList += @('--', '--', '--skip', 'compiled') }
+}
 
 New-Item -ItemType Directory -Force $Output | Out-Null
 
@@ -104,6 +110,7 @@ $summary = [ordered]@{
     finished = (Get-Date).ToUniversalTime().ToString('o')
     packages = if ($packages.Count -gt 0) { @($packages) } else { @('workspace') }
     shard = $Shard
+    privateOffers = $private
     total = $total
     caught = $caught
     missed = $missed.Count
