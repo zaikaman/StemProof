@@ -823,7 +823,7 @@ jobs:
         env:
           STEMPROOF_COVERAGE: '1'
           STEMPROOF_BROWSER_COVERAGE: '1'
-        run: ./scripts/test.ps1 -Suite browser -SkipBuild -Shard "${{ matrix.shard }}/6" -Workers 4
+        run: ./scripts/test.ps1 -Suite browser -SkipBuild -Shard "${{ matrix.shard }}/6" -Workers 3
       - name: Upload browser coverage and Playwright report
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

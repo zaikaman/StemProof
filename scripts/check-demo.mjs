@@ -60,8 +60,7 @@ export async function checkDemo(origin) {
     await cards.first().getByRole('button', { name: /^Play / }).click()
     await visible(cards.first().getByRole('button', { name: /^Pause / }))
     await cards.first().getByRole('button', { name: 'Add to Studio' }).click()
-    await button('Add to project').click()
-    await button('Open project').click()
+    await button('Add to mix').click()
     await visible(page.locator('.ar-channel').first())
 
     const verifier = join(directory, 'verifier.html')

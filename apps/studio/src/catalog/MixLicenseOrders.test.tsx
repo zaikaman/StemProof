@@ -222,7 +222,10 @@ describe('Orders and MixDownloads', () => {
       get(name: string) {
         if (name === 'password') return 'long-passphrase'
         if (name === 'order') return controls.get('order') ?? null
-        if (name === 'backup') return { name: controls.get('file') ?? '' }
+        if (name === 'backup') {
+          const file = controls.get('file')
+          return file ? new File(['x'], file) : new File([], '')
+        }
         return null
       }
     }
