@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Delivery } from './MixLicense'
+import type { Delivery } from './arrangement'
 import type { Format } from './editions'
 
 const mocks = vi.hoisted(() => ({

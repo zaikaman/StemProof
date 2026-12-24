@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Fingerprint, IconInfo, IconShieldCheck, StatusBadge } from '@stemproof/ui'
 import { decodeMix, arrangeEdition, formats, lengths, type Format } from './editions'
-import type { Delivery } from './MixLicense'
+import type { Delivery } from './arrangement'
 import { RATE } from '../timeline/units'
 import './editions.css'
 

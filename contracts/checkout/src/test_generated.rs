@@ -83,6 +83,20 @@ fn exercise(rows: &[(u8, u64)], seed: [u8; 32], measure: bool) {
             })
         );
     };
+    // Model the settlement rule from the expected transfers, independently
+    // of the contract's two equivalent count and total guards.
+    assert_eq!(dues.is_empty(), total == 0);
+    if dues.is_empty() {
+        f.fund(0);
+        assert_eq!(
+            client.try_checkout(&f.payer, &oid, &items),
+            Err(Ok(Error::InvalidItems))
+        );
+        test::CALLS.with_borrow(|calls| assert!(calls.is_empty()));
+        assert!(e.events().all().events().is_empty());
+        check(0, false);
+        return;
+    }
     if !measure {
         for (index, due) in dues.iter().enumerate() {
             f.fund(due - 1);
@@ -137,7 +151,6 @@ proptest! {
         for (i,row) in rows.iter_mut().enumerate(){
             if MIN==3 && row.0!=0{row.0=i as u8+1;}
         }
-        if rows.iter().all(|r|r.0==0){rows[0].0=1;}
         exercise(&rows,seed,false);
     }
 }
@@ -145,6 +158,7 @@ proptest! {
 #[test]
 fn settlement_boundaries() {
     for n in MIN..=MAX {
+        exercise(&std::vec![(0, 0); n], [0; 32], false);
         let mut rows = std::vec![(1,1);n];
         if MIN == 3 {
             rows[1].0 = 2;

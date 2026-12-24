@@ -296,6 +296,7 @@ export async function purchaseMix(
   return saved
 }
 
+export type Delivery = Awaited<ReturnType<typeof collect>>
 export type DeliveryStep = 'receipt' | 'originals' | 'signature'
 
 function pause(seconds: number, signal: AbortSignal) {

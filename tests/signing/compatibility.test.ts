@@ -118,6 +118,37 @@ beforeAll(() => {
   initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
 })
 
+test('tempo tolerances include two percent and floor gaps at a quarter', () => {
+  expect(scoreTempo(98, 100)).toEqual({ score: 100, note: 'Close tempo' })
+  expect(scoreTempo(49, 100)).toEqual({ score: 100, note: 'Half/double-time match' })
+  expect(scoreTempo(75, 100)).toEqual({ score: 0, note: 'Tempo gap' })
+  expect(scoreTempo(0, 120)).toEqual({ score: 70, note: 'Tempo unset' })
+  expect(scoreTempo(120, 0)).toEqual({ score: 70, note: 'Tempo unset' })
+})
+
+test('invalid anchors do not dilute musical matches or invent metadata', () => {
+  const anchors = [
+    makeCustomStem({ slot: 0, id: 'a', bpm: 0, musicalKey: '13A' }),
+    makeCustomStem({ slot: 1, id: 'b', bpm: 120, musicalKey: '12A' }),
+  ]
+  const ctx = { anchors, requiredFlags: 3 }
+  const candidate = makeCustomStem({ slot: 2, id: 'c', bpm: 120, musicalKey: '1A' })
+  expect(scoreCandidate(candidate, ctx)).toMatchObject({
+    tempoScore: 100, tempoNote: 'Exact tempo', keyScore: 92, keyNote: 'Harmonic match (1A)',
+  })
+  expect(scoreCandidate({ ...candidate, bpm: -1, musicalKey: '1A extra' }, ctx)).toMatchObject({
+    tempoScore: 70, tempoNote: 'Tempo unset', keyScore: 70, keyNote: 'Key unset',
+  })
+})
+
+test('rank by exact stroops above safe integer range then by ID regardless of catalog order', () => {
+  const stem = (id: string, minPrice: string) => makeCustomStem({ id, slot: 0, grant: { minPrice } })
+  const catalog = [stem('a', '9007199254740993'), stem('c', '9007199254740992'), stem('b', '9007199254740992')]
+  for (const rows of [catalog, [...catalog].reverse()]) {
+    expect(rankCompanions(rows, [], 0, undefined).map(row => row.stem.id)).toEqual(['b', 'c', 'a'])
+  }
+})
+
 describe('local DSP audioAnalysis', () => {
   test('detects BPM deterministically across 90, 120, 140, and 170 BPM rhythmic fixtures', () => {
     for (const targetBpm of [90, 120, 140, 170]) {

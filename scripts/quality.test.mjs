@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { advisory, resolved, secrets } from './security.mjs'
-import { candidate, artifactPaths, validArtifacts } from './candidate.mjs'
+import { candidate, artifactPaths, validArtifacts, engineeringChecks, engineeringSummary } from './candidate.mjs'
 import { hash } from 'node:crypto'
 import { verifiedRun } from './verified-run.mjs'
 import { audit, securityDecision, invariants, matrix, requiredPassed } from './quality-evidence.mjs'
@@ -99,7 +99,9 @@ test('lockfile identity is exact and a redacted scanner finding fails', () => {
 
 test('candidate requires matching clean artifacts and all job conclusions', () => {
   const commit = 'a'.repeat(40)
-  const report = {source:{commit,dirty:false},audit:cleanScan,status:'passed'}
+  const checks = engineeringChecks.map((name, index) =>
+    ({ name, required: true, status: 'passed', summary: 'measurement ' + index }))
+  const report = {source:{commit,dirty:false},audit:cleanScan,status:'passed',checks}
   const manifest = {...report,artifacts:artifactPaths.map(path => ({path,bytes:1,sha256:hash('sha256','a')}))}
   assert.equal(validArtifacts(manifest.artifacts, () => Buffer.from('a')),true)
   assert.equal(validArtifacts(manifest.artifacts, () => Buffer.from('b')),false)
@@ -111,6 +113,15 @@ test('candidate requires matching clean artifacts and all job conclusions', () =
   const jobs = Object.fromEntries(Object.keys(candidate(commit,{}).outcomes).map(k=>[k,{result:'success'}]))
   const run = () => candidate(commit,jobs,report,rust,manifest,costs)
   assert.equal(run().releaseReady,true)
+  const summary = engineeringSummary({ ...run(), run: 'run-url' }, checks, 'mutation results')
+  assert.ok(summary.includes('[aaaaaaaaaaaa](run-url)'))
+  assert.ok(summary.includes('mutation results'))
+  for (const check of checks) {
+    assert.ok(summary.includes(check.summary))
+    check.status = 'skipped'
+    assert.equal(run().verified, false)
+    check.status = 'passed'
+  }
   assert.equal(candidate('b'.repeat(40),jobs,report,rust,manifest,costs).verified,false)
   assert.equal(candidate(commit,jobs,report,rust,manifest).verified,false)
   for (const result of ['failure','skipped','cancelled']) {
@@ -166,8 +177,8 @@ test('quality assembly merges partial reports and fails on missing shards', () =
       checks: [
         pass('Source identity'), pass('Tool versions'), pass('Quality report tests'),
         pass('TypeScript lint'), pass('Dependency and secret scans'),
-        pass('Production build and SDK replay'), pass('Build integrity'),
-        pass('Root type checking'), pass('Workspace type checking'),
+        pass('Production build and SDK replay'), pass('Compiled arrangement contracts'), pass('Build integrity'),
+        pass('Independent rebuild'), pass('Root type checking'), pass('Workspace type checking'),
         pass('CLI, WASM and SDK parity'), pass('Offline verification benchmark'),
       ],
     }))
@@ -216,7 +227,7 @@ test('quality assembly merges partial reports and fails on missing shards', () =
     writeFileSync(wasm('service'), JSON.stringify({ ...shard, covered: ['sourcePeaks'], uncovered: ['renderMix', 'review'] }))
     const complete = assembleQualityReport(cwd)
     assert.equal(complete.status, 'passed')
-    assert.equal(complete.checks.length, 21)
+    assert.equal(complete.checks.length, 23)
     assert.equal(complete.checks.find(c => c.name === 'WASM export coverage').summary, '3/3 public exports called (100.00%)')
     const summary = JSON.parse(readFileSync(join(cwd, 'dist/quality/coverage/wasm-coverage-summary.json'), 'utf8'))
     assert.deepEqual(summary.uncovered, [])

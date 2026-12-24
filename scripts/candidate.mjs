@@ -23,6 +23,17 @@ export function validArtifacts(artifacts, read) {
 const jobs = ['build-windows','build-web','rust-checks','judge-demo','vitest','playwright',
   'workspace','mutation-rust','mutation-ts','mutation-report','collector']
 
+export const engineeringChecks = ['Contract invariants', 'Compiled arrangement contracts',
+  'CLI, WASM and SDK parity', 'Independent rebuild']
+
+export function engineeringSummary(result, checks, mutations) {
+  return [
+    '## Engineering evidence for [' + result.commit.slice(0, 12) + '](' + result.run + ')', '',
+    ...engineeringChecks.map(name => '- **' + name + '** · ' + checks.find(c => c.name === name).summary),
+    '', mutations.trimEnd(), '', '',
+  ].join('\n')
+}
+
 export function candidate(commit, results, report, rust, manifest, costs) {
   const outcomes = Object.fromEntries(jobs.map(name => [name,results[name]?.result ?? 'missing']))
   const identity = /^[a-f0-9]{40}$/.test(commit) && rust?.commit === commit && costs?.commit === commit &&
@@ -32,6 +43,8 @@ export function candidate(commit, results, report, rust, manifest, costs) {
     [1,2,3,4,8,16].every(n => costs.samples.some(s => s?.licenses === n &&
       s.instructions > 0 && s.memoryBytes > 0 && s.payees?.length === n && s.writes > 0)) &&
     validArtifacts(manifest.artifacts) &&
+    engineeringChecks.every(name =>
+      report.checks?.some(check => check.name === name && check.required && check.status === 'passed')) &&
     Object.values(outcomes).every(result => result === 'success') && securityDecision(report.audit).status !== 'failed'
   return { commit, outcomes, identity, verified, releaseReady: verified && securityDecision(report.audit,true).status === 'passed' }
 }
@@ -67,6 +80,10 @@ if (resolve(process.argv[1] ?? '') === import.meta.filename && process.argv[2] =
   result.run = process.env.GITHUB_SERVER_URL + '/' + process.env.GITHUB_REPOSITORY + '/actions/runs/' +
     process.env.GITHUB_RUN_ID + '/attempts/' + process.env.GITHUB_RUN_ATTEMPT
   writeFileSync(dir + 'candidate.json',JSON.stringify(result,null,2)+'\n')
+  if (result.verified) {
+    const summary = engineeringSummary(result, read('report').checks, readFileSync(dir + 'mutation/summary.md', 'utf8'))
+    writeFileSync(dir + 'report.md', summary + readFileSync(dir + 'report.md', 'utf8'))
+  }
   appendFileSync(dir + 'report.md', [
     '', '## Candidate jobs', '', '[' + result.commit + '](' + result.run + ')', '',
     'Job | Result', '--- | ---',

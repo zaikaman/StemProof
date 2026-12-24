@@ -91,6 +91,10 @@ Rust counts caught mutants out of caught, missed and timed out mutants. TypeScri
 
 ### Survivor review
 
+The table below describes the December 23 source. The current compatibility scorer reads canonical Camelot codes directly, applies the same tempo rules to anchors and candidates, clamps interpolation at its endpoints and iterates over actual permissions and slots. [Regression cases](../../tests/signing/compatibility.test.ts) cover missing metadata, the 2% and 25% boundaries, key wraparound and exact ranking above the JavaScript safe integer limit. Use the mutation summary attached to the tested commit for current counts.
+
+The deployed Rust guards remain intact. Simplifying the guard changed the optimized private contract hash in a local build. [Generated settlement tests](../../contracts/checkout/src/test_generated.rs) independently check zero external transfers at every supported order size, one paid recording in each position and the maximum payable total. Equivalent mutations still count as missed.
+
 Both [checkout](../../contracts/checkout/src/validate.rs#L44) and [arrangement](../../contracts/arrangement/src/validate.rs#L50) replace the final OR with AND in `items`. Self-owned rows add nothing to either counter. Each external row must satisfy `price >= min_price > 0` before it increments `paid_count` and adds to `total`. Checked addition rejects overflow before the guard. The two zero tests therefore always agree.
 
 All 24 TypeScript survivors are in [compatibility.ts](../../apps/studio/src/catalog/compatibility.ts). Match the location and replacement in the Stryker report when reviewing a new run. Recheck these explanations if the input rules or scoring formula change.

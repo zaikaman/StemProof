@@ -178,6 +178,7 @@ if (isMain) {
     '',
   ]
   const text = lines.join('\n')
+  writeFileSync('dist/quality/mutation/summary.md', text)
   console.log(text)
   if (process.env.GITHUB_STEP_SUMMARY) {
     writeFileSync(process.env.GITHUB_STEP_SUMMARY, text, { flag: 'a' })

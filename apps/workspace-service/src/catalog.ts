@@ -15,7 +15,7 @@ import { studioSync } from './studioSync.ts'
 import { reviews } from './reviews.ts'
 import { synthesizePreviewWav } from './previewAudio.ts'
 import type { Purchase } from '../../../packages/stellar/src/types.ts'
-import { insert } from './catalogRepository.ts'
+import { insert, orderStems, previousSettlement, recordSettlement } from './catalogRepository.ts'
 import { file, encode, hex, hash, label, shortText, decimal, wallet, authorization, InvalidReplacement,
   escapeLike, parseStemMetadata, normalizeMusicalKey, validateStem, validateRecording } from './catalogValidation.ts'
 export { normalizeMusicalKey, validateStem, validateRecording } from './catalogValidation.ts'
@@ -743,8 +743,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     } catch {
       return c.json({ error: 'Invalid order' }, 400)
     }
-    const rows = await sql`select id,grant_signature,source_digest,musician_key,payee_wallet from catalog_stems
-      where id = any(${stemIds}::uuid[]) and network_id=${networkId} and checkout_contract=${checkout}`
+    const rows = await orderStems(sql, stemIds, checkout)
     // licenseOrderDigest verified the private signature over the payer, terms and
     // source. A settled grant remains recoverable without retaining the conversation.
     if (p.items.some((x, i) => !rows.some(r => r.id === stemIds[i] && (
@@ -753,8 +752,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
         : r.grant_signature === x.grantSignature
     ))))
       return c.json({ error: 'Wrong stems' }, 400)
-    const [prior] = await sql`select tx_hash,ledger,order_digest from license_orders
-      where payer_wallet=${p.payer} and order_id=${p.orderId}`
+    const prior = await previousSettlement(sql, p)
     if (prior) {
       if (prior.tx_hash !== txHash || prior.order_digest !== digest)
         return c.json({ error: 'Order conflict' }, 409)
@@ -763,18 +761,8 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const result = await lookup({ purchase: p, profile }, txHash, digest)
     if (result?.stage !== 'confirmed' || !result.ledger)
       return c.json({ error: 'Settlement unconfirmed' }, 409)
-    const total = p.items.reduce((n, x) => n + BigInt(x.price), 0n).toString()
-    // Campaign terms and buyer labels stay on the producer device.
-    const payouts = p.items.map(({ slot, payee, price }, i) => ({
-      slot, stemId: stemIds[i], payee, priceStroops: price,
-    }))
-    // A confirmed settlement records the sale even if a stem was unlisted before
-    // registration. Unlisting blocks future checkouts, never a paid license.
-    const saved = await sql`insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label,item_payouts)
-      values(${p.orderId},${p.payer},${digest},${txHash},${result.ledger!},${stemIds}::uuid[],${total},'',${JSON.stringify(payouts)}::text::jsonb)
-      on conflict(payer_wallet,order_id) do update set tx_hash=excluded.tx_hash
-      where license_orders.tx_hash=excluded.tx_hash and license_orders.order_digest=excluded.order_digest returning order_id`
-    return saved.length ? c.json({ txHash, ledger: result.ledger }) : c.json({ error: 'Order conflict' }, 409)
+    const saved = await recordSettlement(sql, p, stemIds, digest, txHash, result.ledger)
+    return saved ? c.json({ txHash, ledger: result.ledger }) : c.json({ error: 'Order conflict' }, 409)
   })
   return app
 }

@@ -36,6 +36,10 @@ cpSync(verifierDist, studio, { recursive: true, force: true })
 
 const examples = JSON.parse(readFileSync('scripts/example-files.json', 'utf8'))
 for (const rel of examples) {
-  placeFile(resolve('fixtures', rel), join(studio, 'examples', rel))
+  // A later build verifies that every source fixture is an independent file.
+  const example = join(studio, 'examples', rel)
+  mkdirSync(dirname(example), { recursive: true })
+  rmSync(example, { force: true })
+  copyFileSync(resolve('fixtures', rel), example)
 }
 console.log(`Hydrated dist/product from canonical artifacts (${examples.length} examples).`)

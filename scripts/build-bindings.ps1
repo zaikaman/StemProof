@@ -3,6 +3,7 @@
 param()
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot/.."
+$previousFlags = $env:CARGO_ENCODED_RUSTFLAGS
 try {
     node scripts/protocol-limits.mjs --check
     if ($LASTEXITCODE) { throw 'Regenerate protocol limits' }
@@ -21,6 +22,12 @@ try {
     }
 
     $out = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
+    # Rust embeds absolute source paths in panic locations, including registry dependencies.
+    # Scope remapping to the verifier. Stellar CLI supplies the deployed contract flags.
+    $cargoHome = if ($env:CARGO_HOME) { (Resolve-Path $env:CARGO_HOME).Path } else { Join-Path $HOME '.cargo' }
+    $flags = @("--remap-path-prefix=$PWD=/stemproof", "--remap-path-prefix=$cargoHome=/cargo")
+    if ($previousFlags) { $flags = @($previousFlags) + $flags }
+    $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]31
     # Deterministic COFF timestamps and CodeView IDs for the Windows MSVC kit.
     cargo rustc --locked --offline --release -p stemproof-cli --bin stemproof --target-dir $out -- -C link-arg=/Brepro
     if ($LASTEXITCODE) { throw 'Native verifier build failed' }
@@ -36,5 +43,6 @@ try {
     Copy-Item -LiteralPath "$out/release/stemproof.exe" -Destination dist/stemproof.exe -Force
     Get-FileHash dist/stemproof.exe,generated/stemproof_bg.wasm
 } finally {
+    $env:CARGO_ENCODED_RUSTFLAGS = $previousFlags
     Pop-Location
 }

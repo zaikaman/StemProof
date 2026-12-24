@@ -224,6 +224,14 @@ function collectBenchmark(row) {
 }
 
 function runBuildIntegrity(build) {
+  command('Compiled arrangement contracts',
+    'cargo test --locked --offline -p stemproof-arrangement-checkout --features private-offers compiled',
+    (row, log) => {
+      for (const name of ['compiled_settlement_rollback_and_replay', 'browser_signature_settles_on_compiled_candidate']) {
+        if (!log.includes('::' + name + ' ... ok')) throw Error('Missing compiled contract result for ' + name)
+      }
+      row.summary = 'Both optimized variants checked for settlement, rollback, replay and private permissions'
+    }, { needs: build })
   const integrity = check('Build integrity', row => {
     for (const path of artifactPaths) {
       const bytes = readFileSync(path)
@@ -282,7 +290,10 @@ if (rustCi) {
     row.status = 'passed'
   })
   const build = command('Production build and SDK replay', 'pnpm build')
-  runBuildIntegrity(build)
+  const integrity = runBuildIntegrity(build)
+  command('Independent rebuild', 'pwsh -NoProfile -File scripts/reproduce-build.ps1', row => {
+    if (row.status === 'passed') row.summary = 'Opposite Git autocrlf settings, identical SHA-256 for all ' + artifactPaths.length + ' files'
+  }, { needs: integrity })
   if (build.status === 'passed') {
     for (const file of ['target/vitest-parity.json', 'target/parity.json', 'dist/benchmark.json']) rmSync(file, { force: true })
   }

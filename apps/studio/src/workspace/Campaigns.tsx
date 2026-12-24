@@ -1,3 +1,4 @@
+import { safeParseXlm, campaignHealth, campaignReport } from './campaignReport'
 import { formats } from '../catalog/editions'
 import { useEffect, useState, type FormEvent } from 'react'
 import { liveQuery } from 'dexie'
@@ -37,7 +38,6 @@ import { fresh, list, projectWriter } from '../timeline/projects'
 import { Overview } from '../timeline/Overview'
 import { campaigns, type Plan } from './campaignStore'
 import { delivery, groupCampaigns, keyOf, payments, type Campaign } from './campaign'
-import { toBase64 } from './recoveryExport'
 import './campaigns.css'
 
 const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
@@ -257,69 +257,6 @@ function PlanForm({ scope, current, done }: { scope: string; current?: Campaign;
       </div>
     </form>
   )
-}
-
-function safeParseXlm(value?: string): bigint | undefined {
-  if (!value) return undefined
-  try {
-    return parseXlm(value)
-  } catch {
-    return undefined
-  }
-}
-
-function campaignHealth(c: Campaign, hasWallet: boolean, nowSec: number) {
-  const roots = c.mixes.filter((m) => !m.parent)
-  const activeMixes = roots.filter((m) => !m.archivedAt)
-  const { spent, payees } = payments(c.orders)
-  const budget = safeParseXlm(c.plan?.budget)
-  const overBudget = hasWallet && budget !== undefined && spent > budget
-  const settledOrders = c.orders.filter((o) => o.state === 'settled')
-  const hasFailed = c.orders.some((o) => o.state === 'failed')
-  const hasPending = c.orders.some((o) => o.state === 'pending')
-  const hasLicenseIssue = settledOrders.some((o) => {
-    const rights = delivery(o, c.brief, undefined, nowSec).rights
-    return rights === 'Check brief' || rights === 'Expired'
-  })
-  const needsEvidence = settledOrders.some((o) => !(o.proof?.length && o.editionDigest && o.masterDigest && o.ledger))
-
-  let rail: 'pass' | 'warn' | 'fail' | 'neutral' = 'neutral'
-  let badge: { tone: BadgeTone; label: string } = { tone: 'neutral', label: 'Brief saved' }
-
-  if (hasWallet && overBudget) {
-    rail = 'fail'
-    badge = { tone: 'fail', label: 'Over budget' }
-  } else if (hasWallet && hasFailed) {
-    rail = 'fail'
-    badge = { tone: 'fail', label: 'Payment failed' }
-  } else if (hasWallet && hasLicenseIssue) {
-    rail = 'fail'
-    badge = { tone: 'fail', label: 'Check license' }
-  } else if (hasWallet && hasPending) {
-    rail = 'warn'
-    badge = { tone: 'warn', label: 'Payment pending' }
-  } else if (hasWallet && needsEvidence) {
-    rail = 'warn'
-    badge = { tone: 'warn', label: 'Needs evidence' }
-  } else if (hasWallet && settledOrders.length > 0) {
-    rail = 'pass'
-    badge = { tone: 'pass', label: 'Licensed' }
-  } else if (activeMixes.length > 0) {
-    badge = { tone: 'neutral', label: 'In progress' }
-  } else if (roots.length > 0) {
-    badge = { tone: 'neutral', label: 'Archived' }
-  }
-
-  return {
-    mixCount: roots.length,
-    activeMixCount: activeMixes.length,
-    spent,
-    payees,
-    budget,
-    overBudget,
-    rail,
-    badge,
-  }
 }
 
 function CampaignArt({ campaign: c }: { campaign: Campaign }) {
@@ -849,35 +786,7 @@ function Workspace({
     }, 'Could not load reviews. Check wallet access and retry.')
   }
   function exportEvidence() {
-    json('campaign-' + c.id.slice(0, 12) + '.json', {
-      schema: 'stemproof/campaign-report/1',
-      network: 'Stellar Testnet',
-      createdAt: new Date().toISOString(),
-      source: 'Local order history. Verify each master independently with its private backup and trusted brief.',
-      brief,
-      spentStroops: String(spent),
-      activity: events,
-      purchases: orders.map((o) => ({
-        txHash: o.txHash,
-        state: o.state,
-        ledger: o.ledger,
-        orderDigest: o.digest,
-        editionDigest: o.editionDigest,
-        masterDigest: o.masterDigest,
-        editions: o.cuts?.map(({ format, editionDigest, masterDigest, recipe, signature }) => ({
-          format, editionDigest, masterDigest, recipeBase64: toBase64(recipe), signature,
-        })),
-        brief: o.brief,
-        purchase: o.order.purchase,
-        settlementProofBase64: o.proof ? toBase64(o.proof) : null,
-      })),
-      reviewsCheckedAt: snapshot ? new Date(snapshot.checked).toISOString() : null,
-      reviewReceipts: reviews
-        ? matched
-            .filter((r) => r.txHash)
-            .flatMap((r) => r.decisions?.flatMap((d) => (d.receipt ? [d.receipt] : [])) ?? [])
-        : null,
-    })
+    json('campaign-' + c.id.slice(0, 12) + '.json', campaignReport(c, spent, events, snapshot?.checked, matched))
   }
 
   return (

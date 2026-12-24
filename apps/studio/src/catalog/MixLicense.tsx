@@ -1,3 +1,4 @@
+import { formatCredits, orderWindow, orderStatus } from './orderHistory'
 import './publish.css'
 import '../workspace/library.css'
 import { LicenseFace } from './LicenseFace'
@@ -46,7 +47,7 @@ import { backupMix, restoreMix } from './arrangement'
 import { recordDownload } from '../workspace/campaignStore'
 import { formatXlm, totalStroops } from '../orders/money'
 import { download, isPreviewOnly } from './api'
-import { packName, editRights, previewUrl, type collect, type Listing, type Saved } from './arrangement'
+import { packName, editRights, previewUrl, type Delivery, type Listing, type Saved } from './arrangement'
 import { seconds } from '../timeline/ArrangementLane'
 import { licenseStatus } from '../workspace/store'
 
@@ -1264,34 +1265,6 @@ export function PublishRecording({
   return formContent
 }
 
-function formatCredits(artists: string[] | undefined, titles: string[] | undefined, count: number): string {
-  if (titles?.length) {
-    return titles
-      .map((title, i) => [title, artists?.[i]].filter(Boolean).join(' · '))
-      .join(', ')
-  }
-  if (!artists?.length) return count === 1 ? '1 recording' : count + ' recordings'
-  const counts = new Map<string, number>()
-  for (const name of artists) counts.set(name, (counts.get(name) ?? 0) + 1)
-  return [...counts.entries()].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name)).join(', ')
-}
-
-function orderWindow(s: Saved): { from: number; until: number } | undefined {
-  const terms = s.order.privateTerms
-  if (!terms.length) return undefined
-  const from = Math.max(...terms.map((t) => Number(t.validFrom)))
-  const until = Math.min(...terms.map((t) => Number(t.validUntil)))
-  if (!Number.isFinite(from) || !Number.isFinite(until)) return undefined
-  return { from, until }
-}
-
-function orderStatus(s: Saved): { tone: 'pass' | 'warn' | 'fail'; label: string } {
-  if (s.state === 'failed') return { tone: 'fail', label: 'Payment failed' }
-  if (s.state === 'pending') return { tone: 'warn', label: 'Check payment status' }
-  if (s.proof) return { tone: 'pass', label: 'Delivery ready' }
-  return { tone: 'warn', label: 'Payment confirmed · Evidence or delivery pending' }
-}
-
 export function Orders({
   orders,
   check,
@@ -1474,8 +1447,6 @@ export function MixRecovery({
     </details>
   )
 }
-
-export type Delivery = Awaited<ReturnType<typeof collect>>
 
 export function MixDownloads({
   reference,

@@ -20,6 +20,12 @@ StemProof lets the editor check what the musicians signed, what Stellar settled 
 
 > **Try it without signing in.** The [guided example](https://stemproof.vercel.app/#listen) replays two historical Stellar Testnet purchases. It never submits a transaction. The project controls the demo wallets and generated the [original synthetic recordings](fixtures/audio/README.md). Test XLM has no cash value.
 
+**Engineering evidence** · [Latest successful main runs](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml?query=branch%3Amain+is%3Asuccess) · [Architecture](#architecture) · [Trust assumptions](#trust-assumptions) · [Reproduce the checks](CONTRIBUTING.md)
+
+The [verified baseline at `d59b3bf`](https://github.com/zaikaman/StemProof/actions/runs/51399312492/attempts/1) passed 12/12 settlement invariants and 59/59 CLI, WASM and SDK comparisons. Mutation tests caught 155 of 157 viable Rust mutations. Of 1,112 TypeScript mutations, 1,086 were caught, 24 survived and two timed out. [Survivor analysis](docs/release/testing.md#survivor-review)
+
+For newer revisions, match the run SHA to your checkout. The **quality-report** summary shows compiled contract checks, mutation counts and whether two independent builds produced identical bytes for eight artifacts and two lockfiles. The baseline predates the rebuild check.
+
 ## See the difference
 
 1. **Listen.** Play Master A, then click Master B mid-song. Playback continues at the same position. Open **View receipt** to see 2 test XLM for drums, 3 for bass and 4 for keys.

@@ -48,12 +48,8 @@ export interface ConflictReplacementGroup {
 export function parseCamelot(input?: string | null): { number: number; letter: 'A' | 'B' } | null {
   const code = camelotForKey(input)
   if (!code) return null
-  const match = /^(1[0-2]|[1-9])([AB])$/.exec(code)
-  if (!match) return null
-  return {
-    number: Number(match[1]),
-    letter: match[2] as 'A' | 'B',
-  }
+  // The alias table returns only canonical Camelot codes (1A through 12B).
+  return { number: Number(code.slice(0, -1)), letter: code.slice(-1) as 'A' | 'B' }
 }
 
 export function camelotDistance(keyA?: string | null, keyB?: string | null): number | null {
@@ -66,41 +62,27 @@ export function camelotDistance(keyA?: string | null, keyB?: string | null): num
   return numDist + modeDiff
 }
 
+function hasTempo(bpm?: number | null): bpm is number {
+  return (bpm ?? 0) > 0
+}
+
 export function scoreTempo(bpmA?: number | null, bpmB?: number | null): { score: number; note: string } {
-  if (!bpmA || !bpmB || bpmA <= 0 || bpmB <= 0) {
+  if (!hasTempo(bpmA) || !hasTempo(bpmB)) {
     return { score: 70, note: 'Tempo unset' }
   }
-  const candidates: Array<{ ref: number; kind: 'direct' | 'ratio' }> = [
-    { ref: bpmA, kind: 'direct' },
-    { ref: bpmA * 0.5, kind: 'ratio' },
-    { ref: bpmA * 2, kind: 'ratio' },
-  ]
-  let bestDelta = Infinity
-  let bestKind: 'direct' | 'ratio' = 'direct'
-  for (const c of candidates) {
-    const delta = Math.abs(c.ref - bpmB) / Math.max(c.ref, bpmB)
-    if (delta < bestDelta) {
-      bestDelta = delta
-      bestKind = c.kind
-    }
-  }
-
-  let score: number
-  if (bestDelta <= 0.02) {
-    score = 100
-  } else if (bestDelta >= 0.25) {
-    score = 0
-  } else {
-    score = Math.round(100 * (1 - (bestDelta - 0.02) / 0.23))
-  }
+  const delta = (ref: number) => Math.abs(ref - bpmB) / Math.max(ref, bpmB)
+  const direct = delta(bpmA)
+  const bestDelta = Math.min(direct, delta(bpmA / 2), delta(bpmA * 2))
+  const ratio = bestDelta !== direct
+  const score = Math.max(0, Math.min(100, Math.round(100 * (1 - (bestDelta - 0.02) / 0.23))))
 
   let note: string
-  if (bestDelta === 0 && bestKind === 'direct') {
+  if (direct === 0) {
     note = 'Exact tempo'
   } else if (bestDelta <= 0.02) {
-    note = bestKind === 'ratio' ? 'Half/double-time match' : 'Close tempo'
+    note = ratio ? 'Half/double-time match' : 'Close tempo'
   } else if (score >= 70) {
-    note = bestKind === 'ratio' ? 'Half/double-time match' : 'Near tempo'
+    note = ratio ? 'Half/double-time match' : 'Near tempo'
   } else {
     note = 'Tempo gap'
   }
@@ -114,7 +96,7 @@ export function scoreKey(
   const camA = camelotForKey(keyA)
   const camB = camelotForKey(keyB)
   const distance = camelotDistance(keyA, keyB)
-  if (distance === null || !camA || !camB) {
+  if (distance === null) {
     return { score: 70, distance: null, note: 'Key unset' }
   }
   if (distance === 0) {
@@ -144,12 +126,7 @@ export function missingPermissions(
   requiredFlags: number,
 ): { mask: number; labels: string[]; manualReview: boolean } {
   const mask = requiredFlags & ~allowedFlags & 127
-  const labels: string[] = []
-  for (let i = 0; i < PERMISSION_NAMES.length; i++) {
-    if (mask & (1 << i)) {
-      labels.push(PERMISSION_NAMES[i]!)
-    }
-  }
+  const labels = PERMISSION_NAMES.filter((_, i) => mask & (1 << i))
   return {
     mask,
     labels,
@@ -159,14 +136,14 @@ export function missingPermissions(
 
 export function scoreCandidate(candidate: Stem, ctx: CompatibilityContext): CompatibilityScore {
   const tempoParts = ctx.anchors
-    .filter((a) => Boolean(a.bpm && a.bpm > 0))
+    .filter((a) => hasTempo(a.bpm))
     .map((a) => scoreTempo(a.bpm, candidate.bpm))
   const tempoScore =
-    candidate.bpm && candidate.bpm > 0 && tempoParts.length > 0
+    tempoParts.length > 0
       ? Math.round(tempoParts.reduce((sum, p) => sum + p.score, 0) / tempoParts.length)
       : 70
   const tempoNote =
-    candidate.bpm && candidate.bpm > 0 && tempoParts.length > 0
+    tempoParts.length > 0
       ? tempoParts.reduce((best, p) => (p.score < best.score ? p : best), tempoParts[0]!).note
       : 'Tempo unset'
 
@@ -269,7 +246,8 @@ export function rankCompanions(
     const musicalDiff = b.tempoScore + b.keyScore - (a.tempoScore + a.keyScore)
     if (musicalDiff !== 0) return musicalDiff
     const priceDiff = BigInt(a.stem.grant.minPrice) - BigInt(b.stem.grant.minPrice)
-    if (priceDiff !== 0n) return priceDiff < 0n ? -1 : 1
+    if (priceDiff < 0n) return -1
+    if (priceDiff > 0n) return 1
     return a.stem.id.localeCompare(b.stem.id)
   })
 
@@ -290,8 +268,7 @@ export function findConflictReplacements(
   const limit = options?.limit ?? 3
   const groups: ConflictReplacementGroup[] = []
 
-  for (let slot = 0; slot < selected.length; slot++) {
-    const stem = selected[slot]
+  for (const [slot, stem] of selected.entries()) {
     const track = mix.tracks[slot]
     if (!stem || !track) continue
     const requiredFlags = requiredFlagsForSlot(track, stem.frames, recutsAllowed)

@@ -136,8 +136,7 @@ impl Fixture {
     }
 }
 
-fn run(fixed: usize) {
-    let f = fixture(fixed);
+fn run(f: Fixture) {
     let Fixture {
         e,
         asset,
@@ -220,6 +219,28 @@ fn run(fixed: usize) {
 }
 #[test]
 fn atomic_checkout() {
-    run(0);
-    run(1)
+    run(fixture(0));
+    run(fixture(1))
+}
+
+#[cfg(feature = "private-offers")]
+pub(crate) fn compiled(private: bool) -> Fixture {
+    let dir = if private {
+        "private-offers"
+    } else {
+        "wasm32v1-none/release"
+    };
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target")
+        .join(dir)
+        .join("stemproof_arrangement_checkout.wasm");
+    fixture_with_contract(0, Some(&std::fs::read(path).unwrap()))
+}
+
+#[cfg(feature = "private-offers")]
+#[test]
+fn compiled_settlement_rollback_and_replay() {
+    for private in [false, true] {
+        run(compiled(private));
+    }
 }

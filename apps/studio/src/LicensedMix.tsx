@@ -1,3 +1,4 @@
+import { useOrderDelivery } from './catalog/useOrderDelivery'
 import { Supervisor } from './supervisor/Supervisor'
 import { EditionPanel } from './catalog/EditionPanel'
 import { RequestPermission } from './catalog/Permissions'
@@ -32,14 +33,11 @@ import {
 import Arrangement from './Arrangement'
 import { CheckoutRecovery, useWallet } from './wallet/WalletContext'
 import {
-  collect,
   history,
   licenseWindow,
   listings,
   preview,
   publishRecording,
-  purchaseMix,
-  type DeliveryStep,
   type Listing,
   type Saved,
 } from './catalog/arrangement'
@@ -50,7 +48,6 @@ import {
   Orders,
   PublishRecording,
   RecordingRow,
-  type Delivery,
   type PublishStage,
 } from './catalog/MixLicense'
 import { formatXlm, totalStroops } from './orders/money'
@@ -98,12 +95,10 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
   const [busy, wait] = useState(false)
   const [message, status] = useState('')
   const [error, report] = useState('')
-  const [handoff, setHandoff] = useState<ReviewLink>()
-  const [step, setStep] = useState<DeliveryStep>('receipt')
-  const [nextCheck, setNextCheck] = useState<number>()
-  const deliveryTask = useRef<AbortController | null>(null)
-  const [processing, setProcessing] = useState<Saved>()
-  const [delivery, deliver] = useState<{ account: string; label: string; master: Delivery; files: Delivery }>()
+  const {
+    checkout, exportOrder, deliveryTask, processing, setProcessing, delivery, deliver,
+    handoff, setHandoff, step, nextCheck,
+  } = useOrderDelivery(wallet, setPanel, status, () => protect(''))
   const trigger = useRef<HTMLElement | null>(null)
   const publisher = useRef<HTMLButtonElement>(null)
   const returningFocus = useRef(false)
@@ -235,30 +230,6 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
     }
   }
   const refresh = () => run(async () => show(await listings()), 'Checking catalog signatures…')
-  async function exportOrder(order: Saved) {
-    const task = new AbortController()
-    deliveryTask.current = task
-    setProcessing(order)
-    setPanel('preparing')
-    setStep('receipt')
-    try {
-      const files = await collect(order, wallet!, (message, next, deadline) => {
-        task.signal.throwIfAborted()
-        setNextCheck(deadline)
-        status(message)
-        setStep(next)
-      }, task.signal)
-      if (task.signal.aborted) return
-      setHandoff(undefined)
-      deliver({ account: order.account, label: order.brief.label, master: files, files })
-      setPanel('delivery')
-    } catch (error) {
-      if (!task.signal.aborted) throw error
-    } finally {
-      setNextCheck(undefined)
-      deliveryTask.current = null
-    }
-  }
   function submit(form: HTMLFormElement, required: number, file: File) {
     const data = new FormData(form)
     void run(async () => {
@@ -631,19 +602,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                           disabled={busy || !!issue || !ready || confirmed !== licensing || (!!password && password.length < 8)}
                           onClick={() =>
                             void run(
-                              async () => {
-                                const order = await purchaseMix(
-                                  originalSession,
-                                  wallet,
-                                  licensing,
-                                  projectId,
-                                  password,
-                                  activeOffers,
-                                )
-                                protect('')
-                                status('Checking payment. Keep this browser for recovery.')
-                                await exportOrder(order)
-                              },
+                              () => checkout(originalSession, wallet, licensing, projectId, password, activeOffers),
                               'Checking permissions and preparing the wallet request…',
                               true,
                             )

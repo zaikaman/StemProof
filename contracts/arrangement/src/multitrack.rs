@@ -84,9 +84,6 @@ fn private_permission_binds_payer_terms_and_exact_price() {
 #[test]
 fn browser_signature_settles_on_compiled_candidate() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let wasm =
-        std::fs::read(root.join("target/private-offers/stemproof_arrangement_checkout.wasm"))
-            .unwrap();
     let result = std::process::Command::new("node")
         .current_dir(root)
         .arg("scripts/fixtures/private-permission.mjs")
@@ -98,7 +95,14 @@ fn browser_signature_settles_on_compiled_candidate() {
         std::string::String::from_utf8_lossy(&result.stderr)
     );
     let signed: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
-    let f = test::fixture_with_contract(0, Some(&wasm));
+    for private in [false, true] {
+        check_compiled_permission(&signed, private);
+    }
+}
+
+#[cfg(feature = "private-offers")]
+fn check_compiled_permission(signed: &serde_json::Value, private: bool) {
+    let f = test::compiled(private);
     let e = &f.e;
     let bytes = |field: &str| hex::decode(signed[field].as_str().unwrap()).unwrap();
     let hash = |field: &str| BytesN::from_array(e, &bytes(field).try_into().unwrap());
@@ -117,9 +121,28 @@ fn browser_signature_settles_on_compiled_candidate() {
     f.fund(x.price.into());
     let items = soroban_sdk::vec![e, x.clone()];
     let client = f.client();
+    if private {
+        let mut altered = x.clone();
+        altered.terms = BytesN::from_array(e, &[0; 32]);
+        let changed = soroban_sdk::vec![e, altered];
+        assert!(client.try_checkout(&f.payer, &f.oid, &changed).is_err());
+    } else {
+        assert_eq!(
+            client.try_checkout(&f.payer, &f.oid, &items),
+            Err(Ok(Error::InvalidItems))
+        );
+    }
+    assert!(client.settled(&f.payer, &f.oid).is_none());
+    test::CALLS.with_borrow(|calls| assert!(calls.is_empty()));
+    if !private {
+        return;
+    }
     let digest = client.checkout(&f.payer, &f.oid, &items);
     assert_eq!(digest, hash("orderDigest"));
-    assert!(client.try_checkout(&f.payer, &f.oid, &items).is_err());
+    assert_eq!(
+        client.try_checkout(&f.payer, &f.oid, &items),
+        Err(Ok(Error::AlreadySettled))
+    );
     e.as_contract(&f.asset, || {
         let store = e.storage().persistent();
         assert_eq!(store.get::<_, i128>(&f.payer), Some(0));
