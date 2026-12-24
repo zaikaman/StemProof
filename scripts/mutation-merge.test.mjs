@@ -4,27 +4,28 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { verifierModules } from './mutation-merge.mjs'
+import { selectedRustModules } from './mutation-merge.mjs'
 import stryker from '../stryker.config.mjs'
 
 function runMerge(t, caught, killed, total = 20, change) {
   const cwd = mkdtempSync(join(tmpdir(), 'mutation-merge-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const shards = join(cwd, 'target/mutation-shards')
-  const ids = ['checkout-0', 'checkout-1', 'arrangement-0', 'arrangement-1', ...verifierModules]
+  const ids = ['checkout-0', 'checkout-1', 'arrangement-0', 'arrangement-1', ...selectedRustModules.map(module => module.id)]
   for (const [index, id] of ids.entries()) {
-    const verifier = index >= 4
-    const pkg = verifier ? 'stemproof-verification' : index < 2 ? 'stemproof-checkout' : 'stemproof-arrangement-checkout'
+    const module = selectedRustModules.find(entry => entry.id === id)
+    const selected = Boolean(module)
+    const pkg = module?.package ?? (index < 2 ? 'stemproof-checkout' : 'stemproof-arrangement-checkout')
     const dir = join(shards, 'rust', 'mutation-rust-' + id)
-    const inventory = Array.from({ length: verifier ? 5 : total / 4 }, (_, i) => ({
-      package: pkg, file: verifier ? 'crates/verification/src/' + id + '.rs' : 'contracts/' + pkg + '/src/lib.rs',
+    const inventory = Array.from({ length: selected ? 5 : total / 4 }, (_, i) => ({
+      package: pkg, file: module?.file ?? 'contracts/' + pkg + '/src/lib.rs',
       name: 'replace expression', replacement: 'true', span: { start: { line: i * 4 + index + 1, column: 1 } },
     }))
     const outcomes = [{ scenario: 'Baseline', summary: 'Success' }, ...inventory.map((Mutant, i) => ({
       scenario: { Mutant },
-      summary: verifier || i * 4 + index < caught ? 'CaughtMutant' : 'Timeout',
+      summary: selected || i * 4 + index < caught ? 'CaughtMutant' : 'Timeout',
     }))]
-    const meta = { packages: pkg, shard: verifier ? '0/1' : index % 2 + '/2',
+    const meta = { packages: pkg, shard: selected ? '0/1' : index % 2 + '/2',
       privateOffers: pkg === 'stemproof-arrangement-checkout', total: inventory.length }
     if (change?.({ id, meta, inventory, outcomes }) === 'omit') continue
     mkdirSync(join(dir, 'mutants.out'), { recursive: true })
@@ -45,9 +46,12 @@ function runMerge(t, caught, killed, total = 20, change) {
   })
   if (change) return result
   assert.match(readFileSync(summary, 'utf8'), /Rust.*95%[\s\S]*TypeScript.*90%/)
-  for (const file of ['rust/summary.json', 'ts-mutation.json']) {
+  for (const file of ['rust/summary.json', 'rust/selected/summary.json', 'ts-mutation.json']) {
     JSON.parse(readFileSync(join(cwd, 'dist/quality/mutation', file), 'utf8'))
   }
+  const selected = JSON.parse(readFileSync(join(cwd, 'dist/quality/mutation/rust/selected/summary.json'), 'utf8'))
+  assert.equal(selected.modules.evidence.package, 'stemproof-package')
+  assert.equal(selected.modules.evidence.file, 'crates/package/src/evidence.rs')
   return result
 }
 
@@ -86,7 +90,7 @@ for (const [name, change, message] of [
   })
 }
 
-test('requires actual detections in every verifier module', t => {
+test('requires actual detections in every selected Rust module', t => {
   const result = runMerge(t, 20, 20, 20, row => {
     if (row.id === 'scope') for (const outcome of row.outcomes.slice(1)) outcome.summary = 'MissedMutant'
   })
@@ -94,15 +98,31 @@ test('requires actual detections in every verifier module', t => {
   assert.match(result.stderr, /No detected mutations in scope/)
 })
 
-test('contract detections cannot hide a verifier regression', t => {
+test('rejects a mutant from the wrong module file', t => {
   const result = runMerge(t, 20, 20, 20, row => {
-    if (verifierModules.includes(row.id)) {
+    if (row.id === 'scope') row.inventory[0].file = 'crates/verification/src/policy.rs'
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /Invalid Rust mutant/)
+})
+
+test('rejects a package mutant claimed by a verification module', t => {
+  const result = runMerge(t, 20, 20, 20, row => {
+    if (row.id === 'evidence') row.meta.packages = 'stemproof-verification'
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /Incomplete Rust shard evidence/)
+})
+
+test('contract detections cannot hide a selected module regression', t => {
+  const result = runMerge(t, 20, 20, 20, row => {
+    if (selectedRustModules.some(module => module.id === row.id)) {
       row.outcomes[1].summary = 'MissedMutant'
       row.outcomes[2].summary = 'Timeout'
     }
   })
   assert.equal(result.status, 1)
-  assert.match(result.stderr, /Offline verifier mutation score failed/)
+  assert.match(result.stderr, /Selected Rust modules mutation score failed/)
 })
 
 for (const [mutants, expected] of [

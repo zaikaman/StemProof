@@ -154,6 +154,17 @@ fn recipe() -> Recipe {
 }
 
 #[test]
+fn recipe_parses_kind_one_and_rejects_kind_two_with_version_error() {
+    let mut one = recipe();
+    one.kind = 1;
+    let encoded = one.encode();
+    assert_eq!(Recipe::parse(&encoded).unwrap(), one);
+    let mut two = encoded;
+    two[1] = 2;
+    assert_eq!(Recipe::parse(&two).err(), Some("RECIPE_VERSION"));
+}
+
+#[test]
 fn mix_verification_reports_channel_and_tail_mismatches() {
     let data = [1u8, 0, 2, 0];
     let source = mono(&data, 48000, 1).unwrap();
@@ -174,6 +185,18 @@ fn mix_verification_reports_channel_and_tail_mismatches() {
         verify_mix([source; 3], &r, &right),
         Err(MixMismatch::Sample(0, 1))
     );
+    let mut second_left = pcm.clone();
+    second_left[4] ^= 1;
+    assert_eq!(
+        verify_mix([source; 3], &r, &second_left),
+        Err(MixMismatch::Sample(1, 0))
+    );
+    let mut second_right = pcm.clone();
+    second_right[6] ^= 1;
+    assert_eq!(
+        verify_mix([source; 3], &r, &second_right),
+        Err(MixMismatch::Sample(1, 1))
+    );
 
     let mut short = pcm[..5].to_vec();
     short[4] ^= 1;
@@ -185,6 +208,23 @@ fn mix_verification_reports_channel_and_tail_mismatches() {
     assert_eq!(
         verify_mix([source; 3], &r, &short),
         Err(MixMismatch::Sample(1, 0))
+    );
+    let partial = pcm[..6].to_vec();
+    assert_eq!(
+        verify_mix([source; 3], &r, &partial),
+        Err(MixMismatch::Sample(1, 1))
+    );
+    let mut partial_left = partial.clone();
+    partial_left[5] ^= 1;
+    assert_eq!(
+        verify_mix([source; 3], &r, &partial_left),
+        Err(MixMismatch::Sample(1, 0))
+    );
+    let mut partial_right = pcm[..7].to_vec();
+    partial_right[6] ^= 1;
+    assert_eq!(
+        verify_mix([source; 3], &r, &partial_right),
+        Err(MixMismatch::Sample(1, 1))
     );
     let mut long = pcm.clone();
     long.extend([0, 0, 0, 0]);
@@ -199,6 +239,14 @@ fn mix_verification_reports_channel_and_tail_mismatches() {
     late.tracks[0].start = 1;
     let late_pcm = render([source; 3], &late).unwrap();
     verify_mix([source; 3], &late, &late_pcm).unwrap();
+
+    let mut offset = recipe();
+    offset.frames = 3;
+    offset.tracks[0].from = 1;
+    offset.tracks[0].to = 2;
+    let offset_source = mono(&[1, 0, 2, 0, 3, 0], 48000, 1).unwrap();
+    let offset_pcm = render([offset_source; 3], &offset).unwrap();
+    verify_mix([offset_source; 3], &offset, &offset_pcm).unwrap();
 
     let mut invalid = recipe();
     invalid.kind = 2;

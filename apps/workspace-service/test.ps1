@@ -16,14 +16,15 @@ if ($Suite -in 'all','core') {
 $token=[guid]::NewGuid().ToString('N')
 $name="stemproof-test-$token"
 $image='rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c'
+$pgImage='postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325'
 $container=$null
 $objectStore=$null
-$pgPull=Start-Process docker -ArgumentList 'pull','postgres:17-alpine' -NoNewWindow -PassThru
+$pgPull=Start-Process docker -ArgumentList 'pull',$pgImage -NoNewWindow -PassThru
 $s3Pull=Start-Process docker -ArgumentList 'pull',$image -NoNewWindow -PassThru
 $pgPull.WaitForExit()
 $s3Pull.WaitForExit()
 if ($pgPull.ExitCode -or $s3Pull.ExitCode) { throw 'Cannot pull disposable service images' }
-$container=docker run -d --rm --name $name -p 127.0.0.1::5432 -e "POSTGRES_PASSWORD=$token" postgres:17-alpine
+$container=docker run -d --rm --name $name -p 127.0.0.1::5432 -e "POSTGRES_PASSWORD=$token" $pgImage
 if ($LASTEXITCODE) { throw 'Cannot launch disposable PostgreSQL' }
 try {
     $objectStore=docker run -d --rm -p 127.0.0.1::9000 -e RUSTFS_ACCESS_KEY=reviewtest -e "RUSTFS_SECRET_KEY=$token" $image

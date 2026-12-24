@@ -38,10 +38,16 @@ fn backup_rejects_limits_versions_and_unknown_manifest_schema() {
     let payload = payload.unwrap();
     let e = Evidence::parse(payload).unwrap();
     let oversized = vec![0u8; limits::EVIDENCE + 1];
+    let exact = vec![0u8; limits::EVIDENCE];
     assert_eq!(backup::select(Some(&oversized), None).err(), Some("LIMIT"));
     assert_eq!(
         backup::select(Some(payload), Some(&oversized)).err(),
         Some("LIMIT")
+    );
+    assert_eq!(backup::select(None, Some(&exact)).err(), Some("BAD_STPF"));
+    assert_eq!(
+        backup::select(Some(payload), Some(&exact)).err(),
+        Some("BACKUP_CONFLICT")
     );
     assert_eq!(
         backup::select(Some(b"STPF\x02\0\0"), None).err(),

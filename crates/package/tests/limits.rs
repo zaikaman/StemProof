@@ -58,6 +58,11 @@ fn field_lengths_before_copy() {
             n <= limits::EVIDENCE
         );
     }
+    let mut evidence = b"STPF\x01\0".to_vec();
+    evidence.resize(limits::EVIDENCE, 0);
+    assert_eq!(Evidence::parse(&evidence).err(), Some("TRAILING_DATA"));
+    evidence.push(0);
+    assert_eq!(Evidence::parse(&evidence).err(), Some("BAD_STPF"));
     for n in [limits::MONO - 1, limits::MONO, limits::MONO + 1] {
         assert_eq!(mono(&buf[..n], 48000, 1).is_ok(), n == limits::MONO);
     }

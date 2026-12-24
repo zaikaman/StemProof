@@ -33,7 +33,7 @@ The merged report combines `pnpm exec vitest run --coverage` (172 test files, 62
 | Functions | 96.25% | 95 | 78 |
 | Lines | 95.19% | 90 | 80 |
 
-The `coverage` CI job downloads the unit report and six Playwright shard artifacts, then runs `scripts/coverage-merge.mjs` and fails when a merged threshold is missed. Browser coverage runs only when `STEMPROOF_BROWSER_COVERAGE=1` is set. Web workers are covered by unit tests because Playwright page coverage does not include worker scripts. The unit-only floors prevent regression in `vitest-checks` before browser artifacts are available.
+The `quality-report` CI job downloads the three `vitest` unit coverage shards and six `playwright` shard artifacts, then runs `scripts/coverage-merge.mjs` and fails when a merged threshold is missed. Browser coverage runs only when `STEMPROOF_BROWSER_COVERAGE=1` is set. Web workers are covered by unit tests because Playwright page coverage does not include worker scripts. The unit-only floors prevent regression in the `vitest` shards before browser artifacts are available.
 
 Strict per-file thresholds cover the critical logic that already reaches the target:
 
@@ -78,9 +78,9 @@ Inspect `dist/quality/coverage/wasm-coverage-summary.json` for the binary SHA-25
 
 ## Mutation checks
 
-The `mutation-report` job checks three independent scores before rounding. The two Soroban contracts require 95%, the offline verifier 80% and the seven TypeScript modules 90%. Each verifier module must catch at least one mutation. These are acceptance thresholds. The historical measurements below predate the verifier gate.
+The `mutation-report` job checks three independent scores before rounding. The two Soroban contracts require 95%, the selected Rust modules 80% and the seven TypeScript modules 90%. Each selected Rust module must catch at least one mutation. These are acceptance thresholds. The historical measurements below predate the expanded module set.
 
-The [merger](../../scripts/mutation-merge.mjs) requires both halves of each contract and one job for each of `scope`, `campaign`, `permissions`, `settlement`, `transfers` and `policy`. Each Rust job must pass its baseline and account for every entry in Cargo's generated inventory exactly once. Review surviving changes in `mutation/rust/verifier/summary.json` and the [negative tests for incomplete reports](../../scripts/mutation-merge.test.mjs).
+The [merger](../../scripts/mutation-merge.mjs) requires both halves of each contract and one job for each selected module. The selected shards cover verification `scope`, `campaign`, `permissions`, `settlement`, `transfers`, `policy`, `agreements`, `identity` and `reproduce`; package `evidence`, `signatures` and `digest`; and audio `render` and `recipe`. Each module job targets one exact source file in the verification, package or audio crate and checks that every reported mutant belongs to that file. Each Rust job must pass its baseline and account for every entry in Cargo's generated inventory exactly once. Review surviving changes in `mutation/rust/selected/summary.json` and the [negative tests for incomplete reports](../../scripts/mutation-merge.test.mjs).
 
 The arrangement mutation run enables `private-offers`. It skips the compiled tests because they execute a fixed binary. The Windows job separately runs those tests against both optimized variants, including exact payer and transfer authorization. See the [local commands](../../CONTRIBUTING.md#checks-from-the-root).
 
@@ -88,7 +88,7 @@ The arrangement mutation run enables `private-offers`. It skips the compiled tes
 
 Rust counts caught mutants out of caught, missed and timed out mutants. TypeScript counts kills and timeouts as detected, and survivors and uncovered mutants as undetected. Individual shards collect results without enforcing a minimum.
 
-- **Rust (`cargo-mutants` v27.1.0, offline)**: Configured in `.cargo/mutants.toml` (`additional_cargo_args = ["--offline", "--locked"]`) and run via `pnpm mutation:rust` (`scripts/mutation-rust.ps1`). The workspace lists 1,773 mutants (`stemproof-checkout`: 76, `stemproof-arrangement-checkout`: 99, `stemproof-audio`: 393, `stemproof-package`: 398, `stemproof-verification`: 520, `stemproof-cli`: 97, `stemproof-wasm`: 190). CI runs both Soroban contracts and uploads `dist/quality/mutation/rust/summary.json`.
+- **Rust (`cargo-mutants` v27.1.0, offline)**: Configured in `.cargo/mutants.toml` (`additional_cargo_args = ["--offline", "--locked"]`) and run via `pnpm mutation:rust` (`scripts/mutation-rust.ps1`). The workspace lists 1,773 mutants (`stemproof-checkout`: 76, `stemproof-arrangement-checkout`: 99, `stemproof-audio`: 393, `stemproof-package`: 398, `stemproof-verification`: 520, `stemproof-cli`: 97, `stemproof-wasm`: 190). CI runs both Soroban contracts, selected verification, package and audio modules, and uploads `dist/quality/mutation/rust/summary.json` and `dist/quality/mutation/rust/selected/summary.json`.
   - Soroban contracts combined at `6e640e2` scored **98.73%** across 175 mutants (155/157 viable caught, 2 missed, 0 timeout, 18 unviable).
   - Validation files: `contracts/arrangement/src/validate.rs` **98.41%** (62/63 viable caught, 1 unviable) and `contracts/checkout/src/validate.rs` **98.08%** (51/52 viable caught).
 - **TypeScript (Stryker 10.2.0 + `@stryker-mutator/vitest-runner`)**: Configured in `stryker.config.mjs` and run via `pnpm mutation:ts` against the seven modules with strict coverage floors in `vitest.config.ts`. Uploads `dist/quality/mutation/ts-mutation.json`.
@@ -102,6 +102,8 @@ The table below describes the December 23 source. The current compatibility scor
 The deployed Rust guards remain intact. Simplifying the guard changed the optimized private contract hash in a local build. [Generated settlement tests](../../contracts/checkout/src/test_generated.rs) independently check zero external transfers at every supported order size, one paid recording in each position and the maximum payable total. Equivalent mutations still count as missed.
 
 Both [checkout](../../contracts/checkout/src/validate.rs#L44) and [arrangement](../../contracts/arrangement/src/validate.rs#L50) replace the final OR with AND in `items`. Self-owned rows add nothing to either counter. Each external row must satisfy `price >= min_price > 0` before it increments `paid_count` and adds to `total`. Checked addition rejects overflow before the guard. The two zero tests therefore always agree.
+
+In [render verification](../../crates/audio/src/render.rs#L140), replacing `min_len > tail_start` with `>=` is equivalent. When the two values are equal, the tail iteration is empty and execution returns the same mismatch position. In [evidence encoding](../../crates/package/src/evidence.rs#L42), replacing `len > LIMIT` with `>=` or `==` is equivalent because the per-field limits sum to less than the total evidence limit, so that branch cannot be reached.
 
 All 24 TypeScript survivors are in [compatibility.ts](../../apps/studio/src/catalog/compatibility.ts). Match the location and replacement in the Stryker report when reviewing a new run. Recheck these explanations if the input rules or scoring formula change.
 
@@ -141,8 +143,8 @@ Offline verification examples and recorded mutation checks are in [adversarial.m
 ## Known gaps and trust assumptions
 
 - WASM export coverage measures entry points exercised by Vitest. It cannot establish Rust line or branch coverage inside WASM and excludes Playwright-only calls.
-- CI mutation testing covers two Soroban contracts, six verifier modules and seven TypeScript modules. Remaining Rust crates run on demand via `pnpm mutation:rust`. The [survivor review](#survivor-review) records the assumptions behind each equivalence.
+- CI mutation testing covers two Soroban contracts, fourteen selected Rust modules and seven TypeScript modules. Remaining Rust crates run on demand via `pnpm mutation:rust`. The [survivor review](#survivor-review) records the assumptions behind each equivalence.
 - Merged coverage meets the 90% line, 85% branch, 95% function and 90% statement targets. It relies on browser coverage from the Playwright suite, so `pnpm coverage` alone does not meet the merged targets.
-- Coverage thresholds are enforced in CI: `vitest-checks` enforces unit-only floors and the `coverage` job enforces the merged targets after downloading browser shard artifacts.
+- Coverage thresholds are enforced in CI: the `vitest` shards enforce unit-only floors and the `quality-report` job enforces the merged targets after downloading browser shard artifacts.
 - Testnet transaction hashes and contract IDs in [transactions.md](transactions.md) are historical evidence from controlled demo accounts. They are not live activity.
 - Verification trusts independently provisioned policy roots and validator membership. See [full-orbit-trust.md](../operations/full-orbit-trust.md).

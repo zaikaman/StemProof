@@ -18,13 +18,28 @@ const EXPECTED_TS_FILES = [
   'apps/studio/src/recut/open.ts',
 ]
 
-export const verifierModules = ['scope', 'campaign', 'permissions', 'settlement', 'transfers', 'policy']
+export const selectedRustModules = [
+  { id: 'scope', package: 'stemproof-verification', file: 'crates/verification/src/scope.rs' },
+  { id: 'campaign', package: 'stemproof-verification', file: 'crates/verification/src/campaign.rs' },
+  { id: 'permissions', package: 'stemproof-verification', file: 'crates/verification/src/permissions.rs' },
+  { id: 'settlement', package: 'stemproof-verification', file: 'crates/verification/src/settlement.rs' },
+  { id: 'transfers', package: 'stemproof-verification', file: 'crates/verification/src/transfers.rs' },
+  { id: 'policy', package: 'stemproof-verification', file: 'crates/verification/src/policy.rs' },
+  { id: 'agreements', package: 'stemproof-verification', file: 'crates/verification/src/agreements.rs' },
+  { id: 'identity', package: 'stemproof-verification', file: 'crates/verification/src/identity.rs' },
+  { id: 'reproduce', package: 'stemproof-verification', file: 'crates/verification/src/reproduce.rs' },
+  { id: 'evidence', package: 'stemproof-package', file: 'crates/package/src/evidence.rs' },
+  { id: 'signatures', package: 'stemproof-package', file: 'crates/package/src/signatures.rs' },
+  { id: 'digest', package: 'stemproof-package', file: 'crates/package/src/digest.rs' },
+  { id: 'render', package: 'stemproof-audio', file: 'crates/audio/src/render.rs' },
+  { id: 'recipe', package: 'stemproof-audio', file: 'crates/audio/src/recipe.rs' },
+]
 const rustShards = new Map([
-  ['checkout-0', ['stemproof-checkout', '0/2']],
-  ['checkout-1', ['stemproof-checkout', '1/2']],
-  ['arrangement-0', ['stemproof-arrangement-checkout', '0/2']],
-  ['arrangement-1', ['stemproof-arrangement-checkout', '1/2']],
-  ...verifierModules.map(name => [name, ['stemproof-verification', '0/1']]),
+  ['checkout-0', { package: 'stemproof-checkout', shard: '0/2' }],
+  ['checkout-1', { package: 'stemproof-checkout', shard: '1/2' }],
+  ['arrangement-0', { package: 'stemproof-arrangement-checkout', shard: '0/2' }],
+  ['arrangement-1', { package: 'stemproof-arrangement-checkout', shard: '1/2' }],
+  ...selectedRustModules.map(module => [module.id, { package: module.package, shard: '0/1', file: module.file }]),
 ])
 
 function findFiles(dir, predicate, results = []) {
@@ -40,15 +55,14 @@ function findFiles(dir, predicate, results = []) {
 function mutantKey(m, pkg, module) {
   if (m?.package !== pkg || !m.file || !m.name || typeof m.replacement !== 'string' ||
       !Number.isSafeInteger(m.span?.start?.line) || !Number.isSafeInteger(m.span.start.column) ||
-      (module && m.file !== 'crates/verification/src/' + module + '.rs')) {
+      (module && m.file !== module)) {
     throw Error('Invalid Rust mutant for ' + pkg)
   }
   return JSON.stringify([pkg, m.file, m.span.start.line, m.span.start.column, m.name, m.replacement])
 }
 
 function readShard(dir, id, seen) {
-  const [pkg, shard] = rustShards.get(id)
-  const module = pkg === 'stemproof-verification' ? id : null
+  const { package: pkg, shard, file } = rustShards.get(id)
   const read = file => JSON.parse(readFileSync(join(dir, file), 'utf8'))
   const meta = read('summary.json')
   const inventory = read('mutants.out/mutants.json')
@@ -62,7 +76,7 @@ function readShard(dir, id, seen) {
   }
   const pending = new Set()
   for (const mutant of inventory) {
-    const key = mutantKey(mutant, pkg, module)
+    const key = mutantKey(mutant, pkg, file)
     if (seen.has(key)) throw Error('Duplicate Rust mutant ' + key)
     seen.add(key)
     pending.add(key)
@@ -71,7 +85,7 @@ function readShard(dir, id, seen) {
   for (const outcome of results) {
     if (!['CaughtMutant', 'MissedMutant', 'Timeout', 'Unviable'].includes(outcome.summary))
       throw Error('Unknown Rust mutation status in ' + id)
-    if (!pending.delete(mutantKey(outcome.scenario?.Mutant, pkg, module)))
+    if (!pending.delete(mutantKey(outcome.scenario?.Mutant, pkg, file)))
       throw Error('Rust mutation inventory mismatch in ' + id)
   }
   return results
@@ -82,25 +96,27 @@ export function mergeRustMutations(rustShardsDir, outDir) {
   const missing = new Set(rustShards.keys())
   const seen = new Set()
   const contracts = []
-  const verifier = {}
+  const selected = {}
+  const moduleIds = new Set(selectedRustModules.map(module => module.id))
   for (const file of files) {
     const dir = dirname(dirname(file))
     const id = basename(dir).replace(/^mutation-rust-/, '')
     if (!missing.delete(id)) throw Error('Unexpected Rust shard ' + id)
     const results = readShard(dir, id, seen)
-    if (verifierModules.includes(id)) verifier[id] = results
+    if (moduleIds.has(id)) selected[id] = results
     else contracts.push(...results)
   }
   if (missing.size) throw Error('Missing Rust shards: ' + [...missing].join(', '))
   const modules = {}
-  for (const [name, results] of Object.entries(verifier)) {
+  for (const module of selectedRustModules) {
+    const results = selected[module.id]
     const caught = results.filter(o => o.summary === 'CaughtMutant').length
     const tested = results.filter(o => o.summary !== 'Unviable').length
-    if (!caught) throw Error('No detected mutations in ' + name)
-    modules[name] = { caught, tested }
+    if (!caught) throw Error('No detected mutations in ' + module.id)
+    modules[module.id] = { caught, tested, package: module.package, file: module.file }
   }
-  const verification = summarize(Object.values(verifier).flat(), join(outDir, 'verifier'), modules)
-  return { shards: files.length - verifierModules.length, summary: summarize(contracts, outDir), verification }
+  const verification = summarize(Object.values(selected).flat(), join(outDir, 'selected'), modules)
+  return { shards: files.length - selectedRustModules.length, summary: summarize(contracts, outDir), verification }
 }
 
 function summarize(outcomes, outDir, modules) {
@@ -214,7 +230,7 @@ if (isMain) {
   const tsResult = mergeTsMutations('target/mutation-shards/ts', 'dist/quality/mutation/ts-mutation.json')
   const gates = [
     ['Rust', rustResult.summary],
-    ['Offline verifier', rustResult.verification],
+    ['Selected Rust modules', rustResult.verification],
     ['TypeScript', tsResult.counts],
   ]
   const lines = [
@@ -224,9 +240,9 @@ if (isMain) {
       `- **${language}** minimum ${result.minScorePercent}% — **${result.passed ? 'PASS' : 'FAIL'}**`),
     '',
     `- **Rust contracts** (${rustResult.shards} shards): **${rustResult.summary.scorePercent.toFixed(2)}%** (${rustResult.summary.caught}/${rustResult.summary.tested} caught; ${rustResult.summary.missed} missed, ${rustResult.summary.timeout} timeout, ${rustResult.summary.unviable} unviable)`,
-    `- **Offline verifier** ${rustResult.verification.scorePercent.toFixed(2)}% (${rustResult.verification.missed} missed, ${rustResult.verification.timeout} timeout, ${rustResult.verification.unviable} unviable)`,
+    `- **Selected Rust modules** ${rustResult.verification.scorePercent.toFixed(2)}% (${rustResult.verification.missed} missed, ${rustResult.verification.timeout} timeout, ${rustResult.verification.unviable} unviable)`,
     ...Object.entries(rustResult.verification.modules).map(([name, counts]) =>
-      '- **Offline verifier · ' + name + '** ' + counts.caught + '/' + counts.tested + ' caught'),
+      '- **Selected Rust module · ' + name + ' (' + counts.package + ')** ' + counts.caught + '/' + counts.tested + ' caught'),
     `- **TypeScript critical modules** (${tsResult.shards} shards, ${tsResult.fileCount} files): **${tsResult.counts.scorePercent.toFixed(2)}%** (${tsResult.counts.detected}/${tsResult.counts.totalValid} detected; ${tsResult.counts.killed} killed, ${tsResult.counts.timeout} timeout, ${tsResult.counts.survived} survived, ${tsResult.counts.noCoverage} no coverage)`,
     '',
   ]

@@ -336,6 +336,7 @@ describe('MixLicense PublishRecording', () => {
     await screen.findByRole('region', { name: 'Mastering deck' })
     expect(mocks.importRecording).toHaveBeenCalled()
     expect(mocks.analyzeAudio).toHaveBeenCalled()
+    expect(mocks.analyzeAudio.mock.calls[0]![0]).toEqual(new Int16Array([150, 350]))
     expect(mocks.levels).toHaveBeenCalled()
     expect(screen.getByText(/Local estimate · Original PCM preserved · Stereo/)).toBeTruthy()
     expect(screen.getByText(/128 BPM · 8B/)).toBeTruthy()
@@ -412,6 +413,31 @@ describe('MixLicense PublishRecording', () => {
     expect(screen.getByRole('region', { name: 'Mastering deck' })).toBeTruthy()
     unmount()
     expect(URL.revokeObjectURL).toHaveBeenCalled()
+  })
+
+  it('analyzes right-only stereo material without changing the original PCM', async () => {
+    const sourcePcm = new Int16Array([0, 1000, 0, -1000, 0, 2000, 0, -2000])
+    const originalBytes = new Uint8Array(sourcePcm.buffer).slice()
+    mocks.importRecording.mockImplementationOnce(async (input: File) => ({
+      id: 'rec-stereo',
+      name: input.name,
+      channels: 2,
+      frames: 4,
+      pcm: new Uint8Array(sourcePcm.buffer),
+    }))
+    render(
+      <PublishRecording
+        layout="page"
+        submit={mocks.submit}
+        action={<button type="submit">Publish</button>}
+        walletAccount="GACCOUNT"
+        onConnectWallet={mocks.onConnectWallet}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Choose audio'), { target: { files: [file()] } })
+    await screen.findByRole('region', { name: 'Mastering deck' })
+    expect(mocks.analyzeAudio.mock.calls[0]![0]).toEqual(new Int16Array([1000, -1000, 2000, -2000]))
+    expect(new Uint8Array(sourcePcm.buffer)).toEqual(originalBytes)
   })
 
   it('converts audio, reports failures, handles drops, originals and modal stages', async () => {

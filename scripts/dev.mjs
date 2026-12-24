@@ -76,7 +76,7 @@ async function startCatalog() {
   if (!existsSync(exnode)) throw Error('Set EXNODE_PATH to the pinned exnode binary.')
   const password = randomUUID()
   console.log('Starting disposable PostgreSQL 17. Local listings and order history reset on restart.')
-  container = docker(['run', '-d', '--rm', '-p', '127.0.0.1::5432', '-e', 'POSTGRES_PASSWORD', 'postgres:17-alpine'],
+  container = docker(['run', '-d', '--rm', '-p', '127.0.0.1::5432', '-e', 'POSTGRES_PASSWORD', 'postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325'],
     { ...process.env, POSTGRES_PASSWORD: password })
   const port = docker(['port', container, '5432/tcp']).split(':').at(-1)
   for (let attempt = 0; !stopping; attempt++) {

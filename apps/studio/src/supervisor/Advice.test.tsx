@@ -129,6 +129,38 @@ describe('Advice', () => {
     await screen.findByText('Could not analyze this selection.')
   })
 
+  it('analyzes right-only and opposite-phase stereo previews', async () => {
+    let channels = [
+      new Float32Array([0, 0, 0, 0]),
+      new Float32Array([0.5, -0.5, 0.25, -0.25]),
+    ]
+    vi.stubGlobal(
+      'OfflineAudioContext',
+      class {
+        decodeAudioData = vi.fn(async () => ({
+          duration: 1,
+          numberOfChannels: 2,
+          length: 4,
+          getChannelData: (channel: number) => channels[channel]!,
+        }))
+      },
+    )
+    render(<Advice session={session} send={undefined as never} />)
+    fireEvent.click(document.querySelector('summary')!)
+    fireEvent.click(screen.getByRole('button', { name: 'Measure preview' }))
+    await screen.findByText('Local mix measurements')
+    expect(controls.analyzeAudio.mock.calls[0]![0]).toEqual(new Int16Array([16384, -16384, 8192, -8192]))
+
+    channels = [
+      new Float32Array([0.5, -0.5, 0.25, -0.25]),
+      new Float32Array([-0.5, 0.5, -0.25, 0.25]),
+    ]
+    fireEvent.click(screen.getByRole('button', { name: 'Remove text' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Measure preview' }))
+    await screen.findByText('Local mix measurements')
+    expect(controls.analyzeAudio.mock.calls[1]![0]).toEqual(new Int16Array([16384, -16384, 8192, -8192]))
+  })
+
   it('extracts local PDF text and rejects invalid documents', async () => {
     controls.getDocument.mockImplementation(() => controls.job)
     render(<Advice session={session} send={undefined as never} />)

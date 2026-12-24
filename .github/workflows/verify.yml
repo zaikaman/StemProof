@@ -679,12 +679,20 @@ jobs:
             save_tools: false
             save_cargo: false
             cache_key: linux-mutants-arrangement
-          - { id: scope, package: stemproof-verification, shard: 0/1, cache_key: linux-mutants-verification, save_cargo: true }
-          - { id: campaign, package: stemproof-verification, shard: 0/1, cache_key: linux-mutants-verification }
-          - { id: permissions, package: stemproof-verification, shard: 0/1, cache_key: linux-mutants-verification }
-          - { id: settlement, package: stemproof-verification, shard: 0/1, cache_key: linux-mutants-verification }
-          - { id: transfers, package: stemproof-verification, shard: 0/1, cache_key: linux-mutants-verification }
-          - { id: policy, package: stemproof-verification, shard: 0/1, cache_key: linux-mutants-verification }
+          - { id: scope, package: stemproof-verification, shard: 0/1, file: crates/verification/src/scope.rs, cache_key: linux-mutants-verification, save_cargo: true }
+          - { id: campaign, package: stemproof-verification, shard: 0/1, file: crates/verification/src/campaign.rs, cache_key: linux-mutants-verification }
+          - { id: permissions, package: stemproof-verification, shard: 0/1, file: crates/verification/src/permissions.rs, cache_key: linux-mutants-verification }
+          - { id: settlement, package: stemproof-verification, shard: 0/1, file: crates/verification/src/settlement.rs, cache_key: linux-mutants-verification }
+          - { id: transfers, package: stemproof-verification, shard: 0/1, file: crates/verification/src/transfers.rs, cache_key: linux-mutants-verification }
+          - { id: policy, package: stemproof-verification, shard: 0/1, file: crates/verification/src/policy.rs, cache_key: linux-mutants-verification }
+          - { id: agreements, package: stemproof-verification, shard: 0/1, file: crates/verification/src/agreements.rs, cache_key: linux-mutants-verification }
+          - { id: identity, package: stemproof-verification, shard: 0/1, file: crates/verification/src/identity.rs, cache_key: linux-mutants-verification }
+          - { id: reproduce, package: stemproof-verification, shard: 0/1, file: crates/verification/src/reproduce.rs, cache_key: linux-mutants-verification }
+          - { id: evidence, package: stemproof-package, shard: 0/1, file: crates/package/src/evidence.rs, cache_key: linux-mutants-package, save_cargo: true }
+          - { id: signatures, package: stemproof-package, shard: 0/1, file: crates/package/src/signatures.rs, cache_key: linux-mutants-package }
+          - { id: digest, package: stemproof-package, shard: 0/1, file: crates/package/src/digest.rs, cache_key: linux-mutants-package }
+          - { id: render, package: stemproof-audio, shard: 0/1, file: crates/audio/src/render.rs, cache_key: linux-mutants-audio, save_cargo: true }
+          - { id: recipe, package: stemproof-audio, shard: 0/1, file: crates/audio/src/recipe.rs, cache_key: linux-mutants-audio }
     defaults:
       run:
         shell: pwsh
@@ -749,8 +757,8 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           cargo test --no-run --locked --offline -p ${{ matrix.package }}
           $scope = @{}
-          if ('${{ matrix.package }}' -eq 'stemproof-verification') {
-            $scope.File = 'crates/verification/src/${{ matrix.id }}.rs'
+          if ('${{ matrix.file }}' -ne '') {
+            $scope.File = '${{ matrix.file }}'
           }
           ./scripts/mutation-rust.ps1 -Package ${{ matrix.package }} -Shard ${{ matrix.shard }} @scope -Jobs 2 -CopyTarget -Output dist/quality/mutation/rust
       - name: Upload Rust mutation shard

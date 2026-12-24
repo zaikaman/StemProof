@@ -24,8 +24,16 @@ pnpm quality
 ./scripts/smoke-collector.ps1
 ./scripts/mutation-rust.ps1 -Package stemproof-checkout -Jobs 2 -Output target/mutation-checkout
 ./scripts/mutation-rust.ps1 -Package stemproof-arrangement-checkout -Jobs 2 -Output target/mutation-arrangement
-foreach ($module in 'scope','campaign','permissions','settlement','transfers','policy') {
-    ./scripts/mutation-rust.ps1 -Package stemproof-verification -File "crates/verification/src/$module.rs" -Jobs 2 -Output "target/mutation-$module"
+$modules = @{
+    'stemproof-verification' = 'scope','campaign','permissions','settlement','transfers','policy','agreements','identity','reproduce'
+    'stemproof-package' = 'evidence','signatures','digest'
+    'stemproof-audio' = 'render','recipe'
+}
+foreach ($package in $modules.Keys) {
+    foreach ($module in $modules[$package]) {
+        $crate = $package -replace '^stemproof-', ''
+        ./scripts/mutation-rust.ps1 -Package $package -File "crates/$crate/src/$module.rs" -Jobs 2 -Output "target/mutation-$crate-$module"
+    }
 }
 pnpm mutation:ts
 ```

@@ -70,6 +70,17 @@ fn a_single_trusted_musician_cannot_fill_two_slots() {
 }
 
 #[test]
+fn self_owned_slot_does_not_mark_distinct_musicians_as_duplicates() {
+    let mut m = manifest();
+    m.purchase.items[0].payee = m.purchase.payer;
+    let rows = recognize(&m, &snapshot());
+    assert!(!rows.iter().any(|f| {
+        f["status"] == "fail"
+            && (f["reason"] == "DUPLICATE_MUSICIAN" || f["reason"] == "DUPLICATE_PAYOUT")
+    }));
+}
+
+#[test]
 fn rotating_a_key_does_not_break_the_saved_signatures() {
     let m = manifest();
     let mut p = snapshot();

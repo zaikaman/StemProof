@@ -3,6 +3,7 @@ import { IconUpload } from '@stemproof/ui'
 import type { Session } from '../audio/arrange'
 import { duration } from '../audio/arrange'
 import { analyzeAudio } from '../catalog/audioAnalysis'
+import { channelsToAnalysisPcm } from '../audio/stereoAnalysis'
 import { RATE } from '../timeline/units'
 import type { Cloud } from '../workspace/cloudFiles'
 import { render } from './audio'
@@ -55,9 +56,10 @@ async function measure(session: Session, signal: AbortSignal) {
   const wav = await render(session, signal)
   const buffer = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await wav.arrayBuffer())
   signal.throwIfAborted()
-  const first = buffer.getChannelData(0),
-    second = buffer.getChannelData(buffer.numberOfChannels - 1)
-  const mono = Int16Array.from(first, (v, i) => Math.round((v + second[i]!) * 16383.5))
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel))
+  const first = channels[0] ?? new Float32Array(0),
+    second = channels[channels.length - 1] ?? first
+  const mono = channelsToAnalysisPcm(channels)
   const { bpm, musicalKey, energy } = analyzeAudio(mono)
   const levels = []
   for (let i = 0; i < first.length; i += 5 * RATE) {

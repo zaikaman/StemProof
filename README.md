@@ -22,9 +22,18 @@ StemProof lets the editor check what the musicians signed, what Stellar settled 
 
 **Engineering evidence** · [Latest successful main runs](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml?query=branch%3Amain+is%3Asuccess) · [Architecture](#architecture) · [Trust assumptions](#trust-assumptions) · [Reproduce the checks](CONTRIBUTING.md)
 
-The [verified baseline at `d59b3bf`](https://github.com/zaikaman/StemProof/actions/runs/51399312492/attempts/1) passed 12/12 settlement invariants and 59/59 CLI, WASM and SDK comparisons. Mutation tests caught 155 of 157 viable Rust mutations. Of 1,112 TypeScript mutations, 1,086 were caught, 24 survived and two timed out. [Survivor analysis](docs/release/testing.md#survivor-review)
+The [verified baseline at `32f69ce`](https://github.com/zaikaman/StemProof/actions/runs/51518610465/attempts/1) passed 12/12 settlement invariants and 59/59 CLI, WASM and SDK comparisons. Rust contract mutation tests caught 155 of 157 viable mutations (98.73%), the verifier modules selected at that baseline caught 98.74% and all 1,034 TypeScript critical-module mutations were detected. [Survivor analysis](docs/release/testing.md#survivor-review)
 
-For newer revisions, match the run SHA to your checkout. The **quality-report** summary shows compiled contract checks and separate mutation results for contracts, verifier and Studio. It checks whether two builds in different directories on the same Windows runner produced identical bytes and whether the downloaded `stemproof-build` artifact matches the manifest for all eight outputs and both lockfiles. The baseline predates these checks.
+| Area | Implementation | Regression tests | Recorded evidence |
+| --- | --- | --- | --- |
+| Campaign-specific offline verdicts | [Campaign scope](crates/verification/src/scope.rs) | [Scope tests](crates/verification/tests/scope.rs), [parity cases](tests/parity/review.test.ts) | [Spring trace](docs/release/spring-trace.md), `verification-matrix.json` |
+| Audio reproduction and tamper detection | [Audio verification](crates/verification/src/reproduce.rs), [mix renderer](crates/audio/src/render.rs), [recipe](crates/audio/src/recipe.rs) | [Verification gaps](crates/verification/tests/gaps.rs), [audio gaps](crates/audio/tests/gaps.rs), [tamper cases](tests/parity/tampered.test.ts) | `verification-matrix.json` |
+| Evidence, signatures and package integrity | [Evidence parser](crates/package/src/evidence.rs), [signatures](crates/package/src/signatures.rs), [digests](crates/package/src/digest.rs), [agreements](crates/verification/src/agreements.rs) | [Package coverage](crates/package/tests/coverage.rs), [package limits](crates/package/tests/limits.rs), [identity](crates/verification/tests/identity.rs) | `stemproof-mutation-<sha>` |
+| Atomic checkout and three payouts | [Checkout contract](contracts/checkout/src/lib.rs), [settlement](contracts/checkout/src/settle.rs) | [Atomicity](contracts/checkout/src/test_atomicity.rs), [compiled arrangement contracts](contracts/arrangement/src/test.rs) | `contract-invariants.json`, [Testnet transactions](docs/release/transactions.md) |
+| Reproducible builds and browser journeys | [Verify workflow](.github/workflows/verify.yml), [quality harness](scripts/quality.mjs) | [Quality tests](scripts/quality.test.mjs), [browser journeys](tests/e2e) | [Verified baseline](https://github.com/zaikaman/StemProof/actions/runs/51518610465/attempts/1), `report.json` |
+| Mutation gates on critical logic | [Mutation merger](scripts/mutation-merge.mjs), [Stryker config](stryker.config.mjs) | [Merge tests](scripts/mutation-merge.test.mjs) | `stemproof-mutation-<sha>` |
+
+For newer revisions, match the run SHA to your checkout. The **quality-report** summary shows compiled contract checks and separate mutation results for contracts, selected Rust modules and Studio. It checks whether two builds in different directories on the same Windows runner produced identical bytes and whether the downloaded `stemproof-build` artifact matches the manifest for all eight outputs and both lockfiles.
 
 ## See the difference
 
