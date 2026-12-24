@@ -183,7 +183,6 @@ export function Review({ brief = false }: { brief?: boolean }) {
   const original = result?.manifest?.edition.recipe.slice(2, 4) === '00'
   const hasAnyFile = Object.keys(session.files).length > 0
   const producerLoaded = Boolean(session.files['wav-a'] || session.files['wav-b'])
-  const backupLoaded = Boolean(session.files['backup-a'] || session.files['backup-b'])
   const matchLabel = session.confirmed
     ? 'Independent review confirmed by you'
     : session.source('brief') === 'Producer-supplied'
@@ -218,57 +217,12 @@ export function Review({ brief = false }: { brief?: boolean }) {
   )
   const needsFiles = !missing && !passed && result?.report.overall !== 'fail'
 
-  const sidebarFooter = (
-    <div className="fc-side-status">
-      <div className="flex items-center justify-between gap-2">
-        <span className="mode-pill">{'Offline'}</span>
-        <span className="sp-mono text-xs text-[var(--muted)]">In memory</span>
-      </div>
-      <div className="side-trust-groups">
-        <div className="side-trust-group">
-          <span className="dot-caption">Delivery</span>
-          <div className="side-trust-dots" aria-label="Delivery files">
-            <span className={'dot-item' + (producerLoaded ? ' ok' : '')}>
-              <i />
-              mix
-            </span>
-            {backupLoaded && (
-              <span className="dot-item ok">
-                <i />
-                backup
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="side-trust-group">
-          <span className="dot-caption">Review inputs</span>
-          <div className="side-trust-dots" aria-label="Review inputs">
-            {(['brief', 'policy', 'validators'] as const).map((k) => (
-              <span key={k} className={'dot-item' + (session.files[k] ? ' ok' : '')}>
-                <i />
-                {k}
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-
   return (
     <AppShell
       className="viewer"
       homeHref={isSite ? '#home' : undefined}
       groups={isSite ? navigation('verify') : []}
       hideHelp={!isSite}
-      sidebarFooter={isSite ? sidebarFooter : undefined}
-      sidebarFooterCollapsed={
-        isSite ? (
-          <div className="fc-rail-badge" title={'Offline · In memory'}>
-            <span className="fc-rail-dot" />
-          </div>
-        ) : undefined
-      }
       headerLeft={
         isSite ? (
           <div className="flex items-center gap-2">
