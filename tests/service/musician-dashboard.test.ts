@@ -74,8 +74,8 @@ test('only the owner can unlist, and a profile signature cannot be replayed', as
     app.request('/api/v2/' + path, { method, body: JSON.stringify(body) })
   async function proof(pair: typeof owner, action: string, resourceId: string) {
     const res = await send('auth/nonce', { wallet: pair.publicKey(), action, resourceId })
-    const { nonceId, message } = await res.json()
-    return { nonceId, signature: Buffer.from(pair.signMessage(Buffer.from(message))).toString('hex') }
+    const { nonceId, challengeText } = await res.json()
+    return { nonceId, signature: Buffer.from(pair.signMessage(Buffer.from(challengeText))).toString('hex') }
   }
   try {
     const [stem] = await sql`update catalog_stems set payee_wallet=${wallet}

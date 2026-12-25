@@ -13,8 +13,8 @@ test('private ownership queue separates reports, moderation and reporter outcome
   const hash = (data: string) => createHash('sha256').update(data).digest('hex')
   async function proof(pair: typeof reporter, action: string, resourceId = pair.publicKey()) {
     const wallet = pair.publicKey()
-    const { nonceId, message } = await (await post('auth/nonce', { wallet, action, resourceId })).json()
-    return { nonceId, wallet, signature: Buffer.from(pair.signMessage(Buffer.from(message))).toString('hex') }
+    const { nonceId, challengeText } = await (await post('auth/nonce', { wallet, action, resourceId })).json()
+    return { nonceId, wallet, signature: Buffer.from(pair.signMessage(Buffer.from(challengeText))).toString('hex') }
   }
   try {
     const [{ id }] = await (await app.request('/api/v2/stems')).json()

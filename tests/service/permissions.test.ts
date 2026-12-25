@@ -23,8 +23,8 @@ test('only the musician can issue a campaign grant and only its buyer can retrie
     const payload = JSON.stringify({ kind, ...data })
     const resourceId = createHash('sha256').update(payload).digest('hex')
     const wallet = pair.publicKey()
-    const { nonceId, message } = await (await post('auth/nonce', { wallet, action: kind, resourceId })).json()
-    return { wallet, nonceId, signature: hex(pair.signMessage(Buffer.from(message))), payload }
+    const { nonceId, challengeText } = await (await post('auth/nonce', { wallet, action: kind, resourceId, payloadDigest: resourceId })).json()
+    return { wallet, nonceId, signature: hex(pair.signMessage(Buffer.from(challengeText))), payload }
   }
   async function send(pair: Keypair, kind: string, data: object) {
     return post('permissions', await authorize(pair, kind, data))

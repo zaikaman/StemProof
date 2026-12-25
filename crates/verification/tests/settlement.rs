@@ -82,8 +82,54 @@ fn authorization_shape_only() {
         })
     };
     let tx = wrap(invoke.clone());
-    assert!(envelope::matches(&p, &tx, 5));
-    assert!(!envelope::matches(&p, &tx, 10));
+    // Stellar Core time-bound equality: min_time <= close <= max_time (-1s, 0s, +1s).
+    assert!(!envelope::matches(&p, &tx, 0)); // -1s before min_time
+    assert!(envelope::matches(&p, &tx, 1)); // at min_time
+    assert!(envelope::matches(&p, &tx, 5)); // inside window
+    assert!(envelope::matches(&p, &tx, 9)); // -1s before max_time
+    assert!(envelope::matches(&p, &tx, 10)); // 0s at max_time (allowed by Stellar Core)
+    assert!(!envelope::matches(&p, &tx, 11)); // +1s after max_time
+
+    // Fee-bump wrapped envelope matches the exact inner invocation and reports outer fee payer.
+    let TransactionEnvelope::Tx(inner_v1) = tx.clone() else {
+        panic!()
+    };
+    let sponsor = MuxedAccount::Ed25519(Uint256([7u8; 32]));
+    let wrapped_ok = TransactionEnvelope::TxFeeBump(FeeBumpTransactionEnvelope {
+        tx: FeeBumpTransaction {
+            fee_source: sponsor.clone(),
+            fee: 500,
+            inner_tx: FeeBumpTransactionInnerTx::Tx(inner_v1.clone()),
+            ext: FeeBumpTransactionExt::V0,
+        },
+        signatures: vec![DecoratedSignature::default()].try_into().unwrap(),
+    });
+    assert!(envelope::matches(&p, &wrapped_ok, 10));
+    assert!(!envelope::matches(&p, &wrapped_ok, 11));
+    assert_eq!(envelope::fee_payer(&wrapped_ok), Some(&sponsor));
+
+    let wrapped_unsigned = TransactionEnvelope::TxFeeBump(FeeBumpTransactionEnvelope {
+        tx: FeeBumpTransaction {
+            fee_source: sponsor.clone(),
+            fee: 500,
+            inner_tx: FeeBumpTransactionInnerTx::Tx(inner_v1.clone()),
+            ext: FeeBumpTransactionExt::V0,
+        },
+        signatures: Default::default(),
+    });
+    assert!(!envelope::matches(&p, &wrapped_unsigned, 5));
+
+    let wrapped_zero_fee = TransactionEnvelope::TxFeeBump(FeeBumpTransactionEnvelope {
+        tx: FeeBumpTransaction {
+            fee_source: sponsor,
+            fee: 0,
+            inner_tx: FeeBumpTransactionInnerTx::Tx(inner_v1),
+            ext: FeeBumpTransactionExt::V0,
+        },
+        signatures: vec![DecoratedSignature::default()].try_into().unwrap(),
+    });
+    assert!(!envelope::matches(&p, &wrapped_zero_fee, 5));
+
     let mut auth = invoke.auth[0].clone();
     auth.root_invocation.sub_invocations = Default::default();
     invoke.auth = vec![auth].try_into().unwrap();

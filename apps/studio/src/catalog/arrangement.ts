@@ -671,7 +671,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
         '.',
       'originals',
     )
-    const auth = await authorize(wallet, 'download_original', id, { api, deployment: net })
+    const auth = await authorize(wallet, 'download_original', id, { api, deployment })
     signal.throwIfAborted()
     const source = await load(id, 'original', id, api, signal, {
       mode: 'buyer',

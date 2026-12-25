@@ -230,6 +230,12 @@ async function startDisposablePostgresInternal(
       if (existsSync(marketplaceSqlPath)) {
         await targetSql.file(marketplaceSqlPath)
       }
+      for (const mig of ['002_dual_network_identity.sql', '003_checkout_intents.sql']) {
+        const migPath = fileURLToPath(new URL('../src/migrations/' + mig, import.meta.url))
+        if (existsSync(migPath)) {
+          await targetSql.file(migPath)
+        }
+      }
     }
 
     const createIsolatedSchema = async () => {

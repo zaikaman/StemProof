@@ -69,7 +69,8 @@ export async function withDeliveryReplay(page: Page, _info: TestInfo, run: (stat
           // recording. Other catalog previews may load alongside the licensed ones.
           expect(previews.has(id)).toBe(true)
           expect(previews.size).toBeGreaterThanOrEqual(3)
-          expect(url.searchParams.get('signature')).toMatch(/^[0-9a-f]{128}$/)
+          const payload = req.method() === 'POST' ? req.postDataJSON() : null
+          expect(payload?.signature).toMatch(/^[0-9a-f]{128}$/)
           originals.add(id)
           const key = (corrupt ? 'previews/' : 'catalog/') + id + '.wav'
           return route.fulfill({ contentType: 'audio/wav', body: Buffer.from(files.get(key)!) })

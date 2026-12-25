@@ -182,3 +182,68 @@ test('automatic restoration preserves archivedSorobanEntries, includes restorati
     vi.useRealTimers()
   }
 })
+
+test('broadcast classifies distinct RPC send outcomes without retrying', async () => {
+  vi.useFakeTimers()
+  try {
+    const f = fixture()
+    const payerKey = Keypair.random()
+    const payerPurchase = { ...purchase, payer: payerKey.publicKey() }
+    const now = Number(purchase.items[0]!.validFrom)
+    vi.setSystemTime(now * 1000)
+    const unsigned = new Transaction(f.envelope, TESTNET.networkPassphrase)
+    const rebuilt = inspect(
+      { ...purchase },
+      f.envelope.toXDR('base64'),
+      TESTNET,
+      true,
+    )
+    vi.setSystemTime(Number(rebuilt.minTime) * 1000)
+    void payerPurchase
+    void unsigned
+    server.verifiedHead.mockResolvedValue(f.head)
+    const candidate = {
+      ...rebuilt,
+      digest: f.digest,
+      profile: TESTNET.epoch,
+      fresh: [true, true, true],
+    }
+    const envXdr = f.envelope.toXDR('base64')
+    const txHash = rebuilt.txHash
+
+    // PENDING with matching hash succeeds once.
+    server.sendTransaction.mockResolvedValueOnce({ status: 'PENDING', hash: txHash })
+    await expect(broadcast(TESTNET, envXdr, purchase, candidate)).resolves.toEqual({ txHash, status: 'PENDING' })
+
+    // Distinct non-PENDING outcomes report UnknownOutcome with exact rpcStatus.
+    for (const status of ['DUPLICATE', 'TRY_AGAIN_LATER', 'ERROR'] as const) {
+      server.sendTransaction.mockResolvedValueOnce({ status, hash: txHash })
+      await expect(broadcast(TESTNET, envXdr, purchase, candidate)).rejects.toMatchObject({
+        code: 'UnknownOutcome',
+        details: { rpcStatus: status },
+      })
+    }
+
+    // Wrong returned hash.
+    const wrongHash = 'ff'.repeat(32)
+    server.sendTransaction.mockResolvedValueOnce({ status: 'PENDING', hash: wrongHash })
+    await expect(broadcast(TESTNET, envXdr, purchase, candidate)).rejects.toMatchObject({
+      code: 'UnknownOutcome',
+      details: { rpcStatus: 'WRONG_HASH', returnedHash: wrongHash },
+    })
+
+    // Transport error and invalid response.
+    server.sendTransaction.mockRejectedValueOnce(new Error('network reset'))
+    await expect(broadcast(TESTNET, envXdr, purchase, candidate)).rejects.toMatchObject({
+      code: 'UnknownOutcome',
+      details: { rpcStatus: 'TRANSPORT_ERROR' },
+    })
+    server.sendTransaction.mockResolvedValueOnce({ unexpected: true })
+    await expect(broadcast(TESTNET, envXdr, purchase, candidate)).rejects.toMatchObject({
+      code: 'UnknownOutcome',
+      details: { rpcStatus: 'INVALID_RESPONSE' },
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})

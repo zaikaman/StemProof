@@ -88,4 +88,8 @@ export interface Attempt {
   readonly resultXdr: string | null
   readonly resultMetaXdr: string | null
   readonly feeStroops: string | null
+  readonly feeBump?: boolean
+  readonly outerTxHash?: string
+  readonly innerTxHash?: string
+  readonly feePayer?: string
 }

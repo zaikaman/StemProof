@@ -21,6 +21,21 @@ export function orderWindow(s: Saved): { from: number; until: number } | undefin
   return { from, until }
 }
 
+export function pendingStageLabel(s: Saved): string {
+  if (s.submissionStage === 'reserved' || s.submissionStage === 'registered') {
+    return 'Stopped before wallet signing'
+  }
+  if (s.submissionStage === 'signing') {
+    return 'Locked · Wallet signature requested'
+  }
+  if (s.submissionStage === 'send_started') {
+    return Number.isFinite(s.expires) && Date.now() / 1000 >= s.expires
+      ? 'Locked · Checking ledger after window'
+      : 'Locked · Waiting for confirmation'
+  }
+  return 'Locked · Reconcile before paying again'
+}
+
 export function orderStatus(s: Saved): { tone: 'pass' | 'warn' | 'fail'; label: string } {
   if (s.state === 'failed') return { tone: 'fail', label: 'Payment failed' }
   if (s.state === 'pending') return { tone: 'warn', label: 'Check payment status' }

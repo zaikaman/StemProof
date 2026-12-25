@@ -19,6 +19,16 @@ import { synthesizePreviewWav } from './previewAudio.ts'
 import type { Purchase } from '../../../packages/stellar/src/types.ts'
 import { limits } from '../../../packages/protocolLimits.ts'
 import { existingSettlement, insert, matchesSettlement, orderStems, recordSettlement } from './catalogRepository.ts'
+import {
+  checkOrderAgainstIntent,
+  createIntentSchema,
+  createOrGetIntent,
+  formatIntent,
+  markIntentVerified,
+  transitionIntent,
+  transitionIntentSchema,
+  type CheckoutIntentRow,
+} from './checkoutIntents.ts'
 import { file, encode, hex, hash, label, shortText, decimal, wallet, authorization, InvalidReplacement,
   escapeLike, parseStemMetadata, normalizeMusicalKey, validateStem, validateRecording } from './catalogValidation.ts'
 export { normalizeMusicalKey, validateStem, validateRecording } from './catalogValidation.ts'
@@ -835,6 +845,88 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     })
   }
 
+  app.get('/api/v2/intents', async (c) => {
+    const payer = wallet.parse(c.req.query('payer'))
+    c.header('Cache-Control', 'no-store')
+    const rows = await sql<CheckoutIntentRow[]>`
+      select * from checkout_intents
+      where network_id=${networkId}
+        and deployment_epoch=${profile}
+        and payer=${payer}
+      order by created_at desc
+      limit 50
+    `
+    return c.json(rows.map(formatIntent))
+  })
+  app.post('/api/v2/intents', async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const body = await c.req.json().catch(() => null)
+    const parsed = createIntentSchema.and(authorization).safeParse(body)
+    if (!parsed.success) return c.json({ error: 'Invalid intent' }, 400)
+    const { nonceId, signature, ...input } = parsed.data
+    if (
+      !(await consumeVerifiedNonce(
+        sql,
+        {
+          action: 'checkout_intent',
+          resourceId: input.idempotencyKey,
+          wallet: input.payer,
+          nonceId,
+          signature,
+        },
+        scope,
+      ))
+    ) {
+      return c.json({ error: 'Authorization denied' }, 403)
+    }
+    const result = await createOrGetIntent(sql, { networkId, epoch: profile }, input)
+    if (result.status === 'active_conflict') {
+      return c.json({ error: 'Active checkout exists', code: 'ACTIVE_INTENT_CONFLICT' }, 409)
+    }
+    if (result.status === 'order_conflict') {
+      return c.json({ error: 'Order conflict', code: 'ORDER_CONFLICT' }, 409)
+    }
+    if (result.status !== 'created' && result.status !== 'existing') {
+      return c.json({ error: 'Order conflict' }, 409)
+    }
+    return c.json(formatIntent(result.intent), result.status === 'created' ? 201 : 200)
+  })
+  app.post('/api/v2/intents/:intentId/transition', async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const intentId = c.req.param('intentId')
+    if (!uuid.safeParse(intentId).success) return c.json({ error: 'Invalid intent' }, 400)
+    const body = await c.req.json().catch(() => null)
+    const parsed = transitionIntentSchema.and(z.strictObject({ payer: wallet })).and(authorization).safeParse(body)
+    if (!parsed.success) return c.json({ error: 'Invalid intent transition' }, 400)
+    const { nonceId, signature, payer, ...input } = parsed.data
+    if (
+      !(await consumeVerifiedNonce(
+        sql,
+        {
+          action: 'checkout_intent',
+          resourceId: intentId,
+          wallet: payer,
+          nonceId,
+          signature,
+        },
+        scope,
+      ))
+    ) {
+      return c.json({ error: 'Authorization denied' }, 403)
+    }
+    const result = await transitionIntent(sql, { networkId, epoch: profile }, intentId, payer, input)
+    if (result.status === 'not_found') return c.json({ error: 'Intent not found' }, 404)
+    if (result.status === 'invalid_transition') {
+      return c.json({ error: 'Invalid intent state transition', code: 'INVALID_TRANSITION' }, 409)
+    }
+    if (result.status === 'hash_conflict') {
+      return c.json({ error: 'Transaction hash mismatch', code: 'HASH_CONFLICT' }, 409)
+    }
+    if (result.status !== 'updated') {
+      return c.json({ error: 'Invalid intent state transition' }, 409)
+    }
+    return c.json(formatIntent(result.intent))
+  })
   app.post('/api/v2/orders', async (c) => {
     let p: Purchase, digest: string, txHash: string, stemIds: string[]
     try {
@@ -849,9 +941,29 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     if (!await validateOrderStems(p, stemIds)) {
       return c.json({ error: 'Wrong stems' }, 400)
     }
+    const intentCheck = await checkOrderAgainstIntent(sql, {
+      networkId,
+      epoch: profile,
+      payer: p.payer,
+      orderId: p.orderId,
+      digest,
+      txHash,
+      stemIds,
+    })
+    if (intentCheck.matched && intentCheck.conflict) {
+      return c.json({ error: 'Order conflict' }, 409)
+    }
     const existing = await existingSettlement(sql, p, txHash)
     if (existing.length > 0) {
       if (existing.length === 1 && matchesSettlement(existing[0]!, p, stemIds, digest, txHash)) {
+        await markIntentVerified(sql, {
+          networkId,
+          epoch: profile,
+          payer: p.payer,
+          orderId: p.orderId,
+          txHash,
+          ledger: Number(existing[0]!.ledger),
+        })
         return c.json({ txHash, ledger: Number(existing[0]!.ledger) })
       }
       return c.json({ error: 'Order conflict' }, 409)
@@ -877,9 +989,18 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       return c.json({ error: 'Settlement unconfirmed' }, 409)
     }
     const saved = await recordSettlement(sql, p, stemIds, digest, txHash, verifiedLedger)
-    return saved.status === 'conflict'
-      ? c.json({ error: 'Order conflict' }, 409)
-      : c.json({ txHash, ledger: saved.ledger })
+    if (saved.status === 'conflict') {
+      return c.json({ error: 'Order conflict' }, 409)
+    }
+    await markIntentVerified(sql, {
+      networkId,
+      epoch: profile,
+      payer: p.payer,
+      orderId: p.orderId,
+      txHash,
+      ledger: saved.ledger,
+    })
+    return c.json({ txHash, ledger: saved.ledger })
   })
   app.post('/api/v2/orders/recover', async (c) => {
     let p: Purchase, digest: string, txHash: string, stemIds: string[], proofBytes: Uint8Array
@@ -908,6 +1029,18 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     if (!await validateOrderStems(p, stemIds)) {
       return c.json({ error: 'Wrong stems' }, 400)
     }
+    const intentCheck = await checkOrderAgainstIntent(sql, {
+      networkId,
+      epoch: profile,
+      payer: p.payer,
+      orderId: p.orderId,
+      digest,
+      txHash,
+      stemIds,
+    })
+    if (intentCheck.matched && intentCheck.conflict) {
+      return c.json({ error: 'Order conflict' }, 409)
+    }
     let verifiedLedger: number
     try {
       verifiedLedger = verifyBundleOnServer(p, txHash, digest, proofBytes)
@@ -917,14 +1050,31 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const existing = await existingSettlement(sql, p, txHash)
     if (existing.length > 0) {
       if (existing.length === 1 && matchesSettlement(existing[0]!, p, stemIds, digest, txHash, verifiedLedger)) {
+        await markIntentVerified(sql, {
+          networkId,
+          epoch: profile,
+          payer: p.payer,
+          orderId: p.orderId,
+          txHash,
+          ledger: Number(existing[0]!.ledger),
+        })
         return c.json({ txHash, ledger: Number(existing[0]!.ledger) })
       }
       return c.json({ error: 'Order conflict' }, 409)
     }
     const saved = await recordSettlement(sql, p, stemIds, digest, txHash, verifiedLedger)
-    return saved.status === 'conflict'
-      ? c.json({ error: 'Order conflict' }, 409)
-      : c.json({ txHash, ledger: saved.ledger })
+    if (saved.status === 'conflict') {
+      return c.json({ error: 'Order conflict' }, 409)
+    }
+    await markIntentVerified(sql, {
+      networkId,
+      epoch: profile,
+      payer: p.payer,
+      orderId: p.orderId,
+      txHash,
+      ledger: saved.ledger,
+    })
+    return c.json({ txHash, ledger: saved.ledger })
   })
   return app
 }

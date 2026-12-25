@@ -46,12 +46,20 @@ async function checkCatalog(sql, storage, origin) {
   assert.equal(all.length, seedCount)
   for (const s of all) assert.equal((await check.request('/api/v2/stems/' + s.id + '/preview')).status, 200)
   for (const id of [all[0].id, crypto.randomUUID(), 'invalid']) {
-    const response = await check.request('/api/v2/stems/' + id + '/original')
+    const response = await check.request('/api/v2/stems/' + id + '/original', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    })
     assert.equal(response.status, 403)
     assert.equal(response.headers.get('cache-control'), 'private, no-store')
     assert.deepEqual(await response.json(), { error: 'Original access denied' })
   }
-  const denied = await check.request('/api/v2/reviews')
+  const denied = await check.request('/api/v2/reviews/list', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
   assert.equal(denied.status, 403)
   assert.deepEqual(await denied.json(), { error: 'Unauthorized' })
   const metadata = {

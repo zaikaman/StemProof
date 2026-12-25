@@ -150,8 +150,8 @@ describe('Server-side API pagination', () => {
       const payload = JSON.stringify({ kind, ...data })
       const resourceId = createHash('sha256').update(payload).digest('hex')
       const wallet = pair.publicKey()
-      const { nonceId, message } = await (await post('auth/nonce', { wallet, action: kind, resourceId })).json()
-      return { wallet, nonceId, signature: hex(pair.signMessage(Buffer.from(message))), payload }
+      const { nonceId, challengeText } = await (await post('auth/nonce', { wallet, action: kind, resourceId, payloadDigest: resourceId })).json()
+      return { wallet, nonceId, signature: hex(pair.signMessage(Buffer.from(challengeText))), payload }
     }
     try {
       const audio = encodePcmWav(new Int16Array([10, 12, 14, 15]), 48000, 1)

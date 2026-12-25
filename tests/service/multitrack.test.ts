@@ -41,7 +41,7 @@ test('stereo listing and repeated musician keep originals private and grants ind
       const bytes = new Uint8Array(await preview.arrayBuffer())
       expect(JSON.parse(wasm.importRecording(bytes)).channels).toBe(2)
       expect(bytes).not.toEqual(audio)
-      expect((await app.request('/api/v2/stems/'+id+'/original')).status).toBe(403)
+      expect((await app.request('/api/v2/stems/'+id+'/original', { method: 'POST', body: '{}' })).status).toBe(403)
       const {networkId:_,checkout:__,nativeSac:___,...fields}=grant
       order.items.push({...fields,slot,grantSignature,price:grant.minPrice,grantedFlags:895,terms:hex(randomBytes(32))})
     }

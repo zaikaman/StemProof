@@ -169,20 +169,38 @@ export async function simulate(p:Purchase,digest:string,profile:Profile):Promise
 }
 
 /** The journal calls this exactly once after committing send_started. No retry on RPC errors. */
-export async function broadcast(profile:Profile,envelopeXdr:string,purchase:Purchase,candidate:Candidate):Promise<void> {
+export async function broadcast(profile:Profile,envelopeXdr:string,purchase:Purchase,candidate:Candidate):Promise<{ txHash: string; status: 'PENDING' }> {
   assertActive(profile,purchase)
   inspect(purchase,envelopeXdr,profile,true,candidate)
   const server = rpcServer(profile)
   await verifiedHead(server,profile)
   const tx = new Transaction(envelopeXdr,profile.networkPassphrase)
+  const expectedHash = Buffer.from(tx.hash()).toString('hex')
   const now = Math.floor(Date.now()/1000)
   if (!tx.timeBounds || Number(tx.timeBounds.minTime)>now || Number(tx.timeBounds.maxTime)<=now ||
       Number(tx.timeBounds.maxTime)>now+900) throw new CheckoutError('Expired')
+  let response: rpc.Api.SendTransactionResponse
   try {
-    const response = await server.sendTransaction(tx)
-    if (response.hash!==Buffer.from(tx.hash()).toString('hex') || response.status!=='PENDING')
-      throw new CheckoutError('UnknownOutcome')
+    response = await server.sendTransaction(tx)
   } catch {
-    throw new CheckoutError('UnknownOutcome')
+    throw new CheckoutError('UnknownOutcome', { rpcStatus: 'TRANSPORT_ERROR' })
+  }
+  if (!response || typeof response.hash !== 'string' || typeof response.status !== 'string') {
+    throw new CheckoutError('UnknownOutcome', { rpcStatus: 'INVALID_RESPONSE' })
+  }
+  if (response.hash !== expectedHash) {
+    throw new CheckoutError('UnknownOutcome', { rpcStatus: 'WRONG_HASH', returnedHash: response.hash })
+  }
+  switch (response.status) {
+    case 'PENDING':
+      return { txHash: expectedHash, status: 'PENDING' }
+    case 'DUPLICATE':
+      throw new CheckoutError('UnknownOutcome', { rpcStatus: 'DUPLICATE' })
+    case 'TRY_AGAIN_LATER':
+      throw new CheckoutError('UnknownOutcome', { rpcStatus: 'TRY_AGAIN_LATER' })
+    case 'ERROR':
+      throw new CheckoutError('UnknownOutcome', { rpcStatus: 'ERROR' })
+    default:
+      throw new CheckoutError('UnknownOutcome', { rpcStatus: 'INVALID_RESPONSE' })
   }
 }

@@ -1,4 +1,4 @@
-import { Address, StrKey, hash, nativeToScVal, xdr, type rpc } from '@stellar/stellar-sdk'
+import { Address, FeeBumpTransaction, StrKey, Transaction, hash, nativeToScVal, xdr, type rpc } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { inspect } from './inspect.ts'
 import { assertProfile, resolveProfile, rpcServer, verifiedNetworkHead } from './network.ts'
@@ -89,6 +89,52 @@ function balances(purchase: Purchase, changes: xdr.LedgerEntryChange[], ledger: 
   })
 }
 
+export interface UnwrappedEnvelope {
+  readonly isFeeBump: boolean
+  readonly outerTxHash: string
+  readonly innerTxHash: string
+  readonly innerEnvelopeXdr: string
+  readonly feePayer: string
+  readonly maxFeeStroops: bigint
+}
+
+/** Unwrap a regular or fee-bump envelope strictly, returning outer/inner hashes and fee payer. */
+export function unwrapEnvelope(envelopeXdr: string, passphrase: string): UnwrappedEnvelope {
+  requireResult(typeof envelopeXdr === 'string' && envelopeXdr.length > 0 && envelopeXdr.length <= 5592408)
+  const envelope = xdr.TransactionEnvelope.fromXDR(envelopeXdr, 'base64')
+  requireResult(envelope.toXDR('base64') === envelopeXdr)
+  if (envelope.type === 'envelopeTypeTx') {
+    const tx = new Transaction(envelope, passphrase)
+    const txHash = Buffer.from(tx.hash()).toString('hex')
+    return {
+      isFeeBump: false,
+      outerTxHash: txHash,
+      innerTxHash: txHash,
+      innerEnvelopeXdr: envelopeXdr,
+      feePayer: tx.source,
+      maxFeeStroops: BigInt(tx.fee),
+    }
+  }
+  if (envelope.type === 'envelopeTypeTxFeeBump') {
+    const outer = envelope.value
+    requireResult(outer.signatures.length > 0 && BigInt(outer.tx.fee) > 0n)
+    requireResult(outer.tx.innerTx.type === 'envelopeTypeTx')
+    const fb = new FeeBumpTransaction(envelope, passphrase)
+    const outerTxHash = Buffer.from(fb.hash()).toString('hex')
+    const innerTx = fb.innerTransaction
+    const innerTxHash = Buffer.from(innerTx.hash()).toString('hex')
+    return {
+      isFeeBump: true,
+      outerTxHash,
+      innerTxHash,
+      innerEnvelopeXdr: innerTx.toXDR(),
+      feePayer: fb.feeSource,
+      maxFeeStroops: BigInt(fb.fee),
+    }
+  }
+  throw new Error('Unsupported transaction envelope type')
+}
+
 /** Provisional RPC details only. Offline readiness still requires a verified bundle. */
 export function paymentSummary(
   order: Pick<SignedOrder, 'purchase' | 'profile'>,
@@ -97,29 +143,53 @@ export function paymentSummary(
 ) {
   const { ledger, resultXdr, resultMetaXdr, stage, feeStroops } = attempt
   const profile = resolveProfile(order.profile)
-  const tx = inspect(order.purchase, attempt.envelopeXdr, profile)
+  const unwrapped = unwrapEnvelope(attempt.envelopeXdr, profile.networkPassphrase)
+  const tx = inspect(order.purchase, unwrapped.innerEnvelopeXdr, profile)
+  const outerTxHash = unwrapped.isFeeBump ? unwrapped.outerTxHash : tx.txHash
+  const innerTxHash = unwrapped.isFeeBump ? unwrapped.innerTxHash : tx.txHash
   requireResult(
-    tx.txHash === attempt.txHash &&
+    outerTxHash === attempt.txHash &&
       tx.sequence === attempt.sequence &&
       tx.minTime === attempt.minTime &&
-      tx.maxTime === attempt.maxTime,
+      tx.maxTime === attempt.maxTime &&
+      (attempt.feeBump === undefined || attempt.feeBump === unwrapped.isFeeBump) &&
+      (attempt.outerTxHash === undefined || attempt.outerTxHash === outerTxHash) &&
+      (attempt.innerTxHash === undefined || attempt.innerTxHash === innerTxHash),
   )
   requireResult(ledger && Number.isInteger(ledger) && ledger >= profile.firstLedger && ledger <= 0xffffffff)
   requireResult(/^[a-f0-9]{64}$/.test(digest) && resultXdr && resultXdr.length <= 5592408)
   const result = xdr.TransactionResult.fromXDR(resultXdr, 'base64')
+  const maxFee = unwrapped.isFeeBump ? unwrapped.maxFeeStroops : BigInt(tx.feeStroops)
   requireResult(
     result.toXDR('base64') === resultXdr &&
       result.feeCharged >= 0n &&
       result.feeCharged.toString() === feeStroops &&
-      result.feeCharged <= BigInt(tx.feeStroops),
+      result.feeCharged <= maxFee,
   )
-  const applied = result.result
-  requireResult(
-    (stage === 'confirmed' && applied.type === 'txSuccess') ||
-      (stage === 'failed' && applied.type === 'txFailed'),
-  )
-  const op = applied.results[0]
-  requireResult(applied.results.length === 1 && op?.type === 'opInner' && op.tr.type === 'invokeHostFunction')
+  let opResults: xdr.OperationResult[]
+  if (unwrapped.isFeeBump) {
+    requireResult(
+      (stage === 'confirmed' && result.result.type === 'txFeeBumpInnerSuccess') ||
+        (stage === 'failed' && result.result.type === 'txFeeBumpInnerFailed'),
+    )
+    const innerPair = result.result.value
+    requireResult(Buffer.from(innerPair.transactionHash.value).toString('hex') === innerTxHash)
+    const innerApplied = innerPair.result.result
+    requireResult(
+      (stage === 'confirmed' && innerApplied.type === 'txSuccess') ||
+        (stage === 'failed' && innerApplied.type === 'txFailed'),
+    )
+    opResults = innerApplied.results
+  } else {
+    const applied = result.result
+    requireResult(
+      (stage === 'confirmed' && applied.type === 'txSuccess') ||
+        (stage === 'failed' && applied.type === 'txFailed'),
+    )
+    opResults = applied.results
+  }
+  const op = opResults[0]
+  requireResult(opResults.length === 1 && op?.type === 'opInner' && op.tr.type === 'invokeHostFunction')
   const invocation = op.tr.invokeHostFunctionResult
   const expected = expectedResult(order.purchase, digest).toXDR()
   if (stage === 'confirmed') {
@@ -163,10 +233,15 @@ export function appliedAttempt(
   digest: string,
 ): Attempt {
   const { txHash, envelopeXdr, resultXdr, resultMetaXdr, ledger, status } = row
-  requireResult(row.feeBump === false && (status === 'SUCCESS' || status === 'FAILED'))
+  requireResult(status === 'SUCCESS' || status === 'FAILED')
   requireResult(envelopeXdr && ledger && resultXdr && resultMetaXdr && resultXdr.length <= 5592408)
-  const tx = inspect(order.purchase, envelopeXdr, resolveProfile(order.profile))
-  requireResult(tx.txHash === txHash)
+  const profile = resolveProfile(order.profile)
+  const unwrapped = unwrapEnvelope(envelopeXdr, profile.networkPassphrase)
+  requireResult(row.feeBump === unwrapped.isFeeBump)
+  const tx = inspect(order.purchase, unwrapped.innerEnvelopeXdr, profile)
+  const outerTxHash = unwrapped.isFeeBump ? unwrapped.outerTxHash : tx.txHash
+  const innerTxHash = unwrapped.isFeeBump ? unwrapped.innerTxHash : tx.txHash
+  requireResult(outerTxHash === txHash)
   const { sequence, minTime, maxTime } = tx
   const attempt: Attempt = {
     txHash,
@@ -179,6 +254,10 @@ export function appliedAttempt(
     resultMetaXdr,
     stage: status === 'SUCCESS' ? 'confirmed' : 'failed',
     feeStroops: xdr.TransactionResult.fromXDR(resultXdr, 'base64').feeCharged.toString(),
+    feeBump: unwrapped.isFeeBump,
+    outerTxHash,
+    innerTxHash,
+    feePayer: unwrapped.isFeeBump ? unwrapped.feePayer : order.purchase.payer,
   }
   validateApplied(order, attempt, digest)
   return attempt

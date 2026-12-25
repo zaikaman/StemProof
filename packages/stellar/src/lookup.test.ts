@@ -1,6 +1,6 @@
 import index from '../../../fixtures/index.json'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Address, rpc, xdr, TransactionBuilder, Networks, SorobanDataBuilder, nativeToScVal } from '@stellar/stellar-sdk'
+import { Address, FeeBumpTransaction, Keypair, rpc, xdr, TransactionBuilder, Networks, SorobanDataBuilder, nativeToScVal } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import capture from '../../../fixtures/receipts/a/capture.json'
 import other from '../../../fixtures/receipts/b/capture.json'
@@ -177,4 +177,66 @@ it('supports active and Protocol 30 auto-restored settled simulations while reje
     transactionData: withArchived([], [instanceKey, codeKey], [0, 1]),
   })
   expect(await marker(order, digest)).toEqual({ state: 'unknown' })
+})
+
+it('reconciles fee-bump wrapped settlements via lookup and paginated recoverHash', async () => {
+  const sponsor = Keypair.random()
+  const inner = TransactionBuilder.fromXDR(capture.envelopeXdr, Networks.TESTNET)
+  if (inner instanceof FeeBumpTransaction) throw Error('Expected inner tx')
+  const innerHash = Buffer.from(inner.hash()).toString('hex')
+  const innerResult = xdr.TransactionResult.fromXDR(capture.resultXdr, 'base64')
+  const outerFee = (BigInt(inner.fee) + 200n).toString()
+  const fb = TransactionBuilder.buildFeeBumpTransaction(sponsor, outerFee, inner, Networks.TESTNET)
+  fb.sign(sponsor)
+  const outerHash = Buffer.from(fb.hash()).toString('hex')
+  const fbResultXdr = new xdr.TransactionResult({
+    feeCharged: innerResult.feeCharged + 100n,
+    ext: xdr.TransactionResultExt.v0(),
+    result: xdr.TransactionResultResult.txFeeBumpInnerSuccess(
+      new xdr.InnerTransactionResultPair({
+        transactionHash: new xdr.Hash(inner.hash()),
+        result: new xdr.InnerTransactionResult({
+          feeCharged: innerResult.feeCharged,
+          result: xdr.InnerTransactionResultResult.txSuccess(
+            innerResult.result.type === 'txSuccess' ? innerResult.result.results : [],
+          ),
+          ext: xdr.InnerTransactionResultExt.v0(),
+        }),
+      }),
+    ),
+  }).toXDR('base64')
+  const fbRow = {
+    ...row,
+    txHash: outerHash,
+    feeBump: true,
+    envelopeXdr: fb.toXDR(),
+    resultXdr: fbResultXdr,
+  }
+
+  rpcMock.verifiedNetworkHead.mockResolvedValue({ sequence: capture.ledger + 1 })
+  rpcMock._getTransaction.mockResolvedValue(fbRow)
+  const attempt = await lookup(order, outerHash, digest)
+  expect(attempt).toMatchObject({
+    stage: 'confirmed',
+    txHash: outerHash,
+    outerTxHash: outerHash,
+    innerTxHash: innerHash,
+    feeBump: true,
+    feePayer: sponsor.publicKey(),
+    feeStroops: String(innerResult.feeCharged + 100n),
+  })
+  expect(paymentSummary(order, attempt!, digest).transfers).toHaveLength(3)
+
+  // Reject fee-bump envelope if RPC flag claims feeBump: false.
+  rpcMock._getTransaction.mockResolvedValue({ ...fbRow, feeBump: false })
+  expect(await lookup(order, outerHash, digest)).toBeNull()
+
+  // Paginated recoverHash skips unrelated tx on page 1 and finds fee-bump settlement on page 2.
+  rpcMock._getTransactions
+    .mockResolvedValueOnce({ ...page, transactions: [{ ...row, txHash: other.hash, envelopeXdr: other.envelopeXdr }], cursor: 'p1' })
+    .mockResolvedValueOnce({ ...page, transactions: [fbRow], cursor: 'p2' })
+    .mockResolvedValueOnce({ ...page, transactions: [{ ...fbRow, ledger: fbRow.ledger + 1 }], cursor: 'p3' })
+  const recovered = await recoverHash(order, digest, fbRow.ledger)
+  expect(recovered?.outerTxHash).toBe(outerHash)
+  expect(recovered?.innerTxHash).toBe(innerHash)
 })

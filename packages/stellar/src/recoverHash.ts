@@ -22,11 +22,11 @@ export async function recoverHash(order: SignedOrder, digest: string, ledger: nu
       for (const row of page.transactions) {
         if (!Number.isInteger(row.ledger) || row.ledger < ledger) return null
         if (row.ledger > ledger) return match
-        if (row.status !== 'SUCCESS' || row.feeBump) continue
+        if (row.status !== 'SUCCESS') continue
         let candidate: Attempt
         try {
-          // This inspects the payer, all signed arguments and the operation
-          // result commitment, including the digest supplied by the marker.
+          // Inspects regular and fee-bump wrapped envelopes: payer, all signed
+          // inner arguments, outer/inner hashes and the result commitment.
           candidate = appliedAttempt(order, row, digest)
         } catch {
           continue

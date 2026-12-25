@@ -1,4 +1,4 @@
-import { Address, hash, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base'
+import { Address, FeeBumpTransaction, hash, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base'
 import { Buffer } from 'buffer'
 
 /** Public fields common to RPC capture and the producer's private recovery journal. */
@@ -30,8 +30,13 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
   const { ledger, txHash, envelopeXdr, resultXdr, resultMetaXdr } = saved
   checked(ledger && Number.isInteger(ledger) && ledger > 0 && ledger < 0xffffffff, 'Invalid ledger')
   const envelope = decoded(envelopeXdr, value => xdr.TransactionEnvelope.fromXDR(value, 'base64'))
-  const tx = TransactionBuilder.fromXDR(envelope.toXDR('base64'), passphrase)
-  checked(tx instanceof Transaction && Buffer.from(tx.hash()).toString('hex') === txHash, 'Wrong network or hash')
+  const outer = TransactionBuilder.fromXDR(envelope.toXDR('base64'), passphrase)
+  const isFeeBump = outer instanceof FeeBumpTransaction
+  checked(Buffer.from(outer.hash()).toString('hex') === txHash, 'Wrong network or hash')
+  const tx = isFeeBump ? outer.innerTransaction : outer
+  checked(tx instanceof Transaction, 'Unsupported invocation')
+  const innerTxHash = Buffer.from(tx.hash()).toString('hex')
+  const feePayer = isFeeBump ? outer.feeSource : tx.source
   const op = tx.operations[0]
   checked(tx.operations.length === 1 && op?.type === 'invokeHostFunction' && !op.source
     && op.func.type === 'hostFunctionTypeInvokeContract' && tx.memo.type === 'none', 'Unsupported invocation')
@@ -51,9 +56,20 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
   }
   checked(paidCount >= 1 && paidCount <= call.args[2].vec.length, 'Unexpected paid item count')
   const result = decoded(resultXdr, value => xdr.TransactionResult.fromXDR(value, 'base64'))
-  checked(result.result.type === 'txSuccess' && result.result.results.length === 1 && result.feeCharged >= 0n,
-    'Missing successful transaction result')
-  const operation = result.result.results[0]
+  checked(result.feeCharged >= 0n, 'Missing successful transaction result')
+  let operation: xdr.OperationResult | undefined
+  if (isFeeBump) {
+    checked(result.result.type === 'txFeeBumpInnerSuccess', 'Missing successful fee-bump result')
+    const innerPair = result.result.value
+    checked(Buffer.from(innerPair.transactionHash.value).toString('hex') === innerTxHash, 'Inner hash mismatch')
+    checked(innerPair.result.result.type === 'txSuccess' && innerPair.result.result.results.length === 1,
+      'Missing successful inner transaction result')
+    operation = innerPair.result.result.results[0]
+  } else {
+    checked(result.result.type === 'txSuccess' && result.result.results.length === 1,
+      'Missing successful transaction result')
+    operation = result.result.results[0]
+  }
   checked(operation?.type === 'opInner' && operation.tr.type === 'invokeHostFunction'
     && operation.tr.invokeHostFunctionResult.type === 'invokeHostFunctionSuccess', 'Missing invocation result')
   const meta = decoded(resultMetaXdr, value => xdr.TransactionMeta.fromXDR(value, 'base64'))
@@ -68,6 +84,10 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
   return {
     checkout: Address.fromScAddress(call.contractAddress).toString(),
     feeStroops: result.feeCharged.toString(),
+    feeBump: isFeeBump,
+    outerTxHash: txHash,
+    innerTxHash,
+    feePayer,
     claim: {
       kind: 'invocation', tx_hash: txHash, op_index: 0, return_value: returnValue.toXDR('base64'),
       events: events.map(event => event.toXDR('base64')),

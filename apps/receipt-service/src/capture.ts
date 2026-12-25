@@ -54,12 +54,15 @@ export async function capture(profile: Profile, txHash: string, signal: AbortSig
   if (rpc.result.txHash !== undefined && rpc.result.txHash !== txHash) throw new CollectionError('contradiction')
   if (status === 'NOT_FOUND') return null
   if (status === 'FAILED') throw new CollectionError('failed')
-  if (status !== 'SUCCESS' || feeBump) throw new CollectionError('unsupported')
+  if (status !== 'SUCCESS') throw new CollectionError('unsupported')
   // Only allow these public fields into persistent storage, even if upstream
   // adds arbitrary additional properties in a later release.
   const record = { txHash, ledger, envelopeXdr, resultXdr, resultMetaXdr }
   try {
-    const { checkout, feeStroops } = invocationEvidence(record, profile.passphrase)
+    const { checkout, feeStroops, feeBump: actualFeeBump } = invocationEvidence(record, profile.passphrase)
+    if (typeof feeBump === 'boolean' && feeBump !== actualFeeBump) {
+      throw new CollectionError('contradiction')
+    }
     if (checkout !== profile.checkout) throw new CollectionError('unrelated')
     return { ...record, feeStroops }
   } catch (error) {

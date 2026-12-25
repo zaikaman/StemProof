@@ -7,7 +7,7 @@ import {
 } from '@stemproof/ui'
 import { testnetTxUrl } from '@stemproof/stellar'
 import { OrderSummary } from './OrderSummary'
-import { formatCredits, orderWindow, orderStatus } from './orderHistory'
+import { formatCredits, orderWindow, orderStatus, pendingStageLabel } from './orderHistory'
 import { formatXlm, totalStroops } from '../orders/money'
 import type { Saved } from './arrangement'
 import { licenseStatus } from '../workspace/store'
@@ -60,7 +60,23 @@ export function Orders({
                       Ends {formatUtcSeconds(window.until)}
                     </span>
                   )}
+                  {s.state === 'pending' && (
+                    <span className="lib-meta-item" data-testid="order-lock-ref">
+                      Lock {s.txHash.slice(0, 12)}
+                      {s.order.purchase.orderId ? ` · Order ${s.order.purchase.orderId.slice(0, 8)}` : ''}
+                    </span>
+                  )}
                 </div>
+                {s.state === 'pending' && (
+                  <p className="sp-field-hint" role="note">
+                    {pendingStageLabel(s)}.
+                    {Number.isFinite(s.expires) && s.expires > 0
+                      ? ` Approval window ends ${formatUtcSeconds(s.expires)}.`
+                      : ''}{' '}
+                    Do not pay again while this order is unresolved. If private inputs or the archive capture are
+                    unavailable, keep this lock reference for recovery.
+                  </p>
+                )}
               </div>
               <div className="lib-order-side">
                 <div className="lib-order-price">

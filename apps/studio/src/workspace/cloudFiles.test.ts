@@ -8,6 +8,7 @@ const controls = vi.hoisted(() => ({
 }))
 
 vi.mock('../catalog/api', () => ({
+  EMPTY_PAYLOAD_DIGEST: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
   authorize: controls.authorize,
   enc: (value: unknown) => new TextEncoder().encode(JSON.stringify(value)),
   request: controls.request,

@@ -39,23 +39,31 @@ test('public routes only serve previews, originals require a fresh signature and
       expect(response.status).toBe(200)
       expect(Buffer.from(await response.arrayBuffer()).equals(preview)).toBe(true)
     }
-    expect((await app.request(base + 'original')).status).toBe(403)
-    async function url(pair: typeof owner, publisher = false, orderId = purchase.orderId) {
+    expect((await app.request(base + 'original', { method: 'POST', body: '{}' })).status).toBe(403)
+    async function origReq(pair: typeof owner, publisher = false, orderId = purchase.orderId) {
       const wallet = pair.publicKey()
       const challenge = await app.request('/api/v2/auth/nonce', {
         method: 'POST', body: JSON.stringify({ wallet, action: 'download_original', resourceId: id }),
       })
-      const { nonceId, message } = await challenge.json()
-      const signature = Buffer.from(pair.signMessage(Buffer.from(message))).toString('hex')
-      return base + 'original?' + new URLSearchParams({
-        nonceId, signature, ...(publisher ? { mode: 'publisher', wallet } : { mode: 'buyer', payer: wallet, orderId }),
-      })
+      const { nonceId, challengeText } = await challenge.json()
+      const signature = Buffer.from(pair.signMessage(Buffer.from(challengeText))).toString('hex')
+      return {
+        url: base + 'original',
+        init: {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nonceId, signature, ...(publisher ? { mode: 'publisher', wallet } : { mode: 'buyer', payer: wallet, orderId }),
+          }),
+        },
+      }
     }
-    expect((await app.request(await url(buyer, true))).status).toBe(403)
-    expect((await app.request(await url(buyer))).status).toBe(403)
-    const publisher = await url(owner, true)
-    expect((await app.request(publisher)).status).toBe(200)
-    expect((await app.request(publisher)).status).toBe(403)
+    const fetchOrig = (req: { url: string; init: RequestInit }) => app.request(req.url, req.init)
+    expect((await fetchOrig(await origReq(buyer, true))).status).toBe(403)
+    expect((await fetchOrig(await origReq(buyer))).status).toBe(403)
+    const publisher = await origReq(owner, true)
+    expect((await fetchOrig(publisher)).status).toBe(200)
+    expect((await fetchOrig(publisher)).status).toBe(403)
     const signatures = purchase.items.map((item: { grantSignature: string }) => item.grantSignature)
     const stemIds = (await sql`select id from catalog_stems where grant_signature = any(${signatures}::text[]) order by slot`).map(row => row.id)
     const replay = vi.spyOn(settlement, 'lookup').mockImplementation(async (order, txHash, digest) =>
@@ -66,19 +74,19 @@ test('public routes only serve previews, originals require a fresh signature and
       })
       expect(recorded.status).toBe(200)
     } finally { replay.mockRestore() }
-    expect((await app.request(await url(buyer))).status).toBe(403)
+    expect((await fetchOrig(await origReq(buyer))).status).toBe(403)
     // The historical payer's private key is unavailable. Substitute only the wallet in the isolated cache.
     await sql`update license_orders set payer_wallet=${buyer.publicKey()} where order_id=${purchase.orderId}`
     await sql`update catalog_stems set active=false, unlisted_at=now() where id=${id}`
-    expect((await app.request(await url(buyer, false, '00'.repeat(32)))).status).toBe(403)
-    const paid = await app.request(await url(buyer))
+    expect((await fetchOrig(await origReq(buyer, false, '00'.repeat(32)))).status).toBe(403)
+    const paid = await fetchOrig(await origReq(buyer))
     expect(paid.status).toBe(200)
     expect(paid.headers.get('cache-control')).toContain('no-store')
     expect(Buffer.from(await paid.arrayBuffer()).equals(original)).toBe(true)
     files.set('catalog/' + id + '.wav', preview)
-    expect((await app.request(await url(buyer))).status).toBe(503)
+    expect((await fetchOrig(await origReq(buyer))).status).toBe(503)
     await sql`update license_orders set stem_ids=array_remove(stem_ids, ${id}::uuid)`
-    expect((await app.request(await url(buyer))).status).toBe(403)
+    expect((await fetchOrig(await origReq(buyer))).status).toBe(403)
   } finally { await db.close() }
 }, 30000)
 

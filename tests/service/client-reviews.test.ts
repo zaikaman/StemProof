@@ -19,8 +19,8 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
   const owner = Keypair.random()
   async function auth(action: string, pair = owner, resourceId = pair.publicKey()) {
     const wallet = pair.publicKey()
-    const { nonceId, message } = await (await post('/api/v2/auth/nonce', { wallet, action, resourceId })).json()
-    return { wallet, nonceId, signature: Buffer.from(pair.signMessage(Buffer.from(message))).toString('hex') }
+    const { nonceId, challengeText } = await (await post('/api/v2/auth/nonce', { wallet, action, resourceId })).json()
+    return { wallet, nonceId, signature: Buffer.from(pair.signMessage(Buffer.from(challengeText))).toString('hex') }
   }
   const wav = Buffer.from(generateStereoWav(5, 48000))
   async function form(deliverableAllowed = false) {
@@ -153,12 +153,12 @@ test('review capabilities isolate versions, decisions, delivery and retention', 
       expect(JSON.parse(verifyDecision(Buffer.from(JSON.stringify(saved).replace('Décision','changed')),keys,wav)).browser).toBe('fail')
       expect((await app.request(path+'/previews/'+signed.event.requestId)).status).toBe(decision==='approved'?200:403)
     }
-    expect((await app.request(base + '?wallet=' + owner.publicKey())).status).toBe(403)
-    const list = await app.request(base + '?' + new URLSearchParams(await auth('list_reviews')))
+    expect((await post(base + '/list', { wallet: owner.publicKey() })).status).toBe(403)
+    const list = await post(base + '/list', await auth('list_reviews'))
     const reviews = await list.json()
-    const page = await app.request(base + '?' + new URLSearchParams({
-      ...await auth('list_reviews'), limit: '1', offset: '0',
-    }))
+    const page = await post(base + '/list', {
+      ...await auth('list_reviews'), limit: 1, offset: 0,
+    })
     expect(page.status).toBe(200)
     expect(page.headers.get('X-Total-Count')).toBe(String(reviews.length))
     expect(await page.json()).toEqual(reviews.slice(0, 1))
@@ -216,8 +216,8 @@ test('preserves original project version numbers when sharing selected versions'
     const response = await app.request('/api/v2/auth/nonce', {
       method: 'POST', body: JSON.stringify({ wallet, action, resourceId: wallet }),
     })
-    const { nonceId, message } = await response.json()
-    return { wallet, nonceId, signature: Buffer.from(owner.signMessage(Buffer.from(message))).toString('hex') }
+    const { nonceId, challengeText } = await response.json()
+    return { wallet, nonceId, signature: Buffer.from(owner.signMessage(Buffer.from(challengeText))).toString('hex') }
   }
   try {
     const wav7 = Buffer.from(generateStereoWav(5, 48000))

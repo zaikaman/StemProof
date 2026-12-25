@@ -86,12 +86,34 @@ pub fn invocation<I: stemproof_package::grant::OrderItems>(
         .unwrap(),
     }
 }
+pub fn unwrap_inner<'a>(
+    tx: &'a TransactionEnvelope,
+) -> Option<(&'a TransactionV1Envelope, Option<&'a FeeBumpTransactionEnvelope>)> {
+    match tx {
+        TransactionEnvelope::Tx(env) => Some((env, None)),
+        TransactionEnvelope::TxFeeBump(outer) => {
+            if outer.signatures.is_empty() || outer.tx.fee <= 0 {
+                return None;
+            }
+            match &outer.tx.inner_tx {
+                FeeBumpTransactionInnerTx::Tx(inner) => Some((inner, Some(outer))),
+            }
+        }
+        _ => None,
+    }
+}
+
+pub fn fee_payer(tx: &TransactionEnvelope) -> Option<&MuxedAccount> {
+    let (inner, outer) = unwrap_inner(tx)?;
+    Some(outer.map_or(&inner.tx.source_account, |o| &o.tx.fee_source))
+}
+
 pub fn matches<I: stemproof_package::grant::OrderItems>(
     p: &Purchase<I>,
     tx: &TransactionEnvelope,
     close: u64,
 ) -> bool {
-    let TransactionEnvelope::Tx(env) = tx else {
+    let Some((env, _outer)) = unwrap_inner(tx) else {
         return false;
     };
     let t = &env.tx;
@@ -101,13 +123,15 @@ pub fn matches<I: stemproof_package::grant::OrderItems>(
     let [op] = t.operations.as_slice() else {
         return false;
     };
+    // Stellar Core permits equality at both time bounds (min_time <= close <= max_time).
+    // Grant validity expiry (close < valid_until) is enforced independently in settlement.rs.
     !env.signatures.is_empty()
         && t.source_account == MuxedAccount::Ed25519(Uint256(p.payer.0))
         && t.memo == Memo::None
         && t.seq_num.0 > 0
         && matches!(t.ext, TransactionExt::V1(_))
         && bounds.min_time.0 <= close
-        && close < bounds.max_time.0
+        && (bounds.max_time.0 == 0 || close <= bounds.max_time.0)
         && p.items
             .as_ref()
             .iter()

@@ -43,6 +43,8 @@ function assertTestnetSeedTarget(network: string, label: string) {
 export async function ensureCatalogSchema(sql: postgres.Sql) {
   await sql.file(fileURLToPath(new URL('./catalog-schema.sql', import.meta.url)))
   await applyMarketplaceSchema(sql)
+  await sql.file(fileURLToPath(new URL('./migrations/002_dual_network_identity.sql', import.meta.url)))
+  await sql.file(fileURLToPath(new URL('./migrations/003_checkout_intents.sql', import.meta.url)))
   await sql`create index if not exists catalog_stems_active_idx on catalog_stems (checkout_contract, network_id, slot, created_at desc)`
   await sql`create index if not exists license_orders_payer_created_idx on license_orders (payer_wallet, created_at desc)`
 }

@@ -15,6 +15,7 @@ export const AUTH_ACTIONS = [
   'list_reviews',
   'sync_workspace',
   'revoke_review',
+  'checkout_intent',
 ] as const
 
 export type AuthAction = (typeof AUTH_ACTIONS)[number]

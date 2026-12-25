@@ -11,12 +11,17 @@ test('private workspace, optimistic saves, upload ownership, retention and logou
   await pg.applySchemas()
   const storage = await createTempStorage()
   t.after(() => storage.cleanup())
-  const app = studioSync(pg.sql, storage)
+  const scope = {
+    origin: 'http://localhost',
+    networkId: 'cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472',
+    epoch: 'testnet-p30-20261218-v2-1',
+  }
+  const app = studioSync(pg.sql, storage, scope)
   const keys = new Map<string, string>()
   async function login(pair: Keypair) {
     const wallet = pair.publicKey()
-    const { message, nonceId } = await createNonce(pg.sql, { wallet, action: 'sync_workspace', resourceId: wallet })
-    const body = JSON.stringify({ wallet, nonceId, signature: Buffer.from(pair.signMessage(Buffer.from(message))).toString('hex') })
+    const { challengeText, nonceId } = await createNonce(pg.sql, { wallet, action: 'sync_workspace', resourceId: wallet }, scope)
+    const body = JSON.stringify({ wallet, nonceId, signature: Buffer.from(pair.signMessage(Buffer.from(challengeText))).toString('hex') })
     const open = () => app.request('/open', { method: 'POST', body })
     const response = await open()
     assert.equal(response.status, 200)

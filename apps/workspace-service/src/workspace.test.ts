@@ -83,7 +83,10 @@ describe('workspace service composition', () => {
     expect(mocks.catalog).toHaveBeenNthCalledWith(1, sql, storage, 'https://origin.test')
     expect(mocks.catalog).toHaveBeenNthCalledWith(2, sql, storage, 'https://origin.test', ARRANGEMENT)
     expect(mocks.catalog).toHaveBeenNthCalledWith(3, sql, storage, 'https://origin.test', previous)
-    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(1, sql, 'https://origin.test', signal, TESTNET, undefined)
+    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(1, sql, 'https://origin.test', signal, {
+      profile: TESTNET.epoch,
+      checkout: TESTNET.checkout,
+    }, undefined)
     expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(2, sql, 'https://origin.test', signal, {
       profile: previous.epoch,
       checkout: previous.checkout,

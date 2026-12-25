@@ -13,12 +13,24 @@ export type SubmissionStage = 'reserved' | 'registered' | 'signing' | 'send_star
 
 export function assertPaymentAttempt(
   saved: Readonly<{ txHash: string; quoteHash?: string; sequence?: string }>,
-  attempt?: Readonly<{ txHash: string; sequence: string }> | null,
+  attempt?: Readonly<{
+    txHash: string
+    sequence: string
+    feeBump?: boolean
+    outerTxHash?: string
+    innerTxHash?: string
+  }> | null,
 ) {
+  const hashMatches =
+    !attempt ||
+    attempt.txHash === saved.txHash ||
+    (attempt.feeBump === true &&
+      attempt.outerTxHash === attempt.txHash &&
+      attempt.innerTxHash === saved.txHash)
   if ((saved.quoteHash !== undefined && saved.quoteHash !== saved.txHash) ||
       (saved.sequence !== undefined && !/^[1-9]\d{0,18}$/.test(saved.sequence)) ||
-      (attempt && (attempt.txHash !== saved.txHash ||
-        (saved.sequence !== undefined && saved.sequence !== attempt.sequence))))
+      !hashMatches ||
+      (attempt && saved.sequence !== undefined && saved.sequence !== attempt.sequence))
     throw Error('Payment attempt does not match the saved transaction.')
 }
 

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Pagination, usePagination } from '@stemproof/ui'
+import { Pagination, StatusBadge, formatUtcSeconds, usePagination } from '@stemproof/ui'
 import { backupMix, restoreMix, type Saved } from './arrangement'
+import { pendingStageLabel } from './orderHistory'
 import { download } from './api'
 
 const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
@@ -9,20 +10,68 @@ export function MixRecovery({
   account,
   orders,
   refresh,
+  resume,
 }: {
   account: string
   orders: Saved[]
   refresh: () => Promise<void>
+  resume?: (order: Saved) => void
 }) {
   const [message, status] = useState('')
   const [busy, wait] = useState(false)
+  const pendingOrders = orders.filter((o) => o.state === 'pending')
   const recoveryPage = usePagination(orders, {
     defaultPageSize: 8,
     resetKey: account,
   })
   return (
     <details className="ar-filters">
-      <summary>Encrypted purchase recovery</summary>
+      <summary>
+        Encrypted purchase recovery
+        {pendingOrders.length > 0 ? ` (${pendingOrders.length} locked)` : ''}
+      </summary>
+      {pendingOrders.length > 0 && (
+        <div className="ar-form" role="status" aria-live="polite">
+          <p>
+            <strong>{pendingOrders.length} unresolved {pendingOrders.length === 1 ? 'order lock' : 'order locks'}.</strong>{' '}
+            Check payment status before starting another checkout. Do not pay a second time for the same purchase.
+          </p>
+          <p className="sp-field-hint">
+            The public ledger cannot reconstruct private agreements, campaign briefs, or missing wallet keys, and
+            collector captures are retained only for the published window. Keep the order reference and your encrypted
+            backup.
+          </p>
+          {pendingOrders.map((o) => (
+            <div className="lib-order-meta" key={'lock-' + o.txHash}>
+              <StatusBadge tone="warn">{pendingStageLabel(o)}</StatusBadge>
+              <span>
+                Lock <code>{o.txHash.slice(0, 12)}</code>
+                {o.order.purchase.orderId ? (
+                  <>
+                    {' · Order '}
+                    <code>{o.order.purchase.orderId.slice(0, 8)}</code>
+                  </>
+                ) : null}
+                {Number.isFinite(o.expires) && o.expires > 0 ? ` · Window ${formatUtcSeconds(o.expires)}` : ''}
+              </span>
+              {resume ? (
+                <button
+                  type="button"
+                  className={secondary}
+                  onClick={() => resume(o)}
+                  disabled={busy}
+                >
+                  Resume {o.txHash.slice(0, 8)}
+                </button>
+              ) : (
+                <a className={secondary} href={'#studio?orders=' + encodeURIComponent(o.txHash)}>
+                  Resume {o.txHash.slice(0, 8)}
+                </a>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       <form
         className="ar-form"
         onSubmit={async (e) => {

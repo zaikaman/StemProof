@@ -126,6 +126,8 @@ let collectorAbort = new AbortController()
 
 try {
   await pg.applySchemas(sql)
+  await sql.file('apps/workspace-service/src/migrations/002_dual_network_identity.sql')
+  await sql.file('apps/workspace-service/src/migrations/003_checkout_intents.sql')
   const app = catalog(sql, storage, origin, net)
 
   // Phase 1: Start then stop collector before signing and verify readiness rejects sending.
@@ -270,7 +272,7 @@ try {
   const signed = inspect(purchase, signedXdr, net, true, candidate)
   assert.equal(signed.txHash, candidate.txHash)
   await checkFunding(purchase, candidate, net)
-  await broadcast(net, signedXdr)
+  await broadcast(net, signedXdr, purchase, candidate)
   console.log('R7 broadcast once:', signed.txHash, '(simulating browser close before POST /orders)')
 
   // Confirm live ledger deltas while RPC is still visible.
@@ -345,7 +347,11 @@ try {
   const originalChecks = []
   for (let i = 0; i < published.length; i++) {
     const id = published[i].id
-    const denied = await app.request(`/api/v2/stems/${id}/original`)
+    const denied = await app.request(`/api/v2/stems/${id}/original`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    })
     assert.equal(denied.status, 403)
     const nonceRes = await app.request('/api/v2/auth/nonce', {
       method: 'POST',

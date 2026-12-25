@@ -1143,4 +1143,186 @@ describe('R1 payment recovery reproduction', () => {
       await ws.db.close()
     }
   })
+
+  it('enforces server-side checkout_intents lock, monotonic transitions, conflict detection, and fee-bump reconciliation', async () => {
+    const { assertPaymentAttempt } = await import('../../apps/studio/src/catalog/submitCheckout.ts')
+    // Fee-bump reconciliation accepts matching innerTxHash when outerTxHash === attempt.txHash.
+    assertPaymentAttempt(
+      { txHash: 'aa'.repeat(32), quoteHash: 'aa'.repeat(32), sequence: '42' },
+      { txHash: 'bb'.repeat(32), outerTxHash: 'bb'.repeat(32), innerTxHash: 'aa'.repeat(32), feeBump: true, sequence: '42' },
+    )
+    expect(() =>
+      assertPaymentAttempt(
+        { txHash: 'aa'.repeat(32), quoteHash: 'aa'.repeat(32), sequence: '42' },
+        { txHash: 'bb'.repeat(32), outerTxHash: 'bb'.repeat(32), innerTxHash: 'cc'.repeat(32), feeBump: true, sequence: '42' },
+      ),
+    ).toThrow('Payment attempt does not match the saved transaction.')
+
+    const ws = await createTestWorkspace()
+    try {
+      const { saved, order } = await buildV3Saved(ws.sql)
+      const buyer = Keypair.random()
+      const signIntent = async (resourceId: string) => {
+        const nonceRes = await ws.v3HistApp.request('/api/v2/auth/nonce', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            wallet: buyer.publicKey(),
+            action: 'checkout_intent',
+            resourceId,
+            deploymentEpoch: HISTORICAL_ARRANGEMENT.epoch,
+          }),
+        })
+        // recovery-only epoch blocks checkout_intent; use active v3 app for live intent creation.
+        void nonceRes
+        const liveNonce = await ws.v3App.request('/api/v2/auth/nonce', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            wallet: buyer.publicKey(),
+            action: 'checkout_intent',
+            resourceId,
+            deploymentEpoch: ARRANGEMENT.epoch,
+          }),
+        })
+        expect(liveNonce.status).toBe(200)
+        const { nonceId, challengeText } = await liveNonce.json()
+        return {
+          nonceId,
+          signature: Buffer.from(buyer.signMessage(Buffer.from(challengeText))).toString('hex'),
+        }
+      }
+
+      // Create active reserved intent.
+      const idem1 = 'idem-1'
+      const auth1 = await signIntent(idem1)
+      const create1 = await ws.v3App.request('/api/v2/intents', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          idempotencyKey: idem1,
+          payer: buyer.publicKey(),
+          orderId: order.purchase.orderId,
+          orderDigest: saved.digest,
+          expectedTxHash: saved.txHash,
+          accountSequence: '10',
+          minTime: 100,
+          maxTime: 1000,
+          maxFeeStroops: '50000',
+          totalAmountUnits: '10000000',
+          settlementAsset: ARRANGEMENT.nativeSac,
+          orderedStemIds: saved.ids,
+          ...auth1,
+        }),
+      })
+      expect(create1.status).toBe(201)
+      const intent1 = await create1.json()
+      expect(intent1.state).toBe('reserved')
+
+      // Second active intent for same payer is blocked by DB partial unique index.
+      const idem2 = 'idem-2'
+      const auth2 = await signIntent(idem2)
+      const create2 = await ws.v3App.request('/api/v2/intents', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          idempotencyKey: idem2,
+          payer: buyer.publicKey(),
+          orderId: '22'.repeat(32),
+          orderDigest: '33'.repeat(32),
+          expectedTxHash: '44'.repeat(32),
+          accountSequence: '11',
+          minTime: 100,
+          maxTime: 1000,
+          maxFeeStroops: '50000',
+          totalAmountUnits: '10000000',
+          settlementAsset: ARRANGEMENT.nativeSac,
+          orderedStemIds: saved.ids,
+          ...auth2,
+        }),
+      })
+      expect(create2.status).toBe(409)
+      expect((await create2.json()).code).toBe('ACTIVE_INTENT_CONFLICT')
+
+      // Transition reserved -> registered -> signing.
+      const reg = await ws.v3App.request(`/api/v2/intents/${intent1.intentId}/transition`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ payer: buyer.publicKey(), state: 'registered', ...(await signIntent(intent1.intentId)) }),
+      })
+      expect(reg.status).toBe(200)
+      const signing = await ws.v3App.request(`/api/v2/intents/${intent1.intentId}/transition`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ payer: buyer.publicKey(), state: 'signing', ...(await signIntent(intent1.intentId)) }),
+      })
+      expect(signing.status).toBe(200)
+
+      // Once signing starts, cancelling to failed_definitive is rejected!
+      const badCancel = await ws.v3App.request(`/api/v2/intents/${intent1.intentId}/transition`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ payer: buyer.publicKey(), state: 'failed_definitive', ...(await signIntent(intent1.intentId)) }),
+      })
+      expect(badCancel.status).toBe(409)
+      expect((await badCancel.json()).code).toBe('INVALID_TRANSITION')
+
+      // Transitioning to verified releases the active-payer lock.
+      const verified = await ws.v3App.request(`/api/v2/intents/${intent1.intentId}/transition`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ payer: buyer.publicKey(), state: 'verified', ...(await signIntent(intent1.intentId)) }),
+      })
+      expect(verified.status).toBe(200)
+
+      const auth3 = await signIntent(idem2)
+      const create3 = await ws.v3App.request('/api/v2/intents', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          idempotencyKey: idem2,
+          payer: buyer.publicKey(),
+          orderId: '22'.repeat(32),
+          orderDigest: '33'.repeat(32),
+          expectedTxHash: '44'.repeat(32),
+          accountSequence: '11',
+          minTime: 100,
+          maxTime: 1000,
+          maxFeeStroops: '50000',
+          totalAmountUnits: '10000000',
+          settlementAsset: ARRANGEMENT.nativeSac,
+          orderedStemIds: saved.ids,
+          ...auth3,
+        }),
+      })
+      expect(create3.status).toBe(201)
+
+      // Recovery route rejects order whose txHash conflicts with an existing checkout_intents row.
+      await ws.sql`
+        insert into checkout_intents (
+          intent_id, network_id, deployment_epoch, payer, idempotency_key,
+          order_id, order_digest, expected_tx_hash, account_sequence,
+          min_time, max_time, max_fee_stroops, total_amount_units,
+          settlement_asset, ordered_stem_ids, state
+        ) values (
+          ${crypto.randomUUID()}, ${HISTORICAL_ARRANGEMENT.networkId}, ${HISTORICAL_ARRANGEMENT.epoch},
+          ${order.purchase.payer}, 'conflict-key', ${order.purchase.orderId}, ${saved.digest},
+          ${'ee'.repeat(32)}, '1', 1, 9999999999, 1000, '10000000', ${HISTORICAL_ARRANGEMENT.nativeSac},
+          ${JSON.stringify(saved.ids)}::text::jsonb, 'send_started'
+        )
+      `
+      const conflictForm = new FormData()
+      conflictForm.set('metadata', JSON.stringify({ purchase: order.purchase, txHash: saved.txHash, stemIds: saved.ids }))
+      conflictForm.set('proof', new Blob([v3ProofBytes], { type: 'application/json' }), 'proof.json')
+      const conflictResp = await ws.v3HistApp.request('/api/v2/orders/recover', { method: 'POST', body: conflictForm })
+      expect(conflictResp.status).toBe(409)
+      expect(await conflictResp.json()).toEqual({ error: 'Order conflict' })
+      const [rowAfter] = await ws.sql<{ state: string }[]>`
+        select state from checkout_intents where idempotency_key='conflict-key'
+      `
+      expect(rowAfter?.state).toBe('conflict')
+    } finally {
+      await ws.db.close()
+    }
+  })
 })

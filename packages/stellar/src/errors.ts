@@ -26,8 +26,19 @@ export interface WalletNetworkInfo {
   label: string
 }
 
+export type SendTxStatus =
+  | 'PENDING'
+  | 'DUPLICATE'
+  | 'TRY_AGAIN_LATER'
+  | 'ERROR'
+  | 'WRONG_HASH'
+  | 'TRANSPORT_ERROR'
+  | 'INVALID_RESPONSE'
+
 export interface CheckoutErrorDetails {
   network?: WalletNetworkInfo
+  rpcStatus?: SendTxStatus
+  returnedHash?: string
 }
 
 export class CheckoutError extends Error {
