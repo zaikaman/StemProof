@@ -62,6 +62,45 @@ export function orderStems(sql: postgres.Sql, stemIds: string[], checkout: strin
     where id = any(${stemIds}::uuid[]) and network_id=${networkId} and checkout_contract=${checkout}`
 }
 
+export type ExistingSettlementRow = {
+  order_id: string
+  payer_wallet: string
+  tx_hash: string
+  ledger: number
+  order_digest: string
+  stem_ids: string[]
+}
+
+export async function existingSettlement(
+  sql: postgres.Sql,
+  p: Purchase,
+  txHash: string,
+): Promise<ExistingSettlementRow[]> {
+  return sql<ExistingSettlementRow[]>`select order_id, payer_wallet, tx_hash, ledger, order_digest, stem_ids
+    from license_orders
+    where (payer_wallet=${p.payer} and order_id=${p.orderId}) or tx_hash=${txHash}`
+}
+
+export function matchesSettlement(
+  row: ExistingSettlementRow,
+  p: Purchase,
+  stemIds: string[],
+  digest: string,
+  txHash: string,
+  ledger?: number,
+): boolean {
+  return (
+    row.order_id === p.orderId &&
+    row.payer_wallet === p.payer &&
+    row.tx_hash === txHash &&
+    row.order_digest === digest &&
+    Array.isArray(row.stem_ids) &&
+    row.stem_ids.length === stemIds.length &&
+    row.stem_ids.every((id, i) => id === stemIds[i]) &&
+    (ledger === undefined || Number(row.ledger) === ledger)
+  )
+}
+
 export async function previousSettlement(sql: postgres.Sql, p: Purchase) {
   const [prior] = await sql`select tx_hash,ledger,order_digest from license_orders
     where payer_wallet=${p.payer} and order_id=${p.orderId}`
@@ -70,7 +109,7 @@ export async function previousSettlement(sql: postgres.Sql, p: Purchase) {
 
 export async function recordSettlement(
   sql: postgres.Sql, p: Purchase, stemIds: string[], digest: string, txHash: string, ledger: number,
-) {
+): Promise<{ status: 'recorded' | 'existing' | 'conflict'; ledger: number }> {
   const total = p.items.reduce((n, x) => n + BigInt(x.price), 0n).toString()
   // Campaign terms and buyer labels stay on the producer device.
   const payouts = p.items.map(({ slot, payee, price }, i) => ({
@@ -78,9 +117,16 @@ export async function recordSettlement(
   }))
   // A confirmed settlement records the sale even if a stem was unlisted before
   // registration. Unlisting blocks future checkouts, never a paid license.
-  const saved = await sql`insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label,item_payouts)
+  const inserted = await sql<{ order_id: string; ledger: number }[]>`
+    insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label,item_payouts)
     values(${p.orderId},${p.payer},${digest},${txHash},${ledger},${stemIds}::uuid[],${total},'',${JSON.stringify(payouts)}::text::jsonb)
-    on conflict(payer_wallet,order_id) do update set tx_hash=excluded.tx_hash
-    where license_orders.tx_hash=excluded.tx_hash and license_orders.order_digest=excluded.order_digest returning order_id`
-  return saved.length > 0
+    on conflict do nothing returning order_id, ledger`
+  if (inserted.length === 1) {
+    return { status: 'recorded', ledger: Number(inserted[0]!.ledger) }
+  }
+  const rows = await existingSettlement(sql, p, txHash)
+  if (rows.length === 1 && matchesSettlement(rows[0]!, p, stemIds, digest, txHash, ledger)) {
+    return { status: 'existing', ledger: Number(rows[0]!.ledger) }
+  }
+  return { status: 'conflict', ledger }
 }

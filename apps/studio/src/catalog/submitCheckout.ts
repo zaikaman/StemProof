@@ -1,0 +1,165 @@
+import {
+  broadcast,
+  inspect,
+  type Candidate,
+  type PayoutWallet,
+  type Profile,
+  type Purchase,
+} from '@stemproof/stellar'
+import { ReceiptClient, type ReceiptStatus } from '../receipts/client'
+
+export type SubmissionStage = 'reserved' | 'registered' | 'signing' | 'send_started'
+
+export interface SubmitCheckoutParams {
+  profile: Profile
+  purchase: Purchase
+  candidate: Candidate
+  wallet: PayoutWallet
+  collector?: ReceiptClient
+  reservePending: (frozen: {
+    txHash: string
+    quoteHash: string
+    sequence: string
+    minTime: string
+    expires: number
+    feeStroops: string
+    submissionStage: 'reserved'
+  }) => Promise<void>
+  markStage: (txHash: string, stage: Exclude<SubmissionStage, 'reserved'>) => Promise<void>
+  cancelUnsigned: (txHash: string) => Promise<void>
+  recheckPreconditions: (candidate: Candidate) => Promise<void>
+  onBeforeBroadcast?: () => Promise<void> | void
+}
+
+export interface SubmitCheckoutResult {
+  txHash: string
+  recoveredExisting: boolean
+}
+
+function isCapturedOrAvailable(job: ReceiptStatus): boolean {
+  return job.state === 'waiting_archive' || job.state === 'assembling' || job.state === 'available'
+}
+
+/**
+ * Durable pre-send barrier shared by multitrack and three-slot checkouts.
+ * Reserves the payer slot locally, registers the public candidate hash with the
+ * collector before opening the wallet, locks the journal before signing, and
+ * submits at most once after rechecking preconditions.
+ */
+export async function submitCheckout(params: SubmitCheckoutParams): Promise<SubmitCheckoutResult> {
+  const {
+    profile,
+    purchase,
+    candidate,
+    wallet,
+    collector = new ReceiptClient(location.origin),
+    reservePending,
+    markStage,
+    cancelUnsigned,
+    recheckPreconditions,
+    onBeforeBroadcast,
+  } = params
+
+  const decoded = inspect(purchase, candidate.envelopeXdr, profile, false)
+  if (
+    decoded.txHash !== candidate.txHash ||
+    decoded.sequence !== candidate.sequence ||
+    decoded.minTime !== candidate.minTime ||
+    decoded.maxTime !== candidate.maxTime
+  ) {
+    throw new Error('The checkout candidate does not match the unsigned transaction.')
+  }
+  const txHash = decoded.txHash
+
+  const isReady = await collector.ready(profile.epoch)
+  if (!isReady) {
+    throw new Error('Receipt collector is unavailable. Try again before paying.')
+  }
+
+  await reservePending({
+    txHash,
+    quoteHash: txHash,
+    sequence: decoded.sequence,
+    minTime: decoded.minTime,
+    expires: Number(decoded.maxTime),
+    feeStroops: decoded.feeStroops,
+    submissionStage: 'reserved',
+  })
+
+  // Safe rollback helper strictly for provably unsigned states.
+  const safeCancel = async () => {
+    try {
+      await cancelUnsigned(txHash)
+    } catch {
+      /* Preserve the failed state error; recovery handles any leftover unsigned row. */
+    }
+  }
+
+  let job: ReceiptStatus
+  try {
+    job = await collector.register(profile.epoch, txHash)
+  } catch {
+    try {
+      job = await collector.status(profile.epoch, txHash)
+    } catch {
+      await safeCancel()
+      throw new Error('Could not confirm receipt registration. Nothing was sent.')
+    }
+  }
+
+  if (job.profile !== profile.epoch || job.txHash !== txHash) {
+    await safeCancel()
+    throw new Error('Receipt collector returned a mismatched job. Nothing was sent.')
+  }
+  if (job.state === 'blocked') {
+    await safeCancel()
+    throw new Error('Receipt registration was blocked. Nothing was sent.')
+  }
+  if (isCapturedOrAvailable(job)) {
+    await markStage(txHash, 'send_started')
+    return { txHash, recoveredExisting: true }
+  }
+  if (job.state !== 'pending_rpc') {
+    await safeCancel()
+    throw new Error('Receipt registration returned an unexpected state. Nothing was sent.')
+  }
+
+  try {
+    await markStage(txHash, 'registered')
+  } catch (error) {
+    await safeCancel()
+    throw error
+  }
+
+  try {
+    await markStage(txHash, 'signing')
+  } catch (error) {
+    await safeCancel()
+    throw error
+  }
+
+  // From this point onward the order is locked for reconciliation even if the
+  // wallet callback is lost, times out, changes accounts, or throws.
+  const signedXdr = await wallet.sign(candidate.envelopeXdr, { purchase, candidate })
+  if (wallet.account !== purchase.payer) {
+    throw new Error('Wallet account changed after signing. Reconcile before paying again.')
+  }
+  const signed = inspect(purchase, signedXdr, profile, true, candidate)
+  if (signed.txHash !== txHash) {
+    throw new Error('Signed transaction hash does not match the reviewed candidate.')
+  }
+
+  await recheckPreconditions(candidate)
+  if (Number(candidate.maxTime) <= Date.now() / 1000) {
+    throw new Error('Checkout approval expired before sending. Check order status before retrying.')
+  }
+
+  await markStage(txHash, 'send_started')
+  if (onBeforeBroadcast) await onBeforeBroadcast()
+  try {
+    await broadcast(profile, signedXdr)
+  } catch {
+    /* Reconcile strictly by the frozen candidate hash after this point. */
+  }
+  return { txHash, recoveredExisting: false }
+}

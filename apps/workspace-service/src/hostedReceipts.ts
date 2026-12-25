@@ -32,12 +32,14 @@ export async function receiptStore(sql: postgres.Sql, epoch?: string): Promise<R
     async cleanup(now) {
       await sql`update receipt_jobs set state='blocked',reason='unobserved',lease=null,expires=null
     where capture is null and state='pending_rpc' and created<=${now - day} and (expires is null or expires<=${now})`
+      await sql`delete from receipt_jobs
+    where capture is null and state='blocked' and reason='unobserved' and created<=${now - 2 * day}`
     },
     async register(this: ReceiptStore, profile, hash, now) {
       const [row] = await sql<Job[]>`insert into receipt_jobs(profile,hash,state,created,due)
     values(${profile},${hash},'pending_rpc',${now},${now}) on conflict(profile,hash) do update set
     state='pending_rpc',reason=null,created=excluded.created,due=excluded.due,attempts=0
-    where receipt_jobs.reason='unobserved' and receipt_jobs.capture is null returning ${fields}`
+    where receipt_jobs.state='blocked' and receipt_jobs.reason='unobserved' and receipt_jobs.capture is null returning ${fields}`
       const job = row ?? (await this.get(profile, hash))
       if (!job) throw Error('Registration unavailable')
       return job
@@ -168,5 +170,5 @@ export async function hostedReceipts(sql: postgres.Sql, origin: string, signal: 
     }
   }
   void loop()
-  return createApi(notifyingStore, profile.profile, [origin])
+  return createApi(notifyingStore, profile.profile, [origin], { ready: () => !signal.aborted })
 }

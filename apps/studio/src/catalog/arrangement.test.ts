@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
       add: vi.fn(),
       update: vi.fn(),
       get: vi.fn(),
+      delete: vi.fn(),
     },
     transaction: vi.fn(),
   },
@@ -32,6 +33,10 @@ const mocks = vi.hoisted(() => ({
   receiptStatus: vi.fn(),
   receiptRegister: vi.fn(),
   receiptBundle: vi.fn(),
+  receiptReady: vi.fn(),
+  verifyOrderReceipt: vi.fn(),
+  recordOrder: vi.fn(),
+  recoverOrderWithProof: vi.fn(),
   arrangementInputsResult: '{"flags":[3,3],"commitment":"commit"}',
   verifyArrangement: vi.fn(),
   verifyLicenseGrant: vi.fn(),
@@ -61,6 +66,7 @@ vi.mock('@stemproof/stellar', () => ({
   inspect: mocks.inspect,
   lookup: mocks.lookup,
   marker: mocks.marker,
+  recoverHash: vi.fn(async () => null),
   simulate: mocks.simulate,
   broadcast: mocks.broadcast,
   privateLicense: mocks.privateLicense,
@@ -79,10 +85,17 @@ vi.mock('@stemproof/generated/stemproof.js', () => ({
   verifyArrangement: (...args: unknown[]) => mocks.verifyArrangement(...args),
 }))
 vi.mock('./api', () => ({
+  OrderMaterializeError: class OrderMaterializeError extends Error {
+    constructor(readonly kind: string, message: string) {
+      super(message)
+    }
+  },
   authorize: mocks.authorize,
   download: mocks.download,
   enc: (value: unknown) => new TextEncoder().encode(JSON.stringify(value)),
   hex: (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''),
+  recordOrder: mocks.recordOrder,
+  recoverOrderWithProof: mocks.recoverOrderWithProof,
   request: mocks.request,
   trust: mocks.trust,
 }))
@@ -94,8 +107,12 @@ vi.mock('../audio/arrange', () => ({
 vi.mock('./brief', () => ({ resolveCheckoutBrief: mocks.resolveCheckoutBrief }))
 vi.mock('../orders/project', () => ({ randomId: mocks.randomId }))
 vi.mock('../keys/keyfile', () => ({ unhex: () => new Uint8Array([1, 2]) }))
+vi.mock('../receipts/verify', () => ({
+  verifyOrderReceipt: mocks.verifyOrderReceipt,
+}))
 vi.mock('../receipts/client', () => ({
   ReceiptClient: class {
+    ready = mocks.receiptReady
     status = mocks.receiptStatus
     register = mocks.receiptRegister
     bundle = mocks.receiptBundle
@@ -230,6 +247,7 @@ beforeEach(() => {
   mocks.db.orders.add.mockResolvedValue(undefined)
   mocks.db.orders.update.mockResolvedValue(undefined)
   mocks.db.orders.get.mockResolvedValue(null)
+  mocks.db.orders.delete.mockResolvedValue(undefined)
   mocks.db.transaction.mockImplementation(async (_mode: unknown, _table: unknown, fn: () => Promise<unknown>) => fn())
   mocks.history.mockResolvedValue([])
   mocks.backupMix.mockResolvedValue(new Uint8Array([1, 2, 3]))
@@ -238,16 +256,23 @@ beforeEach(() => {
     terms: { agreement: 'Permission agreement' },
   })
   mocks.checkFunding.mockResolvedValue({ ledger: 5, balance: '100' })
-  mocks.inspect.mockReturnValue({ txHash: 'txhash' })
-  mocks.simulate.mockResolvedValue({ envelopeXdr: 'xdr', maxTime: 12345 })
+  const future = String(Math.floor(Date.now() / 1000) + 900)
+  mocks.inspect.mockReturnValue({ txHash: 'txhash', sequence: '1', minTime: '1', maxTime: future, feeStroops: '100' })
+  mocks.simulate.mockResolvedValue({ txHash: 'txhash', sequence: '1', minTime: '1', maxTime: future, feeStroops: '100', envelopeXdr: 'xdr' })
   mocks.broadcast.mockResolvedValue(undefined)
-  mocks.lookup.mockResolvedValue({ stage: 'confirmed' })
+  mocks.lookup.mockResolvedValue({ stage: 'confirmed', ledger: 42 })
   mocks.marker.mockResolvedValue({ state: 'absent', closeTime: 0 })
   mocks.authorize.mockResolvedValue({ ts: '1', signature: 'auth' })
   mocks.trust.mockResolvedValue({
     policy: new TextEncoder().encode(JSON.stringify({ lastLedger: 100 })),
     validators: new Uint8Array([1]),
   })
+  mocks.recordOrder.mockResolvedValue({ txHash: 'txhash', ledger: 42 })
+  mocks.recoverOrderWithProof.mockResolvedValue({ txHash: 'txhash', ledger: 42 })
+  mocks.verifyOrderReceipt.mockReturnValue({ ledger: 42, txHash: 'txhash', closeTime: '1800000000' })
+  mocks.receiptReady.mockResolvedValue(true)
+  mocks.receiptStatus.mockResolvedValue({ profile: 'profile', txHash: 'txhash', state: 'pending_rpc', ledger: null, reason: null, retryAfterSeconds: null })
+  mocks.receiptRegister.mockResolvedValue({ profile: 'profile', txHash: 'txhash', state: 'pending_rpc', ledger: null, reason: null, retryAfterSeconds: null })
   mocks.getLimits.mockReturnValue({ unity: 65536 })
   mocks.importRecording.mockImplementation(async (file: File) => {
     const map: Record<string, string> = { 'stem-1': 'hash1', 'stem-2': 'hash2', 'hash1': 'hash1', 'hash2': 'hash2' }
@@ -262,8 +287,6 @@ beforeEach(() => {
   mocks.pack.mockReturnValue({ recipe: new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), packed: 'packed' })
   mocks.resolveCheckoutBrief.mockReturnValue(brief)
   mocks.randomId.mockReturnValue('rand-1')
-  mocks.receiptStatus.mockResolvedValue({ state: 'available' })
-  mocks.receiptRegister.mockResolvedValue({ state: 'available' })
   mocks.receiptBundle.mockResolvedValue(new Uint8Array([8, 8]))
   mocks.arrangementInputsResult = '{"flags":[3,3],"commitment":"commit"}'
   mocks.verifyArrangement.mockReturnValue(42)
@@ -541,14 +564,16 @@ describe('catalog arrangement helpers', () => {
     ).rejects.toThrow('Check the paying wallet and order.')
 
     // Pending state: lookup confirms and marks settled.
-    mocks.lookup.mockResolvedValueOnce({ stage: 'confirmed' })
-    mocks.request.mockResolvedValueOnce(undefined)
-    const pending = await collect(savedOrder({ state: 'pending' }) as never, wallet, vi.fn())
+    mocks.lookup.mockResolvedValueOnce({ stage: 'confirmed', ledger: 42 })
+    mocks.receiptStatus.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'available', ledger: 42, reason: null, retryAfterSeconds: null })
+    mocks.request.mockResolvedValueOnce([])
+    const pending = await collect(savedOrder({ state: 'pending', proof: undefined }) as never, wallet, vi.fn())
     expect(pending.txHash).toBe('txhash')
 
     // Failed transaction.
+    mocks.request.mockResolvedValueOnce([])
     mocks.lookup.mockResolvedValueOnce({ stage: 'failed' })
-    await expect(collect(savedOrder({ state: 'pending' }) as never, wallet, vi.fn())).rejects.toThrow('Transaction failed.')
+    await expect(collect(savedOrder({ state: 'pending', proof: undefined }) as never, wallet, vi.fn())).rejects.toThrow('Transaction failed.')
 
     // Catalog order located path.
     mocks.lookup.mockResolvedValueOnce(null)
@@ -559,24 +584,27 @@ describe('catalog arrangement helpers', () => {
     expect(located.txHash).toBe('txhash')
 
     // Missing proof via receipt collector, including 404 register.
-    mocks.request.mockResolvedValueOnce([listing()])
+    mocks.request.mockResolvedValueOnce([])
     mocks.receiptStatus.mockRejectedValueOnce(new ReceiptError(404, null))
-    mocks.receiptRegister.mockResolvedValueOnce({ state: 'available' })
+    mocks.receiptRegister.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'available', ledger: 42, reason: null, retryAfterSeconds: null })
     mocks.receiptBundle.mockResolvedValueOnce(new Uint8Array([8]))
     const noProof = await collect(savedOrder({ proof: undefined }) as never, wallet, vi.fn())
     expect(noProof.txHash).toBe('txhash')
 
     // Blocked receipt.
-    mocks.receiptStatus.mockResolvedValueOnce({ state: 'blocked' })
-    await expect(collect(savedOrder({ proof: undefined }) as never, wallet, vi.fn())).rejects.toThrow(
-      'Receipt blocked. Keep the transaction hash for recovery.',
+    mocks.request.mockResolvedValueOnce([])
+    mocks.lookup.mockResolvedValueOnce(null)
+    mocks.receiptStatus.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'blocked', ledger: null, reason: 'failed', retryAfterSeconds: null })
+    await expect(collect(savedOrder({ proof: undefined, state: 'pending' }) as never, wallet, vi.fn())).rejects.toThrow(
+      /Receipt blocked\./,
     )
 
     // Expired absent marker.
     mocks.lookup.mockResolvedValueOnce(null)
     mocks.request.mockResolvedValueOnce([])
+    mocks.receiptStatus.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'pending_rpc', ledger: null, reason: null, retryAfterSeconds: null })
     mocks.marker.mockResolvedValueOnce({ state: 'absent', closeTime: 9999999999 })
-    await expect(collect(savedOrder({ state: 'pending', expires: 1 }) as never, wallet, vi.fn())).rejects.toThrow(
+    await expect(collect(savedOrder({ state: 'pending', expires: 1, proof: undefined }) as never, wallet, vi.fn())).rejects.toThrow(
       'Checkout expired without payment.',
     )
   })
@@ -739,9 +767,9 @@ describe('catalog arrangement helpers', () => {
         pcm: new Uint8Array(32),
       }
     })
-    mocks.lookup.mockResolvedValueOnce({ stage: 'confirmed' })
-    mocks.request.mockResolvedValueOnce(undefined)
-    mocks.receiptStatus.mockResolvedValueOnce({ state: 'available' })
+    mocks.lookup.mockResolvedValueOnce({ stage: 'confirmed', ledger: 42 })
+    mocks.request.mockResolvedValueOnce([])
+    mocks.receiptStatus.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'available', ledger: 42, reason: null, retryAfterSeconds: null })
     mocks.receiptBundle.mockResolvedValueOnce(new Uint8Array([8, 8]))
 
     const delivered = await collect(pending, wallet, vi.fn())
@@ -750,7 +778,6 @@ describe('catalog arrangement helpers', () => {
     expect(delivered.recordings).toBe(3)
     expect(mocks.broadcast).toHaveBeenCalledTimes(1)
     expect(mocks.verifyArrangement).toHaveBeenCalled()
-    expect(mocks.db.orders.update).toHaveBeenCalledWith(pending.txHash, { state: 'settled' })
     expect(mocks.db.orders.update).toHaveBeenCalledWith(
       pending.txHash,
       expect.objectContaining({ state: 'settled', ledger: 42, proof: new Uint8Array([8, 8]) }),

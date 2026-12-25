@@ -15,7 +15,8 @@ import { studioSync } from './studioSync.ts'
 import { reviews } from './reviews.ts'
 import { synthesizePreviewWav } from './previewAudio.ts'
 import type { Purchase } from '../../../packages/stellar/src/types.ts'
-import { insert, orderStems, previousSettlement, recordSettlement } from './catalogRepository.ts'
+import { limits } from '../../../packages/protocolLimits.ts'
+import { existingSettlement, insert, matchesSettlement, orderStems, recordSettlement } from './catalogRepository.ts'
 import { file, encode, hex, hash, label, shortText, decimal, wallet, authorization, InvalidReplacement,
   escapeLike, parseStemMetadata, normalizeMusicalKey, validateStem, validateRecording } from './catalogValidation.ts'
 export { normalizeMusicalKey, validateStem, validateRecording } from './catalogValidation.ts'
@@ -189,13 +190,23 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     maxSize: 24 * 1024 * 1024,
     onError: (c) => c.json({ error: 'Upload exceeds 24 MiB' }, 413),
   })
+  const recoveryLimit = bodyLimit({
+    maxSize: limits.proof + 512 * 1024,
+    onError: (c) => c.json({ error: 'Recovery payload exceeds limit' }, 413),
+  })
   app.use('/api/v2/reviews/:token/*', bodyLimit({ maxSize: 16 * 1024 }))
   app.route('/api/v2/sync', studioSync(sql, storage))
   app.route('/api/v2/reviews', reviews(sql, storage))
-  const requestLimit = bodyLimit({ maxSize: 4 * 1024 * 1024 })
+  const requestLimit = bodyLimit({
+    maxSize: 4 * 1024 * 1024,
+    onError: (c) => c.json({ error: 'Payload exceeds 4 MiB' }, 413),
+  })
   app.use('/api/v2/*', (c, next) =>
     c.req.path === '/api/v2/stems' && c.req.method === 'POST'
-      ? uploadLimit(c, next) : requestLimit(c, next), compress())
+      ? uploadLimit(c, next)
+      : c.req.path === '/api/v2/orders/recover' && c.req.method === 'POST'
+        ? recoveryLimit(c, next)
+        : requestLimit(c, next), compress())
   app.onError((e, c) =>
     c.json(
       { error: e instanceof z.ZodError ? 'Invalid input' : 'Service unavailable' },
@@ -732,6 +743,83 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
         order by o.created_at desc, o.order_id`,
     )
   })
+  function enrolledRecoveryPolicy() {
+    const policy = {
+      schema: 'stemproof/policy/2',
+      networkPassphrase: deployment.networkPassphrase,
+      epoch: profile,
+      checkout,
+      nativeSac,
+      deploymentWasmHash,
+      firstLedger,
+      lastLedger: 0xffffffff,
+      protocol: deployment.protocol,
+      validatorFileSha256: validatorsSha256,
+      issuedAt: String(Math.floor(Date.now() / 1000)),
+      signers: [],
+    }
+    return { ...policy, policyId: createHash('sha256').update(JSON.stringify(policy)).digest('hex') }
+  }
+
+  function verifyBundleOnServer(p: Purchase, txHash: string, digest: string, bundle: Uint8Array): number {
+    if (!bundle.length || bundle.length > limits.proof) throw Error('Invalid proof size')
+    const verified = JSON.parse(
+      wasm.verifyPublicSettlement(
+        encode(p),
+        profile,
+        txHash,
+        bundle,
+        encode(enrolledRecoveryPolicy()),
+        Buffer.from(validators),
+        multi,
+      ),
+    ) as { ledger: number; txHash: string; orderDigest: string }
+    if (
+      verified.txHash !== txHash ||
+      verified.orderDigest !== digest ||
+      !Number.isInteger(verified.ledger) ||
+      verified.ledger < firstLedger
+    )
+      throw Error('Invalid proof')
+    return verified.ledger
+  }
+
+  async function loadHostedBundle(txHash: string): Promise<Uint8Array | null> {
+    try {
+      const rows = await sql<{ bundle: string | null }[]>`
+        select bundle from receipt_jobs where profile=${profile} and hash=${txHash} and state='available'
+      `
+      const bundle = rows[0]?.bundle
+      return typeof bundle === 'string' && bundle.length ? Buffer.from(bundle, 'utf8') : null
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === '42P01') return null
+      throw error
+    }
+  }
+
+  async function validateOrderStems(p: Purchase, stemIds: string[]): Promise<boolean> {
+    if (p.networkId !== networkId || p.checkout !== checkout || p.nativeSac !== nativeSac) return false
+    if (new Set(stemIds).size !== stemIds.length) return false
+    const rows = await orderStems(sql, stemIds, checkout)
+    // licenseOrderDigest verified the private signature over the payer, terms and
+    // source. A settled grant remains recoverable without retaining the conversation.
+    return !p.items.some((x, i) => {
+      const row = rows.find((r) => r.id === stemIds[i])
+      if (!row) return true
+      if (multi && (x.allowedFlags & 1024)) {
+        return (
+          row.source_digest !== x.source ||
+          row.musician_key !== x.musician ||
+          row.payee_wallet !== x.payee ||
+          x.payee === p.payer ||
+          x.price !== x.minPrice ||
+          x.grantedFlags !== (x.allowedFlags & 1023)
+        )
+      }
+      return row.grant_signature !== x.grantSignature || row.source_digest !== x.source
+    })
+  }
+
   app.post('/api/v2/orders', async (c) => {
     let p: Purchase, digest: string, txHash: string, stemIds: string[]
     try {
@@ -743,26 +831,85 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     } catch {
       return c.json({ error: 'Invalid order' }, 400)
     }
-    const rows = await orderStems(sql, stemIds, checkout)
-    // licenseOrderDigest verified the private signature over the payer, terms and
-    // source. A settled grant remains recoverable without retaining the conversation.
-    if (p.items.some((x, i) => !rows.some(r => r.id === stemIds[i] && (
-      multi && (x.allowedFlags & 1024)
-        ? r.source_digest === x.source && r.musician_key === x.musician && r.payee_wallet === x.payee
-        : r.grant_signature === x.grantSignature
-    ))))
+    if (!await validateOrderStems(p, stemIds)) {
       return c.json({ error: 'Wrong stems' }, 400)
-    const prior = await previousSettlement(sql, p)
-    if (prior) {
-      if (prior.tx_hash !== txHash || prior.order_digest !== digest)
-        return c.json({ error: 'Order conflict' }, 409)
-      return c.json({ txHash, ledger: prior.ledger })
     }
+    const existing = await existingSettlement(sql, p, txHash)
+    if (existing.length > 0) {
+      if (existing.length === 1 && matchesSettlement(existing[0]!, p, stemIds, digest, txHash)) {
+        return c.json({ txHash, ledger: Number(existing[0]!.ledger) })
+      }
+      return c.json({ error: 'Order conflict' }, 409)
+    }
+    let verifiedLedger: number | undefined
     const result = await lookup({ purchase: p, profile }, txHash, digest)
-    if (result?.stage !== 'confirmed' || !result.ledger)
+    if (result?.stage === 'failed') {
+      return c.json({ error: 'Transaction failed' }, 409)
+    }
+    if (result?.stage === 'confirmed' && result.ledger) {
+      verifiedLedger = result.ledger
+    } else {
+      const bundle = await loadHostedBundle(txHash)
+      if (bundle) {
+        try {
+          verifiedLedger = verifyBundleOnServer(p, txHash, digest, bundle)
+        } catch {
+          return c.json({ error: 'Settlement unconfirmed' }, 409)
+        }
+      }
+    }
+    if (!verifiedLedger) {
       return c.json({ error: 'Settlement unconfirmed' }, 409)
-    const saved = await recordSettlement(sql, p, stemIds, digest, txHash, result.ledger)
-    return saved ? c.json({ txHash, ledger: result.ledger }) : c.json({ error: 'Order conflict' }, 409)
+    }
+    const saved = await recordSettlement(sql, p, stemIds, digest, txHash, verifiedLedger)
+    return saved.status === 'conflict'
+      ? c.json({ error: 'Order conflict' }, 409)
+      : c.json({ txHash, ledger: saved.ledger })
+  })
+  app.post('/api/v2/orders/recover', async (c) => {
+    let p: Purchase, digest: string, txHash: string, stemIds: string[], proofBytes: Uint8Array
+    try {
+      const data = await c.req.formData()
+      const meta = data.get('metadata')
+      const proof = data.get('proof')
+      if (typeof meta !== 'string' || Buffer.byteLength(meta, 'utf8') > 256 * 1024 || !(proof instanceof File)) {
+        throw Error('Invalid recovery form')
+      }
+      if (proof.size <= 0 || proof.size > limits.proof) {
+        return c.json({ error: 'Recovery payload exceeds limit' }, 413)
+      }
+      const body = JSON.parse(wasm.strictJson(Buffer.from(meta, 'utf8')))
+      p = body.purchase
+      digest = hex(multi ? wasm.licenseOrderDigest(encode(p)) : wasm.orderDigest(encode(p)))
+      txHash = hash.parse(body.txHash)
+      stemIds = uuid.array().length(p.items.length).parse(body.stemIds)
+      proofBytes = new Uint8Array(await proof.arrayBuffer())
+      if (!proofBytes.length || proofBytes.length > limits.proof) {
+        return c.json({ error: 'Recovery payload exceeds limit' }, 413)
+      }
+    } catch {
+      return c.json({ error: 'Invalid order' }, 400)
+    }
+    if (!await validateOrderStems(p, stemIds)) {
+      return c.json({ error: 'Wrong stems' }, 400)
+    }
+    let verifiedLedger: number
+    try {
+      verifiedLedger = verifyBundleOnServer(p, txHash, digest, proofBytes)
+    } catch {
+      return c.json({ error: 'Invalid proof' }, 409)
+    }
+    const existing = await existingSettlement(sql, p, txHash)
+    if (existing.length > 0) {
+      if (existing.length === 1 && matchesSettlement(existing[0]!, p, stemIds, digest, txHash, verifiedLedger)) {
+        return c.json({ txHash, ledger: Number(existing[0]!.ledger) })
+      }
+      return c.json({ error: 'Order conflict' }, 409)
+    }
+    const saved = await recordSettlement(sql, p, stemIds, digest, txHash, verifiedLedger)
+    return saved.status === 'conflict'
+      ? c.json({ error: 'Order conflict' }, 409)
+      : c.json({ txHash, ledger: saved.ledger })
   })
   return app
 }

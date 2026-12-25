@@ -64,3 +64,11 @@ test('bound streamed bytes even with missing or dishonest content length and all
   await expect(client.bundle(profile, hash)).resolves.toEqual(new TextEncoder().encode('{}'))
 })
 
+test('ready checks profile health strictly', async () => {
+  await expect(new ReceiptClient(base, async () => Response.json({ ready: true })).ready(profile)).resolves.toBe(true)
+  await expect(new ReceiptClient(base, async () => Response.json({ ready: false }, { status: 503 })).ready(profile)).resolves.toBe(false)
+  await expect(new ReceiptClient(base, async () => Response.json({ ready: true, extra: 1 })).ready(profile)).resolves.toBe(false)
+  await expect(new ReceiptClient(base, async () => { throw new Error('offline') }).ready(profile)).resolves.toBe(false)
+  await expect(new ReceiptClient(base).ready('../oops')).rejects.toThrow()
+})
+

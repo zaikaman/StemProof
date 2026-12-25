@@ -6,11 +6,10 @@ export { history, backupMix, restoreMix } from './mixRecovery'
 import {
   StrKey,
   checkFunding,
-  inspect,
   lookup,
   marker,
+  recoverHash,
   simulate,
-  broadcast,
   type PayoutWallet,
   type SignedOrder,
   type StandingGrantInput,
@@ -30,12 +29,24 @@ import {
 } from '@stemproof/generated/stemproof.js'
 import { ARRANGEMENT as net, HISTORICAL_ARRANGEMENT as previous } from '../../../../packages/stellar/src/deployment'
 import { getLimits, importRecording, pack, type Session } from '../audio/arrange'
-import { authorize, download, enc, hex, request, trust } from './api'
+import {
+  OrderMaterializeError,
+  authorize,
+  download,
+  enc,
+  hex,
+  recordOrder,
+  recoverOrderWithProof,
+  request,
+  trust,
+} from './api'
 import { resolveCheckoutBrief, type Brief } from './brief'
 import type { Licensing } from '../timeline/projects'
 import { randomId } from '../orders/project'
 import { unhex } from '../keys/keyfile'
-import { ReceiptClient, ReceiptError } from '../receipts/client'
+import { ReceiptClient, ReceiptError, type ReceiptStatus } from '../receipts/client'
+import { verifyOrderReceipt } from '../receipts/verify'
+import { submitCheckout, type SubmissionStage } from './submitCheckout'
 import { parseXlm } from '../orders/money'
 
 const api = '/api/v3/'
@@ -68,6 +79,11 @@ export type Saved = {
   editionDigest?:string
   masterDigest?:string
   ledger?:number
+  submissionStage?: SubmissionStage
+  quoteHash?: string
+  sequence?: string
+  minTime?: string
+  feeStroops?: string
   account: string
   txHash: string
   digest: string
@@ -277,43 +293,80 @@ export async function purchaseMix(
   const digest = hex(licenseOrderDigest(enc(purchase)))
   const setup = await trust(net, api)
   const candidate = await simulate(purchase, digest, net)
-  const signed = await wallet.sign(candidate.envelopeXdr, { purchase, candidate })
-  const { txHash } = inspect(purchase, signed, net, true, candidate)
-  const { ledger } = await checkFunding(purchase, candidate, net)
-  if (ledger + 2 > JSON.parse(new TextDecoder().decode(setup.policy)).lastLedger)
-    throw Error('Refresh the trust policy before checkout.')
-  const current = await listings('checkout=1', true)
-  if (originals.some((s) => !current.some((x) => x.id === s.id && x.grantSignature === s.grantSignature)))
-    throw Error('A listing changed. Refresh the catalog.')
-  const saved: Saved = {
-    projectId,
-    artists: stems.map((s) => s.artistName),
-    titles: stems.map((s) => s.title),
-    account,
-    txHash,
-    digest,
-    order,
-    ids: stems.map((s) => s.id),
-    recipe,
-    brief,
-    setup,
-    expires: Number(candidate.maxTime),
-    state: 'pending',
-    created: Date.now(),
-  }
-  const portable = password ? await backupMix(saved, password) : undefined
-  await db.transaction('rw', db.orders, async () => {
-    if ((await history(account)).some((s) => s.state === 'pending'))
-      throw Error('Resolve the pending checkout before paying again.')
-    await db.orders.add(saved)
+  let saved!: Saved
+  let portable: Blob | undefined
+  await submitCheckout({
+    profile: net,
+    purchase,
+    candidate,
+    wallet,
+    async reservePending(frozen) {
+      saved = {
+        projectId,
+        artists: stems.map((s) => s.artistName),
+        titles: stems.map((s) => s.title),
+        account,
+        txHash: frozen.txHash,
+        quoteHash: frozen.quoteHash,
+        sequence: frozen.sequence,
+        minTime: frozen.minTime,
+        feeStroops: frozen.feeStroops,
+        submissionStage: frozen.submissionStage,
+        digest,
+        order,
+        ids: stems.map((s) => s.id),
+        recipe,
+        brief,
+        setup,
+        expires: frozen.expires,
+        state: 'pending',
+        created: Date.now(),
+      }
+      await db.transaction('rw', db.orders, async () => {
+        if ((await history(account)).some((s) => s.state === 'pending'))
+          throw Error('Resolve the pending checkout before paying again.')
+        await db.orders.add(saved)
+      })
+    },
+    async markStage(txHash, stage) {
+      saved = { ...saved, submissionStage: stage }
+      await db.orders.update(txHash, { submissionStage: stage })
+    },
+    async cancelUnsigned(txHash) {
+      await db.transaction('rw', db.orders, async () => {
+        const row = await db.orders.get(txHash)
+        if (row && (row.submissionStage === 'reserved' || row.submissionStage === 'registered')) {
+          await db.orders.delete(txHash)
+        }
+      })
+      saved = { ...saved, state: 'failed' }
+    },
+    async recheckPreconditions(currentCandidate) {
+      const { ledger } = await checkFunding(purchase, currentCandidate, net)
+      if (ledger + 2 > JSON.parse(new TextDecoder().decode(setup.policy)).lastLedger)
+        throw Error('Refresh the trust policy before checkout.')
+      const current = await listings('checkout=1', true)
+      if (originals.some((s) => !current.some((x) => x.id === s.id && x.grantSignature === s.grantSignature)))
+        throw Error('A listing changed. Refresh the catalog.')
+    },
+    async onBeforeBroadcast() {
+      if (password) {
+        portable = await backupMix(saved, password)
+        download('purchase-' + saved.txHash.slice(0, 12) + '.sporder', portable)
+      }
+    },
   })
-  if (portable) download('purchase-' + txHash.slice(0, 12) + '.sporder', portable)
-  try {
-    await broadcast(net, signed)
-  } catch {
-    /* Only reconcile by hash after this point. */
-  }
   return saved
+}
+
+export async function cancelUnsignedMixOrder(account: string, txHash: string): Promise<boolean> {
+  return db.transaction('rw', db.orders, async () => {
+    const row = await db.orders.get(txHash)
+    if (!row || row.account !== account) return false
+    if (row.submissionStage !== 'reserved' && row.submissionStage !== 'registered') return false
+    await db.orders.delete(txHash)
+    return true
+  })
 }
 
 export type Delivery = Awaited<ReturnType<typeof collect>>
@@ -334,37 +387,63 @@ function pause(seconds: number, signal: AbortSignal) {
   })
 }
 
-async function awaitEvidence(profile: string, txHash: string, signal: AbortSignal, status: (message: string, nextCheck: number) => void) {
-  const collector = new ReceiptClient(location.origin)
-  let failures = 0
-  while (true) {
-    signal.throwIfAborted()
-    try {
-      const job = await collector.status(profile, txHash, signal).catch((error) => {
-        if (error instanceof ReceiptError && error.status === 404) return collector.register(profile, txHash, signal)
-        throw error
-      })
-      if (job.state === 'blocked') throw Error('Receipt blocked. Keep the transaction hash for recovery.')
-      if (job.state === 'available') return await collector.bundle(profile, txHash, signal)
-      failures = 0
-      const seconds = Math.max(5, Math.min(120, job.retryAfterSeconds ?? 0))
-      status({
-        pending_rpc: 'Waiting for Stellar to index the transaction.',
-        waiting_archive: 'Waiting for the Stellar archive. This can take a few minutes.',
-        assembling: 'Preparing verification evidence.',
-      }[job.state], Date.now() + seconds * 1000)
-      await pause(seconds, signal)
-    } catch (error) {
-      signal.throwIfAborted()
-      const temporary = error instanceof ReceiptError
-        ? error.status === 429 || error.status >= 500
-        : error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')
-      if (!temporary || ++failures > 5) throw error
-      const retry = error instanceof ReceiptError ? error.retryAfterSeconds : null
-      const seconds = Math.max(5 * 2 ** (failures - 1), Math.min(120, retry ?? 0))
-      status('Reconnecting to the receipt service.', Date.now() + seconds * 1000)
-      await pause(seconds, signal)
+type CatalogOrderRow = { order_digest: string; order_id: string; tx_hash: string; ledger: number }
+
+async function checkCatalogOrder(
+  api: string,
+  payer: string,
+  orderId: string,
+  digest: string,
+  txHash: string,
+): Promise<{ status: 'present'; ledger: number } | { status: 'absent' } | { status: 'unavailable' }> {
+  try {
+    const recorded: CatalogOrderRow[] = await request(
+      'orders?payer=' + encodeURIComponent(payer),
+      undefined,
+      'GET',
+      api,
+    )
+    const conflicts = recorded.filter(
+      (r) =>
+        (r.tx_hash === txHash || r.order_id === orderId) &&
+        !(r.tx_hash === txHash && r.order_id === orderId && r.order_digest === digest && r.ledger > 0),
+    )
+    if (conflicts.length > 0) {
+      throw new OrderMaterializeError('conflict', 'Order conflict: this order or transaction hash belongs to another purchase.')
     }
+    const match = recorded.find(
+      (r) => r.tx_hash === txHash && r.order_digest === digest && r.order_id === orderId && r.ledger > 0,
+    )
+    return match ? { status: 'present', ledger: Number(match.ledger) } : { status: 'absent' }
+  } catch (error) {
+    if (error instanceof OrderMaterializeError) throw error
+    return { status: 'unavailable' }
+  }
+}
+
+async function pollCollectorOnce(
+  collector: ReceiptClient,
+  profile: string,
+  txHash: string,
+  signal: AbortSignal,
+): Promise<{ job: ReceiptStatus | null; notFound: boolean; retrySeconds: number }> {
+  try {
+    const job = await collector.status(profile, txHash, signal)
+    return { job, notFound: false, retrySeconds: Math.max(5, Math.min(120, job.retryAfterSeconds ?? 5)) }
+  } catch (error) {
+    signal.throwIfAborted()
+    if (error instanceof ReceiptError && error.status === 404) {
+      try {
+        const job = await collector.register(profile, txHash, signal)
+        return { job, notFound: false, retrySeconds: Math.max(5, Math.min(120, job.retryAfterSeconds ?? 5)) }
+      } catch (regError) {
+        signal.throwIfAborted()
+        const retry = regError instanceof ReceiptError ? regError.retryAfterSeconds : null
+        return { job: null, notFound: true, retrySeconds: Math.max(5, Math.min(120, retry ?? 5)) }
+      }
+    }
+    const retry = error instanceof ReceiptError ? error.retryAfterSeconds : null
+    return { job: null, notFound: false, retrySeconds: Math.max(5, Math.min(120, retry ?? 5)) }
   }
 }
 
@@ -377,49 +456,186 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
   if (wallet.account !== purchase.payer || hex(licenseOrderDigest(enc(purchase))) !== digest)
     throw Error('Check the paying wallet and order.')
   if (saved.state === 'failed') throw Error('This checkout failed.')
+
+  const collector = new ReceiptClient(location.origin)
+  let proof: Uint8Array | undefined = saved.proof
+  let settledLedger: number | undefined = saved.ledger
   let confirmed = saved.state === 'settled'
-  while (!confirmed) {
-    const attempt = await lookup(order, txHash, digest, signal)
-    signal.throwIfAborted()
-    if (attempt) {
-      if (attempt.stage !== 'confirmed') {
-        await db.orders.update(txHash, { state: 'failed' })
-        throw Error('Transaction failed.')
-      }
-      await request('orders', enc({ purchase, txHash, stemIds: ids }), 'POST', api)
-      await db.orders.update(txHash, { state: 'settled' })
-      confirmed = true
-    } else {
-      // A catalog record can locate older evidence after RPC expiry. Only the
-      // independent verifier may promote such a recovered order to settled.
-      const recorded: { order_digest: string; order_id: string; tx_hash: string; ledger: number }[] = await request(
-        'orders?payer=' + encodeURIComponent(wallet.account),
-        undefined,
-        'GET',
-        api,
-      )
-      if (
-        !recorded.some(
-          (r) =>
-            r.tx_hash === txHash && r.order_digest === digest && r.order_id === purchase.orderId && r.ledger > 0,
-        )
-      ) {
-        if (Date.now() / 1000 > saved.expires) {
-          const result = await marker(order, digest)
-          if (result.state === 'absent' && result.closeTime >= saved.expires) {
-            await db.orders.update(txHash, { state: 'failed' })
-            throw Error('Checkout expired without payment.')
-          }
-        }
-        const seconds = 5
-        progress('Waiting for payment confirmation.', 'receipt', Date.now() + seconds * 1000)
-        await pause(seconds, signal)
-        continue
-      }
-      break
+  let catalogRecorded = false
+  let collectorJob: ReceiptStatus | null = null
+  let collectorBlocked: ReceiptStatus | null = null
+  let rpcConfirmed = false
+  let transientFailures = 0
+
+  if (proof) {
+    const verified = verifyOrderReceipt(order, txHash, digest, proof, setup.policy, setup.validators, true, settledLedger)
+    settledLedger = verified.ledger
+  }
+
+  // Provably unsigned crash recovery: cancel cleanly only when nothing was captured or settled.
+  if (saved.submissionStage === 'reserved' || saved.submissionStage === 'registered') {
+    const status = await collector.status(profile, txHash, signal).catch((error) => {
+      if (error instanceof ReceiptError && error.status === 404) return null
+      throw error
+    })
+    const rpc = await lookup(order, txHash, digest, signal)
+    const cat = await checkCatalogOrder(api, wallet.account, purchase.orderId, digest, txHash)
+    const captured =
+      status && (status.state === 'waiting_archive' || status.state === 'assembling' || status.state === 'available')
+    if (captured || rpc || cat.status === 'present') {
+      await db.orders.update(txHash, { submissionStage: 'send_started' })
+    } else if (
+      cat.status === 'absent' &&
+      (!status || status.state === 'pending_rpc' || (status.state === 'blocked' && status.reason === 'unobserved'))
+    ) {
+      await db.orders.delete(txHash)
+      throw Error('Checkout stopped before wallet signing. No payment was sent; you can start a new checkout.')
     }
   }
-  const payment = confirmed ? 'Payment confirmed' : 'Catalog order located'
+
+  async function tryMaterialize(): Promise<boolean> {
+    if (catalogRecorded) return true
+    try {
+      const res = await recordOrder(purchase, txHash, ids, api)
+      catalogRecorded = true
+      settledLedger = res.ledger
+      return true
+    } catch (error) {
+      if (error instanceof OrderMaterializeError && (error.kind === 'conflict' || error.kind === 'invalid')) {
+        throw error
+      }
+      if (error instanceof OrderMaterializeError && error.kind === 'unconfirmed' && proof) {
+        const res = await recoverOrderWithProof(purchase, txHash, ids, proof, api)
+        catalogRecorded = true
+        settledLedger = res.ledger
+        return true
+      }
+      return false
+    }
+  }
+
+  while (!proof || !catalogRecorded) {
+    signal.throwIfAborted()
+    if (!catalogRecorded) {
+      const cat = await checkCatalogOrder(api, wallet.account, purchase.orderId, digest, txHash)
+      if (cat.status === 'present') {
+        catalogRecorded = true
+        settledLedger = cat.ledger
+      }
+    }
+    if (!rpcConfirmed && !proof && !confirmed) {
+      const attempt = await lookup(order, txHash, digest, signal)
+      signal.throwIfAborted()
+      if (attempt) {
+        if (attempt.stage !== 'confirmed') {
+          await db.orders.update(txHash, { state: 'failed' })
+          throw Error('Transaction failed.')
+        }
+        rpcConfirmed = true
+        confirmed = true
+        settledLedger = attempt.ledger ?? settledLedger
+      }
+    }
+    if (!proof) {
+      const polled = await pollCollectorOnce(collector, profile, txHash, signal)
+      collectorJob = polled.job
+      if (polled.job?.state === 'blocked') {
+        collectorBlocked = polled.job
+      } else if (polled.job?.state === 'available') {
+        const bundle = await collector.bundle(profile, txHash, signal)
+        const verified = verifyOrderReceipt(order, txHash, digest, bundle, setup.policy, setup.validators, true, settledLedger)
+        proof = bundle
+        settledLedger = verified.ledger
+        transientFailures = 0
+        await db.orders.update(txHash, { proof, ledger: settledLedger })
+      } else if (!polled.job) {
+        transientFailures++
+      } else {
+        transientFailures = 0
+      }
+    }
+    if (!catalogRecorded && (proof || rpcConfirmed || confirmed)) {
+      await tryMaterialize()
+    }
+    if (proof && catalogRecorded) {
+      confirmed = true
+      await db.orders.update(txHash, { proof, state: 'settled', ...(settledLedger !== undefined ? { ledger: settledLedger } : {}) })
+      break
+    }
+    if (!proof && !rpcConfirmed && !catalogRecorded && (Date.now() / 1000 >= saved.expires || collectorBlocked)) {
+      const result = await marker(order, digest)
+      if (result.state === 'conflict') {
+        throw Error('This order ID belongs to another purchase.')
+      }
+      if (result.state === 'matching') {
+        const recovered = await recoverHash(order, digest, result.ledger)
+        if (recovered) {
+          if (recovered.txHash !== txHash) {
+            throw Error('Payment mismatch detected for this order. Keep transaction hash ' + txHash + ' and do not pay again.')
+          }
+          rpcConfirmed = true
+          confirmed = true
+          settledLedger = recovered.ledger ?? result.ledger
+          await tryMaterialize()
+          if (proof && catalogRecorded) {
+            await db.orders.update(txHash, { proof, state: 'settled', ...(settledLedger !== undefined ? { ledger: settledLedger } : {}) })
+            break
+          }
+          continue
+        }
+        if (collectorBlocked) {
+          throw Error(
+            'Payment settled at ledger ' +
+              result.ledger +
+              ', but receipt evidence is unavailable. Keep transaction hash ' +
+              txHash +
+              ' for recovery and do not pay again.',
+          )
+        }
+      }
+      if (
+        result.state === 'absent' &&
+        result.closeTime > saved.expires &&
+        !catalogRecorded &&
+        (!collectorJob || collectorJob.state === 'pending_rpc' || collectorJob.reason === 'unobserved') &&
+        !(collectorBlocked && collectorBlocked.reason !== 'unobserved')
+      ) {
+        await db.orders.update(txHash, { state: 'failed' })
+        throw Error('Checkout expired without payment.')
+      }
+    }
+    if (!proof && collectorBlocked && !rpcConfirmed && !confirmed) {
+      throw Error('Receipt blocked. Keep transaction hash ' + txHash + ' for recovery and do not pay again.')
+    }
+    if (!proof && transientFailures > 5) {
+      throw Error('Receipt service unavailable. Keep transaction hash ' + txHash + ' for recovery and do not pay again.')
+    }
+    const seconds = Math.max(5, Math.min(120, collectorJob?.retryAfterSeconds ?? 5))
+    const label = proof
+      ? 'Evidence verified. Recording order in catalog.'
+      : collectorJob?.state === 'waiting_archive'
+        ? 'Waiting for the Stellar archive. This can take a few minutes.'
+        : collectorJob?.state === 'assembling'
+          ? 'Preparing verification evidence.'
+          : confirmed
+            ? 'Payment confirmed. Waiting for verification evidence.'
+            : 'Waiting for payment confirmation and receipt evidence.'
+    progress(
+      (confirmed || catalogRecorded ? 'Payment confirmed' : 'Checking payment') +
+        ' · ' +
+        purchase.items.filter((i) => BigInt(i.price) > 0n).length +
+        ' paid recordings. ' +
+        label +
+        ' Delivery will continue automatically.',
+      'receipt',
+      Date.now() + seconds * 1000,
+    )
+    await pause(seconds, signal)
+  }
+
+  if (!proof) throw Error('Missing verified evidence.')
+  const verifiedProof = proof
+  const payment = 'Payment confirmed'
   progress(
     payment +
       ' · ' +
@@ -427,8 +643,6 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
       ' paid recordings. Checking ledger evidence…',
     'receipt',
   )
-  const proof = saved.proof ?? await awaitEvidence(profile, txHash, signal, (message, nextCheck) =>
-    progress(payment + '. ' + message + ' Delivery will continue automatically.', 'receipt', nextCheck))
 
   const sources = []
   for (const [i, id] of ids.entries()) {
@@ -488,11 +702,11 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
     const existing = cuts.find(c => c.editionDigest === editionDigest)
     edition.signature = existing?.signature ?? await wallet.signApproval('sign edition', editionDigest)
     signal.throwIfAborted()
-    const backup = arrangementSidecar(enc(manifest), packed, proof)
+    const backup = arrangementSidecar(enc(manifest), packed, verifiedProof)
     const ledger = verifyArrangement(wav, backup, enc(brief), setup.policy, setup.validators)
     const evidence = { editionDigest, masterDigest: edition.masterDigest as string, ledger }
     if (label === 'master') {
-      await db.orders.update(txHash, { proof, state: 'settled', ...evidence })
+      await db.orders.update(txHash, { proof: verifiedProof, state: 'settled', ...evidence })
     } else if (!existing) {
       const cut = { format: label, recipe, signature: edition.signature, editionDigest, masterDigest: evidence.masterDigest }
       cuts = await db.transaction('rw', db.orders, async () => {

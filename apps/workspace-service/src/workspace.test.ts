@@ -107,6 +107,8 @@ describe('workspace service composition', () => {
     expect((denied as Response).status).toBe(404)
     const forwarded = await history(context('https://origin.test/api/v3/history/orders?limit=1'))
     expect(await (forwarded as Response).text()).toBe('historical:/api/v2/orders')
+    const recovered = await history(context('https://origin.test/api/v3/history/orders/recover'))
+    expect(await (recovered as Response).text()).toBe('historical:/api/v2/orders/recover')
     const originalAudio = await history(
       context('https://origin.test/api/v3/history/stems/00000000-0000-0000-0000-000000000000/original'),
     )

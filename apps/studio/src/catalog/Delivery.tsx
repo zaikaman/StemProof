@@ -87,10 +87,12 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
   }
   const payment = useMemo(() => j.attempt?.stage === 'confirmed'
     ? paymentSummary(j.order, j.attempt, j.digest) : undefined, [j.order, j.attempt, j.digest])
+  const settledLedger = j.attempt?.stage === 'confirmed' ? j.attempt.ledger : j.proof && j.ledger ? j.ledger : undefined
+  const isSettled = !!payment || !!settledLedger
   const ready = !!j.proof && !!j.masters
-  const awaitingArchive = !!payment && !!j.masters && !j.proof && !j.expired && !error
+  const awaitingArchive = isSettled && !!j.masters && !j.proof && !j.expired && !error
   const steps = [
-    { name: 'Stellar payment', done: !!payment },
+    { name: 'Stellar payment', done: isSettled },
     { name: 'Lossless recordings', done: !!j.masters },
     { name: 'Offline evidence', done: ready },
   ]
@@ -115,7 +117,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
       }>
         <Turntable />
         <div className="sg-row sg-audio-quality" role="status">
-          {payment && <StatusBadge tone="pass">Settled · Ledger {j.attempt?.ledger}</StatusBadge>}
+          {settledLedger && <StatusBadge tone="pass">Settled · Ledger {settledLedger}</StatusBadge>}
           {j.masters && <StatusBadge tone="pass">Verified Lossless Master</StatusBadge>}
         </div>
       </StudioHeading>
@@ -264,7 +266,7 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
                 total={totalStroops(payment.transfers.map(t => t.price))} label="Paid to musicians" />
             </>
           ) : (
-            <p className="sp-field-hint">{payment ? 'Payout balances unavailable for this receipt.'
+            <p className="sp-field-hint">{isSettled ? 'Payout balances unavailable for this receipt.'
               : 'Payouts appear after settlement.'}</p>
           )}
           {payment && <p className="license-fee">Network fee <span>{formatXlm(payment.feeStroops)} XLM</span></p>}

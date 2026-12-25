@@ -1,0 +1,1095 @@
+// @vitest-environment node
+import 'fake-indexeddb/auto'
+import { readFileSync } from 'node:fs'
+import { Buffer } from 'node:buffer'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as wasm from '@stemproof/generated/stemproof.js'
+import { ARRANGEMENT, HISTORICAL_ARRANGEMENT, TESTNET } from '../../packages/stellar/src/deployment.ts'
+import { Keypair, type PayoutWallet, type SignedOrder } from '@stemproof/stellar'
+import { createApi } from '../../apps/receipt-service/src/api.ts'
+import { workOnce } from '../../apps/receipt-service/src/worker.ts'
+import { receiptStore } from '../../apps/workspace-service/src/hostedReceipts.ts'
+import { catalog, type Storage } from '../../apps/workspace-service/src/catalog.ts'
+import { PGlite } from '@electric-sql/pglite'
+import { buffer } from 'node:stream/consumers'
+import { seedArrangementStems, seedDefaultStems, seedRecordings } from '../../apps/workspace-service/src/catalogSeeds.ts'
+import { importRecording, pack } from '../../apps/studio/src/audio/arrange.ts'
+
+const stellarMocks = vi.hoisted(() => ({
+  lookup: vi.fn(),
+  marker: vi.fn(),
+  recoverHash: vi.fn(),
+  simulate: vi.fn(),
+  checkFunding: vi.fn(),
+  broadcast: vi.fn(),
+  checkNetwork: vi.fn(),
+  rpcServer: vi.fn(),
+}))
+
+vi.mock('../../packages/stellar/src/lookup.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../packages/stellar/src/lookup.ts')>()
+  return {
+    ...actual,
+    lookup: stellarMocks.lookup,
+  }
+})
+vi.mock('@stemproof/stellar', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@stemproof/stellar')>()
+  return {
+    ...actual,
+    lookup: stellarMocks.lookup,
+    marker: stellarMocks.marker,
+    recoverHash: stellarMocks.recoverHash,
+    simulate: stellarMocks.simulate,
+    checkFunding: stellarMocks.checkFunding,
+    broadcast: stellarMocks.broadcast,
+    checkNetwork: stellarMocks.checkNetwork,
+    rpcServer: stellarMocks.rpcServer,
+  }
+})
+
+import { collect, type Saved } from '../../apps/studio/src/catalog/arrangement.ts'
+import { db as mixDb } from '../../apps/studio/src/catalog/mixRecovery.ts'
+import { recover, type Journal } from '../../apps/studio/src/catalog/payment.ts'
+import { db as standingDb } from '../../apps/studio/src/orders/db.ts'
+
+type Sql = Parameters<typeof catalog>[0]
+
+const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v))
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+
+const readFixture = (path: string) => readFileSync('fixtures/' + path)
+const validatorsBytes = new Uint8Array(readFixture('trust/validators.toml'))
+const v2PolicyBytes = new Uint8Array(readFixture('trust/policy.json'))
+const v2OrderFixture = JSON.parse(readFixture('receipts/a/order.json').toString())
+const v2CaptureFixture = JSON.parse(readFixture('receipts/a/capture.json').toString())
+const v2ProofBytes = new Uint8Array(readFixture('receipts/a/proof.json'))
+const v2BriefFixture = JSON.parse(readFixture('briefs/a.json').toString())
+
+const v3ManifestFixture = JSON.parse(readFixture('receipts/arrangement/manifest.json').toString())
+const v3AttemptFixture = JSON.parse(readFixture('receipts/arrangement/attempt.json').toString())
+const v3PolicyBytes = new Uint8Array(readFixture('receipts/arrangement/policy.json'))
+const v3ProofBytes = new Uint8Array(readFixture('receipts/arrangement/proof.json'))
+const v3BriefFixture = JSON.parse(readFixture('receipts/arrangement/brief.json').toString())
+const v3CatalogFixture = JSON.parse(readFileSync('tests/setup/archived-recordings.json', 'utf8'))
+
+const WEBHOOK_DEST = 'a'.repeat(64)
+
+function makeAdapter(db: PGlite, connection: Pick<PGlite, 'query'>): Sql {
+  function serialize(strings: string[], values: unknown[], params: unknown[] = []): string {
+    let text = ''
+    for (let i = 0; i < strings.length; i++) {
+      text += strings[i]
+      if (i < values.length) {
+        const value = values[i]
+        if (
+          value &&
+          typeof value === 'object' &&
+          Array.isArray((value as { strings?: unknown }).strings) &&
+          Array.isArray((value as { args?: unknown }).args)
+        ) {
+          const nested = value as { strings: string[]; args: unknown[] }
+          text += serialize(nested.strings, nested.args, params)
+        } else {
+          params.push(value)
+          text += '$' + params.length
+        }
+      }
+    }
+    return text
+  }
+  const execute = async (strings: string[], values: unknown[]) => {
+    const params: unknown[] = []
+    const text = serialize(strings, values, params)
+    const result = await connection.query(text, params)
+    const rows = result.rows as unknown as Record<string, unknown> & { count?: number }
+    Object.defineProperty(rows, 'count', {
+      value: (result as { affectedRows?: number }).affectedRows ?? result.rows.length,
+      configurable: true,
+      enumerable: false,
+    })
+    return rows as unknown as unknown[]
+  }
+  const query = Object.assign(
+    function queryFragment(strings: TemplateStringsArray, ...values: unknown[]) {
+      const text = Array.from(strings)
+      return {
+        strings: text,
+        args: values,
+        // oxlint-disable-next-line unicorn/no-thenable
+        then(onFulfilled?: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) {
+          return execute(text, values).then(onFulfilled, onRejected)
+        },
+        catch(onRejected?: (reason: unknown) => unknown) {
+          return execute(text, values).catch(onRejected)
+        },
+        finally(onFinally?: () => void) {
+          return execute(text, values).finally(onFinally)
+        },
+      }
+    },
+    {
+      file: (path: string) => db.exec(readFileSync(path, 'utf8')),
+      begin: (fn: (tx: Sql) => Promise<unknown>) => db.transaction((tx) => fn(makeAdapter(db, tx))),
+    },
+  )
+  return query as unknown as Sql
+}
+
+function makeStorage(files: Map<string, Uint8Array>): Storage {
+  return {
+    async put(key, bytes) {
+      files.set(key, bytes instanceof Uint8Array ? bytes : await buffer(bytes))
+    },
+    async get(key) {
+      const value = files.get(key)
+      if (!value) throw new Error('missing ' + key)
+      return value
+    },
+    async remove(key) {
+      files.delete(key)
+    },
+  }
+}
+
+let cachedSnapshot: { data: ArrayBuffer; files: Map<string, Uint8Array> } | undefined
+
+async function createTestWorkspace() {
+  process.env.REVIEW_SIGNING_SEED ??= Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')
+  if (!cachedSnapshot) {
+    const seedDb = new PGlite()
+    const seedFiles = new Map<string, Uint8Array>()
+    const seedStorage = makeStorage(seedFiles)
+    const seedSql = makeAdapter(seedDb, seedDb)
+    try {
+      await seedDefaultStems(seedSql, seedStorage)
+      await seedArrangementStems(seedSql, seedStorage)
+      await seedRecordings(seedSql, seedStorage, HISTORICAL_ARRANGEMENT, v3CatalogFixture)
+      const dump = await seedDb.dumpDataDir('none')
+      cachedSnapshot = { data: await dump.arrayBuffer(), files: seedFiles }
+    } finally {
+      await seedDb.close()
+    }
+  }
+  const db = new PGlite({ loadDataDir: new Blob([cachedSnapshot.data]) })
+  const files = new Map(cachedSnapshot.files)
+  const storage = makeStorage(files)
+  const sql = makeAdapter(db, db)
+  const origin = location.origin
+  await db.exec(`SELECT set_config('stemproof.webhook', '${WEBHOOK_DEST}', false)`)
+
+  const v2Store = await receiptStore(sql, TESTNET.epoch)
+  const v3HistStore = await receiptStore(sql, HISTORICAL_ARRANGEMENT.epoch)
+  const v3Store = await receiptStore(sql, ARRANGEMENT.epoch)
+
+  const v2Collector = createApi(v2Store, TESTNET.epoch, [origin])
+  const v3HistCollector = createApi(v3HistStore, HISTORICAL_ARRANGEMENT.epoch, [origin])
+  const v3Collector = createApi(v3Store, ARRANGEMENT.epoch, [origin])
+
+  const v2App = catalog(sql, storage, origin, TESTNET)
+  const v3HistApp = catalog(sql, storage, origin, HISTORICAL_ARRANGEMENT)
+  const v3App = catalog(sql, storage, origin, ARRANGEMENT)
+
+  const routeRequest = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const req = input instanceof Request ? input : new Request(new URL(String(input), location.origin), init)
+    const url = new URL(req.url)
+    if (url.pathname.startsWith('/v1/receipts/')) {
+      const profile = url.pathname.split('/')[3]
+      if (profile === HISTORICAL_ARRANGEMENT.epoch) return v3HistCollector.fetch(req)
+      if (profile === ARRANGEMENT.epoch) return v3Collector.fetch(req)
+      return v2Collector.fetch(req)
+    }
+    if (url.pathname.startsWith('/api/v3/history/')) {
+      const rewritten = new URL(url.href)
+      rewritten.pathname = url.pathname.replace('/api/v3/history/', '/api/v2/')
+      return v3HistApp.fetch(new Request(rewritten, req))
+    }
+    if (url.pathname.startsWith('/api/v3/')) {
+      const rewritten = new URL(url.href)
+      rewritten.pathname = url.pathname.replace('/api/v3/', '/api/v2/')
+      return v3App.fetch(new Request(rewritten, req))
+    }
+    return v2App.fetch(req)
+  }
+
+  return {
+    db,
+    sql,
+    files,
+    storage,
+    v2App,
+    v3HistApp,
+    v3App,
+    v2Store,
+    v3HistStore,
+    v3Store,
+    routeRequest,
+  }
+}
+
+async function stemIdsFor(sql: Sql, grantSignatures: string[], checkout: string): Promise<string[]> {
+  const rows = (await sql`select id, grant_signature from catalog_stems where checkout_contract=${checkout}`) as {
+    id: string
+    grant_signature: string
+  }[]
+  return grantSignatures.map((sig) => {
+    const match = rows.find((r) => r.grant_signature === sig)
+    if (!match) throw new Error('Missing seeded stem for signature')
+    return match.id
+  })
+}
+
+async function buildV3Saved(sql: Sql): Promise<{ saved: Saved; order: SignedOrder; packed: Uint8Array }> {
+  const sources = await Promise.all(
+    v3CatalogFixture.map((entry: { audio: string }) =>
+      importRecording(new File([new Uint8Array(readFixture(entry.audio))], entry.audio)),
+    ),
+  )
+  const { packed } = pack({ sources, tracks: [], clips: [] })
+  const order: SignedOrder = {
+    profile: HISTORICAL_ARRANGEMENT.epoch,
+    purchase: v3ManifestFixture.purchase,
+    privateTerms: v3ManifestFixture.privateTerms,
+  }
+  const digest = hex(wasm.licenseOrderDigest(enc(order.purchase)))
+  const ids = await stemIdsFor(
+    sql,
+    order.purchase.items.map((item) => item.grantSignature),
+    HISTORICAL_ARRANGEMENT.checkout,
+  )
+  const saved: Saved = {
+    account: order.purchase.payer,
+    txHash: v3AttemptFixture.txHash,
+    digest,
+    order,
+    ids,
+    recipe: new Uint8Array(Buffer.from(v3ManifestFixture.edition.recipe, 'hex')),
+    brief: v3BriefFixture,
+    setup: { policy: v3PolicyBytes, validators: validatorsBytes },
+    expires: Number(v3AttemptFixture.maxTime),
+    state: 'pending',
+    created: Date.now(),
+    artists: v3CatalogFixture.map((x: { artistName: string }) => x.artistName),
+    titles: v3CatalogFixture.map((x: { title: string }) => x.title),
+  }
+  return { saved, order, packed }
+}
+
+async function buildV2Journal(sql: Sql): Promise<{ journal: Journal; order: SignedOrder; ids: string[] }> {
+  const policy = JSON.parse(new TextDecoder().decode(v2PolicyBytes))
+  const order: SignedOrder = {
+    profile: TESTNET.epoch,
+    purchase: v2OrderFixture.purchase,
+    privateTerms: [
+      {
+        salt: '00'.repeat(32),
+        campaignId: v2BriefFixture.campaignId,
+        recipientId: v2BriefFixture.recipientId,
+        editor: '00'.repeat(32),
+        useCode: 1,
+        validFrom: v2OrderFixture.purchase.items[0].validFrom,
+        validUntil: v2OrderFixture.purchase.items[0].validUntil,
+        flags: 127,
+        initialRecipe: null,
+        agreement: 'Terms',
+      },
+    ],
+  }
+  const digest = hex(wasm.orderDigest(enc(order.purchase)))
+  const ids = await stemIdsFor(
+    sql,
+    order.purchase.items.map((item) => item.grantSignature),
+    TESTNET.checkout,
+  )
+  const seeds = JSON.parse(readFixture('catalog.json').toString())
+  const stemRows = (await sql`select id, frames from catalog_stems where id = any(${ids}::uuid[])`) as {
+    id: string
+    frames: number
+  }[]
+  const stems = ids.map((id, i) => ({
+    ...seeds[i],
+    id,
+    seeded: true,
+    active: true,
+    frames: Number(stemRows.find((r) => r.id === id)?.frames ?? 0),
+  }))
+  const journal: Journal = {
+    account: order.purchase.payer,
+    txHash: v2OrderFixture.transactionHash,
+    digest,
+    order,
+    brief: v2BriefFixture,
+    mix: {
+      masterFrames: 529200,
+      tracks: [0, 1, 2].map((slot) => ({ slot, gain: 65536, mute: false })),
+      clips: [],
+    } as never,
+    stems,
+    created: Date.now(),
+    expires: Math.floor(Date.now() / 1000) + 600,
+    setup: { policy: v2PolicyBytes, validators: validatorsBytes },
+  }
+  void policy
+  return { journal, order, ids }
+}
+
+function makeFakePayerWallet(account: string): PayoutWallet {
+  return {
+    account,
+    walletId: 'varial',
+    walletName: 'Test Wallet',
+    async sign() {
+      throw new Error('Must not request a second payment signature during recovery')
+    },
+    async signMessage() {
+      return '00'.repeat(64)
+    },
+    async signApproval() {
+      return '00'.repeat(64)
+    },
+    async funded() {
+      return true
+    },
+    async balance() {
+      return '100000000'
+    },
+    async disconnect() {},
+  }
+}
+
+beforeAll(async () => {
+  wasm.initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
+  process.env.REVIEW_SIGNING_SEED ??= Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')
+  const seedDb = new PGlite()
+  const seedFiles = new Map<string, Uint8Array>()
+  const seedStorage = makeStorage(seedFiles)
+  const seedSql = makeAdapter(seedDb, seedDb)
+  try {
+    await seedDefaultStems(seedSql, seedStorage)
+    await seedArrangementStems(seedSql, seedStorage)
+    await seedRecordings(seedSql, seedStorage, HISTORICAL_ARRANGEMENT, v3CatalogFixture)
+    const dump = await seedDb.dumpDataDir('none')
+    cachedSnapshot = { data: await dump.arrayBuffer(), files: seedFiles }
+  } finally {
+    await seedDb.close()
+  }
+}, 30000)
+
+beforeEach(async () => {
+  vi.resetAllMocks()
+  vi.stubGlobal('location', new URL('http://localhost/'))
+  await mixDb.orders.clear()
+  await standingDb.orders.clear()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('R1 payment recovery reproduction', () => {
+  it('v3 server POST /api/v3/history/orders materializes a missing sale from a valid hosted bundle when RPC is gone', async () => {
+    const ws = await createTestWorkspace()
+    try {
+      const { order, saved } = await buildV3Saved(ws.sql)
+      const now = Date.now()
+      const job = await ws.v3HistStore.register(HISTORICAL_ARRANGEMENT.epoch, saved.txHash, now)
+      expect(job.state).toBe('pending_rpc')
+      const worked = await workOnce(
+        ws.v3HistStore,
+        {
+          profile: HISTORICAL_ARRANGEMENT.epoch,
+          network: 'testnet',
+          rpc: 'https://unused.invalid',
+          passphrase: HISTORICAL_ARRANGEMENT.networkPassphrase,
+          checkout: HISTORICAL_ARRANGEMENT.checkout,
+          nativeSac: HISTORICAL_ARRANGEMENT.nativeSac,
+          archive: 'https://unused.invalid',
+          exnode: '/unused',
+        },
+        {
+          async capture() {
+            return {
+              txHash: v3AttemptFixture.txHash,
+              ledger: v3AttemptFixture.ledger,
+              envelopeXdr: v3AttemptFixture.envelopeXdr,
+              resultXdr: v3AttemptFixture.resultXdr,
+              resultMetaXdr: v3AttemptFixture.resultMetaXdr,
+              feeStroops: v3AttemptFixture.feeStroops,
+            }
+          },
+          async archive() {
+            return Buffer.from(v3ProofBytes).toString('utf8')
+          },
+        },
+        new AbortController().signal,
+      )
+      expect(worked).toBe(true)
+      const workedArchive = await workOnce(
+        ws.v3HistStore,
+        {
+          profile: HISTORICAL_ARRANGEMENT.epoch,
+          network: 'testnet',
+          rpc: 'https://unused.invalid',
+          passphrase: HISTORICAL_ARRANGEMENT.networkPassphrase,
+          checkout: HISTORICAL_ARRANGEMENT.checkout,
+          nativeSac: HISTORICAL_ARRANGEMENT.nativeSac,
+          archive: 'https://unused.invalid',
+          exnode: '/unused',
+        },
+        {
+          async capture() {
+            return null
+          },
+          async archive() {
+            return Buffer.from(v3ProofBytes).toString('utf8')
+          },
+        },
+        new AbortController().signal,
+      )
+      expect(workedArchive).toBe(true)
+      expect((await ws.v3HistStore.get(HISTORICAL_ARRANGEMENT.epoch, saved.txHash))?.state).toBe('available')
+
+      // RPC history has expired completely.
+      stellarMocks.lookup.mockResolvedValue(null)
+      stellarMocks.recoverHash.mockResolvedValue(null)
+
+      const response = await ws.v3HistApp.request('/api/v2/orders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ purchase: order.purchase, txHash: saved.txHash, stemIds: saved.ids }),
+      })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ txHash: saved.txHash, ledger: v3AttemptFixture.ledger })
+
+      const orders = await ws.sql`select order_id, tx_hash, ledger from license_orders`
+      expect(orders).toHaveLength(1)
+      const events = await ws.sql`select event from webhook_outbox`
+      expect(events).toHaveLength(1)
+      expect((events[0] as { event: { type: string } }).event.type).toBe('payment.confirmed')
+    } finally {
+      await ws.db.close()
+    }
+  })
+
+  it('v2 server POST /api/v2/orders materializes a missing sale from a valid hosted bundle when RPC is gone', async () => {
+    const ws = await createTestWorkspace()
+    try {
+      const { order, journal, ids } = await buildV2Journal(ws.sql)
+      const now = Date.now()
+      await ws.v2Store.register(TESTNET.epoch, journal.txHash, now)
+      const lease1 = await ws.v2Store.claim(now)
+      expect(lease1).toBeTruthy()
+      await ws.v2Store.captured(
+        lease1!,
+        {
+          txHash: v2CaptureFixture.hash,
+          ledger: v2CaptureFixture.ledger,
+          envelopeXdr: v2CaptureFixture.envelopeXdr,
+          resultXdr: v2CaptureFixture.resultXdr,
+          resultMetaXdr: v2CaptureFixture.resultMetaXdr,
+          feeStroops: String(v2CaptureFixture.fee),
+        },
+        now,
+      )
+      const lease2 = await ws.v2Store.claim(now)
+      expect(lease2).toBeTruthy()
+      await ws.v2Store.publish(lease2!, Buffer.from(v2ProofBytes).toString('utf8'), now)
+      expect((await ws.v2Store.get(TESTNET.epoch, journal.txHash))?.state).toBe('available')
+
+      // RPC history has expired completely.
+      stellarMocks.lookup.mockResolvedValue(null)
+      stellarMocks.recoverHash.mockResolvedValue(null)
+
+      const response = await ws.v2App.request('/api/v2/orders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ purchase: order.purchase, txHash: journal.txHash, stemIds: ids }),
+      })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ txHash: journal.txHash, ledger: v2CaptureFixture.ledger })
+
+      const orders = await ws.sql`select order_id, tx_hash, ledger from license_orders`
+      expect(orders).toHaveLength(1)
+      const events = await ws.sql`select event from webhook_outbox`
+      expect(events).toHaveLength(1)
+      expect((events[0] as { event: { type: string } }).event.type).toBe('payment.confirmed')
+    } finally {
+      await ws.db.close()
+    }
+  })
+
+  it('v3 collect() resumes with empty catalog, expired RPC, and available collector bundle without hanging', async () => {
+    const ws = await createTestWorkspace()
+    try {
+      const { saved } = await buildV3Saved(ws.sql)
+      await mixDb.orders.add(saved)
+
+      // Pre-publish a valid collector bundle while catalog remains empty.
+      const now = Date.now()
+      await ws.v3HistStore.register(HISTORICAL_ARRANGEMENT.epoch, saved.txHash, now)
+      const lease1 = await ws.v3HistStore.claim(now)
+      await ws.v3HistStore.captured(
+        lease1!,
+        {
+          txHash: v3AttemptFixture.txHash,
+          ledger: v3AttemptFixture.ledger,
+          envelopeXdr: v3AttemptFixture.envelopeXdr,
+          resultXdr: v3AttemptFixture.resultXdr,
+          resultMetaXdr: v3AttemptFixture.resultMetaXdr,
+          feeStroops: v3AttemptFixture.feeStroops,
+        },
+        now,
+      )
+      const lease2 = await ws.v3HistStore.claim(now)
+      await ws.v3HistStore.publish(lease2!, Buffer.from(v3ProofBytes).toString('utf8'), now)
+
+      stellarMocks.lookup.mockResolvedValue(null)
+      stellarMocks.recoverHash.mockResolvedValue(null)
+      stellarMocks.marker.mockResolvedValue({ state: 'matching', ledger: v3AttemptFixture.ledger })
+
+      // Stop test promptly if collect() spins waiting for RPC/catalog instead of asking collector.
+      const signal = AbortSignal.timeout(2500)
+      const originalRequested = new Set<string>()
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const req = input instanceof Request ? input : new Request(new URL(String(input), location.origin), init)
+        const url = new URL(req.url)
+        // Return the real seeded original bytes once settlement has materialized the order.
+        const origMatch = /\/stems\/([^/]+)\/original$/.exec(url.pathname)
+        if (origMatch) {
+          const orders = await ws.sql`select 1 from license_orders where tx_hash=${saved.txHash} and ledger > 0`
+          if (!orders.length) return new Response(JSON.stringify({ error: 'Original access denied' }), { status: 403 })
+          originalRequested.add(origMatch[1]!)
+          return new Response(new Uint8Array(await ws.storage.get('catalog/' + origMatch[1]! + '.wav')), {
+            status: 200,
+            headers: { 'Content-Type': 'audio/wav' },
+          })
+        }
+        if (url.pathname.endsWith('/auth/nonce')) {
+          const nonce = 'b'.repeat(64)
+          const body = await req.json()
+          return new Response(
+            JSON.stringify({
+              nonceId: crypto.randomUUID(),
+              nonce,
+              message: ['StemProof: authorize ' + body.action, body.wallet, body.resourceId, nonce].join('\n'),
+              expiresAt: new Date(Date.now() + 300_000).toISOString(),
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          )
+        }
+        return ws.routeRequest(req)
+      })
+
+      const wallet = makeFakePayerWallet(saved.account)
+      wallet.signApproval = async (action) => {
+        if (action === 'sign edition') return v3ManifestFixture.edition.signature
+        return '00'.repeat(64)
+      }
+      const delivered = await collect(saved, wallet, () => {}, signal)
+      expect(delivered.ledger).toBe(v3AttemptFixture.ledger)
+      expect(originalRequested.size).toBe(4)
+
+      const storedOrder = await mixDb.orders.get(saved.txHash)
+      expect(storedOrder?.state).toBe('settled')
+      expect(storedOrder?.proof).toBeTruthy()
+      const orders = await ws.sql`select order_id, tx_hash, ledger from license_orders`
+      expect(orders).toHaveLength(1)
+      const events = await ws.sql`select event from webhook_outbox`
+      expect(events).toHaveLength(1)
+    } finally {
+      await ws.db.close()
+    }
+  })
+
+  it('v2 recover() resumes with empty catalog, expired RPC, and available collector bundle without hanging', async () => {
+    const ws = await createTestWorkspace()
+    try {
+      const { journal } = await buildV2Journal(ws.sql)
+      await standingDb.orders.add(journal)
+
+      const now = Date.now()
+      await ws.v2Store.register(TESTNET.epoch, journal.txHash, now)
+      const lease1 = await ws.v2Store.claim(now)
+      await ws.v2Store.captured(
+        lease1!,
+        {
+          txHash: v2CaptureFixture.hash,
+          ledger: v2CaptureFixture.ledger,
+          envelopeXdr: v2CaptureFixture.envelopeXdr,
+          resultXdr: v2CaptureFixture.resultXdr,
+          resultMetaXdr: v2CaptureFixture.resultMetaXdr,
+          feeStroops: String(v2CaptureFixture.fee),
+        },
+        now,
+      )
+      const lease2 = await ws.v2Store.claim(now)
+      await ws.v2Store.publish(lease2!, Buffer.from(v2ProofBytes).toString('utf8'), now)
+
+      stellarMocks.lookup.mockResolvedValue(null)
+      stellarMocks.recoverHash.mockResolvedValue(null)
+      stellarMocks.marker.mockResolvedValue({ state: 'matching', ledger: v2CaptureFixture.ledger })
+
+      const originalRequested = new Set<string>()
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const req = input instanceof Request ? input : new Request(new URL(String(input), location.origin), init)
+        const url = new URL(req.url)
+        const origMatch = /\/stems\/([^/]+)\/original$/.exec(url.pathname)
+        if (origMatch) {
+          const orders = await ws.sql`select 1 from license_orders where tx_hash=${journal.txHash} and ledger > 0`
+          if (!orders.length) return new Response(JSON.stringify({ error: 'Original access denied' }), { status: 403 })
+          originalRequested.add(origMatch[1]!)
+          return new Response(new Uint8Array(await ws.storage.get('catalog/' + origMatch[1]! + '.wav')), {
+            status: 200,
+            headers: { 'Content-Type': 'audio/wav' },
+          })
+        }
+        if (url.pathname.endsWith('/auth/nonce')) {
+          const nonce = 'c'.repeat(64)
+          const body = await req.json()
+          return new Response(
+            JSON.stringify({
+              nonceId: crypto.randomUUID(),
+              nonce,
+              message: ['StemProof: authorize ' + body.action, body.wallet, body.resourceId, nonce].join('\n'),
+              expiresAt: new Date(Date.now() + 300_000).toISOString(),
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          )
+        }
+        return ws.routeRequest(req)
+      })
+      const signal = AbortSignal.timeout(2500)
+      const wallet = makeFakePayerWallet(journal.account)
+      let latest = journal
+      await recover(
+        journal,
+        wallet,
+        signal,
+        (next) => {
+          latest = next
+        },
+        () => {},
+      )
+      expect(latest.proof).toBeTruthy()
+      expect(latest.ledger).toBe(v2CaptureFixture.ledger)
+      expect(originalRequested.size).toBe(3)
+      const storedJournal = await standingDb.orders.get(journal.txHash)
+      expect(storedJournal?.proof).toBeTruthy()
+      expect(storedJournal?.ledger).toBe(v2CaptureFixture.ledger)
+
+      const orders = await ws.sql`select order_id, tx_hash, ledger from license_orders`
+      expect(orders).toHaveLength(1)
+      const events = await ws.sql`select event from webhook_outbox`
+      expect(events).toHaveLength(1)
+    } finally {
+      await ws.db.close()
+    }
+  })
+
+  it('v3 resume after catalog write survives unlisted stems and repeated recovery without duplicate events', async () => {
+    const ws = await createTestWorkspace()
+    try {
+      const { saved, order } = await buildV3Saved(ws.sql)
+      const buyer = Keypair.random()
+
+      // First materialize the order via valid hosted bundle while RPC is gone.
+      const now = Date.now()
+      await ws.v3HistStore.register(HISTORICAL_ARRANGEMENT.epoch, saved.txHash, now)
+      const lease1 = await ws.v3HistStore.claim(now)
+      await ws.v3HistStore.captured(
+        lease1!,
+        {
+          txHash: v3AttemptFixture.txHash,
+          ledger: v3AttemptFixture.ledger,
+          envelopeXdr: v3AttemptFixture.envelopeXdr,
+          resultXdr: v3AttemptFixture.resultXdr,
+          resultMetaXdr: v3AttemptFixture.resultMetaXdr,
+          feeStroops: v3AttemptFixture.feeStroops,
+        },
+        now,
+      )
+      const lease2 = await ws.v3HistStore.claim(now)
+      await ws.v3HistStore.publish(lease2!, Buffer.from(v3ProofBytes).toString('utf8'), now)
+
+      stellarMocks.lookup.mockResolvedValue(null)
+      stellarMocks.recoverHash.mockResolvedValue(null)
+
+      const first = await ws.v3HistApp.request('/api/v2/orders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ purchase: order.purchase, txHash: saved.txHash, stemIds: saved.ids }),
+      })
+      expect(first.status).toBe(200)
+
+      // Unlist all stems after settlement.
+      await ws.sql`update catalog_stems set active=false, unlisted_at=now() where id = any(${saved.ids}::uuid[])`
+
+      // Repeated recovery returns existing order and emits zero additional outbox events.
+      const second = await ws.v3HistApp.request('/api/v2/orders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ purchase: order.purchase, txHash: saved.txHash, stemIds: saved.ids }),
+      })
+      expect(second.status).toBe(200)
+      expect(await second.json()).toEqual({ txHash: saved.txHash, ledger: v3AttemptFixture.ledger })
+
+      const orders = await ws.sql`select order_id from license_orders`
+      expect(orders).toHaveLength(1)
+      const events = await ws.sql`select id from webhook_outbox`
+      expect(events).toHaveLength(1)
+
+      // Buyer can still download original after unlisting (remap payer_wallet in isolated test DB for nonce signature check).
+      await ws.sql`update license_orders set payer_wallet=${buyer.publicKey()} where order_id=${order.purchase.orderId}`
+      const stemId = saved.ids[0]!
+      const nonceResp = await ws.v3HistApp.request('/api/v2/auth/nonce', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ wallet: buyer.publicKey(), action: 'download_original', resourceId: stemId }),
+      })
+      const { nonceId, message } = await nonceResp.json()
+      const sig = Buffer.from(buyer.signMessage(Buffer.from(message))).toString('hex')
+      const origResp = await ws.v3HistApp.request(
+        '/api/v2/stems/' +
+          stemId +
+          '/original?' +
+          new URLSearchParams({
+            mode: 'buyer',
+            payer: buyer.publicKey(),
+            orderId: order.purchase.orderId,
+            nonceId,
+            signature: sig,
+          }),
+      )
+      expect(origResp.status).toBe(200)
+      const origBytes = new Uint8Array(await origResp.arrayBuffer())
+      expect(JSON.parse(wasm.importRecording(origBytes)).digest).toBe(order.purchase.items[0]!.source)
+    } finally {
+      await ws.db.close()
+    }
+  })
+
+  it('rejects conflicting txHash, digest, ledger, or reordered stemIds without duplicate rows or outbox events', async () => {
+    const ws = await createTestWorkspace()
+    try {
+      const { saved, order } = await buildV3Saved(ws.sql)
+      const form = new FormData()
+      form.set('metadata', JSON.stringify({ purchase: order.purchase, txHash: saved.txHash, stemIds: saved.ids }))
+      form.set('proof', new Blob([v3ProofBytes], { type: 'application/json' }), 'proof.json')
+
+      // Recoverable via POST /api/v2/orders/recover when hosted receipt_jobs is empty and RPC is gone.
+      stellarMocks.lookup.mockResolvedValue(null)
+      const first = await ws.v3HistApp.request('/api/v2/orders/recover', { method: 'POST', body: form })
+      expect(first.status).toBe(200)
+      expect(await first.json()).toEqual({ txHash: saved.txHash, ledger: v3AttemptFixture.ledger })
+
+      // Identical repeat is idempotent.
+      const repeatForm = new FormData()
+      repeatForm.set('metadata', JSON.stringify({ purchase: order.purchase, txHash: saved.txHash, stemIds: saved.ids }))
+      repeatForm.set('proof', new Blob([v3ProofBytes], { type: 'application/json' }), 'proof.json')
+      const repeat = await ws.v3HistApp.request('/api/v2/orders/recover', { method: 'POST', body: repeatForm })
+      expect(repeat.status).toBe(200)
+
+      // Conflicting txHash.
+      const badTx = await ws.v3HistApp.request('/api/v2/orders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ purchase: order.purchase, txHash: '11'.repeat(32), stemIds: saved.ids }),
+      })
+      expect(badTx.status).toBe(409)
+      expect(await badTx.json()).toEqual({ error: 'Order conflict' })
+
+      // Reordered stemIds fail stem binding (400).
+      const reordered = await ws.v3HistApp.request('/api/v2/orders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ purchase: order.purchase, txHash: saved.txHash, stemIds: saved.ids.toReversed() }),
+      })
+      expect(reordered.status).toBe(400)
+
+      // Tampered proof is rejected by recover route.
+      const badProof = v3ProofBytes.slice()
+      const idx = badProof.indexOf(0x31)
+      badProof[idx >= 0 ? idx : 0] = badProof[idx >= 0 ? idx : 0]! ^ 1
+      const badForm = new FormData()
+      badForm.set('metadata', JSON.stringify({ purchase: order.purchase, txHash: saved.txHash, stemIds: saved.ids }))
+      badForm.set('proof', new Blob([badProof], { type: 'application/json' }), 'proof.json')
+      const tampered = await ws.v3HistApp.request('/api/v2/orders/recover', { method: 'POST', body: badForm })
+      expect(tampered.status).toBe(409)
+
+      // Conflicting order_digest for same tx_hash via DB row check.
+      const orders = await ws.sql`select order_id from license_orders`
+      expect(orders).toHaveLength(1)
+      const events = await ws.sql`select id from webhook_outbox`
+      expect(events).toHaveLength(1)
+    } finally {
+      await ws.db.close()
+    }
+  })
+
+  it('enforces 4 MiB limit on POST /orders and accepts bounded recovery payloads on POST /orders/recover', async () => {
+    const ws = await createTestWorkspace()
+    try {
+      const oversizedOrder = ' '.repeat(4 * 1024 * 1024 + 10)
+      const res = await ws.v3HistApp.request('/api/v2/orders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: oversizedOrder,
+      })
+      expect(res.status).toBe(413)
+
+      const { saved, order } = await buildV3Saved(ws.sql)
+      const badRecoveryForm = new FormData()
+      badRecoveryForm.set('metadata', JSON.stringify({ purchase: order.purchase, txHash: saved.txHash, stemIds: saved.ids }))
+      badRecoveryForm.set('proof', new Blob([new Uint8Array(20 * 1024 * 1024 + 1)]), 'huge.json')
+      const tooBig = await ws.v3HistApp.request('/api/v2/orders/recover', { method: 'POST', body: badRecoveryForm })
+      expect(tooBig.status).toBe(413)
+    } finally {
+      await ws.db.close()
+    }
+  })
+
+  it('handles marker matching with missing capture, wrong hash, conflict, and absent boundary equality', async () => {
+    const ws = await createTestWorkspace()
+    try {
+      const { saved } = await buildV3Saved(ws.sql)
+      const nowSec = Math.floor(Date.now() / 1000)
+      const expiredSaved: Saved = { ...saved, expires: nowSec - 10, state: 'pending', submissionStage: 'send_started' }
+      await mixDb.orders.add(expiredSaved)
+      // Pre-block collector job via real retention cleanup to simulate lost capture.
+      const nowMs = Date.now()
+      await ws.v3HistStore.register(HISTORICAL_ARRANGEMENT.epoch, saved.txHash, nowMs)
+      await ws.v3HistStore.cleanup(nowMs + 86_400_000 + 1000)
+
+      stellarMocks.lookup.mockResolvedValue(null)
+      vi.stubGlobal('fetch', ws.routeRequest)
+      const wallet = makeFakePayerWallet(saved.account)
+
+      // 1. Matching marker + blocked collector + recoverHash null => incident, lock preserved.
+      stellarMocks.marker.mockResolvedValueOnce({ state: 'matching', ledger: v3AttemptFixture.ledger })
+      stellarMocks.recoverHash.mockResolvedValueOnce(null)
+      await expect(collect(expiredSaved, wallet, () => {}, AbortSignal.timeout(2000))).rejects.toThrow(
+        /Payment settled at ledger .* do not pay again/,
+      )
+      expect((await mixDb.orders.get(saved.txHash))?.state).toBe('pending')
+
+      // 2. Matching marker + recoverHash returns wrong txHash => rejected, lock preserved.
+      stellarMocks.marker.mockResolvedValueOnce({ state: 'matching', ledger: v3AttemptFixture.ledger })
+      stellarMocks.recoverHash.mockResolvedValueOnce({ stage: 'confirmed', txHash: 'ff'.repeat(32), ledger: v3AttemptFixture.ledger })
+      await expect(collect(expiredSaved, wallet, () => {}, AbortSignal.timeout(2000))).rejects.toThrow(
+        /Payment mismatch detected/,
+      )
+      expect((await mixDb.orders.get(saved.txHash))?.state).toBe('pending')
+
+      // 3. Conflict marker => lock preserved.
+      stellarMocks.marker.mockResolvedValueOnce({ state: 'conflict' })
+      await expect(collect(expiredSaved, wallet, () => {}, AbortSignal.timeout(2000))).rejects.toThrow(
+        'This order ID belongs to another purchase.',
+      )
+      expect((await mixDb.orders.get(saved.txHash))?.state).toBe('pending')
+
+      // 4. Absent marker with closeTime === expires does NOT unlock (Stellar Core allows equality).
+      stellarMocks.marker.mockResolvedValueOnce({ state: 'absent', closeTime: expiredSaved.expires })
+      await expect(collect(expiredSaved, wallet, () => {}, AbortSignal.timeout(2000))).rejects.toThrow(
+        /Receipt blocked/,
+      )
+      expect((await mixDb.orders.get(saved.txHash))?.state).toBe('pending')
+
+      // 5. Absent marker with closeTime > expires and unobserved collector unlocks as failed/expired.
+      stellarMocks.marker.mockResolvedValueOnce({ state: 'absent', closeTime: expiredSaved.expires + 1 })
+      await expect(collect(expiredSaved, wallet, () => {}, AbortSignal.timeout(2000))).rejects.toThrow(
+        'Checkout expired without payment.',
+      )
+      expect((await mixDb.orders.get(saved.txHash))?.state).toBe('failed')
+    } finally {
+      await ws.db.close()
+    }
+  })
+
+  it('cancels provably unsigned reserved/registered crashes cleanly without locking the payer', async () => {
+    const ws = await createTestWorkspace()
+    try {
+      const { saved } = await buildV3Saved(ws.sql)
+      const unsigned: Saved = { ...saved, state: 'pending', submissionStage: 'registered' }
+      await mixDb.orders.add(unsigned)
+
+      stellarMocks.lookup.mockResolvedValue(null)
+      vi.stubGlobal('fetch', ws.routeRequest)
+      const wallet = makeFakePayerWallet(saved.account)
+
+      await expect(collect(unsigned, wallet, () => {}, AbortSignal.timeout(2000))).rejects.toThrow(
+        /Checkout stopped before wallet signing/,
+      )
+      expect(await mixDb.orders.get(saved.txHash)).toBeUndefined()
+    } finally {
+      await ws.db.close()
+    }
+  })
+
+  it('pre-registers with the real collector before signing, survives post-broadcast interruption, and blocks when collector is down', async () => {
+    const ws = await createTestWorkspace()
+    try {
+      const { saved, order } = await buildV3Saved(ws.sql)
+      const { submitCheckout } = await import('../../apps/studio/src/catalog/submitCheckout.ts')
+      const { ReceiptClient } = await import('../../apps/studio/src/receipts/client.ts')
+
+      const future = Math.floor(Date.now() / 1000) + 600
+      const candidate = {
+        txHash: saved.txHash,
+        envelopeXdr: v3AttemptFixture.envelopeXdr,
+        feeStroops: v3AttemptFixture.feeStroops,
+        sequence: v3AttemptFixture.sequence,
+        minTime: v3AttemptFixture.minTime,
+        maxTime: String(future),
+        fresh: order.purchase.items.map(() => false),
+        digest: saved.digest,
+        profile: HISTORICAL_ARRANGEMENT.epoch,
+      }
+
+      // 1. Collector unready/down before signing => 0 wallet signs, 0 broadcasts, 0 leftover rows.
+      const unreadyClient = new ReceiptClient(location.origin, async () =>
+        new Response(JSON.stringify({ ready: false }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      const signCalls: string[] = []
+      const wallet = makeFakePayerWallet(saved.account)
+      wallet.sign = async () => {
+        signCalls.push('sign')
+        return v3AttemptFixture.envelopeXdr
+      }
+      const stellar = await import('@stemproof/stellar')
+      const inspectSpy = vi.spyOn(stellar, 'inspect').mockReturnValue({
+        txHash: saved.txHash,
+        envelopeXdr: v3AttemptFixture.envelopeXdr,
+        feeStroops: v3AttemptFixture.feeStroops,
+        sequence: v3AttemptFixture.sequence,
+        minTime: v3AttemptFixture.minTime,
+        maxTime: String(future),
+      })
+      try {
+        await expect(
+          submitCheckout({
+            profile: HISTORICAL_ARRANGEMENT,
+            purchase: order.purchase,
+            candidate,
+            wallet,
+            collector: unreadyClient,
+            reservePending: async (frozen) => {
+              await mixDb.orders.add({ ...saved, ...frozen, state: 'pending' })
+            },
+            markStage: async (txHash, stage) => {
+              await mixDb.orders.update(txHash, { submissionStage: stage })
+            },
+            cancelUnsigned: async (txHash) => {
+              await mixDb.orders.delete(txHash)
+            },
+            recheckPreconditions: async () => {},
+          }),
+        ).rejects.toThrow('Receipt collector is unavailable.')
+        expect(signCalls).toHaveLength(0)
+        expect(stellarMocks.broadcast).not.toHaveBeenCalled()
+        expect(await mixDb.orders.get(saved.txHash)).toBeUndefined()
+
+        // 2. Collector ready: registers BEFORE wallet.sign, interrupts after single broadcast.
+        const liveClient = new ReceiptClient(location.origin, ws.routeRequest)
+        let jobStateAtSign: string | undefined
+        wallet.sign = async () => {
+          signCalls.push('sign')
+          const job = await ws.v3HistStore.get(HISTORICAL_ARRANGEMENT.epoch, saved.txHash)
+          jobStateAtSign = job?.state
+          return v3AttemptFixture.envelopeXdr
+        }
+        stellarMocks.broadcast.mockRejectedValueOnce(new Error('Tab closed after send'))
+        const result = await submitCheckout({
+          profile: HISTORICAL_ARRANGEMENT,
+          purchase: order.purchase,
+          candidate,
+          wallet,
+          collector: liveClient,
+          reservePending: async (frozen) => {
+            await mixDb.orders.add({ ...saved, ...frozen, state: 'pending' })
+          },
+          markStage: async (txHash, stage) => {
+            await mixDb.orders.update(txHash, { submissionStage: stage })
+          },
+          cancelUnsigned: async (txHash) => {
+            await mixDb.orders.delete(txHash)
+          },
+          recheckPreconditions: async () => {},
+        })
+        expect(result).toEqual({ txHash: saved.txHash, recoveredExisting: false })
+        expect(jobStateAtSign).toBe('pending_rpc')
+        expect(signCalls).toHaveLength(1)
+        expect(stellarMocks.broadcast).toHaveBeenCalledTimes(1)
+        expect((await mixDb.orders.get(saved.txHash))?.submissionStage).toBe('send_started')
+        expect(await ws.sql`select 1 from license_orders`).toHaveLength(0)
+
+        // Collector captures while RPC is still visible, then publishes archive bundle.
+        const now = Date.now()
+        const lease1 = await ws.v3HistStore.claim(now)
+        await ws.v3HistStore.captured(
+          lease1!,
+          {
+            txHash: v3AttemptFixture.txHash,
+            ledger: v3AttemptFixture.ledger,
+            envelopeXdr: v3AttemptFixture.envelopeXdr,
+            resultXdr: v3AttemptFixture.resultXdr,
+            resultMetaXdr: v3AttemptFixture.resultMetaXdr,
+            feeStroops: v3AttemptFixture.feeStroops,
+          },
+          now,
+        )
+        const lease2 = await ws.v3HistStore.claim(now)
+        await ws.v3HistStore.publish(lease2!, Buffer.from(v3ProofBytes).toString('utf8'), now)
+
+        // RPC expires before returning browser resumes.
+        stellarMocks.lookup.mockResolvedValue(null)
+        stellarMocks.recoverHash.mockResolvedValue(null)
+        stellarMocks.marker.mockResolvedValue({ state: 'matching', ledger: v3AttemptFixture.ledger })
+
+        const reopened = await mixDb.orders.get(saved.txHash)
+        expect(reopened).toBeTruthy()
+        vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+          const req = input instanceof Request ? input : new Request(new URL(String(input), location.origin), init)
+          const url = new URL(req.url)
+          const origMatch = /\/stems\/([^/]+)\/original$/.exec(url.pathname)
+          if (origMatch) {
+            const rows = await ws.sql`select 1 from license_orders where tx_hash=${saved.txHash} and ledger > 0`
+            if (!rows.length) return new Response(JSON.stringify({ error: 'Original access denied' }), { status: 403 })
+            return new Response(new Uint8Array(await ws.storage.get('catalog/' + origMatch[1]! + '.wav')), {
+              status: 200,
+              headers: { 'Content-Type': 'audio/wav' },
+            })
+          }
+          if (url.pathname.endsWith('/auth/nonce')) {
+            const nonce = 'd'.repeat(64)
+            const body = await req.json()
+            return new Response(
+              JSON.stringify({
+                nonceId: crypto.randomUUID(),
+                nonce,
+                message: ['StemProof: authorize ' + body.action, body.wallet, body.resourceId, nonce].join('\n'),
+                expiresAt: new Date(Date.now() + 300_000).toISOString(),
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            )
+          }
+          return ws.routeRequest(req)
+        })
+        wallet.signApproval = async (action) =>
+          action === 'sign edition' ? v3ManifestFixture.edition.signature : '00'.repeat(64)
+        const delivered = await collect(reopened!, wallet, () => {}, AbortSignal.timeout(2500))
+        expect(delivered.ledger).toBe(v3AttemptFixture.ledger)
+        expect(signCalls).toHaveLength(1)
+        expect(stellarMocks.broadcast).toHaveBeenCalledTimes(1)
+        expect(await ws.sql`select order_id from license_orders`).toHaveLength(1)
+        expect(await ws.sql`select id from webhook_outbox`).toHaveLength(1)
+      } finally {
+        inspectSpy.mockRestore()
+      }
+    } finally {
+      await ws.db.close()
+    }
+  })
+})

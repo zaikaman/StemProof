@@ -3,7 +3,7 @@ import { createApp } from './app.ts'
 import { logRequest, type Logger } from './logging.ts'
 import { MAX_BUNDLE, type Job, type State, type ReceiptStore } from './store.ts'
 
-type Options = { now?: () => number, limit?: number, log?: Logger, ready?: () => boolean }
+type Options = { now?: () => number, limit?: number, registerLimit?: number, log?: Logger, ready?: () => boolean }
 
 function status(job: Job, now: number) {
   const { profile, txHash, state, ledger, reason, due } = job
@@ -30,6 +30,7 @@ function rateLimit(limit: number) {
 export function createApi(store: ReceiptStore, profile: string, origins: string[], options: Options = {}) {
   const app = createApp<State>()
   const checkLimit = rateLimit(options.limit ?? 120)
+  const checkRegisterLimit = rateLimit(options.registerLimit ?? Math.min(options.limit ?? 120, 30))
   const log = options.log ?? console.info
   const now = options.now ?? Date.now
 
@@ -55,12 +56,30 @@ export function createApi(store: ReceiptStore, profile: string, origins: string[
       return c.json({ ready:true })
     }
     // Never trust a caller-provided forwarding header.
-    const delay = checkLimit(c.env?.incoming?.socket.remoteAddress ?? 'local', time)
+    const client = c.env?.incoming?.socket.remoteAddress ?? 'local'
+    const delay = checkLimit(client, time)
     if (delay) {
       c.header('Retry-After', String(delay))
       return c.json({ error:'rate_limit' }, 429)
     }
     if (!url.pathname.startsWith('/v1/receipts/')) return c.notFound()
+    const readyMatch = /^\/v1\/receipts\/([A-Za-z0-9_-]{1,64})\/ready$/.exec(url.pathname)
+    if (readyMatch) {
+      if (url.search || c.req.header('transfer-encoding') ||
+          (c.req.header('content-length') ?? '0') !== '0') return c.json({ error:'invalid_request' }, 400)
+      if (readyMatch[1] !== profile) return c.notFound()
+      if (method === 'OPTIONS' && origin) {
+        c.header('Access-Control-Allow-Methods', 'GET, OPTIONS')
+        c.header('Access-Control-Allow-Headers', 'Content-Type')
+        return c.body(null, 204)
+      }
+      if (method !== 'GET') {
+        c.header('Allow', 'GET, OPTIONS')
+        return c.json({ error:'method' }, 405)
+      }
+      if (!(await store.ready()) || options.ready?.() === false) return c.json({ ready:false }, 503)
+      return c.json({ ready:true })
+    }
     const parts = /^\/v1\/receipts\/([A-Za-z0-9_-]{1,64})\/([0-9a-f]{64})(\/bundle)?$/.exec(url.pathname)
     if (url.search || !parts || c.req.header('transfer-encoding') ||
         (c.req.header('content-length') ?? '0') !== '0') return c.json({ error:'invalid_request' }, 400)
@@ -77,6 +96,11 @@ export function createApi(store: ReceiptStore, profile: string, origins: string[
       return c.json({ error:'method' }, 405)
     }
     if (method === 'PUT') {
+      const registerDelay = checkRegisterLimit(client, time)
+      if (registerDelay) {
+        c.header('Retry-After', String(registerDelay))
+        return c.json({ error:'rate_limit' }, 429)
+      }
       // Reject nonempty bodies without accumulating attacker-controlled bytes.
       const reader = c.req.raw.body?.getReader()
       if (reader && !(await reader.read()).done) {

@@ -97,3 +97,63 @@ test('historical delivery releases review identifiers only for the signed audio 
     expectFailure('MASTER_MISMATCH', () => verify(changed, sidecar, brief, policy, validators))
   }
 })
+
+test('verifyPublicSettlement verifies v3 and v2 public purchases and rejects invalid inputs', () => {
+  const validators = fixture('trust/validators.toml')
+
+  // v3 arrangement
+  const v3Manifest = JSON.parse(receipt('manifest.json').toString())
+  const v3Attempt = JSON.parse(receipt('attempt.json').toString())
+  const v3PolicyBytes = receipt('policy.json')
+  const v3Policy = JSON.parse(v3PolicyBytes.toString())
+  const v3Proof = receipt('proof.json')
+  const v3Purchase = encode(v3Manifest.purchase)
+  const v3Result = JSON.parse(
+    wasm.verifyPublicSettlement(v3Purchase, v3Policy.epoch, v3Attempt.txHash, v3Proof, v3PolicyBytes, validators, true),
+  )
+  expect(v3Result.ledger).toBe(v3Attempt.ledger)
+  expect(v3Result.txHash).toBe(v3Attempt.txHash)
+  expect(v3Result.orderDigest).toBe(hex(wasm.licenseOrderDigest(v3Purchase)))
+  expect(Number(v3Result.closeTime)).toBeGreaterThan(0)
+
+  // v2 three-slot
+  const v2Order = JSON.parse(fixture('receipts/a/order.json').toString())
+  const v2Capture = JSON.parse(fixture('receipts/a/capture.json').toString())
+  const v2PolicyBytes = fixture('trust/policy.json')
+  const v2Policy = JSON.parse(v2PolicyBytes.toString())
+  const v2Proof = fixture('receipts/a/proof.json')
+  const v2Purchase = encode(v2Order.purchase)
+  const v2Result = JSON.parse(
+    wasm.verifyPublicSettlement(v2Purchase, v2Policy.epoch, v2Order.transactionHash, v2Proof, v2PolicyBytes, validators, false),
+  )
+  expect(v2Result.ledger).toBe(v2Capture.ledger)
+  expect(v2Result.txHash).toBe(v2Order.transactionHash)
+  expect(v2Result.orderDigest).toBe(hex(wasm.orderDigest(v2Purchase)))
+
+  // Negative cases: wrong epoch, wrong txHash, mutated purchase, tampered bundle, wrong validators, empty/oversized bundle
+  expectFailure('POLICY_MISMATCH', () =>
+    wasm.verifyPublicSettlement(v3Purchase, 'wrong-epoch', v3Attempt.txHash, v3Proof, v3PolicyBytes, validators, true),
+  )
+  expectFailure('WRONG_ORDER', () =>
+    wasm.verifyPublicSettlement(v3Purchase, v3Policy.epoch, v2Order.transactionHash, v3Proof, v3PolicyBytes, validators, true),
+  )
+  const mutated = { ...v3Manifest.purchase, orderId: '00'.repeat(32) }
+  expectFailure('WRONG_ORDER', () =>
+    wasm.verifyPublicSettlement(encode(mutated), v3Policy.epoch, v3Attempt.txHash, v3Proof, v3PolicyBytes, validators, true),
+  )
+  const tamperedBundle = v3Proof.slice()
+  const idx = tamperedBundle.indexOf(0x31)
+  tamperedBundle[idx >= 0 ? idx : 0] = tamperedBundle[idx >= 0 ? idx : 0]! ^ 1
+  expect(() =>
+    wasm.verifyPublicSettlement(v3Purchase, v3Policy.epoch, v3Attempt.txHash, tamperedBundle, v3PolicyBytes, validators, true),
+  ).toThrow()
+  expectFailure('VALIDATOR_MISMATCH', () =>
+    wasm.verifyPublicSettlement(v3Purchase, v3Policy.epoch, v3Attempt.txHash, v3Proof, v3PolicyBytes, Buffer.from('bad'), true),
+  )
+  expectFailure('LIMIT', () =>
+    wasm.verifyPublicSettlement(v3Purchase, v3Policy.epoch, v3Attempt.txHash, new Uint8Array(), v3PolicyBytes, validators, true),
+  )
+  expectFailure('LIMIT', () =>
+    wasm.verifyPublicSettlement(v3Purchase, v3Policy.epoch, v3Attempt.txHash, new Uint8Array(20 * 1024 * 1024 + 1), v3PolicyBytes, validators, true),
+  )
+})

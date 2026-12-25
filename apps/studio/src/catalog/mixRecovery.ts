@@ -118,6 +118,7 @@ export async function restoreMix(file: File, password: string, account: string) 
       recipe,
       setup,
       state: 'pending',
+      submissionStage: 'send_started',
       ...(typeof data.projectId === 'string' ? { projectId: data.projectId } : {}),
       ...(proof ? { proof } : {}),
       ...(artists ? { artists } : {}),

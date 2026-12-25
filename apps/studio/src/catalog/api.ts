@@ -426,6 +426,80 @@ export async function publish(meta: Metadata, wav: Uint8Array<ArrayBuffer>) {
   stemsCache = undefined
   return result.id as string
 }
+export class OrderMaterializeError extends Error {
+  constructor(
+    readonly kind: 'conflict' | 'unconfirmed' | 'invalid' | 'unavailable',
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+export async function recordOrder(
+  purchase: Purchase,
+  txHash: string,
+  stemIds: string[],
+  api = '/api/v2/',
+): Promise<{ txHash: string; ledger: number }> {
+  const response = await fetch(api + 'orders', {
+    method: 'POST',
+    body: enc({ purchase, txHash, stemIds }),
+    cache: 'no-store',
+    redirect: 'error',
+    credentials: 'omit',
+  })
+  if (response.ok && response.headers.get('Content-Type')?.includes('application/json')) {
+    return (await response.json()) as { txHash: string; ledger: number }
+  }
+  const payload = await response.json().catch(() => null) as { error?: string } | null
+  if (response.status === 409) {
+    if (payload?.error === 'Order conflict') {
+      throw new OrderMaterializeError('conflict', 'Order conflict: this order or transaction hash belongs to another purchase.')
+    }
+    if (payload?.error === 'Transaction failed') {
+      throw new OrderMaterializeError('invalid', 'Transaction failed.')
+    }
+    throw new OrderMaterializeError('unconfirmed', payload?.error ?? 'Settlement unconfirmed.')
+  }
+  if (response.status === 400) {
+    throw new OrderMaterializeError('invalid', payload?.error ?? 'Invalid order.')
+  }
+  throw new OrderMaterializeError('unavailable', 'Catalog unavailable. Check your connection and retry.')
+}
+
+export async function recoverOrderWithProof(
+  purchase: Purchase,
+  txHash: string,
+  stemIds: string[],
+  proof: Uint8Array,
+  api = '/api/v2/',
+): Promise<{ txHash: string; ledger: number }> {
+  const form = new FormData()
+  form.set('metadata', JSON.stringify({ purchase, txHash, stemIds }))
+  form.set('proof', new Blob([new Uint8Array(proof)], { type: 'application/json' }), 'proof.json')
+  const response = await fetch(api + 'orders/recover', {
+    method: 'POST',
+    body: form,
+    cache: 'no-store',
+    redirect: 'error',
+    credentials: 'omit',
+  })
+  if (response.ok && response.headers.get('Content-Type')?.includes('application/json')) {
+    return (await response.json()) as { txHash: string; ledger: number }
+  }
+  const payload = await response.json().catch(() => null) as { error?: string } | null
+  if (response.status === 409) {
+    if (payload?.error === 'Order conflict') {
+      throw new OrderMaterializeError('conflict', 'Order conflict: this order or transaction hash belongs to another purchase.')
+    }
+    throw new OrderMaterializeError('invalid', payload?.error ?? 'Recovery proof was rejected.')
+  }
+  if (response.status === 400 || response.status === 413) {
+    throw new OrderMaterializeError('invalid', payload?.error ?? 'Invalid recovery proof.')
+  }
+  throw new OrderMaterializeError('unavailable', 'Catalog unavailable. Check your connection and retry.')
+}
+
 export const record = (purchase: Purchase, txHash: string, stemIds: string[]) =>
   request('orders', enc({ purchase, txHash, stemIds }))
 export const history = (payer: string): Promise<{ tx_hash: string; ledger: number }[]> =>

@@ -90,6 +90,28 @@ export class ReceiptClient {
     this.origin = url.origin
   }
 
+  async ready(profile: string, cancel?: AbortSignal): Promise<boolean> {
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(profile)) throw new Error('Invalid profile')
+    const timeout = AbortSignal.timeout(10000)
+    const signal = cancel ? AbortSignal.any([cancel, timeout]) : timeout
+    signal.throwIfAborted()
+    try {
+      const response = await this.transport(this.origin + '/v1/receipts/' + profile + '/ready', {
+        method: 'GET', credentials: 'omit', referrerPolicy: 'no-referrer',
+        redirect: 'error', cache: 'no-store', signal,
+      })
+      if (response.status !== 200) {
+        await response.body?.cancel()
+        return false
+      }
+      const parsed = JSON.parse(strictJson(await read(response, 512, signal)))
+      return Object.keys(parsed).length === 1 && parsed.ready === true
+    } catch {
+      signal.throwIfAborted()
+      return false
+    }
+  }
+
   register(profile: string, txHash: string, signal?: AbortSignal) {
     return this.request('PUT', profile, txHash, signal)
   }

@@ -5,8 +5,6 @@ import {
   recoverHash,
   simulate,
   checkFunding,
-  inspect,
-  broadcast,
   lookup,
   paymentSummary,
   type Attempt,
@@ -22,9 +20,22 @@ import {
 import { encodeArrangement } from '../timeline/recipe'
 import { randomId, type Arrangement } from '../orders/project'
 import { cut, SIX_SECONDS } from '../recut/cut'
-import { ReceiptClient } from '../receipts/client'
-import { verifyReceipt } from '../receipts/verify'
-import { assertListed, enc, hex, originals, record, TESTNET, trust, type Stem } from './api'
+import { ReceiptClient, ReceiptError, type ReceiptStatus } from '../receipts/client'
+import { verifyOrderReceipt, verifyReceipt } from '../receipts/verify'
+import {
+  OrderMaterializeError,
+  assertListed,
+  enc,
+  hex,
+  originals,
+  recordOrder,
+  recoverOrderWithProof,
+  request,
+  TESTNET,
+  trust,
+  type Stem,
+} from './api'
+import { submitCheckout, type SubmissionStage } from './submitCheckout'
 import { write } from '../export/validate'
 import type { Mode } from '../export/eligibility'
 import { resolveCheckoutBrief, type Brief } from './brief'
@@ -55,6 +66,12 @@ type Journal = {
   expires: number
   expired?: boolean
   attempt?: Attempt
+  ledger?: number
+  submissionStage?: SubmissionStage
+  quoteHash?: string
+  sequence?: string
+  minTime?: string
+  feeStroops?: string
   proof?: Uint8Array
   setup: Awaited<ReturnType<typeof trust>>
 }
@@ -114,43 +131,64 @@ export async function checkout(
   const order = { profile, purchase, privateTerms }
   const digest = validateOrder(enc(order), setup.policy)
   const candidate = await simulate(purchase, digest, TESTNET)
-  const signed = await wallet.sign(candidate.envelopeXdr, { purchase, candidate })
-  const { txHash } = inspect(purchase, signed, TESTNET, true, candidate)
-  const { ledger } = await checkFunding(purchase, candidate, TESTNET)
-  if (ledger + 2 > JSON.parse(new TextDecoder().decode(setup.policy)).lastLedger)
-    throw Error('The review policy is close to expiry. Refresh the trusted ledger range before paying.')
-  await assertListed(stems)
-  const journal = {
-    expires: Number(candidate.maxTime),
-    clientName: client.trim(),
-    campaignName: campaign.trim(),
-    account,
-    order,
-    brief,
-    mix,
-    stems,
-    digest,
-    txHash,
-    created: Date.now(),
-    setup,
-  }
-  await db.transaction('rw', orders, async () => {
-    if (
-      await orders
-        .where('account')
-        .equals(account)
-        .filter((row) => !row.attempt && !row.expired)
-        .count()
-    )
-      throw Error('Resume the pending transaction before paying again.')
-    await orders.add(journal)
+  let journal!: Journal
+  await submitCheckout({
+    profile: TESTNET,
+    purchase,
+    candidate,
+    wallet,
+    async reservePending(frozen) {
+      journal = {
+        expires: frozen.expires,
+        quoteHash: frozen.quoteHash,
+        sequence: frozen.sequence,
+        minTime: frozen.minTime,
+        feeStroops: frozen.feeStroops,
+        submissionStage: frozen.submissionStage,
+        clientName: client.trim(),
+        campaignName: campaign.trim(),
+        account,
+        order,
+        brief,
+        mix,
+        stems,
+        digest,
+        txHash: frozen.txHash,
+        created: Date.now(),
+        setup,
+      }
+      await db.transaction('rw', orders, async () => {
+        if (
+          await orders
+            .where('account')
+            .equals(account)
+            .filter((row) => !row.attempt && !row.expired && !row.proof)
+            .count()
+        )
+          throw Error('Resume the pending transaction before paying again.')
+        await orders.add(journal)
+      })
+    },
+    async markStage(txHash, stage) {
+      journal = { ...journal, submissionStage: stage }
+      await orders.update(txHash, { submissionStage: stage })
+    },
+    async cancelUnsigned(txHash) {
+      await db.transaction('rw', orders, async () => {
+        const row = await orders.get(txHash)
+        if (row && (row.submissionStage === 'reserved' || row.submissionStage === 'registered')) {
+          await orders.delete(txHash)
+        }
+      })
+      journal = { ...journal, expired: true }
+    },
+    async recheckPreconditions(currentCandidate) {
+      const { ledger } = await checkFunding(purchase, currentCandidate, TESTNET)
+      if (ledger + 2 > JSON.parse(new TextDecoder().decode(setup.policy)).lastLedger)
+        throw Error('The review policy is close to expiry. Refresh the trusted ledger range before paying.')
+      await assertListed(stems)
+    },
   })
-  // Once journaled, an ambiguous send can only be reconciled by hash.
-  try {
-    await broadcast(TESTNET, signed)
-  } catch {
-    /* lookup handles inconclusive responses */
-  }
   return journal
 }
 export async function recover(
@@ -182,76 +220,248 @@ export async function recover(
     status('The transaction expired without settling.')
     return
   }
+
   let attempt = j.attempt
-  while (!attempt) {
+  let proof = j.proof
+  let settledLedger: number | undefined = attempt?.ledger ?? j.ledger
+  let catalogRecorded = false
+  let collectorJob: ReceiptStatus | null = null
+  let collectorBlocked: ReceiptStatus | null = null
+  const stemIds = j.stems.map((s) => s.id)
+
+  if (proof) {
+    const verified = verifyReceipt(order, txHash, proof, setup.policy, setup.validators, settledLedger)
+    settledLedger = verified.ledger
+  }
+
+  async function checkCatalog(): Promise<'present' | 'absent' | 'unavailable'> {
+    try {
+      const recorded: { order_digest: string; order_id: string; tx_hash: string; ledger: number }[] = await request(
+        'orders?payer=' + encodeURIComponent(order.purchase.payer),
+        undefined,
+        'GET',
+        '/api/v2/',
+      )
+      const conflict = recorded.find(
+        (r) =>
+          (r.tx_hash === txHash || r.order_id === order.purchase.orderId) &&
+          !(r.tx_hash === txHash && r.order_id === order.purchase.orderId && r.order_digest === digest && r.ledger > 0),
+      )
+      if (conflict) {
+        throw new OrderMaterializeError('conflict', 'Order conflict: this order or transaction hash belongs to another purchase.')
+      }
+      const match = recorded.find(
+        (r) => r.tx_hash === txHash && r.order_digest === digest && r.order_id === order.purchase.orderId && r.ledger > 0,
+      )
+      if (match) {
+        settledLedger = Number(match.ledger)
+        return 'present'
+      }
+      return 'absent'
+    } catch (error) {
+      if (error instanceof OrderMaterializeError) throw error
+      return 'unavailable'
+    }
+  }
+
+  async function tryMaterialize(): Promise<boolean> {
+    if (catalogRecorded) return true
+    try {
+      const res = await recordOrder(order.purchase, txHash, stemIds, '/api/v2/')
+      catalogRecorded = true
+      settledLedger = res.ledger
+      return true
+    } catch (error) {
+      if (error instanceof OrderMaterializeError && (error.kind === 'conflict' || error.kind === 'invalid')) {
+        throw error
+      }
+      if (error instanceof OrderMaterializeError && error.kind === 'unconfirmed' && proof) {
+        const res = await recoverOrderWithProof(order.purchase, txHash, stemIds, proof, '/api/v2/')
+        catalogRecorded = true
+        settledLedger = res.ledger
+        return true
+      }
+      return false
+    }
+  }
+
+  // Provably unsigned crash recovery.
+  if (j.submissionStage === 'reserved' || j.submissionStage === 'registered') {
+    const existingJob = await collector.status(order.profile, txHash, signal).catch((error) => {
+      if (error instanceof ReceiptError && error.status === 404) return null
+      throw error
+    })
+    const rpc = await lookup(order, txHash, digest, signal)
+    const cat = await checkCatalog()
+    const captured =
+      existingJob &&
+      (existingJob.state === 'waiting_archive' ||
+        existingJob.state === 'assembling' ||
+        existingJob.state === 'available')
+    if (captured || rpc || cat === 'present') {
+      await orders.update(txHash, { submissionStage: 'send_started' })
+      attempt = rpc ?? attempt
+    } else if (
+      cat === 'absent' &&
+      (!existingJob ||
+        existingJob.state === 'pending_rpc' ||
+        (existingJob.state === 'blocked' && existingJob.reason === 'unobserved'))
+    ) {
+      await orders.delete(txHash)
+      show({ ...j, expired: true })
+      status('Checkout stopped before wallet signing. No payment was sent.')
+      return
+    }
+  }
+
+  let transientFailures = 0
+  while (!proof || !catalogRecorded) {
     signal.throwIfAborted()
-    status('Checking the ledger. Keep this order reference and avoid paying again.')
-    attempt = (await lookup(order, txHash, digest, signal)) ?? undefined
-    if (!attempt && Date.now() / 1000 >= j.expires) {
+    if (!catalogRecorded) {
+      const cat = await checkCatalog()
+      if (cat === 'present') catalogRecorded = true
+    }
+    if (!attempt && !proof) {
+      status('Checking the ledger. Keep this order reference and avoid paying again.')
+      attempt = (await lookup(order, txHash, digest, signal)) ?? undefined
+      if (attempt) {
+        paymentSummary(order, attempt, digest)
+        settledLedger = attempt.ledger ?? settledLedger
+        await orders.update(txHash, { attempt, ...(settledLedger !== undefined ? { ledger: settledLedger } : {}) })
+        signal.throwIfAborted()
+        show({ ...j, attempt, ...(settledLedger !== undefined ? { ledger: settledLedger } : {}) })
+        if (attempt.stage !== 'confirmed') throw Error('Transaction failed. No musician payouts settled.')
+      }
+    } else if (attempt && attempt.stage !== 'confirmed') {
+      paymentSummary(order, attempt, digest)
+      throw Error('Transaction failed. No musician payouts settled.')
+    }
+    if (!proof) {
+      try {
+        collectorJob = await collector.status(order.profile, txHash, signal).catch((error) => {
+          if (error instanceof ReceiptError && error.status === 404) {
+            return collector.register(order.profile, txHash, signal)
+          }
+          throw error
+        })
+        transientFailures = 0
+        if (collectorJob.state === 'blocked') {
+          collectorBlocked = collectorJob
+        } else if (collectorJob.state === 'available') {
+          const bundle = await collector.bundle(order.profile, txHash, signal)
+          if (!(bundle instanceof Uint8Array)) throw Error('Expected an archive proof.')
+          const verified = verifyOrderReceipt(
+            order,
+            txHash,
+            digest,
+            bundle,
+            setup.policy,
+            setup.validators,
+            false,
+            settledLedger,
+          )
+          proof = bundle
+          settledLedger = verified.ledger
+          await orders.update(txHash, { proof, ledger: settledLedger })
+        }
+      } catch (error) {
+        signal.throwIfAborted()
+        if (error instanceof Error && error.message === 'Expected an archive proof.') throw error
+        transientFailures++
+        collectorJob = null
+      }
+    }
+    if (!catalogRecorded && (proof || attempt?.stage === 'confirmed')) {
+      await tryMaterialize()
+    }
+    if (proof && catalogRecorded) {
+      await orders.update(txHash, {
+        proof,
+        ...(attempt ? { attempt } : {}),
+        ...(settledLedger !== undefined ? { ledger: settledLedger } : {}),
+      })
+      break
+    }
+    if (!proof && !attempt && !catalogRecorded && (Date.now() / 1000 >= j.expires || collectorBlocked)) {
       const saved = await marker(order, digest)
       if (saved.state === 'conflict') throw Error('This order ID belongs to another purchase.')
-      if (saved.state === 'matching') attempt = (await recoverHash(order, digest, saved.ledger)) ?? undefined
-      if (saved.state === 'absent' && saved.closeTime > j.expires) {
+      if (saved.state === 'matching') {
+        const recovered = (await recoverHash(order, digest, saved.ledger)) ?? undefined
+        if (recovered) {
+          if (recovered.txHash !== txHash) {
+            throw Error('Payment mismatch detected for this order. Keep transaction hash ' + txHash + ' and do not pay again.')
+          }
+          attempt = recovered
+          paymentSummary(order, attempt, digest)
+          settledLedger = attempt.ledger ?? saved.ledger
+          await orders.update(txHash, { attempt, ledger: settledLedger })
+          await tryMaterialize()
+          if (proof && catalogRecorded) break
+          continue
+        }
+        if (collectorBlocked) {
+          throw Error(
+            'Payment settled at ledger ' +
+              saved.ledger +
+              ', but receipt evidence is unavailable. Keep transaction hash ' +
+              txHash +
+              ' for recovery and do not pay again.',
+          )
+        }
+      }
+      if (
+        saved.state === 'absent' &&
+        saved.closeTime > j.expires &&
+        !catalogRecorded &&
+        (!collectorJob || collectorJob.state === 'pending_rpc' || collectorJob.reason === 'unobserved') &&
+        !(collectorBlocked && collectorBlocked.reason !== 'unobserved')
+      ) {
         await orders.update(txHash, { expired: true })
         show({ ...j, expired: true })
         status('The transaction expired without settling.')
         return
       }
     }
-    if (!attempt) await wait()
+    if (!proof && collectorBlocked && !attempt) {
+      throw Error('Archive pending review. Reconnect the paying wallet and reopen this order from Purchased library to check again.')
+    }
+    if (!proof && transientFailures > 5) {
+      throw Error('Receipt service unavailable. Keep transaction hash ' + txHash + ' for recovery and do not pay again.')
+    }
+    if (collectorJob && collectorJob.state !== 'available' && collectorJob.state !== 'blocked') {
+      const head = await import('@stemproof/stellar')
+        .then((m) => m.rpcServer(TESTNET).getLatestLedger())
+        .catch(() => null)
+      const checkpoint = Math.floor((((attempt?.ledger ?? settledLedger ?? 0) + 1) / 64)) * 64 + 63
+      const left = head ? Math.max(0, checkpoint - head.sequence) : 0
+      const minutes = Math.max(1, Math.ceil((left * 5) / 60))
+      status(
+        collectorJob.state === 'pending_rpc'
+          ? 'The archive service has not indexed ledger ' + (attempt?.ledger ?? collectorJob.ledger ?? settledLedger ?? 0) + ' yet.'
+          : left
+            ? left + ' ' + (left === 1 ? 'ledger' : 'ledgers') + ' remaining until archive checkpoint ' + checkpoint +
+              ' (about ' + minutes + ' ' + (minutes === 1 ? 'minute' : 'minutes') + ' at 5 seconds per ledger).'
+            : collectorJob.state === 'assembling'
+              ? 'Archive checkpoint ' + checkpoint + ' reached. Preparing the receipt proof…'
+              : 'Waiting for the archive proof for checkpoint ' + checkpoint + '…',
+      )
+    }
+    await wait(Math.max(5000, Math.min(60_000, (collectorJob?.retryAfterSeconds ?? 0) * 1000)))
   }
-  const settled = { ...j, attempt }
-  paymentSummary(order, attempt, digest)
-  await orders.update(txHash, { attempt })
+
+  const settled = {
+    ...j,
+    ...(attempt ? { attempt } : {}),
+    ...(settledLedger !== undefined ? { ledger: settledLedger } : {}),
+    proof,
+  }
   signal.throwIfAborted()
   show(settled)
-  if (attempt.stage !== 'confirmed') throw Error('Transaction failed. No musician payouts settled.')
-  status('Confirming access to the purchased recordings…')
-  await record(order.purchase, txHash, j.stems.map(s => s.id))
-  signal.throwIfAborted()
   status('Approve each recording in your wallet to verify the lossless audio.')
   const masters = await originals(j.stems, order.purchase, wallet, signal)
   signal.throwIfAborted()
   const current = { ...settled, masters }
-  if (j.proof) {
-    verifyReceipt(order, txHash, j.proof, setup.policy, setup.validators, attempt.ledger)
-    show(current)
-    status('Offline evidence verified')
-    return
-  }
   show(current)
-  status('Registering the archive request…')
-  let job = await collector.register(order.profile, txHash, signal)
-  while (true) {
-    signal.throwIfAborted()
-    if (job instanceof Uint8Array) throw Error('Unexpected collector response.')
-    if (job.state === 'blocked') throw Error('Archive pending review. Reconnect the paying wallet and reopen this order from Purchased library to check again.')
-    if (job.state === 'available') break
-    const head = await import('@stemproof/stellar')
-      .then((m) => m.rpcServer(TESTNET).getLatestLedger())
-      .catch(() => null)
-    const checkpoint = Math.floor(((attempt.ledger ?? 0) + 1) / 64) * 64 + 63
-    const left = head ? Math.max(0, checkpoint - head.sequence) : 0
-    const minutes = Math.max(1, Math.ceil((left * 5) / 60))
-    status(
-      job.state === 'pending_rpc'
-        ? 'The archive service has not indexed ledger ' + (attempt.ledger ?? 0) + ' yet.'
-        : left
-          ? left + ' ' + (left === 1 ? 'ledger' : 'ledgers') + ' remaining until archive checkpoint ' + checkpoint +
-            ' (about ' + minutes + ' ' + (minutes === 1 ? 'minute' : 'minutes') + ' at 5 seconds per ledger).'
-          : job.state === 'assembling'
-            ? 'Archive checkpoint ' + checkpoint + ' reached. Preparing the receipt proof…'
-            : 'Waiting for the archive proof for checkpoint ' + checkpoint + '…',
-    )
-    await wait(Math.max(5000, Math.min(60_000, (job.retryAfterSeconds ?? 0) * 1000)))
-    job = await collector.status(order.profile, txHash, signal)
-  }
-  const proof = await collector.bundle(order.profile, txHash, signal)
-  if (!(proof instanceof Uint8Array)) throw Error('Expected an archive proof.')
-  verifyReceipt(order, txHash, proof, setup.policy, setup.validators, attempt.ledger)
-  await orders.update(txHash, { proof })
-  signal.throwIfAborted()
-  show({ ...current, proof })
   status('Offline evidence verified')
 }
 export async function exportEdition(j: Journal, wallet: PayoutWallet, recut: boolean, mode: Mode) {

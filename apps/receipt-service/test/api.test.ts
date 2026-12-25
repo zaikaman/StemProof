@@ -88,3 +88,26 @@ test('startup rejects invalid profiles, missing volumes, malformed origins and e
     expect(() => loadConfig({ ...env, ...bad })).toThrow()
   }
 })
+
+test('profile readiness endpoint reports store/worker readiness and enforces strict validation', async () => {
+  const { store } = database()
+  let readyFlag = true
+  const app = createApi(store, id, [origin], { limit: 100, registerLimit: 2, ready: () => readyFlag })
+  const readyPath = '/v1/receipts/' + id + '/ready'
+  const ok = await app.request(readyPath)
+  expect(ok.status).toBe(200)
+  expect(await ok.json()).toEqual({ ready: true })
+  readyFlag = false
+  expect((await app.request(readyPath)).status).toBe(503)
+  readyFlag = true
+  expect((await app.request('/v1/receipts/other/ready')).status).toBe(404)
+  expect((await app.request(readyPath, { method: 'PUT' })).status).toBe(405)
+  expect((await app.request(readyPath + '?x=1')).status).toBe(400)
+  expect((await app.request(readyPath, { method: 'OPTIONS', headers: { origin } })).status).toBe(204)
+
+  // Dedicated registration rate limit triggers independently of general GET limit.
+  expect((await app.request(path, { method: 'PUT' })).status).toBe(202)
+  expect((await app.request(path, { method: 'PUT' })).status).toBe(202)
+  expect((await app.request(path, { method: 'PUT' })).status).toBe(429)
+  expect((await app.request(readyPath)).status).toBe(200)
+})

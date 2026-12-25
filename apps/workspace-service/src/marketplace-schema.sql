@@ -268,3 +268,5 @@ CREATE OR REPLACE TRIGGER review_commented AFTER INSERT ON review_comments
   FOR EACH ROW EXECUTE FUNCTION enqueue_webhook('review.commented');
 CREATE OR REPLACE TRIGGER review_decided AFTER INSERT ON review_decisions
   FOR EACH ROW EXECUTE FUNCTION enqueue_webhook('review.decided');
+
+CREATE UNIQUE INDEX IF NOT EXISTS license_orders_tx_hash_uidx ON license_orders (tx_hash);

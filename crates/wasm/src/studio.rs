@@ -156,3 +156,55 @@ pub fn verify_settlement(
     )?;
     Ok(json!({"ledger":result.ledger,"closeTime":result.purchased_at.to_string(),"txHash":result.tx}).to_string())
 }
+
+/// Bounded public-settlement verifier for server/client recovery without private terms.
+#[wasm_bindgen(js_name=verifyPublicSettlement)]
+pub fn verify_public_settlement(
+    purchase_bytes: &[u8],
+    profile: &str,
+    tx_hash: &str,
+    bundle: &[u8],
+    policy_bytes: &[u8],
+    validators: &[u8],
+    multitrack: bool,
+) -> Result<String, BindingError> {
+    if profile.is_empty() || profile.len() > 64 {
+        return Err("BAD_POLICY".into());
+    }
+    if bundle.is_empty() || bundle.len() > stemproof_package::limits::PROOF {
+        return Err("LIMIT".into());
+    }
+    if policy_bytes.len() > stemproof_package::limits::RECORD
+        || validators.len() > stemproof_package::limits::RECORD
+    {
+        return Err("LIMIT".into());
+    }
+    let tx: Hash = serde_json::from_value(json!(tx_hash)).map_err(|_| "INVALID_HASH")?;
+    let parsed_policy = policy::read(policy_bytes, validators)?;
+    if parsed_policy.epoch != profile {
+        return Err("POLICY_MISMATCH".into());
+    }
+    if multitrack {
+        let p: stemproof_package::grant::LicenseOrder = record(purchase_bytes)?;
+        let (ledger, close_time) =
+            settlement::verify_licenses(&p, tx, bundle, &parsed_policy, validators)?;
+        Ok(json!({
+            "ledger": ledger,
+            "closeTime": close_time.to_string(),
+            "txHash": tx,
+            "orderDigest": hex::encode(digest::order(&p).0),
+        })
+        .to_string())
+    } else {
+        let p: Purchase = record(purchase_bytes)?;
+        let result =
+            settlement::verify(&p, tx, bundle, policy_bytes, validators, profile)?;
+        Ok(json!({
+            "ledger": result.ledger,
+            "closeTime": result.purchased_at.to_string(),
+            "txHash": result.tx,
+            "orderDigest": hex::encode(digest::order(&p).0),
+        })
+        .to_string())
+    }
+}
