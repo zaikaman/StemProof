@@ -2,6 +2,8 @@
 export const limits = Object.freeze({
   "backup": 155320495,
   "evidence": 62914560,
+  "pqkg": 65645,
+  "pqsg": 41216,
   "proof": 20971520,
   "record": 131072,
   "wav": 100663296

@@ -29,6 +29,7 @@ import { randomId } from '../orders/project'
 import { formatXlm, parseXlm } from '../orders/money'
 import type { Licensing } from '../timeline/projects'
 import { resolveCheckoutBrief } from './brief'
+import { PqKeyBadge } from './PqKeyStatus'
 import './permissions.css'
 
 const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
@@ -377,6 +378,7 @@ function Inbox({
                     <div className="perm-current-price">
                       <span className="perm-cell-key">Current catalog price</span>
                       <strong>{formatXlm(recording.grant.minPrice)} XLM</strong>
+                      <PqKeyBadge owner={wallet.account} compact roleLabel="Hybrid PQ" />
                     </div>
                   </div>
                   <div className="perm-compare">

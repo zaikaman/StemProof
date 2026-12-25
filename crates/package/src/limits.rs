@@ -8,6 +8,12 @@ pub const FIELDS: [usize; 5] = [RECORD, MONO, MONO, MONO, PROOF];
 pub const CHUNKS: usize = 64;
 pub const DEPTH: usize = 16;
 pub const AGREEMENT: usize = 16384;
+pub const PQ_KEY_BYTES: usize = 1312;
+pub const PQ_SIG_BYTES: usize = 2420;
+pub const PQ_MAX_KEYS: usize = 17;
+pub const PQ_MAX_SIGS: usize = 17;
+pub const PQKG_MAX: usize = 8 + PQ_MAX_KEYS * (32 + 32 + 1 + PQ_KEY_BYTES + 64 + PQ_SIG_BYTES);
+pub const PQSG_MAX: usize = 8 + PQ_MAX_SIGS * (4 + PQ_SIG_BYTES);
 
 /// A lexical budget, not a JSON validator. Serde subsequently checks syntax,
 /// types and duplicate fields. Escaped quotes must not hide a nested array.

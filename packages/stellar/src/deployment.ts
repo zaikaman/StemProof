@@ -19,6 +19,8 @@ export const HISTORICAL_ARRANGEMENT = Object.freeze({
   firstLedger: 6334216,
 })
 
+export const V4_PQ_WASM = '64872179b7aec3ba3eb22dd1a23eadd9caff2d314c02d7f018b34ea199d33f00'
+
 export const ARRANGEMENT = Object.freeze({
   ...TESTNET,
   family: 'arrangement', manifestVersion: 3, minLicenses: 1, maxLicenses: 16, grantedFlags: 1023,
@@ -29,7 +31,17 @@ export const ARRANGEMENT = Object.freeze({
   firstLedger: 6360655,
 })
 
-export const DEPLOYMENTS = Object.freeze([TESTNET, HISTORICAL_ARRANGEMENT, ARRANGEMENT] as const)
+export const ARRANGEMENT_V4_PQ = Object.freeze({
+  ...TESTNET,
+  family: 'arrangement', manifestVersion: 4, minLicenses: 1, maxLicenses: 16, grantedFlags: 1023,
+  allowedFlags: 2047, privateOffers: true, pqHybrid: true, status: 'active',
+  epoch: 'testnet-p30-20261226-v4-pq',
+  checkout: 'CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K',
+  deploymentWasmHash: V4_PQ_WASM,
+  firstLedger: 6440619,
+})
+
+export const DEPLOYMENTS = Object.freeze([TESTNET, HISTORICAL_ARRANGEMENT, ARRANGEMENT, ARRANGEMENT_V4_PQ] as const)
 export type Profile = (typeof DEPLOYMENTS)[number]
 
 export function arrangementProfile(epoch: string) {

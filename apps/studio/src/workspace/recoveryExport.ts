@@ -3,11 +3,14 @@ import { validateOrder } from '@stemproof/generated/stemproof.js'
 import { db } from '../orders/db'
 import type { Journal } from '../catalog/payment'
 import { trustSnapshot, verifyReceipt } from '../receipts/verify'
+import { packPqKeyRecord, unpackPqKeyRecord, type PortablePqKeyRecord } from '../../../../packages/stellar/src/pqKeys'
 
 const encodeJson = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 
 const FORMAT = 'stemproof-recovery/1'
 const PAYLOAD = 'stemproof-recovery-payload/1'
+const PQ_FORMAT = 'stemproof-pq-keys/1'
+const PQ_PAYLOAD = 'stemproof-pq-keys-payload/1'
 const ITERATIONS = 310000
 const MAX_FILE_BYTES = 16 * 1024 * 1024
 const MAX_ORDERS = 1000
@@ -217,4 +220,38 @@ export async function importRecoveryFile(file: File, password: string, wallet: s
     }
   })
   return { imported, merged, total: imported + merged }
+}
+
+export async function createPqKeyBackupFile(account: string, password: string) {
+  const keys = await db.pqKeys.where('owner').equals(account).toArray()
+  if (!keys.length) throw Error('No local post-quantum keys found for this wallet.')
+  const blob = await encryptBackup(account, password, {
+    schema: PQ_PAYLOAD,
+    exportedAt: new Date().toISOString(),
+    keys: keys.map(packPqKeyRecord),
+  }, PQ_FORMAT)
+  const date = new Date().toISOString().slice(0, 10)
+  return {
+    blob,
+    name: 'stemproof-pq-keys-' + account.slice(0, 8) + '-' + date + '.stemproof-pq',
+    count: keys.length,
+  }
+}
+
+export async function importPqKeyBackupFile(file: File, password: string, wallet: string) {
+  const payload = await decryptBackup(file, password, wallet, PQ_FORMAT)
+  if (!isRecord(payload) || payload.schema !== PQ_PAYLOAD || !Array.isArray(payload.keys) || !payload.keys.length) {
+    throw Error('PQ key backup file has no valid keys.')
+  }
+  const records = payload.keys.map((raw) => {
+    const rec = unpackPqKeyRecord(raw as PortablePqKeyRecord)
+    if (rec.owner !== wallet) throw Error('This PQ key backup belongs to a different wallet.')
+    return rec
+  })
+  await db.transaction('rw', db.pqKeys, async () => {
+    for (const rec of records) {
+      await db.pqKeys.put(rec)
+    }
+  })
+  return { imported: records.length }
 }

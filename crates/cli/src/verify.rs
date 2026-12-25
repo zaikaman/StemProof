@@ -89,6 +89,14 @@ fn write_summary(report: &Report, mut out: impl Write) -> io::Result<()> {
     if let Some(hash) = &context.policy_hash {
         writeln!(out, "Policy hash: {hash}")?;
     }
+    if let Some(alg) = &context.pq_algorithm {
+        writeln!(out, "PQ algorithm: {alg}")?;
+    }
+    if let Some(ids) = &context.pq_key_ids
+        && !ids.is_empty()
+    {
+        writeln!(out, "PQ key IDs: {}", ids.join(", "))?;
+    }
     if let (Some(rows), Some(tx), Some(ledger)) =
         (&context.transfers, context.tx_hash, context.ledger)
     {

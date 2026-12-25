@@ -69,6 +69,8 @@ export async function snapshot(source: Review, inputSummary?: string) {
         ['Policy ID', c.policyId],
         ['Policy SHA-256', c.policyHash],
         ['Policy issued', utc(c.policyDate)],
+        ...(c.pqAlgorithm ? [['PQ algorithm', c.pqAlgorithm] as const] : []),
+        ...(c.pqKeyIds?.length ? [['PQ key IDs', c.pqKeyIds.join(', ')] as const] : []),
       ],
     },
     {

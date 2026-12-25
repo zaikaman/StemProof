@@ -26,6 +26,10 @@ pub struct Context {
     pub purchased_at: Option<Decimal>,
     pub transfers: Option<Vec<Transfer>>,
     pub backup_used: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pq_algorithm: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pq_key_ids: Option<Vec<String>>,
 }
 impl Context {
     pub fn external(brief: Option<&Brief>, policy: Option<&Policy>, raw: &[u8]) -> Self {

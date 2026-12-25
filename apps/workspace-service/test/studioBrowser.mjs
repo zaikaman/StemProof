@@ -15,14 +15,15 @@ let browser, server
 try {
   browser = await chromium.launch()
   await seedDefaultStems(pg.sql, storage)
-  const app = catalog(pg.sql, storage, 'http://127.0.0.1')
   await seedArrangementStems(pg.sql, storage)
-  const studio = catalog(pg.sql, storage, 'http://127.0.0.1', ARRANGEMENT)
-  app.all('/api/v3/*', c => studio.fetch(new Request(c.req.url.replace('/api/v3/', '/api/v2/'), c.req.raw)))
-  app.use('*', serveStatic({ root: './apps/studio/dist' }))
-  server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 })
+  let app
+  server = serve({ fetch: (req, info) => app.fetch(req, info), hostname: '127.0.0.1', port: 0 })
   await once(server, 'listening')
   const origin = 'http://127.0.0.1:' + server.address().port
+  app = catalog(pg.sql, storage, origin)
+  const studio = catalog(pg.sql, storage, origin, ARRANGEMENT)
+  app.all('/api/v3/*', c => studio.fetch(new Request(c.req.url.replace('/api/v3/', '/api/v2/'), c.req.raw)))
+  app.use('*', serveStatic({ root: './apps/studio/dist' }))
   // Two empty profiles provisioned with the same disposable test identity.
   // Only the in-memory test key is shared. Each profile stores a non-exportable key.
   const pair = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify'])

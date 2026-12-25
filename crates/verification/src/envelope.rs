@@ -86,9 +86,9 @@ pub fn invocation<I: stemproof_package::grant::OrderItems>(
         .unwrap(),
     }
 }
-pub fn unwrap_inner<'a>(
-    tx: &'a TransactionEnvelope,
-) -> Option<(&'a TransactionV1Envelope, Option<&'a FeeBumpTransactionEnvelope>)> {
+pub fn unwrap_inner(
+    tx: &TransactionEnvelope,
+) -> Option<(&TransactionV1Envelope, Option<&FeeBumpTransactionEnvelope>)> {
     match tx {
         TransactionEnvelope::Tx(env) => Some((env, None)),
         TransactionEnvelope::TxFeeBump(outer) => {

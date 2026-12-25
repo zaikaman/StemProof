@@ -1,4 +1,4 @@
-import { Keypair, StrKey, Transaction, xdr } from '@stellar/stellar-sdk'
+import { Keypair, Networks, StrKey, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { CheckoutError } from './errors.ts'
 import {
@@ -180,6 +180,17 @@ export async function connectSessionWallet(
     walletName: 'Testnet Session Wallet',
     signMessage,
     ...walletMessages(signMessage),
+    async signContractTx(envelopeXdr: string, networkPassphrase: string): Promise<string> {
+      ensureActive()
+      if (networkPassphrase !== Networks.TESTNET) throw new CheckoutError('UntrustedNetwork')
+      const tx = TransactionBuilder.fromXDR(envelopeXdr, networkPassphrase)
+      if (!('operations' in tx) || tx.operations.length !== 1) throw new CheckoutError('ChangedTransaction')
+      const signature = Buffer.from(await crypto.subtle.sign('Ed25519', privateKey, new Uint8Array(tx.hash())))
+      ensureActive()
+      const hint = verifier.signatureHint()
+      tx.signatures.push(new xdr.DecoratedSignature({ hint, signature }))
+      return tx.toXDR()
+    },
     balance,
     async funded() {
       const value = await balance()

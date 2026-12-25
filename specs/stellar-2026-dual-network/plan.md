@@ -6,9 +6,9 @@
 
 ## Baseline Status (Reconciled 2026-12-26)
 
-- **Committed (`c364deb`, `acbf5ca`)**: Gate A recovery core is already implemented (`apps/studio/src/catalog/submitCheckout.ts`, `apps/receipt-service/src/api.ts` `/ready` + register rate limit, `crates/wasm/src/studio.rs` `verifyPublicSettlement`, `apps/workspace-service/src/catalog.ts` `POST /api/v2/orders/recover` + hosted-bundle fallback, `license_orders_tx_hash_uidx`, `tests/recovery/payment-recovery.test.ts`, `tests/e2e/payment-recovery.spec.ts`, `apps/workspace-service/test/recovery.live.mjs`). Remaining for Gate A sign-off: live R7 execution record (`docs/acceptance/gate-a-recovery.md`), server-side `checkout_intents` lock table, fee-bump wrapper handling, and Stellar Core time-bound equality parity.
-- **Uncommitted in working tree (51 modified + 3 untracked files)**: Section 2 identity registry and transport/archival hardening (`packages/stellar/src/{identity,deployment,network,build,inspect,simulate,marker,wallet,sessionWallet,types,index}.ts`, `apps/receipt-service/src/{config,archive,capture,exnode}.ts`, `apps/studio/src/receipts/verify.ts` `trustSnapshot`, `crates/verification/tests/network_registry.rs`, `packages/stellar/src/network.test.ts`) are implemented locally and await test verification and commit.
-- **Not yet implemented**: Schema/seed separation, `environment_identity`, `checkout_intents`, `pilot_exposure_ledger`, per-network fee policy (`100` / `10_000_000` still hardcoded), `no-store` capabilities, scoped SEP-53 v2 nonces, dual Vercel/Heroku split, Mainnet wallet/consent UI, Gates B-F, and all 8 new 2026 Stellar capabilities (`US3`-`US9`).
+- **Committed (`0758a33`, `caac780`, `a25bfcc`, `6782934`, `c364deb`, `acbf5ca`)**: Phases 1, 2, and 3 (Gate A) are complete — unified identity/transport registry, migration runner, separated schema/seeds, `environment_identity`, `feePolicy.ts`, SEP-53 v2 auth, `checkout_intents`, recovery UI, fee-bump & time-bound equality parity, and live Testnet Gate A verification (tx `7086dafa49d03f5af42dd6dc0050e190565d97064e824f4b2358baea07ad3ffd`, ledger `6440277`).
+- **Uncommitted in working tree (Phase 4 / `US3` complete)**: `T028`-`T049` completed — `testnet-p30-20261226-v4-pq` enrolled in `packages/stellar/src/deployment.ts` (`CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K`, ledger `6440619`), `/api/v4/pq-keys` fixed in `workspace.ts`, `pqTx.ts` / `pqSigning.ts` / interactive `PqKeyDialog` / backup export-import / self-test / PDF & CLI summary / `PqKeyStatus.test.tsx` / `tests/e2e/pq-hybrid.spec.ts` / live Testnet `checkout_v4` rehearsal (`d00a65a4...`, `docs/acceptance/cap87-pq.md`).
+- **Remaining phases (with all 10 audit gaps closed)**: `US4`-`US9` and `US2` plus Phase 12 now explicitly include startup `migrations/runner.ts` wiring (`T050`), `reconstruct.ts` + `envelope.rs` `checkout_v4`/`SettledV4` support (`T051`), `scripts/build-contract.ps1` multi-contract ABI pins & TS bindings (`T052`, `T071`), `catalog.ts` & `permissions.ts` v4 column wiring (`T057`, `T093`), `.sporder`/`.spmix`/recut/library propagation (`T063`), Dexie v5 migration safety (`T073`), Mainnet infra provisioning & demo isolation (`T127`, `T130`), standalone offline HTML + demo snapshot rebuilds (`T133`), Developer Portal/SDK v4 vectors (`T134`), and license/audit updates (`T135`). Total: **`141` tasks (`49` done, `92` open)**.
 
 ## Summary
 
@@ -117,7 +117,7 @@ apps/
 └── verifier/src/                        # Expected-network gate, v4 findings (PQ, asset, muxed, delegation, confidential, ZK), PDF/SDK parity
 
 sdk/                                     # Updated index.d.ts, report.d.ts, intake.mjs, receiver.mjs for v2 reports & expectedNetwork
-scripts/                                 # checkout-costs.mjs (1-16 hybrid gate), package-vercel.mjs split, migrate-fleet.ps1 [NEW], assert-testnet.ps1
+scripts/                                 # build-contract.ps1 (v2/v4/smart-account), build-offline.ts, build-demo.ps1, checkout-costs.mjs, package-vercel.mjs, migrate-fleet.ps1 [NEW], assert-testnet.ps1, licenses.ps1
 .github/workflows/                       # deploy.yml split (auto Testnet + manual gated Mainnet), verify.yml negative/isolation gates
 tests/                                   # Parity, tampering, recovery, network-mixing, PQ, smart-account, x402, confidential, ZK, migration suites
 ```

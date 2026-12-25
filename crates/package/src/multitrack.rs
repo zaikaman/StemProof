@@ -22,6 +22,8 @@ pub struct Manifest {
     pub purchase: LicenseOrder,
     pub private_terms: Vec<Terms<32>>,
     pub edition: Edition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq: Option<crate::pq_tables::PqManifestRef>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

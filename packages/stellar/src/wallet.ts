@@ -48,6 +48,7 @@ export function signingPassphrase(account: string, envelope: string, { purchase,
 export interface PayoutWallet extends Wallet {
   signMessage(message: string): Promise<string>
   signApproval(action: 'sign permission' | 'publish stem' | 'sign edition' | 'manage listing', digest: string): Promise<string>
+  signContractTx?(envelopeXdr: string, networkPassphrase: string): Promise<string>
   funded(): Promise<boolean>
   balance(): Promise<string | null>
 }
@@ -328,6 +329,17 @@ export async function connectWallet(
     account,
     signMessage,
     ...walletMessages(signMessage),
+    async signContractTx(envelopeXdr: string, networkPassphrase: string) {
+      if (networkPassphrase !== TESTNET.networkPassphrase) throw new CheckoutError('UntrustedNetwork')
+      await check()
+      const signed = await module
+        .signTransaction(envelopeXdr, { address: account, networkPassphrase })
+        .catch(() => {
+          throw new CheckoutError('WalletRefused')
+        })
+      await check()
+      return signed.signedTxXdr
+    },
     walletId,
     walletName: meta.name,
     balance,

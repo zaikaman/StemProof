@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 mod audio;
 mod delivery;
+mod pq;
 mod studio;
 
 use serde_json::json;

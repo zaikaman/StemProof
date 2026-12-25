@@ -660,8 +660,14 @@ export default function Developers() {
                     </dd>
                     <dt>context</dt>
                     <dd>
-                      Includes nullable transaction, ledger, campaign and transfer data. Amounts use decimal stroop
-                      strings.
+                      Includes nullable transaction, ledger, campaign, transfer, and hybrid PQ metadata (
+                      <code>pqAlgorithm</code>, <code>pqKeyIds</code>). Amounts use decimal stroop strings.
+                    </dd>
+                    <dt>hybrid PQ</dt>
+                    <dd>
+                      CAP-87 reports emit <code>PQ_MATCH</code>, <code>PQ_MISMATCH</code>, <code>PQ_KEY_UNBOUND</code>,
+                      or <code>PQ_KEY_MISSING</code> when <code>ML-DSA-44</code> tables (<code>PQKG</code>/
+                      <code>PQSG</code>) are present or required by policy.
                     </dd>
                   </dl>
                 </div>

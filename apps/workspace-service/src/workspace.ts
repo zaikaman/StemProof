@@ -1,9 +1,11 @@
 import { supervisor } from './supervisor.ts'
 import { supervisorConfig, verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
-import { TESTNET, ARRANGEMENT, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET, ARRANGEMENT, ARRANGEMENT_V4_PQ, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 import type postgres from 'postgres'
 import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
 import { hostedReceipts } from './hostedReceipts.ts'
+import { pqKeysRoutes } from './pqKeys.ts'
+import { readOnChainPqKey } from '../../../packages/stellar/src/pqTx.ts'
 
 export interface WorkspaceOptions {
   network?: 'testnet' | 'mainnet'
@@ -43,6 +45,22 @@ export async function workspace(
     return historical.fetch(new Request(url, c.req.raw))
   })
   app.route('/api/v3/supervisor', supervisor(sql, origin, supervisorConfig(), signal))
+  app.route('/api/v4/pq-keys', pqKeysRoutes(sql, {
+    scope: {
+      origin,
+      networkId: options.identity?.networkId ?? ARRANGEMENT_V4_PQ.networkId,
+      epoch: ARRANGEMENT_V4_PQ.epoch,
+    },
+    contractId: ARRANGEMENT_V4_PQ.checkout,
+    verifyOnChain: async (owner, keyId, expectedHex) => {
+      try {
+        const readback = await readOnChainPqKey(owner, keyId, ARRANGEMENT_V4_PQ)
+        return Boolean(readback && readback === expectedHex)
+      } catch {
+        return false
+      }
+    },
+  }))
   app.all('/api/v3/*', c => {
     const url = new URL(c.req.url)
     url.pathname = url.pathname.replace('/api/v3/', '/api/v2/')

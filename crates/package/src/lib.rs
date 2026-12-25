@@ -7,6 +7,7 @@ pub mod limits;
 pub mod listening;
 pub mod manifest;
 pub mod multitrack;
+pub mod pq_tables;
 pub mod private;
 pub mod riff;
 pub mod scalars;

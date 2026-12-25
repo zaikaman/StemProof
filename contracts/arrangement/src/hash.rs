@@ -105,3 +105,112 @@ fn wallet_payload(e: &Env, mut payload: Bytes, digest: &BytesN<32>) -> Bytes {
     payload.extend_from_slice(&hex);
     e.crypto().sha256(&payload).to_bytes().into()
 }
+
+#[cfg(any(test, feature = "v4-pq"))]
+pub fn standing_grant_v4(
+    e: &Env,
+    asset: &Address,
+    x: &pq_registry::StandingItemV4,
+) -> Result<BytesN<32>, Error> {
+    let mut b = Bytes::from_slice(e, b"StemProof/v4/standing_grant\0");
+    for v in [
+        e.ledger().network_id(),
+        contract_id(&e.current_contract_address())?,
+        contract_id(asset)?,
+    ] {
+        b.append(v.as_bytes())
+    }
+    b.append(x.musician.as_bytes());
+    b.append(account(&x.payee)?.as_bytes());
+    match x.payee_mux_id {
+        Some(mux) => {
+            b.push_back(1);
+            b.extend_from_slice(&mux.to_be_bytes());
+        }
+        None => b.push_back(0),
+    }
+    b.append(x.source.as_bytes());
+    b.extend_from_slice(&x.min_price.to_be_bytes());
+    b.extend_from_slice(&(x.allowed_flags as u16).to_be_bytes());
+    b.push_back(x.use_code as u8);
+    b.extend_from_slice(&x.valid_from.to_be_bytes());
+    b.extend_from_slice(&x.valid_until.to_be_bytes());
+    b.append(x.agreement_digest.as_bytes());
+    match &x.pq_key_id {
+        Some(kid) => {
+            b.push_back(1);
+            b.append(kid.as_bytes());
+        }
+        None => b.push_back(0),
+    }
+    Ok(e.crypto().sha256(&b).to_bytes())
+}
+
+#[cfg(any(test, feature = "v4-pq"))]
+pub fn private_grant_digest_v4(
+    e: &Env,
+    grant: &BytesN<32>,
+    payer: &Address,
+    terms: &BytesN<32>,
+) -> Result<BytesN<32>, Error> {
+    let mut b = Bytes::from_slice(e, b"StemProof/v4/private_grant\0");
+    b.append(grant.as_bytes());
+    b.append(account(payer)?.as_bytes());
+    b.append(terms.as_bytes());
+    Ok(e.crypto().sha256(&b).to_bytes())
+}
+
+#[cfg(any(test, feature = "v4-pq"))]
+pub fn wallet_private_v4(e: &Env, digest: &BytesN<32>) -> Bytes {
+    let payload = Bytes::from_slice(e, b"Stellar Signed Message:\nStemProof: sign permission\n");
+    wallet_payload(e, payload, digest)
+}
+
+#[cfg(any(test, feature = "v4-pq"))]
+pub fn item_v4(e: &Env, grant: &BytesN<32>, x: &pq_registry::StandingItemV4) -> BytesN<32> {
+    let mut b = Bytes::from_slice(e, b"StemProof/v4/item\0");
+    b.push_back(x.slot as u8);
+    b.append(grant.as_bytes());
+    b.append(x.terms.as_bytes());
+    b.extend_from_slice(&x.price.to_be_bytes());
+    b.extend_from_slice(&(x.granted_flags as u16).to_be_bytes());
+    match x.payee_mux_id {
+        Some(mux) => {
+            b.push_back(1);
+            b.extend_from_slice(&mux.to_be_bytes());
+        }
+        None => b.push_back(0),
+    }
+    match &x.pq_key_id {
+        Some(kid) => {
+            b.push_back(1);
+            b.append(kid.as_bytes());
+        }
+        None => b.push_back(0),
+    }
+    e.crypto().sha256(&b).to_bytes()
+}
+
+#[cfg(any(test, feature = "v4-pq"))]
+pub fn order_v4(
+    e: &Env,
+    asset: &Address,
+    payer: &Address,
+    id: &BytesN<32>,
+    items: &Vec<pq_registry::StandingItemV4>,
+) -> Result<BytesN<32>, Error> {
+    let mut b = Bytes::from_slice(e, b"StemProof/v4/order\0");
+    for v in [
+        e.ledger().network_id(),
+        contract_id(&e.current_contract_address())?,
+        contract_id(asset)?,
+        account(payer)?,
+        id.clone(),
+    ] {
+        b.append(v.as_bytes())
+    }
+    for x in items.iter() {
+        b.append(item_v4(e, &standing_grant_v4(e, asset, &x)?, &x).as_bytes())
+    }
+    Ok(e.crypto().sha256(&b).to_bytes())
+}

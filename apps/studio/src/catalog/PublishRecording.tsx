@@ -18,6 +18,7 @@ import { RecordingCover } from './RecordingCover'
 import { editRights } from './arrangement'
 import { seconds } from '../timeline/ArrangementLane'
 import { useRecordingPreparation } from './useRecordingPreparation'
+import { PqKeyBadge } from './PqKeyStatus'
 
 const rightDescriptions: Record<number, string> = {
   4: 'Shorten start or end',
@@ -752,6 +753,10 @@ export function PublishRecording({
               ) : (
                 <span>Not connected</span>
               )}
+            </div>
+            <div className="pub-preview-row">
+              <span>PQ signing</span>
+              <PqKeyBadge owner={walletAccount} compact />
             </div>
           </section>
         </aside>

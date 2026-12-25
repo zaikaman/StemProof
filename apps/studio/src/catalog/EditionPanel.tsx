@@ -3,6 +3,7 @@ import { Fingerprint, IconInfo, IconShieldCheck, StatusBadge } from '@stemproof/
 import { decodeMix, arrangeEdition, formats, lengths, type Format } from './editions'
 import type { Delivery } from './arrangement'
 import { RATE } from '../timeline/units'
+import { PqKeyBadge } from './PqKeyStatus'
 import './editions.css'
 
 export function EditionPanel({ master, current, sign, restore }: {
@@ -46,6 +47,7 @@ export function EditionPanel({ master, current, sign, restore }: {
           <StatusBadge tone={isMaster ? 'pass' : 'info'}>
             {isMaster ? 'Master' : 'Derived edition'}
           </StatusBadge>
+          <PqKeyBadge owner={master.saved.account} compact roleLabel="Edition PQ" />
         </div>
         {!isMaster && (
           <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={restore}>

@@ -32,6 +32,7 @@ Supplied independently of WAV and producer service:
 ---
 
 ## 3. Envelope & Settlement Verification Rules
+- **Multi-version checkout invocation**: `packages/stellar/src/reconstruct.ts` and `crates/verification/src/envelope.rs` accept v2/v3 `checkout` (3 args, `Settled`) and v4 `checkout_v4` (`SettledV4`, variable args including `inline_pq_keys`, USDC SAC, `payee_mux_id`, confidential/ZK payloads) strictly matching the declared manifest version and epoch.
 - **Fee-bump wrapped transactions**: authenticate outer transaction inclusion AND exact inner transaction envelope, inner invocation result, inner signature, events, payer, and fee payer.
 - **Time-bound boundary**: align `crates/verification/src/envelope.rs` with Stellar Core's exact equality semantics (`min_time <= close_time <= max_time`, tested at `-1s`, `0s`, `+1s`).
 - **Smart-account auth**: verify `SorobanAuthorizedInvocation` + `__check_auth` invocation trace for CAP-0071 delegated checkouts alongside classic Ed25519 `G`-account envelopes.

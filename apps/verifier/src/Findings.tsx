@@ -59,6 +59,10 @@ const recovery = new Map([
   ['NO_BRIEF','Ask the client for an independent brief.json.'],
   ['NO_POLICY', 'Add an independently verified review kit.'],
   ['NO_VALIDATORS', 'Add the independently verified validator snapshot that matches the policy.'],
+  ['PQ_MISMATCH', 'The ML-DSA-44 post-quantum signature or context did not verify. Request the original signed edition and PQ tables.'],
+  ['PQ_KEY_UNBOUND', 'The ML-DSA-44 key is not validly bound to the signer wallet. Confirm the wallet binding certificate.'],
+  ['PQ_KEY_MISSING', 'Hybrid post-quantum evidence (PQKG/PQSG tables) is missing. Request the complete v4 evidence package.'],
+  ['PQ_KEY_MISMATCH', 'The ML-DSA-44 public key does not match its declared SHA-256 key ID.'],
 ])
 
 export function recoveryFor(reasons: string[]) {

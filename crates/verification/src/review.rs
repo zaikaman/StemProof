@@ -111,6 +111,16 @@ pub fn review(
                 Err(err) => Finding::error(Check::Settlement, err),
             });
             context.bind(&m, settlement.as_ref().ok());
+            if let Some(ref pq_ref) = m.pq {
+                context.pq_algorithm = Some(pq_ref.algorithm.clone());
+                context.pq_key_ids = Some(
+                    pq_ref
+                        .grant_key_ids
+                        .iter()
+                        .filter_map(|x| x.map(|h| hex::encode(h.0)))
+                        .collect(),
+                );
+            }
             let signatures = agreements::check(&m);
             findings.extend(scope::check_signed(
                 &m,

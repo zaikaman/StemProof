@@ -49,7 +49,7 @@ try {
   await once(server, 'listening')
   const origin = 'http://127.0.0.1:' + server.address().port
   app = live ? await workspace(pg.sql, storage, origin, stop.signal) : catalog(pg.sql, storage, origin)
-  const studio = catalog(pg.sql, storage, 'http://127.0.0.1', ARRANGEMENT)
+  const studio = catalog(pg.sql, storage, origin, ARRANGEMENT)
   if (!live)
     app.all('/api/v3/*', (c) =>
       studio.fetch(new Request(c.req.url.replace('/api/v3/', '/api/v2/'), c.req.raw)),

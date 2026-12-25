@@ -67,6 +67,8 @@ reasons! {
     CampaignMismatch=>"CAMPAIGN_MISMATCH", RecipientMismatch=>"RECIPIENT_MISMATCH",
     PermissionDenied=>"PERMISSION_DENIED", ArrangementMismatch=>"ARRANGEMENT_MISMATCH",
     WrongOrder=>"WRONG_ORDER", PayoutMismatch=>"PAYOUT_MISMATCH", BackupConflict=>"BACKUP_CONFLICT",
+    PqMatch=>"PQ_MATCH", PqMismatch=>"PQ_MISMATCH", PqKeyUnbound=>"PQ_KEY_UNBOUND",
+    PqKeyMissing=>"PQ_KEY_MISSING", PqKeyMismatch=>"PQ_KEY_MISMATCH",
 }
 impl Serialize for Reason {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {

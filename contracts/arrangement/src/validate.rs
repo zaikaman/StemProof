@@ -77,3 +77,48 @@ pub fn grants(
     }
     Ok(())
 }
+
+#[cfg(any(test, feature = "v4-pq"))]
+pub fn items_v4(
+    e: &Env,
+    payer: &Address,
+    items: &Vec<pq_registry::StandingItemV4>,
+) -> Result<(), Error> {
+    let mut v3 = Vec::new(e);
+    for x in items.iter() {
+        v3.push_back(x.as_v3());
+    }
+    self::items(e, payer, &v3)
+}
+
+#[cfg(any(test, feature = "v4-pq"))]
+pub fn grants_v4(
+    e: &Env,
+    asset: &Address,
+    payer: &Address,
+    items: &Vec<pq_registry::StandingItemV4>,
+    inline_pq_keys: &Vec<BytesN<1312>>,
+) -> Result<(), Error> {
+    for x in items.iter() {
+        let digest = hash::standing_grant_v4(e, asset, &x)?;
+        let is_private = cfg!(any(test, feature = "private-offers")) && x.allowed_flags & 1024 != 0;
+        let pq_digest = if is_private {
+            let pd = hash::private_grant_digest_v4(e, &digest, payer, &x.terms)?;
+            let message = hash::wallet_private_v4(e, &pd);
+            e.crypto()
+                .ed25519_verify(&x.musician, &message, &x.grant_signature);
+            pd
+        } else {
+            let message = if hash::account(&x.payee)? == x.musician {
+                hash::wallet_grant(e, &digest)
+            } else {
+                digest.clone().into()
+            };
+            e.crypto()
+                .ed25519_verify(&x.musician, &message, &x.grant_signature);
+            digest
+        };
+        pq_registry::verify_item_pq(e, &x.musician, &pq_digest, is_private, &x, inline_pq_keys)?;
+    }
+    Ok(())
+}

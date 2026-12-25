@@ -4,6 +4,7 @@ import { testnetTxUrl } from '@stemproof/stellar'
 import { formatXlm, totalStroops } from '../orders/money'
 import { LicenseFace, PayoutTotal } from './LicenseFace'
 import type { DeliveryStep, Saved } from './arrangement'
+import { PqKeyBadge } from './PqKeyStatus'
 import './studio-license.css'
 
 const stages = {
@@ -101,6 +102,9 @@ export function Receipt({ order }: { order: Saved }) {
         </div>
       ))}
       <PayoutTotal amounts={amounts} total={totalStroops(items.map(i => i.price))} label="Total before fees" />
+      <div className="mt-2">
+        <PqKeyBadge owner={order.account} roleLabel="ML-DSA-44" />
+      </div>
       <a className="fc-btn fc-btn-secondary fc-btn-sm" href={testnetTxUrl(order.txHash)} target="_blank" rel="noreferrer">
         View Testnet transaction <IconExternalLink size={14} />
       </a>

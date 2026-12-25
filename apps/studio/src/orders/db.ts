@@ -2,6 +2,7 @@ import { Dexie, type Table } from 'dexie'
 import type { Journal } from '../catalog/payment'
 import type { FavoriteRecord, StemCollection } from '../marketplace/favorites'
 import type { Project, MixVersion, RecoverySnapshot } from '../workspace/store'
+import type { PqKeyRecord } from '../../../../packages/stellar/src/pqKeys'
 
 export class StudioDB extends Dexie {
   orders!: Table<Journal, string>
@@ -10,6 +11,7 @@ export class StudioDB extends Dexie {
   recoverySnapshots!: Table<RecoverySnapshot, string>
   favorites!: Table<FavoriteRecord, string>
   collections!: Table<StemCollection, string>
+  pqKeys!: Table<PqKeyRecord, string>
 
   constructor(suffix = '') {
     super('stemproof-standing' + suffix)
@@ -29,6 +31,9 @@ export class StudioDB extends Dexie {
       await tx.table<Project, string>('projects').toCollection().modify((project) => {
         project.revision = typeof project.revision === 'number' ? project.revision : 1
       })
+    })
+    this.version(4).stores({
+      pqKeys: '&keyId, owner, networkId, registeredOnChain, createdAt',
     })
   }
 }

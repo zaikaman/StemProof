@@ -1,0 +1,12 @@
+{
+  "profile": "testnet-p30-20261226-v4-pq",
+  "checkout": "CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K",
+  "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "wasmHash": "64872179b7aec3ba3eb22dd1a23eadd9caff2d314c02d7f018b34ea199d33f00",
+  "ledger": 6440619,
+  "transactionHash": "9dfeb015165075c2c259e17172b152315fea5ed7c95589d9de815532a0a73a4a",
+  "fee": "29741",
+  "uploadTransactionHash": "9250d71bb4a3dbd3345a5d7119fd8dbaeff885c62ca77415d6011312ef9795d5",
+  "uploadLedger": 6440618,
+  "uploadFee": "15569340"
+}

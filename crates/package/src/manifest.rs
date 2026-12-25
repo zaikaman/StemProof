@@ -11,6 +11,8 @@ pub struct Manifest {
     pub purchase: Purchase,
     pub private_terms: [Terms; 3],
     pub edition: Edition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq: Option<crate::pq_tables::PqManifestRef>,
 }
 impl Manifest {
     pub fn decode(b: &[u8]) -> Result<Self, &'static str> {

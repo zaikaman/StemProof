@@ -30,6 +30,8 @@ export interface Context {
   purchasedAt: string | null
   transfers: Transfer[] | null
   backupUsed: boolean
+  pqAlgorithm?: string | null
+  pqKeyIds?: string[] | null
 }
 export interface Report {
   schema: 'stemproof/review/1'

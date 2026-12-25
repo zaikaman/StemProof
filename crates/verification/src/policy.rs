@@ -39,6 +39,8 @@ pub struct Policy {
     pub validator_file_sha256: Hash,
     #[serde(default)]
     pub signers: Vec<Signer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq_policy: Option<crate::pq::PqPolicy>,
 }
 fn valid_key(raw: &[u8; 32]) -> bool {
     VerifyingKey::from_bytes(raw).is_ok_and(|key| {
@@ -215,6 +217,7 @@ pub fn enroll(
         deployment_wasm_hash: d.deployment_wasm_hash,
         validator_file_sha256: Fixed(Sha256::digest(validators).into()),
         signers: r.signers,
+        pq_policy: None,
     };
     let bytes = serde_json::to_vec_pretty(&p).map_err(|_| "BAD_POLICY")?;
     read(&bytes, validators)?;

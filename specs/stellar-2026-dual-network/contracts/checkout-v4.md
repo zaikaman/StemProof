@@ -30,7 +30,9 @@ Preserves existing v2.1 (`contracts/checkout`) and v3 (`contracts/arrangement` h
 - Requires `Key::FleetAdmin` authorization (fails with `Unauthorized` if `FleetAdmin` is `None`).
 - Stores immutable `Key::ZkVk(sha256(vk))`.
 
-### `checkout(e, payer, order_id, asset, settlement_mode, items, inline_pq_keys, confidential_payload, zk_proof) -> Result<BytesN<32>, Error>`
+### `checkout_v4(e, payer, order_id, items, inline_pq_keys)` (implemented in `v4-pq` epoch `testnet-p30-20261226-v4-pq`, contract `CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K`) and target unified v4 signature:
+`checkout_v4(e, payer, order_id, asset, settlement_mode, items, inline_pq_keys, confidential_payload, zk_proof) -> Result<BytesN<32>, Error>`
+- Preserves existing v3 `checkout(e, payer, order_id, items)` unchanged for historical replay.
 - `payer.require_auth()` (supports classic `G`-account Ed25519 and Protocol 27 `contracts/smart-account` custom `__check_auth`).
 - Validates `asset` is active in `Key::AllowedAsset` and matches `settlement_mode`:
   - `0 = Plaintext`: `Native` or `Sep41Stablecoin`

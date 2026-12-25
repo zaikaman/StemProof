@@ -9,6 +9,8 @@ fn main() {
             "evidence": limits::EVIDENCE,
             "proof": limits::PROOF,
             "record": limits::RECORD,
+            "pqkg": limits::PQKG_MAX,
+            "pqsg": limits::PQSG_MAX,
         })
     );
 }

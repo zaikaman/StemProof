@@ -13,6 +13,7 @@ pub mod identity;
 pub mod multitrack;
 pub mod permissions;
 pub mod policy;
+pub mod pq;
 pub mod proof_shape;
 pub mod reproduce;
 pub mod review;

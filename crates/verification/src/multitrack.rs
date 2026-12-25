@@ -71,6 +71,16 @@ pub fn review(
             let p = &m.purchase;
             context.order_digest = Some(digest::order(p));
             context.edition_digest = m.edition_digest().ok();
+            if let Some(ref pq_ref) = m.pq {
+                context.pq_algorithm = Some(pq_ref.algorithm.clone());
+                context.pq_key_ids = Some(
+                    pq_ref
+                        .grant_key_ids
+                        .iter()
+                        .filter_map(|x| x.map(|h| hex::encode(h.0)))
+                        .collect(),
+                );
+            }
             findings.push(pass(Check::Structure, "PACKAGE_VALID"));
             findings.push(pass(Check::Signatures, "SIGNATURES_MATCH"));
             findings.push(match audio(pcm, &side) {
