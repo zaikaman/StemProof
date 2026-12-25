@@ -197,8 +197,7 @@ pub fn verify_public_settlement(
         .to_string())
     } else {
         let p: Purchase = record(purchase_bytes)?;
-        let result =
-            settlement::verify(&p, tx, bundle, policy_bytes, validators, profile)?;
+        let result = settlement::verify(&p, tx, bundle, policy_bytes, validators, profile)?;
         Ok(json!({
             "ledger": result.ledger,
             "closeTime": result.purchased_at.to_string(),

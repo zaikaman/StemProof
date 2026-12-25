@@ -22,7 +22,7 @@ test('only committed events reach the configured receiver, signed and retryable'
   t.after(() => sql.end({ timeout: 1 }))
   const insert = (tx, id) => tx`insert into license_orders
     (order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label)
-    values(${id},'payer','digest','hash',42,'{}',90000000,'private') on conflict do nothing`
+    values(${id},'payer','digest',${`hash-${id}`},42,'{}',90000000,'private') on conflict do nothing`
   await insert(pg.sql, 'disabled')
   await assert.rejects(sql.begin(async tx => {
     await insert(tx, 'rollback')
