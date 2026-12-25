@@ -20,12 +20,12 @@
 
 **Purpose**: Verify pinned toolchain, offline caches, disposable dual-environment harnesses, and migration scaffolding without modifying production `.env` data.
 
-- [ ] T001 Verify pinned Rust 1.93.0, `wasm32v1-none`, `wasm32-unknown-unknown`, Stellar CLI 30.0.1, `wasm-bindgen` 0.2.130, Node 24, and pnpm 10.22.0 via `scripts/check-tools.ps1`
-- [ ] T002 [P] Confirm `cargo fetch --locked`, `pnpm install --frozen-lockfile`, and existing `fixtures/index.json` baseline checksums via `scripts/check-fixtures.ps1`
-- [ ] T003 [P] Extend `apps/workspace-service/test/pg-harness.ts` to bootstrap two isolated disposable PostgreSQL 17 clusters (`testnet_db` and `mainnet_db`) with separate migration and least-privilege runtime principals
-- [ ] T004 [P] Create additive SQL migration runner separating schema execution from seed scripts in `apps/workspace-service/src/migrations/runner.ts` (new)
-- [ ] T005 [P] Record baseline `1, 2, 3, 4, 8, 16` license resource measurements into `dist/quality/checkout-costs.json` via `scripts/checkout-costs.mjs`
-- [ ] T006 [P] Add workspace placeholder entries for `contracts/smart-account` (new) and `circuits/private-terms` (new) documentation check in `Cargo.toml` (only activated in their respective phases)
+- [X] T001 Verify pinned Rust 1.93.0, `wasm32v1-none`, `wasm32-unknown-unknown`, Stellar CLI 30.0.1, `wasm-bindgen` 0.2.130, Node 24, and pnpm 10.22.0 via `scripts/check-tools.ps1`
+- [X] T002 [P] Confirm `cargo fetch --locked`, `pnpm install --frozen-lockfile`, and existing `fixtures/index.json` baseline checksums via `scripts/check-fixtures.ps1`
+- [X] T003 [P] Extend `apps/workspace-service/test/pg-harness.ts` to bootstrap two isolated disposable PostgreSQL 17 clusters (`testnet_db` and `mainnet_db`) with separate migration and least-privilege runtime principals (strictly typechecked; live PG 17 cluster smoke test pending Docker daemon or PostgreSQL server `share/postgres.bki`)
+- [X] T004 [P] Create additive SQL migration runner separating schema execution from seed scripts in `apps/workspace-service/src/migrations/runner.ts` (new)
+- [X] T005 [P] Record baseline `1, 2, 3, 4, 8, 16` license resource measurements into `dist/quality/checkout-costs.json` via `scripts/checkout-costs.mjs`
+- [X] T006 [P] Add workspace placeholder entries for `contracts/smart-account` (new) and `circuits/private-terms` (new) documentation check in `Cargo.toml` (only activated in their respective phases)
 
 ---
 
@@ -343,7 +343,7 @@ T037: "Surface PQ findings in apps/verifier/src/Findings.tsx & sdk/report.d.ts"
 
 ## Notes
 
-- Total tasks: **95** (`T001`-`T095`) — **5** committed `[X]` (`T017`, `T019`, `T021`, `T022`, `T023`), **90** remaining `[ ]` (with `T010`, `T011` implemented in uncommitted working tree awaiting verification/commit, and partial uncommitted progress noted on `T012`, `T020`, `T078`, `T079`, `T081`, `T082`)
+- Total tasks: **95** (`T001`-`T095`) — **11** `[X]` (**5** committed: `T017`, `T019`, `T021`, `T022`, `T023`; **6** Phase 1 uncommitted: `T001`-`T006`, with `T003` live PG 17 cluster execution pending Docker daemon or server `share/postgres.bki`), **84** remaining `[ ]` (with `T010`, `T011` implemented in uncommitted working tree awaiting verification/commit, and partial uncommitted progress noted on `T012`, `T020`, `T078`, `T079`, `T081`, `T082`)
 - Task breakdown: Setup `6`, Foundational `10`, `US1` `11`, `US3` `11`, `US4` `7`, `US5` `7`, `US6` `5`, `US7` `6`, `US8` `7`, `US9` `4`, `US2` `15`, Polish `6`
 - Branch policy: all work remains on `main`; do not create branches or commit without explicit approval
 - Never run tests or migrations against the production database referenced in `.env`

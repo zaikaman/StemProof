@@ -10,6 +10,12 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import postgres from 'postgres'
 import type { Storage } from '../src/catalog.ts'
+import {
+  defaultBaseSchemaPaths,
+  runAdditiveMigrations,
+  type MigrationRunResult,
+  type MigrationTarget,
+} from '../src/migrations/runner.ts'
 
 const execFileAsync = promisify(execFile)
 
@@ -70,7 +76,34 @@ export interface DisposablePostgres {
   stop(): Promise<void>
 }
 
-export async function startDisposablePostgres(dockerOnly = false): Promise<DisposablePostgres> {
+export interface DisposableCluster extends DisposablePostgres {
+  target: MigrationTarget
+  databaseName: 'testnet_db' | 'mainnet_db'
+  migratorRole: string
+  runtimeRole: string
+  migratorUrl: string
+  runtimeUrl: string
+  migratorSql: postgres.Sql
+  runtimeSql: postgres.Sql
+  applyBaseAndMigrations(migrationsDir?: string): Promise<MigrationRunResult>
+}
+
+export interface DualDisposablePostgres {
+  testnet: DisposableCluster
+  mainnet: DisposableCluster
+  stop(): Promise<void>
+}
+
+interface StartPgOptions {
+  dockerOnly?: boolean
+  tempPrefix?: string
+  databaseName?: string
+}
+
+async function startDisposablePostgresInternal(
+  options: StartPgOptions = {},
+): Promise<DisposablePostgres> {
+  const { dockerOnly = false, tempPrefix = 'stemproof-pg-', databaseName = 'postgres' } = options
   const localBin = dockerOnly ? null : await findLocalPgServerDir()
   const port = await allocateLoopbackPort()
   const password = randomBytes(16).toString('hex')
@@ -81,8 +114,8 @@ export async function startDisposablePostgres(dockerOnly = false): Promise<Dispo
     const ext = process.platform === 'win32' ? '.exe' : ''
     const initdb = join(localBin, 'initdb' + ext)
     const pgCtl = join(localBin, 'pg_ctl' + ext)
-    dataDir = await mkdtemp(join(tmpdir(), 'stemproof-pg-'))
-    const pwFile = join(tmpdir(), `stemproof-pg-pw-${randomUUID()}.txt`)
+    dataDir = await mkdtemp(join(tmpdir(), tempPrefix))
+    const pwFile = join(tmpdir(), `${tempPrefix}pw-${randomUUID()}.txt`)
     const logFile = join(dataDir, 'postgres.log')
     let started = false
     try {
@@ -130,7 +163,7 @@ export async function startDisposablePostgres(dockerOnly = false): Promise<Dispo
       await rm(dataDir, { recursive: true, force: true })
     }
   } else {
-    const containerName = `stemproof-pg-${randomUUID().slice(0, 12)}`
+    const containerName = `${tempPrefix}${randomUUID().slice(0, 12)}`
     dataDir = '/var/lib/postgresql/data'
     await execFileAsync('docker', [
       'run',
@@ -153,7 +186,7 @@ export async function startDisposablePostgres(dockerOnly = false): Promise<Dispo
     }
   }
 
-  const databaseUrl = `postgres://postgres:${password}@127.0.0.1:${port}/postgres?sslmode=disable`
+  const databaseUrl = `postgres://postgres:${password}@127.0.0.1:${port}/${databaseName}?sslmode=disable`
   let sql: postgres.Sql | undefined
   try {
     sql = postgres({
@@ -174,7 +207,7 @@ export async function startDisposablePostgres(dockerOnly = false): Promise<Dispo
         const rows = await sql.unsafe(
           "select current_setting('server_version_num')::int as version, current_setting('data_directory') as path",
         )
-        info = rows[0] as { version: number; path: string } | undefined
+        info = rows[0] as unknown as { version: number; path: string } | undefined
         if (info) break
       } catch {
         await delay(250)
@@ -183,7 +216,7 @@ export async function startDisposablePostgres(dockerOnly = false): Promise<Dispo
     if (!info || Number(info.version) < 170000) {
       throw new Error('Disposable PostgreSQL 17+ failed to become ready')
     }
-    if (localBin && !String(info.path).includes('stemproof-pg-')) {
+    if (localBin && !String(info.path).includes(tempPrefix)) {
       throw new Error('Unexpected local PostgreSQL data directory')
     }
 
@@ -240,6 +273,178 @@ export async function startDisposablePostgres(dockerOnly = false): Promise<Dispo
     await sql?.end({ timeout: 2 }).catch(() => {})
     await stopBackend()
     throw error
+  }
+}
+
+export async function startDisposablePostgres(dockerOnly = false): Promise<DisposablePostgres> {
+  return startDisposablePostgresInternal({ dockerOnly })
+}
+
+const PG_IDENT_PATTERN = /^[a-z][a-z0-9_]*$/
+
+function assertSafeIdent(ident: string): string {
+  if (!PG_IDENT_PATTERN.test(ident)) {
+    throw new Error(`Unsafe PostgreSQL identifier: ${ident}`)
+  }
+  return ident
+}
+
+async function provisionIsolatedCluster(
+  target: MigrationTarget,
+  databaseName: 'testnet_db' | 'mainnet_db',
+  dockerOnly = false,
+): Promise<DisposableCluster> {
+  const migratorRole = assertSafeIdent(`${target}_migrator`)
+  const runtimeRole = assertSafeIdent(`${target}_app`)
+  const dbName = assertSafeIdent(databaseName)
+  const migratorPassword = randomBytes(16).toString('hex')
+  const runtimePassword = randomBytes(16).toString('hex')
+
+  const base = await startDisposablePostgresInternal({
+    dockerOnly,
+    tempPrefix: `stemproof-pg-${target}-`,
+    databaseName: dbName,
+  })
+
+  let dbAdminSql: postgres.Sql | undefined
+  let migratorSql: postgres.Sql | undefined
+  let runtimeSql: postgres.Sql | undefined
+  try {
+    await base.sql.unsafe(
+      `CREATE ROLE ${migratorRole} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '${migratorPassword}'`,
+    )
+    await base.sql.unsafe(
+      `CREATE ROLE ${runtimeRole} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT PASSWORD '${runtimePassword}'`,
+    )
+    await base.sql.unsafe(`CREATE DATABASE ${dbName} OWNER ${migratorRole}`)
+    await base.sql.unsafe(`REVOKE ALL ON DATABASE ${dbName} FROM PUBLIC`)
+    await base.sql.unsafe(`GRANT CONNECT ON DATABASE ${dbName} TO ${migratorRole}`)
+    await base.sql.unsafe(`GRANT CONNECT ON DATABASE ${dbName} TO ${runtimeRole}`)
+
+    dbAdminSql = postgres({
+      host: '127.0.0.1',
+      port: base.port,
+      username: 'postgres',
+      password: base.password,
+      database: dbName,
+      max: 2,
+      idle_timeout: 5,
+      onnotice: () => {},
+    })
+    await dbAdminSql.unsafe(`REVOKE CREATE ON SCHEMA public FROM PUBLIC`)
+    await dbAdminSql.unsafe(`REVOKE ALL ON SCHEMA public FROM PUBLIC`)
+    await dbAdminSql.unsafe(`ALTER SCHEMA public OWNER TO ${migratorRole}`)
+    await dbAdminSql.unsafe(`GRANT ALL ON SCHEMA public TO ${migratorRole}`)
+    await dbAdminSql.unsafe(`GRANT USAGE ON SCHEMA public TO ${runtimeRole}`)
+    await dbAdminSql.end({ timeout: 2 })
+    dbAdminSql = undefined
+
+    const migratorUrl = `postgres://${migratorRole}:${migratorPassword}@127.0.0.1:${base.port}/${dbName}?sslmode=disable`
+    const runtimeUrl = `postgres://${runtimeRole}:${runtimePassword}@127.0.0.1:${base.port}/${dbName}?sslmode=disable`
+
+    migratorSql = postgres({
+      host: '127.0.0.1',
+      port: base.port,
+      username: migratorRole,
+      password: migratorPassword,
+      database: dbName,
+      max: 4,
+      idle_timeout: 5,
+      connect_timeout: 5,
+      onnotice: () => {},
+    })
+    await migratorSql.unsafe(
+      `ALTER DEFAULT PRIVILEGES FOR ROLE ${migratorRole} IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${runtimeRole}`,
+    )
+    await migratorSql.unsafe(
+      `ALTER DEFAULT PRIVILEGES FOR ROLE ${migratorRole} IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO ${runtimeRole}`,
+    )
+    await migratorSql.unsafe(
+      `ALTER DEFAULT PRIVILEGES FOR ROLE ${migratorRole} IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO ${runtimeRole}`,
+    )
+
+    runtimeSql = postgres({
+      host: '127.0.0.1',
+      port: base.port,
+      username: runtimeRole,
+      password: runtimePassword,
+      database: dbName,
+      max: 4,
+      idle_timeout: 5,
+      connect_timeout: 5,
+      onnotice: () => {},
+    })
+
+    const activeMigratorSql = migratorSql
+    const activeRuntimeSql = runtimeSql
+    const applyBaseAndMigrations = async (migrationsDir?: string) =>
+      runAdditiveMigrations(activeMigratorSql, {
+        target,
+        baseSchemaPaths: defaultBaseSchemaPaths(),
+        migrationsDir,
+      })
+
+    return {
+      ...base,
+      target,
+      databaseName,
+      migratorRole,
+      runtimeRole,
+      migratorUrl,
+      runtimeUrl,
+      migratorSql: activeMigratorSql,
+      runtimeSql: activeRuntimeSql,
+      applySchemas: (targetSql = activeMigratorSql) => base.applySchemas(targetSql),
+      applyBaseAndMigrations,
+      async stop() {
+        await activeRuntimeSql.end({ timeout: 2 }).catch(() => {})
+        await activeMigratorSql.end({ timeout: 2 }).catch(() => {})
+        await base.stop()
+      },
+    }
+  } catch (error) {
+    await dbAdminSql?.end({ timeout: 2 }).catch(() => {})
+    await runtimeSql?.end({ timeout: 2 }).catch(() => {})
+    await migratorSql?.end({ timeout: 2 }).catch(() => {})
+    await base.stop()
+    throw error
+  }
+}
+
+/**
+ * Bootstraps two isolated disposable PostgreSQL 17 clusters (`testnet_db` and
+ * `mainnet_db`), each with its own data directory/port, migration principal,
+ * and least-privilege DML-only runtime principal.
+ */
+export async function startDualDisposablePostgres(
+  dockerOnly = false,
+): Promise<DualDisposablePostgres> {
+  const settled = await Promise.allSettled([
+    provisionIsolatedCluster('testnet', 'testnet_db', dockerOnly),
+    provisionIsolatedCluster('mainnet', 'mainnet_db', dockerOnly),
+  ])
+  const [testnetResult, mainnetResult] = settled
+  if (testnetResult.status === 'rejected' || mainnetResult.status === 'rejected') {
+    if (testnetResult.status === 'fulfilled') await testnetResult.value.stop()
+    if (mainnetResult.status === 'fulfilled') await mainnetResult.value.stop()
+    const reason =
+      testnetResult.status === 'rejected'
+        ? testnetResult.reason
+        : (mainnetResult as PromiseRejectedResult).reason
+    throw reason
+  }
+  const testnet = testnetResult.value
+  const mainnet = mainnetResult.value
+  if (testnet.port === mainnet.port) {
+    await Promise.all([testnet.stop(), mainnet.stop()])
+    throw new Error('Disposable dual clusters failed isolation check: ports match')
+  }
+  return {
+    testnet,
+    mainnet,
+    async stop() {
+      await Promise.all([testnet.stop(), mainnet.stop()])
+    },
   }
 }
 
