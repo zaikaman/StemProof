@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { webhookConfig } from './webhooks.ts'
+import { assertStudioOrigin } from '../../../packages/stellar/src/identity.ts'
 import { TESTNET } from '../../receipt-service/src/config.ts'
 
 export const capabilities = Object.freeze({
@@ -33,7 +34,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     WORKSPACE_NETWORK: TESTNET.network, WORKSPACE_PROFILE: TESTNET.profile, WORKSPACE_CHECKOUT: TESTNET.checkout,
   })) if (required(key) !== expected) throw Error('Unexpected ' + key)
 
-  const origin = endpoint('WORKSPACE_ORIGIN', true).origin
+  const origin = assertStudioOrigin(endpoint('WORKSPACE_ORIGIN', true).origin)
   if (origin !== env.WORKSPACE_ORIGIN) throw Error('Use the exact HTTPS site origin.')
   const database = URL.parse(required('DATABASE_URL'))
   if (!database || !['postgres:', 'postgresql:'].includes(database.protocol) || !database.hostname ||

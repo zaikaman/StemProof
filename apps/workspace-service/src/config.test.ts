@@ -5,7 +5,7 @@ import { capabilities, loadConfig, supervisorConfig } from './config.ts'
 
 function valid(overrides: Record<string, string> = {}) {
   return {
-    WORKSPACE_ORIGIN: 'https://studio.example.test',
+    WORKSPACE_ORIGIN: 'https://stemproof.vercel.app',
     WORKSPACE_NETWORK: TESTNET.network,
     WORKSPACE_PROFILE: TESTNET.profile,
     WORKSPACE_CHECKOUT: TESTNET.checkout,
@@ -63,6 +63,7 @@ describe('workspace service configuration', () => {
       ['network', { WORKSPACE_NETWORK: 'public' }],
       ['profile', { WORKSPACE_PROFILE: randomUUID() }],
       ['checkout', { WORKSPACE_CHECKOUT: randomUUID() }],
+      ['unapproved site', { WORKSPACE_ORIGIN: 'https://studio.example.test' }],
       ['origin slash', { WORKSPACE_ORIGIN: env.WORKSPACE_ORIGIN + '/' }],
       ['origin http', { WORKSPACE_ORIGIN: 'http://studio.example.test' }],
       ['origin auth', { WORKSPACE_ORIGIN: 'https://user:pass@studio.example.test' }],

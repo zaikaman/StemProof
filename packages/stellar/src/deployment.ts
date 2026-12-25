@@ -1,8 +1,8 @@
-import { TESTNET_IDENTITY } from './identity.ts'
+import { TESTNET_IDENTITY, TESTNET_RPC } from './identity.ts'
 
 export const TESTNET = Object.freeze({
   ...TESTNET_IDENTITY,
-  rpcUrl: 'https://soroban-testnet.stellar.org',
+  rpcUrl: TESTNET_RPC.url,
 })
 
 // Optimized private-offers artifact verified against the Testnet upload.
@@ -11,6 +11,8 @@ export const PRIVATE_OFFERS_WASM = 'eb70f7c8e3ea825cba82944343885e017518dac70c81
 // Independent Testnet deployment. Keep historical purchases pinned to TESTNET.
 export const HISTORICAL_ARRANGEMENT = Object.freeze({
   ...TESTNET,
+  family: 'arrangement', manifestVersion: 3, minLicenses: 1, maxLicenses: 16, grantedFlags: 1023,
+  allowedFlags: 1023, privateOffers: false, status: 'recovery-only',
   epoch: 'testnet-p30-20261219-v3-1',
   checkout: 'CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF',
   deploymentWasmHash: '0be385d35aa132b0c0e3e9f54b71f4354d27cd57037ea21a6b29a549573f88df',
@@ -19,8 +21,19 @@ export const HISTORICAL_ARRANGEMENT = Object.freeze({
 
 export const ARRANGEMENT = Object.freeze({
   ...TESTNET,
+  family: 'arrangement', manifestVersion: 3, minLicenses: 1, maxLicenses: 16, grantedFlags: 1023,
+  allowedFlags: 2047, privateOffers: true, status: 'active',
   epoch: 'testnet-p30-20261221-v3-2',
   checkout: 'CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7',
   deploymentWasmHash: PRIVATE_OFFERS_WASM,
   firstLedger: 6360655,
 })
+
+export const DEPLOYMENTS = Object.freeze([TESTNET, HISTORICAL_ARRANGEMENT, ARRANGEMENT] as const)
+export type Profile = (typeof DEPLOYMENTS)[number]
+
+export function arrangementProfile(epoch: string) {
+  const profile = DEPLOYMENTS.find(record => record.epoch === epoch)
+  if (profile?.family !== 'arrangement') throw Error('Unknown arrangement deployment')
+  return profile
+}

@@ -1,9 +1,10 @@
-import { Keypair, Networks, StrKey, Transaction, xdr } from '@stellar/stellar-sdk'
+import { Keypair, StrKey, Transaction, xdr } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { CheckoutError } from './errors.ts'
 import {
   fundTestnetAccount,
   testnetBalance,
+  signingPassphrase,
   walletMessages,
   type PayoutWallet,
 } from './wallet.ts'
@@ -184,9 +185,9 @@ export async function connectSessionWallet(
       const value = await balance()
       return value !== null && BigInt(value) > 0n
     },
-    async sign(envelopeXdr) {
+    async sign(envelopeXdr, reviewed) {
       ensureActive()
-      const tx = new Transaction(envelopeXdr, Networks.TESTNET)
+      const tx = new Transaction(envelopeXdr, signingPassphrase(account, envelopeXdr, reviewed))
       const txHash = tx.hash()
       const signature = Buffer.from(
         await crypto.subtle.sign('Ed25519', privateKey, new Uint8Array(txHash)),

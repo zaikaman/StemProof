@@ -26,7 +26,7 @@ test('R2 uploads retain Content-MD5 without a second checksum', async () => {
 
 function validConfig() {
   return {
-    WORKSPACE_ORIGIN: 'https://studio.example.test', WORKSPACE_NETWORK: TESTNET.network,
+    WORKSPACE_ORIGIN: 'https://stemproof.vercel.app', WORKSPACE_NETWORK: TESTNET.network,
     WORKSPACE_PROFILE: TESTNET.profile, WORKSPACE_CHECKOUT: TESTNET.checkout,
     DATABASE_URL: 'postgresql://db.example.test/workspace?sslmode=verify-full',
     R2_ACCOUNT_ID: randomUUID().replaceAll('-', ''),

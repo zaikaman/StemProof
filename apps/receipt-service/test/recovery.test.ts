@@ -1,3 +1,4 @@
+import { TESTNET } from '../src/config.ts'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { reconstruct } from '@stemproof/stellar/reconstruct'
@@ -7,12 +8,7 @@ import { exnodeArgs } from '../src/exnode.ts'
 import { recover } from '../src/recover.ts'
 
 const fixture = (path: string) => JSON.parse(readFileSync(new URL('../../../fixtures/' + path, import.meta.url), 'utf8'))
-const policy = fixture('trust/policy.json')
-const profile = {
-  profile: policy.epoch, network: 'testnet' as const, rpc: 'https://rpc.invalid',
-  checkout: policy.checkout, nativeSac: policy.nativeSac, passphrase: policy.networkPassphrase,
-  archive: 'https://archive.invalid', exnode: '/unavailable',
-}
+const profile = { ...TESTNET, exnode: '/unavailable' }
 const signal = new AbortController().signal
 const response = (body: unknown) => new Response(JSON.stringify(body))
 const rpc = (result: unknown) => response({ jsonrpc: '2.0', id: 1, result })
@@ -47,7 +43,7 @@ describe.each(['a','b'])('historical capture %s', slot => {
     ]) expect(() => reconstruct(raw, { ...record, ...change }, profile.passphrase)).toThrow()
   })
   it('retains no unrelated transactions and distinguishes failed RPC results from absent hashes', async () => {
-    const lookup = (result: unknown, checkout = profile.checkout) =>
+    const lookup = (result: unknown, checkout: string = profile.checkout) =>
       capture({ ...profile, checkout }, txHash, signal, async () => rpc(result))
     expect(await lookup(saved)).toEqual(record)
     expect(await lookup({ status: 'NOT_FOUND' })).toBeNull()

@@ -1,4 +1,5 @@
 import {
+  assertActive,
   broadcast,
   inspect,
   type Candidate,
@@ -9,6 +10,17 @@ import {
 import { ReceiptClient, type ReceiptStatus } from '../receipts/client'
 
 export type SubmissionStage = 'reserved' | 'registered' | 'signing' | 'send_started'
+
+export function assertPaymentAttempt(
+  saved: Readonly<{ txHash: string; quoteHash?: string; sequence?: string }>,
+  attempt?: Readonly<{ txHash: string; sequence: string }> | null,
+) {
+  if ((saved.quoteHash !== undefined && saved.quoteHash !== saved.txHash) ||
+      (saved.sequence !== undefined && !/^[1-9]\d{0,18}$/.test(saved.sequence)) ||
+      (attempt && (attempt.txHash !== saved.txHash ||
+        (saved.sequence !== undefined && saved.sequence !== attempt.sequence))))
+    throw Error('Payment attempt does not match the saved transaction.')
+}
 
 export interface SubmitCheckoutParams {
   profile: Profile
@@ -60,15 +72,10 @@ export async function submitCheckout(params: SubmitCheckoutParams): Promise<Subm
     onBeforeBroadcast,
   } = params
 
-  const decoded = inspect(purchase, candidate.envelopeXdr, profile, false)
-  if (
-    decoded.txHash !== candidate.txHash ||
-    decoded.sequence !== candidate.sequence ||
-    decoded.minTime !== candidate.minTime ||
-    decoded.maxTime !== candidate.maxTime
-  ) {
-    throw new Error('The checkout candidate does not match the unsigned transaction.')
-  }
+  assertActive(profile, purchase)
+  if (candidate.profile !== profile.epoch || wallet.account !== purchase.payer)
+    throw Error('Checkout deployment or payer mismatch.')
+  const decoded = inspect(purchase, candidate.envelopeXdr, profile, false, candidate)
   const txHash = decoded.txHash
 
   const isReady = await collector.ready(profile.epoch)
@@ -157,7 +164,7 @@ export async function submitCheckout(params: SubmitCheckoutParams): Promise<Subm
   await markStage(txHash, 'send_started')
   if (onBeforeBroadcast) await onBeforeBroadcast()
   try {
-    await broadcast(profile, signedXdr)
+    await broadcast(profile, signedXdr, purchase, candidate)
   } catch {
     /* Reconcile strictly by the frozen candidate hash after this point. */
   }

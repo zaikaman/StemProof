@@ -1,4 +1,4 @@
-import type { Profile } from '../../../packages/stellar/src/network.ts'
+import { assertProfile, type Profile } from '../../../packages/stellar/src/network.ts'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import * as wasm from '../../../generated/stemproof.js'
@@ -253,7 +253,8 @@ export function validateStem(data: unknown, audio: Uint8Array) {
   return { ...stem, frames }
 }
 export function validateRecording(data: unknown, audio: Uint8Array, deployment: Profile) {
-  if (deployment.checkout === net.checkout || deployment.networkId !== networkId || deployment.nativeSac !== nativeSac)
+  assertProfile(deployment)
+  if (deployment.family !== 'arrangement' || deployment.networkId !== networkId || deployment.nativeSac !== nativeSac)
     throw Error('Expected a separate arrangement deployment')
   const grant = grantSchema.omit({slot:true}).extend({
     checkout: z.literal(deployment.checkout),

@@ -1,6 +1,7 @@
+import { trustSnapshot } from '../receipts/verify'
 import { Dexie, type Table } from 'dexie'
-import { validatePolicy, licenseOrderDigest, licenseTermsDigest } from '@stemproof/generated/stemproof.js'
-import { ARRANGEMENT as current, HISTORICAL_ARRANGEMENT as previous } from '../../../../packages/stellar/src/deployment'
+import { licenseOrderDigest, licenseTermsDigest } from '@stemproof/generated/stemproof.js'
+import { arrangementProfile } from '../../../../packages/stellar/src/deployment'
 import { validateBrief } from './brief'
 import { decryptBackup, encryptBackup, fromBase64, toBase64 } from '../workspace/recoveryExport'
 import type { Saved } from './arrangement'
@@ -37,6 +38,9 @@ export async function backupMix(row: Saved, password: string) {
       titles,
       projectId: row.projectId,
       ...(row.proof ? { evidence: toBase64(row.proof) } : {}),
+      sequence: row.sequence,
+      quoteHash: row.quoteHash,
+      snapshot: setup.snapshot,
       policy: toBase64(setup.policy),
       validators: toBase64(setup.validators),
     },
@@ -45,21 +49,21 @@ export async function backupMix(row: Saved, password: string) {
 }
 export async function restoreMix(file: File, password: string, account: string) {
   const data = (await decryptBackup(file, password, account, format)) as Omit<Saved, 'recipe'> & {
+    snapshot?: import('@stemproof/stellar').TrustSnapshot
     evidence?: string
     policy: string
     validators: string
     recipe: string
   }
   const { txHash, digest, ids, order, created, expires, artists, titles } = data
-  const net = order.profile === previous.epoch ? previous : current
+  const net = arrangementProfile(order.profile)
   const { networkId, checkout, nativeSac, epoch: profile } = net
   const { purchase, privateTerms } = order
   const brief = validateBrief(data.brief)
   const recipe = fromBase64(data.recipe)
   const proof = data.evidence ? fromBase64(data.evidence) : undefined
-  const setup = { policy: fromBase64(data.policy), validators: fromBase64(data.validators) }
-  validatePolicy(setup.policy, setup.validators)
-  const policy = JSON.parse(new TextDecoder().decode(setup.policy))
+  const bytes = { policy: fromBase64(data.policy), validators: fromBase64(data.validators) }
+  const setup = { ...bytes, snapshot: trustSnapshot(net, { ...bytes, ...(data.snapshot && { snapshot: data.snapshot }) }) }
   if (
     data.account !== account ||
     purchase.payer !== account ||
@@ -67,15 +71,14 @@ export async function restoreMix(file: File, password: string, account: string) 
     purchase.checkout !== checkout ||
     purchase.nativeSac !== nativeSac ||
     order.profile !== profile ||
-    policy.checkout !== checkout ||
-    policy.epoch !== profile ||
-    policy.deploymentWasmHash !== net.deploymentWasmHash ||
+    (data.quoteHash !== undefined && data.quoteHash !== txHash) ||
+    (data.sequence !== undefined && !/^[1-9]\d{0,18}$/.test(data.sequence)) ||
     !/^[a-f0-9]{64}$/.test(txHash) ||
     !Number.isSafeInteger(created) ||
     !Number.isSafeInteger(expires) ||
     !Array.isArray(ids) ||
     !ids.length ||
-    ids.length > 16 ||
+    ids.length > net.maxLicenses ||
     ids.some((id) => typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) ||
     (artists !== undefined && (!Array.isArray(artists) || artists.some((a) => typeof a !== 'string'))) ||
     (titles !== undefined && (!Array.isArray(titles) || titles.some((t) => typeof t !== 'string'))) ||
@@ -119,6 +122,7 @@ export async function restoreMix(file: File, password: string, account: string) 
       setup,
       state: 'pending',
       submissionStage: 'send_started',
+      ...(data.sequence && { sequence: data.sequence, quoteHash: txHash }),
       ...(typeof data.projectId === 'string' ? { projectId: data.projectId } : {}),
       ...(proof ? { proof } : {}),
       ...(artists ? { artists } : {}),

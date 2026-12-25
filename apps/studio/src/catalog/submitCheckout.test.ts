@@ -16,25 +16,16 @@ vi.mock('@stemproof/stellar', async (importOriginal) => {
   }
 })
 
-import { submitCheckout, type SubmissionStage } from './submitCheckout'
+import { assertPaymentAttempt, submitCheckout, type SubmissionStage } from './submitCheckout'
 import type { ReceiptClient, ReceiptStatus } from '../receipts/client'
 
-const profile: Profile = {
-  networkPassphrase: 'Test SDF Network ; September 2015',
-  networkId: '00'.repeat(32),
-  nativeSac: 'sac',
-  protocol: 30,
-  epoch: 'testnet-p30-20261221-v3-2',
-  checkout: 'checkout',
-  deploymentWasmHash: '11'.repeat(32),
-  firstLedger: 100,
-  rpcUrl: 'https://soroban-testnet.stellar.org',
-}
+import { ARRANGEMENT, HISTORICAL_ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
+const profile: Profile = ARRANGEMENT
 
 const purchase = {
-  networkId: '00'.repeat(32),
-  checkout: 'checkout',
-  nativeSac: 'sac',
+  networkId: profile.networkId,
+  checkout: profile.checkout,
+  nativeSac: profile.nativeSac,
   payer: 'GPAYER',
   orderId: '22'.repeat(32),
   items: [],
@@ -49,6 +40,7 @@ const candidate: Candidate = {
   sequence: '5',
   minTime: String(future - 600),
   maxTime: String(future),
+  archivedSorobanEntries: [],
   fresh: [false],
   digest: '33'.repeat(32),
   profile: profile.epoch,
@@ -96,11 +88,35 @@ beforeEach(() => {
     sequence: '5',
     minTime: candidate.minTime,
     maxTime: candidate.maxTime,
+    archivedSorobanEntries: [],
   })
   mocks.broadcast.mockResolvedValue(undefined)
 })
 
 describe('submitCheckout durable pre-send barrier', () => {
+  it('rejects a changed transaction hash or sequence during recovery', () => {
+    const saved = { txHash, quoteHash: txHash, sequence: '5' }
+    expect(() => assertPaymentAttempt(saved, candidate)).not.toThrow()
+    expect(() => assertPaymentAttempt(saved, { ...candidate, sequence: '6' })).toThrow()
+    expect(() => assertPaymentAttempt(saved, { ...candidate, txHash: 'ff'.repeat(32) })).toThrow()
+  })
+
+  it('blocks recovery-only deployments and mismatched profiles before reservation or signing', async () => {
+    const wallet = makeWallet()
+    const reservePending = vi.fn()
+    for (const deployment of [profile, HISTORICAL_ARRANGEMENT]) {
+      await expect(submitCheckout({
+        profile: deployment, purchase: { ...purchase, checkout: deployment.checkout },
+        candidate: { ...candidate, profile: HISTORICAL_ARRANGEMENT.epoch },
+        wallet, collector: makeCollector({}), reservePending, markStage: vi.fn(),
+        cancelUnsigned: vi.fn(), recheckPreconditions: vi.fn(),
+      })).rejects.toThrow()
+    }
+    expect(reservePending).not.toHaveBeenCalled()
+    expect(wallet.sign).not.toHaveBeenCalled()
+    expect(mocks.broadcast).not.toHaveBeenCalled()
+  })
+
   it('follows reserve -> register -> registered -> signing -> inspect -> recheck -> send_started -> broadcast', async () => {
     const order: string[] = []
     const collector = makeCollector({

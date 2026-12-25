@@ -1,87 +1,91 @@
 /** Wire records. Decode untrusted input through the shared Rust bindings first. */
 export interface Context {
-  networkId: string
-  checkout: string
-  nativeSac: string
-  payer: string
-  orderId: string
+  readonly networkId: string
+  readonly checkout: string
+  readonly nativeSac: string
+  readonly payer: string
+  readonly orderId: string
 }
 
 export interface Item {
-  slot: number
-  musician: string
-  source: string
-  terms: string
-  payee: string
-  price: string
-  minPrice: string
-  allowedFlags: number
-  grantedFlags: number
-  useCode: number
-  validFrom: string
-  validUntil: string
-  agreementDigest: string
-  grantSignature: string
+  readonly slot: number
+  readonly musician: string
+  readonly source: string
+  readonly terms: string
+  readonly payee: string
+  readonly price: string
+  readonly minPrice: string
+  readonly allowedFlags: number
+  readonly grantedFlags: number
+  readonly useCode: number
+  readonly validFrom: string
+  readonly validUntil: string
+  readonly agreementDigest: string
+  readonly grantSignature: string
 }
 
 export type StandingGrantInput = Pick<Context, 'networkId' | 'checkout' | 'nativeSac'> & Omit<Item, 'terms' | 'price' | 'grantedFlags' | 'grantSignature'>
 
 export interface Purchase extends Context {
-  items: Item[]
+  readonly items: Item[]
 }
 
 export interface Terms {
-  salt: string
-  campaignId: string
-  recipientId: string
-  editor: string
-  useCode: number
-  validFrom: string
-  validUntil: string
-  flags: number
-  initialRecipe: string | null
-  agreement: string
+  readonly salt: string
+  readonly campaignId: string
+  readonly recipientId: string
+  readonly editor: string
+  readonly useCode: number
+  readonly validFrom: string
+  readonly validUntil: string
+  readonly flags: number
+  readonly initialRecipe: string | null
+  readonly agreement: string
 }
 
 export interface Signer {
-  participantId: string
-  role: 'musician' | 'editor'
-  publicKey: string
-  displayLabel: string
-  payout?: string
+  readonly participantId: string
+  readonly role: 'musician' | 'editor'
+  readonly publicKey: string
+  readonly displayLabel: string
+  readonly payout?: string
 }
 
 export interface Policy {
-  schema: 'stemproof/policy/2'
-  policyId: string
-  issuedAt: string
-  networkPassphrase: string
-  epoch: string
-  firstLedger: number
-  lastLedger: number
-  protocol: number
-  nativeSac: string
-  checkout: string
-  deploymentWasmHash: string
-  validatorFileSha256: string
-  signers?: Signer[]
+  readonly schema: 'stemproof/policy/2'
+  readonly policyId: string
+  readonly issuedAt: string
+  readonly networkPassphrase: string
+  readonly epoch: string
+  readonly firstLedger: number
+  readonly lastLedger: number
+  readonly protocol: number
+  readonly nativeSac: string
+  readonly checkout: string
+  readonly deploymentWasmHash: string
+  readonly validatorFileSha256: string
+  readonly signers?: Signer[]
 }
 
+export type TrustSnapshot = Readonly<Pick<Policy,
+  'epoch' | 'policyId' | 'firstLedger' | 'lastLedger' | 'validatorFileSha256'
+> & { policySha256: string }>
+
 export interface SignedOrder {
-  profile: string
-  purchase: Purchase
-  privateTerms: Terms[]
+  readonly profile: string
+  readonly purchase: Purchase
+  readonly privateTerms: Terms[]
 }
 
 export interface Attempt {
-  txHash: string
-  sequence: string
-  minTime: string
-  maxTime: string
-  stage: 'signed_unsent' | 'send_started' | 'confirmed' | 'failed'
-  envelopeXdr: string
-  ledger: number | null
-  resultXdr: string | null
-  resultMetaXdr: string | null
-  feeStroops: string | null
+  readonly txHash: string
+  readonly sequence: string
+  readonly minTime: string
+  readonly maxTime: string
+  readonly stage: 'signed_unsent' | 'send_started' | 'confirmed' | 'failed'
+  readonly envelopeXdr: string
+  readonly ledger: number | null
+  readonly resultXdr: string | null
+  readonly resultMetaXdr: string | null
+  readonly feeStroops: string | null
 }

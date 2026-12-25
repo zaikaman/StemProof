@@ -1,3 +1,5 @@
+export * from './identity.ts'
+export * from './deployment.ts'
 export { Account, Keypair, StrKey } from '@stellar/stellar-sdk'
 export * from './types.ts'
 export * from './network.ts'

@@ -5,7 +5,7 @@ import { createApi } from '../../receipt-service/src/api.ts'
 import { capture } from '../../receipt-service/src/capture.ts'
 import { archive } from '../../receipt-service/src/archive.ts'
 import { checkBinary } from '../../receipt-service/src/exnode.ts'
-import { TESTNET } from '../../receipt-service/src/config.ts'
+import { TESTNET, receiptDeployment } from '../../receipt-service/src/config.ts'
 import { workOnce } from '../../receipt-service/src/worker.ts'
 import { delaySeconds } from '../../receipt-service/src/backoff.ts'
 import { LEASE_MS, type Job, type Lease, type ReceiptStore } from '../../receipt-service/src/store.ts'
@@ -112,7 +112,9 @@ export async function receiptStore(sql: postgres.Sql, epoch?: string): Promise<R
 }
 
 export async function hostedReceipts(sql: postgres.Sql, origin: string, signal: AbortSignal, deployment: {profile:string; checkout:string} = TESTNET) {
-  const profile = { ...TESTNET, profile: deployment.profile, checkout: deployment.checkout, exnode: process.env.EXNODE_PATH ?? resolve('bin/exnode') }
+  const enrolled = receiptDeployment(deployment.profile)
+  if (enrolled.checkout !== deployment.checkout) throw Error('Collector deployment mismatch')
+  const profile = Object.freeze({ ...enrolled, exnode: process.env.EXNODE_PATH ?? resolve('bin/exnode') })
   await checkBinary(profile.exnode, signal)
   const store = await receiptStore(sql, profile.profile)
   let wakeWaiter: (() => void) | null = null

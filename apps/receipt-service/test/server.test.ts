@@ -5,7 +5,7 @@ import { startServer } from '../src/server.ts'
 import { loadConfig } from '../src/config.ts'
 import { database, id, observed, bundle } from './fixture.ts'
 
-const origin = 'https://studio.example'
+const origin = 'https://stemproof.vercel.app'
 
 function request(port: number, path: string, method = 'GET', headers: Record<string, string> = {}, body?: string) {
   return new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }>(

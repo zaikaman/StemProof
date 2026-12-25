@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { receiptDeployment } from '../../apps/receipt-service/src/config.ts'
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { Buffer } from 'node:buffer'
@@ -397,13 +398,7 @@ describe('R1 payment recovery reproduction', () => {
       const worked = await workOnce(
         ws.v3HistStore,
         {
-          profile: HISTORICAL_ARRANGEMENT.epoch,
-          network: 'testnet',
-          rpc: 'https://unused.invalid',
-          passphrase: HISTORICAL_ARRANGEMENT.networkPassphrase,
-          checkout: HISTORICAL_ARRANGEMENT.checkout,
-          nativeSac: HISTORICAL_ARRANGEMENT.nativeSac,
-          archive: 'https://unused.invalid',
+          ...receiptDeployment(HISTORICAL_ARRANGEMENT.epoch),
           exnode: '/unused',
         },
         {
@@ -427,13 +422,7 @@ describe('R1 payment recovery reproduction', () => {
       const workedArchive = await workOnce(
         ws.v3HistStore,
         {
-          profile: HISTORICAL_ARRANGEMENT.epoch,
-          network: 'testnet',
-          rpc: 'https://unused.invalid',
-          passphrase: HISTORICAL_ARRANGEMENT.networkPassphrase,
-          checkout: HISTORICAL_ARRANGEMENT.checkout,
-          nativeSac: HISTORICAL_ARRANGEMENT.nativeSac,
-          archive: 'https://unused.invalid',
+          ...receiptDeployment(HISTORICAL_ARRANGEMENT.epoch),
           exnode: '/unused',
         },
         {
@@ -741,7 +730,7 @@ describe('R1 payment recovery reproduction', () => {
       // Buyer can still download original after unlisting (remap payer_wallet in isolated test DB for nonce signature check).
       await ws.sql`update license_orders set payer_wallet=${buyer.publicKey()} where order_id=${order.purchase.orderId}`
       const stemId = saved.ids[0]!
-      const nonceResp = await ws.v3HistApp.request('/api/v2/auth/nonce', {
+      const nonceResp = await ws.v2App.request('/api/v2/auth/nonce', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ wallet: buyer.publicKey(), action: 'download_original', resourceId: stemId }),
@@ -940,6 +929,7 @@ describe('R1 payment recovery reproduction', () => {
         sequence: v3AttemptFixture.sequence,
         minTime: v3AttemptFixture.minTime,
         maxTime: String(future),
+        archivedSorobanEntries: [],
         fresh: order.purchase.items.map(() => false),
         digest: saved.digest,
         profile: HISTORICAL_ARRANGEMENT.epoch,
@@ -959,6 +949,8 @@ describe('R1 payment recovery reproduction', () => {
         return v3AttemptFixture.envelopeXdr
       }
       const stellar = await import('@stemproof/stellar')
+      // Replay the period when the recorded deployment was still accepting new orders.
+      const activation = vi.spyOn(stellar, 'assertActive').mockImplementation(stellar.assertProfile)
       const inspectSpy = vi.spyOn(stellar, 'inspect').mockReturnValue({
         txHash: saved.txHash,
         envelopeXdr: v3AttemptFixture.envelopeXdr,
@@ -966,6 +958,7 @@ describe('R1 payment recovery reproduction', () => {
         sequence: v3AttemptFixture.sequence,
         minTime: v3AttemptFixture.minTime,
         maxTime: String(future),
+        archivedSorobanEntries: [],
       })
       try {
         await expect(
@@ -1086,6 +1079,7 @@ describe('R1 payment recovery reproduction', () => {
         expect(await ws.sql`select order_id from license_orders`).toHaveLength(1)
         expect(await ws.sql`select id from webhook_outbox`).toHaveLength(1)
       } finally {
+        activation.mockRestore()
         inspectSpy.mockRestore()
       }
     } finally {

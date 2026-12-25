@@ -52,6 +52,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../orders/db', () => ({ db: { orders: mocks.orders, transaction: mocks.transaction } }))
 vi.mock('@stemproof/stellar', () => ({
+  assertActive: vi.fn(),
   StrKey: { decodeEd25519PublicKey: () => new Uint8Array([1, 2, 3]) },
   marker: mocks.marker,
   recoverHash: mocks.recoverHash,
@@ -61,11 +62,13 @@ vi.mock('@stemproof/stellar', () => ({
   broadcast: mocks.broadcast,
   lookup: mocks.lookup,
   paymentSummary: mocks.paymentSummary,
+  verifiedNetworkHead: () => mocks.rpcHead(),
   rpcServer: () => ({ getLatestLedger: mocks.rpcHead }),
 }))
 vi.mock('@stemproof/generated/stemproof.js', () => ({
   checkRecipe: mocks.checkRecipe,
   validateOrder: mocks.validateOrder,
+  orderDigest: () => new Uint8Array([1]),
   renderMix: mocks.renderMix,
   editionDigest: mocks.editionDigest,
   DeliveryContext: mocks.deliveryContext,
@@ -88,6 +91,7 @@ vi.mock('../receipts/client', () => ({
 }))
 vi.mock('../receipts/verify', () => ({
   verifyReceipt: mocks.verifyReceipt,
+  trustSnapshot: vi.fn(),
   verifyOrderReceipt: mocks.verifyOrderReceipt,
 }))
 vi.mock('./api', () => ({
@@ -154,7 +158,7 @@ const policies = () => ({
 const journal = (overrides: Record<string, unknown> = {}) => ({
   account: 'GPAYER',
   txHash: 'txhash',
-  digest: 'digest',
+  digest: '01',
   expires: 1900000000,
   brief,
   mix: { tracks: [], clips: [] },
@@ -162,6 +166,7 @@ const journal = (overrides: Record<string, unknown> = {}) => ({
   order: {
     profile: 'profile',
     purchase: {
+      networkId: 'net', checkout: 'checkout', nativeSac: 'sac',
       payer: 'GPAYER',
       orderId: 'order-1',
       items: [
@@ -209,13 +214,13 @@ beforeEach(() => {
   mocks.marker.mockResolvedValue({ state: 'absent', closeTime: 0 })
   mocks.recoverHash.mockResolvedValue({ stage: 'confirmed', ledger: 10, txHash: 'txhash' })
   const future = String(Math.floor(Date.now() / 1000) + 900)
-  mocks.simulate.mockResolvedValue({ txHash: 'txhash', sequence: '1', minTime: '1', maxTime: future, feeStroops: '100', envelopeXdr: 'xdr' })
+  mocks.simulate.mockResolvedValue({ profile: 'profile', txHash: 'txhash', sequence: '1', minTime: '1', maxTime: future, feeStroops: '100', envelopeXdr: 'xdr' })
   mocks.checkFunding.mockResolvedValue({ ledger: 5, balance: '100' })
   mocks.inspect.mockReturnValue({ txHash: 'txhash', sequence: '1', minTime: '1', maxTime: future, feeStroops: '100' })
   mocks.broadcast.mockResolvedValue(undefined)
   mocks.lookup.mockResolvedValue({ stage: 'confirmed', ledger: 10, txHash: 'txhash' })
   mocks.rpcHead.mockResolvedValue({ sequence: 10 })
-  mocks.validateOrder.mockReturnValue('digest')
+  mocks.validateOrder.mockReturnValue('01')
   mocks.renderMix.mockReturnValue({ info: JSON.stringify({ hash: 'master-hash' }), free: vi.fn() })
   mocks.editionDigest.mockReturnValue(new Uint8Array([4, 5]))
   mocks.encodeArrangement.mockReturnValue(new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0]))
@@ -259,7 +264,7 @@ describe('catalog payment checkout and recovery', () => {
       '1900000000',
       true,
     )
-    expect(result).toMatchObject({ txHash: 'txhash', digest: 'digest', account: 'GPAYER' })
+    expect(result).toMatchObject({ txHash: 'txhash', digest: '01', account: 'GPAYER' })
     expect(mocks.orders.add).toHaveBeenCalledWith(expect.objectContaining({ txHash: 'txhash' }))
     expect(mocks.assertListed).toHaveBeenCalledTimes(2)
     expect(mocks.buildCheckoutItems).toHaveBeenCalledWith(
@@ -319,7 +324,7 @@ describe('catalog payment checkout and recovery', () => {
     expect(status).toHaveBeenCalledWith('The transaction expired without settling.')
 
     // Failed stage still reports then throws.
-    mocks.lookup.mockResolvedValueOnce({ stage: 'failed', ledger: 10 })
+    mocks.lookup.mockResolvedValueOnce({ txHash: 'txhash', stage: 'failed', ledger: 10 })
     await expect(recover(journal(), wallet, signal, show, status)).rejects.toThrow(
       'Transaction failed. No musician payouts settled.',
     )
@@ -370,7 +375,7 @@ describe('catalog payment checkout and recovery', () => {
     mocks.marker.mockResolvedValueOnce({ state: 'matching', ledger: 20 })
     mocks.recoverHash.mockResolvedValueOnce({ stage: 'confirmed', ledger: 20, txHash: 'txhash' })
     await recover(journal({ expires: 1 }), wallet, signal, show, status)
-    expect(mocks.recoverHash).toHaveBeenCalledWith(expect.anything(), 'digest', 20)
+    expect(mocks.recoverHash).toHaveBeenCalledWith(expect.anything(), '01', 20)
 
     // Aborted wait exits promptly.
     const controller = new AbortController()

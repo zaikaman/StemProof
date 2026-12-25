@@ -20,7 +20,8 @@ For hackathon audits, assume one operator using the project-controlled demo acco
 - Provide verifiable Stellar testnet or mainnet contract IDs or transaction hashes. Label the network and distinguish historical replay from live activity. Judges give no credit for unverifiable claims. Disclose incomplete work, respect licenses and protect private data. Never manipulate judging or fabricate or borrow evidence.
 
 <!-- SPECKIT START -->
-Use the [Marketplace Platform plan](specs/marketplace-platform/plan.md), [task checklist](specs/marketplace-platform/tasks.md) and [rehearsal](specs/marketplace-platform/quickstart.md) for the current feature increment.
+Use the [2026 Stellar & Dual-Network plan](specs/stellar-2026-dual-network/plan.md), [task checklist](specs/stellar-2026-dual-network/tasks.md) and [rehearsal](specs/stellar-2026-dual-network/quickstart.md) for the current feature increment (absorbs `specs/dual-network/plan.md`).
+Use the [Marketplace Platform plan](specs/marketplace-platform/plan.md), [task checklist](specs/marketplace-platform/tasks.md) and [rehearsal](specs/marketplace-platform/quickstart.md) for the completed marketplace baseline.
 Read the [v1 implementation plan](specs/verify-music-licenses/plan.md) for the technology stack, project structure, build sequence and validation gates.
 Use the [quickstart](specs/verify-music-licenses/quickstart.md) for PowerShell checks and the offline rehearsal.
 <!-- SPECKIT END -->

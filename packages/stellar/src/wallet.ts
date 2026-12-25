@@ -1,7 +1,8 @@
+import { inspect } from './inspect.ts'
 import { Keypair, Networks, StrKey, xdr } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { TESTNET } from './deployment.ts'
-import { checkNetwork, rpcServer } from './network.ts'
+import { assertActive, resolveProfile, verifiedNetworkHead, rpcServer } from './network.ts'
 import { CheckoutError, type WalletNetworkInfo } from './errors.ts'
 import { connectSessionWallet } from './sessionWallet.ts'
 
@@ -25,9 +26,23 @@ export interface Wallet {
   walletName: string
   sign(
     envelopeXdr: string,
-    reviewed?: { purchase: import('./types.ts').Purchase; candidate: import('./inspect.ts').Candidate },
+    reviewed: SigningContext,
   ): Promise<string>
   disconnect(): Promise<void>
+}
+
+export type SigningContext = Readonly<{
+  purchase: import('./types.ts').Purchase
+  candidate: import('./inspect.ts').Candidate
+}>
+
+export function signingPassphrase(account: string, envelope: string, { purchase, candidate }: SigningContext) {
+  const profile = resolveProfile(candidate.profile)
+  assertActive(profile, purchase)
+  if (account !== purchase.payer || candidate.envelopeXdr !== envelope)
+    throw new CheckoutError('ChangedTransaction')
+  inspect(purchase, envelope, profile, false, candidate)
+  return profile.networkPassphrase
 }
 
 export interface PayoutWallet extends Wallet {
@@ -253,7 +268,7 @@ export async function connectWallet(
     if (id !== generation || !StrKey.isValidEd25519PublicKey(account) || address !== account) {
       return new CheckoutError('WalletChanged')
     }
-    if (network.networkPassphrase !== Networks.TESTNET) {
+    if (network.networkPassphrase !== TESTNET.networkPassphrase) {
       return new CheckoutError('WalletChanged', {
         network: describeWalletNetwork(network.network, network.networkPassphrase),
       })
@@ -295,7 +310,7 @@ export async function connectWallet(
     if (!meta.supportsMessageSign) throw new CheckoutError('WalletRefused')
     await check()
     const signed = await module
-      .signMessage(message, { address: account, networkPassphrase: Networks.TESTNET })
+      .signMessage(message, { address: account, networkPassphrase: TESTNET.networkPassphrase })
       .catch(() => {
         throw new CheckoutError('WalletRefused')
       })
@@ -320,12 +335,13 @@ export async function connectWallet(
       const value = await balance()
       return value !== null && BigInt(value) > 0n
     },
-    async sign(envelopeXdr) {
+    async sign(envelopeXdr, reviewed) {
+      const networkPassphrase = signingPassphrase(account, envelopeXdr, reviewed)
       await check()
       const signed = await kit
         .signTransaction(envelopeXdr, {
           address: account,
-          networkPassphrase: Networks.TESTNET,
+          networkPassphrase,
         })
         .catch(() => {
           throw new CheckoutError('WalletRefused')
@@ -350,7 +366,7 @@ export async function testnetBalance(account: string) {
       accountId: Keypair.fromPublicKey(account).xdrAccountId(),
     }),
   )
-  const [, { entries }] = await Promise.all([checkNetwork(server, TESTNET), server.getLedgerEntries(key)])
+  const [, { entries }] = await Promise.all([verifiedNetworkHead(server, TESTNET), server.getLedgerEntries(key)])
 
   const entry = entries[0]?.val
   return entry?.type === 'account' ? entry.account.balance.toString() : null

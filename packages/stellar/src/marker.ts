@@ -1,6 +1,6 @@
 import { Account, Address, Contract, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
-import { assertProfile, checkNetwork, resolveProfile, rpcServer } from './network.ts'
+import { assertProfile, contractKeys, readArchivedEntries, resolveProfile, rpcServer, verifiedDeployment } from './network.ts'
 import type { SignedOrder } from './types.ts'
 
 export type MarkerResult = { state: 'unknown' } | { state: 'conflict' } |
@@ -17,7 +17,8 @@ export async function marker(order: SignedOrder, digest: string): Promise<Marker
     const { payer, orderId, checkout } = order.purchase
     if (![orderId, digest].every(s => /^[a-f0-9]{64}$/.test(s))) return unknown
     const server = rpcServer(profile)
-    const first = await checkNetwork(server, profile)
+    const deployment = await verifiedDeployment(server, profile)
+    const first = deployment.head.sequence
     const address = new Address(payer).toScVal()
     const id = nativeToScVal(Buffer.from(orderId, 'hex'))
     const operation = new Contract(checkout).call('settled', address, id)
@@ -27,14 +28,31 @@ export async function marker(order: SignedOrder, digest: string): Promise<Marker
       fee: '100', networkPassphrase: profile.networkPassphrase,
     }).addOperation(operation).setTimeout(60).build()
     const sim = await server.simulateTransaction(tx)
-    if (!rpc.Api.isSimulationSuccess(sim) || 'restorePreamble' in sim || !sim.result ||
+    if (!rpc.Api.isSimulationSuccess(sim) ||
+        ('restorePreamble' in sim && sim.restorePreamble !== undefined) || !sim.result ||
         !Number.isInteger(sim.latestLedger) || sim.latestLedger < first) return unknown
-    const key = xdr.ScVal.scvVec([nativeToScVal('Order', { type: 'symbol' }), address, id])
-    const target = new Address(checkout).toScAddress().toXDR('base64')
-    if (sim.transactionData.getReadWrite().length || !sim.transactionData.getReadOnly().some(entry =>
-      entry.type === 'contractData' && entry.contractData.durability.name === 'persistent' &&
-      entry.contractData.contract.toXDR('base64') === target &&
-      entry.contractData.key.toXDR('base64') === key.toXDR('base64'))) return unknown
+    const archived = readArchivedEntries(sim.transactionData.build(), profile.protocol)
+    const { instanceKey, codeKey } = contractKeys(profile)
+    const orderKey = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+      contract: new Address(checkout).toScAddress(),
+      key: xdr.ScVal.scvVec([nativeToScVal('Order', { type: 'symbol' }), address, id]),
+      durability: xdr.ContractDataDurability.persistent,
+    }))
+    const orderB64 = orderKey.toXDR('base64')
+    const instanceB64 = instanceKey.toXDR('base64')
+    const codeB64 = codeKey.toXDR('base64')
+    const archivedSet = new Set(archived.keys)
+    const allowedReadWrite = new Set([orderB64, instanceB64, codeB64])
+    // On Protocol 23+/30, readWrite may contain only automatically restored keys for this contract.
+    if (sim.transactionData.getReadWrite().some(entry => {
+      const encoded = entry.toXDR('base64')
+      return !archivedSet.has(encoded) || !allowedReadWrite.has(encoded)
+    })) return unknown
+    if (archivedSet.has(instanceB64) !== (deployment.instance === 'archived') ||
+        archivedSet.has(codeB64) !== (deployment.code === 'archived')) return unknown
+    const consulted = sim.transactionData.getReadOnly().some(entry => entry.toXDR('base64') === orderB64) ||
+      archivedSet.has(orderB64)
+    if (!consulted) return unknown
 
     const value = sim.result.retval
     if (value.type === 'scvVoid') {

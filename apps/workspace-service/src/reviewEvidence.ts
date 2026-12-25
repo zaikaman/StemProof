@@ -1,4 +1,4 @@
-import { ARRANGEMENT as current, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET as policy, arrangementProfile } from '../../../packages/stellar/src/deployment.ts'
 import { readFileSync } from 'node:fs'
 import type postgres from 'postgres'
 import { review, verifiedDelivery } from '../../../generated/stemproof.js'
@@ -6,7 +6,6 @@ import type { Metadata } from './reviewInput.ts'
 import { limits } from '../../../packages/protocolLimits.ts'
 
 const validators = readFileSync(new URL('../../../fixtures/trust/validators.toml', import.meta.url), 'utf8')
-const policy = JSON.parse(readFileSync(new URL('../../../fixtures/trust/policy.json', import.meta.url), 'utf8'))
 const enrollment = readFileSync(
   new URL('../../../fixtures/receipts/arrangement/policy.json', import.meta.url),
   'utf8',
@@ -27,10 +26,11 @@ export async function licensed(
     if (typeof kit.policy !== 'string' || Buffer.byteLength(kit.policy) > limits.record) return
     const setup = JSON.parse(kit.policy)
     if (m.multitrack) {
-      const ARRANGEMENT = setup.epoch === previous.epoch ? previous : current
+      const ARRANGEMENT = arrangementProfile(setup.epoch)
       if (
         !master ||
         kit.validators !== validators ||
+        setup.protocol !== ARRANGEMENT.protocol ||
         setup.checkout !== ARRANGEMENT.checkout ||
         setup.epoch !== ARRANGEMENT.epoch ||
         setup.deploymentWasmHash !== ARRANGEMENT.deploymentWasmHash ||
@@ -56,6 +56,8 @@ export async function licensed(
     }
     if (
       kit.validators !== validators ||
+      setup.firstLedger !== policy.firstLedger ||
+      setup.protocol !== policy.protocol ||
       setup.checkout !== policy.checkout ||
       setup.epoch !== policy.epoch ||
       setup.networkPassphrase !== policy.networkPassphrase ||

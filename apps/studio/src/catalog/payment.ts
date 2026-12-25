@@ -14,6 +14,7 @@ import {
 import {
   checkRecipe,
   validateOrder,
+  orderDigest,
   renderMix,
   editionDigest,
 } from '@stemproof/generated/stemproof.js'
@@ -21,7 +22,7 @@ import { encodeArrangement } from '../timeline/recipe'
 import { randomId, type Arrangement } from '../orders/project'
 import { cut, SIX_SECONDS } from '../recut/cut'
 import { ReceiptClient, ReceiptError, type ReceiptStatus } from '../receipts/client'
-import { verifyOrderReceipt, verifyReceipt } from '../receipts/verify'
+import { trustSnapshot, verifyOrderReceipt, verifyReceipt } from '../receipts/verify'
 import {
   OrderMaterializeError,
   assertListed,
@@ -35,7 +36,7 @@ import {
   trust,
   type Stem,
 } from './api'
-import { submitCheckout, type SubmissionStage } from './submitCheckout'
+import { assertPaymentAttempt, submitCheckout, type SubmissionStage } from './submitCheckout'
 import { write } from '../export/validate'
 import type { Mode } from '../export/eligibility'
 import { resolveCheckoutBrief, type Brief } from './brief'
@@ -106,7 +107,7 @@ export async function checkout(
   if (stems.some(s => BigInt(brief.useAt) < BigInt(s.grant.validFrom) || BigInt(brief.useAt) >= BigInt(s.grant.validUntil)))
     throw Error("The client brief's intended use date must fall inside every recording's license window.")
   await assertListed(stems)
-  const setup = await trust()
+  const setup = await trust(TESTNET)
   const recipe = encodeArrangement(mix, 0)
   const flags = stems.map((s) => s.grant.allowedFlags & (recuts ? 127 : 63))
   checkRecipe(
@@ -199,6 +200,14 @@ export async function recover(
   status: (s: string) => void,
 ) {
   const { order, txHash, digest, setup } = j
+  trustSnapshot(TESTNET, setup)
+  assertPaymentAttempt(j, j.attempt)
+  const { purchase } = order
+  if (order.profile !== TESTNET.epoch || purchase.networkId !== TESTNET.networkId ||
+      purchase.checkout !== TESTNET.checkout || purchase.nativeSac !== TESTNET.nativeSac ||
+      j.account !== purchase.payer || wallet.account !== purchase.payer ||
+      hex(orderDigest(enc(purchase))) !== digest)
+    throw Error('Check the paying wallet and order.')
   const collector = new ReceiptClient(location.origin)
   const wait = (delay = 5000) =>
     new Promise<void>((resolve, reject) => {
@@ -292,6 +301,7 @@ export async function recover(
       throw error
     })
     const rpc = await lookup(order, txHash, digest, signal)
+    assertPaymentAttempt(j, rpc)
     const cat = await checkCatalog()
     const captured =
       existingJob &&
@@ -325,6 +335,7 @@ export async function recover(
       status('Checking the ledger. Keep this order reference and avoid paying again.')
       attempt = (await lookup(order, txHash, digest, signal)) ?? undefined
       if (attempt) {
+        assertPaymentAttempt(j, attempt)
         paymentSummary(order, attempt, digest)
         settledLedger = attempt.ledger ?? settledLedger
         await orders.update(txHash, { attempt, ...(settledLedger !== undefined ? { ledger: settledLedger } : {}) })
@@ -391,6 +402,7 @@ export async function recover(
           if (recovered.txHash !== txHash) {
             throw Error('Payment mismatch detected for this order. Keep transaction hash ' + txHash + ' and do not pay again.')
           }
+          assertPaymentAttempt(j, recovered)
           attempt = recovered
           paymentSummary(order, attempt, digest)
           settledLedger = attempt.ledger ?? saved.ledger
@@ -430,7 +442,7 @@ export async function recover(
     }
     if (collectorJob && collectorJob.state !== 'available' && collectorJob.state !== 'blocked') {
       const head = await import('@stemproof/stellar')
-        .then((m) => m.rpcServer(TESTNET).getLatestLedger())
+        .then((m) => m.verifiedNetworkHead(m.rpcServer(TESTNET), TESTNET))
         .catch(() => null)
       const checkpoint = Math.floor((((attempt?.ledger ?? settledLedger ?? 0) + 1) / 64)) * 64 + 63
       const left = head ? Math.max(0, checkpoint - head.sequence) : 0

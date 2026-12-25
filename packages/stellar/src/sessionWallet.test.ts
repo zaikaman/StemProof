@@ -1,5 +1,6 @@
+import { signingFixture } from './signingFixture.test-support.ts'
 import 'fake-indexeddb/auto'
-import { Account, Keypair, Networks, Transaction, TransactionBuilder, Operation } from '@stellar/stellar-sdk'
+import { Keypair, Networks, Transaction } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { connectSessionWallet, hasSessionWallet, resetSessionWallet } from './sessionWallet.ts'
@@ -7,7 +8,7 @@ import { connectSessionWallet, hasSessionWallet, resetSessionWallet } from './se
 const network = vi.hoisted(() => ({ balance: '0' as string | null }))
 vi.mock('./network.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./network.ts')>()),
-  checkNetwork: vi.fn(async () => 1),
+  verifiedNetworkHead: vi.fn(async () => 1),
   rpcServer: vi.fn(() => ({
     getLedgerEntries: vi.fn(async () => ({
       entries:
@@ -34,20 +35,9 @@ describe('Testnet Session Wallet', () => {
     expect(second.account).toBe(first.account)
 
     // Verify transaction signature using Stellar SDK Keypair.verify
-    const unsigned = new TransactionBuilder(new Account(second.account, '42'), {
-      fee: '100',
-      networkPassphrase: Networks.TESTNET,
-      timebounds: { minTime: 1, maxTime: 1000 },
-    })
-      .addOperation(
-        Operation.payment({
-          destination: Keypair.random().publicKey(),
-          asset: (await import('@stellar/stellar-sdk')).Asset.native(),
-          amount: '1',
-        }),
-      )
-      .build()
-    const signedXdr = await second.sign(unsigned.toXDR())
+    const [unsigned, context] = signingFixture(second.account)
+    await expect(second.sign(unsigned, { ...context, candidate: { ...context.candidate, profile: 'mainnet' } })).rejects.toThrow()
+    const signedXdr = await second.sign(unsigned, context)
     const signedTx = new Transaction(signedXdr, Networks.TESTNET)
     expect(signedTx.signatures).toHaveLength(1)
     expect(

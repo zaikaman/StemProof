@@ -1,5 +1,5 @@
 import { appliedAttempt } from './lookup.ts'
-import { assertProfile, checkNetwork, resolveProfile, rpcServer } from './network.ts'
+import { assertProfile, resolveProfile, rpcServer, verifiedNetworkHead } from './network.ts'
 import type { Attempt, SignedOrder } from './types.ts'
 
 /** Called only for a matching marker. Never reuse an ID if history has
@@ -10,7 +10,7 @@ export async function recoverHash(order: SignedOrder, digest: string, ledger: nu
     assertProfile(profile, order.purchase)
     if (!Number.isInteger(ledger) || ledger < profile.firstLedger || ledger > 0xffffffff) return null
     const server = rpcServer(profile)
-    if (ledger > await checkNetwork(server, profile)) return null
+    if (ledger > (await verifiedNetworkHead(server, profile)).sequence) return null
     let cursor = ''
     let match: Attempt | null = null
     const limit = 100

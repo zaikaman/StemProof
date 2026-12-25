@@ -1,65 +1,236 @@
-import { Asset, Networks, hash, rpc } from '@stellar/stellar-sdk'
+import { Address, Asset, Networks, hash, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
-import { TESTNET, ARRANGEMENT, HISTORICAL_ARRANGEMENT } from './deployment.ts'
+import { DEPLOYMENTS, type Profile } from './deployment.ts'
+import { NETWORKS, TESTNET_RPC } from './identity.ts'
 import { CheckoutError } from './errors.ts'
 import type { Purchase } from './types.ts'
 
-export type Profile = Readonly<{[K in keyof typeof TESTNET]: typeof TESTNET[K] extends number ? number : string}>
+export type { Profile } from './deployment.ts'
+
+function requireTrusted(value: unknown): asserts value {
+  if (!value) throw new CheckoutError('UntrustedNetwork')
+}
+
+const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex')
+const passphrases = { testnet: Networks.TESTNET, mainnet: Networks.PUBLIC }
+for (const network of Object.values(NETWORKS)) {
+  const passphrase = passphrases[network.network]
+  requireTrusted(passphrase === network.networkPassphrase &&
+    hex(hash(Buffer.from(passphrase))) === network.networkId &&
+    Asset.native().contractId(passphrase) === network.nativeSac)
+}
 
 export function resolveProfile(epoch: string): Profile {
-  if ((epoch !== TESTNET.epoch && epoch !== ARRANGEMENT.epoch && epoch !== HISTORICAL_ARRANGEMENT.epoch) || Networks.TESTNET !== TESTNET.networkPassphrase ||
-      Asset.native().contractId(Networks.TESTNET) !== TESTNET.nativeSac ||
-      Buffer.from(hash(Buffer.from(Networks.TESTNET))).toString('hex') !== TESTNET.networkId)
-    throw new CheckoutError('UntrustedNetwork')
-  if (epoch === HISTORICAL_ARRANGEMENT.epoch) return HISTORICAL_ARRANGEMENT
-  return epoch === ARRANGEMENT.epoch ? ARRANGEMENT : TESTNET
+  const record = DEPLOYMENTS.find(p => p.epoch === epoch)
+  requireTrusted(record)
+  return record
 }
 
 export function assertProfile(profile: Profile, order?: Purchase) {
-  const enrolled = resolveProfile(profile.epoch)
-  if ((Object.keys(enrolled) as (keyof Profile)[]).some(key=>profile[key] !== enrolled[key]) ||
-      (order && (order.networkId !== enrolled.networkId || order.checkout !== enrolled.checkout ||
-        order.nativeSac !== enrolled.nativeSac))) throw new CheckoutError('UntrustedNetwork')
+  const record = resolveProfile(profile.epoch)
+  requireTrusted((Object.keys(record) as (keyof Profile)[]).every(key => profile[key] === record[key]))
+  if (order) requireTrusted(order.networkId === record.networkId && order.checkout === record.checkout &&
+    order.nativeSac === record.nativeSac)
 }
 
-let cachedServer: rpc.Server | undefined
+export function assertActive(profile: Profile, order?: Purchase) {
+  assertProfile(profile, order)
+  requireTrusted(profile.status === 'active')
+}
 
+// A transport shares its budget and outage state only within one approved endpoint revision.
+// An outage is surfaced to the caller. Never retry a submission behind the journal.
+const transports = new Map<string, rpc.Server>()
 export function rpcServer(profile: Profile) {
   assertProfile(profile)
-  return (cachedServer ??= new rpc.Server(TESTNET.rpcUrl, {timeout: 10000}))
+  const { url, revision } = TESTNET_RPC
+  requireTrusted(profile.network === 'testnet' && profile.rpcUrl === url && new URL(url).protocol === 'https:')
+  const key = JSON.stringify([profile.networkId, url, revision])
+  const existing = transports.get(key)
+  if (existing) {
+    requireTrusted(existing.serverURL.href === new URL(url).href)
+    return existing
+  }
+  const server = new rpc.Server(url, { timeout: 10000 })
+  server.httpClient.defaults.maxRedirects = 0
+  let reset = 0, remaining = 0, failures = 0, blockedUntil = 0
+  server.httpClient.interceptors.request.use(config => {
+    const now = Date.now()
+    if (now >= reset) {
+      reset = now + 1000
+      remaining = 100
+    }
+    requireTrusted(now >= blockedUntil && remaining-- > 0 && server.serverURL.href === new URL(url).href)
+    return config
+  })
+  server.httpClient.interceptors.response.use(response => {
+    failures = 0
+    return response
+  }, error => {
+    if (!(error instanceof CheckoutError) && ++failures >= 3) {
+      blockedUntil = Date.now() + 10000
+      failures = 0
+    }
+    throw error
+  })
+  transports.set(key, server)
+  return server
 }
 
-type LedgerInfo = {sequence:number, protocolVersion:string|number, closeTime:string|number}
-type NetworkReader = {
-  getNetwork(): Promise<{passphrase:string,protocolVersion:string|number}>
-  getLatestLedger(): Promise<LedgerInfo>
+type Head = rpc.Api.GetLatestLedgerResponse
+type NetworkReader = Pick<rpc.Server, 'getNetwork' | 'getHealth' | 'getLatestLedger' | 'getLedgerEntries'>
+
+export function checkLedger(profile: Profile, ledger: Head) {
+  assertProfile(profile)
+  const header = ledger.headerXdr
+  requireTrusted(Number.isSafeInteger(ledger.sequence) && ledger.sequence >= profile.firstLedger &&
+    String(ledger.protocolVersion) === String(profile.protocol) &&
+    Number.isSafeInteger(Number(ledger.closeTime)) && Math.abs(Number(ledger.closeTime) - Date.now()/1000) <= 60 &&
+    header.ledgerSeq === ledger.sequence && header.ledgerVersion === profile.protocol &&
+    String(header.scpValue.closeTime) === String(ledger.closeTime) &&
+    hex(hash(header.toXDR())) === ledger.id)
 }
 
-export function checkLedger(profile: Profile, ledger: LedgerInfo) {
-  if (!Number.isSafeInteger(ledger.sequence) || ledger.sequence < profile.firstLedger ||
-      String(ledger.protocolVersion) !== String(profile.protocol) ||
-      !Number.isSafeInteger(Number(ledger.closeTime)) ||
-      Math.abs(Number(ledger.closeTime)-Date.now()/1000) > 60)
-    throw new CheckoutError('UntrustedNetwork')
+async function checkpoint(head: Head) {
+  // Check the parent to allow Horizon one ledger of ingestion latency.
+  const sequence = head.sequence - 1
+  const response = await fetch(TESTNET_RPC.checkpoint + sequence, {
+    redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10000),
+  })
+  requireTrusted(response.ok)
+  const record = await response.json()
+  requireTrusted(record.sequence === sequence && record.hash === hex(head.headerXdr.previousLedgerHash.value))
+}
+
+export const MIN_AUTO_RESTORE_PROTOCOL = 23
+
+export type EntryLifetime = 'active' | 'archived'
+export interface DeploymentState {
+  head: Head
+  instance: EntryLifetime
+  code: EntryLifetime
+  archivedEntries: readonly ('instance' | 'code')[]
+}
+export interface ArchivedEntries {
+  indices: number[]
+  keys: string[]
+}
+
+export function contractKeys(profile: Profile) {
+  const instanceKey = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+    contract: new Address(profile.checkout).toScAddress(), key: xdr.ScVal.scvLedgerKeyContractInstance(),
+    durability: xdr.ContractDataDurability.persistent,
+  }))
+  const codeKey = xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({
+    hash: Buffer.from(profile.deploymentWasmHash, 'hex'),
+  }))
+  return { instanceKey, codeKey }
+}
+
+/** Validate SorobanTransactionData automatic-restoration indices against readWrite keys. */
+export function readArchivedEntries(data: xdr.SorobanTransactionData, protocol: number): ArchivedEntries {
+  if (data.ext.type === 'v0') return { indices: [], keys: [] }
+  requireTrusted(data.ext.type === 'resourceExt' &&
+    Number.isSafeInteger(protocol) && protocol >= MIN_AUTO_RESTORE_PROTOCOL)
+  const raw = data.ext.value.archivedSorobanEntries
+  requireTrusted(Array.isArray(raw) && raw.length > 0)
+  const readWrite = data.resources.footprint.readWrite
+  const keys: string[] = []
+  let prev = -1
+  for (const idx of raw) {
+    requireTrusted(Number.isSafeInteger(idx) && idx > prev && idx < readWrite.length)
+    const key = readWrite[idx]!
+    requireTrusted(key.type === 'contractCode' ||
+      (key.type === 'contractData' && key.value.durability.name === 'persistent'))
+    keys.push(key.toXDR('base64'))
+    prev = idx
+  }
+  return { indices: [...raw], keys }
+}
+
+async function contract(server: NetworkReader, profile: Profile, sequence: number): Promise<Omit<DeploymentState, 'head'>> {
+  const { instanceKey, codeKey } = contractKeys(profile)
+  const rows = await server.getLedgerEntries(instanceKey, codeKey)
+  requireTrusted(Number.isSafeInteger(rows.latestLedger) && Math.abs(rows.latestLedger - sequence) <= 5)
+  requireTrusted(Array.isArray(rows.entries) && rows.entries.length === 2)
+  const minLive = Math.max(sequence, rows.latestLedger)
+  const allowArchived = Number.isSafeInteger(profile.protocol) && profile.protocol >= MIN_AUTO_RESTORE_PROTOCOL
+  function readEntry(key: xdr.LedgerKey, minModified: number): { val: xdr.LedgerEntryData; lifetime: EntryLifetime } {
+    const encoded = key.toXDR('base64')
+    const matches = rows.entries.filter(e => e.key.toXDR('base64') === encoded)
+    requireTrusted(matches.length === 1)
+    const row = matches[0]!
+    const ttl = row.liveUntilLedgerSeq
+    requireTrusted(Number.isSafeInteger(ttl) && ttl! >= 0 && ttl! <= 0xffffffff)
+    requireTrusted(Number.isSafeInteger(row.lastModifiedLedgerSeq) &&
+      row.lastModifiedLedgerSeq! >= minModified && row.lastModifiedLedgerSeq! <= minLive)
+    if (ttl === 0) {
+      requireTrusted(allowArchived)
+      return { val: row.val, lifetime: 'archived' }
+    }
+    requireTrusted(ttl! > minLive)
+    return { val: row.val, lifetime: 'active' }
+  }
+  const code = readEntry(codeKey, 1)
+  requireTrusted(code.val.type === 'contractCode' && hex(code.val.value.hash.value) === profile.deploymentWasmHash &&
+    hex(hash(code.val.value.code)) === profile.deploymentWasmHash)
+  const instance = readEntry(instanceKey, profile.firstLedger)
+  requireTrusted(instance.val.type === 'contractData' &&
+    instance.val.value.contract.toXDR('base64') === new Address(profile.checkout).toScAddress().toXDR('base64') &&
+    instance.val.value.key.toXDR('base64') === xdr.ScVal.scvLedgerKeyContractInstance().toXDR('base64') &&
+    instance.val.value.durability.name === 'persistent' &&
+    instance.val.value.val.type === 'scvContractInstance')
+  const { executable, storage } = instance.val.value.val.value
+  const nativeKey = xdr.ScVal.scvVec([nativeToScVal('Native', { type: 'symbol' })]).toXDR('base64')
+  const native = storage?.filter(entry => entry.key.toXDR('base64') === nativeKey)
+  requireTrusted(executable.type === 'contractExecutableWasm' &&
+    hex(executable.value.value) === profile.deploymentWasmHash && native?.length === 1 &&
+    native[0]!.val.toXDR('base64') === new Address(profile.nativeSac).toScVal().toXDR('base64'))
+  const archivedEntries: ('instance' | 'code')[] = []
+  if (instance.lifetime === 'archived') archivedEntries.push('instance')
+  if (code.lifetime === 'archived') archivedEntries.push('code')
+  return { instance: instance.lifetime, code: code.lifetime, archivedEntries }
+}
+
+export async function verifiedNetworkHead(server: NetworkReader, profile: Profile) {
+  assertProfile(profile)
+  const [network, health, head] = await Promise.all([
+    server.getNetwork(), server.getHealth(), server.getLatestLedger(),
+  ])
+  requireTrusted(network.passphrase === profile.networkPassphrase &&
+    String(network.protocolVersion) === String(profile.protocol))
+  checkLedger(profile, head)
+  requireTrusted(health.status === 'healthy' && Number.isSafeInteger(health.oldestLedger) &&
+    Number.isSafeInteger(health.latestLedger) && Number.isSafeInteger(health.ledgerRetentionWindow) &&
+    health.oldestLedger > 0 && health.oldestLedger <= Math.min(head.sequence, health.latestLedger) &&
+    health.latestLedger - health.oldestLedger <= health.ledgerRetentionWindow &&
+    health.ledgerRetentionWindow > 0 && Math.abs(health.latestLedger - head.sequence) <= 5)
+  await checkpoint(head)
+  return head
+}
+
+export async function verifiedDeployment(server: NetworkReader, profile: Profile): Promise<DeploymentState> {
+  const head = await verifiedNetworkHead(server, profile)
+  const state = await contract(server, profile, head.sequence)
+  return { head, ...state }
+}
+
+export async function verifiedHead(server: NetworkReader, profile: Profile) {
+  return (await verifiedDeployment(server, profile)).head
 }
 
 export async function checkNetwork(server: NetworkReader, profile: Profile) {
-  assertProfile(profile)
-  const [network,ledger] = await Promise.all([server.getNetwork(),server.getLatestLedger()])
-  if (network.passphrase !== profile.networkPassphrase || String(network.protocolVersion) !== String(profile.protocol))
-    throw new CheckoutError('UntrustedNetwork')
-  checkLedger(profile, ledger)
-  return ledger.sequence
+  return (await verifiedHead(server, profile)).sequence
 }
 
 export function testnetTxUrl(txHash: string): string {
-  return 'https://stellar.expert/explorer/testnet/tx/' + encodeURIComponent(txHash.trim())
+  return NETWORKS.testnet.explorer + 'tx/' + encodeURIComponent(txHash.trim())
 }
 
 export function testnetAccountUrl(account: string): string {
-  return 'https://stellar.expert/explorer/testnet/account/' + encodeURIComponent(account.trim())
+  return NETWORKS.testnet.explorer + 'account/' + encodeURIComponent(account.trim())
 }
 
 export function testnetContractUrl(contractId: string): string {
-  return 'https://lab.stellar.org/r/testnet/contract/' + encodeURIComponent(contractId.trim())
+  return NETWORKS.testnet.lab + encodeURIComponent(contractId.trim())
 }

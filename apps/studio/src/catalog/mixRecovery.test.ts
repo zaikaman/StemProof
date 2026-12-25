@@ -1,3 +1,5 @@
+import { trustSnapshot } from '../receipts/verify'
+import { ARRANGEMENT, HISTORICAL_ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -33,6 +35,12 @@ test('encrypted multitrack recovery retains the historical purchase, requires th
     artists: purchase.items.map((_: unknown, i: number) => 'Artist ' + (i + 1)),
     titles: purchase.items.map((_: unknown, i: number) => 'Recording ' + (i + 1)),
   }
+  const snapshot = trustSnapshot(HISTORICAL_ARRANGEMENT, saved.setup)
+  expect(() => trustSnapshot(ARRANGEMENT, saved.setup)).toThrow()
+  expect(() => trustSnapshot(HISTORICAL_ARRANGEMENT, {
+    ...saved.setup, snapshot, policy: new Uint8Array([...saved.setup.policy, 32]),
+  })).toThrow()
+  saved.setup.snapshot = snapshot
   const scope = { client: '', campaign: '', brief: saved.brief }
   const { ids, recipe } = saved
   expect(matchesOrder(scope, ids, recipe, saved)).toBe(true)

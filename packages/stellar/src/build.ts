@@ -1,4 +1,3 @@
-import { TESTNET } from './deployment.ts'
 import {
   Account,
   Address,
@@ -11,7 +10,7 @@ import {
 import { Buffer } from 'buffer'
 import { Client, type StandingItem } from './generated/checkout.ts'
 import { CheckoutError } from './errors.ts'
-import { assertProfile, type Profile } from './network.ts'
+import { assertActive, assertProfile, type Profile } from './network.ts'
 import type { Purchase } from './types.ts'
 
 function bytes(value: string, length = 32) {
@@ -41,13 +40,13 @@ function authorize(call: xdr.InvokeContractArgs, children: xdr.SorobanAuthorized
 /** Encode the reviewed public order independently of any wallet or simulation output. */
 export function checkoutOperation(p: Purchase, profile: Profile) {
   assertProfile(profile, p)
-  return encodeCheckout(p,profile,profile.epoch !== TESTNET.epoch)
+  return encodeCheckout(p,profile,profile.family === 'arrangement')
 }
 
 function encodeCheckout(p: Purchase, profile: Profile, multi: boolean) {
   if (
     !StrKey.isValidEd25519PublicKey(p.payer) ||
-    (multi ? p.items.length < 1 || p.items.length > 16 : p.items.length !== 3) ||
+    p.items.length < profile.minLicenses || p.items.length > profile.maxLicenses ||
     new Set(p.items.map((i) => i.source)).size !== p.items.length
   )
     throw new CheckoutError('InvalidItems')
@@ -67,9 +66,9 @@ function encodeCheckout(p: Purchase, profile: Profile, multi: boolean) {
       !/^(0|[1-9]\d{0,19})$/.test(i.validFrom) ||
       BigInt(i.validFrom) >= positive(i.validUntil) ||
       i.useCode !== 1 ||
-      !Number.isInteger(i.allowedFlags) || i.allowedFlags < 0 || i.allowedFlags > (multi ? 2047 : 255) ||
-      !Number.isInteger(i.grantedFlags) || i.grantedFlags < 0 || i.grantedFlags > (multi ? 1023 : 255) ||
-      (i.allowedFlags >= 1024 && (selfOwned || i.price !== i.minPrice ||
+      !Number.isInteger(i.allowedFlags) || i.allowedFlags < 0 || i.allowedFlags > profile.allowedFlags ||
+      !Number.isInteger(i.grantedFlags) || i.grantedFlags < 0 || i.grantedFlags > profile.grantedFlags ||
+      (i.allowedFlags >= 1024 && (!profile.privateOffers || selfOwned || i.price !== i.minPrice ||
         i.grantedFlags !== (i.allowedFlags & 1023) || i.musician !== Buffer.from(StrKey.decodeEd25519PublicKey(i.payee)).toString('hex')))
     )
       throw new CheckoutError('InvalidItems')
@@ -142,6 +141,7 @@ function encodeCheckout(p: Purchase, profile: Profile, multi: boolean) {
 }
 
 export function build(p: Purchase, account: Account, profile: Profile, now = Math.floor(Date.now() / 1000)) {
+  assertActive(profile, p)
   if (account.accountId() !== p.payer) throw new CheckoutError('Unauthorized')
   const operation = checkoutOperation(p, profile)
   if (p.items.some((i) => Number(i.validFrom) > now)) throw new CheckoutError('NotYetValid')

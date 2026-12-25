@@ -4,7 +4,7 @@ import { database, id, tx, day, bundle, observed } from './fixture.ts'
 import { loadConfig } from '../src/config.ts'
 
 const path = '/v1/receipts/' + id + '/' + tx
-const origin = 'https://studio.example'
+const origin = 'https://stemproof.vercel.app'
 function setup(limit = 100) {
   const { store, open } = database()
   const logs: string[] = []

@@ -51,9 +51,9 @@ test('stereo listing and repeated musician keep originals private and grants ind
     expect(listings[0].grant).not.toHaveProperty('slot')
     const before=hex(wasm.licenseOrderDigest(encode(order)))
     expect(checkoutOperation(order,deployment).toXDR().length).toBeGreaterThan(0)
-    order.items.reverse().forEach((item,i)=>{item.slot=i})
+    order.items.reverse().forEach((item,slot)=>{order.items[slot]={...item,slot}})
     expect(hex(wasm.licenseOrderDigest(encode(order)))).not.toBe(before)
-    order.items[0]!.source=order.items[1]!.source
+    order.items[0]={...order.items[0]!,source:order.items[1]!.source}
     expect(()=>wasm.licenseOrderDigest(encode(order))).toThrow()
     expect(()=>checkoutOperation(order,deployment)).toThrow()
   } finally { await db.close() }

@@ -1004,8 +1004,8 @@ test('hosted receipts runs the API with a notifying store and worker lifecycle',
       .mockResolvedValueOnce(false)
     const controller = new AbortController()
     const api = await hostedReceipts(sql, origin, controller.signal, {
-      profile: 'profile-h',
-      checkout: 'checkout-h',
+      profile: ARRANGEMENT.epoch,
+      checkout: ARRANGEMENT.checkout,
     })
     expect(checkBinary).toHaveBeenCalled()
     expect((await api.request('/ready')).status).toBe(200)
@@ -1014,7 +1014,7 @@ test('hosted receipts runs the API with a notifying store and worker lifecycle',
     await vi.waitFor(() => expect(workOnce).toHaveBeenCalledTimes(2))
     await Promise.resolve()
     const hash = 'e'.repeat(64)
-    const registered = await api.request('/v1/receipts/profile-h/' + hash, {
+    const registered = await api.request('/v1/receipts/' + ARRANGEMENT.epoch + '/' + hash, {
       method: 'PUT',
       headers: { Origin: origin },
     })
@@ -1034,8 +1034,8 @@ test('hosted receipts runs the API with a notifying store and worker lifecycle',
       return false
     })
     const second = await hostedReceipts(sql, origin, secondController.signal, {
-      profile: 'profile-h',
-      checkout: 'checkout-h',
+      profile: ARRANGEMENT.epoch,
+      checkout: ARRANGEMENT.checkout,
     })
     expect((await second.request('/ready')).status).toBe(200)
     await Promise.resolve()

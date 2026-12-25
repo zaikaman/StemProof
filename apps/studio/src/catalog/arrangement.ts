@@ -27,7 +27,7 @@ import {
   arrangementSidecar,
   verifyArrangement,
 } from '@stemproof/generated/stemproof.js'
-import { ARRANGEMENT as net, HISTORICAL_ARRANGEMENT as previous } from '../../../../packages/stellar/src/deployment'
+import { ARRANGEMENT as net, arrangementProfile } from '../../../../packages/stellar/src/deployment'
 import { getLimits, importRecording, pack, type Session } from '../audio/arrange'
 import {
   OrderMaterializeError,
@@ -45,8 +45,8 @@ import type { Licensing } from '../timeline/projects'
 import { randomId } from '../orders/project'
 import { unhex } from '../keys/keyfile'
 import { ReceiptClient, ReceiptError, type ReceiptStatus } from '../receipts/client'
-import { verifyOrderReceipt } from '../receipts/verify'
-import { submitCheckout, type SubmissionStage } from './submitCheckout'
+import { trustSnapshot, verifyOrderReceipt } from '../receipts/verify'
+import { assertPaymentAttempt, submitCheckout, type SubmissionStage } from './submitCheckout'
 import { parseXlm } from '../orders/money'
 
 const api = '/api/v3/'
@@ -230,7 +230,7 @@ export async function purchaseMix(
   password?: string,
   permissions: Permission[] = [],
 ) {
-  if (!session.sources.length || session.sources.length > 16) throw Error('Choose 1 to 16 licensed recordings.')
+  if (session.sources.length < net.minLicenses || session.sources.length > net.maxLicenses) throw Error('Choose 1 to 16 licensed recordings.')
   const originals = session.sources.map((s) => {
     if (!s.listing) throw Error('Choose published recordings for checkout.')
     return s.listing
@@ -291,7 +291,7 @@ export async function purchaseMix(
   if (enc(order).length + 2 * recipe.length + 1024 > 128 * 1024)
     throw Error('The combined agreements exceed the private manifest limit.')
   const digest = hex(licenseOrderDigest(enc(purchase)))
-  const setup = await trust(net, api)
+  const setup = await trust(net)
   const candidate = await simulate(purchase, digest, net)
   let saved!: Saved
   let portable: Blob | undefined
@@ -451,9 +451,13 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
   signal = new AbortController().signal) {
   const { order, txHash, digest, ids, setup, brief, recipe } = saved
   const profile = order.profile
-  const api = profile === previous.epoch ? '/api/v3/history/' : '/api/v3/'
+  const deployment = arrangementProfile(profile)
+  trustSnapshot(deployment, setup)
+  assertPaymentAttempt(saved)
+  const api = deployment.status === 'recovery-only' ? '/api/v3/history/' : '/api/v3/'
   const { purchase, privateTerms } = order
-  if (wallet.account !== purchase.payer || hex(licenseOrderDigest(enc(purchase))) !== digest)
+  if (saved.account !== purchase.payer || purchase.networkId !== deployment.networkId || purchase.checkout !== deployment.checkout ||
+      purchase.nativeSac !== deployment.nativeSac || wallet.account !== purchase.payer || hex(licenseOrderDigest(enc(purchase))) !== digest)
     throw Error('Check the paying wallet and order.')
   if (saved.state === 'failed') throw Error('This checkout failed.')
 
@@ -479,6 +483,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
       throw error
     })
     const rpc = await lookup(order, txHash, digest, signal)
+    assertPaymentAttempt(saved, rpc)
     const cat = await checkCatalogOrder(api, wallet.account, purchase.orderId, digest, txHash)
     const captured =
       status && (status.state === 'waiting_archive' || status.state === 'assembling' || status.state === 'available')
@@ -525,6 +530,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
     }
     if (!rpcConfirmed && !proof && !confirmed) {
       const attempt = await lookup(order, txHash, digest, signal)
+      assertPaymentAttempt(saved, attempt)
       signal.throwIfAborted()
       if (attempt) {
         if (attempt.stage !== 'confirmed') {
@@ -573,6 +579,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
           if (recovered.txHash !== txHash) {
             throw Error('Payment mismatch detected for this order. Keep transaction hash ' + txHash + ' and do not pay again.')
           }
+          assertPaymentAttempt(saved, recovered)
           rpcConfirmed = true
           confirmed = true
           settledLedger = recovered.ledger ?? result.ledger

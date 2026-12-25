@@ -1,0 +1,109 @@
+# API Contract: Dual-Network, Recovery, PQ, Smart Accounts, Agent `x402`, Confidential & ZK
+
+**Date**: 2026-12-25
+**Branch**: `main`
+
+Every endpoint resolves a single immutable startup environment (`WORKSPACE_NETWORK` in `{'testnet', 'mainnet'}`) and exact enrolled `epoch`. Cross-network requests fail closed (`403 NETWORK_MISMATCH` / `EPOCH_NOT_ENROLLED`) before any DB or R2 operation.
+
+---
+
+## 1. Environment Capabilities (`GET /api/v2/capabilities`, aliased at `/api/v3/capabilities`)
+Response (update from existing `public, max-age=300` to `Cache-Control: no-store`):
+- `network`: `'testnet' | 'mainnet'`
+- `networkId`: 64-hex string
+- `origin`: exact configured HTTPS origin
+- `activeEpoch`: string | null
+- `recoveryEpochs`: string[]
+- `checkoutContract`, `nativeSac`, `wasmHash`: pinned strings
+- `allowedAssets`: `{ contractId, symbol, assetKind, decimals, allowsFreshGCreation }[]`
+- `features`: `{ pqHybrid, usdcSettlement, muxedWPayees, smartAccounts, agentX402, confidentialOffers, zkCompliance, fleetUpgrade }` (booleans per environment)
+- `readiness`: `{ read: boolean, publish: boolean, checkout: boolean, recovery: boolean }`
+- `policyFingerprint`: `{ policyId, policySha256, validatorSha256, firstLedger, lastLedger }`
+- `feePolicy`: `{ maxInclusionFeeStroops, maxResourceFeeStroops, maxCombinedFeeStroops, maxOrderTotalByAsset }`
+- `limits`: byte caps aligned to `packages/protocolLimits.ts`
+
+*Trust rule*: capabilities may disable operations; they can never enroll a contract or override the pinned release registry.
+
+---
+
+## 2. Scoped SEP-53 v2 Challenges (`POST /api/v2/auth/nonce`)
+Request: `{ wallet, action, resourceId, payloadDigest, deploymentEpoch? }`
+Response: `{ nonceId, nonce, expiresAt, challengeText }`
+
+Canonical `challengeText` (UTF-8, LF-separated):
+```text
+StemProof: authorize v2
+origin=<WORKSPACE_ORIGIN>
+network=<network_id_hex>
+epoch=<deployment_epoch>
+wallet=<G_address_or_C_smart_account>
+action=<action>
+resource=<resource_id>
+payload=<sha256_hex>
+nonceId=<uuid>
+nonce=<random_hex>
+expiresAt=<iso_utc>
+```
+- Consumed atomically exactly once inside SQL transaction.
+- All signature-bearing buyer original/list requests move out of URL query strings into bounded `POST` bodies or `Authorization` headers.
+
+---
+
+## 3. Durable Pre-Send Registration & Checkout Intents
+
+### `PUT /v1/receipts/{profile}/{hash}` (receipt collector, idempotent)
+- Validates `{profile}` belongs to this environment's local allowlist and `{hash}` is 64 lowercase hex.
+- Never accepts signed envelopes, audio, drafts, or private agreements.
+- Duplicate PUT preserves existing capture, lease, and completed bundle.
+- Returns `200`/`201` `{ profile, hash, status, collectorReady, retentionDeadline }`.
+
+### `POST /api/v3/intents` (authenticated buyer)
+- Creates/reads idempotent intent keyed by `(network_id, payer, idempotency_key)`.
+- Enforces atomic active-payer lock and pilot exposure limits (`pilot_exposure_ledger`).
+- Transitions monotonically: `quoted -> reserved -> registered -> signing -> signed -> send_started -> rpc_observed | unknown_outcome -> verified | failed_definitive | expired_unpaid | conflict`.
+
+### `POST /api/v2/orders/recover` (existing; aliased at `/api/v3/history/orders/recover`, bounded multipart proof import)
+- Already implemented in `c364deb` (`apps/workspace-service/src/catalog.ts`) accepting multipart `metadata` (256 KiB cap) + `proof` (`limits.proof`, 20 MiB cap), keeping 20 MiB proofs off the 4 MiB JSON `/api/v2/orders` route.
+- Re-verifies settlement proof server-side against operator-enrolled trust snapshot before materializing a missing catalog order row. (Extend to also accept a hosted receipt bundle reference `{ profile, hash }` and authenticate against enrolled `trust_snapshots` once added.)
+
+---
+
+## 4. Post-Quantum Key Bindings (`US3`)
+- `POST /api/v4/pq-keys` (authenticated SEP-53 v2): registers `(owner, pq_key_id, public_key_b64, wallet_binding_sig, pop_sig_b64, register_tx_hash?)` after verifying both Ed25519 wallet binding cert and ML-DSA-44 proof-of-possession server-side.
+- `GET /api/v4/pq-keys/:owner`: returns active/historical `pq_key_id` list and `registeredOnChain` status.
+
+---
+
+## 5. Passkey Smart Accounts & Delegations (`US5`)
+- `POST /api/v4/smart-accounts`: registers deployed campaign smart-account metadata (`contractId`, `campaignId`, `rootPubkeyHex`, `budgetCap`, `expiresAt`).
+- `POST /api/v4/smart-accounts/:id/delegates`: stores revocable delegate grant metadata verified against on-chain state.
+- `POST /api/v4/smart-accounts/:id/delegates/:delegateId/revoke`: marks revocation once on-chain tx confirms.
+
+---
+
+## 6. AI Agent Procurement (`x402` / MPP) (`US6`)
+- Protected stem procurement endpoint returns HTTP `402 Payment Required` with headers:
+  - `X-Payment-Protocol: x402-stellar/1` (and MPP compatibility header)
+  - `X-Payment-Challenge`: canonical JSON `{ networkId, epoch, checkout, asset, amountUnits, payee, requiredRightsMask, orderDigest, expiresAt, idempotencyKey }`
+- Agent retries with `X-Payment-Proof: <base64 settlement ref { txHash, profile, orderId }>`.
+- Server checks settlement + runs `@stemproof/verify` intake gate:
+  - `overall === 'pass'` (exit 0) -> `200 OK` approved deliverable.
+  - `overall === 'fail' | 'unknown'` (exit 1/2) -> `422` quarantined with full `stemproof/review/2` findings.
+- Any request with `privateOffer === true`, rights escalation, or amount exceeding delegate cap returns `409 HUMAN_APPROVAL_REQUIRED` (zero payment attempted).
+
+---
+
+## 7. Confidential View Keys & ZK Proofs (`US7` / `US8`)
+- `POST /api/v4/deliveries/:orderId/view-key` (authenticated authorized buyer/auditor only): returns encrypted view-key bundle bound to order and recipient session. Never returned on public endpoints.
+- `POST /api/v4/orders/:orderId/zk-proof`: attaches verified BN254 Groth16 proof metadata and stores proof bytes in private R2 (`zk/<orderId>.bin`).
+
+---
+
+## 8. Webhooks (`stemproof/event/2`)
+Adds immutable fields to `payment.confirmed` / `review.*` events signed with HMAC-SHA256 over timestamp + raw body:
+- `network`: `'testnet' | 'mainnet'`
+- `epoch`: exact deployment epoch
+- `asset`: `{ contractId, symbol }`
+- `settlementMode`: `'plaintext' | 'confidential' | 'zk_compliant'`
+- `pqVerified`: boolean
+- `provenance`: `'archive_verified'` (Mainnet requires `archive_verified` before emitting `payment.confirmed`).

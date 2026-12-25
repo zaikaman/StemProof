@@ -1,3 +1,5 @@
+import { TESTNET_TRUST } from '../../../packages/stellar/src/identity.ts'
+import { providers } from '../../receipt-service/src/config.ts'
 import { assertProfile, checkNetwork, rpcServer, type Profile } from '../../../packages/stellar/src/network.ts'
 import { createHash } from 'node:crypto'
 import { Hono } from 'hono'
@@ -30,13 +32,14 @@ export interface Storage {
 }
 const validators = file('fixtures/trust/validators.toml').toString()
 const validatorsSha256 = createHash('sha256').update(validators).digest('hex')
+if (validatorsSha256 !== providers[net.network].validators) throw Error('Unapproved validator snapshot')
 const { networkId, nativeSac } = net
-const snapshot = JSON.parse(file('fixtures/trust/policy.json').toString())
+
 async function livePolicy(net: Profile) {
   const {checkout,nativeSac,deploymentWasmHash,firstLedger,epoch:profile}=net
   const head = await checkNetwork(rpcServer(net), net)
   // Limit each portable policy to the same coverage span as the reviewed snapshot.
-  const span = snapshot.lastLedger - snapshot.firstLedger
+  const span = TESTNET_TRUST.ledgerWindow
   const policy = {
     schema: 'stemproof/policy/2',
     networkPassphrase: net.networkPassphrase,
@@ -181,10 +184,17 @@ function formatStemRow(row: RawStemRow) {
 export function catalog(sql: postgres.Sql, storage: Storage, origin: string, deployment: Profile = net) {
   const {checkout,epoch:profile,firstLedger,deploymentWasmHash}=deployment
   assertProfile(deployment)
-  const multi = checkout !== net.checkout
+  const multi = deployment.family === 'arrangement'
   if (deployment.networkId !== networkId || deployment.nativeSac !== nativeSac || deployment.networkPassphrase !== net.networkPassphrase)
     throw Error('Unsupported network')
   const app = new Hono()
+  if (deployment.status === 'recovery-only') {
+    app.use('/api/v2/*', async (c, next) => {
+      const recovery = /^\/api\/v2\/(orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(c.req.path)
+      const replay = c.req.method === 'GET' && /^\/api\/v2\/stems(?:\/[a-f0-9-]{36}\/preview)?$/.test(c.req.path)
+      return recovery || replay ? next() : c.notFound()
+    })
+  }
   app.use('/api/v2/*', cors({ origin, exposeHeaders: ['X-Total-Count', 'X-Has-More'] }))
   const uploadLimit = bodyLimit({
     maxSize: 24 * 1024 * 1024,
@@ -215,7 +225,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   )
 
   const capabilitiesJson = JSON.stringify({
-    network: 'testnet',
+    network: deployment.network,
     profile,
     checkout,
     nativeSac,
@@ -224,7 +234,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     validatorsSha256,
     maxDurationSeconds: 120,
     catalogReady: true,
-    ...(multi ? {manifestVersion:3, maxLicenses:16} : {}),
+    ...(multi ? {manifestVersion:deployment.manifestVersion, maxLicenses:deployment.maxLicenses} : {}),
     auditionPreviews: true,
   })
   const capabilitiesEtag = '"' + createHash('sha256').update(capabilitiesJson).digest('hex').slice(0, 32) + '"'
@@ -348,7 +358,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     return c.json({ ready: true })
   })
   mountAuthNonceRoutes(app, sql)
-  if (multi) mountPermissions(app, sql, deployment)
+  if (deployment.privateOffers) mountPermissions(app, sql, deployment)
   app.get('/api/v2/capabilities', (c) => {
     c.header('Cache-Control', 'public, max-age=300')
     c.header('ETag', capabilitiesEtag)
@@ -630,7 +640,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       join catalog_stems s on s.id=(p->>'stemId')::uuid
       where s.payee_wallet=${account} and p->>'payee'=${account} and o.payer_wallet<>${account}
         and s.network_id=${networkId}
-        and s.checkout_contract in (${checkout}, ${checkout === ARRANGEMENT.checkout ? HISTORICAL_ARRANGEMENT.checkout : checkout})
+        and s.checkout_contract in (${checkout}, ${deployment.epoch === ARRANGEMENT.epoch ? HISTORICAL_ARRANGEMENT.checkout : checkout})
         and (p->>'priceStroops')::numeric > 0
       order by o.ledger desc, o.created_at desc, o.order_id, s.slot, s.id`
     let total = 0n
@@ -799,14 +809,16 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
 
   async function validateOrderStems(p: Purchase, stemIds: string[]): Promise<boolean> {
     if (p.networkId !== networkId || p.checkout !== checkout || p.nativeSac !== nativeSac) return false
-    if (new Set(stemIds).size !== stemIds.length) return false
+    if (p.items.length < deployment.minLicenses || p.items.length > deployment.maxLicenses ||
+        p.items.some(item => item.allowedFlags > deployment.allowedFlags || item.grantedFlags > deployment.grantedFlags) ||
+        new Set(stemIds).size !== stemIds.length) return false
     const rows = await orderStems(sql, stemIds, checkout)
     // licenseOrderDigest verified the private signature over the payer, terms and
     // source. A settled grant remains recoverable without retaining the conversation.
     return !p.items.some((x, i) => {
       const row = rows.find((r) => r.id === stemIds[i])
       if (!row) return true
-      if (multi && (x.allowedFlags & 1024)) {
+      if (deployment.privateOffers && (x.allowedFlags & 1024)) {
         return (
           row.source_digest !== x.source ||
           row.musician_key !== x.musician ||

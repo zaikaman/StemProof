@@ -61,6 +61,7 @@ vi.mock('./mixRecovery', () => ({
   history: mocks.history,
 }))
 vi.mock('@stemproof/stellar', () => ({
+  assertActive: vi.fn(),
   StrKey: { decodeEd25519PublicKey: () => new Uint8Array([1, 2, 3]) },
   checkFunding: mocks.checkFunding,
   inspect: mocks.inspect,
@@ -108,6 +109,7 @@ vi.mock('./brief', () => ({ resolveCheckoutBrief: mocks.resolveCheckoutBrief }))
 vi.mock('../orders/project', () => ({ randomId: mocks.randomId }))
 vi.mock('../keys/keyfile', () => ({ unhex: () => new Uint8Array([1, 2]) }))
 vi.mock('../receipts/verify', () => ({
+  trustSnapshot: vi.fn(),
   verifyOrderReceipt: mocks.verifyOrderReceipt,
 }))
 vi.mock('../receipts/client', () => ({
@@ -149,7 +151,8 @@ vi.mock('../../../../packages/stellar/src/permission', async (importOriginal) =>
   return { ...actual, privateLicense: (...args: unknown[]) => mocks.privateLicense(...args) }
 })
 vi.mock('../../../../packages/stellar/src/deployment', () => ({
-  ARRANGEMENT: { networkId: 'net', checkout: 'checkout', nativeSac: 'sac', epoch: 'profile' },
+  arrangementProfile: () => ({ networkId: 'net', checkout: 'checkout', nativeSac: 'sac', epoch: 'profile' }),
+  ARRANGEMENT: { minLicenses: 1, maxLicenses: 16, networkId: 'net', checkout: 'checkout', nativeSac: 'sac', epoch: 'profile' },
   HISTORICAL_ARRANGEMENT: { epoch: 'old', checkout: 'old-checkout' },
 }))
 
@@ -226,6 +229,7 @@ const savedOrder = (overrides: Record<string, unknown> = {}) => ({
   order: {
     profile: 'profile',
     purchase: {
+      networkId: 'net', checkout: 'checkout', nativeSac: 'sac',
       payer: 'GPAYER',
       orderId: 'order-1',
       items: [
@@ -258,9 +262,9 @@ beforeEach(() => {
   mocks.checkFunding.mockResolvedValue({ ledger: 5, balance: '100' })
   const future = String(Math.floor(Date.now() / 1000) + 900)
   mocks.inspect.mockReturnValue({ txHash: 'txhash', sequence: '1', minTime: '1', maxTime: future, feeStroops: '100' })
-  mocks.simulate.mockResolvedValue({ txHash: 'txhash', sequence: '1', minTime: '1', maxTime: future, feeStroops: '100', envelopeXdr: 'xdr' })
+  mocks.simulate.mockResolvedValue({ profile: 'profile', txHash: 'txhash', sequence: '1', minTime: '1', maxTime: future, feeStroops: '100', envelopeXdr: 'xdr' })
   mocks.broadcast.mockResolvedValue(undefined)
-  mocks.lookup.mockResolvedValue({ stage: 'confirmed', ledger: 42 })
+  mocks.lookup.mockResolvedValue({ txHash: 'txhash', sequence: '1', stage: 'confirmed', ledger: 42 })
   mocks.marker.mockResolvedValue({ state: 'absent', closeTime: 0 })
   mocks.authorize.mockResolvedValue({ ts: '1', signature: 'auth' })
   mocks.trust.mockResolvedValue({
@@ -564,7 +568,7 @@ describe('catalog arrangement helpers', () => {
     ).rejects.toThrow('Check the paying wallet and order.')
 
     // Pending state: lookup confirms and marks settled.
-    mocks.lookup.mockResolvedValueOnce({ stage: 'confirmed', ledger: 42 })
+    mocks.lookup.mockResolvedValueOnce({ txHash: 'txhash', sequence: '1', stage: 'confirmed', ledger: 42 })
     mocks.receiptStatus.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'available', ledger: 42, reason: null, retryAfterSeconds: null })
     mocks.request.mockResolvedValueOnce([])
     const pending = await collect(savedOrder({ state: 'pending', proof: undefined }) as never, wallet, vi.fn())
@@ -572,7 +576,7 @@ describe('catalog arrangement helpers', () => {
 
     // Failed transaction.
     mocks.request.mockResolvedValueOnce([])
-    mocks.lookup.mockResolvedValueOnce({ stage: 'failed' })
+    mocks.lookup.mockResolvedValueOnce({ txHash: 'txhash', sequence: '1', stage: 'failed' })
     await expect(collect(savedOrder({ state: 'pending', proof: undefined }) as never, wallet, vi.fn())).rejects.toThrow('Transaction failed.')
 
     // Catalog order located path.
@@ -767,7 +771,7 @@ describe('catalog arrangement helpers', () => {
         pcm: new Uint8Array(32),
       }
     })
-    mocks.lookup.mockResolvedValueOnce({ stage: 'confirmed', ledger: 42 })
+    mocks.lookup.mockResolvedValueOnce({ txHash: 'txhash', sequence: '1', stage: 'confirmed', ledger: 42 })
     mocks.request.mockResolvedValueOnce([])
     mocks.receiptStatus.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'available', ledger: 42, reason: null, retryAfterSeconds: null })
     mocks.receiptBundle.mockResolvedValueOnce(new Uint8Array([8, 8]))

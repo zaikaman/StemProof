@@ -11,10 +11,12 @@ import {
 import { CheckoutError } from './errors.ts'
 import { purchase } from '../../../fixtures/receipts/a/order.json'
 
-const network = vi.hoisted(() => ({ checkNetwork: vi.fn(), rpcServer: vi.fn() }))
+import { signingFixture } from './signingFixture.test-support.ts'
+
+const network = vi.hoisted(() => ({ verifiedNetworkHead: vi.fn(), rpcServer: vi.fn() }))
 vi.mock('./network.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./network.ts')>()),
-  checkNetwork: network.checkNetwork,
+  verifiedNetworkHead: network.verifiedNetworkHead,
   rpcServer: network.rpcServer,
 }))
 
@@ -76,21 +78,21 @@ test('only explicit connect requests wallet access, account and network changes 
   await expect(connectWallet(changed)).rejects.toThrow(/WalletChanged/)
   const restored = await connectWallet(changed)
   controls.signTransaction.mockRejectedValueOnce(Error('denied'))
-  await expect(restored.sign('unsigned')).rejects.toThrow(/WalletRefused/)
+  await expect(restored.sign(...signingFixture(restored.account))).rejects.toThrow(/WalletRefused/)
   controls.signTransaction.mockImplementationOnce(()=>{
     controls.getNetwork.mockResolvedValue({networkPassphrase:Networks.PUBLIC})
     return Promise.resolve({signedTxXdr:'stale'})
   })
-  await expect(restored.sign('unsigned')).rejects.toThrow(/WalletChanged/)
+  await expect(restored.sign(...signingFixture(restored.account))).rejects.toThrow(/WalletChanged/)
   expect(changed).toHaveBeenCalledOnce()
   controls.getNetwork.mockResolvedValue({networkPassphrase:Networks.TESTNET})
   const second=await connectWallet(changed)
   controls.getAddress.mockResolvedValueOnce({address:purchase.items[0]!.payee})
-  await expect(second.sign('unsigned')).rejects.toThrow(/WalletChanged/)
+  await expect(second.sign(...signingFixture(second.account))).rejects.toThrow(/WalletChanged/)
   expect(changed).toHaveBeenCalledTimes(2)
   const third=await connectWallet(changed)
   await third.disconnect()
-  await expect(third.sign('unsigned')).rejects.toThrow(/WalletChanged/)
+  await expect(third.sign(...signingFixture(third.account))).rejects.toThrow(/WalletChanged/)
   expect(controls.signTransaction).toHaveBeenCalledTimes(2)
   expect(controls.disconnect).toHaveBeenCalledOnce()
   const pair = Keypair.random()
@@ -205,7 +207,7 @@ test('connectWallet attaches detected wrong-network details to CheckoutError on 
       })
       return { signedTxXdr: 'stale' }
     })
-    await expect(wallet.sign('unsigned')).rejects.toMatchObject({
+    await expect(wallet.sign(...signingFixture(wallet.account))).rejects.toMatchObject({
       code: 'WalletChanged',
       details: {
         network: {
@@ -222,7 +224,7 @@ test('connectWallet attaches detected wrong-network details to CheckoutError on 
 test('wallet balance, funding, signature validation and non-varial connections', async () => {
   const pair = Keypair.random()
   const entries = vi.fn(async () => ({ entries: [{ val: { type: 'account', account: { balance: { toString: () => '5000000' } } } }] }))
-  network.checkNetwork.mockResolvedValue(1)
+  network.verifiedNetworkHead.mockResolvedValue(1)
   network.rpcServer.mockReturnValue({ getLedgerEntries: entries })
   controls.fetchAddress.mockResolvedValue({ address: pair.publicKey() })
   controls.signTransaction.mockResolvedValue({ signedTxXdr: 'signed' })
@@ -235,9 +237,9 @@ test('wallet balance, funding, signature validation and non-varial connections',
     entries.mockResolvedValue({ entries: [] } as never)
     await expect(wallet.balance()).resolves.toBeNull()
     await expect(wallet.funded()).resolves.toBe(false)
-    await expect(wallet.sign('envelope')).resolves.toBe('signed')
+    await expect(wallet.sign(...signingFixture(wallet.account))).resolves.toBe('signed')
     await expect(wallet.signApproval('manage listing', 'not-a-digest')).rejects.toThrow(/WalletRefused/)
-    await wallet.sign('envelope')
+    await wallet.sign(...signingFixture(wallet.account))
   } finally {
     await wallet.disconnect()
     await wallet.disconnect()

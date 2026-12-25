@@ -1,7 +1,8 @@
-import fixturePolicy from '../../../../fixtures/trust/policy.json'
+import { assertStudioOrigin, TESTNET_TRUST } from '../../../../packages/stellar/src/identity'
+import { trustSnapshot } from '../receipts/verify'
 import seeds from '../../../../fixtures/catalog.json'
 
-import { agreementDigest, verifyStandingGrant, validatePolicy } from '@stemproof/generated/stemproof.js'
+import { agreementDigest, verifyStandingGrant } from '@stemproof/generated/stemproof.js'
 import type { StandingGrantInput, Purchase, PayoutWallet } from '@stemproof/stellar'
 import { TESTNET } from '../../../../packages/stellar/src/deployment'
 import { unhex } from '../keys/keyfile'
@@ -394,29 +395,31 @@ export function audio(stem: Stem): Promise<MonoSource> {
   return pending
 }
 
-export async function trust(deployment: import('@stemproof/stellar').Profile = TESTNET, api = '/api/v2/') {
-  const { checkNetwork, rpcServer } = await import('@stemproof/stellar')
+export type TrustSetup = {
+  policy: Uint8Array<ArrayBuffer>
+  validators: Uint8Array<ArrayBuffer>
+  snapshot?: import('@stemproof/stellar').TrustSnapshot
+}
+
+export async function trust(deployment: import('@stemproof/stellar').Profile): Promise<TrustSetup> {
+  assertStudioOrigin(location.origin)
+  const { assertActive, checkNetwork, rpcServer } = await import('@stemproof/stellar')
+  assertActive(deployment)
+  const api = deployment.family === 'arrangement' ? '/api/v3/' : '/api/v2/'
   const [{ policy, validators }, head] = await Promise.all([
     request('trust', undefined, 'GET', api),
     checkNetwork(rpcServer(deployment), deployment),
   ])
   if (
-    policy.validatorFileSha256 !== fixturePolicy.validatorFileSha256 ||
-    policy.networkPassphrase !== deployment.networkPassphrase ||
-    policy.nativeSac !== deployment.nativeSac ||
-    policy.epoch !== deployment.epoch ||
-    policy.checkout !== deployment.checkout ||
-    policy.deploymentWasmHash !== deployment.deploymentWasmHash ||
     policy.lastLedger <= head ||
-    policy.lastLedger > head + (fixturePolicy.lastLedger - fixturePolicy.firstLedger) + 64 ||
-    policy.signers?.length ||
-    policy.firstLedger !== deployment.firstLedger
+    policy.lastLedger > head + TESTNET_TRUST.ledgerWindow + 64 ||
+    policy.signers?.length
   )
     throw Error('Deployment mismatch.')
   const bytes = enc(policy),
     nodes = new TextEncoder().encode(validators)
-  validatePolicy(bytes, nodes)
-  return { policy: bytes, validators: nodes }
+  const setup = { policy: bytes, validators: nodes }
+  return { ...setup, snapshot: trustSnapshot(deployment, setup) }
 }
 export async function publish(meta: Metadata, wav: Uint8Array<ArrayBuffer>) {
   const data = new FormData()

@@ -1,9 +1,11 @@
 import index from '../../../fixtures/index.json'
 import { afterEach, expect, it, vi } from 'vitest'
-import { rpc, xdr, TransactionBuilder, Networks, SorobanDataBuilder } from '@stellar/stellar-sdk'
+import { Address, rpc, xdr, TransactionBuilder, Networks, SorobanDataBuilder, nativeToScVal } from '@stellar/stellar-sdk'
+import { Buffer } from 'buffer'
 import capture from '../../../fixtures/receipts/a/capture.json'
 import other from '../../../fixtures/receipts/b/capture.json'
 import { purchase } from '../../../fixtures/receipts/a/order.json'
+import { contractKeys, resolveProfile } from './network.ts'
 import type { SignedOrder } from './types.ts'
 import { lookup, paymentSummary, validateApplied } from './lookup.ts'
 import { marker } from './marker.ts'
@@ -11,22 +13,28 @@ import { recoverHash } from './recoverHash.ts'
 
 const rpcMock = vi.hoisted(() => ({
   _getTransaction: vi.fn(), _getTransactions: vi.fn(), simulateTransaction: vi.fn(), _getLedgers: vi.fn(),
+  verifiedDeployment: vi.fn(),
+  verifiedNetworkHead: vi.fn(),
 }))
 vi.mock('./network.ts', async importOriginal => ({
   ...await importOriginal<typeof import('./network.ts')>(),
   rpcServer: () => rpcMock,
-  checkNetwork: async () => capture.ledger+1,
+  verifiedDeployment: rpcMock.verifiedDeployment,
+  verifiedNetworkHead: rpcMock.verifiedNetworkHead,
 }))
 afterEach(() => vi.resetAllMocks())
 
 const order: SignedOrder = { profile: 'testnet-p30-20261218-v2-1', purchase, privateTerms: [] }
+const profile = resolveProfile(order.profile)
 const digest = index.artifacts.find(a=>a.parentEdition)!.cli!.orderDigest
 const row = { ...capture, txHash: capture.hash, feeBump: false, applicationOrder: 1, latestLedger: capture.ledger+1, oldestLedger: capture.ledger-20 }
 const page = { latestLedger: capture.ledger+1, oldestLedger: capture.ledger-20, transactions: [row], cursor: 'next' }
 
-it('matches saved operation, fee, events and ledger changes, never a borrowed result', async () => {
+it('matches saved operation, fee, events and ledger changes independently of contract lifetime', async () => {
+  rpcMock.verifiedNetworkHead.mockResolvedValue({ sequence: capture.ledger+1 })
   rpcMock._getTransaction.mockResolvedValue(row)
   const attempt = await lookup(order, row.txHash, digest)
+  expect(rpcMock.verifiedDeployment).not.toHaveBeenCalled()
   expect(attempt?.stage).toBe('confirmed')
   expect(paymentSummary(order, attempt!, digest)).toEqual({
     feeStroops: capture.fee,
@@ -42,6 +50,7 @@ it('matches saved operation, fee, events and ledger changes, never a borrowed re
 })
 
 it('withholds ambiguous, cancelled, stale, unrelated and inconsistent responses', async () => {
+  rpcMock.verifiedNetworkHead.mockResolvedValue({ sequence: capture.ledger+1 })
   const signal = AbortSignal.abort()
   expect(await lookup(order, row.txHash, digest, signal)).toBeNull()
   expect(rpcMock._getTransaction).not.toHaveBeenCalled()
@@ -53,6 +62,7 @@ it('withholds ambiguous, cancelled, stale, unrelated and inconsistent responses'
 })
 
 it('retains applied failure with a charged fee, never using NOT_FOUND as a failure', async () => {
+  rpcMock.verifiedNetworkHead.mockResolvedValue({ sequence: capture.ledger+1 })
   const resultXdr = new xdr.TransactionResult({
     feeCharged: 123n, ext: xdr.TransactionResultExt.v0(),
     result: xdr.TransactionResultResult.txFailed([xdr.OperationResult.opInner(
@@ -68,32 +78,103 @@ it('retains applied failure with a charged fee, never using NOT_FOUND as a failu
   expect(rpcMock._getTransaction).toHaveBeenCalledTimes(2)
 })
 
-it('scans through the end of the exact ledger and refuses ambiguity or missing history', async () => {
+it('scans through the end of the exact ledger independently of contract lifetime and refuses ambiguity or missing history', async () => {
+  rpcMock.verifiedNetworkHead.mockResolvedValue({ sequence: capture.ledger+1 })
   rpcMock._getTransactions.mockResolvedValueOnce(page)
     .mockResolvedValueOnce({ ...page, transactions: [{ ...row, ledger: row.ledger + 1 }] })
   expect((await recoverHash(order, digest, row.ledger))?.txHash).toBe(row.txHash)
+  expect(rpcMock.verifiedDeployment).not.toHaveBeenCalled()
   rpcMock._getTransactions.mockResolvedValue({ ...page, transactions: [row, row] })
   expect(await recoverHash(order, digest, row.ledger)).toBeNull()
   rpcMock._getTransactions.mockResolvedValue({ ...page, oldestLedger: row.ledger + 1 })
   expect(await recoverHash(order, digest, row.ledger)).toBeNull()
 })
 
-it('requires a successful settled simulation with no restoration and a matching ledger time', async () => {
+it('supports active and Protocol 30 auto-restored settled simulations while rejecting unsafe footprints or restorePreamble', async () => {
   const tx = TransactionBuilder.fromXDR(capture.envelopeXdr, Networks.TESTNET).toEnvelope()
   const meta = xdr.TransactionMeta.fromXDR(capture.resultMetaXdr, 'base64')
   if (meta.type !== 'v4' || tx.type !== 'envelopeTypeTx' || tx.v1.tx.ext.type !== 'sorobanData') throw Error()
   const entry = meta.v4.operations[0]!.changes.find(c => c.type === 'ledgerEntryCreated' && c.created.data.type === 'contractData')
   if (entry?.type !== 'ledgerEntryCreated' || entry.created.data.type !== 'contractData') throw Error()
-  const data = new SorobanDataBuilder().setReadOnly(tx.v1.tx.ext.sorobanData.resources.footprint.readWrite)
-  const sim = { latestLedger: capture.ledger+1, transactionData: data, result: { retval: entry.created.data.contractData.val } }
+  const { instanceKey, codeKey } = contractKeys(profile)
+  const orderKey = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+    contract: new Address(purchase.checkout).toScAddress(),
+    key: xdr.ScVal.scvVec([nativeToScVal('Order', { type: 'symbol' }), new Address(purchase.payer).toScVal(), nativeToScVal(Buffer.from(purchase.orderId, 'hex'))]),
+    durability: xdr.ContractDataDurability.persistent,
+  }))
+  const withArchived = (readOnly: xdr.LedgerKey[], readWrite: xdr.LedgerKey[], indices: number[]) => {
+    const base = new SorobanDataBuilder().setReadOnly(readOnly).setReadWrite(readWrite).build()
+    return new SorobanDataBuilder(new xdr.SorobanTransactionData({
+      ...base,
+      ext: indices.length
+        ? xdr.SorobanTransactionDataExt.resourceExt(new xdr.SorobanResourcesExtV0({ archivedSorobanEntries: indices }))
+        : xdr.SorobanTransactionDataExt.v0(),
+    }))
+  }
+  const activeData = withArchived([orderKey], [], [])
+  const sim = { latestLedger: capture.ledger+1, transactionData: activeData, result: { retval: entry.created.data.contractData.val } }
+  rpcMock.verifiedDeployment.mockResolvedValue({ head: { sequence: capture.ledger+1 }, instance: 'active', code: 'active', archivedEntries: [] })
   rpcMock.simulateTransaction.mockResolvedValue(sim)
   expect(await marker(order, digest)).toEqual({ state: 'matching', ledger: row.ledger })
   expect(await marker(order, '0'.repeat(64))).toEqual({ state: 'conflict' })
-  rpcMock.simulateTransaction.mockResolvedValue({ ...sim, restorePreamble: { transactionData: data } })
+  rpcMock.simulateTransaction.mockResolvedValue({ ...sim, restorePreamble: { transactionData: activeData } })
   expect(await marker(order, digest)).toEqual({ state: 'unknown' })
+  rpcMock.simulateTransaction.mockResolvedValue({ ...sim, restorePreamble: undefined })
+  expect(await marker(order, digest)).toEqual({ state: 'matching', ledger: row.ledger })
   rpcMock.simulateTransaction.mockResolvedValue({ ...sim, result: { retval: xdr.ScVal.scvVoid() } })
   rpcMock._getLedgers.mockResolvedValue({ ledgers: [{ sequence: capture.ledger+1, ledgerCloseTime: '1797272000' }] })
   expect(await marker(order, digest)).toEqual({ state: 'absent', closeTime: 1797272000 })
   rpcMock._getLedgers.mockResolvedValue({ ledgers: [] })
+  expect(await marker(order, digest)).toEqual({ state: 'unknown' })
+
+  // Archived contract instance + code + archived order key
+  rpcMock.verifiedDeployment.mockResolvedValue({ head: { sequence: capture.ledger+1 }, instance: 'archived', code: 'archived', archivedEntries: ['instance', 'code'] })
+  rpcMock.simulateTransaction.mockResolvedValue({
+    ...sim,
+    transactionData: withArchived([], [orderKey, instanceKey, codeKey], [0, 1, 2]),
+  })
+  expect(await marker(order, digest)).toEqual({ state: 'matching', ledger: row.ledger })
+  expect(await marker(order, '0'.repeat(64))).toEqual({ state: 'conflict' })
+
+  // Archived contract instance + code + absent order key
+  rpcMock._getLedgers.mockResolvedValue({ ledgers: [{ sequence: capture.ledger+1, ledgerCloseTime: '1797272000' }] })
+  rpcMock.simulateTransaction.mockResolvedValue({
+    ...sim,
+    result: { retval: xdr.ScVal.scvVoid() },
+    transactionData: withArchived([orderKey], [instanceKey, codeKey], [0, 1]),
+  })
+  expect(await marker(order, digest)).toEqual({ state: 'absent', closeTime: 1797272000 })
+
+  // Reject non-archived readWrite entry
+  rpcMock.simulateTransaction.mockResolvedValue({
+    ...sim,
+    transactionData: withArchived([], [orderKey, instanceKey, codeKey], [1, 2]),
+  })
+  expect(await marker(order, digest)).toEqual({ state: 'unknown' })
+
+  // Reject unexpected readWrite key even when listed in archivedSorobanEntries
+  const otherKey = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+    contract: new Address(purchase.checkout).toScAddress(),
+    key: nativeToScVal('Other', { type: 'symbol' }),
+    durability: xdr.ContractDataDurability.persistent,
+  }))
+  rpcMock.simulateTransaction.mockResolvedValue({
+    ...sim,
+    transactionData: withArchived([orderKey], [instanceKey, codeKey, otherKey], [0, 1, 2]),
+  })
+  expect(await marker(order, digest)).toEqual({ state: 'unknown' })
+
+  // Reject archival state mismatch against verifiedDeployment
+  rpcMock.simulateTransaction.mockResolvedValue({
+    ...sim,
+    transactionData: activeData,
+  })
+  expect(await marker(order, digest)).toEqual({ state: 'unknown' })
+
+  // Reject missing order key consultation
+  rpcMock.simulateTransaction.mockResolvedValue({
+    ...sim,
+    transactionData: withArchived([], [instanceKey, codeKey], [0, 1]),
+  })
   expect(await marker(order, digest)).toEqual({ state: 'unknown' })
 })

@@ -2,13 +2,14 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { CollectionError } from './backoff.ts'
-import type { Profile } from './config.ts'
+import { assertCollector, providers, type Profile } from './config.ts'
 
 export function exnodeArgs(profile: Profile, txHash: string, ledger?: number) {
+  assertCollector(profile)
   if (!/^[a-f0-9]{64}$/.test(txHash) || (ledger !== undefined &&
     (!Number.isInteger(ledger) || ledger < 1 || ledger >= 0xffffffff))) throw new CollectionError('unsupported')
   const claim = ledger === undefined ? ['--invocation', txHash + ':0'] : ['--ledger', String(ledger), '--tx', txHash]
-  return ['bundle', '--network', profile.network, '--rpc', profile.rpc, '--archive', profile.archive, ...claim, '--txset']
+  return ['bundle', '--network', providers[profile.network].exnodeNetwork, '--rpc', profile.rpc, '--archive', profile.archive, ...claim, '--txset']
 }
 
 // Windows toolchain pin and the Linux amd64 build in the service Dockerfile.

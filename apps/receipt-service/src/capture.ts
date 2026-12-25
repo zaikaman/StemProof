@@ -1,5 +1,5 @@
 import { invocationEvidence } from '@stemproof/stellar/reconstruct'
-import type { Profile } from './config.ts'
+import { assertCollector, type Profile } from './config.ts'
 import { CollectionError } from './backoff.ts'
 
 export interface Capture {
@@ -43,6 +43,7 @@ export async function upstreamJson(request: typeof fetch, url: string, init: Req
 
 export async function capture(profile: Profile, txHash: string, signal: AbortSignal,
   request: typeof fetch = fetch): Promise<Capture | null> {
+  assertCollector(profile)
   const rpc = await upstreamJson(request, profile.rpc, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getTransaction', params: { hash: txHash } }),

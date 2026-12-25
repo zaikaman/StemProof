@@ -1,6 +1,6 @@
 import { CollectionError } from './backoff.ts'
 import { upstreamJson, type Capture } from './capture.ts'
-import type { Profile } from './config.ts'
+import { assertCollector, type Profile } from './config.ts'
 import { exnode } from './exnode.ts'
 import { recover } from './recover.ts'
 
@@ -12,6 +12,7 @@ export function successorCheckpoint(ledger: number) {
 export async function archive(profile: Profile, txHash: string, saved: Capture, signal: AbortSignal,
   request: typeof fetch = fetch, run: typeof exnode = exnode): Promise<string> {
   if (saved.txHash !== txHash) throw new CollectionError('contradiction')
+  assertCollector(profile)
   const tip = await upstreamJson(request, profile.archive + '/.well-known/stellar-history.json', {
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
   }, 1 << 20)

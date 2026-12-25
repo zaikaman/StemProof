@@ -1,7 +1,7 @@
 import { Address, StrKey, hash, nativeToScVal, xdr, type rpc } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { inspect } from './inspect.ts'
-import { assertProfile, checkNetwork, resolveProfile, rpcServer } from './network.ts'
+import { assertProfile, resolveProfile, rpcServer, verifiedNetworkHead } from './network.ts'
 import type { Attempt, Purchase, SignedOrder } from './types.ts'
 
 function requireResult(valid: unknown): asserts valid {
@@ -209,7 +209,7 @@ export async function lookup(
     const profile = resolveProfile(order.profile)
     assertProfile(profile, order.purchase)
     const server = rpcServer(profile)
-    const first = await cancellable(checkNetwork(server, profile), stop)
+    const first = (await cancellable(verifiedNetworkHead(server, profile), stop)).sequence
     for (const delay of [0, 750, 1500, 3000]) {
       if (delay) await cancellable(new Promise((resolve) => setTimeout(resolve, delay)), stop)
       stop.throwIfAborted()

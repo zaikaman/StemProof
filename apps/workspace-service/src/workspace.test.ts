@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ARRANGEMENT, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET, ARRANGEMENT, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 
 const mocks = vi.hoisted(() => ({
   apps: [] as Array<{
@@ -123,8 +123,9 @@ describe('workspace service composition', () => {
 
     // v1 receipts route selects default, historical and new collectors.
     const receipts = handlers['/v1/receipts/:profile/*']!
-    expect(await (await receipts(context('https://origin.test/v1/receipts/other/x', 'other')) as Response).text()).toBe(
-      'collector:/v1/receipts/other/x',
+    expect((await receipts(context('https://origin.test/v1/receipts/other/x', 'other')) as Response).status).toBe(404)
+    expect(await (await receipts(context('https://origin.test/v1/receipts/p/x', TESTNET.epoch)) as Response).text()).toBe(
+      'collector:/v1/receipts/p/x',
     )
     expect(
       await (await receipts(context('https://origin.test/v1/receipts/p/x', previous.epoch)) as Response).text(),

@@ -1,6 +1,6 @@
 import { supervisor } from './supervisor.ts'
 import { supervisorConfig } from './config.ts'
-import { ARRANGEMENT, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET, ARRANGEMENT, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 import type postgres from 'postgres'
 import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
 import { hostedReceipts } from './hostedReceipts.ts'
@@ -26,6 +26,9 @@ export async function workspace(sql:postgres.Sql,storage:Storage,origin:string,s
     url.pathname = url.pathname.replace('/api/v3/', '/api/v2/')
     return arrangements.fetch(new Request(url, c.req.raw))
   })
-  app.all('/v1/receipts/:profile/*', c => (c.req.param('profile') === ARRANGEMENT.epoch ? newCollector : c.req.param('profile') === previous.epoch ? historicalCollector : collector).fetch(c.req.raw))
+  const collectors = new Map<string, typeof collector>([
+    [TESTNET.epoch, collector], [ARRANGEMENT.epoch, newCollector], [previous.epoch, historicalCollector],
+  ])
+  app.all('/v1/receipts/:profile/*', c => collectors.get(c.req.param('profile'))?.fetch(c.req.raw) ?? c.notFound())
   return app
 }

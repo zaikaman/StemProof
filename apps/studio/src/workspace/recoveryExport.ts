@@ -1,7 +1,8 @@
-import { validateOrder, validatePolicy } from '@stemproof/generated/stemproof.js'
+import { TESTNET } from '../../../../packages/stellar/src/deployment'
+import { validateOrder } from '@stemproof/generated/stemproof.js'
 import { db } from '../orders/db'
 import type { Journal } from '../catalog/payment'
-import { verifyReceipt } from '../receipts/verify'
+import { trustSnapshot, verifyReceipt } from '../receipts/verify'
 
 const encodeJson = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 
@@ -36,7 +37,7 @@ const finite = (value: unknown): value is number => typeof value === 'number' &&
 
 type PortableOrder = Omit<Journal, 'masters' | 'proof' | 'setup'> & {
   proof: string | null
-  setup: { policy: string; validators: string }
+  setup: { policy: string; validators: string; snapshot?: import('@stemproof/stellar').TrustSnapshot }
 }
 
 function packJournal(j: Journal): PortableOrder {
@@ -44,7 +45,7 @@ function packJournal(j: Journal): PortableOrder {
   return {
     ...structuredClone(rest),
     proof: proof ? toBase64(proof) : null,
-    setup: { policy: toBase64(setup.policy), validators: toBase64(setup.validators) },
+    setup: { ...setup, policy: toBase64(setup.policy), validators: toBase64(setup.validators) },
   }
 }
 
@@ -80,7 +81,9 @@ function validateJournal(value: unknown, wallet: string): Journal {
   }
   const policy = fromBase64(value.setup.policy)
   const validators = fromBase64(value.setup.validators)
-  validatePolicy(policy, validators)
+  if (order.profile !== TESTNET.epoch || (value.quoteHash !== undefined && value.quoteHash !== value.txHash))
+    throw Error('Recovery payment mismatch.')
+  const snapshot = trustSnapshot(TESTNET, { policy, validators, snapshot: value.setup.snapshot as import('@stemproof/stellar').TrustSnapshot })
   if (validateOrder(encodeJson(order), policy) !== value.digest) throw Error('Recovery order digest mismatch.')
   let proof: Uint8Array | undefined
   if (value.proof !== null && value.proof !== undefined) {
@@ -97,7 +100,7 @@ function validateJournal(value: unknown, wallet: string): Journal {
   const base = {
     ...portable,
     order,
-    setup: { policy, validators },
+    setup: { policy, validators, snapshot },
   } as unknown as Journal
   return proof ? { ...base, proof } : base
 }
