@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type postgres from 'postgres'
 import { z } from 'zod'
-import { consumeVerifiedNonce } from './authNonce.ts'
+import { consumeVerifiedNonce, type ChallengeScope } from './authNonce.ts'
 import type { Storage } from './catalog.ts'
 
 const digest = (token: string) => createHash('sha256').update(token).digest('hex')
@@ -15,7 +15,7 @@ const commit = z.strictObject({
   objects: z.array(z.uuid()).max(4096),
 })
 
-export function studioSync(sql: postgres.Sql, storage: Storage) {
+export function studioSync(sql: postgres.Sql, storage: Storage, scope: ChallengeScope) {
   const app = new Hono<{ Variables: { owner: string; session: string } }>()
   app.use('*', async (c, next) => {
     c.header('Cache-Control', 'private, no-store')
@@ -24,7 +24,7 @@ export function studioSync(sql: postgres.Sql, storage: Storage) {
   app.post('/open', bodyLimit({ maxSize: 2048 }), async c => {
     const input = challenge.parse(await c.req.json().catch(() => null))
     const { wallet } = input
-    if (!await consumeVerifiedNonce(sql, { ...input, action: 'sync_workspace', resourceId: wallet }))
+    if (!await consumeVerifiedNonce(sql, { ...input, action: 'sync_workspace', resourceId: wallet }, scope))
       return c.json({ error: 'Signature required' }, 403)
     const token = randomBytes(32).toString('hex')
     await sql`insert into studio_workspaces(wallet) values (${wallet}) on conflict do nothing`

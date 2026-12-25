@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type postgres from 'postgres'
 import { synthesizePreviewWav } from './previewAudio.ts'
 import { TESTNET as net } from '../../../packages/stellar/src/deployment.ts'
-import { consumeVerifiedNonce } from './authNonce.ts'
+import { consumeVerifiedNonce, type ChallengeScope } from './authNonce.ts'
 import type { Storage } from './catalog.ts'
 import { InvalidReplacement, normalizeMusicalKey, type validateStem, type validateRecording } from './catalogValidation.ts'
 
@@ -16,6 +16,7 @@ export async function insert(
   stem: ReturnType<typeof validateStem> | ReturnType<typeof validateRecording>,
   audio: Uint8Array,
   seeded: boolean,
+  scope?: ChallengeScope,
 ) {
   const { grant: g, grantSignature, frames, title, artistName, agreement, genre, bpm, musicalKey, energy, tags } =
     stem
@@ -34,9 +35,9 @@ export async function insert(
           and payee_wallet=${g.payee} and checkout_contract=${checkout} and network_id=${networkId} for update`
         if (!old) throw new InvalidReplacement()
         if (old.active) {
-          if (!stem.unlistAuthorization || !await consumeVerifiedNonce(tx, {
+          if (!scope || !stem.unlistAuthorization || !await consumeVerifiedNonce(tx, {
             ...stem.unlistAuthorization, action: 'unlist_stem', resourceId: stem.replacesStemId, wallet: g.payee,
-          })) throw new InvalidReplacement()
+          }, scope)) throw new InvalidReplacement()
           await tx`update catalog_stems set active=false,unlisted_at=now() where id=${stem.replacesStemId}`
         }
       }

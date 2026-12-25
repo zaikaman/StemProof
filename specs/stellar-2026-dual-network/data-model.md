@@ -74,7 +74,8 @@ ALTER TABLE license_orders
   ADD COLUMN IF NOT EXISTS outer_tx_hash text,
   ADD COLUMN IF NOT EXISTS inner_tx_hash text;
 
-CREATE TABLE IF NOT EXISTS trust_snapshots (
+-- Named network_trust_snapshots to avoid colliding with the legacy empty trust_snapshots(policy, revision, packet) table.
+CREATE TABLE IF NOT EXISTS network_trust_snapshots (
   policy_id text PRIMARY KEY,
   network_id text NOT NULL,
   deployment_epoch text NOT NULL,

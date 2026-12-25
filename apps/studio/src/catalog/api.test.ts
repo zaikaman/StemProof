@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { initSync } from '@stemproof/generated/stemproof.js'
 import type { PayoutWallet } from '@stemproof/stellar'
+import { ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
 import {
+  EMPTY_PAYLOAD_DIGEST,
   assertListed,
   authorize,
   authorizeUnlist,
@@ -174,33 +176,63 @@ describe('stem filtering', () => {
 })
 
 describe('wallet authorization and catalog mutations', () => {
-  test('authorizes signed challenges and rejects invalid ones', async () => {
+  const origin = 'http://localhost:3000'
+  const expiresAt = '2099-01-01T00:00:00Z'
+  const makeChallenge = (
+    action: string,
+    resourceId: string,
+    nonce: string,
+    deployment: { networkId: string; epoch: string } = TESTNET,
+    payloadDigest = EMPTY_PAYLOAD_DIGEST,
+  ) =>
+    [
+      'StemProof: authorize v2',
+      'origin=' + origin,
+      'network=' + deployment.networkId,
+      'epoch=' + deployment.epoch,
+      'wallet=' + wallet.account,
+      'action=' + action,
+      'resource=' + resourceId,
+      'payload=' + payloadDigest,
+      'nonceId=00000000-0000-4000-8000-000000000001',
+      'nonce=' + nonce,
+      'expiresAt=' + expiresAt,
+    ].join('\n')
+
+  test('authorizes signed SEP-53 v2 challenges and rejects invalid ones', async () => {
+    vi.stubGlobal('location', { origin })
     const nonce = 'a'.repeat(64)
-    const message = ['StemProof: authorize unlist_stem', wallet.account, 'stem-1', nonce].join('\n')
-    let calls = mockFetch(() => json({ nonceId: 'nonce-1', nonce, message }))
+    const nonceId = '00000000-0000-4000-8000-000000000001'
+    const challengeText = makeChallenge('unlist_stem', 'stem-1', nonce)
+    let calls = mockFetch(() => json({ nonceId, nonce, expiresAt, challengeText }))
     const proof = await authorizeUnlist(wallet, 'stem-1')
-    expect(proof).toEqual({ nonceId: 'nonce-1', signature: 'signed:' + message })
+    expect(proof).toEqual({ nonceId, signature: 'signed:' + challengeText })
     expect(calls[0]!.url).toBe('/api/v2/auth/nonce')
 
-    mockFetch(() => json({ nonceId: 'nonce-1', nonce: 'short', message }))
+    mockFetch(() => json({ nonceId, nonce: 'short', expiresAt, challengeText }))
     await expect(authorize(wallet, 'unlist_stem', 'stem-1')).rejects.toThrow('Invalid wallet challenge.')
-    mockFetch(() => json({ nonceId: 'nonce-1', nonce, message: 'wrong' }))
+    mockFetch(() => json({ nonceId, nonce, expiresAt, challengeText: 'wrong' }))
+    await expect(authorize(wallet, 'unlist_stem', 'stem-1')).rejects.toThrow('Invalid wallet challenge.')
+    mockFetch(() => json({ nonceId, nonce, expiresAt: '2020-01-01T00:00:00Z', challengeText }))
     await expect(authorize(wallet, 'unlist_stem', 'stem-1')).rejects.toThrow('Invalid wallet challenge.')
   })
 
   test('unlists, updates profiles, checks listings, publishes and records orders', async () => {
+    vi.stubGlobal('location', { origin })
     const nonce = 'b'.repeat(64)
-    const message = ['StemProof: authorize unlist_stem', wallet.account, 'stem-1', nonce].join('\n')
+    const nonceId = '00000000-0000-4000-8000-000000000001'
+    const challengeText = makeChallenge('unlist_stem', 'stem-1', nonce, ARRANGEMENT)
     let calls = mockFetch((url) => {
-      if (url.endsWith('/auth/nonce')) return json({ nonceId: 'n', nonce, message })
+      if (url.endsWith('/auth/nonce')) return json({ nonceId, nonce, expiresAt, challengeText })
       return json({ id: 'published-1' })
     })
     await unlistStem(wallet, 'stem-1', true)
+    expect(calls.some(c => c.url === '/api/v3/auth/nonce')).toBe(true)
     expect(calls.some(c => c.url === '/api/v3/stems/stem-1/unlist')).toBe(true)
 
-    const message2 = ['StemProof: authorize update_profile', wallet.account, wallet.account, nonce].join('\n')
+    const challengeText2 = makeChallenge('update_profile', wallet.account, nonce, TESTNET)
     calls = mockFetch((url) => {
-      if (url.endsWith('/auth/nonce')) return json({ nonceId: 'n2', nonce, message: message2 })
+      if (url.endsWith('/auth/nonce')) return json({ nonceId, nonce, expiresAt, challengeText: challengeText2 })
       return json({ ok: true })
     })
     await updateMusicianProfile(wallet, { displayName: 'Artist', bio: 'Bio', genres: ['Jazz'] })

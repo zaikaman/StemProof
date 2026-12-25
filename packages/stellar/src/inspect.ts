@@ -2,6 +2,7 @@ import { Keypair, Transaction, xdr } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { checkoutOperation } from './build.ts'
 import { CheckoutError } from './errors.ts'
+import { assertFeeBounds, feePolicyFor } from './feePolicy.ts'
 import { readArchivedEntries, type Profile } from './network.ts'
 import type { Purchase } from './types.ts'
 
@@ -34,8 +35,8 @@ export function inspect(p:Purchase, envelopeXdr:string, profile:Profile, signed=
   if (transaction.source !== p.payer || tx.seqNum<=0n || tx.memo.type !== 'memoNone' ||
       tx.cond.type !== 'precondTime' || tx.ext.type !== 'sorobanData' ||
       tx.operations.length !== 1 || tx.operations[0]?.toXDR('base64') !== operation.toXDR('base64') ||
-      signatures.length !== Number(signed) || tx.fee<=0 || tx.fee>10_000_000 ||
-      tx.ext.value.resourceFee<=0n || tx.ext.value.resourceFee>=BigInt(tx.fee)) throw mismatch
+      signatures.length !== Number(signed)) throw mismatch
+  assertFeeBounds(feePolicyFor(profile.network), BigInt(tx.fee), tx.ext.value.resourceFee, mismatch)
   let archivedSorobanEntries: number[]
   try {
     archivedSorobanEntries = readArchivedEntries(tx.ext.value, profile.protocol).indices

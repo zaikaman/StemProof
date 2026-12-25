@@ -1,7 +1,109 @@
 import { readFileSync } from 'node:fs'
+import type postgres from 'postgres'
 import { webhookConfig } from './webhooks.ts'
-import { assertStudioOrigin } from '../../../packages/stellar/src/identity.ts'
+import { assertStudioOrigin, NETWORKS, type Network } from '../../../packages/stellar/src/identity.ts'
 import { TESTNET } from '../../receipt-service/src/config.ts'
+
+export interface EnvironmentIdentity {
+  readonly network: Network
+  readonly networkId: string
+  readonly databaseLabel: string
+  readonly bucketLabel: string
+}
+
+export interface IdentityCheckOptions {
+  initialize?: boolean
+}
+
+function isPgMissingTable(error: unknown): boolean {
+  return Boolean(error && typeof error === 'object' && 'code' in error && error.code === '42P01')
+}
+
+export function assertIdentityMatch(
+  actual: {
+    deployment_target?: string
+    network?: string
+    network_id?: string
+    networkId?: string
+    database_label?: string
+    databaseLabel?: string
+    bucket_label?: string
+    bucketLabel?: string
+  },
+  expected: EnvironmentIdentity,
+  source: string,
+): void {
+  const target = actual.deployment_target ?? actual.network
+  const networkId = actual.network_id ?? actual.networkId
+  const databaseLabel = actual.database_label ?? actual.databaseLabel
+  const bucketLabel = actual.bucket_label ?? actual.bucketLabel
+  if (
+    target !== expected.network ||
+    networkId !== expected.networkId ||
+    databaseLabel !== expected.databaseLabel ||
+    bucketLabel !== expected.bucketLabel
+  ) {
+    throw Error(
+      `Environment identity mismatch for ${source}: expected ${expected.network}/${expected.databaseLabel}/${expected.bucketLabel}`,
+    )
+  }
+}
+
+/**
+ * Verifies the database's immutable environment_identity row before executing
+ * migrations, seeds, pruning, job claims, or webhook dispatches.
+ */
+export async function verifyDatabaseIdentity(
+  sql: postgres.Sql | postgres.TransactionSql,
+  expected: EnvironmentIdentity,
+  options: IdentityCheckOptions = {},
+): Promise<EnvironmentIdentity> {
+  let rows: {
+    deployment_target: string
+    network_id: string
+    database_label: string
+    bucket_label: string
+  }[]
+  try {
+    rows = await sql`
+      select deployment_target, network_id, database_label, bucket_label
+      from environment_identity
+      where id = 1
+    `
+  } catch (error) {
+    if (isPgMissingTable(error)) {
+      throw Error('Missing environment_identity table; run additive migration 002_dual_network_identity.sql first')
+    }
+    throw error
+  }
+  let row = rows[0]
+  if (!row) {
+    if (!options.initialize) {
+      throw Error(`Database environment_identity is not initialized for ${expected.network}`)
+    }
+    await sql`
+      insert into environment_identity (id, deployment_target, network_id, database_label, bucket_label)
+      values (1, ${expected.network}, ${expected.networkId}, ${expected.databaseLabel}, ${expected.bucketLabel})
+      on conflict (id) do nothing
+    `
+    const reloaded = await sql<{
+      deployment_target: string
+      network_id: string
+      database_label: string
+      bucket_label: string
+    }[]>`
+      select deployment_target, network_id, database_label, bucket_label
+      from environment_identity
+      where id = 1
+    `
+    row = reloaded[0]
+    if (!row) {
+      throw Error(`Failed to initialize environment_identity for ${expected.network}`)
+    }
+  }
+  assertIdentityMatch(row, expected, 'database')
+  return expected
+}
 
 export const capabilities = Object.freeze({
   network: TESTNET.network, profile: TESTNET.profile, checkout: TESTNET.checkout, catalogReady: true,
@@ -65,9 +167,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       secretAccessKey: required('R2_SECRET_ACCESS_KEY'),
     },
   }
+  const databaseLabel = `${database.hostname}${database.pathname}`
+  const network: Network = TESTNET.network
+  const networkId = NETWORKS[network].networkId
+  const identity: EnvironmentIdentity = Object.freeze({
+    network,
+    networkId,
+    databaseLabel,
+    bucketLabel: bucket,
+  })
   const port = Number(env.PORT ?? 8788)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid port')
   return {
+    network,
+    networkId,
+    identity,
+    initializeIdentity: env.STEMPROOF_INIT_IDENTITY === '1',
     webhook: webhookConfig(env),
     origin, database: database.href, databaseTLS, bucket, port,
     storage,

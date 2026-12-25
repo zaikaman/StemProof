@@ -6,13 +6,12 @@ import {
   HeadBucketCommand,
 } from '@aws-sdk/client-s3'
 import postgres from 'postgres'
-import { seedDefaultStems } from './catalog.ts'
-import { r2Storage } from './r2.ts'
+import { ensureCatalogSchema, seedDefaultStems } from './catalog.ts'
+import { r2Storage, verifyBucketIdentity } from './r2.ts'
 import { pruneStudio } from './studioSync.ts'
 import { pruneReviews } from './reviews.ts'
 
-
-import { loadConfig } from './config.ts'
+import { loadConfig, verifyDatabaseIdentity } from './config.ts'
 
 const config = loadConfig()
 const { origin, bucket: Bucket, port, hostname } = config
@@ -54,17 +53,31 @@ process.once('SIGTERM', () => {
 
 async function init() {
   await r2.send(new HeadBucketCommand({ Bucket }))
-  const storage = r2Storage(r2, Bucket)
-  await seedDefaultStems(sql, storage)
-  const readyApp = await workspace(sql, storage, origin, receiptShutdown.signal)
+  await verifyBucketIdentity(r2, Bucket, config.identity, { initialize: config.initializeIdentity })
+  await verifyDatabaseIdentity(sql, config.identity, { initialize: config.initializeIdentity })
+  const storage = r2Storage(r2, Bucket, config.identity)
+  await ensureCatalogSchema(sql)
+  if (config.network === 'testnet') {
+    await seedDefaultStems(sql, storage, config.network)
+  }
+  const readyApp = await workspace(sql, storage, origin, receiptShutdown.signal, {
+    network: config.network,
+    seed: config.network === 'testnet',
+    identity: config.identity,
+  })
   if (receiptShutdown.signal.aborted) return
   app = readyApp
-  if (config.webhook) startWebhooks(sql, config.webhook, receiptShutdown.signal)
+  const verifyDb = () => verifyDatabaseIdentity(sql, config.identity)
+  if (config.webhook) startWebhooks(sql, config.webhook, receiptShutdown.signal, verifyDb)
   let pruning = false
   async function prune() {
     if (pruning) return
     pruning = true
-    try { await pruneReviews(sql, storage); await pruneStudio(sql, storage) }
+    try {
+      await verifyDb()
+      await pruneReviews(sql, storage)
+      await pruneStudio(sql, storage)
+    }
     catch { console.error('Storage cleanup failed. Retrying on the next interval.') }
     finally { pruning = false }
   }

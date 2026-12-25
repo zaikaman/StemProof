@@ -5,6 +5,66 @@ import {
   DeleteObjectCommand, GetObjectCommand, PutObjectCommand, UploadPartCommand, type S3Client,
 } from '@aws-sdk/client-s3'
 import type { Storage } from './catalog.ts'
+import { assertIdentityMatch, type EnvironmentIdentity, type IdentityCheckOptions } from './config.ts'
+
+export const BUCKET_IDENTITY_KEY = '_identity/environment.json'
+
+function isNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const name = 'name' in error ? String(error.name) : ''
+  const meta = '$metadata' in error && error.$metadata && typeof error.$metadata === 'object'
+    ? error.$metadata as { httpStatusCode?: number }
+    : undefined
+  return name === 'NoSuchKey' || name === 'NotFound' || meta?.httpStatusCode === 404
+}
+
+/**
+ * Verifies the private bucket's immutable environment identity marker before
+ * reading, writing, seeding, or pruning objects.
+ */
+export async function verifyBucketIdentity(
+  client: S3Client,
+  Bucket: string,
+  expected: EnvironmentIdentity,
+  options: IdentityCheckOptions = {},
+): Promise<EnvironmentIdentity> {
+  if (Bucket !== expected.bucketLabel) {
+    throw Error(`Environment identity mismatch for bucket: expected ${expected.bucketLabel}`)
+  }
+  try {
+    const data = await client.send(new GetObjectCommand({ Key: BUCKET_IDENTITY_KEY, Bucket }))
+    if (!data.Body) throw Error('Empty bucket identity marker')
+    const raw = await data.Body.transformToString()
+    if (raw.length > 4096) throw Error('Oversized bucket identity marker')
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    assertIdentityMatch(
+      {
+        ...(typeof parsed.network === 'string' ? { network: parsed.network } : {}),
+        ...(typeof parsed.networkId === 'string' ? { networkId: parsed.networkId } : {}),
+        ...(typeof parsed.databaseLabel === 'string' ? { databaseLabel: parsed.databaseLabel } : {}),
+        ...(typeof parsed.bucketLabel === 'string' ? { bucketLabel: parsed.bucketLabel } : {}),
+      },
+      expected,
+      'bucket',
+    )
+    return expected
+  } catch (error) {
+    if (!isNotFoundError(error)) throw error
+    if (!options.initialize) {
+      throw Error(`Bucket environment identity marker missing for ${expected.bucketLabel}`)
+    }
+    const payload = Buffer.from(JSON.stringify(expected), 'utf8')
+    await client.send(new PutObjectCommand({
+      Key: BUCKET_IDENTITY_KEY,
+      Bucket,
+      Body: payload,
+      ContentType: 'application/json',
+      IfNoneMatch: '*',
+      ContentMD5: createHash('md5').update(payload).digest('base64'),
+    }))
+    return verifyBucketIdentity(client, Bucket, expected, { initialize: false })
+  }
+}
 
 export const MiB = 1024 * 1024
 export const previewLimit = 24 * MiB
@@ -37,9 +97,20 @@ async function* parts(source: AsyncIterable<Uint8Array>, limit: number) {
   if (used) yield buffer.subarray(0, used)
 }
 
-export function r2Storage(client: S3Client, Bucket: string): Storage {
+export function r2Storage(
+  client: S3Client,
+  Bucket: string,
+  identity?: EnvironmentIdentity,
+): Storage {
+  let verified = false
+  async function ensureIdentity() {
+    if (!identity || verified) return
+    await verifyBucketIdentity(client, Bucket, identity)
+    verified = true
+  }
   return {
     async get(Key) {
+      await ensureIdentity()
       const data = await client.send(new GetObjectCommand({ Key, Bucket }))
       if (!data.Body || !data.ContentLength || data.ContentLength > limitFor(Key)) {
         if (data.Body && 'destroy' in data.Body) data.Body.destroy()
@@ -50,6 +121,8 @@ export function r2Storage(client: S3Client, Bucket: string): Storage {
       return bytes
     },
     async put(Key, source) {
+      await ensureIdentity()
+      if (Key === BUCKET_IDENTITY_KEY) throw Error('Cannot overwrite bucket identity marker')
       const target = { Key, Bucket, ContentType: Key.endsWith('.stpf') ? 'application/octet-stream' : 'audio/wav' }
       const limit = limitFor(Key)
       if (source instanceof Uint8Array && source.length > 0 && source.length < partSize) {
@@ -90,6 +163,8 @@ export function r2Storage(client: S3Client, Bucket: string): Storage {
       }
     },
     async remove(Key) {
+      await ensureIdentity()
+      if (Key === BUCKET_IDENTITY_KEY) throw Error('Cannot remove bucket identity marker')
       await client.send(new DeleteObjectCommand({ Key, Bucket }))
     },
   }

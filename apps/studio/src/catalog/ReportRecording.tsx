@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useWallet } from '../wallet/WalletContext'
+import { ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
 import { authorize, enc, hex, request } from './api'
 
 export function ReportRecording({ id, multi = false }: { id: string; multi?: boolean }) {
@@ -16,7 +17,11 @@ export function ReportRecording({ id, multi = false }: { id: string; multi?: boo
     wait(true)
     try {
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-      const proof = await authorize(wallet, 'report_recording', id + '/' + hex(new Uint8Array(digest)))
+      const apiBase = multi ? '/api/v3/' : '/api/v2/'
+      const proof = await authorize(wallet, 'report_recording', id + '/' + hex(new Uint8Array(digest)), {
+        api: apiBase,
+        deployment: multi ? ARRANGEMENT : TESTNET,
+      })
       const result = await request(
         'stems/' + id + '/report',
         enc({ ...proof, wallet: wallet.account, statement: text }),

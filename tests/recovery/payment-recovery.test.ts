@@ -164,6 +164,8 @@ async function createTestWorkspace() {
     const seedSql = makeAdapter(seedDb, seedDb)
     try {
       await seedDefaultStems(seedSql, seedStorage)
+      await seedSql.file('apps/workspace-service/src/migrations/002_dual_network_identity.sql')
+      await seedSql.file('apps/workspace-service/src/migrations/003_checkout_intents.sql')
       await seedArrangementStems(seedSql, seedStorage)
       await seedRecordings(seedSql, seedStorage, HISTORICAL_ARRANGEMENT, v3CatalogFixture)
       const dump = await seedDb.dumpDataDir('none')
@@ -367,6 +369,8 @@ beforeAll(async () => {
   const seedSql = makeAdapter(seedDb, seedDb)
   try {
     await seedDefaultStems(seedSql, seedStorage)
+    await seedSql.file('apps/workspace-service/src/migrations/002_dual_network_identity.sql')
+    await seedSql.file('apps/workspace-service/src/migrations/003_checkout_intents.sql')
     await seedArrangementStems(seedSql, seedStorage)
     await seedRecordings(seedSql, seedStorage, HISTORICAL_ARRANGEMENT, v3CatalogFixture)
     const dump = await seedDb.dumpDataDir('none')
@@ -554,14 +558,30 @@ describe('R1 payment recovery reproduction', () => {
           })
         }
         if (url.pathname.endsWith('/auth/nonce')) {
+          const nonceId = crypto.randomUUID()
           const nonce = 'b'.repeat(64)
+          const expiresAt = '2099-01-01T00:00:00Z'
           const body = await req.json()
+          const epoch = body.deploymentEpoch ?? (url.pathname.startsWith('/api/v3/') ? ARRANGEMENT.epoch : TESTNET.epoch)
+          const payload = body.payloadDigest ?? 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
           return new Response(
             JSON.stringify({
-              nonceId: crypto.randomUUID(),
+              nonceId,
               nonce,
-              message: ['StemProof: authorize ' + body.action, body.wallet, body.resourceId, nonce].join('\n'),
-              expiresAt: new Date(Date.now() + 300_000).toISOString(),
+              expiresAt,
+              challengeText: [
+                'StemProof: authorize v2',
+                'origin=' + location.origin,
+                'network=' + TESTNET.networkId,
+                'epoch=' + epoch,
+                'wallet=' + body.wallet,
+                'action=' + body.action,
+                'resource=' + body.resourceId,
+                'payload=' + payload,
+                'nonceId=' + nonceId,
+                'nonce=' + nonce,
+                'expiresAt=' + expiresAt,
+              ].join('\n'),
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           )
@@ -633,14 +653,30 @@ describe('R1 payment recovery reproduction', () => {
           })
         }
         if (url.pathname.endsWith('/auth/nonce')) {
+          const nonceId = crypto.randomUUID()
           const nonce = 'c'.repeat(64)
+          const expiresAt = '2099-01-01T00:00:00Z'
           const body = await req.json()
+          const epoch = body.deploymentEpoch ?? (url.pathname.startsWith('/api/v3/') ? ARRANGEMENT.epoch : TESTNET.epoch)
+          const payload = body.payloadDigest ?? 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
           return new Response(
             JSON.stringify({
-              nonceId: crypto.randomUUID(),
+              nonceId,
               nonce,
-              message: ['StemProof: authorize ' + body.action, body.wallet, body.resourceId, nonce].join('\n'),
-              expiresAt: new Date(Date.now() + 300_000).toISOString(),
+              expiresAt,
+              challengeText: [
+                'StemProof: authorize v2',
+                'origin=' + location.origin,
+                'network=' + TESTNET.networkId,
+                'epoch=' + epoch,
+                'wallet=' + body.wallet,
+                'action=' + body.action,
+                'resource=' + body.resourceId,
+                'payload=' + payload,
+                'nonceId=' + nonceId,
+                'nonce=' + nonce,
+                'expiresAt=' + expiresAt,
+              ].join('\n'),
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           )
@@ -730,25 +766,30 @@ describe('R1 payment recovery reproduction', () => {
       // Buyer can still download original after unlisting (remap payer_wallet in isolated test DB for nonce signature check).
       await ws.sql`update license_orders set payer_wallet=${buyer.publicKey()} where order_id=${order.purchase.orderId}`
       const stemId = saved.ids[0]!
-      const nonceResp = await ws.v2App.request('/api/v2/auth/nonce', {
+      const nonceResp = await ws.v3HistApp.request('/api/v2/auth/nonce', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ wallet: buyer.publicKey(), action: 'download_original', resourceId: stemId }),
+        body: JSON.stringify({
+          wallet: buyer.publicKey(),
+          action: 'download_original',
+          resourceId: stemId,
+          deploymentEpoch: HISTORICAL_ARRANGEMENT.epoch,
+        }),
       })
-      const { nonceId, message } = await nonceResp.json()
-      const sig = Buffer.from(buyer.signMessage(Buffer.from(message))).toString('hex')
-      const origResp = await ws.v3HistApp.request(
-        '/api/v2/stems/' +
-          stemId +
-          '/original?' +
-          new URLSearchParams({
-            mode: 'buyer',
-            payer: buyer.publicKey(),
-            orderId: order.purchase.orderId,
-            nonceId,
-            signature: sig,
-          }),
-      )
+      if (nonceResp.status !== 200) throw new Error(`nonce failed ${nonceResp.status}: ${await nonceResp.text()}`)
+      const { nonceId, challengeText } = await nonceResp.json()
+      const sig = Buffer.from(buyer.signMessage(Buffer.from(challengeText))).toString('hex')
+      const origResp = await ws.v3HistApp.request('/api/v2/stems/' + stemId + '/original', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'buyer',
+          payer: buyer.publicKey(),
+          orderId: order.purchase.orderId,
+          nonceId,
+          signature: sig,
+        }),
+      })
       expect(origResp.status).toBe(200)
       const origBytes = new Uint8Array(await origResp.arrayBuffer())
       expect(JSON.parse(wasm.importRecording(origBytes)).digest).toBe(order.purchase.items[0]!.source)
@@ -1056,14 +1097,30 @@ describe('R1 payment recovery reproduction', () => {
             })
           }
           if (url.pathname.endsWith('/auth/nonce')) {
+            const nonceId = crypto.randomUUID()
             const nonce = 'd'.repeat(64)
+            const expiresAt = '2099-01-01T00:00:00Z'
             const body = await req.json()
+            const epoch = body.deploymentEpoch ?? (url.pathname.startsWith('/api/v3/') ? ARRANGEMENT.epoch : TESTNET.epoch)
+            const payload = body.payloadDigest ?? 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
             return new Response(
               JSON.stringify({
-                nonceId: crypto.randomUUID(),
+                nonceId,
                 nonce,
-                message: ['StemProof: authorize ' + body.action, body.wallet, body.resourceId, nonce].join('\n'),
-                expiresAt: new Date(Date.now() + 300_000).toISOString(),
+                expiresAt,
+                challengeText: [
+                  'StemProof: authorize v2',
+                  'origin=' + location.origin,
+                  'network=' + TESTNET.networkId,
+                  'epoch=' + epoch,
+                  'wallet=' + body.wallet,
+                  'action=' + body.action,
+                  'resource=' + body.resourceId,
+                  'payload=' + payload,
+                  'nonceId=' + nonceId,
+                  'nonce=' + nonce,
+                  'expiresAt=' + expiresAt,
+                ].join('\n'),
               }),
               { status: 200, headers: { 'Content-Type': 'application/json' } },
             )

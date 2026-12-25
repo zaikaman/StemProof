@@ -11,7 +11,7 @@ import { z } from 'zod'
 import * as wasm from '../../../generated/stemproof.js'
 import { TESTNET as net, ARRANGEMENT, HISTORICAL_ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
 import { lookup } from '../../../packages/stellar/src/lookup.ts'
-import { consumeVerifiedNonce, mountAuthNonceRoutes } from './authNonce.ts'
+import { consumeVerifiedNonce, mountAuthNonceRoutes, type ChallengeScope } from './authNonce.ts'
 import { mountPermissions } from './permissions.ts'
 import { studioSync } from './studioSync.ts'
 import { reviews } from './reviews.ts'
@@ -23,7 +23,7 @@ import { file, encode, hex, hash, label, shortText, decimal, wallet, authorizati
   escapeLike, parseStemMetadata, normalizeMusicalKey, validateStem, validateRecording } from './catalogValidation.ts'
 export { normalizeMusicalKey, validateStem, validateRecording } from './catalogValidation.ts'
 export { applyMarketplaceSchema } from './catalogRepository.ts'
-export { arrangementSeeds, seedArrangementStems, seedRecordings, seedDefaultStems } from './catalogSeeds.ts'
+export { ensureCatalogSchema, arrangementSeeds, seedArrangementStems, seedRecordings, seedDefaultStems } from './catalogSeeds.ts'
 
 export interface Storage {
   get(key: string): Promise<Uint8Array>
@@ -190,7 +190,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   const app = new Hono()
   if (deployment.status === 'recovery-only') {
     app.use('/api/v2/*', async (c, next) => {
-      const recovery = /^\/api\/v2\/(orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(c.req.path)
+      const recovery = /^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(c.req.path)
       const replay = c.req.method === 'GET' && /^\/api\/v2\/stems(?:\/[a-f0-9-]{36}\/preview)?$/.test(c.req.path)
       return recovery || replay ? next() : c.notFound()
     })
@@ -204,9 +204,12 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     maxSize: limits.proof + 512 * 1024,
     onError: (c) => c.json({ error: 'Recovery payload exceeds limit' }, 413),
   })
+  const scope: ChallengeScope = { origin, networkId, epoch: profile }
   app.use('/api/v2/reviews/:token/*', bodyLimit({ maxSize: 16 * 1024 }))
-  app.route('/api/v2/sync', studioSync(sql, storage))
-  app.route('/api/v2/reviews', reviews(sql, storage))
+  app.use('/api/v2/reviews/list', bodyLimit({ maxSize: 4 * 1024 }))
+  app.use('/api/v2/stems/:id/original', bodyLimit({ maxSize: 4 * 1024 }))
+  app.route('/api/v2/sync', studioSync(sql, storage, scope))
+  app.route('/api/v2/reviews', reviews(sql, storage, scope))
   const requestLimit = bodyLimit({
     maxSize: 4 * 1024 * 1024,
     onError: (c) => c.json({ error: 'Payload exceeds 4 MiB' }, 413),
@@ -357,8 +360,8 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     await sql`select 1`
     return c.json({ ready: true })
   })
-  mountAuthNonceRoutes(app, sql)
-  if (deployment.privateOffers) mountPermissions(app, sql, deployment)
+  mountAuthNonceRoutes(app, sql, scope)
+  if (deployment.privateOffers) mountPermissions(app, sql, deployment, scope)
   app.get('/api/v2/capabilities', (c) => {
     c.header('Cache-Control', 'public, max-age=300')
     c.header('ETag', capabilitiesEtag)
@@ -467,7 +470,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   })
   app.post('/api/v2/reports',async c=>{
     const { limit: take, offset: skip, ...proof } = reportQuery.parse(await c.req.json().catch(() => null))
-    if(!await consumeVerifiedNonce(sql,{...proof,action:'list_reports',resourceId:proof.wallet}))return c.json({error:'Unauthorized'},403)
+    if(!await consumeVerifiedNonce(sql,{...proof,action:'list_reports',resourceId:proof.wallet},scope))return c.json({error:'Unauthorized'},403)
     if (take !== undefined || skip !== undefined) {
       const limit = take ?? 10
       const offset = skip ?? 0
@@ -489,7 +492,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   })
   app.post('/api/v2/reports/queue',async c=>{
     const { limit: take, offset: skip, ...proof } = reportQuery.parse(await c.req.json().catch(() => null))
-    if(!operator(proof.wallet)||!await consumeVerifiedNonce(sql,{...proof,action:'review_reports',resourceId:proof.wallet}))return c.json({error:'Unauthorized'},403)
+    if(!operator(proof.wallet)||!await consumeVerifiedNonce(sql,{...proof,action:'review_reports',resourceId:proof.wallet},scope))return c.json({error:'Unauthorized'},403)
     if (take !== undefined || skip !== undefined) {
       const limit = take ?? 10
       const offset = skip ?? 0
@@ -512,7 +515,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const id=uuid.parse(c.req.param('id'))
     const {resolution,internal,...proof}=authorization.extend({wallet,resolution:shortText(1500),internal:shortText(1500)}).parse(await c.req.json().catch(()=>null))
     const resourceId=id+'/'+createHash('sha256').update(JSON.stringify([resolution,internal])).digest('hex')
-    if(!operator(proof.wallet)||!await consumeVerifiedNonce(sql,{...proof,action:'close_report',resourceId}))return c.json({error:'Unauthorized'},403)
+    if(!operator(proof.wallet)||!await consumeVerifiedNonce(sql,{...proof,action:'close_report',resourceId},scope))return c.json({error:'Unauthorized'},403)
     const [closed]=await sql`update recording_reports r set reviewed_at=now(),reviewed_by=${proof.wallet},resolution=${resolution},internal_note=${internal}
       from catalog_stems s where r.id=${id} and r.reviewed_at is null and r.stem_id=s.id
       and s.checkout_contract=${checkout} and s.network_id=${networkId} returning r.id`
@@ -523,7 +526,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const { statement, ...proof } = authorization.extend({ wallet, statement: shortText(1500) })
       .parse(await c.req.json().catch(() => null))
     const resourceId = id + '/' + createHash('sha256').update(statement).digest('hex')
-    if (!await consumeVerifiedNonce(sql, { ...proof, action: 'report_recording', resourceId }))
+    if (!await consumeVerifiedNonce(sql, { ...proof, action: 'report_recording', resourceId }, scope))
       return c.json({ error: 'Invalid authorization' }, 403)
     const [row] = await sql`insert into recording_reports(stem_id,reporter_wallet,statement)
       select id,${proof.wallet},${statement} from catalog_stems
@@ -534,7 +537,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   app.post('/api/v2/stems/:id/unlist', async c => {
     const id = uuid.parse(c.req.param('id'))
     const input = authorization.extend({ wallet }).parse(await c.req.json().catch(() => null))
-    if (!await consumeVerifiedNonce(sql, { ...input, action: 'unlist_stem', resourceId: id }))
+    if (!await consumeVerifiedNonce(sql, { ...input, action: 'unlist_stem', resourceId: id }, scope))
       return c.json({ error: 'Invalid authorization' }, 403)
     const changed = await sql`update catalog_stems set active=false, unlisted_at=now()
       where id=${id} and active and payee_wallet=${input.wallet}
@@ -550,7 +553,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       displayName: label, bio: z.string().trim().max(500).regex(/^\P{Cc}*$/u),
       genres: z.array(shortText(40)).max(8),
     }).parse(await c.req.json().catch(() => null))
-    if (!await consumeVerifiedNonce(sql, { ...proof, wallet: account, action: 'update_profile', resourceId: account }))
+    if (!await consumeVerifiedNonce(sql, { ...proof, wallet: account, action: 'update_profile', resourceId: account }, scope))
       return c.json({ error: 'Invalid authorization' }, 403)
     await sql`insert into musician_profiles(wallet,display_name,bio,genres)
       values(${account},${displayName},${bio},${genres}::text[])
@@ -671,10 +674,10 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     authorization.extend({ mode: z.literal('publisher'), wallet }),
     authorization.extend({ mode: z.literal('buyer'), payer: wallet, orderId: hash }),
   ])
-  app.get('/api/v2/stems/:id/original', async c => {
+  app.post('/api/v2/stems/:id/original', async c => {
     c.header('Cache-Control', 'private, no-store')
     const denied = () => c.json({ error: 'Original access denied' }, 403)
-    const parsed = access.safeParse(c.req.query())
+    const parsed = access.safeParse(await c.req.json().catch(() => null))
     const id = c.req.param('id')
     if (!parsed.success || !uuid.safeParse(id).success) return denied()
     const auth = parsed.data
@@ -682,7 +685,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     if (!await consumeVerifiedNonce(sql, {
       action: 'download_original', resourceId: id, wallet: account,
       nonceId: auth.nonceId, signature: auth.signature,
-    })) return denied()
+    }, scope)) return denied()
     const [row] = await sql`select id,object_key,payee_wallet,source_digest from catalog_stems
       where id=${id} and checkout_contract=${checkout} and network_id=${networkId}`
     if (!row) return denied()
@@ -725,7 +728,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       return c.json({ error: 'Invalid WAV or standing grant' }, 400)
     }
     try {
-      const id = await insert(sql, storage, stem, audio, false)
+      const id = await insert(sql, storage, stem, audio, false, scope)
       stemsCache = undefined
       return c.json({ id }, 201)
     } catch (e) {

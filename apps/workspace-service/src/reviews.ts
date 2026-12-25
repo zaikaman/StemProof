@@ -6,7 +6,7 @@ import type postgres from 'postgres'
 import { z } from 'zod'
 import { listeningWav } from '../../../generated/stemproof.js'
 import type { Storage } from './catalog.ts'
-import { consumeVerifiedNonce } from './authNonce.ts'
+import { consumeVerifiedNonce, type ChallengeScope } from './authNonce.ts'
 import { auth, comment, decision, digest, metadata, type Metadata } from './reviewInput.ts'
 import { details, hash, publishStagedReview, type StagedVersion } from './reviewRepository.ts'
 import { storeReviewFile } from './reviewStorage.ts'
@@ -23,7 +23,7 @@ function signingKey() {
   })
 }
 
-export function reviews(sql: postgres.Sql, storage: Storage) {
+export function reviews(sql: postgres.Sql, storage: Storage, scope: ChallengeScope) {
   const app = new Hono()
   app.use('*', async (c, next) => {
     c.header('Cache-Control', 'private, no-store')
@@ -50,7 +50,7 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
           }
           m = metadata.parse(raw)
           if (m.multitrack) deliveryKey = 'reviews/' + id + '/licensed.stpf'
-          if (!(await consumeVerifiedNonce(sql, { ...auth.parse(m), action: 'create_review', resourceId: m.wallet })))
+          if (!(await consumeVerifiedNonce(sql, { ...auth.parse(m), action: 'create_review', resourceId: m.wallet }, scope)))
             throw new UploadError('Unauthorized', 403)
           await sql`insert into review_uploads(id,preview_count,has_delivery)
           values(${id},${m.versions.length},${m.deliverableAllowed})`
@@ -88,30 +88,28 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
     }
   })
 
-  app.get('/', async (c) => {
-    const input = auth.safeParse(c.req.query())
+  app.post('/list', async (c) => {
+    const raw = await c.req.json().catch(() => null)
+    const listSchema = auth.extend({
+      limit: z.int().min(1).max(100).optional(),
+      offset: z.int().min(0).max(1_000_000).optional(),
+    })
+    const input = listSchema.safeParse(raw)
     if (
       !input.success ||
       !(await consumeVerifiedNonce(sql, {
-        ...input.data,
+        wallet: input.data.wallet,
+        nonceId: input.data.nonceId,
+        signature: input.data.signature,
         action: 'list_reviews',
         resourceId: input.data.wallet,
-      }))
+      }, scope))
     )
       return c.json({ error: 'Unauthorized' }, 403)
-    const rawLimit = c.req.query('limit')
-    const rawOffset = c.req.query('offset')
-    const hasPaging = (rawLimit !== undefined && rawLimit !== '') || (rawOffset !== undefined && rawOffset !== '')
+    const hasPaging = input.data.limit !== undefined || input.data.offset !== undefined
     if (hasPaging) {
-      const page = z.strictObject({
-        limit: z.coerce.number().int().min(1).max(100).optional(),
-        offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
-      }).parse({
-        ...(rawLimit !== undefined && rawLimit !== '' ? { limit: rawLimit } : {}),
-        ...(rawOffset !== undefined && rawOffset !== '' ? { offset: rawOffset } : {}),
-      })
-      const limit = page.limit ?? 20
-      const offset = page.offset ?? 0
+      const limit = input.data.limit ?? 20
+      const offset = input.data.offset ?? 0
       const [countRow] = await sql<{ total: number }[]>`select count(*)::int as total
         from review_links where producer_wallet=${input.data.wallet}`
       const rows = await sql`select id, project_title as "projectTitle", campaign_label as "campaignLabel", status,
@@ -134,7 +132,7 @@ export function reviews(sql: postgres.Sql, storage: Storage) {
   app.post('/:id/revoke', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
     const input = auth.parse(await c.req.json().catch(() => null))
-    if (!(await consumeVerifiedNonce(sql, { ...input, action: 'revoke_review', resourceId: id })))
+    if (!(await consumeVerifiedNonce(sql, { ...input, action: 'revoke_review', resourceId: id }, scope)))
       return c.json({ error: 'Unauthorized' }, 403)
     const rows =
       await sql`update review_links set revoked=true where id=${id} and producer_wallet=${input.wallet} returning id`

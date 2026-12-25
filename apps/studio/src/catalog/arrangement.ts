@@ -138,8 +138,14 @@ export function validateListing(row: Listing) {
 }
 const assetUrl = (id: string, suffix: string, base = api) => base + 'stems/' + encodeURIComponent(id) + '/' + suffix
 export const previewUrl = (row: Listing) => assetUrl(row.id, 'preview')
-async function load(id: string, suffix: string, title: string, base = api, signal?: AbortSignal) {
-  const r = await fetch(assetUrl(id, suffix, base), { signal:signal??null, credentials: 'omit', redirect: 'error', cache: 'no-store' })
+async function load(id: string, suffix: string, title: string, base = api, signal?: AbortSignal, postBody?: object) {
+  const r = await fetch(assetUrl(id, suffix, base), {
+    ...(postBody ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(postBody) } : {}),
+    signal: signal ?? null,
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-store',
+  })
   if (!r.ok || Number(r.headers.get('Content-Length')) > 24 * 1024 * 1024) throw Error('Recording unavailable.')
   return importRecording(new File([await r.blob()], title))
 }
@@ -665,10 +671,14 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
         '.',
       'originals',
     )
-    const auth = await authorize(wallet, 'download_original', id)
+    const auth = await authorize(wallet, 'download_original', id, { api, deployment: net })
     signal.throwIfAborted()
-    const query = new URLSearchParams({ mode: 'buyer', payer: wallet.account, orderId: purchase.orderId, ...auth })
-    const source = await load(id, 'original?' + query, id, api)
+    const source = await load(id, 'original', id, api, signal, {
+      mode: 'buyer',
+      payer: wallet.account,
+      orderId: purchase.orderId,
+      ...auth,
+    })
     if (source.id !== purchase.items[i]?.source) throw Error('The delivered recording does not match the license.')
     sources.push(source)
   }

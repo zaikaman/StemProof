@@ -23,7 +23,13 @@ vi.mock('./catalog.ts', () => ({
 }))
 vi.mock('./hostedReceipts.ts', () => ({ hostedReceipts: mocks.hostedReceipts }))
 vi.mock('./supervisor.ts', () => ({ supervisor: mocks.supervisor }))
-vi.mock('./config.ts', () => ({ supervisorConfig: mocks.supervisorConfig }))
+vi.mock('./config.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./config.ts')>()
+  return {
+    ...original,
+    supervisorConfig: mocks.supervisorConfig,
+  }
+})
 
 import { workspace } from './workspace'
 
@@ -77,15 +83,15 @@ describe('workspace service composition', () => {
     expect(mocks.catalog).toHaveBeenNthCalledWith(1, sql, storage, 'https://origin.test')
     expect(mocks.catalog).toHaveBeenNthCalledWith(2, sql, storage, 'https://origin.test', ARRANGEMENT)
     expect(mocks.catalog).toHaveBeenNthCalledWith(3, sql, storage, 'https://origin.test', previous)
-    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(1, sql, 'https://origin.test', signal)
+    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(1, sql, 'https://origin.test', signal, TESTNET, undefined)
     expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(2, sql, 'https://origin.test', signal, {
       profile: previous.epoch,
       checkout: previous.checkout,
-    })
+    }, undefined)
     expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(3, sql, 'https://origin.test', signal, {
       profile: ARRANGEMENT.epoch,
       checkout: ARRANGEMENT.checkout,
-    })
+    }, undefined)
     expect(mocks.supervisor).toHaveBeenCalledWith(sql, 'https://origin.test', { config: true }, signal)
     expect(mocks.apps[0]!.route).toHaveBeenCalledWith('/api/v3/supervisor', mocks.supervisorApp)
     expect(app).toBe(mocks.apps[0])
@@ -136,5 +142,43 @@ describe('workspace service composition', () => {
     expect(mocks.collectors[0]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[1]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[2]!.fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips demo seeding on mainnet schema-only mode and refuses mainnet seed attempts', async () => {
+    await workspace(sql, storage, 'https://mainnet.example.test', signal, {
+      network: 'mainnet',
+      seed: false,
+    })
+    expect(mocks.seedArrangementStems).not.toHaveBeenCalled()
+    await expect(
+      workspace(sql, storage, 'https://mainnet.example.test', signal, {
+        network: 'mainnet',
+        seed: true,
+      }),
+    ).rejects.toThrow(/Demo seeding is forbidden on mainnet/)
+  })
+
+  it('fails closed when database environment_identity mismatches expected identity', async () => {
+    const mismatchSql = vi.fn(async () => [
+      {
+        deployment_target: 'mainnet',
+        network_id: '7ac33997544e3175d266bd022439b22cdb16508c01163f26e5cb2a3e1045a979',
+        database_label: 'mainnet.db/main',
+        bucket_label: 'mainnet-bucket',
+      },
+    ]) as unknown as typeof sql
+    await expect(
+      workspace(mismatchSql, storage, 'https://origin.test', signal, {
+        network: 'testnet',
+        seed: false,
+        identity: {
+          network: 'testnet',
+          networkId: 'cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472',
+          databaseLabel: 'testnet.db/test',
+          bucketLabel: 'testnet-bucket',
+        },
+      }),
+    ).rejects.toThrow(/Environment identity mismatch/)
+    expect(mocks.seedArrangementStems).not.toHaveBeenCalled()
   })
 })

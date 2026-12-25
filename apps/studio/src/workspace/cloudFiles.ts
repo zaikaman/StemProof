@@ -1,5 +1,6 @@
 import type { PayoutWallet } from '@stemproof/stellar'
-import { authorize, enc, request } from '../catalog/api'
+import { TESTNET } from '../../../../packages/stellar/src/deployment'
+import { authorize, EMPTY_PAYLOAD_DIGEST, enc, request } from '../catalog/api'
 import { fromBase64, toBase64 } from './recoveryExport'
 
 export type RemoteFile = { parts: string[]; bytes: number; secret: string }
@@ -7,7 +8,11 @@ export const conflict = 'Another device saved changes. Your edits are safe here.
 
 async function signedSession(wallet: PayoutWallet, signal: AbortSignal) {
   signal.throwIfAborted()
-  const auth = await authorize(wallet, 'sync_workspace', wallet.account)
+  const auth = await authorize(wallet, 'sync_workspace', wallet.account, {
+    api: '/api/v2/',
+    deployment: TESTNET,
+    payloadDigest: EMPTY_PAYLOAD_DIGEST,
+  })
   signal.throwIfAborted()
   const { token, workspaceKey } = await request('sync/open', enc({ ...auth, wallet: wallet.account }))
   if (![token, workspaceKey].every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)))

@@ -4,7 +4,7 @@ import seeds from '../../../../fixtures/catalog.json'
 
 import { agreementDigest, verifyStandingGrant } from '@stemproof/generated/stemproof.js'
 import type { StandingGrantInput, Purchase, PayoutWallet } from '@stemproof/stellar'
-import { TESTNET } from '../../../../packages/stellar/src/deployment'
+import { ARRANGEMENT, HISTORICAL_ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
 import { unhex } from '../keys/keyfile'
 import { importMonoFile, type MonoSource } from '../media/import'
 
@@ -249,18 +249,73 @@ export async function getDashboard(account: string, multi = false): Promise<Dash
   return request('musicians/' + encodeURIComponent(account) + '/dashboard', undefined, 'GET', multi ? '/api/v3/' : '/api/v2/')
 }
 
-export async function authorize(wallet: PayoutWallet, action: 'license_request'|'license_inbox'|'license_reply'|'list_reports'|'review_reports'|'close_report'|'sync_workspace' | 'report_recording' | 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original', resourceId: string) {
-  const { nonceId, nonce, message } = await request('auth/nonce', enc({ wallet: wallet.account, action, resourceId }))
-  const expected = ['StemProof: authorize ' + action, wallet.account, resourceId, nonce].join('\n')
-  if (!/^[a-f0-9]{64}$/.test(nonce) || message !== expected) throw Error('Invalid wallet challenge.')
-  return { nonceId: String(nonceId), signature: await wallet.signMessage(expected) }
+export const EMPTY_PAYLOAD_DIGEST = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+
+export type AuthorizeOptions = {
+  api?: '/api/v2/' | '/api/v3/' | '/api/v3/history/'
+  deployment?: Pick<import('@stemproof/stellar').Profile, 'networkId' | 'epoch'>
+  payloadDigest?: string
 }
 
-export const authorizeUnlist = (wallet: PayoutWallet, id: string) => authorize(wallet, 'unlist_stem', id)
+export async function authorize(
+  wallet: PayoutWallet,
+  action: 'license_request'|'license_inbox'|'license_reply'|'list_reports'|'review_reports'|'close_report'|'sync_workspace' | 'report_recording' | 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original',
+  resourceId: string,
+  options: AuthorizeOptions = {},
+) {
+  const api = options.api ?? (options.deployment && options.deployment.epoch !== TESTNET.epoch ? '/api/v3/' : '/api/v2/')
+  const deployment =
+    options.deployment ??
+    (api === '/api/v3/history/' ? HISTORICAL_ARRANGEMENT : api === '/api/v3/' ? ARRANGEMENT : TESTNET)
+  const payloadDigest = options.payloadDigest ?? EMPTY_PAYLOAD_DIGEST
+  const origin = location.origin
+  const { nonceId, nonce, expiresAt, challengeText } = await request(
+    'auth/nonce',
+    enc({
+      wallet: wallet.account,
+      action,
+      resourceId,
+      payloadDigest,
+      deploymentEpoch: deployment.epoch,
+    }),
+    'POST',
+    api,
+  ) as { nonceId: unknown; nonce: unknown; expiresAt: unknown; challengeText: unknown }
+  if (
+    typeof nonceId !== 'string' ||
+    !/^[a-f0-9-]{36}$/i.test(nonceId) ||
+    typeof nonce !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(nonce) ||
+    typeof expiresAt !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(expiresAt) ||
+    Date.parse(expiresAt) <= Date.now()
+  ) {
+    throw Error('Invalid wallet challenge.')
+  }
+  const expected = [
+    'StemProof: authorize v2',
+    'origin=' + origin,
+    'network=' + deployment.networkId,
+    'epoch=' + deployment.epoch,
+    'wallet=' + wallet.account,
+    'action=' + action,
+    'resource=' + resourceId,
+    'payload=' + payloadDigest,
+    'nonceId=' + nonceId,
+    'nonce=' + nonce,
+    'expiresAt=' + expiresAt,
+  ].join('\n')
+  if (challengeText !== expected) throw Error('Invalid wallet challenge.')
+  return { nonceId, signature: await wallet.signMessage(expected) }
+}
+
+export const authorizeUnlist = (wallet: PayoutWallet, id: string, options?: AuthorizeOptions) =>
+  authorize(wallet, 'unlist_stem', id, options)
 
 export async function unlistStem(wallet: PayoutWallet, id: string, multi = false): Promise<void> {
-  const proof = await authorizeUnlist(wallet, id)
-  await request('stems/' + encodeURIComponent(id) + '/unlist', enc({ wallet: wallet.account, ...proof }), 'POST', multi ? '/api/v3/' : '/api/v2/')
+  const api = multi ? '/api/v3/' : '/api/v2/'
+  const proof = await authorizeUnlist(wallet, id, { api, deployment: multi ? ARRANGEMENT : TESTNET })
+  await request('stems/' + encodeURIComponent(id) + '/unlist', enc({ wallet: wallet.account, ...proof }), 'POST', api)
   stemsCache = undefined
 }
 
@@ -321,7 +376,11 @@ export async function list(force = false): Promise<Stem[]> {
   return stemsPromise
 }
 
-async function loadAudio(stem: Stem, access?: URLSearchParams, signal?: AbortSignal): Promise<MonoSource> {
+type OriginalAccess =
+  | { mode: 'publisher'; wallet: string; nonceId: string; signature: string }
+  | { mode: 'buyer'; payer: string; orderId: string; nonceId: string; signature: string }
+
+async function loadAudio(stem: Stem, access?: OriginalAccess, signal?: AbortSignal): Promise<MonoSource> {
   const g = stem.grant
   if (
     g.networkId !== TESTNET.networkId ||
@@ -339,9 +398,12 @@ async function loadAudio(stem: Stem, access?: URLSearchParams, signal?: AbortSig
     )
     return importMonoFile(new File([file], stem.title + '.wav', { type: 'audio/wav' }), g.source)
   }
-  // Bind the browser cache to the signed source and bypass old immutable error responses.
-  const path = access ? '/original?' + access : '/preview?source=' + encodeURIComponent(g.source)
+  // Bind the browser cache to the signed source and keep signature-bearing requests out of URL query strings.
+  const path = access ? '/original' : '/preview?source=' + encodeURIComponent(g.source)
   const r = await fetch('/api/v2/stems/' + encodeURIComponent(stem.id) + path, {
+    ...(access
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(access) }
+      : {}),
     redirect: 'error', credentials: 'omit', cache: access ? 'no-store' : 'default', signal: signal ?? null,
   })
   if (!r.ok) throw Error(access ? 'Could not unlock the original. Reconnect the paying wallet and retry.' : 'Recording unavailable.')
@@ -356,7 +418,7 @@ async function loadAudio(stem: Stem, access?: URLSearchParams, signal?: AbortSig
 export async function publisherOriginal(stem: Stem, wallet: PayoutWallet) {
   if (stem.grant.payee !== wallet.account) throw Error('Reconnect the publishing wallet.')
   const proof = await authorize(wallet, 'download_original', stem.id)
-  return loadAudio(stem, new URLSearchParams({ mode: 'publisher', wallet: wallet.account, ...proof }))
+  return loadAudio(stem, { mode: 'publisher', wallet: wallet.account, ...proof })
 }
 
 export async function originals(stems: Stem[], purchase: Purchase, wallet: PayoutWallet, signal: AbortSignal) {
@@ -369,8 +431,7 @@ export async function originals(stems: Stem[], purchase: Purchase, wallet: Payou
     if (!item || item.source !== stem.grant.source || item.grantSignature !== stem.grantSignature)
       throw Error('Recording does not match the settled license.')
     const proof = await authorize(wallet, 'download_original', stem.id)
-    const access = new URLSearchParams({ mode: 'buyer', payer: wallet.account, orderId: purchase.orderId, ...proof })
-    verified.push(await loadAudio(stem, access, signal))
+    verified.push(await loadAudio(stem, { mode: 'buyer', payer: wallet.account, orderId: purchase.orderId, ...proof }, signal))
   }
   return verified
 }
@@ -556,7 +617,7 @@ export async function createReviewLink(wallet: PayoutWallet, input: ShareInput):
 }
 export async function listProducerReviews(wallet: PayoutWallet): Promise<ProducerReview[]> {
   const proof = await authorize(wallet, 'list_reviews', wallet.account)
-  return request('reviews?' + new URLSearchParams({ wallet: wallet.account, ...proof }))
+  return request('reviews/list', enc({ wallet: wallet.account, ...proof }), 'POST')
 }
 export async function revokeReviewLink(wallet: PayoutWallet, id: string): Promise<{ revoked: true }> {
   const proof = await authorize(wallet, 'revoke_review', id)

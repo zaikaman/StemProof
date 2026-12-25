@@ -3,6 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   config: {
+    network: 'testnet' as const,
+    networkId: 'cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472',
+    identity: {
+      network: 'testnet' as const,
+      networkId: 'cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472',
+      databaseLabel: 'localhost/test',
+      bucketLabel: 'bucket',
+    },
+    initializeIdentity: false,
     origin: 'https://studio.example.test',
     bucket: 'bucket',
     port: 4321,
@@ -27,8 +36,11 @@ const mocks = vi.hoisted(() => ({
   closeAllConnections: vi.fn(),
   readyFetch: vi.fn(async (request: Request) => new Response('ready:' + new URL(request.url).pathname)),
   workspace: vi.fn(),
+  ensureCatalogSchema: vi.fn(async () => {}),
   seedDefaultStems: vi.fn(async () => {}),
   r2Storage: vi.fn(() => ({ storage: true })),
+  verifyBucketIdentity: vi.fn(async () => {}),
+  verifyDatabaseIdentity: vi.fn(async () => {}),
   startWebhooks: vi.fn(),
   pruneReviews: vi.fn(async () => {}),
   pruneStudio: vi.fn(async () => {}),
@@ -36,7 +48,7 @@ const mocks = vi.hoisted(() => ({
   intervalCallback: null as null | (() => void),
 }))
 
-vi.mock('./config.ts', () => ({ loadConfig: mocks.loadConfig }))
+vi.mock('./config.ts', () => ({ loadConfig: mocks.loadConfig, verifyDatabaseIdentity: mocks.verifyDatabaseIdentity }))
 vi.mock('postgres', () => ({ default: vi.fn(() => mocks.sql) }))
 vi.mock('@aws-sdk/client-s3', () => ({
   S3Client: class {
@@ -60,8 +72,8 @@ vi.mock('@hono/node-server', () => ({
 }))
 vi.mock('./workspace.ts', () => ({ workspace: mocks.workspace }))
 vi.mock('./webhooks.ts', () => ({ startWebhooks: mocks.startWebhooks }))
-vi.mock('./catalog.ts', () => ({ seedDefaultStems: mocks.seedDefaultStems }))
-vi.mock('./r2.ts', () => ({ r2Storage: mocks.r2Storage }))
+vi.mock('./catalog.ts', () => ({ ensureCatalogSchema: mocks.ensureCatalogSchema, seedDefaultStems: mocks.seedDefaultStems }))
+vi.mock('./r2.ts', () => ({ r2Storage: mocks.r2Storage, verifyBucketIdentity: mocks.verifyBucketIdentity }))
 vi.mock('./studioSync.ts', () => ({ pruneStudio: mocks.pruneStudio }))
 vi.mock('./reviews.ts', () => ({ pruneReviews: mocks.pruneReviews }))
 
@@ -81,7 +93,10 @@ beforeEach(() => {
   mocks.sql.end.mockResolvedValue(undefined)
   mocks.r2Send.mockResolvedValue({})
   mocks.loadConfig.mockReturnValue(mocks.config)
+  mocks.ensureCatalogSchema.mockResolvedValue(undefined)
   mocks.seedDefaultStems.mockResolvedValue(undefined)
+  mocks.verifyBucketIdentity.mockResolvedValue(undefined)
+  mocks.verifyDatabaseIdentity.mockResolvedValue(undefined)
   mocks.workspace.mockResolvedValue({ fetch: mocks.readyFetch })
   mocks.pruneReviews.mockResolvedValue(undefined)
   mocks.pruneStudio.mockResolvedValue(undefined)
@@ -112,15 +127,28 @@ describe('workspace service entry', () => {
     )
     await loadModule()
     expect(mocks.serveOptions).toBeTruthy()
+    expect(mocks.verifyBucketIdentity).toHaveBeenCalledWith(
+      expect.any(Object),
+      'bucket',
+      mocks.config.identity,
+      { initialize: false },
+    )
+    expect(mocks.verifyDatabaseIdentity).toHaveBeenCalledWith(
+      mocks.sql,
+      mocks.config.identity,
+      { initialize: false },
+    )
+    expect(mocks.ensureCatalogSchema).toHaveBeenCalledWith(mocks.sql)
     expect(mocks.workspace).toHaveBeenCalledWith(
       mocks.sql,
       { storage: true },
       mocks.config.origin,
       expect.any(AbortSignal),
+      { network: 'testnet', seed: true, identity: mocks.config.identity },
     )
-    expect(mocks.seedDefaultStems).toHaveBeenCalledWith(mocks.sql, { storage: true })
+    expect(mocks.seedDefaultStems).toHaveBeenCalledWith(mocks.sql, { storage: true }, 'testnet')
     expect(mocks.r2Send).toHaveBeenCalled()
-    expect(mocks.r2Storage).toHaveBeenCalledWith(expect.any(Object), 'bucket')
+    expect(mocks.r2Storage).toHaveBeenCalledWith(expect.any(Object), 'bucket', mocks.config.identity)
     expect(mocks.startWebhooks).not.toHaveBeenCalled()
     expect(mocks.intervalCallback).toBeTypeOf('function')
 
@@ -185,6 +213,7 @@ describe('workspace service entry', () => {
       mocks.sql,
       mocks.config.webhook,
       expect.any(AbortSignal),
+      expect.any(Function),
     )
     const handled = await options.fetch(new Request('https://example.test/after'), {})
     expect(await handled.text()).toBe('ready:/after')

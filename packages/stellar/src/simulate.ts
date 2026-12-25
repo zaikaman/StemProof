@@ -2,19 +2,61 @@ import { Account, Keypair, Transaction, rpc, xdr } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { build } from './build.ts'
 import { CheckoutError, simulationError } from './errors.ts'
+import {
+  assertFeeBounds,
+  assertGrossDebitWithinPolicy,
+  computeSpendable,
+  feePolicyFor,
+  type FeePolicy,
+} from './feePolicy.ts'
 import { inspect, type Candidate } from './inspect.ts'
 import { assertActive, contractKeys, readArchivedEntries, verifiedDeployment, verifiedHead, rpcServer, type DeploymentState, type Profile } from './network.ts'
 import type { Purchase } from './types.ts'
 
-export function spendable(balance:bigint, reserve:bigint, subentries:number,
-    sponsoring:number, sponsored:number, selling:bigint) {
-  return balance - reserve * BigInt(2 + subentries + sponsoring - sponsored) - selling
+export function spendable(
+  balance: bigint,
+  reserve: bigint,
+  subentries: number,
+  sponsoring: number,
+  sponsored: number,
+  selling: bigint,
+  policy: FeePolicy = feePolicyFor('testnet'),
+) {
+  return computeSpendable(balance, reserve, subentries, sponsoring, sponsored, selling, policy)
 }
 
-export function preflight(p:Purchase, fresh:boolean[], available:bigint, reserve:bigint, fee:bigint) {
-  if (reserve<=0n || fee<=0n || fee>10_000_000n) throw new CheckoutError('SimulationFailed')
-  if (p.items.some((i,n)=>i.payee!==p.payer && fresh[n] && BigInt(i.price)<2n*reserve)) throw new CheckoutError('TransferFailed')
-  if (p.items.reduce((total,i)=>total+BigInt(i.price),fee)>available) throw new CheckoutError('InsufficientFunds')
+export interface PreflightOptions {
+  policy?: FeePolicy
+  resourceFee?: bigint
+}
+
+export function preflight(
+  p: Purchase,
+  fresh: boolean[],
+  available: bigint,
+  reserve: bigint,
+  fee: bigint,
+  options: PreflightOptions = {},
+) {
+  const policy = options.policy ?? feePolicyFor('testnet')
+  if (reserve < policy.minBaseReserveStroops || fee <= 0n || fee > policy.maxCombinedFeeStroops) {
+    throw new CheckoutError('SimulationFailed')
+  }
+  if (options.resourceFee !== undefined) {
+    assertFeeBounds(policy, fee, options.resourceFee, new CheckoutError('SimulationFailed'))
+  }
+  if (
+    p.items.some(
+      (i, n) =>
+        i.payee !== p.payer &&
+        fresh[n] &&
+        BigInt(i.price) < policy.freshAccountReserveMultiplier * reserve,
+    )
+  ) {
+    throw new CheckoutError('TransferFailed')
+  }
+  const itemTotal = p.items.reduce((total, i) => total + BigInt(i.price), 0n)
+  assertGrossDebitWithinPolicy(policy, itemTotal, fee, available)
 }
 
 function accountKey(address:string) {
@@ -45,9 +87,10 @@ async function balances(server:rpc.Server,p:Purchase,profile:Profile) {
   const entry = row.value
   const ext = entry.ext.type === 'v1' ? entry.ext.value : undefined
   const sponsor = ext?.ext.type === 'v2' ? ext.ext.value : undefined
+  const policy = feePolicyFor(profile.network)
   const reserve = BigInt(header.baseReserve)
   const available = spendable(entry.balance,reserve,entry.numSubEntries,
-    sponsor?.numSponsoring??0,sponsor?.numSponsored??0,ext?.liabilities.selling??0n)
+    sponsor?.numSponsoring??0,sponsor?.numSponsored??0,ext?.liabilities.selling??0n,policy)
   return {ledger,deployment,account:new Account(p.payer,entry.seqNum.toString()),available,reserve,
     fresh:destinations.map(key=>!get(key))}
 }
@@ -79,7 +122,10 @@ export async function checkFunding(p:Purchase, candidate:Candidate, profile:Prof
   if (envelope.type !== 'envelopeTypeTx' || envelope.value.tx.ext.type !== 'sorobanData')
     throw new CheckoutError('ChangedTransaction')
   assertArchivalMatches(deployment,profile,envelope.value.tx.ext.value,new CheckoutError('ChangedTransaction'))
-  preflight(p,fresh,available,reserve,BigInt(candidate.feeStroops))
+  preflight(p,fresh,available,reserve,BigInt(candidate.feeStroops),{
+    policy: feePolicyFor(profile.network),
+    resourceFee: envelope.value.tx.ext.value.resourceFee,
+  })
   return {ledger,availableStroops:available.toString()}
 }
 
@@ -108,13 +154,15 @@ export async function simulate(p:Purchase,digest:string,profile:Profile):Promise
   if (data.resources.instructions<=0 || data.resources.writeBytes<=0 || data.resourceFee<=0n ||
       data.resourceFee!==BigInt(sim.minResourceFee)) throw new CheckoutError('SimulationFailed')
   assertArchivalMatches(deployment,profile,data,new CheckoutError('SimulationFailed'))
+  const policy = feePolicyFor(profile.network)
   const built = rpc.assembleTransaction(tx,sim).build()
   const builtEnvelope = built.toEnvelope()
-  if (BigInt(built.fee)!==100n+data.resourceFee || builtEnvelope.type!=='envelopeTypeTx' ||
+  if (BigInt(built.fee)!==policy.inclusionFeeStroops+data.resourceFee || builtEnvelope.type!=='envelopeTypeTx' ||
       builtEnvelope.value.tx.ext.type!=='sorobanData' ||
       builtEnvelope.value.tx.ext.value.toXDR('base64')!==data.toXDR('base64'))
     throw new CheckoutError('SimulationFailed')
-  preflight(p,fresh,available,reserve,BigInt(built.fee))
+  assertFeeBounds(policy,BigInt(built.fee),data.resourceFee,new CheckoutError('SimulationFailed'))
+  preflight(p,fresh,available,reserve,BigInt(built.fee),{policy,resourceFee:data.resourceFee})
   const candidate = inspect(p,built.toXDR(),profile,false)
   if (Number(candidate.maxTime)<=Date.now()/1000) throw new CheckoutError('Expired')
   return {...candidate,digest,profile:profile.epoch,fresh,availableStroops:available.toString()}

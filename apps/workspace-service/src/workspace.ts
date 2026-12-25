@@ -1,23 +1,45 @@
 import { supervisor } from './supervisor.ts'
-import { supervisorConfig } from './config.ts'
+import { supervisorConfig, verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
 import { TESTNET, ARRANGEMENT, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 import type postgres from 'postgres'
 import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
 import { hostedReceipts } from './hostedReceipts.ts'
 
-export async function workspace(sql:postgres.Sql,storage:Storage,origin:string,signal:AbortSignal) {
-  await seedArrangementStems(sql, storage)
+export interface WorkspaceOptions {
+  network?: 'testnet' | 'mainnet'
+  seed?: boolean
+  identity?: EnvironmentIdentity
+}
+
+export async function workspace(
+  sql: postgres.Sql,
+  storage: Storage,
+  origin: string,
+  signal: AbortSignal,
+  options: WorkspaceOptions = {},
+) {
+  const network = options.network ?? 'testnet'
+  const shouldSeed = options.seed ?? network === 'testnet'
+  if (shouldSeed && network !== 'testnet') {
+    throw Error(`Demo seeding is forbidden on ${network}`)
+  }
+  if (options.identity) {
+    await verifyDatabaseIdentity(sql, options.identity)
+  }
+  if (shouldSeed) {
+    await seedArrangementStems(sql, storage)
+  }
   const app = catalog(sql, storage, origin)
 
-  const collector = await hostedReceipts(sql, origin, signal)
+  const collector = await hostedReceipts(sql, origin, signal, { profile: TESTNET.epoch, checkout: TESTNET.checkout }, options.identity)
   const arrangements = catalog(sql, storage, origin, ARRANGEMENT)
   const historical = catalog(sql, storage, origin, previous)
-  const historicalCollector = await hostedReceipts(sql, origin, signal, {profile:previous.epoch, checkout:previous.checkout})
-  const newCollector = await hostedReceipts(sql, origin, signal, {profile:ARRANGEMENT.epoch,checkout:ARRANGEMENT.checkout})
+  const historicalCollector = await hostedReceipts(sql, origin, signal, {profile:previous.epoch, checkout:previous.checkout}, options.identity)
+  const newCollector = await hostedReceipts(sql, origin, signal, {profile:ARRANGEMENT.epoch,checkout:ARRANGEMENT.checkout}, options.identity)
   app.all('/api/v3/history/*', c => {
     const url = new URL(c.req.url)
     url.pathname = url.pathname.replace('/api/v3/history/', '/api/v2/')
-    if (!/^\/api\/v2\/(orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(url.pathname)) return c.notFound()
+    if (!/^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(url.pathname)) return c.notFound()
     return historical.fetch(new Request(url, c.req.raw))
   })
   app.route('/api/v3/supervisor', supervisor(sql, origin, supervisorConfig(), signal))

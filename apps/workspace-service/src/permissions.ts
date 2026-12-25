@@ -3,7 +3,7 @@ import { StrKey } from '@stellar/stellar-sdk'
 import type { Hono } from 'hono'
 import type postgres from 'postgres'
 import { z } from 'zod'
-import { consumeVerifiedNonce } from './authNonce.ts'
+import { consumeVerifiedNonce, type ChallengeScope } from './authNonce.ts'
 import type { Profile } from '../../../packages/stellar/src/network.ts'
 import { privateLicense, type PermissionRequest } from '../../../packages/stellar/src/permission.ts'
 
@@ -66,7 +66,7 @@ const envelope = z.strictObject({
   signature,
   payload: z.string().max(65536),
 })
-export function mountPermissions(app: Hono, sql: postgres.Sql, net: Profile) {
+export function mountPermissions(app: Hono, sql: postgres.Sql, net: Profile, scope: ChallengeScope) {
   app.post('/api/v2/permissions', async (c) => {
     c.header('Cache-Control', 'private, no-store')
     const { payload, ...proof } = envelope.parse(await c.req.json().catch(() => null))
@@ -78,7 +78,7 @@ export function mountPermissions(app: Hono, sql: postgres.Sql, net: Profile) {
       return c.json({ error: 'Invalid request' }, 400)
     }
     const data = command.parse(raw)
-    if (!(await consumeVerifiedNonce(sql, { ...proof, action: data.kind, resourceId })))
+    if (!(await consumeVerifiedNonce(sql, { ...proof, action: data.kind, resourceId, payloadDigest: resourceId }, scope)))
       return c.json({ error: 'Unauthorized' }, 403)
     const account = proof.wallet
     if (data.kind === 'license_inbox') {

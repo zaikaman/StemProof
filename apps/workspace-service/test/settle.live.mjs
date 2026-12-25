@@ -188,16 +188,19 @@ export async function settle(base, run) {
   }
   for (const [slot, id] of ids.entries()) {
     const wallet = payer.publicKey()
-    const { nonceId, nonce, message } = await (await get(api + 'auth/nonce', {
+    const { nonceId, nonce, challengeText } = await (await get(api + 'auth/nonce', {
       method: 'POST', body: enc({ wallet, action: 'download_original', resourceId: id }),
     })).json()
     assert.match(nonce, /^[a-f0-9]{64}$/)
-    assert.equal(message, ['StemProof: authorize download_original', wallet, id, nonce].join('\n'))
-    const params = new URLSearchParams({
-      mode: 'buyer', payer: wallet, orderId: purchase.orderId, nonceId,
-      signature: hex(await payer.signMessage(Buffer.from(message))),
-    })
-    const wav = Buffer.from(await (await get(api + 'stems/' + id + '/original?' + params)).arrayBuffer())
+    assert.ok(challengeText.startsWith('StemProof: authorize v2\n'))
+    const wav = Buffer.from(await (await get(api + 'stems/' + id + '/original', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'buyer', payer: wallet, orderId: purchase.orderId, nonceId,
+        signature: hex(await payer.signMessage(Buffer.from(challengeText))),
+      }),
+    })).arrayBuffer())
     const info = JSON.parse(wasm.importMono(wav))
     assert.equal(info.digest, purchase.items[slot].source)
     pcm.push(wav.subarray(info.offset, info.offset + 2 * info.frames))

@@ -10,6 +10,7 @@ import {
 import { Buffer } from 'buffer'
 import { Client, type StandingItem } from './generated/checkout.ts'
 import { CheckoutError } from './errors.ts'
+import { feePolicyFor } from './feePolicy.ts'
 import { assertActive, assertProfile, type Profile } from './network.ts'
 import type { Purchase } from './types.ts'
 
@@ -147,9 +148,10 @@ export function build(p: Purchase, account: Account, profile: Profile, now = Mat
   if (p.items.some((i) => Number(i.validFrom) > now)) throw new CheckoutError('NotYetValid')
   const maxTime = Math.min(now + 900, ...p.items.map((i) => Number(BigInt(i.validUntil) - 1n)))
   if (!Number.isSafeInteger(now) || now < 0 || maxTime <= now) throw new CheckoutError('Expired')
+  const policy = feePolicyFor(profile.network)
   return new TransactionBuilder(account, {
     networkPassphrase: profile.networkPassphrase,
-    fee: '100',
+    fee: policy.inclusionFeeStroops.toString(),
     timebounds: { minTime: now, maxTime },
   })
     .addOperation(operation)

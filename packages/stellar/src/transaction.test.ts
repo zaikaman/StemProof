@@ -1,8 +1,17 @@
 import { describe, expect, test } from 'vitest'
-import { Account, Keypair, Networks, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk'
+import { Account, Asset, hash, Keypair, Networks, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk'
+import { Buffer } from 'buffer'
 import order from '../../../fixtures/receipts/a/order.json'
 import capture from '../../../fixtures/receipts/a/capture.json'
+import { NETWORKS } from './identity.ts'
 import { resolveProfile, assertActive, rpcServer } from './network.ts'
+import {
+  assertFeeBounds,
+  assertGrossDebitWithinPolicy,
+  computeSpendable,
+  feePolicyFor,
+  feePolicySummary,
+} from './feePolicy.ts'
 import { build } from './build.ts'
 import { inspect } from './inspect.ts'
 import { preflight, spendable } from './simulate.ts'
@@ -190,5 +199,53 @@ describe('v2.1 self-owned slot encoding and preflight', () => {
       items: p.items.map((item, idx) => (idx === 2 ? { ...item, minPrice: '0' } : item)),
     }
     expect(() => build(zeroExternalMin, account, profile, Number(p.items[0]!.validFrom))).toThrow(/InvalidItems/)
+  })
+})
+
+describe('network identity vectors and per-network fee policy', () => {
+  test('network IDs and native SACs match SDK derivations for Testnet and Mainnet', () => {
+    for (const [key, passphrase] of [
+      ['testnet', Networks.TESTNET],
+      ['mainnet', Networks.PUBLIC],
+    ] as const) {
+      const record = NETWORKS[key]
+      expect(record.networkPassphrase).toBe(passphrase)
+      expect(Buffer.from(hash(Buffer.from(passphrase))).toString('hex')).toBe(record.networkId)
+      expect(Asset.native().contractId(passphrase)).toBe(record.nativeSac)
+    }
+    expect(() => resolveProfile('testnet-unknown-epoch')).toThrow(/UntrustedNetwork/)
+    expect(() => feePolicyFor('futurenet' as never)).toThrow(/UntrustedNetwork/)
+  })
+
+  test('enforces inclusion, resource, combined fee, reserve, sponsorship, liability and gross-debit ceilings', () => {
+    const testnet = feePolicyFor('testnet')
+    const mainnet = feePolicyFor('mainnet')
+
+    // Valid Testnet/Mainnet bounds pass.
+    expect(() => assertFeeBounds(testnet, 100_100n, 100_000n)).not.toThrow()
+    expect(() => assertFeeBounds(mainnet, 5_100_000n, 5_000_000n)).not.toThrow()
+
+    // Exceeding inclusion, resource, or combined ceilings fails.
+    expect(() => assertFeeBounds(testnet, testnet.maxInclusionFeeStroops + 101n, 100n)).toThrow()
+    expect(() => assertFeeBounds(testnet, testnet.maxResourceFeeStroops + 101n, testnet.maxResourceFeeStroops + 1n)).toThrow()
+    expect(() => assertFeeBounds(mainnet, 5_100_001n, 5_000_001n)).toThrow()
+    expect(() => assertFeeBounds(mainnet, 5_100_001n, 5_000_000n)).toThrow()
+    expect(() => assertFeeBounds(testnet, 100n, 100n)).toThrow()
+    expect(() => assertFeeBounds(testnet, 100n, 0n)).toThrow()
+
+    // Reserve, subentries, sponsorship, and liabilities validation.
+    expect(computeSpendable(100_000_000n, 5_000_000n, 2, 1, 2, 1_000_000n, mainnet)).toBe(84_000_000n)
+    expect(() => computeSpendable(100_000_000n, 1n, 0, 0, 0, 0n, mainnet)).toThrow()
+    expect(() => computeSpendable(100_000_000n, 5_000_000n, 1001, 0, 0, 0n, testnet)).toThrow()
+    expect(() => computeSpendable(100_000_000n, 5_000_000n, 0, 1001, 0, 0n, testnet)).toThrow()
+    expect(() => computeSpendable(100_000_000n, 5_000_000n, 0, 0, 0, -1n, testnet)).toThrow()
+
+    // Max gross debit ceiling enforced independently of wallet balance.
+    expect(() => assertGrossDebitWithinPolicy(mainnet, mainnet.maxGrossDebitStroops, 100n, mainnet.maxGrossDebitStroops * 2n)).toThrow(/SimulationFailed/)
+    expect(() => assertGrossDebitWithinPolicy(mainnet, 100_000_000n, 100_000n, 50_000_000n)).toThrow(/InsufficientFunds/)
+    expect(() => assertGrossDebitWithinPolicy(mainnet, 100_000_000n, 100_000n, 200_000_000n)).not.toThrow()
+
+    expect(feePolicySummary('mainnet').maxCombinedFeeStroops).toBe('5100000')
+    expect(feePolicySummary('testnet').maxCombinedFeeStroops).toBe('10000000')
   })
 })

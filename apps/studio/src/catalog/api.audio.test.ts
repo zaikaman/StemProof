@@ -69,10 +69,24 @@ const capabilitiesBody = {
 
 const authNonce = (init: RequestInit) => {
   const raw = init.body instanceof Uint8Array ? new TextDecoder().decode(init.body) : String(init.body)
-  const body = JSON.parse(raw) as { action: string; resourceId: string; wallet: string }
+  const body = JSON.parse(raw) as { action: string; resourceId: string; wallet: string; payloadDigest?: string; deploymentEpoch?: string }
+  const nonceId = '00000000-0000-4000-8000-000000000001'
   const nonce = 'a'.repeat(64)
-  const message = ['StemProof: authorize ' + body.action, body.wallet, body.resourceId, nonce].join('\n')
-  return json({ nonceId: 'nonce-1', nonce, message })
+  const expiresAt = '2099-01-01T00:00:00Z'
+  const challengeText = [
+    'StemProof: authorize v2',
+    'origin=' + location.origin,
+    'network=' + TESTNET.networkId,
+    'epoch=' + (body.deploymentEpoch ?? TESTNET.epoch),
+    'wallet=' + body.wallet,
+    'action=' + body.action,
+    'resource=' + body.resourceId,
+    'payload=' + (body.payloadDigest ?? 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'),
+    'nonceId=' + nonceId,
+    'nonce=' + nonce,
+    'expiresAt=' + expiresAt,
+  ].join('\n')
+  return json({ nonceId, nonce, expiresAt, challengeText })
 }
 
 function previewStem(index = 0): Stem {
@@ -235,7 +249,7 @@ describe('audio originals and preview cache', () => {
     installFetch((url, init) => {
       if (url.endsWith('/api/v2/capabilities')) return json(capabilitiesBody)
       if (url.endsWith('/auth/nonce')) return authNonce(init)
-      if (url.includes('/original?')) return new Response(readFileSync('fixtures/audio/drums.wav'), { status: 200 })
+      if (url.endsWith('/original') && init.method === 'POST') return new Response(readFileSync('fixtures/audio/drums.wav'), { status: 200 })
       if (url.includes('/preview?source=')) return new Response(readFileSync('fixtures/audio/drums.wav'), { status: 200 })
       return undefined
     })
@@ -254,7 +268,7 @@ describe('audio originals and preview cache', () => {
     const calls = installFetch((url, init) => {
       if (url.endsWith('/api/v2/capabilities')) return json(capabilitiesBody)
       if (url.endsWith('/auth/nonce')) return authNonce(init)
-      if (url.includes('/original?')) {
+      if (url.endsWith('/original') && init.method === 'POST') {
         const seed = seeds.find(s => url.includes(String(s.grantSignature)))
         return new Response(readFileSync('fixtures/' + (seed?.audio ?? 'audio/drums.wav')), { status: 200 })
       }

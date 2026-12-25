@@ -5,6 +5,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "check:env": "node --env-file-if-exists=../../.env check-env.mjs",
+    "migrate": "node --env-file-if-exists=../../.env src/migrations/cli.ts",
     "start": "node --env-file-if-exists=../../.env src/index.ts"
   },
   "dependencies": {

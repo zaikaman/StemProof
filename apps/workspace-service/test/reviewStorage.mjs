@@ -108,12 +108,16 @@ export async function checkStorage(sql, dir, port) {
             const challenge = await (await fetch(base + '/api/v2/auth/nonce', {
               method:'POST', body: JSON.stringify({ wallet, action:'download_original', resourceId:id }),
             })).json()
-            const signature = Buffer.from(key.signMessage(Buffer.from(challenge.message))).toString('hex')
-            const url = path + '/original?' + new URLSearchParams({mode:'publisher',wallet,nonceId:challenge.nonceId,signature})
-            const original = await fetch(url)
+            const signature = Buffer.from(key.signMessage(Buffer.from(challenge.challengeText))).toString('hex')
+            const reqInit = {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ mode: 'publisher', wallet, nonceId: challenge.nonceId, signature }),
+            }
+            const original = await fetch(path + '/original', reqInit)
             assert.equal(original.status, key === signer ? 200 : 403)
             if (original.ok) assert.deepEqual(Buffer.from(await original.arrayBuffer()),Buffer.from(audio))
-            assert.equal((await fetch(url)).status,403)
+            assert.equal((await fetch(path + '/original', reqInit)).status,403)
           }
         }
       }

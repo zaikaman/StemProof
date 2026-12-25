@@ -40,7 +40,7 @@ vi.mock('../../receipt-service/src/worker.ts', () => ({ workOnce: vi.fn(async ()
 vi.mock('../../receipt-service/src/capture.ts', () => ({ capture: vi.fn() }))
 vi.mock('../../receipt-service/src/archive.ts', () => ({ archive: vi.fn() }))
 import { refreshVectors, vectors } from './vectors.ts'
-import { ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
+import { ARRANGEMENT, TESTNET } from '../../../packages/stellar/src/deployment.ts'
 import { revision, processing } from '../../studio/src/supervisor/clap.ts'
 import { Refused } from './planner.ts'
 import { LEASE_MS } from '../../receipt-service/src/store.ts'
@@ -115,6 +115,8 @@ async function createDatabase() {
   const sql = adapter(db)
   await sql.file(fileURLToPath(new URL('./catalog-schema.sql', import.meta.url)))
   await sql.file(fileURLToPath(new URL('./marketplace-schema.sql', import.meta.url)))
+  await sql.file(fileURLToPath(new URL('./migrations/002_dual_network_identity.sql', import.meta.url)))
+  await sql.file(fileURLToPath(new URL('./migrations/003_checkout_intents.sql', import.meta.url)))
   const files = new Map<string, Uint8Array>()
   const storage: Storage = {
     async put(key, source) {
@@ -133,11 +135,12 @@ async function createDatabase() {
 }
 
 const origin = 'https://studio.example.test'
+const syncScope = { origin, networkId: TESTNET.networkId, epoch: TESTNET.epoch }
 
 test('private studio sync authenticates, stores objects, resolves revisions, expires sessions and prunes stale objects', async () => {
   const { db, sql, files, storage } = await createDatabase()
   try {
-    const app = studioSync(sql, storage)
+    const app = studioSync(sql, storage, syncScope)
     const challengeBody = async (pair: Keypair) => JSON.stringify(await signedChallenge(sql, pair))
     const owner = Keypair.random()
     const other = Keypair.random()
@@ -181,7 +184,7 @@ test('private studio sync authenticates, stores objects, resolves revisions, exp
 
     const save = (rev: number, objects: string[]) =>
       JSON.stringify({ revision: rev, envelope: 'x'.repeat(80), objects })
-    const otherApp = studioSync(sql, storage)
+    const otherApp = studioSync(sql, storage, syncScope)
     const otherOpened = await otherApp.request('/open', {
       method: 'POST',
       body: await challengeBody(other),
@@ -226,14 +229,14 @@ test('private studio sync authenticates, stores objects, resolves revisions, exp
         await storage.put(key, source)
       },
     }
-    const shortApp = studioSync(sql, shortKeyStorage)
+    const shortApp = studioSync(sql, shortKeyStorage, syncScope)
     expect((await shortApp.request('/open', {
       method: 'POST',
       body: JSON.stringify(freshBody),
     })).status).toBe(503)
 
     const expirePair = Keypair.random()
-    const expireOpen = await studioSync(sql, storage).request('/open', {
+    const expireOpen = await studioSync(sql, storage, syncScope).request('/open', {
       method: 'POST',
       body: JSON.stringify(await signedChallenge(sql, expirePair)),
     })
@@ -264,7 +267,7 @@ test('private studio sync authenticates, stores objects, resolves revisions, exp
         return storage.put(key, data)
       },
     }
-    const failingApp = studioSync(sql, failingStorage)
+    const failingApp = studioSync(sql, failingStorage, syncScope)
     const retrySession = await signIn(sql, failingApp, uploadPair)
     expect((await failingApp.request('/objects', {
       method: 'POST',
@@ -284,15 +287,15 @@ test('private studio sync authenticates, stores objects, resolves revisions, exp
 
 async function signedChallenge(sql: Sql, pair: Keypair) {
   const wallet = pair.publicKey()
-  const { message, nonceId } = await createNonce(sql, {
+  const { challengeText, nonceId } = await createNonce(sql, {
     wallet,
     action: 'sync_workspace',
     resourceId: wallet,
-  })
+  }, syncScope)
   return {
     wallet,
     nonceId,
-    signature: Buffer.from(pair.signMessage(Buffer.from(message))).toString('hex'),
+    signature: Buffer.from(pair.signMessage(Buffer.from(challengeText))).toString('hex'),
   }
 }
 

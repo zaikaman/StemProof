@@ -40,15 +40,15 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
     }
     return response
   }
-  const { nonce, nonceId, message } = await (await call('auth/nonce', encode({
+  const { nonceId, challengeText } = await (await call('auth/nonce', encode({
     wallet, resourceId: wallet, action: 'create_review',
   }))).json()
-  assert.equal(message, ['StemProof: authorize create_review', wallet, wallet, nonce].join('\n'))
+  assert.ok(challengeText.startsWith('StemProof: authorize v2\n'))
   const sourceProject = crypto.randomUUID()
   const sourceVersions = previews.map(() => crypto.randomUUID())
   const body = new FormData()
   body.set('metadata', JSON.stringify({
-    wallet, nonceId, signature: Buffer.from(await payer.signMessage(Buffer.from(message))).toString('hex'),
+    wallet, nonceId, signature: Buffer.from(await payer.signMessage(Buffer.from(challengeText))).toString('hex'),
     projectTitle: 'Production audio review', campaignLabel: brief.label, expiresInHours: 1,
     orderId: manifest.purchase.orderId, orderDigest: report.context.orderDigest, txHash: manifest.edition.transactionHash,
     briefJson: JSON.stringify(brief), reviewKitJson: JSON.stringify({ policy: JSON.stringify(policy), validators }),
@@ -67,8 +67,8 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
   assert.equal(review.versions.length, previews.length)
   assert.ok(review.versions.every(v => !('sourceProject' in v) && !('sourceVersion' in v)))
   const proof = await (await call('auth/nonce', encode({ wallet, resourceId: wallet, action: 'list_reviews' }))).json()
-  const signature = Buffer.from(await payer.signMessage(Buffer.from(proof.message))).toString('hex')
-  const inbox = await (await call('reviews?' + new URLSearchParams({ wallet, nonceId: proof.nonceId, signature }))).json()
+  const signature = Buffer.from(await payer.signMessage(Buffer.from(proof.challengeText))).toString('hex')
+  const inbox = await (await call('reviews/list', encode({ wallet, nonceId: proof.nonceId, signature }))).json()
   const own = inbox.find(row => row.versions[0]?.id === review.versions[0].id)
   assert.deepEqual(own.versions.map(v => v.sourceVersion), sourceVersions)
   assert.ok(own.versions.every(v => v.sourceProject === sourceProject))

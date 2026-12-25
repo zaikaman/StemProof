@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Pagination, StatusBadge, usePagination } from '@stemproof/ui'
+import { ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
 import { authorize, enc, hex, request } from './api'
 import { useWallet } from '../wallet/WalletContext'
 import '../dashboard/dashboard.css'
@@ -37,7 +38,10 @@ export function MyReports({ multi }: { multi: boolean }) {
       const resource = id
         ? id + '/' + hex(new Uint8Array(await crypto.subtle.digest('SHA-256', enc([resolution, internal]))))
         : wallet.account
-      const proof = await authorize(wallet, action, resource)
+      const proof = await authorize(wallet, action, resource, {
+        api: base,
+        deployment: multi ? ARRANGEMENT : TESTNET,
+      })
       const result = await request(
         'reports' + (id ? '/' + id + '/close' : privateQueue ? '/queue' : ''),
         enc({ ...proof, wallet: wallet.account, ...(id ? { resolution, internal } : {}) }),

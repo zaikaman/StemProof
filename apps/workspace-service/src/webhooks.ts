@@ -16,7 +16,14 @@ type Config = NonNullable<ReturnType<typeof webhookConfig>>
 
 // A short lease lets another worker recover abandoned deliveries. Never hold
 // the database transaction open across an external request.
-export async function dispatch(sql: postgres.Sql, config: Config, signal: AbortSignal, send = fetch) {
+export async function dispatch(
+  sql: postgres.Sql,
+  config: Config,
+  signal: AbortSignal,
+  send = fetch,
+  verifyIdentity?: () => Promise<unknown>,
+) {
+  if (verifyIdentity) await verifyIdentity()
   const rows = await sql`with pending as (
     select id from webhook_outbox where destination=${config.destination}
     and due <= now() and attempts < 8 order by due limit 8 for update skip locked
@@ -49,9 +56,14 @@ export async function dispatch(sql: postgres.Sql, config: Config, signal: AbortS
   }))
 }
 
-export function startWebhooks(sql: postgres.Sql, config: Config, signal: AbortSignal) {
+export function startWebhooks(
+  sql: postgres.Sql,
+  config: Config,
+  signal: AbortSignal,
+  verifyIdentity?: () => Promise<unknown>,
+) {
   async function tick() {
-    try { await dispatch(sql, config, signal) }
+    try { await dispatch(sql, config, signal, fetch, verifyIdentity) }
     catch { console.error('Webhook queue unavailable') }
     if (!signal.aborted) setTimeout(tick, 3000).unref()
   }

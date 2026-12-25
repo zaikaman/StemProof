@@ -9,6 +9,7 @@ import { TESTNET, receiptDeployment } from '../../receipt-service/src/config.ts'
 import { workOnce } from '../../receipt-service/src/worker.ts'
 import { delaySeconds } from '../../receipt-service/src/backoff.ts'
 import { LEASE_MS, type Job, type Lease, type ReceiptStore } from '../../receipt-service/src/store.ts'
+import { verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
 
 // Heroku filesystems are ephemeral. Keep captures and job leases in the restricted schema.
 export async function receiptStore(sql: postgres.Sql, epoch?: string): Promise<ReceiptStore> {
@@ -111,9 +112,21 @@ export async function receiptStore(sql: postgres.Sql, epoch?: string): Promise<R
   }
 }
 
-export async function hostedReceipts(sql: postgres.Sql, origin: string, signal: AbortSignal, deployment: {profile:string; checkout:string} = TESTNET) {
+export async function hostedReceipts(
+  sql: postgres.Sql,
+  origin: string,
+  signal: AbortSignal,
+  deployment: { profile: string; checkout: string } = TESTNET,
+  identity?: EnvironmentIdentity,
+) {
   const enrolled = receiptDeployment(deployment.profile)
   if (enrolled.checkout !== deployment.checkout) throw Error('Collector deployment mismatch')
+  if (identity) {
+    if (identity.network !== enrolled.network) {
+      throw Error(`Receipt collector network mismatch: expected ${identity.network}`)
+    }
+    await verifyDatabaseIdentity(sql, identity)
+  }
   const profile = Object.freeze({ ...enrolled, exnode: process.env.EXNODE_PATH ?? resolve('bin/exnode') })
   await checkBinary(profile.exnode, signal)
   const store = await receiptStore(sql, profile.profile)
@@ -160,6 +173,7 @@ export async function hostedReceipts(sql: postgres.Sql, origin: string, signal: 
     let cleanup = 0
     while (!signal.aborted) {
       try {
+        if (identity) await verifyDatabaseIdentity(sql, identity)
         if (Date.now() > cleanup) {
           await store.cleanup(Date.now())
           cleanup = Date.now() + 60000

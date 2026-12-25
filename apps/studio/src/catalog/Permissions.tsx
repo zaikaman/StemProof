@@ -15,6 +15,7 @@ import {
 } from '@stemproof/ui'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { arrangementInputs } from '@stemproof/generated/stemproof.js'
+import { ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
 import { privateLicense, type Permission, type Proposal } from '../../../../packages/stellar/src/permission'
 import { authorize, enc, hex, requestWithMeta, type Dashboard } from './api'
 import {
@@ -49,7 +50,11 @@ async function send(
   const resource = hex(
     new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload))),
   )
-  const proof = await authorize(wallet, kind, resource)
+  const proof = await authorize(wallet, kind, resource, {
+    api: '/api/v3/',
+    deployment: ARRANGEMENT,
+    payloadDigest: resource,
+  })
   return requestWithMeta('permissions', enc({ ...proof, wallet: wallet.account, payload }), 'POST', '/api/v3/')
 }
 

@@ -34,11 +34,26 @@ export function arrangementSeeds() {
   ]
 }
 
+function assertTestnetSeedTarget(network: string, label: string) {
+  if (network !== 'testnet') {
+    throw Error(`Testnet seed routine "${label}" is forbidden on ${network}`)
+  }
+}
+
+export async function ensureCatalogSchema(sql: postgres.Sql) {
+  await sql.file(fileURLToPath(new URL('./catalog-schema.sql', import.meta.url)))
+  await applyMarketplaceSchema(sql)
+  await sql`create index if not exists catalog_stems_active_idx on catalog_stems (checkout_contract, network_id, slot, created_at desc)`
+  await sql`create index if not exists license_orders_payer_created_idx on license_orders (payer_wallet, created_at desc)`
+}
+
 export async function seedArrangementStems(sql: postgres.Sql, storage: Storage) {
+  assertTestnetSeedTarget(ARRANGEMENT.network, 'seedArrangementStems')
   await seedRecordings(sql, storage, ARRANGEMENT, arrangementSeeds())
 }
 
 export async function seedRecordings(sql: postgres.Sql, storage: Storage, deployment: Profile, rows: { audio: string }[]) {
+  assertTestnetSeedTarget(deployment.network, 'seedRecordings')
   const profiles = new Map<string, {name: string, genres: Set<string>}>()
   const existing = await sql<{grant_signature:string, bpm:number|null}[]>`
     select grant_signature,bpm from catalog_stems where checkout_contract=${deployment.checkout} and seeded=true
@@ -83,11 +98,13 @@ export async function seedRecordings(sql: postgres.Sql, storage: Storage, deploy
   }
 }
 
-export async function seedDefaultStems(sql: postgres.Sql, storage: Storage) {
-  await sql.file(fileURLToPath(new URL('./catalog-schema.sql', import.meta.url)))
-  await applyMarketplaceSchema(sql)
-  await sql`create index if not exists catalog_stems_active_idx on catalog_stems (checkout_contract, network_id, slot, created_at desc)`
-  await sql`create index if not exists license_orders_payer_created_idx on license_orders (payer_wallet, created_at desc)`
+export async function seedDefaultStems(
+  sql: postgres.Sql,
+  storage: Storage,
+  target: 'testnet' | 'mainnet' = 'testnet',
+) {
+  assertTestnetSeedTarget(target, 'seedDefaultStems')
+  await ensureCatalogSchema(sql)
   const seeds = z.array(z.unknown()).parse(JSON.parse(file('fixtures/catalog.json').toString())).map(parseSeed)
   if (!seeds.length) return
   const existing = await sql<{ grant_signature: string }[]>`

@@ -353,22 +353,25 @@ try {
       body: JSON.stringify({ wallet: payer.publicKey(), action: 'download_original', resourceId: id }),
     })
     assert.equal(nonceRes.status, 200)
-    const { nonceId, message } = await nonceRes.json()
+    const { nonceId, challengeText } = await nonceRes.json()
     const sig = hex(
       payer.sign(
         createHash('sha256')
-          .update('Stellar Signed Message:\n' + message)
+          .update('Stellar Signed Message:\n' + challengeText)
           .digest(),
       ),
     )
-    const query = new URLSearchParams({
-      mode: 'buyer',
-      payer: payer.publicKey(),
-      orderId: purchase.orderId,
-      nonceId,
-      signature: sig,
+    const allowed = await app.request(`/api/v2/stems/${id}/original`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'buyer',
+        payer: payer.publicKey(),
+        orderId: purchase.orderId,
+        nonceId,
+        signature: sig,
+      }),
     })
-    const allowed = await app.request(`/api/v2/stems/${id}/original?${query}`)
     assert.equal(allowed.status, 200)
     const origBytes = new Uint8Array(await allowed.arrayBuffer())
     const origInfo = JSON.parse(wasm.importRecording(origBytes))
