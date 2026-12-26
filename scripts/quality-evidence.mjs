@@ -1,5 +1,18 @@
 import { isDeepStrictEqual } from 'node:util'
 
+// Soroban generates inline(always) XDR conversions at the attribute span.
+// LLVM reports these as misses even when the XDR parity test calls them.
+export function contractLines(lines, source, record) {
+  const code = source.split(/\r?\n/)
+  const declarations = new Set()
+  for (const [, line] of record.matchAll(/^DA:(\d+),0\r?$/gm)) {
+    if (code[Number(line) - 1]?.trim() === '#[contracttype]') declarations.add(Number(line))
+  }
+  const count = lines.count - declarations.size
+  if (count < lines.covered) throw Error('Inconsistent contract coverage reports')
+  return { count, covered: lines.covered, excludedDeclarations: [...declarations] }
+}
+
 export function invariants(log) {
   const tests = [
     'test::atomic_checkout',

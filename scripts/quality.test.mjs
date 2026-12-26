@@ -8,8 +8,16 @@ import { advisory, resolved, secrets } from './security.mjs'
 import { candidate, artifactPaths, validArtifacts, engineeringChecks, engineeringSummary } from './candidate.mjs'
 import { hash } from 'node:crypto'
 import { verifiedRun } from './verified-run.mjs'
-import { audit, securityDecision, invariants, matrix, requiredPassed } from './quality-evidence.mjs'
+import { audit, contractLines, securityDecision, invariants, matrix, requiredPassed } from './quality-evidence.mjs'
 import { assembleQualityReport } from './quality-assemble.mjs'
+
+test('contract coverage counts every executable miss beside generated XDR declarations', () => {
+  const source = '#[contracttype]\r\npub struct Order;\r\nfn pay() {}\r\nfn settle() {}'
+  const record = 'DA:1,0\r\nDA:1,0\r\nDA:3,0\r\nDA:4,1\r\n'
+  assert.deepEqual(contractLines({ count: 3, covered: 1 }, source, record),
+    { count: 2, covered: 1, excludedDeclarations: [1] })
+  assert.throws(() => contractLines({ count: 3, covered: 3 }, source, record), /Inconsistent/)
+})
 
 test('only an explicit pass satisfies each required check', () => {
   assert.equal(requiredPassed([]), false)

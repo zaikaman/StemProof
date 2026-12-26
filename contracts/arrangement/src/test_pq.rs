@@ -384,3 +384,159 @@ fn hybrid_checkout_resources() {
         }
     }
 }
+
+#[test]
+fn private_checkout_binds_terms_and_rejects_replay_without_another_transfer() {
+    let f = test::fixture(0);
+    let e = &f.e;
+    e.mock_all_auths();
+    let client = f.client();
+    let (sk, public) = mldsa_keypair(43);
+    let key = BytesN::from_array(e, &public);
+    let keys = soroban_sdk::vec![e, key.clone()];
+    let item = e.as_contract(&f.id, || {
+        make_v4_item(
+            e,
+            &f.asset,
+            &f.payer,
+            V4ItemSpec {
+                slot: 0,
+                source_byte: 1,
+                ed_seed: 11,
+                pq_sk: &sk,
+                pq_kid: &pq_registry::key_id(e, &key),
+                inline_index: Some(0),
+                is_private: true,
+            },
+        )
+    });
+    f.fund(40_000_000);
+    let mut changed = item.clone();
+    changed.terms = BytesN::from_array(e, &[8; 32]);
+    assert!(
+        client
+            .try_checkout_v4(&f.payer, &f.oid, &soroban_sdk::vec![e, changed], &keys)
+            .is_err()
+    );
+    assert_eq!(client.settled(&f.payer, &f.oid), None);
+    let items = soroban_sdk::vec![e, item.clone()];
+    let digest = client.checkout_v4(&f.payer, &f.oid, &items, &keys);
+    assert_eq!(
+        client.try_checkout_v4(&f.payer, &f.oid, &items, &keys),
+        Err(Ok(Error::AlreadySettled))
+    );
+
+    // The musician signs the standing grant digest directly for a delegated payee.
+    let mut delegated = item;
+    delegated.allowed_flags = delegated.granted_flags;
+    delegated.payee = f.items.first().unwrap().payee;
+    delegated.payee_mux_id = Some(42);
+    delegated.pq_key_id = None;
+    delegated.pq_sig = None;
+    delegated.inline_pq_index = None;
+    delegated.wallet_pq_binding_sig = None;
+    let grant = e.as_contract(&f.id, || {
+        hash::standing_grant_v4(e, &f.asset, &delegated).unwrap()
+    });
+    delegated.grant_signature = BytesN::from_array(
+        e,
+        &SigningKey::from_bytes(&[11; 32])
+            .sign(&grant.to_array())
+            .to_bytes(),
+    );
+    let other = soroban_sdk::vec![e, delegated];
+    assert_eq!(
+        client.try_checkout_v4(&f.payer, &f.oid, &other, &Vec::new(e)),
+        Err(Ok(Error::OrderConflict))
+    );
+    assert_eq!(
+        client.settled(&f.payer, &f.oid),
+        Some(Marker {
+            digest,
+            ledger: 101
+        })
+    );
+    test::CALLS.with_borrow(|calls| assert_eq!(calls.as_slice(), &[40_000_000]));
+}
+
+#[test]
+fn inconsistent_key_references_fail_before_settlement() {
+    use pq_registry::{PqStorageKey, verify_item_pq};
+    use soroban_sdk::{TryFromVal, Val, xdr::ScVal};
+    let f = test::fixture(0);
+    let e = &f.e;
+    let (sk, public) = mldsa_keypair(44);
+    let key = BytesN::from_array(e, &public);
+    let kid = pq_registry::key_id(e, &key);
+    let other = BytesN::from_array(e, &mldsa_keypair(45).1);
+    let (owner, pop) = e.as_contract(&f.id, || {
+        let mut item = make_v4_item(
+            e,
+            &f.asset,
+            &f.payer,
+            V4ItemSpec {
+                slot: 0,
+                source_byte: 1,
+                ed_seed: 11,
+                pq_sk: &sk,
+                pq_kid: &kid,
+                inline_index: Some(0),
+                is_private: false,
+            },
+        );
+        let owner = item.payee.clone();
+        let storage_key = PqStorageKey::PqKey(owner.clone(), kid.clone());
+        // Client XDR and host values must agree for checkout inputs and persistent records.
+        fn check_xdr<'a, T: IntoVal<Env, Val>>(e: &Env, value: &'a T)
+        where
+            ScVal: TryFrom<&'a T, Error = soroban_sdk::xdr::Error>,
+        {
+            let host = ScVal::try_from_val(e, &value.into_val(e)).unwrap();
+            assert_eq!(ScVal::try_from(value).unwrap(), host);
+        }
+        check_xdr(e, &storage_key);
+        check_xdr(e, &item);
+        check_xdr(e, &item.as_v3());
+        check_xdr(e, &Key::Order(f.payer.clone(), f.oid.clone()));
+        check_xdr(
+            e,
+            &Marker {
+                digest: f.digest.clone(),
+                ledger: 101,
+            },
+        );
+
+        let keys = soroban_sdk::vec![e, other.clone()];
+        let check = |x: &StandingItemV4| verify_item_pq(e, &x.musician, &f.digest, false, x, &keys);
+        assert_eq!(check(&item), Err(Error::PqKeyMismatch));
+        item.pq_key_id = None;
+        assert_eq!(check(&item), Err(Error::PqSignatureInvalid));
+        item.inline_pq_index = None;
+        assert_eq!(check(&item), Err(Error::PqSignatureInvalid));
+        item.pq_sig = None;
+        assert_eq!(check(&item), Err(Error::PqSignatureInvalid));
+        // A mismatched stored value must neither be used nor overwritten by registration.
+        e.storage().persistent().set(&storage_key, &other);
+        item.pq_key_id = Some(kid.clone());
+        item.wallet_pq_binding_sig = None;
+        item.pq_sig = Some(BytesN::from_array(
+            e,
+            &mldsa_sign(&sk, &f.digest.to_array(), pq_registry::CTX_STANDING_GRANT),
+        ));
+        assert_eq!(check(&item), Err(Error::PqKeyMismatch));
+        let msg = pq_registry::pop_message(e, &owner, &kid).unwrap();
+        (
+            owner,
+            BytesN::from_array(
+                e,
+                &mldsa_sign(&sk, &msg.to_array(), pq_registry::CTX_PQ_KEY_POP),
+            ),
+        )
+    });
+    e.mock_all_auths();
+    assert_eq!(
+        f.client().try_register_pq_key(&owner, &key, &pop),
+        Err(Ok(Error::PqKeyMismatch))
+    );
+    assert_eq!(f.client().get_pq_key(&owner, &kid), Some(other));
+}

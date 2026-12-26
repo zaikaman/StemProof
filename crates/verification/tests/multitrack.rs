@@ -147,6 +147,29 @@ fn arrangement_audio_and_sidecar_failures_are_classified() {
     let proof = file("receipts/arrangement/proof.json");
     let manifest = file("receipts/arrangement/manifest.json");
 
+    // A manifest pointer identifies participating slots but is not a verified PQ signature.
+    let declared = mutate_manifest(&manifest, |m| {
+        m["pq"] = serde_json::json!({
+            "algorithm": "ML-DSA-44",
+            "pqkgSha256": "01".repeat(32),
+            "pqsgSha256": "02".repeat(32),
+            "grantKeyIds": [null, "03".repeat(32), null, "04".repeat(32)]
+        });
+    });
+    let annotated = Sidecar::encode(&declared, &packed, &proof).unwrap();
+    let report = review(&master, &annotated, &brief, &policy, &validators);
+    assert_eq!(report.context.pq_algorithm.as_deref(), Some("ML-DSA-44"));
+    assert_eq!(
+        report.context.pq_key_ids,
+        Some(vec!["03".repeat(32), "04".repeat(32)])
+    );
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|f| f.reason.as_str() == "PQ_MATCH")
+    );
+
     let mut tampered = master.clone();
     tampered[44] ^= 1;
     let report = review(&tampered, &sidecar, &brief, &policy, &validators);

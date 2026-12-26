@@ -239,3 +239,122 @@ fn hybrid_pq_match_tamper_unbound_and_missing() {
             .any(|f| f.status == Status::Fail && f.reason.as_str() == "PQ_MISMATCH")
     );
 }
+
+impl Fixture {
+    fn check(&self, policy: PqPolicy) -> Vec<stemproof_verification::findings::Finding> {
+        verify_hybrid(HybridCheckParams {
+            network_id: &self.net,
+            contract_id: &self.contract,
+            pq_ref: Some(&self.pq_ref),
+            pqkg: Some(&self.pqkg),
+            pqsg: Some(&self.pqsg),
+            grants: &[GrantCheckInput {
+                slot: 0,
+                musician: self.owner,
+                is_private: false,
+                pq_digest: Fixed(self.grant_digest),
+            }],
+            edition_editor: self.owner,
+            edition_digest: Fixed([0x24; 32]),
+            policy,
+        })
+        .findings
+    }
+
+    fn assert_rejected(&self, reason: &str, count: usize) {
+        let findings = self.check(PqPolicy::OptionalHybrid);
+        let failures: Vec<_> = findings
+            .iter()
+            .filter(|f| f.status == Status::Fail)
+            .collect();
+        assert_eq!(failures.len(), count, "{findings:?}");
+        assert!(
+            failures.iter().all(|f| f.reason.as_str() == reason),
+            "{findings:?}"
+        );
+    }
+}
+
+#[test]
+fn hybrid_checks_algorithm_and_table_digests_before_using_keys() {
+    let mut f = fixture();
+    f.pq_ref.algorithm = "unsupported".into();
+    f.assert_rejected("PQ_MISMATCH", 1);
+    f.pq_ref.algorithm = "ML-DSA-44".into();
+    f.pqkg.entries[0].pop_sig[0] ^= 1;
+    f.assert_rejected("PQ_MISMATCH", 1);
+    f.pq_ref.pqkg_sha256 = f.pqkg.digest().unwrap();
+    f.assert_rejected("PQ_KEY_UNBOUND", 3);
+}
+
+#[test]
+fn optional_hybrid_still_requires_every_declared_signature() {
+    let mut f = fixture();
+    f.pqsg.entries.clear();
+    f.pq_ref.pqsg_sha256 = f.pqsg.digest().unwrap();
+    f.assert_rejected("PQ_KEY_MISSING", 2);
+    f.pq_ref.grant_key_ids[0] = None;
+    f.pq_ref.edition_key_id = None;
+    f.pq_ref.edition_sig_sha256 = None;
+    assert!(f.check(PqPolicy::OptionalHybrid).is_empty());
+    let required = f.check(PqPolicy::RequiredHybrid);
+    assert_eq!(required.len(), 2);
+    assert!(
+        required
+            .iter()
+            .all(|r| r.status == Status::Fail && r.reason.as_str() == "PQ_KEY_MISSING")
+    );
+}
+
+#[test]
+fn out_of_range_indices_and_invalid_editions_never_pass() {
+    let mut f = fixture();
+    for sig in &mut f.pqsg.entries {
+        sig.pq_key_index = 1;
+    }
+    f.pq_ref.pqsg_sha256 = f.pqsg.digest().unwrap();
+    f.assert_rejected("PQ_KEY_MISSING", 2);
+    for sig in &mut f.pqsg.entries {
+        sig.pq_key_index = 0;
+    }
+    f.pqsg.entries[1].context_id = CTX_ID_STANDING_GRANT;
+    f.pq_ref.pqsg_sha256 = f.pqsg.digest().unwrap();
+    f.assert_rejected("PQ_MISMATCH", 1);
+    f.pqsg.entries[1].context_id = CTX_ID_EDITION;
+    f.pqsg.entries[1].sig[0] ^= 1;
+    f.pq_ref.edition_sig_sha256 = Some(f.pqsg.entries[1].sig_sha256());
+    f.pq_ref.pqsg_sha256 = f.pqsg.digest().unwrap();
+    f.assert_rejected("PQ_MISMATCH", 1);
+    assert_eq!(f.check(PqPolicy::RequiredHybrid)[0].status, Status::Pass);
+}
+
+#[test]
+fn embedded_review_reports_declared_keys_without_claiming_hybrid_verification() {
+    use stemproof_package::{evidence::Evidence, manifest::Manifest, riff};
+    let wav = std::fs::read("../../fixtures/masters/a.wav").unwrap();
+    let (pcm, raw) = riff::read(&wav).unwrap();
+    let evidence = Evidence::parse(raw.unwrap()).unwrap();
+    let mut manifest = Manifest::decode(evidence.manifest).unwrap();
+    let mut pointer = fixture().pq_ref;
+    let id = hex::encode(pointer.grant_key_ids[0].unwrap().0);
+    pointer
+        .grant_key_ids
+        .resize(manifest.purchase.items.len(), None);
+    manifest.pq = Some(pointer);
+    let evidence = Evidence {
+        manifest: &manifest.encode().unwrap(),
+        ..evidence
+    }
+    .encode()
+    .unwrap();
+    let embedded = riff::write(pcm, Some(&evidence)).unwrap();
+    let report = stemproof_verification::review::review(&embedded, None, &[], &[], &[]);
+    assert_eq!(report.context.pq_algorithm.as_deref(), Some("ML-DSA-44"));
+    assert_eq!(report.context.pq_key_ids, Some(vec![id]));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|f| f.reason.as_str() == "PQ_MATCH")
+    );
+}

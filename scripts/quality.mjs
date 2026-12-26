@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { hash } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import { securityDecision, invariants, matrix, requiredPassed } from './quality-evidence.mjs'
+import { contractLines, securityDecision, invariants, matrix, requiredPassed } from './quality-evidence.mjs'
 import { markdown } from './quality-markdown.mjs'
 import { artifactPaths } from './candidate.mjs'
 import { wasmCheck, wasmResult, wasmSummary } from './wasm-coverage.mjs'
@@ -153,17 +153,21 @@ function runRustChecks() {
     const data = read(join(output, 'coverage/rust-coverage.json'))
     const totals = data.data?.[0]?.totals
     if (!totals?.lines?.count) throw Error('Empty Rust coverage summary')
+    const relative = path => path.replaceAll('\\', '/').replace(process.cwd().replaceAll('\\', '/') + '/', '')
     const files = Object.fromEntries((data.data[0].files ?? []).map(f => [
-      f.filename.replaceAll('\\', '/').replace(process.cwd().replaceAll('\\', '/') + '/', ''),
+      relative(f.filename),
       { lines: f.summary.lines, regions: f.summary.regions, functions: f.summary.functions },
     ]))
+    const lcov = readFileSync(join(output, 'coverage/rust.lcov'), 'utf8')
+    for (const [, filename, record] of lcov.matchAll(/^SF:([^\r\n]+)\r?\n([\s\S]*?)^end_of_record/gm)) {
+      const path = relative(filename)
+      if (!files[path] || !/^contracts\/(checkout|arrangement)\/src\/(?!test)[^/]+\.rs$/.test(path)) continue
+      files[path].contractLines = contractLines(files[path].lines, readFileSync(path, 'utf8'), record)
+    }
     const group = (prefix, contract = false) => {
-      // Contract metrics exclude standalone test sources and the declaration-only
-      // shared types file, whose #[contracttype] macro expansions are inline(always)
-      // and cannot be instrumented by cargo-llvm-cov.
       const selected = Object.entries(files).filter(([path]) => path.startsWith(prefix) &&
-        (!contract || (!path.split('/').pop().startsWith('test') && !path.endsWith('contracts/checkout/src/types.rs'))))
-      const count = selected.reduce((n, [, file]) => n + file.lines.count, 0)
+        (!contract || !path.split('/').pop().startsWith('test')))
+      const count = selected.reduce((n, [, file]) => n + (file.contractLines ?? file.lines).count, 0)
       const covered = selected.reduce((n, [, file]) => n + file.lines.covered, 0)
       return { count, covered, percent: count ? 100 * covered / count : 0 }
     }
