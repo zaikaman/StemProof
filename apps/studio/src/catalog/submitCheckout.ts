@@ -40,6 +40,7 @@ export interface SubmitCheckoutParams {
   candidate: Candidate
   wallet: PayoutWallet
   collector?: ReceiptClient
+  lockIntent: () => Promise<() => Promise<void>>
   reservePending: (frozen: {
     txHash: string
     quoteHash: string
@@ -150,12 +151,15 @@ export async function submitCheckout(params: SubmitCheckoutParams): Promise<Subm
     throw error
   }
 
+  let beginSend: () => Promise<void>
   try {
-    await markStage(txHash, 'signing')
+    beginSend = await params.lockIntent()
   } catch (error) {
     await safeCancel()
     throw error
   }
+  // The server now holds the lock. Preserve the local journal on all errors.
+  await markStage(txHash, 'signing')
 
   // From this point onward the order is locked for reconciliation even if the
   // wallet callback is lost, times out, changes accounts, or throws.
@@ -168,6 +172,7 @@ export async function submitCheckout(params: SubmitCheckoutParams): Promise<Subm
     throw new Error('Signed transaction hash does not match the reviewed candidate.')
   }
 
+  await beginSend()
   await recheckPreconditions(candidate)
   if (Number(candidate.maxTime) <= Date.now() / 1000) {
     throw new Error('Checkout approval expired before sending. Check order status before retrying.')

@@ -252,14 +252,14 @@ export async function getDashboard(account: string, multi = false): Promise<Dash
 export const EMPTY_PAYLOAD_DIGEST = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 
 export type AuthorizeOptions = {
-  api?: '/api/v2/' | '/api/v3/' | '/api/v3/history/'
+  api?: '/api/v4/' | '/api/v2/' | '/api/v3/' | '/api/v3/history/'
   deployment?: Pick<import('@stemproof/stellar').Profile, 'networkId' | 'epoch'>
   payloadDigest?: string
 }
 
 export async function authorize(
   wallet: PayoutWallet,
-  action: 'checkout_intent'|'license_request'|'license_inbox'|'license_reply'|'list_reports'|'review_reports'|'close_report'|'sync_workspace' | 'report_recording' | 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original' | 'register_pq_key',
+  action: 'list_intents'|'checkout_intent'|'license_request'|'license_inbox'|'license_reply'|'list_reports'|'review_reports'|'close_report'|'sync_workspace' | 'report_recording' | 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original' | 'register_pq_key',
   resourceId: string,
   options: AuthorizeOptions = {},
 ) {

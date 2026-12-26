@@ -45,6 +45,11 @@ interface Scenario {
 }
 
 const cases: Scenario[] = [
+  { name: 'required hybrid evidence absent', wav: a, trust: Buffer.from(JSON.stringify({
+    ...JSON.parse(policy.toString()), pqPolicy: 'required_hybrid',
+  })), status: 'fail', reason: 'PQ_KEY_MISSING' },
+  { name: 'truncated PQ table', wav: clean, sidecar: Buffer.concat([backup, Buffer.from('PQKG')]),
+    status: 'fail', reason: 'PQ_MISMATCH' },
   { name: 'A', wav: a, status: 'pass' },
   { name: 'Six-second recut', wav: read('masters/recut.wav'), status: 'pass' },
   { name: 'B', wav: b, brief: briefB, status: 'pass' },

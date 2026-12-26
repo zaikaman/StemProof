@@ -141,3 +141,83 @@ fn pqkg_pqsg_roundtrip_and_limits() {
     let oversized = vec![0u8; limits::PQKG_MAX + 1];
     assert_eq!(PqKeyTable::decode(&oversized).unwrap_err(), "FIELD_LIMIT");
 }
+
+#[test]
+fn rejects_ambiguous_and_out_of_bounds_pq_sections() {
+    use stemproof_package::pq_tables::{CTX_ID_PRIVATE_GRANT, CTX_PRIVATE_GRANT};
+    let (_, _, entry) = build_entry(13, &[4; 32], &[5; 32]);
+    let mut kg = PqKeyTable {
+        entries: vec![entry.clone()],
+    }
+    .encode()
+    .unwrap();
+    let mut sig = PqSigEntry {
+        kind: SIG_KIND_GRANT,
+        slot_or_edition: 0,
+        pq_key_index: 0,
+        context_id: CTX_ID_PRIVATE_GRANT,
+        sig: [0; limits::PQ_SIG_BYTES],
+    };
+    assert_eq!(sig.context_bytes().unwrap(), CTX_PRIVATE_GRANT);
+    let mut sg = PqSigTable {
+        entries: vec![sig.clone()],
+    }
+    .encode()
+    .unwrap();
+    for (tag, table, reason) in [
+        (TAG_PQKG, &kg, "DUPLICATE_PQKG"),
+        (TAG_PQSG, &sg, "DUPLICATE_PQSG"),
+    ] {
+        let section = encode_section(tag, table).unwrap();
+        assert_eq!(decode_sections(&section.repeat(2)).unwrap_err(), reason);
+    }
+    for index in [0, 4, 5] {
+        let mut keys = kg.clone();
+        let mut signatures = sg.clone();
+        keys[index] ^= 1;
+        signatures[index] ^= 1;
+        assert_eq!(PqKeyTable::decode(&keys).unwrap_err(), "BAD_PQKG");
+        assert_eq!(PqSigTable::decode(&signatures).unwrap_err(), "BAD_PQSG");
+    }
+    kg[4] = 2;
+    kg.extend_from_within(8..);
+    assert_eq!(PqKeyTable::decode(&kg).unwrap_err(), "DUPLICATE_PQ_KEY");
+    kg[8 + 64] = 0xff;
+    assert_eq!(PqKeyTable::decode(&kg).unwrap_err(), "UNSUPPORTED_PQ_ALG");
+    sg[8] = 0xff;
+    assert_eq!(PqSigTable::decode(&sg).unwrap_err(), "BAD_PQSG");
+    sig.context_id = 0xff;
+    assert_eq!(sig.context_bytes().unwrap_err(), "BAD_PQ_CONTEXT");
+    sig.kind = 0xff;
+    assert_eq!(
+        PqSigTable {
+            entries: vec![sig.clone()]
+        }
+        .encode()
+        .unwrap_err(),
+        "BAD_PQSG"
+    );
+    assert_eq!(
+        PqSigTable {
+            entries: vec![sig; limits::PQ_MAX_SIGS + 1]
+        }
+        .encode()
+        .unwrap_err(),
+        "FIELD_LIMIT"
+    );
+    assert_eq!(
+        PqKeyTable {
+            entries: vec![entry; limits::PQ_MAX_KEYS + 1]
+        }
+        .encode()
+        .unwrap_err(),
+        "FIELD_LIMIT"
+    );
+    let oversized = vec![0; limits::PQSG_MAX + 1];
+    assert_eq!(PqSigTable::decode(&oversized).unwrap_err(), "FIELD_LIMIT");
+    assert_eq!(
+        encode_section(TAG_PQSG, &oversized).unwrap_err(),
+        "FIELD_LIMIT"
+    );
+    assert_eq!(encode_section(b"xxxx", &[]).unwrap_err(), "BAD_SECTION_TAG");
+}

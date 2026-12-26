@@ -26,8 +26,15 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
-    let net = [7u8; 32];
-    let contract = [8u8; 32];
+    signed_fixture([7; 32], [8; 32], [0x42; 32], [0x24; 32])
+}
+
+fn signed_fixture(
+    net: [u8; 32],
+    contract: [u8; 32],
+    grant_digest: [u8; 32],
+    edition_digest: [u8; 32],
+) -> Fixture {
     let ed_sk = EdSigningKey::from_bytes(&[12u8; 32]);
     let owner: [u8; 32] = ed_sk.verifying_key().to_bytes();
     let pq_sk = MlSigningKey::<MlDsa44>::from_seed(&[99u8; 32].into());
@@ -43,8 +50,6 @@ fn fixture() -> Fixture {
         .encode()
         .into();
 
-    let grant_digest = [0x42u8; 32];
-    let edition_digest = [0x24u8; 32];
     let grant_sig: [u8; limits::PQ_SIG_BYTES] = pq_sk
         .expanded_key()
         .sign_deterministic(&grant_digest, CTX_STANDING_GRANT)
@@ -357,4 +362,71 @@ fn embedded_review_reports_declared_keys_without_claiming_hybrid_verification() 
             .iter()
             .any(|f| f.reason.as_str() == "PQ_MATCH")
     );
+}
+
+#[test]
+fn embedded_review_verifies_both_signatures_and_detects_changed_evidence() {
+    use stemproof_package::{
+        digest, evidence::Evidence, manifest::Manifest, pq_tables::encode_section, riff,
+    };
+    let wav = std::fs::read("../../fixtures/masters/a.wav").unwrap();
+    let (pcm, raw) = riff::read(&wav).unwrap();
+    let evidence = Evidence::parse(raw.unwrap()).unwrap();
+    let mut m = Manifest::decode(evidence.manifest).unwrap();
+    // Sign the test grant and edition independently of the historical settlement.
+    let signer = EdSigningKey::from_bytes(&[12; 32]);
+    let owner = Fixed(signer.verifying_key().to_bytes());
+    m.purchase.items[0].musician = owner;
+    m.edition.editor = owner;
+    let grant = digest::standing_grant(&m.purchase, &m.purchase.items[0]);
+    m.purchase.items[0].grant_signature = Fixed(signer.sign(&grant.0).to_bytes());
+    let edition = m.edition.digest(&m.purchase);
+    m.edition.signature = Fixed(signer.sign(&edition.0).to_bytes());
+    let mut f = signed_fixture(
+        m.purchase.network_id.0,
+        m.purchase.checkout.0,
+        grant.0,
+        edition.0,
+    );
+    f.pq_ref.grant_key_ids.resize(3, None);
+    m.pq = Some(f.pq_ref);
+    let mut bytes = Evidence {
+        manifest: &m.encode().unwrap(),
+        ..evidence
+    }
+    .encode()
+    .unwrap();
+    bytes.extend(encode_section(b"PQKG", &f.pqkg.encode().unwrap()).unwrap());
+    bytes.extend(encode_section(b"PQSG", &f.pqsg.encode().unwrap()).unwrap());
+    let review = |bytes: &[u8]| {
+        let master = riff::write(pcm, Some(bytes)).unwrap();
+        stemproof_verification::review::review(&master, None, &[], &[], &[]).findings
+    };
+    assert_eq!(
+        review(&bytes)
+            .iter()
+            .filter(|r| r.reason.as_str() == "PQ_MATCH")
+            .count(),
+        2
+    );
+    *bytes.last_mut().unwrap() ^= 1;
+    assert!(
+        review(&bytes)
+            .iter()
+            .any(|r| r.reason.as_str() == "PQ_MISMATCH" && r.status == Status::Fail)
+    );
+}
+
+#[test]
+fn hybrid_rejects_duplicate_slots_and_inconsistent_key_pointers() {
+    let mut f = fixture();
+    f.pqsg.entries.push(f.pqsg.entries[0].clone());
+    f.pq_ref.pqsg_sha256 = f.pqsg.digest().unwrap();
+    f.assert_rejected("PQ_MISMATCH", 1);
+    f.pqsg.entries.pop();
+    f.pq_ref.pqsg_sha256 = f.pqsg.digest().unwrap();
+    f.pq_ref.grant_key_ids[0] = Some(Fixed([1; 32]));
+    f.assert_rejected("PQ_MISMATCH", 1);
+    f.pq_ref.edition_key_id = Some(Fixed([2; 32]));
+    f.assert_rejected("PQ_MISMATCH", 2);
 }

@@ -80,7 +80,17 @@ pub fn verify_hybrid(params: HybridCheckParams<'_>) -> HybridCheckResult {
 
     let (Some(pq_ref), Some(pqkg), Some(pqsg)) = (pq_ref, pqkg, pqsg) else {
         findings.push(
-            Finding::new(Check::Signatures, None, Status::Unknown, "PQ_KEY_MISSING").detail(
+            Finding::new(
+                Check::Signatures,
+                None,
+                if policy == PqPolicy::RequiredHybrid {
+                    Status::Fail
+                } else {
+                    Status::Unknown
+                },
+                "PQ_KEY_MISSING",
+            )
+            .detail(
                 "Incomplete PQ evidence: manifest pointer, PQKG, and PQSG tables are all required.",
             ),
         );
@@ -119,6 +129,23 @@ pub fn verify_hybrid(params: HybridCheckParams<'_>) -> HybridCheckResult {
                 key_ids,
             };
         }
+    }
+
+    let mut seen = std::collections::BTreeSet::new();
+    if pq_ref.grant_key_ids.len() > grants.len()
+        || pqsg.entries.iter().any(|entry| {
+            let slot = entry.slot_or_edition as usize;
+            !seen.insert((entry.kind, slot))
+                || (entry.kind == SIG_KIND_GRANT && slot >= grants.len())
+                || (entry.kind == SIG_KIND_EDITION && slot != 0)
+        })
+    {
+        findings.push(Finding::error(Check::Signatures, "PQ_MISMATCH"));
+        return HybridCheckResult {
+            findings,
+            algorithm: Some(pq_ref.algorithm.clone()),
+            key_ids,
+        };
     }
 
     // 1. Validate every PQ key entry: content hash, Ed25519 wallet binding cert, and ML-DSA-44 PoP.
@@ -212,6 +239,22 @@ pub fn verify_hybrid(params: HybridCheckParams<'_>) -> HybridCheckResult {
             );
             continue;
         }
+        if pq_ref
+            .grant_key_ids
+            .get(g.slot)
+            .copied()
+            .flatten()
+            .map(|id| id.0)
+            != Some(key.pq_key_id)
+        {
+            findings.push(Finding::new(
+                Check::Signatures,
+                Some(g.slot),
+                Status::Fail,
+                "PQ_MISMATCH",
+            ));
+            continue;
+        }
         let expected_ctx_id = if g.is_private {
             CTX_ID_PRIVATE_GRANT
         } else {
@@ -259,10 +302,19 @@ pub fn verify_hybrid(params: HybridCheckParams<'_>) -> HybridCheckResult {
                 Finding::new(Check::Signatures, None, Status::Fail, "PQ_KEY_UNBOUND")
                     .detail("Edition ML-DSA-44 key is not bound to the editor wallet."),
             ),
-            Some(key) if ed_sig.context_id != CTX_ID_EDITION => findings.push(
-                Finding::new(Check::Signatures, None, Status::Fail, "PQ_MISMATCH")
-                    .detail("Edition ML-DSA-44 signature used the wrong FIPS 204 context string."),
-            ),
+            Some(key)
+                if pq_ref.edition_key_id.map(|id| id.0) != Some(key.pq_key_id)
+                    || pq_ref
+                        .edition_sig_sha256
+                        .is_some_and(|h| h != ed_sig.sig_sha256())
+                    || ed_sig.context_id != CTX_ID_EDITION =>
+            {
+                findings.push(
+                    Finding::new(Check::Signatures, None, Status::Fail, "PQ_MISMATCH").detail(
+                        "Edition ML-DSA-44 signature used the wrong FIPS 204 context string.",
+                    ),
+                )
+            }
             Some(key) => {
                 match verify_ml_dsa_44(&key.pubkey, &edition_digest.0, &ed_sig.sig, CTX_EDITION) {
                     Ok(()) => findings.push(
@@ -280,7 +332,10 @@ pub fn verify_hybrid(params: HybridCheckParams<'_>) -> HybridCheckResult {
                 }
             }
         }
-    } else if policy == PqPolicy::RequiredHybrid || pq_ref.edition_key_id.is_some() {
+    } else if policy == PqPolicy::RequiredHybrid
+        || pq_ref.edition_key_id.is_some()
+        || pq_ref.edition_sig_sha256.is_some()
+    {
         findings.push(
             Finding::new(Check::Signatures, None, Status::Fail, "PQ_KEY_MISSING")
                 .detail("Missing ML-DSA-44 edition signature."),
@@ -292,4 +347,70 @@ pub fn verify_hybrid(params: HybridCheckParams<'_>) -> HybridCheckResult {
         algorithm: Some(pq_ref.algorithm.clone()),
         key_ids,
     }
+}
+
+/// Verify the package's actual grant and edition commitments. Both formats
+/// already compute the edition digest before entering this shared path.
+pub(crate) fn review_package<I: stemproof_package::grant::OrderItems>(
+    context: &mut crate::context::Context,
+    purchase: &stemproof_package::grant::Purchase<I>,
+    editor: Hash,
+    pointer: Option<&PqManifestRef>,
+    trailer: &[u8],
+    policy: PqPolicy,
+) -> Vec<Finding> {
+    use stemproof_package::{digest, pq_tables::decode_sections};
+    if pointer.is_none() && trailer.is_empty() && policy != PqPolicy::RequiredHybrid {
+        return vec![];
+    }
+    let (Ok((keys, signatures)), Some(edition_digest)) =
+        (decode_sections(trailer), context.edition_digest)
+    else {
+        return vec![Finding::error(Check::Signatures, "PQ_MISMATCH")];
+    };
+    let grants: Vec<_> = purchase
+        .items
+        .as_ref()
+        .iter()
+        .enumerate()
+        .map(|(slot, item)| {
+            let is_private = item.allowed_flags & 1024 != 0;
+            GrantCheckInput {
+                slot,
+                musician: item.musician.0,
+                is_private,
+                pq_digest: if is_private {
+                    digest::private_grant(purchase, item)
+                } else {
+                    digest::standing_grant(purchase, item)
+                },
+            }
+        })
+        .collect();
+    let result = verify_hybrid(HybridCheckParams {
+        network_id: &purchase.network_id.0,
+        contract_id: &purchase.checkout.0,
+        pq_ref: pointer,
+        pqkg: keys.as_ref(),
+        pqsg: signatures.as_ref(),
+        grants: &grants,
+        edition_editor: editor.0,
+        edition_digest,
+        policy,
+    });
+    // Metadata describes declared keys. Only the findings assert a match.
+    if let Some(pointer) = pointer {
+        context.pq_algorithm = result.algorithm;
+        let mut ids: Vec<_> = pointer
+            .grant_key_ids
+            .iter()
+            .flatten()
+            .chain(pointer.edition_key_id.iter())
+            .map(|id| hex::encode(id.0))
+            .collect();
+        ids.sort();
+        ids.dedup();
+        context.pq_key_ids = Some(ids);
+    }
+    result.findings
 }

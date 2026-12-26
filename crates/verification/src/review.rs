@@ -32,6 +32,11 @@ pub fn review(
     }
     let mut findings = Vec::new();
     let policy = policy::read(policy_bytes, validators);
+    let pq_policy = policy
+        .as_ref()
+        .ok()
+        .and_then(|p| p.pq_policy)
+        .unwrap_or_default();
     let brief = if brief_bytes.is_empty() {
         None
     } else {
@@ -111,16 +116,14 @@ pub fn review(
                 Err(err) => Finding::error(Check::Settlement, err),
             });
             context.bind(&m, settlement.as_ref().ok());
-            if let Some(ref pq_ref) = m.pq {
-                context.pq_algorithm = Some(pq_ref.algorithm.clone());
-                context.pq_key_ids = Some(
-                    pq_ref
-                        .grant_key_ids
-                        .iter()
-                        .filter_map(|x| x.map(|h| hex::encode(h.0)))
-                        .collect(),
-                );
-            }
+            findings.extend(crate::pq::review_package(
+                &mut context,
+                &m.purchase,
+                m.edition.editor,
+                m.pq.as_ref(),
+                selected.trailer,
+                pq_policy,
+            ));
             let signatures = agreements::check(&m);
             findings.extend(scope::check_signed(
                 &m,

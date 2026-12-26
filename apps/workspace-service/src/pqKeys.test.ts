@@ -5,7 +5,7 @@ import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import { initSync, pqKeyFromSeed, pqPopMessage, pqSign, pqWalletBindMessage } from '../../../generated/stemproof.js'
 import { ARRANGEMENT_V4_PQ } from '../../../packages/stellar/src/deployment.ts'
-import { createNonce, mountAuthNonceRoutes } from '../src/authNonce.ts'
+import { mountAuthNonceRoutes } from '../src/authNonce.ts'
 import { pqKeysRoutes } from '../src/pqKeys.ts'
 
 initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
@@ -88,7 +88,16 @@ describe('pqKeys routes (/api/v4/pq-keys)', () => {
     )
 
     const app = new Hono()
-    mountAuthNonceRoutes(app, sql as never, scope)
+    mountAuthNonceRoutes(app, sql as never, scope, '/api/v4/auth/nonce')
+    async function authorizeKey(payloadDigest: string) {
+      const response = await app.request('/api/v4/auth/nonce', {
+        method: 'POST',
+        body: JSON.stringify({ wallet: wallet.publicKey(), action: 'register_pq_key',
+          resourceId: info.keyId, deploymentEpoch: scope.epoch, payloadDigest }),
+      })
+      expect(response.status).toBe(200)
+      return await response.json() as { nonceId: string; challengeText: string }
+    }
     app.route('/api/v4/pq-keys', pqKeysRoutes(sql as never, {
       scope,
       contractId: ARRANGEMENT_V4_PQ.checkout,
@@ -110,9 +119,7 @@ describe('pqKeys routes (/api/v4/pq-keys)', () => {
     const popSig = Buffer.from(pqSign(seed, popMsg, new TextEncoder().encode('StemProof/v4/pq_key_pop')))
 
     const postDigest = createHash('sha256').update(Buffer.concat([pubkey, popSig])).digest('hex')
-    const n1 = await createNonce(sql as never, {
-      wallet: wallet.publicKey(), action: 'register_pq_key', resourceId: info.keyId, payloadDigest: postDigest,
-    }, scope)
+    const n1 = await authorizeKey(postDigest)
     const sig1 = Buffer.from(wallet.signMessage(Buffer.from(n1.challengeText, 'utf8'))).toString('hex')
 
     const postRes = await app.request('/api/v4/pq-keys', {
@@ -144,9 +151,7 @@ describe('pqKeys routes (/api/v4/pq-keys)', () => {
 
     const txHash = 'aa'.repeat(32)
     const patchDigest = createHash('sha256').update(`${info.keyId}:${txHash}`).digest('hex')
-    const n2 = await createNonce(sql as never, {
-      wallet: wallet.publicKey(), action: 'register_pq_key', resourceId: info.keyId, payloadDigest: patchDigest,
-    }, scope)
+    const n2 = await authorizeKey(patchDigest)
     const sig2 = Buffer.from(wallet.signMessage(Buffer.from(n2.challengeText, 'utf8'))).toString('hex')
     const patchRes = await app.request(`/api/v4/pq-keys/${info.keyId}/registration`, {
       method: 'PATCH',

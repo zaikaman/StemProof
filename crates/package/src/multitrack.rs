@@ -173,6 +173,7 @@ pub struct Sidecar<'a> {
     pub manifest: Manifest,
     pub sources: Vec<Source<'a>>,
     pub proof: &'a [u8],
+    pub trailer: &'a [u8],
 }
 impl<'a> Sidecar<'a> {
     pub fn decode(b: &'a [u8]) -> Result<Self, &'static str> {
@@ -184,7 +185,7 @@ impl<'a> Sidecar<'a> {
         manifest.recipe()?;
         let sources = unpack(&mut rest)?;
         let proof = field(&mut rest, limits::PROOF)?;
-        if !rest.is_empty() {
+        if !rest.is_empty() && !rest.starts_with(b"PQKG") && !rest.starts_with(b"PQSG") {
             return Err("TRAILING_DATA");
         }
         if proof.is_empty() {
@@ -195,6 +196,7 @@ impl<'a> Sidecar<'a> {
             manifest,
             sources,
             proof,
+            trailer: rest,
         })
     }
     pub fn encode(manifest: &[u8], packed: &[u8], proof: &[u8]) -> Result<Vec<u8>, &'static str> {

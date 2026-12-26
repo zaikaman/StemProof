@@ -6,6 +6,13 @@ pub struct Evidence<'a> {
 }
 impl<'a> Evidence<'a> {
     pub fn parse(b: &'a [u8]) -> Result<Self, &'static str> {
+        let (evidence, rest) = Self::parse_with_trailer(b)?;
+        if !rest.is_empty() {
+            return Err("TRAILING_DATA");
+        }
+        Ok(evidence)
+    }
+    pub fn parse_with_trailer(b: &'a [u8]) -> Result<(Self, &'a [u8]), &'static str> {
         if b.len() > LIMIT || !b.starts_with(b"STPF\x01\0") {
             return Err("BAD_STPF");
         }
@@ -19,15 +26,15 @@ impl<'a> Evidence<'a> {
             }
             (*field, rest) = data.split_at_checked(n).ok_or("TRUNCATED")?;
         }
-        if !rest.is_empty() {
-            return Err("TRAILING_DATA");
-        }
         let [manifest, a, b, c, proof] = fields;
-        Ok(Self {
-            manifest,
-            sources: [a, b, c],
-            proof,
-        })
+        Ok((
+            Self {
+                manifest,
+                sources: [a, b, c],
+                proof,
+            },
+            rest,
+        ))
     }
     pub fn encode(&self) -> Result<Vec<u8>, &'static str> {
         let [a, b, c] = self.sources;

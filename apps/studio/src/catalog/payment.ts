@@ -36,6 +36,7 @@ import {
   trust,
   type Stem,
 } from './api'
+import { lockCheckout } from './checkoutIntent'
 import { assertPaymentAttempt, submitCheckout, type SubmissionStage } from './submitCheckout'
 import { write } from '../export/validate'
 import type { Mode } from '../export/eligibility'
@@ -138,6 +139,7 @@ export async function checkout(
     purchase,
     candidate,
     wallet,
+    lockIntent: () => lockCheckout(TESTNET, purchase, candidate, wallet, stems.map((s) => s.id)),
     async reservePending(frozen) {
       journal = {
         expires: frozen.expires,

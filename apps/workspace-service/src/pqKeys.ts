@@ -183,7 +183,8 @@ export function pqKeysRoutes(sql: postgres.Sql, options: PqKeyRouteOptions): Hon
         registerTxHash: row.register_tx_hash,
       })
     }
-    if (options.verifyOnChain) {
+    if (!options.verifyOnChain) return c.json({ error: 'Registration verification unavailable' }, 503)
+    {
       const expectedHex = Buffer.from(row.public_key_bytes).toString('hex')
       const confirmed = await options.verifyOnChain(data.owner, pqKeyId, expectedHex, data.registerTxHash)
       if (!confirmed) {
@@ -272,6 +273,9 @@ export function pqKeysRoutes(sql: postgres.Sql, options: PqKeyRouteOptions): Hon
       return c.json({ error: 'PQ_MISMATCH' }, 400)
     }
 
+    if (data.registerTxHash && !await options.verifyOnChain?.(
+      data.owner, data.pqKeyId, Buffer.from(pubkey).toString('hex'), data.registerTxHash,
+    )) return c.json({ error: 'Registration not confirmed' }, 409)
     const registeredOnChain = Boolean(data.registerTxHash)
     await sql`
       insert into pq_key_bindings (

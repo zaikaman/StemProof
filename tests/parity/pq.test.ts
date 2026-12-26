@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   initSync,
+  review,
   pqKeyFromSeed,
   pqKeyId,
   pqPopMessage,
@@ -29,6 +30,14 @@ import {
 const enc = (s: string) => new TextEncoder().encode(s)
 
 describe('CAP-87 hybrid ML-DSA-44 WASM & keystore parity', () => {
+  it('requires signatures in the actual offline WAV review when hybrid policy is enabled', () => {
+    const policy = JSON.parse(readFileSync('fixtures/trust/policy.json', 'utf8'))
+    const result = JSON.parse(review(readFileSync('fixtures/masters/a.wav'), undefined,
+      readFileSync('fixtures/briefs/a.json'), enc(JSON.stringify({ ...policy, pqPolicy: 'required_hybrid' })),
+      readFileSync('fixtures/trust/validators.toml')))
+    expect(result.report.findings).toContainEqual(expect.objectContaining({ reason: 'PQ_KEY_MISSING' }))
+  })
+
   it('generates keys, signs with FIPS 204 contexts, and rejects cross-context or tampered signatures', () => {
     const seed = new Uint8Array(32).fill(7)
     const info = JSON.parse(pqKeyFromSeed(seed)) as {

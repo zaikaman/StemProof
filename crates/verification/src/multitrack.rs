@@ -40,6 +40,11 @@ pub fn review(
         Brief::decode(brief)
     };
     let policy = policy::read(policy_bytes, validators);
+    let pq_policy = policy
+        .as_ref()
+        .ok()
+        .and_then(|p| p.pq_policy)
+        .unwrap_or_default();
     let mut context = Context::external(b.as_ref().ok(), policy.as_ref().ok(), policy_bytes);
     context.backup_used = true;
     let mut findings = vec![];
@@ -71,16 +76,14 @@ pub fn review(
             let p = &m.purchase;
             context.order_digest = Some(digest::order(p));
             context.edition_digest = m.edition_digest().ok();
-            if let Some(ref pq_ref) = m.pq {
-                context.pq_algorithm = Some(pq_ref.algorithm.clone());
-                context.pq_key_ids = Some(
-                    pq_ref
-                        .grant_key_ids
-                        .iter()
-                        .filter_map(|x| x.map(|h| hex::encode(h.0)))
-                        .collect(),
-                );
-            }
+            findings.extend(crate::pq::review_package(
+                &mut context,
+                p,
+                m.edition.editor,
+                m.pq.as_ref(),
+                side.trailer,
+                pq_policy,
+            ));
             findings.push(pass(Check::Structure, "PACKAGE_VALID"));
             findings.push(pass(Check::Signatures, "SIGNATURES_MATCH"));
             findings.push(match audio(pcm, &side) {

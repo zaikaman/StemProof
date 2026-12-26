@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   lookup: vi.fn(),
   marker: vi.fn(),
   simulate: vi.fn(),
+  lockCheckout: vi.fn(async () => async () => {}),
   broadcast: vi.fn(),
   authorize: vi.fn(),
   download: vi.fn(),
@@ -85,6 +86,7 @@ vi.mock('@stemproof/generated/stemproof.js', () => ({
   arrangementSidecar: (...args: unknown[]) => mocks.arrangementSidecar(...args),
   verifyArrangement: (...args: unknown[]) => mocks.verifyArrangement(...args),
 }))
+vi.mock('./checkoutIntent', () => ({ lockCheckout: mocks.lockCheckout }))
 vi.mock('./api', () => ({
   OrderMaterializeError: class OrderMaterializeError extends Error {
     constructor(readonly kind: string, message: string) {
@@ -742,6 +744,7 @@ describe('catalog arrangement helpers', () => {
     expect(pending.order.purchase.items.map((item) => item.payee)).toEqual(['payee1', 'payee2', 'payee3'])
     expect(mocks.walletSign).toHaveBeenCalledTimes(1)
     expect(mocks.broadcast).toHaveBeenCalledTimes(1)
+    expect(mocks.lockCheckout).toHaveBeenCalledBefore(mocks.walletSign)
     expect(stored).toMatchObject({ txHash: pending.txHash, state: 'pending' })
 
     // Retrying checkout while pending must fail before signing or broadcasting again.

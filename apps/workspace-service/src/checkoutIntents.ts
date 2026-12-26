@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type postgres from 'postgres'
 import { z } from 'zod'
+import { markerById } from '../../../packages/stellar/src/marker.ts'
+import { resolveProfile } from '../../../packages/stellar/src/network.ts'
 
 export const INTENT_STATES = [
   'quoted',
@@ -91,19 +93,17 @@ export const createIntentSchema = z
     totalAmountUnits: nonNegativeIntStr,
     settlementAsset: z.string().min(1).max(64),
     orderedStemIds: z.array(uuid).min(1).max(16),
-    initialState: z.enum(['quoted', 'reserved']).optional(),
+    initialState: z.enum(['quoted', 'reserved', 'signing']).optional(),
     backupConfirmed: z.boolean().optional(),
   })
+  .refine((v) => v.initialState !== 'signing' || (v.expectedTxHash && v.expectedTxHash === v.idempotencyKey))
   .refine((v) => v.maxTime > v.minTime, 'maxTime must be greater than minTime')
   .refine((v) => new Set(v.orderedStemIds).size === v.orderedStemIds.length, 'Duplicate stem IDs')
 
 export const transitionIntentSchema = z.strictObject({
   state: z.enum(INTENT_STATES),
   expectedTxHash: hex64.optional(),
-  outerTxHash: hex64.optional(),
   backupConfirmed: z.boolean().optional(),
-  provisionalLedger: z.number().int().positive().optional(),
-  actualFeeStroops: nonNegativeIntStr.optional(),
   errorCode: z.string().trim().min(1).max(64).optional(),
 })
 
@@ -151,6 +151,34 @@ export function formatIntent(row: CheckoutIntentRow) {
 export type CreateIntentResult =
   | { status: 'created' | 'existing'; intent: CheckoutIntentRow }
   | { status: 'active_conflict' | 'order_conflict' }
+
+// A declined wallet prompt or a lost response can leave signing unresolved.
+// Time only schedules a probe. Require an absent persistent marker at a
+// verified ledger strictly beyond maxTime, even across deployment epochs.
+export async function reconcileExpiredIntent(sql: postgres.Sql, networkId: string, payer: string) {
+  const [row] = await sql<CheckoutIntentRow[]>`
+    select * from checkout_intents
+    where network_id=${networkId} and payer=${payer}
+      and state in ('signing','signed','send_started','unknown_outcome')
+      and max_time < ${Math.floor(Date.now() / 1000)}
+  `
+  if (!row) return false
+  const profile = resolveProfile(row.deployment_epoch)
+  if (profile.networkId !== networkId) return false
+  const result = await markerById(profile, payer, row.order_id, row.order_digest)
+  if (result.state !== 'absent' || result.closeTime <= Number(row.max_time)) return false
+  return sql.begin(async (tx) => {
+    const released = await tx`
+      update checkout_intents set state='expired_unpaid', updated_at=now()
+      where intent_id=${row.intent_id} and state=${row.state} and max_time < ${result.closeTime}
+      returning intent_id
+    `
+    if (!released.length) return false
+    await tx`update pilot_exposure_ledger set status='released'
+      where intent_id=${row.intent_id} and status='reserved'`
+    return true
+  })
+}
 
 export async function createOrGetIntent(
   sql: postgres.Sql,
@@ -241,7 +269,9 @@ export async function transitionIntent(
       for update
     `
     if (!row) return { status: 'not_found' as const }
-    if (!canTransitionIntent(row.state, input.state)) {
+    // A wallet signature authorizes the request, never a settlement outcome.
+    if (['verified', 'expired_unpaid', 'rpc_observed', 'conflict'].includes(input.state) ||
+        !canTransitionIntent(row.state, input.state)) {
       return { status: 'invalid_transition' as const }
     }
     if (
@@ -252,7 +282,6 @@ export async function transitionIntent(
       return { status: 'hash_conflict' as const }
     }
     const nextExpected = row.expected_tx_hash ?? input.expectedTxHash ?? null
-    const nextOuter = row.outer_tx_hash ?? input.outerTxHash ?? null
     const registeredAt =
       input.state === 'registered' && !row.receipt_registered_at
         ? new Date()
@@ -261,11 +290,8 @@ export async function transitionIntent(
       update checkout_intents
       set state=${input.state},
           expected_tx_hash=${nextExpected},
-          outer_tx_hash=${nextOuter},
           backup_confirmed=${row.backup_confirmed || Boolean(input.backupConfirmed)},
           receipt_registered_at=${registeredAt},
-          provisional_ledger=${input.provisionalLedger ?? row.provisional_ledger},
-          actual_fee_stroops=${input.actualFeeStroops ?? row.actual_fee_stroops},
           error_code=${input.errorCode ?? row.error_code},
           updated_at=now()
       where intent_id=${intentId}
@@ -305,11 +331,7 @@ export async function checkOrderAgainstIntent(
       row.expected_tx_hash === params.txHash ||
       row.outer_tx_hash === params.txHash
     if (row.order_digest !== params.digest || !stemsMatch || !hashMatch) {
-      await sql`
-        update checkout_intents
-        set state='conflict', error_code='ORDER_MISMATCH', updated_at=now()
-        where intent_id=${row.intent_id} and state <> 'verified'
-      `
+      // An unverified order submission cannot release another payment's lock.
       return { matched: true, conflict: true, intentId: row.intent_id }
     }
     return { matched: true, conflict: false, intentId: row.intent_id }
@@ -342,6 +364,7 @@ export async function markIntentVerified(
           and deployment_epoch=${params.epoch}
           and payer=${params.payer}
           and order_id=${params.orderId}
+          and (expected_tx_hash is null or expected_tx_hash=${params.txHash} or outer_tx_hash=${params.txHash})
           and state in ('quoted','reserved','registered','signing','signed','send_started','unknown_outcome','rpc_observed','verified')
         returning intent_id
       `

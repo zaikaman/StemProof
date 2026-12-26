@@ -54,6 +54,15 @@ fn base() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     (master, sidecar, packed)
 }
 
+#[test]
+fn multitrack_review_rejects_truncated_pq_evidence() {
+    let (master, mut backup, _) = base();
+    backup.extend_from_slice(b"PQSG");
+    let result = unified_review(&master, Some(&backup), &[], &[], &[]);
+    assert_review(&result, Check::Signatures, "PQ_MISMATCH");
+    assert_eq!(result.overall, Status::Fail);
+}
+
 fn raw_sidecar(manifest: &[u8], packed: &[u8], proof: &[u8]) -> Vec<u8> {
     let mut out = b"STPF\x02".to_vec();
     out.extend((manifest.len() as u32).to_le_bytes());

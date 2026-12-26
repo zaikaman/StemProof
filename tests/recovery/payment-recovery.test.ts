@@ -27,6 +27,11 @@ const stellarMocks = vi.hoisted(() => ({
   rpcServer: vi.fn(),
 }))
 
+vi.mock('../../packages/stellar/src/marker.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../packages/stellar/src/marker.ts')>(),
+  markerById: stellarMocks.marker,
+}))
+
 vi.mock('../../packages/stellar/src/lookup.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../packages/stellar/src/lookup.ts')>()
   return {
@@ -166,6 +171,7 @@ async function createTestWorkspace() {
       await seedDefaultStems(seedSql, seedStorage)
       await seedSql.file('apps/workspace-service/src/migrations/002_dual_network_identity.sql')
       await seedSql.file('apps/workspace-service/src/migrations/003_checkout_intents.sql')
+      await seedSql.file('apps/workspace-service/src/migrations/005_intent_lock.sql')
       await seedArrangementStems(seedSql, seedStorage)
       await seedRecordings(seedSql, seedStorage, HISTORICAL_ARRANGEMENT, v3CatalogFixture)
       const dump = await seedDb.dumpDataDir('none')
@@ -371,6 +377,7 @@ beforeAll(async () => {
     await seedDefaultStems(seedSql, seedStorage)
     await seedSql.file('apps/workspace-service/src/migrations/002_dual_network_identity.sql')
     await seedSql.file('apps/workspace-service/src/migrations/003_checkout_intents.sql')
+      await seedSql.file('apps/workspace-service/src/migrations/005_intent_lock.sql')
     await seedArrangementStems(seedSql, seedStorage)
     await seedRecordings(seedSql, seedStorage, HISTORICAL_ARRANGEMENT, v3CatalogFixture)
     const dump = await seedDb.dumpDataDir('none')
@@ -442,7 +449,17 @@ describe('R1 payment recovery reproduction', () => {
       expect(workedArchive).toBe(true)
       expect((await ws.v3HistStore.get(HISTORICAL_ARRANGEMENT.epoch, saved.txHash))?.state).toBe('available')
 
-      // RPC history has expired completely.
+      // Only the verified archive bundle can settle this provisional lock.
+      const { createOrGetIntent } = await import('../../apps/workspace-service/src/checkoutIntents')
+      const reservation = await createOrGetIntent(ws.sql, HISTORICAL_ARRANGEMENT, {
+        idempotencyKey: saved.txHash, payer: order.purchase.payer, orderId: order.purchase.orderId,
+        orderDigest: saved.digest, expectedTxHash: saved.txHash, accountSequence: v3AttemptFixture.sequence,
+        minTime: Number(v3AttemptFixture.minTime), maxTime: Number(v3AttemptFixture.maxTime),
+        maxFeeStroops: v3AttemptFixture.feeStroops, totalAmountUnits: order.purchase.items
+          .reduce((sum, item) => sum + BigInt(item.price), 0n).toString(),
+        settlementAsset: HISTORICAL_ARRANGEMENT.nativeSac, orderedStemIds: saved.ids, initialState: 'signing',
+      })
+      expect(reservation.status).toBe('created')
       stellarMocks.lookup.mockResolvedValue(null)
       stellarMocks.recoverHash.mockResolvedValue(null)
 
@@ -453,6 +470,8 @@ describe('R1 payment recovery reproduction', () => {
       })
       expect(response.status).toBe(200)
       expect(await response.json()).toEqual({ txHash: saved.txHash, ledger: v3AttemptFixture.ledger })
+      const [settled] = await ws.sql`select state, verified_ledger from checkout_intents where expected_tx_hash=${saved.txHash}`
+      expect(settled).toEqual({ state: 'verified', verified_ledger: v3AttemptFixture.ledger })
 
       const orders = await ws.sql`select order_id, tx_hash, ledger from license_orders`
       expect(orders).toHaveLength(1)
@@ -1004,6 +1023,7 @@ describe('R1 payment recovery reproduction', () => {
       try {
         await expect(
           submitCheckout({
+            lockIntent: async () => async () => {},
             profile: HISTORICAL_ARRANGEMENT,
             purchase: order.purchase,
             candidate,
@@ -1036,6 +1056,7 @@ describe('R1 payment recovery reproduction', () => {
         }
         stellarMocks.broadcast.mockRejectedValueOnce(new Error('Tab closed after send'))
         const result = await submitCheckout({
+            lockIntent: async () => async () => {},
           profile: HISTORICAL_ARRANGEMENT,
           purchase: order.purchase,
           candidate,
@@ -1139,6 +1160,45 @@ describe('R1 payment recovery reproduction', () => {
         activation.mockRestore()
         inspectSpy.mockRestore()
       }
+    } finally {
+      await ws.db.close()
+    }
+  })
+
+  it.each([TESTNET, ARRANGEMENT])('locks $epoch before signing and persists the send barrier', async (profile) => {
+    const ws = await createTestWorkspace()
+    try {
+      vi.stubGlobal('fetch', ws.routeRequest)
+      const { lockCheckout } = await import('../../apps/studio/src/catalog/checkoutIntent')
+      const { saved, order } = await buildV3Saved(ws.sql)
+      const buyer = Keypair.random()
+      const wallet = makeFakePayerWallet(buyer.publicKey())
+      wallet.signMessage = async (message) => Buffer.from(buyer.signMessage(Buffer.from(message))).toString('hex')
+      const purchase = { ...order.purchase, checkout: profile.checkout, payer: wallet.account }
+      const candidate = {
+        txHash: saved.txHash, envelopeXdr: v3AttemptFixture.envelopeXdr,
+        feeStroops: v3AttemptFixture.feeStroops, sequence: v3AttemptFixture.sequence,
+        minTime: '0', maxTime: String(Math.floor(Date.now() / 1000) + 600),
+        archivedSorobanEntries: [], fresh: purchase.items.map(() => false),
+        digest: saved.digest, profile: profile.epoch,
+      }
+      const beginSend = await lockCheckout(profile, purchase, candidate, wallet, saved.ids)
+      const state = async () => (await ws.sql`select state from checkout_intents where payer=${wallet.account}`)[0]?.state
+      expect(await state()).toBe('signing')
+      await expect(lockCheckout(profile, purchase, candidate, wallet, saved.ids)).rejects.toThrow()
+      await beginSend()
+      expect(await state()).toBe('send_started')
+      const { reconcileExpiredIntent } = await import('../../apps/workspace-service/src/checkoutIntents')
+      await ws.sql`update checkout_intents set max_time=1000 where payer=${wallet.account}`
+      const reconcile = () => reconcileExpiredIntent(ws.sql, profile.networkId, wallet.account)
+      stellarMocks.marker.mockResolvedValueOnce({ state: 'unknown' })
+      expect(await reconcile()).toBe(false)
+      stellarMocks.marker.mockResolvedValueOnce({ state: 'absent', closeTime: 1000 })
+      expect(await reconcile()).toBe(false)
+      expect(await state()).toBe('send_started')
+      stellarMocks.marker.mockResolvedValueOnce({ state: 'absent', closeTime: 1001 })
+      expect(await reconcile()).toBe(true)
+      expect(await state()).toBe('expired_unpaid')
     } finally {
       await ws.db.close()
     }
@@ -1248,13 +1308,13 @@ describe('R1 payment recovery reproduction', () => {
       const reg = await ws.v3App.request(`/api/v2/intents/${intent1.intentId}/transition`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ payer: buyer.publicKey(), state: 'registered', ...(await signIntent(intent1.intentId)) }),
+        body: JSON.stringify({ payer: buyer.publicKey(), state: 'registered', ...(await signIntent(intent1.intentId + '/registered')) }),
       })
       expect(reg.status).toBe(200)
       const signing = await ws.v3App.request(`/api/v2/intents/${intent1.intentId}/transition`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ payer: buyer.publicKey(), state: 'signing', ...(await signIntent(intent1.intentId)) }),
+        body: JSON.stringify({ payer: buyer.publicKey(), state: 'signing', ...(await signIntent(intent1.intentId + '/signing')) }),
       })
       expect(signing.status).toBe(200)
 
@@ -1262,18 +1322,32 @@ describe('R1 payment recovery reproduction', () => {
       const badCancel = await ws.v3App.request(`/api/v2/intents/${intent1.intentId}/transition`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ payer: buyer.publicKey(), state: 'failed_definitive', ...(await signIntent(intent1.intentId)) }),
+        body: JSON.stringify({ payer: buyer.publicKey(), state: 'failed_definitive', ...(await signIntent(intent1.intentId + '/failed_definitive')) }),
       })
       expect(badCancel.status).toBe(409)
       expect((await badCancel.json()).code).toBe('INVALID_TRANSITION')
 
-      // Transitioning to verified releases the active-payer lock.
+      // A buyer signature is not settlement evidence.
       const verified = await ws.v3App.request(`/api/v2/intents/${intent1.intentId}/transition`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ payer: buyer.publicKey(), state: 'verified', ...(await signIntent(intent1.intentId)) }),
+        body: JSON.stringify({ payer: buyer.publicKey(), state: 'verified', ...(await signIntent(intent1.intentId + '/verified')) }),
       })
-      expect(verified.status).toBe(200)
+      expect(verified.status).toBe(409)
+      expect((await ws.v3App.request('/api/v2/intents?payer=' + buyer.publicKey())).status).toBe(404)
+      const listNonce = await ws.v3App.request('/api/v2/auth/nonce', {
+        method: 'POST', body: JSON.stringify({ wallet: buyer.publicKey(), action: 'list_intents', resourceId: buyer.publicKey() }),
+      })
+      const { nonceId, challengeText } = await listNonce.json()
+      const list = () => ws.v3App.request('/api/v2/intents/list', {
+        method: 'POST', body: JSON.stringify({ payer: buyer.publicKey(), nonceId,
+          signature: Buffer.from(buyer.signMessage(Buffer.from(challengeText))).toString('hex') }),
+      })
+      const history = await list()
+      expect(history.status).toBe(200)
+      expect((await history.json())[0].state).toBe('signing')
+      expect((await list()).status).toBe(403)
+      await ws.sql`update checkout_intents set state='rpc_observed' where intent_id=${intent1.intentId}`
 
       const auth3 = await signIntent(idem2)
       const create3 = await ws.v3App.request('/api/v2/intents', {
@@ -1295,7 +1369,7 @@ describe('R1 payment recovery reproduction', () => {
           ...auth3,
         }),
       })
-      expect(create3.status).toBe(201)
+      expect(create3.status).toBe(409)
 
       // Recovery route rejects order whose txHash conflicts with an existing checkout_intents row.
       await ws.sql`
@@ -1320,7 +1394,7 @@ describe('R1 payment recovery reproduction', () => {
       const [rowAfter] = await ws.sql<{ state: string }[]>`
         select state from checkout_intents where idempotency_key='conflict-key'
       `
-      expect(rowAfter?.state).toBe('conflict')
+      expect(rowAfter?.state).toBe('send_started')
     } finally {
       await ws.db.close()
     }

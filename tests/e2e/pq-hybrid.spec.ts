@@ -2,6 +2,7 @@ import { pathToFileURL } from 'node:url'
 import { expect, test } from './offline'
 import { pqKeyFromSeed, pqPopMessage, pqSign, pqVerify } from '../../generated/stemproof.js'
 import { ARRANGEMENT_V4_PQ } from '../../packages/stellar/src/deployment'
+import { mountPqRoutes } from '../../apps/workspace-service/src/workspace.ts'
 import { studioCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
 
@@ -23,7 +24,8 @@ test.describe('CAP-87 hybrid PQ UI', () => {
 
   test('a session wallet can rotate, self-test and restore encrypted signing keys', async ({ page }) => {
     test.setTimeout(60_000)
-    const { db, app } = await studioCatalog()
+    const { db, app, sql } = await studioCatalog()
+    mountPqRoutes(app, sql, 'http://localhost')
     try {
       await workspaceHost(page, app)
       await page.goto('http://localhost/#studio')
@@ -35,6 +37,9 @@ test.describe('CAP-87 hybrid PQ UI', () => {
       const button = (name: string) => dialog.getByRole('button', { name, exact: true })
       await dialog.getByLabel('PQ key passphrase').fill(crypto.randomUUID())
       await button('Generate ML-DSA-44 key').click()
+      await expect(dialog.getByText(/saved to \/api\/v4\/pq-keys/)).toBeVisible()
+      const keys = await db.query('select deployment_epoch from pq_key_bindings')
+      expect(keys.rows).toEqual([{ deployment_epoch: ARRANGEMENT_V4_PQ.epoch }])
       await button('Run ML-DSA-44 self-test').click()
       const results = dialog.getByRole('status', { name: 'ML-DSA-44 self-test results' })
       await expect(results.getByText('PQ_MATCH')).toBeVisible()

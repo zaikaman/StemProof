@@ -15,7 +15,7 @@ export const AUTH_ACTIONS = [
   'list_reviews',
   'sync_workspace',
   'revoke_review',
-  'checkout_intent',
+  'checkout_intent', 'list_intents',
   'register_pq_key',
 ] as const
 
@@ -285,8 +285,8 @@ export async function consumeVerifiedNonce(
   return isTopLevelSql(sql) ? sql.begin(run) : run(sql)
 }
 
-export function mountAuthNonceRoutes(app: Hono, sql: postgres.Sql, scope: ChallengeScope): void {
-  app.post('/api/v2/auth/nonce', async (c) => {
+export function mountAuthNonceRoutes(app: Hono, sql: postgres.Sql, scope: ChallengeScope, path = '/api/v2/auth/nonce'): void {
+  app.post(path, async (c) => {
     let body: unknown
     try {
       body = await c.req.json()

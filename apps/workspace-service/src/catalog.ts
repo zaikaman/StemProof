@@ -25,6 +25,7 @@ import {
   createOrGetIntent,
   formatIntent,
   markIntentVerified,
+  reconcileExpiredIntent,
   transitionIntent,
   transitionIntentSchema,
   type CheckoutIntentRow,
@@ -845,9 +846,14 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     })
   }
 
-  app.get('/api/v2/intents', async (c) => {
-    const payer = wallet.parse(c.req.query('payer'))
+  app.post('/api/v2/intents/list', bodyLimit({ maxSize: 4096 }), async (c) => {
     c.header('Cache-Control', 'no-store')
+    const parsed = authorization.extend({ payer: wallet }).safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'Invalid request' }, 400)
+    const { payer, nonceId, signature } = parsed.data
+    if (!await consumeVerifiedNonce(sql, {
+      action: 'list_intents', resourceId: payer, wallet: payer, nonceId, signature,
+    }, scope)) return c.json({ error: 'Authorization denied' }, 403)
     const rows = await sql<CheckoutIntentRow[]>`
       select * from checkout_intents
       where network_id=${networkId}
@@ -870,6 +876,9 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
         {
           action: 'checkout_intent',
           resourceId: input.idempotencyKey,
+          ...(input.initialState === 'signing' && {
+            payloadDigest: createHash('sha256').update(JSON.stringify(input)).digest('hex'),
+          }),
           wallet: input.payer,
           nonceId,
           signature,
@@ -879,7 +888,11 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     ) {
       return c.json({ error: 'Authorization denied' }, 403)
     }
-    const result = await createOrGetIntent(sql, { networkId, epoch: profile }, input)
+    let result = await createOrGetIntent(sql, { networkId, epoch: profile }, input)
+    if (result.status === 'active_conflict' && input.initialState === 'signing' &&
+        await reconcileExpiredIntent(sql, networkId, input.payer)) {
+      result = await createOrGetIntent(sql, { networkId, epoch: profile }, input)
+    }
     if (result.status === 'active_conflict') {
       return c.json({ error: 'Active checkout exists', code: 'ACTIVE_INTENT_CONFLICT' }, 409)
     }
@@ -888,6 +901,9 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     }
     if (result.status !== 'created' && result.status !== 'existing') {
       return c.json({ error: 'Order conflict' }, 409)
+    }
+    if (input.initialState === 'signing' && result.status !== 'created') {
+      return c.json({ error: 'Reconcile the existing payment before signing again.' }, 409)
     }
     return c.json(formatIntent(result.intent), result.status === 'created' ? 201 : 200)
   })
@@ -904,7 +920,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
         sql,
         {
           action: 'checkout_intent',
-          resourceId: intentId,
+          resourceId: intentId + '/' + input.state,
           wallet: payer,
           nonceId,
           signature,

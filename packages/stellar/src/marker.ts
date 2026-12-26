@@ -14,7 +14,18 @@ export async function marker(order: SignedOrder, digest: string): Promise<Marker
   try {
     const profile = resolveProfile(order.profile)
     assertProfile(profile, order.purchase)
-    const { payer, orderId, checkout } = order.purchase
+    return markerById(profile, order.purchase.payer, order.purchase.orderId, digest)
+  } catch {
+    return unknown
+  }
+}
+
+export async function markerById(
+  profile: ReturnType<typeof resolveProfile>, payer: string, orderId: string, digest: string,
+): Promise<MarkerResult> {
+  try {
+    assertProfile(profile)
+    const { checkout } = profile
     if (![orderId, digest].every(s => /^[a-f0-9]{64}$/.test(s))) return unknown
     const server = rpcServer(profile)
     const deployment = await verifiedDeployment(server, profile)

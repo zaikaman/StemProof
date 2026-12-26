@@ -106,6 +106,7 @@ describe('submitCheckout durable pre-send barrier', () => {
     const reservePending = vi.fn()
     for (const deployment of [profile, HISTORICAL_ARRANGEMENT]) {
       await expect(submitCheckout({
+        lockIntent: async () => async () => {},
         profile: deployment, purchase: { ...purchase, checkout: deployment.checkout },
         candidate: { ...candidate, profile: HISTORICAL_ARRANGEMENT.epoch },
         wallet, collector: makeCollector({}), reservePending, markStage: vi.fn(),
@@ -140,6 +141,10 @@ describe('submitCheckout durable pre-send barrier', () => {
     })
     const stages: SubmissionStage[] = []
     const result = await submitCheckout({
+      lockIntent: async () => {
+        order.push('lock')
+        return async () => { order.push('remote-send') }
+      },
       profile,
       purchase,
       candidate,
@@ -170,8 +175,10 @@ describe('submitCheckout durable pre-send barrier', () => {
       'reserve',
       'register',
       'stage:registered',
+      'lock',
       'stage:signing',
       'sign',
+      'remote-send',
       'recheck',
       'stage:send_started',
       'backup',
@@ -185,6 +192,7 @@ describe('submitCheckout durable pre-send barrier', () => {
     const wallet = makeWallet()
     await expect(
       submitCheckout({
+        lockIntent: async () => async () => {},
         profile,
         purchase,
         candidate,
@@ -213,6 +221,7 @@ describe('submitCheckout durable pre-send barrier', () => {
     const cancel = vi.fn()
     await expect(
       submitCheckout({
+        lockIntent: async () => async () => {},
         profile,
         purchase,
         candidate,
@@ -233,6 +242,7 @@ describe('submitCheckout durable pre-send barrier', () => {
     const cancel = vi.fn()
     await expect(
       submitCheckout({
+        lockIntent: async () => async () => {},
         profile,
         purchase,
         candidate,
@@ -253,6 +263,7 @@ describe('submitCheckout durable pre-send barrier', () => {
     cancel.mockClear()
     await expect(
       submitCheckout({
+        lockIntent: async () => async () => {},
         profile,
         purchase,
         candidate,
@@ -279,6 +290,7 @@ describe('submitCheckout durable pre-send barrier', () => {
     const wallet = makeWallet()
     const markStage = vi.fn()
     const result = await submitCheckout({
+        lockIntent: async () => async () => {},
       profile,
       purchase,
       candidate,
@@ -304,6 +316,7 @@ describe('submitCheckout durable pre-send barrier', () => {
     }))
     await expect(
       submitCheckout({
+        lockIntent: async () => async () => {},
         profile,
         purchase,
         candidate,
@@ -338,6 +351,7 @@ describe('submitCheckout durable pre-send barrier', () => {
       })
     await expect(
       submitCheckout({
+        lockIntent: async () => async () => {},
         profile,
         purchase,
         candidate,
@@ -355,6 +369,7 @@ describe('submitCheckout durable pre-send barrier', () => {
     // Precondition failure after signing keeps lock and prevents broadcast.
     await expect(
       submitCheckout({
+        lockIntent: async () => async () => {},
         profile,
         purchase,
         candidate,
@@ -372,11 +387,25 @@ describe('submitCheckout durable pre-send barrier', () => {
     expect(mocks.broadcast).not.toHaveBeenCalled()
   })
 
+  it('blocks signing on a remote payer conflict and rolls back only the unsigned local row', async () => {
+    const wallet = makeWallet()
+    const cancelUnsigned = vi.fn()
+    await expect(submitCheckout({
+      profile, purchase, candidate, wallet, collector: makeCollector(),
+      reservePending: vi.fn(), markStage: vi.fn(), cancelUnsigned, recheckPreconditions: vi.fn(),
+      lockIntent: async () => { throw Error('Active checkout exists') },
+    })).rejects.toThrow('Active checkout exists')
+    expect(cancelUnsigned).toHaveBeenCalledWith(txHash)
+    expect(wallet.sign).not.toHaveBeenCalled()
+    expect(mocks.broadcast).not.toHaveBeenCalled()
+  })
+
   it('aborts before wallet prompt if journal commit for signing stage fails', async () => {
     const wallet = makeWallet()
     const cancel = vi.fn()
     await expect(
       submitCheckout({
+        lockIntent: async () => async () => {},
         profile,
         purchase,
         candidate,
@@ -390,7 +419,7 @@ describe('submitCheckout durable pre-send barrier', () => {
         recheckPreconditions: vi.fn(),
       }),
     ).rejects.toThrow('disk full')
-    expect(cancel).toHaveBeenCalledWith(txHash)
+    expect(cancel).not.toHaveBeenCalled()
     expect(wallet.sign).not.toHaveBeenCalled()
     expect(mocks.broadcast).not.toHaveBeenCalled()
   })

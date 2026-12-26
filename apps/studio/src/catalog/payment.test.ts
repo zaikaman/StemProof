@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   simulate: vi.fn(),
   checkFunding: vi.fn(),
   inspect: vi.fn(),
+  lockCheckout: vi.fn(async () => async () => {}),
   broadcast: vi.fn(),
   lookup: vi.fn(),
   paymentSummary: vi.fn(),
@@ -94,6 +95,7 @@ vi.mock('../receipts/verify', () => ({
   trustSnapshot: vi.fn(),
   verifyOrderReceipt: mocks.verifyOrderReceipt,
 }))
+vi.mock('./checkoutIntent', () => ({ lockCheckout: mocks.lockCheckout }))
 vi.mock('./api', () => ({
   OrderMaterializeError: class OrderMaterializeError extends Error {
     constructor(readonly kind: string, message: string) {
@@ -264,6 +266,7 @@ describe('catalog payment checkout and recovery', () => {
       '1900000000',
       true,
     )
+    expect(mocks.lockCheckout).toHaveBeenCalledTimes(1)
     expect(result).toMatchObject({ txHash: 'txhash', digest: '01', account: 'GPAYER' })
     expect(mocks.orders.add).toHaveBeenCalledWith(expect.objectContaining({ txHash: 'txhash' }))
     expect(mocks.assertListed).toHaveBeenCalledTimes(2)

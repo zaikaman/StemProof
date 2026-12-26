@@ -158,7 +158,7 @@ export function PqKeyBadge({
         setBusy('Saving key binding to /api/v4/pq-keys…')
         const payloadDigest = bytesToHex(await sha256Bytes([publicKey, popSigBytes]))
         const proof = await authorize(wallet, 'register_pq_key', info.keyId, {
-          api: '/api/v2/',
+          api: '/api/v4/',
           deployment: ARRANGEMENT_V4_PQ,
           payloadDigest,
         })
@@ -181,7 +181,7 @@ export function PqKeyBadge({
           setNotice('ML-DSA-44 key encrypted locally (inline fallback ready; backend binding skipped).')
         }
       } catch {
-        setNotice('ML-DSA-44 key encrypted locally (inline fallback ready; backend offline).')
+        setNotice('ML-DSA-44 key encrypted locally (inline fallback ready; key binding could not be saved).')
       }
 
       await refresh()
@@ -234,11 +234,11 @@ export function PqKeyBadge({
       try {
         const patchDigest = bytesToHex(await sha256Bytes([textEnc(`${active.keyId}:${result.txHash}`)]))
         const proof = await authorize(wallet, 'register_pq_key', active.keyId, {
-          api: '/api/v2/',
+          api: '/api/v4/',
           deployment: ARRANGEMENT_V4_PQ,
           payloadDigest: patchDigest,
         })
-        await fetch(`/api/v4/pq-keys/${active.keyId}/registration`, {
+        const response = await fetch(`/api/v4/pq-keys/${active.keyId}/registration`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -248,8 +248,11 @@ export function PqKeyBadge({
             authSignature: proof.signature,
           }),
         })
+        if (!response.ok) throw Error('Registration sync failed.')
       } catch {
-        // On-chain registration succeeded; backend sync can retry later.
+        setNotice('Registered on Testnet. The workspace could not save the registration status.')
+        await refresh()
+        return
       }
 
       setFeeEstimate(result.feeStroops)

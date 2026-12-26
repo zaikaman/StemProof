@@ -61,6 +61,9 @@ beforeEach(() => {
     const handlers: Record<string, (c: unknown) => unknown> = {}
     const app = {
       handlers,
+      post: vi.fn((path: string, handler: (c: unknown) => unknown) => {
+        handlers[path] = handler
+      }),
       all: vi.fn((path: string, handler: (c: unknown) => unknown) => {
         handlers[path] = handler
       }),
@@ -79,6 +82,7 @@ beforeEach(() => {
 describe('workspace service composition', () => {
   it('seeds catalogs, mounts v2/v3 routes and dispatches v1 receipt profiles', async () => {
     const app = await workspace(sql, storage, 'https://origin.test', signal)
+    expect(mocks.apps[0]!.handlers['/api/v4/auth/nonce']).toBeDefined()
     expect(mocks.seedArrangementStems).toHaveBeenCalledWith(sql, storage)
     expect(mocks.catalog).toHaveBeenNthCalledWith(1, sql, storage, 'https://origin.test')
     expect(mocks.catalog).toHaveBeenNthCalledWith(2, sql, storage, 'https://origin.test', ARRANGEMENT)

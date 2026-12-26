@@ -46,6 +46,7 @@ import { randomId } from '../orders/project'
 import { unhex } from '../keys/keyfile'
 import { ReceiptClient, ReceiptError, type ReceiptStatus } from '../receipts/client'
 import { trustSnapshot, verifyOrderReceipt } from '../receipts/verify'
+import { lockCheckout } from './checkoutIntent'
 import { assertPaymentAttempt, submitCheckout, type SubmissionStage } from './submitCheckout'
 import { parseXlm } from '../orders/money'
 
@@ -306,6 +307,7 @@ export async function purchaseMix(
     purchase,
     candidate,
     wallet,
+    lockIntent: () => lockCheckout(net, purchase, candidate, wallet, stems.map((s) => s.id)),
     async reservePending(frozen) {
       saved = {
         projectId,
