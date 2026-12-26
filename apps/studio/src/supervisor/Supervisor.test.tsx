@@ -860,6 +860,7 @@ describe('Supervisor', () => {
       budgetCap: '150000000',
       spent: '0',
       maxPerOrder: '100000000',
+      allowedContracts: [],
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
       status: 'active',
       delegates: [],
@@ -921,10 +922,18 @@ describe('Supervisor', () => {
     // 3. Agent checkout validation errors & save mix to Library
     cleanup()
     const BuyHost = () => {
-      const [state, setState] = useState({
+      const [state, setState] = useState<{
+        open: boolean
+        prompt: string
+        guest: string
+        date: string
+        options: import('./selection').Option[]
+        selected?: { option: import('./selection').Option; session: Session; wav: Blob } | undefined
+        position: number
+      }>({
         open: true, prompt: '', guest: '', date: '',
         options: [seededOpt] as import('./selection').Option[],
-        selected: seededSel,
+        selected: seededSel as { option: import('./selection').Option; session: Session; wav: Blob },
         position: 0,
       })
       return (
@@ -950,11 +959,13 @@ describe('Supervisor', () => {
 
     mocks.hasDelegateKey.mockResolvedValue(true)
     mocks.isContractAllowed.mockResolvedValueOnce(false)
+    await waitFor(() => expect((buyBtn as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(buyBtn)
     expect(await screen.findByText(/older checkout allowlist/i)).toBeTruthy()
 
     // No matching offering
     authedFetch.mockResolvedValueOnce(new Response(JSON.stringify({ offerings: [] }), { status: 200 }))
+    await waitFor(() => expect((buyBtn as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(buyBtn)
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
 

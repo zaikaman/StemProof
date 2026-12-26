@@ -477,7 +477,7 @@ describe('catalog payment checkout and recovery', () => {
     const signal = new AbortController().signal
 
     // Provably unsigned crash recovery -> absent deletes journal and stops
-    mocks.receiptStatus.mockRejectedValueOnce(new (await import('../receipts/client')).ReceiptError(404))
+    mocks.receiptStatus.mockRejectedValueOnce(new (await import('../receipts/client')).ReceiptError(404, null))
     mocks.lookup.mockResolvedValueOnce(null)
     mocks.request.mockResolvedValueOnce([])
     await recover(journal({ submissionStage: 'reserved' }), wallet, signal, show, status)

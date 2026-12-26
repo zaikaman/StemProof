@@ -321,7 +321,7 @@ describe('agentClient x402 parser and bounded retry handler', () => {
 
     // procureStemWithX402 first-response branches: 409 non-escalation, 200 approved, 200 invalid, 422
     const resp = (status: number, body: unknown, headers?: HeadersInit) =>
-      vi.fn(async () => new Response(JSON.stringify(body), { status, headers }))
+      vi.fn(async () => new Response(JSON.stringify(body), { status, ...(headers ? { headers } : {}) }))
     await expect(
       procureStemWithX402(baseInput, neverSettle, signal, resp(409, { error: 'IDEMPOTENCY_CONFLICT' })),
     ).rejects.toThrow(/IDEMPOTENCY_CONFLICT/)

@@ -25,12 +25,15 @@ function makeWallet(account = 'GAAIUTEIKAZCGII5HL64DBNGLANEQMOX7WZWNBBGARGBW57WX
     disconnect: async () => {},
     signMessage: async () => 'aa'.repeat(64),
     signApproval: async () => 'aa'.repeat(64),
+    funded: async () => true,
+    balance: async () => '100000000',
   }
 }
 
 function makeDelegate(overrides: Partial<SmartAccountDelegateRecord> = {}): SmartAccountDelegateRecord {
   return {
     id: 'local-del-1',
+    smartAccount: 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S',
     delegatePubkey: '11'.repeat(32),
     role: 'supervisor_agent',
     maxPerOrder: '100000000',
@@ -40,8 +43,9 @@ function makeDelegate(overrides: Partial<SmartAccountDelegateRecord> = {}): Smar
     humanApprovalRequiredForPrivate: true,
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
     active: true,
-    nonce: '1',
+    nonce: 1,
     revokedAt: null,
+    createdAt: new Date().toISOString(),
     ...overrides,
   }
 }
@@ -49,13 +53,17 @@ function makeDelegate(overrides: Partial<SmartAccountDelegateRecord> = {}): Smar
 function makeAccount(owner: string, delegates: SmartAccountDelegateRecord[] = [makeDelegate()]): SmartAccountRecord {
   return {
     contractId: 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S',
+    networkId: 'aa'.repeat(32),
     ownerWallet: owner,
     campaignId: 'campaign-abc',
     credentialId: 'cred-1',
     rootPubkeyHex: '04' + 'ab'.repeat(64),
     asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+    assetSymbol: 'XLM',
     budgetCap: '500000000',
     maxPerOrder: '100000000',
+    spent: '0',
+    allowedContracts: [],
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
     status: 'active',
     delegates,
@@ -84,8 +92,13 @@ describe('smartAccountSync', () => {
       walletId: 'session',
       walletName: 'Read-only',
       sign: async (x) => x,
+      signMessage: async () => '',
+      signApproval: async () => '',
+      funded: async () => false,
+      balance: async () => '0',
       disconnect: async () => {},
     }
+    delete (wallet as { signApproval?: unknown }).signApproval
     const acct = makeAccount(wallet.account)
     expect((await ensureSmartAccountSynced(wallet, acct)).ok).toBe(false)
     expect((await ensureDelegateSynced(wallet, acct, acct.delegates[0]!)).ok).toBe(false)
@@ -125,16 +138,15 @@ describe('smartAccountSync', () => {
     const acct = makeAccount(wallet.account, [localDel, revokedDel])
     const session: AgentSessionRecord = {
       sessionId: localDel.id,
+      networkId: acct.networkId,
       smartAccount: acct.contractId,
       delegateId: localDel.id,
       delegatePubkey: localDel.delegatePubkey,
-      role: 'supervisor_agent',
-      campaignId: acct.campaignId,
-      asset: acct.asset,
-      budgetCap: acct.budgetCap,
       maxPerOrder: acct.maxPerOrder,
+      remainingCap: acct.budgetCap,
       requiredRightsMask: 1,
       expiresAt: acct.expiresAt,
+      active: true,
       createdAt: acct.createdAt,
     }
     await db.smartAccounts.put(acct)
@@ -175,16 +187,15 @@ describe('smartAccountSync', () => {
     const acct = makeAccount(wallet.account)
     const session: AgentSessionRecord = {
       sessionId: 'missing-1',
+      networkId: acct.networkId,
       smartAccount: acct.contractId,
       delegateId: 'missing-1',
       delegatePubkey: '99'.repeat(32),
-      role: 'supervisor_agent',
-      campaignId: acct.campaignId,
-      asset: acct.asset,
-      budgetCap: acct.budgetCap,
       maxPerOrder: acct.maxPerOrder,
+      remainingCap: acct.budgetCap,
       requiredRightsMask: 1,
       expiresAt: acct.expiresAt,
+      active: true,
       createdAt: acct.createdAt,
     }
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({}, 404)))

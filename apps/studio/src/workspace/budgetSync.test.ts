@@ -16,14 +16,17 @@ function makeAccount(overrides: Partial<SmartAccountRecord> = {}): SmartAccountR
     credentialId: 'cred-1',
     rootPubkeyHex: '04' + 'ab'.repeat(64),
     asset: profile.nativeSac,
+    assetSymbol: 'XLM',
     budgetCap: '150000000',
     spent: '20000000',
     maxPerOrder: '100000000',
+    allowedContracts: [],
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
     status: 'active',
     delegates: [
       {
         id: 'del-1',
+        smartAccount: 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S',
         delegatePubkey: '11'.repeat(32),
         role: 'supervisor_agent',
         maxPerOrder: '100000000',
@@ -33,8 +36,9 @@ function makeAccount(overrides: Partial<SmartAccountRecord> = {}): SmartAccountR
         humanApprovalRequiredForPrivate: true,
         expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
         active: true,
-        nonce: '1',
+        nonce: 1,
         revokedAt: null,
+        createdAt: new Date().toISOString(),
       },
     ],
     createdAt: new Date().toISOString(),
@@ -119,7 +123,7 @@ describe('budgetSync', () => {
   it('filters wallet accounts and watches budget updates via liveQuery', async () => {
     const acct = makeAccount()
     await db.smartAccounts.put(acct)
-    expect(await walletAccounts(acct.ownerWallet)).toHaveLength(1)
+    expect(await walletAccounts(acct.ownerWallet!)).toHaveLength(1)
     expect(await walletAccounts('GOTHER')).toHaveLength(0)
 
     vi.spyOn(smartAccountWallet, 'readOnChainBudget').mockResolvedValue({
@@ -129,7 +133,7 @@ describe('budgetSync', () => {
     })
     vi.spyOn(smartAccountWallet, 'readOnChainDelegate').mockRejectedValue(new Error('rpc down'))
     const changed = vi.fn()
-    const stop = watchBudgets(acct.ownerWallet, changed)
+    const stop = watchBudgets(acct.ownerWallet!, changed)
     await new Promise((r) => setTimeout(r, 30))
     window.dispatchEvent(new Event('focus'))
     await new Promise((r) => setTimeout(r, 40))
