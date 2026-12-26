@@ -62,14 +62,20 @@ fn register_usdc(e: &Env, payer: &Address) -> Address {
     address
 }
 
-fn grant(f: &test::Fixture, asset: &Address, slot: u32, to: &Address) -> StandingItemV4 {
+fn grant(
+    f: &test::Fixture,
+    asset: &Address,
+    slot: u32,
+    to: &Address,
+    payee_mux_id: Option<u64>,
+) -> StandingItemV4 {
     let e = &f.e;
     let sk = SigningKey::from_bytes(&[42; 32]);
     let mut x = StandingItemV4 {
         slot,
         musician: BytesN::from_array(e, sk.verifying_key().as_bytes()),
         payee: to.clone(),
-        payee_mux_id: Some(u64::MAX - slot as u64),
+        payee_mux_id,
         source: BytesN::from_array(e, &[slot as u8; 32]),
         min_price: 10,
         price: 10,
@@ -108,8 +114,8 @@ fn allowlist_mixed_grants_mux_and_atomic_rollback() {
     e.mock_all_auths();
     let to = Address::generate(e);
     let asset = &register_usdc(e, &f.payer);
-    let a = grant(&f, asset, 0, &to);
-    let b = grant(&f, asset, 1, &to);
+    let a = grant(&f, asset, 0, &to, Some(u64::MAX));
+    let b = grant(&f, asset, 1, &to, Some(u64::MAX - 1));
     let routed = assets::target(e, &a).unwrap();
     assert_eq!(routed.address(), to);
     assert_eq!(routed.id(), Some(u64::MAX));
@@ -130,7 +136,28 @@ fn allowlist_mixed_grants_mux_and_atomic_rollback() {
         pay(&Address::generate(e), b.clone()),
         Err(Ok(Error::AssetNotAllowed))
     );
-    assert!(pay(asset, grant(&f, &f.asset, 1, &to)).is_err());
+    assert_eq!(
+        e.as_contract(&f.id, || Checkout::__constructor(
+            e.clone(),
+            f.asset.clone(),
+            f.asset.clone()
+        )),
+        Err(Error::AssetNotAllowed)
+    );
+    assert_eq!(
+        client.try_checkout_v4(
+            &f.payer,
+            &f.oid,
+            asset,
+            &1,
+            &soroban_sdk::vec![e, a.clone(), b.clone()],
+            &Vec::new(e),
+            &None,
+            &None,
+        ),
+        Err(Ok(Error::InvalidItems))
+    );
+    assert!(pay(asset, grant(&f, &f.asset, 1, &to, Some(u64::MAX - 1))).is_err());
     let mut changed = b.clone();
     changed.payee_mux_id = Some(0);
     assert!(pay(asset, changed).is_err());
@@ -143,4 +170,39 @@ fn allowlist_mixed_grants_mux_and_atomic_rollback() {
     sac.mint(&f.payer, &10);
     assert!(pay(asset, b).is_ok());
     assert_eq!(sac.balance(&to), 20);
+
+    // Self-owned v4 item skips the SAC transfer while settling alongside a paid routed item.
+    let mut self_item = grant(&f, asset, 0, &f.payer, None);
+    self_item.price = 0;
+    let digest = e.as_contract(&f.id, || {
+        hash::standing_grant_v4(e, asset, &self_item).unwrap()
+    });
+    let message = e.as_contract(&f.id, || hash::wallet_grant(e, &digest));
+    let mut message_bytes = [0u8; 32];
+    message.copy_into_slice(&mut message_bytes);
+    self_item.grant_signature = BytesN::from_array(
+        e,
+        &SigningKey::from_bytes(&[42; 32])
+            .sign(&message_bytes)
+            .to_bytes(),
+    );
+    let paid_item = grant(&f, asset, 1, &to, Some(u64::MAX - 1));
+    sac.mint(&f.payer, &10);
+    let self_oid = BytesN::from_array(e, &[9; 32]);
+    assert!(
+        client
+            .try_checkout_v4(
+                &f.payer,
+                &self_oid,
+                asset,
+                &0,
+                &soroban_sdk::vec![e, self_item, paid_item],
+                &Vec::new(e),
+                &None,
+                &None,
+            )
+            .is_ok()
+    );
+    assert_eq!(sac.balance(&f.payer), 0);
+    assert_eq!(sac.balance(&to), 30);
 }

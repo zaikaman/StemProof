@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { TESTNET, ARRANGEMENT, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 
 const mocks = vi.hoisted(() => ({
   apps: [] as Array<{
@@ -85,17 +85,22 @@ describe('workspace service composition', () => {
     expect(mocks.apps[0]!.handlers['/api/v4/auth/nonce']).toBeDefined()
     expect(mocks.seedArrangementStems).toHaveBeenCalledWith(sql, storage)
     expect(mocks.catalog).toHaveBeenNthCalledWith(1, sql, storage, 'https://origin.test')
-    expect(mocks.catalog).toHaveBeenNthCalledWith(2, sql, storage, 'https://origin.test', ARRANGEMENT)
-    expect(mocks.catalog).toHaveBeenNthCalledWith(3, sql, storage, 'https://origin.test', previous)
+    expect(mocks.catalog).toHaveBeenNthCalledWith(2, sql, storage, 'https://origin.test', ARRANGEMENT_ASSETS)
+    expect(mocks.catalog).toHaveBeenNthCalledWith(3, sql, storage, 'https://origin.test', ARRANGEMENT)
+    expect(mocks.catalog).toHaveBeenNthCalledWith(4, sql, storage, 'https://origin.test', previous)
     expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(1, sql, 'https://origin.test', signal, {
       profile: TESTNET.epoch,
       checkout: TESTNET.checkout,
     }, undefined)
     expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(2, sql, 'https://origin.test', signal, {
+      profile: ARRANGEMENT_ASSETS.epoch,
+      checkout: ARRANGEMENT_ASSETS.checkout,
+    }, undefined)
+    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(3, sql, 'https://origin.test', signal, {
       profile: previous.epoch,
       checkout: previous.checkout,
     }, undefined)
-    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(3, sql, 'https://origin.test', signal, {
+    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(4, sql, 'https://origin.test', signal, {
       profile: ARRANGEMENT.epoch,
       checkout: ARRANGEMENT.checkout,
     }, undefined)
@@ -104,15 +109,17 @@ describe('workspace service composition', () => {
     expect(app).toBe(mocks.apps[0])
 
     const handlers = mocks.apps[0]!.handlers
-    const arrangements = mocks.apps[1]!
+    const arrangements = mocks.apps[2]!
     arrangements.handlers['/x'] = () => {}
-    // Give arrangements/historical fetching mock behavior.
+    // Give assets/arrangements/historical fetching mock behavior.
+    const assetsApp = { fetch: vi.fn(async (request: Request) => new Response('assets:' + new URL(request.url).pathname)) }
     const arrangementApp = { fetch: vi.fn(async (request: Request) => new Response('arrangements:' + new URL(request.url).pathname)) }
     const historicalApp = { fetch: vi.fn(async (request: Request) => new Response('historical:' + new URL(request.url).pathname)) }
     // Replace catalog app methods via closures? The route handler uses captured apps' fetch.
     // Since catalog mock returns apps without fetch, add fetch to the captured app objects.
-    Object.assign(mocks.apps[1]!, arrangementApp)
-    Object.assign(mocks.apps[2]!, historicalApp)
+    Object.assign(mocks.apps[1]!, assetsApp)
+    Object.assign(mocks.apps[2]!, arrangementApp)
+    Object.assign(mocks.apps[3]!, historicalApp)
 
     // history route forwards allowed paths and rejects others.
     const history = handlers['/api/v3/history/*']!
@@ -134,12 +141,15 @@ describe('workspace service composition', () => {
     const v3Response = await v3(context('https://origin.test/api/v3/stems?slot=0'))
     expect(await (v3Response as Response).text()).toBe('arrangements:/api/v2/stems')
 
-    // v1 receipts route selects default, historical and new collectors.
+    // v1 receipts route selects default, assets, historical and new collectors.
     const receipts = handlers['/v1/receipts/:profile/*']!
     expect((await receipts(context('https://origin.test/v1/receipts/other/x', 'other')) as Response).status).toBe(404)
     expect(await (await receipts(context('https://origin.test/v1/receipts/p/x', TESTNET.epoch)) as Response).text()).toBe(
       'collector:/v1/receipts/p/x',
     )
+    expect(
+      await (await receipts(context('https://origin.test/v1/receipts/p/x', ARRANGEMENT_ASSETS.epoch)) as Response).text(),
+    ).toBe('collector:/v1/receipts/p/x')
     expect(
       await (await receipts(context('https://origin.test/v1/receipts/p/x', previous.epoch)) as Response).text(),
     ).toBe('collector:/v1/receipts/p/x')
@@ -149,6 +159,7 @@ describe('workspace service composition', () => {
     expect(mocks.collectors[0]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[1]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[2]!.fetch).toHaveBeenCalledTimes(1)
+    expect(mocks.collectors[3]!.fetch).toHaveBeenCalledTimes(1)
   })
 
   it('skips demo seeding on mainnet schema-only mode and refuses mainnet seed attempts', async () => {

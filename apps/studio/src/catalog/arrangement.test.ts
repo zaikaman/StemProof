@@ -64,6 +64,11 @@ vi.mock('./mixRecovery', () => ({
 vi.mock('@stemproof/stellar', () => ({
   assertActive: vi.fn(),
   StrKey: { decodeEd25519PublicKey: () => new Uint8Array([1, 2, 3]) },
+  TESTNET_USDC: { contractId: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA', symbol: 'USDC', decimals: 7 },
+  assetGrantDigest: vi.fn(() => '00'.repeat(32)),
+  assetOrderDigest: vi.fn(() => '00'.repeat(32)),
+  payoutTarget: vi.fn((payee: string, mux?: string) => ({ destination: payee, muxId: mux })),
+  verifyAssetGrant: vi.fn(() => false),
   checkFunding: mocks.checkFunding,
   inspect: mocks.inspect,
   lookup: mocks.lookup,
@@ -155,6 +160,7 @@ vi.mock('../../../../packages/stellar/src/permission', async (importOriginal) =>
 vi.mock('../../../../packages/stellar/src/deployment', () => ({
   arrangementProfile: () => ({ networkId: 'net', checkout: 'checkout', nativeSac: 'sac', epoch: 'profile' }),
   ARRANGEMENT: { minLicenses: 1, maxLicenses: 16, networkId: 'net', checkout: 'checkout', nativeSac: 'sac', epoch: 'profile' },
+  ARRANGEMENT_ASSETS: { minLicenses: 1, maxLicenses: 16, networkId: 'net', checkout: 'assets-checkout', nativeSac: 'sac', epoch: 'assets-profile', multiAsset: true },
   HISTORICAL_ARRANGEMENT: { epoch: 'old', checkout: 'old-checkout' },
 }))
 
@@ -675,7 +681,7 @@ describe('catalog arrangement helpers', () => {
     ]
     // Signed permission mismatch.
     mocks.privateLicense.mockReturnValueOnce({
-      grant: { source: 'hash1', payee: 'payee1', minPrice: '20000000', allowedFlags: 127 },
+      grant: { checkout: 'checkout', source: 'hash1', payee: 'payee1', minPrice: '20000000', allowedFlags: 127 },
       terms: { agreement: 'Permission', initialRecipe: 'other' },
     })
     mocks.request.mockResolvedValue([listing(), second])

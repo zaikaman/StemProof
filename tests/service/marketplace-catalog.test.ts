@@ -107,6 +107,8 @@ function createFakeCatalogSql(
 
     if (query.includes('from catalog_stems') && query.includes('::boolean or active = true')) {
       const [
+        _profile,
+        _assets,
         _nativeSac,
         _checkout,
         _networkId,
@@ -133,6 +135,8 @@ function createFakeCatalogSql(
         q3,
         q4,
       ] = values as [
+        string,
+        boolean,
         string,
         string,
         string,
@@ -192,9 +196,10 @@ function createFakeCatalogSql(
     }
 
     if (query.includes('from catalog_stems') && query.includes('payee_wallet=')) {
-      const [_nativeSac, _checkout, _networkId, targetWallet] = values as [
+      const [_assetsEpoch, _nativeSac, _contracts, _networkId, targetWallet] = values as [
         string,
         string,
+        string[],
         string,
         string,
       ]

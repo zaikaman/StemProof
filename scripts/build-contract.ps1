@@ -9,6 +9,23 @@ stellar contract build --locked --optimize --manifest-path contracts/checkout/Ca
 $spec = stellar contract info interface --wasm $wasm --output json | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 $expected = Get-Content contracts/checkout/abi.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 if ($spec -cne $expected) { throw 'Checkout v2 ABI drift' }
+# Candidate artifact. The prior four-argument PQ deployment keeps its own immutable pin.
+# Build before the plain historical arrangement contract so target/wasm32v1-none/release keeps its 1-arg WASM.
+stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features v4-pq --out-dir target/v4-assets
+$v4 = 'target/v4-assets/stemproof_arrangement_checkout.wasm'
+if ((Get-FileHash $v4).Hash -ne 'b01ea4f9c650f3d72c2c12eb458e9cf80f2b1c80157262c4e8a49a1e1aebb70b') { throw 'Multi-asset v4 WASM drift' }
+$v4Spec = stellar contract info interface --wasm $v4 --output json | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
+$v4Expected = Get-Content contracts/arrangement/abi-v4.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
+if ($v4Spec -cne $v4Expected) { throw 'Multi-asset v4 ABI drift' }
+stellar contract bindings typescript --wasm $v4 --output-dir target/v4-ts --overwrite
+$v4Source = (Get-Content target/v4-ts/src/index.ts -Raw).Replace('constructor(public readonly options:', 'constructor(options:')
+$v4Source = $v4Source -creplace '(?m)^  (ClientOptions as ContractClientOptions|MethodOptions|Result),','  type $1,'
+$binding = 'packages/stellar/src/generated/checkout_v4.ts'
+if ($Check) {
+    if ((Get-Content $binding -Raw).TrimEnd().Replace("`r`n","`n") -cne $v4Source.TrimEnd().Replace("`r`n","`n")) { throw 'Saved v4 bindings differ' }
+} else {
+    Set-Content $binding $v4Source.TrimEnd()
+}
 # The new deployment is kept separately from the historical replay artifact.
 stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features private-offers --out-dir target/private-offers
 $candidate = 'target/private-offers/stemproof_arrangement_checkout.wasm'
@@ -41,22 +58,6 @@ if ($Check) {
     if ($saved.TrimEnd().Replace("`r`n","`n") -cne $source.TrimEnd().Replace("`r`n","`n")) { throw 'Saved checkout bindings differ from the reviewed contract' }
 } else {
     Set-Content packages/stellar/src/generated/checkout.ts $source.TrimEnd()
-}
-# Candidate artifact. The prior four-argument PQ deployment keeps its own immutable pin.
-stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features v4-pq --out-dir target/v4-assets
-$v4 = 'target/v4-assets/stemproof_arrangement_checkout.wasm'
-if ((Get-FileHash $v4).Hash -ne 'b01ea4f9c650f3d72c2c12eb458e9cf80f2b1c80157262c4e8a49a1e1aebb70b') { throw 'Multi-asset v4 WASM drift' }
-$v4Spec = stellar contract info interface --wasm $v4 --output json | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
-$v4Expected = Get-Content contracts/arrangement/abi-v4.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
-if ($v4Spec -cne $v4Expected) { throw 'Multi-asset v4 ABI drift' }
-stellar contract bindings typescript --wasm $v4 --output-dir target/v4-ts --overwrite
-$v4Source = (Get-Content target/v4-ts/src/index.ts -Raw).Replace('constructor(public readonly options:', 'constructor(options:')
-$v4Source = $v4Source -creplace '(?m)^  (ClientOptions as ContractClientOptions|MethodOptions|Result),','  type $1,'
-$binding = 'packages/stellar/src/generated/checkout_v4.ts'
-if ($Check) {
-    if ((Get-Content $binding -Raw).TrimEnd().Replace("`r`n","`n") -cne $v4Source.TrimEnd().Replace("`r`n","`n")) { throw 'Saved v4 bindings differ' }
-} else {
-    Set-Content $binding $v4Source.TrimEnd()
 }
 if (!$SkipTypecheck) {
     pnpm --filter @stemproof/stellar typecheck

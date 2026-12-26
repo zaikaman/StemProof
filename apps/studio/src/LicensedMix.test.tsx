@@ -239,7 +239,7 @@ vi.mock('./timeline/versionStatus', () => ({
 }))
 vi.mock('./timeline/Overview', () => ({ Overview: () => <div data-testid="overview" /> }))
 vi.mock('./workspace/Activity', () => ({ Activity: () => <div data-testid="activity" /> }))
-vi.mock('./orders/money', () => ({ formatXlm: mocks.formatXlm, totalStroops: mocks.totalStroops }))
+vi.mock('./orders/money', () => ({ formatXlm: mocks.formatXlm, formatAssetAmount: mocks.formatXlm, totalStroops: mocks.totalStroops }))
 vi.mock('./supervisor/Supervisor', () => ({ Supervisor: () => <div data-testid="supervisor" /> }))
 vi.mock('./catalog/LicenseFace', () => ({ LicenseFace: () => <div data-testid="license-face" />, PayoutTotal: () => <div data-testid="payout-total" /> }))
 vi.mock('./catalog/Permissions', () => ({
@@ -824,6 +824,7 @@ describe('LicensedMix', () => {
       '9999999999',
       7,
       { genre: 'Rock', bpm: 120, musicalKey: 'C' },
+      undefined,
     )
     expect(screen.getByText('Your signed recording is listed.')).toBeTruthy()
     expect(screen.getByTestId('catalog')).toBeTruthy()

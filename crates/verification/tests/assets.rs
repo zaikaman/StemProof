@@ -32,4 +32,31 @@ fn testnet_usdc_routing_and_tampering() {
     changed = p.clone();
     changed.asset = Some(p.native_sac);
     assert_eq!(transfers::check(&changed, &events), Err("ASSET_MISMATCH"));
+
+    let validators = include_bytes!("../../../fixtures/trust/testnet.toml");
+    let pol = stemproof_verification::policy::read(
+        include_bytes!("../../../fixtures/receipts/usdc/policy.json"),
+        validators,
+    )
+    .unwrap();
+    let mut legacy = p.clone();
+    legacy.asset = None;
+    assert_eq!(
+        pol.check(&legacy, &pol.epoch, pol.first_ledger, 30),
+        Err("ASSET_MISMATCH")
+    );
+    let mut bad_pol: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../../../fixtures/receipts/usdc/policy.json"
+    ))
+    .unwrap();
+    let bad_asset = bad_pol["checkout"].clone();
+    bad_pol["allowedAssets"]
+        .as_array_mut()
+        .unwrap()
+        .push(bad_asset);
+    let bad_pol = serde_json::from_value(bad_pol).unwrap();
+    assert_eq!(
+        stemproof_verification::policy::validate_roster(bad_pol).err(),
+        Some("ASSET_NOT_ALLOWED")
+    );
 }

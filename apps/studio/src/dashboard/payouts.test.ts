@@ -42,8 +42,8 @@ test('payout totals, transactions and trend use exact UTC filters and period key
   expect(all.total).toBe(9007199254741000n)
   expect(all.transactions).toBe(2)
   expect(all.trend.map(([key, value]) => [key, value.month, value.name, value.amount, value.count])).toEqual([
-    ['2026-11/a', '2026-11', 'Track A', 9007199254740998n, 2],
-    ['2026-12/b', '2026-12', 'Track B', 2n, 1],
+    ['2026-11/XLM/a', '2026-11', 'Track A', 9007199254740998n, 2],
+    ['2026-12/XLM/b', '2026-12', 'Track B', 2n, 1],
   ])
 
   expect(payouts(rows, 'a', '', '').sales).toHaveLength(2)
@@ -67,8 +67,8 @@ test('payout CSV writes the exact header, network and row order', () => {
     priceStroops: '10',
   }
   expect(payoutCsv([row])).toBe(
-    '"Recording","Recording ID","Recorded UTC","Ledger","Transaction","Order","Network","Stroops"\r\n' +
-      '"\'=SUM(A1)","stem-1","2026-11-30T23:59:59.000Z","7","tx-1","order-1","Stellar Testnet","10"',
+    '"Recording","Recording ID","Recorded UTC","Ledger","Transaction","Order","Network","Asset","Smallest units","Treasury routing ID"\r\n' +
+      '"\'=SUM(A1)","stem-1","2026-11-30T23:59:59.000Z","7","tx-1","order-1","Stellar Testnet","XLM","10",""',
   )
   const cell = (title: string) => payoutCsv([{ ...row, stemTitle: title, ledger: 1 }]).split('\r\n')[1]!.split(',')[0]!
   expect(cell('\tTab')).toBe('"\'\tTab"')
