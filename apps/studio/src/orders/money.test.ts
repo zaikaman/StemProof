@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { formatXlm, parseXlm, totalStroops } from './money'
+import { formatAssetAmount, formatAssetWithSymbol, formatXlm, parseAssetAmount, parseXlm, totalStroops } from './money'
 
 test('one stroop precision survives values above safe integer range', () => {
   expect(parseXlm('0.0000001')).toBe(1n)
@@ -40,4 +40,15 @@ test('accepts whole and fractional XLM and rejects malformed stroop strings with
   expect(() => formatXlm((1n << 64n).toString())).toThrow('Amount exceeds the supported XLM range.')
   expect(() => formatXlm(1n << 64n)).toThrow('Amount exceeds the supported XLM range.')
   expect(() => totalStroops([1n, 2n ** 64n - 1n])).toThrow('Amount exceeds the supported XLM range.')
+})
+
+test('formats and validates USDC amounts with explicit base-unit errors', () => {
+  expect(parseAssetAmount('1.25')).toBe(12_500_000n)
+  expect(parseAssetAmount('1.25', 'USDC')).toBe(12_500_000n)
+  expect(formatAssetAmount('12500000')).toBe('1.25')
+  expect(formatAssetAmount('12500000', 'USDC')).toBe('1.25')
+  expect(formatAssetWithSymbol('12500000', 'USDC')).toBe('1.25 USDC')
+  expect(() => parseAssetAmount('1.00000001', 'USDC')).toThrow('Enter USDC with up to seven decimal places.')
+  expect(() => formatAssetAmount('01', 'USDC')).toThrow('Expected an unsigned integer in USDC base units.')
+  expect(() => formatAssetAmount(-1n, 'USDC')).toThrow('Amount exceeds the supported USDC range.')
 })
