@@ -460,3 +460,605 @@ fn envelope_matches_and_transfers_accept_sponsored_smart_account_checkout_v4() {
     assert!(transfers::check_for(&p, &contract_events, true).is_ok());
     assert!(transfers::check(&p, &contract_events).is_err());
 }
+
+#[test]
+fn verify_auth_entry_and_extract_delegate_reject_malformed_inputs() {
+    use stemproof_verification::delegation::extract_delegate_pubkey;
+
+    let network_id = [0xAA; 32];
+    let smart_account = [0xBB; 32];
+    let checkout = [0xCC; 32];
+    let sk = SigningKey::from_bytes(&[7; 32]);
+    let (p256_sk, p256_pk) = p256_pair(9);
+
+    let base_delegate =
+        build_delegate_entry(network_id, smart_account, checkout, &sk, 1, 500, false);
+    assert_eq!(
+        extract_delegate_pubkey(&base_delegate),
+        Some(sk.verifying_key().to_bytes())
+    );
+
+    // Non-address credentials
+    let mut source_cred = base_delegate.clone();
+    source_cred.credentials = SorobanCredentials::SourceAccount;
+    assert_eq!(
+        verify_auth_entry(
+            network_id,
+            400,
+            1_700_000_000,
+            checkout,
+            1,
+            &source_cred,
+            None
+        ),
+        Err("INVALID_AUTH")
+    );
+    assert_eq!(extract_delegate_pubkey(&source_cred), None);
+
+    // Account (G-address) instead of contract (C-address)
+    let mut acct_cred = base_delegate.clone();
+    if let SorobanCredentials::Address(ref mut c) = acct_cred.credentials {
+        c.address =
+            ScAddress::Account(AccountId(PublicKey::PublicKeyTypeEd25519(Uint256([1; 32]))));
+    }
+    assert_eq!(
+        verify_auth_entry(
+            network_id,
+            400,
+            1_700_000_000,
+            checkout,
+            1,
+            &acct_cred,
+            None
+        ),
+        Err("INVALID_AUTH")
+    );
+
+    // Non-ContractFn root invocation
+    let mut create_inv = base_delegate.clone();
+    create_inv.root_invocation.function =
+        SorobanAuthorizedFunction::CreateContractHostFn(CreateContractArgs {
+            contract_id_preimage: ContractIdPreimage::Address(ContractIdPreimageFromAddress {
+                address: ScAddress::Contract(ContractId(Hash(smart_account))),
+                salt: Uint256([0; 32]),
+            }),
+            executable: ContractExecutable::Wasm(Hash([0; 32])),
+        });
+    assert_eq!(
+        verify_auth_entry(
+            network_id,
+            400,
+            1_700_000_000,
+            checkout,
+            1,
+            &create_inv,
+            None
+        ),
+        Err("INVALID_AUTH")
+    );
+
+    // Wrong signature ScVal shapes (not vec, wrong len, wrong tag, unknown kind)
+    for bad_sig in [
+        ScVal::Void,
+        ScVal::Vec(Some(ScVec(vec![ScVal::Void].try_into().unwrap()))),
+        ScVal::Vec(Some(ScVec(
+            vec![ScVal::Void, ScVal::Void].try_into().unwrap(),
+        ))),
+        ScVal::Vec(Some(ScVec(
+            vec![
+                ScVal::Symbol(ScSymbol("Other".try_into().unwrap())),
+                ScVal::Map(Some(
+                    ScMap::sorted_from_pairs(std::iter::empty::<(ScVal, ScVal)>()).unwrap(),
+                )),
+            ]
+            .try_into()
+            .unwrap(),
+        ))),
+    ] {
+        let mut e = base_delegate.clone();
+        if let SorobanCredentials::Address(ref mut c) = e.credentials {
+            c.signature = bad_sig;
+        }
+        assert_eq!(
+            verify_auth_entry(network_id, 400, 1_700_000_000, checkout, 1, &e, None),
+            Err("INVALID_AUTH")
+        );
+        assert_eq!(extract_delegate_pubkey(&e), None);
+    }
+
+    // Delegate missing pubkey / missing sig / wrong lengths
+    let make_del_sig = |pairs: Vec<(&str, ScVal)>| {
+        ScVal::Vec(Some(ScVec(
+            vec![
+                ScVal::Symbol(ScSymbol("Delegate".try_into().unwrap())),
+                ScVal::Map(Some(
+                    ScMap::sorted_from_pairs(
+                        pairs
+                            .into_iter()
+                            .map(|(k, v)| (ScVal::Symbol(ScSymbol(k.try_into().unwrap())), v)),
+                    )
+                    .unwrap(),
+                )),
+            ]
+            .try_into()
+            .unwrap(),
+        )))
+    };
+    for bad_map in [
+        make_del_sig(vec![(
+            "signature",
+            ScVal::Bytes(ScBytes(vec![0; 64].try_into().unwrap())),
+        )]),
+        make_del_sig(vec![(
+            "delegate_pubkey",
+            ScVal::Bytes(ScBytes(vec![0; 32].try_into().unwrap())),
+        )]),
+        make_del_sig(vec![
+            (
+                "delegate_pubkey",
+                ScVal::Bytes(ScBytes(vec![0; 10].try_into().unwrap())),
+            ),
+            (
+                "signature",
+                ScVal::Bytes(ScBytes(vec![0; 64].try_into().unwrap())),
+            ),
+        ]),
+        make_del_sig(vec![
+            (
+                "delegate_pubkey",
+                ScVal::Bytes(ScBytes(vec![0; 32].try_into().unwrap())),
+            ),
+            (
+                "signature",
+                ScVal::Bytes(ScBytes(vec![0; 10].try_into().unwrap())),
+            ),
+        ]),
+    ] {
+        let mut e = base_delegate.clone();
+        if let SorobanCredentials::Address(ref mut c) = e.credentials {
+            c.signature = bad_map;
+        }
+        assert_eq!(
+            verify_auth_entry(network_id, 400, 1_700_000_000, checkout, 1, &e, None),
+            Err("INVALID_AUTH")
+        );
+    }
+    let mut no_pk_del = base_delegate.clone();
+    if let SorobanCredentials::Address(ref mut c) = no_pk_del.credentials {
+        c.signature = make_del_sig(vec![(
+            "signature",
+            ScVal::Bytes(ScBytes(vec![0; 64].try_into().unwrap())),
+        )]);
+    }
+    assert_eq!(extract_delegate_pubkey(&no_pk_del), None);
+
+    // Delegate cap overflow & exceeding max_per_order
+    let tight_policy = DelegationPolicy {
+        active: true,
+        expires_at: 1_700_050_000,
+        max_per_order: 100,
+        spent: i128::MAX - 5,
+        cap: i128::MAX,
+        root_passkey: None,
+    };
+    assert_eq!(
+        verify_auth_entry(
+            network_id,
+            400,
+            1_700_000_000,
+            checkout,
+            10,
+            &base_delegate,
+            Some(&tight_policy)
+        ),
+        Err("DELEGATION_CAP_EXCEEDED")
+    );
+
+    // Passkey malformed maps / UP flag / client_data / challenge / low-S / policy expiry & cap
+    let passkey_entry = build_passkey_entry(network_id, smart_account, checkout, &p256_sk, 7, 500);
+    let make_pk_sig = |pairs: Vec<(&str, ScVal)>| {
+        ScVal::Vec(Some(ScVec(
+            vec![
+                ScVal::Symbol(ScSymbol("Passkey".try_into().unwrap())),
+                ScVal::Map(Some(
+                    ScMap::sorted_from_pairs(
+                        pairs
+                            .into_iter()
+                            .map(|(k, v)| (ScVal::Symbol(ScSymbol(k.try_into().unwrap())), v)),
+                    )
+                    .unwrap(),
+                )),
+            ]
+            .try_into()
+            .unwrap(),
+        )))
+    };
+    let good_auth = {
+        let mut a = vec![0u8; 37];
+        a[32] = 0x01;
+        a
+    };
+    let bad_up = vec![0u8; 37];
+    let good_client = format!(
+        r#"{{"type":"webauthn.get","challenge":"{}"}}"#,
+        b64url_32(&[0; 32])
+    )
+    .into_bytes();
+    for bad_sig in [
+        make_pk_sig(vec![]),
+        make_pk_sig(vec![(
+            "authenticator_data",
+            ScVal::Bytes(ScBytes(good_auth.clone().try_into().unwrap())),
+        )]),
+        make_pk_sig(vec![
+            (
+                "authenticator_data",
+                ScVal::Bytes(ScBytes(good_auth.clone().try_into().unwrap())),
+            ),
+            (
+                "client_data_json",
+                ScVal::Bytes(ScBytes(good_client.clone().try_into().unwrap())),
+            ),
+        ]),
+        make_pk_sig(vec![
+            (
+                "authenticator_data",
+                ScVal::Bytes(ScBytes(bad_up.try_into().unwrap())),
+            ),
+            (
+                "client_data_json",
+                ScVal::Bytes(ScBytes(good_client.clone().try_into().unwrap())),
+            ),
+            (
+                "signature",
+                ScVal::Bytes(ScBytes(vec![0; 64].try_into().unwrap())),
+            ),
+        ]),
+        make_pk_sig(vec![
+            (
+                "authenticator_data",
+                ScVal::Bytes(ScBytes(good_auth.clone().try_into().unwrap())),
+            ),
+            (
+                "client_data_json",
+                ScVal::Bytes(ScBytes(br#"{"type":"other"}"#.to_vec().try_into().unwrap())),
+            ),
+            (
+                "signature",
+                ScVal::Bytes(ScBytes(vec![0; 64].try_into().unwrap())),
+            ),
+        ]),
+        make_pk_sig(vec![
+            (
+                "authenticator_data",
+                ScVal::Bytes(ScBytes(good_auth.clone().try_into().unwrap())),
+            ),
+            (
+                "client_data_json",
+                ScVal::Bytes(ScBytes(good_client.try_into().unwrap())),
+            ),
+            (
+                "signature",
+                ScVal::Bytes(ScBytes(vec![0; 64].try_into().unwrap())),
+            ),
+        ]),
+    ] {
+        let mut e = passkey_entry.clone();
+        if let SorobanCredentials::AddressV2(ref mut c) = e.credentials {
+            c.signature = bad_sig;
+        }
+        assert_eq!(
+            verify_auth_entry(network_id, 400, 1_700_000_000, checkout, 1, &e, None),
+            Err("INVALID_AUTH")
+        );
+    }
+
+    // Invalid pinned SEC1 key, expired passkey policy, and cap-exceeded passkey policy
+    let bad_sec1 = DelegationPolicy {
+        active: true,
+        expires_at: 1_700_050_000,
+        max_per_order: 12_000_000,
+        spent: 0,
+        cap: 15_000_000,
+        root_passkey: Some([0u8; 65]),
+    };
+    assert_eq!(
+        verify_auth_entry(
+            network_id,
+            400,
+            1_700_000_000,
+            checkout,
+            1,
+            &passkey_entry,
+            Some(&bad_sec1)
+        ),
+        Err("INVALID_AUTH")
+    );
+    let pk_policy = DelegationPolicy {
+        root_passkey: Some(p256_pk),
+        ..bad_sec1
+    };
+    assert_eq!(
+        verify_auth_entry(
+            network_id,
+            400,
+            1_700_050_000,
+            checkout,
+            1,
+            &passkey_entry,
+            Some(&pk_policy)
+        ),
+        Err("DELEGATION_EXPIRED")
+    );
+    assert_eq!(
+        verify_auth_entry(
+            network_id,
+            400,
+            1_700_000_000,
+            checkout,
+            20_000_000,
+            &passkey_entry,
+            Some(&pk_policy)
+        ),
+        Err("DELEGATION_CAP_EXCEEDED")
+    );
+
+    // Envelope helper edge cases
+    let no_ops_tx = TransactionEnvelope::Tx(TransactionV1Envelope {
+        tx: Transaction {
+            source_account: MuxedAccount::Ed25519(Uint256([1; 32])),
+            fee: 100,
+            seq_num: SequenceNumber(1),
+            cond: Preconditions::None,
+            memo: Memo::None,
+            operations: VecM::default(),
+            ext: TransactionExt::V0,
+        },
+        signatures: VecM::default(),
+    });
+    assert!(envelope::smart_account_auth(&no_ops_tx).is_none());
+
+    let non_invoke_tx = TransactionEnvelope::Tx(TransactionV1Envelope {
+        tx: Transaction {
+            source_account: MuxedAccount::Ed25519(Uint256([1; 32])),
+            fee: 100,
+            seq_num: SequenceNumber(1),
+            cond: Preconditions::None,
+            memo: Memo::None,
+            operations: vec![Operation {
+                source_account: None,
+                body: OperationBody::BumpSequence(BumpSequenceOp {
+                    bump_to: SequenceNumber(2),
+                }),
+            }]
+            .try_into()
+            .unwrap(),
+            ext: TransactionExt::V0,
+        },
+        signatures: VecM::default(),
+    });
+    assert!(envelope::smart_account_auth(&non_invoke_tx).is_none());
+}
+
+#[test]
+fn policy_delegation_policy_resolves_root_passkey_and_delegate_pins() {
+    let trust = include_bytes!("../../../fixtures/trust/testnet.toml");
+    let contract_id = [0x44; 32];
+    let delegate_pk = [0x55; 32];
+    let (_, root_pk) = p256_pair(12);
+    let root_hex = hex::encode(root_pk);
+    let contract_str =
+        serde_json::to_value(stemproof_package::scalars::Address::<true>(contract_id)).unwrap();
+    let policy_json = serde_json::json!({
+        "schema": "stemproof/policy/2",
+        "policyId": "23".repeat(32),
+        "issuedAt": "1",
+        "networkPassphrase": externalize_core::Network::TESTNET,
+        "epoch": "unit-test",
+        "firstLedger": 1,
+        "lastLedger": 100,
+        "protocol": 30,
+        "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+        "deploymentWasmHash": "ab".repeat(32),
+        "validatorFileSha256": hex::encode(Sha256::digest(trust)),
+        "signers": [],
+        "smartAccounts": [{
+            "contractId": contract_str,
+            "rootPasskey": root_hex,
+            "expiresAt": "2000",
+            "maxPerOrder": "500",
+            "spent": "50",
+            "cap": "1000",
+            "delegates": [{
+                "pubkey": hex::encode(delegate_pk),
+                "active": true,
+                "expiresAt": "1500",
+                "maxPerOrder": "200",
+                "spent": "20",
+                "cap": "400"
+            }]
+        }]
+    })
+    .to_string();
+    let policy = stemproof_verification::policy::read(policy_json.as_bytes(), trust).unwrap();
+    assert!(policy.delegation_policy([0x99; 32], None).is_none());
+    let root = policy.delegation_policy(contract_id, None).unwrap();
+    assert_eq!(root.root_passkey, Some(root_pk));
+    assert_eq!(root.cap, 1000);
+    assert_eq!(root.spent, 50);
+    assert!(
+        policy
+            .delegation_policy(contract_id, Some([0x77; 32]))
+            .is_none()
+    );
+    let del = policy
+        .delegation_policy(contract_id, Some(delegate_pk))
+        .unwrap();
+    assert!(del.active);
+    assert_eq!(del.cap, 400);
+    assert_eq!(del.spent, 20);
+    assert_eq!(del.max_per_order, 200);
+    assert_eq!(del.expires_at, 1500);
+}
+
+#[test]
+fn settlement_verify_licenses_detail_accepts_live_testnet_x402_delegation() {
+    use stemproof_package::grant::Item;
+    use stemproof_package::scalars::{Decimal, Fixed};
+
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../apps/workspace-service/test/x402-testnet.json"
+    ))
+    .unwrap();
+    let capture = &fixture["capture"];
+    let challenge = &fixture["challenge"];
+    let bundle_bytes = serde_json::to_vec(&fixture["bundle"]).unwrap();
+    let tx_hash: Fixed<32> = serde_json::from_value(capture["txHash"].clone()).unwrap();
+    let ledger = capture["ledger"].as_u64().unwrap() as u32;
+    let tx = TransactionEnvelope::from_xdr_base64(
+        capture["envelopeXdr"].as_str().unwrap(),
+        Limits::none(),
+    )
+    .unwrap();
+    let (inner, _) = envelope::unwrap_inner(&tx).unwrap();
+    let OperationBody::InvokeHostFunction(invoke) = &inner.tx.operations[0].body else {
+        panic!("expected InvokeHostFunction");
+    };
+    let HostFunction::InvokeContract(call) = &invoke.host_function else {
+        panic!("expected InvokeContract");
+    };
+    let ScVal::Bytes(ScBytes(order_id_bytes)) = &call.args[1] else {
+        panic!("expected order_id bytes");
+    };
+    let ScVal::Vec(Some(ScVec(raw_items))) = &call.args[4] else {
+        panic!("expected items vec");
+    };
+    let mut items = Vec::new();
+    for val in raw_items.iter() {
+        let ScVal::Map(Some(ScMap(entries))) = val else {
+            panic!("expected item map");
+        };
+        let get = |name: &str| {
+            entries
+                .iter()
+                .find(|e| matches!(&e.key, ScVal::Symbol(s) if s.0.as_slice() == name.as_bytes()))
+                .map(|e| &e.val)
+                .unwrap()
+        };
+        let bytes32 = |v: &ScVal| -> Fixed<32> {
+            let ScVal::Bytes(ScBytes(b)) = v else {
+                panic!("expected bytes32");
+            };
+            Fixed(b.as_slice().try_into().unwrap())
+        };
+        let bytes64 = |v: &ScVal| -> Fixed<64> {
+            let ScVal::Bytes(ScBytes(b)) = v else {
+                panic!("expected bytes64");
+            };
+            Fixed(b.as_slice().try_into().unwrap())
+        };
+        let u32v = |v: &ScVal| -> u32 {
+            let ScVal::U32(n) = v else {
+                panic!("expected u32");
+            };
+            *n
+        };
+        let u64v = |v: &ScVal| -> Decimal {
+            let ScVal::U64(n) = v else {
+                panic!("expected u64");
+            };
+            Decimal(*n)
+        };
+        let payee: Address<false> = match get("payee") {
+            ScVal::Address(ScAddress::Account(AccountId(PublicKey::PublicKeyTypeEd25519(k)))) => {
+                Address(k.0)
+            }
+            _ => panic!("expected ed25519 payee"),
+        };
+        items.push(Item {
+            slot: u32v(get("slot")) as u8,
+            musician: bytes32(get("musician")),
+            payee: serde_json::from_value(serde_json::to_value(payee).unwrap()).unwrap(),
+            payee_mux_id: None,
+            pq_key_id: None,
+            inline_pq_index: None,
+            pq_sig: None,
+            wallet_pq_binding_sig: None,
+            source: bytes32(get("source")),
+            min_price: u64v(get("min_price")),
+            price: u64v(get("price")),
+            allowed_flags: u32v(get("allowed_flags")) as u16,
+            granted_flags: u32v(get("granted_flags")) as u16,
+            use_code: u32v(get("use_code")) as u8,
+            valid_from: u64v(get("valid_from")),
+            valid_until: u64v(get("valid_until")),
+            terms: bytes32(get("terms")),
+            agreement_digest: bytes32(get("agreement_digest")),
+            grant_signature: bytes64(get("grant_signature")),
+        });
+    }
+    let account_str = fixture["account"].as_str().unwrap();
+    let payer_c: stemproof_package::scalars::Address<true> =
+        serde_json::from_value(serde_json::json!(account_str)).unwrap();
+    let native_sac: stemproof_package::scalars::Address<true> =
+        serde_json::from_value(challenge["asset"].clone()).unwrap();
+    let checkout: stemproof_package::scalars::Address<true> =
+        serde_json::from_value(challenge["checkout"].clone()).unwrap();
+    let network_id: Fixed<32> = serde_json::from_value(challenge["networkId"].clone()).unwrap();
+    let order = LicenseOrder {
+        network_id,
+        checkout,
+        native_sac,
+        asset: Some(native_sac),
+        payer: Address(payer_c.0),
+        order_id: Fixed(order_id_bytes.as_slice().try_into().unwrap()),
+        items,
+        inline_pq_keys: Vec::new(),
+    };
+    let validators = include_bytes!("../../../fixtures/trust/validators.toml");
+    let policy_json = serde_json::json!({
+        "schema": "stemproof/policy/2",
+        "policyId": "24".repeat(32),
+        "issuedAt": "1",
+        "networkPassphrase": externalize_core::Network::TESTNET,
+        "epoch": challenge["epoch"],
+        "firstLedger": 1,
+        "lastLedger": ledger,
+        "protocol": 30,
+        "nativeSac": challenge["asset"],
+        "checkout": challenge["checkout"],
+        "deploymentWasmHash": "ab".repeat(32),
+        "validatorFileSha256": hex::encode(Sha256::digest(validators)),
+        "allowedAssets": [challenge["asset"]],
+        "signers": [],
+    })
+    .to_string();
+    let policy = stemproof_verification::policy::read(policy_json.as_bytes(), validators).unwrap();
+    let (got_ledger, _) = stemproof_verification::settlement::verify_licenses(
+        &order,
+        tx_hash,
+        &bundle_bytes,
+        &policy,
+        validators,
+    )
+    .unwrap();
+    assert_eq!(got_ledger, ledger);
+
+    // Smart account envelope with mismatched host function fails envelope::matches.
+    let mut wrong_fn_tx = tx;
+    if let TransactionEnvelope::Tx(ref mut v1) = wrong_fn_tx {
+        let mut ops = v1.tx.operations.to_vec();
+        if let OperationBody::InvokeHostFunction(ref mut inv) = ops[0].body
+            && let HostFunction::InvokeContract(ref mut call) = inv.host_function
+        {
+            call.function_name = ScSymbol("other".try_into().unwrap());
+        }
+        v1.tx.operations = ops.try_into().unwrap();
+    }
+    assert!(!envelope::matches(
+        &order,
+        &wrong_fn_tx,
+        order.items[0].valid_from.0
+    ));
+}

@@ -573,12 +573,43 @@ fn inconsistent_key_references_fail_before_settlement() {
         let keys = soroban_sdk::vec![e, other.clone()];
         let check = |x: &StandingItemV4| verify_item_pq(e, &x.musician, &f.digest, false, x, &keys);
         assert_eq!(check(&item), Err(Error::PqKeyMismatch));
+        // Independently recompute wallet_bind_message to catch hex encoding mutations.
+        let expected_bind = {
+            use soroban_sdk::Bytes;
+            let mut h = Bytes::from_slice(e, b"StemProof/v4/pq_key_bind\0");
+            h.append(e.ledger().network_id().as_bytes());
+            h.append(
+                hash::contract_id(&e.current_contract_address())
+                    .unwrap()
+                    .as_bytes(),
+            );
+            h.append(item.musician.as_bytes());
+            h.append(kid.as_bytes());
+            let d = e.crypto().sha256(&h).to_bytes();
+            let mut p = Bytes::from_slice(e, b"Stellar Signed Message:\nStemProof: bind pq key\n");
+            p.extend_from_slice(hex::encode(d.to_array()).as_bytes());
+            Bytes::from_array(e, &e.crypto().sha256(&p).to_bytes().to_array())
+        };
+        assert_eq!(
+            pq_registry::wallet_bind_message(e, &item.musician, &kid).unwrap(),
+            expected_bind
+        );
+        // Each dangling PQ field alone must be rejected when pq_key_id is None.
         item.pq_key_id = None;
+        let saved_sig = item.pq_sig.clone();
+        let saved_bind = item.wallet_pq_binding_sig.clone();
+        item.pq_sig = None;
+        item.wallet_pq_binding_sig = None;
         assert_eq!(check(&item), Err(Error::PqSignatureInvalid));
         item.inline_pq_index = None;
+        item.pq_sig = saved_sig.clone();
         assert_eq!(check(&item), Err(Error::PqSignatureInvalid));
         item.pq_sig = None;
+        item.wallet_pq_binding_sig = saved_bind;
         assert_eq!(check(&item), Err(Error::PqSignatureInvalid));
+        item.pq_sig = None;
+        item.wallet_pq_binding_sig = None;
+        assert_eq!(check(&item), Ok(()));
         // A mismatched stored value must neither be used nor overwritten by registration.
         e.storage().persistent().set(&storage_key, &other);
         item.pq_key_id = Some(kid.clone());

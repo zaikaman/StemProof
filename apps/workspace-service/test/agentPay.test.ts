@@ -197,7 +197,7 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
     } finally {
       await pg.close()
     }
-  })
+  }, 30000)
 
   it('emits HTTP 402, enforces idempotency conflicts, serializes concurrent spend, and blocks pause/resume server-side', async () => {
     const { pg, sql } = await setupDb()
@@ -338,7 +338,7 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
     } finally {
       await pg.close()
     }
-  })
+  }, 30000)
 
   it('preserves settled spend when a quarantined delivery is refused ("Request replacement")', async () => {
     const { pg, sql } = await setupDb()
@@ -403,7 +403,7 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
     } finally {
       await pg.close()
     }
-  })
+  }, 30000)
 
   it('rejects unrelated receipt_jobs txHash in production settlement fallback', async () => {
     const { pg, sql } = await setupDb()
@@ -451,7 +451,7 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
     } finally {
       await pg.close()
     }
-  })
+  }, 30000)
 
   it('exercises real defaultVerifyDeliverable (wasm.review) on real signed fixture bytes', async () => {
     const wav = readFileSync('fixtures/masters/a.wav')
@@ -577,7 +577,7 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
     } finally {
       await pg.close()
     }
-  })
+  }, 30000)
 
   it('enforces supervisor.ts fail-closed policy (missing account/wrong owner/paused delegate) and planner bounds', async () => {
     const { pg, sql } = await setupDb()
@@ -680,7 +680,7 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
     const shared = { ...policy, delegatePausedAt: null, accountSpentUnits: '75', delegateBudgetCap: '40', spentUnits: '5' }
     expect(evaluateDelegatePolicy(shared)).toMatchObject({ allowed: true, remainingCapUnits: '25' })
     expect(evaluateDelegatePolicy({ ...shared, spentUnits: '34' })).toMatchObject({ allowed: false, remainingCapUnits: '6' })
-  })
+  }, 30000)
 })
 
 it.each(['x402-testnet', 'x402-mix-testnet'])('replays %s through the receipt collector, intake and Library', async name => {

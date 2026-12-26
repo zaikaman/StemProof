@@ -157,6 +157,36 @@ fn allowlist_mixed_grants_mux_and_atomic_rollback() {
         ),
         Err(Ok(Error::InvalidItems))
     );
+    assert_eq!(
+        client.try_checkout_v4(
+            &f.payer,
+            &f.oid,
+            asset,
+            &0,
+            &soroban_sdk::vec![e, a.clone(), b.clone()],
+            &Vec::new(e),
+            &Some(soroban_sdk::Bytes::from_slice(e, b"x")),
+            &None,
+        ),
+        Err(Ok(Error::InvalidItems))
+    );
+    assert_eq!(
+        client.try_checkout_v4(
+            &f.payer,
+            &f.oid,
+            asset,
+            &0,
+            &soroban_sdk::vec![e, a.clone(), b.clone()],
+            &Vec::new(e),
+            &None,
+            &Some(soroban_sdk::Bytes::from_slice(e, b"p")),
+        ),
+        Err(Ok(Error::InvalidItems))
+    );
+    assert_eq!(
+        e.as_contract(&f.id, || validate::items_v4(e, &f.payer, &Vec::new(e))),
+        Err(Error::InvalidItems)
+    );
     assert!(pay(asset, grant(&f, &f.asset, 1, &to, Some(u64::MAX - 1))).is_err());
     let mut changed = b.clone();
     changed.payee_mux_id = Some(0);

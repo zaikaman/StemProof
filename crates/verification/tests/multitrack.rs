@@ -336,4 +336,11 @@ fn arrangement_scope_distinguishes_recipient_and_use_window() {
     );
     assert_eq!(report.overall, Status::Fail);
     assert_review(&report, Check::Scope, "OUT_OF_SCOPE");
+
+    // Flipping a PCM sample without changing header/sidecar triggers MASTER_MISMATCH or PCM_MISMATCH.
+    let mut altered = master.clone();
+    altered[44] ^= 1;
+    let report = unified_review(&altered, Some(&sidecar), &[], &policy, &validators);
+    assert_eq!(report.overall, Status::Fail);
+    assert_review(&report, Check::Audio, "MASTER_MISMATCH");
 }
