@@ -2,6 +2,7 @@
 import '../src/style.css'
 import '../src/arrangement.css'
 import { LicenseScreen, DeliveryProgress } from '../src/catalog/LicenseScreen'
+import { WalletProvider } from '../src/wallet/WalletContext'
 import '../src/catalog/catalog.css'
 import '../src/workspace/workspace.css'
 import { createRoot } from 'react-dom/client'
@@ -18,6 +19,9 @@ async function replay() {
   const json = async path => (await fetch('/fixtures/' + path)).json()
   initSync({ module: await bytes('generated/stemproof_bg.wasm') })
   if (location.search === '?studioDelivery' || location.search === '?pendingReceipt') {
+    const renderLicense = (props, content) => root.render(
+      createElement(WalletProvider, null,
+        createElement('main', {className: 'fc-frame sg'}, createElement(LicenseScreen, props, content))))
     const { collect } = await import('../src/catalog/arrangement')
     const { db } = await import('../src/catalog/mixRecovery')
     const { MixDownloads } = await import('../src/catalog/MixLicense')
@@ -58,18 +62,18 @@ async function replay() {
     const resume = async () => {
       let step = 'receipt'
       function showProgress(message, error, nextCheck) {
-        root.render(createElement('main', {className: 'fc-frame sg'},
-          createElement(LicenseScreen, {stage: 'preparing', message, error, nextCheck, busy: !error, canPause: step === 'receipt', back: () => history.back()},
-            createElement(DeliveryProgress, {order: saved, busy: !error, step, resume}))))
+        renderLicense(
+          {stage: 'preparing', message, error, nextCheck, busy: !error, canPause: step === 'receipt', back: () => history.back()},
+          createElement(DeliveryProgress, {order: saved, busy: !error, step, resume}))
       }
       try {
         const files = await collect(saved, wallet, (message, next, deadline) => {
           step = next
           showProgress(message, undefined, deadline)
         })
-        root.render(createElement('main', {className: 'fc-frame sg'},
-          createElement(LicenseScreen, {stage: 'delivery', back: () => history.back()},
-            createElement(MixDownloads, {files, label: saved.brief.label}))))
+        renderLicense(
+          {stage: 'delivery', back: () => history.back()},
+          createElement(MixDownloads, {files, label: saved.brief.label}))
       } catch (error) {
         showProgress('', String(error))
       }
@@ -153,7 +157,6 @@ async function replay() {
     close()
   } else if (location.hash === '#library') {
     const { default: Library } = await import('../src/workspace/PurchasedLibrary')
-    const { WalletProvider } = await import('../src/wallet/WalletContext')
     document.body.className = 'fc-frame sg'
     root.render(createElement(WalletProvider, null, createElement(Library, { account, backups: false })))
   } else root.render(createElement(Delivery, { entry, wallet }))

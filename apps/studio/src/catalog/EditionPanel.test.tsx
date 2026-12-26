@@ -20,6 +20,7 @@ vi.mock('./editions', async (importOriginal) => {
 
 import { EditionPanel } from './EditionPanel'
 import { RATE } from '../timeline/units'
+import { WalletProvider } from '../wallet/WalletContext'
 
 const originalCreate = URL.createObjectURL
 const originalRevoke = URL.revokeObjectURL
@@ -66,7 +67,10 @@ describe('EditionPanel', () => {
     const current = delivery({ saved: (master as unknown as { saved: unknown }).saved })
     const sign = vi.fn()
     const restore = vi.fn()
-    const { rerender } = render(<EditionPanel master={master} current={master} sign={sign} restore={restore} />)
+    const { rerender } = render(
+      <EditionPanel master={master} current={master} sign={sign} restore={restore} />,
+      { wrapper: WalletProvider },
+    )
     expect(screen.getByText('Original master')).toBeTruthy()
     expect(screen.getByText('Master')).toBeTruthy()
     expect(screen.getByLabelText('Listen to selected edition').getAttribute('src')).toBe('blob:edition')
@@ -159,6 +163,7 @@ describe('EditionPanel', () => {
     const second = delivery({ wav: new Uint8Array([2]) })
     const { rerender, unmount } = render(
       <EditionPanel master={master} current={first} sign={() => {}} restore={() => {}} />,
+      { wrapper: WalletProvider },
     )
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
     rerender(<EditionPanel master={master} current={second} sign={() => {}} restore={() => {}} />)

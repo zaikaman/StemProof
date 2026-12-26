@@ -41,7 +41,10 @@ test('offline landing previews the mix and reaches the verifier', async ({ page 
   await page.getByRole('button', { name: 'How it works' }).click()
   await expect(page.getByRole('link', { name: 'Marketplace' })).toHaveAttribute('href', '#marketplace')
   await expect(page.getByText(/Find compatible/)).toBeVisible()
-  await page.getByRole('button', { name: 'Video scoring' }).press('Enter')
+  const scoring = page.getByRole('button', { name: 'Video scoring' })
+  // Wait for the chapter transition to settle before keyboard activation.
+  await scoring.click({ trial: true })
+  await scoring.press('Enter')
   await expect(page.getByRole('link', { name: 'Open Studio' })).toHaveAttribute('href', '#studio')
   await page.getByRole('button', { name: 'Bass Solo' }).click()
   await expect(page.getByRole('button', { name: 'Bass Full mix' })).toHaveAttribute('aria-pressed', 'true')

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { WalletProvider } from '../wallet/WalletContext'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -350,6 +351,7 @@ describe('MixLicense PublishRecording', () => {
         walletAccount="GACCOUNT"
         onConnectWallet={mocks.onConnectWallet}
       />,
+      { wrapper: WalletProvider },
     )
     const dropzone = document.querySelector('.pub-dropzone')!
     fireEvent.dragOver(dropzone)
@@ -457,6 +459,7 @@ describe('MixLicense PublishRecording', () => {
         walletAccount="GACCOUNT"
         onConnectWallet={mocks.onConnectWallet}
       />,
+      { wrapper: WalletProvider },
     )
     fireEvent.change(screen.getByLabelText('Choose recording'), { target: { files: [file()] } })
     await screen.findByRole('region', { name: 'Mastering deck' })
@@ -475,6 +478,7 @@ describe('MixLicense PublishRecording', () => {
         action={<button type="submit">Publish</button>}
         walletAccount="GACCOUNT"
       />,
+      { wrapper: WalletProvider },
     )
     const dropzone = document.querySelector('.pub-dropzone')!
     const dropped = file('converted.mp3')
@@ -510,6 +514,7 @@ describe('MixLicense PublishRecording', () => {
         action={<button type="submit">Publish</button>}
         onConnectWallet={mocks.onConnectWallet}
       />,
+      { wrapper: WalletProvider },
     )
     expect(screen.getByText('Using original recording from Studio mix')).toBeTruthy()
     await screen.findByRole('region', { name: 'Mastering deck' })
@@ -529,6 +534,7 @@ describe('MixLicense PublishRecording', () => {
         action={<button type="submit">Publish</button>}
         original={file('original.wav')}
       />,
+      { wrapper: WalletProvider },
     )
     expect(screen.getByLabelText('Publishing progress')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Audio' }))
@@ -546,6 +552,7 @@ describe('MixLicense PublishRecording', () => {
         action={<button type="submit">Publish</button>}
         original={file('original.wav')}
       />,
+      { wrapper: WalletProvider },
     )
     fireEvent.change(screen.getByLabelText('Artist'), { target: { value: 'Mira' } })
     fireEvent.change(document.querySelector('input[name="end"]')!, { target: { value: '2035-01-01' } })

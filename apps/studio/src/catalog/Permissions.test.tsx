@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { WalletProvider } from '../wallet/WalletContext'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RequestPermission, MusicianRequests } from './Permissions'
 
@@ -139,7 +140,7 @@ describe('Permissions', () => {
       }
       return { data: {}, totalCount: null, hasMore: null }
     })
-    render(<MusicianRequests wallet={wallet} rows={[listing as never]} />)
+    render(<MusicianRequests wallet={wallet} rows={[listing as never]} />, { wrapper: WalletProvider })
     fireEvent.click(screen.getByRole('button', { name: 'Open private requests' }))
     await screen.findByText('21 requests')
     expect(screen.getByText(/Review buyer offers and sign campaign permissions/)).toBeTruthy()
@@ -194,7 +195,7 @@ describe('Permissions', () => {
     mocks.requestWithMeta
       .mockRejectedValueOnce(new Error('Service unavailable'))
       .mockResolvedValueOnce({ data: [], totalCount: 0, hasMore: false })
-    render(<MusicianRequests wallet={wallet} rows={[]} />)
+    render(<MusicianRequests wallet={wallet} rows={[]} />, { wrapper: WalletProvider })
     fireEvent.click(screen.getByRole('button', { name: 'Open private requests' }))
     await screen.findByRole('alert')
     expect(screen.getByRole('alert').textContent).toContain('Service unavailable')
@@ -230,6 +231,7 @@ describe('Permissions', () => {
         applied={false}
         expanded={false}
       />,
+      { wrapper: WalletProvider },
     )
     const details = document.querySelector('details.perm-inline-disclosure')!
     fireEvent.click(details.querySelector('summary')!)
@@ -288,6 +290,7 @@ describe('Permissions', () => {
         applied={false}
         expanded
       />,
+      { wrapper: WalletProvider },
     )
     fireEvent.click(screen.getByRole('button', { name: 'Check replies' }))
     await screen.findByRole('button', { name: 'Apply signed permission' })

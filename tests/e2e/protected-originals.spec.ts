@@ -22,7 +22,8 @@ test('A paid mix waits for archive evidence and completes without another checko
       } })
     })
     await page.goto('http://localhost/?pendingReceipt')
-    await expect(page.getByRole('status')).toContainText('Delivery will continue automatically')
+    // Replay loads WASM, the catalog and all historical previews before requesting evidence.
+    await expect(page.getByRole('status')).toContainText('Delivery will continue automatically', { timeout: 15000 })
     const timer = page.getByRole('timer')
     await expect(timer).toHaveText(/Next check in 0:0[1-5]/)
     const initial = await timer.innerText()
@@ -63,7 +64,7 @@ test('Studio rejects substituted originals and its genuine WAV and evidence veri
   test.setTimeout(60000)
   await withDeliveryReplay(page, info, async ({allowOriginals, originals, previews}) => {
     await page.goto('http://localhost/?studioDelivery')
-    await expect(page.getByRole('alert')).toContainText(/does not match the license/)
+    await expect(page.getByRole('alert')).toContainText(/does not match the license/, { timeout: 15000 })
     await expect(page.locator('.license-steps [aria-current]')).toContainText('Unlock and verify originals')
     await page.screenshot({path:info.outputPath('preparing.png'), fullPage:true, animations:'disabled'})
     await expect(page.locator('.ar-files')).toHaveCount(0)

@@ -135,7 +135,7 @@ export async function roundTrip({ base, dir, payer, wav, brief, policy, validato
   if (previews.length > 1) {
     const challenge = await (await call('auth/nonce', encode({wallet, resourceId:id, action:'revoke_review'}))).json()
     const revoke = encode({wallet,nonceId:challenge.nonceId,
-      signature:Buffer.from(await payer.signMessage(Buffer.from(challenge.message))).toString('hex')})
+      signature:Buffer.from(await payer.signMessage(Buffer.from(challenge.challengeText))).toString('hex')})
     await call('reviews/' + id + '/revoke',revoke)
     await call('reviews/' + id + '/revoke',revoke,403)
     await call(link,undefined,410)
