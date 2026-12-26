@@ -1,12 +1,13 @@
 import { verifyAgentReceipt } from './agentReceipt.ts'
 import { supervisor } from './supervisor.ts'
 import { supervisorConfig, verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
-import { confidentialProfile, TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { complianceProfile, confidentialProfile, TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 import type postgres from 'postgres'
 import * as wasm from '../../../generated/stemproof.js'
 import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
 import { createV4SaCatalog, type V4SaCatalog } from './catalogV4Sa.ts'
 import { hostedReceipts } from './hostedReceipts.ts'
+import { mountCompliance } from "./reviewEvidence.ts"
 import { mountViewKeys } from './permissions.ts'
 import { mountAuthNonceRoutes } from './authNonce.ts'
 import { pqKeysRoutes } from './pqKeys.ts'
@@ -72,6 +73,12 @@ export async function workspace(
     if (!/^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(url.pathname)) return c.notFound()
     return historical.fetch(new Request(url, c.req.raw))
   })
+  const complianceCollector = await hostedReceipts(sql, origin, signal, {profile:complianceProfile.epoch,checkout:complianceProfile.checkout},options.identity)
+  if(network==="testnet"){
+    const scope={origin,networkId:options.identity?.networkId??complianceProfile.networkId,epoch:complianceProfile.epoch}
+    mountAuthNonceRoutes(app,sql,scope,"/api/v4/compliance/auth/nonce")
+    mountCompliance(app,sql,storage,scope)
+  }
   const confidentialCollector = await hostedReceipts(sql, origin, signal, { profile: confidentialProfile.epoch, checkout: confidentialProfile.checkout }, options.identity)
   const v4SaCollector = await hostedReceipts(sql, origin, signal, { profile: ARRANGEMENT_V4_SA.epoch, checkout: ARRANGEMENT_V4_SA.checkout }, options.identity)
   const v4SaCatalog = shouldSeed ? createV4SaCatalog() : undefined
@@ -87,6 +94,7 @@ export async function workspace(
   })
   const collectors = new Map<string, typeof collector>([
     [confidentialProfile.epoch, confidentialCollector],
+    [complianceProfile.epoch, complianceCollector],
     [ARRANGEMENT_V4_SA.epoch, v4SaCollector],
     [ARRANGEMENT_ASSETS.epoch, assetCollector],
     [TESTNET.epoch, collector], [ARRANGEMENT.epoch, newCollector], [previous.epoch, historicalCollector],

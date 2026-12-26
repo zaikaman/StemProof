@@ -1,17 +1,17 @@
 import { Buffer } from 'buffer'
 import { Keypair, TransactionBuilder, rpc } from '@stellar/stellar-sdk'
-import { confidentialGrant, confidentialOpening, reviewConfidential } from '../../../generated/stemproof.js'
+import { confidentialGrant, confidentialOpening, reviewConfidential, reviewCompliance } from '../../../generated/stemproof.js'
 import { limits } from '../../protocolLimits.ts'
-import { confidentialProfile as profile } from './deployment.ts'
+import { confidentialProfile, complianceProfile } from './deployment.ts'
 import { checkNetwork, rpcServer } from './network.ts'
 import { feePolicyFor } from './feePolicy.ts'
 import { encodeCheckoutV4 } from './pqTx.ts'
 import type { Purchase } from './types.ts'
 import type { PayoutWallet } from './wallet.ts'
 
-const collector = '/v1/receipts/' + profile.epoch + '/'
+const profileFor=(p:Purchase)=>p.checkout===complianceProfile.checkout ? complianceProfile : confidentialProfile
 const encode = (p: Purchase) => new TextEncoder().encode(JSON.stringify(p))
-export const receiptSlot = (order: string) => 'stemproof.confidential.' + profile.epoch + '.' + order
+export const receiptSlot = (order: string, profile: ReturnType<typeof profileFor> = confidentialProfile) => 'stemproof.confidential.' + profile.epoch + '.' + order
 
 export async function payConfidential(
   p: Purchase,
@@ -20,13 +20,16 @@ export async function payConfidential(
   price: string,
   wallet: PayoutWallet,
   status: (text: string) => void,
+  proof?: Uint8Array,
 ) {
+  const profile=profileFor(p)
+  const collector='/v1/receipts/'+profile.epoch+'/'
   if (wallet.account !== p.payer || !wallet.signContractTx) throw Error('Connect the buyer’s Testnet wallet.')
   if (confidentialOpening(transfer, key)?.toString() !== price)
     throw Error('The opening does not match the signed price.')
   confidentialGrant(encode(p), true)
-  const { operation } = encodeCheckoutV4(p, profile, transfer)
-  const slot = receiptSlot(p.orderId)
+  const { operation } = encodeCheckoutV4(p, profile, transfer, proof)
+  const slot = receiptSlot(p.orderId,profile)
   if (localStorage.getItem(slot)) throw Error('Check the saved transaction before sending again.')
   status('Checking the Testnet contract and receipt service…')
   const ready = await fetch(collector + 'ready', { cache: 'no-store', redirect: 'error' })
@@ -61,7 +64,7 @@ export async function payConfidential(
     throw Error('Wallet returned an invalid transaction.')
   // Preserve the public receipt inputs before the irreversible network send.
   // Never write the opening or negotiation prose into the recovery record.
-  localStorage.setItem(slot, JSON.stringify({ hash, transfer: Buffer.from(transfer).toString('base64') }))
+  localStorage.setItem(slot, JSON.stringify({ hash, transfer: Buffer.from(transfer).toString('base64'), zk:proof && Buffer.from(proof).toString('base64') }))
   status('Submitting to Stellar Testnet…')
   const sent = await server.sendTransaction(signed)
   if (sent.status === 'ERROR') {
@@ -71,10 +74,12 @@ export async function payConfidential(
   return hash
 }
 
-export async function collectConfidential(p: Purchase) {
-  const saved = localStorage.getItem(receiptSlot(p.orderId))
+export async function collectConfidential(p: Purchase, brief?:string) {
+  const profile=profileFor(p)
+  const collector='/v1/receipts/'+profile.epoch+'/'
+  const saved = localStorage.getItem(receiptSlot(p.orderId,profile))
   if (!saved) throw Error('No saved transfer on this device.')
-  const { hash, transfer } = JSON.parse(saved)
+  const { hash, transfer, zk } = JSON.parse(saved)
   if (!/^[0-9a-f]{64}$/.test(hash) || typeof transfer !== 'string' || transfer.length > 44000)
     throw Error('Invalid saved transfer.')
   const url = collector + hash
@@ -92,6 +97,14 @@ export async function collectConfidential(p: Purchase) {
   header.writeUInt32BE(1, 4)
   fields.forEach((field, i) => header.writeUInt32BE(field.length, 8 + 4 * i))
   const receipt = Buffer.concat([header, ...fields])
+  if(profile===complianceProfile) {
+    if(typeof zk!=='string' || zk.length!==944 || !brief)throw Error('Missing saved proof or independent brief.')
+    const data=Buffer.concat([Buffer.from(zk,'base64'),receipt])
+    const checked=JSON.parse(reviewCompliance(data,brief))
+    if(checked.reason!=='ZK_PROOF_MATCH'||checked.tx!==hash||checked.orderId!==p.orderId)
+      throw Error('The certificate and signed terms do not match.')
+    return new Uint8Array(data)
+  }
   const report = JSON.parse(reviewConfidential(receipt))
   if (report.reason !== 'VIEW_KEY_MISSING' || report.tx !== hash || report.orderId !== p.orderId)
     throw Error('Ledger evidence does not match the signed offer.')

@@ -1,4 +1,5 @@
 //! Byte budgets apply before allocating decoded records or copying field data.
+pub const ZKPF_MAX: usize = 64 << 10;
 pub const CONF_MAX: usize = 2 << 20;
 pub const WAV: usize = 96 << 20;
 pub const EVIDENCE: usize = 60 << 20;

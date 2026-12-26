@@ -78,13 +78,21 @@ import { catalog } from '../../apps/workspace-service/src/catalog'
 import { runAdditiveMigrations } from '../../apps/workspace-service/src/migrations/runner'
 import * as wasm from '../../generated/stemproof.js'
 
-test('musician counters privately, buyer reaches encrypted checkout and audits the recorded Testnet settlement', async ({
-  page,
-  browser,
-}, info) => {
+test('musician counters privately, buyer reaches encrypted checkout and audits the recorded Testnet settlement',
+  async ({ page, browser }, info) => privateCheckout(page, browser, info, false))
+
+test('the signed minimum gates payment until the buyer proves the encrypted transfer matches the offer',
+  async ({ page, browser }, info) => privateCheckout(page, browser, info, true))
+
+async function privateCheckout(
+  primary: import('@playwright/test').Page,
+  browser: import('@playwright/test').Browser,
+  info: import('@playwright/test').TestInfo,
+  compliance: boolean,
+) {
   test.setTimeout(110_000)
   const { db, app, sql, storage } = await dashboardCatalog()
-  const musician = await browser.newContext()
+  const second = await browser.newContext()
   try {
     await runAdditiveMigrations(sql, { target: 'testnet' })
     const studio = catalog(sql, storage, 'http://localhost', ARRANGEMENT)
@@ -129,7 +137,9 @@ test('musician counters privately, buyer reaches encrypted checkout and audits t
     const response = await studio.request('/api/v2/stems', { method: 'POST', body: form })
     expect(response.status, await response.text()).toBe(201)
 
-    const artist = await musician.newPage()
+    const other = await second.newPage()
+    const page = compliance ? other : primary
+    const artist = compliance ? primary : other
     for (const target of [page, artist]) {
       await target.route(/^https?:/, (r) => r.abort())
       await workspaceHost(target, app)
@@ -192,6 +202,12 @@ test('musician counters privately, buyer reaches encrypted checkout and audits t
       .click()
     await artist.getByLabel('Offered price in XLM').fill('7')
     await artist.getByLabel('Encrypted ERC-7984').check()
+    if (compliance) {
+      await artist.getByLabel('Require a private campaign proof').check()
+      const time = artist.getByLabel('Campaign use (UTC)')
+      await time.fill(new Date(Date.now() + 3_600_000).toISOString().slice(0, 19))
+      await artist.getByLabel('Minimum fee in XLM').fill('8')
+    }
     const receipt = readFileSync('fixtures/confidential/zk-studio.conf')
     const offset = 20 + receipt.readUInt32BE(8)
     const buffer = receipt.subarray(offset, offset + receipt.readUInt32BE(12))
@@ -205,7 +221,7 @@ test('musician counters privately, buyer reaches encrypted checkout and audits t
     }
     await attach(artist.locator('.perm-form'))
     await artist.getByRole('button', { name: 'Export auditor view key' }).click()
-    await musician.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost' })
+    await artist.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost' })
     await artist.getByRole('button', { name: 'Copy key', exact: true }).click()
     await expect
       .poll(() => artist.evaluate(() => navigator.clipboard.readText()))
@@ -224,6 +240,11 @@ test('musician counters privately, buyer reaches encrypted checkout and audits t
         .poll(() => artist.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(width)
       await artist.screenshot({ path: info.outputPath('offer-' + width + '.png') })
+    }
+    if (compliance) {
+      await artist.getByRole('button', { name: 'Sign counteroffer' }).click()
+      await expect(artist.getByText(/positive minimum at or below/)).toBeVisible()
+      await artist.getByLabel('Minimum fee in XLM').fill('5')
     }
     await artist.getByRole('button', { name: 'Sign counteroffer' }).click()
     await expect(artist.locator('summary').filter({ hasText: /Golden Chords.*countered/i })).toBeVisible()
@@ -252,6 +273,26 @@ test('musician counters privately, buyer reaches encrypted checkout and audits t
     await payment.getByLabel(/I backed up/).uncheck()
     expect(await payment.evaluate((el) => (el as HTMLFormElement).checkValidity())).toBe(false)
     await payment.getByLabel(/I backed up/).check()
+    if (compliance) {
+      const pay = payment.getByRole('button', { name: /Accept and pay/ })
+      await expect(pay).toBeDisabled()
+      const commitment = page.waitForEvent('download')
+      await page.getByRole('button', { name: 'Download brief commitment' }).click()
+      const expected = readFileSync(await (await commitment).path(), 'utf8')
+      expect(expected).toMatch(/^[a-f0-9]{64}$/)
+      await payment.getByRole('button', { name: 'Prepare campaign proof' }).click()
+      const dialog = page.getByRole('dialog').last()
+      const copy = page.waitForEvent('download')
+      await dialog.getByRole('button', { name: 'Download commitment' }).click()
+      expect(readFileSync(await (await copy).path(), 'utf8')).toBe(expected)
+      await dialog.getByRole('button', { name: 'Generate proof' }).click()
+      await expect(dialog).toContainText('Proof ready', { timeout: 30_000 })
+      await page.keyboard.press('Escape')
+      await expect(pay).toBeEnabled()
+      await payment.getByLabel('Auditor view key').setInputFiles('fixtures/confidential/rehearsal.spview')
+      await expect(pay).toBeDisabled()
+      return
+    }
     await artist.getByRole('button', { name: 'Payouts', exact: true }).click()
     const dashboard = artist.locator('.conf-payout')
     await dashboard.locator('summary').click()
@@ -276,7 +317,7 @@ test('musician counters privately, buyer reaches encrypted checkout and audits t
     await panel.getByLabel('Attach or drop').setInputFiles('fixtures/confidential/rehearsal.spview')
     await expect(panel).toContainText('CONFIDENTIAL_MISMATCH')
   } finally {
-    await musician.close()
+    await second.close()
     await db.close()
   }
-})
+}

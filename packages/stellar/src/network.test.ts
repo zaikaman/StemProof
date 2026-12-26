@@ -8,11 +8,11 @@ import { checkNetwork, checkLedger, contractKeys, readArchivedEntries, verifiedD
 
 // Exercise code hashing without requiring a compiled contract on disk.
 vi.mock('./deployment.ts', async original => {
-  const { TESTNET } = await original<typeof import('./deployment.ts')>()
+  const { TESTNET, complianceProfile } = await original<typeof import('./deployment.ts')>()
   const { Buffer } = await import('buffer')
   const { hash } = await import('@stellar/stellar-sdk')
   const record = Object.freeze({ ...TESTNET, deploymentWasmHash: Buffer.from(hash(Buffer.from('code'))).toString('hex') })
-  return { TESTNET: record, DEPLOYMENTS: [record] }
+  return { TESTNET: record, DEPLOYMENTS: [record], complianceProfile }
 })
 
 afterEach(() => {

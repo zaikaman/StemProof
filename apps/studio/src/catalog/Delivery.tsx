@@ -1,7 +1,11 @@
+import './compliance.css'
+import type { Input } from '../../../../circuits/private-terms/prove'
+import { reviewCompliance } from '../../../../generated/stemproof.js'
+
 import { ActionDialog } from '@stemproof/ui'
 import { OrderSummary } from './OrderSummary'
 import { RecordingCover } from './RecordingCover'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   IconArrowLeft, IconCheck, IconChevronDown, IconDownload, IconExternalLink, IconFile,
   IconFolder, IconLayers, IconShieldCheck, Fingerprint,
@@ -311,4 +315,187 @@ export function ViewKeyExport({ opening, orderId }: {opening: Uint8Array; orderI
       <p role="status">{message}</p>
     </div>
   </ActionDialog>
+}
+
+type ProofProps = {
+  input?: (() => Input) | undefined
+  brief: string
+  order: string
+  receipt?: Uint8Array | undefined
+  onPrepared?: (bytes: Uint8Array) => void
+  save?: (bytes: Uint8Array) => Promise<void>
+}
+
+export function ComplianceExport({ input, brief, order, receipt, onPrepared, save }: ProofProps) {
+  const [open, show] = useState(false)
+  const worker = useRef<Worker | null>(null)
+  const [progress, setProgress] = useState(0)
+  const [status, message] = useState('')
+  const [error, fail] = useState('')
+  const [fresh, setFresh] = useState<Uint8Array>()
+  const [saving, wait] = useState(false)
+  const bundle = fresh ?? receipt
+  const running = progress > 0 && progress < 100
+  useEffect(() => () => worker.current?.terminate(), [])
+  function stop() {
+    worker.current?.terminate()
+    worker.current = null
+    setProgress(0)
+  }
+  function generate() {
+    if (!input || worker.current) return
+    fail('')
+    message('')
+    setFresh(undefined)
+    try {
+      const request = input()
+      const w = new Worker(new URL('./zkWorker.ts', import.meta.url), { type: 'module' })
+      worker.current = w
+      setProgress(1)
+      w.onerror = () => {
+        stop()
+        fail('Could not start the local prover. Retry or reopen Studio.')
+      }
+      w.onmessage = ({ data }) => {
+        if (worker.current !== w) return
+        if (data.error) {
+          stop()
+          fail(data.error)
+          return
+        }
+        if (!data.proof) {
+          setProgress(data.progress)
+          return
+        }
+        stop()
+        if (receipt) {
+          const next = receipt.slice()
+          next.set(data.proof)
+          if (JSON.parse(reviewCompliance(next, brief)).reason !== 'ZK_PROOF_MATCH') {
+            fail('The proof does not match this settlement. Check the brief and transfer.')
+            return
+          }
+          setFresh(next)
+        } else {
+          onPrepared?.(data.proof)
+        }
+        setProgress(100)
+        message(
+          receipt
+            ? 'Fresh proof verified. Your redacted file is ready.'
+            : 'Proof ready. Close to review the payment before signing.',
+        )
+      }
+      w.postMessage(request)
+    } catch (e) {
+      stop()
+      fail(issue(e))
+    }
+  }
+  return (
+    <ActionDialog
+      label={receipt ? 'Redacted compliance export' : 'Prepare campaign proof'}
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          stop()
+          message('')
+          fail('')
+        }
+        show(next)
+      }}
+      wide
+      description="This check covers one recording. Wallets, dates and granted edits remain public."
+    >
+      <div className="conf-checkout zk-export">
+        <div className="zk-columns">
+          <div>
+            <strong>What stays hidden</strong>
+            <p>Fee, price floor, client name and agreement text.</p>
+          </div>
+          <div>
+            <strong>What is proven</strong>
+            <p>The fee meets the signed minimum. Edits and use time fit the campaign brief.</p>
+          </div>
+        </div>
+        <Fingerprint label="Brief commitment" value={brief} />
+        <p>Send the commitment separately so the reviewer can check the intended campaign.</p>
+        {progress > 0 && <progress aria-label="Proof generation" max={100} value={progress} />}
+        <div role="status">
+          {running
+            ? progress < 40
+              ? 'Checking proof files…'
+              : 'Proving private terms on this device…'
+            : status}
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <div className="conf-actions">
+          {running ? (
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary"
+              onClick={() => {
+                stop()
+                message('Cancelled. No payment sent.')
+              }}
+            >
+              Cancel
+            </button>
+          ) : (
+            <>
+              {input && (
+                <button
+                  type="button"
+                  className={receipt ? 'fc-btn fc-btn-secondary' : 'fc-btn fc-btn-primary'}
+                  disabled={saving}
+                  onClick={generate}
+                >
+                  {receipt ? 'Regenerate proof' : 'Generate proof'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="fc-btn fc-btn-secondary"
+                onClick={() => download(order + '-brief.txt', new TextEncoder().encode(brief))}
+              >
+                Download commitment
+              </button>
+              {bundle && (
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-primary"
+                  onClick={() => download(order + '.stpf', bundle)}
+                >
+                  Download redacted .stpf
+                </button>
+              )}
+              {bundle && save && (
+                <button
+                  type="button"
+                  className="fc-btn fc-btn-secondary"
+                  disabled={saving}
+                  onClick={async () => {
+                    wait(true)
+                    fail('')
+                    message('Approve private storage in your wallet…')
+                    try {
+                      await save(bundle)
+                      message('Proof saved privately for this order.')
+                    } catch {
+                      message('')
+                      fail('Could not save. Download the redacted file or retry.')
+                    } finally {
+                      wait(false)
+                    }
+                  }}
+                >
+                  Save proof privately
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </ActionDialog>
+  )
 }

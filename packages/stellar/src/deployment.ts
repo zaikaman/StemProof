@@ -81,7 +81,15 @@ export const confidentialProfile = Object.freeze({
   deploymentWasmHash: 'f18c6cf78fb758645b79c981b3bb0c7d4ac54da1d6ad0bfc879ed832d51f348f',
 })
 
-export const DEPLOYMENTS = Object.freeze([TESTNET, HISTORICAL_ARRANGEMENT, ARRANGEMENT, ARRANGEMENT_V4_PQ, HISTORICAL_ARRANGEMENT_ASSETS, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_SA, confidentialProfile] as const)
+export const complianceProfile = Object.freeze({
+  ...confidentialProfile,
+  firstLedger: 6457868,
+  epoch: 'testnet-p30-20261227-compliance',
+  checkout: 'CATWQBQ4RZPFKSDQYJHZRY2Z5LVYKIIDOI3UERZFLQBQVB75RQ2G2EGK',
+  deploymentWasmHash: '509a724bb838c30119ca5bd873ee4ac0c415411540bf82ced0ec833ff96cdf92',
+})
+
+export const DEPLOYMENTS = Object.freeze([TESTNET, HISTORICAL_ARRANGEMENT, ARRANGEMENT, ARRANGEMENT_V4_PQ, HISTORICAL_ARRANGEMENT_ASSETS, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_SA, confidentialProfile, complianceProfile] as const)
 export type Profile = (typeof DEPLOYMENTS)[number]
 
 export function arrangementProfile(epoch: string) {

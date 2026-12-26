@@ -152,3 +152,19 @@ pub fn confidential(path: &str, opts: &Options) -> Result<u8, &'static str> {
         _ => 1,
     })
 }
+
+pub fn compliance(path: &str, opts: &Options) -> Result<u8, &'static str> {
+    let receipt = bounded(path, stemproof_package::zk_table::MAX_FILE as u64)?;
+    let brief = bounded(opts.get("--brief").ok_or("USAGE")?, 128)?;
+    let report = stemproof_verification::zk::review(
+        &receipt,
+        std::str::from_utf8(&brief).unwrap_or("").trim(),
+    );
+    writeln!(
+        io::stdout().lock(),
+        "{}",
+        serde_json::to_string(&report).map_err(|_| "IO")?
+    )
+    .map_err(|_| "IO")?;
+    Ok(u8::from(report.status != "pass"))
+}

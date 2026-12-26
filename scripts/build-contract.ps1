@@ -9,6 +9,10 @@ stellar contract build --locked --optimize --manifest-path contracts/checkout/Ca
 $spec = stellar contract info interface --wasm $wasm --output json | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 $expected = Get-Content contracts/checkout/abi.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 if ($spec -cne $expected) { throw 'Checkout v2 ABI drift' }
+stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features zk-compliance --out-dir target/zk-compliance
+if ($LASTEXITCODE) { throw "Compliance contract build failed" }
+$zkPin = node --input-type=module -e "import { complianceProfile } from './packages/stellar/src/deployment.ts'; console.log(complianceProfile.deploymentWasmHash)"
+if ((Get-FileHash target/zk-compliance/stemproof_arrangement_checkout.wasm).Hash -ne $zkPin) { throw "Compliance checkout differs from Testnet deployment" }
 # The confidential epoch has a separate token constructor and no plaintext asset allowlist.
 stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features confidential --out-dir target/confidential
 $confPin = node --input-type=module -e "import { confidentialProfile } from './packages/stellar/src/deployment.ts'; console.log(confidentialProfile.deploymentWasmHash)"

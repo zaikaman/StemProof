@@ -14,6 +14,8 @@ mod settle;
 mod test_assets;
 #[cfg(test)]
 mod test_confidential;
+#[cfg(test)]
+mod test_zk;
 #[cfg(not(any(test, feature = "v4-pq")))]
 #[path = "../../checkout/src/types.rs"]
 mod types;
@@ -21,6 +23,8 @@ mod types;
 #[path = "types_v4.rs"]
 mod types;
 mod validate;
+#[cfg(any(test, feature = "zk-compliance"))]
+mod zk;
 #[cfg(any(test, feature = "v4-pq"))]
 pub use pq_registry::{PqKeyRegistered, StandingItemV4};
 use types::Key;
@@ -35,7 +39,36 @@ pub struct Settled {
 }
 #[contractimpl]
 impl Checkout {
-    #[cfg(all(feature = "confidential", not(test)))]
+    #[cfg(all(feature = "zk-compliance", not(test)))]
+    pub fn __constructor(
+        e: Env,
+        native_sac: Address,
+        token: Address,
+        admin: Address,
+    ) -> Result<(), Error> {
+        hash::contract_id(&native_sac)?;
+        hash::contract_id(&token)?;
+        if token == native_sac
+            || e.ledger().network_id()
+                != e.crypto()
+                    .sha256(&soroban_sdk::Bytes::from_slice(
+                        &e,
+                        b"Test SDF Network ; September 2015",
+                    ))
+                    .to_bytes()
+        {
+            return Err(Error::AssetNotAllowed);
+        }
+        let store = e.storage().instance();
+        store.set(&Key::FleetAdmin, &admin);
+        store.set(&soroban_sdk::symbol_short!("conf"), &token);
+        Ok(())
+    }
+    #[cfg(any(test, feature = "zk-compliance"))]
+    pub fn register_zk_vk(e: Env, vk: soroban_sdk::Bytes) -> Result<BytesN<32>, Error> {
+        zk::register(&e, vk)
+    }
+    #[cfg(all(feature = "confidential", not(test), not(feature = "zk-compliance")))]
     pub fn __constructor(e: Env, native_sac: Address, token: Address) -> Result<(), Error> {
         hash::contract_id(&native_sac)?;
         hash::contract_id(&token)?;
@@ -133,7 +166,26 @@ impl Checkout {
         zk_proof: Option<soroban_sdk::Bytes>,
     ) -> Result<BytesN<32>, Error> {
         payer.require_auth();
-        #[cfg(any(test, feature = "confidential"))]
+        #[cfg(any(test, feature = "zk-compliance"))]
+        if settlement_mode == 2 {
+            let proof = zk_proof.ok_or(Error::ZkInputMismatch)?;
+            let data = confidential_payload
+                .as_ref()
+                .ok_or(Error::ConfidentialProofInvalid)?;
+            let item = validate::confidential(&e, &payer, &order_id, &items, data)?;
+            zk::verify(&e, &payer, &order_id, &asset, &item, data, &proof)?;
+            return confidential::checkout(
+                &e,
+                &payer,
+                &order_id,
+                &asset,
+                &items,
+                &inline_pq_keys,
+                confidential_payload,
+                2,
+            );
+        }
+        #[cfg(all(not(feature = "zk-compliance"), any(test, feature = "confidential")))]
         if settlement_mode == 1 && zk_proof.is_none() {
             return confidential::checkout(
                 &e,
@@ -143,6 +195,8 @@ impl Checkout {
                 &items,
                 &inline_pq_keys,
                 confidential_payload,
+                #[cfg(test)]
+                1,
             );
         }
         if !e

@@ -100,13 +100,15 @@ fn reconcile(data: &[u8], key: &[u8], zk: bool) -> Option<u64> {
     (field(&payload, "c_transfer")? == &bytes(&expected)).then_some(amount)
 }
 
-fn verify(data: &[u8], key: Option<&[u8]>) -> Option<Report> {
+pub(crate) fn verify(data: &[u8], key: Option<&[u8]>, compliance: Option<&[u8]>) -> Option<Report> {
     let section = Section::decode(data).ok()?;
     let p: LicenseOrder = record(section.order).ok()?;
     let [x] = p.items.as_slice() else { return None };
     let asset = p.asset?;
     // Select the proof format by the authenticated deployment, never by user input.
     let zk = match (asset.encoded().as_str(), p.checkout.encoded().as_str()) {
+        (ZK_TOKEN, crate::zk::CHECKOUT) if compliance.is_some() => true,
+        _ if compliance.is_some() => return None,
         (ZK_TOKEN, ZK_CHECKOUT) => true,
         (TOKEN, CHECKOUT) => false,
         _ => return None,
@@ -154,7 +156,8 @@ fn verify(data: &[u8], key: Option<&[u8]>) -> Option<Report> {
         ],
         fields::<9>(pairs.try_into().ok()?),
     );
-    let digest = stemproof_package::digest::order_mode(&p, 1);
+    let mode = if compliance.is_some() { 2 } else { 1 };
+    let digest = stemproof_package::digest::order_mode(&p, mode);
     let settled = event(
         p.checkout.0,
         vec![symbol("settled_v4").into(), bytes(&p.order_id.0)],
@@ -168,13 +171,14 @@ fn verify(data: &[u8], key: Option<&[u8]>) -> Option<Report> {
                 "payee_mux_ids",
                 ScVal::Vec(Some(vec![ScVal::Void].try_into().ok()?)),
             ),
-            ("settlement_mode", ScVal::U32(1)),
+            ("settlement_mode", ScVal::U32(mode)),
         ]),
     );
     let (tx, ledger) = crate::settlement::confidential(
         &p,
         section.proof,
         section.transfer,
+        compliance,
         &[sent, settled],
         digest,
     )?;
@@ -204,7 +208,7 @@ fn verify(data: &[u8], key: Option<&[u8]>) -> Option<Report> {
     })
 }
 pub fn review(data: &[u8], key: Option<&[u8]>) -> Report {
-    verify(data, key).unwrap_or(Report {
+    verify(data, key, None).unwrap_or(Report {
         status: "fail",
         reason: "CONFIDENTIAL_MISMATCH",
         amount: None,
@@ -216,4 +220,12 @@ pub fn review(data: &[u8], key: Option<&[u8]>) -> Report {
         payer: None,
         payee: None,
     })
+}
+
+pub(crate) fn point(data: &[u8]) -> Option<Vec<u8>> {
+    let payload = transfer(data, true)?;
+    let ScVal::Bytes(point) = field(&payload, "c_transfer")? else {
+        return None;
+    };
+    Some(point.to_vec())
 }

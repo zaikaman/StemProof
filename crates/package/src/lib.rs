@@ -15,3 +15,4 @@ pub mod scalars;
 pub mod sidecar;
 pub mod signatures;
 pub mod wav;
+pub mod zk_table;

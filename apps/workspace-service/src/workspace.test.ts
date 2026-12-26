@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, confidentialProfile, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, complianceProfile, confidentialProfile, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 
 const mocks = vi.hoisted(() => ({
   apps: [] as Array<{
@@ -106,10 +106,14 @@ describe('workspace service composition', () => {
       checkout: ARRANGEMENT.checkout,
     }, undefined)
     expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(5, sql, 'https://origin.test', signal, {
+      profile: complianceProfile.epoch,
+      checkout: complianceProfile.checkout,
+    }, undefined)
+    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(6, sql, 'https://origin.test', signal, {
       profile: confidentialProfile.epoch,
       checkout: confidentialProfile.checkout,
     }, undefined)
-    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(6, sql, 'https://origin.test', signal, {
+    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(7, sql, 'https://origin.test', signal, {
       profile: ARRANGEMENT_V4_SA.epoch,
       checkout: ARRANGEMENT_V4_SA.checkout,
     }, undefined)
@@ -178,6 +182,10 @@ describe('workspace service composition', () => {
     expect(
       await (await receipts(context('https://origin.test/v1/receipts/p/x', confidentialProfile.epoch)) as Response).text(),
     ).toBe('collector:/v1/receipts/p/x')
+    expect(
+      await (await receipts(context('https://origin.test/v1/receipts/p/x', complianceProfile.epoch)) as Response).text(),
+    ).toBe('collector:/v1/receipts/p/x')
+    expect(mocks.collectors[6]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[4]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[5]!.fetch).toHaveBeenCalledTimes(1)
   })

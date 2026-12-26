@@ -59,3 +59,17 @@ export interface ConfidentialReport {
   payee: string | null
   source: string | null
 }
+
+export interface ComplianceReport {
+  status: 'pass' | 'fail'
+  reason: 'ZK_PROOF_MATCH' | 'ZK_PROOF_INVALID' | 'ZK_VK_UNTRUSTED' | 'ZK_INPUT_MISMATCH'
+  vkHash: string
+  briefCommitment: string | null
+  termsCommitment: string | null
+  orderId: string | null
+  tx: string | null
+  ledger: number | null
+  payer: string | null
+  source: string | null
+  grantedFlags: number | null
+}

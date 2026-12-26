@@ -72,7 +72,11 @@ export const backupLimit = limits.backup
 export const deliveryLimit = limits.wav
 export const reviewLimit = 240 * MiB
 const partSize = 8 * MiB
-const limitFor = (key: string) => key.endsWith('/licensed.stpf') ? backupLimit : key.endsWith('/licensed.wav') ? deliveryLimit : previewLimit
+const limitFor = (key: string) => {
+  if (key.startsWith('zk/')) return limits.zkpf
+  if (key.endsWith('/licensed.stpf')) return backupLimit
+  return key.endsWith('/licensed.wav') ? deliveryLimit : previewLimit
+}
 
 // At most one part is in flight. Do not reuse its buffer until the SDK has
 // finished sending it (including retries). Only the final part may be short.
@@ -123,7 +127,7 @@ export function r2Storage(
     async put(Key, source) {
       await ensureIdentity()
       if (Key === BUCKET_IDENTITY_KEY) throw Error('Cannot overwrite bucket identity marker')
-      const target = { Key, Bucket, ContentType: Key.endsWith('.stpf') ? 'application/octet-stream' : 'audio/wav' }
+      const target = { Key, Bucket, ContentType: Key.startsWith('zk/') || Key.endsWith('.stpf') ? 'application/octet-stream' : 'audio/wav' }
       const limit = limitFor(Key)
       if (source instanceof Uint8Array && source.length > 0 && source.length < partSize) {
         await client.send(new PutObjectCommand({ ...target, Body: source, IfNoneMatch: '*',

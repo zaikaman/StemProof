@@ -47,7 +47,19 @@ try {
   page.on('request', r => requests.push(r.url()))
   await page.setContent('<input type=file multiple>')
   await page.addScriptTag({path:resolve(cwd,'dist/adapter.js')})
-  const { verify, verifyConfidential, limits, withinLimit } = await import(pathToFileURL(cwd + '/node_modules/@stemproof/verify/index.js'))
+  const { verify, verifyCompliance, verifyConfidential, limits, withinLimit } = await import(pathToFileURL(cwd + '/node_modules/@stemproof/verify/index.js'))
+  const compliance = readFileSync('fixtures/compliance/checkout.stpf')
+  const commitment = readFileSync('fixtures/compliance/brief.txt','utf8').trim()
+  assert.equal(verifyCompliance(compliance,commitment).reason,'ZK_PROOF_MATCH')
+  const studio = readFileSync('fixtures/compliance/studio.stpf')
+  const independent = readFileSync('fixtures/compliance/studio.txt','utf8').trim()
+  assert.equal(verifyCompliance(studio,independent).reason,'ZK_PROOF_MATCH')
+  assert.equal(verifyCompliance(studio,commitment).reason,'ZK_INPUT_MISMATCH')
+  for (const [offset,reason] of [[4,'ZK_VK_UNTRUSTED'],[100,'ZK_INPUT_MISMATCH'],[707,'ZK_PROOF_INVALID']]) {
+    const bad = Buffer.from(compliance)
+    bad[offset] ^= 1
+    assert.equal(verifyCompliance(bad,commitment).reason,reason)
+  }
   const zkReceipt = readFileSync('fixtures/confidential/zk-studio.conf')
   const zkOpening = readFileSync('fixtures/confidential/zk-studio.spview')
   const zkReport = verifyConfidential(zkReceipt, zkOpening)

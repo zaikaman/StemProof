@@ -8,7 +8,11 @@ import {
 } from '../../../../packages/stellar/src/confidential'
 import { privateLicense, type Permission } from '../../../../packages/stellar/src/permission'
 import { TransferFiles, type Prepared } from './LicenseScreen'
-import { ViewKeyExport } from './Delivery'
+import { proofInput } from '../../../../packages/stellar/src/compliance'
+import { commitments } from '../../../../circuits/private-terms/terms'
+import { complianceProfile } from '../../../../packages/stellar/src/deployment'
+import { authorize, hex } from './api'
+import { ComplianceExport, ViewKeyExport } from './Delivery'
 import { download, issue } from './api'
 import type { Listing } from './arrangement'
 import { formatXlm } from '../orders/money'
@@ -31,9 +35,42 @@ export function ConfidentialCheckout({
   const [receipt, setReceipt] = useState<Uint8Array>()
   const offer = row.response!
   const id = offer.transferId!
+  const [proof, setProof] = useState<Uint8Array>()
+  const license =
+    offer.floor && row.signature
+      ? privateLicense(stem.grant, row, wallet.account, offer, row.signature)
+      : undefined
+  const deal = license?.deal
+  const brief = deal && commitments(deal).brief
+  const makeInput =
+    license && deal && prepared
+      ? () => proofInput(license.purchase, deal, prepared.transfer, prepared.key)
+      : undefined
+  async function saveProof(data: Uint8Array) {
+    const digest = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(data))))
+    const auth = await authorize(wallet, 'zk_proof', id, {
+      api: '/api/v4/compliance/',
+      deployment: complianceProfile,
+      payloadDigest: digest,
+    })
+    const result = await fetch('/api/v4/orders/' + id + '/zk-proof', {
+      method: 'POST',
+      redirect: 'error',
+      body: new Uint8Array(data),
+      headers: {
+        'x-stemproof-brief': brief!,
+        'x-stemproof-wallet': wallet.account,
+        'x-stemproof-nonce': auth.nonceId,
+        'x-stemproof-signature': auth.signature,
+      },
+    })
+    if (!result.ok) throw Error()
+  }
   const saved = () => {
     try {
-      const hash = JSON.parse(localStorage.getItem(receiptSlot(id)) ?? 'null')?.hash
+      const hash = JSON.parse(
+        localStorage.getItem(receiptSlot(id, deal ? complianceProfile : undefined)) ?? 'null',
+      )?.hash
       return typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash) ? hash : undefined
     } catch {
       return undefined
@@ -59,11 +96,12 @@ export function ConfidentialCheckout({
           offer.price,
           wallet,
           setStatus,
+          proof,
         )
         setTx(hash)
       }
       setStatus('Checking the ledger certificate…')
-      const data = await collectConfidential(purchase)
+      const data = await collectConfidential(purchase, brief)
       setReceipt(data)
       setStatus(
         data
@@ -91,7 +129,14 @@ export function ConfidentialCheckout({
         This settles one recording. It does not export a licensed mix. Both wallet addresses remain public.
       </p>
       <Fingerprint label="Transfer" value={id} />
-      {!tx && <TransferFiles onChange={setPrepared} />}
+      {!tx && (
+        <TransferFiles
+          onChange={(next) => {
+            setPrepared(next)
+            setProof(undefined)
+          }}
+        />
+      )}
       {!tx && prepared && !matches && <p role="alert">The transfer does not match this counteroffer.</p>}
       {tx && (
         <a href={testnetTxUrl(tx)} target="_blank" rel="noreferrer">
@@ -101,7 +146,19 @@ export function ConfidentialCheckout({
       {matches && prepared && <ViewKeyExport orderId={id} opening={prepared.key} />}
       {error && <p role="alert">{error}</p>}
       {status && <p role="status">{status}</p>}
-      {receipt ? (
+      {proof && !tx && <p role="status">Campaign proof prepared. Review the payment before signing.</p>}
+      {brief && (receipt || (matches && !tx)) && (
+        <ComplianceExport
+          key={id}
+          order={id}
+          brief={brief}
+          input={makeInput}
+          receipt={receipt}
+          onPrepared={setProof}
+          save={saveProof}
+        />
+      )}
+      {receipt && brief ? null : receipt ? (
         <button
           type="button"
           className="fc-btn fc-btn-primary"
@@ -110,7 +167,10 @@ export function ConfidentialCheckout({
           Download settlement receipt
         </button>
       ) : (
-        <button className="fc-btn fc-btn-primary" disabled={busy || (!tx && !matches)}>
+        <button
+          className="fc-btn fc-btn-primary"
+          disabled={busy || (!tx && (!matches || (!!deal && !proof)))}
+        >
           {tx ? 'Check settlement' : 'Accept and pay ' + formatXlm(offer.price) + ' encrypted XLM'}
         </button>
       )}

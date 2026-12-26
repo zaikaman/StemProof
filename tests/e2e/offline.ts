@@ -8,11 +8,11 @@ export const test = base.extend<{ networkGuard: void; browserCoverage: void }>({
       await use()
       return
     }
-    const session = await startBrowserCoverage(browser, context, page)
+    const session = await startBrowserCoverage(browser, context, page, testInfo)
     try {
       await use()
     } finally {
-      await session.stop(testInfo)
+      await session.stop()
     }
   }, { auto: true }],
   networkGuard: [async ({ context }, use) => {

@@ -7,7 +7,8 @@ export const limits = Object.freeze({
   "pqsg": 41216,
   "proof": 20971520,
   "record": 131072,
-  "wav": 100663296
+  "wav": 100663296,
+  "zkpf": 65536
 })
 
 export function withinLimit(kind: keyof typeof limits, bytes: number) {

@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
+zk-compliance = ["confidential"]
 private-offers = []
 confidential = ["v4-pq"]
 v4-pq = ["private-offers"]

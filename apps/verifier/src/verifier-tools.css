@@ -783,16 +783,20 @@ html.still .cr-refresh-btn[data-refreshing="true"] svg {
 html.still .batch-check .delivery-spec > summary.delivery-spec-summary {
   transition: none;
 }
-.vt-body.conf-review, .conf-payment { grid-template-columns: minmax(0, 1fr); min-width: 0; }
-.conf-review label { display: grid; gap: 8px; font-size: 14px; font-weight: 550; }
-.conf-review label { position:relative; justify-items:start; cursor:pointer; }
-.conf-review label:focus-within .fc-btn { outline: 2px solid var(--accent); outline-offset: 3px; }
-.conf-review bdi { overflow-wrap:anywhere; }
-.conf-review .conf-drop { padding: 14px; border: 1px dashed var(--border-muted); border-radius: 10px; }
+.vt-body:is(.conf-review,.zk-review), .conf-payment { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+:is(.conf-review,.zk-review) label { display: grid; gap: 8px; font-size: 14px; font-weight: 550; }
+:is(.conf-review,.zk-review) label { position:relative; justify-items:start; cursor:pointer; }
+:is(.conf-review,.zk-review) label:focus-within .fc-btn { outline: 2px solid var(--accent); outline-offset: 3px; }
+:is(.conf-review,.zk-review) bdi { overflow-wrap:anywhere; }
+:is(.conf-review,.zk-review) .conf-drop { padding: 14px; border: 1px dashed var(--border-muted); border-radius: 10px; }
 .conf-payment { display: grid; gap: 12px; justify-items: start; font-size: 14px; overflow-wrap: anywhere; }
-.conf-payment > div, .conf-review .conf-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.conf-payment > div, :is(.conf-review,.zk-review) .conf-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .conf-payment dl { width: 100%; display: grid; gap: 10px; margin: 0; }
 .conf-payment dl > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,155px),1fr)); gap: 6px; }
 .conf-payment dt { color: var(--muted); }
 .conf-payment dd { margin: 0; font-family: monospace; }
 .conf-payment p { margin: 0; }
+
+.zk-review label {grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.5rem}
+.zk-review bdi {grid-column:1/-1;overflow-wrap:anywhere;font-size:.875rem}
+.zk-review strong {overflow-wrap:anywhere}

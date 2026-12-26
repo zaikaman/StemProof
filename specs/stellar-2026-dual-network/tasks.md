@@ -271,25 +271,25 @@
 
 ### Tests for User Story 8
 
-- [ ] T101 [P] [US8] Add circuit soundness tests (valid proof passes; below-floor price, disallowed flag, wrong campaign/recipient, expired use time, and altered salt fail witness generation) in `circuits/private-terms/tests/compliance.test.ts` (new)
-- [ ] T102 [P] [US8] Add contract and offline verifier negative tests (`ZK_PROOF_MATCH`, `ZK_PROOF_INVALID`, `ZK_VK_UNTRUSTED`, `ZK_INPUT_MISMATCH`, cross-order replay) in `contracts/arrangement/src/test_zk.rs` (new) and `crates/verification/tests/zk.rs` (new)
+- [X] T101 [P] [US8] Add circuit soundness tests (valid proof passes; below-floor price, disallowed flag, wrong campaign/recipient, expired use time, and altered salt fail witness generation) in `circuits/private-terms/tests/compliance.test.ts` (new)
+- [X] T102 [P] [US8] Add contract and offline verifier negative tests (`ZK_PROOF_MATCH`, `ZK_PROOF_INVALID`, `ZK_VK_UNTRUSTED`, `ZK_INPUT_MISMATCH`, cross-order replay) in `contracts/arrangement/src/test_zk.rs` (new) and `crates/verification/tests/zk.rs` (new)
 
 ### Circuit, Contract, Backend, Package & Offline Verification (`US8`)
 
-- [ ] T103 [US8] Author BN254 Groth16 + Poseidon compliance circuit, deterministic build script, and pinned verifying-key hash manifest in `circuits/private-terms/compliance.circom` (new), `circuits/private-terms/build.ps1` (new), and `circuits/private-terms/vk-manifest.json` (new)
-- [ ] T104 [US8] Implement `register_zk_vk` (`FleetAdmin`-gated) and on-chain `e.crypto().bn254().pairing_check(...)` verification binding `(network_id, contract_id, order_id, grant_digest, terms_commitment, brief_commitment)` in `contracts/arrangement/src/zk.rs` (new) and `contracts/arrangement/src/lib.rs`
-- [ ] T105 [P] [US8] Add `zk_order_proofs` table in `apps/workspace-service/src/migrations/009_confidential_and_zk.sql` and `POST /api/v4/orders/:orderId/zk-proof` handler storing proof bytes privately in R2 in `apps/workspace-service/src/reviewEvidence.ts`
-- [ ] T106 [P] [US8] Implement bounded binary `ZKPF` section codec (max 64 KiB) in `crates/package/src/zk_table.rs` (new), regenerate `packages/protocolLimits.ts`, add pinned `zkVerifyingKeys` policy check in `crates/verification/src/policy.rs`, and implement offline BN254 verification in `crates/verification/src/zk.rs` (new), `crates/wasm/src/lib.rs`, and `crates/cli/src/verify.rs`
+- [X] T103 [US8] Author BN254 Groth16 + Poseidon compliance circuit, deterministic build script, and pinned verifying-key hash manifest in `circuits/private-terms/compliance.circom` (new), `circuits/private-terms/build.ps1` (new), and `circuits/private-terms/vk-manifest.json` (new)
+- [X] T104 [US8] Implement `register_zk_vk` (`FleetAdmin`-gated) and on-chain `e.crypto().bn254().pairing_check(...)` verification binding `(network_id, contract_id, order_id, grant_digest, terms_commitment, brief_commitment)` in `contracts/arrangement/src/zk.rs` (new) and `contracts/arrangement/src/lib.rs`
+- [X] T105 [P] [US8] Add `zk_order_proofs` table in `apps/workspace-service/src/migrations/011_zk_order_proofs.sql` (preserve the deployed checksum of 009) and `POST /api/v4/orders/:orderId/zk-proof` handler storing proof bytes privately in R2 in `apps/workspace-service/src/reviewEvidence.ts`
+- [X] T106 [P] [US8] Implement bounded binary `ZKPF` section codec (max 64 KiB) in `crates/package/src/zk_table.rs` (new), regenerate `packages/protocolLimits.ts`, add pinned `zkVerifyingKeys` policy check in `crates/verification/src/policy.rs`, and implement offline BN254 verification in `crates/verification/src/zk.rs` (new), `crates/wasm/src/lib.rs`, and `crates/cli/src/verify.rs`
 
 ### Interactive Studio & Verifier UI (`US8`)
 
-- [ ] T107 [US8] Build client-side ZK proof generation worker (`apps/studio/src/catalog/zkWorker.ts` (new)) and interactive Redacted Compliance Export dialog inside `apps/studio/src/catalog/Delivery.tsx` (progress bar, Cancel button, side-by-side preview of *What stays hidden* vs *What is proven*, download redacted `.stpf` compliance bundle, clear failure state if witness constraints fail)
-- [ ] T108 [P] [US8] Surface `ZK_PROOF_*` findings, pinned `vkHash`, redacted public-input summary, and compliance status badges in `apps/verifier/src/Findings.tsx`, `apps/verifier/src/Review.tsx`, `apps/verifier/src/report/model.ts`, `apps/verifier/src/report/pdf.ts`, and `sdk/report.d.ts`
+- [X] T107 [US8] Build client-side ZK proof generation worker (`apps/studio/src/catalog/zkWorker.ts` (new)) and interactive Redacted Compliance Export dialog inside `apps/studio/src/catalog/Delivery.tsx` (progress bar, Cancel button, side-by-side preview of *What stays hidden* vs *What is proven*, download redacted `.stpf` compliance bundle, clear failure state if witness constraints fail)
+- [X] T108 [P] [US8] Surface `ZK_PROOF_*` findings, pinned `vkHash`, redacted public-input summary, and compliance status badges in `apps/verifier/src/Findings.tsx`, `apps/verifier/src/Review.tsx`, `apps/verifier/src/report/model.ts`, `apps/verifier/src/report/pdf.ts`, and `sdk/report.d.ts`
 
 ### E2E & Live Rehearsal (`US8`)
 
-- [ ] T109 [US8] Add Playwright E2E test covering ZK proof generation worker -> redacted export download -> offline Verifier `ZK_PROOF_MATCH` with fee/brand redacted -> tampered proof `ZK_PROOF_INVALID` in `tests/e2e/zk-compliance.spec.ts` (new)
-- [ ] T110 [US8] Rehearse `register_zk_vk` + ZK-compliant checkout on Testnet and record vkHash, tx hash, CPU/fee measurements, and offline parity in `docs/acceptance/zk-compliance.md` (new)
+- [X] T109 [US8] Add Playwright E2E test covering ZK proof generation worker -> redacted export download -> offline Verifier `ZK_PROOF_MATCH` with fee/brand redacted -> tampered proof `ZK_PROOF_INVALID` in `tests/e2e/zk-compliance.spec.ts` (new)
+- [X] T110 [US8] Rehearse `register_zk_vk` + ZK-compliant checkout on Testnet and record vkHash, tx hash, CPU/fee measurements, and offline parity in `docs/acceptance/zk-compliance.md` (new)
 
 **Checkpoint**: Redacted third-party auditors verify private deal compliance offline without seeing negotiated fees or brand names.
 

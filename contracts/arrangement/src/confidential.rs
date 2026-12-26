@@ -17,6 +17,7 @@ pub fn checkout(
     items: &Vec<StandingItemV4>,
     keys: &Vec<BytesN<1312>>,
     payload: Option<Bytes>,
+    #[cfg(any(test, feature = "zk-compliance"))] mode: u32,
 ) -> Result<BytesN<32>, Error> {
     if e.storage()
         .instance()
@@ -29,7 +30,9 @@ pub fn checkout(
     let data = payload.ok_or(Error::ConfidentialProofInvalid)?;
     let x = validate::confidential(e, payer, id, items, &data)?;
     validate::grants_v4(e, asset, payer, items, keys)?;
-    let digest = hash::order_v4_mode(e, asset, payer, id, items, 1)?;
+    #[cfg(not(any(test, feature = "zk-compliance")))]
+    let mode = 1;
+    let digest = hash::order_v4_mode(e, asset, payer, id, items, mode)?;
     reserve(e, payer, id, &digest)?;
     // Reject every remote error, including ABI/return type mismatches. Returning
     // a contract error rolls back the marker and all nested state changes.
@@ -43,7 +46,7 @@ pub fn checkout(
         order_id: id.clone(),
         digest: digest.clone(),
         asset: asset.clone(),
-        settlement_mode: 1,
+        settlement_mode: mode,
         payee_mux_ids: soroban_sdk::vec![e, None],
     }
     .publish(e);

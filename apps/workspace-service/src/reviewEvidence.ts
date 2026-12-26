@@ -1,7 +1,12 @@
-import { TESTNET as policy, arrangementProfile } from '../../../packages/stellar/src/deployment.ts'
+import { createHash } from "node:crypto"
+import type { Hono } from "hono"
+import { bodyLimit } from "hono/body-limit"
+import { consumeVerifiedNonce, type ChallengeScope } from "./authNonce.ts"
+import type { Storage } from "./catalog.ts"
+import { complianceProfile, TESTNET as policy, arrangementProfile } from '../../../packages/stellar/src/deployment.ts'
 import { readFileSync } from 'node:fs'
 import type postgres from 'postgres'
-import { review, reviewConfidential, verifiedDelivery } from '../../../generated/stemproof.js'
+import { reviewCompliance, review, reviewConfidential, verifiedDelivery } from '../../../generated/stemproof.js'
 import type { Metadata } from './reviewInput.ts'
 import { limits } from '../../../packages/protocolLimits.ts'
 
@@ -92,5 +97,52 @@ export function confidentialRecipient(receipt:Uint8Array,orderId:string,buyer:st
     result.proofSystem === 'UltraHonk-ZK' &&
     result.orderId === orderId &&
     result.payer === buyer
+  )
+}
+
+export function mountCompliance(app: Hono, sql: postgres.Sql, storage: Storage, scope: ChallengeScope) {
+  const { networkId, epoch } = complianceProfile
+  app.post(
+    '/api/v4/orders/:orderId/zk-proof',
+    bodyLimit({ maxSize: limits.conf + limits.proof + limits.zkpf }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store')
+      const orderId = c.req.param('orderId')
+      const brief = c.req.header('x-stemproof-brief') ?? ''
+      if (
+        scope.networkId !== networkId ||
+        scope.epoch !== epoch ||
+        !/^[a-f0-9]{64}$/.test(orderId) ||
+        !/^[a-f0-9]{64}$/.test(brief)
+      )
+        return c.json({ error: 'Invalid proof scope' }, 400)
+      const data = Buffer.from(await c.req.arrayBuffer())
+      const wallet = c.req.header('x-stemproof-wallet') ?? ''
+      const auth = {
+        wallet,
+        nonceId: c.req.header('x-stemproof-nonce') ?? '',
+        signature: c.req.header('x-stemproof-signature') ?? '',
+        action: 'zk_proof' as const,
+        resourceId: orderId,
+        payloadDigest: createHash('sha256').update(data).digest('hex'),
+      }
+      if (!(await consumeVerifiedNonce(sql, auth, scope))) return c.json({ error: 'Unauthorized' }, 403)
+      const checked = JSON.parse(reviewCompliance(data, brief))
+      if (checked.reason !== 'ZK_PROOF_MATCH' || checked.orderId !== orderId || checked.payer !== wallet)
+        return c.json({ error: 'Unverified order' }, 422)
+      // Retain only the fixed proof section. A retry must not replace a prior
+      // randomized proof or publish anything from the certificate.
+      const proof = data.subarray(0, 708)
+      const digest = createHash('sha256').update(proof).digest('hex')
+      const key = 'zk/' + networkId + '/' + epoch + '/' + orderId + '.bin'
+      await sql.begin(async (tx) => {
+        const inserted =
+          await tx`insert into zk_order_proofs(network_id,deployment_epoch,order_id,buyer,vk_hash,brief_commitment,proof_sha256,object_key)
+        values(${networkId},${epoch},${orderId},${wallet},${checked.vkHash},${brief},${digest},${key})
+        on conflict(network_id,deployment_epoch,order_id) do nothing returning order_id`
+        if (inserted.length) await storage.put(key, proof)
+      })
+      return c.json({ orderId, vkHash: checked.vkHash })
+    },
   )
 }

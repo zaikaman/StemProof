@@ -26,7 +26,8 @@ import type { PayoutWallet } from '@stemproof/stellar'
 import { arrangementInputs } from '@stemproof/generated/stemproof.js'
 import { ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
 import { privateLicense, type Permission, type Proposal } from '../../../../packages/stellar/src/permission'
-import { authorize, enc, hex, requestWithMeta, type Dashboard } from './api'
+import { briefFor } from '../../../../packages/stellar/src/compliance'
+import { authorize, download, enc, hex, requestWithMeta, type Dashboard } from './api'
 import { editRights, requiredEdits, type Listing, applyPermission } from './arrangement'
 import { pack, type Session } from '../audio/arrange'
 import { randomId } from '../orders/project'
@@ -107,6 +108,7 @@ function Offer({ proposal }: { proposal: Proposal }) {
   return (
     <div className="perm-offer">
       {proposal.confidentialMode && <span>Encrypted ERC-7984 · Public wallets</span>}
+      {proposal.floor && proposal.useTime && <span>Private proof required · Minimum {formatXlm(proposal.floor)} XLM · Use {formatUtcSeconds(proposal.useTime)}</span>}
       <strong className="perm-offer-price">{formatXlm(proposal.price)} XLM</strong>
       <div className="perm-rights-chips" aria-label="Included rights">
         {rights.map((label) => (
@@ -142,7 +144,10 @@ function TermsForm({
   const [price, setPrice] = useState(formatXlm(initial.price))
   const [draft, setDraft] = useState(initial)
   const [prepared, prepare] = useState<Prepared>()
-  const changed =
+  const [compliance,setCompliance]=useState(false)
+  const [minimum,setMinimum]=useState(formatXlm(initial.price))
+  const [useTime,setTime]=useState(initial.validFrom)
+  const changed = compliance ||
     !!initial.confidentialMode !== !!draft.confidentialMode ||
     (draft.confidentialMode && prepared?.id !== initial.transferId) ||
     price !== formatXlm(initial.price) ||
@@ -163,8 +168,13 @@ function TermsForm({
             throw Error('Choose a future end time after the start.')
           if (draft.confidentialMode && prepared?.price !== String(amount))
             throw Error('Use a transfer prepared for this exact price.')
+          const prove = reply && draft.confidentialMode && compliance
+          const floor=prove ? parseXlm(minimum) : undefined
+          if(prove && (!floor || floor>amount))throw Error("Enter a positive minimum at or below the offered price.")
           await submit({
             ...draft,
+            floor: floor?.toString(),
+            useTime: prove ? useTime : undefined,
             price: String(amount),
             transferId: draft.confidentialMode ? prepared?.id : undefined,
           })
@@ -205,6 +215,19 @@ function TermsForm({
             </label>
           ))}
         </div>
+        {reply && draft.confidentialMode && <>
+          <label className="perm-right-tile"><input type="checkbox" checked={compliance}
+            onChange={e=>setCompliance(e.target.checked)} />Require a private campaign proof</label>
+          {compliance && <div className="zk-columns">
+            <label className="perm-field">Minimum fee in XLM
+              <input className="sp-input" required inputMode="decimal" value={minimum} onChange={e=>setMinimum(e.target.value)} />
+            </label>
+            <label className="perm-field">Campaign use (UTC)
+              <input className="sp-input" required type="datetime-local" step="1" value={unixSecondsToUtcInput(useTime)}
+                onChange={e=>setTime(utcInputToUnixSeconds(e.target.value))} />
+            </label>
+          </div>}
+        </>}
         {draft.confidentialMode && <TransferFiles onChange={prepare} />}
         {draft.confidentialMode && prepared && <ViewKeyExport opening={prepared.key} orderId={prepared.id} />}
       </fieldset>
@@ -289,6 +312,12 @@ function Scope({ row }: { row: Permission }) {
         <span className="perm-scope-label">Campaign brief</span>
         <strong>{row.label}</strong>
       </div>
+      {row.response?.floor && (
+        <button type="button" className={secondary}
+          onClick={() => download(row.id + '-brief.txt', new TextEncoder().encode(briefFor(row)))}>
+          Download brief commitment
+        </button>
+      )}
       <div className="perm-scope-grid">
         <div className="perm-scope-cell">
           <span className="perm-cell-key">Buyer</span>

@@ -22,3 +22,4 @@ pub mod review;
 pub mod scope;
 pub mod settlement;
 pub mod transfers;
+pub mod zk;

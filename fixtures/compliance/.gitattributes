@@ -1,0 +1,4 @@
+*.stpf binary
+*.json text eol=lf
+*.txt text eol=lf
+*.xdr binary

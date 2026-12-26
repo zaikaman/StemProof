@@ -101,6 +101,8 @@ jobs:
       - name: Install offline browser test runtime
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --only-shell chromium
+      - name: Rebuild private terms circuit and verify proof pins
+        run: ./circuits/private-terms/build.ps1
       - name: Build, lint, typecheck, parity, and benchmark
         env:
           CARGO_NET_OFFLINE: 'true'

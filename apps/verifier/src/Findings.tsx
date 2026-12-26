@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { complianceRows, permissions, type ComplianceReport } from './report/model'
 import { ActionDialog, StatusBadge } from '@stemproof/ui'
 import type { Check, Finding, Report, Status } from './types'
 
@@ -172,5 +174,63 @@ export function Findings({ report }: { report: Report }) {
         })}
       </div>
     </section>
+  )
+}
+
+export function ComplianceFindings({ report }: { report: ComplianceReport }) {
+  const [error, fail] = useState(false)
+  const explanation = {
+    ZK_PROOF_MATCH: 'The encrypted fee meets the minimum. The signed edits and use time match this brief.',
+    ZK_PROOF_INVALID: 'The proof is invalid. Request a new export from the producer.',
+    ZK_INPUT_MISMATCH: 'Check that the commitment and settlement belong to the same campaign and order.',
+    ZK_VK_UNTRUSTED: 'The verification key is outside the trusted Testnet policy.',
+  }
+  return (
+    <div className="conf-payment">
+      <div role="status">
+        <StatusWord status={report.status} />
+        <strong>{report.reason}</strong>
+      </div>
+      <p>{explanation[report.reason]}</p>
+      {report.reason === 'ZK_PROOF_MATCH' && report.grantedFlags !== null && (
+        <p>
+          <strong>Permitted uses and edits</strong> {permissions(report.grantedFlags & 255)}
+          {report.grantedFlags & 256 ? ', repeat or layer' : ''}
+          {report.grantedFlags & 512 ? ', pan' : ''}
+        </p>
+      )}
+      <dl>
+        {complianceRows(report)
+          .slice(1)
+          .map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+      </dl>
+      <button
+        type="button"
+        className="fc-btn fc-btn-secondary fc-btn-sm"
+        onClick={async () => {
+          try {
+            const { confidentialPdf } = await import('./report/pdf')
+            const url = URL.createObjectURL(
+              new Blob([await confidentialPdf(report)], { type: 'application/pdf' }),
+            )
+            const a = document.createElement('a')
+            a.href = url
+            a.download = 'compliance-' + report.status + '.pdf'
+            a.click()
+            setTimeout(() => URL.revokeObjectURL(url), 30000)
+          } catch {
+            fail(true)
+          }
+        }}
+      >
+        Download compliance PDF
+      </button>
+      {error && <p role="alert">Could not create the compliance PDF.</p>}
+    </div>
   )
 }

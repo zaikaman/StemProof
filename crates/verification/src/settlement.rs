@@ -198,6 +198,7 @@ pub(crate) fn confidential(
     p: &grant::LicenseOrder,
     raw: &[u8],
     transfer: &[u8],
+    zk: Option<&[u8]>,
     expected: &[stellar_xdr::ContractEvent; 2],
     digest: Hash,
 ) -> Option<([u8; 32], u32)> {
@@ -231,7 +232,7 @@ pub(crate) fn confidential(
     let (_, env) = hits.next()?;
     if hits.next().is_some()
         || env.hash(network.id()).ok()? != tx
-        || !envelope::matches_payload(p, env, close, Some(transfer))
+        || !envelope::matches_payload(p, env, close, Some(transfer), zk)
     {
         return None;
     }
@@ -251,3 +252,7 @@ pub(crate) fn confidential(
     }
     Some((tx, ledger.sequence()))
 }
+
+#[cfg(test)]
+#[path = "../tests/internal/zk_statement.rs"]
+mod zk_statement;

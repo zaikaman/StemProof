@@ -1,0 +1,17 @@
+{
+  "schema": "stemproof/policy/2",
+  "policyId": "9ad2b93b85cf116b701e1d5f056c31c5a18fc317afb70bf278aee49a2d1658da",
+  "issuedAt": "1798313291",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "epoch": "testnet-p30-20261227-compliance",
+  "firstLedger": 6457869,
+  "lastLedger": 6957869,
+  "protocol": 30,
+  "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "checkout": "CATWQBQ4RZPFKSDQYJHZRY2Z5LVYKIIDOI3UERZFLQBQVB75RQ2G2EGK",
+  "deploymentWasmHash": "509a724bb838c30119ca5bd873ee4ac0c415411540bf82ced0ec833ff96cdf92",
+  "validatorFileSha256": "786131630c44fa78204ca057a24f6d32d01ed619de87a10f50d242174bcafecb",
+  "zkVerifyingKeys": [
+    "06e2a542666a70fb520496399ba67deaa847f6cf1e53f554f045da3549448dcc"
+  ]
+}

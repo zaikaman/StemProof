@@ -14,7 +14,7 @@ import {
 } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { orderAsset, payoutTarget } from './assets.ts'
-import { ARRANGEMENT_V4_PQ, confidentialProfile } from './deployment.ts'
+import { ARRANGEMENT_V4_PQ, confidentialProfile, complianceProfile } from './deployment.ts'
 import { feePolicyFor } from './feePolicy.ts'
 import { checkNetwork, rpcServer, type Profile } from './network.ts'
 import { PQ_PUBLIC_KEY_BYTES, PQ_SIGNATURE_BYTES } from './pqKeys.ts'
@@ -254,7 +254,7 @@ export async function submitRegisterPqKey(
   throw new Error(`Transaction ${txHash} is still pending. Check status before retrying.`)
 }
 
-export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = ARRANGEMENT_V4_PQ, transfer?: Uint8Array) {
+export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = ARRANGEMENT_V4_PQ, transfer?: Uint8Array, proof?: Uint8Array) {
   if (
     p.networkId !== profile.networkId ||
     p.checkout !== profile.checkout ||
@@ -265,9 +265,9 @@ export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = ARRANGEM
   if (!StrKey.isValidEd25519PublicKey(p.payer) || p.items.length < 1 || p.items.length > 16) {
     throw new Error('Invalid checkout v4 payer or item count.')
   }
-  if (transfer || profile.epoch === confidentialProfile.epoch) {
+  if (proof || transfer || profile === complianceProfile || profile.epoch === confidentialProfile.epoch) {
     const x = p.items[0]
-    if (profile !== confidentialProfile || p.asset !== confidentialProfile.assetContract || p.items.length !== 1 ||
+    if (profile !== (proof ? complianceProfile : confidentialProfile) || (proof && proof.length !== 708) || p.asset !== confidentialProfile.assetContract || p.items.length !== 1 ||
         !x || x.price !== '0' || x.minPrice !== '0' || !(x.allowedFlags & 1024) ||
         x.terms !== p.orderId || !transfer || transfer.length > 32768 ||
         Buffer.from(hash(transfer)).toString('hex') !== p.orderId)
@@ -349,10 +349,10 @@ export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = ARRANGEM
     args: [
       new Address(p.payer).toScVal(),
       xdr.ScVal.scvBytes(exactBytes(p.orderId, 32, 'orderId')),
-      ...(unified ? [new Address(asset.contractId).toScVal(), xdr.ScVal.scvU32(transfer ? 1 : 0)] : []),
+      ...(unified ? [new Address(asset.contractId).toScVal(), xdr.ScVal.scvU32(proof ? 2 : transfer ? 1 : 0)] : []),
       xdr.ScVal.scvVec(encodedItems),
       xdr.ScVal.scvVec(inlineKeys.map((k) => xdr.ScVal.scvBytes(k))),
-      ...(unified ? [transfer ? xdr.ScVal.scvBytes(transfer) : xdr.ScVal.scvVoid(), xdr.ScVal.scvVoid()] : []),
+      ...(unified ? [transfer ? xdr.ScVal.scvBytes(transfer) : xdr.ScVal.scvVoid(), proof ? xdr.ScVal.scvBytes(proof) : xdr.ScVal.scvVoid()] : []),
     ],
   })
   return { operation: op, inlineKeyCount: inlineKeys.length }

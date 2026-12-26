@@ -191,3 +191,9 @@ pub fn confidential_grant(raw: &[u8], signed: bool) -> Result<Vec<u8>, BindingEr
     }
     Ok(digest::private_grant(&p, x).0.to_vec())
 }
+
+#[wasm_bindgen(js_name=reviewCompliance)]
+pub fn review_compliance(data: &[u8], brief: &str) -> String {
+    serde_json::to_string(&stemproof_verification::zk::review(data, brief.trim()))
+        .expect("serializable report")
+}

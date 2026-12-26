@@ -8,11 +8,15 @@ import {
 } from '../../../generated/stemproof.js'
 import type { StandingGrantInput, Purchase } from './types.ts'
 
-import { confidentialProfile } from './deployment.ts'
+import { commitments } from '../../../circuits/private-terms/terms.ts'
+import { dealFor } from './compliance.ts'
+import { complianceProfile, confidentialProfile } from './deployment.ts'
 
 export type Proposal = {
   confidentialMode?: boolean | undefined
   transferId?: string | undefined
+  floor?: string | undefined
+  useTime?: string | undefined
   price: string
   flags: number
   validFrom: string
@@ -144,17 +148,19 @@ export function privateLicense(
     // The private terms digest includes the campaign salt. Do not expose a
     // deterministic hash of the price or agreement to the public ledger.
     const item = purchase.items[0]!
+    const deal = offer.floor !== undefined ? dealFor(request,item.terms,offer) : undefined
     const encrypted: Purchase = {
       ...purchase,
-      checkout: confidentialProfile.checkout,
+      checkout: deal ? complianceProfile.checkout : confidentialProfile.checkout,
       asset: confidentialProfile.assetContract,
       orderId: offer.transferId,
-      items: [{ ...item, price: '0', minPrice: '0', terms: offer.transferId, agreementDigest: item.terms }],
+      items: [{ ...item, price: '0', minPrice: '0', terms: offer.transferId, agreementDigest: deal ? commitments(deal).terms : item.terms }],
     }
     return {
       grant,
       terms,
       purchase: encrypted,
+      deal,
       digest: hex(confidentialGrant(encode(encrypted), signature !== undefined)),
     }
   }

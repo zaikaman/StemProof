@@ -1,4 +1,4 @@
-import { S3Client, CreateBucketCommand, ListMultipartUploadsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
+import { S3Client, CreateBucketCommand, HeadObjectCommand, ListMultipartUploadsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
 import { Keypair } from '@stellar/stellar-sdk'
 import { serve } from '@hono/node-server'
 import { readFileSync } from 'node:fs'
@@ -24,6 +24,12 @@ export async function checkStorage(sql, dir, port) {
       catch (e) { if (attempt >= 10) throw e; await wait(500) }
     }
     const storage = r2Storage(client, Bucket)
+    const section = readFileSync('fixtures/compliance/studio.stpf').subarray(0, 708)
+    const Key = 'zk/' + section.subarray(100, 132).toString('hex') + '.bin'
+    await storage.put(Key, section)
+    assert.equal((await client.send(new HeadObjectCommand({ Bucket, Key }))).ContentType, 'application/octet-stream')
+    assert.deepEqual(Buffer.from(await storage.get(Key)), section)
+    await storage.remove(Key)
     async function* interrupted() {
       yield Buffer.alloc(9 * MiB)
       throw Error('Source interrupted')

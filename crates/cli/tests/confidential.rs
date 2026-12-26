@@ -30,3 +30,21 @@ fn recorded_studio_settlement_is_redacted_until_the_matching_opening() {
         }
     }
 }
+
+#[test]
+fn compliance_requires_the_client_commitment() {
+    for (path, code, reason) in [
+        ("brief.txt", 0, "ZK_PROOF_MATCH"),
+        ("studio.txt", 1, "ZK_INPUT_MISMATCH"),
+    ] {
+        let result = Command::new(env!("CARGO_BIN_EXE_stemproof"))
+            .current_dir("../../fixtures/compliance")
+            .args(["verify-compliance", "checkout.stpf", "--brief", path])
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(code));
+        let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(report["reason"], reason);
+        assert!(report.get("amount").is_none());
+    }
+}

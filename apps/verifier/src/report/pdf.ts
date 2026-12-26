@@ -1,7 +1,7 @@
 import { PDFDocument, PageSizes, grayscale, type PDFPage } from 'pdf-lib'
 import type { Review } from '../types'
 import { fonts, lines, needsEscaping } from './fonts'
-import { confidentialRows, disclaimer, snapshot } from './model'
+import { complianceRows, confidentialRows, disclaimer, snapshot } from './model'
 
 const [width, height] = PageSizes.A4
 const left = 38
@@ -100,17 +100,18 @@ export async function createPdf(review: Review, inputSummary?: string): Promise<
   return new Uint8Array(await doc.save())
 }
 
-export async function confidentialPdf(report: import('./model').ConfidentialReport) {
+export async function confidentialPdf(report: import('./model').ConfidentialReport | import('./model').ComplianceReport) {
+  const compliance='vkHash' in report
   const doc=await PDFDocument.create()
   const { body, fixed }=await fonts(doc)
   const page=doc.addPage(PageSizes.A4)
-  page.drawText('StemProof / Confidential settlement',{x:left,y:height-60,size:20,font:body})
+  page.drawText(compliance?'StemProof / Private campaign compliance':'StemProof / Confidential settlement',{x:left,y:height-60,size:20,font:body})
   let y=height-108
-  for (const [label,value] of confidentialRows(report)) {
+  for (const [label,value] of compliance?complianceRows(report):confidentialRows(report)) {
     page.drawText(label,{x:left,y,size:11,font:body,color:grayscale(.4)})
     page.drawText(value,{x:left,y:y-20,size:11,font:fixed})
     y-=62
   }
-  page.drawText('Testnet payment evidence only. Check audio and campaign scope separately.',{x:left,y:bottom,size:11,font:body})
+  page.drawText(compliance?'Checks the fee floor, edits and use time against the brief. Verify audio separately.':'Testnet payment evidence only. Check audio and campaign scope separately.',{x:left,y:bottom,size:11,font:body})
   return new Uint8Array(await doc.save())
 }

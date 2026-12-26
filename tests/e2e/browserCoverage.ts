@@ -81,9 +81,17 @@ async function stopPage(tracked: TrackedPage, testInfo: TestInfo, index: number)
   writeFileSync(file, JSON.stringify(raw))
 }
 
-export async function startBrowserCoverage(browser: Browser, context: BrowserContext, page: Page) {
+export async function startBrowserCoverage(browser: Browser, context: BrowserContext, page: Page, testInfo: TestInfo) {
   const pages: TrackedPage[] = []
   const pending = new WeakMap<Page, Promise<void>>()
+  const recorded = new Set<Page>()
+  async function collect(owner?: BrowserContext) {
+    for (const [index, tracked] of pages.entries()) {
+      if (recorded.has(tracked.page) || (owner && tracked.page.context() !== owner)) continue
+      recorded.add(tracked.page)
+      await stopPage(tracked, testInfo, index)
+    }
+  }
   const track = (target: Page) => {
     const existing = pending.get(target)
     if (existing) return existing
@@ -110,15 +118,25 @@ export async function startBrowserCoverage(browser: Browser, context: BrowserCon
     created.on('page', (target) => {
       void track(target)
     })
+    // Two-wallet tests close the other party's session before fixture teardown.
+    // Chromium discards that page's execution data when the context closes.
+    const close = created.close.bind(created)
+    created.close = async (options) => {
+      try {
+        await collect(created)
+      } finally {
+        await close(options)
+      }
+    }
     return created
   }
   context.newPage = contextNewPage
   browser.newContext = browserNewContext
   return {
-    async stop(testInfo: TestInfo) {
+    async stop() {
       context.newPage = originalContextNewPage
       browser.newContext = originalBrowserNewContext
-      for (const [index, tracked] of pages.entries()) await stopPage(tracked, testInfo, index)
+      await collect()
     },
   }
 }

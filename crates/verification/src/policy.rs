@@ -67,6 +67,8 @@ pub struct Policy {
     pub allowed_assets: Vec<Address<true>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub smart_accounts: Vec<SmartAccountPin>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub zk_verifying_keys: Vec<Hash>,
 }
 fn valid_key(raw: &[u8; 32]) -> bool {
     VerifyingKey::from_bytes(raw).is_ok_and(|key| {
@@ -165,6 +167,14 @@ pub fn validate_roster(p: Policy) -> Result<Policy, &'static str> {
     {
         return Err("WRONG_ASSET");
     }
+    if !p.zk_verifying_keys.is_empty()
+        && (p.network_passphrase != Network::TESTNET
+            || p.checkout.encoded() != crate::zk::CHECKOUT
+            || p.zk_verifying_keys.len() != 1
+            || p.zk_verifying_keys[0].0[..] != Sha256::digest(crate::zk::VK)[..])
+    {
+        return Err("ZK_VK_UNTRUSTED");
+    }
     if !p.allowed_assets.is_empty()
         && (p.network_passphrase != Network::TESTNET
             || p.allowed_assets.len() > 2
@@ -258,6 +268,7 @@ pub fn enroll(
         pq_policy: None,
         allowed_assets: vec![],
         smart_accounts: vec![],
+        zk_verifying_keys: vec![],
     };
     let bytes = serde_json::to_vec_pretty(&p).map_err(|_| "BAD_POLICY")?;
     read(&bytes, validators)?;

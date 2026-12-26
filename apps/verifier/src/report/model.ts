@@ -187,3 +187,19 @@ export function confidentialRows(report: ConfidentialReport) {
     ['Musician', report.payee], ['Recording digest', report.source],
   ].filter((row): row is [string,string] => !!row[1])
 }
+
+export type { ComplianceReport } from '../../../../sdk/report'
+export function complianceRows(r: import('../../../../sdk/report').ComplianceReport) {
+  return [
+    ['Result', r.status.toUpperCase() + ' / ' + r.reason],
+    ['Fee, client and agreement', 'Redacted'],
+    ['Pinned vkHash', r.vkHash],
+    ['Brief commitment', r.briefCommitment],
+    ['Terms commitment', r.termsCommitment],
+    ['Testnet ledger', r.ledger?.toString()],
+    ['Transaction', r.tx],
+    ['Order', r.orderId],
+    ['Recording digest', r.source],
+    ['Granted flags', r.grantedFlags?.toString()],
+  ].filter((row): row is [string, string] => !!row[1])
+}

@@ -72,12 +72,13 @@ pub fn invocation_for<I: stemproof_package::grant::OrderItems>(
     p: &Purchase<I>,
     payer_is_contract: bool,
 ) -> InvokeHostFunctionOp {
-    build_invocation(p, payer_is_contract, None)
+    build_invocation(p, payer_is_contract, None, None)
 }
 fn build_invocation<I: stemproof_package::grant::OrderItems>(
     p: &Purchase<I>,
     payer_is_contract: bool,
     conf: Option<&[u8]>,
+    zk: Option<&[u8]>,
 ) -> InvokeHostFunctionOp {
     let payer = if payer_is_contract {
         ScVal::Address(ScAddress::Contract(contract(p.payer.0)))
@@ -90,7 +91,11 @@ fn build_invocation<I: stemproof_package::grant::OrderItems>(
     if let Some(asset) = p.asset {
         args.extend([
             ScVal::Address(ScAddress::Contract(contract(asset.0))),
-            ScVal::U32(u32::from(conf.is_some())),
+            ScVal::U32(if zk.is_some() {
+                2
+            } else {
+                u32::from(conf.is_some())
+            }),
         ]);
     }
     args.push(ScVal::Vec(Some(ScVec(items.try_into().unwrap()))));
@@ -99,7 +104,7 @@ fn build_invocation<I: stemproof_package::grant::OrderItems>(
         args.extend([
             ScVal::Vec(Some(ScVec(keys.try_into().unwrap()))),
             conf.map_or(ScVal::Void, bytes),
-            ScVal::Void,
+            zk.map_or(ScVal::Void, bytes),
         ]);
     }
     let root = call(
@@ -186,13 +191,14 @@ pub fn matches<I: stemproof_package::grant::OrderItems>(
     tx: &TransactionEnvelope,
     close: u64,
 ) -> bool {
-    matches_payload(p, tx, close, None)
+    matches_payload(p, tx, close, None, None)
 }
 pub(crate) fn matches_payload<I: stemproof_package::grant::OrderItems>(
     p: &Purchase<I>,
     tx: &TransactionEnvelope,
     close: u64,
     conf: Option<&[u8]>,
+    zk: Option<&[u8]>,
 ) -> bool {
     let Some((env, _outer)) = unwrap_inner(tx) else {
         return false;
@@ -223,9 +229,29 @@ pub(crate) fn matches_payload<I: stemproof_package::grant::OrderItems>(
     if !base_ok {
         return false;
     }
+    // Groth16 is randomized. A fresh export must prove the exact statement
+    // certified at checkout, including the key, grant and payment point.
+    let zk = if let Some(export) = zk {
+        let OperationBody::InvokeHostFunction(invoke) = &op.body else {
+            return false;
+        };
+        let HostFunction::InvokeContract(call) = &invoke.host_function else {
+            return false;
+        };
+        let Some(ScVal::Bytes(actual)) = call.args.get(7) else {
+            return false;
+        };
+        let raw: &[u8] = actual.as_ref();
+        if raw.len() != stemproof_package::zk_table::SIZE || raw.get(..452) != export.get(..452) {
+            return false;
+        }
+        Some(raw)
+    } else {
+        None
+    };
     // Classic Ed25519 G-account payer.
     if t.source_account == MuxedAccount::Ed25519(Uint256(p.payer.0))
-        && op.body == OperationBody::InvokeHostFunction(build_invocation(p, false, conf))
+        && op.body == OperationBody::InvokeHostFunction(build_invocation(p, false, conf, zk))
     {
         return true;
     }

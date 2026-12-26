@@ -59,15 +59,19 @@ fn confidential_private_only_no_plaintext_or_fallback() {
 
 // Read-only token, verifier and auditor entries from the transaction's footprint,
 // plus both pre-transfer balances from the Testnet transaction metadata.
-fn before_transfer() -> Env {
+fn before_transfer(compliance: bool) -> Env {
     use soroban_sdk::xdr::{
         LedgerEntry, LedgerEntryData, LedgerKey, LedgerKeyContractCode, LedgerKeyContractData,
         Limits, ReadXdr, VecM,
     };
     let mut snapshot = Env::default().to_ledger_snapshot();
-    snapshot.sequence_number = 6_456_332;
+    snapshot.sequence_number = if compliance { 6_457_896 } else { 6_456_332 };
     let entries = VecM::<LedgerEntry>::from_xdr(
-        include_bytes!("../../../fixtures/confidential/zk-ledger.xdr"),
+        if compliance {
+            include_bytes!("../../../fixtures/compliance/ledger.xdr")
+        } else {
+            include_bytes!("../../../fixtures/confidential/zk-ledger.xdr")
+        },
         Limits::none(),
     )
     .unwrap();
@@ -100,18 +104,24 @@ fn before_transfer() -> Env {
 /// verification crate independently authenticates these events against SCP.
 #[test]
 fn signed_testnet_checkout_matches_public_events() {
+    replay(
+        include_bytes!("../../../fixtures/confidential/zk-studio.conf"),
+        None,
+    )
+}
+pub(super) fn replay(data: &[u8], zk: Option<&[u8]>) {
     use soroban_sdk::{
         testutils::Ledger,
         xdr::{ContractEvent, ContractEventBody, Limits, ReadXdr, ScVal},
     };
-    let data = include_bytes!("../../../fixtures/confidential/zk-studio.conf");
+    let mode = if zk.is_some() { 2 } else { 1 };
     let len = |i| u32::from_be_bytes(data[i..i + 4].try_into().unwrap()) as usize;
     let start = 20 + len(8);
     let end = start + len(12);
     let p: serde_json::Value = serde_json::from_slice(&data[20..start]).unwrap();
     let proof: serde_json::Value = serde_json::from_slice(&data[end..]).unwrap();
     let claim = &proof["claims"][0];
-    let e = before_transfer();
+    let e = before_transfer(zk.is_some());
     let addr = |x: &serde_json::Value| Address::from_str(&e, x.as_str().unwrap());
     let raw = |x: &serde_json::Value| hex::decode(x.as_str().unwrap()).unwrap();
     let b = |x: &serde_json::Value| BytesN::<32>::from_array(&e, &raw(x).try_into().unwrap());
@@ -155,21 +165,41 @@ fn signed_testnet_checkout_matches_public_events() {
     let digest = e.as_contract(&id, || {
         validate::confidential(&e, &payer, &oid, &items, &transfer).unwrap();
         validate::grants_v4(&e, &asset, &payer, &items, &Vec::new(&e)).unwrap();
-        hash::order_v4_mode(&e, &asset, &payer, &oid, &items, 1).unwrap()
+        hash::order_v4_mode(&e, &asset, &payer, &oid, &items, mode).unwrap()
     });
     let client = CheckoutClient::new(&e, &id);
-    let submit = |entries: &Vec<StandingItemV4>| {
+    let check = |entries: &Vec<StandingItemV4>, proof: &Option<Bytes>| {
         client.try_checkout_v4(
             &payer,
             &oid,
             &asset,
-            &1,
+            &mode,
             entries,
             &Vec::new(&e),
             &Some(transfer.clone()),
-            &None,
+            proof,
         )
     };
+    let section = zk.map(|b| Bytes::from_slice(&e, b));
+    let submit = |entries: &Vec<StandingItemV4>| check(entries, &section);
+    if let Some(proof) = section.as_ref() {
+        assert_eq!(check(&items, &None), Err(Ok(Error::ZkInputMismatch)));
+        assert_eq!(submit(&items), Err(Ok(Error::ZkVkNotFound)));
+        e.as_contract(&id, || e.storage().instance().set(&Key::FleetAdmin, &payer));
+        client.register_zk_vk(&Bytes::from_slice(
+            &e,
+            include_bytes!("../../../circuits/private-terms/vk.bin"),
+        ));
+        for i in [36, 68, 100, 132, 164, 228, 292, 356, 388, 420] {
+            let mut bad = proof.clone();
+            bad.set(i, bad.get(i).unwrap() ^ 1);
+            assert_eq!(check(&items, &Some(bad)), Err(Ok(Error::ZkInputMismatch)));
+        }
+        let mut bad = proof.clone();
+        bad.set(196, 0xff);
+        assert_eq!(check(&items, &Some(bad)), Err(Ok(Error::ZkInputMismatch)));
+        assert_eq!(client.settled(&payer, &oid), None);
+    }
     assert_eq!(submit(&Vec::new(&e)), Err(Ok(Error::InvalidItems)));
     e.ledger().set_timestamp(x.valid_from - 1);
     assert_eq!(submit(&items), Err(Ok(Error::NotYetValid)));
@@ -210,7 +240,8 @@ fn signed_testnet_checkout_matches_public_events() {
         for entry in fields.iter() {
             match &entry.val {
                 ScVal::Bytes(bytes) => assert!(bytes.len() >= 32),
-                ScVal::U32(1) | ScVal::Address(_) if i == 1 => (),
+                ScVal::U32(n) if i == 1 && *n == mode => (),
+                ScVal::Address(_) if i == 1 => (),
                 ScVal::Vec(Some(ids)) if i == 1 => assert_eq!(&ids[..], &[ScVal::Void]),
                 _ => panic!("unexpected public payout field"),
             }

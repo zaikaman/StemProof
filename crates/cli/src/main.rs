@@ -12,6 +12,7 @@ const SMALL: u64 = stemproof_package::limits::RECORD as u64;
 type Options = BTreeMap<String, String>;
 
 const HELP: &str = "Usage:
+  stemproof verify-compliance RECEIPT.stpf --brief COMMITMENT.txt
   stemproof verify-confidential RECEIPT.conf [--view-key AUDITOR.spview]
   stemproof decision RECEIPT.json [--keys trusted.json] [--audio preview.wav]
   stemproof verify-arrangement MASTER.wav --backup FILE.stpf --brief FILE --policy FILE --validators FILE
@@ -50,6 +51,7 @@ fn read(path: &str, max: u64) -> Result<Vec<u8>, &'static str> {
 
 fn options(command: &str, mut args: impl Iterator<Item = String>) -> Result<Options, &'static str> {
     let allowed: &[&str] = match command {
+        "verify-compliance" => &["--brief"],
         "verify-confidential" => &["--view-key"],
         "decision" => &["--keys", "--audio"],
         "arrange" => &["--sources", "--out"],
@@ -178,6 +180,7 @@ fn run() -> Result<u8, &'static str> {
                         _ => 2,
                     });
                 }
+                "verify-compliance" => return verify::compliance(&path, &opts),
                 "verify-confidential" => return verify::confidential(&path, &opts),
                 "verify" => return verify::run(&path, &opts, machine),
                 "proof" => proof::run(&path, &opts)?,

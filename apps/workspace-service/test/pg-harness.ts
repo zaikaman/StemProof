@@ -230,7 +230,13 @@ async function startDisposablePostgresInternal(
       if (existsSync(marketplaceSqlPath)) {
         await targetSql.file(marketplaceSqlPath)
       }
-      for (const mig of ['002_dual_network_identity.sql', '003_checkout_intents.sql', '009_confidential_and_zk.sql', '010_negotiation_keys.sql']) {
+      for (const mig of [
+        '002_dual_network_identity.sql',
+        '003_checkout_intents.sql',
+        '009_confidential_and_zk.sql',
+        '010_negotiation_keys.sql',
+        '011_zk_order_proofs.sql',
+      ]) {
         const migPath = fileURLToPath(new URL('../src/migrations/' + mig, import.meta.url))
         if (existsSync(migPath)) {
           await targetSql.file(migPath)

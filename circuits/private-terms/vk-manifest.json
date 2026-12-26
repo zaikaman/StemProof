@@ -1,0 +1,18 @@
+{
+  "scheme": "groth16-bn254",
+  "publicSignals": [
+    "terms",
+    "brief",
+    "contextHi",
+    "contextLo",
+    "cx",
+    "cy",
+    "granted",
+    "start",
+    "end"
+  ],
+  "r1cs": "5c1f891a9b9e4031ed88ee6537ed050eb35886e97b0e4419e3823dfe0fe6e496",
+  "wasm": "ead3835f240e8aa14979d3ed6f4aba07b42c98555fc02fe02bae04fa9985e6c3",
+  "provingParametersSha256": "c55933cc760f26f91ac4a606cd6c5cc714ab158572c64121a54665014d5021dd",
+  "vkHash": "06e2a542666a70fb520496399ba67deaa847f6cf1e53f554f045da3549448dcc"
+}

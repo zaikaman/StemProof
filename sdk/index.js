@@ -1,5 +1,5 @@
 import { limits, withinLimit } from '../packages/protocolLimits.ts'
-import { initSync, review, reviewConfidential, BindingError } from '../generated/stemproof.js'
+import { initSync, review, reviewCompliance, reviewConfidential, BindingError } from '../generated/stemproof.js'
 import engine from '../generated/stemproof_bg.wasm?url&inline'
 
 let ready = false
@@ -43,3 +43,11 @@ export function verifyConfidential(receipt, viewKey) {
 }
 
 export { limits, withinLimit }
+
+export function verifyCompliance(receipt, briefCommitment) {
+  if (!(receipt instanceof Uint8Array) || receipt.length > limits.conf + limits.proof + limits.zkpf ||
+      typeof briefCommitment !== 'string' || briefCommitment.length>128)
+    throw new TypeError('Invalid compliance inputs')
+  initialize()
+  return JSON.parse(reviewCompliance(receipt, briefCommitment))
+}
