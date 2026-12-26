@@ -1,9 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["contracts/checkout", "contracts/arrangement", "crates/*"]
+members = ["contracts/checkout", "contracts/arrangement", "contracts/smart-account", "crates/*"]
 default-members = ["crates/cli", "crates/wasm"]
 # Planned additions (activated only in their respective implementation phases):
-# - Phase 6 (US5): contracts/smart-account (CAP-0071 + secp256r1 campaign smart account)
 # - Phase 9 (US8): circuits/private-terms (non-Cargo BN254 Groth16 + Poseidon circuit & pinned VK)
 
 [workspace.package]

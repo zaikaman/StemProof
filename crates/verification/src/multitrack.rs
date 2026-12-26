@@ -121,14 +121,19 @@ pub fn review(
             }
             let tx = m.edition.transaction_hash;
             match policy.and_then(|policy| {
-                settlement::verify_licenses(p, tx, side.proof, &policy, validators)
+                settlement::verify_licenses_detail(p, tx, side.proof, &policy, validators)
             }) {
                 Err(code) => findings.push(Finding::error(Check::Settlement, code)),
-                Ok((ledger, time)) => {
+                Ok(s) => {
                     context.tx_hash = Some(tx);
                     context.network_id = Some(p.network_id);
-                    context.ledger = Some(ledger);
-                    context.purchased_at = Some(Decimal(time));
+                    context.ledger = Some(s.ledger);
+                    context.purchased_at = Some(Decimal(s.purchased_at));
+                    context.smart_account = s.smart_account;
+                    context.delegate_id = s.delegate_id;
+                    if context.smart_account.is_some() {
+                        findings.push(pass(Check::Settlement, "DELEGATION_VALID"));
+                    }
                     context.transfers = Some(
                         p.items
                             .iter()

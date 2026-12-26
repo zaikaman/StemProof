@@ -115,6 +115,16 @@ pub fn review(
                 Ok(_) => Finding::new(Check::Settlement, None, Status::Pass, "TRANSFERS_MATCH"),
                 Err(err) => Finding::error(Check::Settlement, err),
             });
+            if let Ok(s) = &settlement
+                && s.smart_account.is_some()
+            {
+                findings.push(Finding::new(
+                    Check::Settlement,
+                    None,
+                    Status::Pass,
+                    "DELEGATION_VALID",
+                ));
+            }
             context.bind(&m, settlement.as_ref().ok());
             findings.extend(crate::pq::review_package(
                 &mut context,

@@ -6,6 +6,7 @@ pub mod brief;
 pub mod campaign;
 pub mod certificate;
 pub mod context;
+pub mod delegation;
 pub mod delivery;
 pub mod envelope;
 pub mod findings;

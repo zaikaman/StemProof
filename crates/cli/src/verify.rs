@@ -97,6 +97,12 @@ fn write_summary(report: &Report, mut out: impl Write) -> io::Result<()> {
     {
         writeln!(out, "PQ key IDs: {}", ids.join(", "))?;
     }
+    if let Some(sa) = &context.smart_account {
+        writeln!(out, "Smart account: {sa}")?;
+    }
+    if let Some(del) = &context.delegate_id {
+        writeln!(out, "Delegate ID: {del}")?;
+    }
     if let (Some(rows), Some(tx), Some(ledger)) =
         (&context.transfers, context.tx_hash, context.ledger)
     {

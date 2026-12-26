@@ -142,7 +142,7 @@ test('startup migrates disposable Postgres once and guards the deployment target
     await ensureCatalogSchema(sql, 'testnet')
     await ensureCatalogSchema(sql, 'testnet')
     const rows = await sql`select name from schema_migrations order by name`
-    expect(rows.map(row => row.name.slice(0, 3))).toEqual(['002', '003', '004', '005', '006'])
+    expect(rows.map(row => row.name.slice(0, 3))).toEqual(['002', '003', '004', '005', '006', '007'])
     await expect(ensureCatalogSchema(sql, 'mainnet')).rejects.toThrow(/target/)
   } finally {
     await db.close()

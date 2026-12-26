@@ -22,6 +22,28 @@ pub struct Signer {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payout: Option<Payee>,
 }
+#[derive(Deserialize, serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct DelegatePin {
+    pub pubkey: Hash,
+    pub active: bool,
+    pub expires_at: Decimal,
+    pub max_per_order: Decimal,
+    pub spent: Decimal,
+    pub cap: Decimal,
+}
+#[derive(Deserialize, serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct SmartAccountPin {
+    pub contract_id: Address<true>,
+    pub root_passkey: String,
+    pub expires_at: Decimal,
+    pub max_per_order: Decimal,
+    pub spent: Decimal,
+    pub cap: Decimal,
+    #[serde(default)]
+    pub delegates: Vec<DelegatePin>,
+}
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Policy {
@@ -43,6 +65,8 @@ pub struct Policy {
     pub pq_policy: Option<crate::pq::PqPolicy>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allowed_assets: Vec<Address<true>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub smart_accounts: Vec<SmartAccountPin>,
 }
 fn valid_key(raw: &[u8; 32]) -> bool {
     VerifyingKey::from_bytes(raw).is_ok_and(|key| {
@@ -233,6 +257,7 @@ pub fn enroll(
         signers: r.signers,
         pq_policy: None,
         allowed_assets: vec![],
+        smart_accounts: vec![],
     };
     let bytes = serde_json::to_vec_pretty(&p).map_err(|_| "BAD_POLICY")?;
     read(&bytes, validators)?;
@@ -242,6 +267,38 @@ pub fn enroll(
 impl Policy {
     pub fn network(&self) -> Network {
         Network::new(&self.network_passphrase)
+    }
+    pub fn delegation_policy(
+        &self,
+        contract_id: [u8; 32],
+        delegate_pubkey: Option<[u8; 32]>,
+    ) -> Option<crate::delegation::DelegationPolicy> {
+        let pin = self
+            .smart_accounts
+            .iter()
+            .find(|a| a.contract_id.0 == contract_id)?;
+        let mut root_passkey = [0u8; 65];
+        let root_ok = hex::decode_to_slice(&pin.root_passkey, &mut root_passkey).is_ok()
+            && root_passkey[0] == 0x04;
+        if let Some(dk) = delegate_pubkey {
+            let del = pin.delegates.iter().find(|d| d.pubkey.0 == dk)?;
+            return Some(crate::delegation::DelegationPolicy {
+                active: del.active,
+                expires_at: del.expires_at.0,
+                max_per_order: i128::from(del.max_per_order.0),
+                spent: i128::from(del.spent.0),
+                cap: i128::from(del.cap.0),
+                root_passkey: root_ok.then_some(root_passkey),
+            });
+        }
+        Some(crate::delegation::DelegationPolicy {
+            active: true,
+            expires_at: pin.expires_at.0,
+            max_per_order: i128::from(pin.max_per_order.0),
+            spent: i128::from(pin.spent.0),
+            cap: i128::from(pin.cap.0),
+            root_passkey: root_ok.then_some(root_passkey),
+        })
     }
     pub fn check<I: stemproof_package::grant::OrderItems>(
         &self,

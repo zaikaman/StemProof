@@ -8,6 +8,7 @@ publish.workspace = true
 [features]
 private-offers = []
 v4-pq = ["private-offers"]
+smart-account-payer = ["v4-pq"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

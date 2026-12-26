@@ -6,6 +6,18 @@ pub fn contract_id(a: &Address) -> Result<BytesN<32>, Error> {
         _ => Err(Error::InvalidItems),
     }
 }
+#[cfg(feature = "smart-account-payer")]
+pub fn payer_bytes(a: &Address) -> Result<BytesN<32>, Error> {
+    match a.to_payload() {
+        Some(AddressPayload::AccountIdPublicKeyEd25519(b))
+        | Some(AddressPayload::ContractIdHash(b)) => Ok(b),
+        None => Err(Error::InvalidItems),
+    }
+}
+#[cfg(not(feature = "smart-account-payer"))]
+pub fn payer_bytes(a: &Address) -> Result<BytesN<32>, Error> {
+    account(a)
+}
 pub fn account(a: &Address) -> Result<BytesN<32>, Error> {
     match a.to_payload() {
         Some(AddressPayload::AccountIdPublicKeyEd25519(b)) => Ok(b),
@@ -161,7 +173,7 @@ pub fn private_grant_digest_v4(
 ) -> Result<BytesN<32>, Error> {
     let mut b = Bytes::from_slice(e, b"StemProof/v4/private_grant\0");
     b.append(grant.as_bytes());
-    b.append(account(payer)?.as_bytes());
+    b.append(payer_bytes(payer)?.as_bytes());
     b.append(terms.as_bytes());
     Ok(e.crypto().sha256(&b).to_bytes())
 }
@@ -214,7 +226,7 @@ pub fn order_v4(
         b.append(v.as_bytes())
     }
     b.extend_from_slice(&0u32.to_be_bytes());
-    b.append(account(payer)?.as_bytes());
+    b.append(payer_bytes(payer)?.as_bytes());
     b.append(id.as_bytes());
     for x in items.iter() {
         b.append(item_v4(e, &standing_grant_v4(e, asset, &x)?, &x).as_bytes())

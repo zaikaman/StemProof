@@ -69,6 +69,8 @@ reasons! {
     WrongOrder=>"WRONG_ORDER", PayoutMismatch=>"PAYOUT_MISMATCH", BackupConflict=>"BACKUP_CONFLICT",
     PqMatch=>"PQ_MATCH", PqMismatch=>"PQ_MISMATCH", PqKeyUnbound=>"PQ_KEY_UNBOUND",
     PqKeyMissing=>"PQ_KEY_MISSING", PqKeyMismatch=>"PQ_KEY_MISMATCH",
+    DelegationValid=>"DELEGATION_VALID", DelegationExpired=>"DELEGATION_EXPIRED",
+    DelegationRevoked=>"DELEGATION_REVOKED", DelegationCapExceeded=>"DELEGATION_CAP_EXCEEDED",
 }
 impl Serialize for Reason {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {

@@ -38,6 +38,10 @@ pub struct Context {
     pub pq_algorithm: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pq_key_ids: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub smart_account: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delegate_id: Option<String>,
 }
 impl Context {
     pub fn external(brief: Option<&Brief>, policy: Option<&Policy>, raw: &[u8]) -> Self {
@@ -63,6 +67,8 @@ impl Context {
             self.network_id = Some(m.purchase.network_id);
             self.ledger = Some(s.ledger);
             self.purchased_at = Some(Decimal(s.purchased_at));
+            self.smart_account = s.smart_account.clone();
+            self.delegate_id = s.delegate_id.clone();
             self.transfers = Some(
                 s.transfers
                     .map(|(payee, n)| Transfer {

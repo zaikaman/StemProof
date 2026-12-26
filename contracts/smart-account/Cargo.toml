@@ -1,0 +1,19 @@
+[package]
+name = "stemproof-smart-account"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { version = "=30.0.0" }
+
+[dev-dependencies]
+soroban-sdk = { version = "=30.0.0", features = ["testutils"] }
+ed25519-dalek = { version = "3", default-features = false }
+p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "sha256"] }
+sha2 = { version = "0.11.3", default-features = false }
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }

@@ -28,8 +28,8 @@ test('upgrade the actual standing journal without changing its keys or embedded 
     request.onsuccess = () => { request.result.close(); resolve() }
   })
   expect(await db.orders.where('account').equals('payer').first()).toEqual(row)
-  expect(db.verno).toBe(4)
-  expect(db.tables.map(t => t.name)).toEqual(expect.arrayContaining(['projects', 'mixVersions', 'recoverySnapshots', 'favorites', 'collections', 'pqKeys']))
+  expect(db.verno).toBe(5)
+  expect(db.tables.map(t => t.name)).toEqual(expect.arrayContaining(['projects', 'mixVersions', 'recoverySnapshots', 'favorites', 'collections', 'pqKeys', 'smartAccounts', 'agentSessions']))
 })
 
 test('coalesce edits for 350 ms, snapshot independently and isolate copies and deletes', async () => {

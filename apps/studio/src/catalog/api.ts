@@ -261,7 +261,7 @@ export type AuthorizeOptions = {
 
 export async function authorize(
   wallet: PayoutWallet,
-  action: 'list_intents'|'checkout_intent'|'license_request'|'license_inbox'|'license_reply'|'list_reports'|'review_reports'|'close_report'|'sync_workspace' | 'report_recording' | 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original' | 'register_pq_key',
+  action: 'list_intents'|'checkout_intent'|'license_request'|'license_inbox'|'license_reply'|'list_reports'|'review_reports'|'close_report'|'sync_workspace' | 'report_recording' | 'create_review' | 'list_reviews' | 'revoke_review' | 'unlist_stem' | 'update_profile' | 'download_original' | 'register_pq_key' | 'register_smart_account' | 'add_delegate' | 'revoke_delegate',
   resourceId: string,
   options: AuthorizeOptions = {},
 ) {

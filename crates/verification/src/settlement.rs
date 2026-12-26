@@ -1,5 +1,5 @@
 use crate::{certificate::*, envelope, policy, proof_shape::*, transfers};
-use externalize_core::{Network, bundle::Claim, inclusion};
+use externalize_core::{bundle::Claim, inclusion};
 use stemproof_package::{
     digest,
     grant::{self, Purchase},
@@ -12,6 +12,8 @@ pub struct Settlement {
     pub purchased_at: u64,
     pub tx: Hash,
     pub transfers: [(Payee, u64); 3],
+    pub smart_account: Option<String>,
+    pub delegate_id: Option<String>,
 }
 pub fn verify(
     p: &Purchase,
@@ -39,21 +41,29 @@ pub(crate) fn verify_with_policy(
         proof.ledger().sequence(),
         proof.ledger().header().ledger_version,
     )?;
-    bind(p, tx, &proof, &policy.network())?;
+    let delegation = bind(p, tx, &proof, policy)?;
     Ok(Settlement {
         ledger: proof.ledger().sequence(),
         purchased_at: proof.ledger().close_time(),
         tx,
         transfers: p.items.each_ref().map(|x| (x.payee, x.price.0)),
+        smart_account: delegation.as_ref().map(|d| d.smart_account.clone()),
+        delegate_id: delegation.and_then(|d| d.delegate_id),
     })
 }
-pub fn verify_licenses(
+pub(crate) struct LicenseSettlement {
+    pub ledger: u32,
+    pub purchased_at: u64,
+    pub smart_account: Option<String>,
+    pub delegate_id: Option<String>,
+}
+pub(crate) fn verify_licenses_detail(
     p: &grant::LicenseOrder,
     tx: Hash,
     raw: &[u8],
     policy: &policy::Policy,
     validators: &[u8],
-) -> Result<(u32, u64), &'static str> {
+) -> Result<LicenseSettlement, &'static str> {
     grant::public(p)?;
     let proof = authenticate_bounded(raw, validators, &policy.network(), p.items.len() + 1)
         .map_err(reason)?;
@@ -64,8 +74,23 @@ pub fn verify_licenses(
         ledger.sequence(),
         ledger.header().ledger_version,
     )?;
-    bind(p, tx, &proof, &policy.network())?;
-    Ok((ledger.sequence(), ledger.close_time()))
+    let delegation = bind(p, tx, &proof, policy)?;
+    Ok(LicenseSettlement {
+        ledger: ledger.sequence(),
+        purchased_at: ledger.close_time(),
+        smart_account: delegation.as_ref().map(|d| d.smart_account.clone()),
+        delegate_id: delegation.and_then(|d| d.delegate_id),
+    })
+}
+pub fn verify_licenses(
+    p: &grant::LicenseOrder,
+    tx: Hash,
+    raw: &[u8],
+    policy: &policy::Policy,
+    validators: &[u8],
+) -> Result<(u32, u64), &'static str> {
+    let s = verify_licenses_detail(p, tx, raw, policy, validators)?;
+    Ok((s.ledger, s.purchased_at))
 }
 fn reason(e: Problem) -> &'static str {
     match e {
@@ -79,8 +104,9 @@ fn bind<I: stemproof_package::grant::OrderItems>(
     p: &Purchase<I>,
     tx: Hash,
     proof: &Authenticated,
-    n: &Network,
-) -> Result<(), &'static str> {
+    policy: &policy::Policy,
+) -> Result<Option<crate::delegation::DelegationOutcome>, &'static str> {
+    let n = policy.network();
     grant::public(p)?;
     signatures::verify_standing_grants(p).map_err(|_| "BAD_GRANT")?;
     if complete(proof).map_err(reason)? != tx.0 {
@@ -106,7 +132,7 @@ fn bind<I: stemproof_package::grant::OrderItems>(
         .transactions
         .as_ref()
         .ok_or("PROOF_INCOMPLETE")?;
-    let set = inclusion::verify_transactions(n, ledger.header(), &transactions.0)
+    let set = inclusion::verify_transactions(&n, ledger.header(), &transactions.0)
         .map_err(|_| "INVALID_TXSET")?;
     let mut found = set.iter().filter(|(h, _)| *h == tx.0);
     let (_, env) = found.next().ok_or("WRONG_ORDER")?;
@@ -116,6 +142,30 @@ fn bind<I: stemproof_package::grant::OrderItems>(
     {
         return Err("WRONG_ORDER");
     }
+    let smart_auth = envelope::smart_account_auth(env);
+    let payer_is_contract = smart_auth.is_some();
+    let delegation = if let Some(entry) = smart_auth {
+        let total: i128 = p
+            .items
+            .as_ref()
+            .iter()
+            .filter(|x| x.payee != p.payer)
+            .map(|x| i128::from(x.price.0))
+            .sum();
+        let delegate_pk = crate::delegation::extract_delegate_pubkey(entry);
+        let pinned = policy.delegation_policy(p.payer.0, delegate_pk);
+        Some(crate::delegation::verify_auth_entry(
+            n.id(),
+            ledger.sequence(),
+            ledger.close_time(),
+            p.checkout.0,
+            total,
+            entry,
+            pinned.as_ref(),
+        )?)
+    } else {
+        None
+    };
     let Claim::Invocation {
         return_value,
         events,
@@ -136,5 +186,10 @@ fn bind<I: stemproof_package::grant::OrderItems>(
     if events.len() != paid_count + 1 {
         return Err("PAYOUT_MISMATCH");
     }
-    transfers::check(p, &events.iter().map(|x| x.0.clone()).collect::<Vec<_>>())
+    transfers::check_for(
+        p,
+        &events.iter().map(|x| x.0.clone()).collect::<Vec<_>>(),
+        payer_is_contract,
+    )?;
+    Ok(delegation)
 }

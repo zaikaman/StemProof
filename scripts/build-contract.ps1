@@ -59,6 +59,22 @@ if ($Check) {
 } else {
     Set-Content packages/stellar/src/generated/checkout.ts $source.TrimEnd()
 }
+# CAP-0071 campaign passkey smart account contract (T070 / T071)
+stellar contract build --locked --optimize --manifest-path contracts/smart-account/Cargo.toml --out-dir target/smart-account
+$saWasm = 'target/smart-account/stemproof_smart_account.wasm'
+if ((Get-FileHash $saWasm).Hash -ne '9b9857140d51a5dd6b8a9e890bbc7bd50747a07d25da26a0718c82e83854bc3f') { throw 'Smart account WASM drift' }
+$saSpec = stellar contract info interface --wasm $saWasm --output json | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
+$saExpected = Get-Content contracts/smart-account/abi.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
+if ($saSpec -cne $saExpected) { throw 'Smart account ABI drift' }
+stellar contract bindings typescript --wasm $saWasm --output-dir target/smart-account-ts --overwrite
+$saSource = (Get-Content target/smart-account-ts/src/index.ts -Raw).Replace('constructor(public readonly options:', 'constructor(options:')
+$saSource = $saSource -creplace '(?m)^  (ClientOptions as ContractClientOptions|MethodOptions|Result),','  type $1,'
+$saBinding = 'packages/stellar/src/generated/smart_account.ts'
+if ($Check) {
+    if ((Get-Content $saBinding -Raw).TrimEnd().Replace("`r`n","`n") -cne $saSource.TrimEnd().Replace("`r`n","`n")) { throw 'Saved smart account bindings differ' }
+} else {
+    Set-Content $saBinding $saSource.TrimEnd()
+}
 if (!$SkipTypecheck) {
     pnpm --filter @stemproof/stellar typecheck
 }

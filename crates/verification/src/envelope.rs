@@ -66,7 +66,17 @@ fn auth(
 pub fn invocation<I: stemproof_package::grant::OrderItems>(
     p: &Purchase<I>,
 ) -> InvokeHostFunctionOp {
-    let payer = account(p.payer.0);
+    invocation_for(p, false)
+}
+pub fn invocation_for<I: stemproof_package::grant::OrderItems>(
+    p: &Purchase<I>,
+    payer_is_contract: bool,
+) -> InvokeHostFunctionOp {
+    let payer = if payer_is_contract {
+        ScVal::Address(ScAddress::Contract(contract(p.payer.0)))
+    } else {
+        account(p.payer.0)
+    };
     let v4 = p.asset.is_some();
     let items: Vec<_> = p.items.as_ref().iter().map(|x| item(x, v4)).collect();
     let mut args = vec![payer.clone(), bytes(&p.order_id.0)];
@@ -142,6 +152,24 @@ pub fn fee_payer(tx: &TransactionEnvelope) -> Option<&MuxedAccount> {
     Some(outer.map_or(&inner.tx.source_account, |o| &o.tx.fee_source))
 }
 
+/// Extract a CAP-0071 contract smart-account authorization entry from a transaction envelope, if present.
+pub fn smart_account_auth(tx: &TransactionEnvelope) -> Option<&SorobanAuthorizationEntry> {
+    let (inner, _outer) = unwrap_inner(tx)?;
+    let [op] = inner.tx.operations.as_slice() else {
+        return None;
+    };
+    let OperationBody::InvokeHostFunction(invoke) = &op.body else {
+        return None;
+    };
+    invoke.auth.iter().find(|entry| {
+        matches!(
+            &entry.credentials,
+            SorobanCredentials::Address(creds) | SorobanCredentials::AddressV2(creds)
+                if matches!(creds.address, ScAddress::Contract(_))
+        )
+    })
+}
+
 pub fn matches<I: stemproof_package::grant::OrderItems>(
     p: &Purchase<I>,
     tx: &TransactionEnvelope,
@@ -159,8 +187,7 @@ pub fn matches<I: stemproof_package::grant::OrderItems>(
     };
     // Stellar Core permits equality at both time bounds (min_time <= close <= max_time).
     // Grant validity expiry (close < valid_until) is enforced independently in settlement.rs.
-    !env.signatures.is_empty()
-        && t.source_account == MuxedAccount::Ed25519(Uint256(p.payer.0))
+    let base_ok = !env.signatures.is_empty()
         && t.memo == Memo::None
         && t.seq_num.0 > 0
         && matches!(t.ext, TransactionExt::V1(_))
@@ -170,6 +197,31 @@ pub fn matches<I: stemproof_package::grant::OrderItems>(
             .as_ref()
             .iter()
             .all(|x| x.valid_from.0 <= close && bounds.max_time.0 <= x.valid_until.0)
-        && op.source_account.is_none()
+        && op.source_account.is_none();
+    if !base_ok {
+        return false;
+    }
+    // Classic Ed25519 G-account payer.
+    if t.source_account == MuxedAccount::Ed25519(Uint256(p.payer.0))
         && op.body == OperationBody::InvokeHostFunction(invocation(p))
+    {
+        return true;
+    }
+    // CAP-0071 contract smart-account payer submitted by any Ed25519 sponsor G-account.
+    if matches!(t.source_account, MuxedAccount::Ed25519(_))
+        && let OperationBody::InvokeHostFunction(actual_op) = &op.body
+        && actual_op.auth.len() == 1
+    {
+        let entry = &actual_op.auth[0];
+        let creds_addr = match &entry.credentials {
+            SorobanCredentials::Address(c) | SorobanCredentials::AddressV2(c) => Some(&c.address),
+            _ => None,
+        };
+        if creds_addr == Some(&ScAddress::Contract(contract(p.payer.0))) {
+            let expected = invocation_for(p, true);
+            return actual_op.host_function == expected.host_function
+                && entry.root_invocation == expected.auth[0].root_invocation;
+        }
+    }
+    false
 }

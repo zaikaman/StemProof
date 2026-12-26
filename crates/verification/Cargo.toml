@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 stemproof-package = { path = "../package" }
 ed25519-dalek = { version = "3", default-features = false }
+p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa", "sha256"] }
 sha2 = "0.11"
 stellar-xdr = { version = "=30.0.0", default-features = false, features = ["std", "base64"] }
 externalize-core = { git = "https://github.com/Externalize-Labs/externalize", rev = "a483d2d2365a2d2478cce02946b92d7c01d161b9", default-features = false, features = ["bundle", "config"] }

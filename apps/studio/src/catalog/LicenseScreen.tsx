@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Fingerprint, IconArrowLeft, IconCheck, IconExternalLink, StudioHeading } from '@stemproof/ui'
 import { testnetTxUrl } from '@stemproof/stellar'
+import { describeSmartAccountError } from '../../../../packages/stellar/src/smartAccountWallet'
 import { formatAssetAmount, totalStroops } from '../orders/money'
 import { assetSymbolFor } from './rules'
 import { LicenseFace, PayoutTotal } from './LicenseFace'
 import type { DeliveryStep, Saved } from './arrangement'
 import { PqKeyBadge } from './PqKeyStatus'
+import { useWallet } from '../wallet/WalletContext'
 import './studio-license.css'
 
 const stages = {
@@ -42,6 +44,9 @@ export function LicenseScreen({ stage, busy, canPause, nextCheck, message, error
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const feedback = useRef<HTMLDivElement>(null)
+  const walletCtx = useWallet()
+  const smartAccount = walletCtx?.activeSmartAccount
+  const displayError = error ? describeSmartAccountError(error) : undefined
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
@@ -74,13 +79,19 @@ export function LicenseScreen({ stage, busy, canPause, nextCheck, message, error
         </ol>
       </StudioHeading>
       <div ref={feedback} className="license-feedback">
+        {smartAccount && (
+          <p className="sp-field-hint sp-mono" role="status">
+            Campaign smart account active: {smartAccount.contractId.slice(0, 6)}…{smartAccount.contractId.slice(-4)} ·{' '}
+            {formatAssetAmount(smartAccount.spent, smartAccount.assetSymbol)} / {formatAssetAmount(smartAccount.budgetCap, smartAccount.assetSymbol)} {smartAccount.assetSymbol}
+          </p>
+        )}
         {message && (
           <div className="license-status">
             <p role="status">{message}</p>
             {busy && nextCheck !== undefined && <ReceiptCountdown key={nextCheck} deadline={nextCheck} />}
           </div>
         )}
-        {error && <p role="alert" className="sp-alert sp-alert-fail">{error}</p>}
+        {displayError && <p role="alert" className="sp-alert sp-alert-fail">{displayError}</p>}
       </div>
       <div inert={busy} aria-busy={busy}>{children}</div>
     </section>

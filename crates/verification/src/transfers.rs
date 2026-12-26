@@ -48,6 +48,12 @@ fn fields<const N: usize>(entries: [(&str, ScVal); N]) -> ScVal {
     .into()
 }
 pub fn expected<I: stemproof_package::grant::OrderItems>(p: &Purchase<I>) -> Vec<ContractEvent> {
+    expected_for(p, false)
+}
+pub fn expected_for<I: stemproof_package::grant::OrderItems>(
+    p: &Purchase<I>,
+    payer_is_contract: bool,
+) -> Vec<ContractEvent> {
     let mut events = Vec::with_capacity(4);
     let asset = p.asset.unwrap_or(p.native_sac);
     let name = if asset == p.native_sac {
@@ -55,12 +61,17 @@ pub fn expected<I: stemproof_package::grant::OrderItems>(p: &Purchase<I>) -> Vec
     } else {
         "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
     };
+    let from = if payer_is_contract {
+        ScVal::Address(ScAddress::Contract(contract(p.payer.0)))
+    } else {
+        account(p.payer.0)
+    };
     for x in p.items.as_ref().iter().filter(|x| x.payee != p.payer) {
         events.push(event(
             asset.0,
             vec![
                 symbol("transfer").into(),
-                account(p.payer.0),
+                from.clone(),
                 destination(x, false),
                 ScVal::String(ScString(name.try_into().unwrap())),
             ],
@@ -105,7 +116,14 @@ pub fn check<I: stemproof_package::grant::OrderItems>(
     p: &Purchase<I>,
     events: &[ContractEvent],
 ) -> Result<(), &'static str> {
-    let wanted = expected(p);
+    check_for(p, events, false)
+}
+pub fn check_for<I: stemproof_package::grant::OrderItems>(
+    p: &Purchase<I>,
+    events: &[ContractEvent],
+    payer_is_contract: bool,
+) -> Result<(), &'static str> {
+    let wanted = expected_for(p, payer_is_contract);
     if p.asset.is_some() {
         for (x, (actual, expected)) in p
             .items

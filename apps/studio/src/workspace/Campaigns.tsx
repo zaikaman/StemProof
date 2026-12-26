@@ -37,6 +37,7 @@ import { formatXlm, parseXlm } from '../orders/money'
 import { fresh, list, projectWriter } from '../timeline/projects'
 import { Overview } from '../timeline/Overview'
 import { campaigns, type Plan } from './campaignStore'
+import { CampaignSmartAccountDialog } from './CampaignSmartAccount'
 import { delivery, groupCampaigns, keyOf, payments, type Campaign } from './campaign'
 import './campaigns.css'
 
@@ -934,6 +935,9 @@ function Workspace({
                 {wallet ? payees.size + ' paid wallets · Stellar Testnet' : 'Expenditure unavailable'}
               </p>
               {wallet && <PayoutSplit payees={payees} />}
+              <div className="cp-tools" style={{ marginTop: 10 }}>
+                <CampaignSmartAccountDialog campaignId={c.id} campaignLabel={brief.label} />
+              </div>
             </section>
 
             <section className="cp-card cp-bento">

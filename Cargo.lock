@@ -2182,6 +2182,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "stemproof-smart-account"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "ed25519-dalek",
+ "p256",
+ "sha2 0.11.3",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "stemproof-verification"
 version = "0.1.0"
 dependencies = [
@@ -2190,6 +2201,7 @@ dependencies = [
  "getrandom 0.4.4",
  "hex",
  "ml-dsa",
+ "p256",
  "serde",
  "serde_json",
  "sha2 0.11.3",

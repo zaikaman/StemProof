@@ -32,6 +32,17 @@ function isBrowserOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false
 }
 
+export interface ActiveSmartAccount {
+  contractId: string
+  campaignId: string
+  campaignLabel: string
+  assetSymbol: 'XLM' | 'USDC'
+  spent: string
+  budgetCap: string
+  maxPerOrder: string
+  expiresAt: string
+}
+
 export interface WalletContextValue {
   wallet: PayoutWallet | undefined
   options: WalletOption[]
@@ -41,6 +52,9 @@ export interface WalletContextValue {
   error: string
   pickerOpen: boolean
   setPickerOpen: (open: boolean) => void
+  activeSmartAccount: ActiveSmartAccount | undefined
+  setActiveSmartAccount: (account: ActiveSmartAccount) => void
+  clearActiveSmartAccount: () => void
   connect: (walletId: WalletId) => Promise<void>
   connectSession: () => Promise<void>
   disconnect: () => Promise<void>
@@ -66,6 +80,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [wallet, setWallet] = useState<PayoutWallet>()
   const [options, setOptions] = useState<WalletOption[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [activeSmartAccount, setActiveSmartAccount] = useState<ActiveSmartAccount>()
   const [balance, setBalance] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [funding, setFunding] = useState(false)
@@ -297,6 +312,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         error,
         pickerOpen,
         setPickerOpen,
+        activeSmartAccount,
+        setActiveSmartAccount,
+        clearActiveSmartAccount: () => setActiveSmartAccount(undefined),
         connect,
         connectSession,
         disconnect,
@@ -462,7 +480,7 @@ export function RecoveryGuide() {
 }
 
 export function WalletStatusStrip() {
-  const { wallet, busy, funding, resetSession } = useWallet()
+  const { wallet, busy, funding, resetSession, activeSmartAccount, clearActiveSmartAccount } = useWallet()
   const [replacing, confirmReplacement] = useState(false)
   if (!wallet) return null
 
@@ -473,8 +491,18 @@ export function WalletStatusStrip() {
           {wallet.walletName}
         </span>
         <code className="sp-mono sg-account">{wallet.account}</code>
+        {activeSmartAccount && (
+          <span className="sg-wallet-pill sp-mono" title={activeSmartAccount.contractId}>
+            CAP-0071 {formatXlm(activeSmartAccount.spent)}/{formatXlm(activeSmartAccount.budgetCap)} {activeSmartAccount.assetSymbol}
+          </span>
+        )}
       </div>
       <div className="sg-row">
+        {activeSmartAccount && (
+          <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={clearActiveSmartAccount}>
+            Clear smart account
+          </button>
+        )}
         <FundTestnet />
         {wallet.walletId === 'session' && (
           <ActionDialog open={replacing} onOpenChange={confirmReplacement}

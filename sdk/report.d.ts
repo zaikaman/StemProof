@@ -36,6 +36,8 @@ export interface Context {
   payeeMuxIds?: (string | null)[] | null
   pqAlgorithm?: string | null
   pqKeyIds?: string[] | null
+  smartAccount?: string | null
+  delegateId?: string | null
 }
 export interface Report {
   schema: 'stemproof/review/1'

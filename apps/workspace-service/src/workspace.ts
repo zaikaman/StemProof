@@ -6,7 +6,9 @@ import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
 import { hostedReceipts } from './hostedReceipts.ts'
 import { mountAuthNonceRoutes } from './authNonce.ts'
 import { pqKeysRoutes } from './pqKeys.ts'
+import { smartAccountRoutes } from './smartAccounts.ts'
 import { readOnChainPqKey } from '../../../packages/stellar/src/pqTx.ts'
+import { readOnChainBudget, readOnChainDelegate } from '../../../packages/stellar/src/smartAccountWallet.ts'
 
 export interface WorkspaceOptions {
   network?: 'testnet' | 'mainnet'
@@ -81,6 +83,24 @@ export function mountPqRoutes(app: ReturnType<typeof catalog>, sql: postgres.Sql
       try {
         const readback = await readOnChainPqKey(owner, keyId, ARRANGEMENT_V4_PQ)
         return Boolean(readback && readback === expectedHex)
+      } catch {
+        return false
+      }
+    },
+  }))
+  app.route('/api/v4/smart-accounts', smartAccountRoutes(sql, {
+    scope: pqScope,
+    verifyOnChainAccount: async (contractId, asset) => {
+      try {
+        return Boolean(await readOnChainBudget(contractId, asset, ARRANGEMENT_V4_PQ))
+      } catch {
+        return false
+      }
+    },
+    verifyOnChainDelegate: async (contractId, delegatePubkey, expectedActive) => {
+      try {
+        const grant = await readOnChainDelegate(contractId, delegatePubkey, ARRANGEMENT_V4_PQ)
+        return Boolean(grant && grant.active === expectedActive)
       } catch {
         return false
       }

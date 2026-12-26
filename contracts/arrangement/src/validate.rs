@@ -4,7 +4,7 @@ const MAX_ALLOWED_FLAGS: u32 = 2047;
 #[cfg(not(any(test, feature = "private-offers")))]
 const MAX_ALLOWED_FLAGS: u32 = 1023;
 pub fn items(e: &Env, payer: &Address, items: &Vec<StandingItem>) -> Result<(), Error> {
-    hash::account(payer)?;
+    hash::payer_bytes(payer)?;
     if items.is_empty() || items.len() > MAX_LICENSES {
         return Err(Error::InvalidItems);
     }

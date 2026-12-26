@@ -3,6 +3,7 @@ import type { Journal } from '../catalog/payment'
 import type { FavoriteRecord, StemCollection } from '../marketplace/favorites'
 import type { Project, MixVersion, RecoverySnapshot } from '../workspace/store'
 import type { PqKeyRecord } from '../../../../packages/stellar/src/pqKeys'
+import type { AgentSessionRecord, SmartAccountRecord } from '../../../../packages/stellar/src/smartAccountWallet'
 
 export class StudioDB extends Dexie {
   orders!: Table<Journal, string>
@@ -12,6 +13,8 @@ export class StudioDB extends Dexie {
   favorites!: Table<FavoriteRecord, string>
   collections!: Table<StemCollection, string>
   pqKeys!: Table<PqKeyRecord, string>
+  smartAccounts!: Table<SmartAccountRecord, string>
+  agentSessions!: Table<AgentSessionRecord, string>
 
   constructor(suffix = '') {
     super('stemproof-standing' + suffix)
@@ -34,6 +37,10 @@ export class StudioDB extends Dexie {
     })
     this.version(4).stores({
       pqKeys: '&keyId, owner, networkId, registeredOnChain, createdAt',
+    })
+    this.version(5).stores({
+      smartAccounts: '&contractId, networkId, campaignId, status, expiresAt, createdAt',
+      agentSessions: '&sessionId, networkId, smartAccount, delegateId, active, expiresAt',
     })
   }
 }

@@ -66,6 +66,10 @@ const recovery = new Map([
   ['ASSET_MISMATCH', 'The settlement asset does not match the signed order or transfer events.'],
   ['ASSET_NOT_ALLOWED', 'The settlement asset is not allowlisted by the supplied trust policy.'],
   ['MUXED_PAYEE_MISMATCH', 'The CAP-84 W-address routing ID does not match the signed grant or transfer event.'],
+  ['DELEGATION_VALID', 'The CAP-0071 campaign smart-account authorization verified against the ledger payload.'],
+  ['DELEGATION_EXPIRED', 'The smart-account delegate grant or signature expiration ledger has passed.'],
+  ['DELEGATION_REVOKED', 'The smart-account delegate key was revoked before this settlement.'],
+  ['DELEGATION_CAP_EXCEEDED', 'The order amount exceeded the smart-account per-order limit or cumulative campaign spend cap.'],
 ])
 
 export function recoveryFor(reasons: string[]) {

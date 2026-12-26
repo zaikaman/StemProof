@@ -67,7 +67,28 @@ vi.mock('./campaignStore', () => ({
 vi.mock('./recoveryExport', () => ({ toBase64: mocks.toBase64 }))
 vi.mock('./store', () => ({ licenseStatus: () => ({ label: 'Active', tone: 'pass' }) }))
 vi.mock('../catalog/editions', () => ({ formats: { wav: 'WAV', mp3: 'MP3' } }))
+vi.mock('../orders/db', () => ({
+  db: {
+    smartAccounts: {
+      where: () => ({
+        equals: () => ({
+          filter: () => ({ toArray: async () => [] }),
+        }),
+      }),
+      put: async () => {},
+    },
+    agentSessions: {
+      get: async () => undefined,
+      put: async () => {},
+    },
+  },
+}))
 vi.mock('dexie', () => ({
+  Dexie: class {
+    version() {
+      return { stores: () => ({ upgrade: () => {} }) }
+    }
+  },
   liveQuery: (fn: () => Promise<unknown>) => ({
     subscribe(observer: { next: (value: unknown) => void; error: (error: unknown) => void }) {
       let active = true
