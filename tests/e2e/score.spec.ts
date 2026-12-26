@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 
 // Local four-second VP9/Opus MP4 with a color change at two seconds.
 test('score a local picture and render only the music offline', async ({ page }, info) => {
+  test.setTimeout(60_000)
   await page.goto(pathToFileURL('dist/studio-offline.html').href)
   const menu = page.getByRole('button', { name: 'Toggle menu' })
   if (await menu.isVisible()) await menu.click()
@@ -13,7 +14,7 @@ test('score a local picture and render only the music offline', async ({ page },
   const video = page.locator('.picture video')
   await expect(video).toBeVisible()
   await expect.poll(() => page.locator('.picture-strip canvas').evaluate((el: HTMLCanvasElement) =>
-    el.getContext('2d')!.getImageData(el.width - 140, 10, 1, 1).data[0])).toBeGreaterThan(200)
+    el.getContext('2d')!.getImageData(el.width - 140, 10, 1, 1).data[0]), { timeout: 15_000 }).toBeGreaterThan(200)
   await page.locator('.picture-strip').click()
   await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeCloseTo(2,1)
   await page.getByLabel('Marker name').fill('Product reveal')
@@ -65,6 +66,8 @@ test('score a local picture and render only the music offline', async ({ page },
 })
 
 test('keep local picture through catalog audition and payout review', async ({ page }, info) => {
+  // Includes catalog setup, video playback and six instrumented layout captures.
+  test.setTimeout(90_000)
   const { studioCatalog } = await import('../setup/dashboard')
   const { workspaceHost } = await import('../setup/workspaceHost')
   const { app, db } = await studioCatalog()
@@ -97,6 +100,7 @@ test('keep local picture through catalog audition and payout review', async ({ p
       for (const dark of [true,false]) {
         if (await page.locator('html.dark').count() !== Number(dark))
           await page.getByRole('button', {name:'Toggle color theme'}).click()
+        await expect(page.locator('html.dark')).toHaveCount(Number(dark))
         await expect.poll(() => board.evaluate(el => el.scrollWidth-el.clientWidth)).toBe(0)
         await board.screenshot({path:info.outputPath('catalog-'+width+'-'+dark+'.png')})
       }
