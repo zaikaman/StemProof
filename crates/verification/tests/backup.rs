@@ -44,4 +44,7 @@ fn sidecar_never_overrides() {
     let len = (duplicate.len() - 8) as u32;
     duplicate[4..8].copy_from_slice(&len.to_le_bytes());
     test(&duplicate, Some(x), Status::Fail, "DUPLICATE_CHUNK");
+    let mut trailing = x.to_vec();
+    trailing.extend_from_slice(b"XXXX");
+    test(&clean, Some(&trailing), Status::Fail, "TRAILING_DATA");
 }

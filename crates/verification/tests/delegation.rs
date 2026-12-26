@@ -907,10 +907,8 @@ fn settlement_verify_licenses_detail_accepts_live_testnet_x402_delegation() {
     use stemproof_package::grant::Item;
     use stemproof_package::scalars::{Decimal, Fixed};
 
-    let fixture: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../apps/workspace-service/test/x402-testnet.json"
-    ))
-    .unwrap();
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../../fixtures/receipts/x402-testnet.json")).unwrap();
     let capture = &fixture["capture"];
     let challenge = &fixture["challenge"];
     let bundle_bytes = serde_json::to_vec(&fixture["bundle"]).unwrap();
@@ -1044,6 +1042,92 @@ fn settlement_verify_licenses_detail_accepts_live_testnet_x402_delegation() {
     )
     .unwrap();
     assert_eq!(got_ledger, ledger);
+
+    // Pinned policy with a revoked delegate rejects the live delegated settlement.
+    let del_hex = fixture["delegate"].as_str().unwrap();
+    let (_, dummy_root) = p256_pair(5);
+    let revoked_policy_json = serde_json::json!({
+        "schema": "stemproof/policy/2",
+        "policyId": "25".repeat(32),
+        "issuedAt": "1",
+        "networkPassphrase": externalize_core::Network::TESTNET,
+        "epoch": challenge["epoch"],
+        "firstLedger": 1,
+        "lastLedger": ledger,
+        "protocol": 30,
+        "nativeSac": challenge["asset"],
+        "checkout": challenge["checkout"],
+        "deploymentWasmHash": "ab".repeat(32),
+        "validatorFileSha256": hex::encode(Sha256::digest(validators)),
+        "allowedAssets": [challenge["asset"]],
+        "signers": [],
+        "smartAccounts": [{
+            "contractId": account_str,
+            "rootPasskey": hex::encode(dummy_root),
+            "expiresAt": "9999999999",
+            "maxPerOrder": "100000000",
+            "spent": "0",
+            "cap": "1000000000",
+            "delegates": [{
+                "pubkey": del_hex,
+                "active": false,
+                "expiresAt": "9999999999",
+                "maxPerOrder": "100000000",
+                "spent": "0",
+                "cap": "1000000000"
+            }]
+        }]
+    })
+    .to_string();
+    let revoked_policy =
+        stemproof_verification::policy::read(revoked_policy_json.as_bytes(), validators).unwrap();
+    assert_eq!(
+        stemproof_verification::settlement::verify_licenses(
+            &order,
+            tx_hash,
+            &bundle_bytes,
+            &revoked_policy,
+            validators,
+        ),
+        Err("DELEGATION_REVOKED")
+    );
+
+    // Smart account envelope with SourceAccount credentials fails envelope::matches and smart_account_auth.
+    let mut source_auth_tx = tx.clone();
+    if let TransactionEnvelope::Tx(ref mut v1) = source_auth_tx {
+        let mut ops = v1.tx.operations.to_vec();
+        if let OperationBody::InvokeHostFunction(ref mut inv) = ops[0].body {
+            let mut auth = inv.auth.to_vec();
+            auth[0].credentials = SorobanCredentials::SourceAccount;
+            inv.auth = auth.try_into().unwrap();
+        }
+        v1.tx.operations = ops.try_into().unwrap();
+    }
+    assert!(envelope::smart_account_auth(&source_auth_tx).is_none());
+    assert!(!envelope::matches(
+        &order,
+        &source_auth_tx,
+        order.items[0].valid_from.0
+    ));
+
+    // Smart account envelope with G-account Address credentials returns None from smart_account_auth.
+    let mut g_auth_tx = tx.clone();
+    if let TransactionEnvelope::Tx(ref mut v1) = g_auth_tx {
+        let mut ops = v1.tx.operations.to_vec();
+        if let OperationBody::InvokeHostFunction(ref mut inv) = ops[0].body {
+            let mut auth = inv.auth.to_vec();
+            if let SorobanCredentials::Address(ref mut c)
+            | SorobanCredentials::AddressV2(ref mut c) = auth[0].credentials
+            {
+                c.address = ScAddress::Account(AccountId(PublicKey::PublicKeyTypeEd25519(
+                    Uint256([1; 32]),
+                )));
+            }
+            inv.auth = auth.try_into().unwrap();
+        }
+        v1.tx.operations = ops.try_into().unwrap();
+    }
+    assert!(envelope::smart_account_auth(&g_auth_tx).is_none());
 
     // Smart account envelope with mismatched host function fails envelope::matches.
     let mut wrong_fn_tx = tx;

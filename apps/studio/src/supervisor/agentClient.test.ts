@@ -1,15 +1,23 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  AgentHttpError,
   AmbiguousBroadcastError,
   assertChallengeWithinSession,
   encodeX402PaymentProof,
+  fetchAgentBudget,
+  fetchAgentProcurements,
   HumanApprovalRequiredError,
   loadAgentSessions,
   parseX402ChallengeHeader,
   pauseAgentDelegate,
   procureStemWithX402,
   QuarantinedDeliverableError,
+  resolveAssetSymbol,
+  saveAgentSession,
+  setAgentSessionActive,
+  submitQuarantineDecision,
+  verifyProcurementReceipt,
   X402_PROTOCOL,
   type X402Challenge,
 } from './agentClient'
@@ -242,5 +250,24 @@ describe('agentClient x402 parser and bounded retry handler', () => {
     )
     const unauthPause = vi.fn(async () => new Response('', { status: 403 }))
     await expect(pauseAgentDelegate(session.smartAccount, session.delegateId, false, signal, unauthPause)).rejects.toThrow(/owner/i)
+
+    // 7. Additional API client helpers and asset resolution
+    expect(resolveAssetSymbol('CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC')).toBe('XLM')
+    expect(resolveAssetSymbol('CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA')).toBe('USDC')
+    await saveAgentSession(session)
+    await setAgentSessionActive(session.sessionId, false)
+    expect((await db.agentSessions.get(session.sessionId))?.active).toBe(false)
+
+    const okJson = (data: unknown) => vi.fn(async () => new Response(JSON.stringify(data), { status: 200 }))
+    expect((await fetchAgentBudget(session.smartAccount, session.delegateId, signal, okJson({ remainingCapUnits: '50' }))).remainingCapUnits).toBe('50')
+    expect(await fetchAgentProcurements(session.smartAccount, session.delegateId, signal, okJson({ procurements: [{ procurementId: 'p1' }] }))).toEqual([{ procurementId: 'p1' }])
+    expect((await verifyProcurementReceipt('p1', signal, okJson({ state: 'approved' }))).state).toBe('approved')
+    expect((await submitQuarantineDecision('p1', 'hold', 'note', signal, okJson({ state: 'quarantined' }))).state).toBe('quarantined')
+
+    const errJson = (status: number) => vi.fn(async () => new Response(JSON.stringify({ error: 'boom' }), { status }))
+    await expect(fetchAgentBudget(session.smartAccount, session.delegateId, signal, errJson(500))).rejects.toBeInstanceOf(AgentHttpError)
+    await expect(fetchAgentProcurements(session.smartAccount, session.delegateId, signal, errJson(401))).rejects.toBeInstanceOf(AgentHttpError)
+    await expect(verifyProcurementReceipt('p1', signal, errJson(404))).rejects.toBeInstanceOf(AgentHttpError)
+    await expect(submitQuarantineDecision('p1', 'request_replacement', 'bad', signal, errJson(409))).rejects.toThrow(/decision/)
   })
 })

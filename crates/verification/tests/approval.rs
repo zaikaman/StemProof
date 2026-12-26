@@ -145,6 +145,11 @@ fn tampering_signatures_or_receipt_fields_fails_closed() {
 
     // Invalid service signature.
     let (mut body, _) = receipt("approved", &browser, &service);
+    body["serviceSignature"] = json!("zz");
+    assert_eq!(
+        approval::check(body.to_string().as_bytes(), &keys, None).unwrap()["service"],
+        "fail"
+    );
     body["serviceSignature"] = json!("00".repeat(64));
     let result = approval::check(body.to_string().as_bytes(), &keys, None).unwrap();
     assert_eq!(result["service"], "fail");

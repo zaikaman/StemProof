@@ -680,6 +680,98 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
     const shared = { ...policy, delegatePausedAt: null, accountSpentUnits: '75', delegateBudgetCap: '40', spentUnits: '5' }
     expect(evaluateDelegatePolicy(shared)).toMatchObject({ allowed: true, remainingCapUnits: '25' })
     expect(evaluateDelegatePolicy({ ...shared, spentUnits: '34' })).toMatchObject({ allowed: false, remainingCapUnits: '6' })
+
+    // Exercise every evaluateDelegatePolicy rejection branch.
+    const active = { ...policy, delegatePausedAt: null }
+    expect(evaluateDelegatePolicy({ ...active, accountStatus: 'expired' })).toMatchObject({ reason: 'account_inactive' })
+    expect(evaluateDelegatePolicy({ ...active, accountExpiresAt: new Date(Date.now() - 1000).toISOString() })).toMatchObject({ reason: 'account_inactive' })
+    expect(evaluateDelegatePolicy({ ...active, delegateRole: 'editor' })).toMatchObject({ reason: 'delegate_revoked' })
+    expect(evaluateDelegatePolicy({ ...active, delegateRevokedAt: new Date().toISOString() })).toMatchObject({ reason: 'delegate_revoked' })
+    expect(evaluateDelegatePolicy({ ...active, delegateExpiresAt: new Date(Date.now() - 1000).toISOString() })).toMatchObject({ reason: 'delegate_expired' })
+    expect(evaluateDelegatePolicy({ ...active, privateOffer: true })).toMatchObject({ reason: 'private_offer' })
+    expect(evaluateDelegatePolicy({ ...active, rightsEscalation: true })).toMatchObject({ reason: 'rights_escalation' })
+    expect(evaluateDelegatePolicy({ ...active, requestedRightsMask: 0 })).toMatchObject({ reason: 'rights_mask_mismatch' })
+    expect(evaluateDelegatePolicy({ ...active, requestedAmountUnits: '80' })).toMatchObject({ reason: 'over_per_order_cap' })
+  }, 30000)
+
+  it('covers route validation, offerings, filtering, and decision edge cases', async () => {
+    const { pg, sql } = await setupDb()
+    try {
+      const { ownerToken, smartAccount, delegateId, asset, payee } = await seedAccountAndDelegate(sql)
+      const strangerToken = await createSession(sql, Keypair.random().publicKey())
+      const app = new Hono()
+      app.route(
+        '/api/v4/agent-pay',
+        agentPayRoutes(sql, {
+          scope: {
+            origin: 'https://stemproof.vercel.app',
+            networkId: ARRANGEMENT_V4_PQ.networkId,
+            epoch: ARRANGEMENT_V4_PQ.epoch,
+          },
+          checkoutContract: ARRANGEMENT_V4_PQ.checkout,
+          nativeSac: ARRANGEMENT_V4_PQ.nativeSac,
+        }),
+      )
+      const headers = { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' }
+      const sHeaders = { Authorization: `Bearer ${strangerToken}`, 'Content-Type': 'application/json' }
+
+      // GET /offerings
+      expect((await app.request('/api/v4/agent-pay/offerings')).status).toBe(401)
+      expect((await app.request('/api/v4/agent-pay/offerings', { headers })).status).toBe(200)
+
+      // GET /budget/:sa/:del 400 and 404
+      expect((await app.request('/api/v4/agent-pay/budget/bad/bad', { headers })).status).toBe(400)
+      const unknownSa = StrKey.encodeContract(createHash('sha256').update('no-sa').digest())
+      expect((await app.request(`/api/v4/agent-pay/budget/${unknownSa}/${randomUUID()}`, { headers })).status).toBe(404)
+
+      // POST /pause 400 and 404
+      expect((await app.request('/api/v4/agent-pay/delegates/bad/bad/pause', { method: 'POST', headers, body: '{}' })).status).toBe(400)
+      expect((await app.request(`/api/v4/agent-pay/delegates/${smartAccount}/${delegateId}/pause`, { method: 'POST', headers, body: '{"paused":"yes"}' })).status).toBe(400)
+      expect((await app.request(`/api/v4/agent-pay/delegates/${unknownSa}/${randomUUID()}/pause`, { method: 'POST', headers, body: '{"paused":true}' })).status).toBe(404)
+
+      // GET /procurements filtering & 400
+      expect((await app.request('/api/v4/agent-pay/procurements?smartAccount=bad', { headers })).status).toBe(400)
+      expect((await app.request(`/api/v4/agent-pay/procurements?smartAccount=${smartAccount}&delegateId=${delegateId}`, { headers })).status).toBe(200)
+      expect((await app.request('/api/v4/agent-pay/procurements/not-a-uuid', { headers })).status).toBe(400)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${randomUUID()}`, { headers })).status).toBe(404)
+
+      // POST /procure validation errors
+      expect((await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: 'not-json' })).status).toBe(400)
+      expect((await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: '{}' })).status).toBe(400)
+      const base = {
+        smartAccount,
+        delegateId,
+        stemId: 'stem-val',
+        idempotencyKey: 'val-1',
+        asset,
+        amountUnits: '10000000',
+        payee,
+        requiredRightsMask: 1,
+        orderDigest: '77'.repeat(32),
+      }
+      expect((await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify({ ...base, smartAccount: unknownSa }) })).status).toBe(404)
+      expect((await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify({ ...base, delegateId: randomUUID() }) })).status).toBe(404)
+      expect((await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify({ ...base, asset: TESTNET_USDC.contractId }) })).status).toBe(400)
+
+      // Create an awaiting_human row, inspect GET /:id (403/200), decision (400/404/403/200 hold/refuse/409)
+      const escRes = await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ ...base, idempotencyKey: 'val-esc', privateOffer: true }),
+      })
+      expect(escRes.status).toBe(409)
+      const escId = (await escRes.json()).procurementId as string
+      expect((await app.request(`/api/v4/agent-pay/procurements/${escId}`, { headers: sHeaders })).status).toBe(403)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${escId}`, { headers })).status).toBe(200)
+      expect((await app.request('/api/v4/agent-pay/procurements/bad/decision', { method: 'POST', headers, body: '{}' })).status).toBe(400)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${escId}/decision`, { method: 'POST', headers, body: '{}' })).status).toBe(400)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${randomUUID()}/decision`, { method: 'POST', headers, body: '{"decision":"hold"}' })).status).toBe(404)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${escId}/decision`, { method: 'POST', headers: sHeaders, body: '{"decision":"hold"}' })).status).toBe(403)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${escId}/decision`, { method: 'POST', headers, body: '{"decision":"hold"}' })).status).toBe(200)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${escId}/decision`, { method: 'POST', headers, body: '{"decision":"refuse"}' })).status).toBe(409)
+    } finally {
+      await pg.close()
+    }
   }, 30000)
 })
 

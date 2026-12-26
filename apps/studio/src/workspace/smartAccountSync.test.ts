@@ -1,0 +1,232 @@
+// @vitest-environment happy-dom
+import 'fake-indexeddb/auto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PayoutWallet } from '@stemproof/stellar'
+import type {
+  AgentSessionRecord,
+  SmartAccountDelegateRecord,
+  SmartAccountRecord,
+} from '../../../../packages/stellar/src/smartAccountWallet'
+import * as catalogApi from '../catalog/api'
+import { db } from '../orders/db'
+import {
+  autoSyncAgentSession,
+  ensureDelegateSynced,
+  ensureSmartAccountSynced,
+  reconcileSmartAccountWithBackend,
+} from './smartAccountSync'
+
+function makeWallet(account = 'GAAIUTEIKAZCGII5HL64DBNGLANEQMOX7WZWNBBGARGBW57WXR4WJOIN'): PayoutWallet {
+  return {
+    account,
+    walletId: 'session',
+    walletName: 'Test Wallet',
+    sign: async (x) => x,
+    disconnect: async () => {},
+    signMessage: async () => 'aa'.repeat(64),
+    signApproval: async () => 'aa'.repeat(64),
+  }
+}
+
+function makeDelegate(overrides: Partial<SmartAccountDelegateRecord> = {}): SmartAccountDelegateRecord {
+  return {
+    id: 'local-del-1',
+    delegatePubkey: '11'.repeat(32),
+    role: 'supervisor_agent',
+    maxPerOrder: '100000000',
+    budgetCap: '200000000',
+    spent: '0',
+    requiredRightsMask: 1,
+    humanApprovalRequiredForPrivate: true,
+    expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    active: true,
+    nonce: '1',
+    revokedAt: null,
+    ...overrides,
+  }
+}
+
+function makeAccount(owner: string, delegates: SmartAccountDelegateRecord[] = [makeDelegate()]): SmartAccountRecord {
+  return {
+    contractId: 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S',
+    ownerWallet: owner,
+    campaignId: 'campaign-abc',
+    credentialId: 'cred-1',
+    rootPubkeyHex: '04' + 'ab'.repeat(64),
+    asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+    budgetCap: '500000000',
+    maxPerOrder: '100000000',
+    expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    status: 'active',
+    delegates,
+    createdAt: new Date().toISOString(),
+  }
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+describe('smartAccountSync', () => {
+  beforeEach(async () => {
+    await db.smartAccounts.clear()
+    await db.agentSessions.clear()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('rejects wallets without signApproval', async () => {
+    const wallet: PayoutWallet = {
+      account: 'GAAIUTEIKAZCGII5HL64DBNGLANEQMOX7WZWNBBGARGBW57WXR4WJOIN',
+      walletId: 'session',
+      walletName: 'Read-only',
+      sign: async (x) => x,
+      disconnect: async () => {},
+    }
+    const acct = makeAccount(wallet.account)
+    expect((await ensureSmartAccountSynced(wallet, acct)).ok).toBe(false)
+    expect((await ensureDelegateSynced(wallet, acct, acct.delegates[0]!)).ok).toBe(false)
+  })
+
+  it('syncs accounts and handles 409 already registered and errors', async () => {
+    vi.spyOn(catalogApi, 'authorize').mockResolvedValue({ nonceId: 'n1', signature: 'aa'.repeat(64) } as never)
+    const wallet = makeWallet()
+    const acct = makeAccount(wallet.account)
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n1', challengeText: 'challenge' })
+      return jsonResponse({ ok: true }, 201)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await ensureSmartAccountSynced(wallet, acct)).toEqual({ ok: true, status: 201 })
+
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n2', challengeText: 'challenge' })
+      return jsonResponse({ error: 'Smart account already registered' }, 409)
+    })
+    expect(await ensureSmartAccountSynced(wallet, { ...acct, campaignId: 'ff'.repeat(32) })).toEqual({ ok: true, status: 409 })
+
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n3', challengeText: 'challenge' })
+      return jsonResponse({ error: 'Bad request' }, 400)
+    })
+    expect(await ensureSmartAccountSynced(wallet, acct)).toEqual({ ok: false, status: 400, error: 'Bad request' })
+  })
+
+  it('syncs delegates and reconciles canonical server UUIDs into IndexedDB', async () => {
+    const wallet = makeWallet()
+    const localDel = makeDelegate({ id: 'local-del-1', delegatePubkey: '11'.repeat(32) })
+    const revokedDel = makeDelegate({ id: 'revoked-del', revokedAt: new Date().toISOString(), active: false })
+    const acct = makeAccount(wallet.account, [localDel, revokedDel])
+    const session: AgentSessionRecord = {
+      sessionId: localDel.id,
+      smartAccount: acct.contractId,
+      delegateId: localDel.id,
+      delegatePubkey: localDel.delegatePubkey,
+      role: 'supervisor_agent',
+      campaignId: acct.campaignId,
+      asset: acct.asset,
+      budgetCap: acct.budgetCap,
+      maxPerOrder: acct.maxPerOrder,
+      requiredRightsMask: 1,
+      expiresAt: acct.expiresAt,
+      createdAt: acct.createdAt,
+    }
+    await db.smartAccounts.put(acct)
+    await db.agentSessions.put(session)
+
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n1', challengeText: 'challenge' })
+      if (url.includes('/delegates') && init?.method === 'POST') return jsonResponse({ id: 'server-del-99' }, 201)
+      if (url.includes('/smart-accounts/')) {
+        return jsonResponse({
+          contractId: acct.contractId,
+          delegates: [{ id: 'server-del-99', delegatePubkey: localDel.delegatePubkey, revokedAt: null, active: true }],
+        })
+      }
+      return jsonResponse({}, 404)
+    }))
+
+    expect(await ensureDelegateSynced(wallet, acct, localDel)).toEqual({
+      ok: true,
+      status: 200,
+      serverDelegateId: 'server-del-99',
+    })
+
+    const rec = await reconcileSmartAccountWithBackend(wallet, acct)
+    expect(rec.sessionUpdated).toBe(true)
+    expect(rec.account.delegates[0]!.id).toBe('server-del-99')
+    expect(await db.agentSessions.get('server-del-99')).toBeTruthy()
+    expect(await db.agentSessions.get('local-del-1')).toBeUndefined()
+
+    const auto = await autoSyncAgentSession(wallet, session)
+    expect(auto?.delegateId).toBe('server-del-99')
+  })
+
+  it('autoSyncAgentSession falls back to local DB and returns null when missing', async () => {
+    vi.spyOn(catalogApi, 'authorize').mockResolvedValue({ nonceId: 'n1', signature: 'aa'.repeat(64) } as never)
+    const wallet = makeWallet()
+    const acct = makeAccount(wallet.account)
+    const session: AgentSessionRecord = {
+      sessionId: 'missing-1',
+      smartAccount: acct.contractId,
+      delegateId: 'missing-1',
+      delegatePubkey: '99'.repeat(32),
+      role: 'supervisor_agent',
+      campaignId: acct.campaignId,
+      asset: acct.asset,
+      budgetCap: acct.budgetCap,
+      maxPerOrder: acct.maxPerOrder,
+      requiredRightsMask: 1,
+      expiresAt: acct.expiresAt,
+      createdAt: acct.createdAt,
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({}, 404)))
+    expect(await autoSyncAgentSession(wallet, session)).toBeNull()
+
+    await db.smartAccounts.put(acct)
+    expect(await autoSyncAgentSession(wallet, session)).toBeNull()
+
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n1', challengeText: 'challenge' })
+      if (url.includes('/delegates') && init?.method === 'POST') return jsonResponse({ id: 'created-del-2' }, 201)
+      if (url.includes('/smart-accounts') && init?.method === 'POST') return jsonResponse({ ok: true }, 201)
+      return jsonResponse({}, 404)
+    }))
+    const localSession = { ...session, sessionId: acct.delegates[0]!.id, delegateId: acct.delegates[0]!.id, delegatePubkey: acct.delegates[0]!.delegatePubkey }
+    const synced = await autoSyncAgentSession(wallet, localSession)
+    expect(synced?.delegateId).toBe('created-del-2')
+
+    // Reconcile when server does not yet have the smart account at all (ensureSmartAccountSynced fails -> unchanged)
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n1', challengeText: 'challenge' })
+      if (url.includes('/smart-accounts/')) return jsonResponse({}, 404)
+      return jsonResponse({ error: 'nope' }, 500)
+    }))
+    const failedRec = await reconcileSmartAccountWithBackend(wallet, acct)
+    expect(failedRec.sessionUpdated).toBe(false)
+    expect(failedRec.account).toEqual(acct)
+
+    // EnsureDelegateSynced handles error JSON on POST /delegates
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n1', challengeText: 'challenge' })
+      if (url.includes('/delegates') && init?.method === 'POST') return jsonResponse({ error: 'bad del' }, 400)
+      if (url.includes('/smart-accounts/')) return jsonResponse({ contractId: acct.contractId, delegates: [] })
+      return jsonResponse({}, 404)
+    }))
+    expect(await ensureDelegateSynced(wallet, acct, acct.delegates[0]!)).toEqual({
+      ok: false,
+      status: 400,
+      error: 'bad del',
+    })
+  })
+})

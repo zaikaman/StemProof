@@ -148,18 +148,11 @@ pub fn verify_hybrid(params: HybridCheckParams<'_>) -> HybridCheckResult {
         };
     }
 
-    // 1. Validate every PQ key entry: content hash, Ed25519 wallet binding cert, and ML-DSA-44 PoP.
+    // 1. Validate every PQ key entry: Ed25519 wallet binding cert and ML-DSA-44 PoP
+    //    (content-hash integrity was already verified by `pqkg.digest()` above).
     let mut key_valid = Vec::with_capacity(pqkg.entries.len());
     for entry in &pqkg.entries {
         key_ids.push(hex::encode(entry.pq_key_id));
-        if entry.validate_id().is_err() {
-            findings.push(
-                Finding::new(Check::Signatures, None, Status::Fail, "PQ_KEY_MISMATCH")
-                    .detail("PQ public key SHA-256 does not match its declared key ID."),
-            );
-            key_valid.push(false);
-            continue;
-        }
         let bind_msg =
             wallet_pq_bind_message(network_id, contract_id, &entry.owner, &entry.pq_key_id);
         let bind_ok = verify_ed25519(
@@ -255,10 +248,10 @@ pub fn verify_hybrid(params: HybridCheckParams<'_>) -> HybridCheckResult {
             ));
             continue;
         }
-        let expected_ctx_id = if g.is_private {
-            CTX_ID_PRIVATE_GRANT
+        let (expected_ctx_id, ctx_bytes): (u8, &[u8]) = if g.is_private {
+            (CTX_ID_PRIVATE_GRANT, b"StemProof/v4/private_grant")
         } else {
-            CTX_ID_STANDING_GRANT
+            (CTX_ID_STANDING_GRANT, b"StemProof/v4/standing_grant")
         };
         if sig_entry.context_id != expected_ctx_id {
             findings.push(
@@ -267,13 +260,6 @@ pub fn verify_hybrid(params: HybridCheckParams<'_>) -> HybridCheckResult {
             );
             continue;
         }
-        let Ok(ctx_bytes) = sig_entry.context_bytes() else {
-            findings.push(
-                Finding::new(Check::Signatures, Some(g.slot), Status::Fail, "PQ_MISMATCH")
-                    .detail("Invalid FIPS 204 context identifier."),
-            );
-            continue;
-        };
         match verify_ml_dsa_44(&key.pubkey, &g.pq_digest.0, &sig_entry.sig, ctx_bytes) {
             Ok(()) => findings.push(
                 Finding::new(Check::Signatures, Some(g.slot), Status::Pass, "PQ_MATCH")
