@@ -162,6 +162,12 @@ try {
       },
     )
   }
+  const musicianPage = resume ? null : await open(true)
+  if (musicianPage) {
+    await musicianPage.goto(origin + '/#dashboard')
+    await button('Enable encrypted offers').click()
+    await button('Encrypted offers enabled').waitFor()
+  }
   const producer = await open(false)
   if (!resume) {
     await button('Browse recordings').click()
@@ -170,7 +176,7 @@ try {
       const row = dialog.locator('.ar-record').filter({ has: page.getByText(title, { exact: true }) })
       const selected =
         title === 'Test pianist' ? dialog.locator('.ar-record').filter({ hasText: title }) : row
-      await selected.getByRole('button', { name: 'Add preview' }).click()
+      await selected.getByRole('button', { name: 'Add to mix' }).click()
       await expect(selected).toContainText('In mix')
     }
     await button('Back to mix').click()
@@ -207,8 +213,8 @@ try {
     if (!live) await inspect('request')
     await button('Send request').click()
     await page.getByText(/Request sent/).waitFor()
-    await open(true)
-    await page.goto(origin + '/#dashboard')
+    page = musicianPage
+    await page.reload()
     const inbox = page.waitForRequest((r) => r.url() === origin + '/api/v3/permissions' && r.method() === 'POST')
     await button('Open private requests').click()
     assert.deepEqual(JSON.parse((await inbox).postDataJSON().payload), { kind: 'license_inbox', offset: 0 })

@@ -172,3 +172,18 @@ export async function snapshot(source: Review, inputSummary?: string) {
     ),
   })
 }
+
+export type { ConfidentialReport } from '../../../../sdk/report'
+import type { ConfidentialReport } from '../../../../sdk/report'
+
+export function confidentialRows(report: ConfidentialReport) {
+  const amount = report.status === 'pass' && report.amount ? report.amount.padStart(8,'0') : null
+  return [
+    ['Result', report.status.toUpperCase() + ' / ' + report.reason],
+    ['Payout', amount ? amount.slice(0,-7) + '.' + amount.slice(-7) + ' XLM' : 'Redacted'],
+    ['Proof system',report.proofSystem === 'UltraHonk-non-ZK'?'Historical / UltraHonk (non-ZK)':report.proofSystem],
+    ['Testnet ledger', String(report.ledger ?? 'Unverified')],
+    ['Transaction', report.tx], ['Order', report.orderId], ['Buyer', report.payer],
+    ['Musician', report.payee], ['Recording digest', report.source],
+  ].filter((row): row is [string,string] => !!row[1])
+}

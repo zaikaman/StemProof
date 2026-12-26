@@ -1,4 +1,5 @@
-import {OrderSummary} from './OrderSummary'
+import { ActionDialog } from '@stemproof/ui'
+import { OrderSummary } from './OrderSummary'
 import { RecordingCover } from './RecordingCover'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -283,4 +284,31 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
       </section>
     </>
   )
+}
+
+export function ViewKeyExport({ opening, orderId }: {opening: Uint8Array; orderId: string}) {
+  const [message, setMessage] = useState('')
+  async function copy() {
+    try {
+      const value=btoa(String.fromCharCode(...opening))
+      await navigator.clipboard.writeText(value)
+      setMessage('Copied. Clear the clipboard after sending it.')
+    } catch { setMessage('Clipboard unavailable. Download the key instead.') }
+  }
+  return <ActionDialog label="Export auditor view key" description="Share only with the intended auditor. This file reveals one payout. Send it separately from the receipt.">
+    <div className="conf-checkout">
+      <Fingerprint label="Order" value={orderId} />
+      <div className="conf-actions">
+        <button type="button" className="fc-btn fc-btn-primary" onClick={()=>download(orderId+'.spview',opening)}>Download .spview</button>
+        <button type="button" className="fc-btn fc-btn-secondary" onClick={()=>void copy()}>Copy key</button>
+        <button type="button" className="fc-btn fc-btn-secondary" onClick={async()=>{
+          try {
+            if(await navigator.clipboard.readText()===btoa(String.fromCharCode(...opening))) await navigator.clipboard.writeText('')
+            setMessage('The key is no longer on the clipboard.')
+          } catch {setMessage('Clear the clipboard manually in your device settings.')}
+        }}>Clear copied key</button>
+      </div>
+      <p role="status">{message}</p>
+    </div>
+  </ActionDialog>
 }

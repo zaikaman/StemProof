@@ -233,3 +233,28 @@ pub fn order_v4(
     }
     Ok(e.crypto().sha256(&b).to_bytes())
 }
+#[cfg(any(test, feature = "confidential"))]
+pub fn order_v4_mode(
+    e: &Env,
+    asset: &Address,
+    payer: &Address,
+    id: &BytesN<32>,
+    items: &Vec<StandingItemV4>,
+    mode: u32,
+) -> Result<BytesN<32>, Error> {
+    let mut b = Bytes::from_slice(e, b"StemProof/v4/order\0");
+    for v in [
+        e.ledger().network_id(),
+        contract_id(&e.current_contract_address())?,
+        contract_id(asset)?,
+    ] {
+        b.append(v.as_bytes())
+    }
+    b.extend_from_slice(&mode.to_be_bytes());
+    b.append(payer_bytes(payer)?.as_bytes());
+    b.append(id.as_bytes());
+    for x in items.iter() {
+        b.append(item_v4(e, &standing_grant_v4(e, asset, &x)?, &x).as_bytes())
+    }
+    Ok(e.crypto().sha256(&b).to_bytes())
+}

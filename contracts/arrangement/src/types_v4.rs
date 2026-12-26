@@ -33,6 +33,7 @@ pub enum Key {
     Order(Address, BytesN<32>),
 }
 
+macro_rules! checkout_errors { ($($extra:tt)*) => {
 #[contracterror]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
@@ -52,4 +53,10 @@ pub enum Error {
     PqKeyNotFound = 13,
     PqKeyMismatch = 14,
     PqSignatureInvalid = 15,
+    $($extra)*
 }
+}; }
+#[cfg(any(test, feature = "confidential"))]
+checkout_errors!(ConfidentialProofInvalid = 16,);
+#[cfg(not(any(test, feature = "confidential")))]
+checkout_errors!();

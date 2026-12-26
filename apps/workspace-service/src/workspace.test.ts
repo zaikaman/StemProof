@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, confidentialProfile, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 
 const mocks = vi.hoisted(() => ({
   apps: [] as Array<{
@@ -61,6 +61,7 @@ beforeEach(() => {
     const handlers: Record<string, (c: unknown) => unknown> = {}
     const app = {
       handlers,
+      put: vi.fn(),
       post: vi.fn((path: string, handler: (c: unknown) => unknown) => {
         handlers[path] = handler
       }),
@@ -105,6 +106,10 @@ describe('workspace service composition', () => {
       checkout: ARRANGEMENT.checkout,
     }, undefined)
     expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(5, sql, 'https://origin.test', signal, {
+      profile: confidentialProfile.epoch,
+      checkout: confidentialProfile.checkout,
+    }, undefined)
+    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(6, sql, 'https://origin.test', signal, {
       profile: ARRANGEMENT_V4_SA.epoch,
       checkout: ARRANGEMENT_V4_SA.checkout,
     }, undefined)
@@ -170,7 +175,11 @@ describe('workspace service composition', () => {
     expect(mocks.collectors[1]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[2]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[3]!.fetch).toHaveBeenCalledTimes(1)
+    expect(
+      await (await receipts(context('https://origin.test/v1/receipts/p/x', confidentialProfile.epoch)) as Response).text(),
+    ).toBe('collector:/v1/receipts/p/x')
     expect(mocks.collectors[4]!.fetch).toHaveBeenCalledTimes(1)
+    expect(mocks.collectors[5]!.fetch).toHaveBeenCalledTimes(1)
   })
 
   it('skips demo seeding on mainnet schema-only mode and refuses mainnet seed attempts', async () => {

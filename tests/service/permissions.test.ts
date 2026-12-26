@@ -8,6 +8,7 @@ import { catalog } from '../../apps/workspace-service/src/catalog.ts'
 import { dashboardCatalog } from '../setup/dashboard'
 import { encodePcmWav } from '../setup/audio-fixtures'
 
+import { newDevice, channel } from '../../packages/stellar/src/negotiation.ts'
 const hash = () => randomBytes(32).toString('hex')
 const hex = (v: Uint8Array) => Buffer.from(v).toString('hex')
 
@@ -23,7 +24,9 @@ test('only the musician can issue a campaign grant and only its buyer can retrie
     const payload = JSON.stringify({ kind, ...data })
     const resourceId = createHash('sha256').update(payload).digest('hex')
     const wallet = pair.publicKey()
-    const { nonceId, challengeText } = await (await post('auth/nonce', { wallet, action: kind, resourceId, payloadDigest: resourceId })).json()
+    const { nonceId, challengeText } = await (
+      await post('auth/nonce', { wallet, action: kind, resourceId, payloadDigest: resourceId })
+    ).json()
     return { wallet, nonceId, signature: hex(pair.signMessage(Buffer.from(challengeText))), payload }
   }
   async function send(pair: Keypair, kind: string, data: object) {
@@ -75,15 +78,44 @@ test('only the musician can issue a campaign grant and only its buyer can retrie
       recipientId: hash(),
       commitment: hash(),
     }
-    const proof = await authorize(buyer, 'license_request', { request })
+    const makeDevice = (k: Keypair) =>
+      newDevice(k.publicKey(), async (text) => hex(k.signMessage(Buffer.from(text))))
+    const alice = await makeDevice(artist)
+    const bob = await makeDevice(buyer)
+    const keys = { buyerKey: bob.binding, artistKey: alice.binding }
+    const outgoing = await channel(bob, buyer.publicKey(), artist.publicKey(), keys)
+    const incoming = await channel(alice, buyer.publicKey(), artist.publicKey(), keys)
+    expect((await send(artist, 'license_inbox', { offset: 0, publish: alice.binding })).status).toBe(200)
+    const directory = '/api/v2/permissions/key/'
+    expect(await (await app.request(directory + artist.publicKey())).json()).toEqual(alice.binding)
+    expect(await (await app.request(directory + other.publicKey())).json()).toBeNull()
+    expect((await send(artist, 'license_inbox', { offset: 0, publish: bob.binding })).status).toBe(400)
+    await expect(channel(bob, buyer.publicKey(), buyer.publicKey(), keys)).rejects.toThrow()
+    await expect(channel(bob, buyer.publicKey(), artist.publicKey(), { ...keys, artistKey: bob.binding })).rejects.toThrow()
+    await expect(newDevice(artist.publicKey(), async () => bob.binding.signature)).rejects.toThrow()
+    expect((await send(buyer, 'license_request', { request })).status).toBe(400)
+    const sealed = await outgoing.request(request)
+    for (const changed of [{ buyerKey: alice.binding }, { artistKey: bob.binding }]) {
+      const bad = await send(buyer, 'license_request', { request: { ...sealed, ...changed } })
+      expect(bad.status).toBe(400)
+    }
+    const proof = await authorize(buyer, 'license_request', { request: sealed })
     expect(
-      (await post('permissions', { ...proof, payload: proof.payload.replace('Summer', 'Winter') })).status,
+      (await post('permissions', { ...proof, payload: proof.payload.replace(sealed.campaignId, hash()) }))
+        .status,
     ).toBe(403)
     const response = await post('permissions', proof)
     expect(response.status).toBe(201)
     const { id } = await response.json()
     expect((await post('permissions', proof)).status).toBe(403)
-    expect((await send(buyer, 'license_request', { request })).status).toBe(409)
+    expect((await send(buyer, 'license_request', { request: await outgoing.request(request) })).status).toBe(
+      409,
+    )
+    expect(await incoming.read(sealed)).toEqual(request)
+    await expect(incoming.read({ ...sealed, stemId: crypto.randomUUID() })).rejects.toThrow()
+    await expect(
+      channel(await makeDevice(other), buyer.publicKey(), artist.publicKey(), keys),
+    ).rejects.toThrow()
     expect(await (await send(other, 'license_inbox', { stemId, offset: 0 })).json()).toEqual([])
     expect(await (await send(artist, 'license_inbox', { offset: 0 })).json()).toMatchObject([
       { id, status: 'pending' },
@@ -110,7 +142,10 @@ test('only the musician can issue a campaign grant and only its buyer can retrie
       { agreement: 'All uses' },
     ])
       expect(() => verify({}, change)).toThrow()
-    const offer = { proposal, signature }
+    const offer = {
+      proposal: await incoming.reply(id, sealed, proposal, permission.digest, false),
+      signature,
+    }
     expect(
       (
         await send(artist, 'license_reply', {
@@ -119,6 +154,13 @@ test('only the musician can issue a campaign grant and only its buyer can retrie
         })
       ).status,
     ).toBe(400)
+    const invalidSignature = hex(other.signMessage(Buffer.from('StemProof: sign permission\n' + permission.digest)))
+    expect((await send(artist, 'license_reply', {
+      id, offer: { ...offer, signature: invalidSignature },
+    })).status).toBe(400)
+    for (const change of [{ countered: true }, { digest: hash() }, { confidentialMode: true }]) {
+      await expect(outgoing.readReply(id, sealed, { ...offer.proposal, ...change })).rejects.toThrow()
+    }
     expect(await (await send(artist, 'license_reply', { id, offer })).json()).toMatchObject({
       status: 'accepted',
     })
@@ -126,7 +168,15 @@ test('only the musician can issue a campaign grant and only its buyer can retrie
     expect(await (await send(buyer, 'license_inbox', { offset: 0, stemId })).json()).toMatchObject([
       { signature, status: 'accepted' },
     ])
-    const next = await send(buyer, 'license_request', { request: { ...request, campaignId: hash() } })
+    const [stored] = await sql`select request,response from license_requests where id=${id}`
+    if (!stored) throw Error('Missing encrypted request')
+    expect(await outgoing.readReply(id, sealed, stored.response)).toEqual(proposal)
+    await expect(outgoing.readReply(crypto.randomUUID(), sealed, stored.response)).rejects.toThrow()
+    for (const secret of [agreement, proposal.price, request.label, request.salt])
+      expect(JSON.stringify(stored)).not.toContain(secret)
+    const next = await send(buyer, 'license_request', {
+      request: await outgoing.request({ ...request, campaignId: hash() }),
+    })
     const declined = await send(artist, 'license_reply', { id: (await next.json()).id, offer: null })
     expect(await declined.json()).toMatchObject({ status: 'declined' })
     const publicRows = await (await app.request('/api/v2/stems')).text()

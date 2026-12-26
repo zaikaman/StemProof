@@ -1,0 +1,17 @@
+{
+  "name": "@stemproof/testnet-transfer",
+  "private": true,
+  "type": "module",
+  "pnpm": {
+    "overrides": {
+      "@stellar/stellar-sdk@17.4.0>axios": "1.22.0"
+    }
+  },
+  "dependencies": {
+    "@aztec-foundation/bb.js": "6.1.0",
+    "@noble/curves": "2.2.0",
+    "@noir-lang/noir_js": "1.0.0",
+    "@stellar/stellar-sdk": "17.4.0",
+    "@zkpassport/poseidon2": "0.6.2"
+  }
+}

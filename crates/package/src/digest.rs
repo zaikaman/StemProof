@@ -111,6 +111,9 @@ pub fn item<I: OrderItems>(p: &Purchase<I>, x: &Item) -> Hash {
     )
 }
 pub fn order<I: OrderItems>(p: &Purchase<I>) -> Hash {
+    order_mode(p, 0)
+}
+pub fn order_mode<I: OrderItems>(p: &Purchase<I>, mode: u32) -> Hash {
     let mut items = Vec::new();
     for x in p.items.as_ref() {
         items.extend(item(p, x).0);
@@ -122,7 +125,7 @@ pub fn order<I: OrderItems>(p: &Purchase<I>) -> Hash {
                 &p.network_id.0,
                 &p.checkout.0,
                 &asset.0,
-                &0u32.to_be_bytes(),
+                &mode.to_be_bytes(),
                 &p.payer.0,
                 &p.order_id.0,
                 &items,

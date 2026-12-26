@@ -953,20 +953,26 @@ describe('Supervisor', () => {
     mocks.quoteMix.mockReturnValue({ due: [seededRow], reused: ['Bass'], single: ['Keys'], total: 10000000n, blocked: null, clips: projectSession.clips })
     mocks.hasDelegateKey.mockResolvedValue(false)
     render(<BuyHost />)
-    const buyBtn = await screen.findByRole('button', { name: /Buy with agent budget/i })
-    fireEvent.click(buyBtn)
+    // Session refresh can replace the button between attempts.
+    const buy = async () => {
+      const button = await waitFor(() => {
+        const current = screen.getByRole<HTMLButtonElement>('button', { name: /Buy with agent budget/i })
+        expect(current.disabled).toBe(false)
+        return current
+      })
+      fireEvent.click(button)
+    }
+    await buy()
     expect(await screen.findByText(/No browser signing key/i)).toBeTruthy()
 
     mocks.hasDelegateKey.mockResolvedValue(true)
     mocks.isContractAllowed.mockResolvedValueOnce(false)
-    await waitFor(() => expect((buyBtn as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(buyBtn)
+    await buy()
     expect(await screen.findByText(/older checkout allowlist/i)).toBeTruthy()
 
     // No matching offering
     authedFetch.mockResolvedValueOnce(new Response(JSON.stringify({ offerings: [] }), { status: 200 }))
-    await waitFor(() => expect((buyBtn as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(buyBtn)
+    await buy()
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
 
     // Full happy-path delegated x402 purchase (402 -> settle -> 200 approved -> #library)
@@ -1026,8 +1032,7 @@ describe('Supervisor', () => {
       }
       return new Response(JSON.stringify({ procurements: [] }), { status: 200 })
     })
-    await waitFor(() => expect((buyBtn as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(buyBtn)
+    await buy()
     await waitFor(() => expect(mocks.submitDelegatedCheckoutV4).toHaveBeenCalled())
     await waitFor(() => expect(location.hash).toBe('#library'))
 

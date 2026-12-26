@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod confidential;
 pub mod digest;
 pub mod edition;
 pub mod evidence;

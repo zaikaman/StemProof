@@ -67,6 +67,7 @@ export default defineConfig({
       { extends: true, test: { ...shared, name: 'service', include: [
         '{apps/receipt-service,tests/service}/**/*.test.{ts,tsx}',
         'apps/workspace-service/test/agentPay.test.ts',
+        'apps/workspace-service/test/permissions.test.ts',
       ] } },
       { extends: true, test: { ...shared, name: 'replay',
         include: ['{apps,packages,tests}/**/*.test.{ts,tsx}'],

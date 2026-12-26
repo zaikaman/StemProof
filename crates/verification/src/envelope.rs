@@ -72,6 +72,13 @@ pub fn invocation_for<I: stemproof_package::grant::OrderItems>(
     p: &Purchase<I>,
     payer_is_contract: bool,
 ) -> InvokeHostFunctionOp {
+    build_invocation(p, payer_is_contract, None)
+}
+fn build_invocation<I: stemproof_package::grant::OrderItems>(
+    p: &Purchase<I>,
+    payer_is_contract: bool,
+    conf: Option<&[u8]>,
+) -> InvokeHostFunctionOp {
     let payer = if payer_is_contract {
         ScVal::Address(ScAddress::Contract(contract(p.payer.0)))
     } else {
@@ -83,7 +90,7 @@ pub fn invocation_for<I: stemproof_package::grant::OrderItems>(
     if let Some(asset) = p.asset {
         args.extend([
             ScVal::Address(ScAddress::Contract(contract(asset.0))),
-            ScVal::U32(0),
+            ScVal::U32(u32::from(conf.is_some())),
         ]);
     }
     args.push(ScVal::Vec(Some(ScVec(items.try_into().unwrap()))));
@@ -91,7 +98,7 @@ pub fn invocation_for<I: stemproof_package::grant::OrderItems>(
         let keys: Vec<_> = p.inline_pq_keys.iter().map(|k| bytes(&k.0)).collect();
         args.extend([
             ScVal::Vec(Some(ScVec(keys.try_into().unwrap()))),
-            ScVal::Void,
+            conf.map_or(ScVal::Void, bytes),
             ScVal::Void,
         ]);
     }
@@ -109,11 +116,15 @@ pub fn invocation_for<I: stemproof_package::grant::OrderItems>(
             auth(
                 call(
                     p.asset.unwrap_or(p.native_sac).0,
-                    "transfer",
+                    if conf.is_some() {
+                        "confidential_transfer"
+                    } else {
+                        "transfer"
+                    },
                     vec![
                         payer.clone(),
                         destination(x, true),
-                        i128::from(x.price.0).into(),
+                        conf.map_or_else(|| i128::from(x.price.0).into(), bytes),
                     ],
                 ),
                 vec![],
@@ -175,6 +186,14 @@ pub fn matches<I: stemproof_package::grant::OrderItems>(
     tx: &TransactionEnvelope,
     close: u64,
 ) -> bool {
+    matches_payload(p, tx, close, None)
+}
+pub(crate) fn matches_payload<I: stemproof_package::grant::OrderItems>(
+    p: &Purchase<I>,
+    tx: &TransactionEnvelope,
+    close: u64,
+    conf: Option<&[u8]>,
+) -> bool {
     let Some((env, _outer)) = unwrap_inner(tx) else {
         return false;
     };
@@ -185,6 +204,9 @@ pub fn matches<I: stemproof_package::grant::OrderItems>(
     let [op] = t.operations.as_slice() else {
         return false;
     };
+    if conf.is_some() && smart_account_auth(tx).is_some() {
+        return false;
+    }
     // Stellar Core permits equality at both time bounds (min_time <= close <= max_time).
     // Grant validity expiry (close < valid_until) is enforced independently in settlement.rs.
     let base_ok = !env.signatures.is_empty()
@@ -203,7 +225,7 @@ pub fn matches<I: stemproof_package::grant::OrderItems>(
     }
     // Classic Ed25519 G-account payer.
     if t.source_account == MuxedAccount::Ed25519(Uint256(p.payer.0))
-        && op.body == OperationBody::InvokeHostFunction(invocation(p))
+        && op.body == OperationBody::InvokeHostFunction(build_invocation(p, false, conf))
     {
         return true;
     }

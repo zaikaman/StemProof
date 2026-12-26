@@ -45,3 +45,17 @@ export interface Report {
   context: Context
   findings: Finding[]
 }
+
+/** Checks a Testnet settlement only. No campaign or audio verdict. */
+export interface ConfidentialReport {
+  proofSystem: 'UltraHonk-ZK' | 'UltraHonk-non-ZK' | null
+  status: Status
+  reason: 'CONFIDENTIAL_MATCH' | 'CONFIDENTIAL_MISMATCH' | 'VIEW_KEY_MISSING'
+  amount: string | null
+  orderId: string | null
+  tx: string | null
+  ledger: number | null
+  payer: string | null
+  payee: string | null
+  source: string | null
+}

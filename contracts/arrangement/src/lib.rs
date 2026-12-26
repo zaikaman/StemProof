@@ -3,6 +3,8 @@
 use soroban_sdk::{Address, BytesN, Env, Vec, contract, contractevent, contractimpl};
 #[cfg(any(test, feature = "v4-pq"))]
 mod assets;
+#[cfg(any(test, feature = "confidential"))]
+mod confidential;
 mod hash;
 #[cfg(any(test, feature = "v4-pq"))]
 mod pq_registry;
@@ -10,6 +12,8 @@ mod pq_registry;
 mod settle;
 #[cfg(test)]
 mod test_assets;
+#[cfg(test)]
+mod test_confidential;
 #[cfg(not(any(test, feature = "v4-pq")))]
 #[path = "../../checkout/src/types.rs"]
 mod types;
@@ -31,7 +35,29 @@ pub struct Settled {
 }
 #[contractimpl]
 impl Checkout {
-    #[cfg(any(test, feature = "v4-pq"))]
+    #[cfg(all(feature = "confidential", not(test)))]
+    pub fn __constructor(e: Env, native_sac: Address, token: Address) -> Result<(), Error> {
+        hash::contract_id(&native_sac)?;
+        hash::contract_id(&token)?;
+        if token == native_sac
+            || e.ledger().network_id()
+                != BytesN::from_array(
+                    &e,
+                    &[
+                        0xce, 0xe0, 0x30, 0x2d, 0x59, 0x84, 0x4d, 0x32, 0xbd, 0xca, 0x91, 0x5c,
+                        0x82, 0x03, 0xdd, 0x44, 0xb3, 0x3f, 0xbb, 0x7e, 0xdc, 0x19, 0x05, 0x1e,
+                        0xa3, 0x7a, 0xbe, 0xdf, 0x28, 0xec, 0xd4, 0x72,
+                    ],
+                )
+        {
+            return Err(Error::AssetNotAllowed);
+        }
+        let store = e.storage().instance();
+        store.set(&Key::Native, &native_sac);
+        store.set(&soroban_sdk::symbol_short!("conf"), &token);
+        Ok(())
+    }
+    #[cfg(any(test, all(feature = "v4-pq", not(feature = "confidential"))))]
     pub fn __constructor(e: Env, native_sac: Address, usdc_sac: Address) -> Result<(), Error> {
         hash::contract_id(&native_sac)?;
         hash::contract_id(&usdc_sac)?;
@@ -107,6 +133,18 @@ impl Checkout {
         zk_proof: Option<soroban_sdk::Bytes>,
     ) -> Result<BytesN<32>, Error> {
         payer.require_auth();
+        #[cfg(any(test, feature = "confidential"))]
+        if settlement_mode == 1 && zk_proof.is_none() {
+            return confidential::checkout(
+                &e,
+                &payer,
+                &order_id,
+                &asset,
+                &items,
+                &inline_pq_keys,
+                confidential_payload,
+            );
+        }
         if !e
             .storage()
             .instance()

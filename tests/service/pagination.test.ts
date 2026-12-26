@@ -7,6 +7,7 @@ import { catalog } from '../../apps/workspace-service/src/catalog.ts'
 import { dashboardCatalog, studioCatalog } from '../setup/dashboard.ts'
 import { encodePcmWav } from '../setup/audio-fixtures.ts'
 
+import { newDevice, channel } from '../../packages/stellar/src/negotiation.ts'
 const hash = () => randomBytes(32).toString('hex')
 const hex = (v: Uint8Array) => Buffer.from(v).toString('hex')
 
@@ -21,8 +22,8 @@ describe('Server-side API pagination', () => {
 
       // Moon Gate matches by genre and Last Train by tag.
       const japanese = await app.request('/api/v3/stems?q=japanese')
-      const matches = await japanese.json() as Array<{ id: string; genre: string }>
-      expect(new Set(matches.map(row => row.genre))).toEqual(new Set(['Japanese', 'City Pop']))
+      const matches = (await japanese.json()) as Array<{ id: string; genre: string }>
+      expect(new Set(matches.map((row) => row.genre))).toEqual(new Set(['Japanese', 'City Pop']))
       const page = await app.request('/api/v3/stems?q=japanese&limit=3')
       expect(page.headers.get('X-Total-Count')).toBe(String(matches.length))
       expect(await page.json()).toEqual(matches.slice(0, 3))
@@ -39,7 +40,7 @@ describe('Server-side API pagination', () => {
       expect(p2.headers.get('X-Total-Count')).toBe(String(all.length))
       const rows2 = (await p2.json()) as Array<{ id: string }>
       expect(rows2).toHaveLength(12)
-      expect([...rows1, ...rows2].map(row => row.id)).toEqual(all.slice(0, 24).map(row => row.id))
+      expect([...rows1, ...rows2].map((row) => row.id)).toEqual(all.slice(0, 24).map((row) => row.id))
 
       const lastOffset = Math.floor((all.length - 1) / 12) * 12
       const pLast = await app.request(`/api/v3/stems?limit=12&offset=${lastOffset}`)
@@ -97,7 +98,9 @@ describe('Server-side API pagination', () => {
         `
       }
 
-      const ordersPage1 = await app.request(`/api/v3/orders?payer=${encodeURIComponent(buyer)}&limit=2&offset=0`)
+      const ordersPage1 = await app.request(
+        `/api/v3/orders?payer=${encodeURIComponent(buyer)}&limit=2&offset=0`,
+      )
       expect(ordersPage1.status).toBe(200)
       expect(ordersPage1.headers.get('X-Total-Count')).toBe('5')
       expect(ordersPage1.headers.get('X-Has-More')).toBe('1')
@@ -105,7 +108,9 @@ describe('Server-side API pagination', () => {
       expect(ordersPage1Rows).toHaveLength(2)
       expect('campaign_label' in ordersPage1Rows[0]!).toBe(false)
 
-      const ordersPage3 = await app.request(`/api/v3/orders?payer=${encodeURIComponent(buyer)}&limit=2&offset=4`)
+      const ordersPage3 = await app.request(
+        `/api/v3/orders?payer=${encodeURIComponent(buyer)}&limit=2&offset=4`,
+      )
       expect(ordersPage3.status).toBe(200)
       expect(ordersPage3.headers.get('X-Total-Count')).toBe('5')
       expect(ordersPage3.headers.get('X-Has-More')).toBe('0')
@@ -127,9 +132,7 @@ describe('Server-side API pagination', () => {
       expect(BigInt(dash.totalEarnedStroops)).toBeGreaterThanOrEqual(100000000n)
       expect(dash.totalListingsCount).toBeGreaterThanOrEqual(1)
 
-      const profileRes = await app.request(
-        `/api/v3/musicians/${encodeURIComponent(payee)}?limit=1&offset=0`,
-      )
+      const profileRes = await app.request(`/api/v3/musicians/${encodeURIComponent(payee)}?limit=1&offset=0`)
       expect(profileRes.status).toBe(200)
       const totalActive = Number(profileRes.headers.get('X-Total-Count'))
       expect(totalActive).toBeGreaterThanOrEqual(1)
@@ -150,7 +153,9 @@ describe('Server-side API pagination', () => {
       const payload = JSON.stringify({ kind, ...data })
       const resourceId = createHash('sha256').update(payload).digest('hex')
       const wallet = pair.publicKey()
-      const { nonceId, challengeText } = await (await post('auth/nonce', { wallet, action: kind, resourceId, payloadDigest: resourceId })).json()
+      const { nonceId, challengeText } = await (
+        await post('auth/nonce', { wallet, action: kind, resourceId, payloadDigest: resourceId })
+      ).json()
       return { wallet, nonceId, signature: hex(pair.signMessage(Buffer.from(challengeText))), payload }
     }
     try {
@@ -174,7 +179,10 @@ describe('Server-side API pagination', () => {
       const digest = hex(wasm.licenseGrantDigest(Buffer.from(JSON.stringify(grant))))
       const grantSignature = hex(artist.signMessage(Buffer.from('StemProof: publish stem\n' + digest)))
       const form = new FormData()
-      form.set('metadata', JSON.stringify({ title: 'Loop', artistName: 'Art', agreement, grant, grantSignature }))
+      form.set(
+        'metadata',
+        JSON.stringify({ title: 'Loop', artistName: 'Art', agreement, grant, grantSignature }),
+      )
       form.set('audio', new File([new Uint8Array(audio)], 'loop.wav', { type: 'audio/wav' }))
       const { id: stemId } = await (await app.request('/api/v2/stems', { method: 'POST', body: form })).json()
 
@@ -185,6 +193,21 @@ describe('Server-side API pagination', () => {
         validUntil: grant.validUntil,
         agreement,
       }
+      const makeDevice = (k: Keypair) =>
+        newDevice(k.publicKey(), async (text) => hex(k.signMessage(Buffer.from(text))))
+      const alice = await makeDevice(artist)
+      const bob = await makeDevice(buyer)
+      const keys = { buyerKey: bob.binding, artistKey: alice.binding }
+      const outgoing = await channel(bob, buyer.publicKey(), artist.publicKey(), keys)
+
+      expect(
+        (
+          await post(
+            'permissions',
+            await auth(artist, 'license_inbox', { offset: 0, publish: alice.binding }),
+          )
+        ).status,
+      ).toBe(200)
       for (let i = 0; i < 3; i++) {
         const request = {
           stemId,
@@ -195,7 +218,10 @@ describe('Server-side API pagination', () => {
           recipientId: hash(),
           commitment: hash(),
         }
-        const created = await post('permissions', await auth(buyer, 'license_request', { request }))
+        const created = await post(
+          'permissions',
+          await auth(buyer, 'license_request', { request: await outgoing.request(request) }),
+        )
         expect(created.status).toBe(201)
         const { id } = await created.json()
         await post('permissions', await auth(artist, 'license_reply', { id, offer: null }))

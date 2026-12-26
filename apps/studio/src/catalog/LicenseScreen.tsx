@@ -1,3 +1,5 @@
+import { confidentialOpening } from '@stemproof/generated/stemproof.js'
+import { hex } from './api'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Fingerprint, IconArrowLeft, IconCheck, IconExternalLink, StudioHeading } from '@stemproof/ui'
 import { testnetTxUrl } from '@stemproof/stellar'
@@ -166,4 +168,45 @@ export function DeliveryProgress({ order, step, busy, resume }: {
       <Receipt order={order} />
     </div>
   )
+}
+
+export type Prepared = { transfer: Uint8Array; key: Uint8Array; id: string; price: string }
+
+export function TransferFiles({ onChange }: {onChange: (files?: Prepared) => void}) {
+  const [error,setError]=useState('')
+  const [amount,setAmount]=useState('')
+  const transfer=useRef<HTMLInputElement>(null)
+  const key=useRef<HTMLInputElement>(null)
+  const current=useRef(0)
+  async function read(){
+    const i=++current.current
+    setError('')
+    setAmount('')
+    onChange()
+    const proof=transfer.current?.files?.[0]
+    const opening=key.current?.files?.[0]
+    if(!proof || !opening)return
+    try {
+      if(proof.size>32768 || opening.size!==76) throw Error()
+      const bytes=new Uint8Array(await proof.arrayBuffer())
+      const secret=new Uint8Array(await opening.arrayBuffer())
+      const price=confidentialOpening(bytes,secret)?.toString()
+      if(!price)throw Error()
+      if(current.current!==i)return
+      setAmount(formatAssetAmount(price,'XLM'))
+      onChange({transfer:bytes,key:secret,id:hex(secret.slice(4,36)),price})
+    }catch{if(current.current===i)setError('The proof and view key do not match. Choose both files for this offer.')}
+  }
+  return <div className="conf-files">
+    <p>Both wallets stay public. A zero-knowledge proof protects the amount and balances. Use a new ZK transfer for these registered Testnet accounts.</p>
+    <label className="perm-field">OpenZeppelin transfer (.xdr)
+      <input ref={transfer} required type="file" accept=".xdr" onChange={()=>void read()}/>
+    </label>
+    <label className="perm-field">Auditor view key (.spview)
+      <input ref={key} required type="file" accept=".spview" onChange={()=>void read()}/>
+    </label>
+    {error && <p role="alert">{error}</p>}
+    {amount && <strong role="status">Commitment matches {amount} XLM</strong>}
+    <label className="conf-notice"><input required type="checkbox" key={amount} />I backed up the view key. Anyone with it can read this payout.</label>
+  </div>
 }

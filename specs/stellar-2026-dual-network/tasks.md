@@ -223,34 +223,43 @@
 
 ## Phase 8: User Story 7 - Confidential Negotiated Deal Amounts (OpenZeppelin ERC-7984) (Priority: P2)
 
-**Goal**: Integrate OpenZeppelin's audited ERC-7984 Confidential Tokens as an optional settlement mode for private negotiated offers on Testnet so payout amounts stay encrypted on-chain while authorized clients/auditors verify exact reconciled amounts offline via scoped view keys inside binary `CONF` evidence tables, with full interactive counteroffer/delivery/verifier UI.
+**Goal**: Integrate OpenZeppelin's experimental Stellar confidential token implementation as an optional settlement mode for private negotiated offers on Testnet so payout amounts stay encrypted on-chain while authorized clients/auditors verify exact reconciled amounts offline via scoped view keys inside binary `CONF` evidence tables, with full interactive counteroffer/delivery/verifier UI.
 
 **Independent Test**: Toggle Confidential Mode on a private counteroffer, settle checkout, confirm public ledger events contain zero plaintext amounts, export the scoped auditor view key, verify offline in `verifier.html`/CLI/SDK with view key (`Pass / CONFIDENTIAL_MATCH`), without view key (`Unknown / VIEW_KEY_MISSING`), and with wrong key (`Fail / CONFIDENTIAL_MISMATCH`).
 
 ### Tests for User Story 7
 
-- [ ] T090 [P] [US7] Add contract tests for ERC-7984 confidential private-offer checkout, plaintext leak absence in events, non-private-offer confidential rejection, and rollback on failed proof in `contracts/arrangement/src/test_confidential.rs` (new)
-- [ ] T091 [P] [US7] Add offline parity tests for `CONF` binary codec and `Pass` (matching view key) / `Unknown` (missing view key) / `Fail` (wrong view key / tampered commitment) in `crates/verification/tests/confidential.rs` (new) and `tests/parity/confidential.test.ts` (new)
+- [X] T090 [P] [US7] Add contract tests for ERC-7984 confidential private-offer checkout, plaintext leak absence in events, non-private-offer confidential rejection, and rollback on failed proof in `contracts/arrangement/src/test_confidential.rs` (new)
+- [X] T091 [P] [US7] Add offline parity tests for `CONF` binary codec and `Pass` (matching view key) / `Unknown` (missing view key) / `Fail` (wrong view key / tampered commitment) in `crates/verification/tests/confidential.rs` (new) and `tests/parity/confidential.test.ts` (new)
 
 ### Contract, Backend, Package & Offline Verification (`US7`)
 
-- [ ] T092 [US7] Integrate audited OpenZeppelin ERC-7984 confidential transfer adapter for private offers (`allowed_flags & 1024 != 0`, `settlement_mode = 1`) in `contracts/arrangement/src/confidential.rs` (new), `contracts/arrangement/src/validate.rs`, `contracts/arrangement/src/lib.rs`, and `contracts/checkout/src/settle.rs`
-- [ ] T093 [P] [US7] Persist and validate `pq_key_id`, `pq_sig`, and `confidential_mode` on private offers and counteroffers in `apps/workspace-service/src/permissions.ts` with unit tests in `apps/workspace-service/test/permissions.test.ts` (new)
-- [ ] T094 [P] [US7] Add `confidential_order_metadata` table in `apps/workspace-service/src/migrations/006_confidential_and_zk.sql` (new) and authenticated scoped view-key delivery endpoint `POST /api/v4/deliveries/:orderId/view-key` (never exposed on public endpoints or catalog responses, audited on access) in `apps/workspace-service/src/permissions.ts` and `apps/workspace-service/src/reviewEvidence.ts`
-- [ ] T095 [P] [US7] Implement bounded binary `CONF` section codec (max 2 MiB) in `crates/package/src/confidential.rs` (new), regenerate `packages/protocolLimits.ts`, and implement offline ERC-7984 commitment + view-key reconciliation in `crates/verification/src/confidential.rs` (new), `crates/verification/src/settlement.rs`, `crates/wasm/src/lib.rs`, and `crates/cli/src/verify.rs`
+- [X] T092 [US7] Integrate the Testnet OpenZeppelin ERC-7984 confidential transfer adapter for private offers (`allowed_flags & 1024 != 0`, `settlement_mode = 1`) in `contracts/arrangement/src/confidential.rs` (new), `contracts/arrangement/src/validate.rs`, `contracts/arrangement/src/lib.rs`, and `contracts/checkout/src/settle.rs`
+- [X] T093 [P] [US7] Persist and validate `pq_key_id`, `pq_sig`, and `confidential_mode` on private offers and counteroffers in `apps/workspace-service/src/permissions.ts` with unit tests in `apps/workspace-service/test/permissions.test.ts` (new)
+- [X] T094 [P] [US7] Add `confidential_order_metadata` table in `apps/workspace-service/src/migrations/009_confidential_and_zk.sql` (new) and authenticated scoped view-key delivery endpoint `POST /api/v4/deliveries/:orderId/view-key` (never exposed on public endpoints or catalog responses, audited on access) in `apps/workspace-service/src/permissions.ts` and `apps/workspace-service/src/reviewEvidence.ts`
+- [X] T095 [P] [US7] Implement bounded binary `CONF` section codec (max 2 MiB) in `crates/package/src/confidential.rs` (new), regenerate `packages/protocolLimits.ts`, and implement offline ERC-7984 commitment + view-key reconciliation in `crates/verification/src/confidential.rs` (new), `crates/verification/src/settlement.rs`, `crates/wasm/src/lib.rs`, and `crates/cli/src/verify.rs`
 
 ### Interactive Studio & Verifier UI (`US7`)
 
-- [ ] T096 [US7] Add interactive Confidential Settlement toggle (`Plaintext` vs `Encrypted ERC-7984`) on private counteroffer creation/acceptance with clear explanation of what stays public (payer/payee addresses) vs encrypted (amounts) and mandatory view-key backup notice in `apps/studio/src/catalog/Permissions.tsx` and `apps/studio/src/catalog/LicenseScreen.tsx`
-- [ ] T097 [US7] Add interactive Auditor View-Key Export/Copy dialog (showing recipient warning, download `.spview` key file, and copy-with-clear action) inside `apps/studio/src/catalog/Delivery.tsx` and redacted-amount display on `apps/studio/src/dashboard/MusicianDashboard.tsx`
-- [ ] T098 [US7] Add interactive View-Key attachment/dropzone input inside `apps/verifier/src/Review.tsx` (distinctly presenting `Unknown / VIEW_KEY_MISSING` prompt with attach action, `Pass / CONFIDENTIAL_MATCH` with reconciled amount, and `Fail / CONFIDENTIAL_MISMATCH` error) plus redacted/authorized rendering in `apps/verifier/src/Payments.tsx`, `apps/verifier/src/report/model.ts`, `apps/verifier/src/report/pdf.ts`, and `sdk/report.d.ts`
+- [X] T096 [US7] Add interactive Confidential Settlement toggle (`Plaintext` vs `Encrypted ERC-7984`) on private counteroffer creation/acceptance with clear explanation of what stays public (payer/payee addresses) vs encrypted (amounts) and mandatory view-key backup notice in `apps/studio/src/catalog/Permissions.tsx` and `apps/studio/src/catalog/LicenseScreen.tsx`
+- [X] T097 [US7] Add interactive Auditor View-Key Export/Copy dialog (showing recipient warning, download `.spview` key file, and copy-with-clear action) inside `apps/studio/src/catalog/Delivery.tsx` and redacted-amount display on `apps/studio/src/dashboard/MusicianDashboard.tsx`
+- [X] T098 [US7] Add interactive View-Key attachment/dropzone input inside `apps/verifier/src/Review.tsx` (distinctly presenting `Unknown / VIEW_KEY_MISSING` prompt with attach action, `Pass / CONFIDENTIAL_MATCH` with reconciled amount, and `Fail / CONFIDENTIAL_MISMATCH` error) plus redacted/authorized rendering in `apps/verifier/src/Payments.tsx`, `apps/verifier/src/report/model.ts`, `apps/verifier/src/report/pdf.ts`, and `sdk/report.d.ts`
 
 ### E2E & Live Rehearsal (`US7`)
 
-- [ ] T099 [US7] Add Playwright E2E test covering confidential counteroffer toggle -> checkout -> missing view-key `Unknown` -> attach matching view-key `Pass` -> attach wrong view-key `Fail` in `tests/e2e/confidential-erc7984.spec.ts` (new)
-- [ ] T100 [US7] Rehearse confidential private-offer checkout on Testnet (confirming zero plaintext payout amount in explorer events) and record tx hash + parity evidence in `docs/acceptance/erc7984-confidential.md` (new)
+- [X] T099 [US7] Add Playwright E2E test covering confidential counteroffer toggle -> checkout -> missing view-key `Unknown` -> attach matching view-key `Pass` -> attach wrong view-key `Fail` in `tests/e2e/confidential-erc7984.spec.ts` (new)
+- [X] T100 [US7] Rehearse confidential private-offer checkout on Testnet (confirming zero plaintext payout amount in explorer events) and record tx hash + parity evidence in `docs/acceptance/erc7984-confidential.md` (new)
 
 **Checkpoint**: Private negotiated deals keep payout amounts confidential publicly while staying fully auditable offline with interactive view-key UX.
+
+---
+
+## Phase 8.1 — ZK transfers and end-to-end encrypted offers (US7)
+
+- [X] T100a Build the pinned OpenZeppelin fork with the ZK verifier and enroll a separate Testnet deployment. Check the deployed binary hashes and reject non-ZK proofs.
+- [X] T100b Prepare transfer proofs locally and bind the settlement to the encrypted transfer. Distinguish historical receipts from ZK receipts in the CLI, SDK, offline review and dashboard.
+- [X] T100c Authenticate browser inbox keys with each wallet. Encrypt offers and replies, enforce nonce scope and verify decrypted grants before checkout.
+- [X] T100d Rehearse with two wallets through Chromium, check database redaction and reconcile real certified payouts. Record evidence and trust boundaries in [the Testnet rehearsal](../../docs/acceptance/zk-confidential.md).
 
 ---
 
@@ -269,7 +278,7 @@
 
 - [ ] T103 [US8] Author BN254 Groth16 + Poseidon compliance circuit, deterministic build script, and pinned verifying-key hash manifest in `circuits/private-terms/compliance.circom` (new), `circuits/private-terms/build.ps1` (new), and `circuits/private-terms/vk-manifest.json` (new)
 - [ ] T104 [US8] Implement `register_zk_vk` (`FleetAdmin`-gated) and on-chain `e.crypto().bn254().pairing_check(...)` verification binding `(network_id, contract_id, order_id, grant_digest, terms_commitment, brief_commitment)` in `contracts/arrangement/src/zk.rs` (new) and `contracts/arrangement/src/lib.rs`
-- [ ] T105 [P] [US8] Add `zk_order_proofs` table in `apps/workspace-service/src/migrations/006_confidential_and_zk.sql` and `POST /api/v4/orders/:orderId/zk-proof` handler storing proof bytes privately in R2 in `apps/workspace-service/src/reviewEvidence.ts`
+- [ ] T105 [P] [US8] Add `zk_order_proofs` table in `apps/workspace-service/src/migrations/009_confidential_and_zk.sql` and `POST /api/v4/orders/:orderId/zk-proof` handler storing proof bytes privately in R2 in `apps/workspace-service/src/reviewEvidence.ts`
 - [ ] T106 [P] [US8] Implement bounded binary `ZKPF` section codec (max 64 KiB) in `crates/package/src/zk_table.rs` (new), regenerate `packages/protocolLimits.ts`, add pinned `zkVerifyingKeys` policy check in `crates/verification/src/policy.rs`, and implement offline BN254 verification in `crates/verification/src/zk.rs` (new), `crates/wasm/src/lib.rs`, and `crates/cli/src/verify.rs`
 
 ### Interactive Studio & Verifier UI (`US8`)

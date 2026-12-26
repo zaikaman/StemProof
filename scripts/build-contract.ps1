@@ -9,6 +9,10 @@ stellar contract build --locked --optimize --manifest-path contracts/checkout/Ca
 $spec = stellar contract info interface --wasm $wasm --output json | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 $expected = Get-Content contracts/checkout/abi.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 if ($spec -cne $expected) { throw 'Checkout v2 ABI drift' }
+# The confidential epoch has a separate token constructor and no plaintext asset allowlist.
+stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features confidential --out-dir target/confidential
+$confPin = node --input-type=module -e "import { confidentialProfile } from './packages/stellar/src/deployment.ts'; console.log(confidentialProfile.deploymentWasmHash)"
+if ((Get-FileHash target/confidential/stemproof_arrangement_checkout.wasm).Hash -ne $confPin) { throw 'Confidential checkout differs from Testnet deployment' }
 # Candidate artifact. The prior four-argument PQ deployment keeps its own immutable pin.
 # Build before the plain historical arrangement contract so target/wasm32v1-none/release keeps its 1-arg WASM.
 stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features v4-pq --out-dir target/v4-assets

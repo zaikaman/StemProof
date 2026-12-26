@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Fingerprint, IconExternalLink, IconInfo, StatusBadge } from '@stemproof/ui'
 import type { Review, Transfer } from './types'
+import { confidentialRows } from './report/model'
 import { date } from './files'
 
 export const stems = ['Drums', 'Bass', 'Keys'] as const
@@ -210,4 +211,30 @@ export function Payments({ review, example = false }: { review: Review; example?
       {!example && payouts}
     </section>
   )
+}
+
+export function ConfidentialPayment({ report }: {report: import('./report/model').ConfidentialReport}) {
+  const [error,setError]=useState('')
+  return <div className="conf-payment">
+    <div role="status">
+      <StatusBadge tone={report.status}>{report.status==='pass'?'Pass':report.status==='fail'?'Fail':'Unknown'}</StatusBadge>
+      <strong>{report.reason}</strong>
+    </div>
+    <p>{report.status==='pass'?'The opening matches the signed transfer commitment. The PDF includes the amount.':
+      report.status==='unknown'?'Attach the auditor view key to reveal the payout.':'The receipt or key does not match. Check the order and try again.'}</p>
+    <dl>{confidentialRows(report).slice(1).map(([label,value])=>
+      <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={async()=>{
+      try{
+        const {confidentialPdf}=await import('./report/pdf')
+        const url=URL.createObjectURL(new Blob([await confidentialPdf(report)],{type:'application/pdf'}))
+        const a=document.createElement('a')
+        a.href=url
+        a.download='settlement-'+report.status+'.pdf'
+        a.click()
+        setTimeout(()=>URL.revokeObjectURL(url),30000)
+      } catch {setError('Could not create the settlement PDF.')}
+    }}>Download settlement PDF</button>
+    {error && <p role="alert">{error}</p>}
+  </div>
 }

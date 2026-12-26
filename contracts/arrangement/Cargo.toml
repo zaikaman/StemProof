@@ -7,6 +7,7 @@ publish.workspace = true
 
 [features]
 private-offers = []
+confidential = ["v4-pq"]
 v4-pq = ["private-offers"]
 smart-account-payer = ["v4-pq"]
 

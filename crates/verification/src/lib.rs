@@ -5,6 +5,7 @@ pub mod backup;
 pub mod brief;
 pub mod campaign;
 pub mod certificate;
+pub mod confidential;
 pub mod context;
 pub mod delegation;
 pub mod delivery;

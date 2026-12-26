@@ -132,3 +132,23 @@ fn write_summary(report: &Report, mut out: impl Write) -> io::Result<()> {
         "\nSignatures identify keys that signed these bytes. The payment evidence covers the listed transfers under the selected trust policy. Neither establishes copyright ownership, absence of undisclosed samples, or distributor acceptance."
     )
 }
+
+pub fn confidential(path: &str, opts: &Options) -> Result<u8, &'static str> {
+    let receipt = bounded(path, stemproof_package::confidential::MAX_FILE as u64)?;
+    let key = opts
+        .get("--view-key")
+        .map(|path| bounded(path, 76))
+        .transpose()?;
+    let report = stemproof_verification::confidential::review(&receipt, key.as_deref());
+    writeln!(
+        io::stdout().lock(),
+        "{}",
+        serde_json::to_string(&report).map_err(|_| "IO")?
+    )
+    .map_err(|_| "IO")?;
+    Ok(match report.status {
+        "pass" => 0,
+        "unknown" => 2,
+        _ => 1,
+    })
+}

@@ -1,3 +1,4 @@
+import { ConfidentialPayout } from './ConfidentialPayout'
 import { MyReports } from '../catalog/MyReports'
 import { saveEvidence } from '@stemproof/ui'
 import { payouts, payoutCsv } from './payouts'
@@ -720,7 +721,8 @@ export function MusicianDashboard({
           </div>
         </section>
       )}
-      {view === 'Payouts' && <SalesHistory key={account} sales={sales} />}
+      {view === 'Payouts' && owner && <ConfidentialPayout key={'conf-' + owner.account} wallet={owner} />}
+      {view === 'Payouts' && <SalesHistory key={'sales-' + account} sales={sales} />}
       {owner && <MyReports key={owner.account} multi />}
     </>
   )

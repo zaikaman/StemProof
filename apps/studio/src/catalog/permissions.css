@@ -685,6 +685,8 @@ html.dark .perm-field input[type="datetime-local"] {
 
   .perm-current-price {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
     align-items: center;
     justify-content: space-between;
   }
@@ -754,3 +756,28 @@ html.still .perm-right-tile {
   padding: 8px 12px 10px;
   margin-top: 0;
 }
+
+.conf-files, .conf-checkout { display:grid; gap:14px; grid-template-columns:minmax(0,1fr); min-width:0; font-size:14px; overflow-wrap:anywhere; }
+.conf-files p, .conf-checkout p { margin:0; line-height:1.5; color:var(--muted); }
+.conf-files input[type=file] { width:100%; min-width:0; font-size:13px; }
+.conf-files input::file-selector-button { border:1px solid var(--border-muted); border-radius:8px; padding:8px 10px; background:var(--surface); color:inherit; margin-right:8px; cursor:pointer; }
+.conf-notice { display:flex; align-items:flex-start; gap:9px; line-height:1.5; }
+.conf-notice input { flex:none; margin-top:3px; }
+.conf-checkout .fc-btn { white-space:normal; height:auto; min-height:36px; }
+.conf-checkout [role=alert], .conf-files [role=alert] { color:var(--fail); }
+.conf-actions { display:flex; flex-wrap:wrap; gap:10px; }
+.conf-actions .fc-btn { flex:1 1 auto; }
+
+.conf-payout { padding:16px; }
+.conf-payout > summary { cursor:pointer; font-weight:600; }
+.conf-payout > .conf-files { margin-top:16px; max-width:540px; }
+.conf-payout input { min-width:0; width:100%; }
+.conf-payout .fc-btn { white-space:normal; height:auto; min-height:36px; }
+
+.conf-payout input:not([type=file]) {
+  border: 1px solid var(--border-muted);
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: var(--surface);
+}
+.conf-payout input[name=recipient] { font: 13px/1.5 var(--font-mono); }

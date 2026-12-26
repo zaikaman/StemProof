@@ -1,5 +1,6 @@
 import { StrKey } from '@stellar/stellar-sdk'
 import {
+  confidentialGrant,
   agreementDigest,
   licenseTermsDigest,
   privateGrantDigest,
@@ -7,7 +8,11 @@ import {
 } from '../../../generated/stemproof.js'
 import type { StandingGrantInput, Purchase } from './types.ts'
 
+import { confidentialProfile } from './deployment.ts'
+
 export type Proposal = {
+  confidentialMode?: boolean | undefined
+  transferId?: string | undefined
   price: string
   flags: number
   validFrom: string
@@ -28,6 +33,8 @@ export type Permission = PermissionRequest & {
   buyer: string
   status: 'pending' | 'accepted' | 'declined' | 'countered' | 'expired'
   response: Proposal | null
+  pqKeyId?: string | null
+  pqSig?: string | null
   signature: string | null
 }
 const hex = (data: Uint8Array) => Array.from(data, (b) => b.toString(16).padStart(2, '0')).join('')
@@ -56,6 +63,18 @@ export function privateLicense(
     '\nRecipient ID: ' +
     recipientId
   if (
+    !/^[1-9]\d{0,18}$/.test(price) ||
+    BigInt(price) > 9223372036854775807n ||
+    !Number.isSafeInteger(flags) ||
+    flags < 3 ||
+    !/^[1-9]\d{0,11}$/.test(validFrom) ||
+    !/^[1-9]\d{0,11}$/.test(validUntil) ||
+    +validUntil <= +validFrom ||
+    +validUntil > 253402300799 ||
+    !!offer.confidentialMode !== (offer.transferId !== undefined) ||
+    !label.trim() ||
+    label.length > 240 ||
+    /[\p{Cc}\p{Cf}]/u.test(label) ||
     !offer.agreement.trim() ||
     /\p{Cf}/u.test(agreement) ||
     new TextEncoder().encode(agreement).length > 16384 ||
@@ -115,7 +134,32 @@ export function privateLicense(
       },
     ],
   }
+  if (offer.confidentialMode) {
+    if (
+      !offer.transferId ||
+      !/^[0-9a-f]{64}$/.test(offer.transferId) ||
+      networkId !== confidentialProfile.networkId
+    )
+      throw Error('A prepared Testnet transfer is required.')
+    // The private terms digest includes the campaign salt. Do not expose a
+    // deterministic hash of the price or agreement to the public ledger.
+    const item = purchase.items[0]!
+    const encrypted: Purchase = {
+      ...purchase,
+      checkout: confidentialProfile.checkout,
+      asset: confidentialProfile.assetContract,
+      orderId: offer.transferId,
+      items: [{ ...item, price: '0', minPrice: '0', terms: offer.transferId, agreementDigest: item.terms }],
+    }
+    return {
+      grant,
+      terms,
+      purchase: encrypted,
+      digest: hex(confidentialGrant(encode(encrypted), signature !== undefined)),
+    }
+  }
+  if (offer.transferId !== undefined) throw Error('Unexpected confidential transfer.')
   const bytes = encode(purchase)
   if (signature !== undefined) licenseOrderDigest(bytes)
-  return { grant, terms, digest: hex(privateGrantDigest(bytes)) }
+  return { grant, terms, purchase, digest: hex(privateGrantDigest(bytes)) }
 }

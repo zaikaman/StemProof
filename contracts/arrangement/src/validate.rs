@@ -126,3 +126,46 @@ pub fn grants_v4(
     }
     Ok(())
 }
+
+#[cfg(any(test, feature = "confidential"))]
+pub fn confidential(
+    e: &Env,
+    payer: &Address,
+    id: &BytesN<32>,
+    items: &Vec<StandingItemV4>,
+    data: &soroban_sdk::Bytes,
+) -> Result<StandingItemV4, Error> {
+    hash::account(payer)?;
+    if items.len() != 1 {
+        return Err(Error::InvalidItems);
+    }
+    let x = items.get_unchecked(0);
+    if x.slot != 0
+        || x.allowed_flags & 1024 == 0
+        || x.allowed_flags > 2047
+        || x.granted_flags != x.allowed_flags & 1023
+        || x.use_code != 1
+        || x.price != 0
+        || x.min_price != 0
+        || x.payee_mux_id.is_some()
+        || x.payee == *payer
+        || hash::account(&x.payee)? != x.musician
+    {
+        return Err(Error::InvalidItems);
+    }
+    if e.ledger().timestamp() < x.valid_from {
+        return Err(Error::NotYetValid);
+    }
+    if e.ledger().timestamp() >= x.valid_until {
+        return Err(Error::Expired);
+    }
+    // A musician signs exactly this proof, never a transferable zero-price offer.
+    if data.is_empty()
+        || data.len() > 32768
+        || e.crypto().sha256(data).to_bytes() != *id
+        || x.terms != *id
+    {
+        return Err(Error::ConfidentialProofInvalid);
+    }
+    Ok(x)
+}

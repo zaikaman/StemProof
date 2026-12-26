@@ -290,6 +290,7 @@ export function licenseWindow(stems: Listing[]) {
 }
 
 export function applyPermission(row: Listing, permission: Permission, account: string, licensing: Licensing) {
+  if (permission.response?.confidentialMode) throw Error('Use encrypted checkout for this offer.')
   const scope = licensing.brief ?? licensing.ids
   const label = licensing.brief?.label ?? licensing.client.trim() + ' / ' + licensing.campaign.trim()
   if (!permission.signature || !permission.response || permission.stemId !== row.id ||

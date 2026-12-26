@@ -47,7 +47,21 @@ try {
   page.on('request', r => requests.push(r.url()))
   await page.setContent('<input type=file multiple>')
   await page.addScriptTag({path:resolve(cwd,'dist/adapter.js')})
-  const { verify, limits, withinLimit } = await import(pathToFileURL(cwd + '/node_modules/@stemproof/verify/index.js'))
+  const { verify, verifyConfidential, limits, withinLimit } = await import(pathToFileURL(cwd + '/node_modules/@stemproof/verify/index.js'))
+  const zkReceipt = readFileSync('fixtures/confidential/zk-studio.conf')
+  const zkOpening = readFileSync('fixtures/confidential/zk-studio.spview')
+  const zkReport = verifyConfidential(zkReceipt, zkOpening)
+  assert.equal(zkReport.proofSystem,'UltraHonk-ZK')
+  assert.equal(zkReport.reason,'CONFIDENTIAL_MATCH')
+  assert.equal(zkReport.amount,'70000000')
+  assert.equal(verifyConfidential(zkReceipt).reason,'VIEW_KEY_MISSING')
+  const receipt = readFileSync('fixtures/confidential/checkout.conf')
+  assert.equal(verifyConfidential(receipt).proofSystem,'UltraHonk-non-ZK')
+  const opening = readFileSync('fixtures/confidential/rehearsal.spview')
+  assert.equal(verifyConfidential(receipt).reason, 'VIEW_KEY_MISSING')
+  assert.equal(verifyConfidential(receipt, opening).amount, '23741235')
+  opening[75] ^= 1
+  assert.equal(verifyConfidential(receipt, opening).reason, 'CONFIDENTIAL_MISMATCH')
   for (const [kind,max] of Object.entries(limits)) {
     for (const delta of [-1,0,1]) {
       assert.equal(withinLimit(kind,max + delta),delta <= 0)

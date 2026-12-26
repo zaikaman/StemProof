@@ -204,6 +204,8 @@ The [receiver example](sdk/receiver.mjs) authenticates the timestamp and origina
 
 ## Stellar Testnet evidence
 
+[Replay the confidential checkout](docs/acceptance/zk-confidential.md) to verify a negotiated Testnet payout with a scoped opening. This experimental single-recording flow uses encrypted offers and UltraHonk ZK. Wallets remain public. The three-musician demo below uses public XLM payments.
+
 ### Follow one checkout to three musicians
 
 [Trace Spring through the code](docs/release/spring-trace.md) from signed grants to three transfers and the offline campaign decision. Each step links its fixture and regression test.

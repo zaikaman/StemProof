@@ -151,3 +151,43 @@ pub fn verify_decision(
         .map(|v| v.to_string())
         .map_err(JsValue::from_str)
 }
+
+#[wasm_bindgen(js_name=reviewConfidential)]
+pub fn review_confidential(data: &[u8], key: Option<Vec<u8>>) -> String {
+    serde_json::to_string(&stemproof_verification::confidential::review(
+        data,
+        key.as_deref(),
+    ))
+    .expect("serializable report")
+}
+
+#[wasm_bindgen(js_name=confidentialOpening)]
+pub fn confidential_opening(data: &[u8], key: &[u8]) -> Option<u64> {
+    stemproof_verification::confidential::opening(data, key)
+}
+
+/// The signer must inspect the per-transfer opening before signing this digest.
+#[wasm_bindgen(js_name=confidentialGrant)]
+pub fn confidential_grant(raw: &[u8], signed: bool) -> Result<Vec<u8>, BindingError> {
+    let p: grant::LicenseOrder = record(raw)?;
+    let [x] = p.items.as_slice() else {
+        return Err("INVALID_GRANT".into());
+    };
+    if p.asset.is_none()
+        || x.terms != p.order_id
+        || x.price.0 != 0
+        || x.min_price.0 != 0
+        || x.allowed_flags & 1024 == 0
+        || x.payee.0 != x.musician.0
+        || x.payee == p.payer
+        || x.payee.1.is_some()
+        || x.granted_flags != x.allowed_flags & 1023
+        || x.valid_until.0 <= x.valid_from.0
+    {
+        return Err("INVALID_GRANT".into());
+    }
+    if signed {
+        signatures::verify_standing_grants(&p).map_err(|_| "BAD_GRANT")?;
+    }
+    Ok(digest::private_grant(&p, x).0.to_vec())
+}

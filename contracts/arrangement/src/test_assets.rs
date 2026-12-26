@@ -62,7 +62,7 @@ fn register_usdc(e: &Env, payer: &Address) -> Address {
     address
 }
 
-fn grant(
+pub(super) fn grant(
     f: &test::Fixture,
     asset: &Address,
     slot: u32,
@@ -155,7 +155,7 @@ fn allowlist_mixed_grants_mux_and_atomic_rollback() {
             &None,
             &None,
         ),
-        Err(Ok(Error::InvalidItems))
+        Err(Ok(Error::AssetNotAllowed))
     );
     assert_eq!(
         client.try_checkout_v4(

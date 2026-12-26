@@ -1,5 +1,5 @@
 import { limits, withinLimit } from '../packages/protocolLimits.ts'
-import { initSync, review, BindingError } from '../generated/stemproof.js'
+import { initSync, review, reviewConfidential, BindingError } from '../generated/stemproof.js'
 import engine from '../generated/stemproof_bg.wasm?url&inline'
 
 let ready = false
@@ -15,11 +15,7 @@ export function verify({ wav, backup, brief, policy, validators }) {
   check('brief', brief, 'record')
   check('policy', policy, 'record')
   check('validators', validators, 'record')
-  if (!ready) {
-    const bytes = Uint8Array.from(atob(engine.slice(engine.indexOf(',') + 1)), c => c.charCodeAt(0))
-    initSync({ module: bytes })
-    ready = true
-  }
+  initialize()
   try {
     return JSON.parse(review(wav, backup, brief, policy, validators)).report
   } catch (error) {
@@ -28,6 +24,22 @@ export function verify({ wav, backup, brief, policy, validators }) {
     error.free()
     throw new Error('Verification stopped: ' + code)
   }
+}
+
+function initialize() {
+  if (!ready) {
+    const bytes = Uint8Array.from(atob(engine.slice(engine.indexOf(',') + 1)), c => c.charCodeAt(0))
+    initSync({ module: bytes })
+    ready = true
+  }
+}
+
+export function verifyConfidential(receipt, viewKey) {
+  if (!(receipt instanceof Uint8Array) || receipt.length > limits.conf + limits.proof)
+    throw new TypeError('Invalid settlement receipt')
+  if (viewKey !== undefined) check('viewKey', viewKey, 'record')
+  initialize()
+  return JSON.parse(reviewConfidential(receipt, viewKey))
 }
 
 export { limits, withinLimit }

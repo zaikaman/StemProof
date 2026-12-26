@@ -1,0 +1,233 @@
+{
+  "noir_version": "1.0.0+275d3ab1a5c916c6ea73e8d6b943f685f574500c",
+  "abi": {
+    "abi_version": 1,
+    "parameters": [
+      {
+        "name": "sk",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "private"
+      },
+      {
+        "name": "v",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "private"
+      },
+      {
+        "name": "r_lo",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "private"
+      },
+      {
+        "name": "r_hi",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "private"
+      },
+      {
+        "name": "v_transfer",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "private"
+      },
+      {
+        "name": "r_e",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "private"
+      },
+      {
+        "name": "c_spend_x",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "c_spend_y",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "y_x",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "y_y",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "pvk_b_x",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "pvk_b_y",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "addr_f",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "k_aud_r_x",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "k_aud_r_y",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "k_aud_s_x",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "k_aud_s_y",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "c_spend_new_x",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "c_spend_new_y",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "c_transfer_x",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "c_transfer_y",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "r_e_x",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "r_e_y",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "v_tilde",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "b_tilde",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "sigma",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "v_tilde_aud_r",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "r_tilde_aud_r",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "v_tilde_aud_s",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "b_tilde_aud_s",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      },
+      {
+        "name": "r_tilde_aud_s",
+        "type": {
+          "kind": "field"
+        },
+        "visibility": "public"
+      }
+    ],
+    "return_type": null,
+    "error_types": {
+      "12469291177396340830": {
+        "error_kind": "string",
+        "string": "call to assert_max_bit_size"
+      }
+    }
+  },
+  "bytecode": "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"
+}

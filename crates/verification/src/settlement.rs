@@ -193,3 +193,61 @@ fn bind<I: stemproof_package::grant::OrderItems>(
     )?;
     Ok(delegation)
 }
+
+pub(crate) fn confidential(
+    p: &grant::LicenseOrder,
+    raw: &[u8],
+    transfer: &[u8],
+    expected: &[stellar_xdr::ContractEvent; 2],
+    digest: Hash,
+) -> Option<([u8; 32], u32)> {
+    let network = externalize_core::Network::new(externalize_core::Network::TESTNET);
+    if network.id() != p.network_id.0 {
+        return None;
+    }
+    let proof = authenticate_bounded(
+        raw,
+        include_bytes!("../../../fixtures/trust/validators.toml"),
+        &network,
+        2,
+    )
+    .ok()?;
+    let tx = complete(&proof).ok()?;
+    let ledger = proof.ledger();
+    let close = ledger.close_time();
+    if ledger.header().ledger_version != 30
+        || close < p.items[0].valid_from.0
+        || close >= p.items[0].valid_until.0
+    {
+        return None;
+    }
+    let set = inclusion::verify_transactions(
+        &network,
+        ledger.header(),
+        &proof.bundle.transactions.as_ref()?.0,
+    )
+    .ok()?;
+    let mut hits = set.iter().filter(|(h, _)| *h == tx);
+    let (_, env) = hits.next()?;
+    if hits.next().is_some()
+        || env.hash(network.id()).ok()? != tx
+        || !envelope::matches_payload(p, env, close, Some(transfer))
+    {
+        return None;
+    }
+    let Claim::Invocation {
+        return_value,
+        events,
+        ..
+    } = &proof.claims()[0].0
+    else {
+        return None;
+    };
+    if return_value.0 != transfers::bytes(&digest.0)
+        || events.len() != 2
+        || events.iter().zip(expected).any(|(a, b)| &a.0 != b)
+    {
+        return None;
+    }
+    Some((tx, ledger.sequence()))
+}

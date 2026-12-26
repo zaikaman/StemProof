@@ -1,7 +1,7 @@
 import { TESTNET as policy, arrangementProfile } from '../../../packages/stellar/src/deployment.ts'
 import { readFileSync } from 'node:fs'
 import type postgres from 'postgres'
-import { review, verifiedDelivery } from '../../../generated/stemproof.js'
+import { review, reviewConfidential, verifiedDelivery } from '../../../generated/stemproof.js'
 import type { Metadata } from './reviewInput.ts'
 import { limits } from '../../../packages/protocolLimits.ts'
 
@@ -82,4 +82,15 @@ export async function licensed(
   } catch {
     return
   }
+}
+
+export function confidentialRecipient(receipt:Uint8Array,orderId:string,buyer:string){
+  if(receipt.length>limits.conf+limits.proof)return false
+  const result=JSON.parse(reviewConfidential(receipt))
+  return (
+    result.reason === 'VIEW_KEY_MISSING' &&
+    result.proofSystem === 'UltraHonk-ZK' &&
+    result.orderId === orderId &&
+    result.payer === buyer
+  )
 }

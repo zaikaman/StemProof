@@ -5,7 +5,7 @@ import type postgres from 'postgres'
 import { z } from 'zod'
 
 export const AUTH_ACTIONS = [
-  'license_request', 'license_inbox', 'license_reply',
+  'license_request', 'license_inbox', 'license_reply', 'view_key', 'share_view_key',
   'list_reports', 'review_reports', 'close_report',
   'report_recording',
   'unlist_stem',

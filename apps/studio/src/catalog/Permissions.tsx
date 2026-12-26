@@ -1,4 +1,13 @@
-import { useState } from 'react'
+import {
+  channel,
+  type SealedRequest,
+  type SealedResponse,
+} from '../../../../packages/stellar/src/negotiation'
+import { deviceKey, recipientKey } from './inboxKeys'
+import { TransferFiles, type Prepared } from './LicenseScreen'
+import { ViewKeyExport } from './Delivery'
+import { ConfidentialCheckout } from './ConfidentialCheckout'
+import { useEffect, useState } from 'react'
 import {
   Fingerprint,
   IconClock,
@@ -18,12 +27,7 @@ import { arrangementInputs } from '@stemproof/generated/stemproof.js'
 import { ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
 import { privateLicense, type Permission, type Proposal } from '../../../../packages/stellar/src/permission'
 import { authorize, enc, hex, requestWithMeta, type Dashboard } from './api'
-import {
-  editRights,
-  requiredEdits,
-  type Listing,
-  applyPermission,
-} from './arrangement'
+import { editRights, requiredEdits, type Listing, applyPermission } from './arrangement'
 import { pack, type Session } from '../audio/arrange'
 import { randomId } from '../orders/project'
 import { formatXlm, parseXlm } from '../orders/money'
@@ -56,7 +60,12 @@ async function send(
     deployment: ARRANGEMENT,
     payloadDigest: resource,
   })
-  return requestWithMeta('permissions', enc({ ...proof, wallet: wallet.account, payload }), 'POST', '/api/v3/')
+  return requestWithMeta(
+    'permissions',
+    enc({ ...proof, wallet: wallet.account, payload }),
+    'POST',
+    '/api/v3/',
+  )
 }
 
 function useAction() {
@@ -90,9 +99,14 @@ function useAction() {
 }
 
 function Offer({ proposal }: { proposal: Proposal }) {
-  const rights = ['Distribution', 'Source handoff', ...editRights.filter(([bit]) => proposal.flags & bit).map(([, label]) => label)]
+  const rights = [
+    'Distribution',
+    'Source handoff',
+    ...editRights.filter(([bit]) => proposal.flags & bit).map(([, label]) => label),
+  ]
   return (
     <div className="perm-offer">
+      {proposal.confidentialMode && <span>Encrypted ERC-7984 · Public wallets</span>}
       <strong className="perm-offer-price">{formatXlm(proposal.price)} XLM</strong>
       <div className="perm-rights-chips" aria-label="Included rights">
         {rights.map((label) => (
@@ -104,7 +118,8 @@ function Offer({ proposal }: { proposal: Proposal }) {
       <div className="perm-offer-window">
         <IconClock size={13} />
         <span>
-          From {formatUtcSeconds(proposal.validFrom)} until {formatUtcSeconds(proposal.validUntil)} (exclusive)
+          From {formatUtcSeconds(proposal.validFrom)} until {formatUtcSeconds(proposal.validUntil)}{' '}
+          (exclusive)
         </span>
       </div>
       <div className="perm-agreement">{proposal.agreement}</div>
@@ -126,7 +141,10 @@ function TermsForm({
   const { busy, run, feedback } = useAction()
   const [price, setPrice] = useState(formatXlm(initial.price))
   const [draft, setDraft] = useState(initial)
+  const [prepared, prepare] = useState<Prepared>()
   const changed =
+    !!initial.confidentialMode !== !!draft.confidentialMode ||
+    (draft.confidentialMode && prepared?.id !== initial.transferId) ||
     price !== formatXlm(initial.price) ||
     draft.flags !== initial.flags ||
     draft.validFrom !== initial.validFrom ||
@@ -143,7 +161,13 @@ function TermsForm({
             throw Error('Enter a positive Stellar payment amount.')
           if (+draft.validUntil <= Math.max(Date.now() / 1000, +draft.validFrom))
             throw Error('Choose a future end time after the start.')
-          await submit({ ...draft, price: String(amount) })
+          if (draft.confidentialMode && prepared?.price !== String(amount))
+            throw Error('Use a transfer prepared for this exact price.')
+          await submit({
+            ...draft,
+            price: String(amount),
+            transferId: draft.confidentialMode ? prepared?.id : undefined,
+          })
         })
       }}
     >
@@ -163,6 +187,27 @@ function TermsForm({
         </div>
       </label>
 
+      <fieldset className="perm-fieldset">
+        <legend>Confidential settlement</legend>
+        <div className="perm-rights-grid">
+          {[false, true].map((mode) => (
+            <label className="perm-right-tile" key={String(mode)}>
+              <input
+                type="radio"
+                name="settlement"
+                checked={!!draft.confidentialMode === mode}
+                onChange={() => {
+                  prepare(undefined)
+                  setDraft({ ...draft, confidentialMode: mode, transferId: undefined })
+                }}
+              />
+              {mode ? 'Encrypted ERC-7984' : 'Plaintext'}
+            </label>
+          ))}
+        </div>
+        {draft.confidentialMode && <TransferFiles onChange={prepare} />}
+        {draft.confidentialMode && prepared && <ViewKeyExport opening={prepared.key} orderId={prepared.id} />}
+      </fieldset>
       <fieldset className="perm-fieldset">
         <legend>Allowed edits</legend>
         <div className="perm-rights-grid">
@@ -273,6 +318,7 @@ function Inbox({
   rows,
   title,
   subtitle,
+  validateScope,
 }: {
   wallet: PayoutWallet
   stem?: Listing
@@ -280,9 +326,26 @@ function Inbox({
   rows?: Dashboard['listings']
   title?: string
   subtitle?: string
+  validateScope?: (row: Permission) => void
 }) {
   const { busy, run, feedback } = useAction()
-  const [items, setItems] = useState<Permission[]>()
+  const [items, setItems] = useState<(Permission & { sealed: SealedRequest })[]>()
+  const [enabled, setEnabled] = useState(false)
+  useEffect(() => {
+    if (stem || enabled) return
+    let active = true
+    async function checkBinding() {
+      const device = await deviceKey(wallet)
+      const published = await recipientKey(wallet.account)
+      if (active && published.point === device.binding.point) setEnabled(true)
+    }
+    // No local key or no current publication. Enrollment requires an explicit click.
+    void checkBinding().catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [stem, wallet, enabled])
+  const [locked, setLocked] = useState(0)
   const [offset, setOffset] = useState(0)
   const [totalCount, setTotalCount] = useState<number | null>(null)
   const [hasMore, setHasMore] = useState(false)
@@ -290,7 +353,44 @@ function Inbox({
   function load(start: number) {
     void run(async () => {
       const result = await send(wallet, 'license_inbox', { stemId: stem?.id, offset: start })
-      const page = result.data as Permission[]
+      const wire = result.data as (SealedRequest & {
+        id: string
+        buyer: string
+        status: Permission['status']
+        response: SealedResponse | null
+        signature: string | null
+      })[]
+      const page: (Permission & { sealed: SealedRequest })[] = []
+      const device = wire.length ? await deviceKey(wallet) : undefined
+      for (const entry of wire) {
+        const listing = stem ?? rows?.find((s) => s.id === entry.stemId)
+        if (!listing || !device) continue
+        try {
+          const chat = await channel(device, entry.buyer, listing.grant.payee, entry)
+          const request = await chat.read(entry)
+          privateLicense(listing.grant, request, entry.buyer, request.proposal)
+          const response = entry.response && (await chat.readReply(entry.id, entry, entry.response))
+          if (
+            response &&
+            (!entry.signature ||
+              privateLicense(listing.grant, request, entry.buyer, response, entry.signature).digest !==
+                entry.response?.digest)
+          )
+            throw Error('Invalid signature')
+          page.push({
+            ...request,
+            sealed: entry,
+            response,
+            id: entry.id,
+            signature: entry.signature,
+            status: entry.status,
+            buyer: entry.buyer,
+          })
+        } catch {
+          continue
+        }
+      }
+      setLocked(wire.length - page.length)
       setItems(page)
       setOffset(start)
       setTotalCount(result.totalCount)
@@ -299,6 +399,22 @@ function Inbox({
   }
   const toolbar = (
     <div className="perm-actions">
+      {!stem && (
+        <button
+          type="button"
+          className={secondary}
+          disabled={busy || enabled}
+          onClick={() =>
+            void run(async () => {
+              const device = await deviceKey(wallet, true)
+              await send(wallet, 'license_inbox', { offset: 0, publish: device.binding })
+              setEnabled(true)
+            })
+          }
+        >
+          {enabled ? 'Encrypted offers enabled' : 'Enable encrypted offers'}
+        </button>
+      )}
       <button type="button" className={secondary} disabled={busy} onClick={() => load(0)}>
         <IconRefresh size={13} />
         {items ? 'Refresh requests' : stem ? 'Check replies' : 'Open private requests'}
@@ -329,6 +445,11 @@ function Inbox({
         </div>
       )}
 
+      {locked > 0 && (
+        <p className="perm-sub" role="alert">
+          {locked} requests could not be authenticated or decrypted. Use the original browser and wallet.
+        </p>
+      )}
       {(feedback || items?.length === 0) && (
         <div className={title ? 'perm-inbox-body' : 'perm-inline-feedback'}>
           {feedback}
@@ -351,7 +472,16 @@ function Inbox({
                 const { digest } = privateLicense(recording!.grant, row, row.buyer, proposal)
                 const signature = await wallet.signApproval('sign permission', digest)
                 privateLicense(recording!.grant, row, row.buyer, proposal, signature)
-                offer = { proposal, signature }
+                const chat = await channel(await deviceKey(wallet), row.buyer, wallet.account, row.sealed)
+                const countered = Object.entries(proposal).some(([k, v]) =>
+                  k === 'confidentialMode'
+                    ? !!v !== !!row.proposal.confidentialMode
+                    : v !== row.proposal[k as keyof Proposal],
+                )
+                offer = {
+                  proposal: await chat.reply(row.id, row.sealed, proposal, digest, countered),
+                  signature,
+                }
               }
               const { data: replyData } = await send(wallet, 'license_reply', { id: row.id, offer })
               const { status } = replyData as { status: Permission['status'] }
@@ -398,7 +528,15 @@ function Inbox({
                           <Offer proposal={row.response} />
                         </>
                       )}
-                      {stem && row.response && (
+                      {stem && row.response?.confidentialMode && (
+                        <ConfidentialCheckout
+                          row={row}
+                          wallet={wallet}
+                          stem={stem}
+                          validateScope={validateScope}
+                        />
+                      )}
+                      {stem && row.response && !row.response.confidentialMode && (
                         <div className="perm-apply-bar">
                           <button
                             type="button"
@@ -461,7 +599,7 @@ export function MusicianRequests({ wallet, rows }: { wallet: PayoutWallet; rows:
         wallet={wallet}
         rows={rows}
         title="License requests"
-        subtitle="Review buyer offers and sign campaign permissions with your payout wallet."
+        subtitle="Enable end-to-end encryption on this browser to receive offers. New devices receive only future requests. Keep this browser’s data to read existing terms."
       />
     </section>
   )
@@ -518,8 +656,25 @@ export function RequestPermission({
         ) : (
           <>
             <Inbox
+              key={wallet.account + ':' + stem.id}
               wallet={wallet}
               stem={stem}
+              validateScope={(row) => {
+                if (
+                  !scope ||
+                  row.campaignId !== scope.campaignId ||
+                  row.recipientId !== scope.recipientId ||
+                  label !== row.label ||
+                  row.stemId !== stem.id ||
+                  row.buyer !== wallet.account
+                )
+                  throw Error('This offer belongs to another recording, buyer or campaign.')
+                if (row.response && !(row.response.flags & 64)) {
+                  const { recipe, packed } = pack(session)
+                  if (JSON.parse(arrangementInputs(recipe, packed)).commitment !== row.commitment)
+                    throw Error('This offer is locked to another arrangement.')
+                }
+              }}
               apply={(row) => {
                 const { signedTerms } = applyPermission(stem, row, wallet.account, licensing)
                 if (+signedTerms.validUntil <= Date.now() / 1000) throw Error('This offer has expired.')
@@ -533,6 +688,10 @@ export function RequestPermission({
             />
 
             <div className="perm-request-compose">
+              <p className="perm-sub">
+                Offers and replies are encrypted end to end. Keep this browser’s data to open replies.
+                Settlement determines what appears on Stellar.
+              </p>
               {sent && sent === scopeId ? (
                 <p className="perm-status perm-status-pass" role="status">
                   <IconShieldCheck size={15} />
@@ -564,7 +723,11 @@ export function RequestPermission({
                       agreement: stem.agreement,
                     }}
                     submit={async (proposal) => {
-                      const brief = resolveCheckoutBrief({ ...licensing, imported: licensing.brief, ...proposal })
+                      const brief = resolveCheckoutBrief({
+                        ...licensing,
+                        imported: licensing.brief,
+                        ...proposal,
+                      })
                       const { recipe, packed } = pack(session)
                       const request = {
                         stemId: stem.id,
@@ -576,7 +739,14 @@ export function RequestPermission({
                         proposal,
                       }
                       privateLicense(stem.grant, request, wallet.account, proposal)
-                      await send(wallet, 'license_request', { request })
+                      const artist = stem.grant.payee
+                      const artistKey = await recipientKey(artist)
+                      const device = await deviceKey(wallet, true)
+                      const chat = await channel(device, wallet.account, artist, {
+                        artistKey,
+                        buyerKey: device.binding,
+                      })
+                      await send(wallet, 'license_request', { request: await chat.request(request) })
                       setSent(scopeId)
                     }}
                   />

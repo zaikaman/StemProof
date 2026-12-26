@@ -4,6 +4,7 @@ fn main() {
     println!(
         "{}",
         serde_json::json!({
+            "conf": limits::CONF_MAX,
             "wav": limits::WAV,
             "backup": multitrack::MAX_SIDECAR,
             "evidence": limits::EVIDENCE,

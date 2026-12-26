@@ -71,7 +71,17 @@ export const ARRANGEMENT_V4_SA = Object.freeze({
   smartAccountPayer: true,
 })
 
-export const DEPLOYMENTS = Object.freeze([TESTNET, HISTORICAL_ARRANGEMENT, ARRANGEMENT, ARRANGEMENT_V4_PQ, HISTORICAL_ARRANGEMENT_ASSETS, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_SA] as const)
+export const confidentialProfile = Object.freeze({
+  ...ARRANGEMENT_V4_PQ,
+  firstLedger: 6456311,
+  maxLicenses: 1,
+  epoch: 'testnet-p30-20261227-zk-confidential',
+  checkout: 'CCXCWODGGUFHJMBGWBSRUGWXDE7EZWWIIMLPGRJEAIMWDKJ5W5SL4YBK',
+  assetContract: 'CDUIFLPIHGEYN2YUCOW6L63XELRJ5QF2IDTBYG6K4EZYE5KTWLVUP4QZ',
+  deploymentWasmHash: 'f18c6cf78fb758645b79c981b3bb0c7d4ac54da1d6ad0bfc879ed832d51f348f',
+})
+
+export const DEPLOYMENTS = Object.freeze([TESTNET, HISTORICAL_ARRANGEMENT, ARRANGEMENT, ARRANGEMENT_V4_PQ, HISTORICAL_ARRANGEMENT_ASSETS, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_SA, confidentialProfile] as const)
 export type Profile = (typeof DEPLOYMENTS)[number]
 
 export function arrangementProfile(epoch: string) {

@@ -14,7 +14,7 @@ pub(crate) fn contract(x: [u8; 32]) -> ContractId {
 pub(crate) fn symbol(s: &str) -> ScSymbol {
     ScSymbol(s.try_into().expect("short ABI symbol"))
 }
-fn event(id: [u8; 32], topics: Vec<ScVal>, data: ScVal) -> ContractEvent {
+pub(crate) fn event(id: [u8; 32], topics: Vec<ScVal>, data: ScVal) -> ContractEvent {
     ContractEvent {
         ext: ExtensionPoint::V0,
         contract_id: Some(contract(id)),
@@ -38,7 +38,7 @@ pub(crate) fn destination(x: &stemproof_package::grant::Item, routed: bool) -> S
         Some(_) => ScVal::Address(ScAddress::Contract(contract(x.payee.0))),
     }
 }
-fn fields<const N: usize>(entries: [(&str, ScVal); N]) -> ScVal {
+pub(crate) fn fields<const N: usize>(entries: [(&str, ScVal); N]) -> ScVal {
     ScMap::sorted_from_pairs(
         entries
             .into_iter()

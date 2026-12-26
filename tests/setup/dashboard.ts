@@ -11,7 +11,7 @@ type Snapshot = { data: ArrayBuffer; files: Map<string, Uint8Array> }
 
 const snapshots = new Map<SeedMode, Promise<Snapshot>>()
 
-function makeAdapter(db: PGlite, connection: Pick<PGlite, 'query' | 'exec'>): Sql {
+export function makeAdapter(db: PGlite, connection: Pick<PGlite, 'query' | 'exec'>): Sql {
   const query = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const statement = strings.reduce((out, part, i) => out + '$' + i + part)
     return (await connection.query(statement, values)).rows

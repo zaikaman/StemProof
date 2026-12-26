@@ -46,10 +46,19 @@ vi.mock('@stemproof/generated/stemproof.js', () => ({
   arrangementInputs: () => JSON.stringify({ commitment: 'commitment' }),
 }))
 
-import type { PayoutWallet } from '@stemproof/stellar'
+import { Keypair, type PayoutWallet } from '@stemproof/stellar'
+import { channel, newDevice } from '../../../../packages/stellar/src/negotiation'
+import { deviceKey, recipientKey } from './inboxKeys'
+
+vi.mock('./inboxKeys', () => ({ deviceKey: vi.fn(), recipientKey: vi.fn() }))
+const artist = Keypair.random()
+const buyer = Keypair.random()
+const enroll = (pair: Keypair) =>
+  newDevice(pair.publicKey(), async (text) => Buffer.from(pair.signMessage(Buffer.from(text))).toString('hex'))
+let chat: Awaited<ReturnType<typeof channel>>
 
 const wallet = {
-  account: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+  account: buyer.publicKey(),
   signApproval: vi.fn(async () => 'signature'),
 } as unknown as PayoutWallet & { signApproval: ReturnType<typeof vi.fn> }
 
@@ -70,7 +79,7 @@ const listing = {
     nativeSac: 'native',
     musician: 'musician',
     source: 'source',
-    payee: 'payee',
+    payee: artist.publicKey(),
   },
   grantSignature: 'grant',
   agreement: 'Original agreement',
@@ -84,19 +93,22 @@ const proposal = {
   agreement: 'License terms for the campaign.',
 }
 
-function permission(id: string, status: 'pending' | 'accepted' | 'declined' | 'countered' | 'expired', response: typeof proposal | null = null) {
-  return {
-    id,
+async function permission(id: string, status: 'pending' | 'accepted' | 'declined' | 'countered' | 'expired', response: typeof proposal | null = null) {
+  const request = await chat.request({
     stemId: 'stem-1',
     campaignId: 'a'.repeat(64),
     recipientId: 'b'.repeat(64),
     label: 'Client / Campaign',
     salt: 'salt',
     commitment: 'commitment',
-    buyer: wallet.account,
     proposal,
+  })
+  return {
+    ...request,
+    id,
+    buyer: wallet.account,
     status,
-    response,
+    response: response && await chat.reply(id, request, response, 'abc', status === 'countered'),
     signature: response ? 'signature' : null,
   }
 }
@@ -107,7 +119,16 @@ function bodyKind(call: unknown[]) {
   return JSON.parse(wrapper.payload) as { kind: string; offset?: number; stemId?: string; id?: string }
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  const [sender, receiver] = await Promise.all([enroll(buyer), enroll(artist)])
+  vi.mocked(deviceKey).mockImplementation(async (w) =>
+    w.account === buyer.publicKey() ? sender : receiver,
+  )
+  vi.mocked(recipientKey).mockResolvedValue(receiver.binding)
+  chat = await channel(sender, buyer.publicKey(), artist.publicKey(), {
+    buyerKey: sender.binding,
+    artistKey: receiver.binding,
+  })
   mocks.authorize.mockClear()
   mocks.requestWithMeta.mockReset()
   mocks.privateLicense.mockClear()
@@ -122,16 +143,16 @@ afterEach(cleanup)
 describe('Permissions', () => {
   it('loads and paginates private requests, opens every status and replies or declines offers', async () => {
     const rows = [
-      permission('p1', 'pending'),
-      permission('p2', 'pending'),
-      permission('p3', 'declined'),
-      permission('p4', 'countered', { ...proposal, price: '9000000' }),
-      permission('p5', 'accepted', proposal),
+      await permission('p1', 'pending'),
+      await permission('p2', 'pending'),
+      await permission('p3', 'declined'),
+      await permission('p4', 'countered', { ...proposal, price: '9000000' }),
+      await permission('p5', 'accepted', proposal),
     ]
     mocks.requestWithMeta.mockImplementation(async (_path: string, body: Uint8Array) => {
       const payload = bodyKind([null, body])
       if (payload.kind === 'license_inbox') {
-        if (payload.offset === 20) return { data: [permission('p6', 'expired')], totalCount: 21, hasMore: false }
+        if (payload.offset === 20) return { data: [await permission('p6', 'expired')], totalCount: 21, hasMore: false }
         return { data: rows, totalCount: 21, hasMore: true }
       }
       if (payload.kind === 'license_reply') {
@@ -140,10 +161,10 @@ describe('Permissions', () => {
       }
       return { data: {}, totalCount: null, hasMore: null }
     })
-    render(<MusicianRequests wallet={wallet} rows={[listing as never]} />, { wrapper: WalletProvider })
+    render(<MusicianRequests wallet={{ ...wallet, account: artist.publicKey() }} rows={[listing as never]} />, { wrapper: WalletProvider })
     fireEvent.click(screen.getByRole('button', { name: 'Open private requests' }))
     await screen.findByText('21 requests')
-    expect(screen.getByText(/Review buyer offers and sign campaign permissions/)).toBeTruthy()
+    expect(screen.getByText(/Enable end-to-end encryption on this browser/)).toBeTruthy()
     expect(screen.getAllByText('Warm Drums')).toHaveLength(5)
 
     const details = [...document.querySelectorAll<HTMLDetailsElement>('details.perm-req')]
@@ -195,7 +216,7 @@ describe('Permissions', () => {
     mocks.requestWithMeta
       .mockRejectedValueOnce(new Error('Service unavailable'))
       .mockResolvedValueOnce({ data: [], totalCount: 0, hasMore: false })
-    render(<MusicianRequests wallet={wallet} rows={[]} />, { wrapper: WalletProvider })
+    render(<MusicianRequests wallet={{ ...wallet, account: artist.publicKey() }} rows={[]} />, { wrapper: WalletProvider })
     fireEvent.click(screen.getByRole('button', { name: 'Open private requests' }))
     await screen.findByRole('alert')
     expect(screen.getByRole('alert').textContent).toContain('Service unavailable')
@@ -209,7 +230,7 @@ describe('Permissions', () => {
     mocks.requestWithMeta.mockImplementation(async (_path: string, body: Uint8Array) => {
       const payload = bodyKind([null, body])
       if (payload.kind === 'license_inbox') {
-        return { data: [permission('r1', 'accepted', proposal)], totalCount: 1, hasMore: false }
+        return { data: [await permission('r1', 'accepted', proposal)], totalCount: 1, hasMore: false }
       }
       if (payload.kind === 'license_request') return { data: {}, totalCount: null, hasMore: null }
       return { data: {}, totalCount: null, hasMore: null }
@@ -271,7 +292,7 @@ describe('Permissions', () => {
     const apply = vi.fn()
     mocks.requestWithMeta.mockImplementation(async (_path: string, body: Uint8Array) => {
       const payload = bodyKind([null, body])
-      if (payload.kind === 'license_inbox') return { data: [permission('r1', 'accepted', proposal)], totalCount: 1, hasMore: false }
+      if (payload.kind === 'license_inbox') return { data: [await permission('r1', 'accepted', proposal)], totalCount: 1, hasMore: false }
       return { data: {}, totalCount: null, hasMore: null }
     })
     const session = { sources: [], tracks: [], clips: [] }

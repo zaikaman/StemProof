@@ -30,6 +30,7 @@ import { TrustDetailsBar, TrustToolbar } from './TrustInputs'
 import { ReviewInput } from './ReviewInput'
 import { Compare } from './Compare'
 import { Findings, recoveryFor, StatusWord } from './Findings'
+import { ConfidentialReview } from './ConfidentialReview'
 import { multitrackTransfers, Payments } from './Payments'
 import { Agreements } from './Agreements'
 import { ReportActions } from './ReportActions'
@@ -580,6 +581,7 @@ export function Review({ brief = false }: { brief?: boolean }) {
                 />
               </div>
             )}
+            <ConfidentialReview key={reset} />
             <Batch files={session.files} open={inputs => {
               request.current++
               editFiles(undefined)

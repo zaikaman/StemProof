@@ -44,6 +44,10 @@ keys/
 *.key
 *.pfx
 *.seed
+*.spview
+!/fixtures/confidential/rehearsal.spview
+!/fixtures/confidential/studio.spview
+!/fixtures/confidential/zk-studio.spview
 *.mnemonic
 *.p12
 *.wallet

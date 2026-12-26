@@ -1,12 +1,13 @@
 import { verifyAgentReceipt } from './agentReceipt.ts'
 import { supervisor } from './supervisor.ts'
 import { supervisorConfig, verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
-import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { confidentialProfile, TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 import type postgres from 'postgres'
 import * as wasm from '../../../generated/stemproof.js'
 import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
 import { createV4SaCatalog, type V4SaCatalog } from './catalogV4Sa.ts'
 import { hostedReceipts } from './hostedReceipts.ts'
+import { mountViewKeys } from './permissions.ts'
 import { mountAuthNonceRoutes } from './authNonce.ts'
 import { pqKeysRoutes } from './pqKeys.ts'
 import { smartAccountRoutes } from './smartAccounts.ts'
@@ -71,6 +72,7 @@ export async function workspace(
     if (!/^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(url.pathname)) return c.notFound()
     return historical.fetch(new Request(url, c.req.raw))
   })
+  const confidentialCollector = await hostedReceipts(sql, origin, signal, { profile: confidentialProfile.epoch, checkout: confidentialProfile.checkout }, options.identity)
   const v4SaCollector = await hostedReceipts(sql, origin, signal, { profile: ARRANGEMENT_V4_SA.epoch, checkout: ARRANGEMENT_V4_SA.checkout }, options.identity)
   const v4SaCatalog = shouldSeed ? createV4SaCatalog() : undefined
   app.route('/api/v3/supervisor', supervisor(sql, origin, supervisorConfig(), signal, {
@@ -84,6 +86,7 @@ export async function workspace(
     return arrangements.fetch(new Request(url, c.req.raw))
   })
   const collectors = new Map<string, typeof collector>([
+    [confidentialProfile.epoch, confidentialCollector],
     [ARRANGEMENT_V4_SA.epoch, v4SaCollector],
     [ARRANGEMENT_ASSETS.epoch, assetCollector],
     [TESTNET.epoch, collector], [ARRANGEMENT.epoch, newCollector], [previous.epoch, historicalCollector],
@@ -105,6 +108,7 @@ export function mountPqRoutes(
     networkId: identity?.networkId ?? ARRANGEMENT_V4_PQ.networkId,
     epoch: ARRANGEMENT_V4_PQ.epoch,
   }
+  mountViewKeys(app, sql, pqScope)
   mountAuthNonceRoutes(app, sql, pqScope, '/api/v4/auth/nonce')
   app.route('/api/v4/pq-keys', pqKeysRoutes(sql, {
     scope: pqScope,
