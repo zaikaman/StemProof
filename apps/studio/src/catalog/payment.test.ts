@@ -470,4 +470,84 @@ describe('catalog payment checkout and recovery', () => {
       vi.useRealTimers()
     }
   })
+
+  it('covers unsigned crash recovery, catalog conflicts, materialize fallbacks, and receipt errors', async () => {
+    const show = vi.fn()
+    const status = vi.fn()
+    const signal = new AbortController().signal
+
+    // Provably unsigned crash recovery -> absent deletes journal and stops
+    mocks.receiptStatus.mockRejectedValueOnce(new (await import('../receipts/client')).ReceiptError(404))
+    mocks.lookup.mockResolvedValueOnce(null)
+    mocks.request.mockResolvedValueOnce([])
+    await recover(journal({ submissionStage: 'reserved' }), wallet, signal, show, status)
+    expect(mocks.orders.delete).toHaveBeenCalledWith('txhash')
+    expect(status).toHaveBeenCalledWith('Checkout stopped before wallet signing. No payment was sent.')
+
+    // Crash recovery where RPC already has the tx -> advances submissionStage to send_started
+    mocks.receiptStatus.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'available', ledger: 10, reason: null, retryAfterSeconds: null })
+    mocks.lookup.mockResolvedValueOnce({ stage: 'confirmed', ledger: 10, txHash: 'txhash' })
+    mocks.request.mockResolvedValueOnce([])
+    await recover(journal({ submissionStage: 'registered' }), wallet, signal, show, status)
+    expect(mocks.orders.update).toHaveBeenCalledWith('txhash', { submissionStage: 'send_started' })
+
+    // Catalog conflict throws OrderMaterializeError
+    mocks.request.mockResolvedValueOnce([{ tx_hash: 'txhash', order_id: 'other-order', order_digest: '01', ledger: 10 }])
+    await expect(recover(journal({ proof: new Uint8Array([1]) }), wallet, signal, show, status)).rejects.toThrow(/Order conflict/)
+
+    // Catalog present marks catalogRecorded and skips recordOrder
+    mocks.recordOrder.mockClear()
+    mocks.request.mockResolvedValueOnce([{ tx_hash: 'txhash', order_id: 'order-1', order_digest: '01', ledger: 10 }])
+    await recover(journal({ proof: new Uint8Array([1]) }), wallet, signal, show, status)
+    expect(mocks.recordOrder).not.toHaveBeenCalled()
+
+    // tryMaterialize: unconfirmed + proof falls back to recoverOrderWithProof
+    const { OrderMaterializeError } = await import('./api')
+    mocks.request.mockResolvedValueOnce([])
+    mocks.recordOrder.mockRejectedValueOnce(new OrderMaterializeError('unconfirmed', 'wait'))
+    await recover(journal({ proof: new Uint8Array([1]) }), wallet, signal, show, status)
+    expect(mocks.recoverOrderWithProof).toHaveBeenCalled()
+
+    // tryMaterialize: conflict throws
+    mocks.request.mockResolvedValueOnce([])
+    mocks.recordOrder.mockRejectedValueOnce(new OrderMaterializeError('conflict', 'dup'))
+    await expect(recover(journal({ proof: new Uint8Array([1]) }), wallet, signal, show, status)).rejects.toThrow('dup')
+
+    // Pre-existing failed attempt throws
+    await expect(
+      recover(journal({ attempt: { stage: 'failed', txHash: 'txhash', ledger: 10 } }), wallet, signal, show, status),
+    ).rejects.toThrow(/Transaction failed/)
+
+    // Wallet / order mismatch throws
+    await expect(
+      recover(journal(), { ...wallet, account: 'GOTHER' } as never, signal, show, status),
+    ).rejects.toThrow(/Check the paying wallet/)
+
+    // Matching marker with mismatched txHash throws
+    mocks.lookup.mockResolvedValueOnce(null)
+    mocks.receiptStatus.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'pending_rpc', ledger: null, reason: null, retryAfterSeconds: null })
+    mocks.marker.mockResolvedValueOnce({ state: 'matching', ledger: 20 })
+    mocks.recoverHash.mockResolvedValueOnce({ stage: 'confirmed', ledger: 20, txHash: 'different-tx' })
+    await expect(recover(journal({ expires: 1 }), wallet, signal, show, status)).rejects.toThrow(/Payment mismatch/)
+
+    // Matching marker with collectorBlocked and null recoverHash throws
+    mocks.lookup.mockResolvedValueOnce(null)
+    mocks.receiptStatus.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'blocked', ledger: 20, reason: 'err', retryAfterSeconds: null })
+    mocks.marker.mockResolvedValueOnce({ state: 'matching', ledger: 20 })
+    mocks.recoverHash.mockResolvedValueOnce(null)
+    await expect(recover(journal({ expires: 1 }), wallet, signal, show, status)).rejects.toThrow(/receipt evidence is unavailable/)
+
+    // Transient failures > 5 throws unavailable
+    vi.useFakeTimers()
+    try {
+      mocks.lookup.mockResolvedValue(null)
+      mocks.receiptStatus.mockRejectedValue(new Error('down'))
+      const p = recover(journal({ expires: 9999999999 }), wallet, signal, show, status)
+      const expectation = expect(p).rejects.toThrow(/Receipt service unavailable/)
+      for (let i = 0; i < 6; i++) await vi.advanceTimersByTimeAsync(5000)
+      await expectation
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -13,7 +13,7 @@ import {
   rpc,
   xdr,
 } from '@stellar/stellar-sdk'
-import type { PayoutWallet } from './checkout.ts'
+import type { PayoutWallet } from './wallet.ts'
 import { ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA } from './deployment.ts'
 import {
   agentTermsDigest,
@@ -41,16 +41,20 @@ function makeWallet(kp = Keypair.random()): PayoutWallet {
     account: kp.publicKey(),
     walletId: 'session',
     walletName: 'Test Wallet',
-    sign: async (e) => {
+    sign: async (e: string) => {
       const tx = TransactionBuilder.fromXDR(e, ARRANGEMENT_V4_SA.networkPassphrase)
       if ('sign' in tx) tx.sign(kp)
       return tx.toXDR()
     },
-    signContractTx: async (e, passphrase) => {
+    signContractTx: async (e: string, passphrase: string) => {
       const tx = TransactionBuilder.fromXDR(e, passphrase)
       if ('sign' in tx) tx.sign(kp)
       return tx.toXDR()
     },
+    signMessage: async () => '00'.repeat(64),
+    signApproval: async () => '00'.repeat(64),
+    funded: async () => true,
+    balance: async () => '100000000',
     disconnect: async () => {},
   }
 }
@@ -565,5 +569,72 @@ describe('smartAccountTx', () => {
       ARRANGEMENT_V4_SA,
     )
     expect(revoked.txHash).toHaveLength(64)
+
+    // Validation error branches
+    await expect(
+      submitFundSmartAccount(wallet, { smartAccountId: 'bad', assetContractId: ARRANGEMENT_V4_SA.nativeSac, amountUnits: 1n }, ARRANGEMENT_V4_SA),
+    ).rejects.toThrow()
+    await expect(
+      submitFundSmartAccount(wallet, { smartAccountId: saId, assetContractId: ARRANGEMENT_V4_SA.nativeSac, amountUnits: 0n }, ARRANGEMENT_V4_SA),
+    ).rejects.toThrow()
+    await expect(
+      submitAddDelegate(
+        wallet,
+        {
+          smartAccountId: saId,
+          credentialId: 'cred-1',
+          delegatePubkey: 'bad',
+          role: 'supervisor_agent',
+          maxPerOrder: 10n,
+          budgetCap: 20n,
+          expiresAtSec: 1n,
+          requiredRightsMask: 1,
+          humanApprovalRequiredForPrivate: true,
+        },
+        ARRANGEMENT_V4_SA,
+      ),
+    ).rejects.toThrow()
+    await expect(
+      submitDelegatedTransfer(
+        wallet,
+        { smartAccountId: 'bad', delegatePubkeyHex: delHex, assetContractId: ARRANGEMENT_V4_SA.nativeSac, payee, amountUnits: 1n },
+        ARRANGEMENT_V4_SA,
+      ),
+    ).rejects.toThrow()
+    await expect(
+      submitDelegatedCheckoutV4(
+        wallet,
+        { smartAccountId: saId, delegatePubkeyHex: delHex, assetContractId: ARRANGEMENT_V4_SA.nativeSac, orderIdHex: 'cc'.repeat(32), items: [] },
+        ARRANGEMENT_V4_SA,
+      ),
+    ).rejects.toThrow()
+    await expect(
+      submitRevokeDelegate(wallet, { smartAccountId: 'bad', credentialId: 'cred-1', delegatePubkey: delHex }, ARRANGEMENT_V4_SA),
+    ).rejects.toThrow()
+
+    // verifyOnChainDelegatedSettlement mismatched asset/payee/amount/missing envelope
+    const getTxSpy = vi.spyOn(rpc.Server.prototype, 'getTransaction')
+    const transferTx = new TransactionBuilder(new Account(walletKp.publicKey(), '1'), {
+      fee: '100',
+      networkPassphrase: ARRANGEMENT_V4_SA.networkPassphrase,
+    })
+      .addOperation(
+        new Contract(ARRANGEMENT_V4_SA.nativeSac).call(
+          'transfer',
+          new Address(saId).toScVal(),
+          new Address(payee).toScVal(),
+          nativeToScVal(5_000_000n, { type: 'i128' }),
+        ),
+      )
+      .setTimeout(60)
+      .build()
+    getTxSpy.mockResolvedValueOnce({ status: rpc.Api.GetTransactionStatus.SUCCESS, envelopeXdr: { type: 'other' } } as never)
+    expect((await verifyOnChainDelegatedSettlement('ab'.repeat(32), { smartAccount: saId, asset: ARRANGEMENT_V4_SA.nativeSac, payee, amountUnits: '5000000' })).ok).toBe(false)
+    getTxSpy.mockResolvedValueOnce({ status: rpc.Api.GetTransactionStatus.SUCCESS, envelopeXdr: transferTx.toEnvelope() } as never)
+    expect((await verifyOnChainDelegatedSettlement('ab'.repeat(32), { smartAccount: saId, asset: ARRANGEMENT_V4_SA.nativeSac, payee: Keypair.random().publicKey(), amountUnits: '5000000' })).ok).toBe(false)
+    getTxSpy.mockResolvedValueOnce({ status: rpc.Api.GetTransactionStatus.SUCCESS, envelopeXdr: transferTx.toEnvelope() } as never)
+    expect((await verifyOnChainDelegatedSettlement('ab'.repeat(32), { smartAccount: saId, asset: ARRANGEMENT_V4_SA.nativeSac, payee, amountUnits: '9999999' })).ok).toBe(false)
+    getTxSpy.mockResolvedValueOnce({ status: rpc.Api.GetTransactionStatus.SUCCESS, envelopeXdr: transferTx.toEnvelope() } as never)
+    expect((await verifyOnChainDelegatedSettlement('ab'.repeat(32), { smartAccount: StrKey.encodeContract(Buffer.alloc(32, 0x99)), asset: ARRANGEMENT_V4_SA.nativeSac, payee, amountUnits: '5000000' })).ok).toBe(false)
   })
 })

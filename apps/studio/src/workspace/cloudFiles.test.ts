@@ -168,4 +168,16 @@ test('workspace sync reads, writes, uploads and downloads encrypted objects, wit
   cloud.close()
   const closeCalls = supervisorCalls.filter((call) => call.url === '/api/v2/sync/close')
   expect(closeCalls).toHaveLength(1)
+
+  // Also test agentPay helper paths (POST with body, GET without body, and 401 renewal)
+  const cloud2 = await connectCloud(wallet, new AbortController().signal)
+  const agentCalls: Array<{ url: string; method?: string | undefined }> = []
+  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    agentCalls.push({ url: String(input), method: init.method })
+    return response({ ok: true })
+  }) as unknown as typeof fetch
+  await cloud2.agentPay('/api/v4/agent-pay/offerings')
+  await cloud2.agentPay('/api/v4/agent-pay/procure', { method: 'POST', body: '{}' })
+  expect(agentCalls).toHaveLength(2)
+  cloud2.close()
 })

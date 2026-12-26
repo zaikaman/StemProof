@@ -100,6 +100,10 @@ describe('pqTx', () => {
       walletId: 'session',
       walletName: 'No Contract Sign',
       sign: async (x) => x,
+      signMessage: async () => '00'.repeat(64),
+      signApproval: async () => '00'.repeat(64),
+      funded: async () => true,
+      balance: async () => '100000000',
       disconnect: async () => {},
     }
     simSpy.mockResolvedValueOnce(okSim(xdr.ScVal.scvVoid()) as never)

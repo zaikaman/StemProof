@@ -796,4 +796,41 @@ describe('catalog arrangement helpers', () => {
       expect.objectContaining({ state: 'settled', ledger: 42, proof: new Uint8Array([8, 8]) }),
     )
   })
+
+  it('covers collect conflict/mismatch, resetEdit, validateListing, and licenseWindow edges', async () => {
+    expect(licenseWindow([listing()])).toBeDefined()
+    expect(packName(listing({ tags: [] }))).toBeUndefined()
+    expect(resetEdit({
+      sources: [{ listing: listing() }],
+      tracks: [{ gain: 100, pan: 0, mute: false }],
+      clips: [{ source: 0, track: 0, start: 0, from: 0, to: 48000 }],
+    } as never, 0, 256)).toBeDefined()
+
+    // validateListing throws on bad grant networkId
+    expect(() => validateListing(listing({ grant: { ...listing().grant, networkId: 'bad' } }))).toThrow()
+
+    // collect: conflict in catalog orders
+    mocks.lookup.mockResolvedValueOnce(null)
+    mocks.request.mockResolvedValueOnce([{ tx_hash: 'txhash', order_id: 'other', order_digest: '01', ledger: 12 }])
+    await expect(collect(savedOrder({ state: 'pending', proof: undefined }) as never, wallet, vi.fn())).rejects.toThrow(/conflict|belongs/i)
+
+    // collect: marker conflict
+    mocks.lookup.mockResolvedValueOnce(null)
+    mocks.request.mockResolvedValueOnce([])
+    mocks.receiptStatus.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'pending_rpc', ledger: null, reason: null, retryAfterSeconds: null })
+    mocks.marker.mockResolvedValueOnce({ state: 'conflict' })
+    await expect(collect(savedOrder({ state: 'pending', expires: 1, proof: undefined }) as never, wallet, vi.fn())).rejects.toThrow(/another purchase/i)
+
+    // collect: waiting_archive status with available retry
+    mocks.lookup.mockResolvedValueOnce(null)
+    mocks.request.mockResolvedValueOnce([])
+    mocks.receiptStatus.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'available', ledger: 12, reason: null, retryAfterSeconds: null })
+    mocks.receiptBundle.mockResolvedValueOnce('bad-type')
+    await expect(collect(savedOrder({ state: 'pending', proof: undefined }) as never, wallet, vi.fn())).rejects.toThrow()
+
+    // invalidateListings resets cache
+    invalidateListings()
+    mocks.request.mockResolvedValueOnce([listing()])
+    expect(await listings()).toHaveLength(1)
+  })
 })

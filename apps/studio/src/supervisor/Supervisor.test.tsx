@@ -21,6 +21,13 @@ const mocks = vi.hoisted(() => ({
   shortlist: vi.fn(),
   materialize: vi.fn(),
   recheck: vi.fn(),
+  hasDelegateKey: vi.fn(),
+  isContractAllowed: vi.fn(),
+  submitDelegatedCheckoutV4: vi.fn(),
+  fetchV4SaOfferings: vi.fn(),
+  procureStemWithX402: vi.fn(),
+  loadStems: vi.fn(),
+  quoteMix: vi.fn(),
   wallet: { current: { account: 'GACCOUNT' } as { account: string } | null },
 }))
 
@@ -75,6 +82,19 @@ vi.mock('./selection', () => ({
   shortlist: mocks.shortlist,
   materialize: mocks.materialize,
   recheck: mocks.recheck,
+}))
+vi.mock('../../../../packages/stellar/src/delegateKeystore', () => ({
+  hasDelegateKey: mocks.hasDelegateKey,
+}))
+vi.mock('../../../../packages/stellar/src/smartAccountTx', () => ({
+  computeV4SaOrderDigest: () => '11'.repeat(32),
+  agentTermsDigest: () => '22'.repeat(32),
+  isContractAllowed: mocks.isContractAllowed,
+  submitDelegatedCheckoutV4: mocks.submitDelegatedCheckoutV4,
+}))
+vi.mock('./agentMix', () => ({
+  loadStems: mocks.loadStems,
+  quoteMix: mocks.quoteMix,
 }))
 
 import { Supervisor } from './Supervisor'
@@ -264,6 +284,11 @@ beforeEach(() => {
   mocks.shortlist.mockReturnValue([option])
   mocks.materialize.mockResolvedValue(projectSession)
   mocks.recheck.mockResolvedValue(undefined)
+  mocks.hasDelegateKey.mockResolvedValue(true)
+  mocks.isContractAllowed.mockResolvedValue(true)
+  mocks.submitDelegatedCheckoutV4.mockResolvedValue({ txHash: 'cc'.repeat(32), ledger: 123 })
+  mocks.loadStems.mockResolvedValue([])
+  mocks.quoteMix.mockReturnValue({ due: [], reused: [], single: [], total: 0n, blocked: null, clips: projectSession.clips })
   URL.createObjectURL = vi.fn(() => 'blob:preview')
   URL.revokeObjectURL = vi.fn()
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
@@ -765,6 +790,180 @@ describe('Supervisor', () => {
     } finally {
       globalThis.fetch = originalFetch
       await db.agentSessions.clear().catch(() => {})
+    }
+  })
+
+  it('covers starter prompts, history delete, intent routing, cancel, and agent purchase flow', async () => {
+    const origConfirm = window.confirm
+    const confirmSpy = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+    window.confirm = confirmSpy
+    try {
+    const authedFetch = vi.fn(async (url: string) => {
+      if (url.includes('/offerings')) {
+        return new Response(JSON.stringify({
+          checkoutContract: 'C1',
+          epoch: 'e1',
+          offerings: [{
+            id: 'stem-1',
+            title: 'Drums',
+            artistName: 'Mira',
+            grant: {
+              source: 'src',
+              minPrice: '10000000',
+              asset: 's',
+              nativeSac: 's',
+              musician: 'm',
+              payee: 'other',
+              allowedFlags: 1023,
+              validFrom: '1700000000',
+              validUntil: '2100000000',
+              agreementDigest: 'd',
+            },
+            grantSignature: 'sig',
+          }],
+        }), { status: 200 })
+      }
+      if (url.includes('/budget/')) {
+        return new Response(JSON.stringify({
+          smartAccount: 'CCRGUYY6FA56RVCBSUTWH4OK6XKAQJT733FQAMELETLDBGF3XEOTRS4G',
+          delegateId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          asset: TESTNET.nativeSac,
+          assetSymbol: 'XLM',
+          spentUnits: '0',
+          remainingCapUnits: '150000000',
+          effectiveCapUnits: '150000000',
+          effectiveMaxPerOrderUnits: '100000000',
+          requiredRightsMask: 1,
+          humanApprovalRequiredForPrivate: true,
+          paused: false,
+          pausedAt: null,
+          active: true,
+        }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ procurements: [] }), { status: 200 })
+    })
+
+    const saId = 'CCRGUYY6FA56RVCBSUTWH4OK6XKAQJT733FQAMELETLDBGF3XEOTRS4G'
+    const delId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    await db.agentSessions.clear()
+    await db.smartAccounts.clear()
+    await db.agentMixes.clear()
+    await db.smartAccounts.put({
+      contractId: saId,
+      networkId: TESTNET.networkId,
+      ownerWallet: 'GACCOUNT',
+      campaignId: '11'.repeat(32),
+      credentialId: 'c1',
+      rootPubkeyHex: '04' + 'ab'.repeat(64),
+      asset: TESTNET.nativeSac,
+      assetSymbol: 'XLM',
+      budgetCap: '150000000',
+      spent: '0',
+      maxPerOrder: '100000000',
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      status: 'active',
+      delegates: [],
+      createdAt: new Date().toISOString(),
+    })
+    await db.agentSessions.put({
+      sessionId: delId,
+      networkId: TESTNET.networkId,
+      smartAccount: saId,
+      delegateId: delId,
+      delegatePubkey: 'bb'.repeat(32),
+      maxPerOrder: '100000000',
+      remainingCap: '150000000',
+      requiredRightsMask: 1,
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      active: true,
+      createdAt: new Date().toISOString(),
+    })
+
+    const project = makeProject()
+    const review = vi.fn()
+    const seededRow = listing('stem-1', { seeded: true, title: 'Drums', artistName: 'Mira' })
+    const seededOpt = { ...option, rows: [seededRow] }
+    const seededSel = { ...selected, option: seededOpt }
+
+    // 1. Starter prompt -> intent: license without selected -> Review Studio licenses
+    const StarterHost = () => {
+      const [state, setState] = useState({
+        open: true, prompt: '', guest: '', date: '',
+        options: [] as import('./selection').Option[],
+        position: 0,
+      })
+      return (
+        <Context.Provider value={{ state, patch: (p) => setState((s) => ({ ...s, ...p })), send: vi.fn(async () => ({ ok: true })) as never, agentPay: authedFetch }}>
+          <Supervisor project={project as never} review={review} />
+        </Context.Provider>
+      )
+    }
+    mocks.ask.mockResolvedValueOnce({ intent: 'license', reply: 'Open review.' })
+    render(<StarterHost />)
+    fireEvent.click(screen.getByRole('button', { name: 'How do I verify a WAV?' }))
+    await screen.findByRole('button', { name: 'Review Studio licenses' })
+    fireEvent.click(screen.getByRole('button', { name: 'Review Studio licenses' }))
+    expect(review).toHaveBeenCalled()
+
+    // History delete cancel then confirm
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(confirmSpy).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(confirmSpy).toHaveBeenCalledTimes(2)
+
+    // 2. intent: edit routes to Edit current mix
+    mocks.ask.mockResolvedValueOnce({ intent: 'edit', reply: 'Ready.' })
+    fireEvent.change(screen.getByLabelText('Message Supervisor'), { target: { value: 'make it louder' } })
+    fireEvent.keyDown(screen.getByLabelText('Message Supervisor'), { key: 'Enter' })
+    await screen.findByText(/Choose Edit current mix/i)
+
+    // 3. Agent checkout validation errors & save mix to Library
+    cleanup()
+    const BuyHost = () => {
+      const [state, setState] = useState({
+        open: true, prompt: '', guest: '', date: '',
+        options: [seededOpt] as import('./selection').Option[],
+        selected: seededSel,
+        position: 0,
+      })
+      return (
+        <Context.Provider value={{ state, patch: (p) => setState((s) => ({ ...s, ...p })), send: vi.fn(async () => ({ ok: true })) as never, agentPay: authedFetch }}>
+          <Supervisor project={project as never} review={review} />
+        </Context.Provider>
+      )
+    }
+    render(<BuyHost />)
+    const saveBtn = await screen.findByRole('button', { name: /Save mix to Library/i })
+    fireEvent.click(saveBtn)
+    await waitFor(() => expect(location.hash).toBe('#library'))
+
+    // Now test quote with due stem -> no browser signer key -> older allowlist
+    cleanup()
+    location.hash = ''
+    mocks.quoteMix.mockReturnValue({ due: [seededRow], reused: ['Bass'], single: ['Keys'], total: 10000000n, blocked: null, clips: projectSession.clips })
+    mocks.hasDelegateKey.mockResolvedValue(false)
+    render(<BuyHost />)
+    const buyBtn = await screen.findByRole('button', { name: /Buy with agent budget/i })
+    fireEvent.click(buyBtn)
+    expect(await screen.findByText(/No browser signing key/i)).toBeTruthy()
+
+    mocks.hasDelegateKey.mockResolvedValue(true)
+    mocks.isContractAllowed.mockResolvedValueOnce(false)
+    fireEvent.click(buyBtn)
+    expect(await screen.findByText(/older checkout allowlist/i)).toBeTruthy()
+
+    // No matching offering
+    authedFetch.mockResolvedValueOnce(new Response(JSON.stringify({ offerings: [] }), { status: 200 }))
+    fireEvent.click(buyBtn)
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+
+    // Cleanup DB
+    await db.agentSessions.clear()
+    await db.smartAccounts.clear()
+    await db.agentMixes.clear()
+    } finally {
+      window.confirm = origConfirm
     }
   })
 })

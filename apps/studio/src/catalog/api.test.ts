@@ -8,16 +8,24 @@ import {
   assertListed,
   authorize,
   authorizeUnlist,
+  createReviewLink,
   download,
   enc,
   filterStemsLocally,
+  getDashboard,
+  getMusicianProfile,
   hex,
   history,
   issue,
+  listProducerReviews,
   publish,
   record,
+  recordOrder,
+  recoverOrderWithProof,
   request,
   requestWithMeta,
+  revokeReviewLink,
+  searchStems,
   seconds,
   unlistStem,
   updateMusicianProfile,
@@ -254,5 +262,75 @@ describe('wallet authorization and catalog mutations', () => {
     await history(wallet.account)
     expect(calls[0]!.url).toBe('/api/v2/orders')
     expect(calls[1]!.url).toBe('/api/v2/orders?payer=' + encodeURIComponent(wallet.account))
+  })
+
+  test('covers searchStems, getMusicianProfile, getDashboard, recordOrder, recoverOrderWithProof, and review links', async () => {
+    vi.stubGlobal('location', { origin, protocol: 'http:', hostname: 'localhost' })
+    const caps = {
+      profile: TESTNET.epoch,
+      checkout: TESTNET.checkout,
+      deploymentWasmHash: TESTNET.deploymentWasmHash,
+    }
+    mockFetch((url) => {
+      if (url.includes('/capabilities')) return json(caps)
+      if (url.includes('/musicians/') && url.includes('/dashboard')) return json({ wallet: wallet.account, listings: [] })
+      if (url.includes('/musicians/G404')) return json({ error: 'not found' }, 404)
+      if (url.includes('/musicians/G500')) return new Response('err', { status: 500 })
+      if (url.includes('/musicians/')) return json({ profile: { wallet: wallet.account }, stems: [], stats: {} })
+      return json(stems)
+    })
+    expect(await searchStems({ slot: 0, genre: 'Rock', bpmMin: 80, bpmMax: 140, key: 'C', priceMax: '100', flags: 1, payee: 'G1', q: 'x', includeInactive: true })).toHaveLength(stems.length)
+    expect(await searchStems({})).toHaveLength(stems.length)
+    expect((await getMusicianProfile(wallet.account)).profile.wallet).toBe(wallet.account)
+    await expect(getMusicianProfile('G404')).rejects.toThrow(/not found/i)
+    await expect(getMusicianProfile('G500')).rejects.toThrow(/unavailable/i)
+    expect((await getDashboard(wallet.account, true)).wallet).toBe(wallet.account)
+
+    // recordOrder & recoverOrderWithProof all status branches
+    const p = { networkId: 'n', checkout: 'c', nativeSac: 's', orderId: 'o', payer: wallet.account, items: [] } as never
+    mockFetch(() => json({ txHash: 't1', ledger: 10 }))
+    expect(await recordOrder(p, 't1', ['s1'])).toEqual({ txHash: 't1', ledger: 10 })
+    mockFetch(() => json({ error: 'Order conflict' }, 409))
+    await expect(recordOrder(p, 't1', ['s1'])).rejects.toThrow(/Order conflict/)
+    mockFetch(() => json({ error: 'Transaction failed' }, 409))
+    await expect(recordOrder(p, 't1', ['s1'])).rejects.toThrow(/Transaction failed/)
+    mockFetch(() => json({ error: 'Pending' }, 409))
+    await expect(recordOrder(p, 't1', ['s1'])).rejects.toThrow(/Pending/)
+    mockFetch(() => json({ error: 'Bad' }, 400))
+    await expect(recordOrder(p, 't1', ['s1'])).rejects.toThrow(/Bad/)
+    mockFetch(() => new Response('err', { status: 502 }))
+    await expect(recordOrder(p, 't1', ['s1'])).rejects.toThrow(/Catalog unavailable/)
+
+    mockFetch(() => json({ txHash: 't2', ledger: 11 }))
+    expect(await recoverOrderWithProof(p, 't2', ['s1'], new Uint8Array([1]))).toEqual({ txHash: 't2', ledger: 11 })
+    mockFetch(() => json({ error: 'Order conflict' }, 409))
+    await expect(recoverOrderWithProof(p, 't2', ['s1'], new Uint8Array([1]))).rejects.toThrow(/Order conflict/)
+    mockFetch(() => json({ error: 'Rejected' }, 409))
+    await expect(recoverOrderWithProof(p, 't2', ['s1'], new Uint8Array([1]))).rejects.toThrow(/Rejected/)
+    mockFetch(() => json({ error: 'Too big' }, 413))
+    await expect(recoverOrderWithProof(p, 't2', ['s1'], new Uint8Array([1]))).rejects.toThrow(/Too big/)
+    mockFetch(() => new Response('err', { status: 500 }))
+    await expect(recoverOrderWithProof(p, 't2', ['s1'], new Uint8Array([1]))).rejects.toThrow(/Catalog unavailable/)
+
+    // Review links
+    const nonce = 'c'.repeat(64)
+    const nonceId = '00000000-0000-4000-8000-000000000001'
+    mockFetch((url, init) => {
+      if (url.endsWith('/auth/nonce')) {
+        const body = JSON.parse(new TextDecoder().decode(init.body as Uint8Array)) as { action: string; resourceId: string }
+        return json({ nonceId, nonce, expiresAt, challengeText: makeChallenge(body.action, body.resourceId, nonce) })
+      }
+      if (url.endsWith('/revoke')) return json({ revoked: true })
+      if (url.endsWith('/list')) return json([])
+      return json({ id: 'rev-1' })
+    })
+    expect((await createReviewLink(wallet, {
+      projectTitle: 'P',
+      campaignLabel: 'C',
+      expiresInHours: 24,
+      versions: [{ versionNumber: 1, label: 'v1', notes: '', recipeHex: '00', durationSeconds: 1, wav: new Blob(['w']) }],
+    })).id).toBe('rev-1')
+    expect(await listProducerReviews(wallet)).toEqual([])
+    expect(await revokeReviewLink(wallet, 'rev-1')).toEqual({ revoked: true })
   })
 })

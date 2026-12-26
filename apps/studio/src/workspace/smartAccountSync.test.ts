@@ -228,5 +228,91 @@ describe('smartAccountSync', () => {
       status: 400,
       error: 'bad del',
     })
+
+    // Non-JSON error bodies and rejected fetch / IndexedDB catch paths
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n1', challengeText: 'challenge' })
+      if (url.includes('/delegates') && init?.method === 'POST') return new Response('not-json', { status: 500 })
+      if (url.includes('/smart-accounts/')) return new Response('nope', { status: 500 })
+      return new Response('not-json', { status: 502 })
+    }))
+    expect(await ensureSmartAccountSynced(wallet, acct)).toEqual({ ok: false, status: 502 })
+    expect(await ensureDelegateSynced(wallet, acct, acct.delegates[0]!)).toEqual({ ok: false, status: 502 })
+
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n1', challengeText: 'challenge' })
+      if (url.includes('/delegates') && init?.method === 'POST') return new Response('not-json', { status: 500 })
+      if (url.includes('/smart-accounts/')) return jsonResponse({ contractId: acct.contractId, delegates: [] })
+      return new Response('not-json', { status: 500 })
+    }))
+    expect(await ensureDelegateSynced(wallet, acct, acct.delegates[0]!)).toEqual({ ok: false, status: 500 })
+
+    // Reconcile and autoSync when fetch throws and Dexie operations reject
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down') }))
+    const getAcctSpy = vi.spyOn(db.smartAccounts, 'get').mockRejectedValueOnce(new Error('idb'))
+    expect(await autoSyncAgentSession(wallet, localSession)).toBeNull()
+    getAcctSpy.mockRestore()
+
+    const delSessionSpy = vi.spyOn(db.agentSessions, 'delete').mockRejectedValueOnce(new Error('idb'))
+    const updAcctSpy = vi.spyOn(db.smartAccounts, 'update').mockRejectedValueOnce(new Error('idb'))
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/smart-accounts/')) {
+        return jsonResponse({
+          contractId: acct.contractId,
+          delegates: [{ id: 'canonical-id-z', delegatePubkey: acct.delegates[0]!.delegatePubkey, revokedAt: null, active: true }],
+        })
+      }
+      return jsonResponse({}, 404)
+    }))
+    const synced2 = await autoSyncAgentSession(wallet, localSession)
+    expect(synced2?.delegateId).toBe('canonical-id-z')
+    delSessionSpy.mockRestore()
+    updAcctSpy.mockRestore()
+
+    // Reconcile with fetch rejecting for delegate sync and session get/delete rejecting
+    const delGetSpy = vi.spyOn(db.agentSessions, 'get').mockRejectedValueOnce(new Error('idb'))
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/smart-accounts/')) {
+        return jsonResponse({
+          contractId: acct.contractId,
+          delegates: [{ id: 'canonical-id-y', delegatePubkey: acct.delegates[0]!.delegatePubkey, revokedAt: null, active: true }],
+        })
+      }
+      if (init?.method === 'POST') throw new Error('sync failed')
+      return jsonResponse({}, 404)
+    }))
+    await db.smartAccounts.put(acct)
+    const rec2 = await reconcileSmartAccountWithBackend(wallet, acct)
+    expect(rec2.account.delegates[0]!.id).toBe('canonical-id-y')
+    delGetSpy.mockRestore()
+
+    const delGetOk = vi.spyOn(db.agentSessions, 'get').mockResolvedValueOnce(localSession)
+    const delDelFail = vi.spyOn(db.agentSessions, 'delete').mockRejectedValueOnce(new Error('idb'))
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/smart-accounts/')) {
+        return jsonResponse({
+          contractId: acct.contractId,
+          delegates: [{ id: 'canonical-id-w', delegatePubkey: acct.delegates[0]!.delegatePubkey, revokedAt: null, active: true }],
+        })
+      }
+      return jsonResponse({}, 404)
+    }))
+    const rec3 = await reconcileSmartAccountWithBackend(wallet, acct)
+    expect(rec3.sessionUpdated).toBe(true)
+    delGetOk.mockRestore()
+    delDelFail.mockRestore()
+
+    // autoSyncAgentSession when ensureDelegateSynced rejects
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/smart-accounts/')) return jsonResponse({ contractId: acct.contractId, delegates: [] })
+      throw new Error('post failed')
+    }))
+    expect(await autoSyncAgentSession(wallet, { ...localSession, delegatePubkey: acct.delegates[0]!.delegatePubkey })).toBeNull()
   })
 })

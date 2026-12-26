@@ -28,6 +28,11 @@ describe('delegateKeystore (non-extractable WebCrypto Ed25519)', () => {
     await deleteDelegateKey(generated.gAddress)
     expect(await hasDelegateKey(generated.delegatePubkeyHex)).toBe(false)
     await expect(signWithDelegateKey(generated.delegatePubkeyHex, payload)).rejects.toThrow(/No browser signing key/i)
+
+    // Invalid pubkey formats return false / no-op without throwing
+    expect(await hasDelegateKey('not-a-key')).toBe(false)
+    await expect(deleteDelegateKey('not-a-key')).resolves.toBeUndefined()
+    await expect(signWithDelegateKey('not-a-key', payload)).rejects.toThrow(/No browser signing key/i)
   })
 
   it('rejects invalid transaction hashes in verifyOnChainDelegatedSettlement', async () => {

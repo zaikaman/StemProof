@@ -201,13 +201,15 @@ describe('AgentControls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check now' }))
     await waitFor(() => expect(verifySpy).toHaveBeenCalled())
 
-    // Review escalation modal
+    // Review escalation modal and close
     fireEvent.click(screen.getByRole('button', { name: 'Review escalation' }))
-    const closeEsc = screen.getAllByRole('button').find((b) => /Dismiss|Close|Cancel/i.test(b.textContent ?? ''))
-    if (closeEsc) fireEvent.click(closeEsc)
+    const escClose = await screen.findByRole('button', { name: 'Close' })
+    fireEvent.click(escClose)
 
-    // Open session limits dialog and apply stricter bounds
+    // Open session limits dialog, edit bounds, and apply
     fireEvent.click(screen.getByRole('button', { name: 'Limits' }))
+    const numInputs = screen.getAllByRole('textbox')
+    if (numInputs[0]) fireEvent.change(numInputs[0], { target: { value: '8' } })
     const applyBtn = screen.getAllByRole('button').find((b) => /Apply|Save/i.test(b.textContent ?? ''))
     if (applyBtn) fireEvent.click(applyBtn)
 
@@ -216,15 +218,19 @@ describe('AgentControls', () => {
     fireEvent.click(pauseBtn)
     await waitFor(() => expect(pauseSpy).toHaveBeenCalled())
 
-    // Inspect quarantined findings and request replacement
+    // Inspect quarantined findings, enter note, hold, and request replacement
     const inspectBtns = await screen.findAllByRole('button', { name: /Inspect findings/i })
     fireEvent.click(inspectBtns[0]!)
     expect(await screen.findByText(/PCM_MISMATCH/)).toBeTruthy()
-    const replaceBtn = screen.getAllByRole('button').find((b) => /replace/i.test(b.textContent ?? ''))
-    if (replaceBtn) {
-      fireEvent.click(replaceBtn)
-      await waitFor(() => expect(decSpy).toHaveBeenCalled())
-    }
+    const noteInput = screen.getByPlaceholderText(/Reason for hold/i)
+    fireEvent.change(noteInput, { target: { value: 'Operator checked audio' } })
+    const holdBtn = screen.getByRole('button', { name: 'Hold in quarantine' })
+    fireEvent.click(holdBtn)
+    await waitFor(() => expect(decSpy).toHaveBeenCalledWith('proc-1', 'hold', 'Operator checked audio', expect.anything(), fetcher))
+    fireEvent.click((await screen.findAllByRole('button', { name: /Inspect findings/i }))[0]!)
+    const replaceBtn = await screen.findByRole('button', { name: 'Request replacement' })
+    fireEvent.click(replaceBtn)
+    await waitFor(() => expect(decSpy).toHaveBeenCalledWith('proc-1', 'request_replacement', '', expect.anything(), fetcher))
   })
 
   it('handles 401/error states and renders pause/limit controls cleanly', async () => {
@@ -238,5 +244,136 @@ describe('AgentControls', () => {
     render(<AgentControls onActiveSessionChange={vi.fn()} agentFetch={fetcher} />)
     await waitFor(() => expect(screen.getByRole('button', { name: /Resume agent|Pause agent/i })).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: /Refresh agent budget/i }))
+
+    // Pause/resume error branch
+    vi.spyOn(agentClient, 'pauseAgentDelegate').mockRejectedValueOnce(new Error('Pause denied'))
+    fireEvent.click(screen.getByRole('button', { name: /Resume agent/i }))
+    expect(await screen.findByText(/Pause denied/i)).toBeTruthy()
+
+    // Limits validation: <= 0 and > remaining cap, rights checkbox toggle, then valid save
+    fireEvent.click(screen.getByRole('button', { name: 'Limits' }))
+    const maxInput = screen.getByRole('textbox')
+    fireEvent.change(maxInput, { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save session limits' }))
+    expect(await screen.findByText(/positive/i)).toBeTruthy()
+    fireEvent.change(maxInput, { target: { value: '99' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save session limits' }))
+    expect(await screen.findByText(/exceed remaining/i)).toBeTruthy()
+    const checkboxes = screen.getAllByRole('checkbox')
+    fireEvent.click(checkboxes[0]!)
+    fireEvent.click(checkboxes[1]!)
+    fireEvent.change(maxInput, { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save session limits' }))
+    expect(await screen.findByText(/Updated local session spending limits/i)).toBeTruthy()
+  })
+
+  it('switches multiple sessions, handles unknown findings, verifying states, and decision errors', async () => {
+    const s2: AgentSessionRecord = {
+      ...session,
+      sessionId: '22222222-2222-4222-8222-222222222222',
+      delegateId: '22222222-2222-4222-8222-222222222222',
+      remainingCap: '80000000',
+    }
+    await db.agentSessions.put(session)
+    await db.agentSessions.put(s2)
+    vi.spyOn(agentClient, 'fetchAgentBudget')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({
+        smartAccount: session.smartAccount,
+        delegateId: session.delegateId,
+        asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+        assetSymbol: 'XLM',
+        spentUnits: '0',
+        remainingCapUnits: '150000000',
+        effectiveCapUnits: '150000000',
+        effectiveMaxPerOrderUnits: '100000000',
+        requiredRightsMask: 1,
+        humanApprovalRequiredForPrivate: true,
+        paused: false,
+        pausedAt: null,
+        active: true,
+      } as never)
+    vi.spyOn(agentClient, 'fetchAgentProcurements').mockResolvedValue([])
+    vi.spyOn(agentClient, 'verifyProcurementReceipt')
+      .mockResolvedValueOnce({ state: 'verifying' } as never)
+      .mockResolvedValueOnce({ state: 'quarantined' } as never)
+      .mockRejectedValueOnce(new Error('Receipt RPC down'))
+    vi.spyOn(agentClient, 'submitQuarantineDecision').mockRejectedValueOnce(new Error('Decision failed'))
+
+    const fetcher = vi.fn(async () => new Response('{}', { status: 200 }))
+    const procs = [
+      {
+        procurementId: 'p-unk',
+        smartAccount: session.smartAccount,
+        delegateId: session.delegateId,
+        stemId: null,
+        idempotencyKey: 'u1',
+        asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+        amountUnits: '10000000',
+        state: 'quarantined',
+        verificationOverall: 'unknown',
+        exitCode: 2,
+        verificationReport: { schema: 'stemproof/review/2', overall: 'unknown', checks: [] },
+        txHash: null,
+        requiredRightsMask: 0,
+        privateOffer: false,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        procurementId: 'p-ver',
+        smartAccount: session.smartAccount,
+        delegateId: session.delegateId,
+        stemId: 'v4sa-keys-1',
+        idempotencyKey: 'u2',
+        asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+        amountUnits: '10000000',
+        state: 'verifying',
+        txHash: 'ee'.repeat(32),
+        requiredRightsMask: 1,
+        privateOffer: false,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        procurementId: 'p-ref',
+        smartAccount: session.smartAccount,
+        delegateId: session.delegateId,
+        stemId: 'v4sa-drums-1',
+        idempotencyKey: 'u3',
+        asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+        amountUnits: '10000000',
+        state: 'refused',
+        txHash: null,
+        requiredRightsMask: 1,
+        privateOffer: false,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ]
+
+    render(
+      <AgentControls
+        onActiveSessionChange={vi.fn()}
+        agentFetch={fetcher}
+        externalProcurements={procs as never}
+      />,
+    )
+    expect(await screen.findByText(/will sync automatically when reconnected/i)).toBeTruthy()
+    const select = await screen.findByRole('combobox')
+    fireEvent.change(select, { target: { value: s2.sessionId } })
+
+    const checkBtn = screen.getByRole('button', { name: 'Check now' })
+    fireEvent.click(checkBtn)
+    expect(await screen.findByText(/Still finalizing/i)).toBeTruthy()
+    fireEvent.click(checkBtn)
+    expect(await screen.findByText(/held in quarantine/i)).toBeTruthy()
+    fireEvent.click(checkBtn)
+    expect(await screen.findByText(/Receipt RPC down/i)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect findings' }))
+    expect(await screen.findByText(/No structured check entries/i)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Hold in quarantine' }))
+    expect(await screen.findByText(/Decision failed/i)).toBeTruthy()
   })
 })

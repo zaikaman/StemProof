@@ -301,7 +301,7 @@ describe('smartAccountWallet helpers and codecs', () => {
           maxPerOrder: '100',
           budgetCap: '200',
           spent: '50',
-          nonce: '1',
+          nonce: 1,
         },
         networkPassphrase: ARRANGEMENT_V4_PQ.networkPassphrase,
       }),
@@ -317,14 +317,14 @@ describe('smartAccountWallet helpers and codecs', () => {
         maxPerOrder: '100',
         budgetCap: '200',
         spent: '50',
-        nonce: '1',
+        nonce: 1,
       },
       networkPassphrase: ARRANGEMENT_V4_PQ.networkPassphrase,
     })
     expect(await wallet.balance!()).toBe('150')
     expect(await wallet.funded!()).toBe(true)
-    expect(await wallet.signApproval!('agent_pause', 'ab'.repeat(32))).toMatch(/^[a-f0-9]+$/)
-    await expect(wallet.signApproval!('agent_pause', 'bad')).rejects.toThrow()
+    expect(await wallet.signApproval!('manage listing', 'ab'.repeat(32))).toMatch(/^[a-f0-9]+$/)
+    await expect(wallet.signApproval!('manage listing', 'bad')).rejects.toThrow()
     await expect(wallet.signContractTx!('AAAA', 'wrong')).rejects.toThrow()
     await wallet.disconnect()
 
@@ -338,14 +338,14 @@ describe('smartAccountWallet helpers and codecs', () => {
         maxPerOrder: '100',
         budgetCap: '50',
         spent: '100',
-        nonce: '1',
+        nonce: 1,
       },
       networkPassphrase: ARRANGEMENT_V4_PQ.networkPassphrase,
       balanceLoader: async () => '999',
     })
     expect(await revoked.balance!()).toBe('999')
     expect(await revoked.funded!()).toBe(false)
-    await expect(revoked.sign('AAAA')).rejects.toThrow(/revoked/)
+    await expect(revoked.signContractTx!('AAAA', ARRANGEMENT_V4_PQ.networkPassphrase)).rejects.toThrow(/revoked/)
 
     const expired = createDelegateWallet({
       smartAccountContractId: sa,
@@ -357,10 +357,10 @@ describe('smartAccountWallet helpers and codecs', () => {
         maxPerOrder: '100',
         budgetCap: '100',
         spent: '0',
-        nonce: '1',
+        nonce: 1,
       },
       networkPassphrase: ARRANGEMENT_V4_PQ.networkPassphrase,
     })
-    await expect(expired.sign('AAAA')).rejects.toThrow(/expired/)
+    await expect(expired.signContractTx!('AAAA', ARRANGEMENT_V4_PQ.networkPassphrase)).rejects.toThrow(/expired/)
   })
 })

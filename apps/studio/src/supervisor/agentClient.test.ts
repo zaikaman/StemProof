@@ -7,7 +7,9 @@ import {
   encodeX402PaymentProof,
   fetchAgentBudget,
   fetchAgentProcurements,
+  fetchV4SaOfferings,
   HumanApprovalRequiredError,
+  VerifyingProcurementError,
   loadAgentSessions,
   parseX402ChallengeHeader,
   pauseAgentDelegate,
@@ -269,5 +271,121 @@ describe('agentClient x402 parser and bounded retry handler', () => {
     await expect(fetchAgentProcurements(session.smartAccount, session.delegateId, signal, errJson(401))).rejects.toBeInstanceOf(AgentHttpError)
     await expect(verifyProcurementReceipt('p1', signal, errJson(404))).rejects.toBeInstanceOf(AgentHttpError)
     await expect(submitQuarantineDecision('p1', 'request_replacement', 'bad', signal, errJson(409))).rejects.toThrow(/decision/)
+
+    // 8. fetchV4SaOfferings & verifyProcurementReceipt 202/422 branches + procureStemWithX402 401/402/timeout
+    expect((await fetchV4SaOfferings(signal, okJson({ checkoutContract: 'C1', epoch: 'e1', offerings: [] }))).epoch).toBe('e1')
+    await expect(fetchV4SaOfferings(signal, errJson(500))).rejects.toBeInstanceOf(AgentHttpError)
+    const r202 = vi.fn(async () => new Response(JSON.stringify({ receiptState: 'pending', txHash: 'aa'.repeat(32), message: 'wait' }), { status: 202 }))
+    expect((await verifyProcurementReceipt('p1', signal, r202)).state).toBe('verifying')
+    const r422 = vi.fn(async () => new Response(JSON.stringify({ overall: 'fail', exitCode: 1, findings: [] }), { status: 422 }))
+    expect((await verifyProcurementReceipt('p1', signal, r422)).state).toBe('quarantined')
+    const r200Ok = vi.fn(async () => new Response(JSON.stringify({ state: 'approved', overall: 'pass', exitCode: 0 }), { status: 200 }))
+    expect((await verifyProcurementReceipt('p1', signal, r200Ok)).state).toBe('approved')
+
+    globalThis.fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ error: 'nope' }), { status: 401 })) as unknown as typeof fetch
+    await expect(procureStemWithX402(baseInput, neverSettle, signal)).rejects.toThrow(/nope/)
+    globalThis.fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ error: 'bad' }), { status: 402 })) as unknown as typeof fetch
+    await expect(procureStemWithX402(baseInput, neverSettle, signal)).rejects.toThrow(/Unsupported payment protocol/)
+    globalThis.fetch = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ state: 'challenged' }), {
+        status: 402,
+        headers: { 'X-Payment-Protocol': X402_PROTOCOL, 'X-Payment-Challenge': JSON.stringify(challenge) },
+      }),
+    ).mockResolvedValueOnce(
+      new Response(JSON.stringify({ state: 'verifying', procurementId: 'pv1', txHash: 'aa'.repeat(32) }), { status: 202 }),
+    ) as unknown as typeof fetch
+    await expect(procureStemWithX402(baseInput, settle, signal)).rejects.toBeInstanceOf(VerifyingProcurementError)
+
+    // 9. Remaining parser, session bounds, HTTP error, and replay branches
+    expect(() =>
+      parseX402ChallengeHeader(new Headers({ 'X-Payment-Protocol': X402_PROTOCOL, 'X-Payment-Challenge': 'null' })),
+    ).toThrow(/JSON object/)
+    expect(() =>
+      parseX402ChallengeHeader(new Headers({ 'X-Payment-Protocol': X402_PROTOCOL, 'X-Payment-Challenge': '{}' })),
+    ).toThrow(/missing required fields/)
+    expect(() =>
+      assertChallengeWithinSession(makeChallenge({ networkId: 'ff'.repeat(32) }), session),
+    ).toThrow(/network/)
+    expect(() =>
+      assertChallengeWithinSession(makeChallenge(), makeSession({ expiresAt: new Date(Date.now() - 1000).toISOString() })),
+    ).toThrow(HumanApprovalRequiredError)
+    expect(() =>
+      assertChallengeWithinSession(makeChallenge({ expiresAt: new Date(Date.now() - 1000).toISOString() }), session),
+    ).toThrow(/expired/)
+
+    expect(await setAgentSessionActive('does-not-exist', true)).toBeUndefined()
+    await expect(fetchAgentBudget(session.smartAccount, session.delegateId, signal, errJson(401))).rejects.toThrow(/Connect and authenticate/)
+    await expect(fetchAgentBudget(session.smartAccount, session.delegateId, signal, errJson(403))).rejects.toThrow(/does not own/)
+    await expect(fetchAgentBudget(session.smartAccount, session.delegateId, signal, errJson(404))).rejects.toThrow(/boom/)
+    await expect(pauseAgentDelegate(session.smartAccount, session.delegateId, true, signal, errJson(500))).rejects.toThrow(/pause state/)
+
+    // procureStemWithX402 first-response branches: 409 non-escalation, 200 approved, 200 invalid, 422
+    const resp = (status: number, body: unknown, headers?: HeadersInit) =>
+      vi.fn(async () => new Response(JSON.stringify(body), { status, headers }))
+    await expect(
+      procureStemWithX402(baseInput, neverSettle, signal, resp(409, { error: 'IDEMPOTENCY_CONFLICT' })),
+    ).rejects.toThrow(/IDEMPOTENCY_CONFLICT/)
+    expect(
+      (await procureStemWithX402(baseInput, neverSettle, signal, resp(200, { procurementId: 'p200', state: 'approved', overall: 'pass', exitCode: 0 }))).state,
+    ).toBe('approved')
+    await expect(
+      procureStemWithX402(baseInput, neverSettle, signal, resp(200, { state: 'verifying' })),
+    ).rejects.toThrow(/Missing verified approval/)
+    await expect(
+      procureStemWithX402(baseInput, neverSettle, signal, resp(422, { procurementId: 'p422', overall: 'unknown' })),
+    ).rejects.toBeInstanceOf(QuarantinedDeliverableError)
+
+    // Challenge idempotencyKey mismatch, settle throwing, and second-response 500
+    const chResp = (ch: X402Challenge) =>
+      new Response(null, { status: 402, headers: { 'X-Payment-Protocol': X402_PROTOCOL, 'X-Payment-Challenge': JSON.stringify(ch) } })
+    await expect(
+      procureStemWithX402(baseInput, neverSettle, signal, async () => chResp(makeChallenge({ idempotencyKey: 'other' }))),
+    ).rejects.toThrow(/idempotency key/)
+    await expect(
+      procureStemWithX402(baseInput, async () => { throw new Error('wallet closed') }, signal, async () => chResp(challenge)),
+    ).rejects.toBeInstanceOf(AmbiguousBroadcastError)
+    await expect(
+      procureStemWithX402(
+        baseInput,
+        settle,
+        signal,
+        vi.fn()
+          .mockResolvedValueOnce(chResp(challenge))
+          .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'settlement failed' }), { status: 500 })),
+      ),
+    ).rejects.toThrow(/settlement failed/)
+
+    // 10. Non-JSON error bodies & challenge.items matching (covers remaining 8 anonymous callbacks)
+    const badJson = (status: number) => vi.fn(async () => new Response('not-json', { status }))
+    await expect(fetchV4SaOfferings(signal, badJson(500))).rejects.toBeInstanceOf(AgentHttpError)
+    await expect(verifyProcurementReceipt('p1', signal, badJson(500))).rejects.toBeInstanceOf(AgentHttpError)
+    await expect(fetchAgentBudget(session.smartAccount, session.delegateId, signal, badJson(404))).rejects.toBeInstanceOf(AgentHttpError)
+    await expect(fetchAgentBudget(session.smartAccount, session.delegateId, signal, badJson(500))).rejects.toBeInstanceOf(AgentHttpError)
+    await expect(procureStemWithX402(baseInput, neverSettle, signal, badJson(409))).rejects.toThrow(/conflict/)
+    await expect(procureStemWithX402(baseInput, neverSettle, signal, badJson(500))).rejects.toThrow(/HTTP 500/)
+    await expect(
+      procureStemWithX402(
+        baseInput,
+        settle,
+        signal,
+        vi.fn()
+          .mockResolvedValueOnce(chResp(challenge))
+          .mockResolvedValueOnce(new Response('not-json', { status: 502 })),
+      ),
+    ).rejects.toThrow(/HTTP 502/)
+
+    const item = { source: 'aa'.repeat(32), payee: challenge.payee, price: challenge.amountUnits }
+    const itemInput = { ...baseInput, items: [item] }
+    const itemChallenge = { ...challenge, items: [item] }
+    await expect(
+      procureStemWithX402(
+        itemInput,
+        settle,
+        signal,
+        vi.fn()
+          .mockResolvedValueOnce(chResp(itemChallenge))
+          .mockResolvedValueOnce(new Response(JSON.stringify({ procurementId: 'pi', state: 'approved', overall: 'pass', exitCode: 0 }), { status: 200 })),
+      ),
+    ).resolves.toMatchObject({ state: 'approved' })
   })
 })

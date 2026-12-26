@@ -5,14 +5,15 @@ import { PGlite } from '@electric-sql/pglite'
 import { Keypair, StrKey } from '@stellar/stellar-sdk'
 import { Hono } from 'hono'
 import type postgres from 'postgres'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as smartAccountWallet from '../../../packages/stellar/src/smartAccountWallet.ts'
 import { invocationEvidence } from '../../../packages/stellar/src/reconstruct.ts'
 import { createApi } from '../../receipt-service/src/api.ts'
 import { Store } from '../../receipt-service/src/store.ts'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { mountPqRoutes } from '../src/workspace.ts'
+import { mountPqRoutes, workspace } from '../src/workspace.ts'
 import { createV4SaCatalog } from '../src/catalogV4Sa.ts'
 import { verifyAgentReceipt } from '../src/agentReceipt.ts'
 import { ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA } from '../../../packages/stellar/src/deployment.ts'
@@ -769,6 +770,357 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
       expect((await app.request(`/api/v4/agent-pay/procurements/${escId}/decision`, { method: 'POST', headers: sHeaders, body: '{"decision":"hold"}' })).status).toBe(403)
       expect((await app.request(`/api/v4/agent-pay/procurements/${escId}/decision`, { method: 'POST', headers, body: '{"decision":"hold"}' })).status).toBe(200)
       expect((await app.request(`/api/v4/agent-pay/procurements/${escId}/decision`, { method: 'POST', headers, body: '{"decision":"refuse"}' })).status).toBe(409)
+    } finally {
+      await pg.close()
+    }
+  }, 30000)
+
+  it('covers library, verify endpoint, receipt collector path, replay states, and settlement errors', async () => {
+    const { pg, sql } = await setupDb()
+    try {
+      const { ownerToken, smartAccount, delegateId, asset, payee } = await seedAccountAndDelegate(sql)
+      const strangerToken = await createSession(sql, Keypair.random().publicKey())
+      const headers = { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' }
+      const sHeaders = { Authorization: `Bearer ${strangerToken}`, 'Content-Type': 'application/json' }
+      const scope = {
+        origin: 'https://stemproof.vercel.app',
+        networkId: ARRANGEMENT_V4_PQ.networkId,
+        epoch: ARRANGEMENT_V4_PQ.epoch,
+      }
+      let chainCounters: { account: bigint; delegate: bigint; active: boolean } | null = { account: 0n, delegate: 0n, active: true }
+      let verifyHook: { ok: boolean; kind?: 'checkout_v4' | 'transfer'; error?: string } = { ok: true, kind: 'checkout_v4' }
+      let receiptBundle: { state: string; bundle?: Buffer; ledger?: number; reason?: string } = { state: 'pending_rpc' }
+      let throwVerifier = false
+      const app = new Hono()
+      app.route('/api/v4/agent-pay', agentPayRoutes(sql, {
+        scope,
+        checkoutContract: ARRANGEMENT_V4_PQ.checkout,
+        nativeSac: ARRANGEMENT_V4_PQ.nativeSac,
+        readChainCounters: async () => chainCounters,
+        verifySettlementProof: async () => verifyHook,
+        registerReceipt: async () => ({ state: 'pending_rpc' }),
+        getReceiptBundle: async () => receiptBundle,
+        verifyDeliverableFromReceipt: async () => ({
+          overall: 'pass',
+          exitCode: 0,
+          findings: [{ check: 'audio', code: 'PCM_MATCH', status: 'pass', detail: 'ok' }],
+          raw: { schema: 'stemproof/review/2', overall: 'pass', checks: [] },
+        }),
+        verifyDeliverable: async () => {
+          if (throwVerifier) throw new Error('wasm exploded')
+          return {
+            overall: 'pass',
+            exitCode: 0,
+            findings: [],
+            raw: { schema: 'stemproof/review/2', overall: 'pass', checks: [] },
+          }
+        },
+      }))
+
+      // GET /library & /library/:id/:source
+      expect((await app.request('/api/v4/agent-pay/library')).status).toBe(401)
+      expect((await app.request('/api/v4/agent-pay/library', { headers })).status).toBe(200)
+      expect((await app.request('/api/v4/agent-pay/library/bad/bad', { headers })).status).toBe(404)
+      expect((await app.request(`/api/v4/agent-pay/library/${randomUUID()}/${'aa'.repeat(32)}`)).status).toBe(401)
+      expect((await app.request(`/api/v4/agent-pay/library/${randomUUID()}/${'aa'.repeat(32)}`, { headers })).status).toBe(404)
+
+      // GET /budget 503 when chain counters unavailable
+      chainCounters = null
+      expect((await app.request(`/api/v4/agent-pay/budget/${smartAccount}/${delegateId}`, { headers })).status).toBe(503)
+      chainCounters = { account: 0n, delegate: 0n, active: true }
+
+      const base = {
+        smartAccount,
+        delegateId,
+        stemId: 'stem-edge',
+        idempotencyKey: 'edge-1',
+        asset,
+        amountUnits: '10000000',
+        payee,
+        requiredRightsMask: 1,
+        orderDigest: '88'.repeat(32),
+      }
+
+      // networkId mismatch -> 403
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers, body: JSON.stringify({ ...base, networkId: 'ff'.repeat(32) }),
+      })).status).toBe(403)
+
+      // Malformed proof -> 400
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: { ...headers, 'X-Payment-Proof': 'not-base64-json' }, body: JSON.stringify(base),
+      })).status).toBe(400)
+
+      // Proof submitted before challenge -> 400 CHALLENGE_REQUIRED
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: { ...headers, 'X-Payment-Proof': encodeProof('11'.repeat(32)) }, body: JSON.stringify(base),
+      })).status).toBe(400)
+
+      // Request challenge
+      const c1 = await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify(base) })
+      expect(c1.status).toBe(402)
+      const p1Id = (await c1.json()).procurementId as string
+
+      // Verify without tx_hash -> 409 NO_SETTLEMENT_TX
+      expect((await app.request(`/api/v4/agent-pay/procurements/${p1Id}/verify`, { method: 'POST', headers })).status).toBe(409)
+      expect((await app.request('/api/v4/agent-pay/procurements/bad/verify', { method: 'POST', headers })).status).toBe(400)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${p1Id}/verify`, { method: 'POST' })).status).toBe(401)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${p1Id}/verify`, { method: 'POST', headers: sHeaders })).status).toBe(403)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${randomUUID()}/verify`, { method: 'POST', headers })).status).toBe(404)
+
+      // Profile mismatch -> 403
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: { ...headers, 'X-Payment-Proof': encodeProof('11'.repeat(32), 'wrong-epoch') }, body: JSON.stringify(base),
+      })).status).toBe(403)
+
+      // Unverified settlement hook -> 402 SETTLEMENT_UNVERIFIED
+      verifyHook = { ok: false, error: 'bad tx' }
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: { ...headers, 'X-Payment-Proof': encodeProof('11'.repeat(32)) }, body: JSON.stringify(base),
+      })).status).toBe(402)
+
+      // Settle checkout_v4 without deliverable -> enters verifying (202), idempotent replay returns 202
+      verifyHook = { ok: true, kind: 'checkout_v4' }
+      const vRes = await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: { ...headers, 'X-Payment-Proof': encodeProof('11'.repeat(32)) }, body: JSON.stringify(base),
+      })
+      expect(vRes.status).toBe(202)
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers, body: JSON.stringify(base),
+      })).status).toBe(202)
+
+      // Verify endpoint pending -> 202, then available -> 200 approved, replay -> 200
+      expect((await app.request(`/api/v4/agent-pay/procurements/${p1Id}/verify`, { method: 'POST', headers })).status).toBe(202)
+      receiptBundle = { state: 'available', bundle: Buffer.from('{}'), ledger: 6450100 }
+      expect((await app.request(`/api/v4/agent-pay/procurements/${p1Id}/verify`, { method: 'POST', headers })).status).toBe(200)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${p1Id}/verify`, { method: 'POST', headers })).status).toBe(200)
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers, body: JSON.stringify(base),
+      })).status).toBe(200)
+
+      // Duplicate tx hash on a new challenge -> 409 DUPLICATE_TX_HASH
+      const base2 = { ...base, idempotencyKey: 'edge-2', stemId: 'stem-edge-2' }
+      expect((await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify(base2) })).status).toBe(402)
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: { ...headers, 'X-Payment-Proof': encodeProof('11'.repeat(32)) }, body: JSON.stringify(base2),
+      })).status).toBe(409)
+
+      // Verifier throwing -> caught VERIFIER_ERROR -> 422 quarantined, verify endpoint -> 422, replay -> 422
+      verifyHook = { ok: true, kind: 'transfer' }
+      throwVerifier = true
+      const qRes = await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: { ...headers, 'X-Payment-Proof': encodeProof('22'.repeat(32)) }, body: JSON.stringify(base2),
+      })
+      expect(qRes.status).toBe(422)
+      const qId = (await qRes.json()).procurementId as string
+      expect((await app.request(`/api/v4/agent-pay/procurements/${qId}/verify`, { method: 'POST', headers })).status).toBe(422)
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers, body: JSON.stringify(base2),
+      })).status).toBe(422)
+
+      // Blocked receipt via /verify -> 422 quarantined
+      const base3 = { ...base, idempotencyKey: 'edge-3', stemId: 'stem-edge-3' }
+      const c3 = await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify(base3) })
+      const p3Id = (await c3.json()).procurementId as string
+      verifyHook = { ok: true, kind: 'checkout_v4' }
+      receiptBundle = { state: 'pending_rpc' }
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: { ...headers, 'X-Payment-Proof': encodeProof('33'.repeat(32)) }, body: JSON.stringify(base3),
+      })).status).toBe(202)
+      receiptBundle = { state: 'blocked', reason: 'rpc rejected' }
+      expect((await app.request(`/api/v4/agent-pay/procurements/${p3Id}/verify`, { method: 'POST', headers })).status).toBe(422)
+
+      // Expired challenge -> 410 CHALLENGE_EXPIRED
+      const base4 = { ...base, idempotencyKey: 'edge-4', stemId: 'stem-edge-4' }
+      const c4 = await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify(base4) })
+      const p4Id = (await c4.json()).procurementId as string
+      await sql`update agent_procurements set expires_at = ${new Date(Date.now() - 10_000).toISOString()} where procurement_id = ${p4Id}`
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: { ...headers, 'X-Payment-Proof': encodeProof('44'.repeat(32)) }, body: JSON.stringify(base4),
+      })).status).toBe(410)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${p4Id}/verify`, { method: 'POST', headers })).status).toBe(409)
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers, body: JSON.stringify(base4),
+      })).status).toBe(409)
+
+      // Inactive on-chain delegate -> 409 delegate_revoked
+      chainCounters = { account: 0n, delegate: 0n, active: false }
+      const base5 = { ...base, idempotencyKey: 'edge-5', stemId: 'stem-edge-5' }
+      const revRes = await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify(base5) })
+      expect(revRes.status).toBe(409)
+      expect((await revRes.json()).reason).toBe('delegate_revoked')
+      // Replay awaiting_human -> 409
+      expect((await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify(base5) })).status).toBe(409)
+
+      // POST /pause on revoked delegate -> 409 DELEGATE_REVOKED
+      await sql`update smart_account_delegates set revoked_at = ${new Date().toISOString()} where id = ${delegateId}`
+      expect((await app.request(`/api/v4/agent-pay/delegates/${smartAccount}/${delegateId}/pause`, {
+        method: 'POST', headers, body: JSON.stringify({ paused: false }),
+      })).status).toBe(409)
+
+      // workspace.ts guards and mountPqRoutes collector fallback branches
+      await expect(
+        workspace(sql, {} as never, 'https://stemproof.vercel.app', new AbortController().signal, {
+          network: 'mainnet',
+          seed: true,
+        }),
+      ).rejects.toThrow(/Demo seeding is forbidden on mainnet/)
+
+      const colFetch = async (req: Request) => {
+        if (req.url.endsWith('/bundle')) return new Response('missing', { status: 404 })
+        if (req.method === 'GET') return new Response('{}', { status: 404 })
+        return new Response(JSON.stringify({ state: 'available', ledger: 6450100 }), { status: 200 })
+      }
+      const wsApp = new Hono()
+      mountPqRoutes(wsApp, sql, 'http://localhost:5173', undefined, undefined, { fetch: colFetch } as never)
+      expect((await wsApp.request('/api/v4/smart-accounts/' + smartAccount)).status).toBe(200)
+      expect((await wsApp.request('/api/v4/agent-pay/procurements/' + p1Id + '/verify', { method: 'POST', headers })).status).toBe(200)
+      const wsProcId = randomUUID()
+      const wsChallenge = {
+        networkId: ARRANGEMENT_V4_SA.networkId,
+        epoch: ARRANGEMENT_V4_SA.epoch,
+        checkout: ARRANGEMENT_V4_SA.checkout,
+        asset,
+        amountUnits: '10000000',
+        payee,
+        requiredRightsMask: 1,
+        orderDigest: '22'.repeat(32),
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        idempotencyKey: 'ws-test-1',
+      }
+      await sql`
+        insert into agent_procurements (
+          procurement_id, network_id, smart_account, delegate_id, idempotency_key,
+          challenge_digest, state, stem_id, tx_hash, challenge_json
+        ) values (
+          ${wsProcId}, ${ARRANGEMENT_V4_PQ.networkId}, ${smartAccount}, ${delegateId}, 'ws-test-1',
+          ${'33'.repeat(32)}, 'verifying', 'drums', ${'55'.repeat(32)}, ${JSON.stringify(wsChallenge)}::jsonb
+        )
+      `
+      const wsVer = await wsApp.request(`/api/v4/agent-pay/procurements/${wsProcId}/verify`, { method: 'POST', headers })
+      expect(wsVer.status).toBe(202)
+      expect((await wsVer.json()).receiptState).toBe('waiting_archive')
+
+      // Invalid JSON bodies on /pause and /decision (covers .catch(() => null))
+      expect((await app.request(`/api/v4/agent-pay/delegates/${smartAccount}/${delegateId}/pause`, {
+        method: 'POST', headers, body: '{bad',
+      })).status).toBe(400)
+      expect((await app.request(`/api/v4/agent-pay/procurements/${p1Id}/decision`, {
+        method: 'POST', headers, body: '{bad',
+      })).status).toBe(400)
+
+      // req.items validation & duplicate check (covers L1142-1146 and L1410-1413)
+      const catalog = createV4SaCatalog()
+      const offering = catalog.offerings()[0]!
+      const itemApp = new Hono()
+      const itemScope = {
+        origin: 'https://stemproof.vercel.app',
+        networkId: ARRANGEMENT_V4_PQ.networkId,
+        epoch: ARRANGEMENT_V4_PQ.epoch,
+      }
+      itemApp.route('/api/v4/agent-pay', agentPayRoutes(sql, {
+        scope: itemScope,
+        checkoutContract: ARRANGEMENT_V4_SA.checkout,
+        nativeSac: ARRANGEMENT_V4_SA.nativeSac,
+        v4SaCatalog: catalog,
+        v4SaEpoch: ARRANGEMENT_V4_SA.epoch,
+        verifySettlementProof: async () => ({ ok: true, kind: 'checkout_v4' }),
+        registerReceipt: async () => { throw new Error('col down') },
+        getReceiptBundle: async () => { throw new Error('col down') },
+        verifyDeliverableFromReceipt: async () => ({ overall: 'pass', exitCode: 0, findings: [], raw: { schema: 'stemproof/review/2', overall: 'pass', checks: [] } }),
+      }))
+      const { ownerToken: itok, smartAccount: isa, delegateId: idel } = await seedAccountAndDelegate(sql, {
+        asset: offering.grant.asset,
+        budgetCap: '500000000',
+        maxPerOrder: '500000000',
+        delegateBudgetCap: '500000000',
+        delegateMaxPerOrder: '500000000',
+        requiredRightsMask: 0,
+      })
+      const iHeaders = { Authorization: `Bearer ${itok}`, 'Content-Type': 'application/json' }
+      const itemReq = {
+        smartAccount: isa,
+        delegateId: idel,
+        stemId: offering.title,
+        idempotencyKey: 'item-test-1',
+        asset: offering.grant.asset,
+        amountUnits: offering.grant.minPrice,
+        payee: offering.grant.payee,
+        requiredRightsMask: offering.grant.allowedFlags & 1023,
+        orderDigest: '66'.repeat(32),
+        items: [{ source: offering.grant.source, payee: offering.grant.payee, price: offering.grant.minPrice }],
+      }
+      // Changed terms -> 409
+      expect((await itemApp.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: iHeaders, body: JSON.stringify({ ...itemReq, requiredRightsMask: 0 }),
+      })).status).toBe(409)
+      // Valid challenge -> 402
+      expect((await itemApp.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: iHeaders, body: JSON.stringify(itemReq),
+      })).status).toBe(402)
+      // Duplicate pending item with new idempotencyKey -> 409
+      expect((await itemApp.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: iHeaders, body: JSON.stringify({ ...itemReq, idempotencyKey: 'item-test-2' }),
+      })).status).toBe(409)
+      // Settle while registerReceipt & getReceiptBundle throw -> 202 pending_rpc (covers L1610-1611)
+      expect((await itemApp.request('/api/v4/agent-pay/procure', {
+        method: 'POST',
+        headers: { ...iHeaders, 'X-Payment-Proof': encodeProof('66'.repeat(32), ARRANGEMENT_V4_SA.epoch) },
+        body: JSON.stringify(itemReq),
+      })).status).toBe(202)
+      // Duplicate via settled row with different stem_id/no items in old challenge
+      expect((await itemApp.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: iHeaders, body: JSON.stringify({ ...itemReq, idempotencyKey: 'item-test-3' }),
+      })).status).toBe(409)
+
+      // Production fallback payout matching check (covers L1540)
+      const fbApp = new Hono()
+      fbApp.route('/api/v4/agent-pay', agentPayRoutes(sql, {
+        scope: itemScope,
+        checkoutContract: ARRANGEMENT_V4_PQ.checkout,
+        nativeSac: ARRANGEMENT_V4_PQ.nativeSac,
+      }))
+      const fbTx = '77'.repeat(32)
+      const fbOrd = '77'.repeat(32)
+      await sql`insert into receipt_jobs(profile, hash, state, created, due, bundle) values (${ARRANGEMENT_V4_PQ.epoch}, ${fbTx}, 'available', 1, 1, '{}')`
+      await sql`
+        insert into license_orders (
+          network_id, order_id, payer_wallet, order_digest, settlement_asset, total_stroops, tx_hash, ledger, stem_ids, campaign_label, item_payouts
+        ) values (
+          ${ARRANGEMENT_V4_PQ.networkId}, ${fbOrd}, ${isa}, ${'78'.repeat(32)}, ${offering.grant.asset},
+          ${offering.grant.minPrice}, ${fbTx}, 10, '{}'::uuid[], 'Test', ${JSON.stringify([{ payee: offering.grant.payee, amount: offering.grant.minPrice }])}::jsonb
+        ) on conflict do nothing
+      `
+      const fbReq = {
+        smartAccount: isa,
+        delegateId: idel,
+        stemId: 'fb-stem',
+        idempotencyKey: 'fb-1',
+        asset: offering.grant.asset,
+        amountUnits: offering.grant.minPrice,
+        payee: offering.grant.payee,
+        requiredRightsMask: 0,
+        orderDigest: '78'.repeat(32),
+      }
+      expect((await fbApp.request('/api/v4/agent-pay/procure', { method: 'POST', headers: iHeaders, body: JSON.stringify(fbReq) })).status).toBe(402)
+      const fbProof = encodeProof(fbTx, ARRANGEMENT_V4_PQ.epoch, fbOrd)
+      expect((await fbApp.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: { ...iHeaders, 'X-Payment-Proof': fbProof }, body: JSON.stringify(fbReq),
+      })).status).toBe(422)
+
+      // workspace.ts mountPqRoutes collector non-JSON & readChainCounters catch without network access
+      const badColFetch = async () => new Response('not-json', { status: 200 })
+      const wsApp2 = new Hono()
+      mountPqRoutes(wsApp2, sql, 'http://localhost:5173', undefined, undefined, { fetch: badColFetch } as never)
+      expect((await wsApp2.request(`/api/v4/agent-pay/procurements/${wsProcId}/verify`, { method: 'POST', headers })).status).toBe(202)
+      const budgetSpy = vi.spyOn(smartAccountWallet, 'readOnChainBudget').mockRejectedValueOnce(new Error('rpc off'))
+      const delSpy = vi.spyOn(smartAccountWallet, 'readOnChainDelegate').mockRejectedValueOnce(new Error('rpc off'))
+      try {
+        expect((await wsApp2.request(`/api/v4/agent-pay/budget/${isa}/${idel}`, { headers: iHeaders })).status).toBe(503)
+      } finally {
+        budgetSpy.mockRestore()
+        delSpy.mockRestore()
+      }
     } finally {
       await pg.close()
     }

@@ -48,6 +48,14 @@ test('trust, readiness, capabilities and filtered stems cover catalog route gaps
     const stemsEtag = defaultStems.headers.get('etag')!
     expect((await app.request('/api/v2/stems', { headers: { 'if-none-match': stemsEtag } })).status).toBe(304)
 
+    // Musician profile, dashboard, pagination, and missing musician 404.
+    const mus = await app.request('/api/v2/musicians/' + wallet + '?limit=2&offset=0')
+    expect(mus.status).toBe(200)
+    expect(mus.headers.get('x-total-count')).toBeTruthy()
+    const dash = await app.request('/api/v2/musicians/' + wallet + '/dashboard?listingsLimit=1&salesLimit=1')
+    expect(dash.status).toBe(200)
+    expect((await app.request('/api/v2/musicians/GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF')).status).toBe(404)
+
     // Seeding an already populated catalog exercises existing-row callbacks.
     await seedDefaultStems(sql, storage)
   } finally {

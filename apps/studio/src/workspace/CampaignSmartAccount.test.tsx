@@ -7,6 +7,7 @@ import * as smartAccountWallet from '../../../../packages/stellar/src/smartAccou
 import * as smartAccountTx from '../../../../packages/stellar/src/smartAccountTx'
 import * as delegateKeystore from '../../../../packages/stellar/src/delegateKeystore'
 import { db } from '../orders/db'
+import * as catalogApi from '../catalog/api'
 import * as sync from './smartAccountSync'
 import { CampaignSmartAccountDialog } from './CampaignSmartAccount'
 
@@ -68,6 +69,15 @@ describe('CampaignSmartAccountDialog', () => {
 
     const deployBtn = await screen.findByRole('button', { name: /Deploy on Testnet/i })
     await waitFor(() => expect((deployBtn as HTMLButtonElement).disabled).toBe(false))
+    // Exercise policy configuration inputs before deploying
+    const select = screen.getByDisplayValue('XLM (Native SAC)')
+    fireEvent.change(select, { target: { value: 'USDC' } })
+    fireEvent.change(select, { target: { value: 'XLM' } })
+    const capInputs = screen.getAllByDisplayValue('15')
+    if (capInputs[0]) fireEvent.change(capInputs[0], { target: { value: '20' } })
+    const maxInputs = screen.getAllByDisplayValue('10')
+    if (maxInputs[0]) fireEvent.change(maxInputs[0], { target: { value: '12' } })
+    fireEvent.change(screen.getByDisplayValue(ARRANGEMENT_V4_SA.checkout), { target: { value: ARRANGEMENT_V4_SA.checkout } })
     fireEvent.click(deployBtn)
     await waitFor(() => expect(smartAccountTx.submitDeploySmartAccount).toHaveBeenCalled())
   })
@@ -82,10 +92,11 @@ describe('CampaignSmartAccountDialog', () => {
       credentialId: 'cred-1',
       rootPubkeyHex: '04' + 'ab'.repeat(64),
       asset: ARRANGEMENT_V4_SA.nativeSac,
+      assetSymbol: 'XLM',
       budgetCap: '150000000',
       spent: '0',
       maxPerOrder: '100000000',
-      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
       status: 'active',
       delegates: [
         {
@@ -122,7 +133,7 @@ describe('CampaignSmartAccountDialog', () => {
       nonce: 1n,
       humanApprovalRequiredForPrivate: true,
     })
-    vi.spyOn(smartAccountTx, 'readOnChainBalance').mockResolvedValue(140_000_000n)
+    vi.spyOn(smartAccountTx, 'readOnChainBalance').mockResolvedValue(50_000_000n)
     vi.spyOn(smartAccountTx, 'isContractAllowed').mockResolvedValue(true)
     vi.spyOn(smartAccountTx, 'submitFundSmartAccount').mockResolvedValue({
       txHash: 'bb'.repeat(32),
@@ -148,22 +159,128 @@ describe('CampaignSmartAccountDialog', () => {
     const refreshBtn = await screen.findByRole('button', { name: /refresh/i })
     fireEvent.click(refreshBtn)
     await waitFor(() => expect(smartAccountWallet.readOnChainBudget).toHaveBeenCalled())
+    await waitFor(() => expect((refreshBtn as HTMLButtonElement).disabled).toBe(false))
 
-    const revokeBtn = screen.getAllByRole('button').find((b) => /revoke/i.test(b.textContent ?? ''))
-    if (revokeBtn) {
-      fireEvent.click(revokeBtn)
-      const confirm = screen.getAllByRole('button').find((b) => /confirm revoke|revoke/i.test(b.textContent ?? ''))
-      if (confirm) fireEvent.click(confirm)
+    // Exercise active/checkout toggle and funding now that refresh has settled
+    const useBtn = screen.getAllByRole('button').find((b) => /Use for checkout|Active for checkout/i.test(b.textContent ?? ''))
+    if (useBtn) {
+      fireEvent.click(useBtn)
+      expect(setActive).toHaveBeenCalled()
     }
+    const fundBtn = screen.getAllByRole('button').find((b) => /^Fund /i.test(b.textContent ?? ''))
+    expect(fundBtn).toBeTruthy()
+    fireEvent.click(fundBtn!)
+    await waitFor(() => expect(smartAccountTx.submitFundSmartAccount).toHaveBeenCalled())
+    await waitFor(() => expect((screen.getByRole('button', { name: /refresh/i }) as HTMLButtonElement).disabled).toBe(false))
 
-    const fundBtn = screen.getAllByRole('button').find((b) => /fund/i.test(b.textContent ?? ''))
-    if (fundBtn) {
-      fireEvent.click(fundBtn)
-    }
-    // Exercise checkbox toggles on rights mask
+    vi.spyOn(catalogApi, 'authorize').mockResolvedValue({ nonceId: 'n1', signature: 'aa'.repeat(64) } as never)
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/revoke')) return Promise.resolve(new Response(JSON.stringify({ revokedAt: new Date().toISOString() }), { status: 200 }))
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    }))
+
+    // Cancel revoke, then confirm revoke
+    const revokeBtn = screen.getAllByRole('button').find((b) => /^Revoke$/i.test((b.textContent ?? '').trim()))
+    expect(revokeBtn).toBeTruthy()
+    fireEvent.click(revokeBtn!)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getAllByRole('button').find((b) => /^Revoke$/i.test((b.textContent ?? '').trim()))!)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm revoke' }))
+    await waitFor(() => expect(delegateKeystore.deleteDelegateKey).toHaveBeenCalled())
+    await waitFor(() => expect((screen.getByRole('button', { name: /refresh/i }) as HTMLButtonElement).disabled).toBe(false))
+
+    const roleSelect = screen.getByDisplayValue('Supervisor agent (x402)')
+    fireEvent.change(roleSelect, { target: { value: 'editor' } })
+    fireEvent.change(roleSelect, { target: { value: 'supervisor_agent' } })
+    fireEvent.change(screen.getByPlaceholderText(/Auto-generate browser key/i), { target: { value: '' } })
     const checkboxes = screen.getAllByRole('checkbox')
-    if (checkboxes[0]) fireEvent.click(checkboxes[0])
-    if (checkboxes[1]) fireEvent.click(checkboxes[1])
+    for (const cb of checkboxes) {
+      fireEvent.click(cb)
+      fireEvent.click(cb)
+    }
+
+    // Add delegate validation errors: cap <= 0, max > cap, and happy-path auto-generate
+    const addBtn = screen.getByRole('button', { name: /Create & add delegate/i })
+    const delCap = screen.getByLabelText(/Delegate cap/i)
+    const delMax = screen.getByLabelText(/Max per order/i)
+    fireEvent.change(delCap, { target: { value: '0' } })
+    fireEvent.click(addBtn)
+    expect(await screen.findByText(/greater than zero/i)).toBeTruthy()
+    fireEvent.change(delCap, { target: { value: '2' } })
+    fireEvent.change(delMax, { target: { value: '5' } })
+    fireEvent.click(addBtn)
+    expect(await screen.findByText(/cannot exceed delegate cap/i)).toBeTruthy()
+    fireEvent.change(delCap, { target: { value: '10' } })
+    fireEvent.change(delMax, { target: { value: '5' } })
+    vi.spyOn(delegateKeystore, 'generateDelegateKeypair').mockResolvedValue({
+      delegatePubkeyHex: '22'.repeat(32),
+      createdAt: new Date().toISOString(),
+    } as never)
+    vi.spyOn(sync, 'ensureDelegateSynced').mockResolvedValue({
+      ok: true,
+      status: 201,
+      serverDelegateId: 'del-srv-2',
+    })
+    fireEvent.click(addBtn)
+    await waitFor(() => expect(delegateKeystore.generateDelegateKeypair).toHaveBeenCalled())
+  })
+
+  it('shows older checkout policy warning, refresh error, and fund error', async () => {
+    const contractId = 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S'
+    await db.smartAccounts.put({
+      contractId,
+      networkId: ARRANGEMENT_V4_SA.networkId,
+      ownerWallet: walletMock.account,
+      campaignId: 'camp-3',
+      credentialId: 'cred-3',
+      rootPubkeyHex: '04' + 'ab'.repeat(64),
+      asset: ARRANGEMENT_V4_SA.nativeSac,
+      assetSymbol: 'XLM',
+      budgetCap: '150000000',
+      spent: '0',
+      maxPerOrder: '100000000',
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      status: 'active',
+      delegates: [],
+      createdAt: new Date().toISOString(),
+    })
+    vi.spyOn(smartAccountTx, 'isContractAllowed').mockResolvedValue(false)
+    vi.spyOn(smartAccountTx, 'readOnChainBalance').mockResolvedValue(10_000_000n)
+    vi.spyOn(smartAccountWallet, 'readOnChainBudget').mockResolvedValue(null)
+    vi.spyOn(smartAccountTx, 'submitFundSmartAccount').mockRejectedValue(new Error('Wallet rejected'))
+
+    render(<CampaignSmartAccountDialog campaignId="camp-3" campaignLabel="Spot C" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Passkey/i }))
+    expect(await screen.findByText('Older checkout policy')).toBeTruthy()
+    expect(await screen.findByText(/No delegates registered yet/i)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Refresh on-chain/i }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+
+    const fundBtn = screen.getAllByRole('button').find((b) => /^Fund /i.test(b.textContent ?? ''))
+    expect(fundBtn).toBeTruthy()
+    fireEvent.click(fundBtn!)
+    expect(await screen.findByText(/Wallet rejected|cancelled|Funding failed/i)).toBeTruthy()
+  })
+
+  it('validates deploy errors and enroll errors cleanly', async () => {
+    vi.spyOn(smartAccountWallet, 'registerCampaignPasskey').mockResolvedValue({
+      credentialId: 'cred-err',
+      rootPubkeyHex: '04' + 'cd'.repeat(64),
+    })
+    vi.spyOn(smartAccountTx, 'submitDeploySmartAccount').mockRejectedValue(new Error('Deploy failed on RPC'))
+    render(<CampaignSmartAccountDialog campaignId="camp-4" campaignLabel="Spot D" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Passkey/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /create passkey/i }))
+    await waitFor(() => expect(smartAccountWallet.registerCampaignPasskey).toHaveBeenCalled())
+    const capInput = screen.getByDisplayValue('15')
+    fireEvent.change(capInput, { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: /Deploy on Testnet/i }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.change(capInput, { target: { value: '15' } })
+    fireEvent.click(screen.getByRole('button', { name: /Deploy on Testnet/i }))
+    expect(await screen.findByText(/Deploy failed on RPC/i)).toBeTruthy()
   })
 
   it('enrolls an existing smart account and validates bad contract IDs', async () => {
@@ -200,6 +317,7 @@ describe('CampaignSmartAccountDialog', () => {
       credentialId: 'cred-3',
       rootPubkeyHex: '04' + 'ab'.repeat(64),
       asset: ARRANGEMENT_V4_SA.nativeSac,
+      assetSymbol: 'XLM',
       budgetCap: '150000000',
       spent: '0',
       maxPerOrder: '100000000',
