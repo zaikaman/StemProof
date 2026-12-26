@@ -71,7 +71,8 @@ pub(crate) fn fixture_with_contract(fixed: usize, wasm: Option<&[u8]>) -> Fixtur
     if let Some(bytes) = wasm {
         e.register_at(&id, bytes, (&asset,));
     } else {
-        e.register_at(&id, Checkout, (&asset,));
+        let usdc = Address::from_str(&e, test_assets::USDC);
+        e.register_at(&id, Checkout, (&asset, &usdc));
     }
 
     let mut items = Vec::new(&e);

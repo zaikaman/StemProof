@@ -1,4 +1,5 @@
-import { Address, FeeBumpTransaction, StrKey, Transaction, hash, nativeToScVal, xdr, type rpc } from '@stellar/stellar-sdk'
+import { payoutTarget, orderAsset, USDC_ISSUER } from './assets.ts'
+import { Asset, scValToNative, Address, FeeBumpTransaction, StrKey, Transaction, hash, nativeToScVal, xdr, type rpc } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { inspect } from './inspect.ts'
 import { assertProfile, resolveProfile, rpcServer, verifiedNetworkHead } from './network.ts'
@@ -24,16 +25,23 @@ function event(contract: string, topics: xdr.ScVal[], data: xdr.ScVal) {
 // metadata. A transaction status string alone cannot establish this binding.
 function expectedResult(purchase: Purchase, digest: string) {
   const payer = new Address(purchase.payer).toScVal()
-  const events = purchase.items
-    .filter((item) => item.payee !== purchase.payer)
-    .map((item) =>
-      event(
-        purchase.nativeSac,
-        [symbol('transfer'), payer, new Address(item.payee).toScVal(), nativeToScVal('native')],
-        nativeToScVal(BigInt(item.price), { type: 'i128' }),
-      ),
-    )
-  events.push(event(purchase.checkout, [symbol('settled'), bytes(purchase.orderId)], bytes(digest)))
+  const asset = orderAsset(purchase)
+  const fields = (entries: Record<string, xdr.ScVal>) => xdr.ScVal.scvMap(
+    Object.entries(entries).map(([key, val]) => new xdr.ScMapEntry({ key: symbol(key), val })))
+  const events = purchase.items.filter(item => item.payee !== purchase.payer).map(item => {
+    const { base } = payoutTarget(item.payee, item.payeeMuxId)
+    const amount = nativeToScVal(BigInt(item.price), { type: 'i128' })
+    return event(asset.contractId, [symbol('transfer'), payer, new Address(base).toScVal(),
+      nativeToScVal(asset.symbol === 'USDC' ? 'USDC:' + USDC_ISSUER : 'native')],
+      item.payeeMuxId == null ? amount : fields({ amount, to_muxed_id: xdr.ScVal.scvU64(BigInt(item.payeeMuxId)) }))
+  })
+  events.push(event(purchase.checkout, [symbol(purchase.asset ? 'settled_v4' : 'settled'), bytes(purchase.orderId)],
+    purchase.asset ? fields({
+      asset: new Address(purchase.asset).toScVal(),
+      digest: bytes(digest),
+      payee_mux_ids: xdr.ScVal.scvVec(purchase.items.map(i => i.payeeMuxId == null ? xdr.ScVal.scvVoid() : xdr.ScVal.scvU64(BigInt(i.payeeMuxId)))),
+      settlement_mode: xdr.ScVal.scvU32(0),
+    }) : bytes(digest)))
   return new xdr.InvokeHostFunctionSuccessPreImage({ returnValue: bytes(digest), events })
 }
 
@@ -49,20 +57,36 @@ function balances(purchase: Purchase, changes: xdr.LedgerEntryChange[], ledger: 
     )
       continue
     const entry = change.value
-    if (entry.data.type !== 'account') continue
-    const account = entry.data.account
-    const key = StrKey.encodeEd25519PublicKey(account.accountId.ed25519.value)
+    const asset = purchase.asset ?? purchase.nativeSac
+    let key: string, balance: bigint
+    if (entry.data.type === 'account' && asset === purchase.nativeSac) {
+      key = StrKey.encodeEd25519PublicKey(entry.data.account.accountId.ed25519.value)
+      balance = entry.data.account.balance
+    } else if (entry.data.type === 'trustline' && asset !== purchase.nativeSac) {
+      const line = entry.data.value
+      if (line.asset.toXDR('base64') !== new Asset('USDC', USDC_ISSUER).toTrustLineXDRObject().toXDR('base64')) continue
+      key = StrKey.encodeEd25519PublicKey(line.accountId.ed25519.value)
+      balance = line.balance
+    } else if (entry.data.type === 'contractData' && Address.fromScAddress(entry.data.value.contract).toString() === asset) {
+      const parts = scValToNative(entry.data.value.key)
+      if (!Array.isArray(parts) || parts[0] !== 'Balance' || typeof parts[1] !== 'string') continue
+      key = parts[1]
+      balance = scValToNative(entry.data.value.val).amount
+      requireResult(typeof balance === 'bigint')
+    } else continue
     const state = change.type === 'ledgerEntryState' ? before : after
     requireResult(!state.has(key) && (state === before || entry.lastModifiedLedgerSeq === ledger))
-    state.set(key, account.balance)
+    state.set(key, balance)
     if (change.type === 'ledgerEntryCreated') created.add(key)
   }
   // Events bind individual licenses. The account ledger records one net change per wallet.
   const totals = new Map<string, bigint>()
   for (const item of purchase.items) {
-    totals.set(item.payee, (totals.get(item.payee) ?? 0n) + BigInt(item.price))
+    const base = payoutTarget(item.payee, item.payeeMuxId).base
+    totals.set(base, (totals.get(base) ?? 0n) + BigInt(item.price))
   }
-  return purchase.items.map(({ slot, payee, price }) => {
+  return purchase.items.map(({ slot, payee: destination, price, payeeMuxId }) => {
+    const payee = payoutTarget(destination, payeeMuxId).base
     if (payee === purchase.payer) {
       requireResult(price === '0')
       const beforeBalance = (before.get(payee) ?? 0n).toString()
@@ -80,7 +104,7 @@ function balances(purchase: Purchase, changes: xdr.LedgerEntryChange[], ledger: 
     requireResult(after.get(payee) === (before.get(payee) ?? 0n) + totals.get(payee)!)
     return {
       slot,
-      payee,
+      payee: destination,
       price,
       created: created.has(payee),
       before: (before.get(payee) ?? 0n).toString(),

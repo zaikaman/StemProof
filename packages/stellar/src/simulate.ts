@@ -1,4 +1,5 @@
-import { Account, Keypair, Transaction, rpc, xdr } from '@stellar/stellar-sdk'
+import { orderAsset, USDC_ISSUER } from './assets.ts'
+import { Asset, Account, Keypair, Transaction, rpc, xdr } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { build } from './build.ts'
 import { CheckoutError, simulationError } from './errors.ts'
@@ -26,6 +27,7 @@ export function spendable(
 }
 
 export interface PreflightOptions {
+  assetAvailable?: bigint
   policy?: FeePolicy
   resourceFee?: bigint
 }
@@ -38,6 +40,11 @@ export function preflight(
   fee: bigint,
   options: PreflightOptions = {},
 ) {
+  const asset = orderAsset(p)
+  if (fresh.length !== p.items.length) throw new CheckoutError('SimulationFailed')
+  if (!asset.allowsFreshGCreation && fresh.some((absent, i) => absent && p.items[i]!.payee.startsWith('G'))) {
+    throw Error('USDC cannot create a payout account. Fund the recipient and add a USDC trustline first.')
+  }
   const policy = options.policy ?? feePolicyFor('testnet')
   if (reserve < policy.minBaseReserveStroops || fee <= 0n || fee > policy.maxCombinedFeeStroops) {
     throw new CheckoutError('SimulationFailed')
@@ -56,7 +63,10 @@ export function preflight(
     throw new CheckoutError('TransferFailed')
   }
   const itemTotal = p.items.reduce((total, i) => total + BigInt(i.price), 0n)
-  assertGrossDebitWithinPolicy(policy, itemTotal, fee, available)
+  if (asset.symbol === 'USDC' && (options.assetAvailable === undefined || options.assetAvailable < itemTotal)) {
+    throw Error('Check the USDC trustline and available USDC balance.')
+  }
+  assertGrossDebitWithinPolicy(policy, asset.symbol === 'XLM' ? itemTotal : 0n, fee, available)
 }
 
 function accountKey(address:string) {
@@ -65,9 +75,16 @@ function accountKey(address:string) {
 
 async function balances(server:rpc.Server,p:Purchase,profile:Profile) {
   const payerKey = accountKey(p.payer)
-  const destinations = p.items.map(i=>accountKey(i.payee))
+  const asset = orderAsset(p)
+  const destinations = p.items.map(i => i.payee.startsWith('G') ? accountKey(i.payee) : null)
+  const lines = asset.symbol === 'USDC' ? [p.payer, ...p.items.map(i => i.payee)].filter(a => a.startsWith('G')).map(address =>
+    xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine({
+      accountId: Keypair.fromPublicKey(address).xdrPublicKey(),
+      asset: new Asset('USDC', USDC_ISSUER).toTrustLineXDRObject(),
+    }))) : []
   const uniqueKeys = new Map<string, xdr.LedgerKey>()
-  for (const key of [payerKey, ...destinations]) {
+  for (const key of [payerKey, ...destinations, ...lines]) {
+    if (!key) continue
     const encoded = key.toXDR('base64')
     if (!uniqueKeys.has(encoded)) uniqueKeys.set(encoded, key)
   }
@@ -91,8 +108,15 @@ async function balances(server:rpc.Server,p:Purchase,profile:Profile) {
   const reserve = BigInt(header.baseReserve)
   const available = spendable(entry.balance,reserve,entry.numSubEntries,
     sponsor?.numSponsoring??0,sponsor?.numSponsored??0,ext?.liabilities.selling??0n,policy)
-  return {ledger,deployment,account:new Account(p.payer,entry.seqNum.toString()),available,reserve,
-    fresh:destinations.map(key=>!get(key))}
+  const fresh = destinations.map(key => !!key && !get(key))
+  if (lines.length && fresh.includes(true)) throw Error('USDC cannot create an unfunded recipient account.')
+  let assetAvailable = 0n
+  for (const [i, key] of lines.entries()) {
+    const line = get(key)
+    if (line?.type !== 'trustline' || !(line.value.flags & 1)) throw Error('An authorized USDC trustline is required for each account.')
+    if (!i) assetAvailable = line.value.balance - (line.value.ext.type === 'v1' ? line.value.ext.value.liabilities.selling : 0n)
+  }
+  return {ledger,deployment,account:new Account(p.payer,entry.seqNum.toString()),available,reserve,fresh,assetAvailable}
 }
 
 function assertArchivalMatches(deployment: DeploymentState, profile: Profile, data: xdr.SorobanTransactionData, error: CheckoutError) {
@@ -115,7 +139,7 @@ export async function checkFunding(p:Purchase, candidate:Candidate, profile:Prof
   const server = rpcServer(profile)
   if (candidate.profile !== profile.epoch) throw new CheckoutError('ChangedTransaction')
   inspect(p,candidate.envelopeXdr,profile,false,candidate)
-  const {ledger,deployment,account,available,reserve,fresh} = await balances(server,p,profile)
+  const {ledger,deployment,account,available,reserve,fresh,assetAvailable} = await balances(server,p,profile)
   if (BigInt(account.sequenceNumber()) + 1n !== BigInt(candidate.sequence) ||
       fresh.some((value,i) => value !== candidate.fresh[i])) throw new CheckoutError('ChangedTransaction')
   const envelope = xdr.TransactionEnvelope.fromXDR(candidate.envelopeXdr,'base64')
@@ -123,7 +147,7 @@ export async function checkFunding(p:Purchase, candidate:Candidate, profile:Prof
     throw new CheckoutError('ChangedTransaction')
   assertArchivalMatches(deployment,profile,envelope.value.tx.ext.value,new CheckoutError('ChangedTransaction'))
   preflight(p,fresh,available,reserve,BigInt(candidate.feeStroops),{
-    policy: feePolicyFor(profile.network),
+    assetAvailable, policy: feePolicyFor(profile.network),
     resourceFee: envelope.value.tx.ext.value.resourceFee,
   })
   return {ledger,availableStroops:available.toString()}
@@ -132,7 +156,7 @@ export async function checkFunding(p:Purchase, candidate:Candidate, profile:Prof
 export async function simulate(p:Purchase,digest:string,profile:Profile):Promise<Candidate> {
   assertActive(profile,p)
   const server = rpcServer(profile)
-  const {ledger,deployment,account,available,reserve,fresh} = await balances(server,p,profile)
+  const {ledger,deployment,account,available,reserve,fresh,assetAvailable} = await balances(server,p,profile)
   const now = Math.floor(Date.now()/1000)
   if (p.items.some((i)=>Number(i.validFrom)>now)) throw new CheckoutError('NotYetValid')
   const txNow = Math.max(now-15,...p.items.map((i)=>Number(i.validFrom)))
@@ -162,7 +186,7 @@ export async function simulate(p:Purchase,digest:string,profile:Profile):Promise
       builtEnvelope.value.tx.ext.value.toXDR('base64')!==data.toXDR('base64'))
     throw new CheckoutError('SimulationFailed')
   assertFeeBounds(policy,BigInt(built.fee),data.resourceFee,new CheckoutError('SimulationFailed'))
-  preflight(p,fresh,available,reserve,BigInt(built.fee),{policy,resourceFee:data.resourceFee})
+  preflight(p,fresh,available,reserve,BigInt(built.fee),{policy,assetAvailable,resourceFee:data.resourceFee})
   const candidate = inspect(p,built.toXDR(),profile,false)
   if (Number(candidate.maxTime)<=Date.now()/1000) throw new CheckoutError('Expired')
   return {...candidate,digest,profile:profile.epoch,fresh,availableStroops:available.toString()}

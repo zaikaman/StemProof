@@ -248,8 +248,12 @@ fn hybrid_checkout_registered_and_inline_and_cross_context_rejection() {
             .try_checkout_v4(
                 &f.payer,
                 &f.oid,
+                &f.asset,
+                &0,
                 &soroban_sdk::vec![e, item0.clone(), bad_bind],
-                &inline
+                &inline,
+                &None,
+                &None
             )
             .is_err()
     );
@@ -268,8 +272,12 @@ fn hybrid_checkout_registered_and_inline_and_cross_context_rejection() {
             .try_checkout_v4(
                 &f.payer,
                 &f.oid,
+                &f.asset,
+                &0,
                 &soroban_sdk::vec![e, bad_ctx, item1.clone()],
-                &inline
+                &inline,
+                &None,
+                &None
             )
             .is_err()
     );
@@ -282,14 +290,20 @@ fn hybrid_checkout_registered_and_inline_and_cross_context_rejection() {
             .try_checkout_v4(
                 &f.payer,
                 &f.oid,
+                &f.asset,
+                &0,
                 &soroban_sdk::vec![e, unknown_kid, item1.clone()],
-                &inline
+                &inline,
+                &None,
+                &None
             )
             .is_err()
     );
 
     // Valid mixed registered + inline hybrid checkout succeeds!
-    let digest = client.checkout_v4(&f.payer, &f.oid, &items, &inline);
+    let digest = client.checkout_v4(
+        &f.payer, &f.oid, &f.asset, &0, &items, &inline, &None, &None,
+    );
     assert_eq!(
         client.settled(&f.payer, &f.oid),
         Some(Marker {
@@ -357,7 +371,16 @@ fn hybrid_checkout_resources() {
             }
             let total = i128::from(n) * 20_000_000;
             f.fund(total);
-            let _ = client.checkout_v4(&f.payer, &f.oid, &items, &inline_keys);
+            let _ = client.checkout_v4(
+                &f.payer,
+                &f.oid,
+                &f.asset,
+                &0,
+                &items,
+                &inline_keys,
+                &None,
+                &None,
+            );
             let r = e.cost_estimate().resources();
             // Estimate conservative serialized transaction size overhead above the Ed25519 baseline.
             let est_tx_bytes = match mode {
@@ -415,21 +438,30 @@ fn private_checkout_binds_terms_and_rejects_replay_without_another_transfer() {
     changed.terms = BytesN::from_array(e, &[8; 32]);
     assert!(
         client
-            .try_checkout_v4(&f.payer, &f.oid, &soroban_sdk::vec![e, changed], &keys)
+            .try_checkout_v4(
+                &f.payer,
+                &f.oid,
+                &f.asset,
+                &0,
+                &soroban_sdk::vec![e, changed],
+                &keys,
+                &None,
+                &None
+            )
             .is_err()
     );
     assert_eq!(client.settled(&f.payer, &f.oid), None);
     let items = soroban_sdk::vec![e, item.clone()];
-    let digest = client.checkout_v4(&f.payer, &f.oid, &items, &keys);
+    let digest = client.checkout_v4(&f.payer, &f.oid, &f.asset, &0, &items, &keys, &None, &None);
     assert_eq!(
-        client.try_checkout_v4(&f.payer, &f.oid, &items, &keys),
+        client.try_checkout_v4(&f.payer, &f.oid, &f.asset, &0, &items, &keys, &None, &None),
         Err(Ok(Error::AlreadySettled))
     );
 
-    // The musician signs the standing grant digest directly for a delegated payee.
+    // All v4 public grants (including delegated CAP-84 payees) require SEP-53 wallet_grant.
     let mut delegated = item;
     delegated.allowed_flags = delegated.granted_flags;
-    delegated.payee = f.items.first().unwrap().payee;
+    delegated.payee = f.id.clone();
     delegated.payee_mux_id = Some(42);
     delegated.pq_key_id = None;
     delegated.pq_sig = None;
@@ -444,9 +476,41 @@ fn private_checkout_binds_terms_and_rejects_replay_without_another_transfer() {
             .sign(&grant.to_array())
             .to_bytes(),
     );
+    assert!(
+        client
+            .try_checkout_v4(
+                &f.payer,
+                &f.oid,
+                &f.asset,
+                &0,
+                &soroban_sdk::vec![e, delegated.clone()],
+                &Vec::new(e),
+                &None,
+                &None
+            )
+            .is_err()
+    );
+    let message = e.as_contract(&f.id, || hash::wallet_grant(e, &grant));
+    let mut message_bytes = [0u8; 32];
+    message.copy_into_slice(&mut message_bytes);
+    delegated.grant_signature = BytesN::from_array(
+        e,
+        &SigningKey::from_bytes(&[11; 32])
+            .sign(&message_bytes)
+            .to_bytes(),
+    );
     let other = soroban_sdk::vec![e, delegated];
     assert_eq!(
-        client.try_checkout_v4(&f.payer, &f.oid, &other, &Vec::new(e)),
+        client.try_checkout_v4(
+            &f.payer,
+            &f.oid,
+            &f.asset,
+            &0,
+            &other,
+            &Vec::new(e),
+            &None,
+            &None
+        ),
         Err(Ok(Error::OrderConflict))
     );
     assert_eq!(

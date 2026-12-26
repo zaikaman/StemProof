@@ -1,3 +1,4 @@
+import { ensureCatalogSchema } from './catalogSeeds.ts'
 import { buffer } from 'node:stream/consumers'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -72,7 +73,7 @@ async function createDatabase() {
     }
     return text
   }
-  function adapter(connection: Pick<PGlite, 'query'>) {
+  function adapter(connection: Pick<PGlite, 'query' | 'exec'>) {
     const execute = async (strings: string[], values: unknown[]) => {
       const params: unknown[] = []
       const text = serialize(strings, values, params)
@@ -105,6 +106,7 @@ async function createDatabase() {
         }
       },
       {
+        unsafe: (statement: string) => connection.exec(statement),
         file: (path: string) => db.exec(readFileSync(path, 'utf8')),
         begin: (fn: (tx: Sql) => Promise<unknown>) =>
           db.transaction((tx) => fn(adapter(tx) as unknown as Sql)),
@@ -133,6 +135,19 @@ async function createDatabase() {
   }
   return { db, sql, files, storage }
 }
+
+test('startup migrates disposable Postgres once and guards the deployment target', async () => {
+  const { db, sql } = await createDatabase()
+  try {
+    await ensureCatalogSchema(sql, 'testnet')
+    await ensureCatalogSchema(sql, 'testnet')
+    const rows = await sql`select name from schema_migrations order by name`
+    expect(rows.map(row => row.name.slice(0, 3))).toEqual(['002', '003', '004', '005', '006'])
+    await expect(ensureCatalogSchema(sql, 'mainnet')).rejects.toThrow(/target/)
+  } finally {
+    await db.close()
+  }
+})
 
 const origin = 'https://studio.example.test'
 const syncScope = { origin, networkId: TESTNET.networkId, epoch: TESTNET.epoch }

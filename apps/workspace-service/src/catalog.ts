@@ -1,3 +1,5 @@
+import { TESTNET_ASSETS, TESTNET_USDC, TESTNET_XLM } from '../../../packages/stellar/src/assets.ts'
+import { StrKey } from '@stellar/stellar-sdk'
 import { TESTNET_TRUST } from '../../../packages/stellar/src/identity.ts'
 import { providers } from '../../receipt-service/src/config.ts'
 import { assertProfile, checkNetwork, rpcServer, type Profile } from '../../../packages/stellar/src/network.ts'
@@ -9,7 +11,7 @@ import { cors } from 'hono/cors'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import * as wasm from '../../../generated/stemproof.js'
-import { TESTNET as net, ARRANGEMENT, HISTORICAL_ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET as net, ARRANGEMENT, ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
 import { lookup } from '../../../packages/stellar/src/lookup.ts'
 import { consumeVerifiedNonce, mountAuthNonceRoutes, type ChallengeScope } from './authNonce.ts'
 import { mountPermissions } from './permissions.ts'
@@ -61,6 +63,7 @@ async function livePolicy(net: Profile) {
     firstLedger,
     lastLedger: Math.min(0xffffffff, head + span),
     protocol: net.protocol,
+    ...('multiAsset' in net ? { allowedAssets: TESTNET_ASSETS.map(a => a.contractId) } : {}),
     validatorFileSha256: validatorsSha256,
     issuedAt: String(Math.floor(Date.now() / 1000)),
     signers: [],
@@ -148,6 +151,9 @@ type RawStemRow = {
   replacesStemId?: string | null
   createdAt?: Date | string | null
   grant: {
+    asset?: string
+    payeeMuxId?: string
+    pqKeyId?: string
     networkId: string
     checkout: string
     nativeSac: string
@@ -188,7 +194,7 @@ function formatStemRow(row: RawStemRow) {
         : typeof row.createdAt === 'string'
           ? row.createdAt
           : new Date(0).toISOString(),
-    ...(row.grant.slot === null ? {channels:row.channels, grant: Object.fromEntries(Object.entries(row.grant).filter(([key])=>key!=='slot'))} : {grant:row.grant}),
+    ...(row.grant.slot == null ? {channels:row.channels, grant: Object.fromEntries(Object.entries(row.grant).filter(([key])=>key!=='slot'))} : {grant:row.grant}),
   }
 }
 
@@ -238,7 +244,9 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     ),
   )
 
+  const assets = 'multiAsset' in deployment
   const capabilitiesJson = JSON.stringify({
+    allowedAssets: assets ? TESTNET_ASSETS : [TESTNET_XLM],
     network: deployment.network,
     profile,
     checkout,
@@ -280,7 +288,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       stemsInFlight = (async () => {
         const fetchedAt = Date.now()
         const rawRows = await sql<RawStemRow[]>`select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
- channels, json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
+ channels, json_strip_nulls(json_build_object('asset',case when deployment_epoch=${profile} and ${assets}::boolean then settlement_asset end,'payeeMuxId',payee_mux_id,'pqKeyId',pq_key_id,'networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest)) as "grant"
  from catalog_stems where checkout_contract=${checkout} and network_id=${networkId} and active = true and valid_from<=extract(epoch from now()) and valid_until>extract(epoch from now()) order by slot,created_at desc,id`
         const rows = rawRows.map(formatStemRow)
         const json = JSON.stringify(rows)
@@ -426,7 +434,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       `
       const rawRows = await sql<RawStemRow[]>`
         select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
-          channels, json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
+          channels, json_strip_nulls(json_build_object('asset',case when deployment_epoch=${profile} and ${assets}::boolean then settlement_asset end,'payeeMuxId',payee_mux_id,'pqKeyId',pq_key_id,'networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest)) as "grant"
         from catalog_stems
         where checkout_contract=${checkout}
           and network_id=${networkId}
@@ -452,7 +460,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
 
     const rawRows = await sql<RawStemRow[]>`
       select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
-        channels, json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
+        channels, json_strip_nulls(json_build_object('asset',case when deployment_epoch=${profile} and ${assets}::boolean then settlement_asset end,'payeeMuxId',payee_mux_id,'pqKeyId',pq_key_id,'networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest)) as "grant"
       from catalog_stems
       where checkout_contract=${checkout}
         and network_id=${networkId}
@@ -551,7 +559,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     if (!await consumeVerifiedNonce(sql, { ...input, action: 'unlist_stem', resourceId: id }, scope))
       return c.json({ error: 'Invalid authorization' }, 403)
     const changed = await sql`update catalog_stems set active=false, unlisted_at=now()
-      where id=${id} and active and payee_wallet=${input.wallet}
+      where id=${id} and active and (payee_wallet=${input.wallet} or (payee_kind='muxed_w' and musician_key=${Buffer.from(StrKey.decodeEd25519PublicKey(input.wallet)).toString('hex')}))
       and checkout_contract=${checkout} and network_id=${networkId} returning id`
     if (!changed.length) return c.json({ error: 'Not an active listing for this wallet' }, 403)
     stemsCache = undefined
@@ -585,13 +593,15 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       from musician_profiles
       where wallet = ${targetWallet}
     `
+    const owner = Buffer.from(StrKey.decodeEd25519PublicKey(targetWallet)).toString('hex')
+    const contracts = deployment.epoch === ARRANGEMENT.epoch ? [checkout, ARRANGEMENT_ASSETS.checkout] : [checkout]
     const rawStems = await sql<RawStemRow[]>`
       select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
-        channels, json_build_object('networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest) as "grant"
+        channels, json_strip_nulls(json_build_object('asset',case when deployment_epoch=${ARRANGEMENT_ASSETS.epoch} then settlement_asset end,'payeeMuxId',payee_mux_id,'pqKeyId',pq_key_id,'networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest)) as "grant"
       from catalog_stems
-      where checkout_contract=${checkout}
+      where checkout_contract = any(${contracts}::text[])
         and network_id=${networkId}
-        and payee_wallet=${targetWallet}
+        and (payee_wallet=${targetWallet} or (payee_kind='muxed_w' and musician_key=${owner}))
         and (${all}::boolean or (active = true
           and valid_from<=extract(epoch from now())
           and valid_until>extract(epoch from now())))
@@ -623,10 +633,11 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const page = parseOptionalPage((k) => c.req.query(k), 12)
     const { profile, stems, exists } = await musician(targetWallet, false)
     if (!exists) return c.json({ error: 'Musician not found' }, 404)
+    const ownerKey = Buffer.from(StrKey.decodeEd25519PublicKey(targetWallet)).toString('hex')
     const [salesAgg] = await sql<{ count: number }[]>`
       select count(*)::int as count from license_orders o
       join catalog_stems s on s.id = any(o.stem_ids)
-      where s.payee_wallet = ${targetWallet} and o.payer_wallet <> ${targetWallet}
+      where (s.payee_wallet = ${targetWallet} or (s.payee_kind = 'muxed_w' and s.musician_key = ${ownerKey})) and o.payer_wallet <> ${targetWallet}
       and s.network_id=${networkId} and s.checkout_contract=${checkout}
     `
     const pagedStems = page ? stems.slice(page.offset, page.offset + page.limit) : stems
@@ -645,25 +656,31 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const listingsPage = parseOptionalPage((k) => c.req.query(k === 'limit' ? 'listingsLimit' : 'listingsOffset'), 10)
     const salesPage = parseOptionalPage((k) => c.req.query(k === 'limit' ? 'salesLimit' : 'salesOffset'), 10)
     const { profile, stems } = await musician(account, true)
-    const sales = await sql<{ stemId: string, priceStroops: string, txHash: string, ledger: number,
+    const salesContracts =
+      deployment.epoch === ARRANGEMENT.epoch
+        ? [checkout, HISTORICAL_ARRANGEMENT.checkout, ARRANGEMENT_ASSETS.checkout]
+        : [checkout]
+    const sales = await sql<{ asset: string, payeeMuxId?: string | null, stemId: string, priceStroops: string, txHash: string, ledger: number,
       orderId: string, stemTitle: string, buyerWallet: string, createdAt: Date }[]>`
       select o.order_id as "orderId", o.tx_hash as "txHash", o.ledger, s.id as "stemId",
+        coalesce(o.settlement_asset,${nativeSac}) as asset, p->>'payeeMuxId' as "payeeMuxId",
         s.title as "stemTitle", p->>'priceStroops' as "priceStroops",
         o.payer_wallet as "buyerWallet", o.created_at as "createdAt"
       from license_orders o cross join lateral jsonb_array_elements(o.item_payouts) p
       join catalog_stems s on s.id=(p->>'stemId')::uuid
-      where s.payee_wallet=${account} and p->>'payee'=${account} and o.payer_wallet<>${account}
+      where (s.payee_wallet=${account} or (s.payee_kind='muxed_w' and s.musician_key=${Buffer.from(StrKey.decodeEd25519PublicKey(account)).toString('hex')})) and p->>'payee'=s.payee_wallet and o.payer_wallet<>${account}
         and s.network_id=${networkId}
-        and s.checkout_contract in (${checkout}, ${deployment.epoch === ARRANGEMENT.epoch ? HISTORICAL_ARRANGEMENT.checkout : checkout})
+        and s.checkout_contract = any(${salesContracts}::text[])
         and (p->>'priceStroops')::numeric > 0
       order by o.ledger desc, o.created_at desc, o.order_id, s.slot, s.id`
-    let total = 0n
+    const earned = { XLM: 0n, USDC: 0n }
     const totals = new Map<string, { count: number, earned: bigint }>()
     for (const sale of sales) {
       const tally = totals.get(sale.stemId) ?? { count: 0, earned: 0n }
       tally.count++
       tally.earned += BigInt(sale.priceStroops)
-      total += BigInt(sale.priceStroops)
+      if (sale.asset !== nativeSac && sale.asset !== TESTNET_USDC.contractId) throw Error('Unknown settlement asset')
+      earned[sale.asset === nativeSac ? 'XLM' : 'USDC'] += BigInt(sale.priceStroops)
       totals.set(sale.stemId, tally)
     }
     const listings = stems.map(stem => {
@@ -678,7 +695,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const pagedSales = salesPage ? sales.slice(salesPage.offset, salesPage.offset + salesPage.limit) : sales
     c.header('Cache-Control', 'no-store')
     return c.json({ wallet: account, profile, listings: pagedListings, bestSellers, sales: pagedSales,
-      totalListingsCount: listings.length, totalEarnedStroops: total.toString(), totalSalesCount: sales.length })
+      totalListingsCount: listings.length, totalEarnedStroops: earned.XLM.toString(), totalsByAsset: { XLM: String(earned.XLM), USDC: String(earned.USDC) }, totalSalesCount: sales.length })
   })
 
   const access = z.discriminatedUnion('mode', [
@@ -697,11 +714,11 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       action: 'download_original', resourceId: id, wallet: account,
       nonceId: auth.nonceId, signature: auth.signature,
     }, scope)) return denied()
-    const [row] = await sql`select id,object_key,payee_wallet,source_digest from catalog_stems
+    const [row] = await sql`select id,object_key,payee_wallet,source_digest,musician_key,payee_kind from catalog_stems
       where id=${id} and checkout_contract=${checkout} and network_id=${networkId}`
     if (!row) return denied()
     if (auth.mode === 'publisher') {
-      if (account !== row.payee_wallet) return denied()
+      if (account !== row.payee_wallet && !(row.payee_kind === 'muxed_w' && row.musician_key === Buffer.from(StrKey.decodeEd25519PublicKey(account)).toString('hex'))) return denied()
     } else {
       // Only the RPC-verified order writer populates this table. Unlisting does not revoke a sale.
       const [paid] = await sql`select 1 from license_orders where payer_wallet=${account}
@@ -755,14 +772,14 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     if (page) {
       const [countRow] = await sql<{ total: number }[]>`select count(*)::int as total from license_orders o where o.payer_wallet=${payer} and exists
         (select 1 from catalog_stems s where s.id=any(o.stem_ids) and s.checkout_contract=${checkout} and s.network_id=${networkId})`
-      const rows = await sql`select o.order_id, o.payer_wallet, o.order_digest, o.tx_hash, o.ledger, o.stem_ids, o.total_stroops, o.item_payouts, o.created_at from license_orders o where o.payer_wallet=${payer} and exists
+      const rows = await sql`select o.order_id, o.payer_wallet, o.order_digest, o.tx_hash, o.ledger, o.stem_ids, o.total_stroops, o.item_payouts, o.created_at, o.settlement_asset, o.settlement_mode, o.verification_provenance, o.outer_tx_hash, o.inner_tx_hash from license_orders o where o.payer_wallet=${payer} and exists
         (select 1 from catalog_stems s where s.id=any(o.stem_ids) and s.checkout_contract=${checkout} and s.network_id=${networkId})
         order by o.created_at desc, o.order_id limit ${page.limit} offset ${page.offset}`
       setPageHeaders(c, Number(countRow?.total ?? 0), page.offset, rows.length)
       return c.json(rows)
     }
     return c.json(
-      await sql`select o.order_id, o.payer_wallet, o.order_digest, o.tx_hash, o.ledger, o.stem_ids, o.total_stroops, o.item_payouts, o.created_at from license_orders o where o.payer_wallet=${payer} and exists
+      await sql`select o.order_id, o.payer_wallet, o.order_digest, o.tx_hash, o.ledger, o.stem_ids, o.total_stroops, o.item_payouts, o.created_at, o.settlement_asset, o.settlement_mode, o.verification_provenance, o.outer_tx_hash, o.inner_tx_hash from license_orders o where o.payer_wallet=${payer} and exists
         (select 1 from catalog_stems s where s.id=any(o.stem_ids) and s.checkout_contract=${checkout} and s.network_id=${networkId})
         order by o.created_at desc, o.order_id`,
     )
@@ -778,6 +795,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       firstLedger,
       lastLedger: 0xffffffff,
       protocol: deployment.protocol,
+      ...('multiAsset' in deployment ? { allowedAssets: TESTNET_ASSETS.map(a => a.contractId) } : {}),
       validatorFileSha256: validatorsSha256,
       issuedAt: String(Math.floor(Date.now() / 1000)),
       signers: [],
@@ -832,6 +850,9 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     return !p.items.some((x, i) => {
       const row = rows.find((r) => r.id === stemIds[i])
       if (!row) return true
+      if (assets !== !!p.asset || (row.settlement_asset ?? nativeSac) !== (p.asset ?? nativeSac) ||
+          (row.payee_mux_id ?? null) !== (x.payeeMuxId ?? null) || (row.pq_key_id ?? null) !== (x.pqKeyId ?? null) ||
+          (assets && (row.deployment_epoch !== profile || row.payee_wallet !== x.payee))) return true
       if (deployment.privateOffers && (x.allowedFlags & 1024)) {
         return (
           row.source_digest !== x.source ||
@@ -1004,7 +1025,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     if (!verifiedLedger) {
       return c.json({ error: 'Settlement unconfirmed' }, 409)
     }
-    const saved = await recordSettlement(sql, p, stemIds, digest, txHash, verifiedLedger)
+    const saved = await recordSettlement(sql, p, stemIds, digest, txHash, verifiedLedger, result?.stage === 'confirmed' ? 'rpc_provisional' : 'archive_verified', result?.innerTxHash)
     if (saved.status === 'conflict') {
       return c.json({ error: 'Order conflict' }, 409)
     }

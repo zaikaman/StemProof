@@ -6,7 +6,7 @@
     "typecheck": "tsc --noEmit",
     "check:env": "node --env-file-if-exists=../../.env check-env.mjs",
     "migrate": "node --env-file-if-exists=../../.env src/migrations/cli.ts",
-    "start": "node --env-file-if-exists=../../.env src/index.ts"
+    "start": "pnpm run migrate && node --env-file-if-exists=../../.env src/index.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1189.0",

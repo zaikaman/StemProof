@@ -107,6 +107,17 @@ export function MixDownloads({
           {fileButton('brief.json', files.brief, 'Campaign brief')}
           {fileButton('policy.json', files.policy, 'Trusted verification settings')}
           {fileButton('validators.toml', files.validators, 'Validator list')}
+          {(files.saved?.order.purchase.items.some((i) => i.pqKeyId != null) || files.saved?.viewKeyRef || files.saved?.zkProofRef) && (
+            <p className="sp-field-hint">
+              {[
+                files.saved?.order.purchase.items.some((i) => i.pqKeyId != null) ? 'Includes ML-DSA-44 key references (.stemproof-pq).' : null,
+                files.saved?.viewKeyRef ? 'Includes view-key reference (.spview).' : null,
+                files.saved?.zkProofRef ? 'Includes ZK proof reference (.stpf).' : null,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            </p>
+          )}
         </div>
         {reference}
       </div>

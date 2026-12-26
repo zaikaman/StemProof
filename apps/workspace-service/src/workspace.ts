@@ -1,6 +1,6 @@
 import { supervisor } from './supervisor.ts'
 import { supervisorConfig, verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
-import { TESTNET, ARRANGEMENT, ARRANGEMENT_V4_PQ, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 import type postgres from 'postgres'
 import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
 import { hostedReceipts } from './hostedReceipts.ts'
@@ -35,6 +35,13 @@ export async function workspace(
   const app = catalog(sql, storage, origin)
 
   const collector = await hostedReceipts(sql, origin, signal, { profile: TESTNET.epoch, checkout: TESTNET.checkout }, options.identity)
+  const assets = catalog(sql, storage, origin, ARRANGEMENT_ASSETS)
+  const assetCollector = await hostedReceipts(sql, origin, signal, { profile: ARRANGEMENT_ASSETS.epoch, checkout: ARRANGEMENT_ASSETS.checkout }, options.identity)
+  app.all('/api/v4/assets/*', c => {
+    const url = new URL(c.req.url)
+    url.pathname = url.pathname.replace('/api/v4/assets/', '/api/v2/')
+    return assets.fetch(new Request(url, c.req.raw))
+  })
   const arrangements = catalog(sql, storage, origin, ARRANGEMENT)
   const historical = catalog(sql, storage, origin, previous)
   const historicalCollector = await hostedReceipts(sql, origin, signal, {profile:previous.epoch, checkout:previous.checkout}, options.identity)
@@ -53,6 +60,7 @@ export async function workspace(
     return arrangements.fetch(new Request(url, c.req.raw))
   })
   const collectors = new Map<string, typeof collector>([
+    [ARRANGEMENT_ASSETS.epoch, assetCollector],
     [TESTNET.epoch, collector], [ARRANGEMENT.epoch, newCollector], [previous.epoch, historicalCollector],
   ])
   app.all('/v1/receipts/:profile/*', c => collectors.get(c.req.param('profile'))?.fetch(c.req.raw) ?? c.notFound())

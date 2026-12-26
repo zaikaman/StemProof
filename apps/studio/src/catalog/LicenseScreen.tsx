@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Fingerprint, IconArrowLeft, IconCheck, IconExternalLink, StudioHeading } from '@stemproof/ui'
 import { testnetTxUrl } from '@stemproof/stellar'
-import { formatXlm, totalStroops } from '../orders/money'
+import { formatAssetAmount, totalStroops } from '../orders/money'
+import { assetSymbolFor } from './rules'
 import { LicenseFace, PayoutTotal } from './LicenseFace'
 import type { DeliveryStep, Saved } from './arrangement'
 import { PqKeyBadge } from './PqKeyStatus'
@@ -87,7 +88,9 @@ export function LicenseScreen({ stage, busy, canPause, nextCheck, message, error
 }
 
 export function Receipt({ order }: { order: Saved }) {
-  const items = order.order.purchase.items
+  const purchase = order.order.purchase
+  const items = purchase.items
+  const assetSymbol = assetSymbolFor({ asset: purchase.asset, nativeSac: purchase.nativeSac })
   const amounts = items.map((item, slot) => ({ slot, priceStroops: item.price }))
   return (
     <div className="license-payouts">
@@ -97,11 +100,18 @@ export function Receipt({ order }: { order: Saved }) {
           <div>
             <strong>{order.artists?.[i] || 'Recording ' + (i + 1)}</strong>
             <Fingerprint label={'Recording ' + (i + 1) + ' payout wallet'} value={item.payee} />
+            {item.payeeMuxId != null && (
+              <span className="sp-field-hint sp-mono" style={{ display: 'block', marginTop: 2 }}>
+                Treasury routing ID {item.payeeMuxId}
+              </span>
+            )}
           </div>
-          <span className="ar-price">{item.payee === order.account ? 'Yours · 0' : formatXlm(item.price)} XLM</span>
+          <span className="ar-price">
+            {item.payee === order.account ? 'Yours · 0' : formatAssetAmount(item.price, assetSymbol)} {assetSymbol}
+          </span>
         </div>
       ))}
-      <PayoutTotal amounts={amounts} total={totalStroops(items.map(i => i.price))} label="Total before fees" />
+      <PayoutTotal amounts={amounts} total={totalStroops(items.map(i => i.price))} label="Total before fees" assetSymbol={assetSymbol} />
       <div className="mt-2">
         <PqKeyBadge owner={order.account} roleLabel="ML-DSA-44" />
       </div>

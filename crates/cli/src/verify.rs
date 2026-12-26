@@ -101,11 +101,22 @@ fn write_summary(report: &Report, mut out: impl Write) -> io::Result<()> {
         (&context.transfers, context.tx_hash, context.ledger)
     {
         writeln!(out, "Transaction {} at ledger {ledger}", hex::encode(tx.0))?;
+        if let (Some(symbol), Some(asset)) = (&context.asset_symbol, context.asset) {
+            writeln!(out, "Settlement {symbol} ({})", asset.encoded())?;
+        }
         for row in rows {
+            if let Some(id) = row.payee_mux_id {
+                writeln!(out, "  Treasury routing ID {}", id.0)?;
+            }
             writeln!(
                 out,
-                "  {} stroops to {}",
+                "  {} {} to {}",
                 row.stroops.0,
+                if context.asset_symbol.as_deref() == Some("USDC") {
+                    "USDC base units"
+                } else {
+                    "stroops"
+                },
                 serde_json::json!(row.payee)
             )?;
         }

@@ -222,7 +222,7 @@ fn self_owned_envelope_and_expected_events_match_paid_external_count() {
     use stemproof_verification::transfers;
 
     let mut p = purchase();
-    p.items[0].payee = p.payer;
+    p.items[0].payee = p.payer.into();
     p.items[0].price.0 = 0;
 
     let one_self_invoke = envelope::invocation(&p);
@@ -237,7 +237,7 @@ fn self_owned_envelope_and_expected_events_match_paid_external_count() {
     assert_eq!(one_self_events.len(), 3);
     assert!(transfers::check(&p, &one_self_events).is_ok());
 
-    p.items[1].payee = p.payer;
+    p.items[1].payee = p.payer.into();
     p.items[1].price.0 = 0;
     let two_self_invoke = envelope::invocation(&p);
     assert_eq!(
@@ -250,4 +250,85 @@ fn self_owned_envelope_and_expected_events_match_paid_external_count() {
     let two_self_events = transfers::expected(&p);
     assert_eq!(two_self_events.len(), 2);
     assert!(transfers::check(&p, &two_self_events).is_ok());
+}
+
+#[test]
+fn certified_v4_asset_and_muxed_transfers() {
+    let row: serde_json::Value =
+        serde_json::from_str(include_str!("../../../fixtures/receipts/usdc/order.json")).unwrap();
+    let p: stemproof_package::grant::LicenseOrder =
+        serde_json::from_value(row["purchase"].clone()).unwrap();
+    let validators = include_bytes!("../../../fixtures/trust/validators.toml");
+    let mut policy = read(
+        include_bytes!("../../../fixtures/receipts/usdc/policy.json"),
+        validators,
+    )
+    .unwrap();
+    let tx = serde_json::from_value(row["txHash"].clone()).unwrap();
+    let proof = include_bytes!("../../../fixtures/receipts/usdc/proof.json");
+    assert_eq!(
+        verify_licenses(&p, tx, proof, &policy, validators)
+            .unwrap()
+            .0,
+        6447218
+    );
+    policy.allowed_assets.retain(|a| Some(*a) != p.asset);
+    assert_eq!(
+        verify_licenses(&p, tx, proof, &policy, validators),
+        Err("ASSET_NOT_ALLOWED")
+    );
+}
+
+#[test]
+fn envelope_and_expected_events_support_checkout_v4_inline_pq_keys_and_muxed_payees() {
+    use stellar_xdr::{OperationBody, ScVal};
+    use stemproof_package::scalars::Fixed;
+    use stemproof_verification::{envelope, transfers};
+
+    let row: serde_json::Value =
+        serde_json::from_str(include_str!("../../../fixtures/receipts/usdc/order.json")).unwrap();
+    let mut p: stemproof_package::grant::LicenseOrder =
+        serde_json::from_value(row["purchase"].clone()).unwrap();
+    p.inline_pq_keys = vec![Fixed([7u8; 1312])];
+
+    let op = envelope::invocation(&p);
+    let OperationBody::InvokeHostFunction(invoke) = OperationBody::InvokeHostFunction(op) else {
+        panic!("expected invoke");
+    };
+    let stellar_xdr::HostFunction::InvokeContract(call) = invoke.host_function else {
+        panic!("expected contract call");
+    };
+    assert_eq!(call.function_name.0.as_slice(), b"checkout_v4");
+    assert_eq!(call.args.len(), 8);
+    assert!(matches!(call.args[2], ScVal::Address(_)));
+    assert_eq!(call.args[3], ScVal::U32(0));
+    let ScVal::Vec(Some(inline_keys)) = &call.args[5] else {
+        panic!("expected inline_pq_keys vec");
+    };
+    assert_eq!(inline_keys.len(), 1);
+    assert_eq!(call.args[6], ScVal::Void);
+    assert_eq!(call.args[7], ScVal::Void);
+
+    let events = transfers::expected(&p);
+    assert_eq!(events.len(), 4);
+    let stellar_xdr::ContractEventBody::V0(ref settled) = events[3].body;
+    assert_eq!(
+        settled.topics[0],
+        ScVal::Symbol(stellar_xdr::ScSymbol("settled_v4".try_into().unwrap()))
+    );
+    assert!(transfers::check(&p, &events).is_ok());
+
+    let mut classic = p.clone();
+    classic.asset = None;
+    classic.inline_pq_keys.clear();
+    for item in classic.items.iter_mut() {
+        item.payee = stemproof_package::scalars::Payee(item.payee.0, None);
+        item.payee_mux_id = None;
+    }
+    let classic_op = envelope::invocation(&classic);
+    let stellar_xdr::HostFunction::InvokeContract(classic_call) = classic_op.host_function else {
+        panic!("expected classic contract call");
+    };
+    assert_eq!(classic_call.function_name.0.as_slice(), b"checkout");
+    assert_eq!(classic_call.args.len(), 3);
 }

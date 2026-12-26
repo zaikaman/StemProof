@@ -5,10 +5,10 @@ import { date } from './files'
 
 export const stems = ['Drums', 'Bass', 'Keys'] as const
 
-export function amount(stroops: string) {
+export function amount(stroops: string, symbol: string | null = 'XLM') {
   const s = stroops.padStart(8, '0')
   const fraction = s.slice(-7).replace(/0+$/, '')
-  return s.slice(0, -7) + (fraction ? '.' + fraction : '') + ' XLM'
+  return s.slice(0, -7) + (fraction ? '.' + fraction : '') + ' ' + (symbol || 'XLM')
 }
 
 export function matchedTransfers(review: Review) {
@@ -27,23 +27,30 @@ export function multitrackTransfers({ report, manifest }: Review) {
     return transfers
 }
 
-function payoutTotal(transfers: Transfer[]) {
-  return amount(String(transfers.reduce((total, t) => total + BigInt(t.stroops), 0n)))
+function payoutTotal(transfers: Transfer[], symbol: string | null = 'XLM') {
+  return amount(String(transfers.reduce((total, t) => total + BigInt(t.stroops), 0n)), symbol)
 }
 
-function MultitrackPayouts({ transfers }: { transfers: Transfer[] }) {
+function MultitrackPayouts({ transfers, assetSymbol }: { transfers: Transfer[]; assetSymbol?: string | null }) {
   const payees = [...new Set(transfers.map(t => t.payee))]
+  const hasMuxed = transfers.some(t => t.payeeMuxId != null)
   return <div className="review-payouts">
     <div>
-      <strong>{payoutTotal(transfers)}</strong>
-      <span>{transfers.length} {transfers.length === 1 ? 'transfer' : 'transfers'} · {payees.length} {payees.length === 1 ? 'wallet' : 'wallets'}</span>
+      <strong>{payoutTotal(transfers, assetSymbol)}</strong>
+      <span>{transfers.length} {transfers.length === 1 ? 'transfer' : 'transfers'} · {payees.length} {payees.length === 1 ? (hasMuxed ? 'destination' : 'wallet') : (hasMuxed ? 'destinations' : 'wallets')}</span>
     </div>
     {payees.map((payee, i) => {
       const paid = transfers.filter(t => t.payee === payee)
+      const muxIds = [...new Set(paid.map(t => t.payeeMuxId).filter((id): id is string => id != null))]
       return <div key={payee}>
-        <Fingerprint label={'Payout wallet ' + (i+1)} value={payee}/>
-        <strong className="sp-mono">{payoutTotal(paid)}</strong>
-        {paid.length > 1 && <small>{paid.map(t => amount(t.stroops)).join(' + ')}</small>}
+        <div>
+          <Fingerprint label={'Payout destination ' + (i+1)} value={payee}/>
+          {muxIds.length > 0 && (
+            <small className="sp-mono">Treasury routing ID {muxIds.join(', ')}</small>
+          )}
+        </div>
+        <strong className="sp-mono">{payoutTotal(paid, assetSymbol)}</strong>
+        {paid.length > 1 && <small>{paid.map(t => amount(t.stroops, assetSymbol)).join(' + ')}</small>}
       </div>
     })}
   </div>
@@ -52,6 +59,7 @@ function MultitrackPayouts({ transfers }: { transfers: Transfer[] }) {
 export function Payments({ review, example = false }: { review: Review; example?: boolean }) {
   const { context: c } = review.report
   const { manifest } = review
+  const assetSymbol = c.assetSymbol ?? 'XLM'
   const network = c.networkId ?? manifest?.purchase.networkId
   const tx = c.txHash ?? manifest?.edition.transactionHash
   const checkout = manifest?.purchase.checkout
@@ -75,6 +83,7 @@ export function Payments({ review, example = false }: { review: Review; example?
         <tbody>
           {manifest.purchase.items.map((item, i) => {
             const transfer = c.transfers?.[i]
+            const muxId = transfer?.payeeMuxId ?? c.payeeMuxIds?.[i]
             return (
               <tr key={i}>
                 <td>
@@ -82,8 +91,13 @@ export function Payments({ review, example = false }: { review: Review; example?
                 </td>
                 <td>
                   <Fingerprint label={stems[i] + ' payee'} value={transfer?.payee ?? item.payee} />
+                  {muxId != null && (
+                    <span className="sp-field-hint sp-mono" style={{ display: 'block', marginTop: 2 }}>
+                      Treasury routing ID {muxId}
+                    </span>
+                  )}
                 </td>
-                <td className="numeric col-num">{amount(transfer?.stroops ?? item.price)}</td>
+                <td className="numeric col-num">{amount(transfer?.stroops ?? item.price, assetSymbol)}</td>
               </tr>
             )
           })}
@@ -97,7 +111,7 @@ export function Payments({ review, example = false }: { review: Review; example?
       <div className="section-head">
         <h3>{verified ? 'Matched transfers' : 'Unverified payment claims'}</h3>
         <StatusBadge tone={verified ? 'pass' : 'unknown'}>
-          {verified ? 'Stellar testnet' : 'Unverified'}
+          {verified ? `Stellar testnet · ${assetSymbol}` : 'Unverified'}
         </StatusBadge>
       </div>
       <p className="sp-field-hint payments-source">
@@ -106,7 +120,7 @@ export function Payments({ review, example = false }: { review: Review; example?
           : 'These claims come from the delivery. Check the brief, policy and validators before relying on them.'}
       </p>
       {example && payouts}
-      {multi && <MultitrackPayouts transfers={multi}/>}
+      {multi && <MultitrackPayouts transfers={multi} assetSymbol={assetSymbol}/>}
       {verified && (
         <div className="my-3">
           <label className="sp-field">
@@ -116,23 +130,23 @@ export function Payments({ review, example = false }: { review: Review; example?
               value={address}
               autoComplete="off"
               spellCheck={false}
-              placeholder="G…"
-              maxLength={56}
+              placeholder="G… or W…"
+              maxLength={69}
               onChange={(e) => enter(e.target.value)}
             />
           </label>
           <p className="sp-field-hint mt-2" role="status">
             {!address.trim()
-              ? 'Use your public testnet account only. Never enter a wallet secret.'
+              ? 'Use your public testnet account or W-address only. Never enter a wallet secret.'
               : transfer && multi
-                ? payoutTotal(multi.filter(t => t.payee === address.trim())) + ' transferred to this account on Stellar testnet.'
+                ? payoutTotal(multi.filter(t => t.payee === address.trim()), assetSymbol) + (address.trim().startsWith('W') ? ' transferred to this destination on Stellar testnet.' : ' transferred to this account on Stellar testnet.')
               : transfer
                 ? stems[index] +
                   ' · ' +
-                  amount(transfer.stroops) +
-                  ' transferred to this account on Stellar testnet.'
-                : address.trim().length !== 56
-                  ? 'Enter the full public account starting with G.'
+                  amount(transfer.stroops, assetSymbol) +
+                  (address.trim().startsWith('W') ? ' transferred to this destination on Stellar testnet.' : ' transferred to this account on Stellar testnet.')
+                : address.trim().length < 56
+                  ? 'Enter the full public account starting with G or muxed contract starting with W.'
                   : 'This address is absent from the verified transfers. Check the address and ask the producer about this delivery.'}
           </p>
         </div>
@@ -154,6 +168,8 @@ export function Payments({ review, example = false }: { review: Review; example?
               <dd>{network ? <Fingerprint label="Network ID" value={network} /> : 'Unavailable'}</dd>
               <dt>Checkout contract</dt>
               <dd>{checkout ? <Fingerprint label="Checkout contract" value={checkout} /> : 'Unavailable'}</dd>
+              <dt>Settlement asset</dt>
+              <dd>{c.asset ? `${assetSymbol} (${c.asset})` : assetSymbol}</dd>
               <dt>Ledger</dt>
               <dd className="numeric">{c.ledger ?? 'Unavailable'}</dd>
               <dt>Purchased</dt>

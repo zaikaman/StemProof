@@ -8,7 +8,8 @@ import {
 import { testnetTxUrl } from '@stemproof/stellar'
 import { OrderSummary } from './OrderSummary'
 import { formatCredits, orderWindow, orderStatus, pendingStageLabel } from './orderHistory'
-import { formatXlm, totalStroops } from '../orders/money'
+import { assetSymbolFor } from './rules'
+import { formatAssetAmount, totalStroops } from '../orders/money'
 import type { Saved } from './arrangement'
 import { licenseStatus } from '../workspace/store'
 
@@ -81,8 +82,8 @@ export function Orders({
               <div className="lib-order-side">
                 <div className="lib-order-price">
                   <span className="lib-order-amount">
-                    {formatXlm(total)}
-                    <span>XLM</span>
+                    {formatAssetAmount(total, assetSymbolFor(s.order.purchase))}
+                    <span>{assetSymbolFor(s.order.purchase)}</span>
                   </span>
                   {((s.artists && s.artists.length > 0) || (s.titles && s.titles.length > 0)) && (
                     <span className="lib-order-tracks">

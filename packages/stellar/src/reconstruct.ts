@@ -26,6 +26,27 @@ function decoded<T extends { toXDR(format: 'base64'): string }>(
 }
 
 /** Decode committed operation events only. Neither diagnostics nor fee events are claims. */
+export function checkoutLayout(name: string, args: readonly xdr.ScVal[]) {
+  const unified = name === 'checkout_v4' && args.length === 8
+  const hybrid = name === 'checkout_v4' && args.length === 4
+  checked(unified || hybrid || (name === 'checkout' && args.length === 3), 'Unexpected checkout arguments')
+  const items = args[unified ? 4 : 2]
+  checked(items?.type === 'scvVec' && items.vec && items.vec.length >= 1 && items.vec.length <= 16, 'Invalid item vector')
+  if (unified || hybrid) {
+    const keys = args[unified ? 5 : 3]
+    checked(keys?.type === 'scvVec' && keys.vec && keys.vec.length <= items.vec.length &&
+      keys.vec.every(k => k.type === 'scvBytes' && k.bytes.value.length === 1312), 'Invalid inline keys')
+  }
+  let asset: string | undefined
+  if (unified) {
+    checked(args[2]?.type === 'scvAddress' && args[3]?.type === 'scvU32' &&
+      args.slice(6).every(p => p.type === 'scvVoid' || p.type === 'scvBytes'), 'Invalid settlement arguments')
+    asset = Address.fromScAddress(args[2].address).toString()
+    checked(asset.startsWith('C'), 'Invalid settlement asset')
+  }
+  return { items: items.vec, asset }
+}
+
 export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
   const { ledger, txHash, envelopeXdr, resultXdr, resultMetaXdr } = saved
   checked(ledger && Number.isInteger(ledger) && ledger > 0 && ledger < 0xffffffff, 'Invalid ledger')
@@ -41,12 +62,12 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
   checked(tx.operations.length === 1 && op?.type === 'invokeHostFunction' && !op.source
     && op.func.type === 'hostFunctionTypeInvokeContract' && tx.memo.type === 'none', 'Unsupported invocation')
   const call = op.func.invokeContract
-  checked(call.functionName.toString() === 'checkout' && call.args.length === 3
-    && call.args[0]?.type === 'scvAddress' && Address.fromScAddress(call.args[0].address).toString() === tx.source
+  const { items } = checkoutLayout(call.functionName.toString(), call.args)
+  checked(call.args[0]?.type === 'scvAddress' && Address.fromScAddress(call.args[0].address).toString() === tx.source
     && call.args[1]?.type === 'scvBytes' && call.args[1].bytes.value.length === 32
-    && call.args[2]?.type === 'scvVec' && call.args[2].vec && call.args[2].vec.length >= 1 && call.args[2].vec.length <= 16, 'Unexpected checkout arguments')
+    , 'Unexpected checkout arguments')
   let paidCount = 0
-  for (const item of call.args[2].vec) {
+  for (const item of items) {
     checked(item.type === 'scvMap' && item.map, 'Unexpected checkout item')
     const payeeEntry = item.map.find(
       entry => entry.key.type === 'scvSymbol' && entry.key.sym.toString() === 'payee',
@@ -54,7 +75,7 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
     checked(payeeEntry?.val.type === 'scvAddress', 'Unexpected checkout payee')
     if (Address.fromScAddress(payeeEntry.val.address).toString() !== tx.source) paidCount++
   }
-  checked(paidCount >= 1 && paidCount <= call.args[2].vec.length, 'Unexpected paid item count')
+  checked(paidCount >= 1 && paidCount <= items.length, 'Unexpected paid item count')
   const result = decoded(resultXdr, value => xdr.TransactionResult.fromXDR(value, 'base64'))
   checked(result.feeCharged >= 0n, 'Missing successful transaction result')
   let operation: xdr.OperationResult | undefined

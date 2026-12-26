@@ -7,7 +7,7 @@ export async function lockCheckout(
   profile: Profile, purchase: Purchase, candidate: Candidate, wallet: PayoutWallet,
   orderedStemIds: string[],
 ) {
-  const api = profile.family === 'arrangement' ? '/api/v3/' : '/api/v2/'
+  const api = 'multiAsset' in profile ? '/api/v4/assets/' : profile.family === 'arrangement' ? '/api/v3/' : '/api/v2/'
   const input = {
     idempotencyKey: candidate.txHash,
     payer: purchase.payer,
@@ -19,7 +19,7 @@ export async function lockCheckout(
     maxTime: Number(candidate.maxTime),
     maxFeeStroops: candidate.feeStroops,
     totalAmountUnits: purchase.items.reduce((total, item) => total + BigInt(item.price), 0n).toString(),
-    settlementAsset: profile.nativeSac,
+    settlementAsset: purchase.asset ?? profile.nativeSac,
     orderedStemIds,
     initialState: 'signing',
   }

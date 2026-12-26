@@ -25,19 +25,74 @@ fn event(id: [u8; 32], topics: Vec<ScVal>, data: ScVal) -> ContractEvent {
         }),
     }
 }
+pub(crate) fn mux_id(x: &stemproof_package::grant::Item) -> ScVal {
+    x.payee_mux_id.map_or(ScVal::Void, |n| ScVal::U64(n.0))
+}
+pub(crate) fn destination(x: &stemproof_package::grant::Item, routed: bool) -> ScVal {
+    match x.payee.1 {
+        None => account(x.payee.0),
+        Some(id) if routed => ScVal::Address(ScAddress::MuxedContract(MuxedContract {
+            id,
+            contract_id: contract(x.payee.0),
+        })),
+        Some(_) => ScVal::Address(ScAddress::Contract(contract(x.payee.0))),
+    }
+}
+fn fields<const N: usize>(entries: [(&str, ScVal); N]) -> ScVal {
+    ScMap::sorted_from_pairs(
+        entries
+            .into_iter()
+            .map(|(k, v)| (ScVal::Symbol(symbol(k)), v)),
+    )
+    .unwrap()
+    .into()
+}
 pub fn expected<I: stemproof_package::grant::OrderItems>(p: &Purchase<I>) -> Vec<ContractEvent> {
     let mut events = Vec::with_capacity(4);
+    let asset = p.asset.unwrap_or(p.native_sac);
+    let name = if asset == p.native_sac {
+        "native"
+    } else {
+        "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+    };
     for x in p.items.as_ref().iter().filter(|x| x.payee != p.payer) {
         events.push(event(
-            p.native_sac.0,
+            asset.0,
             vec![
                 symbol("transfer").into(),
                 account(p.payer.0),
-                account(x.payee.0),
-                ScVal::String(ScString("native".try_into().unwrap())),
+                destination(x, false),
+                ScVal::String(ScString(name.try_into().unwrap())),
             ],
-            i128::from(x.price.0).into(),
+            if x.payee_mux_id.is_some() {
+                fields([
+                    ("amount", i128::from(x.price.0).into()),
+                    ("to_muxed_id", mux_id(x)),
+                ])
+            } else {
+                i128::from(x.price.0).into()
+            },
         ))
+    }
+    if p.asset.is_some() {
+        let ids: Vec<_> = p.items.as_ref().iter().map(mux_id).collect();
+        events.push(event(
+            p.checkout.0,
+            vec![symbol("settled_v4").into(), bytes(&p.order_id.0)],
+            fields([
+                (
+                    "asset",
+                    ScVal::Address(ScAddress::Contract(contract(asset.0))),
+                ),
+                ("digest", bytes(&order(p).0)),
+                (
+                    "payee_mux_ids",
+                    ScVal::Vec(Some(ScVec(ids.try_into().unwrap()))),
+                ),
+                ("settlement_mode", ScVal::U32(0)),
+            ]),
+        ));
+        return events;
     }
     events.push(event(
         p.checkout.0,
@@ -50,7 +105,26 @@ pub fn check<I: stemproof_package::grant::OrderItems>(
     p: &Purchase<I>,
     events: &[ContractEvent],
 ) -> Result<(), &'static str> {
-    if events != expected(p) {
+    let wanted = expected(p);
+    if p.asset.is_some() {
+        for (x, (actual, expected)) in p
+            .items
+            .as_ref()
+            .iter()
+            .filter(|x| x.payee != p.payer)
+            .zip(events.iter().zip(&wanted))
+        {
+            if actual.contract_id != expected.contract_id {
+                return Err("ASSET_MISMATCH");
+            }
+            if x.payee.1 != x.payee_mux_id.map(|v| v.0)
+                || (x.payee.1.is_some() && actual.body != expected.body)
+            {
+                return Err("MUXED_PAYEE_MISMATCH");
+            }
+        }
+    }
+    if events != wanted {
         return Err("PAYOUT_MISMATCH");
     }
     Ok(())

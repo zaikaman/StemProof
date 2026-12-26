@@ -1,3 +1,4 @@
+import { payoutTarget, TESTNET_ASSETS } from '../../../packages/stellar/src/assets.ts'
 import { assertProfile, type Profile } from '../../../packages/stellar/src/network.ts'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
@@ -256,10 +257,22 @@ export function validateRecording(data: unknown, audio: Uint8Array, deployment: 
   assertProfile(deployment)
   if (deployment.family !== 'arrangement' || deployment.networkId !== networkId || deployment.nativeSac !== nativeSac)
     throw Error('Expected a separate arrangement deployment')
-  const grant = grantSchema.omit({slot:true}).extend({
+  const fields = grantSchema.omit({slot:true}).extend({
     checkout: z.literal(deployment.checkout),
     allowedFlags: z.int().min(0).max(1023),
   })
+  const grant = 'multiAsset' in deployment ? fields.extend({
+    asset: z.string().refine(id => TESTNET_ASSETS.some(a => a.contractId === id)),
+    payee: z.string().max(69),
+    payeeMuxId: decimal.optional(),
+    pqKeyId: hash.optional(),
+  }).superRefine((g, ctx) => {
+    try {
+      if (payoutTarget(g.payee, g.payeeMuxId).destination !== g.payee) throw Error()
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'Invalid payout address or routing ID' })
+    }
+  }) : fields
   const stem = submission.extend({grant}).parse(data)
   const g = stem.grant
   const { frames, digest, channels } = JSON.parse(wasm.importRecording(audio))

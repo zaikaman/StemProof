@@ -50,7 +50,8 @@ import {
   RecordingRow,
   type PublishStage,
 } from './catalog/MixLicense'
-import { formatXlm, totalStroops } from './orders/money'
+import { assetSymbolFor, hasMixedAssets } from './catalog/rules'
+import { formatAssetAmount, totalStroops } from './orders/money'
 import { readBriefFile } from './catalog/brief'
 
 const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
@@ -237,6 +238,10 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
         throw Error(
           'This arrangement uses edits outside the proposed grant. Adjust the mix or select the permissions you want to grant before publishing.',
         )
+      const assetSymbol = data.get('assetSymbol') === 'USDC' ? 'USDC' : 'XLM'
+      const payeeKind = String(data.get('payeeKind') ?? 'classic_g')
+      const payeeAddress = String(data.get('payeeAddress') ?? '').trim()
+      const payeeMuxId = String(data.get('payeeMuxId') ?? '').trim()
       await publishRecording(
         file,
         wallet!,
@@ -250,6 +255,13 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
           ...(data.get('bpm') ? { bpm: Number(data.get('bpm')) } : {}),
           ...(data.get('key') ? { musicalKey: String(data.get('key')) } : {}),
         },
+        assetSymbol === 'USDC' || payeeKind === 'muxed_w'
+          ? {
+              assetSymbol,
+              ...(payeeKind === 'muxed_w' && payeeAddress ? { payee: payeeAddress } : {}),
+              ...(payeeKind === 'muxed_w' && payeeMuxId ? { payeeMuxId } : {}),
+            }
+          : undefined,
       )
       setPanel(publish ? 'published' : 'browse')
       confirm('Your signed recording is listed.')
@@ -309,8 +321,10 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
               )
 
         const selected = session.sources.flatMap((s) => (s.listing ? [s.listing] : []))
+        const mixedAssets = hasMixedAssets(selected)
+        const orderAssetSymbol = selected.length && !mixedAssets ? assetSymbolFor(selected[0]!.grant) : 'XLM'
         const prices = selected.map((s) => (s.grant.payee === account ? '0' : s.grant.minPrice))
-        const total = totalStroops(prices)
+        const total = mixedAssets ? 0n : totalStroops(prices)
         const dates = selected.length ? licenseWindow(selected) : undefined
         const useAt = brief?.useAt ?? licensing.useAt
         const outside = useAt ? selected.filter(({ grant }) =>
@@ -326,6 +340,8 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
         const issue =
           session.sources.length !== selected.length
             ? 'Remove local files or select each local clip to register or replace it.'
+            : mixedAssets
+              ? 'Mixed currencies (XLM and USDC). Swap recordings so every stem uses one currency.'
             : selected.some(s=>s.grant.allowedFlags & 1024 && +s.grant.validFrom>Date.now()/1000)
               ? 'Wait until the signed permission starts before paying.'
             : selected.some(isPreviewOnly)
@@ -568,7 +584,8 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                           </div>
                         ),
                     )}
-                    <PayoutTotal amounts={prices.map((priceStroops, slot) => ({ slot, priceStroops }))} total={total}
+                    <PayoutTotal amounts={prices.map((priceStroops, slot) => ({ slot, priceStroops }))} total={mixedAssets ? undefined : total}
+                      assetSymbol={orderAssetSymbol}
                       label={wallets + (wallets === 1 ? ' payout wallet' : ' payout wallets') + ' · Before fees'} />
                     {issue ? (
                       <div className="sp-alert sp-alert-fail license-blocker" role="alert" id="license-blocker">
@@ -577,6 +594,11 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                       </div>
                     ) : !ready && (
                       <p className="sp-field-hint" id="license-blocker">Enter a client and campaign or import a brief to enable confirmation.</p>
+                    )}
+                    {orderAssetSymbol === 'USDC' && !mixedAssets && (
+                      <p className="sp-alert sp-alert-warn" role="note">
+                        USDC payouts require an authorized USDC trustline and sufficient USDC balance. Unfunded classic G-accounts cannot be created with USDC; transaction fees remain in XLM.
+                      </p>
                     )}
                     <label className="ar-consent">
                       <input
@@ -607,7 +629,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                             )
                           }
                         >
-                          License mix for {formatXlm(total)} Testnet XLM
+                          License mix for {formatAssetAmount(total, orderAssetSymbol)} Testnet {orderAssetSymbol}
                         </button>
                       )}
                     </div>
@@ -939,8 +961,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
           checkout:
             selected.length > 0 ? (
               <button className={primary} onClick={() => open('review')}>
-                Review licenses · {formatXlm(total)}
-                {'\u00a0'}XLM
+                Review licenses · {mixedAssets ? 'Mixed currencies' : `${formatAssetAmount(total, orderAssetSymbol)}\u00a0${orderAssetSymbol}`}
               </button>
             ) : null,
           dialogs: (
@@ -1109,7 +1130,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                               />
                               <div className="ar-total">
                                 <span>
-                                  {selected.length} of 16 recordings · {formatXlm(total)} XLM before fees
+                                  {selected.length} of 16 recordings · {mixedAssets ? 'Mixed currencies' : `${formatAssetAmount(total, orderAssetSymbol)} ${orderAssetSymbol} before fees`}
                                 </span>
                                 {browsing ? <button className={primary} onClick={() => {
                                   setPanel(undefined)

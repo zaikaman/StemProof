@@ -4,8 +4,10 @@ use sha2::{Digest, Sha256};
 use stemproof_package::{digest, manifest::Manifest, scalars::*};
 #[derive(Debug, Serialize)]
 pub struct Transfer {
-    pub payee: Address<false>,
+    pub payee: Payee,
     pub stroops: Decimal,
+    #[serde(rename = "payeeMuxId", skip_serializing_if = "Option::is_none")]
+    pub payee_mux_id: Option<Decimal>,
 }
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +28,12 @@ pub struct Context {
     pub purchased_at: Option<Decimal>,
     pub transfers: Option<Vec<Transfer>>,
     pub backup_used: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asset: Option<Address<true>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asset_symbol: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payee_mux_ids: Option<Vec<Option<Decimal>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pq_algorithm: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -60,6 +68,7 @@ impl Context {
                     .map(|(payee, n)| Transfer {
                         payee,
                         stroops: Decimal(n),
+                        payee_mux_id: None,
                     })
                     .into(),
             );

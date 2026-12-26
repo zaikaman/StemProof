@@ -207,7 +207,7 @@ describe('MusicianDashboard', () => {
     await screen.findByText('Cannot unlist')
     mocks.unlistStem.mockResolvedValueOnce(undefined)
     fireEvent.click(screen.getByRole('button', { name: 'Confirm unlist' }))
-    await waitFor(() => expect(mocks.unlistStem).toHaveBeenCalledWith(ownerWallet, 'l-1', true))
+    await waitFor(() => expect(mocks.unlistStem).toHaveBeenCalledWith(ownerWallet, 'l-1', true, false))
     await waitFor(() => expect(mocks.getDashboard.mock.calls.length).toBeGreaterThanOrEqual(3))
 
     // Best sellers and payouts views.
@@ -227,9 +227,9 @@ describe('MusicianDashboard', () => {
     fireEvent.change(from, { target: { value: '2026-01-01' } })
     fireEvent.change(to, { target: { value: '2026-01-31' } })
     expect(screen.getAllByText(/1 payout/).length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByText('Export payouts CSV'))
+    fireEvent.click(screen.getByText('Export XLM CSV'))
     expect(mocks.saveEvidence).toHaveBeenCalledWith(
-      'testnet-payouts.csv',
+      'testnet-payouts-xlm.csv',
       expect.stringContaining('Warm Drums'),
       'text/csv;charset=utf-8',
     )
@@ -275,5 +275,63 @@ describe('MusicianDashboard', () => {
     expect(screen.getByText('No settled sales yet.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Payouts' }))
     expect(screen.getByText('Settled Testnet payments will appear here.')).toBeTruthy()
+  })
+
+  it('separates XLM and USDC totals, exports separate CSVs and displays mux routing IDs', async () => {
+    const usdcAsset = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'
+    mocks.getDashboard.mockResolvedValueOnce(dashboard({
+      totalsByAsset: { XLM: '20000000', USDC: '30000000' },
+      listings: [
+        listing('l-1'),
+        listing('l-2', {
+          title: 'Treasury Keys',
+          grant: { ...listing('l-2').grant, asset: usdcAsset, payeeMuxId: '70002' },
+          earnedStroops: '30000000',
+        }),
+      ],
+      sales: [
+        {
+          stemId: 'l-1',
+          stemTitle: 'Warm Drums',
+          priceStroops: '20000000',
+          createdAt: '2026-01-15T00:00:00.000Z',
+          txHash: 'a'.repeat(64),
+          orderId: 'order-1234',
+          buyerWallet: 'Gbuyer',
+          ledger: 12345,
+        },
+        {
+          stemId: 'l-2',
+          stemTitle: 'Treasury Keys',
+          priceStroops: '30000000',
+          createdAt: '2026-02-15T00:00:00.000Z',
+          txHash: 'b'.repeat(64),
+          orderId: 'order-5678',
+          buyerWallet: 'Gbuyer2',
+          ledger: 23456,
+          asset: usdcAsset,
+          payeeMuxId: '70002',
+        },
+      ],
+      totalEarnedStroops: '20000000',
+      totalSalesCount: 2,
+    }))
+    render(<MusicianDashboard account={ACCOUNT} />)
+    await screen.findByText('Mira West')
+    expect(screen.getAllByText('2 XLM').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('3 USDC').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/W-routing 70002/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Payouts' }))
+    expect(screen.getByText(/2 Testnet XLM · 3 Testnet USDC/)).toBeTruthy()
+    expect(screen.getByText('ID 70002')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Export USDC CSV/ }))
+    expect(mocks.saveEvidence).toHaveBeenCalledWith(
+      'testnet-payouts-usdc.csv',
+      expect.stringContaining('70002'),
+      'text/csv;charset=utf-8',
+    )
+    fireEvent.change(screen.getByLabelText('Filter payouts by asset'), { target: { value: 'USDC' } })
+    expect(screen.getByText(/0 Testnet XLM · 3 Testnet USDC/)).toBeTruthy()
   })
 })

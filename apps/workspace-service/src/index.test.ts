@@ -138,7 +138,7 @@ describe('workspace service entry', () => {
       mocks.config.identity,
       { initialize: false },
     )
-    expect(mocks.ensureCatalogSchema).toHaveBeenCalledWith(mocks.sql)
+    expect(mocks.ensureCatalogSchema).toHaveBeenCalledWith(mocks.sql, 'testnet')
     expect(mocks.workspace).toHaveBeenCalledWith(
       mocks.sql,
       { storage: true },

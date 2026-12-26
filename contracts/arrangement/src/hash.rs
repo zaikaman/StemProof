@@ -121,7 +121,13 @@ pub fn standing_grant_v4(
         b.append(v.as_bytes())
     }
     b.append(x.musician.as_bytes());
-    b.append(account(&x.payee)?.as_bytes());
+    let target = assets::target(e, x)?;
+    let raw = if target.id().is_some() {
+        contract_id(&x.payee)?
+    } else {
+        account(&x.payee)?
+    };
+    b.append(raw.as_bytes());
     match x.payee_mux_id {
         Some(mux) => {
             b.push_back(1);
@@ -204,11 +210,12 @@ pub fn order_v4(
         e.ledger().network_id(),
         contract_id(&e.current_contract_address())?,
         contract_id(asset)?,
-        account(payer)?,
-        id.clone(),
     ] {
         b.append(v.as_bytes())
     }
+    b.extend_from_slice(&0u32.to_be_bytes());
+    b.append(account(payer)?.as_bytes());
+    b.append(id.as_bytes());
     for x in items.iter() {
         b.append(item_v4(e, &standing_grant_v4(e, asset, &x)?, &x).as_bytes())
     }

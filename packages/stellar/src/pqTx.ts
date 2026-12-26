@@ -12,6 +12,7 @@ import {
   xdr,
 } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
+import { orderAsset, payoutTarget } from './assets.ts'
 import { ARRANGEMENT_V4_PQ } from './deployment.ts'
 import { feePolicyFor } from './feePolicy.ts'
 import { checkNetwork, rpcServer, type Profile } from './network.ts'
@@ -44,6 +45,7 @@ export interface PurchaseV4Input {
   networkId: string
   checkout: string
   nativeSac: string
+  asset?: string
   payer: string
   orderId: string
   items: StandingItemV4Input[]
@@ -262,11 +264,16 @@ export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = ARRANGEM
   if (!StrKey.isValidEd25519PublicKey(p.payer) || p.items.length < 1 || p.items.length > 16) {
     throw new Error('Invalid checkout v4 payer or item count.')
   }
+  const unified = 'multiAsset' in profile
+  const asset = orderAsset(p)
+  if (!unified && (asset.contractId !== p.nativeSac || p.items.some(i => i.payeeMuxId != null))) {
+    throw Error('This checkout does not support the requested asset or treasury.')
+  }
   const inlineKeys: Buffer[] = []
   const inlineMap = new Map<string, number>()
 
   const encodedItems = p.items.map((item, slot) => {
-    if (item.slot !== slot || !StrKey.isValidEd25519PublicKey(item.payee)) {
+    if (item.slot !== slot) {
       throw new Error('Invalid slot order or payee address.')
     }
     let inlineIndex: number | null = null
@@ -297,7 +304,7 @@ export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = ARRANGEM
       scMapEntry('inline_pq_index', scOption(inlineIndex, (v) => nativeToScVal(v, { type: 'u32' }))),
       scMapEntry('min_price', nativeToScVal(BigInt(item.minPrice), { type: 'u64' })),
       scMapEntry('musician', xdr.ScVal.scvBytes(exactBytes(item.musician, 32, 'musician'))),
-      scMapEntry('payee', new Address(item.payee).toScVal()),
+      scMapEntry('payee', new Address(payoutTarget(item.payee, item.payeeMuxId).base).toScVal()),
       scMapEntry(
         'payee_mux_id',
         scOption(item.payeeMuxId, (v) => nativeToScVal(BigInt(v), { type: 'u64' })),
@@ -333,8 +340,10 @@ export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = ARRANGEM
     args: [
       new Address(p.payer).toScVal(),
       xdr.ScVal.scvBytes(exactBytes(p.orderId, 32, 'orderId')),
+      ...(unified ? [new Address(asset.contractId).toScVal(), xdr.ScVal.scvU32(0)] : []),
       xdr.ScVal.scvVec(encodedItems),
       xdr.ScVal.scvVec(inlineKeys.map((k) => xdr.ScVal.scvBytes(k))),
+      ...(unified ? [xdr.ScVal.scvVoid(), xdr.ScVal.scvVoid()] : []),
     ],
   })
   return { operation: op, inlineKeyCount: inlineKeys.length }

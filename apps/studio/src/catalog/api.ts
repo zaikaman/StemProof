@@ -4,7 +4,7 @@ import seeds from '../../../../fixtures/catalog.json'
 
 import { agreementDigest, verifyStandingGrant } from '@stemproof/generated/stemproof.js'
 import type { StandingGrantInput, Purchase, PayoutWallet } from '@stemproof/stellar'
-import { ARRANGEMENT, HISTORICAL_ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
+import { ARRANGEMENT, ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
 import { unhex } from '../keys/keyfile'
 import { importMonoFile, type MonoSource } from '../media/import'
 
@@ -230,10 +230,12 @@ export type Dashboard = {
   listings: Listing[]
   bestSellers: Listing[]
   totalEarnedStroops: string
+  totalsByAsset?: { XLM: string; USDC: string }
   totalSalesCount: number
   sales: {
     orderId: string, txHash: string, ledger: number, stemId: string, stemTitle: string,
-    priceStroops: string, buyerWallet: string, createdAt: string
+    priceStroops: string, buyerWallet: string, createdAt: string,
+    asset?: string, payeeMuxId?: string | null,
   }[]
 }
 
@@ -252,7 +254,7 @@ export async function getDashboard(account: string, multi = false): Promise<Dash
 export const EMPTY_PAYLOAD_DIGEST = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 
 export type AuthorizeOptions = {
-  api?: '/api/v4/' | '/api/v2/' | '/api/v3/' | '/api/v3/history/'
+  api?: '/api/v4/' | '/api/v4/assets/' | '/api/v2/' | '/api/v3/' | '/api/v3/history/'
   deployment?: Pick<import('@stemproof/stellar').Profile, 'networkId' | 'epoch'>
   payloadDigest?: string
 }
@@ -263,10 +265,10 @@ export async function authorize(
   resourceId: string,
   options: AuthorizeOptions = {},
 ) {
-  const api = options.api ?? (options.deployment && options.deployment.epoch !== TESTNET.epoch ? '/api/v3/' : '/api/v2/')
+  const api = options.api ?? (options.deployment && options.deployment.epoch === ARRANGEMENT_ASSETS.epoch ? '/api/v4/assets/' : options.deployment && options.deployment.epoch !== TESTNET.epoch ? '/api/v3/' : '/api/v2/')
   const deployment =
     options.deployment ??
-    (api === '/api/v3/history/' ? HISTORICAL_ARRANGEMENT : api === '/api/v3/' ? ARRANGEMENT : TESTNET)
+    (api === '/api/v4/assets/' ? ARRANGEMENT_ASSETS : api === '/api/v3/history/' ? HISTORICAL_ARRANGEMENT : api === '/api/v3/' ? ARRANGEMENT : TESTNET)
   const payloadDigest = options.payloadDigest ?? EMPTY_PAYLOAD_DIGEST
   const origin = location.origin
   const { nonceId, nonce, expiresAt, challengeText } = await request(
@@ -312,9 +314,10 @@ export async function authorize(
 export const authorizeUnlist = (wallet: PayoutWallet, id: string, options?: AuthorizeOptions) =>
   authorize(wallet, 'unlist_stem', id, options)
 
-export async function unlistStem(wallet: PayoutWallet, id: string, multi = false): Promise<void> {
-  const api = multi ? '/api/v3/' : '/api/v2/'
-  const proof = await authorizeUnlist(wallet, id, { api, deployment: multi ? ARRANGEMENT : TESTNET })
+export async function unlistStem(wallet: PayoutWallet, id: string, multi = false, multiAsset = false): Promise<void> {
+  const api = multiAsset ? '/api/v4/assets/' : multi ? '/api/v3/' : '/api/v2/'
+  const deployment = multiAsset ? ARRANGEMENT_ASSETS : multi ? ARRANGEMENT : TESTNET
+  const proof = await authorizeUnlist(wallet, id, { api, deployment })
   await request('stems/' + encodeURIComponent(id) + '/unlist', enc({ wallet: wallet.account, ...proof }), 'POST', api)
   stemsCache = undefined
 }
@@ -466,7 +469,7 @@ export async function trust(deployment: import('@stemproof/stellar').Profile): P
   assertStudioOrigin(location.origin)
   const { assertActive, checkNetwork, rpcServer } = await import('@stemproof/stellar')
   assertActive(deployment)
-  const api = deployment.family === 'arrangement' ? '/api/v3/' : '/api/v2/'
+  const api = 'multiAsset' in deployment ? '/api/v4/assets/' : deployment.family === 'arrangement' ? '/api/v3/' : '/api/v2/'
   const [{ policy, validators }, head] = await Promise.all([
     request('trust', undefined, 'GET', api),
     checkNetwork(rpcServer(deployment), deployment),

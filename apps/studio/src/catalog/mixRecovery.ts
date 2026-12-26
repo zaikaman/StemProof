@@ -1,5 +1,6 @@
 import { trustSnapshot } from '../receipts/verify'
 import { Dexie, type Table } from 'dexie'
+import { assetOrderDigest } from '@stemproof/stellar'
 import { licenseOrderDigest, licenseTermsDigest } from '@stemproof/generated/stemproof.js'
 import { arrangementProfile } from '../../../../packages/stellar/src/deployment'
 import { validateBrief } from './brief'
@@ -37,6 +38,9 @@ export async function backupMix(row: Saved, password: string) {
       artists,
       titles,
       projectId: row.projectId,
+      ...(row.settlementMode ? { settlementMode: row.settlementMode } : {}),
+      ...(row.viewKeyRef ? { viewKeyRef: row.viewKeyRef } : {}),
+      ...(row.zkProofRef ? { zkProofRef: row.zkProofRef } : {}),
       ...(row.proof ? { evidence: toBase64(row.proof) } : {}),
       sequence: row.sequence,
       quoteHash: row.quoteHash,
@@ -91,7 +95,7 @@ export async function restoreMix(file: File, password: string, account: string) 
     recipe[6] !== ids.length ||
     purchase.items.length !== ids.length ||
     privateTerms.length !== ids.length ||
-    hex(licenseOrderDigest(enc(purchase))) !== digest ||
+    (purchase.asset ? assetOrderDigest(purchase) : hex(licenseOrderDigest(enc(purchase)))) !== digest ||
     privateTerms.some(
       (terms, i) =>
         terms.campaignId !== brief.campaignId ||
@@ -124,6 +128,9 @@ export async function restoreMix(file: File, password: string, account: string) 
       submissionStage: 'send_started',
       ...(data.sequence && { sequence: data.sequence, quoteHash: txHash }),
       ...(typeof data.projectId === 'string' ? { projectId: data.projectId } : {}),
+      ...(data.settlementMode === 'plaintext' || data.settlementMode === 'confidential' ? { settlementMode: data.settlementMode } : {}),
+      ...(typeof data.viewKeyRef === 'string' ? { viewKeyRef: data.viewKeyRef } : {}),
+      ...(typeof data.zkProofRef === 'string' ? { zkProofRef: data.zkProofRef } : {}),
       ...(proof ? { proof } : {}),
       ...(artists ? { artists } : {}),
       ...(titles ? { titles } : {}),

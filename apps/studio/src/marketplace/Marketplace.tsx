@@ -30,7 +30,8 @@ import {
   issue,
   type StemFilter,
 } from '../catalog/api'
-import { formatXlm, parseXlm } from '../orders/money'
+import { assetSymbolFor } from '../catalog/rules'
+import { formatAssetWithSymbol, parseAssetAmount, type AssetSymbol } from '../orders/money'
 import {
   createCollection,
   deleteCollection,
@@ -79,6 +80,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   const [pack, setPack] = useState(saved.pack)
   const [packs, setPacks] = useState<string[]>([])
   const [genreFilter, setGenreFilter] = useState(saved.genreFilter)
+  const [assetFilter, setAssetFilter] = useState<'ALL' | AssetSymbol>('ALL')
   const [bpmMinInput, setBpmMinInput] = useState(saved.bpmMinInput)
   const [bpmMaxInput, setBpmMaxInput] = useState(saved.bpmMaxInput)
   const [keyFilter, setKeyFilter] = useState(saved.keyFilter)
@@ -231,7 +233,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
     if (keyFilter) filter.key = keyFilter
     if (priceMaxInput.trim()) {
       try {
-        filter.priceMax = parseXlm(priceMaxInput.trim()).toString()
+        filter.priceMax = parseAssetAmount(priceMaxInput.trim(), assetFilter === 'USDC' ? 'USDC' : 'XLM').toString()
       } catch {
         /* Ignore incomplete numeric entry while typing */
       }
@@ -239,7 +241,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
     if (requiredFlags > 0) filter.flags = requiredFlags
     if (queryInput.trim()) filter.q = queryInput.trim()
     return filter
-  }, [genreFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput])
+  }, [genreFilter, assetFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput])
 
   const filterIssue = (bpmMinInput && filterState.bpmMin === undefined) ||
     (bpmMaxInput && filterState.bpmMax === undefined)
@@ -252,13 +254,14 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
       channelFilter !== undefined ||
       Boolean(pack) ||
       Boolean(genreFilter) ||
+      assetFilter !== 'ALL' ||
       Boolean(bpmMinInput.trim()) ||
       Boolean(bpmMaxInput.trim()) ||
       Boolean(keyFilter) ||
       Boolean(priceMaxInput.trim()) ||
       requiredFlags > 0 ||
       Boolean(queryInput.trim()),
-    [pack, channelFilter, genreFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput],
+    [pack, channelFilter, genreFilter, assetFilter, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput],
   )
 
   useEffect(() => {
@@ -318,7 +321,8 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   }, [view, stems, favoriteIds, selectedCollection])
 
   const visibleStems = useMemo(() => {
-    const selected = pack ? matches.filter(row => packName(row) === pack) : matches
+    const byPack = pack ? matches.filter(row => packName(row) === pack) : matches
+    const selected = assetFilter === 'ALL' ? byPack : byPack.filter(row => assetSymbolFor(row.grant) === assetFilter)
     if (sort === 'catalog') return selected
     const cost = (stem: Stem) => isSelfOwned(stem, wallet?.account) ? 0n : BigInt(stem.grant.minPrice)
     return [...selected].sort((a, b) => {
@@ -326,10 +330,10 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
       if (sort === 'tempo') return (a.bpm || Infinity) - (b.bpm || Infinity)
       return a.title.localeCompare(b.title)
     })
-  }, [sort, matches, pack, wallet?.account])
+  }, [sort, matches, pack, assetFilter, wallet?.account])
 
   const pageResetKey = JSON.stringify([
-    view, sort, channelFilter ?? null, pack, genreFilter, bpmMinInput, bpmMaxInput,
+    view, sort, channelFilter ?? null, pack, genreFilter, assetFilter, bpmMinInput, bpmMaxInput,
     keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId,
   ])
   const prevPageResetKey = useRef(pageResetKey)
@@ -364,6 +368,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
     setChannelFilter(undefined)
     setPack('')
     setGenreFilter('')
+    setAssetFilter('ALL')
     setBpmMinInput('')
     setBpmMaxInput('')
     setKeyFilter('')
@@ -555,11 +560,24 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
           </label>
 
           <label className="mp-field">
-            <span>Max XLM</span>
+            <span>Currency</span>
+            <Select
+              aria-label="Currency"
+              value={assetFilter}
+              onChange={(e) => setAssetFilter(e.target.value as 'ALL' | AssetSymbol)}
+            >
+              <option value="ALL">All currencies</option>
+              <option value="XLM">XLM</option>
+              <option value="USDC">USDC</option>
+            </Select>
+          </label>
+
+          <label className="mp-field">
+            <span>Max {assetFilter === 'USDC' ? 'USDC' : 'XLM'}</span>
             <input className="sp-input"
               type="text"
               inputMode="decimal"
-              aria-label="Max price (XLM)"
+              aria-label={`Max price (${assetFilter === 'USDC' ? 'USDC' : 'XLM'})`}
               placeholder="Any"
               value={priceMaxInput}
               onChange={(e) => setPriceMaxInput(e.target.value)}
@@ -772,7 +790,12 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
             {paged.items.map((stem) => {
               const self = isSelfOwned(stem, wallet?.account)
               const previewOnly = isPreviewOnly(stem)
-              const priceLabel = previewOnly ? 'Not for sale' : self ? '0 XLM (Your stem)' : `${formatXlm(stem.grant.minPrice)} XLM`
+              const stemAsset = assetSymbolFor(stem.grant)
+              const priceLabel = previewOnly
+                ? 'Not for sale'
+                : self
+                  ? `0 ${stemAsset} (Your stem)`
+                  : formatAssetWithSymbol(stem.grant.minPrice, stemAsset)
               const isActive = audition.activeId === stem.id
               const isPlaying = isActive && audition.playing
               const isLoadingAudio = audition.loadingId === stem.id
@@ -845,6 +868,10 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
 
                   <div className="mp-card-specs">
                     {stem.seeded && <span>{[packName(stem), 'Project-controlled demo'].filter(Boolean).join(' · ')}</span>}
+                    <span className="mp-asset-badge">{stemAsset}</span>
+                    {stem.grant.payeeMuxId != null && (
+                      <span className="sp-mono">W-routing {stem.grant.payeeMuxId}</span>
+                    )}
                     {stem.genre && <span>{stem.genre}</span>}
                     {stem.bpm ? <span>{stem.bpm} BPM</span> : <span>BPM unset</span>}
                     {stem.musicalKey ? (

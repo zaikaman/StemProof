@@ -9,7 +9,8 @@ import {
 } from '@stemproof/ui'
 import { RecordingCover } from './RecordingCover'
 import { ReportRecording } from './ReportRecording'
-import { formatXlm } from '../orders/money'
+import { assetSymbolFor } from './rules'
+import { formatAssetWithSymbol } from '../orders/money'
 import { editRights, packName, type Listing } from './arrangement'
 import { seconds } from '../timeline/ArrangementLane'
 
@@ -29,6 +30,7 @@ export function RecordingRow({
   children?: ReactNode
 }) {
   const pack = packName(row)
+  const stemAsset = assetSymbolFor(row.grant)
   const edits = editRights.filter(([bit]) => row.grant.allowedFlags & bit).map(([, label]) => label)
   return (
     <div className="ar-record">
@@ -47,7 +49,9 @@ export function RecordingRow({
           {count !== undefined && ' · ' + count + (count === 1 ? ' clip' : ' clips')}
         </span>
       </div>
-      <strong className="ar-price">{price === '0' ? 'Yours · 0 XLM' : formatXlm(price) + ' XLM'}</strong>
+      <strong className="ar-price">
+        {price === '0' ? `Yours · 0 ${stemAsset}` : formatAssetWithSymbol(price, stemAsset)}
+      </strong>
       {children}
       <details className="ar-terms-details">
         <summary>License terms</summary>
@@ -87,8 +91,15 @@ export function RecordingRow({
               </span>
             </div>
             <div className="ar-terms-cell">
-              <span className="ar-terms-label">Payout wallet</span>
+              <span className="ar-terms-label">
+                {row.grant.payeeMuxId != null ? 'Treasury payout' : 'Payout wallet'}
+              </span>
               <Fingerprint label={row.title + ' payout wallet'} value={row.grant.payee} />
+              {row.grant.payeeMuxId != null && (
+                <span className="sp-field-hint sp-mono" style={{ marginTop: 2 }}>
+                  Routing ID {row.grant.payeeMuxId}
+                </span>
+              )}
             </div>
           </div>
           {(groups || audition) && (

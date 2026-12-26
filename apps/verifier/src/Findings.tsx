@@ -63,6 +63,9 @@ const recovery = new Map([
   ['PQ_KEY_UNBOUND', 'The ML-DSA-44 key is not validly bound to the signer wallet. Confirm the wallet binding certificate.'],
   ['PQ_KEY_MISSING', 'Hybrid post-quantum evidence (PQKG/PQSG tables) is missing. Request the complete v4 evidence package.'],
   ['PQ_KEY_MISMATCH', 'The ML-DSA-44 public key does not match its declared SHA-256 key ID.'],
+  ['ASSET_MISMATCH', 'The settlement asset does not match the signed order or transfer events.'],
+  ['ASSET_NOT_ALLOWED', 'The settlement asset is not allowlisted by the supplied trust policy.'],
+  ['MUXED_PAYEE_MISMATCH', 'The CAP-84 W-address routing ID does not match the signed grant or transfer event.'],
 ])
 
 export function recoveryFor(reasons: string[]) {

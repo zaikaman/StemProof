@@ -347,6 +347,29 @@ export function RecutPanel({
                       <dd>
                         <Fingerprint label="Original edition" value={context.editionDigest} />
                       </dd>
+                      {context.assetSymbol && (
+                        <>
+                          <dt>Settlement asset</dt>
+                          <dd className="sp-mono">
+                            {context.assetSymbol}
+                            {context.asset ? ` (${context.asset})` : ''}
+                          </dd>
+                        </>
+                      )}
+                      {context.payeeMuxIds?.some((id) => id != null) && (
+                        <>
+                          <dt>Treasury routing IDs</dt>
+                          <dd className="sp-mono">
+                            {context.payeeMuxIds.filter((id) => id != null).join(', ')}
+                          </dd>
+                        </>
+                      )}
+                      {context.pqKeyIds?.length ? (
+                        <>
+                          <dt>PQ key IDs</dt>
+                          <dd className="sp-mono">{context.pqKeyIds.join(', ')}</dd>
+                        </>
+                      ) : null}
                       <dt>Transaction</dt>
                       <dd className="flex flex-wrap items-center gap-2">
                         <Fingerprint label="Transaction" value={context.txHash} />

@@ -9,6 +9,8 @@ import {
 } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { Client, type StandingItem } from './generated/checkout.ts'
+import { encodeCheckoutV4 } from './pqTx.ts'
+import { orderAsset, payoutTarget } from './assets.ts'
 import { CheckoutError } from './errors.ts'
 import { feePolicyFor } from './feePolicy.ts'
 import { assertActive, assertProfile, type Profile } from './network.ts'
@@ -51,10 +53,15 @@ function encodeCheckout(p: Purchase, profile: Profile, multi: boolean) {
     new Set(p.items.map((i) => i.source)).size !== p.items.length
   )
     throw new CheckoutError('InvalidItems')
+  const asset = orderAsset(p)
+  const unified = 'multiAsset' in profile
+  if (!unified && (asset.contractId !== p.nativeSac || p.items.some(i => i.payeeMuxId != null))) {
+    throw new CheckoutError('InvalidItems')
+  }
   let paidCount = 0
   let total = 0n
   const items: StandingItem[] = p.items.map((i, slot) => {
-    if (i.slot !== slot || !StrKey.isValidEd25519PublicKey(i.payee))
+    if (i.slot !== slot || (!unified && !StrKey.isValidEd25519PublicKey(i.payee)))
       throw new CheckoutError('InvalidItems')
     const selfOwned = i.payee === p.payer
     if (
@@ -92,7 +99,7 @@ function encodeCheckout(p: Purchase, profile: Profile, multi: boolean) {
       musician: bytes(i.musician),
       source: bytes(i.source),
       terms: bytes(i.terms),
-      payee: i.payee,
+      payee: payoutTarget(i.payee, i.payeeMuxId).destination,
       price,
       min_price: minPrice,
       allowed_flags: i.allowedFlags,
@@ -110,7 +117,9 @@ function encodeCheckout(p: Purchase, profile: Profile, multi: boolean) {
     networkPassphrase: profile.networkPassphrase,
     rpcUrl: profile.rpcUrl,
   })
-  const root = new xdr.InvokeContractArgs({
+  const v4 = profile.manifestVersion === 4 ? encodeCheckoutV4(p, profile).operation.body : undefined
+  const root = v4?.type === 'invokeHostFunction' && v4.value.hostFunction.type === 'hostFunctionTypeInvokeContract'
+    ? v4.value.hostFunction.invokeContract : new xdr.InvokeContractArgs({
     contractAddress: new Address(p.checkout).toScAddress(),
     functionName: 'checkout',
     args: spec.funcArgsToScVals('checkout', { payer: p.payer, order_id: bytes(p.orderId), items }),
@@ -120,7 +129,7 @@ function encodeCheckout(p: Purchase, profile: Profile, multi: boolean) {
     .map((i) =>
       authorize(
         new xdr.InvokeContractArgs({
-          contractAddress: new Address(p.nativeSac).toScAddress(),
+          contractAddress: new Address(asset.contractId).toScAddress(),
           functionName: 'transfer',
           args: [
             new Address(p.payer).toScVal(),

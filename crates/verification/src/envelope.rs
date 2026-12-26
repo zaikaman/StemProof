@@ -1,13 +1,13 @@
 use crate::transfers::*;
 use stellar_xdr::*;
 use stemproof_package::grant::{Item, Purchase};
-fn item(x: &Item) -> ScVal {
-    let pairs = [
+fn item(x: &Item, v4: bool) -> ScVal {
+    let mut pairs = vec![
         ("slot", ScVal::U32(x.slot.into())),
         ("musician", bytes(&x.musician.0)),
         ("source", bytes(&x.source.0)),
         ("terms", bytes(&x.terms.0)),
-        ("payee", account(x.payee.0)),
+        ("payee", destination(x, false)),
         ("price", ScVal::U64(x.price.0)),
         ("valid_until", ScVal::U64(x.valid_until.0)),
         ("grant_signature", bytes(&x.grant_signature.0)),
@@ -18,6 +18,27 @@ fn item(x: &Item) -> ScVal {
         ("allowed_flags", ScVal::U32(x.allowed_flags.into())),
         ("granted_flags", ScVal::U32(x.granted_flags.into())),
     ];
+    if v4 {
+        pairs.extend([
+            ("payee_mux_id", mux_id(x)),
+            (
+                "pq_key_id",
+                x.pq_key_id.map_or(ScVal::Void, |k| bytes(&k.0)),
+            ),
+            (
+                "inline_pq_index",
+                x.inline_pq_index.map_or(ScVal::Void, ScVal::U32),
+            ),
+            (
+                "pq_sig",
+                x.pq_sig.as_ref().map_or(ScVal::Void, |s| bytes(&s.0)),
+            ),
+            (
+                "wallet_pq_binding_sig",
+                x.wallet_pq_binding_sig.map_or(ScVal::Void, |s| bytes(&s.0)),
+            ),
+        ]);
+    }
     ScMap::sorted_from_pairs(
         pairs
             .into_iter()
@@ -46,15 +67,28 @@ pub fn invocation<I: stemproof_package::grant::OrderItems>(
     p: &Purchase<I>,
 ) -> InvokeHostFunctionOp {
     let payer = account(p.payer.0);
-    let items: Vec<_> = p.items.as_ref().iter().map(item).collect();
+    let v4 = p.asset.is_some();
+    let items: Vec<_> = p.items.as_ref().iter().map(|x| item(x, v4)).collect();
+    let mut args = vec![payer.clone(), bytes(&p.order_id.0)];
+    if let Some(asset) = p.asset {
+        args.extend([
+            ScVal::Address(ScAddress::Contract(contract(asset.0))),
+            ScVal::U32(0),
+        ]);
+    }
+    args.push(ScVal::Vec(Some(ScVec(items.try_into().unwrap()))));
+    if v4 {
+        let keys: Vec<_> = p.inline_pq_keys.iter().map(|k| bytes(&k.0)).collect();
+        args.extend([
+            ScVal::Vec(Some(ScVec(keys.try_into().unwrap()))),
+            ScVal::Void,
+            ScVal::Void,
+        ]);
+    }
     let root = call(
         p.checkout.0,
-        "checkout",
-        vec![
-            payer.clone(),
-            bytes(&p.order_id.0),
-            ScVal::Vec(Some(ScVec(items.try_into().unwrap()))),
-        ],
+        if v4 { "checkout_v4" } else { "checkout" },
+        args,
     );
     let children = p
         .items
@@ -64,11 +98,11 @@ pub fn invocation<I: stemproof_package::grant::OrderItems>(
         .map(|x| {
             auth(
                 call(
-                    p.native_sac.0,
+                    p.asset.unwrap_or(p.native_sac).0,
                     "transfer",
                     vec![
                         payer.clone(),
-                        account(x.payee.0),
+                        destination(x, true),
                         i128::from(x.price.0).into(),
                     ],
                 ),

@@ -1,3 +1,4 @@
+import { TESTNET_ASSETS } from './assets.ts'
 import { Address, Asset, Networks, hash, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { DEPLOYMENTS, type Profile } from './deployment.ts'
@@ -186,6 +187,13 @@ async function contract(server: NetworkReader, profile: Profile, sequence: numbe
   requireTrusted(executable.type === 'contractExecutableWasm' &&
     hex(executable.value.value) === profile.deploymentWasmHash && native?.length === 1 &&
     native[0]!.val.toXDR('base64') === new Address(profile.nativeSac).toScVal().toXDR('base64'))
+  if ('multiAsset' in profile) {
+    for (const asset of TESTNET_ASSETS) {
+      const key = xdr.ScVal.scvVec([nativeToScVal('AllowedAsset', { type: 'symbol' }), new Address(asset.contractId).toScVal()])
+      const flag = storage?.find(entry => entry.key.toXDR('base64') === key.toXDR('base64'))?.val
+      requireTrusted(flag?.type === 'scvBool' && flag.value)
+    }
+  }
   const archivedEntries: ('instance' | 'code')[] = []
   if (instance.lifetime === 'archived') archivedEntries.push('instance')
   if (code.lifetime === 'archived') archivedEntries.push('code')

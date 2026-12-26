@@ -1,11 +1,11 @@
-import { fileURLToPath } from 'node:url'
+import { defaultBaseSchemaPaths, runAdditiveMigrations, type MigrationTarget } from './migrations/runner.ts'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import type { Profile } from '../../../packages/stellar/src/network.ts'
 import { ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
 import type { Storage } from './catalog.ts'
 import { file, submission, normalizeMusicalKey, validateStem, validateRecording } from './catalogValidation.ts'
-import { applyMarketplaceSchema, insert } from './catalogRepository.ts'
+import { insert } from './catalogRepository.ts'
 
 const seedAudio = z.string().regex(/^audio\/[a-z0-9-]+\.wav$/)
 function parseSeed(raw: unknown) {
@@ -40,13 +40,8 @@ function assertTestnetSeedTarget(network: string, label: string) {
   }
 }
 
-export async function ensureCatalogSchema(sql: postgres.Sql) {
-  await sql.file(fileURLToPath(new URL('./catalog-schema.sql', import.meta.url)))
-  await applyMarketplaceSchema(sql)
-  await sql.file(fileURLToPath(new URL('./migrations/002_dual_network_identity.sql', import.meta.url)))
-  await sql.file(fileURLToPath(new URL('./migrations/003_checkout_intents.sql', import.meta.url)))
-  await sql.file(fileURLToPath(new URL('./migrations/004_pq_keys_and_assets.sql', import.meta.url)))
-  await sql.file(fileURLToPath(new URL('./migrations/005_intent_lock.sql', import.meta.url)))
+export async function ensureCatalogSchema(sql: postgres.Sql, target: MigrationTarget) {
+  await runAdditiveMigrations(sql, { target, baseSchemaPaths: defaultBaseSchemaPaths() })
   await sql`create index if not exists catalog_stems_active_idx on catalog_stems (checkout_contract, network_id, slot, created_at desc)`
   await sql`create index if not exists license_orders_payer_created_idx on license_orders (payer_wallet, created_at desc)`
 }
@@ -108,7 +103,7 @@ export async function seedDefaultStems(
   target: 'testnet' | 'mainnet' = 'testnet',
 ) {
   assertTestnetSeedTarget(target, 'seedDefaultStems')
-  await ensureCatalogSchema(sql)
+  await ensureCatalogSchema(sql, 'testnet')
   const seeds = z.array(z.unknown()).parse(JSON.parse(file('fixtures/catalog.json').toString())).map(parseSeed)
   if (!seeds.length) return
   const existing = await sql<{ grant_signature: string }[]>`

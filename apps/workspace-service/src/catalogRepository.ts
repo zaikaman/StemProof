@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
 import type postgres from 'postgres'
 import { synthesizePreviewWav } from './previewAudio.ts'
-import { TESTNET as net } from '../../../packages/stellar/src/deployment.ts'
+import { DEPLOYMENTS, TESTNET as net } from '../../../packages/stellar/src/deployment.ts'
 import { consumeVerifiedNonce, type ChallengeScope } from './authNonce.ts'
 import type { Storage } from './catalog.ts'
 import { InvalidReplacement, normalizeMusicalKey, type validateStem, type validateRecording } from './catalogValidation.ts'
@@ -21,6 +21,11 @@ export async function insert(
   const { grant: g, grantSignature, frames, title, artistName, agreement, genre, bpm, musicalKey, energy, tags } =
     stem
   const checkout = g.checkout
+  const epoch = DEPLOYMENTS.find(d => d.checkout === checkout)?.epoch
+  if (!epoch) throw Error('Unknown checkout')
+  const asset = 'asset' in g && typeof g.asset === 'string' ? g.asset : g.nativeSac
+  const mux = 'payeeMuxId' in g && typeof g.payeeMuxId === 'string' ? g.payeeMuxId : null
+  const pq = 'pqKeyId' in g && typeof g.pqKeyId === 'string' ? g.pqKeyId : null
   const normalizedKey = musicalKey ? (normalizeMusicalKey(musicalKey) ?? musicalKey) : null
   const id = randomUUID(),
     key = 'catalog/' + id + '.wav'
@@ -41,8 +46,8 @@ export async function insert(
           await tx`update catalog_stems set active=false,unlisted_at=now() where id=${stem.replacesStemId}`
         }
       }
-      await tx`insert into catalog_stems(id,slot,title,artist_name,genre,bpm,musical_key,energy,tags,musician_key,payee_wallet,source_digest,frames,min_price_stroops,allowed_flags,use_code,valid_from,valid_until,agreement_text,agreement_digest,grant_signature,network_id,checkout_contract,object_key,seeded,replaces_stem_id,preview_object_key,preview_sha256,channels)
-values(${id},${g.slot},${title},${artistName},${genre},${bpm ?? null},${normalizedKey},${energy ?? null},${tags}::text[],${g.musician},${g.payee},${g.source},${frames},${g.minPrice},${g.allowedFlags},1,${g.validFrom},${g.validUntil},${agreement},${g.agreementDigest},${grantSignature},${networkId},${checkout},${key},${seeded},${stem.replacesStemId ?? null},${previewKey},${checksum},${"channels" in stem ? stem.channels : 1})`
+      await tx`insert into catalog_stems(id,slot,title,artist_name,genre,bpm,musical_key,energy,tags,musician_key,payee_wallet,source_digest,frames,min_price_stroops,allowed_flags,use_code,valid_from,valid_until,agreement_text,agreement_digest,grant_signature,network_id,checkout_contract,object_key,seeded,replaces_stem_id,preview_object_key,preview_sha256,channels,deployment_epoch,settlement_asset,payee_kind,payee_mux_id,pq_key_id)
+values(${id},${g.slot},${title},${artistName},${genre},${bpm ?? null},${normalizedKey},${energy ?? null},${tags}::text[],${g.musician},${g.payee},${g.source},${frames},${g.minPrice},${g.allowedFlags},1,${g.validFrom},${g.validUntil},${agreement},${g.agreementDigest},${grantSignature},${networkId},${checkout},${key},${seeded},${stem.replacesStemId ?? null},${previewKey},${checksum},${"channels" in stem ? stem.channels : 1},${epoch},${asset},${mux === null ? 'classic_g' : 'muxed_w'},${mux},${pq})`
     }
     if (stem.replacesStemId) await sql.begin(save)
     else await save(sql)
@@ -59,7 +64,7 @@ export async function applyMarketplaceSchema(sql: postgres.Sql) {
 }
 
 export function orderStems(sql: postgres.Sql, stemIds: string[], checkout: string) {
-  return sql`select id,grant_signature,source_digest,musician_key,payee_wallet from catalog_stems
+  return sql`select id,grant_signature,source_digest,musician_key,payee_wallet,settlement_asset,payee_mux_id,pq_key_id,deployment_epoch from catalog_stems
     where id = any(${stemIds}::uuid[]) and network_id=${networkId} and checkout_contract=${checkout}`
 }
 
@@ -110,17 +115,20 @@ export async function previousSettlement(sql: postgres.Sql, p: Purchase) {
 
 export async function recordSettlement(
   sql: postgres.Sql, p: Purchase, stemIds: string[], digest: string, txHash: string, ledger: number,
+  provenance: 'rpc_provisional' | 'archive_verified' = 'archive_verified', innerTxHash?: string,
 ): Promise<{ status: 'recorded' | 'existing' | 'conflict'; ledger: number }> {
   const total = p.items.reduce((n, x) => n + BigInt(x.price), 0n).toString()
   // Campaign terms and buyer labels stay on the producer device.
-  const payouts = p.items.map(({ slot, payee, price }, i) => ({
-    slot, stemId: stemIds[i], payee, priceStroops: price,
+  const epoch = DEPLOYMENTS.find(d => d.checkout === p.checkout)?.epoch
+  if (!epoch) throw Error('Unknown checkout')
+  const payouts = p.items.map(({ slot, payee, price, payeeMuxId, pqKeyId }, i) => ({
+    slot, stemId: stemIds[i], payee, priceStroops: price, payeeMuxId, pqKeyId, asset: p.asset,
   }))
   // A confirmed settlement records the sale even if a stem was unlisted before
   // registration. Unlisting blocks future checkouts, never a paid license.
   const inserted = await sql<{ order_id: string; ledger: number }[]>`
-    insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label,item_payouts)
-    values(${p.orderId},${p.payer},${digest},${txHash},${ledger},${stemIds}::uuid[],${total},'',${JSON.stringify(payouts)}::text::jsonb)
+    insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label,item_payouts,network_id,deployment_epoch,checkout_contract,settlement_asset,settlement_mode,verification_provenance,outer_tx_hash,inner_tx_hash)
+    values(${p.orderId},${p.payer},${digest},${txHash},${ledger},${stemIds}::uuid[],${total},'',${JSON.stringify(payouts)}::text::jsonb,${p.networkId},${epoch},${p.checkout},${p.asset ?? p.nativeSac},'plaintext',${provenance},${txHash},${innerTxHash ?? null})
     on conflict do nothing returning order_id, ledger`
   if (inserted.length === 1) {
     return { status: 'recorded', ledger: Number(inserted[0]!.ledger) }

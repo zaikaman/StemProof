@@ -36,7 +36,12 @@ pub struct Edition {
 }
 impl Manifest {
     pub fn recipe(&self) -> Result<Arrangement, &'static str> {
-        if self.schema != "stemproof/manifest/3"
+        if self.schema
+            != if self.purchase.asset.is_some() {
+                "stemproof/manifest/4"
+            } else {
+                "stemproof/manifest/3"
+            }
             || self.edition.recipe.len() > 2 * MAX_RECIPE
             || self.edition.recipe.bytes().any(|b| b.is_ascii_uppercase())
         {

@@ -121,7 +121,9 @@ export default function PurchasedLibrary({ backups, account }: { backups: boolea
         </article>
         <article className="lib-recovery-card">
           <h2>Verify without the wallet</h2>
-          <p><span className="lib-ext-chip">.stpf</span> Private evidence for the matching WAV. Keep both files together.</p>
+          <p><span className="lib-ext-chip">.stpf</span> Private evidence (including redacted ZK proofs) for the matching WAV. Keep both files together.</p>
+          <p><span className="lib-ext-chip">.stemproof-pq</span> ML-DSA-44 post-quantum key references paired with v4 receipts.</p>
+          <p><span className="lib-ext-chip">.spview</span> View-key reference for confidential receipts.</p>
           <p><span className="lib-ext-chip">.spteam</span> Review policy and validators. Confirm them independently and supply the intended campaign’s <strong>brief.json</strong>.</p>
           <div className="lib-recovery-card-actions">
             <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#verify">Open verifier</a>

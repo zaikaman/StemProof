@@ -40,7 +40,9 @@ export async function snapshot(source: Review, inputSummary?: string) {
   const generated = new Date().toISOString()
   const settlement = findings.filter((f) => f.check === 'settlement')
   const certified =
-    settlement.length > 0 && settlement.every((f) => f.status === 'pass') && c.transfers?.length === 3
+    settlement.length > 0 &&
+    settlement.every((f) => f.status === 'pass') &&
+    (manifest ? c.transfers?.length === 3 : (c.transfers?.length ?? 0) > 0)
   const sections: Section[] = [
     {
       title: 'Verification inputs',
@@ -80,16 +82,30 @@ export async function snapshot(source: Review, inputSummary?: string) {
         ['Transaction', c.txHash ?? manifest?.edition.transactionHash],
         ['Ledger', c.ledger],
         ['Purchased at', utc(c.purchasedAt)],
+        ['Settlement asset', c.asset ? `${c.assetSymbol ?? 'XLM'} (${c.asset})` : (c.assetSymbol ?? 'XLM')],
       ],
     },
   ]
 
+  const unitLabel = c.assetSymbol === 'USDC' ? 'USDC base units' : 'stroops'
+  const paymentsSection = sections[3]!
   if (manifest) {
     for (const [slot, item] of manifest.purchase.items.entries()) {
       const transfer = certified ? c.transfers?.[slot] : null
-      sections[2]!.fields.push(
-        ['Slot ' + slot + ' amount', (transfer?.stroops ?? item.price) + ' stroops'],
+      const muxId = transfer?.payeeMuxId ?? c.payeeMuxIds?.[slot]
+      paymentsSection.fields.push(
+        ['Slot ' + slot + ' amount', (transfer?.stroops ?? item.price) + ' ' + unitLabel],
         ['Payee', transfer?.payee ?? item.payee],
+        ...(muxId != null ? [['Treasury routing ID', muxId] as const] : []),
+      )
+    }
+  } else if (c.transfers?.length) {
+    for (const [slot, transfer] of c.transfers.entries()) {
+      const muxId = transfer.payeeMuxId ?? c.payeeMuxIds?.[slot]
+      paymentsSection.fields.push(
+        ['Transfer ' + (slot + 1) + ' amount', transfer.stroops + ' ' + unitLabel],
+        ['Payee', transfer.payee],
+        ...(muxId != null ? [['Treasury routing ID', muxId] as const] : []),
       )
     }
   }
@@ -116,7 +132,7 @@ export async function snapshot(source: Review, inputSummary?: string) {
           ['Terms commitment', item.terms],
           ['Standing grant starts', utc(item.validFrom)],
           ['Standing grant ends', utc(item.validUntil)],
-          ['Minimum price in stroops', item.minPrice],
+          ['Minimum price in ' + (c.assetSymbol === 'USDC' ? 'USDC base units' : 'stroops'), item.minPrice],
           ['Allowed permissions', permissions(item.allowedFlags)],
           ['Campaign', t.campaignId],
           ['Recipient', t.recipientId],

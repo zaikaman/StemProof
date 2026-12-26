@@ -29,6 +29,7 @@ pub struct Marker {
 #[contracttype]
 pub enum Key {
     Native,
+    AllowedAsset(Address),
     Order(Address, BytesN<32>),
 }
 

@@ -51,6 +51,8 @@ export async function createPdf(review: Review, inputSummary?: string): Promise<
   draw(model.failed + ' failed findings   /   ' + model.unknown + ' unresolved', valueX, 12)
   if (review.report.context.pqAlgorithm) {
     draw('PQ: ' + review.report.context.pqAlgorithm, width - left - 110, small, fixed, 0.28)
+  } else if (review.report.context.assetSymbol) {
+    draw('Asset: ' + review.report.context.assetSymbol, width - left - 110, small, fixed, 0.28)
   }
   y -= 24
   let line = ''

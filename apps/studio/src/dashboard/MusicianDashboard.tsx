@@ -27,7 +27,9 @@ import {
   type Dashboard,
   type Listing,
 } from '../catalog/api'
-import { formatXlm } from '../orders/money'
+import { ARRANGEMENT_ASSETS } from '@stemproof/stellar'
+import { assetSymbolFor } from '../catalog/rules'
+import { formatAssetAmount, formatAssetWithSymbol, formatXlm, type AssetSymbol } from '../orders/money'
 import { useWallet } from '../wallet/WalletContext'
 
 const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
@@ -44,13 +46,18 @@ function listingStatus(stem: Listing, now: number) {
 
 function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
   const [recording, select] = useState('')
+  const [assetFilter, setAssetFilter] = useState<'' | AssetSymbol>('')
   const [from, start] = useState('')
   const [to, end] = useState('')
-  const { sales, total, transactions, trend } = payouts(rows, recording, from, to)
-  const peak = trend.reduce((m, [, x]) => (x.amount > m ? x.amount : m), 1n)
-  const filterKey = `${recording}|${from}|${to}`
+  const { sales, totalsByAsset, transactions, trend } = payouts(rows, recording, from, to, assetFilter)
+  const peakByAsset: Record<AssetSymbol, bigint> = {
+    XLM: trend.reduce((m, [, x]) => (x.asset === 'XLM' && x.amount > m ? x.amount : m), 1n),
+    USDC: trend.reduce((m, [, x]) => (x.asset === 'USDC' && x.amount > m ? x.amount : m), 1n),
+  }
+  const filterKey = `${recording}|${assetFilter}|${from}|${to}`
   const salesPage = usePagination(sales, { defaultPageSize: 10, resetKey: filterKey })
   const trendPage = usePagination(trend, { defaultPageSize: 10, resetKey: filterKey })
+  const hasUsdc = rows.some((r) => assetSymbolFor({ asset: r.asset }) === 'USDC')
   return (
     <section className="md-section md-history" aria-label="Payouts">
       <div className="md-section-title">
@@ -58,6 +65,19 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
       </div>
       <div className="md-payout-toolbar">
         <div className="md-payout-filters">
+          <label>
+            Asset
+            <select
+              className="sp-input"
+              aria-label="Filter payouts by asset"
+              value={assetFilter}
+              onChange={(e) => setAssetFilter(e.target.value as '' | AssetSymbol)}
+            >
+              <option value="">All assets</option>
+              <option value="XLM">XLM</option>
+              <option value="USDC">USDC</option>
+            </select>
+          </label>
           <label>
             Recording
             <select
@@ -82,32 +102,45 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
             <input className="sp-input" type="date" value={to} onChange={(e) => end(e.target.value)} />
           </label>
         </div>
-        <button
-          type="button"
-          className={secondary}
-          disabled={!sales.length}
-          onClick={() => saveEvidence('testnet-payouts.csv', payoutCsv(sales), 'text/csv;charset=utf-8')}
-        >
-          <IconDownload size={14} />
-          Export payouts CSV
-        </button>
+        <div className="sg-row">
+          <button
+            type="button"
+            className={secondary}
+            disabled={!sales.some((s) => assetSymbolFor({ asset: s.asset }) === 'XLM')}
+            onClick={() => saveEvidence('testnet-payouts-xlm.csv', payoutCsv(sales, 'XLM'), 'text/csv;charset=utf-8')}
+          >
+            <IconDownload size={14} />
+            Export XLM CSV
+          </button>
+          <button
+            type="button"
+            className={secondary}
+            disabled={!sales.some((s) => assetSymbolFor({ asset: s.asset }) === 'USDC')}
+            onClick={() => saveEvidence('testnet-payouts-usdc.csv', payoutCsv(sales, 'USDC'), 'text/csv;charset=utf-8')}
+          >
+            <IconDownload size={14} />
+            Export USDC CSV
+          </button>
+        </div>
       </div>
       <div className="md-payout-summary">
         <p role="status">
-          {formatXlm(total)} Testnet XLM · {sales.length} {sales.length === 1 ? 'payout' : 'payouts'} · {transactions}{' '}
+          {formatAssetAmount(totalsByAsset.XLM, 'XLM')} Testnet XLM
+          {(hasUsdc || totalsByAsset.USDC > 0n) ? ` · ${formatAssetAmount(totalsByAsset.USDC, 'USDC')} Testnet USDC` : ''} · {sales.length} {sales.length === 1 ? 'payout' : 'payouts'} · {transactions}{' '}
           {transactions === 1 ? 'transaction' : 'transactions'}
         </p>
       </div>
       {!!trend.length && (
         <details className="md-trend-box">
-          <summary>Monthly earnings by recording · UTC</summary>
-          <table className="sp-table md-trend" aria-label="Monthly earnings in Testnet XLM">
+          <summary>Monthly earnings by recording and asset · UTC</summary>
+          <table className="sp-table md-trend" aria-label="Monthly earnings by asset">
             <thead>
               <tr>
                 <th>Month</th>
                 <th>Recording</th>
+                <th>Asset</th>
                 <th>Payouts</th>
-                <th>XLM</th>
+                <th>Earned</th>
               </tr>
             </thead>
             <tbody>
@@ -115,15 +148,16 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
                 <tr key={id}>
                   <td>{x.month}</td>
                   <td>
-                    {x.name} · {id.slice(8, 16)}
+                    {x.name} · {id.split('/').pop()?.slice(0, 8)}
                   </td>
+                  <td>{x.asset}</td>
                   <td>
                     {x.count} {x.count === 1 ? 'payout' : 'payouts'}
                   </td>
                   <td>
-                    {formatXlm(x.amount)} XLM
+                    {formatAssetWithSymbol(x.amount, x.asset)}
                     <div className="md-earning-bar" aria-hidden>
-                      <span style={{ width: Number((x.amount * 10000n) / peak) / 100 + '%' }} />
+                      <span style={{ width: Number((x.amount * 10000n) / peakByAsset[x.asset]) / 100 + '%' }} />
                     </div>
                   </td>
                 </tr>
@@ -161,7 +195,9 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
             </tr>
           </thead>
           <tbody>
-            {salesPage.items.map((sale) => (
+            {salesPage.items.map((sale) => {
+              const saleAsset = assetSymbolFor({ asset: sale.asset })
+              return (
               <tr key={sale.txHash + sale.stemId}>
                 <td>
                   <details>
@@ -183,6 +219,12 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
                           <Fingerprint label="Buyer wallet" value={sale.buyerWallet} />
                         </dd>
                       </div>
+                      {sale.payeeMuxId != null && (
+                        <div>
+                          <dt>Treasury routing ID</dt>
+                          <dd className="sp-mono">{sale.payeeMuxId}</dd>
+                        </div>
+                      )}
                     </dl>
                   </details>
                 </td>
@@ -202,9 +244,17 @@ function SalesHistory({ sales: rows }: Pick<Dashboard, 'sales'>) {
                     {sale.txHash.slice(0, 7)}…{sale.txHash.slice(-6)} <IconExternalLink size={12} />
                   </a>
                 </td>
-                <td>{formatXlm(sale.priceStroops)} XLM</td>
+                <td>
+                  {formatAssetWithSymbol(sale.priceStroops, saleAsset)}
+                  {sale.payeeMuxId != null && (
+                    <span className="sp-field-hint sp-mono" style={{ display: 'block', marginTop: 2 }}>
+                      ID {sale.payeeMuxId}
+                    </span>
+                  )}
+                </td>
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
       )}
@@ -431,9 +481,16 @@ export function MusicianDashboard({
         )}
         <dl className="md-totals">
           <div>
-            <dt>Testnet earnings</dt>
-            <dd>{formatXlm(data.totalEarnedStroops)} XLM</dd>
+            <dt>Testnet XLM</dt>
+            <dd>{formatXlm(data.totalsByAsset?.XLM ?? data.totalEarnedStroops)} XLM</dd>
           </div>
+          {(data.totalsByAsset?.USDC && BigInt(data.totalsByAsset.USDC) > 0n) ||
+          data.listings.some((l) => assetSymbolFor(l.grant) === 'USDC') ? (
+            <div>
+              <dt>Testnet USDC</dt>
+              <dd>{formatAssetAmount(data.totalsByAsset?.USDC ?? '0', 'USDC')} USDC</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Available now</dt>
             <dd>{counts.Available}</dd>
@@ -477,7 +534,9 @@ export function MusicianDashboard({
                   </tr>
                 </thead>
                 <tbody>
-                  {bestSellers.map((s) => (
+                  {bestSellers.map((s) => {
+                    const stemAsset = assetSymbolFor(s.grant)
+                    return (
                     <tr key={s.id}>
                       <td>
                         <div className="mp-profile-row-main">
@@ -494,10 +553,11 @@ export function MusicianDashboard({
                             max={highest}
                           />
                         )}
-                        {formatXlm(s.earnedStroops)} XLM
+                        {formatAssetWithSymbol(s.earnedStroops, stemAsset)}
                       </td>
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </table>
             )}
@@ -569,7 +629,9 @@ export function MusicianDashboard({
                   </tr>
                 </thead>
                 <tbody>
-                  {listingsPage.items.map(({ stem, status }) => (
+                  {listingsPage.items.map(({ stem, status }) => {
+                    const stemAsset = assetSymbolFor(stem.grant)
+                    return (
                     <tr key={stem.id}>
                       <td>
                         <div className="mp-profile-row-main">
@@ -578,14 +640,15 @@ export function MusicianDashboard({
                             <strong>{stem.title}</strong>
                             <small>Ends {formatUtcSeconds(stem.grant.validUntil)}</small>
                             <span className="sp-field-hint">
-                              {isPreviewOnly(stem) ? 'Preview only' : formatXlm(stem.grant.minPrice) + ' XLM'}
+                              {isPreviewOnly(stem) ? 'Preview only' : formatAssetWithSymbol(stem.grant.minPrice, stemAsset)}
+                              {stem.grant.payeeMuxId != null ? ` · W-routing ${stem.grant.payeeMuxId}` : ''}
                             </span>
                           </div>
                         </div>
                       </td>
                       <td>
                         <div className="mp-profile-row-info">
-                          <strong className="sp-mono">{formatXlm(stem.earnedStroops)} XLM</strong>
+                          <strong className="sp-mono">{formatAssetWithSymbol(stem.earnedStroops, stemAsset)}</strong>
                           <span className="sp-field-hint">
                             {stem.salesCount} {stem.salesCount === 1 ? 'sale' : 'sales'}
                           </span>
@@ -606,7 +669,7 @@ export function MusicianDashboard({
                                 <button
                                   className={primary}
                                   disabled={busy}
-                                  onClick={() => void save(() => unlistStem(owner, stem.id, true))}
+                                  onClick={() => void save(() => unlistStem(owner, stem.id, true, stem.grant.checkout === ARRANGEMENT_ASSETS.checkout))}
                                 >
                                   {busy ? 'Unlisting…' : 'Confirm unlist'}
                                 </button>
@@ -635,7 +698,8 @@ export function MusicianDashboard({
                         </td>
                       )}
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </table>
             )}

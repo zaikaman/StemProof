@@ -513,13 +513,13 @@ fn package_writers_wav_and_grant_helpers_are_native() {
     assert_eq!(standing.digest().0.len(), 32);
     assert!(standing.verify(item.grant_signature).is_err());
     let mut wallet_item = item.clone();
-    wallet_item.payee = Address(item.musician.0);
+    wallet_item.payee = Address(item.musician.0).into();
     let wallet_grant = StandingGrantInput::new(&purchase, &wallet_item);
     assert!(wallet_grant.verify(Fixed([0; 64])).is_err());
     let wallet_recording = RecordingGrant::new(&purchase, &wallet_item);
     assert!(wallet_recording.verify(Fixed([0; 64])).is_err());
     let mut regular_item = item.clone();
-    regular_item.payee = Address([9; 32]);
+    regular_item.payee = Address([9; 32]).into();
     let regular = StandingGrantInput::new(&purchase, &regular_item);
     assert!(regular.verify(Fixed([0; 64])).is_err());
     let regular_recording = RecordingGrant::new(&purchase, &regular_item);
@@ -538,16 +538,16 @@ fn package_writers_wav_and_grant_helpers_are_native() {
     // Self-owned items are free and do not count toward the paid total.
     let mut self_owned = purchase.clone();
     for row in self_owned.items.iter_mut() {
-        row.payee = self_owned.payer;
+        row.payee = self_owned.payer.into();
         row.price = Decimal(0);
     }
     assert_eq!(grant::public(&self_owned), Err("INVALID_ITEMS"));
     let mut mixed = purchase.clone();
-    mixed.items[0].payee = mixed.payer;
+    mixed.items[0].payee = mixed.payer.into();
     mixed.items[0].price = Decimal(0);
     assert!(grant::public(&mixed).is_ok());
     let mut self_item = item.clone();
-    self_item.payee = purchase.payer;
+    self_item.payee = purchase.payer.into();
     self_item.price = Decimal(0);
     let terms = Terms {
         salt: Fixed([0; 32]),

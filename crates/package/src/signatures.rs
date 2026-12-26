@@ -33,7 +33,7 @@ pub fn verify_standing_grant<I: OrderItems>(
     let d = crate::digest::standing_grant(p, x);
     verify(
         x.musician,
-        if x.musician.0 == x.payee.0 {
+        if x.payee.1.is_none() && x.musician.0 == x.payee.0 {
             wallet_message(d, "publish stem")
         } else {
             d

@@ -84,3 +84,54 @@ pub fn record<T: serde::de::DeserializeOwned + Serialize>(raw: &[u8]) -> Result<
     }
     Ok(typed)
 }
+
+/// A classic account or CAP-84 contract. The redundant wire ID is checked independently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Payee(pub [u8; 32], pub Option<u64>);
+impl From<Address<false>> for Payee {
+    fn from(a: Address<false>) -> Self {
+        Self(a.0, None)
+    }
+}
+impl PartialEq<Address<false>> for Payee {
+    fn eq(&self, a: &Address<false>) -> bool {
+        self.1.is_none() && self.0 == a.0
+    }
+}
+impl Payee {
+    pub fn encoded(&self) -> String {
+        match self.1 {
+            Some(id) => format!(
+                "{}",
+                stellar_strkey::MuxedContract {
+                    contract_id: self.0,
+                    id
+                }
+            ),
+            None => Address::<false>(self.0).encoded(),
+        }
+    }
+}
+impl Serialize for Payee {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.encoded())
+    }
+}
+impl<'de> Deserialize<'de> for Payee {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(d)?;
+        let value = if text.starts_with('W') {
+            let w = stellar_strkey::MuxedContract::from_string(&text).map_err(D::Error::custom)?;
+            Self(w.contract_id, Some(w.id))
+        } else {
+            Self(
+                PublicKey::from_string(&text).map_err(D::Error::custom)?.0,
+                None,
+            )
+        };
+        if value.encoded() != text {
+            return Err(D::Error::custom("Noncanonical destination"));
+        }
+        Ok(value)
+    }
+}

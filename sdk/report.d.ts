@@ -12,6 +12,7 @@ export interface Finding {
 export interface Transfer {
   payee: string
   stroops: string
+  payeeMuxId?: string | null
 }
 export interface Context {
   campaignId: string | null
@@ -30,6 +31,9 @@ export interface Context {
   purchasedAt: string | null
   transfers: Transfer[] | null
   backupUsed: boolean
+  asset?: string | null
+  assetSymbol?: string | null
+  payeeMuxIds?: (string | null)[] | null
   pqAlgorithm?: string | null
   pqKeyIds?: string[] | null
 }

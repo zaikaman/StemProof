@@ -1,5 +1,22 @@
 use crate::{grant::*, scalars::*};
 use sha2::{Digest, Sha256};
+pub(crate) fn optional<const N: usize>(value: Option<[u8; N]>) -> Vec<u8> {
+    let mut out = vec![u8::from(value.is_some())];
+    if let Some(bytes) = value {
+        out.extend(bytes)
+    }
+    out
+}
+pub(crate) fn v4(label: &str, fields: &[&[u8]]) -> Hash {
+    let mut h = Sha256::new();
+    h.update(b"StemProof/v4/");
+    h.update(label);
+    h.update([0]);
+    for field in fields {
+        h.update(field)
+    }
+    Fixed(h.finalize().into())
+}
 pub fn hash(label: &str, fields: &[&[u8]]) -> Hash {
     versioned(false, label, fields)
 }
@@ -54,6 +71,12 @@ pub fn standing_grant<I: OrderItems>(p: &Purchase<I>, x: &Item) -> Hash {
     RecordingGrant::new(p, x).digest()
 }
 pub fn private_grant<I: OrderItems>(p: &Purchase<I>, x: &Item) -> Hash {
+    if p.asset.is_some() {
+        return v4(
+            "private_grant",
+            &[&standing_grant(p, x).0, &p.payer.0, &x.terms.0],
+        );
+    }
     versioned(
         true,
         "private_grant",
@@ -61,6 +84,20 @@ pub fn private_grant<I: OrderItems>(p: &Purchase<I>, x: &Item) -> Hash {
     )
 }
 pub fn item<I: OrderItems>(p: &Purchase<I>, x: &Item) -> Hash {
+    if p.asset.is_some() {
+        return v4(
+            "item",
+            &[
+                &[x.slot],
+                &standing_grant(p, x).0,
+                &x.terms.0,
+                &x.price.0.to_be_bytes(),
+                &x.granted_flags.to_be_bytes(),
+                &optional(x.payee_mux_id.map(|n| n.0.to_be_bytes())),
+                &optional(x.pq_key_id.map(|k| k.0)),
+            ],
+        );
+    }
     versioned(
         I::MULTI,
         "item",
@@ -77,6 +114,20 @@ pub fn order<I: OrderItems>(p: &Purchase<I>) -> Hash {
     let mut items = Vec::new();
     for x in p.items.as_ref() {
         items.extend(item(p, x).0);
+    }
+    if let Some(asset) = p.asset {
+        return v4(
+            "order",
+            &[
+                &p.network_id.0,
+                &p.checkout.0,
+                &asset.0,
+                &0u32.to_be_bytes(),
+                &p.payer.0,
+                &p.order_id.0,
+                &items,
+            ],
+        );
     }
     versioned(
         I::MULTI,

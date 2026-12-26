@@ -20,7 +20,7 @@ pub struct Signer {
     pub public_key: Hash,
     pub display_label: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub payout: Option<Address<false>>,
+    pub payout: Option<Payee>,
 }
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -41,6 +41,8 @@ pub struct Policy {
     pub signers: Vec<Signer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pq_policy: Option<crate::pq::PqPolicy>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed_assets: Vec<Address<true>>,
 }
 fn valid_key(raw: &[u8; 32]) -> bool {
     VerifyingKey::from_bytes(raw).is_ok_and(|key| {
@@ -139,6 +141,18 @@ pub fn validate_roster(p: Policy) -> Result<Policy, &'static str> {
     {
         return Err("WRONG_ASSET");
     }
+    if !p.allowed_assets.is_empty()
+        && (p.network_passphrase != Network::TESTNET
+            || p.allowed_assets.len() > 2
+            || p.allowed_assets.iter().enumerate().any(|(i, a)| {
+                p.allowed_assets[..i].contains(a)
+                    || (*a != p.native_sac
+                        && a.encoded()
+                            != "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA")
+            }))
+    {
+        return Err("ASSET_NOT_ALLOWED");
+    }
     for (i, s) in p.signers.iter().enumerate() {
         if s.display_label.trim().is_empty()
             || s.display_label.chars().count() > 120
@@ -218,6 +232,7 @@ pub fn enroll(
         validator_file_sha256: Fixed(Sha256::digest(validators).into()),
         signers: r.signers,
         pq_policy: None,
+        allowed_assets: vec![],
     };
     let bytes = serde_json::to_vec_pretty(&p).map_err(|_| "BAD_POLICY")?;
     read(&bytes, validators)?;
@@ -242,6 +257,13 @@ impl Policy {
             || protocol != self.protocol
         {
             return Err("POLICY_MISMATCH");
+        }
+        if let Some(asset) = p.asset {
+            if !self.allowed_assets.contains(&asset) {
+                return Err("ASSET_NOT_ALLOWED");
+            }
+        } else if !self.allowed_assets.is_empty() {
+            return Err("ASSET_MISMATCH");
         }
         if !(self.first_ledger..=self.last_ledger).contains(&ledger) {
             return Err("NO_COVERAGE");

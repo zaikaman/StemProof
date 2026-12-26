@@ -11,7 +11,7 @@ pub struct Settlement {
     pub ledger: u32,
     pub purchased_at: u64,
     pub tx: Hash,
-    pub transfers: [(Address<false>, u64); 3],
+    pub transfers: [(Payee, u64); 3],
 }
 pub fn verify(
     p: &Purchase,

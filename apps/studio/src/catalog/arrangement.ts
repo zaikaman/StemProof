@@ -5,11 +5,16 @@ import { backupMix, db, history } from './mixRecovery'
 export { history, backupMix, restoreMix } from './mixRecovery'
 import {
   StrKey,
+  TESTNET_USDC,
+  assetGrantDigest,
+  assetOrderDigest,
   checkFunding,
   lookup,
   marker,
+  payoutTarget,
   recoverHash,
   simulate,
+  verifyAssetGrant,
   type PayoutWallet,
   type SignedOrder,
   type StandingGrantInput,
@@ -27,7 +32,7 @@ import {
   arrangementSidecar,
   verifyArrangement,
 } from '@stemproof/generated/stemproof.js'
-import { ARRANGEMENT as net, arrangementProfile } from '../../../../packages/stellar/src/deployment'
+import { ARRANGEMENT as net, ARRANGEMENT_ASSETS, arrangementProfile } from '../../../../packages/stellar/src/deployment'
 import { getLimits, importRecording, pack, type Session } from '../audio/arrange'
 import {
   OrderMaterializeError,
@@ -48,11 +53,13 @@ import { ReceiptClient, ReceiptError, type ReceiptStatus } from '../receipts/cli
 import { trustSnapshot, verifyOrderReceipt } from '../receipts/verify'
 import { lockCheckout } from './checkoutIntent'
 import { assertPaymentAttempt, submitCheckout, type SubmissionStage } from './submitCheckout'
-import { parseXlm } from '../orders/money'
+import { parseAssetAmount, type AssetSymbol } from '../orders/money'
 
 const api = '/api/v3/'
-const { networkId, checkout, nativeSac, epoch: profile } = net
-const context = { networkId, checkout, nativeSac }
+const assetsApi = '/api/v4/assets/'
+const listingApi = (row: Pick<Listing, 'grant'>) =>
+  row.grant.checkout === ARRANGEMENT_ASSETS.checkout ? assetsApi : api
+const { networkId, checkout, nativeSac } = net
 export type Listing = {
   active?: boolean
   seeded?: boolean
@@ -85,6 +92,9 @@ export type Saved = {
   sequence?: string
   minTime?: string
   feeStroops?: string
+  settlementMode?: 'plaintext' | 'confidential'
+  viewKeyRef?: string
+  zkProofRef?: string
   account: string
   txHash: string
   digest: string
@@ -113,9 +123,25 @@ export function listings(query = 'checkout=1', force = false): Promise<Listing[]
     if (hit && now - hit.at <= LISTINGS_TTL_MS) return hit.promise
   }
   const pending = (async (): Promise<Listing[]> => {
-    const rows: Listing[] = await request('stems?' + query, undefined, 'GET', api)
-    for (const row of rows) validateListing(row)
-    return rows
+    const v3Rows: Listing[] = await request('stems?' + query, undefined, 'GET', api)
+    for (const row of v3Rows) validateListing(row)
+    let v4Rows: Listing[] = []
+    try {
+      const response = await fetch(assetsApi + 'stems?' + query, {
+        cache: 'no-store',
+        redirect: 'error',
+        credentials: 'omit',
+      })
+      if (response.ok && response.headers.get('Content-Type')?.includes('application/json')) {
+        const parsed = (await response.json()) as Listing[]
+        for (const row of parsed) validateListing(row)
+        v4Rows = parsed
+      }
+    } catch {
+      /* Legacy hosts may not mount /api/v4/assets/. */
+    }
+    const seen = new Set(v3Rows.map((r) => r.id))
+    return [...v3Rows, ...v4Rows.filter((r) => !seen.has(r.id))]
   })()
   pending.catch(() => {
     if (listingsCache.get(query)?.promise === pending) listingsCache.delete(query)
@@ -125,20 +151,20 @@ export function listings(query = 'checkout=1', force = false): Promise<Listing[]
 }
 export function validateListing(row: Listing) {
   const g = row.grant
+  const validEpoch =
+    (g.networkId === networkId && g.checkout === checkout && g.nativeSac === nativeSac && verifyLicenseGrant(enc(g), unhex(row.grantSignature))) ||
+    (g.networkId === ARRANGEMENT_ASSETS.networkId && g.checkout === ARRANGEMENT_ASSETS.checkout && g.nativeSac === ARRANGEMENT_ASSETS.nativeSac && verifyAssetGrant(g, row.grantSignature))
   if (
     typeof row.title !== 'string' ||
     typeof row.artistName !== 'string' ||
-    g.networkId !== networkId ||
-    g.checkout !== checkout ||
-    g.nativeSac !== nativeSac ||
     !/^[0-9a-f-]{36}$/.test(row.id) ||
     hex(agreementDigest(row.agreement)) !== g.agreementDigest ||
-    !verifyLicenseGrant(enc(g), unhex(row.grantSignature))
+    !validEpoch
   )
     throw Error('Could not verify this catalog.')
 }
 const assetUrl = (id: string, suffix: string, base = api) => base + 'stems/' + encodeURIComponent(id) + '/' + suffix
-export const previewUrl = (row: Listing) => assetUrl(row.id, 'preview')
+export const previewUrl = (row: Listing) => assetUrl(row.id, 'preview', listingApi(row))
 async function load(id: string, suffix: string, title: string, base = api, signal?: AbortSignal, postBody?: object) {
   const r = await fetch(assetUrl(id, suffix, base), {
     ...(postBody ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(postBody) } : {}),
@@ -151,7 +177,7 @@ async function load(id: string, suffix: string, title: string, base = api, signa
   return importRecording(new File([await r.blob()], title))
 }
 export async function preview(listing: Listing, signal?:AbortSignal) {
-  const source = await load(listing.id, 'preview', listing.title, api, signal)
+  const source = await load(listing.id, 'preview', listing.title, listingApi(listing), signal)
   if (source.frames !== listing.frames || source.channels !== listing.channels)
     throw Error('Preview format changed.')
   return { ...source, listing }
@@ -166,9 +192,11 @@ export async function publishRecording(
   until: string,
   allowedFlags: number,
   metadata: { genre: string; bpm?: number; musicalKey?: string },
+  settlement?: { assetSymbol?: AssetSymbol; payee?: string; payeeMuxId?: string },
 ) {
   const { id: source } = await importRecording(file)
-  const minPrice = parseXlm(price)
+  const assetSymbol: AssetSymbol = settlement?.assetSymbol === 'USDC' ? 'USDC' : 'XLM'
+  const minPrice = parseAssetAmount(price, assetSymbol)
   const now = Math.floor(Date.now() / 1000)
   const end = Date.parse(until + 'T00:00:00Z') / 1000
   if (
@@ -181,8 +209,51 @@ export async function publishRecording(
     new TextEncoder().encode(agreement).length > 16384
   )
     throw Error('Enter an artist, positive price, future end date and agreement.')
+  const useV4Assets = assetSymbol === 'USDC' || Boolean(settlement?.payeeMuxId)
+  if (useV4Assets) {
+    const asset = assetSymbol === 'USDC' ? TESTNET_USDC.contractId : ARRANGEMENT_ASSETS.nativeSac
+    const payeeMuxId = settlement?.payeeMuxId?.trim() || undefined
+    const target = payoutTarget(settlement?.payee?.trim() || wallet.account, payeeMuxId)
+    const grant = {
+      networkId: ARRANGEMENT_ASSETS.networkId,
+      checkout: ARRANGEMENT_ASSETS.checkout,
+      nativeSac: ARRANGEMENT_ASSETS.nativeSac,
+      asset,
+      source,
+      musician: hex(StrKey.decodeEd25519PublicKey(wallet.account)),
+      payee: target.destination,
+      ...(payeeMuxId !== undefined ? { payeeMuxId } : {}),
+      minPrice: String(minPrice),
+      validFrom: String(now - 15),
+      validUntil: String(end),
+      useCode: 1 as const,
+      allowedFlags,
+      agreementDigest: hex(agreementDigest(agreement)),
+    }
+    const grantDigest = hex(assetGrantDigest(grant))
+    const grantSignature = await wallet.signApproval('publish stem', grantDigest)
+    if (!verifyAssetGrant(grant, grantSignature)) throw Error('Invalid recording signature.')
+    const form = new FormData()
+    form.set(
+      'metadata',
+      JSON.stringify({
+        ...metadata,
+        title: file.name.replace(/\.wav$/i, ''),
+        artistName,
+        grant,
+        grantSignature,
+        agreement,
+      }),
+    )
+    form.set('audio', file)
+    await request('stems', form, 'POST', '/api/v4/assets/')
+    invalidateListings()
+    return
+  }
   const grant = {
-    ...context,
+    networkId,
+    checkout,
+    nativeSac,
     source,
     musician: hex(StrKey.decodeEd25519PublicKey(wallet.account)),
     payee: wallet.account,
@@ -249,6 +320,17 @@ export async function purchaseMix(
     const permission = permissions.find(p => p.stemId === row.id)
     return permission ? applyPermission(row, permission, account, licensing) : row
   })
+  const checkoutContracts = new Set(stems.map(s => s.grant.checkout))
+  if (checkoutContracts.size > 1)
+    throw Error('Mixed currencies (XLM and USDC). Swap recordings so every stem uses one currency.')
+  const useAssets = stems.some(
+    s => s.grant.checkout === ARRANGEMENT_ASSETS.checkout || s.grant.asset === TESTNET_USDC.contractId || s.grant.payeeMuxId != null,
+  )
+  const orderProfile = useAssets ? ARRANGEMENT_ASSETS : net
+  const orderAssets = new Set(stems.map(s => s.grant.asset ?? orderProfile.nativeSac))
+  if (orderAssets.size > 1)
+    throw Error('Mixed currencies (XLM and USDC). Swap recordings so every stem uses one currency.')
+  const orderAsset = useAssets ? [...orderAssets][0]! : undefined
   if (stems.every(s => s.grant.payee === account)) throw Error('Include a paid recording from another wallet.')
   const editor = hex(StrKey.decodeEd25519PublicKey(account))
   const { recipe, packed } = pack(session)
@@ -285,7 +367,7 @@ export async function purchaseMix(
       agreement,
     }
   })
-  const items = stems.map(({ grant: { networkId: _networkId, checkout: _checkout, nativeSac: _nativeSac, ...g }, grantSignature }, slot) => ({
+  const items = stems.map(({ grant: { networkId: _networkId, checkout: _checkout, nativeSac: _nativeSac, asset: _asset, ...g }, grantSignature }, slot) => ({
     ...g,
     slot,
     grantSignature,
@@ -293,21 +375,29 @@ export async function purchaseMix(
     grantedFlags: g.allowedFlags & 1023,
     terms: hex(licenseTermsDigest(enc(privateTerms[slot]))),
   }))
-  const purchase = { ...context, payer: account, orderId: randomId(), items }
-  const order = { purchase, privateTerms, profile }
+  const purchase = {
+    networkId: orderProfile.networkId,
+    checkout: orderProfile.checkout,
+    nativeSac: orderProfile.nativeSac,
+    ...(orderAsset ? { asset: orderAsset } : {}),
+    payer: account,
+    orderId: randomId(),
+    items,
+  }
+  const order = { purchase, privateTerms, profile: orderProfile.epoch }
   if (enc(order).length + 2 * recipe.length + 1024 > 128 * 1024)
     throw Error('The combined agreements exceed the private manifest limit.')
-  const digest = hex(licenseOrderDigest(enc(purchase)))
-  const setup = await trust(net)
-  const candidate = await simulate(purchase, digest, net)
+  const digest = orderAsset ? assetOrderDigest(purchase) : hex(licenseOrderDigest(enc(purchase)))
+  const setup = await trust(orderProfile)
+  const candidate = await simulate(purchase, digest, orderProfile)
   let saved!: Saved
   let portable: Blob | undefined
   await submitCheckout({
-    profile: net,
+    profile: orderProfile,
     purchase,
     candidate,
     wallet,
-    lockIntent: () => lockCheckout(net, purchase, candidate, wallet, stems.map((s) => s.id)),
+    lockIntent: () => lockCheckout(orderProfile, purchase, candidate, wallet, stems.map((s) => s.id)),
     async reservePending(frozen) {
       saved = {
         projectId,
@@ -350,7 +440,7 @@ export async function purchaseMix(
       saved = { ...saved, state: 'failed' }
     },
     async recheckPreconditions(currentCandidate) {
-      const { ledger } = await checkFunding(purchase, currentCandidate, net)
+      const { ledger } = await checkFunding(purchase, currentCandidate, orderProfile)
       if (ledger + 2 > JSON.parse(new TextDecoder().decode(setup.policy)).lastLedger)
         throw Error('Refresh the trust policy before checkout.')
       const current = await listings('checkout=1', true)
@@ -462,10 +552,16 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
   const deployment = arrangementProfile(profile)
   trustSnapshot(deployment, setup)
   assertPaymentAttempt(saved)
-  const api = deployment.status === 'recovery-only' ? '/api/v3/history/' : '/api/v3/'
+  const api =
+    'multiAsset' in deployment
+      ? assetsApi
+      : deployment.status === 'recovery-only'
+        ? '/api/v3/history/'
+        : '/api/v3/'
   const { purchase, privateTerms } = order
+  const expectedDigest = purchase.asset ? assetOrderDigest(purchase) : hex(licenseOrderDigest(enc(purchase)))
   if (saved.account !== purchase.payer || purchase.networkId !== deployment.networkId || purchase.checkout !== deployment.checkout ||
-      purchase.nativeSac !== deployment.nativeSac || wallet.account !== purchase.payer || hex(licenseOrderDigest(enc(purchase))) !== digest)
+      purchase.nativeSac !== deployment.nativeSac || wallet.account !== purchase.payer || expectedDigest !== digest)
     throw Error('Check the paying wallet and order.')
   if (saved.state === 'failed') throw Error('This checkout failed.')
 
@@ -711,7 +807,12 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
     }
     if (recipe[1] && edition.masterDigest === originalDigest)
       throw Error('This edit sounds identical to the original master. Choose another edit or use the master.')
-    const manifest = { schema: 'stemproof/manifest/3', purchase, privateTerms, edition }
+    const manifest = {
+      schema: purchase.asset ? 'stemproof/manifest/4' : 'stemproof/manifest/3',
+      purchase,
+      privateTerms,
+      edition,
+    }
     if (!recipe[1]) progress(
       lengths.length + ' originals verified. Sign the lossless edition to bind this arrangement to the receipt.',
       'signature',

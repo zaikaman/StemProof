@@ -1,10 +1,15 @@
 #![cfg_attr(target_family = "wasm", no_std)]
+#![allow(clippy::too_many_arguments)]
 use soroban_sdk::{Address, BytesN, Env, Vec, contract, contractevent, contractimpl};
+#[cfg(any(test, feature = "v4-pq"))]
+mod assets;
 mod hash;
 #[cfg(any(test, feature = "v4-pq"))]
 mod pq_registry;
 #[path = "../../checkout/src/settle.rs"]
 mod settle;
+#[cfg(test)]
+mod test_assets;
 #[cfg(not(any(test, feature = "v4-pq")))]
 #[path = "../../checkout/src/types.rs"]
 mod types;
@@ -26,6 +31,20 @@ pub struct Settled {
 }
 #[contractimpl]
 impl Checkout {
+    #[cfg(any(test, feature = "v4-pq"))]
+    pub fn __constructor(e: Env, native_sac: Address, usdc_sac: Address) -> Result<(), Error> {
+        hash::contract_id(&native_sac)?;
+        hash::contract_id(&usdc_sac)?;
+        if native_sac == usdc_sac {
+            return Err(Error::AssetNotAllowed);
+        }
+        let store = e.storage().instance();
+        store.set(&Key::Native, &native_sac);
+        store.set(&Key::AllowedAsset(native_sac), &true);
+        store.set(&Key::AllowedAsset(usdc_sac), &true);
+        Ok(())
+    }
+    #[cfg(not(any(test, feature = "v4-pq")))]
     pub fn __constructor(e: Env, native_sac: Address) -> Result<(), Error> {
         hash::contract_id(&native_sac)?;
         e.storage().instance().set(&Key::Native, &native_sac);
@@ -59,6 +78,10 @@ impl Checkout {
             .instance()
             .get(&Key::Native)
             .ok_or(Error::InvalidItems)?;
+        #[cfg(any(test, feature = "v4-pq"))]
+        for item in items.iter() {
+            hash::account(&item.payee)?;
+        }
         validate::items(&e, &payer, &items)?;
         validate::grants(&e, &asset, &payer, &items)?;
         let digest = hash::order(&e, &asset, &payer, &order_id, &items)?;
@@ -76,20 +99,36 @@ impl Checkout {
         e: Env,
         payer: Address,
         order_id: BytesN<32>,
+        asset: Address,
+        settlement_mode: u32,
         items: Vec<StandingItemV4>,
         inline_pq_keys: Vec<BytesN<1312>>,
+        confidential_payload: Option<soroban_sdk::Bytes>,
+        zk_proof: Option<soroban_sdk::Bytes>,
     ) -> Result<BytesN<32>, Error> {
         payer.require_auth();
-        let asset: Address = e
+        if !e
             .storage()
             .instance()
-            .get(&Key::Native)
-            .ok_or(Error::InvalidItems)?;
+            .has(&Key::AllowedAsset(asset.clone()))
+        {
+            return Err(Error::AssetNotAllowed);
+        }
+        if settlement_mode != 0 || confidential_payload.is_some() || zk_proof.is_some() {
+            return Err(Error::InvalidItems);
+        }
         validate::items_v4(&e, &payer, &items)?;
         validate::grants_v4(&e, &asset, &payer, &items, &inline_pq_keys)?;
         let digest = hash::order_v4(&e, &asset, &payer, &order_id, &items)?;
         pq_registry::pay_v4(&e, &asset, &payer, &order_id, &digest, &items)?;
-        Settled {
+        let mut payee_mux_ids = Vec::new(&e);
+        for item in items.iter() {
+            payee_mux_ids.push_back(item.payee_mux_id);
+        }
+        assets::SettledV4 {
+            asset,
+            settlement_mode,
+            payee_mux_ids,
             order_id,
             digest: digest.clone(),
         }

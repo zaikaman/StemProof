@@ -6,7 +6,7 @@ use crate::{
 };
 use stemproof_package::{
     manifest::Manifest,
-    scalars::{Address, Hash},
+    scalars::{Hash, Payee},
 };
 
 pub fn check(m: &Manifest, policy: Option<&Policy>) -> Vec<Finding> {
@@ -60,7 +60,7 @@ pub fn order<I: stemproof_package::grant::OrderItems>(
                 .detail("An earlier slot pays this account. Request independently confirmed destinations."));
         }
     }
-    findings.push(resolve(policy, None, editor, None, purchase.payer));
+    findings.push(resolve(policy, None, editor, None, purchase.payer.into()));
     findings
 }
 
@@ -68,8 +68,8 @@ fn resolve(
     policy: Option<&Policy>,
     slot: Option<usize>,
     key: Hash,
-    payee: Option<Address<false>>,
-    wallet: Address<false>,
+    payee: Option<Payee>,
+    wallet: Payee,
 ) -> Finding {
     let role = if slot.is_some() {
         Role::Musician
@@ -82,7 +82,7 @@ fn resolve(
             .find(|s| s.role == role && s.public_key == key)
     });
     match signer {
-        None if policy.is_some() && key.0 == wallet.0 => {
+        None if policy.is_some() && wallet.1.is_none() && key.0 == wallet.0 => {
             Finding::new(Check::Recognition, slot, Status::Pass, "WALLET_VERIFIED")
                 .values(wallet, key)
                 .detail(if slot.is_some() {

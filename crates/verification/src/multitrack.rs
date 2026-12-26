@@ -136,9 +136,21 @@ pub fn review(
                             .map(|x| Transfer {
                                 payee: x.payee,
                                 stroops: x.price,
+                                payee_mux_id: x.payee_mux_id,
                             })
                             .collect(),
                     );
+                    if let Some(asset) = p.asset {
+                        context.asset = Some(asset);
+                        context.asset_symbol =
+                            Some(if asset == p.native_sac { "XLM" } else { "USDC" }.into());
+                        context.payee_mux_ids =
+                            Some(p.items.iter().map(|x| x.payee_mux_id).collect());
+                        findings.push(pass(Check::Settlement, "ASSET_MATCH"));
+                        if p.items.iter().any(|x| x.payee_mux_id.is_some()) {
+                            findings.push(pass(Check::Settlement, "MUXED_PAYEE_MATCH"));
+                        }
+                    }
                     findings.push(pass(Check::Settlement, "TRANSFERS_MATCH"));
                 }
             }

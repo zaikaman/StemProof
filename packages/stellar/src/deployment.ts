@@ -41,7 +41,26 @@ export const ARRANGEMENT_V4_PQ = Object.freeze({
   firstLedger: 6440619,
 })
 
-export const DEPLOYMENTS = Object.freeze([TESTNET, HISTORICAL_ARRANGEMENT, ARRANGEMENT, ARRANGEMENT_V4_PQ] as const)
+export const HISTORICAL_ARRANGEMENT_ASSETS = Object.freeze({
+  ...ARRANGEMENT_V4_PQ,
+  epoch: 'testnet-p30-20261226-v4-assets',
+  checkout: 'CD4T5LJQRQHRWQOW23S3JLBNTAPEVG7B4QUICHUWGGRS4DWREY3G7CW3',
+  deploymentWasmHash: '7109a8231ed5070991dbc2d21cbd4c78f9a820e54269279be9ec10cc261f97e1',
+  firstLedger: 6447196,
+  status: 'recovery-only',
+  multiAsset: true,
+})
+
+export const ARRANGEMENT_ASSETS = Object.freeze({
+  ...ARRANGEMENT_V4_PQ,
+  epoch: 'testnet-p30-20261226-v4-assets-2',
+  checkout: 'CBEBONK465QDO4GXKWB7YEKDW2P7BQFICVIRSUPDLFW4RFWNY7HB4XYP',
+  deploymentWasmHash: 'b01ea4f9c650f3d72c2c12eb458e9cf80f2b1c80157262c4e8a49a1e1aebb70b',
+  firstLedger: 6447763,
+  multiAsset: true,
+})
+
+export const DEPLOYMENTS = Object.freeze([TESTNET, HISTORICAL_ARRANGEMENT, ARRANGEMENT, ARRANGEMENT_V4_PQ, HISTORICAL_ARRANGEMENT_ASSETS, ARRANGEMENT_ASSETS] as const)
 export type Profile = (typeof DEPLOYMENTS)[number]
 
 export function arrangementProfile(epoch: string) {

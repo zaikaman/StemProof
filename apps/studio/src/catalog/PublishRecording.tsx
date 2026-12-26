@@ -11,9 +11,15 @@ import {
   Wave,
   formatAudioTime,
 } from '@stemproof/ui'
+import {
+  TESTNET_USDC,
+  TESTNET_XLM,
+  decodeTreasury,
+  encodeTreasury,
+} from '@stemproof/stellar'
 import { formats } from './audioConvert'
 import { formatDb } from '../audio/levels'
-import { parseXlm } from '../orders/money'
+import { parseAssetAmount, type AssetSymbol } from '../orders/money'
 import { RecordingCover } from './RecordingCover'
 import { editRights } from './arrangement'
 import { seconds } from '../timeline/ArrangementLane'
@@ -80,6 +86,10 @@ export function PublishRecording({
   const [dragging, setDragging] = useState(false)
   const [artist, setArtist] = useState('')
   const [price, setPrice] = useState('')
+  const [assetSymbol, setAssetSymbol] = useState<AssetSymbol>('XLM')
+  const [useTreasury, setUseTreasury] = useState(false)
+  const [payeeContract, setPayeeContract] = useState('')
+  const [payeeMuxId, setPayeeMuxId] = useState('')
   const [endDate, setEndDate] = useState('')
   const [genre, setGenre] = useState('')
   const [tempo, setTempo] = useState('')
@@ -135,12 +145,26 @@ export function PublishRecording({
   const trimmedPrice = price.trim()
   let priceError = ''
   if (!trimmedPrice) {
-    priceError = 'Enter a price greater than 0 XLM.'
+    priceError = `Enter a price greater than 0 ${assetSymbol}.`
   } else {
     try {
-      if (parseXlm(trimmedPrice) <= 0n) priceError = 'Enter a price greater than 0 XLM.'
+      if (parseAssetAmount(trimmedPrice, assetSymbol) <= 0n) priceError = `Enter a price greater than 0 ${assetSymbol}.`
     } catch (e) {
-      priceError = e instanceof Error ? e.message : 'Enter a valid XLM price.'
+      priceError = e instanceof Error ? e.message : `Enter a valid ${assetSymbol} price.`
+    }
+  }
+  const selectedAsset = assetSymbol === 'USDC' ? TESTNET_USDC : TESTNET_XLM
+  let treasuryAddress = ''
+  let treasuryError = ''
+  if (useTreasury) {
+    if (!payeeContract.trim() || !payeeMuxId.trim()) {
+      treasuryError = 'Enter a treasury contract (C…) and unsigned 64-bit routing ID, or paste a W-address.'
+    } else {
+      try {
+        treasuryAddress = encodeTreasury(payeeContract.trim(), payeeMuxId.trim())
+      } catch (e) {
+        treasuryError = e instanceof Error ? e.message : 'Enter a valid contract and routing ID.'
+      }
     }
   }
   const hasWindow = Boolean(endDate && Date.parse(endDate + 'T00:00:00Z') > Date.now())
@@ -157,6 +181,10 @@ export function PublishRecording({
     }
     if (priceError) {
       setStepError(priceError)
+      return
+    }
+    if (treasuryError) {
+      setStepError(treasuryError)
       return
     }
     if (!hasWindow) {
@@ -417,7 +445,7 @@ export function PublishRecording({
               />
             </label>
             <label className="pub-field">
-              Price in Testnet XLM
+              Price in Testnet {assetSymbol}
               <span className="pub-price-wrap">
                 <input
                   className="sp-input"
@@ -432,7 +460,7 @@ export function PublishRecording({
                   }}
                 />
                 <span className="pub-unit" aria-hidden="true">
-                  XLM
+                  {assetSymbol}
                 </span>
               </span>
             </label>
@@ -472,6 +500,99 @@ export function PublishRecording({
                 </button>
               </span>
             </label>
+          </div>
+
+          <div className="pub-settlement-controls" style={{ display: 'grid', gap: 12, borderTop: '1px solid var(--border-faint)', paddingTop: 14 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <span style={{ fontSize: 13, fontWeight: 520 }}>Settlement asset</span>
+              <div className="fc-segmented" role="group" aria-label="Settlement asset">
+                {(['XLM', 'USDC'] as const).map((symbol) => (
+                  <button
+                    key={symbol}
+                    type="button"
+                    aria-pressed={assetSymbol === symbol}
+                    onClick={() => {
+                      setStepError('')
+                      setAssetSymbol(symbol)
+                    }}
+                  >
+                    {symbol}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {assetSymbol === 'USDC' && (
+              <p role="note" className="sp-alert sp-alert-warn" style={{ margin: 0 }}>
+                USDC payouts cannot auto-create unfunded classic G-accounts. Fund recipients and add a USDC trustline first.
+              </p>
+            )}
+            <label className="pub-consent" style={{ margin: 0 }}>
+              <input
+                type="checkbox"
+                checked={useTreasury}
+                onChange={(e) => {
+                  setStepError('')
+                  setUseTreasury(e.target.checked)
+                }}
+              />
+              Route payout to a Label / Publisher / PRO treasury (CAP-84 W-address)
+            </label>
+            {useTreasury && (
+              <div className="pub-fields-3">
+                <label className="pub-field">
+                  Treasury contract (C…) or paste W…
+                  <input
+                    className="sp-input sp-mono"
+                    name="payeeContractInput"
+                    spellCheck={false}
+                    autoComplete="off"
+                    placeholder="C… or W…"
+                    value={payeeContract}
+                    onChange={(e) => {
+                      const raw = e.target.value.trim()
+                      setStepError('')
+                      if (raw.startsWith('W')) {
+                        try {
+                          const decoded = decodeTreasury(raw)
+                          setPayeeContract(decoded.contract)
+                          setPayeeMuxId(decoded.id)
+                          return
+                        } catch {
+                          /* Keep raw value so inline validation explains the problem */
+                        }
+                      }
+                      setPayeeContract(raw)
+                    }}
+                  />
+                </label>
+                <label className="pub-field">
+                  Routing ID (u64)
+                  <input
+                    className="sp-input sp-mono"
+                    name="payeeMuxIdInput"
+                    inputMode="numeric"
+                    spellCheck={false}
+                    autoComplete="off"
+                    placeholder="70001"
+                    value={payeeMuxId}
+                    onChange={(e) => {
+                      setStepError('')
+                      setPayeeMuxId(e.target.value.trim())
+                    }}
+                  />
+                </label>
+                <div className="pub-field">
+                  <span>Resolved W-address</span>
+                  {treasuryAddress ? (
+                    <Fingerprint label="Resolved W-address" value={treasuryAddress} />
+                  ) : (
+                    <span className="sp-field-hint" style={{ margin: 0, color: treasuryError ? 'var(--fail)' : undefined }}>
+                      {treasuryError || 'Enter contract and routing ID'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <details className="pub-discovery">
@@ -546,6 +667,11 @@ export function PublishRecording({
         <div className="pub-section-card">
           <input type="hidden" name="artist" value={artist} />
           <input type="hidden" name="price" value={trimmedPrice} />
+          <input type="hidden" name="assetSymbol" value={assetSymbol} />
+          <input type="hidden" name="asset" value={selectedAsset.contractId} />
+          <input type="hidden" name="payeeKind" value={useTreasury ? 'muxed_w' : 'classic_g'} />
+          <input type="hidden" name="payeeAddress" value={useTreasury ? treasuryAddress : ''} />
+          <input type="hidden" name="payeeMuxId" value={useTreasury ? payeeMuxId.trim() : ''} />
           <input type="hidden" name="end" value={endDate} />
           <input type="hidden" name="genre" value={genre} />
           <input type="hidden" name="bpm" value={tempo} />
@@ -712,7 +838,9 @@ export function PublishRecording({
             <div className="pub-listing-meta">
               <div className="pub-listing-row">
                 <strong className="pub-listing-title">{displayTitle || 'Untitled recording'}</strong>
-                <span className="pub-listing-price">{price.trim() ? price.trim() + ' XLM' : '— XLM'}</span>
+                <span className="pub-listing-price">
+                  {price.trim() ? `${price.trim()} ${assetSymbol}` : `— ${assetSymbol}`}
+                </span>
               </div>
               <div className="pub-listing-row">
                 <span className="pub-listing-artist">{artist.trim() || 'Artist credit'}</span>
@@ -743,8 +871,10 @@ export function PublishRecording({
               </span>
             </div>
             <div className="pub-preview-wallet">
-              <span>Payout wallet</span>
-              {walletAccount ? (
+              <span>{useTreasury ? 'Treasury payout' : 'Payout wallet'}</span>
+              {useTreasury && treasuryAddress ? (
+                <Fingerprint label="Treasury W-address" value={treasuryAddress} />
+              ) : walletAccount ? (
                 <Fingerprint label="Payout wallet" value={walletAccount} />
               ) : onConnectWallet ? (
                 <button type="button" className="pub-chip-btn" onClick={onConnectWallet}>

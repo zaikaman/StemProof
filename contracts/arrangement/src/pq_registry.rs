@@ -219,7 +219,7 @@ pub fn pay_v4(
     let sac = soroban_sdk::token::Client::new(e, asset);
     for x in items.iter() {
         if x.payee != *payer {
-            sac.transfer(payer, &x.payee, &i128::from(x.price));
+            sac.transfer(payer, &assets::target(e, &x)?, &i128::from(x.price));
         }
     }
     Ok(())

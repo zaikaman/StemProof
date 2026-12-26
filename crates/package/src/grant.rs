@@ -7,6 +7,10 @@ pub struct Purchase<I = [Item; 3]> {
     pub checkout: Address<true>,
     pub native_sac: Address<true>,
     pub payer: Address<false>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<Address<true>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inline_pq_keys: Vec<Fixed<1312>>,
     pub order_id: Hash,
     pub items: I,
 }
@@ -17,7 +21,17 @@ pub struct Item {
     pub musician: Hash,
     pub source: Hash,
     pub terms: Hash,
-    pub payee: Address<false>,
+    pub payee: Payee,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payee_mux_id: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq_key_id: Option<Hash>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inline_pq_index: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq_sig: Option<Box<Fixed<2420>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wallet_pq_binding_sig: Option<Fixed<64>>,
     pub price: Decimal,
     pub valid_until: Decimal,
     pub min_price: Decimal,
@@ -55,13 +69,31 @@ impl OrderItems for Vec<Item> {
 pub const MAX_LICENSES: usize = 16;
 pub type LicenseOrder = Purchase<Vec<Item>>;
 pub fn public<I: OrderItems>(p: &Purchase<I>) -> Result<(), &'static str> {
+    if !I::MULTI && p.asset.is_some() {
+        return Err("ASSET_MISMATCH");
+    }
     let items = p.items.as_ref();
     if I::MULTI && !(1..=MAX_LICENSES).contains(&items.len()) {
+        return Err("INVALID_ITEMS");
+    }
+    if p.inline_pq_keys.len() > items.len() || (p.asset.is_none() && !p.inline_pq_keys.is_empty()) {
         return Err("INVALID_ITEMS");
     }
     let mut paid_count = 0u8;
     let mut total = 0u64;
     for (i, x) in items.iter().enumerate() {
+        if x.payee.1 != x.payee_mux_id.map(|id| id.0)
+            || (p.asset.is_none() && (x.payee.1.is_some() || x.pq_key_id.is_some()))
+        {
+            return Err("MUXED_PAYEE_MISMATCH");
+        }
+        if x.pq_key_id.is_some() != x.pq_sig.is_some()
+            || x.inline_pq_index.is_some() != x.wallet_pq_binding_sig.is_some()
+            || x.inline_pq_index
+                .is_some_and(|i| x.pq_key_id.is_none() || i as usize >= p.inline_pq_keys.len())
+        {
+            return Err("PQ_MISMATCH");
+        }
         let self_owned = x.payee == p.payer;
         if x.slot as usize != i
             || (self_owned && x.price.0 != 0)
@@ -172,7 +204,7 @@ impl StandingGrantInput {
             native_sac: p.native_sac,
             slot: x.slot,
             musician: x.musician,
-            payee: x.payee,
+            payee: Address(x.payee.0),
             source: x.source,
             min_price: x.min_price,
             allowed_flags: x.allowed_flags,
@@ -219,11 +251,17 @@ impl StandingGrantInput {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RecordingGrant {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<Address<true>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payee_mux_id: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq_key_id: Option<Hash>,
     pub network_id: Hash,
     pub checkout: Address<true>,
     pub native_sac: Address<true>,
     pub musician: Hash,
-    pub payee: Address<false>,
+    pub payee: Payee,
     pub source: Hash,
     pub min_price: Decimal,
     pub allowed_flags: u16,
@@ -240,6 +278,9 @@ impl RecordingGrant {
             native_sac: p.native_sac,
             musician: x.musician,
             payee: x.payee,
+            payee_mux_id: x.payee_mux_id,
+            asset: p.asset,
+            pq_key_id: x.pq_key_id,
             source: x.source,
             min_price: x.min_price,
             allowed_flags: x.allowed_flags,
@@ -250,6 +291,27 @@ impl RecordingGrant {
         }
     }
     pub fn digest(&self) -> Hash {
+        if let Some(asset) = self.asset {
+            return digest::v4(
+                "standing_grant",
+                &[
+                    &self.network_id.0,
+                    &self.checkout.0,
+                    &asset.0,
+                    &self.musician.0,
+                    &self.payee.0,
+                    &digest::optional(self.payee_mux_id.map(|n| n.0.to_be_bytes())),
+                    &self.source.0,
+                    &self.min_price.0.to_be_bytes(),
+                    &self.allowed_flags.to_be_bytes(),
+                    &[self.use_code],
+                    &self.valid_from.0.to_be_bytes(),
+                    &self.valid_until.0.to_be_bytes(),
+                    &self.agreement_digest.0,
+                    &digest::optional(self.pq_key_id.map(|k| k.0)),
+                ],
+            );
+        }
         digest::versioned(
             true,
             "standing_grant",
@@ -271,10 +333,24 @@ impl RecordingGrant {
     }
     pub fn verify(&self, sig: Fixed<64>) -> Result<(), ed25519_dalek::SignatureError> {
         use crate::signatures::{verify, wallet_message};
+        if self.payee.1 != self.payee_mux_id.map(|v| v.0)
+            || (self.asset.is_none() && (self.payee.1.is_some() || self.pq_key_id.is_some()))
+        {
+            return Err(ed25519_dalek::SignatureError::new());
+        }
         let d = self.digest();
+        let legacy_raw_v4 = self.asset.is_some()
+            && self.checkout.encoded()
+                == "CD4T5LJQRQHRWQOW23S3JLBNTAPEVG7B4QUICHUWGGRS4DWREY3G7CW3"
+            && (self.payee.1.is_some() || self.musician.0 != self.payee.0);
+        let use_sep53 = if self.asset.is_some() {
+            !legacy_raw_v4
+        } else {
+            self.payee.1.is_none() && self.musician.0 == self.payee.0
+        };
         verify(
             self.musician,
-            if self.musician.0 == self.payee.0 {
+            if use_sep53 {
                 wallet_message(d, "publish stem")
             } else {
                 d

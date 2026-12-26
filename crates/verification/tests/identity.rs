@@ -72,7 +72,7 @@ fn a_single_trusted_musician_cannot_fill_two_slots() {
 #[test]
 fn self_owned_slot_does_not_mark_distinct_musicians_as_duplicates() {
     let mut m = manifest();
-    m.purchase.items[0].payee = m.purchase.payer;
+    m.purchase.items[0].payee = m.purchase.payer.into();
     let rows = recognize(&m, &snapshot());
     assert!(!rows.iter().any(|f| {
         f["status"] == "fail"
@@ -295,7 +295,7 @@ fn wallet_approvals_bind_action_slot_destination_and_master_offline() {
     let keys = [generate(), generate(), generate()];
     for (item, key) in m.purchase.items.iter_mut().zip(&keys) {
         item.musician = Fixed(key.verifying_key().to_bytes());
-        item.payee = Address(item.musician.0);
+        item.payee = Address(item.musician.0).into();
     }
     let p = m.purchase.clone();
     for (item, key) in m.purchase.items.iter_mut().zip(&keys) {
@@ -307,7 +307,7 @@ fn wallet_approvals_bind_action_slot_destination_and_master_offline() {
         item.grant_signature = Fixed(key.sign(&Sha256::digest(payload)).to_bytes());
         assert!(signatures::verify(item.musician, digest, item.grant_signature).is_err());
         let mut redirected = item.clone();
-        redirected.payee = Address(generate().verifying_key().to_bytes());
+        redirected.payee = Address(generate().verifying_key().to_bytes()).into();
         assert!(signatures::verify_standing_grant(&p, &redirected).is_err());
     }
     signatures::verify_standing_grants(&m.purchase).unwrap();
@@ -355,7 +355,7 @@ fn self_owned_slots_pass_recognition_while_external_duplicates_fail() {
     // 1 self-owned slot (slot 0 musician & payee equal payer) passes recognition cleanly.
     let payer_key = stemproof_package::scalars::Fixed(m.purchase.payer.0);
     m.purchase.items[0].musician = payer_key;
-    m.purchase.items[0].payee = m.purchase.payer;
+    m.purchase.items[0].payee = m.purchase.payer.into();
     m.purchase.items[0].price.0 = 0;
     let one_self = recognize(&m, &p);
     assert_eq!(one_self.len(), 4);
@@ -363,7 +363,7 @@ fn self_owned_slots_pass_recognition_while_external_duplicates_fail() {
 
     // 2 self-owned slots (slot 0 & slot 1) with distinct source digests also pass recognition.
     m.purchase.items[1].musician = payer_key;
-    m.purchase.items[1].payee = m.purchase.payer;
+    m.purchase.items[1].payee = m.purchase.payer.into();
     m.purchase.items[1].price.0 = 0;
     m.purchase.items[1].source.0[0] ^= 1;
     let two_self = recognize(&m, &p);

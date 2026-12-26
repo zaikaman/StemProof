@@ -244,6 +244,7 @@ export async function runAdditiveMigrations(
       if (options.preCheck) {
         await options.preCheck(tx)
       }
+      await tx`select set_config('stemproof.migration_target', ${target}, true)`
       await tx.unsafe(migration.sql)
       await tx`
         insert into schema_migrations (name, sha256, target)

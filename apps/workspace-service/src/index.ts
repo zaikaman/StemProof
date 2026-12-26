@@ -56,7 +56,7 @@ async function init() {
   await verifyBucketIdentity(r2, Bucket, config.identity, { initialize: config.initializeIdentity })
   await verifyDatabaseIdentity(sql, config.identity, { initialize: config.initializeIdentity })
   const storage = r2Storage(r2, Bucket, config.identity)
-  await ensureCatalogSchema(sql)
+  await ensureCatalogSchema(sql, config.network)
   if (config.network === 'testnet') {
     await seedDefaultStems(sql, storage, config.network)
   }

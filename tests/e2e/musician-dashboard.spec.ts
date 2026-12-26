@@ -56,7 +56,7 @@ test('musician can publish and unlist a recording while historical payouts and o
     await expect(page.getByRole('button', { name: 'Edit profile' })).toHaveCount(0)
     await page.getByRole('table',{name:'Sales history'}).locator('summary').click()
     const csv=page.waitForEvent('download')
-    await page.getByText('Export payouts CSV').click()
+    await page.getByText('Export XLM CSV').click()
     const rows=readFileSync(await (await csv).path(),'utf8')
     expect(rows).toContain(transactionHash)
     expect(rows).toContain(payouts[1]!.priceStroops)

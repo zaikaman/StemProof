@@ -93,7 +93,7 @@ describe('report model', () => {
       { label: 'Use at', text: new Date(Number(clean.report.context.useAt) * 1000).toISOString() },
     ])
     expect(model.sections[2]!.fields).toContainEqual({ label: 'Backup used', text: 'No' })
-    expect(model.sections[2]!.fields.some(f => f.label === 'Slot 0 amount')).toBe(true)
+    expect(model.sections[3]!.fields.some(f => f.label === 'Slot 0 amount')).toBe(true)
     expect(model.sections[5]!.fields.some(f => f.label === 'Agreement status' && f.text === 'Verified signature and commitment')).toBe(true)
     expect(model.sections[4]!.fields.some(f => f.label === 'Detail')).toBe(true)
     expect(await snapshot(clean)).toEqual(expect.objectContaining({
@@ -157,10 +157,28 @@ describe('report model', () => {
     const payments = model.sections[3]!.fields
     expect(payments[0]!.text).toBe(clean.manifest!.purchase.networkId)
     expect(payments[1]!.text).toBe(clean.manifest!.edition.transactionHash)
-    expect(model.sections[2]!.fields.filter(f => f.label.endsWith('amount')).map(f => f.text))
+    expect(payments.filter(f => f.label.endsWith('amount')).map(f => f.text))
       .toEqual(clean.manifest!.purchase.items.map(item => item.price + ' stroops'))
-    expect(model.sections[2]!.fields.filter(f => f.label === 'Payee').map(f => f.text))
+    expect(payments.filter(f => f.label === 'Payee').map(f => f.text))
       .toEqual(clean.manifest!.purchase.items.map(item => item.payee))
+  })
+
+  test('snapshots certified manifest-free USDC transfers with CAP-84 routing IDs', async () => {
+    const usdcAsset = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'
+    const review: Review = { report: structuredClone(clean.report), manifest: null }
+    review.report.context.asset = usdcAsset
+    review.report.context.assetSymbol = 'USDC'
+    review.report.context.payeeMuxIds = ['70001']
+    review.report.context.transfers = [{ payee: 'WTEST', stroops: '10000', payeeMuxId: '70001' }]
+    review.report.findings = [
+      { check: 'settlement', target: 'order', status: 'pass', reason: 'TRANSFERS_MATCH', detail: '', expected: null, actual: null },
+    ]
+    const model = await snapshot(review)
+    const payments = model.sections[3]!
+    expect(payments.title).toBe('Matched payments')
+    expect(payments.fields).toContainEqual({ label: 'Settlement asset', text: `USDC (${usdcAsset})` })
+    expect(payments.fields).toContainEqual({ label: 'Transfer 1 amount', text: '10000 USDC base units' })
+    expect(payments.fields).toContainEqual({ label: 'Treasury routing ID', text: '70001' })
   })
 })
 

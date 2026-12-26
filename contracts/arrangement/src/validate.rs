@@ -11,7 +11,12 @@ pub fn items(e: &Env, payer: &Address, items: &Vec<StandingItem>) -> Result<(), 
     let mut paid_count = 0u32;
     let mut total = 0u64;
     for (i, x) in items.iter().enumerate() {
+        #[cfg(not(any(test, feature = "v4-pq")))]
         hash::account(&x.payee)?;
+        #[cfg(any(test, feature = "v4-pq"))]
+        if hash::account(&x.payee).is_err() {
+            hash::contract_id(&x.payee)?;
+        }
         let self_owned = x.payee == *payer;
         if x.slot != i as u32
             || x.allowed_flags > MAX_ALLOWED_FLAGS
@@ -86,6 +91,7 @@ pub fn items_v4(
 ) -> Result<(), Error> {
     let mut v3 = Vec::new(e);
     for x in items.iter() {
+        assets::target(e, &x)?;
         v3.push_back(x.as_v3());
     }
     self::items(e, payer, &v3)
@@ -109,11 +115,9 @@ pub fn grants_v4(
                 .ed25519_verify(&x.musician, &message, &x.grant_signature);
             pd
         } else {
-            let message = if hash::account(&x.payee)? == x.musician {
-                hash::wallet_grant(e, &digest)
-            } else {
-                digest.clone().into()
-            };
+            // All v4 public grants (including delegated CAP-84 W-address treasury grants)
+            // verify the SEP-53 wallet message so browser wallets can sign safely without raw keys.
+            let message = hash::wallet_grant(e, &digest);
             e.crypto()
                 .ed25519_verify(&x.musician, &message, &x.grant_signature);
             digest

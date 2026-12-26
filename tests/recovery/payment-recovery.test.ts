@@ -81,7 +81,7 @@ const v3CatalogFixture = JSON.parse(readFileSync('tests/setup/archived-recording
 
 const WEBHOOK_DEST = 'a'.repeat(64)
 
-function makeAdapter(db: PGlite, connection: Pick<PGlite, 'query'>): Sql {
+function makeAdapter(db: PGlite, connection: Pick<PGlite, 'query' | 'exec'>): Sql {
   function serialize(strings: string[], values: unknown[], params: unknown[] = []): string {
     let text = ''
     for (let i = 0; i < strings.length; i++) {
@@ -135,6 +135,7 @@ function makeAdapter(db: PGlite, connection: Pick<PGlite, 'query'>): Sql {
       }
     },
     {
+      unsafe: (statement: string) => connection.exec(statement),
       file: (path: string) => db.exec(readFileSync(path, 'utf8')),
       begin: (fn: (tx: Sql) => Promise<unknown>) => db.transaction((tx) => fn(makeAdapter(db, tx))),
     },

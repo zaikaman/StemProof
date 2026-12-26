@@ -1,5 +1,5 @@
 import { SleevePrint } from '@stemproof/ui'
-import { formatXlm } from '../orders/money'
+import { formatAssetWithSymbol, type AssetSymbol } from '../orders/money'
 import { duration } from '../timeline/units'
 import './license.css'
 
@@ -26,10 +26,11 @@ export function LicenseFace({ campaign, client, frames, recordings, recuts, recu
   )
 }
 
-export function PayoutTotal({ amounts, total, label }: {
+export function PayoutTotal({ amounts, total, label, assetSymbol = 'XLM' }: {
   amounts: { slot: number; priceStroops: string }[]
   total: bigint | undefined
   label: string
+  assetSymbol?: AssetSymbol
 }) {
   return (
     <div className="license-sum">
@@ -42,7 +43,7 @@ export function PayoutTotal({ amounts, total, label }: {
       )}
       <div aria-live="polite">
         {label}
-        <strong>{total === undefined ? 'Total unavailable' : formatXlm(total) + ' XLM'}</strong>
+        <strong>{total === undefined ? 'Total unavailable' : formatAssetWithSymbol(total, assetSymbol)}</strong>
       </div>
     </div>
   )

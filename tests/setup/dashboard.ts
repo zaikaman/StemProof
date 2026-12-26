@@ -11,11 +11,12 @@ type Snapshot = { data: ArrayBuffer; files: Map<string, Uint8Array> }
 
 const snapshots = new Map<SeedMode, Promise<Snapshot>>()
 
-function makeAdapter(db: PGlite, connection: Pick<PGlite, 'query'>): Sql {
+function makeAdapter(db: PGlite, connection: Pick<PGlite, 'query' | 'exec'>): Sql {
   const query = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const statement = strings.reduce((out, part, i) => out + '$' + i + part)
     return (await connection.query(statement, values)).rows
   }
+  query.unsafe = (statement: string) => connection.exec(statement)
   query.file = (path: string) => db.exec(readFileSync(path, 'utf8'))
   query.begin = (fn: (tx: Sql) => Promise<unknown>) => db.transaction(tx => fn(makeAdapter(db, tx)))
   return query as unknown as Sql

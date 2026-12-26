@@ -14,7 +14,8 @@ import {
   toggleStemInCollection,
   type StemCollection,
 } from '../marketplace/favorites'
-import { parseXlm } from '../orders/money'
+import { assetSymbolFor } from './rules'
+import { parseAssetAmount, type AssetSymbol } from '../orders/money'
 import { isPreviewOnly } from './api'
 import { editRights, packName, previewUrl, type Listing } from './arrangement'
 import { RecordingRow } from './RecordingRow'
@@ -48,6 +49,7 @@ export function Catalog({
   const [playing, play] = useState('')
   const [error, report] = useState('')
   const [stereo, setStereo] = useState(false)
+  const [assetFilter, setAssetFilter] = useState<'ALL' | AssetSymbol>('ALL')
   const [genre, style] = useState('')
   const [key, tune] = useState('')
   const [bpm, tempo] = useState('')
@@ -71,7 +73,7 @@ export function Catalog({
   let priceInvalid = false
   if (trimmedPrice) {
     try {
-      maxStroops = parseXlm(trimmedPrice)
+      maxStroops = parseAssetAmount(trimmedPrice, assetFilter === 'USDC' ? 'USDC' : 'XLM')
     } catch {
       priceInvalid = true
     }
@@ -86,13 +88,14 @@ export function Catalog({
         (!group || group.stemIds.includes(r.id)) &&
         (!saved || favorites.includes(r.id)) &&
         (!stereo || r.channels === 2) &&
+        (assetFilter === 'ALL' || assetSymbolFor(r.grant) === assetFilter) &&
         (!trimmedPrice || priceInvalid || r.grant.payee === account || BigInt(r.grant.minPrice) <= maxStroops!) &&
         (rights & r.grant.allowedFlags) === rights,
     )
     .filter((r) => [r.title, r.artistName, r.genre, r.musicalKey, ...(r.tags ?? [])].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
   const catalogPage = usePagination(matches, {
     defaultPageSize: 8,
-    resetKey: [pack, search, stereo, genre, key, bpm, price, rights, saved, collection].join('|'),
+    resetKey: [pack, search, stereo, assetFilter, genre, key, bpm, price, rights, saved, collection].join('|'),
   })
   useEffect(
     () => () => {
@@ -211,7 +214,20 @@ export function Catalog({
           </label>
         </div>
         <label>
-          Maximum XLM
+          Currency
+          <select
+            className="sp-input"
+            aria-label="Currency"
+            value={assetFilter}
+            onChange={(e) => setAssetFilter(e.target.value as 'ALL' | AssetSymbol)}
+          >
+            <option value="ALL">All currencies</option>
+            <option value="XLM">XLM</option>
+            <option value="USDC">USDC</option>
+          </select>
+        </label>
+        <label>
+          Maximum {assetFilter === 'USDC' ? 'USDC' : 'XLM'}
           <input
             className="sp-input"
             type="text"
@@ -221,7 +237,11 @@ export function Catalog({
             onChange={(e) => max(e.target.value)}
           />
         </label>
-        {priceInvalid && <span role="status" className="sg-field-error">Enter a valid XLM limit.</span>}
+        {priceInvalid && (
+          <span role="status" className="sg-field-error">
+            Enter a valid {assetFilter === 'USDC' ? 'USDC' : 'XLM'} limit.
+          </span>
+        )}
       </details>
       {error && <p role="alert">{error}</p>}
       {selected.length >= 16 && <p>All 16 licenses are in use. Remove a recording to add another.</p>}

@@ -7,7 +7,8 @@ import { purchase } from '../../../fixtures/receipts/a/order.json'
 import { contractKeys, resolveProfile } from './network.ts'
 import { TESTNET_IDENTITY } from './identity.ts'
 const TESTNET = resolveProfile(TESTNET_IDENTITY.epoch)
-import { broadcast, checkFunding, simulate } from './simulate.ts'
+import { TESTNET_USDC, encodeTreasury, decodeTreasury, payoutTarget } from './assets.ts'
+import { broadcast, checkFunding, simulate, preflight } from './simulate.ts'
 import { inspect } from './inspect.ts'
 
 const server = vi.hoisted(() => ({
@@ -245,5 +246,27 @@ test('broadcast classifies distinct RPC send outcomes without retrying', async (
     })
   } finally {
     vi.useRealTimers()
+  }
+})
+
+test('only native XLM can create a classic account and fees stay in XLM', () => {
+  const fresh = purchase.items.map(() => true)
+  const usdc = { ...purchase, asset: TESTNET_USDC.contractId }
+  const funds = { assetAvailable: 100000000n }
+  expect(() => preflight(purchase, fresh, 100000000n, 5000000n, 100n)).not.toThrow()
+  expect(() => preflight(usdc, fresh, 100n, 5000000n, 100n, funds)).toThrow(/USDC/)
+  expect(() => preflight(usdc, fresh.map(() => false), 100n, 5000000n, 100n, funds)).not.toThrow()
+  expect(() => preflight({ ...usdc, items: purchase.items.map(i => ({ ...i, asset: purchase.nativeSac })) },
+    fresh, 100n, 5000000n, 100n, funds)).toThrow(/Mixed/)
+})
+
+test('W routing is lossless and rejects different or noncanonical IDs', () => {
+  for (const id of ['0', '18446744073709551615']) {
+    const w = encodeTreasury(purchase.checkout, id)
+    expect(decodeTreasury(w)).toEqual({ contract: purchase.checkout, id })
+    expect(() => payoutTarget(w, '1')).toThrow(/MUXED_PAYEE_MISMATCH/)
+  }
+  for (const id of ['01', '-1', '18446744073709551616']) {
+    expect(() => encodeTreasury(purchase.checkout, id)).toThrow()
   }
 })

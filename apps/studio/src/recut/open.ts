@@ -14,6 +14,10 @@ type Context = {
   recipientId: string
   campaignId: string
   policyDate: string
+  asset?: string | null
+  assetSymbol?: string | null
+  payeeMuxIds?: (string | null)[] | null
+  pqKeyIds?: string[] | null
 }
 type Range = [number, number]
 type Ranges = { pcm: Range; sidecar: boolean; sources: Range[]; proof: Range }

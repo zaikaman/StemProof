@@ -1,10 +1,20 @@
 import { termsDigest } from '@stemproof/generated/stemproof.js'
+import { TESTNET_USDC } from '@stemproof/stellar'
 import type { Stem } from './api'
-import { totalStroops } from '../orders/money'
+import { totalStroops, type AssetSymbol } from '../orders/money'
 import type { Arrangement } from '../orders/project'
 
 const encJson = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 const toHex = (bytes: Uint8Array) => Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')
+
+export function assetSymbolFor(input?: { asset?: string | null | undefined; nativeSac?: string | null | undefined }): AssetSymbol {
+  if (input?.asset && input.asset === TESTNET_USDC.contractId) return 'USDC'
+  return 'XLM'
+}
+
+export function hasMixedAssets(stems: readonly { grant: { asset?: string | null | undefined; nativeSac?: string | null | undefined } }[]): boolean {
+  return new Set(stems.map((s) => assetSymbolFor(s.grant))).size > 1
+}
 
 export function isSelfOwned(stem: { grant: { payee: string } }, payer?: string): boolean {
   return Boolean(payer && stem.grant.payee === payer)
@@ -51,6 +61,9 @@ export function pricingSummary(stems: readonly Pick<Stem, 'grant'>[], payer?: st
 
 export function selectionWarnings(stems: readonly Pick<Stem, 'grant'>[], payer?: string): string[] {
   const messages: string[] = []
+  if (hasMixedAssets(stems)) {
+    messages.push('Mixed currencies (XLM and USDC). Swap recordings so every stem uses one currency.')
+  }
   if (new Set(stems.map((s) => s.grant.source)).size !== stems.length) {
     messages.push('Choose three different recordings.')
   }
