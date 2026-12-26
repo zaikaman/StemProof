@@ -12,7 +12,7 @@ const Workspace = lazy(loadWorkspace)
 
 type SiteRoute = 'landing' | 'review' | 'verify' | 'studio' | 'listen' | 'brief' | 'developers'
 
-const studioHashes = new Set(['#studio', '#projects', '#campaigns', '#library', '#marketplace', '#publish', '#dashboard', '#orders', '#editor'])
+const studioHashes = new Set(['#supervisor', '#studio', '#projects', '#campaigns', '#library', '#marketplace', '#publish', '#dashboard', '#orders', '#editor'])
 
 function baseHash(hash: string): string {
   return hash.split('?')[0] ?? hash
@@ -51,6 +51,7 @@ function pageTitle(route: SiteRoute, hash: string): string {
   if (route === 'listen') return 'StemProof guided demo'
   if (route === 'brief') return 'StemProof campaign brief'
   if (route === 'studio') {
+    if (hash === '#supervisor') return 'StemProof Supervisor'
     if (hash === '#marketplace') return 'StemProof marketplace'
     if (hash === '#dashboard') return 'StemProof musician dashboard'
     if (hash === '#publish') return 'StemProof publish'

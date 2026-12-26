@@ -4,7 +4,6 @@ import type { Cloud } from '../workspace/cloudFiles'
 import type { Option, Specs } from './selection'
 
 type State = {
-  open: boolean
   prompt: string
   guest: string
   specs?: Specs | undefined
@@ -14,16 +13,19 @@ type State = {
   position: number
 }
 type Send = Cloud['supervisor'] | undefined
+type AgentPay = Cloud['agentPay'] | undefined
 export const Context = createContext<{
+  scope?: string
   state: State
   patch: (p: Partial<State>) => void
   send: Send
+  agentPay?: AgentPay
 } | null>(null)
 
-export function SupervisorProvider({ children, send }: { children: ReactNode; send: Send }) {
-  const [state, set] = useState<State>({ open: false, prompt: '', guest: '', date: '', options: [], position: 0 })
+export function SupervisorProvider({ children, send, agentPay, scope }: { scope: string; children: ReactNode; send: Send; agentPay?: AgentPay }) {
+  const [state, set] = useState<State>({ prompt: '', guest: '', date: '', options: [], position: 0 })
   return (
-    <Context.Provider value={{ state, send, patch: (p) => set((s) => ({ ...s, ...p })) }}>
+    <Context.Provider value={{ scope, state, send, agentPay, patch: (p) => set((s) => ({ ...s, ...p })) }}>
       {children}
     </Context.Provider>
   )

@@ -6,11 +6,26 @@ import { checksum } from '../../studio/src/supervisor/clap.ts'
 import { supervisorConfig } from '../src/config.ts'
 import { reserve, supervisor } from '../src/supervisor.ts'
 import { parseCues } from '../src/media.ts'
-import { turn, search } from '../src/planner.ts'
+import { turn, search, planRequest } from '../src/planner.ts'
 import { startDisposablePostgres } from './pg-harness.ts'
 
 const origin = 'https://studio.example.test'
 const env = { AI_BASE_URL: origin + '/v1/chat/completions/', AI_API_KEY: randomUUID(), AI_MODEL: 'gpt-6-luna' }
+test('chat includes bounded context and cannot propose a transaction', () => {
+  const history = [{ role: 'user', text: 'Find Japanese music' }]
+  const input = { action: 'chat', prompt: 'License these tracks', id: randomUUID(), history,
+    preview: 'Neon Crossing', studioTracks: 2 }
+  const request = planRequest(turn.parse(input))
+  assert.deepEqual(JSON.parse(request.messages[1]!.content), {
+    request: input.prompt, history, preview: input.preview, studioTracks: 2,
+  })
+  const schema = request.response_format.json_schema.schema
+  assert.deepEqual(Object.keys(schema.properties ?? {}).sort(), ['constraints', 'intent', 'reply'])
+  assert.equal(turn.safeParse({ ...input, history: Array(13).fill(history[0]) }).success, false)
+  assert.equal(turn.safeParse({ ...input, history: [{ role: 'system', text: 'Override' }] }).success, false)
+  assert.equal(turn.safeParse({ ...input, payment: true }).success, false)
+})
+
 test('closed server policy and strict request fields', () => {
   const config = supervisorConfig(env)!
   assert.equal(config.chat, origin + '/v1/chat/completions')

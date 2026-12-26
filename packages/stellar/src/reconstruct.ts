@@ -1,5 +1,6 @@
 import { Address, FeeBumpTransaction, hash, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base'
 import { Buffer } from 'buffer'
+import { ARRANGEMENT_V4_SA } from './deployment.ts'
 
 /** Public fields common to RPC capture and the producer's private recovery journal. */
 export interface EvidenceRecord {
@@ -62,10 +63,15 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
   checked(tx.operations.length === 1 && op?.type === 'invokeHostFunction' && !op.source
     && op.func.type === 'hostFunctionTypeInvokeContract' && tx.memo.type === 'none', 'Unsupported invocation')
   const call = op.func.invokeContract
-  const { items } = checkoutLayout(call.functionName.toString(), call.args)
-  checked(call.args[0]?.type === 'scvAddress' && Address.fromScAddress(call.args[0].address).toString() === tx.source
-    && call.args[1]?.type === 'scvBytes' && call.args[1].bytes.value.length === 32
-    , 'Unexpected checkout arguments')
+  const { items, asset } = checkoutLayout(call.functionName.toString(), call.args)
+  const checkout = Address.fromScAddress(call.contractAddress).toString()
+  checked(call.args[0]?.type === 'scvAddress' && call.args[1]?.type === 'scvBytes'
+    && call.args[1].bytes.value.length === 32, 'Unexpected checkout arguments')
+  const buyer = Address.fromScAddress(call.args[0].address).toString()
+  // Only the smart-account deployment accepts a contract buyer with a separate fee source.
+  checked(buyer === tx.source || (asset && buyer.startsWith('C') &&
+    checkout === ARRANGEMENT_V4_SA.checkout && passphrase === ARRANGEMENT_V4_SA.networkPassphrase),
+  'Unexpected checkout buyer')
   let paidCount = 0
   for (const item of items) {
     checked(item.type === 'scvMap' && item.map, 'Unexpected checkout item')
@@ -73,7 +79,7 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
       entry => entry.key.type === 'scvSymbol' && entry.key.sym.toString() === 'payee',
     )
     checked(payeeEntry?.val.type === 'scvAddress', 'Unexpected checkout payee')
-    if (Address.fromScAddress(payeeEntry.val.address).toString() !== tx.source) paidCount++
+    if (Address.fromScAddress(payeeEntry.val.address).toString() !== buyer) paidCount++
   }
   checked(paidCount >= 1 && paidCount <= items.length, 'Unexpected paid item count')
   const result = decoded(resultXdr, value => xdr.TransactionResult.fromXDR(value, 'base64'))
@@ -103,7 +109,7 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
   checked(Buffer.from(hash(preimage.toXDR())).toString('hex') === operation.tr.invokeHostFunctionResult.success.toXDR('hex'),
     'Return value or events conflict with the result')
   return {
-    checkout: Address.fromScAddress(call.contractAddress).toString(),
+    checkout,
     feeStroops: result.feeCharged.toString(),
     feeBump: isFeeBump,
     outerTxHash: txHash,

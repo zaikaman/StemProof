@@ -1,14 +1,31 @@
+import { verifyAgentReceipt } from './agentReceipt.ts'
 import { supervisor } from './supervisor.ts'
 import { supervisorConfig, verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
-import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 import type postgres from 'postgres'
+import * as wasm from '../../../generated/stemproof.js'
 import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
+import { createV4SaCatalog, type V4SaCatalog } from './catalogV4Sa.ts'
 import { hostedReceipts } from './hostedReceipts.ts'
 import { mountAuthNonceRoutes } from './authNonce.ts'
 import { pqKeysRoutes } from './pqKeys.ts'
 import { smartAccountRoutes } from './smartAccounts.ts'
+import { agentPayRoutes } from './agentPay.ts'
 import { readOnChainPqKey } from '../../../packages/stellar/src/pqTx.ts'
 import { readOnChainBudget, readOnChainDelegate } from '../../../packages/stellar/src/smartAccountWallet.ts'
+import { verifyOnChainDelegatedSettlement } from '../../../packages/stellar/src/smartAccountTx.ts'
+
+async function readChainCounters(smartAccount: string, asset: string, delegatePubkey: string) {
+  try {
+    const [budget, grant] = await Promise.all([
+      readOnChainBudget(smartAccount, asset, ARRANGEMENT_V4_SA),
+      readOnChainDelegate(smartAccount, delegatePubkey, ARRANGEMENT_V4_SA),
+    ])
+    return budget && grant ? { account: budget.spent, delegate: grant.spent, active: grant.active } : null
+  } catch {
+    return null
+  }
+}
 
 export interface WorkspaceOptions {
   network?: 'testnet' | 'mainnet'
@@ -54,14 +71,20 @@ export async function workspace(
     if (!/^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(url.pathname)) return c.notFound()
     return historical.fetch(new Request(url, c.req.raw))
   })
-  app.route('/api/v3/supervisor', supervisor(sql, origin, supervisorConfig(), signal))
-  mountPqRoutes(app, sql, origin, options.identity)
+  const v4SaCollector = await hostedReceipts(sql, origin, signal, { profile: ARRANGEMENT_V4_SA.epoch, checkout: ARRANGEMENT_V4_SA.checkout }, options.identity)
+  const v4SaCatalog = shouldSeed ? createV4SaCatalog() : undefined
+  app.route('/api/v3/supervisor', supervisor(sql, origin, supervisorConfig(), signal, {
+    readChainCounters,
+    networkId: options.identity?.networkId ?? ARRANGEMENT_V4_PQ.networkId,
+  }))
+  mountPqRoutes(app, sql, origin, options.identity, v4SaCatalog, v4SaCollector)
   app.all('/api/v3/*', c => {
     const url = new URL(c.req.url)
     url.pathname = url.pathname.replace('/api/v3/', '/api/v2/')
     return arrangements.fetch(new Request(url, c.req.raw))
   })
   const collectors = new Map<string, typeof collector>([
+    [ARRANGEMENT_V4_SA.epoch, v4SaCollector],
     [ARRANGEMENT_ASSETS.epoch, assetCollector],
     [TESTNET.epoch, collector], [ARRANGEMENT.epoch, newCollector], [previous.epoch, historicalCollector],
   ])
@@ -69,7 +92,14 @@ export async function workspace(
   return app
 }
 
-export function mountPqRoutes(app: ReturnType<typeof catalog>, sql: postgres.Sql, origin: string, identity?: EnvironmentIdentity) {
+export function mountPqRoutes(
+  app: ReturnType<typeof catalog>,
+  sql: postgres.Sql,
+  origin: string,
+  identity?: EnvironmentIdentity,
+  v4SaCatalog?: V4SaCatalog,
+  v4SaCollector?: Awaited<ReturnType<typeof hostedReceipts>>,
+) {
   const pqScope = {
     origin,
     networkId: identity?.networkId ?? ARRANGEMENT_V4_PQ.networkId,
@@ -103,6 +133,145 @@ export function mountPqRoutes(app: ReturnType<typeof catalog>, sql: postgres.Sql
         return Boolean(grant && grant.active === expectedActive)
       } catch {
         return false
+      }
+    },
+  }))
+  app.route('/api/v4/agent-pay', agentPayRoutes(sql, {
+    scope: pqScope,
+    checkoutContract: ARRANGEMENT_V4_SA.checkout,
+    nativeSac: ARRANGEMENT_V4_SA.nativeSac,
+    v4SaEpoch: ARRANGEMENT_V4_SA.epoch,
+    ...(v4SaCatalog ? { v4SaCatalog } : {}),
+    ...(v4SaCollector
+      ? {
+          registerReceipt: async (txHash: string) => {
+            const res = await v4SaCollector.fetch(
+              new Request(`${origin}/v1/receipts/${ARRANGEMENT_V4_SA.epoch}/${txHash}`, {
+                method: 'PUT',
+                headers: { Origin: origin },
+              }),
+            )
+            if (!res.ok) return { state: 'pending_rpc', reason: `HTTP ${res.status}` }
+            const data = (await res.json().catch(() => ({}))) as { state?: string; reason?: string }
+            return { state: data.state ?? 'pending_rpc', ...(data.reason ? { reason: data.reason } : {}) }
+          },
+          getReceiptBundle: async (txHash: string) => {
+            let statusRes = await v4SaCollector.fetch(
+              new Request(`${origin}/v1/receipts/${ARRANGEMENT_V4_SA.epoch}/${txHash}`, {
+                headers: { Origin: origin },
+              }),
+            )
+            if (statusRes.status === 404) {
+              statusRes = await v4SaCollector.fetch(
+                new Request(`${origin}/v1/receipts/${ARRANGEMENT_V4_SA.epoch}/${txHash}`, {
+                  method: 'PUT',
+                  headers: { Origin: origin },
+                }),
+              )
+            }
+            if (!statusRes.ok) return { state: 'pending_rpc' }
+            const statusData = (await statusRes.json().catch(() => ({}))) as {
+              state?: string
+              ledger?: number
+              reason?: string
+            }
+            const state = statusData.state ?? 'pending_rpc'
+            if (state !== 'available') {
+              return {
+                state,
+                ...(statusData.ledger ? { ledger: statusData.ledger } : {}),
+                ...(statusData.reason ? { reason: statusData.reason } : {}),
+              }
+            }
+            const proofRes = await v4SaCollector.fetch(
+              new Request(`${origin}/v1/receipts/${ARRANGEMENT_V4_SA.epoch}/${txHash}/bundle`, {
+                headers: { Origin: origin },
+              }),
+            )
+            if (!proofRes.ok) return { state: 'waiting_archive' }
+            const bundle = Buffer.from(await proofRes.arrayBuffer())
+            return {
+              state: 'available',
+              bundle,
+              ...(statusData.ledger ? { ledger: statusData.ledger } : {}),
+            }
+          },
+          verifyDeliverableFromReceipt: async ({ txHash, bundle, stemId, smartAccount, delegatePubkey, challenge }) => {
+            const [record] = await sql<{ envelope: string; ledger: number; campaign_id: string }[]>`
+              select capture::jsonb->>'envelopeXdr' as envelope, ledger, sa.campaign_id from receipt_jobs r
+              join campaign_smart_accounts sa on sa.contract_id = ${smartAccount}
+              where r.profile = ${ARRANGEMENT_V4_SA.epoch} and r.hash = ${txHash} and r.state = 'available'
+            `
+            let items: ReturnType<typeof verifyAgentReceipt>
+            try {
+              if (!record) throw Error('MISSING_CAPTURE')
+              items = verifyAgentReceipt(record.envelope, txHash, record.ledger, bundle, smartAccount, delegatePubkey, record.campaign_id, challenge)
+            } catch (error) {
+              const detail = error instanceof Error ? error.message : String(error)
+              const findings = [{ check: 'settlement', code: 'INVALID_RECEIPT', status: 'fail', detail }]
+              return { overall: 'fail', exitCode: 1, findings, raw: { schema: 'stemproof/review/2', overall: 'fail', checks: findings } }
+            }
+            const findings = [{
+              check: 'settlement', code: 'CHECKOUT_V4_SETTLED', status: 'pass',
+              detail: 'Verified ' + items.length + ' payout(s) in ledger ' + record!.ledger + ' for ' + smartAccount.slice(0, 8) + '…',
+            }]
+            for (const line of items) {
+              const offering = v4SaCatalog?.findById(line.source)
+              if (!offering || !v4SaCatalog || (!challenge.items && offering.title !== stemId) ||
+                  offering.grant.agreementDigest !== line.agreementDigest || offering.grant.minPrice !== line.price) {
+                findings.push({ check: 'evidence', code: 'OFFERING_NOT_FOUND', status: 'fail', detail: 'Recording or terms differ from the signed order.' })
+                continue
+              }
+              try {
+                const wav = v4SaCatalog.readWav(line.source)
+                if (!wav) throw Error('WAV_MISSING')
+                const match = JSON.parse(wasm.importRecording(wav)).digest === line.source
+                findings.push({ check: 'audio', code: match ? 'PCM_MATCH' : 'SOURCE_MISMATCH',
+                  status: match ? 'pass' : 'fail', detail: offering.title + (match ? ' matches the signed recording.' : ' differs from the signed recording.') })
+              } catch (error) {
+                const missing = error instanceof Error && (error.message === 'WAV_MISSING' || 'code' in error)
+                findings.push({ check: 'audio', code: missing ? 'WAV_MISSING' : 'INVALID_WAV',
+                  status: missing ? 'unknown' : 'fail', detail: offering.title + (missing ? ' is unavailable.' : ' could not be decoded.') })
+              }
+            }
+            findings.push({ check: 'challenge_binding', code: 'CHALLENGE_MATCH', status: 'pass',
+              detail: 'The signed order matches the campaign, price and recipients.' })
+            const overall = findings.some(f => f.status === 'fail') ? 'fail' : findings.some(f => f.status === 'unknown') ? 'unknown' : 'pass'
+            return {
+              overall,
+              exitCode: overall === 'pass' ? 0 : overall === 'unknown' ? 2 : 1,
+              findings,
+              raw: {
+                schema: 'stemproof/review/2',
+                overall,
+                checks: findings,
+              },
+            }
+          },
+        }
+      : {}),
+    readChainCounters,
+    verifySettlementProof: async (proof, challenge, smartAccount) => {
+      if (!smartAccount) return { ok: false, error: 'Missing smartAccount for settlement verification.' }
+      try {
+        return await verifyOnChainDelegatedSettlement(
+          proof.txHash,
+          {
+            smartAccount,
+            asset: challenge.asset,
+            payee: challenge.payee,
+            amountUnits: challenge.amountUnits,
+            checkout: challenge.checkout,
+            orderDigest: challenge.orderDigest,
+            ...(challenge.items && { items: challenge.items }),
+          },
+          ARRANGEMENT_V4_SA,
+        )
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'On-chain settlement lookup failed.',
+        }
       }
     },
   }))

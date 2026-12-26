@@ -6,7 +6,6 @@ import {
   IconPause,
   IconPlay,
   IconUpload,
-  SoundField,
   StatusBadge,
   Wave,
   formatAudioTime,
@@ -18,6 +17,7 @@ import {
   encodeTreasury,
 } from '@stemproof/stellar'
 import { formats } from './audioConvert'
+import { StartSignal } from '../StartSignal'
 import { formatDb } from '../audio/levels'
 import { parseAssetAmount, type AssetSymbol } from '../orders/money'
 import { RecordingCover } from './RecordingCover'
@@ -121,6 +121,7 @@ export function PublishRecording({
     if (detected.musicalKey) setKey(detected.musicalKey)
   })
   const ready = prepared?.file
+  const starting = layout === 'page' && currentStage === 'audio' && !prepared && !original
 
   function goToStage(next: PublishStage) {
     if (next !== 'audio' && audioRef.current && !audioRef.current.paused) {
@@ -228,7 +229,7 @@ export function PublishRecording({
                 </div>
               ) : (
                 <label
-                  className="pub-dropzone"
+                  className="pub-dropzone session-start"
                   data-drag={dragging ? 'true' : undefined}
                   onDragOver={(e) => {
                     e.preventDefault()
@@ -241,17 +242,19 @@ export function PublishRecording({
                     pickFile(e.dataTransfer.files?.[0])
                   }}
                 >
-                  <div className="pub-cassette-stage" aria-hidden="true">
-                    <SoundField scene="requests" />
-                  </div>
-                  <h2 className="pub-drop-title">{source ? source.name : 'Drop a recording here'}</h2>
-                  <p className="pub-drop-specs">
-                    48 kHz PCM16 WAV keeps stereo. FLAC, AIFF, MP3 or OGG converts to mono · Up to 120 s
-                  </p>
+                  <StartSignal scene="publish" />
+                  <h2>{error ? 'Try another recording' : 'Drop a recording here'}</h2>
+                  {source && <span className="pub-source-name" title={source.name}>{source.name}</span>}
+                  {error ? (
+                    <span role="alert" className="sp-alert sp-alert-fail">{error}</span>
+                  ) : (
+                    <p>Use a 48 kHz, 16-bit PCM WAV to keep stereo. FLAC, AIFF, MP3 and OGG convert to mono.</p>
+                  )}
                   <span className="fc-btn fc-btn-primary pub-drop-cta">
                     <IconUpload size={16} />
                     {source ? 'Change recording' : 'Choose recording'}
                   </span>
+                  <small>Up to 120 seconds · Your audio stays on this device until you sign.</small>
                   <input
                     name="wav"
                     type="file"
@@ -394,7 +397,7 @@ export function PublishRecording({
             </section>
           )}
 
-          {error && (
+          {original && error && (
             <p role="alert" className="sp-alert sp-alert-fail" style={{ margin: 0 }}>
               {error}
             </p>
@@ -405,7 +408,7 @@ export function PublishRecording({
             </p>
           )}
 
-          <div className="pub-stage-foot pub-stage-foot-solo">
+          {!starting && <div className="pub-stage-foot pub-stage-foot-solo">
             <span className="sp-field-hint" style={{ margin: 0 }}>
               Your audio stays on this device until you sign.
             </span>
@@ -417,7 +420,7 @@ export function PublishRecording({
             >
               Continue to details
             </button>
-          </div>
+          </div>}
         </>
       )}
 
@@ -796,7 +799,7 @@ export function PublishRecording({
 
   const formContent = (
     <form
-      className={layout === 'page' ? 'pub-workbench' : 'pub-modal-form'}
+      className={starting ? 'pub-start' : layout === 'page' ? 'pub-workbench' : 'pub-modal-form'}
       onSubmit={(e) => {
         e.preventDefault()
         if (currentStage === 'audio') {
@@ -812,64 +815,58 @@ export function PublishRecording({
     >
       {desk}
       {layout === 'page' && (
-        <aside className="pub-preview-rail" aria-label="Listing preview">
-          <section className="pub-preview-card">
-            <div className="pub-preview-head">
-              <span>Marketplace preview</span>
-              {prepared && (
-                <StatusBadge tone={prepared.clipping ? 'warn' : 'pass'}>
-                  {prepared.clipping ? 'Check peak' : 'Ready'}
-                </StatusBadge>
-              )}
-            </div>
-            <div className="pub-sleeve-stage">
-              <div className="pub-sleeve-press" data-loaded={prepared ? 'true' : undefined}>
-                {prepared ? (
-                  <RecordingCover
-                    stem={{ title: displayTitle || prepared.file.name, grant: { source: prepared.id } }}
-                  />
-                ) : (
-                  <div className="pub-sleeve-placeholder">
-                    Drop a recording to press its sleeve artwork
+        <aside className={starting ? undefined : 'pub-preview-rail'} aria-label={starting ? 'Publishing account' : 'Listing preview'}>
+          <section className={starting ? 'pub-account' : 'pub-preview-card'}>
+            {prepared && (
+              <>
+                <div className="pub-preview-head">
+                  <span>Marketplace preview</span>
+                  <StatusBadge tone={prepared.clipping ? 'warn' : 'pass'}>
+                    {prepared.clipping ? 'Check peak' : 'Ready'}
+                  </StatusBadge>
+                </div>
+                <div className="pub-sleeve-stage">
+                  <div className="pub-sleeve-press">
+                    <RecordingCover stem={{ title: displayTitle || prepared.file.name, grant: { source: prepared.id } }} />
                   </div>
-                )}
-              </div>
-            </div>
-            <div className="pub-listing-meta">
-              <div className="pub-listing-row">
-                <strong className="pub-listing-title">{displayTitle || 'Untitled recording'}</strong>
-                <span className="pub-listing-price">
-                  {price.trim() ? `${price.trim()} ${assetSymbol}` : `— ${assetSymbol}`}
-                </span>
-              </div>
-              <div className="pub-listing-row">
-                <span className="pub-listing-artist">{artist.trim() || 'Artist credit'}</span>
-                <span className="pub-listing-duration">
-                  {prepared ? seconds(prepared.frames).toFixed(1) + 's' : '0.0s'}
-                </span>
-              </div>
-              <span className="pub-listing-specs">
-                {[
-                  prepared ? (prepared.channels === 1 ? 'Mono' : 'Stereo') : '48 kHz PCM16',
-                  genre.trim() || null,
-                  tempo && tempo + ' BPM',
-                  key.trim() || null,
-                  endDate && 'Ends ' + endDate,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            </div>
-            <div className="pub-preview-row">
-              <span>Allowed edits</span>
-              <span className="sp-mono">
-                {selectedRightCount === 0
-                  ? 'Standard only'
-                  : selectedRightCount === 1
-                    ? '1 edit'
-                    : `${selectedRightCount} edits`}
-              </span>
-            </div>
+                </div>
+                <div className="pub-listing-meta">
+                  <div className="pub-listing-row">
+                    <strong className="pub-listing-title">{displayTitle || 'Untitled recording'}</strong>
+                    <span className="pub-listing-price">
+                      {price.trim() ? `${price.trim()} ${assetSymbol}` : `— ${assetSymbol}`}
+                    </span>
+                  </div>
+                  <div className="pub-listing-row">
+                    <span className="pub-listing-artist">{artist.trim() || 'Artist credit'}</span>
+                    <span className="pub-listing-duration">
+                      {seconds(prepared.frames).toFixed(1)}s
+                    </span>
+                  </div>
+                  <span className="pub-listing-specs">
+                    {[
+                      prepared.channels === 1 ? 'Mono' : 'Stereo',
+                      genre.trim() || null,
+                      tempo && tempo + ' BPM',
+                      key.trim() || null,
+                      endDate && 'Ends ' + endDate,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </div>
+                <div className="pub-preview-row">
+                  <span>Allowed edits</span>
+                  <span className="sp-mono">
+                    {selectedRightCount === 0
+                      ? 'Standard only'
+                      : selectedRightCount === 1
+                        ? '1 edit'
+                        : `${selectedRightCount} edits`}
+                  </span>
+                </div>
+              </>
+            )}
             <div className="pub-preview-wallet">
               <span>{useTreasury ? 'Treasury payout' : 'Payout wallet'}</span>
               {useTreasury && treasuryAddress ? (
@@ -877,7 +874,7 @@ export function PublishRecording({
               ) : walletAccount ? (
                 <Fingerprint label="Payout wallet" value={walletAccount} />
               ) : onConnectWallet ? (
-                <button type="button" className="pub-chip-btn" onClick={onConnectWallet}>
+                <button type="button" className="pub-chip-btn" aria-haspopup="dialog" onClick={onConnectWallet}>
                   Connect
                 </button>
               ) : (

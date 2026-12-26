@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconUpload } from '@stemproof/ui'
+import { ActionDialog, IconUpload } from '@stemproof/ui'
 import MatchWorker from './matchWorker?worker'
 import { RATE } from '../timeline/units'
 
-export function Reference({ rank }: { rank: (scores?: Map<string, number>) => void }) {
+export function Reference({ rank, disabled = false }: { disabled?: boolean; rank: (scores?: Map<string, number>) => void }) {
   const [file, select] = useState<File>()
   const [message, report] = useState('')
   const [busy, wait] = useState(false)
@@ -44,7 +44,7 @@ export function Reference({ rank }: { rank: (scores?: Map<string, number>) => vo
       signal.throwIfAborted()
       rank(scores)
       report(
-        'Similarity ready for ' + scores.size + ' previews. Check the catalog to rank by reference and metadata.',
+        'Similarity ready for ' + scores.size + ' previews. Close to use this reference in your next search.',
       )
     } catch {
       if (!controller.signal.aborted) {
@@ -57,15 +57,28 @@ export function Reference({ rank }: { rank: (scores?: Map<string, number>) => vo
     }
   }
   return (
-    <details className="sv-details">
-      <summary>Match local audio</summary>
-      <div className="sv-details-body">
-        <p className="sv-note">
-          Compare the middle 10 seconds on this device. Audio stays here. The first match downloads the 33 MB CLAP
-          encoder and WASM runtime.
-        </p>
+    <ActionDialog
+      label={file ? 'Reference selected' : 'Match local audio'}
+      disabled={disabled}
+      triggerClassName="sv-tool-chip sv-reference"
+      title="Match local audio"
+      ariaLabel="Match local audio"
+      icon={<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5">
+        <path d="M1.5 7v2M4.75 4v8M8 1.5v13M11.25 5v6M14.5 7v2" />
+      </svg>}
+      description="Compare the middle 10 seconds with catalog previews. Your audio stays on this device."
+      onOpenChange={open => {
+        if (!open && busy) {
+          task.current?.abort()
+          wait(false)
+          report('Match canceled. Choose Match on device to retry.')
+        }
+      }}
+    >
+      <div className="sv-match">
+        <p>Choose mono or stereo audio up to 120 seconds and 24 MB. The first match downloads the 33 MB CLAP encoder and its runtime.</p>
         <div className="sv-row">
-          <label className="sv-file-drop">
+          <label className="sv-file-drop" data-selected={!!file}>
             <span className="sv-file-drop-icon" aria-hidden="true">
               <IconUpload size={15} />
             </span>
@@ -78,12 +91,13 @@ export function Reference({ rank }: { rank: (scores?: Map<string, number>) => vo
               accept="audio/*"
               key={file ? 'selected' : 'empty'}
               hidden={!!file}
+              disabled={!!file}
               onChange={(e) => select(e.target.files?.[0])}
             />
           </label>
           {file && (
             <>
-              <button className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy} onClick={() => match(file)}>
+              <button className="fc-btn fc-btn-primary fc-btn-sm" disabled={busy} onClick={() => match(file)}>
                 Match on device
               </button>
               <button className="fc-btn fc-btn-secondary fc-btn-sm" onClick={clear}>
@@ -94,6 +108,6 @@ export function Reference({ rank }: { rank: (scores?: Map<string, number>) => vo
         </div>
         {message && <p className="sv-status" role="status">{message}</p>}
       </div>
-    </details>
+    </ActionDialog>
   )
 }

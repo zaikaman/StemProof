@@ -5,12 +5,13 @@ import {
   IconLayers,
   Pagination,
   SleevePrint,
-  SoundField,
+  SymbolIcon,
   StatusBadge,
   StudioHeading,
   usePagination,
 } from '@stemproof/ui'
 import { duration } from '../audio/arrange'
+import { StartSignal } from '../StartSignal'
 import { RecordingCover } from '../catalog/RecordingCover'
 import { Overview } from '../timeline/Overview'
 import { list, archiveMix, type Stored } from '../timeline/projects'
@@ -130,7 +131,13 @@ export default function Projects({ onArchive }: { onArchive: (id: string) => voi
     defaultPageSize: 10,
     resetKey: `${archived}|${term}`,
   })
-  const hasAny = !!items && items.length > 0
+  const empty = items?.length === 0
+  const openStudio = (
+    <a className={empty ? 'fc-btn fc-btn-primary' : 'fc-btn fc-btn-primary fc-btn-sm'} href="#studio">
+      <IconLayers size={16} />
+      Open Studio
+    </a>
+  )
   return (
     <>
       <StudioHeading
@@ -140,17 +147,14 @@ export default function Projects({ onArchive }: { onArchive: (id: string) => voi
             <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#library">
               Purchased library
             </a>
-            <a className="fc-btn fc-btn-primary fc-btn-sm" href="#studio">
-              <IconLayers size={15} />
-              Open Studio
-            </a>
+            {!empty && openStudio}
           </div>
         }
       >
-        <p>Open a mix to manage its history. Wallet projects save automatically. Guest drafts stay on this device.</p>
+        {!empty && <p>Open a mix to manage its history. Wallet projects save automatically. Guest drafts stay on this device.</p>}
       </StudioHeading>
 
-      <div className="fc-band proj-bar">
+      {!empty && <div className="fc-band proj-bar">
         <div className="proj-tools">
           <div className="proj-search-wrap">
             <svg
@@ -193,29 +197,26 @@ export default function Projects({ onArchive }: { onArchive: (id: string) => voi
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       <div className="proj-feedback">
         {notice && <p className="proj-notice" role="status">{notice}</p>}
         {error && <p className="sp-alert sp-alert-fail" role="alert">{error}</p>}
       </div>
 
-      {items && !hasAny && !term ? (
-        <section className="sp-card studio-start">
-          <SoundField scene="projects" />
-          <div className="sg-form">
-            <h2>No projects saved here yet.</h2>
-            <p>Layer stereo recordings, repeat clips and edit fades in Studio. Wallet projects save automatically.</p>
-            <div className="sg-row">
-              <a className="fc-btn fc-btn-primary" href="#studio">
-                <IconLayers size={16} />
-                Open Studio
-              </a>
-              <a className="fc-btn fc-btn-secondary" href="#marketplace">
-                Browse marketplace
-              </a>
-            </div>
+      {empty ? (
+        <section className="session-start proj-start">
+          <StartSignal scene="projects" />
+          <h2>Start your first project</h2>
+          <p>Add a recording in Studio. Your mix and its saved versions will appear here.</p>
+          <div className="start-actions">
+            {openStudio}
+            <a className="fc-btn fc-btn-secondary" href="#marketplace">
+              <SymbolIcon name="marketplace" />
+              Browse marketplace
+            </a>
           </div>
+          <small>Wallet projects save automatically. Guest drafts stay on this device.</small>
         </section>
       ) : (
         <section className="proj-console" aria-label={archived ? 'Archived projects' : 'Active projects'}>
@@ -228,9 +229,7 @@ export default function Projects({ onArchive }: { onArchive: (id: string) => voi
                     ? 'No matching projects.'
                     : archived
                       ? 'No archived projects.'
-                      : items.length
-                        ? 'All projects are archived. Choose Archived to restore one.'
-                        : 'No projects saved here yet.'}
+                      : 'All projects are archived. Choose Archived to restore one.'}
               </p>
               {term ? (
                 <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={() => search('')}>
@@ -341,10 +340,10 @@ export default function Projects({ onArchive }: { onArchive: (id: string) => voi
         </section>
       )}
 
-      <p className="proj-footnote">
+      {!empty && <p className="proj-footnote">
         <IconInfo size={14} />
         <span>Archiving keeps recordings, versions, purchases and review links. It does not free storage.</span>
-      </p>
+      </p>}
     </>
   )
 }

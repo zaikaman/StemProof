@@ -1,0 +1,764 @@
+// @vitest-environment node
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { PGlite } from '@electric-sql/pglite'
+import { Keypair, StrKey } from '@stellar/stellar-sdk'
+import { Hono } from 'hono'
+import type postgres from 'postgres'
+import { describe, expect, it } from 'vitest'
+import { invocationEvidence } from '../../../packages/stellar/src/reconstruct.ts'
+import { createApi } from '../../receipt-service/src/api.ts'
+import { Store } from '../../receipt-service/src/store.ts'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { mountPqRoutes } from '../src/workspace.ts'
+import { createV4SaCatalog } from '../src/catalogV4Sa.ts'
+import { verifyAgentReceipt } from '../src/agentReceipt.ts'
+import { ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET_USDC } from '../../../packages/stellar/src/assets.ts'
+import {
+  agentPayRoutes,
+  defaultVerifyDeliverable,
+  evaluateDelegatePolicy,
+  X402_PROTOCOL,
+  type X402Challenge,
+} from '../src/agentPay.ts'
+import { checkPlannerPolicy, planRequest, turn } from '../src/planner.ts'
+import { supervisor } from '../src/supervisor.ts'
+import { mountAuthNonceRoutes } from '../src/authNonce.ts'
+import { smartAccountRoutes } from '../src/smartAccounts.ts'
+import { runAdditiveMigrations } from '../src/migrations/runner.ts'
+
+function makeSql(pg: PGlite): postgres.Sql {
+  const query = async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const statement = strings.reduce((out, part, i) => out + '$' + i + part)
+    return (await pg.query(statement, values)).rows
+  }
+  query.unsafe = (statement: string) => pg.exec(statement)
+  query.file = (path: string) => pg.exec(readFileSync(path, 'utf8'))
+  query.begin = (fn: (tx: postgres.Sql) => Promise<unknown>) =>
+    pg.transaction((tx) => {
+      const tQuery = async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        const statement = strings.reduce((out, part, i) => out + '$' + i + part)
+        return (await tx.query(statement, values)).rows
+      }
+      tQuery.unsafe = (statement: string) => tx.exec(statement)
+      return fn(tQuery as unknown as postgres.Sql)
+    })
+  return query as unknown as postgres.Sql
+}
+
+async function setupDb() {
+  const pg = new PGlite()
+  const sql = makeSql(pg)
+  await sql.file('apps/workspace-service/src/catalog-schema.sql')
+  await sql.file('apps/workspace-service/src/marketplace-schema.sql')
+  await runAdditiveMigrations(sql, { target: 'testnet' })
+  // Ensure receipt_jobs exists for production settlement fallback test.
+  await sql.unsafe(`
+    create table if not exists receipt_jobs (
+      profile text, hash text, state text not null, created bigint not null, due bigint not null,
+      attempts int not null default 0, ledger int, reason text, lease uuid, expires bigint,
+      capture text, bundle text, completed bigint, primary key(profile, hash)
+    )
+  `)
+  return { pg, sql }
+}
+
+async function createSession(sql: postgres.Sql, wallet: string): Promise<string> {
+  const token = randomBytes(32).toString('hex')
+  const digest = createHash('sha256').update(token).digest('hex')
+  await sql`insert into studio_workspaces(wallet) values (${wallet}) on conflict do nothing`
+  await sql`insert into studio_sessions values (${digest}, ${wallet}, now() + interval '1 hour')`
+  return token
+}
+
+async function seedAccountAndDelegate(
+  sql: postgres.Sql,
+  overrides: {
+    account?: string
+    delegate?: string
+    campaign?: string
+    ownerWallet?: string
+    asset?: string
+    budgetCap?: string
+    maxPerOrder?: string
+    delegateBudgetCap?: string
+    delegateMaxPerOrder?: string
+    requiredRightsMask?: number
+    expiresAt?: string
+    revokedAt?: string | null
+    pausedAt?: string | null
+    role?: 'editor' | 'supervisor_agent'
+    status?: 'active' | 'expired' | 'revoked'
+  } = {},
+) {
+  const ownerWallet = overrides.ownerWallet ?? Keypair.random().publicKey()
+  const smartAccount = overrides.account ?? StrKey.encodeContract(createHash('sha256').update(randomUUID()).digest())
+  const delegateId = randomUUID()
+  const asset = overrides.asset ?? ARRANGEMENT_V4_PQ.nativeSac
+  const payee = Keypair.random().publicKey()
+  const future = overrides.expiresAt ?? new Date(Date.now() + 86_400_000).toISOString()
+  const rootPubkeyHex = '04' + 'ab'.repeat(64)
+  const delegatePubkey = overrides.delegate ?? createHash('sha256').update(randomUUID()).digest('hex')
+  await sql`
+    insert into campaign_smart_accounts (
+      contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
+      asset, budget_cap, max_per_order, expires_at, status
+    ) values (
+      ${smartAccount}, ${ARRANGEMENT_V4_PQ.networkId}, ${ownerWallet}, ${overrides.campaign ?? '11'.repeat(32)}, 'cred-test',
+      ${rootPubkeyHex}, ${asset}, ${overrides.budgetCap ?? '150000000'},
+      ${overrides.maxPerOrder ?? '100000000'}, ${future}, ${overrides.status ?? 'active'}
+    )
+  `
+  await sql`
+    insert into smart_account_delegates (
+      id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
+      required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at
+    ) values (
+      ${delegateId}, ${smartAccount}, ${delegatePubkey}, ${overrides.role ?? 'supervisor_agent'},
+      ${overrides.delegateMaxPerOrder ?? '100000000'}, ${overrides.delegateBudgetCap ?? '150000000'},
+      ${overrides.requiredRightsMask ?? 1}, true, ${future}, ${overrides.revokedAt ?? null}, ${overrides.pausedAt ?? null}
+    )
+  `
+  const ownerToken = await createSession(sql, ownerWallet)
+  return { ownerWallet, ownerToken, smartAccount, delegateId, asset, payee, delegatePubkey }
+}
+
+function encodeProof(txHash: string, profile = ARRANGEMENT_V4_PQ.epoch, orderId = '22'.repeat(32)) {
+  return Buffer.from(JSON.stringify({ txHash, profile, orderId }), 'utf8').toString('base64')
+}
+
+describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
+  it('enforces authentication and ownership on every endpoint', async () => {
+    const { pg, sql } = await setupDb()
+    try {
+      const { smartAccount, delegateId, asset, payee, ownerToken } = await seedAccountAndDelegate(sql)
+      const strangerWallet = Keypair.random().publicKey()
+      const strangerToken = await createSession(sql, strangerWallet)
+      const app = new Hono()
+      app.route(
+        '/api/v4/agent-pay',
+        agentPayRoutes(sql, {
+          scope: {
+            origin: 'https://stemproof.vercel.app',
+            networkId: ARRANGEMENT_V4_PQ.networkId,
+            epoch: ARRANGEMENT_V4_PQ.epoch,
+          },
+          checkoutContract: ARRANGEMENT_V4_PQ.checkout,
+          nativeSac: ARRANGEMENT_V4_PQ.nativeSac,
+          verifySettlementProof: async () => ({ ok: true }),
+        }),
+      )
+
+      const payload = {
+        smartAccount,
+        delegateId,
+        stemId: 'stem-auth',
+        idempotencyKey: 'auth-1',
+        asset,
+        amountUnits: '10000000',
+        payee,
+        requiredRightsMask: 1,
+        orderDigest: '33'.repeat(32),
+      }
+
+      // Unauthenticated -> 401 on all endpoints
+      expect((await app.request(`/api/v4/agent-pay/budget/${smartAccount}/${delegateId}`)).status).toBe(401)
+      expect((await app.request('/api/v4/agent-pay/procurements')).status).toBe(401)
+      expect((await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })).status).toBe(401)
+      expect((await app.request(`/api/v4/agent-pay/delegates/${smartAccount}/${delegateId}/pause`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paused: true }),
+      })).status).toBe(401)
+
+      // Stranger wallet -> 403 on owner routes & empty list on global procurements
+      const sHeaders = { Authorization: `Bearer ${strangerToken}`, 'Content-Type': 'application/json' }
+      expect((await app.request(`/api/v4/agent-pay/budget/${smartAccount}/${delegateId}`, { headers: sHeaders })).status).toBe(403)
+      expect((await app.request(`/api/v4/agent-pay/procurements?smartAccount=${smartAccount}`, { headers: sHeaders })).status).toBe(403)
+      expect((await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers: sHeaders, body: JSON.stringify(payload) })).status).toBe(403)
+      expect((await app.request(`/api/v4/agent-pay/delegates/${smartAccount}/${delegateId}/pause`, {
+        method: 'POST',
+        headers: sHeaders,
+        body: JSON.stringify({ paused: true }),
+      })).status).toBe(403)
+      const strangerList = await (await app.request('/api/v4/agent-pay/procurements', { headers: sHeaders })).json()
+      expect(strangerList.procurements).toEqual([])
+
+      // Owner succeeds
+      const oHeaders = { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' }
+      expect((await app.request(`/api/v4/agent-pay/budget/${smartAccount}/${delegateId}`, { headers: oHeaders })).status).toBe(200)
+    } finally {
+      await pg.close()
+    }
+  })
+
+  it('emits HTTP 402, enforces idempotency conflicts, serializes concurrent spend, and blocks pause/resume server-side', async () => {
+    const { pg, sql } = await setupDb()
+    try {
+      const { smartAccount, delegateId, asset, payee, ownerToken } = await seedAccountAndDelegate(sql, {
+        asset: TESTNET_USDC.contractId,
+        budgetCap: '150000000',
+        maxPerOrder: '100000000',
+        delegateBudgetCap: '150000000',
+        delegateMaxPerOrder: '100000000',
+      })
+      let settlementChecks = 0
+      const app = new Hono()
+      app.route(
+        '/api/v4/agent-pay',
+        agentPayRoutes(sql, {
+          scope: {
+            origin: 'https://stemproof.vercel.app',
+            networkId: ARRANGEMENT_V4_PQ.networkId,
+            epoch: ARRANGEMENT_V4_PQ.epoch,
+          },
+          checkoutContract: ARRANGEMENT_V4_PQ.checkout,
+          nativeSac: ARRANGEMENT_V4_PQ.nativeSac,
+          verifySettlementProof: async () => {
+            settlementChecks += 1
+            return { ok: true }
+          },
+          verifyDeliverable: async () => ({
+            overall: 'pass',
+            exitCode: 0,
+            findings: [{ check: 'audio', code: 'PCM_MATCH', status: 'pass', detail: 'Audio matches signed recipe.' }],
+            raw: {
+              schema: 'stemproof/review/2',
+              overall: 'pass',
+              checks: [{ check: 'audio', code: 'PCM_MATCH', status: 'pass', detail: 'Audio matches signed recipe.' }],
+            },
+          }),
+        }),
+      )
+      const headers = { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' }
+      const payload = {
+        smartAccount,
+        delegateId,
+        stemId: 'stem-drums-usdc',
+        idempotencyKey: 'proc-usdc-1',
+        asset,
+        amountUnits: '100000000',
+        payee,
+        requiredRightsMask: 1,
+        orderDigest: '33'.repeat(32),
+      }
+
+      for (const [reason, bounds] of [
+        ['over_per_order_cap', { sessionMaxPerOrder: '50000000' }],
+        ['rights_mask_mismatch', { sessionRequiredRightsMask: 3 }],
+        ['private_offer', { privateOffer: true }],
+        ['rights_escalation', { rightsEscalation: true }],
+      ] as const) {
+        const blocked = await app.request('/api/v4/agent-pay/procure', {
+          method: 'POST', headers, body: JSON.stringify({ ...payload, ...bounds, idempotencyKey: reason }),
+        })
+        expect(blocked.status).toBe(409)
+        expect(await blocked.json()).toMatchObject({ code: 'HUMAN_APPROVAL_REQUIRED', reason, zeroSpend: true })
+      }
+      expect(settlementChecks).toBe(0)
+
+      // 1. 402 challenge with USDC symbol + valid idempotent replay header (no double-encoded jsonb)
+      const res402 = await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify(payload) })
+      expect(res402.status).toBe(402)
+      expect(res402.headers.get('X-Payment-Protocol')).toBe(X402_PROTOCOL)
+      expect((await res402.json()).assetSymbol).toBe('USDC')
+
+      const replay402 = await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify(payload) })
+      expect(replay402.status).toBe(402)
+      const replayChallenge = JSON.parse(replay402.headers.get('X-Payment-Challenge') ?? '{}') as Record<string, unknown>
+      expect(replayChallenge.networkId).toBe(ARRANGEMENT_V4_PQ.networkId)
+      expect(replayChallenge.amountUnits).toBe('100000000')
+      expect(replayChallenge.idempotencyKey).toBe('proc-usdc-1')
+      expect((await replay402.json()).idempotentReplay).toBe(true)
+
+      // 2. Mutated payload with same idempotencyKey -> 409 IDEMPOTENCY_CONFLICT
+      const mutated = await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ ...payload, amountUnits: '90000000' }),
+      })
+      expect(mutated.status).toBe(409)
+      expect((await mutated.json()).error).toBe('IDEMPOTENCY_CONFLICT')
+
+      // 3. Prepare second challenge (10 USDC) and settle both concurrently -> only one may succeed against 15 USDC cap!
+      const payload2 = { ...payload, idempotencyKey: 'proc-usdc-2', stemId: 'stem-bass-usdc' }
+      expect((await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify(payload2) })).status).toBe(402)
+
+      const [r1, r2] = await Promise.all([
+        app.request('/api/v4/agent-pay/procure', {
+          method: 'POST',
+          headers: { ...headers, 'X-Payment-Proof': encodeProof('aa'.repeat(32)) },
+          body: JSON.stringify(payload),
+        }),
+        app.request('/api/v4/agent-pay/procure', {
+          method: 'POST',
+          headers: { ...headers, 'X-Payment-Proof': encodeProof('bb'.repeat(32)) },
+          body: JSON.stringify(payload2),
+        }),
+      ])
+      const statuses = [r1.status, r2.status].sort()
+      expect(statuses).toEqual([200, 409])
+      // External settlement verification ran outside the DB transaction/advisory lock,
+      // and the advisory lock serialized the spend-cap check so exactly one request committed.
+      expect(settlementChecks).toBeGreaterThanOrEqual(1)
+
+      // 4. Server-side pause kill-switch blocks new procurements with 409 delegate_paused
+      const pauseRes = await app.request(`/api/v4/agent-pay/delegates/${smartAccount}/${delegateId}/pause`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ paused: true }),
+      })
+      expect(pauseRes.status).toBe(200)
+      const blockedWhilePaused = await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ ...payload, idempotencyKey: 'proc-paused', amountUnits: '10000000' }),
+      })
+      expect(blockedWhilePaused.status).toBe(409)
+      expect((await blockedWhilePaused.json()).reason).toBe('delegate_paused')
+
+      // Resume restores access
+      expect((await app.request(`/api/v4/agent-pay/delegates/${smartAccount}/${delegateId}/pause`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ paused: false }),
+      })).status).toBe(200)
+      const budget = await (await app.request(`/api/v4/agent-pay/budget/${smartAccount}/${delegateId}`, { headers })).json()
+      expect(budget.assetSymbol).toBe('USDC')
+      expect(budget.spentUnits).toBe('100000000')
+      expect(budget.remainingCapUnits).toBe('50000000')
+      expect(budget.paused).toBe(false)
+    } finally {
+      await pg.close()
+    }
+  })
+
+  it('preserves settled spend when a quarantined delivery is refused ("Request replacement")', async () => {
+    const { pg, sql } = await setupDb()
+    try {
+      const { smartAccount, delegateId, asset, payee, ownerToken } = await seedAccountAndDelegate(sql, {
+        budgetCap: '100000000',
+        maxPerOrder: '100000000',
+      })
+      const app = new Hono()
+      app.route(
+        '/api/v4/agent-pay',
+        agentPayRoutes(sql, {
+          scope: {
+            origin: 'https://stemproof.vercel.app',
+            networkId: ARRANGEMENT_V4_PQ.networkId,
+            epoch: ARRANGEMENT_V4_PQ.epoch,
+          },
+          checkoutContract: ARRANGEMENT_V4_PQ.checkout,
+          nativeSac: ARRANGEMENT_V4_PQ.nativeSac,
+          verifySettlementProof: async () => ({ ok: true }),
+          verifyDeliverable: async () => ({
+            overall: 'fail',
+            exitCode: 1,
+            findings: [{ check: 'audio', code: 'PCM_MISMATCH', status: 'fail', detail: 'Audio mismatch.' }],
+            raw: { schema: 'stemproof/review/2', overall: 'fail', checks: [] },
+          }),
+        }),
+      )
+      const headers = { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' }
+      const reqFail = {
+        smartAccount,
+        delegateId,
+        stemId: 'stem-bad',
+        idempotencyKey: 'proc-bad-1',
+        asset,
+        amountUnits: '60000000',
+        payee,
+        requiredRightsMask: 1,
+        orderDigest: '44'.repeat(32),
+      }
+      expect((await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify(reqFail) })).status).toBe(402)
+      const qRes = await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST',
+        headers: { ...headers, 'X-Payment-Proof': encodeProof('cc'.repeat(32)) },
+        body: JSON.stringify(reqFail),
+      })
+      expect(qRes.status).toBe(422)
+      const qBody = await qRes.json()
+
+      // Operator requests replacement -> state becomes 'refused', yet settled_at remains set so spentUnits stays 6 XLM!
+      const decRes = await app.request(`/api/v4/agent-pay/procurements/${qBody.procurementId}/decision`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ decision: 'request_replacement', note: 'Audio tampered' }),
+      })
+      expect(decRes.status).toBe(200)
+      expect((await decRes.json()).state).toBe('refused')
+
+      const budget = await (await app.request(`/api/v4/agent-pay/budget/${smartAccount}/${delegateId}`, { headers })).json()
+      expect(budget.spentUnits).toBe('60000000')
+      expect(budget.remainingCapUnits).toBe('40000000')
+    } finally {
+      await pg.close()
+    }
+  })
+
+  it('rejects unrelated receipt_jobs txHash in production settlement fallback', async () => {
+    const { pg, sql } = await setupDb()
+    try {
+      const { smartAccount, delegateId, asset, payee, ownerToken } = await seedAccountAndDelegate(sql)
+      const unrelatedTx = 'dd'.repeat(32)
+      await sql`
+        insert into receipt_jobs(profile, hash, state, created, due, bundle)
+        values (${ARRANGEMENT_V4_PQ.epoch}, ${unrelatedTx}, 'available', 1, 1, '{}')
+      `
+      // No verifySettlementProof hook -> uses real production fallback binding check!
+      const app = new Hono()
+      app.route(
+        '/api/v4/agent-pay',
+        agentPayRoutes(sql, {
+          scope: {
+            origin: 'https://stemproof.vercel.app',
+            networkId: ARRANGEMENT_V4_PQ.networkId,
+            epoch: ARRANGEMENT_V4_PQ.epoch,
+          },
+          checkoutContract: ARRANGEMENT_V4_PQ.checkout,
+          nativeSac: ARRANGEMENT_V4_PQ.nativeSac,
+        }),
+      )
+      const headers = { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' }
+      const req = {
+        smartAccount,
+        delegateId,
+        stemId: 'stem-bind-test',
+        idempotencyKey: 'bind-1',
+        asset,
+        amountUnits: '10000000',
+        payee,
+        requiredRightsMask: 1,
+        orderDigest: '55'.repeat(32),
+      }
+      expect((await app.request('/api/v4/agent-pay/procure', { method: 'POST', headers, body: JSON.stringify(req) })).status).toBe(402)
+      const spoof = await app.request('/api/v4/agent-pay/procure', {
+        method: 'POST',
+        headers: { ...headers, 'X-Payment-Proof': encodeProof(unrelatedTx) },
+        body: JSON.stringify(req),
+      })
+      expect(spoof.status).toBe(402)
+      expect((await spoof.json()).error).toBe('SETTLEMENT_UNVERIFIED')
+    } finally {
+      await pg.close()
+    }
+  })
+
+  it('exercises real defaultVerifyDeliverable (wasm.review) on real signed fixture bytes', async () => {
+    const wav = readFileSync('fixtures/masters/a.wav')
+    const backup = readFileSync('fixtures/masters/a.stpf')
+    const brief = readFileSync('fixtures/receipts/arrangement/brief.json', 'utf8')
+    const policy = readFileSync('fixtures/trust/policy.json', 'utf8')
+    const validators = readFileSync('fixtures/trust/validators.toml', 'utf8')
+    const challenge: X402Challenge = {
+      networkId: ARRANGEMENT_V4_PQ.networkId,
+      epoch: ARRANGEMENT_V4_PQ.epoch,
+      checkout: ARRANGEMENT_V4_PQ.checkout,
+      asset: ARRANGEMENT_V4_PQ.nativeSac,
+      amountUnits: '10000000',
+      payee: Keypair.random().publicKey(),
+      requiredRightsMask: 1,
+      orderDigest: '00'.repeat(32),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      idempotencyKey: 'wasm-real-1',
+    }
+    const result = await defaultVerifyDeliverable(
+      {
+        wavBase64: wav.toString('base64'),
+        backupBase64: backup.toString('base64'),
+        briefJson: brief,
+        policyJson: policy,
+        validatorsToml: validators,
+      },
+      challenge,
+    )
+    expect(['pass', 'fail', 'unknown']).toContain(result.overall)
+    expect([0, 1, 2]).toContain(result.exitCode)
+    expect(result.raw.schema).toBeDefined()
+
+    // Missing evidence must quarantine with exit 2 (unknown).
+    const missing = await defaultVerifyDeliverable(undefined, challenge)
+    expect(missing.overall).toBe('unknown')
+    expect(missing.exitCode).toBe(2)
+
+    // X-StemProof-Auth bound to a different resourceId or payloadDigest must be rejected (401).
+    const { pg, sql } = await setupDb()
+    try {
+      const ownerKp = Keypair.random()
+      const { smartAccount, delegateId } = await seedAccountAndDelegate(sql, { ownerWallet: ownerKp.publicKey() })
+      const scope = {
+        origin: 'https://stemproof.vercel.app',
+        networkId: ARRANGEMENT_V4_PQ.networkId,
+        epoch: ARRANGEMENT_V4_PQ.epoch,
+      }
+      const app = new Hono()
+      mountAuthNonceRoutes(app, sql, scope, '/api/v4/auth/nonce')
+      app.route('/api/v4/agent-pay', agentPayRoutes(sql, {
+        scope,
+        checkoutContract: ARRANGEMENT_V4_PQ.checkout,
+        nativeSac: ARRANGEMENT_V4_PQ.nativeSac,
+      }))
+      app.route('/api/v4/smart-accounts', smartAccountRoutes(sql, { scope }))
+
+      const wrongResourcePayload = createHash('sha256').update(`${smartAccount}:${delegateId}:true`).digest('hex')
+      const nonceRes = await app.request('/api/v4/auth/nonce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          wallet: ownerKp.publicKey(),
+          action: 'agent_pause',
+          resourceId: `${smartAccount}:00000000-0000-4000-8000-000000000000`,
+          payloadDigest: wrongResourcePayload,
+          deploymentEpoch: scope.epoch,
+        }),
+      })
+      expect(nonceRes.status).toBe(200)
+      const { nonceId, challengeText } = (await nonceRes.json()) as { nonceId: string; challengeText: string }
+      const sig = Buffer.from(ownerKp.signMessage(challengeText)).toString('hex')
+      const authHeader = Buffer.from(JSON.stringify({
+        wallet: ownerKp.publicKey(),
+        nonceId,
+        signature: sig,
+        resourceId: `${smartAccount}:00000000-0000-4000-8000-000000000000`,
+        payloadDigest: wrongResourcePayload,
+      })).toString('base64')
+      const replayRes = await app.request(`/api/v4/agent-pay/delegates/${smartAccount}/${delegateId}/pause`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-StemProof-Auth': authHeader },
+        body: JSON.stringify({ paused: true }),
+      })
+      expect(replayRes.status).toBe(401)
+
+      // smartAccounts add_delegate refuses wrong ownerWallet (403)
+      const strangerKp = Keypair.random()
+      const delPubkey = createHash('sha256').update('del-stranger').digest('hex')
+      const expiresAt = new Date(Date.now() + 3_600_000).toISOString()
+      const delDigest = createHash('sha256')
+        .update(`${smartAccount}:${delPubkey}:supervisor_agent:100:50:1:${expiresAt}`)
+        .digest('hex')
+      const delNonce = await app.request('/api/v4/auth/nonce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          wallet: strangerKp.publicKey(),
+          action: 'add_delegate',
+          resourceId: smartAccount,
+          payloadDigest: delDigest,
+          deploymentEpoch: scope.epoch,
+        }),
+      })
+      const { nonceId: dNonceId, challengeText: dText } = (await delNonce.json()) as { nonceId: string; challengeText: string }
+      const addRes = await app.request(`/api/v4/smart-accounts/${smartAccount}/delegates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ownerWallet: strangerKp.publicKey(),
+          delegatePubkey: delPubkey,
+          role: 'supervisor_agent',
+          maxPerOrder: '50',
+          budgetCap: '100',
+          requiredRightsMask: 1,
+          humanApprovalRequiredForPrivate: true,
+          expiresAt,
+          nonceId: dNonceId,
+          authSignature: Buffer.from(strangerKp.signMessage(dText)).toString('hex'),
+        }),
+      })
+      expect(addRes.status).toBe(403)
+    } finally {
+      await pg.close()
+    }
+  })
+
+  it('enforces supervisor.ts fail-closed policy (missing account/wrong owner/paused delegate) and planner bounds', async () => {
+    const { pg, sql } = await setupDb()
+    try {
+      const { ownerWallet, ownerToken, smartAccount, delegateId } = await seedAccountAndDelegate(sql, {
+        pausedAt: new Date().toISOString(),
+      })
+      const strangerToken = await createSession(sql, Keypair.random().publicKey())
+      const app = supervisor(
+        sql,
+        'https://stemproof.vercel.app',
+        { chat: 'https://example.test/chat', video: 'https://example.test/video', model: 'gpt-test', key: 'test-key-123' },
+        new AbortController().signal,
+        { networkId: ARRANGEMENT_V4_PQ.networkId },
+      )
+      const baseBody = (sa: string, del: string) =>
+        JSON.stringify({
+          id: randomUUID(),
+          prompt: 'Move clip 1',
+          action: 'agent',
+          clips: [{ number: 1, name: 'Drums', start: 0, length: 5, gainPercent: 100 }],
+          agentPolicy: {
+            smartAccount: sa,
+            delegateId: del,
+            maxPerOrderUnits: '50000000',
+            remainingCapUnits: '100000000',
+            requiredRightsMask: 1,
+            privateOffer: false,
+            rightsEscalation: false,
+          },
+        })
+
+      // Missing smart account fails closed (409, not open!)
+      const unknownSa = StrKey.encodeContract(createHash('sha256').update('missing-sa').digest())
+      const missingRes = await app.request('/turn', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+        body: baseBody(unknownSa, delegateId),
+      })
+      expect(missingRes.status).toBe(409)
+
+      // Wrong owner rejected (403)
+      const wrongOwnerRes = await app.request('/turn', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${strangerToken}`, 'Content-Type': 'application/json' },
+        body: baseBody(smartAccount, delegateId),
+      })
+      expect(wrongOwnerRes.status).toBe(403)
+
+      // Paused delegate rejected (409 delegate_paused)
+      const pausedRes = await app.request('/turn', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+        body: baseBody(smartAccount, delegateId),
+      })
+      expect(pausedRes.status).toBe(409)
+      expect((await pausedRes.json()).reason).toBe('delegate_paused')
+      void ownerWallet
+    } finally {
+      await pg.close()
+    }
+
+    const parsedTurn = turn.parse({
+      id: randomUUID(),
+      prompt: 'Adjust clip 1 start',
+      action: 'agent',
+      clips: [{ number: 1, name: 'Drums', start: 0, length: 10, gainPercent: 100 }],
+      agentPolicy: {
+        smartAccount: StrKey.encodeContract(createHash('sha256').update('sa').digest()),
+        delegateId: randomUUID(),
+        maxPerOrderUnits: '50000000',
+        remainingCapUnits: '100000000',
+        requiredRightsMask: 1,
+        privateOffer: false,
+        rightsEscalation: false,
+      },
+    })
+    expect(String(planRequest(parsedTurn).messages[0]!.content)).toContain('CAP-0071')
+    expect(checkPlannerPolicy(parsedTurn.agentPolicy).allowed).toBe(true)
+    const policy = {
+      accountStatus: 'active',
+      accountExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      accountBudgetCap: '100',
+      accountMaxPerOrder: '50',
+      delegateRole: 'supervisor_agent' as const,
+      delegateRevokedAt: null,
+      delegatePausedAt: new Date().toISOString(),
+      delegateExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      delegateBudgetCap: '100',
+      delegateMaxPerOrder: '50',
+      delegateRequiredRightsMask: 1,
+      humanApprovalRequiredForPrivate: true,
+      spentUnits: '0',
+      requestedAmountUnits: '10',
+      requestedRightsMask: 1,
+      privateOffer: false,
+      rightsEscalation: false,
+    } as const
+    expect(evaluateDelegatePolicy(policy).allowed).toBe(false)
+    const shared = { ...policy, delegatePausedAt: null, accountSpentUnits: '75', delegateBudgetCap: '40', spentUnits: '5' }
+    expect(evaluateDelegatePolicy(shared)).toMatchObject({ allowed: true, remainingCapUnits: '25' })
+    expect(evaluateDelegatePolicy({ ...shared, spentUnits: '34' })).toMatchObject({ allowed: false, remainingCapUnits: '6' })
+  })
+})
+
+it.each(['x402-testnet', 'x402-mix-testnet'])('replays %s through the receipt collector, intake and Library', async name => {
+  const fixture = JSON.parse(readFileSync('apps/workspace-service/test/' + name + '.json', 'utf8'))
+  const { capture, bundle, challenge } = fixture
+  const directory = mkdtempSync(join(tmpdir(), 'stemproof-x402-'))
+  const store = new Store(directory)
+  const profile = ARRANGEMENT_V4_SA
+  expect(invocationEvidence(capture, profile.networkPassphrase).checkout).toBe(profile.checkout)
+  expect(() => invocationEvidence(capture, 'wrong network')).toThrow()
+  const { pg, sql } = await setupDb()
+  try {
+    const { ownerToken, smartAccount, delegateId } = await seedAccountAndDelegate(sql, fixture)
+    const origin = 'http://localhost:5173'
+    const app = new Hono()
+    const now = Date.now()
+    store.register(profile.epoch, capture.txHash, now)
+    store.captured(store.claim(now)!, capture, now)
+    store.publish(store.claim(now)!, JSON.stringify(bundle), now)
+    const collector = createApi(store, profile.epoch, [origin])
+    const catalog = createV4SaCatalog()
+    mountPqRoutes(app, sql, origin, undefined, catalog, collector)
+    const id = randomUUID()
+    await sql`insert into receipt_jobs(profile,hash,state,created,due,capture,ledger,bundle)
+      values(${profile.epoch},${capture.txHash},'available',0,0,${JSON.stringify(capture)},${capture.ledger},${JSON.stringify(bundle)})`
+    await sql`insert into agent_procurements(procurement_id,network_id,smart_account,delegate_id,
+      idempotency_key,challenge_digest,state,stem_id,tx_hash,challenge_json)
+      values(${id},${profile.networkId},${smartAccount},${delegateId},${challenge.idempotencyKey},
+        ${challenge.orderDigest},'verifying','drums',${capture.txHash},${JSON.stringify(challenge)}::jsonb)`
+    const verify = async (status: number, code: string) => {
+      const response = await app.request('/api/v4/agent-pay/procurements/' + id + '/verify', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + ownerToken },
+      })
+      const result = await response.json()
+      expect(response.status, JSON.stringify(result)).toBe(status)
+      expect(result.verificationReport.checks).toContainEqual(expect.objectContaining({ code }))
+      expect(result.state).toBe(status === 200 ? 'approved' : 'quarantined')
+      const headers = { Authorization: 'Bearer ' + ownerToken }
+      const path = '/api/v4/agent-pay/library'
+      expect((await app.request(path)).status).toBe(401)
+      const library = await (await app.request(path, { headers })).json()
+      expect(library.stems).toHaveLength(name === 'x402-testnet' ? 1 : 3)
+      for (const stem of library.stems) {
+        const download = await app.request(path + '/' + id + '/' + stem.source, { headers })
+        expect(download.status).toBe(status === 200 ? 200 : 404)
+        if (status === 200) expect(Buffer.from(await download.arrayBuffer()).equals(catalog.readWav(stem.source)!)).toBe(true)
+      }
+      await sql`update agent_procurements set state='verifying' where procurement_id=${id}`
+      return result
+    }
+    expect((await verify(200, 'PCM_MATCH')).exitCode).toBe(0)
+    if (challenge.items) {
+      const swapped = { ...challenge, items: challenge.items.toReversed() }
+      expect(() => verifyAgentReceipt(capture.envelopeXdr, capture.txHash, capture.ledger,
+        Buffer.from(JSON.stringify(bundle)), smartAccount, fixture.delegate, fixture.campaign, swapped)).toThrow('CHALLENGE_MISMATCH')
+    }
+    const original = catalog.readWav
+    catalog.readWav = source => {
+      const wav = original(source)!
+      wav[wav.length - 2] ^= 32
+      return wav
+    }
+    await verify(422, 'SOURCE_MISMATCH')
+    catalog.readWav = () => undefined
+    expect((await verify(422, 'WAV_MISSING')).exitCode).toBe(2)
+    catalog.readWav = () => Buffer.from('invalid')
+    expect((await verify(422, 'INVALID_WAV')).exitCode).toBe(1)
+    catalog.readWav = original
+    await sql`update campaign_smart_accounts set campaign_id=${'ff'.repeat(32)}`
+    expect((await verify(422, 'INVALID_RECEIPT')).findings[0].detail).toBe('CAMPAIGN_MISMATCH')
+    await sql`update campaign_smart_accounts set campaign_id=${fixture.campaign}`
+    expect(() => verifyAgentReceipt(capture.envelopeXdr, capture.txHash, capture.ledger,
+      Buffer.from('{}'), smartAccount, fixture.delegate, fixture.campaign, challenge)).toThrow()
+    await sql`update receipt_jobs set capture=${JSON.stringify({ ...capture, envelopeXdr: '' })}`
+    await verify(422, 'INVALID_RECEIPT')
+  } finally {
+    store.close()
+    rmSync(directory, { recursive: true, force: true })
+    await pg.close()
+  }
+}, 30000)

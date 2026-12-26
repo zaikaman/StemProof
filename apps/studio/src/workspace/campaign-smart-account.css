@@ -7,20 +7,17 @@
 .sa-dialog {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin-top: 12px;
-  max-height: min(76vh, 720px);
-  overflow-y: auto;
-  padding-right: 4px;
+  gap: 12px;
+  margin-top: 4px;
 }
 
 .sa-summary {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 8px;
+  padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--panel);
 }
 
@@ -53,43 +50,51 @@
 
 .sa-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
 }
 
 .sa-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
   font-size: 13px;
 }
 
 .sa-field > span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
 }
 
 .sa-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-top: 12px;
+  gap: 9px;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
 }
 
 .sa-section h4 {
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
 .sa-rights-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.sa-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
 }
 
 .sa-check {
@@ -172,6 +177,12 @@
   background: var(--panel);
   font-size: 12px;
   font-weight: 500;
+}
+
+@media (max-width: 680px) {
+  .sa-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 480px) {

@@ -73,8 +73,9 @@ const panels = {
 }
 type Panel = keyof typeof panels | 'publish' | 'review' | 'preparing' | 'delivery' | 'published'
 
-export default function LicensedMix({ active, publish, browsing, onProject, onSelection }: {
+export default function LicensedMix({ supervising, active, publish, browsing, onProject, onSelection }: {
   active: boolean
+  supervising?: boolean
   browsing: boolean
   publish: boolean
   onProject: (project: {id: string; name: string}) => void
@@ -145,7 +146,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
       replaceAt(undefined)
       setLocal(undefined)
     }
-  }, [active, publish, browsing, requested, requestedRecording])
+  }, [active, publish, browsing, requested, requestedRecording, supervising])
   const publishPage = active && publish
   useEffect(() => {
     if (publishPage) {
@@ -279,7 +280,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
   )
   return (
     <Arrangement
-      Supervisor={Supervisor}
+      {...(supervising ? { Supervisor } : {})}
       onSelection={onSelection}
       onProject={onProject}
       active={active}
@@ -439,7 +440,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                 setPanel(undefined)
                 protect('')
                 report('')
-                if (requested !== null) location.replace('#studio')
+                if (supervising || requested !== null) location.replace('#studio')
                 requestAnimationFrame(() => trigger.current?.focus())
               }}>
               {screen === 'review' && (
@@ -858,7 +859,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
             return (
               <div className="ar-repair">
                 <span>
-                  {!source.listing
+                  {source.purchase ? 'Supervisor purchase · ' + source.purchase.artist : !source.listing
                     ? 'Private draft only. Register or replace this recording to license the mix.'
                     : restricted.length
                       ? 'Restricted edits · Reset changes, request permission where available or find a compatible recording.'
@@ -884,7 +885,7 @@ export default function LicensedMix({ active, publish, browsing, onProject, onSe
                     Reset {label}
                   </button>
                 ))}
-                {!source.listing && (
+                {!source.listing && !source.purchase && (
                   <button
                     className={secondary}
                     onClick={(event) => {

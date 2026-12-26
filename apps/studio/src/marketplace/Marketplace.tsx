@@ -1,5 +1,4 @@
 import { type ViewTab, MARKETPLACE_STATE_KEY, MARKETPLACE_SCROLL_KEY, MARKETPLACE_PAGE_SIZES, type SavedMarketplace, readMarketplaceState, saveMarketplaceScroll } from './marketplaceState'
-import { Supervisor } from '../supervisor/Supervisor'
 import { ReportRecording } from '../catalog/ReportRecording'
 import { RecordingCover } from '../catalog/RecordingCover'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -451,7 +450,6 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
           </a>
         </p>
       </StudioHeading>
-      {!browsing && <Supervisor stop={audition.stop} />}
 
       <section className="fc-band mp-filters" aria-label="Filter stems" onKeyDown={e => {
         if (e.key !== 'Escape' || !expanded) return

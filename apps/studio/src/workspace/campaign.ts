@@ -13,6 +13,7 @@ export type Campaign = {
   plan?: Plan
   mixes: Stored[]
   orders: Saved[]
+  accounts?: { contractId: string; spent: string; budgetCap: string; budgetCheckedAt?: number }[]
 }
 
 export function groupCampaigns(plans: Plan[], mixes: Stored[], orders: Saved[]) {
@@ -35,18 +36,19 @@ export function groupCampaigns(plans: Plan[], mixes: Stored[], orders: Saved[]) 
   return Array.from(groups.values())
 }
 
-export function payments(orders: Saved[]) {
+export function payments(orders: Saved[], accounts: Campaign['accounts'] = []) {
   const payees = new Map<string, bigint>()
-  let spent = 0n
+  const passkeySpent = accounts.reduce((sum, a) => sum + BigInt(a.spent), 0n)
+  let spent = passkeySpent
   for (const o of orders) {
-    if (o.state !== 'settled') continue
+    if (o.state !== 'settled' || accounts.some(a => a.contractId === o.account)) continue
     for (const { payee, price } of o.order.purchase.items) {
       if (payee === o.account || !BigInt(price)) continue
       spent += BigInt(price)
       payees.set(payee, (payees.get(payee) ?? 0n) + BigInt(price))
     }
   }
-  return { spent, payees }
+  return { spent, payees, passkeySpent }
 }
 
 export function delivery(o: Saved, brief: Brief, reviews: ProducerReview[] | undefined, now: number) {

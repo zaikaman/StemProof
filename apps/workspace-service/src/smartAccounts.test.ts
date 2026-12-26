@@ -52,10 +52,10 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
           return [{ id: String(vals[0]) }]
         }
         if (q.startsWith('insert into campaign_smart_accounts')) {
-          const [contract_id, network_id, campaign_id, owner_passkey_id, root_pubkey_hex, asset, budget_cap, max_per_order, expires_at, status] = vals
+          const [contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex, asset, budget_cap, max_per_order, expires_at, status] = vals
           if (accounts.has(String(contract_id))) return []
           accounts.set(String(contract_id), {
-            contract_id, network_id, campaign_id, owner_passkey_id, root_pubkey_hex,
+            contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
             asset, budget_cap, max_per_order, expires_at, status, created_at: new Date(),
           })
           return [{ contract_id }]
@@ -72,15 +72,24 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
           const [id, smart_account, delegate_pubkey, role, max_per_order, budget_cap, required_rights_mask, human_approval_required_for_private, expires_at] = vals
           delegates.set(String(id), {
             id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
-            required_rights_mask, human_approval_required_for_private, expires_at, revoked_at: null, created_at: new Date(),
+            required_rights_mask, human_approval_required_for_private, expires_at, revoked_at: null, paused_at: null, created_at: new Date(),
           })
           return []
         }
         if (q.includes('from smart_account_delegates')) {
-          if (q.includes('where id =')) {
+          if (q.includes('delegate_pubkey =') && q.includes('revoked_at is null')) {
+            const [sa, pk] = vals
+            const match = [...delegates.values()].find(
+              (d) => d.smart_account === sa && d.delegate_pubkey === pk && !d.revoked_at,
+            )
+            return match ? [match] : []
+          }
+          if (q.includes('where d.id =') || q.includes('where id =')) {
             const [id, sa] = vals
             const row = delegates.get(String(id))
-            return row && row.smart_account === sa ? [row] : []
+            if (!row || row.smart_account !== sa) return []
+            const acct = accounts.get(String(sa))
+            return [{ ...row, owner_wallet: acct?.owner_wallet ?? null }]
           }
           const arg = vals[0]
           const filterIds = Array.isArray(arg) ? arg : [arg]
@@ -189,6 +198,41 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
     const delBody = (await delRes.json()) as { id: string; active: boolean }
     expect(delBody.active).toBe(true)
 
+    // Re-posting the same active delegate returns HTTP 200 idempotently with canonical ID.
+    const dupAuth = await signAction('add_delegate', contractId, delDigest)
+    const dupRes = await app.request(`/api/v4/smart-accounts/${contractId}/delegates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: '11111111-1111-4111-8111-111111111111',
+        ownerWallet: owner.publicKey(), delegatePubkey, role: 'supervisor_agent',
+        maxPerOrder: '10000000', budgetCap: '15000000', requiredRightsMask: 1,
+        humanApprovalRequiredForPrivate: true, expiresAt, ...dupAuth,
+      }),
+    })
+    expect(dupRes.status).toBe(200)
+    expect(((await dupRes.json()) as { id: string }).id).toBe(delBody.id)
+
+    // Posting a distinct delegate with an explicit UUID persists that exact ID.
+    const editorPubkey = '8'.repeat(64)
+    const explicitId = '22222222-2222-4222-8222-222222222222'
+    const editorDigest = createHash('sha256')
+      .update(`${contractId}:${editorPubkey}:editor:15000000:10000000:1:${expiresAt}`)
+      .digest('hex')
+    const editorAuth = await signAction('add_delegate', contractId, editorDigest)
+    const editorRes = await app.request(`/api/v4/smart-accounts/${contractId}/delegates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: explicitId,
+        ownerWallet: owner.publicKey(), delegatePubkey: editorPubkey, role: 'editor',
+        maxPerOrder: '10000000', budgetCap: '15000000', requiredRightsMask: 1,
+        humanApprovalRequiredForPrivate: true, expiresAt, ...editorAuth,
+      }),
+    })
+    expect(editorRes.status).toBe(201)
+    expect(((await editorRes.json()) as { id: string }).id).toBe(explicitId)
+
     // Refuse revoke until on-chain readback confirms revoked.
     const revDigest = createHash('sha256').update(`${contractId}:${delBody.id}:revoke`).digest('hex')
     const revAuth1 = await signAction('revoke_delegate', delBody.id, revDigest)
@@ -213,8 +257,9 @@ describe('smartAccountRoutes (/api/v4/smart-accounts)', () => {
     // GET list reflects revoked delegate.
     const listRes = await app.request(`/api/v4/smart-accounts?campaignId=${campaignId}`)
     expect(listRes.status).toBe(200)
-    const listBody = (await listRes.json()) as { accounts: { delegates: { active: boolean; revokedAt: string | null }[] }[] }
-    expect(listBody.accounts[0]?.delegates[0]?.active).toBe(false)
-    expect(listBody.accounts[0]?.delegates[0]?.revokedAt).toBeTruthy()
+    const listBody = (await listRes.json()) as { accounts: { delegates: { id: string; active: boolean; revokedAt: string | null }[] }[] }
+    const supervisorRow = listBody.accounts[0]?.delegates.find((d) => d.id === delBody.id)
+    expect(supervisorRow?.active).toBe(false)
+    expect(supervisorRow?.revokedAt).toBeTruthy()
   })
 })

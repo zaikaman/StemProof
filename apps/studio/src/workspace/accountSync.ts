@@ -16,7 +16,13 @@ type Manifest = {
 }
 type Pointer = { scope: string; revision: number; original: string }
 type Options = { ask: (summary: string) => Promise<boolean>; resolve?: 'local' | 'remote' }
-export type Session = { supervisor: import('./cloudFiles').Cloud['supervisor']; owner: string; stop(): void; save(): Promise<void> }
+export type Session = {
+  supervisor: import('./cloudFiles').Cloud['supervisor']
+  agentPay: import('./cloudFiles').Cloud['agentPay']
+  owner: string
+  stop(): void
+  save(): Promise<void>
+}
 const format = 'stemproof-workspace/1'
 export const saved = 'Saved to account'
 export const message = (error: unknown) => error instanceof Error ? error.message : 'Could not sync. Try again.'
@@ -200,7 +206,7 @@ export async function openAccount(wallet: PayoutWallet, options: Options,
     for (const name of events) window.addEventListener(name, schedule)
     report(saved)
     return {
-      owner, save, supervisor: cloud.supervisor,
+      owner, save, supervisor: cloud.supervisor, agentPay: cloud.agentPay,
       stop() {
         stopped = true
         clearTimeout(timer)

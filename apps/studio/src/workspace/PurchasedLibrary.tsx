@@ -3,7 +3,9 @@ import './library.css'
 import { liveQuery } from 'dexie'
 import { history, type Saved } from '../catalog/arrangement'
 import { Orders } from '../catalog/MixLicense'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useContext, useEffect, useState } from 'react'
+import { Context } from '../supervisor/state'
+const AgentLibrary = lazy(() => import('./AgentLibrary'))
 import { IconWallet, Pagination, SoundField, StudioHeading, usePagination } from '@stemproof/ui'
 import { RecoveryGuide, useWallet } from '../wallet/WalletContext'
 
@@ -59,6 +61,8 @@ function LibraryGroup({
 
 export default function PurchasedLibrary({ backups, account }: { backups: boolean; account: string | undefined }) {
   const { setPickerOpen } = useWallet()
+  const agentPay = useContext(Context)?.agentPay
+  const [agentCount, setAgentCount] = useState<number>()
   const [query, search] = useState('')
   const [selectedGroup, setSelectedGroup] = useState<'All' | typeof groups[number]>('All')
   const [mixes, setMixes] = useState<Saved[]>([])
@@ -137,7 +141,10 @@ export default function PurchasedLibrary({ backups, account }: { backups: boolea
       <p>{account ? 'Keep an independent recovery file for your purchases.' : 'Track license dates and download your masters.'}</p>
     </StudioHeading>
     {error && <p className="fc-band" role="alert">{error}</p>}
-    {!hasOrders && <section className="sp-card studio-start">
+    {account && agentPay && <Suspense fallback={<p role="status">Opening purchases…</p>}>
+      <AgentLibrary key={account} wallet={account} fetcher={agentPay} onCount={setAgentCount}/>
+    </Suspense>}
+    {!hasOrders && (!agentPay || !account || agentCount === 0) && <section className="sp-card studio-start">
       <SoundField scene="review" />
       <div className="sg-form">
         <h2>{account ? 'No settled licenses yet' : 'Find your licensed mixes'}</h2>

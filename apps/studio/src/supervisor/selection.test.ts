@@ -5,6 +5,7 @@ import { validateListing, type Listing } from '../catalog/arrangement'
 import { channel } from '../audio/arrange'
 import { shortlist, available, cost, type Specs } from './selection'
 import { compile } from './compile'
+import { quoteMix } from './agentMix'
 import { features, similarity, valid } from './clap'
 
 initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
@@ -43,6 +44,23 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-21T00:00:00Z'))
 })
 afterEach(() => vi.useRealTimers())
+test('only unpaid recordings are quoted and a single placement grant is respected', () => {
+  const mix = shortlist(rows, { ...request, reveal: null, cueInstrument: null })[0]!
+  const session = { sources: recordings, tracks: rows.map(channel), clips: mix.clips }
+  const purchases = mix.rows.map(row => ({
+    id: row.id, source: row.grant.source, title: row.title, smartAccount: 'budget',
+    frames: row.frames, artist: row.artistName, price: row.grant.minPrice, state: 'approved',
+    until: Date.now() / 1000 + 600, flags: 1023, txHash: '',
+  }))
+  const first = { ...purchases[0]!, flags: 127 }
+  const quote = quoteMix(mix.rows, session, [first], 'budget')
+  expect(quote.total).toBe(40000000n)
+  expect(quote.blocked).toBe('')
+  expect(quote.clips.filter(c => c.source === 0)).toHaveLength(1)
+  expect(quoteMix(mix.rows, session, purchases, 'budget').total).toBe(0n)
+  expect(quoteMix(mix.rows, session, purchases, 'other').total).toBe(60000000n)
+  expect(quoteMix(mix.rows, session, [{ ...first, state: 'verifying' }], 'budget').blocked).toBeTruthy()
+})
 test('three signed recordings, one price per source and an exact reveal', () => {
   const mix = shortlist([...rows, ...rows], request)[0]!
   expect(mix.price).toBe(60000000n)

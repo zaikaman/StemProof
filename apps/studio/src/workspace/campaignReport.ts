@@ -15,7 +15,7 @@ export function safeParseXlm(value?: string): bigint | undefined {
 export function campaignHealth(c: Campaign, hasWallet: boolean, nowSec: number) {
   const roots = c.mixes.filter((m) => !m.parent)
   const activeMixes = roots.filter((m) => !m.archivedAt)
-  const { spent, payees } = payments(c.orders)
+  const { spent, payees, passkeySpent } = payments(c.orders, c.accounts)
   const budget = safeParseXlm(c.plan?.budget)
   const overBudget = hasWallet && budget !== undefined && spent > budget
   const settledOrders = c.orders.filter((o) => o.state === 'settled')
@@ -48,6 +48,8 @@ export function campaignHealth(c: Campaign, hasWallet: boolean, nowSec: number) 
   } else if (hasWallet && settledOrders.length > 0) {
     rail = 'pass'
     badge = { tone: 'pass', label: 'Licensed' }
+  } else if (passkeySpent > 0n) {
+    badge = { tone: 'neutral', label: 'Passkey spend' }
   } else if (activeMixes.length > 0) {
     badge = { tone: 'neutral', label: 'In progress' }
   } else if (roots.length > 0) {
@@ -58,6 +60,7 @@ export function campaignHealth(c: Campaign, hasWallet: boolean, nowSec: number) 
     mixCount: roots.length,
     activeMixCount: activeMixes.length,
     spent,
+    passkeySpent,
     payees,
     budget,
     overBudget,
@@ -67,7 +70,7 @@ export function campaignHealth(c: Campaign, hasWallet: boolean, nowSec: number) 
 }
 
 export function campaignReport(
-  { brief, orders }: Campaign,
+  { brief, orders, accounts }: Campaign,
   spent: bigint,
   events: { at: number; text: string }[],
   checked: number | undefined,
@@ -77,7 +80,10 @@ export function campaignReport(
     schema: 'stemproof/campaign-report/1',
     network: 'Stellar Testnet',
     createdAt: new Date().toISOString(),
-    source: 'Local order history. Verify each master independently with its private backup and trusted brief.',
+    source: accounts?.length
+      ? 'Studio order history and campaign account spending snapshots. Verify each master independently.'
+      : 'Local order history. Verify each master independently with its private backup and trusted brief.',
+    ...(accounts?.length && { campaignAccounts: accounts }),
     brief,
     spentStroops: String(spent),
     activity: events,

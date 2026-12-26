@@ -178,7 +178,7 @@ export function Advice({ session, send }: { session: Session; send: Cloud['super
               <strong>{material.name}</strong>
               <p className="sv-preview-box">{material.prompt}</p>
               <p className="sv-note">
-                Suggestions cannot change a campaign, permissions or payment.
+                Suggestions cannot change a campaign, bypass CAP-0071 agent spending limits, skip human approval for private offers, or override offline verification quarantine.
               </p>
               <div className="sv-row">
                 <button

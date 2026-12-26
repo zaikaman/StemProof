@@ -1,5 +1,20 @@
+import { Signal } from './Signal'
+import { recent, useConversations } from './conversations'
+import { db } from '../orders/db'
+import { loadStems, quoteMix, type AgentStem } from './agentMix'
+import { AgentControls } from './AgentControls'
+import {
+  fetchV4SaOfferings, HumanApprovalRequiredError, procureStemWithX402,
+  QuarantinedDeliverableError, VerifyingProcurementError, type ProcurementRecord,
+} from './agentClient'
+import type { AgentSessionRecord } from '../../../../packages/stellar/src/smartAccountWallet'
+import { hasDelegateKey } from '../../../../packages/stellar/src/delegateKeystore'
+import {
+  computeV4SaOrderDigest, agentTermsDigest, isContractAllowed, submitDelegatedCheckoutV4,
+} from '../../../../packages/stellar/src/smartAccountTx'
+import { ARRANGEMENT_V4_SA } from '../../../../packages/stellar/src/deployment'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { IconInfo, IconLayers, StatusBadge, utcInputToUnixSeconds } from '@stemproof/ui'
+import { IconInfo, IconShieldCheck, IconSliders, ActionDialog, Spinner, StatusBadge, utcInputToUnixSeconds } from '@stemproof/ui'
 import type { useProject } from '../timeline/ProjectShelf'
 import { Constraints, Lanes } from './Audition'
 import { duration, getLimits, type Session } from '../audio/arrange'
@@ -30,6 +45,9 @@ type Props = {
   project?: Project
   disabled?: boolean
   stop?: () => void
+  initialEscalation?: HumanApprovalRequiredError | null
+  initialQuarantine?: QuarantinedDeliverableError | null
+  initialProcurements?: ProcurementRecord[]
 }
 export function Supervisor(props: Props) {
   const context = useContext(Context)
@@ -37,17 +55,38 @@ export function Supervisor(props: Props) {
   return <Panel key={props.project?.id} {...props} />
 }
 
-function Panel({ project, disabled, stop, controls, offers, review }: Props) {
-  const { state, patch, send } = useContext(Context)!
+function Panel({ project, disabled, stop, controls, offers, review, initialEscalation, initialQuarantine, initialProcurements }: Props) {
+  const { scope, state, patch, send, agentPay } = useContext(Context)!
   const { wallet } = useWallet()
   const account = wallet?.account
-  const { open, prompt, specs, options, selected, date } = state
+  const { prompt, specs, options, selected, date } = state
   const [similar, rank] = useState<Map<string, number>>()
   const [progress, status] = useState('')
   const [error, report] = useState('')
   const [availability, setAvailability] = useState<'unknown' | 'enabled' | 'disabled'>('unknown')
   const [editing, edit] = useState(false)
   const [agent, direct] = useState(false)
+  const [activeSession, setActiveSession] = useState<AgentSessionRecord>()
+  const [agentAssetSymbol, setAgentAssetSymbol] = useState<'XLM' | 'USDC'>('XLM')
+  const [agentRefresh, setAgentRefresh] = useState(0)
+  const [purchases, setPurchases] = useState<AgentStem[]>()
+  const [libraryError, setLibraryError] = useState('')
+  useEffect(() => {
+    setPurchases(undefined)
+    setLibraryError('')
+    if (!selected || !agentPay || !activeSession) return
+    const controller = new AbortController()
+    void loadStems(agentPay, controller.signal).then(rows => {
+      if (!controller.signal.aborted) setPurchases(rows)
+    }).catch(() => {
+      if (!controller.signal.aborted) setLibraryError('Could not check purchases. Refresh the agent budget before paying.')
+    })
+    return () => controller.abort()
+  }, [selected, agentPay, activeSession, agentRefresh])
+  const quote = selected && purchases && activeSession
+    ? quoteMix(selected.option.rows, selected.session, purchases, activeSession.smartAccount) : undefined
+  const [escalation, setEscalation] = useState<HumanApprovalRequiredError | null>(initialEscalation ?? null)
+  const [quarantine, setQuarantine] = useState<QuarantinedDeliverableError | null>(initialQuarantine ?? null)
   const [instruction, write] = useState('')
   const [summary, describe] = useState('')
   const [comparison, compare] = useState<{
@@ -67,14 +106,6 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
   const latest = useRef(project)
   const terms = JSON.stringify(offers)
   const latestTerms = useRef(terms)
-  const toggle = useRef<HTMLButtonElement>(null)
-  const returnFocus = useRef(false)
-  useLayoutEffect(() => {
-    if (!open && returnFocus.current) {
-      returnFocus.current = false
-      toggle.current?.focus()
-    }
-  }, [open])
   const position = useRef(state.position)
   const busy = !!progress
   const wav = editing ? comparison && (after ? comparison.after : comparison.before) : selected?.wav
@@ -99,7 +130,7 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
     if (disabled) cancel()
   }, [disabled])
   useLayoutEffect(() => {
-    if (!open || !wav || !audio.current) return
+    if (!wav || !audio.current) return
     const player = audio.current
     const url = URL.createObjectURL(wav)
     player.src = url
@@ -108,7 +139,7 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
       player.pause()
       URL.revokeObjectURL(url)
     }
-  }, [open, wav])
+  }, [wav])
   useEffect(() => {
     if (
       comparison &&
@@ -129,7 +160,7 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
     e instanceof Error &&
     (e.name === 'SupervisorDisabledError' || /AI_BASE_URL|AI_API_KEY|AI_MODEL/i.test(e.message))
   useEffect(() => {
-    if (!open || availability !== 'unknown') return
+    if (availability !== 'unknown') return
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
     void capabilities(state.guest, signal)
@@ -143,8 +174,8 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
         if (isDisabledError(e)) setAvailability('disabled')
       })
     return () => controller.abort()
-  }, [open, availability, state.guest, patch])
-  async function run(label: string, task: (signal: AbortSignal) => Promise<void>) {
+  }, [availability, state.guest, patch])
+  async function run(label: string, task: (signal: AbortSignal) => Promise<unknown>) {
     cancel()
     stop?.()
     report('')
@@ -159,6 +190,12 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
         if (isDisabledError(e)) {
           setAvailability('disabled')
           report('')
+        } else if (e instanceof HumanApprovalRequiredError) {
+          setEscalation(e)
+        } else if (e instanceof QuarantinedDeliverableError) {
+          setQuarantine(e)
+        } else if (e instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(e.message)) {
+          report('Connection interrupted. Check your connection and try again.')
         } else {
           report(signal.aborted ? 'Timed out. Try again.' : e instanceof Error ? e.message : 'Try again.')
         }
@@ -183,14 +220,7 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
     position.current = 0
     patch({ selected: { option, session, wav }, position: 0 })
   }
-  async function find(signal: AbortSignal, request?: Specs, index?: number) {
-    if (!request) {
-      const guest = await capabilities(state.guest, signal)
-      patch({ guest })
-      request = (await ask({ prompt, action: 'search' }, signal, guest, send)) as Specs
-      signal.throwIfAborted()
-      patch({ specs: request, options: [], selected: undefined })
-    }
+  async function find(signal: AbortSignal, request: Specs, index?: number) {
     status('Checking signed listings…')
     const rows = await listings()
     signal.throwIfAborted()
@@ -206,6 +236,7 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
     patch({ options: choices })
     status('Rendering protected previews…')
     await listen(choices[0]!, signal)
+    return choices[0]!
   }
   function guard(base: Session) {
     const p = latest.current
@@ -235,6 +266,7 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
       length: (c.to - c.from) / RATE,
       gainPercent: (100 * base.tracks[c.track]!.gain) / getLimits().unity,
     }))
+    const rows = base.sources.map(s => s.listing).filter(r => !!r)
     const {
       changes,
       clarification,
@@ -250,6 +282,17 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
         prompt: instruction,
         action: agent ? 'agent' : 'preview',
         clips,
+        ...(agent && activeSession ? { agentPolicy: {
+          smartAccount: activeSession.smartAccount,
+          delegateId: activeSession.delegateId,
+          maxPerOrderUnits: activeSession.maxPerOrder,
+          remainingCapUnits: activeSession.remainingCap,
+          requiredRightsMask: activeSession.requiredRightsMask,
+          requestedAmountUnits: rows.reduce((sum, row) => sum + BigInt(row.grant.minPrice), 0n).toString(),
+          requestedRightsMask: rows.reduce((mask, row) => mask | row.grant.allowedFlags, 0),
+          privateOffer: rows.some(row => !!(row.grant.allowedFlags & 1024)),
+          rightsEscalation: false,
+        }} : {}),
       },
       signal,
       '',
@@ -340,76 +383,285 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
     }
   }
   const locked = !!disabled || (!!project && !project.canPropose)
-  function close() {
-    returnFocus.current = true
-    rank(undefined)
-    cancel()
-    patch({ open: false })
-    direct(false)
-    compare(undefined)
+  async function purchase(signal: AbortSignal) {
+    if (!selected || !activeSession || !quote || !wallet || !agentPay)
+      throw Error('Connect the paying wallet to open Library.')
+    const rows = selected.option.rows
+    const checked = quoteMix(rows, selected.session, await loadStems(agentPay, signal), activeSession.smartAccount)
+    if (checked.blocked || checked.total !== quote.total || checked.due.length !== quote.due.length ||
+        checked.due.some((row, i) => row !== quote.due[i])) {
+      setAgentRefresh(n => n + 1)
+      throw Error('Purchases changed. Check the new total before continuing.')
+    }
+    const plan = {
+      wallet: wallet.account, smartAccount: activeSession.smartAccount,
+      sources: rows.map(r => r.grant.source), tracks: selected.session.tracks, clips: checked.clips,
+    }
+    const key = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(plan)))
+    const id = Array.from(new Uint8Array(key), b => b.toString(16).padStart(2, '0')).join('')
+    const savePlan = () => db.transaction('rw', db.agentMixes, async () => {
+      if (!(await db.agentMixes.get(id))) await db.agentMixes.add({ ...plan, id, created: Date.now() })
+    })
+    signal.throwIfAborted()
+    if (!checked.due.length) {
+      await savePlan()
+      location.hash = 'library'
+      return
+    }
+    if (checked.due.some(row => !row.seeded || row.grant.payee === account))
+      throw Error('Agent checkout requires public Testnet demo recordings.')
+    if (!await hasDelegateKey(activeSession.delegatePubkey))
+      throw Error('No browser signing key found for this delegate. Open Campaigns and add a delegate to the passkey account.')
+    if (!await isContractAllowed(activeSession.smartAccount, ARRANGEMENT_V4_SA.checkout, ARRANGEMENT_V4_SA))
+      throw Error('This smart account uses an older checkout allowlist. Deploy a new campaign passkey smart account in Campaigns to run verified agent purchases.')
+    const { offerings } = await fetchV4SaOfferings(signal, agentPay)
+    const chosen = checked.due.map(target => {
+      const offering = offerings.find(o => o.grant.source === target.grant.source &&
+        o.grant.minPrice === target.grant.minPrice && o.grant.asset === target.grant.nativeSac &&
+        o.title === target.title && o.artistName === target.artistName)
+      if (!offering) throw Error('No matching x402 license for ' + target.title + '. No payment was sent.')
+      return offering
+    })
+    const first = chosen[0]!
+    const orderIdHex = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('')
+    const campaign = await db.smartAccounts.get(activeSession.smartAccount)
+    if (!campaign) throw Error('Open the campaign passkey account before purchasing.')
+    const items = chosen.map(({ grant, grantSignature }, slot) => ({
+      slot, musicianHex: grant.musician, payee: grant.payee, sourceHex: grant.source,
+      minPrice: BigInt(grant.minPrice), allowedFlags: grant.allowedFlags, useCode: 1,
+      validFrom: BigInt(grant.validFrom), validUntil: BigInt(grant.validUntil),
+      agreementDigestHex: grant.agreementDigest, grantSignatureHex: grantSignature,
+      price: BigInt(grant.minPrice), grantedFlags: grant.allowedFlags,
+      termsHex: agentTermsDigest(campaign.campaignId, orderIdHex, grant.source),
+    }))
+    const orderDigest = computeV4SaOrderDigest(ARRANGEMENT_V4_SA.networkId, ARRANGEMENT_V4_SA.checkout,
+      first.grant.asset, activeSession.smartAccount, orderIdHex, items)
+    try {
+      await procureStemWithX402({
+        session: activeSession, stemId: chosen.map(o => o.title).join(' / ').slice(0, 128),
+        items: items.map(i => ({ source: i.sourceHex, price: String(i.price), payee: i.payee })),
+        idempotencyKey: 'sv-' + orderDigest.slice(0, 24), asset: first.grant.asset,
+        amountUnits: checked.total.toString(), payee: first.grant.payee,
+        requiredRightsMask: items.reduce((mask, item) => mask & item.grantedFlags, 1023),
+        orderDigest, privateOffer: checked.due.some(row => !!(row.grant.allowedFlags & 1024)),
+      }, async challenge => {
+        if (challenge.epoch !== ARRANGEMENT_V4_SA.epoch || challenge.checkout !== ARRANGEMENT_V4_SA.checkout)
+          throw Error('Unexpected checkout deployment.')
+        await savePlan()
+        signal.throwIfAborted()
+        const settled = await submitDelegatedCheckoutV4(wallet, {
+          smartAccountId: activeSession.smartAccount, delegatePubkeyHex: activeSession.delegatePubkey,
+          assetContractId: challenge.asset, orderIdHex, items,
+        }, ARRANGEMENT_V4_SA, status)
+        return { txHash: settled.txHash, proof: {
+          txHash: settled.txHash, profile: challenge.epoch, orderId: challenge.orderDigest,
+        } }
+      }, signal, agentPay)
+      location.hash = 'library'
+    } catch (e) {
+      if (e instanceof VerifyingProcurementError) location.hash = 'library'
+      else throw e
+    } finally {
+      setAgentRefresh(n => n + 1)
+    }
   }
-  return (
-    <section
-      className="fc-band supervisor"
-      aria-label="Supervisor"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && open) {
-          e.stopPropagation()
-          close()
-        }
-      }}
-    >
-      {!open ? (
-        <div className="sv-trigger-bar">
-          <button
-            className={button + ' sv-toggle'}
-            ref={toggle}
-            aria-expanded={open}
-            onClick={() => patch({ open: true })}
-          >
-            <IconLayers size={14} />
-            Supervisor
-          </button>
-          <span className="sv-trigger-hint">
-            Describe a brief or ask Supervisor to propose edits to this mix.
-          </span>
-        </div>
-      ) : (
-        <div className="sv-console">
-          <div className="sv-head">
-            <div className="sv-head-actions">
-              <button
-                className={button + ' sv-toggle'}
-                ref={toggle}
-                aria-expanded={open}
-                onClick={close}
-              >
-                <IconLayers size={14} />
-                Supervisor
-              </button>
-              {project && (
-                <button
-                  className={button + ' sv-mode-btn'}
-                  aria-pressed={editing}
-                  onClick={() => {
-                    cancel()
-                    edit(!editing)
-                    direct(false)
-                    compare(undefined)
-                    report('')
-                    position.current = editing ? state.position : 0
-                  }}
-                >
-                  {editing ? 'Back to search' : 'Edit current mix'}
-                </button>
-              )}
-            </div>
-            <StatusBadge tone={editing && agent ? 'warn' : 'neutral'}>
-              {editing ? (agent ? 'Agent' : 'Preview') : 'Public catalog · Preview'}
-            </StatusBadge>
-          </div>
 
-          <div className="sv-body">
+  const chat = useConversations(scope ?? 'guest')
+  const [licensing, setLicensing] = useState(false)
+  const [historyOpen, showHistory] = useState(false)
+  const [referenceKey, resetReference] = useState(0)
+  const [payments, showPayments] = useState(false)
+  const [pending, setPending] = useState('')
+  const composer = useRef<HTMLTextAreaElement>(null)
+  const response = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (pending || chat.messages.length || error || payments)
+      response.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [pending, chat.messages.length, error, payments])
+
+  function switchChat(id: string) {
+    if (id && id === chat.active) {
+      showHistory(false)
+      return
+    }
+    reset({ prompt: '', specs: undefined, date: '' })
+    chat.select(id)
+    resetReference(n => n + 1)
+    showHistory(false)
+    showPayments(false)
+    setLicensing(false)
+    rank(undefined)
+    edit(false)
+    direct(false)
+    write('')
+    compare(undefined)
+    describe('')
+    requestAnimationFrame(() => composer.current?.focus())
+  }
+
+  function describeOption(option: Option) {
+    return (option.rows.map(row => row.title).join(', ') + ' · ' + formatXlm(option.price) + ' test XLM').slice(0, 600)
+  }
+
+  function licenseReply() {
+    setLicensing(true)
+    if (selected) {
+      showPayments(true)
+      const next = activeSession?.active && agentPay
+        ? 'Review the amount due below and confirm the purchase using your agent budget.'
+        : 'Choose Build and review licenses to save a new project and check the terms before signing. For agent checkout, set up a spending limit in Campaigns.'
+      return describeOption(selected.option) + '\n' + next
+    }
+    if (project?.session.clips.length)
+      return 'Review the current Studio tracks, campaign and price before signing.'
+    return 'Which tracks would you like to license? Describe a sound or add recordings to Studio from Marketplace.'
+  }
+
+  function submit(text: string) {
+    const request = text.trim()
+    if (!request || busy) return
+    // Explicit requests only open review. Signing and delegated payment remain separate actions.
+    if (/^(?:please )?(?:license|buy|purchase) (?:these|those|them|this|my)(?: tracks?| recordings?| stems?| mix)?(?: for me)?[.!]?$/i.test(request)) {
+      cancel()
+      report('')
+      chat.append({ role: 'user', text: request }, { role: 'assistant', text: licenseReply() })
+      patch({ prompt: '' })
+      return
+    }
+    patch({ prompt: request })
+    setPending(request)
+    void run('Thinking…', async signal => {
+      const guest = state.guest || await capabilities('', signal)
+      signal.throwIfAborted()
+      patch({ guest })
+      const result: {
+        intent: 'search' | 'answer' | 'license' | 'edit'
+        reply: string
+        constraints: Specs | null
+      } = await ask({
+        action: 'chat', prompt: request, history: recent(chat.messages, request),
+        studioTracks: project?.session.sources.length ?? 0,
+        preview: selected ? describeOption(selected.option) : '',
+      }, signal, guest, send)
+      signal.throwIfAborted()
+      let reply = result.reply
+      setLicensing(false)
+      if (result.intent === 'search') {
+        if (!result.constraints) throw Error('Please describe the sound or instruments you want.')
+        patch({ specs: result.constraints, options: [], selected: undefined })
+        const option = await find(signal, result.constraints)
+        const tags = [...new Set(option.rows.flatMap(row => [row.genre, ...(row.tags ?? [])]).filter(Boolean))]
+        reply += '\n\nFirst preview · ' + describeOption(option)
+        if (tags.length) reply += '\nCatalog tags · ' + tags.slice(0, 8).join(', ')
+      } else if (result.intent === 'license') {
+        reply = licenseReply()
+      } else if (result.intent === 'edit' && project) {
+        write(request)
+        reply = 'Choose Edit current mix to review this instruction before sending clip details.'
+      }
+      chat.append({ role: 'user', text: request, search: result.intent === 'search' }, { role: 'assistant', text: reply })
+      patch({ prompt: '' })
+    }).finally(() => {
+      setPending('')
+      composer.current?.focus({ preventScroll: true })
+    })
+  }
+  const isWelcome = !chat.messages.length && !pending && !editing && !selected && !payments && !specs && !error && !quarantine && !escalation
+  const starters = ['Find Japanese music', 'License these tracks for me', 'How do I verify a WAV?']
+  return (
+    <section className="fc-band supervisor" aria-label="Supervisor">
+      <header className="sv-toolbar">
+        <div className="sv-toolbar-title">
+          <h1>Supervisor</h1>
+        </div>
+        <div className="sv-toolbar-actions">
+          <ActionDialog label="History" title="Chat history" description="Saved in this browser. Recheck availability and prices before purchasing."
+            open={historyOpen} onOpenChange={showHistory} disabled={busy}>
+            <div className="sv-history">
+              {!chat.threads.length && <p>No saved chats yet.</p>}
+              {chat.threads.map(thread => <div key={thread.id}>
+                <button aria-current={thread.id === chat.active} onClick={() => switchChat(thread.id)}>
+                  {thread.messages[0]?.text}
+                </button>
+                <button className={button} onClick={() => {
+                  if (!window.confirm('Delete this conversation from this browser?')) return
+                  if (thread.id === chat.active) switchChat('')
+                  chat.remove(thread.id)
+                }}>Delete</button>
+              </div>)}
+            </div>
+          </ActionDialog>
+          <button className={button} disabled={busy} onClick={() => switchChat('')}>+ New chat</button>
+        </div>
+      </header>
+      <div className={'sv-dialogue' + (isWelcome ? ' is-welcome' : '')}>
+        <div className="sv-stream">
+        {isWelcome && (
+          <div className="sv-welcome">
+            <Signal />
+            <h2>What are we scoring?</h2>
+            <p>Find music, license a mix or ask how StemProof works.</p>
+            {availability !== 'disabled' && (
+              <div className="sv-starters" role="group" aria-label="Suggested prompts">
+                {starters.map((text) => (
+                  <button
+                    key={text}
+                    type="button"
+                    aria-label={text}
+                    disabled={busy}
+                    onClick={() => submit(text)}
+                  >
+                    {text}
+                    <svg width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.5" fill="none" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {!editing && <div role="log" aria-label="Conversation" className="sv-log">
+          {chat.messages.map((message, index) =>
+            <div key={index} className={'sv-' + message.role}>
+              {message.role === 'assistant' && <strong>Supervisor</strong>}
+              <p>{message.text}</p>
+              {message.search && !selected && availability !== 'disabled' && (
+                <button className={button} disabled={busy} onClick={() => submit(message.text)}>Search again</button>
+              )}
+            </div>)}
+          {pending && <div className="sv-user"><p>{pending}</p></div>}
+        </div>}
+        <div className="sv-anchor" ref={response} />
+        {!editing && licensing && !selected && !!project?.session.clips.length && review &&
+          <button className={primary} disabled={locked || busy} onClick={review}>Review Studio licenses</button>}
+        {chat.unsaved && <p role="alert">Browser storage unavailable. This conversation may be lost on reload.</p>}
+        <div className="sv-body">
+          <div hidden={!payments && !escalation && !quarantine}>
+            <AgentControls
+              onActiveSessionChange={setActiveSession}
+              onAssetSymbolChange={setAgentAssetSymbol}
+              assetSymbol={agentAssetSymbol}
+              agentFetch={agentPay}
+              refreshSignal={agentRefresh}
+              onReviewManual={() => { location.hash = 'campaigns' }}
+              escalation={escalation}
+              onDismissEscalation={() => setEscalation(null)}
+              quarantine={quarantine}
+              onDismissQuarantine={() => setQuarantine(null)}
+              externalProcurements={initialProcurements}
+            />
+          </div>
+          {editing && <div className="sv-row">
+            <button className={button} onClick={() => {
+              cancel()
+              edit(false)
+              direct(false)
+              compare(undefined)
+              report('')
+              position.current = state.position
+            }}>Back to chat</button>
+            {project && <a className={button} href="#studio">Studio · {project.session.clips.length} clips</a>}
+            <StatusBadge tone={agent ? 'warn' : 'neutral'}>{agent ? 'Agent' : 'Preview'}</StatusBadge>
+          </div>}
             {availability === 'disabled' ? (
               <div className="sv-row">
                 <p className="sv-empty-msg" role="status">
@@ -565,45 +817,8 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
               )
             ) : (
               <>
-                <div className="sv-composer">
-                  <label className="sp-field">
-                    <span>Describe the music, timing and budget</span>
-                    <textarea
-                      className="sp-textarea"
-                      value={prompt}
-                      maxLength={1600}
-                      onChange={(e) => reset({ prompt: e.target.value, specs: undefined })}
-                      placeholder="30-second ad, 110–130 BPM, drums at 18 seconds, up to 12 test XLM"
-                    />
-                  </label>
-                  <div className="sv-composer-foot">
-                    <p className="sv-note">
-                      <IconInfo size={14} />
-                      <span>
-                        Only your request is sent externally. Keep private details out. Confirm the constraints
-                        below before building.
-                      </span>
-                    </p>
-                    <button
-                      className={primary}
-                      disabled={!prompt.trim() || busy}
-                      onClick={() => run('Reading request…', (s) => find(s))}
-                    >
-                      Find options
-                    </button>
-                  </div>
-                </div>
-
-                <div className="sv-accordions">
-                  {send && (
-                    <Reference
-                      rank={(scores) => {
-                        rank(scores)
-                        reset({})
-                      }}
-                    />
-                  )}
-                  {specs && (
+                {specs && (
+                  <div className="sv-accordions">
                     <Constraints
                       specs={specs}
                       date={date}
@@ -612,8 +827,8 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
                       retry={() => run('Checking catalog…', (s) => find(s, specs))}
                       busy={busy}
                     />
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {!!options.length && (
                   <div className="sv-options" role="group" aria-label="Mix options">
@@ -633,14 +848,13 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
               </>
             )}
 
-            <div role="status" aria-live="polite" className="sv-status">
-              {progress}
-              {busy && (
-                <button className={button} onClick={cancel}>
-                  Cancel
-                </button>
-              )}
-            </div>
+            {busy && (
+              <div role="status" aria-live="polite" className="sv-status">
+                <Spinner size={13} />
+                {progress}
+                <button className={button} onClick={cancel}>Cancel</button>
+              </div>
+            )}
 
             {error && (
               <div className="sp-alert sp-alert-fail sv-alert" role="alert">
@@ -692,7 +906,7 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
               <Lanes
                 session={selected.session}
                 account={account}
-                replace={(i) => run('Finding a replacement…', (s) => find(s, specs, i))}
+                replace={(i) => run('Finding a replacement…', (s) => find(s, specs!, i))}
                 busy={busy}
               />
             )}
@@ -701,12 +915,28 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
           {!editing && selected && (
             <div className="sv-foot">
               <div className="sv-foot-meta">
-                <strong>{formatXlm(selected.option.price)} test XLM · fees separate</strong>
+                <strong>{quote?.reused.length ? 'Catalog price · ' : ''}{formatXlm(selected.option.price)} test XLM · fees separate</strong>
                 <span>
                   {date ? 'Intended use checked · UTC' : 'Use date unresolved'} ·{' '}
                   {project ? 'Build saves a new project' : 'No draft changes'}
                 </span>
               </div>
+              <div className="sv-row">
+                {activeSession && libraryError && <span role="alert">{libraryError}</span>}
+                {activeSession && quote && (
+                  <>
+                    {!!quote.reused.length && <span>Already purchased · {quote.reused.join(', ')} · 0 XLM due</span>}
+                    {!!quote.single.length && <span>Single placement only · {quote.single.join(', ')}</span>}
+                    {quote.blocked && <span role="status">{quote.blocked}</span>}
+                    {!!quote.reused.length && <a href="#library" className={button}>View Library</a>}
+                    {!quote.blocked && <button type="button" className={button} disabled={busy || !activeSession.active}
+                      onClick={() => run('Checking mix and prior payments…', purchase)}>
+                      {busy ? <><Spinner size={12} />Checking…</> : quote.due.length
+                        ? <>Buy with agent budget · {quote.due.length} {quote.due.length === 1 ? 'stem' : 'stems'} · {formatXlm(quote.total)} XLM</>
+                        : 'Save mix to Library · 0 XLM'}
+                    </button>}
+                  </>
+                )}
               {project ? (
                 <button
                   className={primary}
@@ -724,11 +954,12 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
                         useAt,
                         signal,
                       )
-                      close()
+                      if (licensing && review) review()
+                      else location.hash = 'studio'
                     })
                   }
                 >
-                  Build this mix
+                  {licensing && review ? 'Build and review licenses' : 'Build this mix'}
                 </button>
               ) : (
                 <button
@@ -746,9 +977,73 @@ function Panel({ project, disabled, stop, controls, offers, review }: Props) {
                 </button>
               )}
             </div>
+            </div>
           )}
         </div>
-      )}
+        {availability !== 'disabled' && (
+          <div className="sv-dock" hidden={editing}>
+            <div className="sv-console-card">
+              <form onSubmit={e => { e.preventDefault(); submit(prompt) }}>
+                <textarea ref={composer} aria-label="Message Supervisor" maxLength={1600} rows={2}
+                  value={pending ? '' : prompt} readOnly={busy}
+                  placeholder="Describe a sound, ask a question or request a license…"
+                  onChange={e => patch({ prompt: e.target.value })}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      submit(prompt)
+                    }
+                  }} />
+                <div className="sv-tools">
+                  {send && (
+                    <Reference key={referenceKey} disabled={busy} rank={(scores) => {
+                      rank(scores)
+                      reset({})
+                    }} />
+                  )}
+                  <button
+                    type="button"
+                    className={'sv-tool-chip' + (activeSession?.active ? ' is-armed' : '')}
+                    aria-label={activeSession?.active ? 'Agent active' : 'Agent budget'}
+                    title={activeSession?.active ? 'Agent active' : 'Agent budget'}
+                    aria-pressed={payments}
+                    onClick={() => showPayments(!payments)}
+                  >
+                    <IconShieldCheck size={14} />
+                    <span>{activeSession?.active ? 'Agent active' : 'Agent budget'}</span>
+                    {activeSession?.active && <span className="sv-live-dot" aria-hidden="true" />}
+                  </button>
+                  {project && (
+                    <button
+                      type="button"
+                      className="sv-tool-chip" aria-label="Edit current mix" title="Edit current mix"
+                      disabled={busy}
+                      onClick={() => {
+                        cancel()
+                        edit(true)
+                        report('')
+                        position.current = 0
+                      }}
+                    >
+                      <IconSliders size={14} />
+                      <span>Edit current mix</span>
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="sv-send-btn"
+                    disabled={busy || !prompt.trim()}
+                    aria-label="Send message"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
+                  </button>
+                </div>
+              </form>
+            </div>
+            <p className="sv-disclaimer">History is saved locally. AI receives recent messages, preview details and the Studio track count.</p>
+          </div>
+        )}
+      </div>
     </section>
   )
 }

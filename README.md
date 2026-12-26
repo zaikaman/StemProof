@@ -364,13 +364,15 @@ To try both roles, use two browser profiles and publish your own listing. The se
 3. **Prepare master.** Archive evidence can take several minutes. Studio checks each original against its signed fingerprint. Sign the completed edition and download the verified WAV and matching evidence.
 4. **Resume delivery if interrupted.** Open **Orders** with the paying wallet and recover the existing purchase. Check its transaction before considering another checkout. In the negotiated rehearsal, receipt registration initially failed after payment. The operator fixed the service origin and [recovered the original transaction](docs/acceptance/private-permissions.md) without paying twice.
 
-### Supervisor in Marketplace and Studio
+### Supervisor chat
 
-In a configured workspace, try **Supervisor** with this brief.
+Open **Supervisor** in the sidebar of a configured workspace. Try this brief.
 
 > Find a 30-second energetic ad bed at 110–130 BPM for at most 12 test XLM. Bring in drums at the 18-second reveal. I need trims, repeats, fades and a six-second recut.
 
-Review **Edit constraints**, confirm the intended date and compare playable options. **Audition in Studio** leaves the project intact. **Build this mix** creates a separate draft. For a synced mix, try “Lower the music under the voiceover from 3 to 7 seconds to 40 percent.” Compare the proposed audio. Optional Agent mode applies valid edits with one Undo per change.
+Review **Edit constraints**, confirm the intended date and compare playable options. Ask a follow-up like “Make it slower” or “License these tracks for me.” **Build this mix** creates a separate draft. Review the terms before signing or confirm a purchase with an active, bounded agent budget. Chat messages alone never authorize spending. For a synced mix, try “Lower the music under the voiceover from 3 to 7 seconds to 40 percent.” Compare the proposed audio. Optional Agent mode applies valid edits with one Undo per change.
+
+Use **History** to reopen or delete conversations saved in this browser. **Search again** checks the current catalog. The AI receives your message, up to 12 recent messages, public preview details and the Studio track count. Keep private information out of chat.
 
 The producer controls permission requests, signing, payments and sharing. Supervisor cannot grant rights or change a verification result. The reference matcher runs locally. Optional critique sends measurements, PDF analysis sends text, artwork analysis sends a reduced image and video analysis sends the MP4 **including its soundtrack**. Direct model listening is disabled. Use authorized, nonconfidential material. Scene estimates need review and provider retention remains unverified. See the [measured results and limitations](apps/workspace-service/README.md#supervisor).
 

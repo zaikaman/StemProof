@@ -150,7 +150,7 @@ describe('WalletProvider and wallet widgets', () => {
     fireEvent.click(external)
     await waitFor(() => expect(mocks.connectWallet).toHaveBeenCalledWith(expect.any(Function), 'freighter'))
     await screen.findByText('Disconnect')
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('1 XLM'))
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Wallet balance' }).textContent).toBe('Wallet 1 XLM'))
     expect(mocks.flushWorkspace).toHaveBeenCalled()
     expect(sessionStorage.getItem('stemproof.activeWallet')).toBeNull()
     expect(screen.getByText('GABC…ABCD')).toBeTruthy()
@@ -175,7 +175,7 @@ describe('WalletProvider and wallet widgets', () => {
     wallet.balance.mockClear()
     fireEvent.click(screen.getByRole('button', { name: 'Refresh balance' }))
     expect(wallet.balance).not.toHaveBeenCalled()
-    expect(screen.getByRole('status').textContent).toBe('0 XLM')
+    expect(screen.getByRole('status').textContent).toBe('Wallet 0 XLM')
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
     await act(async () => {
       window.dispatchEvent(new Event('online'))

@@ -14,6 +14,7 @@ const symbols = {
     'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Zm-7 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM5 12a7 7 0 0 1 7-7m7 7a7 7 0 0 1-7 7',
   marketplace:
     'M3 7h18l-1.5 11.5a2 2 0 0 1-2 1.5h-11a2 2 0 0 1-2-1.5L3 7Zm4 0V5a5 5 0 0 1 10 0v2',
+  supervisor: 'M21 11a9 9 0 0 1-9 9H4l1.6-3.4A9 9 0 1 1 21 11ZM8 10v3m4-6v9m4-7v5',
   studio: 'M6 4v16M12 4v16M18 4v16M4 14h4M10 8h4M16 15h4',
   projects: 'M3 6h7l2 2h9v11H3Z',
   library: 'M4 4v16M9 4v16M14 5l5 15',
@@ -43,6 +44,7 @@ const sections: Array<{ title: string; items: Array<{ id: string; label: string;
     title: 'Produce',
     items: [
       { id: 'marketplace', label: 'Marketplace', icon: <SymbolIcon name="marketplace" /> },
+      { id: 'supervisor', label: 'Supervisor', icon: <SymbolIcon name="supervisor" /> },
       { id: 'studio', label: 'Studio', icon: <SymbolIcon name="studio" /> },
       { id: 'projects', label: 'Projects', icon: <SymbolIcon name="projects" /> },
       { id: 'campaigns', label: 'Campaigns', icon: <SymbolIcon name="team" /> },

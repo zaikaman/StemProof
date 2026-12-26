@@ -30,7 +30,12 @@ export function Constraints({
   busy: boolean
 }) {
   return (
-    <details className="sv-details">
+    <details
+      className="sv-details"
+      onToggle={(e) => {
+        if (e.currentTarget.open) e.currentTarget.scrollIntoView?.({ block: 'nearest' })
+      }}
+    >
       <summary>
         <span className="sv-summary-title">
           <span>Edit constraints</span>

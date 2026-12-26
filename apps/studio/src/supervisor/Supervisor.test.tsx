@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import 'fake-indexeddb/auto'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -77,6 +78,10 @@ vi.mock('./selection', () => ({
 }))
 
 import { Supervisor } from './Supervisor'
+import { AgentControls } from './AgentControls'
+import { HumanApprovalRequiredError, QuarantinedDeliverableError } from './agentClient'
+import { db } from '../orders/db'
+import { TESTNET } from '../../../../packages/stellar/src/deployment'
 
 const originalCreateObjectURL = URL.createObjectURL
 const originalRevokeObjectURL = URL.revokeObjectURL
@@ -234,6 +239,7 @@ function Host({
 }
 
 beforeEach(() => {
+  localStorage.clear()
   hashBefore = location.hash
   for (const key of Object.keys(mocks)) {
     const value = mocks[key as keyof typeof mocks]
@@ -272,18 +278,34 @@ afterEach(() => {
 })
 
 describe('Supervisor', () => {
+  it('prepares a license locally and waits for an explicit review before creating a draft', async () => {
+    const project = makeProject()
+    const review = vi.fn()
+    render(<Host project={project} review={review} initial={{ options: [option], selected, specs }} />)
+    const field = screen.getByLabelText('Message Supervisor')
+    fireEvent.change(field, { target: { value: 'License these tracks for me' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(mocks.ask).not.toHaveBeenCalled()
+    expect(project.newProject).not.toHaveBeenCalled()
+    expect(review).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Build and review licenses' }))
+    await waitFor(() => expect(review).toHaveBeenCalledOnce())
+    expect(mocks.recheck).toHaveBeenCalledWith([listing()], undefined)
+    expect(project.newProject).toHaveBeenCalledOnce()
+  })
+
   it('searches the catalog, renders options, listens, replaces lanes and exits to Studio', async () => {
     const controls = controlsFixture()
     const stop = vi.fn()
     render(<Host controls={controls} stop={stop} />)
-    expect(screen.getByText('Public catalog · Preview')).toBeTruthy()
-    expect(screen.getByText('Describe the music, timing and budget')).toBeTruthy()
+    expect(screen.getByLabelText('Message Supervisor')).toBeTruthy()
+    mocks.ask.mockResolvedValueOnce({ intent: 'search', reply: 'Looking for drums.', constraints: specs })
     const prompt = document.querySelector<HTMLTextAreaElement>('textarea')!
     fireEvent.change(prompt, { target: { value: '30s drums' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Find options' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
     await screen.findByRole('button', { name: /Mix 1/ })
     expect(mocks.capabilities).toHaveBeenCalled()
-    expect(mocks.ask).toHaveBeenCalledWith({ prompt: '30s drums', action: 'search' }, expect.any(AbortSignal), 'guest-1', undefined)
+    expect(mocks.ask).toHaveBeenCalledWith({ prompt: '30s drums', action: 'chat', history: [], preview: '', studioTracks: 0 }, expect.any(AbortSignal), 'guest-1', undefined)
     expect(mocks.shortlist).toHaveBeenCalled()
     expect(mocks.materialize).toHaveBeenCalledWith(option, expect.any(AbortSignal), undefined)
     expect(mocks.render).toHaveBeenCalledWith(projectSession, expect.any(AbortSignal))
@@ -304,11 +326,16 @@ describe('Supervisor', () => {
     fireEvent.timeUpdate(audio)
     expect(screen.getByLabelText('Supervisor audition')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Supervisor' }))
-    expect(screen.getByText('Describe a brief or ask Supervisor to propose edits to this mix.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Supervisor' }))
-    fireEvent.keyDown(document.querySelector('section')!, { key: 'Escape' })
-    expect(screen.getByText('Describe a brief or ask Supervisor to propose edits to this mix.')).toBeTruthy()
+    mocks.ask.mockResolvedValueOnce({ intent: 'answer', reply: 'Review licenses in Studio.' })
+    fireEvent.change(prompt, { target: { value: 'How do I license it?' } })
+    fireEvent.keyDown(prompt, { key: 'Enter' })
+    await screen.findByText('Review licenses in Studio.')
+    expect(mocks.ask.mock.calls.at(-1)?.[0].history[0].text).toBe('30s drums')
+    fireEvent.click(screen.getByRole('button', { name: '+ New chat' }))
+    expect(screen.queryByText('Review licenses in Studio.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+    fireEvent.click(screen.getByRole('button', { name: '30s drums' }))
+    expect(screen.getByText('Review licenses in Studio.')).toBeTruthy()
   })
 
   it('shows search and constraint errors, retries, allows reference ranking and notes a changed picture', async () => {
@@ -334,15 +361,15 @@ describe('Supervisor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit current mix' }))
     fireEvent.click(screen.getByRole('button', { name: 'Suggest from media' }))
     expect((document.querySelector('textarea') as HTMLTextAreaElement).value).toContain('media cue')
-    fireEvent.click(screen.getByRole('button', { name: 'Back to search' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }))
 
     mocks.ask.mockRejectedValueOnce(new Error('Luna is busy'))
-    fireEvent.click(screen.getByRole('button', { name: 'Find options' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
     await screen.findByText('Luna is busy')
 
-    mocks.ask.mockResolvedValueOnce(specs)
+    mocks.ask.mockResolvedValueOnce({ intent: 'search', reply: 'Looking for music.', constraints: specs })
     mocks.shortlist.mockReturnValueOnce([])
-    fireEvent.click(screen.getByRole('button', { name: 'Find options' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
     await screen.findByText('Choose a recording to cover the opening.')
   })
 
@@ -484,10 +511,10 @@ describe('Supervisor', () => {
     await screen.findByText(/needs permission for this use date\./)
 
     // Picture changes invalidate an open comparison and clear editing.
-    fireEvent.click(screen.getByRole('button', { name: 'Back to search' }))
-    expect(screen.getByText('Public catalog · Preview')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }))
+    expect(screen.getByLabelText('Message Supervisor')).toBeTruthy()
     rerender(<Host project={project} send={send} controls={controls} />)
-    expect(screen.getByText(/Describe the music, timing and budget/)).toBeTruthy()
+    expect(screen.getByLabelText('Message Supervisor')).toBeTruthy()
   })
 
   it('renders empty editing states, builds new mixes, closes on disabled and handles missing picture controls', async () => {
@@ -504,8 +531,7 @@ describe('Supervisor', () => {
       undefined,
       expect.any(AbortSignal),
     ))
-    // Building closes the panel; reopen and inspect edit mode.
-    fireEvent.click(screen.getByRole('button', { name: 'Supervisor' }))
+    expect(location.hash).toBe('#studio')
     fireEvent.click(screen.getByRole('button', { name: 'Edit current mix' }))
     expect(screen.getByText(/Picture cues and artwork/)).toBeTruthy()
     expect(screen.getByTestId('advice')).toBeTruthy()
@@ -553,5 +579,192 @@ describe('Supervisor', () => {
     mocks.capabilities.mockResolvedValueOnce('guest-2')
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
     await waitFor(() => expect(document.querySelector('textarea')).not.toBeNull())
+  })
+
+  it('displays agent session controls, quarantine findings drawer, and human approval escalation modal', async () => {
+    const review = vi.fn()
+    const quarantine = new QuarantinedDeliverableError({
+      message: 'Deliverable failed offline verification.',
+      procurementId: '11111111-1111-4111-8111-111111111111',
+      overall: 'fail',
+      exitCode: 1,
+      findings: [
+        { check: 'audio', code: 'PCM_MISMATCH', status: 'fail', detail: 'Audio bytes do not match signed recipe.' },
+      ],
+      verificationReport: {
+        schema: 'stemproof/review/2',
+        overall: 'fail',
+        checks: [
+          { check: 'audio', code: 'PCM_MISMATCH', status: 'fail', detail: 'Audio bytes do not match signed recipe.' },
+        ],
+      },
+      txHash: 'aa'.repeat(32),
+    })
+
+    const { rerender } = render(
+      <Host
+        review={review}
+        initial={{ open: true }}
+      />,
+    )
+    // Without a delegate configured, agent controls show clear disabled guidance.
+    expect(screen.getByText('x402 Agent session')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Agent budget' }))
+    expect(screen.getByText('No delegate')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Configure delegate' })).toBeTruthy()
+
+    // Quarantine detail drawer shows stemproof/review/2 findings and actions.
+    cleanup()
+    const QuarantineHost = () => {
+      const [state, setState] = useState({
+        open: true,
+        prompt: '',
+        guest: '',
+        date: '',
+        options: [] as import('./selection').Option[],
+        position: 0,
+      })
+      return (
+        <Context.Provider value={{ state, patch: (p) => setState((s) => ({ ...s, ...p })), send: undefined }}>
+          <Supervisor initialQuarantine={quarantine} review={review} />
+        </Context.Provider>
+      )
+    }
+    render(<QuarantineHost />)
+    expect(screen.getByText('Quarantine detail · stemproof/review/2')).toBeTruthy()
+    expect(screen.getByText('PCM_MISMATCH')).toBeTruthy()
+    expect(screen.getByText('Fail · Exit 1')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Hold in quarantine' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Request replacement' })).toBeTruthy()
+
+    // Human approval escalation modal halts with zero spend and hands off to manual review.
+    cleanup()
+    const escalation = new HumanApprovalRequiredError({
+      reason: 'private_offer',
+      message: 'Private negotiated offers require explicit human approval.',
+      stemId: 'Private Strings',
+      amountUnits: '50000000',
+      remainingCapUnits: '150000000',
+      payee: 'GPAYEE123',
+      requiredRightsMask: 1,
+      privateOffer: true,
+      zeroSpend: true,
+    })
+    const EscalationHost = () => {
+      const [state, setState] = useState({
+        open: true,
+        prompt: '',
+        guest: '',
+        date: '',
+        options: [] as import('./selection').Option[],
+        position: 0,
+      })
+      const [openEsc, setOpenEsc] = useState<HumanApprovalRequiredError | null>(escalation)
+      return (
+        <Context.Provider value={{ state, patch: (p) => setState((s) => ({ ...s, ...p })), send: undefined }}>
+          <Supervisor initialEscalation={openEsc} review={review} />
+          <button type="button" onClick={() => setOpenEsc(null)}>clear</button>
+        </Context.Provider>
+      )
+    }
+    render(<EscalationHost />)
+    expect(screen.getByText('Human approval required (409)')).toBeTruthy()
+    expect(screen.getByText('Zero spend executed')).toBeTruthy()
+    expect(screen.getByText('Private Strings')).toBeTruthy()
+    expect(screen.getByText('5 XLM')).toBeTruthy()
+    expect(screen.getByText('15 XLM')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Review and sign manually' }))
+    expect(location.hash).toBe('#campaigns')
+    void rerender
+  })
+
+  it('waits for authenticated agentFetch and auto-reconciles a 404 delegate UUID without manual clicks', async () => {
+    const smartAccount = 'CCRGUYY6FA56RVCBSUTWH4OK6XKAQJT733FQAMELETLDBGF3XEOTRS4G'
+    const localId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const serverId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    const delegatePubkey = 'ac'.repeat(32)
+
+    await db.agentSessions.clear().catch(() => {})
+    await db.agentSessions.put({
+      sessionId: localId,
+      networkId: TESTNET.networkId,
+      smartAccount,
+      delegateId: localId,
+      delegatePubkey,
+      maxPerOrder: '100000000',
+      remainingCap: '150000000',
+      requiredRightsMask: 1,
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      active: true,
+      createdAt: new Date().toISOString(),
+    })
+
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes(`/api/v4/smart-accounts/${smartAccount}`)) {
+        return new Response(
+          JSON.stringify({
+            contractId: smartAccount,
+            delegates: [{ id: serverId, delegatePubkey, revokedAt: null, active: true }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response('{}', { status: 404 })
+    }) as typeof fetch
+
+    const calls: string[] = []
+    const authedFetch = async (url: string) => {
+      calls.push(url)
+      if (url.includes(localId)) {
+        return new Response(JSON.stringify({ error: 'Delegate not found' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.includes(`/budget/${smartAccount}/${serverId}`)) {
+        return new Response(
+          JSON.stringify({
+            smartAccount,
+            delegateId: serverId,
+            asset: TESTNET.nativeSac,
+            assetSymbol: 'XLM',
+            spentUnits: '20000000',
+            remainingCapUnits: '130000000',
+            effectiveCapUnits: '150000000',
+            effectiveMaxPerOrderUnits: '100000000',
+            requiredRightsMask: 1,
+            humanApprovalRequiredForPrivate: true,
+            paused: false,
+            pausedAt: null,
+            active: true,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ procurements: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+
+    try {
+      const { rerender } = render(<AgentControls agentFetch={undefined} />)
+      await screen.findByText('Connecting wallet session to sync live agent budget…')
+      expect(calls).toHaveLength(0)
+
+      rerender(<AgentControls agentFetch={authedFetch} />)
+      await waitFor(() => {
+        expect(screen.getByTestId('agent-remaining-budget').textContent).toContain('13 XLM')
+      })
+      expect(screen.queryByText(/offline/i)).toBeNull()
+      expect(calls.some((u) => u.includes(serverId))).toBe(true)
+      const persisted = await db.agentSessions.get(serverId)
+      expect(persisted?.remainingCap).toBe('130000000')
+    } finally {
+      globalThis.fetch = originalFetch
+      await db.agentSessions.clear().catch(() => {})
+    }
   })
 })

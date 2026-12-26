@@ -18,6 +18,7 @@ export const AUTH_ACTIONS = [
   'checkout_intent', 'list_intents',
   'register_pq_key',
   'register_smart_account', 'add_delegate', 'revoke_delegate',
+  'agent_read', 'agent_procure', 'agent_decision', 'agent_pause',
 ] as const
 
 export type AuthAction = (typeof AUTH_ACTIONS)[number]

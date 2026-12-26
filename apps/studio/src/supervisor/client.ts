@@ -1,4 +1,5 @@
 import type { Cloud } from '../workspace/cloudFiles'
+import { HumanApprovalRequiredError, type EscalationReason } from './agentClient'
 const base = '/api/v3/supervisor/'
 const errors: Record<string, string> = {
   quota: 'Daily allowance used. Try after midnight UTC.',
@@ -8,6 +9,7 @@ const errors: Record<string, string> = {
   timeout: 'The request timed out. Retry or continue manually.',
   size: 'Shorten the request or use fewer clips.',
   input: 'Check the request and clip limits.',
+  HUMAN_APPROVAL_REQUIRED: 'Human approval is required before this agent can proceed.',
 }
 export class SupervisorDisabledError extends Error {
   constructor(message: string) {
@@ -48,7 +50,21 @@ export async function ask(input: object, signal: AbortSignal, guest: string, sen
         headers: { 'X-Supervisor-Session': guest, 'Content-Type': 'application/json' },
       })
   const data = await response.json()
-  if (!response.ok || data.id !== id)
-    throw Error(errors[data.error] ?? 'Could not complete the request. Try again.')
+  if (!response.ok || data.id !== id) {
+    if (response.status === 409 && (data.code === 'HUMAN_APPROVAL_REQUIRED' || data.error === 'HUMAN_APPROVAL_REQUIRED')) {
+      throw new HumanApprovalRequiredError({
+        reason: (data.reason as EscalationReason) ?? 'private_offer',
+        message: String(data.message ?? errors.HUMAN_APPROVAL_REQUIRED),
+        procurementId: typeof data.procurementId === 'string' ? data.procurementId : undefined,
+        remainingCapUnits: typeof data.remainingCapUnits === 'string' ? data.remainingCapUnits : undefined,
+        zeroSpend: true,
+      })
+    }
+    throw Error(
+      (typeof data.message === 'string' && data.message) ||
+      errors[data.error] ||
+      'Could not complete the request. Try again.',
+    )
+  }
   return data.proposal
 }

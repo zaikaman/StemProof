@@ -1,5 +1,9 @@
 /* Scoped styles for Studio Sessions Directory (#projects). */
 
+.proj-start { margin: 20px var(--studio-gutter); }
+.fc-frame .studio-heading:has(~ .proj-start) > div:first-child { flex-basis: auto; }
+.fc-frame .studio-heading:has(~ .proj-start) .studio-actions { width: auto; }
+
 /* Self-contained Overview track palette so miniature timelines match Studio before arrangement.css loads */
 .proj-timeline .ar-take { --tone: var(--accent-solid); }
 .proj-timeline .ar-take[data-color="1"] { --tone: light-dark(#ac501b, #ffab69); }
@@ -14,7 +18,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px 18px;
-  padding-block: 16px;
+  padding-block: 12px;
 }
 
 .proj-tools {
@@ -387,7 +391,7 @@ a.mix-entry.proj-entry[href]:hover .proj-art-stack[data-count="3"] .proj-art-til
 
 /* Quiet custody footnote */
 .proj-footnote {
-  margin: 14px var(--studio-gutter) 28px;
+  margin: 12px var(--studio-gutter) 16px;
   display: flex;
   align-items: flex-start;
   gap: 8px;

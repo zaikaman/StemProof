@@ -63,8 +63,7 @@ describe('Reference', () => {
   it('matches local audio with worker scores and handles worker and validation failures', async () => {
     const rank = vi.fn()
     render(<Reference rank={rank} />)
-    const details = document.querySelector('details')!
-    fireEvent.click(details.querySelector('summary')!)
+    fireEvent.click(screen.getByRole('button', { name: 'Match local audio' }))
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
     const file = audioFile()
     fireEvent.change(input, { target: { files: [file] } })
@@ -112,9 +111,26 @@ describe('Reference', () => {
     expect(screen.getByText('Reference up to 120 seconds')).toBeTruthy()
   })
 
+  it('keeps the local file when a running match is dismissed and releases its worker', async () => {
+    const rank = vi.fn()
+    render(<Reference rank={rank} />)
+    const open = () => fireEvent.click(screen.getByRole('button', { name: 'Match local audio' }))
+    open()
+    fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [audioFile()] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Match on device' }))
+    await waitFor(() => expect(workers[0]?.posted).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(workers[0]?.terminated).toBeGreaterThan(0)
+    expect(rank).not.toHaveBeenCalled()
+    open()
+    expect(screen.getByText('ref.wav')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toContain('Match canceled')
+  })
+
   it('cancels an in-flight match and rejects oversized files', async () => {
     const rank = vi.fn()
     const { unmount } = render(<Reference rank={rank} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Match local audio' }))
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
     fireEvent.change(input, { target: { files: [audioFile('big.wav', 25 * 1024 * 1024)] } })
     fireEvent.click(screen.getByRole('button', { name: 'Match on device' }))

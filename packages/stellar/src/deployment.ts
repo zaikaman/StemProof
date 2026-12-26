@@ -20,6 +20,7 @@ export const HISTORICAL_ARRANGEMENT = Object.freeze({
 })
 
 export const V4_PQ_WASM = '64872179b7aec3ba3eb22dd1a23eadd9caff2d314c02d7f018b34ea199d33f00'
+export const V4_SA_WASM = '26e797af65ec1521cadd3ad3bf980a9053b0d20ce677fd898c00bd3248fe92f2'
 
 export const ARRANGEMENT = Object.freeze({
   ...TESTNET,
@@ -60,7 +61,17 @@ export const ARRANGEMENT_ASSETS = Object.freeze({
   multiAsset: true,
 })
 
-export const DEPLOYMENTS = Object.freeze([TESTNET, HISTORICAL_ARRANGEMENT, ARRANGEMENT, ARRANGEMENT_V4_PQ, HISTORICAL_ARRANGEMENT_ASSETS, ARRANGEMENT_ASSETS] as const)
+export const ARRANGEMENT_V4_SA = Object.freeze({
+  ...ARRANGEMENT_V4_PQ,
+  epoch: 'testnet-p30-20261226-v4-sa',
+  checkout: 'CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V',
+  deploymentWasmHash: V4_SA_WASM,
+  firstLedger: 6448900,
+  multiAsset: true,
+  smartAccountPayer: true,
+})
+
+export const DEPLOYMENTS = Object.freeze([TESTNET, HISTORICAL_ARRANGEMENT, ARRANGEMENT, ARRANGEMENT_V4_PQ, HISTORICAL_ARRANGEMENT_ASSETS, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_SA] as const)
 export type Profile = (typeof DEPLOYMENTS)[number]
 
 export function arrangementProfile(epoch: string) {

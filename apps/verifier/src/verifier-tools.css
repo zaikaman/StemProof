@@ -2,9 +2,9 @@
 
 /* Secondary verification tools footer */
 .vt-more {
-  margin: 24px var(--studio-gutter) 8px;
+  margin: 14px var(--studio-gutter) 4px;
   display: grid;
-  gap: 8px;
+  gap: 4px;
 }
 
 .vt-more-heading {
@@ -29,8 +29,8 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  min-height: 44px;
-  padding: 10px 4px;
+  min-height: 40px;
+  padding: 8px 4px;
   border: 0;
   background: transparent;
   color: var(--alpha-72);
@@ -96,8 +96,8 @@ details[open] > summary > .vt-chevron {
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 12px 4px;
-  min-height: 44px;
+  padding: 8px 4px;
+  min-height: 40px;
   font-size: 13.5px;
   font-weight: 500;
   color: var(--alpha-72);

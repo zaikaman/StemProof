@@ -17,7 +17,7 @@ html.dark .demo {
   justify-content: space-between;
   gap: 18px;
 }
-.demo-bar { min-height: 64px; }
+.demo-bar { min-height: 50px; }
 .demo-steps, .demo-home, .demo-link, .demo-cue, .demo-master {
   display: flex;
   align-items: center;
@@ -57,7 +57,7 @@ html.dark .demo {
     linear-gradient(var(--grid-line) 1px, transparent 1px) center / 56px 56px,
     linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) center / 56px 56px,
     var(--demo-paper);
-  padding: 4.4cqi 4cqi;
+  padding: clamp(20px, 3cqi, 38px) 4cqi;
   color: var(--demo-ink);
 }
 .demo-stage {
@@ -151,8 +151,8 @@ html.dark .demo {
   padding-inline: var(--studio-gutter);
   background-position: calc(var(--studio-gutter) - 19px) center;
 }
-.demo-next { padding-block: 24px; }
-.demo .demo-next .fc-btn-primary { min-height: 46px; padding-inline: 20px; font-size: 15px; flex-shrink: 0; }
+.demo-next { padding-block: 14px; }
+.demo .demo-next .fc-btn-primary { min-height: 42px; padding-inline: 20px; font-size: 15px; flex-shrink: 0; }
 .demo-receipt {
   display: flex;
   align-items: center;
@@ -170,10 +170,20 @@ html.dark .demo {
   color: var(--muted);
 }
 .demo-files {
-  padding-block: 14px;
+  padding-block: 10px;
   border-top: 1px solid var(--border-faint);
   font-size: 14px;
   color: var(--muted);
+}
+@media (min-width: 901px) and (max-height: 800px) {
+  .demo-bar { min-height: 46px; }
+  .demo-stage { padding: 18px 4cqi; }
+  .demo-track { gap: 8px; }
+  .demo-disc { width: min(110%, 240px); }
+  .demo-cue { min-height: 32px; }
+  .demo .transport { padding-block: 10px; }
+  .demo-next { padding-block: 10px; }
+  .demo-files { padding-block: 8px; }
 }
 
 .demo-intro { padding: 3cqi var(--studio-gutter); }

@@ -14,6 +14,7 @@ export class StudioDB extends Dexie {
   collections!: Table<StemCollection, string>
   pqKeys!: Table<PqKeyRecord, string>
   smartAccounts!: Table<SmartAccountRecord, string>
+  agentMixes!: Table<import('../supervisor/agentMix').AgentMix, string>
   agentSessions!: Table<AgentSessionRecord, string>
 
   constructor(suffix = '') {
@@ -42,6 +43,7 @@ export class StudioDB extends Dexie {
       smartAccounts: '&contractId, networkId, campaignId, status, expiresAt, createdAt',
       agentSessions: '&sessionId, networkId, smartAccount, delegateId, active, expiresAt',
     })
+    this.version(6).stores({ agentMixes: '&id, wallet, smartAccount' })
   }
 }
 

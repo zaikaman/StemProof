@@ -5,7 +5,8 @@ import { Transport } from './timeline/MixTransport'
 import { useEffect, useRef, useState } from 'react'
 import { IconArrowLeft, IconDownload, IconUpload, StudioHeading } from '@stemproof/ui'
 import { ArrangementLane, seconds } from './timeline/ArrangementLane'
-import { ReelDeck } from './timeline/ReelDeck'
+import { StartSignal } from './StartSignal'
+import { requiredEdits } from './catalog/editions'
 import {
   channel,
   duration,
@@ -80,6 +81,7 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
     if (active && project.ready) onProject?.({id: project.id, name: project.name || 'Untitled mix'})
   }, [active, project.ready, project.id, project.name, onProject])
   const { sources, tracks, clips } = session
+  const purchased = sources.length > 0 && sources.every(s => s.purchase)
   useEffect(() => {
     if (project.ready) onSelection?.(sources.flatMap(s => s.listing ? [s.listing.id] : []))
   }, [project.ready, sources, onSelection])
@@ -177,6 +179,10 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
     update({ ...session, clips: clips.map((c, i) => (index === i ? clip : c)) })
   }
   async function render() {
+    if (sources.some((s, i) => s.purchase && ((requiredEdits(session, i) & ~s.purchase.flags) || s.purchase.until <= Date.now() / 1000))) {
+      report('These edits or dates fall outside the purchased permissions. Check the recordings before exporting.')
+      return
+    }
     wait(true)
     report('')
     const finish = () => {
@@ -190,7 +196,16 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
       worker.current = w
       w.onmessage = ({ data }) => {
         if (data.error) report(data.error)
-        else listen(URL.createObjectURL(new Blob([data.wav], { type: 'audio/wav' })))
+        else {
+          const rendered = URL.createObjectURL(new Blob([data.wav], { type: 'audio/wav' }))
+          listen(rendered)
+          if (purchased) {
+            const a = document.createElement('a')
+            a.href = rendered
+            a.download = 'Supervisor mix.wav'
+            a.click()
+          }
+        }
         finish()
       }
       w.onerror = () => {
@@ -234,11 +249,12 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
     picture,
   )
   useEffect(() => {
-    if (!active || project.open || shop?.panelOpen) audio.current?.pause()
-  }, [active, project.open, shop?.panelOpen])
+    if (Supervisor || !active || project.open || shop?.panelOpen) audio.current?.pause()
+  }, [Supervisor, active, project.open, shop?.panelOpen])
   const disabled = busy || shop?.busy || !project.ready || project.working
   const length = Math.max(1, frames, picture?.frames ?? 0)
   const emptyMix = !tracks.length
+  const starting = emptyMix && !picture
   const current = clips[selected]
   const after = current ? current.start + current.to - current.from : 0
   const paste =
@@ -254,7 +270,7 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
           )
       : undefined
   const imports = (
-    <div className="ar-import">
+    <div className={starting ? 'ar-import start-actions' : 'ar-import'}>
       {shop?.browse}
       <label className={'ar-file ' + (emptyMix && !shop ? primary : secondary)}>
         <IconUpload size={16} />
@@ -273,7 +289,8 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
   )
   return (
     <>
-      <div hidden={!!shop?.screen}>
+      {active && Supervisor && shop && !shop.screen && <Supervisor offers={shop.offers} review={shop.review} controls={controls} project={project} disabled={busy || !!shop?.busy || !!shop?.panelOpen} />}
+      <div className={starting ? 'ar-start' : undefined} hidden={!!Supervisor || !!shop?.screen}>
       <StudioHeading
         title="Studio"
         actions={
@@ -289,6 +306,11 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
           </>
         }
       >
+        {starting && (
+          <fieldset disabled={disabled} className="ar-project" aria-label="Current mix">
+            {project.strip}
+          </fieldset>
+        )}
         {!emptyMix && (
           <p>
             {sources.length} {sources.length === 1 ? 'recording' : 'recordings'} · {clips.length}{' '}
@@ -297,7 +319,6 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
         )}
       </StudioHeading>
       {project.warning}
-      {active && Supervisor && shop && !shop.screen && <Supervisor offers={shop.offers} review={shop.review} controls={controls} project={project} disabled={busy || !!shop?.busy || !!shop?.panelOpen} />}
       <fieldset
         disabled={disabled}
         className="arrange"
@@ -320,21 +341,20 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
           Studio · {sources.length} {sources.length === 1 ? 'recording' : 'recordings'} · {clips.length}{' '}
           {clips.length === 1 ? 'clip' : 'clips'}
         </legend>
-        {project.strip}
+        {!starting && project.strip}
         {controls.message && <p className="sp-alert picture-status" role="status">{controls.message}</p>}
-        {emptyMix && !picture ? (
-          <div className="ar-welcome">
-            <ReelDeck />
-            <div>
-              <h2>{shop ? 'Start a mix' : 'Drop your WAV files here'}</h2>
-              <p>
-                {shop
-                  ? 'Choose catalog recordings to license a mix, or drop WAV files here for a private draft.'
-                  : 'Arrange mono and stereo recordings together. Your files stay on this device.'}
-              </p>
-              {imports}
-              <small>Local MP4 / WebM or 16-bit PCM WAV · 48 kHz · Up to {seconds(limits.frames)} s</small>
-            </div>
+        {starting ? (
+          <div className="session-start">
+            <StartSignal scene="mix" />
+            <h2>{dragging ? 'Drop files here' : shop ? 'Start a mix' : 'Drop your WAV files here'}</h2>
+            <p>
+              {shop
+                ? 'License recordings from the catalog or drop your own files for a private draft.'
+                : 'Arrange mono and stereo recordings together. Your files stay on this device.'}
+            </p>
+            {imports}
+            <small>16-bit PCM WAV at 48 kHz · MP4 or WebM · Up to {seconds(limits.frames)} s</small>
+            {error && <p className="sp-alert sp-alert-fail" role="alert">{error}</p>}
           </div>
         ) : (
           <div className="ar-board" ref={board}>
@@ -343,7 +363,7 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
               <div className="ar-export">
                 {!emptyMix && !url && (
                   <button className={shop?.checkout ? secondary : primary} disabled={invalid} onClick={render}>
-                    Render draft
+                    {purchased ? 'Export WAV' : 'Render draft'}
                   </button>
                 )}
                 {!emptyMix && shop?.checkout}
@@ -372,7 +392,7 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
                 clock={position}
                 span={length}
                 key={project.id}
-                active={active && !disabled && !invalid && !project.open && !shop?.panelOpen}
+                active={active && !Supervisor && !disabled && !invalid && !project.open && !shop?.panelOpen}
                 board={board}
                 solo={solo}
                 selected={selected}
@@ -396,9 +416,9 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
                     )
                   }
                 />
-                <a className={primary} download="draft.wav" href={url}>
+                <a className={primary} download={purchased ? 'Supervisor mix.wav' : 'draft.wav'} href={url}>
                   <IconDownload size={16} />
-                  Download draft WAV
+                  {purchased ? 'Download mix WAV' : 'Download draft WAV'}
                 </a>
                 <button className={secondary} onClick={() => save('recipe')}>
                   Save arrangement
@@ -455,14 +475,9 @@ export default function Arrangement({ active, onSelection, onProject, onBack, ma
           </div>
         )}
         {busy && <p role="status">Processing audio…</p>}
-        {emptyMix && !picture && error && (
-          <p className="sp-alert sp-alert-fail" role="alert">
-            {error}
-          </p>
-        )}
         {!emptyMix && (
           <p className="ar-note">
-            Draft WAVs contain no license or payment proof. Project backups include private audio.
+            {purchased ? 'Keep your payment records separately. The WAV contains audio only.' : 'Draft WAVs contain no license or payment proof.'} Project backups include private audio.
           </p>
         )}
       </fieldset>

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 
 const mocks = vi.hoisted(() => ({
   apps: [] as Array<{
@@ -104,7 +104,14 @@ describe('workspace service composition', () => {
       profile: ARRANGEMENT.epoch,
       checkout: ARRANGEMENT.checkout,
     }, undefined)
-    expect(mocks.supervisor).toHaveBeenCalledWith(sql, 'https://origin.test', { config: true }, signal)
+    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(5, sql, 'https://origin.test', signal, {
+      profile: ARRANGEMENT_V4_SA.epoch,
+      checkout: ARRANGEMENT_V4_SA.checkout,
+    }, undefined)
+    expect(mocks.supervisor).toHaveBeenCalledWith(sql, 'https://origin.test', { config: true }, signal, {
+      readChainCounters: expect.any(Function),
+      networkId: ARRANGEMENT_V4_PQ.networkId,
+    })
     expect(mocks.apps[0]!.route).toHaveBeenCalledWith('/api/v3/supervisor', mocks.supervisorApp)
     expect(app).toBe(mocks.apps[0])
 
@@ -156,10 +163,14 @@ describe('workspace service composition', () => {
     expect(
       await (await receipts(context('https://origin.test/v1/receipts/p/x', ARRANGEMENT.epoch)) as Response).text(),
     ).toBe('collector:/v1/receipts/p/x')
+    expect(
+      await (await receipts(context('https://origin.test/v1/receipts/p/x', ARRANGEMENT_V4_SA.epoch)) as Response).text(),
+    ).toBe('collector:/v1/receipts/p/x')
     expect(mocks.collectors[0]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[1]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[2]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[3]!.fetch).toHaveBeenCalledTimes(1)
+    expect(mocks.collectors[4]!.fetch).toHaveBeenCalledTimes(1)
   })
 
   it('skips demo seeding on mainnet schema-only mode and refuses mainnet seed attempts', async () => {

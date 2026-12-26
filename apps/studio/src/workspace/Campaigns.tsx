@@ -38,6 +38,7 @@ import { fresh, list, projectWriter } from '../timeline/projects'
 import { Overview } from '../timeline/Overview'
 import { campaigns, type Plan } from './campaignStore'
 import { CampaignSmartAccountDialog } from './CampaignSmartAccount'
+import { walletAccounts } from './budgetSync'
 import { delivery, groupCampaigns, keyOf, payments, type Campaign } from './campaign'
 import './campaigns.css'
 
@@ -88,8 +89,18 @@ async function load(scope: string, account?: string) {
     .anyOf(orders.map((o) => o.txHash))
     .toArray()
   const guestPlans = scope === 'guest' ? [] : await campaigns.plans.where('scope').equals('guest').toArray()
-  return { guestPlans, groups: groupCampaigns(plans, await list(true), orders), downloads }
+  const groups = groupCampaigns(plans, await list(true), orders)
+  if (account) {
+    const accounts = await walletAccounts(account)
+    for (const group of groups) {
+      group.accounts = accounts.filter(a => a.campaignId === group.id && a.assetSymbol === 'XLM')
+        .map(({ contractId, spent, budgetCap, budgetCheckedAt }) =>
+          ({ contractId, spent, budgetCap, ...(budgetCheckedAt && { budgetCheckedAt }) }))
+    }
+  }
+  return { guestPlans, groups, downloads }
 }
+const hasPurchases = (c: Campaign) => c.orders.length > 0 || !!c.accounts?.some(a => BigInt(a.spent) > 0n)
 type Data = Awaited<ReturnType<typeof load>>
 
 function PlanForm({ scope, current, done }: { scope: string; current?: Campaign; done: () => void }) {
@@ -366,13 +377,13 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
 
   const current = data?.groups.find((g) => g.id === selected)
   const term = query.trim().toLowerCase()
-  const withOrdersCount = data?.groups.filter((c) => c.orders.length > 0).length ?? 0
+  const withOrdersCount = data?.groups.filter(hasPurchases).length ?? 0
   const draftsCount = (data?.groups.length ?? 0) - withOrdersCount
   const showFilter = !!wallet && withOrdersCount > 0 && draftsCount > 0
   const activeFilter = showFilter ? filter : 'all'
   const matches = (data?.groups ?? []).filter((c) => {
-    if (activeFilter === 'orders' && c.orders.length === 0) return false
-    if (activeFilter === 'drafts' && c.orders.length > 0) return false
+    if (activeFilter === 'orders' && !hasPurchases(c)) return false
+    if (activeFilter === 'drafts' && hasPurchases(c)) return false
     if (!term) return true
     return [c.brief.label, c.id, c.brief.recipientId, c.plan?.requirements ?? '']
       .join(' ')
@@ -429,7 +440,7 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
     )
   }
 
-  const matchedSpend = wallet ? matches.reduce((sum, c) => sum + payments(c.orders).spent, 0n) : 0n
+  const matchedSpend = wallet ? matches.reduce((sum, c) => sum + payments(c.orders, c.accounts).spent, 0n) : 0n
 
   return (
     <>
@@ -582,6 +593,7 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
                 const h = campaignHealth(c, !!wallet, nowSec)
                 const subText = c.plan?.requirements
                   ? c.plan.requirements
+                  : h.passkeySpent > 0n ? `${formatXlm(h.passkeySpent)} XLM via passkey · Stellar Testnet`
                   : c.orders.length > 0
                     ? `${h.payees.size === 1 ? '1 paid wallet' : `${h.payees.size} paid wallets`} · Stellar Testnet`
                     : h.mixCount > 0
@@ -656,7 +668,7 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
                       <div className="cp-panel-foot">
                         <span>
                           {h.mixCount === 1 ? '1 mix' : `${h.mixCount} mixes`} ·{' '}
-                          {c.orders.length === 1 ? '1 order' : `${c.orders.length} orders`}
+                          {h.passkeySpent > 0n ? 'Passkey payments' : c.orders.length === 1 ? '1 order' : `${c.orders.length} orders`}
                         </span>
                         {wallet && h.payees.size > 0 && (
                           <span>{h.payees.size === 1 ? '1 wallet' : `${h.payees.size} wallets`}</span>
@@ -688,7 +700,7 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
             <IconInfo size={14} />
             <span>
               Campaign plans stay in this browser’s {scope === 'guest' ? 'guest' : 'account'} workspace. Settled
-              spend and orders reflect the connected paying wallet on Stellar Testnet.
+              spend includes Studio orders and linked XLM passkey accounts on Stellar Testnet.
             </span>
           </p>
         </>
@@ -716,13 +728,13 @@ function Workspace({
   const [error, fail] = useState('')
   const [now, tick] = useState(Date.now)
   useEffect(() => {
-    if (!c.orders.length) return
-    const timer = setInterval(() => tick(Date.now()), 1000)
+    if (!c.orders.length && !c.accounts?.length) return
+    const timer = setInterval(() => tick(Date.now()), c.orders.length ? 1000 : 15000)
     return () => clearInterval(timer)
-  }, [c.orders.length])
+  }, [c.orders.length, c.accounts?.length])
   const { brief, orders, mixes, plan } = c
   const roots = mixes.filter((m) => !m.parent)
-  const { spent, payees } = payments(orders)
+  const { spent, payees, passkeySpent } = payments(orders, c.accounts)
   const budget = safeParseXlm(plan?.budget)
   const overBudget = budget !== undefined && spent > budget
   const purchases = orders.map((o) => ({ o, ...delivery(o, brief, reviews, now / 1000) }))
@@ -932,8 +944,12 @@ function Workspace({
                 </div>
               )}
               <p className="cp-bento-foot">
-                {wallet ? payees.size + ' paid wallets · Stellar Testnet' : 'Expenditure unavailable'}
+              {wallet ? passkeySpent > 0n
+                ? `${formatXlm(passkeySpent)} XLM via passkey · ${formatXlm(spent - passkeySpent)} XLM via Studio`
+                : payees.size + ' paid wallets · Stellar Testnet' : 'Expenditure unavailable'}
               </p>
+            {wallet && c.accounts?.some(a => !a.budgetCheckedAt || now - a.budgetCheckedAt > 120000) &&
+              <p className="cp-muted" role="status">Showing saved passkey totals. Checking Stellar Testnet when online.</p>}
               {wallet && <PayoutSplit payees={payees} />}
               <div className="cp-tools" style={{ marginTop: 10 }}>
                 <CampaignSmartAccountDialog campaignId={c.id} campaignLabel={brief.label} />
@@ -1144,7 +1160,7 @@ function Workspace({
             <section className="cp-console" aria-label="Contributor totals">
               {!payees.size ? (
                 <div className="cp-empty-panel">
-                  <p>No paid contributors in this view.</p>
+                  <p>{passkeySpent > 0n ? 'Passkey spending is included in the budget. See Supervisor for individual receipts.' : 'No paid contributors in this view.'}</p>
                 </div>
               ) : (
                 <>

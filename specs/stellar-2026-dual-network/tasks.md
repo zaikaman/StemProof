@@ -199,23 +199,23 @@
 
 ### Tests for User Story 6
 
-- [ ] T082 [P] [US6] Add backend integration tests for HTTP 402 `x402`/MPP challenge emission, single settlement with idempotency key, `@stemproof/verify` exit-0 pass vs exit-1/2 quarantine, and `409 HUMAN_APPROVAL_REQUIRED` refusal in `apps/workspace-service/test/agentPay.test.ts` (new)
-- [ ] T083 [P] [US6] Add UI tests verifying Supervisor displays remaining delegated budget, quarantine findings, pause/resume controls, and explicit human confirmation modal in `apps/studio/src/supervisor/Supervisor.test.tsx`
+- [X] T082 [P] [US6] Add backend integration tests for HTTP 402 `x402`/MPP challenge emission, single settlement with idempotency key, `@stemproof/verify` exit-0 pass vs exit-1/2 quarantine, and `409 HUMAN_APPROVAL_REQUIRED` refusal in `apps/workspace-service/test/agentPay.test.ts` (new)
+- [X] T083 [P] [US6] Add UI tests verifying Supervisor displays remaining delegated budget, quarantine findings, pause/resume controls, and explicit human confirmation modal in `apps/studio/src/supervisor/Supervisor.test.tsx`
 
 ### Backend & Client Protocol (`US6`)
 
-- [ ] T084 [US6] Implement `x402` / MPP HTTP 402 challenge generator (`X-Payment-Protocol: x402-stellar/1`, `X-Payment-Challenge`), `X-Payment-Proof` settlement verification, `agent_procurements` state machine, idempotency replay guard, and `@stemproof/verify` exit-0 intake gate in `apps/workspace-service/src/agentPay.ts` (new), mounted in `apps/workspace-service/src/workspace.ts`
-- [ ] T085 [US6] Wire bounded `CAP-0071` delegate spending policy enforcement (max per order, cumulative cap, `required_rights_mask`, mandatory stop for private offers and rights changes) into `apps/workspace-service/src/supervisor.ts` and `apps/workspace-service/src/planner.ts`
-- [ ] T086 [P] [US6] Implement client `x402` challenge parser / bounded retry handler (reusing Dexie v5 `agentSessions` store from `T073`, never auto-retrying after ambiguous broadcast) in `apps/studio/src/supervisor/agentClient.ts` (new)
+- [X] T084 [US6] Implement `x402` / MPP HTTP 402 challenge generator (`X-Payment-Protocol: x402-stellar/1`, `X-Payment-Challenge`), `X-Payment-Proof` settlement verification, `agent_procurements` state machine, idempotency replay guard, and `@stemproof/verify` exit-0 intake gate in `apps/workspace-service/src/agentPay.ts` (new), mounted in `apps/workspace-service/src/workspace.ts`
+- [X] T085 [US6] Wire bounded `CAP-0071` delegate spending policy enforcement (max per order, cumulative cap, `required_rights_mask`, mandatory stop for private offers and rights changes) into `apps/workspace-service/src/supervisor.ts` and `apps/workspace-service/src/planner.ts`
+- [X] T086 [P] [US6] Implement client `x402` challenge parser / bounded retry handler (reusing Dexie v5 `agentSessions` store from `T073`, never auto-retrying after ambiguous broadcast) in `apps/studio/src/supervisor/agentClient.ts` (new)
 
 ### Interactive Studio UI (`US6`)
 
-- [ ] T087 [US6] Build interactive Agent Session setup & kill-switch bar inside `apps/studio/src/supervisor/Supervisor.tsx` (link active `CAP-0071` delegate, set max-per-order & required-rights mask, display live remaining budget pill, Pause/Revoke agent button, and clear disabled state when no delegate is configured)
-- [ ] T088 [US6] Build interactive Procurement Audit Log, Quarantine Detail drawer (showing exact `stemproof/review/2` failing/unknown findings with Hold/Request Replacement actions), and Human Approval Escalation modal (triggered on `409 HUMAN_APPROVAL_REQUIRED` showing exact private terms, price diff, or rights escalation before handing off to manual signing) in `apps/studio/src/supervisor/Supervisor.tsx`, `apps/studio/src/supervisor/Advice.tsx`, and `apps/studio/src/supervisor/client.ts`
+- [X] T087 [US6] Build interactive Agent Session setup & kill-switch bar inside `apps/studio/src/supervisor/Supervisor.tsx` (link active `CAP-0071` delegate, set max-per-order & required-rights mask, display live remaining budget pill, Pause/Revoke agent button, and clear disabled state when no delegate is configured)
+- [X] T088 [US6] Build interactive Procurement Audit Log, Quarantine Detail drawer (showing exact `stemproof/review/2` failing/unknown findings with Hold/Request Replacement actions), and Human Approval Escalation modal (triggered on `409 HUMAN_APPROVAL_REQUIRED` showing exact private terms, price diff, or rights escalation before handing off to manual signing) in `apps/studio/src/supervisor/Supervisor.tsx`, `apps/studio/src/supervisor/Advice.tsx`, and `apps/studio/src/supervisor/client.ts`
 
 ### E2E Verification (`US6`)
 
-- [ ] T089 [US6] Add Playwright E2E test covering agent session activation -> HTTP 402 challenge -> exit-0 approval -> tampered-WAV quarantine drawer -> `409 HUMAN_APPROVAL_REQUIRED` modal refusal with zero spend in `tests/e2e/supervisor-x402.spec.ts` (new)
+- [X] T089 [US6] Add Playwright E2E test covering agent session activation -> HTTP 402 challenge -> exit-0 approval -> tampered-WAV quarantine drawer -> `409 HUMAN_APPROVAL_REQUIRED` modal refusal with zero spend in `tests/e2e/supervisor-x402.spec.ts` (new)
 
 **Checkpoint**: Supervisor executes bounded `x402` procurement safely with automatic offline-verification gating, full interactive UI, and explicit human rights boundaries.
 

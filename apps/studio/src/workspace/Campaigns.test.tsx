@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  accounts: [] as Array<Record<string, unknown>>,
   history: vi.fn(),
   list: vi.fn(),
   fresh: vi.fn(),
@@ -70,9 +71,9 @@ vi.mock('../catalog/editions', () => ({ formats: { wav: 'WAV', mp3: 'MP3' } }))
 vi.mock('../orders/db', () => ({
   db: {
     smartAccounts: {
-      where: () => ({
+      where: (index: string) => ({
         equals: () => ({
-          filter: () => ({ toArray: async () => [] }),
+          filter: () => ({ toArray: async () => index === 'networkId' ? mocks.accounts : [] }),
         }),
       }),
       put: async () => {},
@@ -293,6 +294,7 @@ function stubCommon() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.accounts = []
   stubCommon()
 })
 afterEach(() => {
@@ -301,6 +303,17 @@ afterEach(() => {
 })
 
 describe('Campaigns', () => {
+  it('combines direct XLM and passkey spend once, scoped to the campaign and asset', async () => {
+    const plan = planFor(briefA, { budget: '15' })
+    mocks.plans = [plan]
+    const row = { contractId: 'a', campaignId: plan.id, spent: '75000000', budgetCap: '150000000',
+      assetSymbol: 'XLM', delegates: [], budgetCheckedAt: Date.now() }
+    mocks.accounts = [row, { ...row, contractId: 'b', campaignId: 'other' }, { ...row, contractId: 'c', assetSymbol: 'USDC' }]
+    render(<Campaigns scope="acct" selected={plan.id} />)
+    expect(await screen.findByText('8.5 / 15 XLM')).toBeTruthy()
+    expect(screen.getByText('6.5 XLM remaining')).toBeTruthy()
+    expect(screen.getByText('7.5 XLM via passkey · 1 XLM via Studio')).toBeTruthy()
+  })
   it('lists campaigns, filters, searches, retries and shows empty states', async () => {
     render(<Campaigns scope="acct" selected={null} />)
     await screen.findByText('Northstar / Launch')

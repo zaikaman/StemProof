@@ -693,3 +693,18 @@ html.still .lib-order-evidence .sp-evidence summary {
 html.still .ar-order.lib-order:hover .lib-sleeve::before {
   transform: none;
 }
+
+.agent-purchase { display: grid; gap: 12px; min-width: 0; }
+.agent-purchase h2 { font-size: 18px; margin: 0; }
+.agent-purchase .sg-row > button { margin-left: auto; }
+.agent-purchase details, .agent-stem span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.agent-purchase summary { cursor: pointer; }
+.agent-stem { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 14px 16px; }
+.agent-stem + .agent-stem { border-top: 1px solid var(--border-faint); }
+.agent-stem > div { display: grid; flex: 1 1 130px; gap: 4px; overflow-wrap: anywhere; }
+.agent-stem > span { font-family: var(--font-mono); color: var(--ink); }
+@media (max-width: 520px) {
+  .agent-purchase .sg-row > button { width: 100%; }
+  .agent-stem > div { flex-basis: 100%; }
+  .agent-stem > button { margin-left: auto; }
+}

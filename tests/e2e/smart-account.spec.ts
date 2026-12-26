@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { Keypair, StrKey, encodeBudgetPolicyScVal } from '../../packages/stellar/src/index'
+import { StrKey, encodeBudgetPolicyScVal } from '../../packages/stellar/src/index'
 import { expect, test } from './offline'
-import { ARRANGEMENT_ASSETS } from '../../packages/stellar/src/deployment'
+import { ARRANGEMENT_V4_SA } from '../../packages/stellar/src/deployment'
 import { describeSmartAccountError } from '../../packages/stellar/src/smartAccountWallet'
 import { studioCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
@@ -37,7 +37,6 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
     })
 
     const fakeSmartAccount = StrKey.encodeContract(createHash('sha256').update('sa-e2e-1').digest())
-    const delegateKp = Keypair.random()
 
     try {
       await workspaceHost(page, app)
@@ -170,7 +169,7 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
       await expect(dialog.getByText('Passkey ready')).toBeVisible({ timeout: 15_000 })
       await expect(dialog.getByRole('button', { name: /Connect wallet to deploy|Deploy on Testnet/i })).toBeVisible()
       await dialog.getByText('CLI deploy command (advanced)').click()
-      await expect(dialog.getByText(ARRANGEMENT_ASSETS.checkout.slice(0, 6))).toBeVisible()
+      await expect(dialog.getByText(ARRANGEMENT_V4_SA.checkout.slice(0, 6))).toBeVisible()
 
       // Fill contract ID and enroll via simulated on-chain get_budget readback.
       await dialog.getByLabel('Or enroll an already-deployed Testnet contract ID (C-address)').fill(fakeSmartAccount)
@@ -178,10 +177,27 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
       await expect(dialog.getByText('Add delegate (Editor or Supervisor agent)')).toBeVisible({ timeout: 10_000 })
       await expect(dialog.getByText(/0 \/ 15 XLM/)).toBeVisible()
 
-      // Add a Supervisor agent delegate.
-      await dialog.getByLabel('Delegate public key (G-address or hex)').fill(delegateKp.publicKey())
-      await dialog.getByRole('button', { name: 'Add delegate' }).click()
+      // Verify single clean modal with zero scrollbars at desktop height (1440x900 dark).
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.evaluate(() => document.documentElement.classList.add('dark'))
+      const scrollMetrics = await dialog.evaluate((el) => {
+        const inner = el.querySelector('.sa-dialog') as HTMLElement | null
+        return {
+          outerScroll: el.scrollHeight,
+          outerClient: el.clientHeight,
+          innerScroll: inner?.scrollHeight ?? 0,
+          innerClient: inner?.clientHeight ?? 0,
+        }
+      })
+      expect(scrollMetrics.innerScroll).toBeLessThanOrEqual(scrollMetrics.innerClient + 1)
+      expect(scrollMetrics.outerScroll).toBeLessThanOrEqual(scrollMetrics.outerClient + 1)
+      await page.screenshot({ path: '.local/ui-review/smart-account-modal-dark.png', animations: 'disabled' })
+      await page.evaluate(() => document.documentElement.classList.remove('dark'))
+
+      // Leave Delegate public key blank so one button auto-generates the browser agent key and adds the delegate.
+      await dialog.getByRole('button', { name: 'Create & add delegate' }).click()
       await expect(dialog.getByText('Delegates (1)')).toBeVisible()
+      await expect(dialog.getByText('Browser signer')).toBeVisible()
       await expect(dialog.getByText('Supervisor agent', { exact: true })).toBeVisible()
       await expect(dialog.getByText('Private offers locked')).toBeVisible()
 
@@ -195,6 +211,7 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
       await dialog.getByRole('button', { name: 'Revoke' }).click()
       await dialog.getByRole('button', { name: 'Confirm revoke' }).click()
       await expect(dialog.getByText('Revoked')).toBeVisible()
+      await expect(dialog.getByText('Browser signer')).toBeHidden()
       await expect(dialog.getByRole('button', { name: 'Revoke' })).toBeHidden()
     } finally {
       await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId }).catch(() => {})

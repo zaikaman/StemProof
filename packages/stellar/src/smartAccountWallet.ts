@@ -38,6 +38,8 @@ export interface SmartAccountDelegateRecord {
 }
 
 export interface SmartAccountRecord {
+  ownerWallet?: string
+  budgetCheckedAt?: number
   contractId: string
   networkId: string
   campaignId: string
@@ -331,9 +333,9 @@ export function encodeDelegateGrantScVal(grant: {
     ['active', nativeToScVal(grant.active, { type: 'bool' })],
     ['cap', nativeToScVal(grant.cap, { type: 'i128' })],
     ['expires_at', nativeToScVal(grant.expiresAtSec, { type: 'u64' })],
-    ['require_human_for_private', nativeToScVal(grant.humanApprovalRequiredForPrivate, { type: 'bool' })],
     ['max_per_order', nativeToScVal(grant.maxPerOrder, { type: 'i128' })],
     ['nonce', nativeToScVal(grant.nonce, { type: 'u64' })],
+    ['require_human_for_private', nativeToScVal(grant.humanApprovalRequiredForPrivate, { type: 'bool' })],
     ['required_rights_mask', nativeToScVal(grant.requiredRightsMask >>> 0, { type: 'u32' })],
     ['role', nativeToScVal(grant.role === 'supervisor_agent' ? 1 : 0, { type: 'u32' })],
     ['spent', nativeToScVal(grant.spent, { type: 'i128' })],

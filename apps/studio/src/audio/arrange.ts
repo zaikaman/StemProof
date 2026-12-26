@@ -1,6 +1,7 @@
 import { arrangementLimits, importRecording as decode } from '@stemproof/generated/stemproof.js'
 
 export type Recording = {
+  purchase?: { txHash: string; flags: number; until: number; artist: string }
   listing?: import('../catalog/arrangement').Listing
   name: string
   channels: number

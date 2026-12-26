@@ -46,7 +46,6 @@ vi.mock('./timeline/Picture', () => ({
   usePicture: () => mocks.controls,
 }))
 vi.mock('./timeline/ProjectShelf', () => ({ useProject: () => mocks.project }))
-vi.mock('./timeline/ReelDeck', () => ({ ReelDeck: () => <div>ReelDeck</div> }))
 vi.mock('./timeline/MixTransport', () => ({ Transport: () => <div>Transport</div> }))
 vi.mock('./timeline/ArrangementLane', () => ({
   seconds: (frames: number) => frames / 48000,

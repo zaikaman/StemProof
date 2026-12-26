@@ -10,7 +10,8 @@ import { bodyLimit } from 'hono/body-limit'
 import type postgres from 'postgres'
 import { studioIdentity } from './studioSync.ts'
 import { analyze, attachment, checkMedia, InvalidMedia } from './media.ts'
-import { Refused, generate, turn, type Gateway } from './planner.ts'
+import { Refused, checkPlannerPolicy, generate, turn, type Gateway } from './planner.ts'
+import { computeSpend, evaluateDelegatePolicy, type AgentPayRouteOptions } from './agentPay.ts'
 
 const encoderFile = new URL('../../../target/clap/' + checksum, import.meta.url)
 
@@ -55,6 +56,7 @@ export function supervisor(
   origin: string,
   config?: Gateway,
   shutdown = new AbortController().signal,
+  options: { networkId?: string; readChainCounters?: AgentPayRouteOptions['readChainCounters'] } = {},
 ) {
   const app = new Hono()
   app.onError((_, c) => c.json({ error: 'unavailable' }, 503))
@@ -78,7 +80,9 @@ export function supervisor(
       enabled: true,
       guest,
       limits,
-      actions: ['search', 'preview', 'agent', 'critique', 'document', 'video', 'frames', 'artwork'],
+      agentX402: true,
+      protocol: 'x402-stellar/1',
+      actions: ['chat', 'search', 'preview', 'agent', 'critique', 'document', 'video', 'frames', 'artwork'],
     })
   })
   app.get('/vectors', async (c) => (config ? c.json(await vectors(sql)) : c.notFound()))
@@ -112,11 +116,137 @@ export function supervisor(
     const input = parsed.data
     const auth = c.req.header('Authorization')
     const owner = auth ? await studioIdentity(sql, auth) : undefined
-    if (!owner && (auth || 'kind' in input || input.action !== 'search')) return c.json({ error: 'session' }, 401)
+    if (!owner && (auth || 'kind' in input || !['search', 'chat'].includes(input.action))) return c.json({ error: 'session' }, 401)
     const actor = owner
       ? sign(config.key, owner.wallet)
       : guestActor(config.key, c.req.header('X-Supervisor-Session'))
     if (!actor) return c.json({ error: 'session' }, 401)
+    if (!('kind' in input) && input.action === 'agent' && input.agentPolicy) {
+      if (!owner) {
+        return c.json({ error: 'session', message: 'Wallet session required for bounded agent execution.' }, 401)
+      }
+      const localCheck = checkPlannerPolicy(input.agentPolicy)
+      if (!localCheck.allowed) {
+        return c.json(
+          {
+            error: 'HUMAN_APPROVAL_REQUIRED',
+            code: 'HUMAN_APPROVAL_REQUIRED',
+            reason: localCheck.reason,
+            message: localCheck.message,
+          },
+          409,
+        )
+      }
+      const [account] = options.networkId
+        ? await sql<{
+            network_id: string
+            contract_id: string
+            owner_wallet: string | null
+            asset: string
+            budget_cap: string
+            max_per_order: string
+            expires_at: Date | string
+            status: 'active' | 'expired' | 'revoked'
+          }[]>`
+            select network_id, contract_id, owner_wallet, asset, budget_cap, max_per_order, expires_at, status
+            from campaign_smart_accounts
+            where network_id = ${options.networkId} and contract_id = ${input.agentPolicy.smartAccount}
+          `
+        : await sql<{
+            network_id: string
+            contract_id: string
+            owner_wallet: string | null
+            asset: string
+            budget_cap: string
+            max_per_order: string
+            expires_at: Date | string
+            status: 'active' | 'expired' | 'revoked'
+          }[]>`
+            select network_id, contract_id, owner_wallet, asset, budget_cap, max_per_order, expires_at, status
+            from campaign_smart_accounts
+            where contract_id = ${input.agentPolicy.smartAccount}
+          `
+      if (!account) {
+        return c.json(
+          {
+            error: 'HUMAN_APPROVAL_REQUIRED',
+            code: 'HUMAN_APPROVAL_REQUIRED',
+            reason: 'account_inactive',
+            message: 'Campaign smart account was not found for this network.',
+          },
+          409,
+        )
+      }
+      if (!account.owner_wallet || account.owner_wallet !== owner.wallet) {
+        return c.json(
+          { error: 'FORBIDDEN', message: 'Authenticated wallet does not own this campaign smart account.' },
+          403,
+        )
+      }
+      const [delegate] = await sql<{
+        id: string
+        delegate_pubkey: string
+        role: 'editor' | 'supervisor_agent'
+        max_per_order: string
+        budget_cap: string
+        required_rights_mask: number
+        human_approval_required_for_private: boolean
+        expires_at: Date | string
+        revoked_at: Date | string | null
+        paused_at: Date | string | null
+      }[]>`
+        select id, delegate_pubkey, role, max_per_order, budget_cap, required_rights_mask,
+               human_approval_required_for_private, expires_at, revoked_at, paused_at
+        from smart_account_delegates
+        where id = ${input.agentPolicy.delegateId} and smart_account = ${input.agentPolicy.smartAccount}
+      `
+      if (!delegate) {
+        return c.json(
+          {
+            error: 'HUMAN_APPROVAL_REQUIRED',
+            code: 'HUMAN_APPROVAL_REQUIRED',
+            reason: 'delegate_revoked',
+            message: 'Supervisor agent delegate was not found for this campaign smart account.',
+          },
+          409,
+        )
+      }
+      const chain = await options.readChainCounters?.(account.contract_id, account.asset, delegate.delegate_pubkey)
+      if (options.readChainCounters && !chain) return c.json({ error: 'BUDGET_UNAVAILABLE' }, 503)
+      const spend = await computeSpend(sql, account.network_id, account.contract_id, delegate.id, chain ?? null)
+      const toIso = (v: Date | string | null) => (v === null ? null : v instanceof Date ? v.toISOString() : v)
+      const decision = evaluateDelegatePolicy({
+        accountStatus: account.status,
+        accountExpiresAt: toIso(account.expires_at)!,
+        accountBudgetCap: account.budget_cap,
+        accountMaxPerOrder: account.max_per_order,
+        delegateRole: delegate.role,
+        delegateRevokedAt: chain?.active === false ? new Date().toISOString() : toIso(delegate.revoked_at),
+        delegatePausedAt: toIso(delegate.paused_at),
+        delegateExpiresAt: toIso(delegate.expires_at)!,
+        delegateBudgetCap: delegate.budget_cap,
+        delegateMaxPerOrder: delegate.max_per_order,
+        delegateRequiredRightsMask: delegate.required_rights_mask,
+        humanApprovalRequiredForPrivate: delegate.human_approval_required_for_private,
+        ...spend,
+        requestedAmountUnits: input.agentPolicy.requestedAmountUnits ?? '0',
+        requestedRightsMask: input.agentPolicy.requestedRightsMask ?? delegate.required_rights_mask,
+        privateOffer: input.agentPolicy.privateOffer,
+        rightsEscalation: input.agentPolicy.rightsEscalation,
+      })
+      if (!decision.allowed) {
+        return c.json(
+          {
+            error: 'HUMAN_APPROVAL_REQUIRED',
+            code: 'HUMAN_APPROVAL_REQUIRED',
+            reason: decision.reason,
+            message: decision.message,
+            remainingCapUnits: decision.remainingCapUnits,
+          },
+          409,
+        )
+      }
+    }
     const signal = AbortSignal.any([shutdown, c.req.raw.signal, AbortSignal.timeout(limits.timeout)])
     const denied = await reserve(sql, input.id, actor, !!owner)
     if (denied) return c.json({ error: denied }, denied === 'duplicate' ? 409 : 429)

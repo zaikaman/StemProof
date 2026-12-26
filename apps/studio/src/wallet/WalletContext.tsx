@@ -81,7 +81,26 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [options, setOptions] = useState<WalletOption[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
   const [activeSmartAccount, setActiveSmartAccount] = useState<ActiveSmartAccount>()
+  useEffect(() => {
+    setActiveSmartAccount(undefined)
+    if (!wallet || location.protocol === 'file:') return
+    let closed = false
+    let stop: (() => void) | undefined
+    void import('../workspace/budgetSync').then(({ watchBudgets }) => {
+      if (closed) return
+      stop = watchBudgets(wallet.account, accounts => {
+        setActiveSmartAccount(active => {
+          const row = accounts.find(a => a.contractId === active?.contractId)
+          if (!active || !row) return active
+          return { ...active, spent: row.spent, budgetCap: row.budgetCap, maxPerOrder: row.maxPerOrder }
+        })
+      })
+    }).catch(() => {})
+    return () => { closed = true; stop?.() }
+  }, [wallet?.account])
   const [balance, setBalance] = useState<string>()
+  const [balanceError, setBalanceError] = useState('')
+  const balanceRequest = useRef(0)
   const [busy, setBusy] = useState(false)
   const [funding, setFunding] = useState(false)
   const [error, setError] = useState('')
@@ -111,43 +130,39 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const refreshBalance = useCallback(async () => {
     const activeWallet = connectedRef.current
     if (!activeWallet || isBrowserOffline()) return
+    const request = ++balanceRequest.current
     try {
       const value = await activeWallet.balance()
-      if (connectedRef.current === activeWallet) {
+      if (connectedRef.current === activeWallet && request === balanceRequest.current) {
+        setBalanceError('')
         setBalance(value ?? '0')
       }
     } catch (e) {
-      if (connectedRef.current === activeWallet) {
-        setError(issue(e))
+      if (connectedRef.current === activeWallet && request === balanceRequest.current) {
+        setBalanceError(issue(e))
       }
     }
   }, [])
 
   useEffect(() => {
     setBalance(undefined)
+    setBalanceError('')
     if (!wallet) return
-    let closed = false
-    const check = () => {
-      if (closed || isBrowserOffline()) return
-      void wallet
-        .balance()
-        .then((v) => {
-          if (!closed) setBalance(v ?? '0')
-        })
-        .catch((e) => {
-          if (!closed) setError(issue(e))
-        })
-    }
+    const check = () => void refreshBalance()
     check()
     const timer = setInterval(check, 20000)
     const onOnline = () => check()
     window.addEventListener('online', onOnline)
+    window.addEventListener('focus', onOnline)
+    window.addEventListener('stemproof-budget-changed', onOnline)
     return () => {
-      closed = true
+      balanceRequest.current++
       clearInterval(timer)
       window.removeEventListener('online', onOnline)
+      window.removeEventListener('focus', onOnline)
+      window.removeEventListener('stemproof-budget-changed', onOnline)
     }
-  }, [wallet])
+  }, [wallet, refreshBalance])
 
   const connect = useCallback(async (walletId: WalletId) => {
     setBusy(true)
@@ -309,7 +324,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         balance,
         busy,
         funding,
-        error,
+        error: error || balanceError,
         pickerOpen,
         setPickerOpen,
         activeSmartAccount,
@@ -321,7 +336,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         fundAccount,
         resetSession,
         refreshBalance,
-        clearError: () => setError(''),
+        clearError: () => { setError(''); setBalanceError('') },
       }}
     >
       {children}
@@ -332,6 +347,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 export function WalletBar() {
   const { wallet, options, balance, busy, pickerOpen, setPickerOpen, connect, connectSession, disconnect } =
     useWallet()
+  const pickerOpener = useRef<HTMLButtonElement | null>(null)
 
   if (location.protocol === 'file:') {
     return <span className="mode-pill">Local preview</span>
@@ -344,7 +360,8 @@ export function WalletBar() {
         <span className="sg-wallet-pill">
           {wallet.walletId === 'session' ? 'Session' : wallet.walletName}
         </span>
-        <span className="sg-wallet-balance sp-mono" role="status">
+          <span className="sg-wallet-balance sp-mono" role="status" title="Wallet balance, separate from campaign funds" aria-label="Wallet balance">
+            <span className="sg-wallet-label">Wallet </span>
           {balance !== undefined ? formatXlm(balance) + ' XLM' : offline ? 'Offline' : 'Checking balance'}
         </span>
         <button
@@ -376,7 +393,19 @@ export function WalletBar() {
         </Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Overlay className="scrim" />
-          <Dialog.Content className="inspector sg-picker">
+          <Dialog.Content
+            className="inspector sg-picker"
+            onOpenAutoFocus={() => {
+              // Publish can open the same picker from its payout controls.
+              pickerOpener.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null
+            }}
+            onCloseAutoFocus={(event) => {
+              const opener = pickerOpener.current
+              if (!opener?.isConnected || opener.disabled) return
+              event.preventDefault()
+              opener.focus()
+            }}
+          >
             <div className="sp-modal-head">
               <div>
                 <Dialog.Title>Connect wallet</Dialog.Title>
@@ -493,7 +522,7 @@ export function WalletStatusStrip() {
         <code className="sp-mono sg-account">{wallet.account}</code>
         {activeSmartAccount && (
           <span className="sg-wallet-pill sp-mono" title={activeSmartAccount.contractId}>
-            CAP-0071 {formatXlm(activeSmartAccount.spent)}/{formatXlm(activeSmartAccount.budgetCap)} {activeSmartAccount.assetSymbol}
+            Campaign spent {formatXlm(activeSmartAccount.spent)}/{formatXlm(activeSmartAccount.budgetCap)} {activeSmartAccount.assetSymbol}
           </span>
         )}
       </div>

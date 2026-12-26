@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { liveQuery } from 'dexie'
 import { StrKey } from '@stemproof/stellar'
 import {
   ActionDialog,
@@ -10,8 +11,8 @@ import {
   StatusBadge,
 } from '@stemproof/ui'
 import {
-  ARRANGEMENT_ASSETS,
   ARRANGEMENT_V4_PQ,
+  ARRANGEMENT_V4_SA,
   TESTNET,
 } from '../../../../packages/stellar/src/deployment'
 import {
@@ -27,15 +28,29 @@ import {
   type SmartAccountRole,
 } from '../../../../packages/stellar/src/smartAccountWallet'
 import {
+  isContractAllowed,
+  readOnChainBalance,
   submitAddDelegate,
   submitDeploySmartAccount,
+  submitFundSmartAccount,
   submitRevokeDelegate,
 } from '../../../../packages/stellar/src/smartAccountTx'
+import {
+  deleteDelegateKey,
+  generateDelegateKeypair,
+  hasDelegateKey,
+} from '../../../../packages/stellar/src/delegateKeystore'
 import { TESTNET_USDC } from '../../../../packages/stellar/src/assets'
 import { db } from '../orders/db'
+import { available } from './budgetSync'
 import { formatAssetAmount, parseAssetAmount, type AssetSymbol } from '../orders/money'
 import { useWallet } from '../wallet/WalletContext'
 import { authorize, enc } from '../catalog/api'
+import {
+  ensureDelegateSynced,
+  ensureSmartAccountSynced,
+  reconcileSmartAccountWithBackend,
+} from './smartAccountSync'
 import './campaign-smart-account.css'
 
 const RIGHT_BITS = [
@@ -87,7 +102,7 @@ export function CampaignSmartAccountDialog({
   const [capInput, setCapInput] = useState('15')
   const [maxOrderInput, setMaxOrderInput] = useState('10')
   const [expiryInput, setExpiryInput] = useState(() => defaultExpiryInput(168))
-  const [allowedContract, setAllowedContract] = useState<string>(ARRANGEMENT_ASSETS.checkout)
+  const [allowedContract, setAllowedContract] = useState<string>(ARRANGEMENT_V4_SA.checkout)
   const [contractIdInput, setContractIdInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
@@ -102,20 +117,86 @@ export function CampaignSmartAccountDialog({
   const [rightsMask, setRightsMask] = useState(1)
   const [requireHumanForPrivate, setRequireHumanForPrivate] = useState(true)
   const [revokeConfirmId, setRevokeConfirmId] = useState<string | null>(null)
+  const [localSignerKeys, setLocalSignerKeys] = useState<Set<string>>(() => new Set())
+  const [onChainBalance, setOnChainBalance] = useState<bigint | null>(null)
+  const [v4SaAllowed, setV4SaAllowed] = useState<boolean | null>(null)
 
-  const reloadLocal = useCallback(async () => {
-    const matches = await db.smartAccounts
-      .where('campaignId')
-      .equals(campaignId)
-      .filter((r) => r.networkId === TESTNET.networkId)
-      .toArray()
-    const current = matches.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0]
-    setAccount(current)
-  }, [campaignId])
+  const autoSyncKeyRef = useRef<string>('')
 
   useEffect(() => {
-    void reloadLocal()
-  }, [reloadLocal])
+    if (!account) {
+      setLocalSignerKeys(new Set())
+      setOnChainBalance(null)
+      setV4SaAllowed(null)
+      return
+    }
+    let cancelled = false
+    void readOnChainBalance(account.contractId, account.asset, ARRANGEMENT_V4_SA)
+      .then((bal) => {
+        if (!cancelled) setOnChainBalance(bal)
+      })
+      .catch(() => {})
+    void isContractAllowed(account.contractId, ARRANGEMENT_V4_SA.checkout, ARRANGEMENT_V4_SA)
+      .then((ok) => {
+        if (!cancelled) setV4SaAllowed(ok)
+      })
+      .catch(() => {})
+    void Promise.all(
+      account.delegates.map(async (d) => ((await hasDelegateKey(d.delegatePubkey)) ? d.delegatePubkey.toLowerCase() : null)),
+    ).then((found) => {
+      if (cancelled) return
+      setLocalSignerKeys(new Set(found.filter((k): k is string => Boolean(k))))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [account])
+
+  async function handleFundSmartAccount(amountUnits: bigint) {
+    if (!account || !wallet || amountUnits <= 0n) return
+    setBusy(true)
+    setError('')
+    setStatus(`Funding smart account with ${formatAssetAmount(amountUnits.toString(), account.assetSymbol)} ${account.assetSymbol}…`)
+    try {
+      const funded = await submitFundSmartAccount(
+        wallet,
+        {
+          smartAccountId: account.contractId,
+          assetContractId: account.asset,
+          amountUnits,
+        },
+        ARRANGEMENT_V4_PQ,
+        setStatus,
+      )
+      setOnChainBalance(funded.balanceAfter ?? ((onChainBalance ?? 0n) + amountUnits))
+      window.dispatchEvent(new Event('stemproof-budget-changed'))
+      setStatus(`Funded smart account (tx ${funded.txHash.slice(0, 8)}…). Ready for x402 payments.`)
+    } catch (err) {
+      setError(describeSmartAccountError(err instanceof Error ? err.message : 'Funding failed.'))
+      setStatus('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    const sub = liveQuery(() => db.smartAccounts.where('campaignId').equals(campaignId)
+      .filter(r => r.networkId === TESTNET.networkId && (!r.ownerWallet || r.ownerWallet === wallet?.account))
+      .toArray()).subscribe({
+        next: matches => setAccount(matches.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0]),
+        error: () => setError('Could not load the campaign account.'),
+      })
+    return () => sub.unsubscribe()
+  }, [campaignId, wallet?.account])
+
+  useEffect(() => {
+    if (!account || !wallet) return
+    const activeDelegates = account.delegates.filter((d) => d.active && !d.revokedAt)
+    const key = `${account.contractId}:${wallet.account}:${activeDelegates.map((d) => d.id).join(',')}`
+    if (autoSyncKeyRef.current === key) return
+    autoSyncKeyRef.current = key
+    void reconcileSmartAccountWithBackend(wallet, account).catch(() => {})
+  }, [account, wallet])
 
   const assetContract = assetSymbol === 'USDC' ? TESTNET_USDC.contractId : TESTNET.nativeSac
 
@@ -180,6 +261,7 @@ export function CampaignSmartAccountDialog({
       setContractIdInput(deployed.contractId)
       const record: SmartAccountRecord = {
         contractId: deployed.contractId,
+        ownerWallet: wallet.account,
         networkId: TESTNET.networkId,
         campaignId,
         campaignLabel,
@@ -198,6 +280,7 @@ export function CampaignSmartAccountDialog({
         createdAt: new Date().toISOString(),
       }
       await db.smartAccounts.put(record)
+      const synced = await ensureSmartAccountSynced(wallet, record)
       setAccount(record)
       setActiveSmartAccount({
         contractId: record.contractId,
@@ -209,7 +292,11 @@ export function CampaignSmartAccountDialog({
         maxPerOrder: record.maxPerOrder,
         expiresAt: record.expiresAt,
       })
-      setStatus(`Deployed smart account ${deployed.contractId.slice(0, 8)}… at ledger ${deployed.ledger}.`)
+      setStatus(
+        synced.ok
+          ? `Deployed and synced smart account ${deployed.contractId.slice(0, 8)}… at ledger ${deployed.ledger}.`
+          : `Deployed smart account ${deployed.contractId.slice(0, 8)}… at ledger ${deployed.ledger}. Background sync pending (${synced.error ?? synced.status}).`,
+      )
     } catch (err) {
       setError(describeSmartAccountError(err instanceof Error ? err.message : 'Deployment failed.'))
       setStatus('')
@@ -253,6 +340,7 @@ export function CampaignSmartAccountDialog({
 
       const record: SmartAccountRecord = {
         contractId: trimmedContract,
+        ...(wallet && { ownerWallet: wallet.account }),
         networkId: TESTNET.networkId,
         campaignId,
         campaignLabel,
@@ -274,37 +362,9 @@ export function CampaignSmartAccountDialog({
 
       if (wallet && navigator.onLine) {
         setStatus('Syncing smart account metadata with workspace service…')
-        const syncCampaignId = /^[a-f0-9]{64}$/.test(record.campaignId)
-          ? record.campaignId
-          : await sha256Hex(record.campaignId)
-        const payloadDigest = await sha256Hex(
-          `${record.contractId}:${syncCampaignId}:${record.rootPubkeyHex}:${record.asset}:${record.budgetCap}:${record.maxPerOrder}:${record.expiresAt}`,
-        )
-        const auth = await authorize(wallet, 'register_smart_account', record.contractId, {
-          api: '/api/v4/',
-          deployment: ARRANGEMENT_V4_PQ,
-          payloadDigest,
-        })
-        const res = await fetch('/api/v4/smart-accounts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: enc({
-            contractId: record.contractId,
-            ownerWallet: wallet.account,
-            campaignId: syncCampaignId,
-            ownerPasskeyId: record.credentialId,
-            rootPubkeyHex: record.rootPubkeyHex,
-            asset: record.asset,
-            budgetCap: record.budgetCap,
-            maxPerOrder: record.maxPerOrder,
-            expiresAt: record.expiresAt,
-            nonceId: auth.nonceId,
-            authSignature: auth.signature,
-          }),
-        })
-        if (!res.ok) {
-          const body = (await res.json().catch(() => null)) as { error?: string } | null
-          setStatus(`Saved locally. Backend sync returned ${res.status}: ${body?.error ?? 'check service logs'}.`)
+        const synced = await ensureSmartAccountSynced(wallet, record)
+        if (!synced.ok) {
+          setStatus(`Saved locally. Backend sync returned ${synced.status}: ${synced.error ?? 'check service logs'}.`)
         } else {
           setStatus('Campaign smart account enrolled and verified on-chain.')
         }
@@ -337,7 +397,12 @@ export function CampaignSmartAccountDialog({
     setError('')
     setStatus('Refreshing live budget and delegates from Stellar Testnet…')
     try {
-      const budget = await readOnChainBudget(account.contractId, account.asset, ARRANGEMENT_V4_PQ)
+      const [budget, liveBalance] = await Promise.all([
+        readOnChainBudget(account.contractId, account.asset, ARRANGEMENT_V4_PQ),
+        readOnChainBalance(account.contractId, account.asset, ARRANGEMENT_V4_PQ).catch(() => null),
+      ])
+      if (liveBalance !== null) setOnChainBalance(liveBalance)
+      if (!budget) throw Error('Could not confirm the current budget. Last saved figures are unchanged.')
       const nextDelegates = await Promise.all(
         account.delegates.map(async (d) => {
           const chainDel = await readOnChainDelegate(account.contractId, d.delegatePubkey, ARRANGEMENT_V4_PQ).catch(() => null)
@@ -351,31 +416,33 @@ export function CampaignSmartAccountDialog({
           }
         }),
       )
-      const updated: SmartAccountRecord = {
-        ...account,
-        spent: budget ? budget.spent.toString() : account.spent,
-        budgetCap: budget ? budget.cap.toString() : account.budgetCap,
-        maxPerOrder: budget ? budget.maxPerOrder.toString() : account.maxPerOrder,
-        delegates: nextDelegates,
-        status: Date.parse(account.expiresAt) <= Date.now() ? 'expired' : account.status,
-      }
-      await db.smartAccounts.put(updated)
-      setAccount(updated)
-      if (activeSmartAccount?.contractId === updated.contractId) {
-        setActiveSmartAccount({
-          contractId: updated.contractId,
-          campaignId: updated.campaignId,
-          campaignLabel,
-          assetSymbol: updated.assetSymbol,
-          spent: updated.spent,
-          budgetCap: updated.budgetCap,
-          maxPerOrder: updated.maxPerOrder,
-          expiresAt: updated.expiresAt,
+      await db.smartAccounts.update(account.contractId, current => {
+        if (BigInt(current.spent) > budget.spent) return false
+        current.spent = String(budget.spent)
+        current.budgetCap = String(budget.cap)
+        current.maxPerOrder = String(budget.maxPerOrder)
+        current.budgetCheckedAt = Date.now()
+        if (Date.parse(current.expiresAt) <= Date.now()) current.status = 'expired'
+        current.delegates = current.delegates.map(d => {
+          const refreshed = nextDelegates.find(item => item.id === d.id)
+          return refreshed && d.active && BigInt(refreshed.spent) >= BigInt(d.spent) ? refreshed : d
         })
+      })
+      window.dispatchEvent(new Event('stemproof-budget-changed'))
+      if (wallet) {
+        const latest = await db.smartAccounts.get(account.contractId)
+        const reconciled = latest && await reconcileSmartAccountWithBackend(wallet, latest).catch(() => null)
+        if (reconciled) {
+          setStatus('On-chain state refreshed and synced with workspace service.')
+        } else {
+          setStatus('On-chain state refreshed (backend sync pending).')
+        }
+      } else {
+        setStatus('On-chain state refreshed.')
       }
-      setStatus('On-chain state refreshed.')
     } catch (err) {
-      setError(describeSmartAccountError(err instanceof Error ? err.message : 'On-chain readback failed.'))
+      setError(!navigator.onLine ? 'Offline. Showing the last saved budget until Stellar reconnects.' :
+        describeSmartAccountError(err instanceof Error ? err.message : 'On-chain readback failed.'))
       setStatus('')
     } finally {
       setBusy(false)
@@ -387,9 +454,8 @@ export function CampaignSmartAccountDialog({
     if (!account) return
     setBusy(true)
     setError('')
-    setStatus('Adding delegate grant…')
+    let generatedKeyHex: string | null = null
     try {
-      const normalizedKey = normalizeDelegatePubkeyHex(delegatePubkey)
       const capUnits = parseAssetAmount(delCapInput.trim(), account.assetSymbol)
       const maxUnits = parseAssetAmount(delMaxInput.trim(), account.assetSymbol)
       if (capUnits <= 0n || maxUnits <= 0n) throw new Error('Delegate spend limits must be greater than zero.')
@@ -403,9 +469,22 @@ export function CampaignSmartAccountDialog({
       }
       const expiresIso = new Date(expiresMs).toISOString()
 
+      let normalizedKey: string
+      if (delegatePubkey.trim()) {
+        setStatus('Step 1/2 · Authorizing delegate on-chain…')
+        normalizedKey = normalizeDelegatePubkeyHex(delegatePubkey)
+      } else {
+        setStatus('Step 1/3 · Generating non-extractable browser agent key…')
+        const generated = await generateDelegateKeypair()
+        generatedKeyHex = generated.delegatePubkeyHex
+        normalizedKey = generated.delegatePubkeyHex
+        setLocalSignerKeys((prev) => new Set([...prev, generated.delegatePubkeyHex]))
+      }
+
       let id: string = crypto.randomUUID()
       let onChainTxHash: string | null = null
       if (wallet && navigator.onLine && wallet.signContractTx) {
+        const prefix = generatedKeyHex ? 'Step 2/3 · ' : 'Step 1/2 · '
         try {
           const submitted = await submitAddDelegate(
             wallet,
@@ -421,48 +500,14 @@ export function CampaignSmartAccountDialog({
               humanApprovalRequiredForPrivate: requireHumanForPrivate,
             },
             ARRANGEMENT_V4_PQ,
-            setStatus,
+            (msg) => setStatus(`${prefix}${msg}`),
           )
           onChainTxHash = submitted.txHash
         } catch (err) {
           setStatus(`On-chain add_delegate was not completed (${err instanceof Error ? err.message : 'cancelled'}). Saving draft locally.`)
         }
       }
-      if (wallet && navigator.onLine) {
-        const payloadDigest = await sha256Hex(
-          `${account.contractId}:${normalizedKey}:${delegateRole}:${capUnits}:${maxUnits}:${rightsMask}:${expiresIso}`,
-        )
-        const auth = await authorize(wallet, 'add_delegate', account.contractId, {
-          api: '/api/v4/',
-          deployment: ARRANGEMENT_V4_PQ,
-          payloadDigest,
-        })
-        const res = await fetch(`/api/v4/smart-accounts/${encodeURIComponent(account.contractId)}/delegates`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: enc({
-            ownerWallet: wallet.account,
-            delegatePubkey: normalizedKey,
-            role: delegateRole,
-            maxPerOrder: maxUnits.toString(),
-            budgetCap: capUnits.toString(),
-            requiredRightsMask: rightsMask,
-            humanApprovalRequiredForPrivate: requireHumanForPrivate,
-            expiresAt: expiresIso,
-            nonceId: auth.nonceId,
-            authSignature: auth.signature,
-          }),
-        })
-        if (res.ok) {
-          const body = (await res.json()) as { id: string }
-          id = body.id
-        } else {
-          const body = (await res.json().catch(() => null)) as { error?: string } | null
-          setStatus(`Saved locally. On-chain backend check returned ${res.status}: ${body?.error ?? 'pending on-chain add_delegate'}.`)
-        }
-      }
-
-      const nextDelegate: SmartAccountDelegateRecord = {
+      const draftDelegate: SmartAccountDelegateRecord = {
         id,
         smartAccount: account.contractId,
         delegatePubkey: normalizedKey,
@@ -479,12 +524,25 @@ export function CampaignSmartAccountDialog({
         txHash: onChainTxHash,
         createdAt: new Date().toISOString(),
       }
-      const updated: SmartAccountRecord = {
-        ...account,
-        delegates: [nextDelegate, ...account.delegates],
+      if (wallet) {
+        setStatus(generatedKeyHex ? 'Step 3/3 · Syncing delegate with workspace service…' : 'Step 2/2 · Syncing delegate with workspace service…')
+        const syncRes = await ensureDelegateSynced(wallet, account, draftDelegate).catch(() => null)
+        if (syncRes?.ok && syncRes.serverDelegateId) {
+          id = syncRes.serverDelegateId
+        } else if (syncRes && !syncRes.ok) {
+          setStatus(`Saved locally. Backend sync pending (${syncRes.status}: ${syncRes.error ?? 'waiting for on-chain add_delegate'}).`)
+        }
       }
-      await db.smartAccounts.put(updated)
+
+      const nextDelegate: SmartAccountDelegateRecord = {
+        ...draftDelegate,
+        id,
+      }
+      await db.smartAccounts.update(account.contractId, current => {
+        current.delegates.unshift(nextDelegate)
+      })
       if (delegateRole === 'supervisor_agent') {
+        const accountLeft = available(account.budgetCap, account.spent)
         const session: AgentSessionRecord = {
           sessionId: id,
           networkId: account.networkId,
@@ -492,7 +550,7 @@ export function CampaignSmartAccountDialog({
           delegateId: id,
           delegatePubkey: normalizedKey,
           maxPerOrder: maxUnits.toString(),
-          remainingCap: capUnits.toString(),
+          remainingCap: String(capUnits < accountLeft ? capUnits : accountLeft),
           requiredRightsMask: rightsMask,
           expiresAt: expiresIso,
           active: true,
@@ -500,10 +558,21 @@ export function CampaignSmartAccountDialog({
         }
         await db.agentSessions.put(session)
       }
-      setAccount(updated)
       setDelegatePubkey('')
-      setStatus((prev) => prev || 'Delegate added. Run add_delegate on-chain with your passkey to activate.')
+      setStatus(
+        onChainTxHash
+          ? 'Delegate created, authorized on-chain, and ready to sign.'
+          : (prev) => prev || 'Delegate added. Run add_delegate on-chain with your passkey to activate.',
+      )
     } catch (err) {
+      if (generatedKeyHex) {
+        await deleteDelegateKey(generatedKeyHex).catch(() => {})
+        setLocalSignerKeys((prev) => {
+          const next = new Set(prev)
+          next.delete(generatedKeyHex!)
+          return next
+        })
+      }
       setError(describeSmartAccountError(err instanceof Error ? err.message : 'Could not add delegate.'))
       setStatus('')
     } finally {
@@ -561,18 +630,20 @@ export function CampaignSmartAccountDialog({
           setStatus(`Marked revoked locally. Backend check returned ${res.status}: ${body?.error ?? 'confirm on-chain revoke_delegate'}.`)
         }
       }
-      const updated: SmartAccountRecord = {
-        ...account,
-        delegates: account.delegates.map((d) =>
-          d.id === delegate.id ? { ...d, active: false, revokedAt } : d,
-        ),
-      }
-      await db.smartAccounts.put(updated)
+      await db.smartAccounts.update(account.contractId, current => {
+        const revoked = current.delegates.find(d => d.id === delegate.id)
+        if (revoked) Object.assign(revoked, { active: false, revokedAt })
+      })
+      await deleteDelegateKey(delegate.delegatePubkey).catch(() => {})
+      setLocalSignerKeys((prev) => {
+        const next = new Set(prev)
+        next.delete(delegate.delegatePubkey.toLowerCase())
+        return next
+      })
       const session = await db.agentSessions.get(delegate.id)
       if (session) {
         await db.agentSessions.put({ ...session, active: false })
       }
-      setAccount(updated)
       setRevokeConfirmId(null)
       setStatus((prev) => prev || 'Delegate revoked.')
     } catch (err) {
@@ -705,8 +776,30 @@ export function CampaignSmartAccountDialog({
                     {isOver ? 'Cap exceeded' : Date.parse(account.expiresAt) <= Date.now() ? 'Expired' : 'Active'}
                   </StatusBadge>
                   <span className="sa-pill sp-mono">{account.assetSymbol}</span>
+                  {onChainBalance !== null && (
+                    <StatusBadge tone={onChainBalance === 0n ? 'warn' : 'neutral'}>
+                      Balance: {formatAssetAmount(onChainBalance.toString(), account.assetSymbol)} {account.assetSymbol}
+                    </StatusBadge>
+                  )}
+                  {v4SaAllowed === false && (
+                    <StatusBadge tone="warn">Older checkout policy</StatusBadge>
+                  )}
                 </div>
                 <div className="sa-row">
+                  {wallet && onChainBalance !== null && onChainBalance < (capBig > spentBig ? capBig - spentBig : 0n) && (
+                    <button
+                      type="button"
+                      className="fc-btn fc-btn-primary fc-btn-sm"
+                      disabled={busy}
+                      onClick={() => {
+                        const target = capBig > spentBig ? capBig - spentBig : 0n
+                        const needed = target > onChainBalance ? target - onChainBalance : 0n
+                        void handleFundSmartAccount(needed)
+                      }}
+                    >
+                      Fund {formatAssetAmount(((capBig > spentBig ? capBig - spentBig : 0n) - onChainBalance).toString(), account.assetSymbol)} {account.assetSymbol}
+                    </button>
+                  )}
                   <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy} onClick={() => void handleRefreshOnChain()}>
                     <IconRefresh size={13} />
                     Refresh on-chain
@@ -762,13 +855,12 @@ export function CampaignSmartAccountDialog({
               <h4>Add delegate (Editor or Supervisor agent)</h4>
               <div className="sa-grid">
                 <label className="sa-field">
-                  <span>Delegate public key (G-address or hex)</span>
+                  <span>Delegate public key (optional)</span>
                   <input
                     className="sp-input sp-mono"
-                    placeholder="G... or 64 hex chars"
+                    placeholder="Auto-generate browser key, or paste G..."
                     value={delegatePubkey}
                     onChange={(e) => setDelegatePubkey(e.target.value)}
-                    required
                   />
                 </label>
                 <label className="sa-field">
@@ -808,17 +900,17 @@ export function CampaignSmartAccountDialog({
                   ))}
                 </div>
               </div>
-              <label className="sa-check">
-                <input
-                  type="checkbox"
-                  checked={requireHumanForPrivate}
-                  onChange={(e) => setRequireHumanForPrivate(e.target.checked)}
-                />
-                <span>Require root passkey approval for private offers</span>
-              </label>
-              <div className="sa-row">
-                <button type="submit" className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy}>
-                  Add delegate
+              <div className="sa-actions-bar">
+                <label className="sa-check">
+                  <input
+                    type="checkbox"
+                    checked={requireHumanForPrivate}
+                    onChange={(e) => setRequireHumanForPrivate(e.target.checked)}
+                  />
+                  <span>Require root passkey approval for private offers</span>
+                </label>
+                <button type="submit" className="fc-btn fc-btn-primary fc-btn-sm" disabled={busy}>
+                  {delegatePubkey.trim() ? 'Add delegate' : 'Create & add delegate'}
                 </button>
               </div>
             </form>
@@ -837,6 +929,9 @@ export function CampaignSmartAccountDialog({
                         <div className="sa-delegate-head">
                           <div className="sa-row">
                             <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
+                            {localSignerKeys.has(d.delegatePubkey.toLowerCase()) && (
+                              <StatusBadge tone="neutral">Browser signer</StatusBadge>
+                            )}
                             <strong>{d.role === 'supervisor_agent' ? 'Supervisor agent' : 'Editor'}</strong>
                             <code className="sp-mono">{d.delegatePubkey.slice(0, 8)}…{d.delegatePubkey.slice(-6)}</code>
                           </div>

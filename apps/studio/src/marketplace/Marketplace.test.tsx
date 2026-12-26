@@ -25,13 +25,6 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('../supervisor/Supervisor', () => ({
-  Supervisor: ({ stop }: { stop?: () => void }) => (
-    <button type="button" onClick={() => stop?.()}>
-      Stop audition from supervisor
-    </button>
-  ),
-}))
 vi.mock('../catalog/ReportRecording', () => ({ ReportRecording: () => <span>Report</span> }))
 vi.mock('../catalog/RecordingCover', () => ({ RecordingCover: () => <span>Cover</span> }))
 vi.mock('./MusicianProfile', () => ({ MusicianProfile: () => null }))
@@ -238,7 +231,7 @@ describe('Marketplace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Covers' }))
     expect(localStorage.getItem('sp-catalog-view')).toBe('covers')
 
-    // Audition toggle, seek and supervisor stop.
+    // Audition toggle and seek.
     const play = screen.getByRole('button', { name: 'Play Warm Drums' })
     fireEvent.click(play)
     expect(mocks.audition.toggle).toHaveBeenCalledWith(rows[0])
@@ -253,8 +246,6 @@ describe('Marketplace', () => {
     fireEvent.change(screen.getByLabelText('Seek Warm Drums'), { target: { value: '0.5' } })
     expect(mocks.audition.seek).toHaveBeenCalledWith(rows[0], 0.5)
     mocks.audition.playing = false
-    fireEvent.click(screen.getByRole('button', { name: 'Stop audition from supervisor' }))
-    expect(mocks.audition.stop).toHaveBeenCalled()
 
     // Favorites and failures.
     fireEvent.click(screen.getByRole('button', { name: 'Remove Warm Drums from favorites' }))

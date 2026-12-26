@@ -15,10 +15,11 @@ const Marketplace = lazy(() => import('./marketplace/Marketplace').then((m) => (
 
 const Campaigns = lazy(() => import('./workspace/Campaigns'))
 
-type AppView = 'campaigns' | 'projects' | 'library' | 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'editor'
+type AppView = 'supervisor' | 'campaigns' | 'projects' | 'library' | 'marketplace' | 'studio' | 'publish' | 'dashboard' | 'editor'
 
 function viewFromHash(hash: string): AppView {
   const clean = (hash.split('?')[0] ?? hash).toLowerCase()
+  if (clean === '#supervisor') return 'supervisor'
   if (clean === '#campaigns') return 'campaigns'
   if (clean === '#projects') return 'projects'
   if (clean === '#library') return 'library'
@@ -46,7 +47,7 @@ function StudioAppShell({ scope, status, compact }: { scope: string; status: Rea
   const params = new URLSearchParams(route.split('?')[1])
   const account = params.get('wallet') || wallet?.account
   const browsing = view === 'marketplace' && params.has('browse')
-  const inStudio = view === 'studio' || view === 'publish'
+  const inStudio = view === 'supervisor' || view === 'studio' || view === 'publish'
   const [mounted, mount] = useState(inStudio || browsing)
   const [project, setProject] = useState<{id: string; name: string}>()
   const [recordings, setRecordings] = useState<string[]>([])
@@ -73,7 +74,7 @@ function StudioAppShell({ scope, status, compact }: { scope: string; status: Rea
         {(mounted || inStudio || browsing) && <div hidden={!inStudio}>
           <Suspense fallback={<PageSkeleton variant="workspace" label="Opening mix…" />}>
             <Arrangement onProject={setProject} onSelection={setRecordings}
-              active={inStudio || browsing} browsing={browsing} publish={view === 'publish'} />
+              supervising={view === 'supervisor'} active={inStudio || browsing} browsing={browsing} publish={view === 'publish'} />
           </Suspense>
         </div>}
         {view === 'editor' ? (
@@ -137,7 +138,7 @@ function StudioAppShell({ scope, status, compact }: { scope: string; status: Rea
 export function App() {
   return (
     <WalletProvider>
-      <AccountProvider>{(scope, status, compact, send) => <SupervisorProvider key={scope} send={send}><StudioAppShell scope={scope} key={scope} status={status} compact={!!compact} /></SupervisorProvider>}</AccountProvider>
+      <AccountProvider>{(scope, status, compact, send, agentPay) => <SupervisorProvider key={scope} scope={scope} send={send} agentPay={agentPay}><StudioAppShell scope={scope} key={scope} status={status} compact={!!compact} /></SupervisorProvider>}</AccountProvider>
     </WalletProvider>
   )
 }

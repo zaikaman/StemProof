@@ -51,6 +51,22 @@ export async function connectCloud(wallet: PayoutWallet, signal: AbortSignal) {
         signal: AbortSignal.any([controller.signal, signal]),
       })
     },
+    agentPay(url: string, init: RequestInit = {}) {
+      return fetch(url, {
+        ...init,
+        credentials: 'omit',
+        redirect: 'error',
+        cache: 'no-store',
+        headers: {
+          ...(init.headers as Record<string, string> | undefined),
+          Authorization: 'Bearer ' + token,
+        },
+        signal: init.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal,
+      })
+    },
+    authToken() {
+      return token
+    },
     workspaceKey: initial.workspaceKey,
     close() {
       if (controller.signal.aborted) return

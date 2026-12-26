@@ -32,6 +32,7 @@ const createAccountSchema = z.strictObject({
 })
 
 const addDelegateSchema = z.strictObject({
+  id: z.uuid().optional(),
   ownerWallet: z.string().refine((v) => StrKey.isValidEd25519PublicKey(v)),
   delegatePubkey: z.string().regex(/^[a-f0-9]{64}$/, 'Delegate pubkey must be 64-char hex'),
   role: z.enum(['editor', 'supervisor_agent']),
@@ -61,6 +62,7 @@ export interface SmartAccountRouteOptions {
 interface SmartAccountRow {
   contract_id: string
   network_id: string
+  owner_wallet: string | null
   campaign_id: string
   owner_passkey_id: string
   root_pubkey_hex: string
@@ -83,6 +85,7 @@ interface DelegateRow {
   human_approval_required_for_private: boolean
   expires_at: Date | string
   revoked_at: Date | string | null
+  paused_at: Date | string | null
   created_at: Date | string
 }
 
@@ -93,8 +96,9 @@ function toIso(v: Date | string | null): string | null {
 
 function mapDelegate(r: DelegateRow) {
   const revokedAt = toIso(r.revoked_at)
+  const pausedAt = toIso(r.paused_at ?? null)
   const expiresAt = toIso(r.expires_at)!
-  const active = revokedAt === null && Date.parse(expiresAt) > Date.now()
+  const active = revokedAt === null && pausedAt === null && Date.parse(expiresAt) > Date.now()
   return {
     id: r.id,
     smartAccount: r.smart_account,
@@ -106,6 +110,7 @@ function mapDelegate(r: DelegateRow) {
     humanApprovalRequiredForPrivate: r.human_approval_required_for_private,
     expiresAt,
     revokedAt,
+    pausedAt,
     active,
     createdAt: toIso(r.created_at)!,
   }
@@ -117,6 +122,7 @@ function mapAccount(r: SmartAccountRow, delegates: DelegateRow[]) {
   return {
     contractId: r.contract_id,
     networkId: r.network_id,
+    ownerWallet: r.owner_wallet ?? null,
     campaignId: r.campaign_id,
     ownerPasskeyId: r.owner_passkey_id,
     rootPubkeyHex: r.root_pubkey_hex,
@@ -141,14 +147,14 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
     }
     const accounts = campaignId
       ? await sql<SmartAccountRow[]>`
-          select contract_id, network_id, campaign_id, owner_passkey_id, root_pubkey_hex,
+          select contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
                  asset, budget_cap, max_per_order, expires_at, status, created_at
           from campaign_smart_accounts
           where network_id = ${scope.networkId} and campaign_id = ${campaignId}
           order by created_at desc
         `
       : await sql<SmartAccountRow[]>`
-          select contract_id, network_id, campaign_id, owner_passkey_id, root_pubkey_hex,
+          select contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
                  asset, budget_cap, max_per_order, expires_at, status, created_at
           from campaign_smart_accounts
           where network_id = ${scope.networkId}
@@ -158,7 +164,7 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
     const delegates = ids.length
       ? await sql<DelegateRow[]>`
           select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
-                 required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, created_at
+                 required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at, created_at
           from smart_account_delegates
           where smart_account = any(${ids})
           order by created_at desc
@@ -182,7 +188,7 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
       return c.json({ error: 'Invalid smart account contract ID' }, 400)
     }
     const rows = await sql<SmartAccountRow[]>`
-      select contract_id, network_id, campaign_id, owner_passkey_id, root_pubkey_hex,
+      select contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
              asset, budget_cap, max_per_order, expires_at, status, created_at
       from campaign_smart_accounts
       where network_id = ${scope.networkId} and contract_id = ${contractId}
@@ -191,7 +197,7 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
     if (!row) return c.json({ error: 'Smart account not found' }, 404)
     const delegates = await sql<DelegateRow[]>`
       select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
-             required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, created_at
+             required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at, created_at
       from smart_account_delegates
       where smart_account = ${contractId}
       order by created_at desc
@@ -241,11 +247,11 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
     const status = Date.parse(data.expiresAt) <= Date.now() ? 'expired' : 'active'
     const inserted = await sql<{ contract_id: string }[]>`
       insert into campaign_smart_accounts (
-        contract_id, network_id, campaign_id, owner_passkey_id, root_pubkey_hex,
+        contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
         asset, budget_cap, max_per_order, expires_at, status
       )
       values (
-        ${data.contractId}, ${scope.networkId}, ${data.campaignId}, ${data.ownerPasskeyId},
+        ${data.contractId}, ${scope.networkId}, ${data.ownerWallet}, ${data.campaignId}, ${data.ownerPasskeyId},
         ${data.rootPubkeyHex}, ${data.asset}, ${data.budgetCap}, ${data.maxPerOrder},
         ${data.expiresAt}, ${status}
       )
@@ -258,6 +264,7 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
     return c.json({
       contractId: data.contractId,
       networkId: scope.networkId,
+      ownerWallet: data.ownerWallet,
       campaignId: data.campaignId,
       ownerPasskeyId: data.ownerPasskeyId,
       rootPubkeyHex: data.rootPubkeyHex,
@@ -308,13 +315,16 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
       return c.json({ error: 'Invalid or expired authorization challenge' }, 401)
     }
     const existing = await sql<SmartAccountRow[]>`
-      select contract_id, network_id, campaign_id, owner_passkey_id, root_pubkey_hex,
+      select contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
              asset, budget_cap, max_per_order, expires_at, status, created_at
       from campaign_smart_accounts
       where network_id = ${scope.networkId} and contract_id = ${smartAccount}
     `
     if (!existing[0]) {
       return c.json({ error: 'Smart account not found' }, 404)
+    }
+    if (existing[0].owner_wallet && existing[0].owner_wallet !== data.ownerWallet) {
+      return c.json({ error: 'Only the smart-account owner can add delegates' }, 403)
     }
     if (Date.parse(data.expiresAt) > Date.parse(toIso(existing[0].expires_at)!)) {
       return c.json({ error: 'Delegate expiry cannot exceed campaign smart account expiry' }, 400)
@@ -325,7 +335,20 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
         return c.json({ error: 'On-chain delegate readback did not confirm active grant' }, 409)
       }
     }
-    const id = randomUUID()
+    const existingDelegates = await sql<DelegateRow[]>`
+      select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
+             required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at, created_at
+      from smart_account_delegates
+      where smart_account = ${smartAccount}
+        and delegate_pubkey = ${data.delegatePubkey}
+        and revoked_at is null
+      order by created_at desc
+      limit 1
+    `
+    if (existingDelegates[0]) {
+      return c.json(mapDelegate(existingDelegates[0]), 200)
+    }
+    const id = data.id ?? randomUUID()
     await sql`
       insert into smart_account_delegates (
         id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
@@ -387,14 +410,19 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
     if (!authed) {
       return c.json({ error: 'Invalid or expired authorization challenge' }, 401)
     }
-    const rows = await sql<DelegateRow[]>`
-      select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
-             required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, created_at
-      from smart_account_delegates
-      where id = ${delegateId} and smart_account = ${smartAccount}
+    const rows = await sql<(DelegateRow & { owner_wallet: string | null })[]>`
+      select d.id, d.smart_account, d.delegate_pubkey, d.role, d.max_per_order, d.budget_cap,
+             d.required_rights_mask, d.human_approval_required_for_private, d.expires_at,
+             d.revoked_at, d.paused_at, d.created_at, sa.owner_wallet
+      from smart_account_delegates d
+      join campaign_smart_accounts sa on sa.contract_id = d.smart_account
+      where d.id = ${delegateId} and d.smart_account = ${smartAccount}
     `
     const row = rows[0]
     if (!row) return c.json({ error: 'Delegate not found' }, 404)
+    if (row.owner_wallet && row.owner_wallet !== data.ownerWallet) {
+      return c.json({ error: 'Only the smart-account owner can revoke delegates' }, 403)
+    }
     if (options.verifyOnChainDelegate) {
       const ok = await options.verifyOnChainDelegate(smartAccount, row.delegate_pubkey, false)
       if (!ok) {

@@ -1,0 +1,30 @@
+.session-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  justify-content: center;
+  padding: 12px 0 clamp(12px, 15dvh - 84px, 88px);
+  text-align: center;
+  text-wrap: balance;
+}
+.start-signal {
+  width: min(98%, 540px, 70dvh);
+  margin-bottom: clamp(18px, 3.5dvh, 36px);
+}
+.session-start h2 { margin: 0; font-size: clamp(30px, 5.6cqi, 44px); line-height: 1.13; font-weight: 540; letter-spacing: -.045em; }
+.session-start > p:not(.sp-alert) { margin: 12px 0 26px; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.start-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.fc-frame .session-start .fc-btn:not(.fc-btn-icon) {
+  min-height: 44px;
+  border-radius: var(--radius-12);
+  font-size: 14px;
+  padding-inline: 18px;
+}
+.session-start .fc-btn-secondary { background: var(--surface); box-shadow: var(--shadow-sm); }
+.session-start .fc-btn-secondary:hover { background: var(--alpha-4); }
+.session-start small { margin-top: 18px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+@container workspace (max-width: 450px) {
+  .session-start .start-actions { width: min(100%, 300px); }
+  .session-start .start-actions .fc-btn { width: 100%; }
+}
