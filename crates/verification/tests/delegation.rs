@@ -388,6 +388,55 @@ fn verifies_passkey_secp256r1_cryptographically_and_fails_closed_unpinned() {
         ),
         Err("BAD_GRANT")
     );
+
+    // High-S (non-canonical) secp256r1 passkey signature must be rejected with BAD_GRANT.
+    let mut high_s_entry = entry.clone();
+    if let SorobanCredentials::AddressV2(ref mut c) = high_s_entry.credentials
+        && let ScVal::Vec(Some(ScVec(items))) = &c.signature
+        && let ScVal::Map(Some(ScMap(entries))) = &items[1]
+    {
+        let mut updated = entries.to_vec();
+        for e in &mut updated {
+            if let ScVal::Symbol(ref sym) = e.key
+                && sym.0.as_slice() == b"signature"
+                && let ScVal::Bytes(ScBytes(ref b)) = e.val
+            {
+                let mut raw: [u8; 64] = b.as_slice().try_into().unwrap();
+                const P256_N: [u8; 32] = [
+                    0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff,
+                    0xff, 0xff, 0xff, 0xbc, 0xe6, 0xfa, 0xad, 0xa7, 0x17, 0x9e, 0x84, 0xf3, 0xb9,
+                    0xca, 0xc2, 0xfc, 0x63, 0x25, 0x51,
+                ];
+                let mut borrow = 0i16;
+                for i in (0..32).rev() {
+                    let diff = P256_N[i] as i16 - raw[32 + i] as i16 - borrow;
+                    if diff < 0 {
+                        raw[32 + i] = (diff + 256) as u8;
+                        borrow = 1;
+                    } else {
+                        raw[32 + i] = diff as u8;
+                        borrow = 0;
+                    }
+                }
+                e.val = ScVal::Bytes(ScBytes(raw.to_vec().try_into().unwrap()));
+            }
+        }
+        let mut new_items = items.to_vec();
+        new_items[1] = ScVal::Map(Some(ScMap(updated.try_into().unwrap())));
+        c.signature = ScVal::Vec(Some(ScVec(new_items.try_into().unwrap())));
+    }
+    assert_eq!(
+        verify_auth_entry(
+            network_id,
+            400,
+            1_700_000_000,
+            checkout,
+            5_000_000,
+            &high_s_entry,
+            Some(&pinned),
+        ),
+        Err("BAD_GRANT")
+    );
 }
 
 #[test]

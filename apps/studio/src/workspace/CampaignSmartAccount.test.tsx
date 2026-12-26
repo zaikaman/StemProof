@@ -160,6 +160,10 @@ describe('CampaignSmartAccountDialog', () => {
     if (fundBtn) {
       fireEvent.click(fundBtn)
     }
+    // Exercise checkbox toggles on rights mask
+    const checkboxes = screen.getAllByRole('checkbox')
+    if (checkboxes[0]) fireEvent.click(checkboxes[0])
+    if (checkboxes[1]) fireEvent.click(checkboxes[1])
   })
 
   it('enrolls an existing smart account and validates bad contract IDs', async () => {
@@ -216,7 +220,7 @@ describe('CampaignSmartAccountDialog', () => {
 
     render(<CampaignSmartAccountDialog campaignId="camp-3" campaignLabel="Spot C" />)
     fireEvent.click(await screen.findByRole('button', { name: /Passkey/i }))
-    fireEvent.click(screen.getByRole('button', { name: /Create & add delegate/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /Create & add delegate/i }))
     await waitFor(() => expect(sync.ensureDelegateSynced).toHaveBeenCalled())
   })
 })

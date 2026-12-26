@@ -108,6 +108,13 @@ fn purchase_deadline_and_requested_use_are_separate() {
     b.use_at = Decimal(start);
     let late = scope::check(&m, Some(&b), [2; 3], Some(deadline));
     assert!(has(&late, Status::Fail, "EXPIRED"));
+    let early = scope::check(
+        &m,
+        Some(&b),
+        [2; 3],
+        Some(m.purchase.items[0].valid_from.0 - 1),
+    );
+    assert!(has(&early, Status::Fail, "NOT_YET_VALID"));
 }
 
 #[test]

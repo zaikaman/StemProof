@@ -148,6 +148,25 @@ fn hybrid_pq_match_tamper_unbound_and_missing() {
             .all(|f| f.status == Status::Pass && f.reason.as_str() == "PQ_MATCH")
     );
 
+    // Missing PQ tables under RequiredHybrid must fail closed.
+    let missing_tables = verify_hybrid(HybridCheckParams {
+        network_id: &net,
+        contract_id: &contract,
+        pq_ref: Some(&pq_ref),
+        pqkg: None,
+        pqsg: None,
+        grants: &grants,
+        edition_editor: owner,
+        edition_digest,
+        policy: PqPolicy::RequiredHybrid,
+    });
+    assert!(
+        missing_tables
+            .findings
+            .iter()
+            .any(|f| f.status == Status::Fail && f.reason.as_str() == "PQ_KEY_MISSING")
+    );
+
     let missing = verify_hybrid(HybridCheckParams {
         network_id: &net,
         contract_id: &contract,

@@ -136,7 +136,7 @@ fn tampering_signatures_or_receipt_fields_fails_closed() {
     assert_eq!(result["browser"], "fail");
 
     // Invalid browser keys with bad hex or an invalid curve point fail closed.
-    for bad in [json!("zz"), json!("00".repeat(32))] {
+    for bad in [json!("zz"), json!("00".repeat(16)), json!("00".repeat(32))] {
         let (mut body, _) = receipt("approved", &browser, &service);
         body["event"]["browserKey"] = bad;
         let result = approval::check(body.to_string().as_bytes(), &keys, None).unwrap();

@@ -3,3 +3,4 @@
 # Public Testnet replay fixture idempotency keys, never credentials.
 7032170b97216e906037e8d85ccd409ced18bb22:apps/workspace-service/test/x402-testnet.json:generic-api-key:11
 7032170b97216e906037e8d85ccd409ced18bb22:apps/workspace-service/test/x402-mix-testnet.json:generic-api-key:1
+66fd2e770d1b652d6612921a92f1ccce3a235620:fixtures/receipts/x402-testnet.json:generic-api-key:11
