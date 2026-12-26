@@ -375,5 +375,42 @@ describe('AgentControls', () => {
     expect(await screen.findByText(/No structured check entries/i)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Hold in quarantine' }))
     expect(await screen.findByText(/Decision failed/i)).toBeTruthy()
+
+    // Trigger online/offline window listeners, close escalation dialog, and poll catch path
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+    vi.spyOn(delegateKeystore, 'hasDelegateKey').mockRejectedValueOnce(new Error('idb'))
+    vi.spyOn(db.smartAccounts, 'get').mockRejectedValueOnce(new Error('idb'))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+    // Exercise verifying auto-poll timer (L369-387)
+    vi.useFakeTimers()
+    try {
+      const verifyPoll = vi.spyOn(agentClient, 'verifyProcurementReceipt').mockResolvedValueOnce({ state: 'approved' } as never)
+      cleanup()
+      render(
+        <AgentControls
+          onActiveSessionChange={vi.fn()}
+          agentFetch={fetcher}
+          externalProcurements={[procs[1]!] as never}
+        />,
+      )
+      await vi.advanceTimersByTimeAsync(12_500)
+      expect(verifyPoll).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('closes external escalation dialog cleanly', async () => {
+    const onDismiss = vi.fn()
+    const esc = new agentClient.HumanApprovalRequiredError({
+      reason: 'private_offer',
+      message: 'Approval needed',
+      zeroSpend: true,
+    })
+    render(<AgentControls onActiveSessionChange={vi.fn()} escalation={esc} onDismissEscalation={onDismiss} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep blocked' }))
+    expect(onDismiss).toHaveBeenCalled()
   })
 })

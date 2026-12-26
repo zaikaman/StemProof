@@ -120,13 +120,19 @@ describe('pqTx', () => {
     simSpy.mockResolvedValueOnce(okSim(xdr.ScVal.scvVoid()) as never)
     simSpy.mockResolvedValueOnce(okSim(xdr.ScVal.scvBytes(Buffer.from(pk))) as never)
     vi.spyOn(rpc.Server.prototype, 'sendTransaction').mockResolvedValueOnce({ status: 'PENDING', hash: keyIdHex } as never)
-    vi.spyOn(rpc.Server.prototype, 'getTransaction').mockResolvedValueOnce({
-      status: rpc.Api.GetTransactionStatus.SUCCESS,
-      ledger: 6_450_010,
-      returnValue: xdr.ScVal.scvBytes(Buffer.from(keyIdHex, 'hex')),
-    } as never)
+    vi.spyOn(rpc.Server.prototype, 'getTransaction')
+      .mockResolvedValueOnce({ status: 'NOT_FOUND' } as never)
+      .mockResolvedValueOnce({
+        status: rpc.Api.GetTransactionStatus.SUCCESS,
+        ledger: 6_450_010,
+        returnValue: xdr.ScVal.scvBytes(Buffer.from(keyIdHex, 'hex')),
+      } as never)
 
-    const res = await submitRegisterPqKey(wallet, pk, pop)
+    vi.useFakeTimers()
+    const promise = submitRegisterPqKey(wallet, pk, pop)
+    await vi.advanceTimersByTimeAsync(2500)
+    const res = await promise
+    vi.useRealTimers()
     expect(res.keyId).toBe(keyIdHex)
     expect(res.ledger).toBe(6_450_010)
     void nativeToScVal
@@ -162,8 +168,15 @@ describe('pqTx', () => {
         },
       ],
     }
-    const encoded = encodeCheckoutV4(valid)
-    expect(encoded).toBeTruthy()
+    const encoded = encodeCheckoutV4({
+      ...valid,
+      items: [{
+        ...valid.items[0]!,
+        inlinePqPublicKey: 'aa'.repeat(PQ_PUBLIC_KEY_BYTES),
+        walletPqBindingSig: 'bb'.repeat(64),
+      }],
+    })
+    expect(encoded.inlineKeyCount).toBe(1)
     expect(() => encodeCheckoutV4({ ...valid, networkId: 'ff'.repeat(32) })).toThrow()
     expect(() =>
       encodeCheckoutV4({

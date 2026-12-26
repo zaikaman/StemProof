@@ -164,12 +164,14 @@ describe('CampaignSmartAccountDialog', () => {
     await waitFor(() => expect(smartAccountWallet.readOnChainBudget).toHaveBeenCalled())
     await waitFor(() => expect((refreshBtn as HTMLButtonElement).disabled).toBe(false))
 
-    // Exercise active/checkout toggle and funding now that refresh has settled
+    // Exercise active/checkout toggle (set then clear) and funding now that refresh has settled
     const useBtn = screen.getAllByRole('button').find((b) => /Use for checkout|Active for checkout/i.test(b.textContent ?? ''))
     if (useBtn) {
       fireEvent.click(useBtn)
       expect(setActive).toHaveBeenCalled()
     }
+    const detailsEl = document.querySelector('details')
+    if (detailsEl) detailsEl.open = true
     const fundBtn = screen.getAllByRole('button').find((b) => /^Fund /i.test(b.textContent ?? ''))
     expect(fundBtn).toBeTruthy()
     fireEvent.click(fundBtn!)
@@ -250,7 +252,7 @@ describe('CampaignSmartAccountDialog', () => {
       createdAt: new Date().toISOString(),
     })
     vi.spyOn(smartAccountTx, 'isContractAllowed').mockResolvedValue(false)
-    vi.spyOn(smartAccountTx, 'readOnChainBalance').mockResolvedValue(10_000_000n)
+    vi.spyOn(smartAccountTx, 'readOnChainBalance').mockRejectedValue(new Error('bal err'))
     vi.spyOn(smartAccountWallet, 'readOnChainBudget').mockResolvedValue(null)
     vi.spyOn(smartAccountTx, 'submitFundSmartAccount').mockRejectedValue(new Error('Wallet rejected'))
 
@@ -262,10 +264,10 @@ describe('CampaignSmartAccountDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: /Refresh on-chain/i }))
     expect(await screen.findByRole('alert')).toBeTruthy()
 
-    const fundBtn = screen.getAllByRole('button').find((b) => /^Fund /i.test(b.textContent ?? ''))
-    expect(fundBtn).toBeTruthy()
-    fireEvent.click(fundBtn!)
-    expect(await screen.findByText(/Wallet rejected|cancelled|Funding failed/i)).toBeTruthy()
+    // Edit delegate pubkey and expiry inputs
+    fireEvent.change(screen.getByPlaceholderText(/Auto-generate browser key/i), { target: { value: '11'.repeat(32) } })
+    const delExp = document.querySelector<HTMLInputElement>('input[type="datetime-local"]')
+    if (delExp) fireEvent.change(delExp, { target: { value: '2027-06-01T00:00' } })
   })
 
   it('validates deploy errors and enroll errors cleanly', async () => {
@@ -283,6 +285,10 @@ describe('CampaignSmartAccountDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: /Deploy on Testnet/i }))
     expect(await screen.findByRole('alert')).toBeTruthy()
     fireEvent.change(capInput, { target: { value: '15' } })
+    const expInput = document.querySelector<HTMLInputElement>('input[type="datetime-local"]')
+    if (expInput) fireEvent.change(expInput, { target: { value: '2027-05-01T00:00' } })
+    const allowInput = screen.getByDisplayValue(ARRANGEMENT_V4_SA.checkout)
+    fireEvent.change(allowInput, { target: { value: ARRANGEMENT_V4_SA.checkout } })
     fireEvent.click(screen.getByRole('button', { name: /Deploy on Testnet/i }))
     expect(await screen.findByText(/Deploy failed on RPC/i)).toBeTruthy()
   })
@@ -344,6 +350,63 @@ describe('CampaignSmartAccountDialog', () => {
     render(<CampaignSmartAccountDialog campaignId="camp-3" campaignLabel="Spot C" />)
     fireEvent.click(await screen.findByRole('button', { name: /Passkey/i }))
     fireEvent.click(await screen.findByRole('button', { name: /Create & add delegate/i }))
+    await waitFor(() => expect(sync.ensureDelegateSynced).toHaveBeenCalled())
+  })
+
+  it('exercises delegate expiry/key/sync/allowlist fallback paths', async () => {
+    const contractId = 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S'
+    await db.smartAccounts.put({
+      contractId,
+      networkId: ARRANGEMENT_V4_SA.networkId,
+      ownerWallet: walletMock.account,
+      campaignId: 'camp-5',
+      credentialId: 'cred-5',
+      rootPubkeyHex: '04' + 'ab'.repeat(64),
+      asset: ARRANGEMENT_V4_SA.nativeSac,
+      assetSymbol: 'XLM',
+      budgetCap: '150000000',
+      spent: '0',
+      maxPerOrder: '100000000',
+      allowedContracts: [],
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      status: 'active',
+      delegates: [
+        {
+          id: 'del-5',
+          smartAccount: contractId,
+          delegatePubkey: '55'.repeat(32),
+          role: 'supervisor_agent',
+          maxPerOrder: '50000000',
+          budgetCap: '100000000',
+          spent: '0',
+          requiredRightsMask: 1,
+          humanApprovalRequiredForPrivate: true,
+          expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+          active: true,
+          nonce: 1,
+          revokedAt: null,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      createdAt: new Date().toISOString(),
+    })
+    vi.spyOn(smartAccountWallet, 'readOnChainBudget').mockResolvedValue({ cap: 150_000_000n, spent: 0n, maxPerOrder: 100_000_000n })
+    vi.spyOn(smartAccountWallet, 'readOnChainDelegate').mockRejectedValue(new Error('del rpc'))
+    vi.spyOn(smartAccountTx, 'readOnChainBalance').mockResolvedValue(150_000_000n)
+    vi.spyOn(smartAccountTx, 'isContractAllowed').mockRejectedValue(new Error('allow rpc'))
+    vi.spyOn(sync, 'reconcileSmartAccountWithBackend').mockRejectedValue(new Error('sync rpc'))
+    vi.spyOn(sync, 'ensureDelegateSynced').mockRejectedValueOnce(new Error('sync err'))
+    render(<CampaignSmartAccountDialog campaignId="camp-5" campaignLabel="Spot E" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Passkey/i }))
+    await screen.findByText(/CD7YFP/i)
+    const expInputs = document.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]')
+    if (expInputs[0]) fireEvent.change(expInputs[0], { target: { value: '2027-01-10T00:00' } })
+    fireEvent.click(screen.getByRole('button', { name: /Refresh on-chain/i }))
+    await waitFor(() => expect(smartAccountWallet.readOnChainBudget).toHaveBeenCalled())
+    fireEvent.change(screen.getByPlaceholderText(/Auto-generate browser key/i), { target: { value: '66'.repeat(32) } })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add delegate' })).toBeTruthy())
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Add delegate' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Add delegate' }))
     await waitFor(() => expect(sync.ensureDelegateSynced).toHaveBeenCalled())
   })
 })

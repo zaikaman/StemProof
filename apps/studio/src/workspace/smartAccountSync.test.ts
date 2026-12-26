@@ -325,5 +325,31 @@ describe('smartAccountSync', () => {
       throw new Error('post failed')
     }))
     expect(await autoSyncAgentSession(wallet, { ...localSession, delegatePubkey: acct.delegates[0]!.delegatePubkey })).toBeNull()
+
+    // reconcileSmartAccountWithBackend when fetch throws & ensureSmartAccountSynced succeeds & ensureDelegateSynced throws
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n1', challengeText: 'challenge' })
+      if (url.includes('/smart-accounts') && !url.includes('/delegates') && init?.method === 'POST') return jsonResponse({ ok: true }, 201)
+      throw new Error('network boom')
+    }))
+    const recErr = await reconcileSmartAccountWithBackend(wallet, acct)
+    expect(recErr.sessionUpdated).toBe(false)
+
+    // persistCanonicalDelegateId when db.smartAccounts.get rejects
+    const getAcctErr = vi.spyOn(db.smartAccounts, 'get').mockRejectedValueOnce(new Error('idb'))
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/smart-accounts/')) {
+        return jsonResponse({
+          contractId: acct.contractId,
+          delegates: [{ id: 'canonical-id-z2', delegatePubkey: acct.delegates[0]!.delegatePubkey, revokedAt: null, active: true }],
+        })
+      }
+      return jsonResponse({}, 404)
+    }))
+    const syncedZ2 = await autoSyncAgentSession(wallet, { ...localSession, delegatePubkey: acct.delegates[0]!.delegatePubkey })
+    expect(syncedZ2?.delegateId).toBe('canonical-id-z2')
+    getAcctErr.mockRestore()
   })
 })

@@ -969,6 +969,79 @@ describe('Supervisor', () => {
     fireEvent.click(buyBtn)
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
 
+    // Full happy-path delegated x402 purchase (402 -> settle -> 200 approved -> #library)
+    location.hash = ''
+    const challenge = {
+      networkId: TESTNET.networkId,
+      epoch: (await import('../../../../packages/stellar/src/deployment')).ARRANGEMENT_V4_SA.epoch,
+      checkout: (await import('../../../../packages/stellar/src/deployment')).ARRANGEMENT_V4_SA.checkout,
+      asset: 's',
+      amountUnits: '10000000',
+      payee: 'other',
+      requiredRightsMask: 1023,
+      orderDigest: '11'.repeat(32),
+      items: [{ source: 'src', price: '10000000', payee: 'other' }],
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      idempotencyKey: 'sv-' + '11'.repeat(12),
+    }
+    authedFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes('/offerings')) {
+        return new Response(JSON.stringify({
+          checkoutContract: challenge.checkout,
+          epoch: challenge.epoch,
+          offerings: [{
+            id: 'stem-1',
+            title: 'Drums',
+            artistName: 'Mira',
+            grant: {
+              source: 'src', minPrice: '10000000', asset: 's', nativeSac: 's',
+              musician: 'm', payee: 'other', allowedFlags: 1023,
+              validFrom: '1700000000', validUntil: '2100000000', agreementDigest: 'd',
+            },
+            grantSignature: 'sig',
+          }],
+        }), { status: 200 })
+      }
+      if (url.includes('/procure')) {
+        const hdrs = init?.headers as Record<string, string> | undefined
+        if (hdrs?.['X-Payment-Proof']) {
+          return new Response(JSON.stringify({
+            procurementId: 'p-ok', state: 'approved', overall: 'pass', exitCode: 0,
+            txHash: 'cc'.repeat(32), remainingCapUnits: '140000000',
+            verificationReport: { schema: 'stemproof/review/2', overall: 'pass' },
+          }), { status: 200 })
+        }
+        return new Response(JSON.stringify({ state: 'challenged' }), {
+          status: 402,
+          headers: { 'X-Payment-Protocol': 'x402-stellar/1', 'X-Payment-Challenge': JSON.stringify(challenge) },
+        })
+      }
+      if (url.includes('/budget/')) {
+        return new Response(JSON.stringify({
+          smartAccount: saId, delegateId: delId, asset: TESTNET.nativeSac, assetSymbol: 'XLM',
+          spentUnits: '0', remainingCapUnits: '150000000', effectiveCapUnits: '150000000',
+          effectiveMaxPerOrderUnits: '100000000', requiredRightsMask: 1,
+          humanApprovalRequiredForPrivate: true, paused: false, pausedAt: null, active: true,
+        }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ procurements: [] }), { status: 200 })
+    })
+    await waitFor(() => expect((buyBtn as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(buyBtn)
+    await waitFor(() => expect(mocks.submitDelegatedCheckoutV4).toHaveBeenCalled())
+    await waitFor(() => expect(location.hash).toBe('#library'))
+
+    // loadStems error alert
+    cleanup()
+    mocks.loadStems.mockRejectedValueOnce(new Error('lib down'))
+    render(<BuyHost />)
+    expect(await screen.findByText(/Could not check purchases/i)).toBeTruthy()
+
+    // Click Mix 1 option button and Search again after a search message
+    const mixBtn = await screen.findByRole('button', { name: /Mix 1/i })
+    fireEvent.click(mixBtn)
+    await waitFor(() => expect(mocks.materialize).toHaveBeenCalled())
+
     // Cleanup DB
     await db.agentSessions.clear()
     await db.smartAccounts.clear()
