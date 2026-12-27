@@ -23,6 +23,27 @@ fn has(rows: &[Finding], status: Status, reason: &str) -> bool {
 }
 
 #[test]
+fn settlement_requires_the_enrolled_testnet_epoch_and_code() {
+    let wav = std::fs::read("../../fixtures/masters/a.wav").unwrap();
+    let brief = include_bytes!("../../../fixtures/briefs/a.json");
+    let validators = include_bytes!("../../../fixtures/trust/validators.toml");
+    let policy = include_bytes!("../../../fixtures/trust/policy.json");
+    let verify =
+        |raw: &[u8]| stemproof_verification::review::review(&wav, None, brief, raw, validators);
+    assert_eq!(verify(policy).overall, Status::Pass);
+    for (field, value) in [
+        ("epoch", "unknown".to_owned()),
+        ("deploymentWasmHash", "ab".repeat(32)),
+    ] {
+        let mut changed: serde_json::Value = serde_json::from_slice(policy).unwrap();
+        changed[field] = value.into();
+        let report = verify(&serde_json::to_vec(&changed).unwrap());
+        assert_eq!(report.overall, Status::Fail);
+        assert!(has(&report.findings, Status::Fail, "POLICY_MISMATCH"));
+    }
+}
+
+#[test]
 fn compare_ids_not_same_label_and_never_infer_missing_brief() {
     let (m, mut b) = fixture();
     let good = scope::check(&m, Some(&b), [2; 3], Some(1));

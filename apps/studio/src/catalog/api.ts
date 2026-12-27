@@ -4,7 +4,7 @@ import seeds from '../../../../fixtures/catalog.json'
 
 import { agreementDigest, verifyStandingGrant } from '@stemproof/generated/stemproof.js'
 import type { StandingGrantInput, Purchase, PayoutWallet } from '@stemproof/stellar'
-import { CATALOG as ARRANGEMENT, ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
+import { CATALOG as ARRANGEMENT, ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT, TESTNET, type arrangementApi } from '../../../../packages/stellar/src/deployment'
 import { unhex } from '../keys/keyfile'
 import { importMonoFile, type MonoSource } from '../media/import'
 import { assetSymbolFor } from './rules'
@@ -101,11 +101,13 @@ export async function request(path: string, body?: BodyInit, method = 'POST', ap
   return (await requestWithMeta(path, body, method, api)).data
 }
 type Capabilities = {
+  network: string
+  networkId: string
+  nativeSac: string
   profile: string
   checkout: string
   deploymentWasmHash: string
 }
-let capsPromise: Promise<Capabilities | null> | undefined
 let stemsCache: { at: number; promise: Promise<Stem[]> } | undefined
 const STEMS_TTL_MS = 15_000
 const audioCache = new Map<string, Promise<MonoSource>>()
@@ -155,15 +157,10 @@ export function filterStemsLocally(stems: readonly Stem[], filter: StemFilter): 
 
 async function resolveCapabilities(): Promise<Capabilities | null> {
   if (location.protocol === 'file:') return null
-  if (!capsPromise) {
-    capsPromise = fetchCapabilities().catch((err) => {
-      capsPromise = undefined
-      throw err
-    })
-  }
-  const caps = await capsPromise
+  const caps = await fetchCapabilities()
   if (!caps) return null
   if (
+    caps.network !== TESTNET.network || caps.networkId !== TESTNET.networkId || caps.nativeSac !== TESTNET.nativeSac ||
     caps.profile !== TESTNET.epoch ||
     caps.checkout !== TESTNET.checkout ||
     caps.deploymentWasmHash !== TESTNET.deploymentWasmHash
@@ -251,7 +248,6 @@ export type Dashboard = {
 export async function getDashboard(account: string, multi = false): Promise<Dashboard> {
   if (!await resolveCapabilities()) {
     // A local preview may have started before the API. Retry must probe the proxy again.
-    capsPromise = undefined
     stemsCache = undefined
     if (['localhost', '127.0.0.1'].includes(location.hostname))
       throw Error('Local catalog unavailable. Restart pnpm dev, then retry.')
@@ -263,7 +259,7 @@ export async function getDashboard(account: string, multi = false): Promise<Dash
 export const EMPTY_PAYLOAD_DIGEST = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 
 export type AuthorizeOptions = {
-  api?: '/api/v4/compliance/' | '/api/v4/' | '/api/v4/assets/' | '/api/v2/' | '/api/v3/' | '/api/v3/history/' | '/api/v3/previous/'
+  api?: '/api/v4/compliance/' | '/api/v4/' | '/api/v2/' | ReturnType<typeof arrangementApi>
   deployment?: Pick<import('@stemproof/stellar').Profile, 'networkId' | 'epoch'>
   payloadDigest?: string
 }
@@ -343,7 +339,7 @@ export async function assertListed(stems: Stem[]) {
 }
 
 async function fetchCapabilities(): Promise<Capabilities | null> {
-  const response = await fetch('/api/v2/capabilities', { credentials: 'omit', redirect: 'error' })
+  const response = await fetch('/api/v2/capabilities', { cache: 'no-store', credentials: 'omit', redirect: 'error' })
   if (
     (response.status === 404 || !response.headers.get('content-type')?.includes('application/json')) &&
     ['localhost', '127.0.0.1'].includes(location.hostname)
@@ -355,16 +351,8 @@ async function fetchCapabilities(): Promise<Capabilities | null> {
 
 export async function list(force = false): Promise<Stem[]> {
   if (location.protocol === 'file:') return previewStems()
-  if (force) {
-    capsPromise = undefined
-    stemsCache = undefined
-  }
-  if (!capsPromise) {
-    capsPromise = fetchCapabilities().catch((err) => {
-      capsPromise = undefined
-      throw err
-    })
-  }
+  if (force) stemsCache = undefined
+  if (!await resolveCapabilities()) return previewStems()
   const now = Date.now()
   if (!stemsCache || now - stemsCache.at > STEMS_TTL_MS) {
     const pending = request('stems') as Promise<Stem[]>
@@ -373,19 +361,7 @@ export async function list(force = false): Promise<Stem[]> {
     })
     stemsCache = { at: now, promise: pending }
   }
-  const stemsPromise = stemsCache.promise
-  const caps = await capsPromise
-  if (!caps) {
-    void stemsPromise.catch(() => {})
-    return previewStems()
-  }
-  if (
-    caps.profile !== TESTNET.epoch ||
-    caps.checkout !== TESTNET.checkout ||
-    caps.deploymentWasmHash !== TESTNET.deploymentWasmHash
-  )
-    throw Error('Testnet deployment mismatch.')
-  return stemsPromise
+  return stemsCache.promise
 }
 
 type OriginalAccess =

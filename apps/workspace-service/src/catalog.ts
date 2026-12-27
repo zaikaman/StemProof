@@ -11,7 +11,8 @@ import { cors } from 'hono/cors'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import * as wasm from '../../../generated/stemproof.js'
-import { TESTNET as net } from '../../../packages/stellar/src/deployment.ts'
+import { DEPLOYMENTS, TESTNET as net } from '../../../packages/stellar/src/deployment.ts'
+import { feePolicySummary } from '../../../packages/stellar/src/feePolicy.ts'
 import { lookup } from '../../../packages/stellar/src/lookup.ts'
 import { consumeVerifiedNonce, mountAuthNonceRoutes, type ChallengeScope } from './authNonce.ts'
 import { mountPermissions } from './permissions.ts'
@@ -201,7 +202,8 @@ function formatStemRow(row: RawStemRow) {
   }
 }
 
-export function catalog(sql: postgres.Sql, storage: Storage, origin: string, deployment: Profile = net) {
+export function catalog(sql: postgres.Sql, storage: Storage, origin: string, deployment: Profile = net,
+  runtime?: { signal: AbortSignal; agentCatalog: boolean }) {
   const {checkout,epoch:profile,firstLedger,deploymentWasmHash}=deployment
   assertProfile(deployment)
   const multi = deployment.family === 'arrangement'
@@ -248,8 +250,26 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   )
 
   const assets = 'multiAsset' in deployment
-  const capabilitiesJson = JSON.stringify({
-    allowedAssets: assets ? TESTNET_ASSETS : [TESTNET_XLM],
+  const allowedAssets = assets ? TESTNET_ASSETS.filter(a =>
+    'allowedAssets' in deployment && deployment.allowedAssets.some(id => id === a.contractId)) : [TESTNET_XLM]
+  const usdc = allowedAssets.some(a => a.contractId === TESTNET_USDC.contractId)
+  const smartAccounts = 'smartAccountPayer' in deployment && deployment.smartAccountPayer
+  const feePolicy = feePolicySummary(deployment.network)
+  const capabilities = {
+    allowedAssets: allowedAssets.map(a => ({ ...a, assetKind: a === TESTNET_XLM ? 'native' : 'credit' })),
+    networkId, origin, activeEpoch: profile, checkoutContract: checkout, wasmHash: deploymentWasmHash,
+    recoveryEpochs: DEPLOYMENTS.filter(p => p.family === deployment.family && p.status === 'recovery-only').map(p => p.epoch),
+    features: {
+      pqHybrid: 'pqHybrid' in deployment && deployment.pqHybrid,
+      usdcSettlement: usdc, muxedWPayees: assets, smartAccounts,
+      agentX402: smartAccounts && !!runtime?.agentCatalog,
+      confidentialOffers: 'confidential' in deployment && deployment.confidential && deployment.confidentialAssets.includes(deployment.assetContract),
+      zkCompliance: 'zkCompliance' in deployment && deployment.zkCompliance && !!deployment.zkVkHash,
+      fleetUpgrade: 'upgradeable' in deployment && deployment.upgradeable,
+    },
+    feePolicy: { ...feePolicy, maxOrderTotalByAsset: Object.fromEntries(allowedAssets.map(a =>
+      [a.contractId, feePolicy.maxGrossDebitStroops])) },
+    limits,
     network: deployment.network,
     profile,
     checkout,
@@ -261,8 +281,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     catalogReady: true,
     ...(multi ? {manifestVersion:deployment.manifestVersion, maxLicenses:deployment.maxLicenses} : {}),
     auditionPreviews: true,
-  })
-  const capabilitiesEtag = '"' + createHash('sha256').update(capabilitiesJson).digest('hex').slice(0, 32) + '"'
+  }
 
   let trustCache: { expiresAt: number; value: Awaited<ReturnType<typeof livePolicy>> } | undefined
   let trustInFlight: Promise<Awaited<ReturnType<typeof livePolicy>>> | undefined
@@ -384,11 +403,18 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   })
   mountAuthNonceRoutes(app, sql, scope)
   if (deployment.privateOffers) mountPermissions(app, sql, deployment, scope)
-  app.get('/api/v2/capabilities', (c) => {
+  app.get('/api/v2/capabilities', async (c) => {
     c.header('Cache-Control', 'no-store')
-    c.header('ETag', capabilitiesEtag)
-    if (etagMatches(c.req.header('if-none-match'), capabilitiesEtag)) return c.body(null, 304)
-    return c.body(capabilitiesJson, 200, { 'Content-Type': 'application/json' })
+    const running = !runtime?.signal.aborted
+    const policy = runtime && running ? await cachedPolicy().catch(() => null) : null
+    return c.json({
+      ...capabilities,
+      readiness: { read: true, publish: running, checkout: running && (!runtime || !!policy), recovery: running },
+      policyFingerprint: policy && {
+        policyId: policy.policyId, policySha256: createHash('sha256').update(JSON.stringify(policy)).digest('hex'),
+        validatorSha256: validatorsSha256, firstLedger, lastLedger: policy.lastLedger,
+      },
+    })
   })
   app.get('/api/v2/trust', async (c) => {
     c.header('Cache-Control', 'no-store')
@@ -937,6 +963,8 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const parsed = createIntentSchema.and(authorization).safeParse(body)
     if (!parsed.success) return c.json({ error: 'Invalid intent' }, 400)
     const { nonceId, signature, ...input } = parsed.data
+    if (!allowedAssets.some(a => a.contractId === input.settlementAsset))
+      return c.json({ error: 'Unsupported settlement asset' }, 400)
     if (
       !(await consumeVerifiedNonce(
         sql,

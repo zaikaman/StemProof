@@ -3,7 +3,7 @@
 **Date**: 2026-12-25
 **Branch**: `main`
 **Toolchain**: `soroban-sdk = 30.0.0`, `soroban-env-host = 30.0.1`, `ml-dsa = 0.1.3`, target `wasm32v1-none`
-
+Keep existing v2.1 and v3 fixtures available for Testnet replay. Use the enrolled Testnet profile for each v4 checkout. Verify the contract hash, supported assets, settlement modes, ledger range and resource limits before signing. The app and deployment tools enforce Testnet identity.
 Preserves existing v2.1 (`contracts/checkout`) and v3 (`contracts/arrangement` historical epochs) untouched for Testnet replay. v4 deploys cleanly under new epochs after audit and cost gates pass.
 
 ---

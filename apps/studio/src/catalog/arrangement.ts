@@ -31,7 +31,7 @@ import {
   arrangementSidecar,
   verifyArrangement,
 } from '@stemproof/generated/stemproof.js'
-import { CATALOG as net, ARRANGEMENT, ARRANGEMENT_ASSETS, arrangementProfile } from '../../../../packages/stellar/src/deployment'
+import { CATALOG as net, arrangementApi, arrangementProfile } from '../../../../packages/stellar/src/deployment'
 import { getLimits, importRecording, pack, type Session } from '../audio/arrange'
 import {
   OrderMaterializeError,
@@ -57,7 +57,6 @@ import { getActivePqKey, pqBindDigestHex, signWithActivePqKey, signBoundEvidence
 import { formatWalletPqBindText, PQ_CTX_EDITION, PQ_CTX_STANDING_GRANT } from '../../../../packages/stellar/src/pqKeys'
 
 const api = '/api/v3/'
-const assetsApi = '/api/v4/assets/'
 const { networkId, checkout, nativeSac } = net
 export type Listing = {
   active?: boolean
@@ -184,7 +183,8 @@ export async function publishRecording(
   unlock?: { keyId: string; passphrase: string },
 ) {
   const { id: source } = await importRecording(file)
-  const assetSymbol: AssetSymbol = settlement?.assetSymbol === 'USDC' ? 'USDC' : 'XLM'
+  const assetSymbol: AssetSymbol = settlement?.assetSymbol ?? 'XLM'
+  if (assetSymbol !== 'XLM' && assetSymbol !== 'USDC') throw Error('Unsupported settlement asset.')
   const minPrice = parseAssetAmount(price, assetSymbol)
   const now = Math.floor(Date.now() / 1000)
   const end = Date.parse(until + 'T00:00:00Z') / 1000
@@ -551,13 +551,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
   const deployment = arrangementProfile(profile)
   trustSnapshot(deployment, setup)
   assertPaymentAttempt(saved)
-  const api =
-    deployment.epoch === ARRANGEMENT.epoch ? '/api/v3/previous/' :
-    deployment.epoch === ARRANGEMENT_ASSETS.epoch
-      ? assetsApi
-      : deployment.status === 'recovery-only'
-        ? '/api/v3/history/'
-        : '/api/v3/'
+  const api = arrangementApi(deployment)
   const { purchase, privateTerms } = order
   const expectedDigest = hex(licenseOrderDigest(enc(purchase)))
   if (saved.account !== purchase.payer || purchase.networkId !== deployment.networkId || purchase.checkout !== deployment.checkout ||

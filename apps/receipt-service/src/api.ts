@@ -96,6 +96,7 @@ export function createApi(store: ReceiptStore, profile: string, origins: string[
       return c.json({ error:'method' }, 405)
     }
     if (method === 'PUT') {
+      if (options.ready?.() === false) return c.json({ ready: false }, 503)
       const registerDelay = checkRegisterLimit(client, time)
       if (registerDelay) {
         c.header('Retry-After', String(registerDelay))

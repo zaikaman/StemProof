@@ -1,11 +1,11 @@
-# Data Model: StemProof 2026 Stellar Capabilities and Dual-Network Platform
+# Data model for StemProof 2026 on Stellar Testnet
 
 **Date**: 2026-12-25
 **Branch**: `main`
 **Spec**: [spec.md](spec.md)
 **Contracts**: [checkout-v4.md](contracts/checkout-v4.md), [dual-network-api.md](contracts/dual-network-api.md), [offline-evidence-v4.md](contracts/offline-evidence-v4.md)
 
-All PostgreSQL migrations are **strictly additive** (no drops, truncates, or destructive updates on existing Testnet tables in `.env`). Testnet seed data is decoupled from schema migrations and blocked in Mainnet mode.
+Keep schema changes additive and demo seeding separate. All test runs use disposable storage. Preserve existing Testnet data and historical migration files.
 
 ---
 
@@ -42,18 +42,12 @@ Persistent storage:
 
 ## 2. Additive PostgreSQL 17 Migrations (`apps/workspace-service/src/migrations/`)
 
-Each migration runs inside a dedicated migration principal transaction with `environment_identity` pre-check.
+The SQL below illustrates the Testnet records used by the app. The [migration files](../../apps/workspace-service/src/migrations/) are authoritative. Check the stored identity before mutation and reject any target other than Testnet. Do not rewrite existing migrations.
 
 ### `002_dual_network_identity.sql`
+Use the immutable `environment_identity` row with `deployment_target = 'testnet'`. Match the Testnet network ID, database label and bucket label to the configured deployment. Preserve the initialization timestamp.
+
 ```sql
-CREATE TABLE IF NOT EXISTS environment_identity (
-  id smallint PRIMARY KEY CHECK (id = 1),
-  deployment_target text NOT NULL CHECK (deployment_target IN ('testnet', 'mainnet')),
-  network_id text NOT NULL CHECK (length(network_id) = 64),
-  database_label text NOT NULL,
-  bucket_label text NOT NULL,
-  initialized_at timestamptz NOT NULL DEFAULT now()
-);
 
 -- Additive columns on existing tables (all nullable or defaulted for Testnet compatibility)
 ALTER TABLE catalog_stems
@@ -125,23 +119,10 @@ CREATE TABLE IF NOT EXISTS checkout_intents (
   UNIQUE (network_id, deployment_epoch, payer, order_id)
 );
 
--- At most one unresolved sending reservation per (network_id, payer)
-CREATE UNIQUE INDEX IF NOT EXISTS idx_checkout_intents_active_payer
+-- Effective lock including 005_intent_lock.sql
+CREATE UNIQUE INDEX IF NOT EXISTS idx_checkout_intents_active_payer_observed
   ON checkout_intents (network_id, payer)
-  WHERE state IN ('reserved', 'registered', 'signing', 'signed', 'send_started', 'unknown_outcome');
-
-CREATE TABLE IF NOT EXISTS pilot_exposure_ledger (
-  id bigserial PRIMARY KEY,
-  network_id text NOT NULL,
-  deployment_epoch text NOT NULL,
-  intent_id uuid NOT NULL REFERENCES checkout_intents(intent_id),
-  payer text NOT NULL,
-  asset text NOT NULL,
-  reserved_amount text NOT NULL,
-  day_utc date NOT NULL,
-  status text NOT NULL CHECK (status IN ('reserved', 'settled', 'released')),
-  created_at timestamptz NOT NULL DEFAULT now()
-);
+  WHERE state IN ('reserved', 'registered', 'signing', 'signed', 'send_started', 'unknown_outcome', 'rpc_observed');
 ```
 
 ### `004_pq_keys_and_assets.sql`
@@ -173,7 +154,7 @@ CREATE TABLE IF NOT EXISTS settlement_assets (
 );
 ```
 
-### `005_smart_accounts_and_agents.sql`
+### `007_smart_accounts_and_agents.sql` and `008_agent_procurement_details.sql`
 ```sql
 CREATE TABLE IF NOT EXISTS campaign_smart_accounts (
   contract_id text PRIMARY KEY,
@@ -220,7 +201,7 @@ CREATE TABLE IF NOT EXISTS agent_procurements (
 );
 ```
 
-### `006_confidential_and_zk.sql`
+### `009_confidential_and_zk.sql` through `011_zk_order_proofs.sql`
 ```sql
 CREATE TABLE IF NOT EXISTS confidential_order_metadata (
   order_id text NOT NULL,
@@ -252,11 +233,11 @@ Additive columns on existing `action_nonces`:
 
 ---
 
-## 3. Browser IndexedDB Schema (Dexie v3)
+## 3. Browser IndexedDB schema
 
-Preserve existing Testnet databases (`stemproof-standing`, `stemproof-multitrack`, `stemproof-arrangement`, `stemproof-campaigns`) on `https://stemproof.vercel.app`. New Mainnet origin starts completely empty.
+Preserve existing Testnet databases (`stemproof-standing`, `stemproof-multitrack`, `stemproof-arrangement`, `stemproof-campaigns`) on `https://stemproof.vercel.app`.
 
-- Every stored record carries `{ networkId, deploymentEpoch }` validated on read before mutation; foreign records refuse restoration with a link to navigate back to their origin network.
+- Validate the Testnet identity, account and deployment before restoring scoped records. Reject foreign backups without modifying drafts, signing or redirecting. Preserve supported historical records.
 - New object stores:
   - `pqKeys`: `{ keyId, owner, networkId, algorithm: 'ML-DSA-44', publicKey: Uint8Array(1312), wrappedPrivateKey: ArrayBuffer, salt: Uint8Array, iv: Uint8Array, walletBindingSig: string, registeredOnChain: boolean }` (private key wrapped via AES-256-GCM + PBKDF2-HMAC-SHA256 310,000 iterations).
   - `smartAccounts`: `{ contractId, networkId, campaignId, credentialId, rootPubkeyHex, budgetCap, expiresAt, delegates[] }`.
@@ -284,7 +265,7 @@ Total overhead for a full 16-stem hybrid PQ + confidential + ZK package stays `<
 ### 5.1 Checkout Intent & Payment Recovery (`US1` / `US2`)
 `quoted` -> `reserved` -> `registered` -> `signing` -> `signed` -> `send_started` -> (`rpc_observed` | `unknown_outcome`) -> (`verified` | `failed_definitive` | `expired_unpaid` | `conflict`).
 - Only `quoted`, `reserved` (unsigned), and `registered` (provably unsigned after timeout) may cancel to `failed_definitive`.
-- `signing`, `signed`, `send_started`, and `unknown_outcome` NEVER release the payer lock on a wall-clock timeout alone; they require conclusive marker/ledger proof or operator reconciliation.
+- `signing`, `signed`, `send_started`, `rpc_observed` and `unknown_outcome` NEVER release the payer lock on a wall-clock timeout alone; they require conclusive marker/ledger proof or operator reconciliation.
 - Reaching `verified` releases the payment lock even if original download or edition signing is still pending.
 
 ### 5.2 Post-Quantum Key Lifecycle (`US3`)

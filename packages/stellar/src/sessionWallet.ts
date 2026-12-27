@@ -13,6 +13,7 @@ const DB_NAME = 'stemproof.sessionWallet'
 const DB_VERSION = 1
 const STORE_NAME = 'keys'
 const KEY_ID = 'primary'
+let sessionGeneration = 0
 
 interface StoredSessionKey {
   privateKey: CryptoKey
@@ -108,6 +109,7 @@ export async function hasSessionWallet(): Promise<boolean> {
 }
 
 export async function resetSessionWallet(): Promise<void> {
+  sessionGeneration++
   if (typeof indexedDB === 'undefined') return
   const db = await openSessionDb()
   try {
@@ -125,27 +127,32 @@ export async function resetSessionWallet(): Promise<void> {
 
 export interface SessionWalletOptions {
   autoFund?: boolean
+  isCurrent?: () => boolean
 }
 
 export async function connectSessionWallet(
   onChange: () => void,
   options: SessionWalletOptions = {},
 ): Promise<PayoutWallet> {
+  const generation = ++sessionGeneration
   const { privateKey, rawPublicKey } = await loadOrCreateSessionKey()
   const account = StrKey.encodeEd25519PublicKey(Buffer.from(rawPublicKey))
   const verifier = Keypair.fromPublicKey(account)
   let connected = true
 
   const ensureActive = () => {
-    if (!connected || !StrKey.isValidEd25519PublicKey(account)) {
+    if (!connected || generation !== sessionGeneration || options.isCurrent?.() === false ||
+        !StrKey.isValidEd25519PublicKey(account)) {
       throw new CheckoutError('WalletChanged')
     }
   }
 
+  ensureActive()
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false
   if (options.autoFund !== false && !isOffline) {
     try {
       const current = await testnetBalance(account)
+      ensureActive()
       if (current === null || BigInt(current) <= 0n) {
         await fundTestnetAccount(account).catch(() => false)
       }
@@ -165,6 +172,7 @@ export async function connectSessionWallet(
     ensureActive()
     const prefixed = new TextEncoder().encode('Stellar Signed Message:\n' + message)
     const digest = await crypto.subtle.digest('SHA-256', prefixed)
+    ensureActive()
     const signature = Buffer.from(await crypto.subtle.sign('Ed25519', privateKey, digest))
     ensureActive()
     if (!verifier.verifyMessage(Buffer.from(message, 'utf8'), signature)) {
@@ -174,6 +182,7 @@ export async function connectSessionWallet(
     return signature.toString('hex')
   }
 
+  ensureActive()
   return {
     account,
     walletId: 'session',

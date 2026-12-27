@@ -138,7 +138,8 @@ export function describeWalletNetwork(
   const raw = (network ?? '').trim()
   const passphrase = (networkPassphrase ?? '').trim()
   const upper = raw.toUpperCase()
-  const isTestnet = passphrase === Networks.TESTNET || (!passphrase && upper === 'TESTNET')
+  const isTestnet = (!upper || upper === 'TESTNET') &&
+    (passphrase === Networks.TESTNET || (!passphrase && upper === 'TESTNET'))
   let label: string
   if (isTestnet) {
     label = 'Stellar Testnet'
@@ -241,10 +242,10 @@ export async function connectWallet(
   onChange: () => void,
   walletId: WalletId = 'varial',
 ): Promise<PayoutWallet> {
-  if (walletId === 'session') {
-    return connectSessionWallet(onChange)
-  }
   const id = ++generation
+  if (walletId === 'session') {
+    return connectSessionWallet(onChange, { isCurrent: () => id === generation })
+  }
   const [{ StellarWalletsKit: kit, Networks: kitNetworks }, { module, selectedWalletId }] = await Promise.all(
     [import('@creit.tech/stellar-wallets-kit'), loadModule(walletId)],
   )
@@ -269,7 +270,8 @@ export async function connectWallet(
     if (id !== generation || !StrKey.isValidEd25519PublicKey(account) || address !== account) {
       return new CheckoutError('WalletChanged')
     }
-    if (network.networkPassphrase !== TESTNET.networkPassphrase) {
+    if (network.networkPassphrase !== TESTNET.networkPassphrase ||
+        !describeWalletNetwork(network.network, network.networkPassphrase).isTestnet) {
       return new CheckoutError('WalletChanged', {
         network: describeWalletNetwork(network.network, network.networkPassphrase),
       })

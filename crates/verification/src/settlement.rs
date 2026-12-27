@@ -107,6 +107,21 @@ fn bind<I: stemproof_package::grant::OrderItems>(
     policy: &policy::Policy,
 ) -> Result<Option<crate::delegation::DelegationOutcome>, &'static str> {
     let n = policy.network();
+    // An independently supplied policy can narrow the ledger window, but
+    // cannot rename a checkout or assign it a different executable.
+    // check-sdk.mjs checks these offline pins against the app registry.
+    let pins: Vec<(&str, Address<true>, Hash, u32)> =
+        serde_json::from_str(include_str!("testnet.json")).map_err(|_| "BAD_POLICY")?;
+    if n.id() != externalize_core::Network::testnet().id()
+        || !pins.iter().any(|&(epoch, contract, wasm, first)| {
+            epoch == policy.epoch
+                && contract == p.checkout
+                && wasm == policy.deployment_wasm_hash
+                && proof.ledger().sequence() >= first
+        })
+    {
+        return Err("POLICY_MISMATCH");
+    }
     grant::public(p)?;
     signatures::verify_standing_grants(p).map_err(|_| "BAD_GRANT")?;
     if complete(proof).map_err(reason)? != tx.0 {

@@ -152,6 +152,7 @@ export async function restoreMix(file: File, password: string, account: string) 
     purchase.checkout !== checkout ||
     purchase.nativeSac !== nativeSac ||
     order.profile !== profile ||
+      (data.settlementMode !== undefined && data.settlementMode !== 'plaintext' && data.settlementMode !== 'confidential') ||
     (data.quoteHash !== undefined && data.quoteHash !== txHash) ||
     (data.sequence !== undefined && !/^[1-9]\d{0,18}$/.test(data.sequence)) ||
     !/^[a-f0-9]{64}$/.test(txHash) ||
@@ -186,10 +187,9 @@ export async function restoreMix(file: File, password: string, account: string) 
     const localRefs =
       (await db.orderRefs.get(purchase.orderId)) ??
       (await db.orderRefs.where('txHash').equals(txHash).first())
-    const settlementMode =
-      data.settlementMode === 'plaintext' || data.settlementMode === 'confidential'
-        ? data.settlementMode
-        : localRefs?.settlementMode
+    const settlementMode = data.settlementMode ?? localRefs?.settlementMode
+    if (localRefs?.settlementMode && localRefs.settlementMode !== settlementMode)
+      throw Error('Conflicting settlement mode in recovery file.')
     const viewKeyRef = typeof data.viewKeyRef === 'string' ? data.viewKeyRef : localRefs?.viewKeyRef
     const zkProofRef = typeof data.zkProofRef === 'string' ? data.zkProofRef : localRefs?.zkProofRef
     const refPatch: Partial<Saved> = {

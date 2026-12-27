@@ -37,7 +37,7 @@ export function ReceiptSummary({ review, side, open }: { review: Review; side: s
         <strong>{transfers ? `One purchase, ${transfers.length} payouts` : 'Payment unverified'}</strong>
         <p>
           {total != null
-            ? `We split ${amount(total.toString())} in test funds on Stellar testnet.`
+            ? `Saved receipt for ${amount(total.toString())} on Stellar testnet. No funds move during replay.`
             : 'Check the payment details for Master ' + side + '.'}
         </p>
       </div>
@@ -180,7 +180,7 @@ export function DemoChecks({
       </tbody>
       <tfoot>
         <tr>
-          <td>Stellar testnet</td>
+          <td>Testnet replay</td>
           {masters.map((_, i) => (
             <td key={i}>
               <button type="button" className="demo-link" onClick={() => open(i ? 'b' : 'a')}>

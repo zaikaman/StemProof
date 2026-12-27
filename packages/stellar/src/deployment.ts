@@ -141,6 +141,20 @@ export const DEPLOYMENTS = Object.freeze([
 ] as const)
 export type Profile = (typeof DEPLOYMENTS)[number]
 
+// The two confidential pilots have their own evidence format, not catalog WAVs.
+export function arrangementApi(profile: Profile) {
+  switch (profile.epoch) {
+    case CATALOG.epoch: return '/api/v3/'
+    case HISTORICAL_ARRANGEMENT.epoch: return '/api/v3/history/'
+    case ARRANGEMENT.epoch: return '/api/v3/previous/'
+    case ARRANGEMENT_ASSETS.epoch: return '/api/v4/assets/'
+    case ARRANGEMENT_V4_PQ.epoch:
+    case HISTORICAL_ARRANGEMENT_ASSETS.epoch:
+    case ARRANGEMENT_V4_SA.epoch: return `/api/v4/recovery/${profile.epoch}/` as const
+    default: throw Error('This deployment does not support catalog recovery.')
+  }
+}
+
 export function arrangementProfile(epoch: string) {
   const profile = DEPLOYMENTS.find(record => record.epoch === epoch)
   if (profile?.family !== 'arrangement') throw Error('Unknown arrangement deployment')

@@ -151,9 +151,20 @@ export function readArchivedEntries(data: xdr.SorobanTransactionData, protocol: 
 
 async function contract(server: NetworkReader, profile: Profile, sequence: number): Promise<Omit<DeploymentState, 'head'>> {
   const { instanceKey, codeKey } = contractKeys(profile)
-  const rows = await server.getLedgerEntries(instanceKey, codeKey)
+  // The v4 contract registers each verifying key in persistent storage,
+  // independently of the instance's asset flags.
+  const vkKey = 'confidential' in profile ? xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+    contract: new Address(profile.checkout).toScAddress(),
+    key: xdr.ScVal.scvVec([
+      nativeToScVal('ZkVk', { type: 'symbol' }),
+      xdr.ScVal.scvBytes(Buffer.from(COMPLIANCE_VK_HASH, 'hex')),
+    ]),
+    durability: xdr.ContractDataDurability.persistent,
+  })) : undefined
+  const keys = vkKey ? [instanceKey, codeKey, vkKey] : [instanceKey, codeKey]
+  const rows = await server.getLedgerEntries(...keys)
   requireTrusted(Number.isSafeInteger(rows.latestLedger) && Math.abs(rows.latestLedger - sequence) <= 5)
-  requireTrusted(Array.isArray(rows.entries) && rows.entries.length === 2)
+  requireTrusted(Array.isArray(rows.entries) && rows.entries.length === keys.length)
   const minLive = Math.max(sequence, rows.latestLedger)
   const allowArchived = Number.isSafeInteger(profile.protocol) && profile.protocol >= MIN_AUTO_RESTORE_PROTOCOL
   function readEntry(key: xdr.LedgerKey, minModified: number): { val: xdr.LedgerEntryData; lifetime: EntryLifetime } {
@@ -197,19 +208,19 @@ async function contract(server: NetworkReader, profile: Profile, sequence: numbe
     requireTrusted(native?.length === 1 &&
       native[0]!.val.toXDR('base64') === new Address(profile.nativeSac).toScVal().toXDR('base64'))
   }
-  if ('confidential' in profile) {
+  if (vkKey) {
     const confKey = xdr.ScVal.scvVec([
       nativeToScVal('ConfidentialAsset', { type: 'symbol' }),
       new Address(ZK_CONFIDENTIAL_ASSET).toScVal(),
     ])
     const confFlag = storage?.find(entry => entry.key.toXDR('base64') === confKey.toXDR('base64'))?.val
     requireTrusted(confFlag?.type === 'scvBool' && confFlag.value)
-    const vkKey = xdr.ScVal.scvVec([
-      nativeToScVal('ZkVk', { type: 'symbol' }),
-      xdr.ScVal.scvBytes(Buffer.from(COMPLIANCE_VK_HASH, 'hex')),
-    ])
-    const vkEntry = storage?.find(entry => entry.key.toXDR('base64') === vkKey.toXDR('base64'))?.val
-    requireTrusted(vkEntry?.type === 'scvBytes' && vkEntry.bytes.value.length === 1088)
+    const vk = readEntry(vkKey, profile.firstLedger)
+    requireTrusted(vk.lifetime === 'active' && vk.val.type === 'contractData' &&
+      vk.val.value.contract.toXDR('base64') === vkKey.value.contract.toXDR('base64') &&
+      vk.val.value.key.toXDR('base64') === vkKey.value.key.toXDR('base64') &&
+      vk.val.value.durability.name === 'persistent' && vk.val.value.val.type === 'scvBytes' &&
+      hex(hash(vk.val.value.val.bytes.value)) === COMPLIANCE_VK_HASH)
   }
   if ('multiAsset' in profile) {
     for (const asset of TESTNET_ASSETS) {

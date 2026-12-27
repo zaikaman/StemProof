@@ -16,7 +16,8 @@ vi.mock('../../apps/workspace-service/src/authNonce.ts', async (importOriginal) 
 }))
 
 import { studioCatalog } from '../setup/dashboard.ts'
-import { seedDefaultStems } from '../../apps/workspace-service/src/catalog.ts'
+import { catalog, seedDefaultStems } from '../../apps/workspace-service/src/catalog.ts'
+import { CATALOG, TESTNET, DEPLOYMENTS } from '../../packages/stellar/src/deployment.ts'
 
 const seeds = JSON.parse(readFileSync('fixtures/catalog.json', 'utf8')) as Array<{ grant: { payee: string } }>
 const wallet = seeds[0]!.grant.payee
@@ -28,11 +29,33 @@ test('trust, readiness, capabilities and filtered stems cover catalog route gaps
 
     const caps = await app.request('/api/v2/capabilities')
     expect(caps.headers.get('cache-control')).toBe('no-store')
-    const etag = caps.headers.get('etag')!
-    expect((await app.request('/api/v2/capabilities')).status).toBe(200)
-    expect(
-      (await app.request('/api/v2/capabilities', { headers: { 'if-none-match': '"other", ' + etag } })).status,
-    ).toBe(304)
+    for (const [path, profile] of [['v2', TESTNET], ['v3', CATALOG]] as const) {
+      const res = await app.request('/api/' + path + '/capabilities', { headers: { 'if-none-match': '*' } })
+      expect(res.status).toBe(200)
+      expect(res.headers.get('cache-control')).toBe('no-store')
+      const enabled = profile === CATALOG
+      expect(await res.json()).toMatchObject({
+        networkId: profile.networkId, activeEpoch: profile.epoch, checkoutContract: profile.checkout,
+        wasmHash: profile.deploymentWasmHash,
+        recoveryEpochs: DEPLOYMENTS.filter(p => p.family === profile.family && p.status === 'recovery-only').map(p => p.epoch),
+        features: {
+          pqHybrid: enabled, usdcSettlement: enabled, muxedWPayees: enabled, smartAccounts: enabled,
+          agentX402: false, confidentialOffers: enabled, zkCompliance: enabled, fleetUpgrade: enabled,
+        },
+      })
+    }
+
+    const runtime = new AbortController()
+    const active = catalog(sql, storage, 'http://localhost', CATALOG, { signal: runtime.signal, agentCatalog: true })
+    const readCaps = async () => (await active.request('/api/v2/capabilities')).json()
+    expect(await readCaps()).toMatchObject({
+      features: { agentX402: true }, readiness: { checkout: true },
+      policyFingerprint: { policySha256: expect.stringMatching(/^[a-f0-9]{64}$/), firstLedger: CATALOG.firstLedger },
+    })
+    runtime.abort()
+    expect(await readCaps()).toMatchObject({
+      readiness: { checkout: false, recovery: false, publish: false }, policyFingerprint: null,
+    })
 
     const trust = await app.request('/api/v2/trust')
     expect(trust.status).toBe(200)

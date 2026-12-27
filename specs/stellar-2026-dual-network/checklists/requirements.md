@@ -1,4 +1,4 @@
-# Specification Quality Checklist: StemProof 2026 Stellar Capabilities and Dual-Network Platform
+# Specification quality checklist for StemProof 2026 on Stellar Testnet
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-25
@@ -31,7 +31,6 @@
 
 ## Notes
 
-- All 16 validation items pass on iteration 1.
-- Reviewed `spec.md` for technology-agnostic phrasing: removed all crate, language, SQL, SDK, and HTTP endpoint identifiers (those live in `research.md`, `data-model.md`, `contracts/*`, `plan.md`, and `tasks.md`).
-- Zero `[NEEDS CLARIFICATION]` markers remain; phased enablement, budget ceilings, and non-custodial PQ key handling are explicitly recorded in Assumptions.
-- Zero emojis appear anywhere in `spec.md` or this checklist.
+- The release uses one Testnet site and test assets. Preserve payment recovery, all eight capabilities and the offline demo.
+- [Phase 11](../tasks.md#testnet-evidence) distinguishes historical evidence, live Testnet activity and isolated checks. [Phase 12](../tasks.md) covers the final distribution and submission.
+- Acceptance criteria describe required outcomes. Consult the task checklist for actual completion and the recorded rehearsals for scope and limitations.

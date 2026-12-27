@@ -1,15 +1,15 @@
-# API Contract: Dual-Network, Recovery, PQ, Smart Accounts, Agent `x402`, Confidential & ZK
+# API contract for Stellar Testnet
 
 **Date**: 2026-12-25
 **Branch**: `main`
 
-Every endpoint resolves a single immutable startup environment (`WORKSPACE_NETWORK` in `{'testnet', 'mainnet'}`) and exact enrolled `epoch`. Cross-network requests fail closed (`403 NETWORK_MISMATCH` / `EPOCH_NOT_ENROLLED`) before any DB or R2 operation.
+Run the workspace only on Testnet. Validate network identity at startup and resolve each request against an enrolled Testnet epoch. Refuse foreign networks or unknown profiles (`403 NETWORK_MISMATCH` or `EPOCH_NOT_ENROLLED`) before accessing stored orders or audio.
 
 ---
 
 ## 1. Environment Capabilities (`GET /api/v2/capabilities`, aliased at `/api/v3/capabilities`)
 Response (update from existing `public, max-age=300` to `Cache-Control: no-store`):
-- `network`: `'testnet' | 'mainnet'`
+- `network`: `'testnet'`
 - `networkId`: 64-hex string
 - `origin`: exact configured HTTPS origin
 - `activeEpoch`: string | null
@@ -22,7 +22,9 @@ Response (update from existing `public, max-age=300` to `Cache-Control: no-store
 - `feePolicy`: `{ maxInclusionFeeStroops, maxResourceFeeStroops, maxCombinedFeeStroops, maxOrderTotalByAsset }`
 - `limits`: byte caps aligned to `packages/protocolLimits.ts`
 
-*Trust rule*: capabilities may disable operations; they can never enroll a contract or override the pinned release registry.
+*Trust rule*: capabilities may disable operations. They can never enroll a contract, override the pinned release registry or grant spending or upgrade authority.
+
+Report all eight feature flags for the selected Testnet profile. Enable only the features supported by that profile and its pinned dependencies. A recovery-only profile may verify historical purchases but cannot accept new ones. Never change the asset or settlement mode to handle a missing capability.
 
 ---
 
@@ -59,7 +61,7 @@ expiresAt=<iso_utc>
 
 ### `POST /api/v3/intents` (authenticated buyer)
 - Creates/reads idempotent intent keyed by `(network_id, payer, idempotency_key)`.
-- Enforces atomic active-payer lock and pilot exposure limits (`pilot_exposure_ledger`).
+- Enforce the active-payer lock across Testnet deployments until reconciliation. Apply delegation limits per asset.
 - Transitions monotonically: `quoted -> reserved -> registered -> signing -> signed -> send_started -> rpc_observed | unknown_outcome -> verified | failed_definitive | expired_unpaid | conflict`.
 
 ### `POST /api/v2/orders/recover` (existing; aliased at `/api/v3/history/orders/recover`, bounded multipart proof import)
@@ -94,7 +96,10 @@ expiresAt=<iso_utc>
 
 ---
 
-## 7. Confidential View Keys & ZK Proofs (`US7` / `US8`)
+## 7. Confidential View Keys & ZK Proofs (`US7` / `US8`, Testnet only)
+
+Allow confidential transfers and ZK compliance only on Testnet profiles with the matching token, verifier and policy. Mode 2 also requires the enrolled compliance key. Refuse an unsupported mode before creating an intent. Never fall back to a public payment.
+
 - `POST /api/v4/deliveries/:orderId/view-key` (authenticated authorized buyer/auditor only): returns encrypted view-key bundle bound to order and recipient session. Never returned on public endpoints.
 - `POST /api/v4/orders/:orderId/zk-proof`: attaches verified BN254 Groth16 proof metadata and stores proof bytes in private R2 (`zk/<orderId>.bin`).
 
@@ -102,9 +107,9 @@ expiresAt=<iso_utc>
 
 ## 8. Webhooks (`stemproof/event/2`)
 Adds immutable fields to `payment.confirmed` / `review.*` events signed with HMAC-SHA256 over timestamp + raw body:
-- `network`: `'testnet' | 'mainnet'`
+- `network`: `'testnet'`
 - `epoch`: exact deployment epoch
 - `asset`: `{ contractId, symbol }`
 - `settlementMode`: `'plaintext' | 'confidential' | 'zk_compliant'`
 - `pqVerified`: boolean
-- `provenance`: `'archive_verified'` (Mainnet requires `archive_verified` before emitting `payment.confirmed`).
+- `provenance`: `'archive_verified'` for confirmed Testnet payments. Historical demo replay emits no payment events.

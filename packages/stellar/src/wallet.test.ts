@@ -134,6 +134,8 @@ test('detectWallets probes availability without requesting account access and fu
 })
 
 test('describeWalletNetwork and readWalletNetwork classify networks silently', async () => {
+  expect(describeWalletNetwork('PUBLIC', Networks.TESTNET).isTestnet).toBe(false)
+  expect(describeWalletNetwork('TESTNET', Networks.PUBLIC).isTestnet).toBe(false)
   expect(describeWalletNetwork('TESTNET', Networks.TESTNET)).toEqual({
     network: 'TESTNET',
     networkPassphrase: Networks.TESTNET,

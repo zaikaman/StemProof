@@ -6,13 +6,13 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { reviewStudioCheckout } from '../../../tests/setup/studioCheckout.ts'
-import { ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
+import { CATALOG } from '../../../packages/stellar/src/deployment.ts'
 
 export async function rehearse(base, origin) {
   const editions = process.env.STEMPROOF_LIVE_EDITIONS === 'yes'
   const run = process.env.STEMPROOF_PILOT_DIR || crypto.randomUUID()
   assert.match(run, /^[a-zA-Z0-9-]{1,48}$/)
-  const dir = resolve('.local', ARRANGEMENT.epoch, 'live-' + run)
+  const dir = resolve('.local', CATALOG.epoch, 'live-' + run)
   const marker = resolve(dir, 'checkout-started')
   const resume = !!process.env.STEMPROOF_PILOT_DIR
   if (resume) assert(existsSync(marker), 'No Studio checkout to resume. Never retry a payment under a new name.')
@@ -40,24 +40,24 @@ export async function rehearse(base, origin) {
     await button('Testnet wallet').or(button('Disconnect')).first().waitFor()
     if (await button('Testnet wallet').isVisible()) await button('Testnet wallet').click()
     await button('Disconnect').waitFor({ timeout: 60000 })
-    // Keep the non-extractable key in Chromium. Use the same wallet adapter as the UI.
-    const wallet = await page.evaluateHandle(async path => {
-      const { connectSessionWallet } = await import(path)
-      return connectSessionWallet(() => {}, { autoFund: false })
-    }, '/@fs/' + resolve('packages/stellar/src/sessionWallet.ts').replaceAll('\\', '/'))
+    // Read the connected account without replacing Studio's signing session.
+    await page.goto(origin + '/#dashboard')
+    const account = await page.locator('.sg-account').innerText()
+    assert.match(account, /^G[A-Z2-7]{55}$/)
+    await page.goto(origin + '/#studio')
     if (!resume) {
-      assert(await wallet.evaluate(w => w.funded()), 'Session wallet needs Testnet funding')
+      await expect(page.getByLabel('Wallet balance')).toContainText('XLM', { timeout: 60_000 })
       const pay = await reviewStudioCheckout(page, editions ? 3 : 1)
       // Write before clicking. A crash must never turn a resume into a second purchase.
-      writeFileSync(marker, await wallet.evaluate(w => w.account), { flag: 'wx' })
+      writeFileSync(marker, account, { flag: 'wx' })
       await pay.click()
       console.log('Checkout submitted to Studio')
     } else {
-      assert.equal(await wallet.evaluate(w => w.account), readFileSync(marker, 'utf8'), 'Reconnect the original wallet')
+      assert.equal(account, readFileSync(marker, 'utf8'), 'Reconnect the original wallet')
       // The disposable database allocates new UUIDs. Match only the exact signed grants.
-      const txHash = await wallet.evaluate(async (w, path) => {
+      const txHash = await page.evaluate(async ({ account, path }) => {
         const { db } = await import(path)
-        const rows = await db.orders.where('account').equals(w.account).toArray()
+        const rows = await db.orders.where('account').equals(account).toArray()
         if (rows.length !== 1 || rows[0].state === 'failed') throw Error('No unique recoverable payment. Check the original browser.')
         const [order] = rows
         const response = await fetch('/api/v3/stems?checkout=1')
@@ -70,7 +70,7 @@ export async function rehearse(base, origin) {
         })
         await db.orders.update(order.txHash, { ids, state: 'pending' })
         return order.txHash
-      }, '/@fs/' + resolve('apps/studio/src/catalog/mixRecovery.ts').replaceAll('\\', '/'))
+      }, { account, path: '/@fs/' + resolve('apps/studio/src/catalog/mixRecovery.ts').replaceAll('\\', '/') })
       console.log('Resuming Testnet transaction', txHash)
       await page.reload()
       await page.goto(origin + '/#studio?orders=' + txHash)

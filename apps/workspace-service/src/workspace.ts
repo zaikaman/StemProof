@@ -2,13 +2,9 @@ import { unwrapSettlementEnvelope, verifyAgentReceipt } from './agentReceipt.ts'
 import { supervisor } from './supervisor.ts'
 import { supervisorConfig, verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
 import {
-  ARRANGEMENT,
-  ARRANGEMENT_ASSETS,
-  ARRANGEMENT_V4_SA,
+  arrangementApi,
   CATALOG,
-  HISTORICAL_COMPLIANCE,
-  HISTORICAL_CONFIDENTIAL,
-  HISTORICAL_ARRANGEMENT as previous,
+  DEPLOYMENTS,
   TESTNET,
   type Profile,
 } from '../../../packages/stellar/src/deployment.ts'
@@ -77,7 +73,7 @@ const RECOVERY_ROUTE = /^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-
 
 export function mountCatalog(
   app: ReturnType<typeof catalog>,
-  prefix: '/api/v4/assets/' | '/api/v3/previous/' | '/api/v3/history/' | '/api/v3/',
+  prefix: ReturnType<typeof arrangementApi>,
   target: Pick<ReturnType<typeof catalog>, 'fetch'>,
   deployment: Pick<Profile, 'status'>,
 ) {
@@ -101,34 +97,31 @@ export async function workspace(
   if (shouldSeed && network !== 'testnet') {
     throw Error(`Demo seeding is forbidden on ${network}`)
   }
+  if (network !== TESTNET.network || (options.identity &&
+      (options.identity.network !== network || options.identity.networkId !== TESTNET.networkId))) {
+    throw Error('Workspace requires the enrolled Stellar Testnet identity')
+  }
   if (options.identity) {
     await verifyDatabaseIdentity(sql, options.identity)
   }
   if (shouldSeed) {
     await seedArrangementStems(sql, storage)
   }
-  const app = catalog(sql, storage, origin)
+  const app = catalog(sql, storage, origin, TESTNET, { signal, agentCatalog: false })
 
-  const collector = await hostedReceipts(sql, origin, signal, { profile: TESTNET.epoch, checkout: TESTNET.checkout }, options.identity)
-  const assets = catalog(sql, storage, origin, ARRANGEMENT_ASSETS)
-  const assetCollector = await hostedReceipts(sql, origin, signal, { profile: ARRANGEMENT_ASSETS.epoch, checkout: ARRANGEMENT_ASSETS.checkout }, options.identity)
-  mountCatalog(app, '/api/v4/assets/', assets, ARRANGEMENT_ASSETS)
-  const arrangements = catalog(sql, storage, origin, CATALOG)
-  const previousCatalog = catalog(sql, storage, origin, ARRANGEMENT)
-  mountCatalog(app, '/api/v3/previous/', previousCatalog, ARRANGEMENT)
-  const historical = catalog(sql, storage, origin, previous)
-  const historicalCollector = await hostedReceipts(sql, origin, signal, {profile:previous.epoch, checkout:previous.checkout}, options.identity)
-  const newCollector = await hostedReceipts(sql, origin, signal, {profile:ARRANGEMENT.epoch,checkout:ARRANGEMENT.checkout}, options.identity)
-  mountCatalog(app, '/api/v3/history/', historical, previous)
-  const historicalComplianceCollector = await hostedReceipts(sql, origin, signal, { profile: HISTORICAL_COMPLIANCE.epoch, checkout: HISTORICAL_COMPLIANCE.checkout }, options.identity)
-  if (network === 'testnet') {
-    const scope = { origin, networkId: options.identity?.networkId ?? CATALOG.networkId, epoch: CATALOG.epoch }
-    mountAuthNonceRoutes(app, sql, scope, '/api/v4/compliance/auth/nonce')
-    mountCompliance(app, sql, storage, scope)
+  const arrangements = catalog(sql, storage, origin, CATALOG, { signal, agentCatalog: shouldSeed })
+  const scope = { origin, networkId: CATALOG.networkId, epoch: CATALOG.epoch }
+  mountAuthNonceRoutes(app, sql, scope, '/api/v4/compliance/auth/nonce')
+  mountCompliance(app, sql, storage, scope)
+  const collectors = new Map<string, Awaited<ReturnType<typeof hostedReceipts>>>()
+  for (const deployment of DEPLOYMENTS) {
+    collectors.set(deployment.epoch, await hostedReceipts(sql, origin, signal,
+      { profile: deployment.epoch, checkout: deployment.checkout }, options.identity))
+    if (deployment.status === 'recovery-only' && !('assetContract' in deployment)) {
+      mountCatalog(app, arrangementApi(deployment), catalog(sql, storage, origin, deployment), deployment)
+    }
   }
-  const historicalConfidentialCollector = await hostedReceipts(sql, origin, signal, { profile: HISTORICAL_CONFIDENTIAL.epoch, checkout: HISTORICAL_CONFIDENTIAL.checkout }, options.identity)
-  const v4SaCollector = await hostedReceipts(sql, origin, signal, { profile: ARRANGEMENT_V4_SA.epoch, checkout: ARRANGEMENT_V4_SA.checkout }, options.identity)
-  const catalogCollector = await hostedReceipts(sql, origin, signal, { profile: CATALOG.epoch, checkout: CATALOG.checkout }, options.identity)
+  const catalogCollector = collectors.get(CATALOG.epoch)!
   const v4SaCatalog = shouldSeed ? createV4SaCatalog() : undefined
   app.route('/api/v3/supervisor', supervisor(sql, origin, supervisorConfig(), signal, {
     readChainCounters,
@@ -136,14 +129,6 @@ export async function workspace(
   }))
   mountPqRoutes(app, sql, origin, options.identity, v4SaCatalog, catalogCollector)
   mountCatalog(app, '/api/v3/', arrangements, CATALOG)
-  const collectors = new Map<string, typeof collector>([
-    [CATALOG.epoch, catalogCollector],
-    [HISTORICAL_CONFIDENTIAL.epoch, historicalConfidentialCollector],
-    [HISTORICAL_COMPLIANCE.epoch, historicalComplianceCollector],
-    [ARRANGEMENT_V4_SA.epoch, v4SaCollector],
-    [ARRANGEMENT_ASSETS.epoch, assetCollector],
-    [TESTNET.epoch, collector], [ARRANGEMENT.epoch, newCollector], [previous.epoch, historicalCollector],
-  ])
   app.all('/v1/receipts/:profile/*', c => collectors.get(c.req.param('profile'))?.fetch(c.req.raw) ?? c.notFound())
   return app
 }

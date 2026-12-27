@@ -267,6 +267,7 @@ describe('wallet authorization and catalog mutations', () => {
   test('covers searchStems, getMusicianProfile, getDashboard, recordOrder, recoverOrderWithProof, and review links', async () => {
     vi.stubGlobal('location', { origin, protocol: 'http:', hostname: 'localhost' })
     const caps = {
+      network: TESTNET.network, networkId: TESTNET.networkId, nativeSac: TESTNET.nativeSac,
       profile: TESTNET.epoch,
       checkout: TESTNET.checkout,
       deploymentWasmHash: TESTNET.deploymentWasmHash,

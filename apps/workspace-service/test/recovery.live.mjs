@@ -9,13 +9,18 @@
 
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { chromium } from '@playwright/test'
 import { setTimeout as wait } from 'node:timers/promises'
 import postgres from 'postgres'
 import { Transaction, Keypair, Networks } from '@stellar/stellar-sdk'
 import * as wasm from '../../../generated/stemproof.js'
-import { ARRANGEMENT as net } from '../../../packages/stellar/src/deployment.ts'
+import { CATALOG as net } from '../../../packages/stellar/src/deployment.ts'
+import { assertActive, checkNetwork, rpcServer } from '../../../packages/stellar/src/network.ts'
+import { buildChallengeMessage, EMPTY_PAYLOAD_DIGEST } from '../src/authNonce.ts'
 import { simulate, broadcast, checkFunding } from '../../../packages/stellar/src/simulate.ts'
 import { inspect } from '../../../packages/stellar/src/inspect.ts'
 import { lookup, paymentSummary } from '../../../packages/stellar/src/lookup.ts'
@@ -31,9 +36,11 @@ if (process.env.STEMPROOF_TEST_WALLET_APPROVED !== 'yes' || process.env.STEMPROO
   throw new Error('Set STEMPROOF_TEST_WALLET_APPROVED=yes and STEMPROOF_FRESH_KEYS=confirmed for controlled Testnet rehearsal.')
 }
 assert.equal(net.networkPassphrase, Networks.TESTNET)
+assertActive(net)
+await checkNetwork(rpcServer(net), net)
 
 wasm.initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
-process.env.REVIEW_SIGNING_SEED ??= randomBytes(32).toString('hex')
+process.env.REVIEW_SIGNING_SEED = randomBytes(32).toString('hex')
 if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
   process.env.EXNODE_PATH ??= join(process.env.LOCALAPPDATA, 'StemProof/tools/bin/exnode.exe')
 }
@@ -126,9 +133,17 @@ let collectorAbort = new AbortController()
 
 try {
   await pg.applySchemas(sql)
-  await sql.file('apps/workspace-service/src/migrations/002_dual_network_identity.sql')
-  await sql.file('apps/workspace-service/src/migrations/003_checkout_intents.sql')
-  const app = catalog(sql, storage, origin, net)
+  const app = catalog(sql, storage, origin, net, { signal: AbortSignal.timeout(900_000), agentCatalog: false })
+  const caps = await (await app.request('/api/v2/capabilities')).json()
+  assert.equal(caps.activeEpoch, net.epoch)
+  assert.equal(caps.checkoutContract, net.checkout)
+  assert.equal(caps.wasmHash, net.deploymentWasmHash)
+  assert.equal(caps.readiness.checkout, true)
+  const trustResp = await (await app.request('/api/v2/trust')).json()
+  const policyBytes = enc(trustResp.policy)
+  const validatorsBytes = readFileSync('fixtures/trust/validators.toml')
+  assert.equal(createHash('sha256').update(policyBytes).digest('hex'), caps.policyFingerprint.policySha256)
+  assert.equal(createHash('sha256').update(validatorsBytes).digest('hex'), caps.policyFingerprint.validatorSha256)
 
   // Phase 1: Start then stop collector before signing and verify readiness rejects sending.
   const stoppedCollector = await hostedReceipts(sql, origin, collectorAbort.signal, {
@@ -138,6 +153,9 @@ try {
   collectorAbort.abort()
   const stoppedReady = await stoppedCollector.request('/v1/receipts/' + net.epoch + '/ready')
   assert.equal(stoppedReady.status, 503, 'Stopped collector must report 503 before signing')
+  const refused = await stoppedCollector.request('/v1/receipts/' + net.epoch + '/' + random(), { method: 'PUT' })
+  assert.equal(refused.status, 503)
+  assert.equal((await sql`select 1 from receipt_jobs`).length, 0)
   console.log('R7 phase 1 passed: stopped collector returns 503 before signing (0 sends).')
 
   // Phase 2: Generate & fund fresh dedicated Testnet accounts via Friendbot.
@@ -155,19 +173,17 @@ try {
   ]
   const now = Math.floor(Date.now() / 1000)
   const published = []
-  const loadedSources = []
   for (let i = 0; i < specs.length; i++) {
     const spec = specs[i]
     const signer = musicians[i]
     const wav = readFileSync('fixtures/audio/' + spec.file)
     const info = JSON.parse(wasm.importRecording(wav))
-    const pcm = new Uint8Array(wav.buffer, wav.byteOffset + info.offset, info.frames * info.channels * 2)
-    loadedSources.push({ channels: info.channels, frames: info.frames, pcm: new Uint8Array(pcm), digest: info.digest })
     const agreement = `Controlled StemProof R7 rehearsal agreement for ${spec.title} (${run}).`
     const grant = {
       networkId: net.networkId,
       checkout: net.checkout,
       nativeSac: net.nativeSac,
+      asset: net.nativeSac,
       musician: hex(signer.rawPublicKey()),
       payee: signer.publicKey(),
       source: info.digest,
@@ -232,7 +248,7 @@ try {
     agreement: s.agreement,
   }))
   const items = published.map((s, slot) => {
-    const { networkId: _n, checkout: _c, nativeSac: _s, ...g } = s.grant
+    const { networkId: _n, checkout: _c, nativeSac: _s, asset: _a, ...g } = s.grant
     return {
       ...g,
       slot,
@@ -246,6 +262,7 @@ try {
     networkId: net.networkId,
     checkout: net.checkout,
     nativeSac: net.nativeSac,
+    asset: net.nativeSac,
     payer: payer.publicKey(),
     orderId: random(),
     items,
@@ -265,12 +282,48 @@ try {
   const putJob = await putRes.json()
   assert.equal(putJob.state, 'pending_rpc')
   recordState(putJob.state, putJob.ledger)
+  const stemIds = published.map((s) => s.id)
+  async function post(path, body) {
+    const res = await app.request('/api/v2/' + path, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: enc(body),
+    })
+    assert.ok(res.ok, path + ' HTTP ' + res.status)
+    return res.json()
+  }
+  async function authorize(action, resourceId, payloadDigest = EMPTY_PAYLOAD_DIGEST) {
+    const wallet = payer.publicKey()
+    const { nonceId, nonce, expiresAt, challengeText } = await post('auth/nonce', {
+      wallet, action, resourceId, payloadDigest, deploymentEpoch: net.epoch,
+    })
+    assert.equal(challengeText, buildChallengeMessage({
+      origin, network: net.networkId, epoch: net.epoch, wallet, action,
+      resource: resourceId, payload: payloadDigest, nonceId, nonce, expiresAt,
+    }))
+    assert.ok(Date.parse(expiresAt) > Date.now())
+    return { nonceId, signature: hex(payer.signMessage(Buffer.from(challengeText))) }
+  }
+  const input = {
+    idempotencyKey: candidate.txHash, payer: purchase.payer, orderId: purchase.orderId,
+    orderDigest: digest, expectedTxHash: candidate.txHash, accountSequence: candidate.sequence,
+    minTime: Number(candidate.minTime), maxTime: Number(candidate.maxTime), maxFeeStroops: candidate.feeStroops,
+    totalAmountUnits: items.reduce((sum, item) => sum + BigInt(item.price), 0n).toString(),
+    settlementAsset: purchase.asset, orderedStemIds: stemIds, initialState: 'signing',
+  }
+  const auth = await authorize('checkout_intent', candidate.txHash, createHash('sha256').update(enc(input)).digest('hex'))
+  const intent = await post('intents', { ...input, ...auth })
+  assert.equal(intent.state, 'signing')
+  assert.equal(intent.expectedTxHash, candidate.txHash)
 
   const tx = new Transaction(candidate.envelopeXdr, net.networkPassphrase)
   tx.sign(payer)
   const signedXdr = tx.toXDR()
   const signed = inspect(purchase, signedXdr, net, true, candidate)
   assert.equal(signed.txHash, candidate.txHash)
+  const started = await post('intents/' + intent.intentId + '/transition', {
+    payer: purchase.payer, state: 'send_started', expectedTxHash: signed.txHash,
+    ...await authorize('checkout_intent', intent.intentId + '/send_started'),
+  })
+  assert.equal(started.state, 'send_started')
   await checkFunding(purchase, candidate, net)
   await broadcast(net, signedXdr, purchase, candidate)
   console.log('R7 broadcast once:', signed.txHash, '(simulating browser close before POST /orders)')
@@ -283,6 +336,7 @@ try {
   }
   assert.equal(liveAttempt?.stage, 'confirmed', 'Transaction did not confirm on Testnet')
   const summary = paymentSummary(order, liveAttempt, digest)
+  assert.deepEqual(summary.transfers.map(t => t.payee), musicians.map(m => m.publicKey()))
   for (const t of summary.transfers) {
     assert.equal(BigInt(t.after) - BigInt(t.before), BigInt(t.price), `Delta mismatch for ${t.payee}`)
   }
@@ -311,13 +365,16 @@ try {
   console.log('R7 collector transitions:', jobTransitions.join(' -> '), '| bundle bytes:', bundle.byteLength)
 
   // Phase 4: Recover missing sale strictly via bounded proof import (zero RPC calls).
-  const stemIds = published.map((s) => s.id)
   const makeRecoverForm = () => {
     const form = new FormData()
     form.set('metadata', JSON.stringify({ purchase, txHash: signed.txHash, stemIds }))
     form.set('proof', new Blob([bundle], { type: 'application/json' }), 'proof.json')
     return form
   }
+  const missing = makeRecoverForm()
+  missing.delete('proof')
+  assert.equal((await app.request('/api/v2/orders/recover', { method: 'POST', body: missing })).status, 400)
+  assert.equal((await sql`select 1 from license_orders`).length, 0)
   const recovered = await app.request('/api/v2/orders/recover', { method: 'POST', body: makeRecoverForm() })
   if (recovered.status !== 200) {
     throw new Error(`Recovery failed: ${recovered.status} ${await recovered.text()}`)
@@ -339,12 +396,17 @@ try {
 
   const orders = await sql`select order_id, payer_wallet, tx_hash, ledger, total_stroops from license_orders`
   assert.equal(orders.length, 1)
+  assert.equal(orders[0].tx_hash, signed.txHash)
+  const [settled] = await sql`select state,verified_ledger from checkout_intents where intent_id=${intent.intentId}`
+  assert.equal(settled.state, 'verified')
+  assert.equal(Number(settled.verified_ledger), liveAttempt.ledger)
   const events = await sql`select id, event from webhook_outbox`
   assert.equal(events.length, 1)
   assert.equal(events[0].event.type, 'payment.confirmed')
 
   // Verify buyer original access controls (unauthenticated 403, authenticated 200 with exact source digest).
   const originalChecks = []
+  const loadedSources = []
   for (let i = 0; i < published.length; i++) {
     const id = published[i].id
     const denied = await app.request(`/api/v2/stems/${id}/original`, {
@@ -353,20 +415,6 @@ try {
       body: '{}',
     })
     assert.equal(denied.status, 403)
-    const nonceRes = await app.request('/api/v2/auth/nonce', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ wallet: payer.publicKey(), action: 'download_original', resourceId: id }),
-    })
-    assert.equal(nonceRes.status, 200)
-    const { nonceId, challengeText } = await nonceRes.json()
-    const sig = hex(
-      payer.sign(
-        createHash('sha256')
-          .update('Stellar Signed Message:\n' + challengeText)
-          .digest(),
-      ),
-    )
     const allowed = await app.request(`/api/v2/stems/${id}/original`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -374,14 +422,15 @@ try {
         mode: 'buyer',
         payer: payer.publicKey(),
         orderId: purchase.orderId,
-        nonceId,
-        signature: sig,
+        ...await authorize('download_original', id),
       }),
     })
     assert.equal(allowed.status, 200)
     const origBytes = new Uint8Array(await allowed.arrayBuffer())
     const origInfo = JSON.parse(wasm.importRecording(origBytes))
     assert.equal(origInfo.digest, published[i].grant.source)
+    const { channels, frames, offset } = origInfo
+    loadedSources.push({ channels, frames, pcm: origBytes.slice(offset, offset + frames * channels * 2) })
     originalChecks.push({ stemId: id, unauthenticatedStatus: 403, buyerStatus: 200, sourceDigest: origInfo.digest })
   }
 
@@ -398,19 +447,42 @@ try {
     masterDigest,
     signature: '00'.repeat(64),
   }
-  const manifest = { schema: 'stemproof/manifest/3', purchase, privateTerms, edition }
+  const manifest = { schema: 'stemproof/manifest/4', purchase, privateTerms, edition }
   edition.signature = signMessage(payer, 'sign edition', wasm.arrangementEditionDigest(enc(manifest)))
   const sidecar = wasm.arrangementSidecar(enc(manifest), packed, bundle)
 
-  const trustResp = await (await app.request('/api/v2/trust')).json()
-  const policyBytes = enc(trustResp.policy)
-  const validatorsBytes = readFileSync('fixtures/trust/validators.toml')
   const verifiedPublic = JSON.parse(
     wasm.verifyPublicSettlement(enc(purchase), net.epoch, signed.txHash, bundle, policyBytes, validatorsBytes, true),
   )
   assert.equal(verifiedPublic.ledger, liveAttempt.ledger)
   const offlineLedger = wasm.verifyArrangement(masterWav, sidecar, enc(brief), policyBytes, validatorsBytes)
   assert.equal(offlineLedger, liveAttempt.ledger)
+  const review = backup => JSON.parse(wasm.review(masterWav, backup, enc(brief), policyBytes, validatorsBytes)).report
+  assert.notEqual(review(undefined).overall, 'pass')
+  const report = review(sidecar)
+  assert.equal(report.overall, 'pass', JSON.stringify(report.findings.map(f => f.reason)))
+  const files = { 'master.wav': masterWav, 'master.stpf': sidecar, 'brief.json': enc(brief),
+    'policy.json': policyBytes, 'validators.toml': validatorsBytes }
+  for (const [name, bytes] of Object.entries(files)) writeFileSync(join(storage.dir, name), bytes)
+  const native = execFileSync(resolve(process.platform === 'win32' ? 'dist/stemproof.exe' : 'dist/stemproof'),
+    ['verify', 'master.wav', '--backup', 'master.stpf', '--brief', 'brief.json', '--policy', 'policy.json',
+      '--validators', 'validators.toml', '--json'], { cwd: storage.dir, encoding: 'utf8' })
+  assert.deepEqual(JSON.parse(native), report)
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ offline: true, serviceWorkers: 'block' })
+    const attempts = []
+    page.on('request', req => { if (/^https?:/.test(req.url())) attempts.push(req.resourceType()) })
+    await page.goto(pathToFileURL('dist/verifier.html').href)
+    for (const [id, file] of Object.entries({ policy: 'policy.json', validators: 'validators.toml',
+      brief: 'brief.json', 'wav-a': 'master.wav', 'backup-a': 'master.stpf' })) {
+      await page.getByTestId(id).setInputFiles(join(storage.dir, file))
+    }
+    await page.getByTestId('status-a').filter({ hasText: 'Pass' }).waitFor()
+    assert.deepEqual(attempts, [])
+  } finally {
+    await browser.close()
+  }
 
   const evidence = {
     network: 'testnet',
@@ -434,6 +506,9 @@ try {
     jobTransitions,
     bundleBytes: bundle.byteLength,
     orderCount: orders.length,
+    masterDigest,
+    policySha256: caps.policyFingerprint.policySha256,
+    offlineCliAndBrowser: 'pass',
     outboxEvent: events[0].event,
     originalChecks,
     offlineVerifiedLedger: offlineLedger,

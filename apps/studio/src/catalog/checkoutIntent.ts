@@ -8,6 +8,20 @@ export async function lockCheckout(
   orderedStemIds: string[],
 ) {
   const api = profile.family === 'arrangement' ? '/api/v3/' : '/api/v2/'
+  const caps = await request('capabilities', undefined, 'GET', api)
+  const asset = purchase.asset ?? profile.nativeSac
+  if (profile.status !== 'active' || caps.origin !== location.origin ||
+      caps.network !== profile.network || caps.networkId !== profile.networkId ||
+      caps.activeEpoch !== profile.epoch || caps.checkoutContract !== profile.checkout ||
+      caps.nativeSac !== profile.nativeSac || caps.wasmHash !== profile.deploymentWasmHash ||
+      caps.readiness?.checkout !== true)
+    throw Error('Testnet checkout is unavailable for this deployment. Refresh and review the order.')
+  if (!caps.allowedAssets?.some((a: { contractId: string }) => a.contractId === asset) ||
+      (asset !== profile.nativeSac && (!('allowedAssets' in profile) ||
+        !profile.allowedAssets.some(id => id === asset) || caps.features?.usdcSettlement !== true)) ||
+      (purchase.items.some(i => i.payeeMuxId != null) && caps.features?.muxedWPayees !== true) ||
+      (purchase.items.some(i => i.pqKeyId) && caps.features?.pqHybrid !== true))
+    throw Error('This Testnet deployment does not support the selected settlement terms.')
   const input = {
     idempotencyKey: candidate.txHash,
     payer: purchase.payer,

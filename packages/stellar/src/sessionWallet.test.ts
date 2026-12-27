@@ -24,6 +24,22 @@ describe('Testnet Session Wallet', () => {
     await resetSessionWallet()
   })
 
+  test('reset and reconnect invalidate stale handles before signing', async () => {
+    const sign = vi.spyOn(crypto.subtle, 'sign')
+    try {
+      const first = await connectSessionWallet(vi.fn(), { autoFund: false })
+      const next = await connectSessionWallet(vi.fn(), { autoFund: false })
+      await expect(first.signMessage('stale')).rejects.toThrow('WalletChanged')
+      const pending = expect(next.signMessage('reset during digest')).rejects.toThrow('WalletChanged')
+      await resetSessionWallet()
+      await pending
+      await expect(next.signMessage('reset')).rejects.toThrow('WalletChanged')
+      expect(sign).not.toHaveBeenCalled()
+    } finally {
+      sign.mockRestore()
+    }
+  })
+
   test('persists a single non-extractable Ed25519 key across reconnects and signs transactions + SEP-53 messages', async () => {
     expect(await hasSessionWallet()).toBe(false)
     const first = await connectSessionWallet(vi.fn(), { autoFund: false })

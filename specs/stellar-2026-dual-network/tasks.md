@@ -1,14 +1,14 @@
-# Tasks: StemProof 2026 Stellar Capabilities and Dual-Network Platform
+# Tasks: StemProof 2026 on Stellar Testnet
 
 **Input**: Design documents from `specs/stellar-2026-dual-network/`
 **Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [checkout-v4.md](contracts/checkout-v4.md), [dual-network-api.md](contracts/dual-network-api.md), [offline-evidence-v4.md](contracts/offline-evidence-v4.md), [quickstart.md](quickstart.md)
-**Absorbs**: [specs/dual-network/plan.md](../dual-network/plan.md) (Sections 1-12, R1-R7, Gates A-F)
+**Release scope**. Use the existing Testnet deployment. All payments use test assets with no cash value. No asset purchases or additional hosted environments are required.
 
-**Completeness Standard**: Every feature phase explicitly enumerates ALL layers required to be 100% shippable: (1) contract/circuit, (2) DB migration & seed safety, (3) Rust `package`/`verification`/`cli` & generated limits, (4) browser `wasm` & `packages/stellar` builders/keystores/backups, (5) backend API routes & auth/validation, (6) **interactive Studio UI** (dialogs, forms, toggles, readback, rotation, backup export/import, loading/error/empty/success states, and submission wiring — never badge-only), (7) **Verifier / PDF / Developer Portal / SDK**, (8) **deployment enrollment & cost/resource gates**, and (9) **unit, contract, parity, negative, E2E Playwright, and live Testnet rehearsal tests**. Finishing `tasks.md` leaves zero missing UI, wiring, or operational pieces.
+**Evidence standard**. Check each feature against its supported Testnet deployment. Identify live transactions, historical replays and local tests separately. Record gaps without treating a historical result as a new run.
 
 **Tests**: Deterministic CI tests MUST contain zero skipped required cases, zero live secrets, and MUST NOT touch the production database referenced in `.env`.
 
-**Organization**: Tasks execute **Testnet-first**: Gate A recovery (`US1`), 2026 Stellar capabilities on Testnet (`US3`-`US9`), v4 ABI & `stemproof/policy/2` freeze, then Mainnet dual-network split and Gates B-F (`US2`) once against the final audited contracts.
+**Order**. Preserve payment recovery (US1), check the eight Testnet capabilities (US3–US9), rehearse delivery and offline verification (US2), then finish the release checks.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -20,11 +20,11 @@
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-**Purpose**: Verify pinned toolchain, offline caches, disposable dual-environment harnesses, and migration scaffolding without modifying production `.env` data.
+**Purpose**: Verify pinned toolchain, offline caches, isolated disposable test harnesses, and migration scaffolding without modifying production `.env` data.
 
 - [X] T001 Verify pinned Rust 1.93.0, `wasm32v1-none`, `wasm32-unknown-unknown`, Stellar CLI 30.0.1, `wasm-bindgen` 0.2.130, Node 24, and pnpm 10.22.0 via `scripts/check-tools.ps1`
 - [X] T002 [P] Confirm `cargo fetch --locked`, `pnpm install --frozen-lockfile`, and existing `fixtures/index.json` baseline checksums via `scripts/check-fixtures.ps1`
-- [X] T003 [P] Extend `apps/workspace-service/test/pg-harness.ts` to bootstrap two isolated disposable PostgreSQL 17 clusters (`testnet_db` and `mainnet_db`) with separate migration and least-privilege runtime principals (live PG 17 smoke test confirmed via Docker in `T027`)
+- [X] T003 [P] Extend `apps/workspace-service/test/pg-harness.ts` to bootstrap isolated disposable PostgreSQL 17 clusters for identity checks with separate migration and least-privilege runtime principals (live PG 17 smoke test confirmed via Docker in `T027`)
 - [X] T004 [P] Create additive SQL migration runner separating schema execution from seed scripts in `apps/workspace-service/src/migrations/runner.ts`
 - [X] T005 [P] Record baseline `1, 2, 3, 4, 8, 16` license resource measurements into `dist/quality/checkout-costs.json` via `scripts/checkout-costs.mjs`
 - [X] T006 [P] Add workspace placeholder entries for `contracts/smart-account` and `circuits/private-terms` documentation check in `Cargo.toml`
@@ -35,16 +35,16 @@
 
 **Purpose**: Core network identity, DB/R2 environment guards, separated migrations vs Testnet seeds, per-network fee policies, and scoped SEP-53 v2 auth challenges that block user story work.
 
-- [X] T007 Separate schema creation from Testnet seed routines in `apps/workspace-service/src/catalogSeeds.ts`, `apps/workspace-service/src/index.ts`, and `apps/workspace-service/src/workspace.ts` so Mainnet starts schema-only and excludes demo audio, biographies, and fixture vectors
-- [X] T008 Add read-only `environment_identity` table and additive dual-network columns (`network_id`, `deployment_epoch`, `settlement_asset`, `payee_kind`, `payee_mux_id`, `pq_key_id`, `trust_snapshots`) in `apps/workspace-service/src/migrations/002_dual_network_identity.sql`
+- [X] T007 Separate schema creation from Testnet seed routines in `apps/workspace-service/src/catalogSeeds.ts`, `apps/workspace-service/src/index.ts`, and `apps/workspace-service/src/workspace.ts` so schema setup does not insert demo audio, biographies or fixtures
+- [X] T008 Add read-only `environment_identity` table and additive deployment columns (`network_id`, `deployment_epoch`, `settlement_asset`, `payee_kind`, `payee_mux_id`, `pq_key_id`, `trust_snapshots`) in `apps/workspace-service/src/migrations/002_dual_network_identity.sql`
 - [X] T009 [P] Add environment identity verification checks before migrations, seeds, pruning, job claims, or webhook dispatch in `apps/workspace-service/src/config.ts`, `apps/workspace-service/check-env.mjs`, and `apps/workspace-service/src/r2.ts`
-- [X] T010 Unify browser-safe immutable network and deployment identity registry (`testnet-p30-20261218-v2-1`, `testnet-p30-20261219-v3-1`, `testnet-p30-20261221-v3-2`, unenrolled Mainnet placeholder) with exact epoch resolution and cross-checked Testnet/Mainnet network IDs and native SACs in `packages/stellar/src/identity.ts`, `packages/stellar/src/deployment.ts`, `packages/stellar/src/network.ts`, `packages/stellar/src/types.ts`, and `packages/stellar/src/index.ts` (committed in `0758a33`)
+- [X] T010 Unify browser-safe immutable network and deployment identity registry (`testnet-p30-20261218-v2-1`, `testnet-p30-20261219-v3-1`, `testnet-p30-20261221-v3-2`) with exact epoch resolution and cross-checked Testnet network ID and native SAC in `packages/stellar/src/identity.ts`, `packages/stellar/src/deployment.ts`, `packages/stellar/src/network.ts`, `packages/stellar/src/types.ts`, and `packages/stellar/src/index.ts` (committed in `0758a33`)
 - [X] T011 [P] Replace global `cachedServer` with per-network/endpoint/revision cached RPC transports with independent health checks, rate budgets, circuit breakers, zero redirects, and zero auto-retries in `packages/stellar/src/network.ts` and `packages/stellar/src/networkUrls.test.ts` (committed in `0758a33`)
 - [X] T012 [P] Replace fixed `100` stroop inclusion bid (`simulate.ts`) and implicit `10_000_000` ceiling (`inspect.ts`) with documented per-network fee policy enforcement in `packages/stellar/src/feePolicy.ts`, `packages/stellar/src/build.ts`, `packages/stellar/src/simulate.ts`, and `packages/stellar/src/inspect.ts`
 - [X] T013 [P] Version off-chain SEP-53 v2 auth challenge encoder (`origin`, `network`, `epoch`, `wallet`, `action`, `resource`, `payload`, `nonceId`, `nonce`, `expiresAt`) with atomic single-use SQL consumption in `apps/workspace-service/src/authNonce.ts` and `apps/workspace-service/src/migrations/002_dual_network_identity.sql`
 - [X] T014 Update independent client challenge reconstruction and move signature-bearing buyer original/list requests out of URL query strings into bounded POST bodies or headers in `apps/studio/src/catalog/api.ts`, `apps/studio/src/workspace/cloudFiles.ts`, and `apps/workspace-service/src/catalog.ts`
 - [X] T015 [P] Add unit tests verifying network ID/SAC vectors in TS and Rust, unrecognized profile refusal, per-network fee ceiling enforcement, and SEP-53 v2 replay/origin-mismatch rejection in `packages/stellar/src/transaction.test.ts` and `apps/workspace-service/src/workspace.test.ts`
-- [X] T016 Add additive `checkout_intents` and `pilot_exposure_ledger` tables with unique active-payer partial index in `apps/workspace-service/src/migrations/003_checkout_intents.sql`. Apply `005_intent_lock.sql` on existing and fresh databases to keep `rpc_observed` locked until verification.
+- [X] T016 Add additive checkout storage (`checkout_intents`) with unique active-payer partial index in `apps/workspace-service/src/migrations/003_checkout_intents.sql`. Apply `005_intent_lock.sql` on existing and fresh databases to keep `rpc_observed` locked until verification.
 
 **Checkpoint**: Unified identity registry, environment guards, separated migrations/seeds, fee policy, and SEP-53 v2 auth ready.
 
@@ -52,7 +52,7 @@
 
 ## Phase 3: User Story 1 - Crash-Safe Payment Recovery and Pre-Send Durability (Priority: P1) · MVP / Gate A
 
-**Goal**: Complete R1-R7 from `specs/dual-network/plan.md` so closing the browser after broadcast and losing recent RPC history still recovers both multitrack and 3-slot purchases exactly once without double charging.
+**Goal**: Preserve durable Testnet payment recovery so closing the browser after broadcast and losing recent RPC history still recovers both multitrack and 3-slot purchases exactly once without double charging.
 
 **Independent Test**: Run `scripts/test.ps1 -Suite service`, `scripts/test.ps1 -Suite signing`, and `scripts/test-testnet.ps1`; confirm zero sends when collector is stopped and single send/sale/webhook/exit-0 offline proof after interruption.
 
@@ -297,7 +297,7 @@
 
 ## Phase 10: User Story 9 - Governed Contract Fleet Upgrades and State Continuity (`CAP-85` / `CAP-86`) (Priority: P3)
 
-**Goal**: Enable multi-party governed atomic contract fleet upgrades and storage migrations preserving 100% of historical `Key::Order` markers, `Key::PqKey` entries, replay protection, and dated offline policy verification before Mainnet enrollment.
+**Goal**: Enable multi-party governed atomic contract fleet upgrades and storage migrations preserving 100% of historical `Key::Order` markers, `Key::PqKey` entries, replay protection, and dated offline policy verification across Testnet deployments.
 
 **Independent Test**: Deploy prior epoch with settled orders and registered PQ keys on a disposable network, run `scripts/migrate-fleet.ps1 -DryRun` and authorized execution, confirm unauthorized call aborts with zero changes, confirm all markers/PQ keys survive intact, confirm replay rejection holds, and confirm pre-upgrade offline proofs still pass under original policy snapshots.
 
@@ -312,40 +312,40 @@
 - [X] T114 [US9] Add epoch-continuity test confirming pre-upgrade `stemproof/policy/1` and `stemproof/policy/2` deliveries verify identically after simulated fleet upgrade in `crates/verification/tests/migration_continuity.rs` (new)
 - [X] T115 [US9] Document operator upgrade/rollback runbook, multi-sig governance thresholds, and historical-policy retention procedure in `docs/operations/fleet-upgrades.md` (new)
 
-**Checkpoint (v4 ABI & Policy Freeze)** — [Runbook and Testnet evidence](../../docs/operations/fleet-upgrades.md). Ledger `6464265` advanced three opt-in checkout instances to schema 5. Retain the reviewed v4 WASM pins and dated `stemproof/policy/2` snapshots before the Mainnet split. This rehearsal grants no Mainnet approval.
+**Checkpoint (v4 ABI & Policy Freeze)** — [Runbook and Testnet evidence](../../docs/operations/fleet-upgrades.md). Ledger `6464265` advanced three opt-in checkout instances to schema 5. Retain the reviewed v4 WASM pins and dated `stemproof/policy/2` snapshots for Testnet recovery and offline replay.
 
 ---
 
-## Phase 11: User Story 2 - Isolated Testnet and Mainnet Environments with Explicit Real-Money Consent (Priority: P1) · Gates B-F
+## Phase 11: User Story 2 - Testnet release rehearsal (Priority: P1)
 
-**Goal**: Execute Sections 2-12 of `specs/dual-network/plan.md` against the **frozen v4 contract ABI**: provision isolated Mainnet infrastructure, Vercel projects, Heroku apps, Postgres databases, R2 buckets, receipt collectors, wallet scoping, demo isolation, real-money review/consent UI, independent Mainnet trust policies, expected-network verification flags, negative isolation suites, and manual Mainnet promotion/rollback gates.
+**Goal**. Use the existing Testnet app to demonstrate a checkout, recovery and offline delivery. Keep all eight capabilities in scope. Preserve the working demo and historical trust files. No new network, deployment stack or paid assets are needed.
 
-**Independent Test**: Run two isolated disposable stacks (Testnet and Mainnet dry-run) with the same wallet address; confirm every network-mixing and credential-swap test fails closed, Mainnet writes stay disabled until Gates B-F pass, and stopping/rolling back one environment leaves the other and offline verification unaffected.
+### Testnet evidence
 
-### Tests for User Story 2
+The links point to prior results. Check the contract, deployment and evidence type for each claim before using it in the submission. A feature may have its own Testnet contract. Never combine different orders into one transaction claim.
 
-- [ ] T116 [P] [US2] Add network-mixing and credential-swap negative tests (passphrase, network ID, SAC, checkout, epoch, policy, validators, endpoint, archive, listing, permission, nonce, session, review token, backup, bucket, DB, collector) in `tests/parity/network-isolation.test.ts` (new) and `apps/workspace-service/src/workspace.integration.test.ts`
-- [ ] T117 [P] [US2] Add Mainnet-only CLI/WASM/SDK refusal test asserting genuine Testnet delivery returns `NETWORK_MISMATCH` without rewriting historical findings in `crates/verification/tests/scope.rs` and `scripts/check-sdk.mjs`
-- [ ] T118 [P] [US2] Add Playwright E2E tests covering Mainnet confirmation modal, unsaved-draft preservation on cross-origin switch, absent Friendbot/session wallet on Mainnet, disabled write state, and foreign backup refusal in `tests/e2e/dual-network.spec.ts` (new)
+| Capability | Check | Existing evidence |
+| --- | --- | --- |
+| Hybrid post-quantum signing | Match the key binding and signed grant to the checkout. Verify the edition offline. | [US3](../../docs/acceptance/cap87-pq.md) |
+| Testnet USDC | Match the asset and amounts in the order, settlement and report. Keep fees in test XLM. | [US4](../../docs/acceptance/usdc-cap84.md) |
+| Multiplexed treasury payouts | Match the treasury contract and complete routing ID. Reject a changed ID. | [US4](../../docs/acceptance/usdc-cap84.md) |
+| Passkey smart accounts | Check the campaign budget, delegated purchase and refusal after revocation. | [US5](../../docs/acceptance/cap71-smart-account.md) |
+| Supervisor purchases | Check one bounded purchase, verifier acceptance, quarantine and human approval boundaries. | [US6](../../docs/acceptance/x402-agent-pay.md) |
+| Confidential payments | Check matching, missing and incorrect view keys. Keep openings out of public evidence. | [US7](../../docs/acceptance/zk-confidential.md) |
+| ZK compliance | Verify a permitted brief, reject a mismatch and check the redacted export. Disclose setup limitations. | [US8](../../docs/acceptance/zk-compliance.md) |
+| Governed upgrades | Check preserved orders, keys and historical reports. Identify the isolated rollback drill separately. | [US9](../../docs/operations/fleet-upgrades.md) |
 
-### Implementation for User Story 2
+### Testnet checks
 
-- [ ] T119 [US2] Switch `GET /api/v2/capabilities` (aliased at `/api/v3/capabilities`) from `max-age=300` to `Cache-Control: no-store` and finish startup single-network route enforcement (rejecting foreign deployments, unknown epochs, mismatched sessions, mounting 3-slot/history routes on Testnet only, and scoping `/api/v4/*` routes strictly per network) in `apps/workspace-service/src/workspace.ts`, `apps/workspace-service/src/catalog.ts`, and `apps/workspace-service/src/hostedReceipts.ts`
-- [ ] T120 [P] [US2] Extend collector profile allowlist (`receiptDeployment` and `assertCollector`) to multi-profile config and replace single process-wide `running` flag with fair per-epoch queue scheduling keeping capture independent of archive assembly in `apps/receipt-service/src/config.ts`, `apps/receipt-service/src/api.ts`, `apps/receipt-service/src/server.ts`, `apps/receipt-service/src/store.ts`, `apps/receipt-service/src/worker.ts`, `apps/receipt-service/src/capture.ts`, `apps/receipt-service/src/archive.ts`, `apps/receipt-service/src/exnode.ts`, `apps/receipt-service/src/recover.ts`, `apps/receipt-service/src/retention.ts`, and `scripts/recover-receipt.ts`
-- [ ] T121 [P] [US2] Run representative Mainnet public-ledger proof capacity benchmarks (18 MiB RPC, 4 MiB XDR, 20 MiB proof, 60 s timeout, 256 MiB Go memory, archive lag, including PQ/CONF/ZK payload sizes) and record results before any deployment in `docs/acceptance/mainnet-proof-capacity.md` (new)
-- [ ] T122 [P] [US2] Enforce immutable wallet scope, hard-block `sessionWallet` and Friendbot inside loading/funding/signing functions on Mainnet, qualify Varial/Freighter first (disabling unqualified adapters on Mainnet), and enforce classic Ed25519 `G`-account active master-key/threshold checks for initial Mainnet launch in `packages/stellar/src/wallet.ts`, `packages/stellar/src/sessionWallet.ts`, `packages/stellar/src/errors.ts`, and `apps/studio/src/wallet/WalletContext.tsx`
-- [ ] T123 [P] [US2] Scope R2 storage operations, review storage/uploads, studio sync, and local IndexedDB caches/backups to exact `{ networkId, deploymentEpoch }` with strict pre-mutation rejection of foreign restores in `apps/workspace-service/src/r2.ts`, `apps/workspace-service/src/reviewStorage.ts`, `apps/workspace-service/src/reviewUpload.ts`, `apps/workspace-service/src/studioSync.ts`, `apps/studio/src/orders/db.ts`, `apps/studio/src/timeline/projects.ts`, `apps/studio/src/catalog/mixRecovery.ts`, `apps/studio/src/marketplace/favorites.ts`, `apps/studio/src/workspace/accountSync.ts`, `apps/studio/src/workspace/accountCache.ts`, and `apps/studio/src/workspace/accountOrders.ts`
-- [ ] T124 [US2] Implement explicit two-step Mainnet review/consent checkout UI (integer smallest-unit arithmetic via `apps/studio/src/orders/money.ts`, payout inspection, max fee, max gross debit, mandatory recoverable `.sporder` or account backup readback verification, invalidation on any edit, explicit standing-grant unlisting disclosure) in `apps/studio/src/catalog/LicenseScreen.tsx`, `apps/studio/src/catalog/LicenseFace.tsx`, `apps/studio/src/catalog/OrderSummary.tsx`, and `apps/studio/src/catalog/Delivery.tsx`
-- [ ] T125 [US2] Add labeled network header indicator (`Testnet · Test XLM` vs `Mainnet · Real XLM`), confirmed cross-origin switch modal (saving drafts, clearing session, blocking during unresolved wallet prompt/send, no transferred tokens/IDs/referrer), and consolidated allowlisted explorer URL builders in `apps/studio/src/App.tsx`, `apps/studio/src/HostEntry.tsx`, `packages/ui/src/AppShell.tsx`, `packages/ui/src/Journey.tsx`, and `packages/ui/src/explorer.ts`
-- [ ] T126 [P] [US2] Scope `MusicianDashboard`, `PurchasedLibrary`, campaigns, activity, review links, and exports strictly to the active environment, ensuring review URLs emit the issuing origin and never cross-probe in `apps/studio/src/dashboard/MusicianDashboard.tsx`, `apps/studio/src/dashboard/payouts.ts`, `apps/studio/src/workspace/PurchasedLibrary.tsx`, `apps/studio/src/workspace/Campaigns.tsx`, `apps/studio/src/workspace/Activity.tsx`, `apps/studio/src/workspace/campaignStore.ts`, `apps/studio/src/workspace/ReviewShareModal.tsx`, `apps/verifier/src/ClientReview.tsx`, and `apps/verifier/src/Decision.tsx`
-- [ ] T127 [P] [US2] Verify `apps/verifier/src/landing/Landing.tsx`, `apps/verifier/src/Listening.tsx`, and `apps/verifier/src/DemoChecks.tsx` never pass a Mainnet wallet or live transaction into demo mode and keep `file://` checkout disabled
-- [ ] T128 [P] [US2] Replace fixture `livePolicy`, Studio fixture trust pin, and `reviewEvidence.ts` fixture reads with enrolled `trust_snapshots` rows, require explicit network/file in `crates/verification/examples/checkpoint.rs`, add `--expected-network` / `--mainnet-only` across CLI, WASM, SDK, and verifier UI, and version decision receipts in `apps/workspace-service/src/reviewEvidence.ts`, `crates/verification/src/policy.rs`, `crates/verification/src/approval.rs`, `crates/cli/src/policy.rs`, `crates/cli/src/verify.rs`, `packages/ui/src/receipt.ts`, `sdk/index.d.ts`, `sdk/intake.mjs`, and `apps/verifier/src/Review.tsx`
-- [ ] T129 [P] [US2] Update webhooks (`stemproof/event/2` with `network`, `epoch`, `asset`, `settlementMode`, `pqVerified`, `provenance`) and enforce pilot allowlists plus atomic `pilot_exposure_ledger` caps in `apps/workspace-service/src/webhooks.ts`, `apps/workspace-service/src/catalog.ts`, and `sdk/receiver.mjs`
-- [ ] T130 [US2] Provision isolated Mainnet infrastructure (only after Gate B/C approval): second Vercel project + confirmed `.vercel.app` alias, second Heroku app, empty Mainnet PostgreSQL 17 with `initializeIdentity` bootstrap, second private Cloudflare R2 bucket with bucket-restricted credential, independent Mainnet review-decision signing keypair (`scripts/review-public-key.mjs`), and dated Mainnet validator TOML + signed `trust_snapshots` enrollment recorded in `docs/operations/mainnet-provisioning.md` (new)
-- [ ] T131 [US2] Split frontend packaging and deployment workflows: generate target-specific Vercel configs (rejecting secrets, wrong backend origins, Friendbot, or Testnet RPC in Mainnet builds), keep auto-deploy on `main` Testnet-only, and add manual approval-gated Mainnet promotion + independent rollback job in `scripts/package-vercel.mjs`, `apps/studio/public/_headers`, `scripts/dev.mjs`, `scripts/preview.mjs`, and `.github/workflows/deploy.yml`
-- [ ] T132 [US2] Execute Gates B-F readiness, commercial-hosting check, cost budget approval, dry-run Testnet safety assertions (`scripts/assert-testnet.ps1`, `scripts/deploy-testnet.ps1`), controlled Mainnet deployment/purchase checklist against the frozen v4 contract, and pause/rollback drill recorded in `docs/release/dual-network-gates.md` (new)
+- [X] T116 [P] [US2] Verify Testnet identity in `packages/stellar/src/identity.ts`, `packages/stellar/src/wallet.ts`, `apps/workspace-service/src/config.ts` and `scripts/assert-testnet.ps1`. Test mismatched networks, stale sessions, unknown epochs and foreign backups with disposable data. Require zero unintended signatures, sends or writes.
+- [X] T117 [P] [US2] Compare CLI, browser and SDK findings under the original Testnet trust files in `crates/verification/tests/scope.rs` and `scripts/check-sdk.mjs`. Reject wrong-network or mismatched deployment evidence and preserve historical findings.
+- [X] T118 [P] [US2] Check `apps/verifier/src/Listening.tsx` and `apps/verifier/src/DemoChecks.tsx` for clear historical replay labels. Verify the guided demo and offline files never prompt for a wallet, fund an account or send a transaction.
+- [X] T119 [US2] Check `apps/workspace-service/src/workspace.ts`, `apps/workspace-service/src/hostedReceipts.ts` and `packages/stellar/src/deployment.ts` against the eight rows above. Verify active and recovery-only profiles, fresh capability responses and refusal of unsupported assets or modes without fallback.
+- [X] T120 [US2] Repeat the [interruption rehearsal](../../docs/acceptance/gate-a-recovery.md) on the candidate with controlled Testnet accounts and disposable storage. Check registration, stopped-collector refusal, restart, expired history, missing inputs and exactly-once delivery. Record the actual evidence and limits in `docs/acceptance/gate-a-recovery.md`.
+- [X] T121 [US2] Follow [the rehearsal](quickstart.md#8-testnet-release-rehearsal-us2). Trace a Testnet checkout to three musician payouts and its delivered WAV. Separately compare both historical masters offline, switch the brief and export the client report. Record verified results in `docs/demo/rehearsal.md`.
+- [X] T122 [US2] Reconcile the eight rows and the checkout trace with `README.md` and `docs/release/checklist.md`. Label the tested revision, Testnet contract IDs, transaction hashes, local checks, replay dates, missing evidence and independent review limits. Exclude private inputs and signing material.
 
-**Checkpoint (Gates B-F)**: Dual-network isolation verified on disposable stacks and provisioned infrastructure; Mainnet stays disabled until Gates C-F receive explicit operator approval.
+**Checkpoint**. A reviewer can trace the three payouts and reproduce the offline campaign decision without buying assets. The historical demo remains available even if Testnet is unavailable.
 
 ---
 
@@ -357,11 +357,11 @@
 - [ ] T134 [P] Update `apps/verifier/src/Developers.tsx`, `sdk/intake.mjs`, `sdk/browser.ts`, and `sdk/README.md` with interactive v4 test vectors (`PQ_MATCH`, `ASSET_MATCH`, `MUXED_PAYEE_MATCH`, `DELEGATION_VALID`, `CONFIDENTIAL_MATCH`/`VIEW_KEY_MISSING`, `ZK_PROOF_MATCH`) and verify `node scripts/check-sdk.mjs`
 - [ ] T135 [P] Update `THIRD_PARTY_NOTICES.md`, `scripts/licenses.ps1`, `scripts/browser-notices.ts`, and `scripts/audit-exceptions.json` for newly added dependencies (`ml-dsa 0.1.3`, OpenZeppelin ERC-7984, Circom/Poseidon runtime) and pass dependency/security audit
 - [ ] T136 [P] Add per-network/epoch redacted operational metrics (head lag, policy/TTL margin, registration failures, pending age vs retention, archive lag, queue depth, lease conflicts, proof size, verification errors, fee deviations, access denials) in `apps/workspace-service/src/workspace.ts` and `apps/receipt-service/src/logging.ts`
-- [ ] T137 [P] Verify clean-checkout build, typecheck, lint, unit, contract, SDK, parity, security, coverage, and mutation checks in `.github/workflows/verify.yml` (rejecting Testnet funding paths in Mainnet builds and default Mainnet sends in scripts)
-- [ ] T138 Complete rendered UI review across `320`, `390`, `768`, and `1440 px` viewports in light and dark themes covering EVERY new interactive surface (`PqKeyDialog`, USDC/`W`-address publish & checkout & dashboard, `CampaignSmartAccountDialog` & delegates, Supervisor `x402` budget/quarantine/escalation modal, ERC-7984 toggle & view-key export/dropzone, ZK proof worker & redacted export/report, Mainnet consent modal & cross-origin switch, pending recovery & empty catalog, keyboard focus, screen-reader labels, contrast, zero clipped addresses/fees) saving disposable screenshots in `.local/ui-review/`
+- [ ] T137 [P] Verify clean-checkout build, typecheck, lint, unit, contract, SDK, parity, security, coverage, and mutation checks in `.github/workflows/verify.yml` (rejecting non-Testnet targets and any signing or funding during offline replay)
+- [ ] T138 Complete rendered UI review across `320`, `390`, `768`, and `1440 px` viewports in light and dark themes covering EVERY new interactive surface (`PqKeyDialog`, USDC/`W`-address publish & checkout & dashboard, `CampaignSmartAccountDialog` & delegates, Supervisor `x402` budget/quarantine/escalation modal, ERC-7984 toggle & view-key export/dropzone, ZK proof worker & redacted export/report, Testnet labels, wallet mismatch and replay states, pending recovery & empty catalog, keyboard focus, screen-reader labels, contrast, zero clipped addresses/fees) saving disposable screenshots in `.local/ui-review/`
 - [ ] T139 [P] Run full `specs/stellar-2026-dual-network/quickstart.md` rehearsal including `pnpm demo -Check -Port 5307`, `node scripts/checkout-costs.mjs`, `pnpm test:replay`, `node scripts/check-sdk.mjs`, and `pwsh -NoProfile -File scripts/migrate-fleet.ps1 -DryRun`
 - [ ] T140 [P] Update `README.md`, `PRODUCT.md`, `DESIGN.md`, `SECURITY.md`, `apps/workspace-service/README.md`, `apps/receipt-service/README.md`, `sdk/README.md`, `.env.example`, and `docs/operations/*` strictly reflecting actually deployed/verified capabilities, retention obligations, and standing-grant limitations (preserving historical dated evidence)
-- [ ] T141 Perform final Full Orbit submission & DoraHacks verification audit (public repo, runnable `pnpm demo`, labeled Testnet/Mainnet hashes and contract IDs, trust assumptions, dependency credits, zero emojis, zero secrets, `git status` clean on `main`) recorded in `docs/release/checklist.md`
+- [ ] T141 Perform final Full Orbit submission & DoraHacks verification audit (public repo, runnable `pnpm demo`, labeled Testnet hashes and contract IDs, trust assumptions, dependency credits, zero emojis, zero secrets, `git status` clean on `main`) recorded in `docs/release/checklist.md`
 
 ---
 
@@ -379,8 +379,8 @@
 - **Phase 8 (`US7` · ERC-7984 Confidential)**: Depends on `US4` v4 contract types (private offers only); updates `permissions.ts` (`T093`).
 - **Phase 9 (`US8` · CAP-74/75 ZK Compliance)**: Depends on `US4`/`US7` v4 contract types.
 - **Phase 10 (`US9` · CAP-85/86 Fleet Upgrades)**: Depends on `US4`-`US8` v4 schema stabilization.
-- **Phase 11 (`US2` · Mainnet Dual-Network Split & Gates B-F)**: Depends on Gate A (`US1`) + frozen v4 ABI/policy (`US3`-`US9`) + explicit provisioning (`T130`).
-- **Phase 12 (Polish & Release Gates)**: Depends on all targeted user stories being complete (`T133`-`T141`).
+- **Phase 11 (`US2` · Testnet release rehearsal)** uses the recovery baseline and the supported deployments from US3–US9. Complete T116–T122 before final submission checks.
+- **Phase 12 (Polish & Release Gates)** retains T133–T141. Final submission checks depend on the Phase 11 rehearsal.
 
 ### Parallel Opportunities
 
@@ -388,29 +388,12 @@
 - `US5`: `T068`, `T069` in parallel; `T071`, `T072`, `T073`, `T074`, `T075`, `T079` in parallel after `T070`.
 - `US6`: `T082`, `T083`, `T086` in parallel.
 - `US7`: `T090`, `T091` in parallel; `T093`, `T094`, `T095` in parallel after `T092`.
-- `US8`: `T101`, `T102` in parallel; `T105`, `T106`, `T108` in parallel after `T104`.
-- `US2`: `T116`, `T117`, `T118` in parallel; `T120`, `T121`, `T122`, `T123`, `T126`, `T127`, `T128`, `T129` in parallel.
+- `US8`: `T101`, `T102` in parallel, then `T105`, `T106`, `T107`, `T108` after `T104`.
+- `US2`: Run T116–T118 independently. Check the profiles in T119 before T120–T121 and reconcile the evidence in T122.
 - Polish: `T133`, `T134`, `T135`, `T136`, `T137`, `T139`, `T140` in parallel.
 
----
+## Implementation status
 
-## Implementation Strategy
-
-### Completed (Waves 1-2a)
-- `T001`-`T049` complete (`US1` Gate A live + `US3` `CAP-87` hybrid PQ live on `CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K`).
-
-### Next Waves (Testnet-first -> Mainnet Split -> Release)
-1. Complete `US4` (`T050`-`T067`) — includes shared v4 migration startup, `reconstruct.ts`/`envelope.rs`, `build-contract.ps1`, catalog v4 fields, and `.sporder`/`.spmix` recovery.
-2. Complete `US5` (`T068`-`T081`) — includes Dexie v5 migration safety and `smart_account.ts` bindings.
-3. Complete `US6` (`T082`-`T089`), `US7` (`T090`-`T100`), `US8` (`T101`-`T110`), `US9` (`T111`-`T115`).
-4. Complete `US2` (`T116`-`T132`, Gates B-F + explicit Mainnet provisioning + demo isolation) against the frozen v4 contract ABI.
-5. Complete Phase 12 (`T133`-`T141`, offline HTML + demo snapshot + SDK v4 vectors + notices + CI/mutation/rendered UI review + DoraHacks check).
-
----
-
-## Notes
-
-- Total tasks: **141** (`T001`-`T141`) — **115** `[X]` (`T001`-`T115`), **26** remaining `[ ]` (`US2` `17`, Polish `9`).
-- Task breakdown: Setup `6`, Foundational `10`, `US1` `11`, `US3` `22`, `US4` `18`, `US5` `14`, `US6` `8`, `US7` `11`, `US8` `10`, `US9` `5`, `US2` `17`, Polish `9`.
-- Branch policy: all work remains on `main`; do not create branches or commit without explicit approval.
-- Never run tests or migrations against the production database referenced in `.env`.
+- **Completed checklist entries**. Phases 1–11 record 126 checks, including T100a–T100d. Dated evidence applies to the recorded builds.
+- **Remaining**. Phase 12 retains nine release tasks (T133–T141). T123–T132 are retired to keep the release task IDs stable.
+- **Total**. 135 entries, 126 checked and 9 open. Work on `main` only. Never use the production database from `.env` for tests or rehearsals.

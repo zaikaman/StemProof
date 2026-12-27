@@ -1183,6 +1183,20 @@ describe('R1 payment recovery reproduction', () => {
         archivedSorobanEntries: [], fresh: purchase.items.map(() => false),
         digest: saved.digest, profile: profile.epoch,
       }
+      const sign = vi.spyOn(wallet, 'signMessage')
+      await expect(lockCheckout(profile, { ...purchase, asset: 'unsupported' }, candidate, wallet, saved.ids)).rejects.toThrow()
+      const path = profile === CATALOG ? '/api/v3/capabilities' : '/api/v2/capabilities'
+      const caps = await (await ws.routeRequest(path)).json()
+      for (const change of [{ activeEpoch: 'unknown' }, { readiness: { checkout: false } }, { networkId: 'ff'.repeat(32) }]) {
+        vi.stubGlobal('fetch', async () => Response.json({ ...caps, ...change }))
+        await expect(lockCheckout(profile, purchase, candidate, wallet, saved.ids)).rejects.toThrow('unavailable')
+      }
+      vi.stubGlobal('fetch', async () => Response.json({ ...caps, features: { muxedWPayees: false } }))
+      const muxed = { ...purchase, items: purchase.items.map(item => ({ ...item, payeeMuxId: '70001' })) }
+      await expect(lockCheckout(profile, muxed, candidate, wallet, saved.ids)).rejects.toThrow('settlement terms')
+      vi.stubGlobal('fetch', ws.routeRequest)
+      expect(sign).not.toHaveBeenCalled()
+      expect(await ws.sql`select state from checkout_intents`).toHaveLength(0)
       const beginSend = await lockCheckout(profile, purchase, candidate, wallet, saved.ids)
       const state = async () => (await ws.sql`select state from checkout_intents where payer=${wallet.account}`)[0]?.state
       expect(await state()).toBe('signing')

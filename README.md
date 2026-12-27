@@ -204,6 +204,8 @@ The [receiver example](sdk/receiver.mjs) authenticates the timestamp and origina
 
 ## Stellar Testnet evidence
 
+**27 December 2026 rehearsal.** On local `main` at `1708049` with uncommitted Phase 11 changes, the [interrupted checkout](docs/acceptance/gate-a-recovery.md) paid three musicians 1, 2 and 3 test XLM at ledger 6469604. [Check the transaction](https://horizon-testnet.stellar.org/transactions/02d9a403f93bb185de0a22265087cf02329bfcad25c264fb54d750a62b2f0447) and compare the balances. A [separate Studio purchase](docs/demo/rehearsal.md) reached verified delivery at ledger 6469674. The [eight-capability checklist](docs/release/checklist.md) distinguishes earlier Testnet contracts, local checks and review limits. The public demo replays the December 18 purchases offline.
+
 [Replay the confidential checkout](docs/acceptance/zk-confidential.md) to verify a negotiated Testnet payout with a scoped opening. This experimental single-recording flow uses encrypted offers and UltraHonk ZK. Wallets remain public. The three-musician demo below uses public XLM payments.
 
 ### Follow one checkout to three musicians
@@ -248,7 +250,8 @@ All rows below are successful **Stellar Testnet** transactions from December 202
 
 | Protocol 30 checkout | Soroban contract ID |
 | --- | --- |
-| [Current Studio · standing and private offers](fixtures/trust/private-deployment.json) | `CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7` |
+| [Studio · unified v4](packages/stellar/src/deployment.ts) | `CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ` |
+| [Archived standing and private offers](fixtures/trust/private-deployment.json) | `CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7` |
 | [Archived multitrack](packages/stellar/src/deployment.ts) | `CCEHMZDJYBGYIRV2BFAUZKR43BGLH2RLWT4VQHDVMCJ6IX6BHJHBDJKF` |
 | [Guided pair and self-owned drums](fixtures/trust/deployment.json) | `CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ` |
 

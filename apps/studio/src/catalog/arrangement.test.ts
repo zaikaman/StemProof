@@ -159,6 +159,7 @@ vi.mock('../../../../packages/stellar/src/permission', async (importOriginal) =>
   return { ...actual, privateLicense: (...args: unknown[]) => mocks.privateLicense(...args) }
 })
 vi.mock('../../../../packages/stellar/src/deployment', () => ({
+  arrangementApi: () => '/api/v3/',
   arrangementProfile: () => ({ networkId: 'net', checkout: 'checkout', nativeSac: 'sac', epoch: 'profile' }),
   CATALOG: { minLicenses: 1, maxLicenses: 16, networkId: 'net', checkout: 'checkout', nativeSac: 'sac', epoch: 'profile' },
   ARRANGEMENT: { minLicenses: 1, maxLicenses: 16, networkId: 'net', checkout: 'checkout', nativeSac: 'sac', epoch: 'profile' },

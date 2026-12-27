@@ -1064,18 +1064,26 @@ fn settlement_verify_licenses_detail_accepts_live_testnet_x402_delegation() {
         inline_pq_keys: Vec::new(),
     };
     let validators = include_bytes!("../../../fixtures/trust/validators.toml");
+    let pins: serde_json::Value =
+        serde_json::from_str(include_str!("../src/testnet.json")).unwrap();
+    let deployment = pins
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|pin| pin[0] == challenge["epoch"] && pin[1] == challenge["checkout"])
+        .unwrap();
     let policy_json = serde_json::json!({
         "schema": "stemproof/policy/2",
         "policyId": "24".repeat(32),
         "issuedAt": "1",
         "networkPassphrase": externalize_core::Network::TESTNET,
         "epoch": challenge["epoch"],
-        "firstLedger": 1,
+        "firstLedger": deployment[3],
         "lastLedger": ledger,
         "protocol": 30,
         "nativeSac": challenge["asset"],
         "checkout": challenge["checkout"],
-        "deploymentWasmHash": "ab".repeat(32),
+        "deploymentWasmHash": deployment[2],
         "validatorFileSha256": hex::encode(Sha256::digest(validators)),
         "allowedAssets": [challenge["asset"]],
         "signers": [],
@@ -1101,12 +1109,12 @@ fn settlement_verify_licenses_detail_accepts_live_testnet_x402_delegation() {
         "issuedAt": "1",
         "networkPassphrase": externalize_core::Network::TESTNET,
         "epoch": challenge["epoch"],
-        "firstLedger": 1,
+        "firstLedger": deployment[3],
         "lastLedger": ledger,
         "protocol": 30,
         "nativeSac": challenge["asset"],
         "checkout": challenge["checkout"],
-        "deploymentWasmHash": "ab".repeat(32),
+        "deploymentWasmHash": deployment[2],
         "validatorFileSha256": hex::encode(Sha256::digest(validators)),
         "allowedAssets": [challenge["asset"]],
         "signers": [],

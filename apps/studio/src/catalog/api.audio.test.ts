@@ -62,6 +62,7 @@ function setLocation(protocol: string, hostname = 'localhost') {
 }
 
 const capabilitiesBody = {
+  network: TESTNET.network, networkId: TESTNET.networkId, nativeSac: TESTNET.nativeSac,
   profile: TESTNET.epoch,
   checkout: TESTNET.checkout,
   deploymentWasmHash: TESTNET.deploymentWasmHash,

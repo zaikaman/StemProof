@@ -1,3 +1,39 @@
+# Phase 11 · Testnet evidence reviewed 27 December 2026
+
+**Local source.** [Public main at 1708049](https://github.com/zaikaman/StemProof/tree/17080491719ec9e713f1f1b25b6cf000f2f7e3f9) plus uncommitted Phase 11 changes. The linked commit alone excludes these changes. No release, hosted build of these edits, independent audit or live upgrade is claimed.
+
+## Reproduce the decision
+
+1. Run [`pnpm demo`](../../README.md#how-to-run) for the packaged historical replay. For the rebuilt verifier, follow the [offline rehearsal](../demo/rehearsal.md). The two December 18 purchases have identical PCM and different campaign rights. Switch the independent brief to change which file passes. Retain both payment results and export the matching client summary.
+2. Check the [interrupted purchase](../acceptance/gate-a-recovery.md) on `testnet-p30-20261227-v4`, contract `CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ`, WASM SHA-256 `88c94ea22e54eed12efaff605e7ac0c49fd7d917258c8700ceb61dac66e60449`. Transaction `02d9a403f93bb185de0a22265087cf02329bfcad25c264fb54d750a62b2f0447` at ledger 6469604 paid 1, 2 and 3 test XLM. The separate [Studio delivery](../demo/rehearsal.md) used `d31231a7a0e43bb7a67390d7ffda2bf714fda3d53f153189b56e0331b0e38181` at ledger 6469674. Neither new delivery is a public fixture.
+3. Compare each operation below with its own contract and [deployment registry](../../packages/stellar/src/deployment.ts). Horizon returned successful operations for the listed historical transactions. Dates are ledger dates in UTC, which can differ from local rehearsal dates. Testnet history can expire. An operation record alone cannot establish offline verification, current readiness or key custody.
+
+## Eight capabilities
+
+All transaction links identify **earlier Stellar Testnet runs**. The last column describes local checks and evidence boundaries on December 27. The two USDC rows share one purchase.
+
+| Capability | Earlier contract | December 2026 · ledger · transaction | Local check and limit |
+| --- | --- | --- | --- |
+| [Hybrid signatures](../acceptance/cap87-pq.md) | `CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K` | 25 · [6441039 · d00a65a4](https://horizon-testnet.stellar.org/transactions/d00a65a4bcb661664cffe399ef580cac78c4b17ff4c845b4ec7f962dbfd699d6/operations) | Registered and inline keys in one checkout. Local tests bind the key and grant and verify hybrid editions separately. |
+| [USDC](../acceptance/usdc-cap84.md) | `CD4T5LJQRQHRWQOW23S3JLBNTAPEVG7B4QUICHUWGGRS4DWREY3G7CW3` | 26 · [6447218 · 9e96296c](https://horizon-testnet.stellar.org/transactions/9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028/operations) | Three payments of 10,000 units each on `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. Fee of 146,192 test XLM stroops. This used the raw-digest pilot before the SEP-53 deployment. |
+| [Multiplexed treasury](../acceptance/usdc-cap84.md) | Same treasury and checkout as the USDC row | 26 · [6447218 · 9e96296c](https://horizon-testnet.stellar.org/transactions/9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028/operations) | Full routing IDs 70001, 70002 and 70003. Local verification rejects an altered ID. |
+| [Passkeys](../acceptance/cap71-smart-account.md) | `CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V` | 26 · [6448917 · c8051778](https://horizon-testnet.stellar.org/transactions/c8051778fb7861d05c1c8d7b7572958f0402ff57100a57f81fb9c7c7fffd766c/operations) | Delegated spend of 10 out of 15 test XLM. Local contract tests reject revoked, expired and over-budget authority. |
+| [Supervisor](../acceptance/x402-agent-pay.md) | Same checkout as the passkey row, different account and order | 26 · [6452995 · 7710705d](https://horizon-testnet.stellar.org/transactions/7710705dec3d7fd211361d4ead9624fb50970cc28f3613ae1166f1ea2a0f8358/operations) | Three payments of 2 test XLM. Local tests check receipt acceptance, quarantine and human approval boundaries. |
+| [Confidential payment](../acceptance/zk-confidential.md) | `CCXCWODGGUFHJMBGWBSRUGWXDE7EZWWIIMLPGRJEAIMWDKJ5W5SL4YBK` | 26 · [6457438 · 34e6cfb0](https://horizon-testnet.stellar.org/transactions/34e6cfb037801096010da35a8f5dbd5b0e0bfa14f0e6c57fb875dd418fdb6369/operations) | This payment's opening stays private. The separate demo receipt covers matching, missing and incorrect keys. Wallets remain public. The integration is experimental. |
+| [ZK compliance](../acceptance/zk-compliance.md) | `CATWQBQ4RZPFKSDQYJHZRY2Z5LVYKIIDOI3UERZFLQBQVB75RQ2G2EGK` | 26 · [6458143 · 0be318a8](https://horizon-testnet.stellar.org/transactions/0be318a893d04d86a18a5f303dd6dec57fbf0eda5f454aee4398965f1cc88674/operations) | The redacted export matches the prior commitment and rejects a different brief. Groth16 used a single-operator setup without an independent ceremony. |
+| [Governed upgrades](../operations/fleet-upgrades.md) | `CDBPXTZ4PSMPJ5RTN4B4EDABXF4DTS2DHPX5WPZ3IVQARLSBUAIS77LH` | 27 · [6464265 · fb220798](https://horizon-testnet.stellar.org/transactions/fb22079831b1c718e66f821f250ed4d87fcfc276bc2fcf124dfc66ad84d3d52b/operations) | Isolated historical fleet. Local dry run checked three orders, three PQ keys, three verification keys, replay and archived reports. Rollback ran only on the disposable host. |
+
+## Local release checks
+
+- Verify identity and readiness before signing. The workspace restricts historical catalog routes to recovery. The two confidential pilots use their own evidence format. The seeded unified workspace advertises all eight features. A stopped collector refuses registration. Unknown epochs, stale sessions, unsupported assets and foreign order backups are covered by negative tests.
+- Compare the CLI, WASM and packed SDK under the original policy and validator pins. The 59 adversarial reports agreed. Replay the older quote-format delivery with its original verifier as described in the [fleet instructions](../operations/fleet-upgrades.md).
+- The Windows build, type checks, lint, Rust checks, 867 Vitest cases, 53 WASM exports, disposable workspace tests and isolated collector restart passed. After timeouts during concurrent runs, the isolated Chromium run passed 93 cases with zero skips or flaky results. A clean export of the packaged demo verified 139 files and 83 previews.
+- The security scans reported no findings. The license check found texts for every emitted browser package and WASM dependency. Ten npm records outside the browser bundles lacked local texts.
+- The [verification](https://github.com/zaikaman/StemProof/actions/runs/52098250382) and [deployment](https://github.com/zaikaman/StemProof/actions/runs/52099158951) on GitHub passed for the base commit only. The live purchases preceded final recovery routing and import validation adjustments. Those changes were checked locally without repeating the payments.
+- Keep [Phase 12](../../specs/stellar-2026-dual-network/tasks.md#phase-12-polish-cross-cutting-hardening--release-gates) separate. A local rehearsal does not establish a hosted deployment, final submission or independent review.
+
+---
+
 # Local candidate • 15 December 2026
 
 > Historical release snapshot for the 15 December candidate. Its blocked status and artifact hashes do not describe the current main branch. See the [current README](../../README.md) and [Marketplace rehearsal](../../specs/marketplace-platform/quickstart.md) for the product and reproducible checks.

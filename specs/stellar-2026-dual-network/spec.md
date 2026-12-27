@@ -1,9 +1,8 @@
-# Feature Specification: StemProof 2026 Stellar Capabilities and Dual-Network Platform
+# Feature Specification: StemProof 2026 on Stellar Testnet
 
 **Working Branch**: `main`
 **Created**: 2026-12-25
-**Status**: Ready for Implementation
-**Input**: Merge the unfinished dual-network and payment-recovery plan (`specs/dual-network/plan.md`) with all recommended 2026 Stellar capabilities: quantum-resistant hybrid licensing signatures, USD-pegged stablecoin settlement, label/publisher multiplexed treasury payout routing, campaign-scoped passkey smart accounts with delegated spending, bounded autonomous procurement for the music assistant, confidential negotiated payout amounts with auditor view keys, zero-knowledge private campaign compliance verification, and governed contract fleet upgrades with state continuity.
+**Scope**: Stellar Testnet only. Use the existing app and test assets for all eight capabilities. The demo, development, verification and submission require **zero real XLM or USDC**. Test assets have no cash value.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -11,7 +10,7 @@
 
 A producer approves a licensed music checkout on the existing test network, and the browser tab closes or loses connectivity right after broadcast and before the catalog records the sale. When the producer reopens the app—even after recent network transaction history has expired—the system locates the already settled payment using the durable pre-send record and archived proof, registers the sale once, unlocks the lossless originals, and completes offline-verifiable delivery without ever asking the producer to pay again.
 
-**Why this priority**: Preventing double charges and stranded paid purchases is a hard prerequisite before enabling any real-money network or expanding settlement capabilities.
+**Why this priority**: A producer needs to recover the paid order and its evidence after an interruption without a second payment.
 
 **Independent Test**: Run a controlled purchase where the browser closes immediately after submission, the catalog remains empty, the collector captures the transaction and later restarts, and recent transaction history becomes unavailable. Reopen with the payer's local journal and confirm exactly one send, one sale record, one confirmation notification, unlocked originals, and a passing offline verification report. Also stop the receipt collector before signing and verify zero transactions are sent.
 
@@ -24,21 +23,21 @@ A producer approves a licensed music checkout on the existing test network, and 
 
 ---
 
-### User Story 2 - Isolated Testnet and Mainnet Environments with Explicit Real-Money Consent (Priority: P1)
+### User Story 2 - Testnet checkout and verifiable delivery (Priority: P1)
 
-Producers, musicians, and clients use separate, clearly labeled Testnet and Mainnet web sites backed by isolated databases, file storage, receipt collectors, credentials, and review links. Mainnet starts read-only with real-money writes disabled until every release gate passes. Moving between networks requires explicit confirmation, preserves unsaved work, never carries private tokens or wallet sessions across sites, and rejects any swapped credentials, wallets, orders, listings, backups, or proofs.
+Musicians, producers and reviewers use one Testnet site. A producer sees the test asset, campaign, license terms, payees and fee before signing. A reviewer can tell a new Testnet purchase from a replay of an earlier purchase and can verify the delivered file offline.
 
-**Why this priority**: Mixing test assets with real funds or leaking test entitlements into real deliveries would destroy financial safety and audit trust.
+**Why this priority**: A judge must be able to trace the payment and identify the right file for a client without buying tokens, trusting the producer or needing a wallet for replay.
 
-**Independent Test**: Deploy or run two isolated environments side by side with the same external wallet address on both. Attempt to reuse a Testnet listing, session challenge, review link, project backup, receipt job, or settlement proof against Mainnet (and vice versa). Confirm zero foreign writes, payouts, or downloads, verify explicit Mainnet real-money review disclosures before signing, and confirm pausing or rolling back one environment leaves the other and offline verification unaffected.
+**Independent Test**: Follow the [Testnet rehearsal](quickstart.md). Trace one checkout to three musicians. Replay two previously purchased masters with identical audio offline. Change only the independent campaign brief and verify that the accepted master changes while both payment findings stay valid.
 
-**Acceptance Scenarios**:
+**Acceptance Scenarios**
 
-1. **Given** a user visits the Testnet site, **When** they open the network switch control to go to Mainnet, **Then** they must explicitly confirm entry into a separate real-money environment, unsaved work is saved or warns before leaving, and the destination loads disconnected with no private data transferred.
-2. **Given** a producer prepares a Mainnet checkout, **When** they review the final approval screen, **Then** the screen displays network, payer, payout destinations, recording prices, per-musician totals, campaign, recipient, rights, UTC validity window, maximum fee, and maximum gross debit, and invalidates approval if any single input changes.
-3. **Given** a user tries to use a browser-local demo wallet, test faucet, or fixture key on Mainnet, **When** connecting or signing, **Then** the action is blocked across the interface, wallet layer, and backend.
-4. **Given** an automated verifier or client specifies Mainnet-only acceptance, **When** a genuine Testnet delivery is submitted, **Then** the verifier refuses acceptance while preserving the historical Testnet report accurately.
-5. **Given** Mainnet writes have not been explicitly enabled, **When** a user visits the Mainnet site, **Then** browsing and independent offline verification work while publishing, payment intents, and signing remain disabled.
+1. **Given** a new visitor, **when** they open the guided example, **then** they see historical Testnet evidence without a signing prompt, funding request or transaction.
+2. **Given** a live Testnet checkout, **when** the producer reviews the order, **then** the app shows the campaign, recipient, rights, license window, test asset, musician totals, routing details where applicable, fee and maximum debit. Edits invalidate the quote.
+3. **Given** an unsupported network, wallet change or unknown deployment, **when** an action is requested, **then** the app stops before signing or sending, preserves the draft and explains the mismatch.
+4. **Given** an earlier purchase, **when** a supported deployment changes or a receipt service is unavailable, **then** saved evidence still verifies offline with its original trust files. Pending orders remain recoverable without another charge.
+5. **Given** an optional feature, **when** its Testnet deployment lacks the required capability, **then** refuse that operation without changing asset, payer or settlement mode.
 
 ---
 
@@ -61,11 +60,11 @@ A musician publishes a recording grant and a producer signs a final commercial e
 
 ### User Story 4 - Stablecoin Licensing Settlement and Label/Publisher Treasury Routing (Priority: P1)
 
-A commercial studio budgets and pays musicians in an approved USD-pegged stablecoin alongside the native currency option, while a label, publisher, or performance-rights organization receives payouts at a single multiplexed contract treasury address that attributes funds to the right catalog track or campaign without deploying a separate wallet per artist.
+A studio rehearses a checkout in Testnet USDC or test XLM. A label can use one treasury contract and route payouts to individual tracks or campaigns by routing ID.
 
-**Why this priority**: Commercial production teams think in stable USD budgets and frequently pay labels or publishers rather than individual solo wallets.
+**Why this priority**. A producer needs to reconcile each payout in the correct asset. A label needs to attribute it to the right recording.
 
-**Independent Test**: Publish recordings priced in the approved USD-pegged stablecoin (including one routed to a multiplexed treasury destination) and complete an atomic multi-party checkout. Verify every payout settles in the exact declared asset and destination, confirm fresh-account creation rules stay restricted to native currency classic accounts, and confirm offline verification checks the asset and multiplexed destination strictly.
+**Independent Test**: Publish recordings priced in Testnet USDC (including one routed to a multiplexed treasury destination) and complete an atomic multi-party checkout. Verify every payout settles in the exact declared asset and destination, confirm fresh-account creation rules stay restricted to native currency classic accounts, and confirm offline verification checks the asset and multiplexed destination strictly.
 
 **Acceptance Scenarios**:
 
@@ -166,8 +165,8 @@ When a protocol revision or verified bug fix requires updating the checkout cont
 - Unfunded classic account receiving a native currency payment vs a stablecoin payment vs a multiplexed treasury contract address.
 - 16 distinct recordings in one checkout with hybrid post-quantum signatures (both registered and worst-case inline fallback), duplicate sources, repeated payees, and self-owned zero-price slots.
 - Rotated, revoked, malformed, or cross-variant post-quantum keys and signatures; oversized context strings; hex-in-JSON manifest bloat.
-- Network-mixing attempts across passphrases, network identifiers, assets, checkout addresses, deployment epochs, trust policies, validators, endpoints, archives, listings, permissions, nonces, sessions, review tokens, backups, receipts, and proofs—including when the same wallet address exists on both networks.
-- Compromised or swapped database, storage bucket, or collector credentials; full Testnet collector queue while Mainnet runs; Testnet rollback while Mainnet serves requests.
+- A wallet changes network after a quote, an endpoint reports the wrong passphrase, or a known wallet presents a listing, challenge, receipt or backup from an unrelated deployment.
+- A database, bucket or collector has the wrong identity. An archive backlog blocks recent captures or the collector stops during delivery.
 - Smart-account delegation used past expiry, above cumulative spend cap, on an unlisted contract, after revocation, or replayed onto another smart account.
 - Automated music assistant receiving a payment challenge above budget, receiving a tampered or incomplete audio file, or being asked to accept a private offer without human approval.
 - Confidential transfer missing its view key (must report unknown, never fail or pass), carrying the wrong view key (must report fail), or carrying an altered commitment proof.
@@ -186,17 +185,17 @@ When a protocol revision or verified bug fix requires updating the checkout cont
 - **FR-004**: System MUST handle fee-bump wrapped transactions during reconciliation and offline verification by authenticating outer inclusion alongside the exact inner payment, events, payer, and fee payer.
 - **FR-005**: System MUST align transaction time-bound expiry checks consistently across client simulation, reconciliation, and offline verification to match ledger acceptance semantics, and MUST require a trusted post-expiry ledger and conclusive absence check before declaring an attempt unpaid.
 - **FR-006**: System MUST enforce a single immutable network and deployment epoch identity across every frontend build, backend service, database, object bucket, receipt collector, signer, session challenge, review link, webhook, and backup, failing closed on any mismatch or unrecognized profile.
-- **FR-007**: System MUST keep Testnet and Mainnet hosted on separate stable origins with separate databases, private file buckets, collector queues, credentials, and review-signing keys, and MUST separate schema migrations from Testnet-only seed/demo data.
+- **FR-007**: Reuse the existing Testnet site, service, database, storage and collector. Keep schema migration separate from demo data and all test harnesses isolated from live data.
 - **FR-008**: System MUST verify read-only environment identity records on database and storage targets before executing migrations, seeds, pruning, job claims, or webhook dispatches.
-- **FR-009**: System MUST restrict browser-local demo wallets, automatic test funding, and fixture keys strictly to Testnet and block them inside both UI and underlying wallet/backend operations on Mainnet.
+- **FR-009**: Permit session wallets and automatic test funding only on verified Testnet. Never use published fixture keys for new signatures.
 - **FR-010**: System MUST split checkout into prepare, review, and submit stages using integer smallest-unit arithmetic and explicit per-network fee policies (inclusion, resource, combined fee, reserve, liabilities, sponsorship, max gross debit), invalidating approval whenever any reviewed field changes.
-- **FR-011**: System MUST require explicit user confirmation before entering Mainnet, preserve unsaved drafts on network switching, navigate cleanly with no transferred credentials or private state, and start Mainnet disconnected with writes disabled until release gates pass.
-- **FR-012**: System MUST require verified recoverable backup of private inputs before Mainnet broadcast and MUST require independently verified settlement before granting Mainnet original access or emitting confirmed payment events.
+- **FR-011**: Keep Testnet visible alongside wallet and payment information. Preserve drafts and invalidate pending quotes if the account or network changes. Never offer a network switch.
+- **FR-012**: Preserve private recovery inputs before broadcast and require verified settlement before unlocking originals or reporting a confirmed payment.
 - **FR-013**: System MUST support scoped, single-use, domain-bound message challenges incorporating origin, network, deployment, wallet, action, resource/payload digest, nonce identifier, nonce, and expiry, moving signature-bearing payloads out of URL query strings.
-- **FR-014**: System MUST support automated Mainnet promotion strictly via explicit manual approval with dry-run defaults, separate deployment credentials, and independent rollback without changing stable hostnames or pointing Mainnet at Testnet.
-- **FR-015**: System MUST enforce per-environment readiness states (read, publish, checkout, recovery), pilot allowlists, and atomic per-order, fee, daily, and aggregate exposure caps.
-- **FR-016**: System MUST surface verified network, epoch, checkout, asset, policy fingerprint, transaction hash, ledger, close time, and transfers consistently across browser, offline HTML, CLI, PDF, SDK, intake, and webhooks, and support an explicit expected-network / Mainnet-only verification flag.
-- **FR-017**: System MUST prove representative public-ledger proof extraction capacity and worst-case protocol bounds before enabling Mainnet deployments, keeping proof, evidence, WAV, manifest, and review sizes within documented limits.
+- **FR-014**: Restrict release automation to the existing Testnet targets. Reject conflicting or unrecognized deployment settings before writing data or signing.
+- **FR-015**: Report readiness for browsing, publishing, checkout and recovery per Testnet deployment. Keep historical profiles available for verification without enabling new purchases on retired contracts.
+- **FR-016**: Identify the verified Testnet deployment, checkout, asset, policy, transaction, ledger, close time and transfers across reports and integrations. Refuse evidence from an unsupported network.
+- **FR-017**: Check receipt capture and protocol limits against representative Testnet evidence for all supported modes. Keep proofs, manifests, WAVs and review packages within documented limits.
 - **FR-018**: System MUST support hybrid classical and NIST-standardized post-quantum signatures (security category 2, domain-separated context strings) on recording grants, private offers, and commercial editions, keeping classical wallet payout binding intact.
 - **FR-019**: System MUST provide an immutable, owner-authenticated, proof-of-possession post-quantum key registry on-chain supporting safe key rotation via content-addressed key identifiers, plus a deduplicated inline-key fallback for unfunded first-time musicians.
 - **FR-020**: System MUST generate and verify post-quantum signatures using the exact same audited algorithm implementation across on-chain checks, browser signing, native CLI, browser verifier, and offline SDK, storing large keys and signatures in bounded binary evidence tables so JSON manifests remain within strict size limits.
@@ -217,18 +216,18 @@ When a protocol revision or verified bug fix requires updating the checkout cont
 - **FR-035**: System MUST pin zero-knowledge verifying keys explicitly inside deployment policies and reject forged, replayed, or public-input-mismatched proofs both on-chain and offline.
 - **FR-036**: System MUST provide a governed, atomic contract fleet upgrade and state migration path that requires explicit operator approval, dry-run verification, and preserves all historical order markers and registered post-quantum keys intact.
 - **FR-037**: System MUST preserve independent offline verification of all historical epochs against their original dated policy snapshots and validator sets even after subsequent upgrades.
-- **FR-038**: System MUST maintain complete negative test coverage across network mixing, payment interruption, environment isolation, quantum signature tampering, stablecoin/routing mismatch, delegation abuse, agent guardrail breach, missing/wrong view keys, forged zero-knowledge proofs, and aborted migrations.
+- **FR-038**: System MUST maintain complete negative test coverage across network and deployment mismatch, payment interruption, storage isolation, quantum signature tampering, stablecoin/routing mismatch, delegation abuse, agent guardrail breach, missing/wrong view keys, forged zero-knowledge proofs, and aborted migrations.
 - **FR-039**: System MUST preserve the existing Testnet guided two-master comparison demo, historical fixtures, and offline-only standalone verifier behavior with zero required network calls during offline review.
 - **FR-040**: System MUST disclose clearly before signing that unlisting a stem or pausing the app cannot recall distributed signatures or reverse ledger payments, and that cryptographic verification does not constitute legal copyright advice.
 - **FR-041**: System MUST maintain clean rendered responsiveness across 320, 390, 768, and 1440 px viewports in both light and dark themes with keyboard accessibility, screen-reader labels, contrast, and unclipped payout addresses and fees.
 - **FR-042**: System MUST track operational health per network and epoch (head lag, policy/TTL margin, registration failures, pending age vs retention, archive lag, queue depth, lease conflicts, proof sizes, verification errors, fee deviations, and access denials) using redacted opaque identifiers.
 - **FR-043**: System MUST publish clear retention, backup, and user recovery obligations for captured and uncaptured jobs, keeping paid and disputed records recoverable throughout the committed retention interval.
-- **FR-044**: System MUST keep all automated scripts, demo tools, and fixture generators pinned to Testnet unless explicitly invoked through the protected manual Mainnet workflow, failing closed against accidental public-network inputs.
-- **FR-045**: System MUST enforce Gate A (Testnet recovery release) before splitting environments, and Gates B through F (isolated environments, read-only public audit, controlled deployment, controlled purchase, general availability) before opening Mainnet writes to the public.
+- **FR-044**: Pin all scripts, funding, signing, contract deployment and transaction submission to Testnet. Keep offline replay disconnected.
+- **FR-045**: Separate new Testnet activity, historical replay and local simulations in every release claim. Provide the relevant contract IDs, transaction hashes or reproducible local checks. Disclose partial coverage and audit limitations.
 
 ### Key Entities
 
-- **Network Environment**: Immutable configuration defining network identity (Testnet or Mainnet), origin, allowed wallets, fee policy, explorer links, and readiness flags.
+- **Testnet configuration**: The approved origin, network identity, wallet options, fee policy, explorer and available deployments.
 - **Deployment Epoch**: Immutable contract deployment record linking network, contract identifier, executable fingerprint, settlement asset allowlist, supported capabilities (PQ, stablecoin, multiplexed routing, confidential, ZK, upgrades), first ledger, and status (active or recovery-only).
 - **Trust Policy Snapshot**: Dated, independently distributed verification policy binding validator set, deployment epoch, ledger coverage range, post-quantum policy, asset allowlist, confidential token pin, and zero-knowledge verifying key pin.
 - **Checkout Intent & Payment Journal**: Monotonic local and server record tracking payer, order ID, order digest, expected transaction hash, sequence, bounds, backup confirmation, receipt job status, and reconciliation state.
@@ -246,8 +245,8 @@ When a protocol revision or verified bug fix requires updating the checkout cont
 ### Measurable Outcomes
 
 - **SC-001**: 100% of simulated interruption tests (tab close before order insert, collector restart, expired recent RPC history) recover the settled purchase exactly once with zero duplicate sends, zero duplicate sales, and exit-0 offline verification when durable capture and private inputs exist.
-- **SC-002**: 100% of network-mixing and credential-swap negative tests (across Testnet/Mainnet origins, wallets, nonces, sessions, review links, backups, buckets, databases, collectors, and proofs) fail closed with zero foreign writes, payouts, or data leaks.
-- **SC-003**: Stopping, saturating, or rolling back one environment produces 0% downtime and 0% error leakage on the other environment and on standalone offline verification.
+- **SC-002**: All wrong-network, unknown-deployment and identity mismatch cases stop before unauthorized signatures, sends, writes or downloads.
+- **SC-003**: With the site and collector offline, both archived purchases verify under their original policies. Switching the brief reverses the accepted master without changing either payment finding.
 - **SC-004**: 16-license hybrid classical + post-quantum checkouts stay below 50% of network transaction size limits with registered keys (~63 KB vs 132 KB) and below 65% in worst-case all-inline unfunded onboarding (~84 KB vs 132 KB), while JSON manifests remain under 128 KiB.
 - **SC-005**: 100% of native CLI, browser verifier, and embedded SDK verification runs produce identical verdicts and reason codes across classic, hybrid PQ, stablecoin, multiplexed treasury, delegated smart-account, confidential, and ZK test matrices.
 - **SC-006**: 100% of fresh-account payout tests succeed for qualifying native-currency classic accounts and fail closed in preflight for underfunded stablecoin payouts to non-existent accounts.
@@ -258,14 +257,14 @@ When a protocol revision or verified bug fix requires updating the checkout cont
 - **SC-011**: Governed contract fleet upgrade rehearsals retain 100% of prior settled order markers, registered post-quantum keys, replay protection, and historical offline proof validity across pre- and post-upgrade epochs.
 - **SC-012**: Clean-checkout automated build, typecheck, lint, unit, contract, parity, browser, security, and local demo checks pass with zero skipped required checks and zero regressions to the existing Testnet two-master guided demo.
 - **SC-013**: All critical user journeys pass visual and accessibility review across 320, 390, 768, and 1440 px viewports in light and dark themes with zero clipped addresses, obscured fees, or broken focus traps.
+- **SC-014**: Each of the eight capabilities in the [Testnet checklist](tasks.md#testnet-evidence) has a reproducible check, its evidence source and any limits on what the check demonstrates.
 
 ## Assumptions
 
-- **Release gating**: Gate A (Testnet payment recovery) completes and ships before splitting Testnet and Mainnet environments. Mainnet writes remain disabled until Gates B–F pass with explicit operator approval and budget authorization.
-- **Phased Mainnet enablement**: Initial Mainnet launch uses reviewed classic account signing and native currency (per the original dual-network safety baseline); stablecoin settlement, multiplexed treasury routing, passkey smart accounts, automated agent rails, confidential tokens, ZK compliance proofs, and governed fleet upgrades activate incrementally per epoch only after their individual audit and resource-budget gates pass.
+- **Release boundary**. Retain the Testnet recovery baseline, validate the existing feature deployments and complete the offline rehearsal. No additional production stack, commercial launch or purchase of assets is required.
+- **Proof scope**. Confidential transfers and campaign compliance remain available on their supported Testnet deployments. Preserve their separate review limitations and refuse unsupported combinations without silently disclosing a private amount.
 - **Existing production data safety**: The existing Testnet database and historical fixtures remain intact; all schema changes are strictly additive, and zero destructive operations run against live data.
 - **No external third-party custody assumptions**: Post-quantum signing uses locally generated, passphrase-backed encrypted keys bound to the user's wallet until browser wallets ship native post-quantum signing support.
 - **No legal-advice overstatement**: Signatures, confidential proofs, and ZK proofs confirm cryptographic authorization, payment settlement, and policy compliance only; they do not establish legal copyright ownership or detect uncleared third-party samples inside source audio.
-- **Public budget ceiling**: No Mainnet funds are spent without an explicitly approved cost ceiling covering reserves, fees, deployment, rent, maintenance, planned payouts, and hosting plans permitting commercial activity.
-- **Preservation of existing plans**: The original `specs/dual-network/plan.md` remains in the repository as historical reference and is absorbed and superseded by this unified specification and plan.
+- **Evidence and cost**. Use project-controlled Testnet wallets and test assets for live rehearsals. Verification of the historical example requires no funds, wallet or network connection.
 - **No cross-chain bridges or RWA yield assets**: Out of scope by design because they do not address music licensing, settlement proof, or offline verification needs.

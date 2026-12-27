@@ -1,5 +1,44 @@
 # Gate A Acceptance Record: Crash-Safe Payment Recovery (US1 / R1-R7)
 
+## 27 December 2026 · Phase 11 interruption rehearsal
+
+**Passed on Stellar Testnet.** One operator ran the [recovery script](../../apps/workspace-service/test/recovery.live.mjs) locally on `main` at `17080491719ec9e713f1f1b25b6cf000f2f7e3f9` plus uncommitted Phase 11 changes. The script used fresh Friendbot accounts, disposable PostgreSQL 17 and temporary file storage. The production database was untouched.
+
+| Public record | Value |
+| --- | --- |
+| Deployment | `testnet-p30-20261227-v4` · `CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ` |
+| Order | `cf1bc3fa75c88b6aeb18cb4024645782c81e34d177ed0f5e9f33fff908c9e40d` |
+| Payer | `GA6LZUMJBC4PA7PPVVPFKIUD3J2243Q52GZCWDPPHQYKFZWKQIIHF3CG` |
+| [Transaction on Horizon](https://horizon-testnet.stellar.org/transactions/02d9a403f93bb185de0a22265087cf02329bfcad25c264fb54d750a62b2f0447) | `02d9a403f93bb185de0a22265087cf02329bfcad25c264fb54d750a62b2f0447` |
+| Settlement | 11:41:20 UTC · ledger 6469604 · 6 test XLM plus 54,699 stroops in fees |
+| Pre-payment policy SHA-256 | `bf2f9e40eb4a2014721e2f2209e3b268890510f812f90f7b5ba54852a7895375` |
+| Rendered master audio digest | `26d2a50e93b230656051a74820ff1959ba4bf4e5e8d35a410b8c077dcde9db89` |
+
+The three signed prices matched the certified transfers and the following balance changes in stroops.
+
+| Slot | Musician account | Before | After | Test XLM received |
+| --- | --- | ---: | ---: | ---: |
+| 0 | `GCZ43G2DJ36JOCLA5MN6NWEYHVITMBE4NA7LSFXBQ7MBSNABJLOOXP5M` | 100,000,000,000 | 100,010,000,000 | 1 |
+| 1 | `GBP7MODLCGMJWT5K5P5ZOB2S4ZJMQ45F3R7FFIOSBA3DRXIKWRYXQMQ2` | 100,000,000,000 | 100,020,000,000 | 2 |
+| 2 | `GBEIODKAW5TPZKQWOIUTDHLCOMNGWDDOLA56XD3J3N4DBKGBISZ3A7KQ` | 100,000,000,000 | 100,030,000,000 | 3 |
+
+1. The stopped collector returned 503 for readiness and registration. It created zero jobs. The active collector returned 202 and persisted `pending_rpc` before transaction signing. The payer reservation moved from `signing` to `send_started` before the single broadcast.
+2. The script interrupted the flow before the catalog recorded a sale. It restarted the collector against the same database. The job advanced through `waiting_archive` and `assembling` to `available` with a 154,545-byte bundle. The sale count was still zero.
+3. Recovery without the proof returned 400 and left the catalog empty. Two proof imports and a repeated order submission returned the same transaction and ledger. The intent reached `verified`. There was one sale and one `payment.confirmed` outbox event (`b10949d6-ae04-4f12-8bfe-cf92dde5558b`). This measures local persistence only. No webhook delivery was measured.
+4. Each original required buyer authorization (403 without it, 200 with it). The script checked all three source digests before rendering the WAV and signing the edition. The CLI and WASM reports agreed. Offline Chromium verified the WAV with the sidecar, independent brief and pre-payment trust files at ledger 6469604. Omitting the required sidecar prevented a pass.
+
+**Limits.** The interruption used an aborted collector and a skipped catalog call. Live RPC history was still available. The [recovery tests](../../tests/recovery/payment-recovery.test.ts) separately simulate expired RPC for both order formats, missing capture, conflicting evidence and repeated recovery. The [browser tests](../../tests/e2e/payment-recovery.spec.ts) exercise the signing barrier. The temporary delivery was removed with the rehearsal storage. For a public offline reproduction use the [archived Spring files](../release/spring-trace.md).
+
+To repeat with fresh **Testnet** funds, build the candidate first, start Docker and run the following in a dedicated PowerShell session. This creates and funds new accounts and submits one payment. The script resolves the active catalog from the source.
+
+```powershell
+$env:STEMPROOF_TEST_WALLET_APPROVED='yes'
+$env:STEMPROOF_FRESH_KEYS='confirmed'
+node apps/workspace-service/test/recovery.live.mjs "gate-a-$([guid]::NewGuid().ToString('N'))"
+```
+
+## 26 December 2026 · Historical Gate A record
+
 **Date**: 2026-12-26
 **Branch**: `main`
 **Network**: Stellar Testnet (`Test SDF Network ; September 2015`)

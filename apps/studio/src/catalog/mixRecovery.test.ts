@@ -55,6 +55,16 @@ test('encrypted multitrack recovery retains the historical purchase, requires th
   expect(await file.text()).not.toContain(privateTerms[0].agreement)
   await expect(restoreMix(file, password, 'wrong')).rejects.toThrow()
   await expect(restoreMix(file, randomUUID(), account)).rejects.toThrow()
+  for (const foreign of [
+    { ...order, profile: 'unknown' },
+    { ...order, purchase: { ...purchase, networkId: 'ff'.repeat(32) } },
+    { ...order, purchase: { ...purchase, checkout: ARRANGEMENT.checkout } },
+  ]) {
+    const bytes = await backupMix({ ...saved, order: foreign }, password)
+    await expect(restoreMix(new File([bytes], 'foreign.sporder'), password, account)).rejects.toThrow()
+  }
+  const invalid = await backupMix({ ...saved, settlementMode: 'unknown' } as unknown as Saved, password)
+  await expect(restoreMix(new File([invalid], 'invalid.sporder'), password, account)).rejects.toThrow('Invalid purchase')
   expect(await history(account)).toHaveLength(0)
   await restoreMix(file, password, account)
   await restoreMix(file, password, account)

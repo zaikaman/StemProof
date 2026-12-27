@@ -8,6 +8,7 @@ import { chromium } from '@playwright/test'
 import { build } from 'vite'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { DEPLOYMENTS } from '../packages/stellar/src/deployment.ts'
 
 const cwd = mkdtempSync(resolve(tmpdir(),'stemproof-consumer-'))
 let browser
@@ -97,12 +98,23 @@ try {
   const changed = Buffer.from(files.wav)
   changed[45] ^= 1
   assert.equal(verify({ ...files, wav: changed }).overall, 'fail')
-  for (const [wav, brief, backup, code] of [
+  assert.deepEqual(JSON.parse(readFileSync('crates/verification/src/testnet.json', 'utf8')),
+    DEPLOYMENTS.map(p => [p.epoch, p.checkout, p.deploymentWasmHash, p.firstLedger]))
+  const policy = JSON.parse(files.policy)
+  for (const [wav, brief, backup, code, override, failure] of [
     ['a', 'a', false, 0], ['a', 'b', false, 1], ['b', 'b', false, 0], ['b','a',false,1],
     ['stripped', 'a', false, 2], ['stripped', 'a', true, 0],
+    ['a', 'a', false, 1, { networkPassphrase: 'Public Global Stellar Network ; September 2015' }, 'NETWORK_MISMATCH'],
+    ['a', 'a', false, 1, { checkout: policy.nativeSac }, 'POLICY_MISMATCH'],
+    ['a', 'a', false, 1, { epoch: 'unknown' }, 'POLICY_MISMATCH'],
+    ['a', 'a', false, 1, { deploymentWasmHash: 'ab'.repeat(32) }, 'POLICY_MISMATCH'],
   ]) {
     const args = ['masters/' + wav + '.wav', 'briefs/' + brief + '.json', 'trust/policy.json',
       'trust/validators.toml', ...(backup ? ['masters/a.stpf'] : [])].map(f => resolve('fixtures', f))
+    if (override) {
+      args[2] = resolve(cwd, 'policy.json')
+      writeFileSync(args[2], JSON.stringify({ ...policy, ...override }))
+    }
     const intake = spawnSync(process.execPath, ['intake.mjs', ...args], { cwd, encoding: 'utf8' })
     const cli = spawnSync(resolve(process.platform === 'win32' ? 'dist/stemproof.exe' : 'dist/stemproof'),
       ['verify', args[0], '--brief', args[1], '--policy', args[2], '--validators', args[3],
@@ -114,7 +126,9 @@ try {
     await page.locator('input').setInputFiles(args)
     const web = await page.locator('input').evaluate(input => window.Adapter.inspect(...input.files))
     assert.deepEqual(web,report)
-    if (code === 1) {
+    if (failure) {
+      assert(web.findings.some(f => f.status === 'fail' && f.reason === failure))
+    } else if (code === 1) {
       assert(web.findings.some(f => f.reason === 'CAMPAIGN_MISMATCH'))
       assert(web.findings.some(f => f.check === 'settlement' && f.status === 'pass'))
     }

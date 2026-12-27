@@ -3,13 +3,13 @@
 **Date**: 2026-12-25
 **Branch**: `main`
 
-Preserves full backward verification of v1/v2/v3 historical fixtures (`stemproof/review/1`) while introducing `stemproof/manifest/4`, `stemproof/policy/2`, and `stemproof/review/2` for dual-network and 2026 Stellar features.
+Preserves full backward verification of v1/v2/v3 historical fixtures (`stemproof/review/1`) while introducing `stemproof/manifest/4`, `stemproof/policy/2`, and `stemproof/review/2` for the 2026 Stellar Testnet features.
 
 ---
 
 ## 1. Trust Policy (`stemproof/policy/2`)
 Supplied independently of WAV and producer service:
-- `network`: `'testnet' | 'mainnet'` + `networkId`
+- `network`: `'testnet'` with the verified Testnet `networkId`
 - `epoch`, `checkout`, `wasmHash`, `firstLedger`, `lastLedger`
 - `validatorsSha256` (matches independent `validators.toml`)
 - `allowedAssets`: `[{ contractId, symbol, assetKind, decimals }]`
@@ -38,7 +38,7 @@ Supplied independently of WAV and producer service:
 - **Smart-account auth**: verify `SorobanAuthorizedInvocation` + `__check_auth` invocation trace for CAP-0071 delegated checkouts alongside classic Ed25519 `G`-account envelopes.
 - **CAP-84 `W`-address**: match exact `payee` contract ID + `u64` mux ID in transfer event verification and surface `payeeMuxId` in reports.
 - **Multi-asset**: verify SAC contract ID matches `policy.allowedAssets` and declared order `asset` (no mixed assets).
-- **Expected-network flag**: CLI (`--expected-network testnet|mainnet`, `--mainnet-only`), WASM, and SDK (`expectedNetwork?: 'testnet' | 'mainnet'`) fail closed with `NETWORK_MISMATCH` without rewriting historical findings when a genuine Testnet delivery is submitted to a Mainnet-only gate.
+- **Testnet identity**. Check the network, deployment and ledger interval against independent trust files in the CLI, WASM and SDK. Reject mismatched evidence without relabeling a historical purchase or requesting network access.
 
 ---
 

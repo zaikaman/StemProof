@@ -1,9 +1,11 @@
-# Quickstart & Rehearsal: StemProof 2026 Stellar Capabilities and Dual-Network Platform
+# Quickstart and rehearsal for StemProof 2026 on Stellar Testnet
 
 **Date**: 2026-12-25
 **Branch**: `main`
 
-All tests use disposable local PostgreSQL / R2 harnesses and Testnet credentials only. Never run test scripts against the production database referenced in the root `.env`.
+Use disposable local PostgreSQL and R2 test storage. Never run tests against the production database in `.env`. Live rehearsals use dedicated, project-controlled Testnet accounts and test assets with no cash value. Stop on a wrong network, unknown deployment or missing prerequisites. The historical demo requires no wallet.
+
+For a quick check from a clean clone with the [README prerequisites](../../README.md#how-to-run), run `pnpm demo`. Use the [guided comparison](https://stemproof.vercel.app/#listen) for historical replay. Follow the remaining sections for release verification.
 
 ---
 
@@ -27,11 +29,8 @@ pnpm demo -Check -Port 5307
    pwsh -NoProfile -File scripts/test.ps1 -Suite service
    pwsh -NoProfile -File scripts/test.ps1 -Suite signing
    ```
-2. Run controlled Testnet interruption rehearsal (requires dedicated controlled Testnet keys and disposable Postgres/R2):
-   ```powershell
-   pwsh -NoProfile -File scripts/test-testnet.ps1
-   ```
-   Confirm: one send, zero duplicate signatures, one sale row, one confirmation webhook event, unlocked originals, and exit-0 offline verification.
+2. For the controlled interruption scenario, use the [Gate A procedure](../../docs/acceptance/gate-a-recovery.md) with a fresh run name, dedicated Testnet keys and disposable storage. Confirm one send, one sale, one confirmation event, recovered originals and offline verification. Check the stopped collector separately for zero sends.
+3. The three-slot marketplace rehearsal uses `scripts/test-testnet.ps1` with the [workspace prerequisites](../../apps/workspace-service/README.md). Keep its results separate from the arrangement recovery run.
 
 ---
 
@@ -64,7 +63,7 @@ node scripts/check-sdk.mjs
 
 ---
 
-## 6. Confidential Tokens & ZK Compliance Rehearsal (`US7` / `US8`)
+## 6. Confidential Tokens & ZK Compliance Rehearsal (`US7` / `US8`, Testnet only)
 - Verify public ledger events contain no plaintext negotiated payout amount in confidential mode.
 - Check offline verdict with view key (`Pass / CONFIDENTIAL_MATCH`), without view key (`Unknown / VIEW_KEY_MISSING`), and wrong view key (`Fail / CONFIDENTIAL_MISMATCH`).
 - Verify valid BN254 Groth16 / Poseidon compliance proof passes on-chain and offline; verify mutated floor, flipped flag, wrong brief commitment, and replayed order fail explicitly.
@@ -79,8 +78,10 @@ Assert dry-run snapshot reports 100% intact `Key::Order` markers and `Key::PqKey
 
 ---
 
-## 8. Dual-Network Isolation & Gates B–F (`US2`)
-- Exercise network-mixing, credential-swap, and collector-saturation negative suites on two disposable stacks (Testnet + Mainnet mock/dry-run).
-- Verify Vercel packaging fails if any Testnet RPC, Friendbot URL, or secret enters a Mainnet build artifact.
-- Complete rendered UI review at `320`, `390`, `768`, and `1440 px` in light and dark themes (screenshots in `.local/ui-review/`).
-- Do not enable Mainnet writes until Gates B, C, D, E, and F are signed off with approved budget ceilings.
+## 8. Testnet release rehearsal (US2)
+
+1. **Check the target.** Confirm the app, wallet, RPC, collector and trust files agree on Testnet and the selected deployment. With disposable data, try a wrong network, unsupported epoch and foreign backup. Confirm no signatures, submissions, writes or original downloads occur.
+2. **Trace a checkout.** Use the [controlled Testnet procedure](../../docs/acceptance/gate-a-recovery.md) with three musician payouts. Record the revision, contract ID, transaction hash, ledger, fee and three balance changes. Recover the same order after interruption. Verify the resulting WAV with its own independent brief and trust files. If a live run is unavailable, label the previous evidence as historical and leave the new run open.
+3. **Replay the two historical purchases separately.** Disconnect the reviewer device. Follow the [Spring trace](../../docs/release/spring-trace.md) and compare both masters. Spring should accept A and Winter should accept B. Both payments must stay valid. Export the decision for the matching file without private inputs. Verify that removing required evidence prevents a pass.
+4. **Review all eight capabilities.** Follow the [Testnet evidence table](tasks.md#testnet-evidence). Record which flows ran on the candidate, which use earlier contracts and which were local simulations. Keep the confidential payment and compliance checks in section 6. Do not perform a live upgrade for the rehearsal.
+5. **Check the submission.** Follow [the release checklist](../../docs/release/checklist.md). Confirm the public source, README run steps, Testnet identifiers, evidence limits and offline files match the reviewed build.

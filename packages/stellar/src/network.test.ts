@@ -8,10 +8,11 @@ import { checkNetwork, checkLedger, contractKeys, readArchivedEntries, verifiedD
 
 // Exercise code hashing without requiring a compiled contract on disk.
 vi.mock('./deployment.ts', async original => {
-  const { TESTNET, HISTORICAL_COMPLIANCE, ZK_CONFIDENTIAL_ASSET, COMPLIANCE_VK_HASH } = await original<typeof import('./deployment.ts')>()
+  const { TESTNET, HISTORICAL_COMPLIANCE, ZK_CONFIDENTIAL_ASSET } = await original<typeof import('./deployment.ts')>()
   const { Buffer } = await import('buffer')
   const { hash } = await import('@stellar/stellar-sdk')
   const digest = Buffer.from(hash(Buffer.from('code'))).toString('hex')
+  const COMPLIANCE_VK_HASH = Buffer.from(hash(Buffer.alloc(1088, 1))).toString('hex')
   const record = Object.freeze({ ...TESTNET, deploymentWasmHash: digest })
   const unified = Object.freeze({ ...record, confidential: true, multiAsset: true })
   const legacy = Object.freeze({ ...HISTORICAL_COMPLIANCE, firstLedger: TESTNET.firstLedger, deploymentWasmHash: digest })
@@ -221,17 +222,26 @@ describe('contract archival and entry validation', () => {
         key: xdr.ScVal.scvVec([nativeToScVal('ConfidentialAsset', { type: 'symbol' }), new Address(ZK_CONFIDENTIAL_ASSET).toScVal()]),
         val: xdr.ScVal.scvBool(true),
       },
-      {
-        key: xdr.ScVal.scvVec([nativeToScVal('ZkVk', { type: 'symbol' }), xdr.ScVal.scvBytes(Buffer.from(COMPLIANCE_VK_HASH, 'hex'))]),
-        val: xdr.ScVal.scvBytes(Buffer.alloc(1088, 1)),
-      },
       ...TESTNET_ASSETS.map((a) => ({
         key: xdr.ScVal.scvVec([nativeToScVal('AllowedAsset', { type: 'symbol' }), new Address(a.contractId).toScVal()]),
         val: xdr.ScVal.scvBool(true),
       })),
     ]
     f.instanceEntry.val.value.val.value.storage = storage
+    const key = xdr.ScVal.scvVec([nativeToScVal('ZkVk', { type: 'symbol' }), xdr.ScVal.scvBytes(Buffer.from(COMPLIANCE_VK_HASH, 'hex'))])
+    const contract = new Address(unified.checkout).toScAddress()
+    const durability = xdr.ContractDataDurability.persistent
+    const vk = Buffer.alloc(1088, 1)
+    const vkRow = {
+      ...f.instanceEntry,
+      key: xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, key, durability })),
+      val: { type: 'contractData', value: { contract, key, durability, val: xdr.ScVal.scvBytes(vk) } },
+    }
+    await expect(verifiedDeployment(f.server, unified)).rejects.toThrow(/UntrustedNetwork/)
+    f.setEntries([f.instanceEntry, f.codeEntry, vkRow])
     await expect(verifiedDeployment(f.server, unified)).resolves.toMatchObject({ instance: 'active', code: 'active' })
+    vkRow.val.value.val = xdr.ScVal.scvBytes(Buffer.alloc(vk.length))
+    await expect(verifiedDeployment(f.server, unified)).rejects.toThrow(/UntrustedNetwork/)
 
     const legacyEntry = {
       ...f.instanceEntry,

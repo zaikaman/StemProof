@@ -253,7 +253,7 @@ export function Listening() {
                     </button>
                   </div>
                   <div className="demo-files">
-                    <span>Works offline. No account or wallet needed.</span>
+                    <span>Historical Testnet replay. Works offline without a wallet.</span>
                     <ActionDialog
                       label="Offline example files"
                       description="Private licensed WAVs and the private evidence backup contain original recordings and agreements. Keep them private. For your own mix, get a review kit from an independent source you trust."
