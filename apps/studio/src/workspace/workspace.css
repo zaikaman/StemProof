@@ -70,7 +70,6 @@
 .artist-panel .md-totals { margin: 0 -22px -22px; border-top: 1px solid var(--audio-border); padding: 20px 22px; background: var(--audio-surface); }
 .artist-panel .md-totals dt { color: var(--alpha-72); }
 .artist-panel .md-totals dd { font-weight: 550; }
-.artist-panel .md-totals > div:first-child dd { color: var(--pass); }
 .artist-sales { height: 14px; max-width: 65%; margin-right: 16px; accent-color: var(--accent-solid); }
 .artist-sales::-webkit-meter-optimum-value { background: var(--accent-solid); }
 .artist-panel + .md-switch { padding-block: 0 16px; }

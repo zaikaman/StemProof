@@ -219,6 +219,9 @@ export function MusicianProfile({
                                       ? `0 ${assetSymbolFor(stem.grant)} (Your stem)`
                                       : formatAssetWithSymbol(stem.grant.minPrice, assetSymbolFor(stem.grant))}
                                 </span>
+                                {stem.grant.payeeMuxId != null && (
+                                  <span className="sp-mono">W-routing {stem.grant.payeeMuxId}</span>
+                                )}
                               </div>
                               <details className="mp-rights">
                                 <summary>{previewOnly && <StatusBadge tone="warn">Preview only</StatusBadge>} {previewOnly ? 'Terms' : 'License terms'}</summary>

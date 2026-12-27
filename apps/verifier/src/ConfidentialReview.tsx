@@ -69,35 +69,25 @@ export function ConfidentialReview() {
           Verify a Stellar Testnet transfer offline. Check the WAV and campaign separately. Files stay on this
           device.
         </p>
-        <label>
-          Settlement receipt (.conf)
-          <span className="fc-btn fc-btn-secondary fc-btn-sm">
-            {receipt ? 'Replace receipt' : 'Choose receipt'}
-          </span>
-          <input
-            className="sr-only"
-            type="file"
-            accept=".conf"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (file) void check(file)
-            }}
-          />
-        </label>
-        {receipt && (
-          <>
-            <div className="conf-actions">
-              <bdi>{receipt.name}</bdi>
-              <button
-                className="fc-btn fc-btn-secondary fc-btn-sm"
-                type="button"
-                onClick={() => void check()}
-              >
-                Clear receipt
-              </button>
-            </div>
-            <label className="conf-drop">
+        <div className="vt-file-grid">
+          <label className="vt-file-card">
+            Settlement receipt (.conf)
+            <span className="fc-btn fc-btn-secondary fc-btn-sm">
+              {receipt ? 'Replace receipt' : 'Choose receipt'}
+            </span>
+            <input
+              className="sr-only"
+              type="file"
+              accept=".conf"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (file) void check(file)
+              }}
+            />
+          </label>
+          {receipt && (
+            <label className="vt-file-card conf-drop">
               Attach or drop an auditor view key (.spview)
               <span className="fc-btn fc-btn-secondary fc-btn-sm">
                 {keyName ? 'Replace view key' : 'Choose view key'}
@@ -113,8 +103,20 @@ export function ConfidentialReview() {
                 }}
               />
             </label>
+          )}
+        </div>
+        {receipt && (
+          <div className="conf-actions">
+            <bdi>{receipt.name}</bdi>
+            <button
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              type="button"
+              onClick={() => void check()}
+            >
+              Clear receipt
+            </button>
             {keyName && (
-              <div className="conf-actions">
+              <>
                 <bdi>{keyName}</bdi>
                 <button
                   type="button"
@@ -123,9 +125,9 @@ export function ConfidentialReview() {
                 >
                   Remove view key
                 </button>
-              </div>
+              </>
             )}
-          </>
+          </div>
         )}
         {busy && <p role="status">Verifying settlement…</p>}
         {error && <p role="alert">{error}</p>}

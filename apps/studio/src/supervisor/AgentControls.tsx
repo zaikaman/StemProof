@@ -562,22 +562,26 @@ export function AgentControls({
     <div className="sv-agent-bar" aria-label="Agent session controls">
       <div className="sv-agent-head">
         <div className="sv-agent-title">
-          <IconShieldCheck size={14} />
-          <strong>x402 Agent session</strong>
-          {activeSession ? (
-            <>
-              <StatusBadge tone={activeSession.active ? 'pass' : 'warn'}>
-                {activeSession.active ? 'Armed' : 'Paused'}
-              </StatusBadge>
-              {signerReady !== null && (
-                <StatusBadge tone={signerReady ? 'pass' : 'neutral'}>
-                  {signerReady ? 'Browser signer' : 'External key'}
+          <span className="sv-agent-name">
+            <IconShieldCheck size={14} />
+            <strong>x402 Agent session</strong>
+          </span>
+          <span className="sv-agent-badges">
+            {activeSession ? (
+              <>
+                <StatusBadge tone={activeSession.active ? 'pass' : 'warn'}>
+                  {activeSession.active ? 'Armed' : 'Paused'}
                 </StatusBadge>
-              )}
-            </>
-          ) : (
-            <StatusBadge tone="neutral">No delegate</StatusBadge>
-          )}
+                {signerReady !== null && (
+                  <StatusBadge tone={signerReady ? 'pass' : 'neutral'}>
+                    {signerReady ? 'Browser signer' : 'External key'}
+                  </StatusBadge>
+                )}
+              </>
+            ) : (
+              <StatusBadge tone="neutral">No delegate</StatusBadge>
+            )}
+          </span>
         </div>
 
         {activeSession ? (

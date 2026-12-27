@@ -80,9 +80,14 @@ html:has(.studio-app .supervisor) { scrollbar-gutter: auto; }
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  scrollbar-color: var(--alpha-24) transparent;
   padding-inline: 6px;
   margin-inline: -6px;
-  scroll-padding-block: 16px;
+  scroll-padding-block: 16px 24px;
+}
+
+.sv-dialogue:not(.is-welcome) .sv-stream {
+  padding-bottom: 32px;
 }
 
 .is-welcome .sv-stream {
@@ -229,6 +234,24 @@ html:has(.studio-app .supervisor) { scrollbar-gutter: auto; }
 .sv-dock {
   flex: none;
   padding-top: 10px;
+}
+
+.sv-dialogue:not(.is-welcome) .sv-dock {
+  position: relative;
+  z-index: 2;
+  padding-top: 12px;
+  background: var(--bg-base);
+  border-top: 1px solid var(--border-faint);
+  box-shadow: 0 -10px 18px -12px var(--alpha-16);
+}
+
+.sv-dialogue:not(.is-welcome) .sv-dock::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 100% 0;
+  height: 24px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--bg-base));
 }
 
 .sv-console-card {
@@ -421,7 +444,7 @@ html:has(.studio-app .supervisor) { scrollbar-gutter: auto; }
   }
   .sv-tools:has(.sv-reference) .sv-tool-chip:not(.sv-reference) span:not(.sv-live-dot) { display: none; }
   .sv-tools:has(.sv-reference) .sv-tool-chip svg { width: 16px; height: 16px; }
-  .sv-live-dot { position: absolute; top: 3px; right: 3px; }
+  .sv-tools:has(.sv-reference) .sv-live-dot { position: absolute; top: 3px; right: 3px; }
   .supervisor .sv-disclaimer { font-size: 11px; }
 }
 @container supervisor (max-width: 360px) {
@@ -1178,16 +1201,32 @@ html.still .sv-file-drop {
 }
 
 .sv-agent-title {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
+  min-width: 0;
   font-size: 13px;
   color: var(--ink);
 }
 
-.sv-agent-title svg {
+.sv-agent-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.sv-agent-name svg {
   color: var(--accent-solid);
   flex: none;
+}
+
+.sv-agent-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .sv-agent-metrics {

@@ -869,7 +869,7 @@ export function CampaignSmartAccountDialog({
             <form className="sa-section" onSubmit={(e) => void handleAddDelegate(e)}>
               <h4>Add delegate (Editor or Supervisor agent)</h4>
               <div className="sa-grid">
-                <label className="sa-field">
+                <label className="sa-field sa-field-wide">
                   <span>Delegate public key (optional)</span>
                   <input
                     className="sp-input sp-mono"

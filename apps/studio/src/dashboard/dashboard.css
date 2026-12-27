@@ -96,6 +96,10 @@
   gap: 12px 0;
 }
 
+.artist-panel.md-hero .md-totals:has(> div:nth-child(4)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .artist-panel.md-hero .md-totals > div {
   padding-inline: 18px;
   min-width: 0;
@@ -103,6 +107,10 @@
 
 .artist-panel.md-hero .md-totals > div:first-child {
   padding-left: 0;
+}
+
+.artist-panel.md-hero .md-totals > div:last-child {
+  padding-right: 0;
 }
 
 .artist-panel.md-hero .md-totals > div + div {
@@ -122,7 +130,7 @@
   color: var(--ink);
 }
 
-.artist-panel.md-hero .md-totals > div:first-child dd {
+.artist-panel.md-hero .md-totals dd.md-total-currency {
   color: var(--pass);
 }
 
@@ -557,6 +565,27 @@
 }
 
 /* Responsive */
+@media (max-width: 720px) {
+  .artist-panel.md-hero .md-totals:has(> div:nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 0;
+  }
+
+  .artist-panel.md-hero .md-totals:has(> div:nth-child(4)) > div:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .artist-panel.md-hero .md-totals:has(> div:nth-child(4)) > div:nth-child(even) {
+    padding-right: 0;
+  }
+
+  .artist-panel.md-hero .md-totals:has(> div:nth-child(4)) > div:nth-child(n + 3) {
+    border-top: 1px solid var(--audio-border);
+    padding-top: 14px;
+  }
+}
+
 @media (max-width: 640px) {
   .md-hero-top {
     padding: 16px 18px;
@@ -598,16 +627,19 @@
 }
 
 @media (max-width: 480px) {
-  .artist-panel.md-hero .md-totals {
+  .artist-panel.md-hero .md-totals,
+  .artist-panel.md-hero .md-totals:has(> div:nth-child(4)) {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
 
-  .artist-panel.md-hero .md-totals > div {
+  .artist-panel.md-hero .md-totals > div,
+  .artist-panel.md-hero .md-totals:has(> div:nth-child(4)) > div {
     padding-inline: 0;
   }
 
-  .artist-panel.md-hero .md-totals > div + div {
+  .artist-panel.md-hero .md-totals > div + div,
+  .artist-panel.md-hero .md-totals:has(> div:nth-child(4)) > div + div {
     border-left: 0;
     border-top: 1px solid var(--audio-border);
     padding-top: 10px;

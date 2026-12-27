@@ -145,7 +145,7 @@ describe('MusicianProfile', () => {
     expect(screen.queryByRole('button', { name: /Add to Studio/ })).toBeTruthy()
   })
 
-  it('formats USDC listing prices with USDC instead of XLM', async () => {
+  it('formats USDC listing prices with USDC and displays W-routing ID when present', async () => {
     mocks.request.mockResolvedValueOnce({
       ...profile,
       stems: [
@@ -158,12 +158,14 @@ describe('MusicianProfile', () => {
             source: 'source-2',
             payee: 'GPAYEE',
             asset: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
+            payeeMuxId: '70001',
           },
         }),
       ],
     })
     renderProfile()
     expect(await screen.findByText('2.5 USDC')).toBeTruthy()
+    expect(screen.getByText('W-routing 70001')).toBeTruthy()
     expect(screen.queryByText('2.5 XLM')).toBeNull()
   })
 })

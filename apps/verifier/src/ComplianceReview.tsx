@@ -56,25 +56,27 @@ export function ComplianceReview() {
           Use the commitment from the client’s brief. The fee and client name stay hidden. Check the WAV
           separately.
         </p>
-        {(['receipt', 'brief'] as const).map((key) => (
-          <label key={key}>
-            {key === 'receipt' ? 'Redacted file (.stpf)' : 'Independent brief commitment (.txt)'}
-            <span className="fc-btn fc-btn-secondary fc-btn-sm">
-              {files[key] ? 'Replace' : 'Choose file'}
-            </span>
-            <input
-              type="file"
-              className="sr-only"
-              accept={key === 'receipt' ? '.stpf' : '.txt'}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (file) void select({ ...files, [key]: file })
-              }}
-            />
-            {files[key] && <bdi>{files[key].name}</bdi>}
-          </label>
-        ))}
+        <div className="vt-file-grid">
+          {(['receipt', 'brief'] as const).map((key) => (
+            <label key={key} className="vt-file-card">
+              {key === 'receipt' ? 'Redacted file (.stpf)' : 'Independent brief commitment (.txt)'}
+              <span className="fc-btn fc-btn-secondary fc-btn-sm">
+                {files[key] ? 'Replace' : 'Choose file'}
+              </span>
+              <input
+                type="file"
+                className="sr-only"
+                accept={key === 'receipt' ? '.stpf' : '.txt'}
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (file) void select({ ...files, [key]: file })
+                }}
+              />
+              {files[key] && <bdi>{files[key].name}</bdi>}
+            </label>
+          ))}
+        </div>
         {busy && <p role="status">Checking the proof and Testnet payment…</p>}
         {error && <p role="alert">{error}</p>}
         {report && <ComplianceFindings report={report} />}

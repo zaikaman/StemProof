@@ -465,15 +465,17 @@ export function PqKeyBadge({
         <div className="pq-section">
           <h4>1. Generate or rotate ML-DSA-44 key</h4>
           <div className="pq-row">
-            <input
-              type="password"
-              className="sp-input"
-              aria-label="PQ key passphrase"
-              placeholder="Passphrase (min 8 chars, AES-256-GCM)"
-              value={passphrase}
-              onChange={(e) => setPassphrase(e.target.value)}
-              disabled={Boolean(busy)}
-            />
+            <label className="pq-field">
+              <span>PQ key passphrase</span>
+              <input
+                type="password"
+                className="sp-input"
+                placeholder="Min 8 characters"
+                value={passphrase}
+                onChange={(e) => setPassphrase(e.target.value)}
+                disabled={Boolean(busy)}
+              />
+            </label>
             <button
               type="button"
               className="fc-btn fc-btn-primary fc-btn-sm"
@@ -484,9 +486,10 @@ export function PqKeyBadge({
               {active ? 'Rotate PQ key' : 'Generate ML-DSA-44 key'}
             </button>
           </div>
-          {!canTransact && (
-            <p className="sp-field-hint">Connect the matching Stellar wallet to generate or register a key.</p>
-          )}
+          <p className="sp-field-hint">
+            Encrypted on this device with AES-256-GCM.
+            {!canTransact ? ' Connect the matching Stellar wallet to generate or register a key.' : ''}
+          </p>
         </div>
 
         {active && (
@@ -572,7 +575,7 @@ export function PqKeyBadge({
         )}
 
         <div className="pq-section">
-          <h4>4. Encrypted backup (.stemproof-pq)</h4>
+          <h4>{active ? 4 : 2}. Encrypted backup (.stemproof-pq)</h4>
           <div className="pq-actions">
             <button
               type="button"

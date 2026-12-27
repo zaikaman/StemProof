@@ -514,13 +514,13 @@ export function MusicianDashboard({
         <dl className="md-totals">
           <div>
             <dt>Testnet XLM</dt>
-            <dd>{formatXlm(data.totalsByAsset?.XLM ?? data.totalEarnedStroops)} XLM</dd>
+            <dd className="md-total-currency">{formatXlm(data.totalsByAsset?.XLM ?? data.totalEarnedStroops)} XLM</dd>
           </div>
           {(data.totalsByAsset?.USDC && BigInt(data.totalsByAsset.USDC) > 0n) ||
           data.listings.some((l) => assetSymbolFor(l.grant) === 'USDC') ? (
             <div>
               <dt>Testnet USDC</dt>
-              <dd>{formatAssetAmount(data.totalsByAsset?.USDC ?? '0', 'USDC')} USDC</dd>
+              <dd className="md-total-currency">{formatAssetAmount(data.totalsByAsset?.USDC ?? '0', 'USDC')} USDC</dd>
             </div>
           ) : null}
           <div>
