@@ -4,7 +4,7 @@ import { expect, test } from './offline'
 import { pqKeyFromSeed, pqPopMessage, pqSign, pqVerify } from '../../generated/stemproof.js'
 import { ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ } from '../../packages/stellar/src/deployment'
 import { catalog } from '../../apps/workspace-service/src/catalog.ts'
-import { mountPqRoutes } from '../../apps/workspace-service/src/workspace.ts'
+import { mountCatalog, mountPqRoutes } from '../../apps/workspace-service/src/workspace.ts'
 import { studioCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
 
@@ -13,11 +13,7 @@ test.describe('CAP-87 hybrid PQ UI', () => {
     test.setTimeout(90_000)
     const { db, app, sql, storage } = await studioCatalog()
     const assets = catalog(sql, storage, 'http://localhost', ARRANGEMENT_ASSETS)
-    app.all('/api/v4/assets/*', c => {
-      const url = new URL(c.req.url)
-      url.pathname = url.pathname.replace('/api/v4/assets/', '/api/v2/')
-      return assets.fetch(new Request(url, c.req.raw))
-    })
+    mountCatalog(app, '/api/v4/assets/', assets, ARRANGEMENT_ASSETS)
     mountPqRoutes(app, sql, 'http://localhost')
     try {
       await workspaceHost(page, app)

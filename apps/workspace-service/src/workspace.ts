@@ -2,7 +2,7 @@ import { Transaction, TransactionBuilder } from '@stellar/stellar-sdk'
 import { verifyAgentReceipt } from './agentReceipt.ts'
 import { supervisor } from './supervisor.ts'
 import { supervisorConfig, verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
-import { complianceProfile, confidentialProfile, TESTNET, ARRANGEMENT, CATALOG, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { complianceProfile, confidentialProfile, TESTNET, ARRANGEMENT, CATALOG, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous, type Profile } from '../../../packages/stellar/src/deployment.ts'
 import type postgres from 'postgres'
 import * as wasm from '../../../generated/stemproof.js'
 import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
@@ -36,6 +36,22 @@ export interface WorkspaceOptions {
   identity?: EnvironmentIdentity
 }
 
+const RECOVERY_ROUTE = /^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/
+
+export function mountCatalog(
+  app: ReturnType<typeof catalog>,
+  prefix: '/api/v4/assets/' | '/api/v3/previous/' | '/api/v3/history/' | '/api/v3/',
+  target: Pick<ReturnType<typeof catalog>, 'fetch'>,
+  deployment: Pick<Profile, 'status'>,
+) {
+  app.all(`${prefix}*`, c => {
+    const url = new URL(c.req.url)
+    url.pathname = '/api/v2/' + url.pathname.slice(prefix.length)
+    if (deployment.status === 'recovery-only' && !RECOVERY_ROUTE.test(url.pathname)) return c.notFound()
+    return target.fetch(new Request(url, c.req.raw))
+  })
+}
+
 export async function workspace(
   sql: postgres.Sql,
   storage: Storage,
@@ -59,29 +75,14 @@ export async function workspace(
   const collector = await hostedReceipts(sql, origin, signal, { profile: TESTNET.epoch, checkout: TESTNET.checkout }, options.identity)
   const assets = catalog(sql, storage, origin, ARRANGEMENT_ASSETS)
   const assetCollector = await hostedReceipts(sql, origin, signal, { profile: ARRANGEMENT_ASSETS.epoch, checkout: ARRANGEMENT_ASSETS.checkout }, options.identity)
-  app.all('/api/v4/assets/*', c => {
-    const url = new URL(c.req.url)
-    url.pathname = url.pathname.replace('/api/v4/assets/', '/api/v2/')
-    if (!/^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(url.pathname)) return c.notFound()
-    return assets.fetch(new Request(url, c.req.raw))
-  })
+  mountCatalog(app, '/api/v4/assets/', assets, ARRANGEMENT_ASSETS)
   const arrangements = catalog(sql, storage, origin, CATALOG)
   const previousCatalog = catalog(sql, storage, origin, ARRANGEMENT)
-  app.all('/api/v3/previous/*', c => {
-    const url = new URL(c.req.url)
-    url.pathname = url.pathname.replace('/api/v3/previous/', '/api/v2/')
-    if (!/^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(url.pathname)) return c.notFound()
-    return previousCatalog.fetch(new Request(url, c.req.raw))
-  })
+  mountCatalog(app, '/api/v3/previous/', previousCatalog, ARRANGEMENT)
   const historical = catalog(sql, storage, origin, previous)
   const historicalCollector = await hostedReceipts(sql, origin, signal, {profile:previous.epoch, checkout:previous.checkout}, options.identity)
   const newCollector = await hostedReceipts(sql, origin, signal, {profile:ARRANGEMENT.epoch,checkout:ARRANGEMENT.checkout}, options.identity)
-  app.all('/api/v3/history/*', c => {
-    const url = new URL(c.req.url)
-    url.pathname = url.pathname.replace('/api/v3/history/', '/api/v2/')
-    if (!/^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(url.pathname)) return c.notFound()
-    return historical.fetch(new Request(url, c.req.raw))
-  })
+  mountCatalog(app, '/api/v3/history/', historical, previous)
   const complianceCollector = await hostedReceipts(sql, origin, signal, {profile:complianceProfile.epoch,checkout:complianceProfile.checkout},options.identity)
   if(network==="testnet"){
     const scope={origin,networkId:options.identity?.networkId??complianceProfile.networkId,epoch:complianceProfile.epoch}
@@ -96,11 +97,7 @@ export async function workspace(
     networkId: options.identity?.networkId ?? ARRANGEMENT_V4_PQ.networkId,
   }))
   mountPqRoutes(app, sql, origin, options.identity, v4SaCatalog, v4SaCollector)
-  app.all('/api/v3/*', c => {
-    const url = new URL(c.req.url)
-    url.pathname = url.pathname.replace('/api/v3/', '/api/v2/')
-    return arrangements.fetch(new Request(url, c.req.raw))
-  })
+  mountCatalog(app, '/api/v3/', arrangements, CATALOG)
   const collectors = new Map<string, typeof collector>([
     [confidentialProfile.epoch, confidentialCollector],
     [complianceProfile.epoch, complianceCollector],

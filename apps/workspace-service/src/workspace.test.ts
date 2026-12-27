@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, complianceProfile, confidentialProfile, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 
@@ -31,7 +32,7 @@ vi.mock('./config.ts', async (importOriginal) => {
   }
 })
 
-import { workspace } from './workspace'
+import { mountCatalog, workspace } from './workspace'
 
 const sql = { sql: true } as never
 const storage = { storage: true } as never
@@ -131,21 +132,68 @@ describe('workspace service composition', () => {
     // Give assets/arrangements/historical fetching mock behavior.
     const assetsApp = { fetch: vi.fn(async (request: Request) => new Response('assets:' + new URL(request.url).pathname)) }
     const arrangementApp = { fetch: vi.fn(async (request: Request) => new Response('arrangements:' + new URL(request.url).pathname)) }
+    const previousApp = { fetch: vi.fn(async (request: Request) => new Response('previous:' + new URL(request.url).pathname)) }
     const historicalApp = { fetch: vi.fn(async (request: Request) => new Response('historical:' + new URL(request.url).pathname)) }
     // Replace catalog app methods via closures? The route handler uses captured apps' fetch.
     // Since catalog mock returns apps without fetch, add fetch to the captured app objects.
     Object.assign(mocks.apps[1]!, assetsApp)
     Object.assign(mocks.apps[2]!, arrangementApp)
+    Object.assign(mocks.apps[3]!, previousApp)
     Object.assign(mocks.apps[4]!, historicalApp)
+
+    // active legacy/asset mounts forward full catalog surface.
+    const assetsRoute = handlers['/api/v4/assets/*']!
+    expect(await (await assetsRoute(context('https://origin.test/api/v4/assets/trust')) as Response).text()).toBe(
+      'assets:/api/v2/trust',
+    )
+    expect(await (await assetsRoute(context('https://origin.test/api/v4/assets/stems')) as Response).text()).toBe(
+      'assets:/api/v2/stems',
+    )
+    expect(
+      await (
+        await assetsRoute(
+          context('https://origin.test/api/v4/assets/stems/00000000-0000-0000-0000-000000000000/unlist'),
+        ) as Response
+      ).text(),
+    ).toBe('assets:/api/v2/stems/00000000-0000-0000-0000-000000000000/unlist')
+    expect(
+      await (await assetsRoute(context('https://origin.test/api/v4/assets/api/v4/assets/trust')) as Response).text(),
+    ).toBe('assets:/api/v2/api/v4/assets/trust')
+
+    const previousRoute = handlers['/api/v3/previous/*']!
+    expect(await (await previousRoute(context('https://origin.test/api/v3/previous/trust')) as Response).text()).toBe(
+      'previous:/api/v2/trust',
+    )
+    expect(await (await previousRoute(context('https://origin.test/api/v3/previous/stems')) as Response).text()).toBe(
+      'previous:/api/v2/stems',
+    )
+    expect(
+      await (
+        await previousRoute(
+          context('https://origin.test/api/v3/previous/stems/00000000-0000-0000-0000-000000000000/unlist'),
+        ) as Response
+      ).text(),
+    ).toBe('previous:/api/v2/stems/00000000-0000-0000-0000-000000000000/unlist')
 
     // history route forwards allowed paths and rejects others.
     const history = handlers['/api/v3/history/*']!
     const denied = await history(context('https://origin.test/api/v3/history/unknown'))
     expect((denied as Response).status).toBe(404)
+    expect((await history(context('https://origin.test/api/v3/history/trust')) as Response).status).toBe(404)
+    expect((await history(context('https://origin.test/api/v3/history/stems')) as Response).status).toBe(404)
+    expect(
+      (
+        await history(
+          context('https://origin.test/api/v3/history/stems/00000000-0000-0000-0000-000000000000/unlist'),
+        ) as Response
+      ).status,
+    ).toBe(404)
     const forwarded = await history(context('https://origin.test/api/v3/history/orders?limit=1'))
     expect(await (forwarded as Response).text()).toBe('historical:/api/v2/orders')
     const recovered = await history(context('https://origin.test/api/v3/history/orders/recover'))
     expect(await (recovered as Response).text()).toBe('historical:/api/v2/orders/recover')
+    const nonce = await history(context('https://origin.test/api/v3/history/auth/nonce'))
+    expect(await (nonce as Response).text()).toBe('historical:/api/v2/auth/nonce')
     const originalAudio = await history(
       context('https://origin.test/api/v3/history/stems/00000000-0000-0000-0000-000000000000/original'),
     )
@@ -227,5 +275,55 @@ describe('workspace service composition', () => {
       }),
     ).rejects.toThrow(/Environment identity mismatch/)
     expect(mocks.seedArrangementStems).not.toHaveBeenCalled()
+  })
+
+  it('mountCatalog preserves method, query and body on active prefixes and gates recovery-only prefixes', async () => {
+    const app = new Hono()
+    const echo = async (c: { req: { method: string; path: string; url: string; raw: Request }; json: (v: unknown) => Response }) => {
+      const url = new URL(c.req.url)
+      const body = c.req.method === 'POST' ? await c.req.raw.text() : ''
+      return c.json({ method: c.req.method, path: c.req.path, search: url.search, body })
+    }
+    const assetsTarget = new Hono()
+    assetsTarget.all('/api/v2/*', echo)
+    const previousTarget = new Hono()
+    previousTarget.all('/api/v2/*', echo)
+    const historyTarget = new Hono()
+    historyTarget.all('/api/v2/*', echo)
+
+    mountCatalog(app, '/api/v4/assets/', assetsTarget, ARRANGEMENT_ASSETS)
+    mountCatalog(app, '/api/v3/previous/', previousTarget, ARRANGEMENT)
+    mountCatalog(app, '/api/v3/history/', historyTarget, previous)
+
+    const id = '00000000-0000-0000-0000-000000000000'
+    expect(await (await app.request('https://origin.test/api/v4/assets/trust')).json()).toEqual({
+      method: 'GET', path: '/api/v2/trust', search: '', body: '',
+    })
+    expect(await (await app.request('https://origin.test/api/v4/assets/stems?slot=0')).json()).toEqual({
+      method: 'GET', path: '/api/v2/stems', search: '?slot=0', body: '',
+    })
+    expect(
+      await (
+        await app.request(`https://origin.test/api/v4/assets/stems/${id}/unlist`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{"ok":true}',
+        })
+      ).json(),
+    ).toEqual({
+      method: 'POST', path: `/api/v2/stems/${id}/unlist`, search: '', body: '{"ok":true}',
+    })
+    expect(await (await app.request('https://origin.test/api/v3/previous/trust')).json()).toEqual({
+      method: 'GET', path: '/api/v2/trust', search: '', body: '',
+    })
+    expect(await (await app.request('https://origin.test/api/v3/previous/stems')).json()).toEqual({
+      method: 'GET', path: '/api/v2/stems', search: '', body: '',
+    })
+    expect((await app.request('https://origin.test/api/v3/history/trust')).status).toBe(404)
+    expect((await app.request('https://origin.test/api/v3/history/stems')).status).toBe(404)
+    expect((await app.request(`https://origin.test/api/v3/history/stems/${id}/unlist`, { method: 'POST' })).status).toBe(404)
+    expect(await (await app.request(`https://origin.test/api/v3/history/stems/${id}/original`, { method: 'POST', body: '{}' })).json()).toEqual({
+      method: 'POST', path: `/api/v2/stems/${id}/original`, search: '', body: '{}',
+    })
   })
 })

@@ -13,6 +13,7 @@ import {
 import { CATALOG as ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT_ASSETS } from '../../packages/stellar/src/deployment.ts'
 import { agreementDigest, importRecording, initSync, verifyPublicSettlement } from '../../generated/stemproof.js'
 import { catalog } from '../../apps/workspace-service/src/catalog.ts'
+import { mountCatalog } from '../../apps/workspace-service/src/workspace.ts'
 import { studioCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
 
@@ -49,11 +50,7 @@ test.describe('USDC settlement and CAP-84 W-address end-to-end', () => {
     test.setTimeout(60_000)
     const { db, app, sql, storage } = await studioCatalog()
     const assetsApp = catalog(sql, storage, 'http://localhost', ARRANGEMENT_ASSETS)
-    app.all('/api/v4/assets/*', (c) => {
-      const url = new URL(c.req.url)
-      url.pathname = url.pathname.replace('/api/v4/assets/', '/api/v2/')
-      return assetsApp.fetch(new Request(url, c.req.raw))
-    })
+    mountCatalog(app, '/api/v4/assets/', assetsApp, ARRANGEMENT_ASSETS)
 
     try {
       // Confirm /api/v3/capabilities exposes both XLM and USDC SACs.
