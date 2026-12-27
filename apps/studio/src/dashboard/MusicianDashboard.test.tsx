@@ -214,7 +214,8 @@ describe('MusicianDashboard', () => {
     await screen.findByText('Mira West')
     fireEvent.click(screen.getByRole('button', { name: 'Best sellers' }))
     expect(screen.getByText('Best sellers by earnings')).toBeTruthy()
-    expect(screen.getByLabelText(/Warm Drums earnings relative to the top seller/)).toBeTruthy()
+    expect(screen.getByLabelText('Warm Drums XLM earnings relative to the top XLM seller')).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: 'Listings pagination' })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Payouts' }))
     expect(screen.getByRole('heading', { name: 'Sales history' })).toBeTruthy()
@@ -333,5 +334,95 @@ describe('MusicianDashboard', () => {
     )
     fireEvent.change(screen.getByLabelText('Filter payouts by asset'), { target: { value: 'USDC' } })
     expect(screen.getByText(/0 Testnet XLM · 3 Testnet USDC/)).toBeTruthy()
+  })
+
+  it('ranks and scales XLM and USDC best sellers separately and omits listings pagination in Best sellers', async () => {
+    const usdcAsset = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'
+    const manyListings = Array.from({ length: 12 }, (_, i) =>
+      listing(`l-${i + 1}`, {
+        title: `Stem ${i + 1}`,
+        grant: { ...listing(`l-${i + 1}`).grant, ...(i === 1 ? { asset: usdcAsset } : {}) },
+      }),
+    )
+    const xlmTop = listing('xlm-1', { title: 'Big Drums', salesCount: 2, earnedStroops: '50000000', asset: 'XLM' })
+    const xlmSecond = listing('xlm-2', { title: 'Side Hat', salesCount: 1, earnedStroops: '25000000', asset: 'XLM' })
+    const usdcTop = listing('usdc-1', {
+      title: 'Vault Keys',
+      salesCount: 1,
+      earnedStroops: '25000000',
+      asset: 'USDC',
+      grant: { ...listing('usdc-1').grant, asset: usdcAsset },
+    })
+    const usdcSecond = listing('usdc-2', {
+      title: 'Vault Bass',
+      salesCount: 1,
+      earnedStroops: '10000000',
+      asset: 'USDC',
+      grant: { ...listing('usdc-2').grant, asset: usdcAsset },
+    })
+    mocks.getDashboard.mockResolvedValueOnce(dashboard({
+      listings: manyListings,
+      totalsByAsset: { XLM: '75000000', USDC: '35000000' },
+      bestSellers: [xlmTop, xlmSecond],
+      bestSellersByAsset: {
+        XLM: [xlmSecond, xlmTop],
+        USDC: [usdcSecond, usdcTop],
+      },
+      totalEarnedStroops: '75000000',
+      totalSalesCount: 5,
+    }))
+
+    render(<MusicianDashboard account={ACCOUNT} />)
+    await screen.findByText('Mira West')
+    expect(screen.getByRole('navigation', { name: 'Listings pagination' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Best sellers' }))
+    expect(screen.queryByRole('navigation', { name: 'Listings pagination' })).toBeNull()
+    expect(screen.getByText('XLM and USDC earnings are ranked and scaled separately.')).toBeTruthy()
+
+    const xlmTable = screen.getByRole('table', { name: 'Best sellers in XLM' })
+    const usdcTable = screen.getByRole('table', { name: 'Best sellers in USDC' })
+    expect(xlmTable.querySelectorAll('tbody tr')[0]?.textContent).toContain('Big Drums')
+    expect(xlmTable.querySelectorAll('tbody tr')[1]?.textContent).toContain('Side Hat')
+    expect(usdcTable.querySelectorAll('tbody tr')[0]?.textContent).toContain('Vault Keys')
+    expect(usdcTable.querySelectorAll('tbody tr')[1]?.textContent).toContain('Vault Bass')
+
+    const xlmTopMeter = screen.getByLabelText('Big Drums XLM earnings relative to the top XLM seller') as HTMLMeterElement
+    const xlmSecondMeter = screen.getByLabelText('Side Hat XLM earnings relative to the top XLM seller') as HTMLMeterElement
+    const usdcTopMeter = screen.getByLabelText('Vault Keys USDC earnings relative to the top USDC seller') as HTMLMeterElement
+    const usdcSecondMeter = screen.getByLabelText('Vault Bass USDC earnings relative to the top USDC seller') as HTMLMeterElement
+    expect(xlmTopMeter.getAttribute('value')).toBe('100')
+    expect(xlmTopMeter.getAttribute('max')).toBe('100')
+    expect(xlmSecondMeter.getAttribute('value')).toBe('50')
+    expect(usdcTopMeter.getAttribute('value')).toBe('100')
+    expect(usdcTopMeter.getAttribute('max')).toBe('100')
+    expect(usdcSecondMeter.getAttribute('value')).toBe('40')
+  })
+
+  it('partitions legacy mixed bestSellers payloads and scales huge BigInt values without precision loss', async () => {
+    const usdcAsset = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'
+    mocks.getDashboard.mockResolvedValueOnce(dashboard({
+      bestSellers: [
+        listing('xlm-big-1', { title: 'Giant XLM', salesCount: 1, earnedStroops: '10000000000000000000' }),
+        listing('xlm-big-2', { title: 'Half XLM', salesCount: 1, earnedStroops: '5000000000000000000' }),
+        listing('usdc-1', {
+          title: 'Treasury Lead',
+          salesCount: 1,
+          earnedStroops: '25000000',
+          grant: { ...listing('usdc-1').grant, asset: usdcAsset },
+        }),
+      ],
+    }))
+
+    render(<MusicianDashboard account={ACCOUNT} />)
+    await screen.findByText('Mira West')
+    fireEvent.click(screen.getByRole('button', { name: 'Best sellers' }))
+
+    const xlmTopMeter = screen.getByLabelText('Giant XLM XLM earnings relative to the top XLM seller') as HTMLMeterElement
+    const xlmHalfMeter = screen.getByLabelText('Half XLM XLM earnings relative to the top XLM seller') as HTMLMeterElement
+    const usdcMeter = screen.getByLabelText('Treasury Lead USDC earnings relative to the top USDC seller') as HTMLMeterElement
+    expect(xlmTopMeter.getAttribute('value')).toBe('100')
+    expect(xlmHalfMeter.getAttribute('value')).toBe('50')
+    expect(usdcMeter.getAttribute('value')).toBe('100')
   })
 })

@@ -675,29 +675,72 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
         and s.checkout_contract = any(${salesContracts}::text[])
         and (p->>'priceStroops')::numeric > 0
       order by o.ledger desc, o.created_at desc, o.order_id, s.slot, s.id`
-    const earned = { XLM: 0n, USDC: 0n }
-    const totals = new Map<string, { count: number, earned: bigint }>()
+    type AssetCode = 'XLM' | 'USDC'
+    const earned: Record<AssetCode, bigint> = { XLM: 0n, USDC: 0n }
+    const totals = new Map<string, { count: number, salesByAsset: Record<AssetCode, number>, earnedByAsset: Record<AssetCode, bigint> }>()
     for (const sale of sales) {
-      const tally = totals.get(sale.stemId) ?? { count: 0, earned: 0n }
-      tally.count++
-      tally.earned += BigInt(sale.priceStroops)
       if (sale.asset !== nativeSac && sale.asset !== TESTNET_USDC.contractId) throw Error('Unknown settlement asset')
-      earned[sale.asset === nativeSac ? 'XLM' : 'USDC'] += BigInt(sale.priceStroops)
+      const symbol: AssetCode = sale.asset === nativeSac ? 'XLM' : 'USDC'
+      const amount = BigInt(sale.priceStroops)
+      const tally = totals.get(sale.stemId) ?? { count: 0, salesByAsset: { XLM: 0, USDC: 0 }, earnedByAsset: { XLM: 0n, USDC: 0n } }
+      tally.count++
+      tally.salesByAsset[symbol]++
+      tally.earnedByAsset[symbol] += amount
+      earned[symbol] += amount
       totals.set(sale.stemId, tally)
     }
     const listings = stems.map(stem => {
       const tally = totals.get(stem.id)
-      return { ...stem, salesCount: tally?.count ?? 0, earnedStroops: String(tally?.earned ?? 0n) }
+      const asset: AssetCode = stem.grant.asset === TESTNET_USDC.contractId ? 'USDC' : 'XLM'
+      return {
+        ...stem,
+        salesCount: tally?.count ?? 0,
+        earnedStroops: String(tally?.earnedByAsset[asset] ?? 0n),
+        earnedByAsset: {
+          XLM: String(tally?.earnedByAsset.XLM ?? 0n),
+          USDC: String(tally?.earnedByAsset.USDC ?? 0n),
+        },
+      }
     })
-    const bestSellers = listings.filter(s => s.salesCount).sort((a,b) =>
-      BigInt(a.earnedStroops) > BigInt(b.earnedStroops) ? -1 :
-      BigInt(a.earnedStroops) < BigInt(b.earnedStroops) ? 1 : b.salesCount - a.salesCount
-    ).slice(0, 3)
+    const rankByAsset = (symbol: AssetCode) =>
+      listings
+        .filter(s => (totals.get(s.id)?.salesByAsset[symbol] ?? 0) > 0)
+        .map(s => {
+          const tally = totals.get(s.id)!
+          return {
+            ...s,
+            asset: symbol,
+            salesCount: tally.salesByAsset[symbol],
+            earnedStroops: String(tally.earnedByAsset[symbol]),
+          }
+        })
+        .sort((a, b) => {
+          const aEarned = BigInt(a.earnedStroops)
+          const bEarned = BigInt(b.earnedStroops)
+          if (aEarned !== bEarned) return aEarned > bEarned ? -1 : 1
+          if (b.salesCount !== a.salesCount) return b.salesCount - a.salesCount
+          return a.title.localeCompare(b.title, 'en') || a.id.localeCompare(b.id, 'en')
+        })
+        .slice(0, 3)
+    const bestSellersByAsset = {
+      XLM: rankByAsset('XLM'),
+      USDC: rankByAsset('USDC'),
+    }
     const pagedListings = listingsPage ? listings.slice(listingsPage.offset, listingsPage.offset + listingsPage.limit) : listings
     const pagedSales = salesPage ? sales.slice(salesPage.offset, salesPage.offset + salesPage.limit) : sales
     c.header('Cache-Control', 'no-store')
-    return c.json({ wallet: account, profile, listings: pagedListings, bestSellers, sales: pagedSales,
-      totalListingsCount: listings.length, totalEarnedStroops: earned.XLM.toString(), totalsByAsset: { XLM: String(earned.XLM), USDC: String(earned.USDC) }, totalSalesCount: sales.length })
+    return c.json({
+      wallet: account,
+      profile,
+      listings: pagedListings,
+      bestSellers: bestSellersByAsset.XLM,
+      bestSellersByAsset,
+      sales: pagedSales,
+      totalListingsCount: listings.length,
+      totalEarnedStroops: earned.XLM.toString(),
+      totalsByAsset: { XLM: String(earned.XLM), USDC: String(earned.USDC) },
+      totalSalesCount: sales.length,
+    })
   })
 
   const access = z.discriminatedUnion('mode', [

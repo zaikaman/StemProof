@@ -25,6 +25,7 @@ import {
   issue,
   unlistStem,
   updateMusicianProfile,
+  type BestSeller,
   type Dashboard,
   type Listing,
 } from '../catalog/api'
@@ -35,6 +36,36 @@ import { useWallet } from '../wallet/WalletContext'
 
 const secondary = 'fc-btn fc-btn-secondary fc-btn-sm'
 const primary = 'fc-btn fc-btn-primary fc-btn-sm'
+const BEST_SELLER_ASSETS: readonly AssetSymbol[] = ['XLM', 'USDC']
+
+function compareBestSellers(a: BestSeller, b: BestSeller): number {
+  const aEarned = BigInt(a.earnedStroops)
+  const bEarned = BigInt(b.earnedStroops)
+  if (aEarned !== bEarned) return aEarned > bEarned ? -1 : 1
+  if (b.salesCount !== a.salesCount) return b.salesCount - a.salesCount
+  return a.title.localeCompare(b.title, 'en') || a.id.localeCompare(b.id, 'en')
+}
+
+function groupBestSellers(data: Pick<Dashboard, 'bestSellers' | 'bestSellersByAsset'>): Record<AssetSymbol, BestSeller[]> {
+  if (data.bestSellersByAsset) {
+    return {
+      XLM: [...data.bestSellersByAsset.XLM].sort(compareBestSellers),
+      USDC: [...data.bestSellersByAsset.USDC].sort(compareBestSellers),
+    }
+  }
+  const grouped: Record<AssetSymbol, BestSeller[]> = { XLM: [], USDC: [] }
+  for (const item of data.bestSellers) {
+    grouped[item.asset ?? assetSymbolFor(item.grant)].push(item)
+  }
+  grouped.XLM.sort(compareBestSellers)
+  grouped.USDC.sort(compareBestSellers)
+  return grouped
+}
+
+function meterPercent(amount: bigint, peak: bigint): number {
+  if (peak <= 0n || amount <= 0n) return 0
+  return Number((amount * 10000n) / peak) / 100
+}
 
 function listingStatus(stem: Listing, now: number) {
   if (stem.active === false) return { label: 'Unlisted', tone: 'neutral' } as const
@@ -383,8 +414,9 @@ export function MusicianDashboard({
       </section>
     )
 
-  const { profile, listings, bestSellers, sales } = data
-  const highest = bestSellers.reduce((max, s) => Math.max(max, Number(s.earnedStroops)), 0)
+  const { profile, listings, sales } = data
+  const groupedBestSellers = groupBestSellers(data)
+  const activeBestSellerAssets = BEST_SELLER_ASSETS.filter((asset) => groupedBestSellers[asset].length > 0)
   const statuses = allStatuses
   const counts = { Available: 0, Scheduled: 0, Expired: 0, Unlisted: 0 }
   const visible = filteredListings
@@ -521,62 +553,87 @@ export function MusicianDashboard({
           <div className="md-section-title">
             <h2>Best sellers by earnings</h2>
           </div>
-          <div className="md-console">
-            {!bestSellers.length ? (
+          {activeBestSellerAssets.length > 1 && (
+            <p className="md-console-note">
+              XLM and USDC earnings are ranked and scaled separately.
+            </p>
+          )}
+          {!activeBestSellerAssets.length ? (
+            <div className="md-console">
               <div className="md-empty-console">
                 <p>No settled sales yet.</p>
               </div>
-            ) : (
-              <table className="sp-table">
-                <thead>
-                  <tr>
-                    <th>Recording</th>
-                    <th>Earnings</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {bestSellers.map((s) => {
-                    const stemAsset = assetSymbolFor(s.grant)
-                    return (
-                    <tr key={s.id}>
-                      <td>
-                        <div className="mp-profile-row-main">
-                          <RecordingCover stem={s} />
-                          {s.title}
-                        </div>
-                      </td>
-                      <td className="sp-mono">
-                        {highest > 0 && (
-                          <meter
-                            className="artist-sales"
-                            aria-label={s.title + ' earnings relative to the top seller'}
-                            value={Number(s.earnedStroops)}
-                            max={highest}
-                          />
-                        )}
-                        {formatAssetWithSymbol(s.earnedStroops, stemAsset)}
-                      </td>
-                    </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            )}
-            {visible.length > 0 && (
-              <div className="md-pagination-wrap">
-                <Pagination
-                  page={listingsPage.page}
-                  pageSize={listingsPage.pageSize}
-                  totalItems={listingsPage.totalItems}
-                  onPageChange={listingsPage.setPage}
-                  pageSizeOptions={[10, 25, 50]}
-                  onPageSizeChange={listingsPage.setPageSize}
-                  label="Listings pagination"
-                  itemLabel={['listing', 'listings']}
-                />
-              </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="md-best-groups">
+              {activeBestSellerAssets.map((asset) => {
+                const items = groupedBestSellers[asset]
+                const peak = items.reduce((max, s) => {
+                  const amount = BigInt(s.earnedStroops)
+                  return amount > max ? amount : max
+                }, 0n)
+                return (
+                  <div
+                    key={asset}
+                    className="md-best-group"
+                    role="region"
+                    aria-label={`Best sellers in ${asset}`}
+                  >
+                    <div className="md-best-group-head">
+                      <h3>Testnet {asset}</h3>
+                      <span className="md-bar-meta">
+                        Top {items.length} {items.length === 1 ? 'recording' : 'recordings'}
+                      </span>
+                    </div>
+                    <div className="md-console">
+                      <table className="sp-table" aria-label={`Best sellers in ${asset}`}>
+                        <thead>
+                          <tr>
+                            <th>Recording</th>
+                            <th>Earnings</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {items.map((s) => {
+                            const amount = BigInt(s.earnedStroops)
+                            return (
+                              <tr key={s.id}>
+                                <td>
+                                  <div className="mp-profile-row-main">
+                                    <RecordingCover stem={s} />
+                                    <div className="mp-profile-row-info">
+                                      <strong>{s.title}</strong>
+                                      <span className="sp-field-hint">
+                                        {s.salesCount} {s.salesCount === 1 ? 'sale' : 'sales'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="sp-mono">
+                                  <div className="md-best-earnings">
+                                    {peak > 0n && (
+                                      <meter
+                                        className="artist-sales"
+                                        aria-label={`${s.title} ${asset} earnings relative to the top ${asset} seller`}
+                                        min={0}
+                                        max={100}
+                                        value={meterPercent(amount, peak)}
+                                      />
+                                    )}
+                                    <span className="md-best-amount">{formatAssetWithSymbol(s.earnedStroops, asset)}</span>
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </section>
       )}
       {view === 'Listings' && (

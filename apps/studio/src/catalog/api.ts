@@ -222,13 +222,19 @@ export async function getMusicianProfile(walletAddress: string): Promise<Musicia
   return response.json() as Promise<MusicianProfileData>
 }
 
-export type Listing = Stem & { salesCount: number, earnedStroops: string }
+export type Listing = Stem & {
+  salesCount: number
+  earnedStroops: string
+  earnedByAsset?: { XLM: string; USDC: string }
+}
+export type BestSeller = Listing & { asset?: 'XLM' | 'USDC' }
 export type MusicianProfile = Pick<MusicianProfileData['profile'], 'displayName' | 'bio' | 'genres'>
 export type Dashboard = {
   wallet: string
   profile: MusicianProfileData['profile']
   listings: Listing[]
-  bestSellers: Listing[]
+  bestSellers: BestSeller[]
+  bestSellersByAsset?: { XLM: BestSeller[]; USDC: BestSeller[] }
   totalEarnedStroops: string
   totalsByAsset?: { XLM: string; USDC: string }
   totalSalesCount: number

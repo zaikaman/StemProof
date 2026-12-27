@@ -216,4 +216,131 @@ test.describe('USDC settlement and CAP-84 W-address end-to-end', () => {
       verifyPublicSettlement(enc(order.purchase), HISTORICAL_ARRANGEMENT_ASSETS.epoch, order.txHash, proof, enc(noUsdcPolicy), validators, true),
     ).toThrow()
   })
+
+  test('Best sellers separates XLM and USDC meter scales and hides listings pagination', async ({ page }, info) => {
+    test.setTimeout(60_000)
+    const { db, app, sql } = await studioCatalog()
+    const wav = readFileSync(WAV_PATH)
+    const { digest: source } = JSON.parse(importRecording(wav))
+    const owner = Keypair.random()
+    const ownerWallet = StrKey.encodeEd25519PublicKey(owner.rawPublicKey())
+    const buyer = Keypair.random().publicKey()
+    const now = Math.floor(Date.now() / 1000)
+
+    async function publishStem(title: string, price: string, asset: string, index: number, muxId?: string) {
+      const agreement = `Best seller test terms ${index} for ${title}`
+      const payee = muxId ? encodeTreasury(ARRANGEMENT_ASSETS.checkout, muxId) : ownerWallet
+      const grant = {
+        networkId: ARRANGEMENT_ASSETS.networkId,
+        checkout: ARRANGEMENT_ASSETS.checkout,
+        nativeSac: ARRANGEMENT_ASSETS.nativeSac,
+        asset,
+        source,
+        musician: hex(owner.rawPublicKey()),
+        payee,
+        ...(muxId ? { payeeMuxId: muxId } : {}),
+        minPrice: price,
+        validFrom: String(now - 60),
+        validUntil: String(now + 86400 * (30 + index)),
+        useCode: 1 as const,
+        allowedFlags: 127,
+        agreementDigest: hex(agreementDigest(agreement)),
+      }
+      const grantDigestHex = hex(assetGrantDigest(grant))
+      const sep53Digest = createHash('sha256')
+        .update('Stellar Signed Message:\nStemProof: publish stem\n' + grantDigestHex)
+        .digest()
+      const grantSignature = hex(owner.sign(sep53Digest))
+      const form = new FormData()
+      form.set(
+        'metadata',
+        JSON.stringify({ title, artistName: 'Dual Label', genre: 'House', bpm: 120, musicalKey: 'C major', grant, grantSignature, agreement }),
+      )
+      form.set('audio', new Blob([wav], { type: 'audio/wav' }), `stem-${index}.wav`)
+      const postRes = await app.fetch(new Request('http://localhost/api/v3/stems', { method: 'POST', body: form }))
+      expect(postRes.status).toBe(201)
+      const { id } = (await postRes.json()) as { id: string }
+      return { id, payee }
+    }
+
+    async function recordSale(stemId: string, payee: string, priceStroops: string, asset: string, ledger: number, muxId?: string) {
+      const txHash = createHash('sha256').update(randomBytes(32)).digest('hex')
+      const orderId = createHash('sha256').update(randomBytes(32)).digest('hex')
+      const payouts = [{ slot: 0, stemId, payee, priceStroops, ...(muxId ? { payeeMuxId: muxId } : {}), asset }]
+      await sql`
+        insert into license_orders(
+          order_id, payer_wallet, order_digest, tx_hash, ledger, stem_ids, total_stroops,
+          campaign_label, item_payouts, network_id, deployment_epoch, checkout_contract,
+          settlement_asset, settlement_mode, verification_provenance, outer_tx_hash
+        ) values (
+          ${orderId}, ${buyer}, ${orderId}, ${txHash}, ${ledger}, ${[stemId]}::uuid[], ${priceStroops},
+          '', ${JSON.stringify(payouts)}::text::jsonb, ${ARRANGEMENT_ASSETS.networkId},
+          ${ARRANGEMENT_ASSETS.epoch}, ${ARRANGEMENT_ASSETS.checkout}, ${asset},
+          'plaintext', 'archive_verified', ${txHash}
+        )
+      `
+    }
+
+    try {
+      const xlmTop = await publishStem('Five XLM Drums', '50000000', TESTNET_XLM.contractId, 1)
+      const xlmSecond = await publishStem('Half XLM Hat', '25000000', TESTNET_XLM.contractId, 2)
+      const usdcTop = await publishStem('Vault USDC Keys', '25000000', TESTNET_USDC.contractId, 3, '70021')
+      const usdcSecond = await publishStem('Vault USDC Bass', '10000000', TESTNET_USDC.contractId, 4, '70022')
+      // Publish extra listings so total exceeds the 10-row Listings pagination threshold.
+      for (let i = 5; i <= 12; i++) {
+        await publishStem(`Catalog Take ${i}`, '10000000', TESTNET_XLM.contractId, i)
+      }
+
+      await recordSale(xlmTop.id, xlmTop.payee, '50000000', TESTNET_XLM.contractId, 6447401)
+      await recordSale(xlmSecond.id, xlmSecond.payee, '25000000', TESTNET_XLM.contractId, 6447402)
+      await recordSale(usdcTop.id, usdcTop.payee, '25000000', TESTNET_USDC.contractId, 6447403, '70021')
+      await recordSale(usdcSecond.id, usdcSecond.payee, '10000000', TESTNET_USDC.contractId, 6447404, '70022')
+
+      await workspaceHost(page, app)
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto('http://localhost/#dashboard?wallet=' + ownerWallet)
+
+      await expect(page.getByRole('navigation', { name: 'Listings pagination' })).toBeVisible({ timeout: 15_000 })
+      await page.getByRole('button', { name: 'Best sellers', exact: true }).click()
+
+      await expect(page.getByRole('navigation', { name: 'Listings pagination' })).toHaveCount(0)
+      await expect(page.getByText('XLM and USDC earnings are ranked and scaled separately.')).toBeVisible()
+
+      const xlmTable = page.getByRole('table', { name: 'Best sellers in XLM' })
+      const usdcTable = page.getByRole('table', { name: 'Best sellers in USDC' })
+      await expect(xlmTable).toContainText('5 XLM')
+      await expect(xlmTable).toContainText('2.5 XLM')
+      await expect(usdcTable).toContainText('2.5 USDC')
+      await expect(usdcTable).toContainText('1 USDC')
+
+      const xlmTopMeter = xlmTable.getByLabel('Five XLM Drums XLM earnings relative to the top XLM seller')
+      const xlmSecondMeter = xlmTable.getByLabel('Half XLM Hat XLM earnings relative to the top XLM seller')
+      const usdcTopMeter = usdcTable.getByLabel('Vault USDC Keys USDC earnings relative to the top USDC seller')
+      const usdcSecondMeter = usdcTable.getByLabel('Vault USDC Bass USDC earnings relative to the top USDC seller')
+      await expect(xlmTopMeter).toHaveAttribute('value', '100')
+      await expect(xlmTopMeter).toHaveAttribute('max', '100')
+      await expect(xlmSecondMeter).toHaveAttribute('value', '50')
+      await expect(usdcTopMeter).toHaveAttribute('value', '100')
+      await expect(usdcTopMeter).toHaveAttribute('max', '100')
+      await expect(usdcSecondMeter).toHaveAttribute('value', '40')
+
+      for (const theme of ['light', 'dark'] as const) {
+        await page.evaluate((next) => {
+          localStorage.setItem('stemproof-theme', next)
+          document.documentElement.classList.toggle('dark', next === 'dark')
+          document.documentElement.style.colorScheme = next
+        }, theme)
+        for (const width of [1440, 390, 320]) {
+          await page.setViewportSize({ width, height: 900 })
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+          await page.screenshot({
+            path: info.outputPath(`best-sellers-${theme}-${width}.png`),
+            fullPage: true,
+          })
+        }
+      }
+    } finally {
+      await db.close()
+    }
+  })
 })
