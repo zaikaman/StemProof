@@ -6,13 +6,15 @@ StemProof is a music licensing marketplace and multitrack studio for producers, 
 
 [**Play the two masters**](https://stemproof.vercel.app/#listen) · [Run locally](#how-to-run) · [Open Studio](https://stemproof.vercel.app/#studio) · [Verify a WAV](https://stemproof.vercel.app/#verify) · [Try the proof examples](https://stemproof.vercel.app/#developers)
 
+[![Two vinyl masters and a shared 15-second waveform in StemProof. Play either master, inspect the receipt or check both licenses.](docs/demo/northstar-listen.png)](https://stemproof.vercel.app/#listen)
+
 **[Stellar Hacks · Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail) · Stellar Testnet · [49/49 CI jobs passed](https://github.com/zaikaman/StemProof/actions/runs/52119791953) · [Deployed build](https://github.com/zaikaman/StemProof/actions/runs/52120765665) · [No-wallet demo](#how-to-run)**
 
 [Product evidence](#what-you-can-verify) · [2026 features](#stellar-2026-features) · [ZK proof walkthrough](#private-campaign-compliance) · [Testnet contracts](#stellar-testnet-evidence) · [Test results](#engineering-evidence) · [Trust model](#trust-assumptions)
 
 ## See the difference
 
-Northstar’s editor has two 15-second masters in the delivery folder. The client needs the Winter ad. Both files sound right. Both receipts show that all three musicians were paid.
+Northstar’s editor has two 15-second masters in the delivery folder. The client approved the Spring ad and now wants the same music for Winter. Both files sound right. Both receipts show that all three musicians were paid.
 
 1. **Listen.** Switch between Master A and Master B mid-song. The samples are identical. Open **View receipt** to see the three payouts.
 2. **Compare.** Choose **Check both licenses**. With Northstar Spring selected, only Master A passes.
@@ -30,7 +32,7 @@ Northstar’s editor has two 15-second masters in the delivery folder. The clien
 
 ### One checkout, three payouts, one offline decision
 
-The guided example replays two **Stellar Testnet** purchases from December 18, 2026. Project-controlled wallets paid for [original synthetic recordings](fixtures/audio/README.md). Test XLM has no cash value. Playing the demo sends no transaction.
+The guided example replays two **Stellar Testnet** purchases from December 18, 2026 (UTC+7). The receipts show December 17 in UTC, at 18:17:24 for Spring and 18:18:54 for Winter. Project-controlled wallets paid for [original synthetic recordings](fixtures/audio/README.md). Test XLM has no cash value. Playing the demo sends no transaction.
 
 | Purchase and Testnet ledger | Drums | Bass | Keys | Total before fees | Evidence |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -128,6 +130,10 @@ Open [Developers](https://stemproof.vercel.app/#developers) or the [local portal
 | Matching brief | Pass · `ZK_PROOF_MATCH` | The redacted proof matches the original brief commitment. |
 | Wrong brief | Fail · `ZK_INPUT_MISMATCH` | A different commitment cannot reuse the same proof. |
 
+![The Developers panel returns Pass and ZK_PROOF_MATCH when the redacted proof is checked against the original brief commitment.](docs/demo/private-brief.png)
+
+*Keep the receipt loaded and select **Wrong brief**. Changing the commitment is enough to make the proof fail.*
+
 ### Private campaign compliance
 
 A client can check that a negotiated payment satisfied a fee floor, the requested edits fit the signed permissions, and the use time falls inside the signed window. The musician signs the terms commitment. The buyer keeps the **pre-payment brief commitment** to check against the later export. The [circuit](circuits/private-terms/compliance.circom) uses Poseidon commitments and binds the order, recording grant, network and contract. Soroban checks the proof against a pinned verification key. The offline reviewer also checks the certified Stellar execution.
@@ -208,7 +214,9 @@ Open [Northstar Spring on Stellar Expert](https://stellar.expert/explorer/testne
 | [Keys](fixtures/audio/keys.wav) | `GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY` | 4 | 40,000,000 |
 | **Total** | **Three transfers in one checkout** | **9** | **90,000,000** |
 
-Spring transaction hash on Stellar Testnet
+![Master A receipt on Stellar Testnet showing matched transfers of 2 XLM for drums, 3 for bass and 4 for keys.](docs/demo/spring-receipt.png)
+
+*Open **View receipt** on [Master A](https://stemproof.vercel.app/#listen). Expand **Network and transaction details** to match ledger 6301558 and the shortened hash against the full Spring transaction hash below.*
 
 ~~~text
 dee93ffafadfe121cbd48f1b11c1cccb6b9ef4901757f789793d73fa986e2761
@@ -322,6 +330,10 @@ The build resolves Cargo dependencies offline. If it reports a missing crate, re
 
 ## Offline rehearsal
 
+![Disconnected verifier with the Northstar Winter brief. Master B passes. Master A fails Campaign and rights while its audio, signatures and Stellar settlement pass.](docs/demo/winter-offline.png)
+
+*With Winter selected, open **Checks** for Master A. Only the campaign fails. Select Master B to see the file the editor can deliver.*
+
 ### Verify a delivery from PowerShell
 
 After building, run these checks from the repository root. Verify A against Spring and Winter, then B against Spring and Winter. Expect exit codes **0, 1, 1, 0**. The two mismatches are intentional.
@@ -398,11 +410,19 @@ The public catalog serves marked previews. The service gates access to the full-
 
 Filter by pack, BPM, key, channel count, price and rights. Save favorites or collections and choose **Add to Studio**. The [72-recording demo catalog](fixtures/audio/README.md#arrangement-packs) includes **Night Ferry** for aligned house parts and **First Session** for a multitrack checkout.
 
+[![Night Ferry in Marketplace. Cabin Lights, Slipstream and Pier Four share a tempo of 124 BPM and the key of A minor. Cabin Lights locks gain and fades.](docs/demo/night-ferry-marketplace.png)](https://stemproof.vercel.app/#marketplace)
+
+*Choose **Night Ferry** under **Musical pack**. The three parts fit together musically. Only Cabin Lights restricts gain and fades.*
+
 Try **Golden Chords** for a concrete licensing problem. Its public grant excludes recuts. A producer who owes the client a six-second bumper can choose **Find compatible** to replace the recording across its clips, or negotiate a new grant. The signed permissions determine whether an edit qualifies. A musical match alone cannot authorize it.
 
 ### Studio
 
 Arrange mono and stereo parts on a waveform timeline. **Layer** adds a mixer channel. **Repeat** adds a clip. Set source ranges, start times, gain, pan, mutes and linear fades. Use Space, Solo and Loop to hear a passage, then **Render draft** to hear the deterministic export. Monitoring choices stay out of the render. A draft carries no proof of payment.
+
+![Studio timeline with two Pier Four clips, one Slipstream clip and a later entrance for Cabin Lights. Review licenses shows 9.5 XLM.](docs/demo/night-ferry-studio.png)
+
+*Four clips, three licenses. Repeating Pier Four adds a second kick pattern to the mix. The quote stays at 9.5 test XLM because Studio prices each recording once.*
 
 | Studio limit | Value |
 | --- | --- |
