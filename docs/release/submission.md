@@ -1,4 +1,10 @@
-# Full Orbit submission status • 15 December 2026
+# Full Orbit submission status
+
+## 27 December 2026
+
+The [public source](https://github.com/zaikaman/StemProof), [live demo](https://stemproof.vercel.app/#listen), [run instructions](../../README.md#how-to-run) and [Stellar Testnet evidence](transactions.md) are available. The [release audit](checklist.md) links the verified build and production deployment. No DoraHacks submission was made during this release. The operator must confirm eligibility, project rights and submission status on DoraHacks before the official countdown ends.
+
+## Historical status • 15 December 2026
 
 > Historical status captured on 15 December 2026. It does not establish whether StemProof was later published or submitted. Verify current public links and submission records before release.
 

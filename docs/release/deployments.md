@@ -1,6 +1,14 @@
 # Stellar Testnet deployments
 
+## Unified arrangement checkout · 27 December 2026
+
+The [v4 deployment record](../../fixtures/trust/v4-deployment.json) identifies `testnet-p30-20261227-v4` at `CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ`. The [deployment transaction](https://horizon-testnet.stellar.org/transactions/164910b728cd5d3fe40b4da90928134cbb72c3649f60c5f887a2ba6d5740b1f6) is at ledger 6468392. Compare the optimized `target/v4/stemproof_arrangement_checkout.wasm` SHA-256 with `wasmHash` in that record.
+
+Check `/api/v3/capabilities` for this profile and `/api/v2/capabilities` for the separate three-slot checkout below. The [release audit](checklist.md) traces both purchases. Preserve the original epoch, policy and validators when reviewing older orders.
+
 ## Private and standing arrangement grants
+
+This v3 deployment is retained for recovery. New Studio arrangements use the unified v4 checkout above.
 
 Protocol 30 profile `testnet-p30-20261221-v3-2` uses [contract CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7](https://lab.stellar.org/r/testnet/contract/CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7). The [WASM upload](https://stellar.expert/explorer/testnet/tx/2a823574b200bda66988799df4a8cc0ba2be8ac6c4a5c33bc22d0149fab670b9) succeeded at ledger 6360650. The [constructor](https://stellar.expert/explorer/testnet/tx/bcef9b51f0290af22c711d3e0538638730f1cd7737cf157f55f1d08fcc266f1c) enrolled the native XLM asset contract at ledger 6360655.
 

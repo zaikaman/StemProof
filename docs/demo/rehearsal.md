@@ -1,5 +1,13 @@
 # Testnet and offline rehearsal · 27 December 2026
 
+## Phase 12 production replay
+
+Open [the comparison](https://stemproof.vercel.app/#listen) or run `pnpm demo` from a fresh checkout. Compare both masters under Spring and Winter. The matching master changes while both settlements pass. For a separate check, open [Developers](https://stemproof.vercel.app/#developers) and run the [eight examples](../../sdk/README.md#version-4-test-vectors). Neither exercise needs a wallet.
+
+See the [release audit](../release/checklist.md) for the deployed revision and the [transaction index](../release/transactions.md) for the two Phase 12 Testnet checkouts. The live rehearsals used disposable services. Replay the saved examples without creating another order.
+
+## Phase 11 rehearsal
+
 One operator used project-controlled Testnet wallets on local `main` at `17080491719ec9e713f1f1b25b6cf000f2f7e3f9` plus uncommitted Phase 11 changes. The [evidence index](../release/checklist.md) separates the live runs from earlier deployments. This was a functional rehearsal. No timed video or independent device review was recorded.
 
 ## Two live purchases on the unified Testnet contract

@@ -1,5 +1,25 @@
 # Testing evidence
 
+## Phase 12 results
+
+On 27 December 2026 [Verify](https://github.com/zaikaman/StemProof/actions/runs/52119791953) passed 49 jobs for [d21b65a](https://github.com/zaikaman/StemProof/commit/d21b65a41b83940e58c58c166c858a09bd6cf592). Download the run’s `stemproof-quality-<commit>` artifact and compare the revision in `report.json` with the [release audit](checklist.md). These figures come from the hosted report.
+
+| Check | Result |
+| --- | --- |
+| Rust, Vitest and Chromium | 204, 873 and 93 passed respectively. No skipped or flaky browser cases |
+| Contract invariants and adversarial parity | 12/12 and 59/59 |
+| Lint and type checks | 676 files, zero lint warnings or errors. Root and workspace types passed |
+| Native Rust line coverage and WASM exports exercised | 97.80% and 53/53 |
+| Merged TypeScript coverage | Lines 93.71%, statements 92.65%, branches 85.70%, functions 95.21% |
+| Rust mutation checks | Contracts 315/324 caught (97.22%). Selected modules 94.20%, including settlement 53/61 |
+| TypeScript mutation checks | 1,073/1,079 detected (99.44%). Five survived and one lacked coverage |
+
+All configured thresholds passed. Surviving mutations remain a limitation. The historical survivor analysis below applies to its own revision.
+
+## Earlier baselines
+
+The [verified baseline at `32f69ce`](https://github.com/zaikaman/StemProof/actions/runs/51518610465/attempts/1) passed 12/12 settlement invariants and 59/59 CLI, WASM and SDK comparisons. Rust contract mutation tests caught 155 of 157 viable mutations (98.73%), the verifier modules selected at that baseline caught 98.74% and all 1,034 TypeScript critical-module mutations were detected. [Survivor analysis](#survivor-review)
+
 22 December 2026. Measured from the main working tree on Windows x64 with Node 24.11.1, pnpm 10.22.0 and Rust 1.93.0. CI jobs run the same suites on Windows and Linux through [Verify StemProof](../../.github/workflows/verify.yml).
 
 > The figures below are a dated quality report, not the latest run totals. Check the [successful main workflow runs](../../README.md#tests-and-reproducibility) for the commit currently being reviewed.
@@ -14,7 +34,7 @@
 | Receipt service tests | `pnpm test:service` |
 | Offline replay and parity tests | `pnpm test:replay` |
 | Browser journeys with external requests blocked | `pnpm test:browser` |
-| Coverage with enforced thresholds | `pnpm coverage` |
+| Unit coverage with enforced thresholds | `pnpm coverage` |
 | Native Rust coverage | `pnpm coverage:rust` |
 | WASM export coverage | `pnpm coverage:wasm` |
 | Rust mutation testing (`cargo-mutants`, offline) | `pnpm mutation:rust` |

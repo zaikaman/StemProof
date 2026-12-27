@@ -1,5 +1,16 @@
 # Controlled purchases
 
+## Phase 12 · 27 December 2026
+
+These Stellar Testnet payments used isolated services and project-controlled wallets. The [release audit](checklist.md) records recovery, access checks and offline results. The new WAVs stayed private. The downloadable comparison still uses the December 18 pair.
+
+| Rehearsal | Ledger | Payouts in test XLM | Fee in stroops |
+| --- | ---: | --- | ---: |
+| [Unified v4 recovery](https://horizon-testnet.stellar.org/transactions/2fe04b47cda0ab8283bda1a53e54f38345ac63d6f85b1506df794a2a9effddf6/operations) | 6470076 | 1, 2, 3 | 54,699 |
+| [Three-slot checkout](https://horizon-testnet.stellar.org/transactions/ff660c6e4d14d462fb11df881b20b7624eb24af818b1c0a48589f88df9f275f3/operations) | 6471170 | 2, 3, 4 | 7,740,378 |
+
+## Packaged comparison · 18 December 2026
+
 On 18 December 2026 the same producer reused three standing grants on [Stellar Testnet](deployments.md). Drums received 2 test XLM, bass 3 and keys 4 in each checkout. All accounts are controlled demo accounts. The artist labels identify synthetic fixtures. Replay the saved purchases offline without resubmitting them.
 
 | Campaign | Ledger | Transaction hash | Fee in stroops |

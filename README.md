@@ -1,55 +1,61 @@
-<div align="center">
-
 # StemProof
 
-**License a mix, pay its musicians in one Stellar transaction, and check the delivered WAV offline.**
+**Two identical mixes. Two valid payments. Which WAV can you send to the client?**
 
-[**Play the two masters**](https://stemproof.vercel.app/#listen) · [Open Studio](https://stemproof.vercel.app/#studio) · [Verify a WAV](https://stemproof.vercel.app/#verify) · [How to run](#how-to-run) · [Developers](#developer-platform) · [Testnet evidence](#stellar-testnet-evidence)
+StemProof is a music licensing marketplace and multitrack studio for producers, musicians and editors. A producer licenses the individual recordings in a mix and pays the musicians in one Stellar transaction. The editor gets a WAV that can be checked against the client’s brief offline. StemProof verifies the audio, signatures, payment and campaign rights separately, so the editor can explain *why* a file failed and send the right evidence with the right cut.
 
-[![Verify StemProof](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) [Stellar Hacks · Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail) · Stellar Testnet · Soroban · Rust · WebAssembly · [MIT](LICENSE)
+[**Play the two masters**](https://stemproof.vercel.app/#listen) · [Run locally](#how-to-run) · [Open Studio](https://stemproof.vercel.app/#studio) · [Verify a WAV](https://stemproof.vercel.app/#verify) · [Try the proof examples](https://stemproof.vercel.app/#developers)
 
-</div>
+**[Stellar Hacks · Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail) · Stellar Testnet · [49/49 CI jobs passed](https://github.com/zaikaman/StemProof/actions/runs/52119791953) · [Deployed build](https://github.com/zaikaman/StemProof/actions/runs/52120765665) · [No-wallet demo](#how-to-run)**
 
-[![Play StemProof’s guided example. Two vinyl records represent Master A and Master B. Which one can you send for Northstar Spring?](docs/demo/listen.png)](https://stemproof.vercel.app/#listen)
-
-In the demo, Northstar uses the same 15 seconds of music for its Spring and Winter ads. The producer buys both licenses. Each musician’s wallet receives two payments. Now the editor has two WAVs that sound identical and a request for the Winter master.
-
-**Which file goes to the client?** Listening cannot tell you. Both receipts are genuine. Even a sample-by-sample comparison finds no difference.
-
-StemProof lets the editor check what the musicians signed, what Stellar settled and how the producer made the exact audio in each file. The client supplies the campaign brief separately. Change just that brief and the passing file changes, even on a disconnected computer.
-
-> **Try it without signing in.** The [guided example](https://stemproof.vercel.app/#listen) replays two historical Stellar Testnet purchases. It never submits a transaction. The project controls the demo wallets and generated the [original synthetic recordings](fixtures/audio/README.md). Test XLM has no cash value.
-
-**Engineering evidence** · [Latest successful main runs](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml?query=branch%3Amain+is%3Asuccess) · [Architecture](#architecture) · [Trust assumptions](#trust-assumptions) · [Reproduce the checks](CONTRIBUTING.md)
-
-The [verified baseline at `32f69ce`](https://github.com/zaikaman/StemProof/actions/runs/51518610465/attempts/1) passed 12/12 settlement invariants and 59/59 CLI, WASM and SDK comparisons. Rust contract mutation tests caught 155 of 157 viable mutations (98.73%), the verifier modules selected at that baseline caught 98.74% and all 1,034 TypeScript critical-module mutations were detected. [Survivor analysis](docs/release/testing.md#survivor-review)
-
-| Area | Implementation | Regression tests | Recorded evidence |
-| --- | --- | --- | --- |
-| Campaign-specific offline verdicts | [Campaign scope](crates/verification/src/scope.rs) | [Scope tests](crates/verification/tests/scope.rs), [parity cases](tests/parity/review.test.ts) | [Spring trace](docs/release/spring-trace.md), `verification-matrix.json` |
-| Audio reproduction and tamper detection | [Audio verification](crates/verification/src/reproduce.rs), [mix renderer](crates/audio/src/render.rs), [recipe](crates/audio/src/recipe.rs) | [Verification gaps](crates/verification/tests/gaps.rs), [audio gaps](crates/audio/tests/gaps.rs), [tamper cases](tests/parity/tampered.test.ts) | `verification-matrix.json` |
-| Evidence, signatures and package integrity | [Evidence parser](crates/package/src/evidence.rs), [signatures](crates/package/src/signatures.rs), [digests](crates/package/src/digest.rs), [agreements](crates/verification/src/agreements.rs) | [Package coverage](crates/package/tests/coverage.rs), [package limits](crates/package/tests/limits.rs), [identity](crates/verification/tests/identity.rs) | `stemproof-mutation-<sha>` |
-| Atomic checkout and three payouts | [Checkout contract](contracts/checkout/src/lib.rs), [settlement](contracts/checkout/src/settle.rs) | [Atomicity](contracts/checkout/src/test_atomicity.rs), [compiled arrangement contracts](contracts/arrangement/src/test.rs) | `contract-invariants.json`, [Testnet transactions](docs/release/transactions.md) |
-| Reproducible builds and browser journeys | [Verify workflow](.github/workflows/verify.yml), [quality harness](scripts/quality.mjs) | [Quality tests](scripts/quality.test.mjs), [browser journeys](tests/e2e) | [Verified baseline](https://github.com/zaikaman/StemProof/actions/runs/51518610465/attempts/1), `report.json` |
-| Mutation gates on critical logic | [Mutation merger](scripts/mutation-merge.mjs), [Stryker config](stryker.config.mjs) | [Merge tests](scripts/mutation-merge.test.mjs) | `stemproof-mutation-<sha>` |
-
-For newer revisions, match the run SHA to your checkout. The **quality-report** summary shows compiled contract checks and separate mutation results for contracts, selected Rust modules and Studio. It checks whether independent Windows jobs with opposite Git line-ending settings produced identical bytes and whether the downloaded `stemproof-build` artifact matches the manifest for all eight outputs and both lockfiles.
+[Product evidence](#what-you-can-verify) · [2026 features](#stellar-2026-features) · [ZK proof walkthrough](#private-campaign-compliance) · [Testnet contracts](#stellar-testnet-evidence) · [Test results](#engineering-evidence) · [Trust model](#trust-assumptions)
 
 ## See the difference
 
-1. **Listen.** Play Master A, then click Master B mid-song. Playback continues at the same position. Open **View receipt** to see 2 test XLM for drums, 3 for bass and 4 for keys.
-2. **Compare.** Choose **Check both licenses**. For Northstar Spring, only Master A passes. Inspect the separate rows for audio, signatures, payments and campaign rights.
-3. **Switch.** Select **Try another campaign** and choose **Northstar Winter**. Both payments still pass. Now only Master B matches. Choose **Show differences** to inspect the underlying records.
-4. **Challenge the result.** Choose **Change one sample in Master B**. The audio check catches the edit while the payment evidence remains intact. Choose **Restore Master B** and save the matching report as PDF or JSON.
+Northstar’s editor has two 15-second masters in the delivery folder. The client needs the Winter ad. Both files sound right. Both receipts show that all three musicians were paid.
 
-![Northstar Winter selected in the working demo. Both masters pass audio, signatures and payments. Master A fails campaign rights and Master B passes.](docs/demo/campaign-b.png)
+1. **Listen.** Switch between Master A and Master B mid-song. The samples are identical. Open **View receipt** to see the three payouts.
+2. **Compare.** Choose **Check both licenses**. With Northstar Spring selected, only Master A passes.
+3. **Change one input.** Choose **Try another campaign** → **Northstar Winter**. Now only Master B passes. Save the matching PDF or JSON report.
+4. **Test the audio independently.** Choose **Change one sample in Master B**. It fails the audio check despite matching the brief. Restore the master and verify it passes again.
 
-| Independent client brief | Master A | Master B | Stellar settlement |
+| Input supplied by the client | Master A | Master B | Stellar settlement |
 | --- | --- | --- | --- |
-| [Northstar Spring](fixtures/briefs/a.json) | Pass | Fail · wrong campaign | Both pass |
-| [Northstar Winter](fixtures/briefs/b.json) | Fail · wrong campaign | Pass | Both pass |
+| [Spring brief](fixtures/briefs/a.json) | Pass | Fail · `CAMPAIGN_MISMATCH` | Both pass |
+| [Winter brief](fixtures/briefs/b.json) | Fail · `CAMPAIGN_MISMATCH` | Pass | Both pass |
 
-The two briefs specify the **same recipient, use and use time**. Their campaign IDs differ. The names help people read the result. The IDs decide the match.
+**What changes?** The recipient, use and use time are the same. The briefs differ in their campaign IDs and display labels. Only the ID determines the campaign match. The WAVs share an audio digest and carry different signed editions, purchase evidence and terms. Renaming the file or changing a display label cannot fix a campaign mismatch.
+
+**Why the brief matters.** A payment explorer can establish who was paid. A sample comparison can establish that two mixes sound identical. Neither tells the editor which campaign the musician’s terms cover. StemProof joins the musician’s signed grant, the purchase’s terms commitment, certified Soroban execution and the producer’s signed mix recipe. The offline verifier reconstructs the audio and checks the result against the independently chosen brief. The audio and agreement text stay off the ledger.
+
+### One checkout, three payouts, one offline decision
+
+The guided example replays two **Stellar Testnet** purchases from December 18, 2026. Project-controlled wallets paid for [original synthetic recordings](fixtures/audio/README.md). Test XLM has no cash value. Playing the demo sends no transaction.
+
+| Purchase and Testnet ledger | Drums | Bass | Keys | Total before fees | Evidence |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [Spring · 6301558](https://horizon-testnet.stellar.org/transactions/dee93ffafadfe121cbd48f1b11c1cccb6b9ef4901757f789793d73fa986e2761/operations) | 2 | 3 | 4 | 9 test XLM | [Order A](fixtures/receipts/a/order.json) · [Proof A](fixtures/receipts/a/proof.json) |
+| [Winter · 6301576](https://horizon-testnet.stellar.org/transactions/699aa323efd447f51ada8d731e6cf9755496382c66a6f7afca11b49d916b72ee/operations) | 2 | 3 | 4 | 9 test XLM | [Order B](fixtures/receipts/b/order.json) · [Proof B](fixtures/receipts/b/proof.json) |
+
+The [three-slot checkout](contracts/checkout/src/settle.rs) settles all transfers together. A failed transfer rolls back the other transfers and order marker. Even with identical payees and amounts, putting Winter’s proof on Spring’s order yields `WRONG_ORDER`. [Follow the code and exact payout accounts](#follow-one-checkout-to-three-musicians).
+
+## What you can verify
+
+**When the client needs a six-second cut.** In the [Golden Chords rehearsal](#request-permission-for-a-campaign), the public 3.5 test XLM license excluded recuts. The buyer offered 6 for permission to make a shorter ad. The musician countered at 7. The [accepted order](https://horizon-testnet.stellar.org/transactions/870491270f7685dfc73fef1894cfb77b74412b6910f4d6a762897a92789f8c37/operations) paid 2 for drums, 2 for bass and 7 for keys. A producer can keep that agreement with the edit, share a listening copy for approval and supply the private evidence to the reviewer. The client can check the exact cut again after the workspace goes offline.
+
+| Question | Reproducible check | Observed result |
+| --- | --- | --- |
+| Can the buyer finish after an interruption? | [Unified v4 order · ledger 6470076](https://horizon-testnet.stellar.org/transactions/2fe04b47cda0ab8283bda1a53e54f38345ac63d6f85b1506df794a2a9effddf6/operations) · [Recovery steps](#checkout-and-recovery) | One transaction paid 1, 2 and 3 test XLM. Restart recovered one order, three protected originals and a WAV that passed in the CLI, WASM and disconnected Chromium. |
+| Can an editor catch a genuine receipt attached to the wrong delivery? | [Swap only the brief or proof](#verify-a-delivery-from-powershell) | Wrong campaign fails scope. A swapped proof fails settlement. A changed sample fails audio. Missing evidence yields Unknown. |
+| Can a producer deliver a shorter ad? | [Golden Chords workflow](#find-compatible-parts) · [Six-second recut](#check-a-multitrack-purchase-and-an-exact-cut) | A restricted grant requires permission or substitution. An authorized recut has a distinct signed edition and can reuse the original purchase. |
+| Can a producer find a similar sound without uploading the reference? | [CLAP audio matching and Supervisor](#what-changes-for-a-producer) | The browser compares 512-value embeddings locally. Rights checks still govern edits and checkout. |
+| Can a musician add a post-quantum signature? | [Hybrid grant](#eight-checks-you-can-run-without-a-wallet) · [Testnet purchase](#what-ran-on-stellar) | Ed25519 and ML-DSA-44 signatures bind the grant to the wallet. The buyer’s edition has a separate signature check. |
+| Can the client check sensitive terms? | [Replay the same redacted receipt with two commitments](#private-campaign-compliance) | The Groth16 proof passes with the original brief commitment and fails with a different one. This experiment covers one encrypted payment. |
+| Do the different verifiers agree? | [Tests and reproducibility](#tests-and-reproducibility) · [Hosted run](https://github.com/zaikaman/StemProof/actions/runs/52119791953) | CLI, WASM and SDK reports matched in 59/59 adversarial cases. All 12 settlement invariants passed. |
+
+**Release scope.** [Source d21b65a](https://github.com/zaikaman/StemProof/commit/d21b65a41b83940e58c58c166c858a09bd6cf592) passed [49 verification jobs](https://github.com/zaikaman/StemProof/actions/runs/52119791953) and [deployed to production](https://github.com/zaikaman/StemProof/actions/runs/52120765665) on December 27, 2026. **Stellar Testnet only.** The packaged demo replays archived purchases. The December 27 recovery and three-slot purchases used isolated services and project wallets. No real customer files or adoption figures are presented.
+
+[2026 features](#stellar-2026-features) · [Stellar transactions and contracts](#stellar-testnet-evidence) · [Offline checks](#offline-rehearsal) · [Build from source](#build-from-a-clean-clone) · [SDK and webhooks](#developer-platform) · [Production workflow](#work-with-a-new-campaign) · [Client handoff](#deliver-a-specific-commercial-edition) · [Architecture](#architecture) · [Trust assumptions](#trust-assumptions) · [Tests](#tests-and-reproducibility)
 
 ### Who uses StemProof
 
@@ -61,29 +67,23 @@ The two briefs specify the **same recipient, use and use time**. Their campaign 
 | An editor delivers the files | Which WAV belongs in the Winter campaign folder? | An offline verdict per file and a combined report to keep with the delivery. |
 | A developer integrates an asset library | Should this file enter the delivery queue? | An [offline SDK](#developer-platform), structured findings and signed notifications for connected workflows. |
 
-**Explore further** · [Run locally](#how-to-run) · [Trace the payouts](#stellar-testnet-evidence) · [Reproduce the checks](#offline-rehearsal) · [Make a new mix](#work-with-a-new-campaign) · [Deliver an edition](#deliver-a-specific-commercial-edition) · [Architecture](#architecture) · [Trust assumptions](#trust-assumptions) · [Tests](#tests-and-reproducibility)
-
 ## How to run
 
 ### Run locally without internet
 
-Use **Node.js 24** and desktop Chromium. Get the repository once with Git or download and extract its ZIP. You can disconnect as soon as you have the files.
+Use Node.js 24, pnpm 10.22.0 and desktop Chromium. The packaged demo needs **no dependency install, environment variables, wallet, account or database**. Clone while online, then disconnect.
 
-~~~sh
+```sh
 git clone --depth 1 https://github.com/zaikaman/StemProof.git
 cd StemProof
-node demo.mjs
-~~~
+pnpm demo
+```
 
-Already have pnpm 10.22.0? **`pnpm demo`** runs the same launcher. Skip `pnpm install`. You don't need a wallet, keys, an AI account, a database, Docker, Rust or an `.env` file.
+Open [the comparison](http://127.0.0.1:5173/#listen) or use the URL printed by the launcher. Without pnpm, `node demo.mjs` starts the same demo. Stop it with Ctrl+C. Marketplace includes 83 audition previews. **Add to Studio** opens a mix you can edit locally.
 
-1. Open [the local comparison](http://127.0.0.1:5173/#listen) if it doesn't open automatically. Play both masters and choose **Check both licenses**.
-2. Choose **Try another campaign** and switch to **Northstar Winter**. The matching master changes from A to B. Both payments still pass. Download the matching PDF or change one sample to test the audio check.
-3. In **Marketplace**, audition one of 83 demo recordings and choose **Add to Studio** to try a mix. The read-only catalog runs in memory. Browser projects and favorites can persist on this computer.
+**Terminal-only check.** Run `pnpm demo -Check -Port 5307` from the root. Expect exit 0 and checks of 141 local files, 83 previews and restricted routes. This tests the packaged demo. For verdicts, use the [disconnected comparison](#open-the-hosted-demo) or [native verification commands](#verify-a-delivery-from-powershell).
 
-Press Ctrl+C to stop. If port 5173 is busy, use the alternate URL printed in the terminal. For a terminal-only check, run `node demo.mjs -Check`.
-
-The launcher serves a [bundled browser build](demo/) on loopback and checks the example files against their recorded hashes. It replays historical Testnet purchases. New purchases, publishing, shared workspaces and optional AI assistance require [connected setup](#connected-development-and-hosting). Explorer links need internet.
+The launcher checks [bundled files](demo/) against recorded hashes. The demo catalog is read-only. Local projects and favorites can persist on the device. Publishing, new payments and shared workspaces require [connected services](#connected-development-and-hosting). Explorer links require internet.
 
 ### Open the hosted demo
 
@@ -95,122 +95,105 @@ Go to [stemproof.vercel.app/#listen](https://stemproof.vercel.app/#listen) in de
 
 The kit bundles the policy and validator list for this example. In a client handoff, obtain those trust settings independently and confirm the brief with the client. A sender who chooses all the inputs can choose the question the verifier answers.
 
-### Build from a clean clone
+## Stellar 2026 features
 
-The optional source rebuild targets **Windows x64**. Install Git, PowerShell 7 (`pwsh`), MSVC C++ Build Tools with the Windows SDK, rustup, Node.js 24.x and pnpm 10.22.0. The [Rust toolchain file](rust-toolchain.toml) selects Rust 1.93.0, `wasm32v1-none` for Soroban and `wasm32-unknown-unknown` for the browser.
+**Can an editor prove a recording meets the client’s terms without revealing the musician’s fee?** Open [Developers → Version 4 test vectors](https://stemproof.vercel.app/#developers) and try **Matching brief**, then **Wrong brief**. The same receipt passes one check and fails the other. No wallet required. A full WAV review also checks the audio, signatures and settlement.
 
-Install **Stellar CLI 30.0.1** and **wasm-bindgen CLI 0.2.130** using the [Windows downloads and checksums](docs/build/toolchain.md). Put the executables on `PATH` or in `$env:LOCALAPPDATA\StemProof\tools\bin`. You can stop before the exnode instructions for this demo.
-
-Run these setup commands in PowerShell with network access.
-
-~~~powershell
-git clone https://github.com/zaikaman/StemProof.git
-Set-Location StemProof
-rustup show active-toolchain
-cargo fetch --locked
-pnpm install --frozen-lockfile
-~~~
-
-**Rebuild and open the source preview.**
-
-~~~powershell
-pnpm demo:source
-~~~
-
-It builds the contracts, native verifier and browser apps, checks the deployment hashes, replays the archived multitrack purchase and opens [the comparison on localhost](http://127.0.0.1:5173/#listen). Leave the terminal running. Press Ctrl+C to stop.
-
-After browser, WASM or catalog changes, run `pnpm demo:package` to refresh the bundled snapshot, its checksum and [license notices](demo/notices.zip). The fast launcher uses that snapshot until you rebuild it. The native CLI is available through the source build.
-
-| If you want to… | Use |
+| What StemProof can do | How it works |
 | --- | --- |
-| Choose another port and open the browser yourself | `pnpm demo -NoOpen -Port 5307`, then [open the comparison](http://127.0.0.1:5307/#listen) |
-| Check the packaged walkthrough, Studio and disconnected verifier | `pnpm exec playwright install chromium` once, then `pnpm demo -BrowserCheck -Port 5307` |
-| Smoke-test the full source build and served files | `pnpm demo:source -Check -Port 5307` with Playwright Chromium installed |
-| Use a standalone file after building | Open `dist/product/offline/verifier.html` or `dist/product/offline/studio-offline.html` in Chromium |
-| Check a master from a script | Run [the native verifier](#offline-rehearsal) at `dist/stemproof.exe` |
+| [Prove private campaign terms](docs/acceptance/zk-compliance.md) | **Zero-knowledge proofs · Groth16, BN254 and Poseidon (CAP-74/75).** Check the fee floor, permitted edits and use date against a separate campaign commitment. Export a redacted receipt that leaves out the price, client name and agreement. |
+| [Keep a negotiated payout confidential](docs/acceptance/zk-confidential.md) | **Confidential payments · ERC-7984, Noir and UltraHonk.** A scoped view key lets an authorized reviewer check the amount. Wallet addresses remain public. This experimental flow covers one recording. |
+| [Sign long-lived licenses](docs/acceptance/cap87-pq.md) | **Hybrid post-quantum signatures · Ed25519 + ML-DSA-44 (CAP-87).** Musicians can bind a local signing key to their wallet and sign grants. The verifier checks the producer’s edition separately. |
+| [Pay musicians in XLM or USDC](docs/acceptance/usdc-cap84.md) | **Multi-asset checkout and muxed treasury routing (CAP-84).** Settle up to 16 recording licenses in a single currency. A Stellar W-address lets a shared treasury distinguish each payee by routing ID. |
+| [Give an editor a spending limit](docs/acceptance/cap71-smart-account.md) | **Passkey smart accounts (CAP-0071).** Set a campaign budget, per-order cap, expiry and allowed checkout contract. Revoke a delegate when the job ends. |
+| [Let Music Supervisor buy within a brief](docs/acceptance/x402-agent-pay.md) | **Delegated payments · x402 / MPP.** Supervisor checks spending authority and signed rights, escalates exceptions for human review and quarantines inconsistent receipts. |
+| [Find stems by sound](apps/workspace-service/README.md#supervisor) | **Machine-learning audio matching · CLAP.** Compare a reference clip with catalog recordings in a browser worker. The reference audio and its embedding stay on the device. |
+| [Recover an interrupted purchase](docs/release/checklist.md#interrupted-order-on-stellar-testnet) | **Crash-safe checkout.** Save the transaction hash before broadcast. After a restart, recover the original order, retrieve the paid recordings and verify the WAV offline without paying twice. |
+| [Preserve licenses across upgrades](docs/operations/fleet-upgrades.md) | **Governed contract upgrades (CAP-85/86).** Check orders, post-quantum keys and proof verification keys across a migration. The upgrade ran on an isolated Testnet fleet. Rollback was rehearsed locally. |
 
-The build resolves Cargo dependencies offline. If it reports a missing crate, repeat `cargo fetch --locked` online. For a CLI mismatch, check `stellar --version` and `wasm-bindgen --version` against the pins above, including any copies in the local tools directory.
+**Network and evidence.** The [2026 release](specs/stellar-2026-dual-network/plan.md) runs on Stellar Testnet only. Test assets have no cash value. The [evidence table](docs/release/checklist.md#eight-capabilities) identifies which features ran on earlier contracts and which checks ran locally. The two-master demo replays public XLM purchases.
 
-## Developer platform
+### Eight checks you can run without a wallet
 
-In the local demo, open **Developers → Version 4 test vectors**. Run the USDC treasury check, inspect the routing result and try the confidential receipt with a missing, matching or incorrect key. Each example checks one claim with the same WASM verifier used by the [SDK](sdk/README.md). Only a full review with the independent brief can clear a WAV for delivery.
+Open [Developers](https://stemproof.vercel.app/#developers) or the [local portal](http://127.0.0.1:5173/#developers) and select **Version 4 test vectors**. Each example runs the verifier in a browser worker. These are individual checks. A complete WAV review also requires the audio and independent review inputs.
 
-Start with the [packed SDK examples](sdk/README.md#standalone-checks). Follow the [architecture decisions](docs/architecture-decisions.md) from wallet authorization to offline review. See [contribution checks](CONTRIBUTING.md) and [private security reporting](SECURITY.md).
-
-An asset library imports a WAV for Northstar Winter. The payment is genuine, but the producer sent the Spring license. **How does the library catch that before an editor publishes the ad?** Run the same Rust verifier that powers StemProof inside the import process. The library can hold the file, show the campaign mismatch and keep the three confirmed payouts in its audit record.
-
-### Try the developer portal
-
-Start [the bundled demo](#run-locally-without-internet) with `node demo.mjs` or `pnpm demo`. Choose **Developers** in the sidebar or open [the local portal](http://127.0.0.1:5173/#developers) on the default port.
-
-1. In **Testnet replay**, keep **Master A** selected and choose **Northstar Winter**. Look for `CAMPAIGN_MISMATCH` under campaign rights and **Pass** under Stellar settlement. Choose **Save JSON** and inspect `context.transfers` in `license-report.json`.
-2. Switch to **Master B**. The verdict changes to **Pass**. Compare the two reports. The audio digest stays the same while the transaction and edition identifiers change.
-3. In **Local files**, load `stripped.wav`, `a.json`, `policy.json` and `validators.toml` from **Download test fixtures**. Expect **Unknown**. Attach `a.stpf` as the evidence backup to get **Pass**. Remove it to reproduce the missing-evidence case.
-
-The portal checks local files on the device. For a real delivery, get the brief from the client and the policy and validator list from an independent trusted source. Keep the WAV, private evidence and reports together in restricted storage.
-
-### Run a Node.js intake check
-
-In a new project folder, save **Download SDK** (`verify.tgz`), `SHA256SUMS` and [`intake.mjs`](sdk/intake.mjs) from the portal. Download `a.wav`, `a.json`, `b.json`, `policy.json` and `validators.toml` into the same folder. Check the archive against a trusted copy of the checksum before installation.
-
-~~~powershell
-if ((Get-FileHash ./verify.tgz).Hash -ne ((Get-Content ./SHA256SUMS -Raw) -split '\s+')[0]) {
-    throw 'SDK checksum mismatch'
-}
-npm install --offline --ignore-scripts --no-audit --no-fund ./verify.tgz
-node intake.mjs a.wav a.json policy.json validators.toml
-node intake.mjs a.wav b.json policy.json validators.toml
-~~~
-
-The first command that runs `intake.mjs` passes. The second deliberately exits with code 1. Both write a `stemproof/review/1` report to stdout. For a listening copy, pass its matching `.stpf` as the fifth file. The [native CLI](#offline-rehearsal) follows the same exit convention.
-
-| Exit | Result | Suggested action for an asset library |
-| ---: | --- | --- |
-| 0 | `pass` | Mark the asset eligible for the checked brief. Retain the exact inputs and report. |
-| 1 | `fail` | Hold the asset. Show the failed findings so the producer can correct the delivery. |
-| 2 | `unknown` | Request missing evidence or resolve a pending decision. |
-| 3 | Execution error | Read stderr and check file access, arguments and limits before retrying. |
-
-### Embed verification in Node or a browser
-
-[`@stemproof/verify`](sdk/README.md) ships as a downloadable ES module with TypeScript declarations and the Rust WebAssembly engine embedded. The installed SDK has no runtime dependencies and needs no wallet, API key or network connection. Supply the exact file bytes as `Uint8Array` or Node `Buffer` values.
-
-~~~ts
-import { verify, type VerificationInput } from '@stemproof/verify'
-
-export function inspectDelivery(files: VerificationInput) {
-  const report = verify(files)
-  return {
-    eligible: report.overall === 'pass',
-    issues: report.findings.filter(finding => finding.status !== 'pass'),
-    report,
-  }
-}
-~~~
-
-The [input type](sdk/index.d.ts) requires `wav`, `brief`, `policy` and `validators`, plus `backup` for detached evidence. Verification runs synchronously and throws on invalid arguments or engine errors. Use the [browser adapter](sdk/browser.ts) in a module worker to keep the interface responsive. See [input limits](sdk/README.md#api), [evidence formats](sdk/README.md#evidence-and-reports) and [report types](sdk/report.d.ts).
-
-Use `overall` for eligibility and `findings[].reason` for diagnostics. A single check can produce several findings, one per recording. Keep `context.masterDigest`, `editionDigest`, `txHash` and `policyHash` when indexing reports. Recheck the original inputs before relying on a report supplied by someone else.
-
-### Receive payment and review events
-
-A connected workspace can notify one trusted HTTPS receiver for the entire deployment. The offline demo emits no events. Use notifications to schedule work and verify the actual WAV against the brief before release.
-
-| Event | Trigger | Suggested use |
+| Select | Expected result | What the verifier establishes |
 | --- | --- | --- |
-| `payment.confirmed` | First registration of a confirmed Testnet order | Reconcile the order ID, transaction hash, ledger and total stroops. |
-| `review.commented` | A new comment or reply | Route feedback to the correct review and version. |
-| `review.decided` | Approval or change request | Refresh the version’s review status before delivery. |
+| Hybrid grant | Pass · `PQ_MATCH` | Both signatures and the wallet binding verify for the local example grant. This example issues no license. |
+| USDC treasury | Pass · `ASSET_MATCH`, `MUXED_PAYEE_MATCH` | The asset and full routing identifiers match the transfers at ledger 6447218. |
+| Delegated purchase | Pass · `DELEGATION_VALID` | The certified purchase at [ledger 6452728](https://horizon-testnet.stellar.org/transactions/c057b85d185a064380f1dd2c9d5f1150773912dd9068a20bb91b1c69bcc943e7) carries the expected delegate. This historical check cannot establish current authority. |
+| No view key | Unknown · `VIEW_KEY_MISSING` | The amount remains undisclosed. |
+| Matching key | Pass · `CONFIDENTIAL_MATCH` | The supplied opening matches this payment. |
+| Wrong key | Fail · `CONFIDENTIAL_MISMATCH` | A different payment’s opening fails, even for the same amount. |
+| Matching brief | Pass · `ZK_PROOF_MATCH` | The redacted proof matches the original brief commitment. |
+| Wrong brief | Fail · `ZK_INPUT_MISMATCH` | A different commitment cannot reuse the same proof. |
 
-The [receiver example](sdk/receiver.mjs) authenticates the timestamp and original request bytes with HMAC-SHA256 before parsing JSON. Persist each `stemproof/event/1` event by unique `id` before returning a 2xx response. Delivery can repeat or arrive out of order. The [dispatcher](apps/workspace-service/src/webhooks.ts) retries failed deliveries up to eight total attempts. See [webhook setup and recovery](apps/workspace-service/README.md#webhooks) for configuration and exhausted deliveries.
+### Private campaign compliance
+
+A client can check that a negotiated payment satisfied a fee floor, the requested edits fit the signed permissions, and the use time falls inside the signed window. The musician signs the terms commitment. The buyer keeps the **pre-payment brief commitment** to check against the later export. The [circuit](circuits/private-terms/compliance.circom) uses Poseidon commitments and binds the order, recording grant, network and contract. Soroban checks the proof against a pinned verification key. The offline reviewer also checks the certified Stellar execution.
+
+The redacted receipt omits the fee, fee floor, agreement, client name and view key. Wallet addresses, dates, granted flags, identifiers and recording digest remain visible. This experiment covers **one encrypted payment**. The Groth16 setup used one operator without an independent ceremony. Verify ownership and the final audio separately.
+
+After the [source build](#build-from-a-clean-clone), run these five commands in PowerShell. No network connection or private credentials are needed. The files are published demo inputs.
+
+```powershell
+$proof = 'fixtures/compliance/studio.stpf'
+./dist/stemproof.exe verify-compliance $proof --brief fixtures/compliance/studio.txt
+./dist/stemproof.exe verify-compliance $proof --brief fixtures/compliance/brief.txt
+
+$receipt = 'fixtures/confidential/zk-studio.conf'
+./dist/stemproof.exe verify-confidential $receipt
+./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/zk-studio.spview
+./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/studio.spview
+```
+
+Expected exit codes in order are **0, 1, 2, 0, 1**. The first two commands change only the independent commitment. The last three use the same encrypted receipt. Only the matching opening reveals 70,000,000 stroops, or 7 test XLM. Keep real openings private.
+
+### What ran on Stellar
+
+Each link below opens a historical Testnet transaction. These runs used different deployments. The unified Studio contract has its own [deployment record](fixtures/trust/v4-deployment.json). The USDC treasury rows describe one transaction. The Supervisor three-payout purchase is distinct from the delegated example above.
+
+| Capability | Earlier contract | Dec 2026 · ledger · transaction | Local check and limit |
+| --- | --- | --- | --- |
+| [Hybrid signatures](docs/acceptance/cap87-pq.md) | `CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K` | 25 · [6441039 · d00a65a4](https://horizon-testnet.stellar.org/transactions/d00a65a4bcb661664cffe399ef580cac78c4b17ff4c845b4ec7f962dbfd699d6/operations) | Registered and inline keys in one checkout. Local tests bind the key and grant and verify hybrid editions separately. |
+| [USDC](docs/acceptance/usdc-cap84.md) | `CD4T5LJQRQHRWQOW23S3JLBNTAPEVG7B4QUICHUWGGRS4DWREY3G7CW3` | 26 · [6447218 · 9e96296c](https://horizon-testnet.stellar.org/transactions/9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028/operations) | Three payments of 10,000 units each on `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. Fee of 146,192 test XLM stroops. This used the raw-digest pilot before the SEP-53 deployment. |
+| [Multiplexed treasury](docs/acceptance/usdc-cap84.md) | Same treasury and checkout as the USDC row | 26 · [6447218 · 9e96296c](https://horizon-testnet.stellar.org/transactions/9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028/operations) | Full routing IDs 70001, 70002 and 70003. Local verification rejects an altered ID. |
+| [Passkeys](docs/acceptance/cap71-smart-account.md) | `CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V` | 26 · [6448917 · c8051778](https://horizon-testnet.stellar.org/transactions/c8051778fb7861d05c1c8d7b7572958f0402ff57100a57f81fb9c7c7fffd766c/operations) | Delegated spend of 10 out of 15 test XLM. Local contract tests reject revoked, expired and over-budget authority. |
+| [Supervisor](docs/acceptance/x402-agent-pay.md) | Same checkout as the passkey row, different account and order | 26 · [6452995 · 7710705d](https://horizon-testnet.stellar.org/transactions/7710705dec3d7fd211361d4ead9624fb50970cc28f3613ae1166f1ea2a0f8358/operations) | Three payments of 2 test XLM. Local tests check receipt acceptance, quarantine and human approval boundaries. |
+| [Confidential payment](docs/acceptance/zk-confidential.md) | `CCXCWODGGUFHJMBGWBSRUGWXDE7EZWWIIMLPGRJEAIMWDKJ5W5SL4YBK` | 26 · [6457438 · 34e6cfb0](https://horizon-testnet.stellar.org/transactions/34e6cfb037801096010da35a8f5dbd5b0e0bfa14f0e6c57fb875dd418fdb6369/operations) | This payment's opening stays private. The separate demo receipt covers matching, missing and incorrect keys. Wallets remain public. The integration is experimental. |
+| [ZK compliance](docs/acceptance/zk-compliance.md) | `CATWQBQ4RZPFKSDQYJHZRY2Z5LVYKIIDOI3UERZFLQBQVB75RQ2G2EGK` | 26 · [6458143 · 0be318a8](https://horizon-testnet.stellar.org/transactions/0be318a893d04d86a18a5f303dd6dec57fbf0eda5f454aee4398965f1cc88674/operations) | The redacted export matches the prior commitment and rejects a different brief. Groth16 used a single-operator setup without an independent ceremony. |
+| [Governed upgrades](docs/operations/fleet-upgrades.md) | `CDBPXTZ4PSMPJ5RTN4B4EDABXF4DTS2DHPX5WPZ3IVQARLSBUAIS77LH` | 27 · [6464265 · fb220798](https://horizon-testnet.stellar.org/transactions/fb22079831b1c718e66f821f250ed4d87fcfc276bc2fcf124dfc66ad84d3d52b/operations) | Isolated historical fleet. Local dry run checked three orders, three PQ keys, three verification keys, replay and archived reports. Rollback ran only on the disposable host. |
+
+### What changes for a producer
+
+**Musician.** An optional local ML-DSA-44 key supplements the wallet signature on a public grant. The current Studio checkout includes the public key inline. The earlier registry run also exercised registered keys. A hybrid grant alone cannot satisfy a policy that requires a hybrid edition.
+
+**Producer.** A passkey account can authorize a delegate for one campaign, allowlisted checkout, asset, budget, per-order cap and expiry. A request that needs additional rights or exceeds authority goes back to a person. An inconsistent payment receipt goes into quarantine. The [passkey](tests/e2e/smart-account.spec.ts) and [Supervisor](tests/e2e/supervisor-x402.spec.ts) tests exercise these boundaries.
+
+**Editor.** CLAP matches a reference clip to catalog recordings using 512-value audio embeddings. The browser processes a mono 48 kHz reference locally. The reference clip and its embedding stay on the device. Metadata search remains available without the optional model. Signed edit permissions still determine which matches can be used.
+
+In one [desktop Chromium rehearsal](apps/workspace-service/README.md#supervisor) with the encoder served over loopback, local matching took 2,408 ms cold and 1,353 ms warm. These timings describe that machine and catalog. The separate [optional AI tools](#supervisor-chat) have their own data-sharing rules. One Agent request timed out. Direct model listening is disabled.
+
+**Operator.** The fleet rehearsal checked continuity for three orders, three post-quantum key records and three proof verification keys. Replaying preserved orders returned `AlreadySettled`. The [upgrade procedure](docs/operations/fleet-upgrades.md) applies to opted-in deployments. No production upgrade or rollback was performed.
 
 ## Stellar Testnet evidence
 
-**Phase 12 · 27 December 2026.** A [new Testnet checkout](https://horizon-testnet.stellar.org/transactions/2fe04b47cda0ab8283bda1a53e54f38345ac63d6f85b1506df794a2a9effddf6/operations) on `CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ` paid 1, 2 and 3 test XLM. The local service recovered the same order after interruption and the resulting WAV passed offline. See the [release audit](docs/release/checklist.md) for balances, fee, revision and limits. This rehearsal used disposable accounts. The packaged comparison still uses the December 18 recordings.
+### Recovery and delivery on December 27
 
-**27 December 2026 rehearsal.** On local `main` at `1708049` with uncommitted Phase 11 changes, the [interrupted checkout](docs/acceptance/gate-a-recovery.md) paid three musicians 1, 2 and 3 test XLM at ledger 6469604. [Check the transaction](https://horizon-testnet.stellar.org/transactions/02d9a403f93bb185de0a22265087cf02329bfcad25c264fb54d750a62b2f0447) and compare the balances. A [separate Studio purchase](docs/demo/rehearsal.md) reached verified delivery at ledger 6469674. The [eight-capability checklist](docs/release/checklist.md) distinguishes earlier Testnet contracts, local checks and review limits. The public demo replays the December 18 purchases offline.
+[Unified v4](fixtures/trust/v4-deployment.json) runs on Stellar Testnet under `testnet-p30-20261227-v4`, contract `CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ`. The [deployment transaction](https://horizon-testnet.stellar.org/transactions/164910b728cd5d3fe40b4da90928134cbb72c3649f60c5f887a2ba6d5740b1f6) reached ledger 6468392. The optimized WASM SHA-256 was `88c94ea22e54eed12efaff605e7ac0c49fd7d917258c8700ceb61dac66e60449`.
 
-[Replay the confidential checkout](docs/acceptance/zk-confidential.md) to verify a negotiated Testnet payout with a scoped opening. This experimental single-recording flow uses encrypted offers and UltraHonk ZK. Wallets remain public. The three-musician demo below uses public XLM payments.
+| Rehearsal | Payouts in test XLM | Fee in stroops | Delivery result |
+| --- | --- | ---: | --- |
+| [Unified v4 · 6470076](https://horizon-testnet.stellar.org/transactions/2fe04b47cda0ab8283bda1a53e54f38345ac63d6f85b1506df794a2a9effddf6/operations) | 1 + 2 + 3 | 54,699 | One recovered order and one confirmation event. The archive supplied 221,757 bytes of proof. |
+| [Three-slot checkout · 6471170](https://horizon-testnet.stellar.org/transactions/ff660c6e4d14d462fb11df881b20b7624eb24af818b1c0a48589f88df9f275f3/operations) | 2 + 3 + 4 | 7,740,378 | Three payout CSVs matched settlement. The archive supplied 189,945 bytes of proof. |
+
+**Failure and recovery.** The [recovery harness](apps/workspace-service/test/recovery.live.mjs) first stopped the collector. Receipt registration failed before broadcast. With collection restored, the buyer paid once. The harness simulated closing the app before order registration. Recovery reconciled the existing transaction, denied all three unauthenticated original requests and served all three signed buyer requests. The CLI, WASM and disconnected Chromium verified the result. In the separate three-slot run, native and browser reports matched exactly. Changing just the campaign produced `CAMPAIGN_MISMATCH` while settlement remained valid.
+
+The [release audit](docs/release/checklist.md) records account balances and a separate earlier transaction that settled before its browser run timed out. These tests used disposable accounts and storage. The v4 delivery preceded final UI and packaging adjustments. Their WAVs stayed private. Use the packaged Spring and Winter masters to reproduce the offline decision.
+
+**Earlier Phase 11 rehearsal · 27 December 2026.** On local `main` at `1708049` with uncommitted Phase 11 changes, the [interrupted checkout](docs/acceptance/gate-a-recovery.md) paid three musicians 1, 2 and 3 test XLM at ledger 6469604. [Check the transaction](https://horizon-testnet.stellar.org/transactions/02d9a403f93bb185de0a22265087cf02329bfcad25c264fb54d750a62b2f0447) and compare the balances. A [separate Studio purchase](docs/demo/rehearsal.md) reached verified delivery at ledger 6469674. The [eight-capability checklist](docs/release/checklist.md) distinguishes earlier Testnet contracts, local checks and review limits. The public demo replays the December 18 purchases offline.
+
+[Replay the confidential checkout](docs/acceptance/zk-confidential.md) to verify a negotiated Testnet payout with a scoped opening. This experimental single-recording flow uses encrypted offers and UltraHonk ZK. Wallets remain public. The three-musician Spring and Winter purchases used public XLM payments.
 
 ### Follow one checkout to three musicians
 
@@ -261,16 +244,94 @@ All rows below are successful **Stellar Testnet** transactions from December 202
 
 Use each purchase’s own policy. The [contract build](scripts/build-contract.ps1) compares optimized WASM and interfaces with the recorded deployments. A Testnet reset can affect explorer history and live contracts. Keep the original evidence and trust files for replay and [recheck the deployment](docs/release/deployments.md) before new purchases.
 
+## Engineering evidence
+
+[Latest successful main runs](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml?query=branch%3Amain+is%3Asuccess) · [Architecture](#architecture) · [Trust assumptions](#trust-assumptions) · [Reproduce the checks](CONTRIBUTING.md)
+
+### Measured results for d21b65a
+
+The [hosted verification run](https://github.com/zaikaman/StemProof/actions/runs/52119791953) covers [d21b65a](https://github.com/zaikaman/StemProof/commit/d21b65a41b83940e58c58c166c858a09bd6cf592). See the [test report](docs/release/testing.md) and [production checks](docs/release/checklist.md). These results describe that build and its fixtures. They are not a guarantee for later commits or other hardware.
+
+| Check | Recorded result |
+| --- | --- |
+| Contract behavior | 12/12 invariants. Both compiled arrangement variants tested for exact transfer authorization, settlement, rollback, replay and private permissions. |
+| Correctness | 204 Rust tests, 873 Vitest cases, 93 Chromium journeys with zero skipped or flaky cases. All 53 public WASM exports exercised. |
+| Cross-platform agreement | All 59 adversarial cases produced matching CLI, WASM and SDK reports. |
+| Offline benchmark | Zero HTTP(S) and WebSocket attempts. First check 495 ms. Five warm checks ranged from 144 to 250 ms. |
+| Reproducibility | Two independent Windows builds with opposite Git line-ending settings matched all nine artifacts and both lockfiles. |
+| Static checks and dependencies | Root and workspace types passed. Lint found zero warnings or errors across 676 files. Dependency and secret scans passed. |
+| Coverage | Native Rust lines 97.80%. Merged TypeScript lines 93.71%, branches 85.70%, functions 95.21%, statements 92.65%. |
+| Mutation testing | Contracts caught 315/324 viable mutations. Selected Rust modules caught 94.20%, including settlement 53/61. TypeScript detected 1,073/1,079. Five TypeScript mutations survived and one lacked coverage. |
+
+**Capacity and costs.** At 16 grants, the local Soroban host estimated 62,620 transaction bytes for registered keys and 83,612 for inline keys. This used a test asset and simulated authorization. These estimates describe checkout size. See the [Testnet receipts](#recovery-and-delivery-on-december-27) for fees actually paid. Run `node scripts/checkout-costs.mjs` after building for the resource report.
+
+**Production checks.** After deployment, the backend returned 200 for `/ready`. The [base](https://stemproof.vercel.app/api/v2/capabilities) and [arrangement](https://stemproof.vercel.app/api/v3/capabilities) endpoints reported read, publish, checkout and recovery ready. All eight developer examples returned the expected reasons. Changing the campaign failed scope while settlement passed. The page fit 320 and 1440 px widths. The live verifier, offline Studio and Windows CLI downloads matched the hosted build manifest. The full 93-case browser suite ran on the built application. The separate UI review sampled 45 states at 320, 390, 768 and 1440 px in both themes, including keyboard focus and status labels. No physical screen reader was used.
+
+**Scope of these results.** The project team ran these functional checks on controlled inputs. Mainnet readiness and independent security review remain outside their scope.
+
+### Implementation and regression tests
+
+| Area | Implementation | Regression tests | Recorded evidence |
+| --- | --- | --- | --- |
+| Campaign-specific offline verdicts | [Campaign scope](crates/verification/src/scope.rs) | [Scope tests](crates/verification/tests/scope.rs), [parity cases](tests/parity/review.test.ts) | [Spring trace](docs/release/spring-trace.md), `verification-matrix.json` |
+| Audio reproduction and tamper detection | [Audio verification](crates/verification/src/reproduce.rs), [mix renderer](crates/audio/src/render.rs), [recipe](crates/audio/src/recipe.rs) | [Verification gaps](crates/verification/tests/gaps.rs), [audio gaps](crates/audio/tests/gaps.rs), [tamper cases](tests/parity/tampered.test.ts) | `verification-matrix.json` |
+| Evidence, signatures and package integrity | [Evidence parser](crates/package/src/evidence.rs), [signatures](crates/package/src/signatures.rs), [digests](crates/package/src/digest.rs), [agreements](crates/verification/src/agreements.rs) | [Package coverage](crates/package/tests/coverage.rs), [package limits](crates/package/tests/limits.rs), [identity](crates/verification/tests/identity.rs) | `stemproof-mutation-<sha>` |
+| Atomic checkout and three payouts | [Checkout contract](contracts/checkout/src/lib.rs), [settlement](contracts/checkout/src/settle.rs) | [Atomicity](contracts/checkout/src/test_atomicity.rs), [compiled arrangement contracts](contracts/arrangement/src/test.rs) | `contract-invariants.json`, [Testnet transactions](docs/release/transactions.md) |
+| Reproducible builds and browser journeys | [Verify workflow](.github/workflows/verify.yml), [quality harness](scripts/quality.mjs) | [Quality tests](scripts/quality.test.mjs), [browser journeys](tests/e2e) | [Verified Phase 12 build](https://github.com/zaikaman/StemProof/actions/runs/52119791953), `report.json` |
+| Mutation gates on critical logic | [Mutation merger](scripts/mutation-merge.mjs), [Stryker config](stryker.config.mjs) | [Merge tests](scripts/mutation-merge.test.mjs) | `stemproof-mutation-<sha>` |
+
+For newer revisions, match the run SHA to your checkout. The **quality-report** summary shows compiled contract checks and separate mutation results for contracts, selected Rust modules and Studio. It checks whether independent Windows jobs with opposite Git line-ending settings produced identical bytes and whether the downloaded `stemproof-build` artifact matches the manifest for all nine outputs and both lockfiles.
+
+## Build and verify locally
+
+### Build from a clean clone
+
+The optional source rebuild targets **Windows x64**. Install Git, PowerShell 7 (`pwsh`), MSVC C++ Build Tools with the Windows SDK, rustup, Node.js 24.x and pnpm 10.22.0. The [Rust toolchain file](rust-toolchain.toml) selects Rust 1.93.0, `wasm32v1-none` for Soroban and `wasm32-unknown-unknown` for the browser.
+
+Install **Stellar CLI 30.0.1** and **wasm-bindgen CLI 0.2.130** using the [Windows downloads and checksums](docs/build/toolchain.md). Put the executables on `PATH` or in `$env:LOCALAPPDATA\StemProof\tools\bin`. You can stop before the exnode instructions for this demo.
+
+Run these setup commands in PowerShell with network access.
+
+~~~powershell
+git clone https://github.com/zaikaman/StemProof.git
+Set-Location StemProof
+rustup show active-toolchain
+cargo fetch --locked
+pnpm install --frozen-lockfile
+~~~
+
+**Rebuild and open the source preview.**
+
+~~~powershell
+pnpm demo:source
+~~~
+
+It builds the contracts, native verifier and browser apps, checks the deployment hashes, replays the archived multitrack purchase and opens [the comparison on localhost](http://127.0.0.1:5173/#listen). Leave the terminal running. Press Ctrl+C to stop.
+
+After browser, WASM or catalog changes, run `pnpm demo:package` to refresh the bundled snapshot, its checksum and [license notices](demo/notices.zip). The fast launcher uses that snapshot until you rebuild it. The native CLI is available through the source build.
+
+| If you want to… | Use |
+| --- | --- |
+| Choose another port and open the browser yourself | `pnpm demo -NoOpen -Port 5307`, then [open the comparison](http://127.0.0.1:5307/#listen) |
+| Check the packaged walkthrough, Studio and disconnected verifier | `pnpm exec playwright install chromium` once, then `pnpm demo -BrowserCheck -Port 5307` |
+| Smoke-test the full source build and served files | `pnpm demo:source -Check -Port 5307` with Playwright Chromium installed |
+| Use a standalone file after building | Open `dist/product/offline/verifier.html` or `dist/product/offline/studio-offline.html` in Chromium |
+| Check a master from a script | Run [the native verifier](#offline-rehearsal) at `dist/stemproof.exe` |
+
+The build resolves Cargo dependencies offline. If it reports a missing crate, repeat `cargo fetch --locked` online. For a CLI mismatch, check `stellar --version` and `wasm-bindgen --version` against the pins above, including any copies in the local tools directory.
+
 ## Offline rehearsal
 
 ### Verify a delivery from PowerShell
 
-After building, run this from the repository root. The first command checks Master A for Spring. The second changes only the brief and deliberately returns exit code 1.
+After building, run these checks from the repository root. Verify A against Spring and Winter, then B against Spring and Winter. Expect exit codes **0, 1, 1, 0**. The two mismatches are intentional.
 
 ~~~powershell
 $trust = @('--policy', 'fixtures/trust/policy.json', '--validators', 'fixtures/trust/validators.toml')
 ./dist/stemproof.exe verify fixtures/masters/a.wav --brief fixtures/briefs/a.json @trust --json
 ./dist/stemproof.exe verify fixtures/masters/a.wav --brief fixtures/briefs/b.json @trust --json
+./dist/stemproof.exe verify fixtures/masters/b.wav --brief fixtures/briefs/a.json @trust --json
+./dist/stemproof.exe verify fixtures/masters/b.wav --brief fixtures/briefs/b.json @trust --json
 ~~~
 
 In the `stemproof/review/1` JSON, inspect `overall`, then `findings` for each check. Compare `context.masterDigest`, `context.editionDigest`, `context.txHash` and `context.transfers` across masters. Both A and B have the following [stereo PCM digest](crates/audio/src/pcm.rs).
@@ -279,7 +340,14 @@ In the `stemproof/review/1` JSON, inspect `overall`, then `findings` for each ch
 26d2a50e93b230656051a74820ff1959ba4bf4e5e8d35a410b8c077dcde9db89
 ~~~
 
-That digest covers the audio format domain, frame count and samples. The complete WAV files differ because they carry different evidence. Their edition and transaction identifiers differ too.
+That digest covers the audio format domain, frame count and samples. The complete WAV files differ because they carry different evidence. Here are selected fields from the native reports with the Spring brief. Each row checks a separate purchase.
+
+| Master | `context.editionDigest` | `overall` | Selected reasons from `findings` |
+| --- | --- | --- | --- |
+| A | `4215e8e11de76691e03fda2fc230d5344e4e658af0f906c69ffd10cbb241989f` | `pass` | `PCM_MATCH`, `EDITION_VALID`, `SCOPE_MATCH`, `TRANSFERS_MATCH` |
+| B | `65cd58eaf9b94400b275276d2b750cf590699982502e9ef67cf28e2d019d95e3` | `fail` | `PCM_MATCH`, `EDITION_VALID`, `CAMPAIGN_MISMATCH`, `TRANSFERS_MATCH` |
+
+On Master B, the scope check flags all three recordings. The signatures, edit permissions and payouts still pass. With the Winter brief the same file passes. Each master keeps its own edition digest and transaction hash across both checks.
 
 | Try this file with the Spring brief | Result | What to inspect |
 | --- | --- | --- |
@@ -446,6 +514,79 @@ Use **Mix projects → Save version** before a major change. Compare the arrange
 - **Editions.** Retain each signed WAV and sidecar pair. A purchase backup alone cannot restore every locally saved edit recipe and signature.
 
 See the [multitrack continuity rehearsal](docs/acceptance/multitrack-continuity.md) and [workspace sync design](apps/workspace-service/README.md#encrypted-studio-sync).
+
+## Developer platform
+
+In the local demo, open **Developers → Version 4 test vectors**. Run the USDC treasury check, inspect the routing result and try the confidential receipt with a missing, matching or incorrect key. Each example checks one claim with the same WASM verifier used by the [SDK](sdk/README.md). Only a full review with the independent brief can clear a WAV for delivery.
+
+Start with the [packed SDK examples](sdk/README.md#standalone-checks). Follow the [architecture decisions](docs/architecture-decisions.md) from wallet authorization to offline review. See [contribution checks](CONTRIBUTING.md) and [private security reporting](SECURITY.md).
+
+An asset library imports a WAV for Northstar Winter. The payment is genuine, but the producer sent the Spring license. **How does the library catch that before an editor publishes the ad?** Run the same Rust verifier that powers StemProof inside the import process. The library can hold the file, show the campaign mismatch and keep the three confirmed payouts in its audit record.
+
+### Try the developer portal
+
+Start [the bundled demo](#run-locally-without-internet) with `node demo.mjs` or `pnpm demo`. Choose **Developers** in the sidebar or open [the local portal](http://127.0.0.1:5173/#developers) on the default port.
+
+1. In **Testnet replay**, keep **Master A** selected and choose **Northstar Winter**. Look for `CAMPAIGN_MISMATCH` under campaign rights and **Pass** under Stellar settlement. Choose **Save JSON** and inspect `context.transfers` in `license-report.json`.
+2. Switch to **Master B**. The verdict changes to **Pass**. Compare the two reports. The audio digest stays the same while the transaction and edition identifiers change.
+3. In **Local files**, load `stripped.wav`, `a.json`, `policy.json` and `validators.toml` from **Download test fixtures**. Expect **Unknown**. Attach `a.stpf` as the evidence backup to get **Pass**. Remove it to reproduce the missing-evidence case.
+
+The portal checks local files on the device. For a real delivery, get the brief from the client and the policy and validator list from an independent trusted source. Keep the WAV, private evidence and reports together in restricted storage.
+
+### Run a Node.js intake check
+
+In a new project folder, save **Download SDK** (`verify.tgz`), `SHA256SUMS` and [`intake.mjs`](sdk/intake.mjs) from the portal. Download `a.wav`, `a.json`, `b.json`, `policy.json` and `validators.toml` into the same folder. Check the archive against a trusted copy of the checksum before installation.
+
+~~~powershell
+if ((Get-FileHash ./verify.tgz).Hash -ne ((Get-Content ./SHA256SUMS -Raw) -split '\s+')[0]) {
+    throw 'SDK checksum mismatch'
+}
+npm install --offline --ignore-scripts --no-audit --no-fund ./verify.tgz
+node intake.mjs a.wav a.json policy.json validators.toml
+node intake.mjs a.wav b.json policy.json validators.toml
+~~~
+
+The first command that runs `intake.mjs` passes. The second deliberately exits with code 1. Both write a `stemproof/review/1` report to stdout. For a listening copy, pass its matching `.stpf` as the fifth file. The [native CLI](#offline-rehearsal) follows the same exit convention.
+
+| Exit | Result | Suggested action for an asset library |
+| ---: | --- | --- |
+| 0 | `pass` | Mark the asset eligible for the checked brief. Retain the exact inputs and report. |
+| 1 | `fail` | Hold the asset. Show the failed findings so the producer can correct the delivery. |
+| 2 | `unknown` | Request missing evidence or resolve a pending decision. |
+| 3 | Execution error | Read stderr and check file access, arguments and limits before retrying. |
+
+### Embed verification in Node or a browser
+
+[`@stemproof/verify`](sdk/README.md) ships as a downloadable ES module with TypeScript declarations and the Rust WebAssembly engine embedded. The installed SDK has no runtime dependencies and needs no wallet, API key or network connection. Supply the exact file bytes as `Uint8Array` or Node `Buffer` values.
+
+~~~ts
+import { verify, type VerificationInput } from '@stemproof/verify'
+
+export function inspectDelivery(files: VerificationInput) {
+  const report = verify(files)
+  return {
+    eligible: report.overall === 'pass',
+    issues: report.findings.filter(finding => finding.status !== 'pass'),
+    report,
+  }
+}
+~~~
+
+The [input type](sdk/index.d.ts) requires `wav`, `brief`, `policy` and `validators`, plus `backup` for detached evidence. Verification runs synchronously and throws on invalid arguments or engine errors. Use the [browser adapter](sdk/browser.ts) in a module worker to keep the interface responsive. See [input limits](sdk/README.md#api), [evidence formats](sdk/README.md#evidence-and-reports) and [report types](sdk/report.d.ts).
+
+Use `overall` for eligibility and `findings[].reason` for diagnostics. A single check can produce several findings, one per recording. Keep `context.masterDigest`, `editionDigest`, `txHash` and `policyHash` when indexing reports. Recheck the original inputs before relying on a report supplied by someone else.
+
+### Receive payment and review events
+
+A connected workspace can notify one trusted HTTPS receiver for the entire deployment. The offline demo emits no events. Use notifications to schedule work and verify the actual WAV against the brief before release.
+
+| Event | Trigger | Suggested use |
+| --- | --- | --- |
+| `payment.confirmed` | First registration of a confirmed Testnet order | Reconcile the order ID, transaction hash, ledger and total stroops. |
+| `review.commented` | A new comment or reply | Route feedback to the correct review and version. |
+| `review.decided` | Approval or change request | Refresh the version’s review status before delivery. |
+
+The [receiver example](sdk/receiver.mjs) authenticates the timestamp and original request bytes with HMAC-SHA256 before parsing JSON. Persist each `stemproof/event/1` event by unique `id` before returning a 2xx response. Delivery can repeat or arrive out of order. The [dispatcher](apps/workspace-service/src/webhooks.ts) retries failed deliveries up to eight total attempts. See [webhook setup and recovery](apps/workspace-service/README.md#webhooks) for configuration and exhausted deliveries.
 
 ## Architecture
 
