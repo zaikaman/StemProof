@@ -218,7 +218,7 @@ mutation(
   'VALIDATOR_MISMATCH',
   (x) => (x.policy.validatorFileSha256 = flip(x.policy.validatorFileSha256)),
 )
-mutation('protocol', 'settlement', 'BAD_POLICY', (x) => x.policy.protocol++)
+mutation('protocol', 'settlement', 'POLICY_MISMATCH', (x) => x.policy.protocol++)
 mutation('wallet editor without label', 'recognition', 'WALLET_VERIFIED', (x) => x.policy.signers.pop(), 'pass')
 mutation(
   'coverage',

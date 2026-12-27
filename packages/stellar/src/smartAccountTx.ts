@@ -32,7 +32,26 @@ import { signWithDelegateKey } from './delegateKeystore.ts'
 import type { PayoutWallet } from './wallet.ts'
 
 export const SMART_ACCOUNT_WASM_HASH =
-  '9b9857140d51a5dd6b8a9e890bbc7bd50747a07d25da26a0718c82e83854bc3f'
+  'c3887ef41ebb17d513fd427a644f46c6d254ab4de996bbaa8e9c8770023be475'
+
+// An account address alone cannot distinguish older deployments that permit
+// direct delegate transfers. Keep revocation available for those accounts.
+export async function requireCurrentAccount(contractId: string, profile: Profile) {
+  const key = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+    contract: new Address(contractId).toScAddress(),
+    key: xdr.ScVal.scvLedgerKeyContractInstance(),
+    durability: xdr.ContractDataDurability.persistent,
+  }))
+  const { entries } = await rpcServer(profile).getLedgerEntries(key)
+  const row = entries[0]
+  if (entries.length === 1 && row?.key.toXDR('base64') === key.toXDR('base64') &&
+      row.val.type === 'contractData' && row.val.value.val.type === 'scvContractInstance') {
+    const executable = row.val.value.val.value.executable
+    if (executable.type === 'contractExecutableWasm' &&
+        Buffer.from(executable.value.value).toString('hex') === SMART_ACCOUNT_WASM_HASH) return
+  }
+  throw new Error('Unrecognized smart account code. Revoke old delegates and deploy a new campaign account.')
+}
 
 function exactHex(value: string, expectedBytes: number, label: string): Buffer {
   const clean = value.trim().toLowerCase()
@@ -201,7 +220,6 @@ export async function submitDeploySmartAccount(
     budgetCap: bigint
     maxPerOrder: bigint
     allowedContracts: string[]
-    wasmHashHex?: string
   },
   profile: Profile = CATALOG,
   onStatus?: (message: string) => void,
@@ -210,10 +228,14 @@ export async function submitDeploySmartAccount(
   onStatus?.('Checking Stellar Testnet head…')
   await verifiedNetworkHead(server, profile)
   const account = await server.getAccount(wallet.account)
-  const wasmHash = exactHex(params.wasmHashHex ?? SMART_ACCOUNT_WASM_HASH, 32, 'wasmHash')
+  const wasmHash = exactHex(SMART_ACCOUNT_WASM_HASH, 32, 'wasmHash')
   const salt = Buffer.alloc(32)
   crypto.getRandomValues(salt)
 
+  const { hostname, origin, protocol } = window.location
+  if (!hostname || (protocol !== 'https:' && !(protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname)))) {
+    throw new Error('Deploy a campaign account from a secure passkey origin.')
+  }
   const constructorArgs = [
     xdr.ScVal.scvBytes(exactHex(params.rootPubkeyHex, 65, 'rootPubkey')),
     xdr.ScVal.scvBytes(Buffer.from(base64UrlDecode(params.credentialId))),
@@ -229,6 +251,10 @@ export async function submitDeploySmartAccount(
           maxPerOrder: params.maxPerOrder,
         }),
       ]),
+    ]),
+    xdr.ScVal.scvVec([
+      xdr.ScVal.scvBytes(hash(Buffer.from(hostname))),
+      xdr.ScVal.scvBytes(hash(Buffer.from(origin))),
     ]),
   ]
 
@@ -365,6 +391,7 @@ export async function submitAddDelegate(
 ): Promise<{ txHash: string; ledger: number }> {
   const pubkeyHex = normalizeDelegatePubkeyHex(params.delegatePubkey)
   const contract = new Contract(params.smartAccountId)
+  await requireCurrentAccount(params.smartAccountId, profile)
   const op = contract.call(
     'add_delegate',
     xdr.ScVal.scvBytes(Buffer.from(pubkeyHex, 'hex')),
@@ -482,6 +509,7 @@ export async function submitFundSmartAccount(
   const server = rpcServer(profile)
   onStatus?.('Checking Stellar Testnet head…')
   await verifiedNetworkHead(server, profile)
+  await requireCurrentAccount(params.smartAccountId, profile)
   const account = await server.getAccount(wallet.account)
   const sac = new Contract(params.assetContractId)
   const tx = new TransactionBuilder(account, {
@@ -508,147 +536,6 @@ export async function submitFundSmartAccount(
   onStatus?.('Confirming smart account balance…')
   const balanceAfter = await readOnChainBalance(params.smartAccountId, params.assetContractId, profile).catch(() => null)
   return { txHash: confirmed.txHash, ledger: confirmed.ledger, balanceAfter }
-}
-
-/**
- * Executes a live CAP-0071 delegated SAC `transfer(smartAccount -> payee, amountUnits)`
- * authorized by the non-extractable browser Ed25519 delegate key. The connected
- * wallet only sponsors the Soroban network fee; the music payment moves strictly
- * out of the campaign smart account under its on-chain policy limits.
- */
-export async function submitDelegatedTransfer(
-  wallet: PayoutWallet,
-  params: {
-    smartAccountId: string
-    delegatePubkeyHex: string
-    assetContractId: string
-    payee: string
-    amountUnits: bigint
-  },
-  profile: Profile = CATALOG,
-  onStatus?: (message: string) => void,
-): Promise<{ txHash: string; ledger: number; feeStroops: string }> {
-  const pubkeyHex = normalizeDelegatePubkeyHex(params.delegatePubkeyHex)
-  if (params.amountUnits <= 0n) {
-    throw new Error('Delegated payment amount must be positive.')
-  }
-  if (!StrKey.isValidContract(params.smartAccountId)) {
-    throw new Error('Invalid campaign smart account contract ID.')
-  }
-  if (!StrKey.isValidContract(params.assetContractId)) {
-    throw new Error('Invalid settlement asset contract ID.')
-  }
-
-  const server = rpcServer(profile)
-  onStatus?.('Checking Stellar Testnet head and delegate grant…')
-  const head = await verifiedNetworkHead(server, profile)
-  const [grant, currentBalance] = await Promise.all([
-    readOnChainDelegate(params.smartAccountId, pubkeyHex, profile),
-    readOnChainBalance(params.smartAccountId, params.assetContractId, profile),
-  ])
-  if (!grant || !grant.active) {
-    throw new Error('Delegate key is not active on-chain.')
-  }
-  if (Number(grant.expiresAt) * 1000 <= Date.now()) {
-    throw new Error('Delegate grant has expired on-chain.')
-  }
-  if (params.amountUnits > grant.maxPerOrder) {
-    throw new Error('Amount exceeds delegate on-chain max per order.')
-  }
-  if (grant.spent + params.amountUnits > grant.cap) {
-    throw new Error('Amount exceeds delegate on-chain remaining spend cap.')
-  }
-  if (currentBalance !== null && currentBalance < params.amountUnits) {
-    const have = (Number(currentBalance) / 1e7).toString()
-    const need = (Number(params.amountUnits) / 1e7).toString()
-    throw new Error(
-      `Smart account balance is ${have} (${need} needed). Fund the smart account in Campaigns -> Passkey account first.`,
-    )
-  }
-
-  const account = await server.getAccount(wallet.account)
-  const savedSeq = account.sequenceNumber()
-  const expirationLedger = head.sequence + 100
-
-  const sac = new Contract(params.assetContractId)
-  const op = sac.call(
-    'transfer',
-    new Address(params.smartAccountId).toScVal(),
-    new Address(params.payee).toScVal(),
-    nativeToScVal(params.amountUnits, { type: 'i128' }),
-  )
-
-  const baseTx = new TransactionBuilder(new Account(wallet.account, savedSeq), {
-    fee: String(feePolicyFor(profile.network).inclusionFeeStroops),
-    networkPassphrase: profile.networkPassphrase,
-  })
-    .addOperation(op)
-    .setTimeout(300)
-    .build()
-
-  onStatus?.('Simulating delegated SAC transfer…')
-  const sim = await server.simulateTransaction(baseTx)
-  if (!rpc.Api.isSimulationSuccess(sim)) {
-    const rawErr = sim.error || 'Delegated transfer simulation failed.'
-    if (/Error\(Contract,\s*#10\)/.test(rawErr)) {
-      throw new Error(
-        'Insufficient smart account balance for this transfer (SAC Error #10). Fund the smart account in Campaigns -> Passkey account first.',
-      )
-    }
-    throw new Error(rawErr)
-  }
-  const assembled = rpc.assembleTransaction(baseTx, sim).build()
-  const firstOp = assembled.operations[0]
-  if (!firstOp || firstOp.type !== 'invokeHostFunction' || firstOp.func.type !== 'hostFunctionTypeInvokeContract') {
-    throw new Error('Unexpected delegated transfer operation shape.')
-  }
-
-  onStatus?.('Signing payment authorization with browser agent key…')
-  const signedAuth = await attachSmartAccountAuth(
-    assembled,
-    params.smartAccountId,
-    profile.networkId,
-    expirationLedger,
-    async (payloadHash) => {
-      const signature = await signWithDelegateKey(pubkeyHex, payloadHash)
-      return encodeDelegateAccountSignature({
-        delegatePubkeyHex: pubkeyHex,
-        signature,
-        nonce: grant.nonce,
-      })
-    },
-  )
-  if (signedAuth.length === 0) {
-    throw new Error('Transaction did not request authorization from this smart account.')
-  }
-
-  onStatus?.('Metering delegated authorization fee…')
-  const inv = firstOp.func.invokeContract
-  const freshTx = new TransactionBuilder(new Account(wallet.account, savedSeq), {
-    fee: String(feePolicyFor(profile.network).inclusionFeeStroops),
-    networkPassphrase: profile.networkPassphrase,
-  })
-    .addOperation(
-      Operation.invokeContractFunction({
-        contract: Address.fromScAddress(inv.contractAddress).toString(),
-        function: String(inv.functionName),
-        args: inv.args,
-        auth: signedAuth,
-      }),
-    )
-    .setTimeout(300)
-    .build()
-  const resSim = await server.simulateTransaction(freshTx)
-  if (!rpc.Api.isSimulationSuccess(resSim)) {
-    throw new Error(resSim.error || 'Delegated authorization simulation failed.')
-  }
-  const finalTx = rpc.assembleTransaction(freshTx, resSim).build()
-  const confirmed = await signVerifyAndSend(wallet, server, finalTx, profile, onStatus)
-  return {
-    txHash: confirmed.txHash,
-    ledger: confirmed.ledger,
-    feeStroops: finalTx.fee,
-  }
 }
 
 export async function isContractAllowed(
@@ -854,6 +741,7 @@ export async function submitDelegatedCheckoutV4(
   const server = rpcServer(profile)
   onStatus?.('Checking Stellar Testnet head, allowlist, and balance…')
   const head = await verifiedNetworkHead(server, profile)
+  await requireCurrentAccount(params.smartAccountId, profile)
   const [allowed, grant, currentBalance] = await Promise.all([
     isContractAllowed(params.smartAccountId, profile.checkout, profile),
     readOnChainDelegate(params.smartAccountId, pubkeyHex, profile),
@@ -982,11 +870,6 @@ export async function submitDelegatedCheckoutV4(
   }
 }
 
-/**
- * Verifies on Stellar RPC that `txHash` succeeded and executed either:
- * - the exact challenged `checkout_v4` invocation on `expected.checkout`, or
- * - the exact challenged SAC `transfer(from=smartAccount, to=payee, amount=amountUnits)`.
- */
 export async function verifyOnChainDelegatedSettlement(
   txHash: string,
   expected: {
@@ -999,7 +882,7 @@ export async function verifyOnChainDelegatedSettlement(
     items?: { source: string; payee: string; price: string }[]
   },
   profile: Profile = CATALOG,
-): Promise<{ ok: boolean; kind?: 'checkout_v4' | 'transfer'; error?: string }> {
+): Promise<{ ok: boolean; kind?: 'checkout_v4'; error?: string }> {
   if (!/^[a-f0-9]{64}$/.test(txHash)) {
     return { ok: false, error: 'Invalid transaction hash.' }
   }
@@ -1061,21 +944,9 @@ export async function verifyOnChainDelegatedSettlement(
       }
     }
 
-    if (!expected.orderDigest && contractId === expected.asset && fnName === 'transfer' && args.length === 3) {
-      try {
-        const from = String(scValToNative(args[0]!))
-        const to = String(scValToNative(args[1]!))
-        const amt = BigInt(scValToNative(args[2]!))
-        if (from === expected.smartAccount && to === expected.payee && amt === expectedAmount) {
-          return { ok: true, kind: 'transfer' }
-        }
-      } catch {
-        continue
-      }
-    }
   }
   return {
     ok: false,
-    error: 'On-chain transaction does not match the challenged checkout_v4 or SAC transfer.',
+    error: 'On-chain transaction does not match the challenged checkout_v4.',
   }
 }

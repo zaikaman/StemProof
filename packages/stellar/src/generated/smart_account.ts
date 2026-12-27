@@ -199,7 +199,7 @@ export interface Client {
 export class Client extends ContractClient {
   static async deploy<T = Client>(
         /** Constructor/Initialization Args for the contract's `__constructor` method */
-        {root_passkey, credential_id, campaign_id, expires_at, allowed_contracts, budgets}: {root_passkey: Buffer, credential_id: Buffer, campaign_id: Buffer, expires_at: u64, allowed_contracts: Array<string>, budgets: Array<readonly [string, BudgetPolicy]>},
+        {root_passkey, credential_id, campaign_id, expires_at, allowed_contracts, budgets, relying_party}: {root_passkey: Buffer, credential_id: Buffer, campaign_id: Buffer, expires_at: u64, allowed_contracts: Array<string>, budgets: Array<readonly [string, BudgetPolicy]>, relying_party: readonly [Buffer, Buffer]},
     /** Options for initializing a Client as well as for calling a method, with extras specific to deploying. */
     options: MethodOptions &
       Omit<ContractClientOptions, "contractId"> & {
@@ -211,7 +211,7 @@ export class Client extends ContractClient {
         format?: "hex" | "base64";
       }
   ): Promise<AssembledTransaction<T>> {
-    return ContractClient.deploy({root_passkey, credential_id, campaign_id, expires_at, allowed_contracts, budgets}, options)
+    return ContractClient.deploy({root_passkey, credential_id, campaign_id, expires_at, allowed_contracts, budgets, relying_party}, options)
   }
   constructor(options: ContractClientOptions) {
     super(
@@ -219,7 +219,7 @@ export class Client extends ContractClient {
         "AAAAAAAAAAAAAAAMX19jaGVja19hdXRoAAAAAwAAAAAAAAARc2lnbmF0dXJlX3BheWxvYWQAAAAAAAPuAAAAIAAAAAAAAAAKc2lnbmF0dXJlcwAAAAAH0AAAABFBY2NvdW50U2lnbmF0dXJlcwAAAAAAAAAAAAANYXV0aF9jb250ZXh0cwAAAAAAA+oAAAfQAAAAB0NvbnRleHQAAAAAAQAAA+kAAAACAAAH0AAAABFTbWFydEFjY291bnRFcnJvcgAAAA==",
         "AAAAAAAAAAAAAAAMYWRkX2RlbGVnYXRlAAAAAgAAAAAAAAAPZGVsZWdhdGVfcHVia2V5AAAAA+4AAAAgAAAAAAAAAAVncmFudAAAAAAAB9AAAAANRGVsZWdhdGVHcmFudAAAAAAAAAEAAAPpAAAAAgAAB9AAAAARU21hcnRBY2NvdW50RXJyb3IAAAA=",
         "AAAAAAAAAAAAAAAMZ2V0X2RlbGVnYXRlAAAAAQAAAAAAAAAPZGVsZWdhdGVfcHVia2V5AAAAA+4AAAAgAAAAAQAAA+gAAAfQAAAADURlbGVnYXRlR3JhbnQAAAA=",
-        "AAAAAAAAAAAAAAANX19jb25zdHJ1Y3RvcgAAAAAAAAYAAAAAAAAADHJvb3RfcGFzc2tleQAAA+4AAABBAAAAAAAAAA1jcmVkZW50aWFsX2lkAAAAAAAADgAAAAAAAAALY2FtcGFpZ25faWQAAAAD7gAAACAAAAAAAAAACmV4cGlyZXNfYXQAAAAAAAYAAAAAAAAAEWFsbG93ZWRfY29udHJhY3RzAAAAAAAD6gAAABMAAAAAAAAAB2J1ZGdldHMAAAAD6gAAA+0AAAACAAAAEwAAB9AAAAAMQnVkZ2V0UG9saWN5AAAAAQAAA+kAAAACAAAH0AAAABFTbWFydEFjY291bnRFcnJvcgAAAA==",
+        "AAAAAAAAAAAAAAANX19jb25zdHJ1Y3RvcgAAAAAAAAcAAAAAAAAADHJvb3RfcGFzc2tleQAAA+4AAABBAAAAAAAAAA1jcmVkZW50aWFsX2lkAAAAAAAADgAAAAAAAAALY2FtcGFpZ25faWQAAAAD7gAAACAAAAAAAAAACmV4cGlyZXNfYXQAAAAAAAYAAAAAAAAAEWFsbG93ZWRfY29udHJhY3RzAAAAAAAD6gAAABMAAAAAAAAAB2J1ZGdldHMAAAAD6gAAA+0AAAACAAAAEwAAB9AAAAAMQnVkZ2V0UG9saWN5AAAAAAAAAA1yZWx5aW5nX3BhcnR5AAAAAAAD7QAAAAIAAAPuAAAAIAAAA+4AAAAgAAAAAQAAA+kAAAACAAAH0AAAABFTbWFydEFjY291bnRFcnJvcgAAAA==",
         "AAAAAAAAAAAAAAAPcmV2b2tlX2RlbGVnYXRlAAAAAAEAAAAAAAAAD2RlbGVnYXRlX3B1YmtleQAAAAPuAAAAIAAAAAEAAAPpAAAAAgAAB9AAAAARU21hcnRBY2NvdW50RXJyb3IAAAA=",
         "AAAAAAAAAAAAAAARZ2V0X2NhbXBhaWduX2luZm8AAAAAAAAAAAAAAQAAA+kAAAfQAAAADENhbXBhaWduSW5mbwAAB9AAAAARU21hcnRBY2NvdW50RXJyb3IAAAA=",
         "AAAAAAAAAAAAAAATaXNfY29udHJhY3RfYWxsb3dlZAAAAAABAAAAAAAAAAhjb250cmFjdAAAABMAAAABAAAAAQ==",

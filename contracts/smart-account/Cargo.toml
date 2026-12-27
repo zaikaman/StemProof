@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 soroban-sdk = { version = "=30.0.0" }
+stemproof-webauthn = { path = "../../crates/webauthn" }
 
 [dev-dependencies]
 soroban-sdk = { version = "=30.0.0", features = ["testutils"] }

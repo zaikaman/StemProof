@@ -12,7 +12,7 @@ use ed25519_dalek::SigningKey as EdSigningKey;
 use p256::ecdsa::{Signature as P256Sig, SigningKey as P256SigningKey, signature::Signer};
 use sha2::{Digest, Sha256};
 use soroban_sdk::{
-    Address, Bytes, BytesN, Env, IntoVal, Map, Symbol, Val, Vec,
+    Address, Bytes, BytesN, Env, IntoVal, Map, Symbol, TryFromVal, Val, Vec,
     auth::{Context, ContractContext},
     contract, contractimpl,
     testutils::{Address as _, Ledger as _},
@@ -48,11 +48,30 @@ fn sign_webauthn(
     payload: &[u8; 32],
     nonce: [u8; 32],
 ) -> AccountSignatures {
+    sign_for_site(
+        env,
+        sk,
+        payload,
+        nonce,
+        b"studio.stemproof.test",
+        "https://studio.stemproof.test",
+    )
+}
+
+fn sign_for_site(
+    env: &Env,
+    sk: &P256SigningKey,
+    payload: &[u8; 32],
+    nonce: [u8; 32],
+    rp_id: &[u8],
+    origin: &str,
+) -> AccountSignatures {
     let mut auth_data = [0u8; 37];
+    auth_data[..32].copy_from_slice(&Sha256::digest(rp_id));
     auth_data[32] = 0x01; // UP flag
     let challenge_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload);
     let client_data = std::format!(
-        "{{\"type\":\"webauthn.get\",\"challenge\":\"{challenge_b64}\",\"origin\":\"https://studio.stemproof.test\"}}"
+        "{{\"type\":\"webauthn.get\",\"challenge\":\"{challenge_b64}\",\"origin\":\"{origin}\"}}"
     );
     let client_hash = Sha256::digest(client_data.as_bytes());
     let mut msg = std::vec::Vec::with_capacity(37 + 32);
@@ -121,6 +140,13 @@ fn setup(
             expires_at,
             allowed,
             budgets,
+            (
+                BytesN::from_array(env, &Sha256::digest(b"studio.stemproof.test").into()),
+                BytesN::from_array(
+                    env,
+                    &Sha256::digest(b"https://studio.stemproof.test").into(),
+                ),
+            ),
         ),
     );
     let client = CampaignSmartAccountClient::new(env, &id);
@@ -139,11 +165,13 @@ fn checkout_ctx(
     env: &Env,
     checkout: &Address,
     payer: &Address,
+    payee: &Address,
     price: u64,
     allowed_flags: u32,
     granted_flags: u32,
 ) -> Context {
     let mut item: Map<Symbol, Val> = Map::new(env);
+    item.set(Symbol::new(env, "payee"), payee.into_val(env));
     item.set(Symbol::new(env, "price"), price.into_val(env));
     item.set(
         Symbol::new(env, "allowed_flags"),
@@ -168,10 +196,29 @@ fn passkey_root_auth_and_replay_guard() {
     let (id, client, root_sk, asset, checkout) = setup(&env);
     let payload = [0xAA; 32];
     let sig = sign_webauthn(&env, &root_sk, &payload, [0x01; 32]);
+    for (rp, site) in [
+        ("wrong.test", "https://studio.stemproof.test"),
+        (
+            "studio.stemproof.test",
+            "https://studio.stemproof.test:8443",
+        ),
+    ] {
+        let invalid = sign_for_site(&env, &root_sk, &payload, [1; 32], rp.as_bytes(), site);
+        assert_eq!(
+            env.try_invoke_contract_check_auth::<SmartAccountError>(
+                &id,
+                &BytesN::from_array(&env, &payload),
+                invalid.into_val(&env),
+                &vec![&env, transfer_ctx(&env, &asset, &id, &checkout, 1)]
+            ),
+            Err(Ok(SmartAccountError::InvalidAuth))
+        );
+        assert_eq!(client.get_budget(&asset).unwrap().spent, 0);
+    }
     let to = Address::generate(&env);
     let ctxs = vec![
         &env,
-        checkout_ctx(&env, &checkout, &id, 5_000_000, 127, 63),
+        checkout_ctx(&env, &checkout, &id, &to, 5_000_000, 127, 63),
         transfer_ctx(&env, &asset, &id, &to, 5_000_000),
     ];
 
@@ -223,7 +270,7 @@ fn delegated_spend_cap_expiry_revocation_and_private_lock() {
     let s1 = sign_delegate(&env, &del_sk, &p1, 0);
     let c1 = vec![
         &env,
-        checkout_ctx(&env, &checkout, &id, 10_000_000, 127, 3),
+        checkout_ctx(&env, &checkout, &id, &to, 10_000_000, 127, 3),
         transfer_ctx(&env, &asset, &id, &to, 10_000_000),
     ];
     env.try_invoke_contract_check_auth::<SmartAccountError>(
@@ -241,7 +288,7 @@ fn delegated_spend_cap_expiry_revocation_and_private_lock() {
     let s2 = sign_delegate(&env, &del_sk, &p2, 1);
     let c2 = vec![
         &env,
-        checkout_ctx(&env, &checkout, &id, 8_000_000, 127, 3),
+        checkout_ctx(&env, &checkout, &id, &to, 8_000_000, 127, 3),
         transfer_ctx(&env, &asset, &id, &to, 8_000_000),
     ];
     assert_eq!(
@@ -260,7 +307,15 @@ fn delegated_spend_cap_expiry_revocation_and_private_lock() {
     let s3 = sign_delegate(&env, &del_sk, &p3, 1);
     let c3 = vec![
         &env,
-        checkout_ctx(&env, &checkout, &id, 2_000_000, PRIVATE_OFFER_FLAG | 1, 1),
+        checkout_ctx(
+            &env,
+            &checkout,
+            &id,
+            &to,
+            2_000_000,
+            PRIVATE_OFFER_FLAG | 1,
+            1,
+        ),
         transfer_ctx(&env, &asset, &id, &to, 2_000_000),
     ];
     assert_eq!(
@@ -278,7 +333,7 @@ fn delegated_spend_cap_expiry_revocation_and_private_lock() {
     let s4 = sign_delegate(&env, &del_sk, &p4, 1);
     let c4 = vec![
         &env,
-        checkout_ctx(&env, &checkout, &id, 2_000_000, 127, 0),
+        checkout_ctx(&env, &checkout, &id, &to, 2_000_000, 127, 0),
         transfer_ctx(&env, &asset, &id, &to, 2_000_000),
     ];
     assert_eq!(
@@ -295,7 +350,10 @@ fn delegated_spend_cap_expiry_revocation_and_private_lock() {
     let unlisted = Address::generate(&env);
     let p5 = [0x50; 32];
     let s5 = sign_delegate(&env, &del_sk, &p5, 1);
-    let c5 = vec![&env, checkout_ctx(&env, &unlisted, &id, 1_000_000, 127, 1)];
+    let c5 = vec![
+        &env,
+        checkout_ctx(&env, &unlisted, &id, &to, 1_000_000, 127, 1),
+    ];
     assert_eq!(
         env.try_invoke_contract_check_auth::<SmartAccountError>(
             &id,
@@ -347,8 +405,8 @@ fn delegated_spend_cap_expiry_revocation_and_private_lock() {
 fn expiry_and_cross_account_replay_rejected() {
     let env = Env::default();
     env.mock_all_auths();
-    let (id, client, _root_sk, asset, _checkout) = setup(&env);
-    let (id2, client2, _root_sk2, asset2, _checkout2) = setup(&env);
+    let (id, client, _root_sk, asset, checkout) = setup(&env);
+    let (id2, client2, _root_sk2, asset2, checkout2) = setup(&env);
     let del_sk = EdSigningKey::from_bytes(&[4u8; 32]);
     let del_pk = BytesN::from_array(&env, &del_sk.verifying_key().to_bytes());
     let grant = DelegateGrant {
@@ -373,7 +431,11 @@ fn expiry_and_cross_account_replay_rejected() {
         &id,
         &BytesN::from_array(&env, &payload),
         sig.clone().into_val(&env),
-        &vec![&env, transfer_ctx(&env, &asset, &id, &to, 1_000_000)],
+        &vec![
+            &env,
+            checkout_ctx(&env, &checkout, &id, &to, 1_000_000, 127, 1),
+            transfer_ctx(&env, &asset, &id, &to, 1_000_000),
+        ],
     )
     .unwrap();
     // Same nonce 0 replayed on account 1 fails.
@@ -382,7 +444,11 @@ fn expiry_and_cross_account_replay_rejected() {
             &id,
             &BytesN::from_array(&env, &payload),
             sig.clone().into_val(&env),
-            &vec![&env, transfer_ctx(&env, &asset, &id, &to, 1_000_000)],
+            &vec![
+                &env,
+                checkout_ctx(&env, &checkout, &id, &to, 1_000_000, 127, 1),
+                transfer_ctx(&env, &asset, &id, &to, 1_000_000)
+            ],
         ),
         Err(Ok(SmartAccountError::ChallengeReplayed))
     );
@@ -392,7 +458,11 @@ fn expiry_and_cross_account_replay_rejected() {
         &id2,
         &BytesN::from_array(&env, &payload),
         sig.clone().into_val(&env),
-        &vec![&env, transfer_ctx(&env, &asset2, &id2, &to, 1_000_000)],
+        &vec![
+            &env,
+            checkout_ctx(&env, &checkout2, &id2, &to, 1_000_000, 127, 1),
+            transfer_ctx(&env, &asset2, &id2, &to, 1_000_000),
+        ],
     )
     .unwrap();
     assert_eq!(client2.get_budget(&asset2).unwrap().spent, 1_000_000);
@@ -402,7 +472,11 @@ fn expiry_and_cross_account_replay_rejected() {
             &id2,
             &BytesN::from_array(&env, &payload),
             sig.into_val(&env),
-            &vec![&env, transfer_ctx(&env, &asset2, &id2, &to, 1_000_000)],
+            &vec![
+                &env,
+                checkout_ctx(&env, &checkout2, &id2, &to, 1_000_000, 127, 1),
+                transfer_ctx(&env, &asset2, &id2, &to, 1_000_000)
+            ],
         ),
         Err(Ok(SmartAccountError::ChallengeReplayed))
     );
@@ -416,7 +490,11 @@ fn expiry_and_cross_account_replay_rejected() {
             &id,
             &BytesN::from_array(&env, &p_exp),
             s_exp.into_val(&env),
-            &vec![&env, transfer_ctx(&env, &asset, &id, &to, 1_000_000)],
+            &vec![
+                &env,
+                checkout_ctx(&env, &checkout, &id, &to, 1_000_000, 127, 1),
+                transfer_ctx(&env, &asset, &id, &to, 1_000_000)
+            ],
         ),
         Err(Ok(SmartAccountError::DelegateExpired))
     );
@@ -430,7 +508,11 @@ fn expiry_and_cross_account_replay_rejected() {
             &id,
             &BytesN::from_array(&env, &p_exp),
             s_root.into_val(&env),
-            &vec![&env, transfer_ctx(&env, &asset, &id, &to, 1_000_000)],
+            &vec![
+                &env,
+                checkout_ctx(&env, &checkout, &id, &to, 1_000_000, 127, 1),
+                transfer_ctx(&env, &asset, &id, &to, 1_000_000)
+            ],
         ),
         Err(Ok(SmartAccountError::AccountExpired))
     );
@@ -440,7 +522,7 @@ fn expiry_and_cross_account_replay_rejected() {
 fn failed_downstream_call_rolls_back_spent_atomically() {
     let env = Env::default();
     env.mock_all_auths();
-    let (id, client, _root_sk, asset, _checkout) = setup(&env);
+    let (id, client, _root_sk, asset, checkout) = setup(&env);
     let del_sk = EdSigningKey::from_bytes(&[3u8; 32]);
     let del_pk = BytesN::from_array(&env, &del_sk.verifying_key().to_bytes());
     let fail_id = env.register(FailingCheckout, ());
@@ -468,7 +550,11 @@ fn failed_downstream_call_rolls_back_spent_atomically() {
             &id,
             &BytesN::from_array(&env, &p_cap),
             s_cap.into_val(&env),
-            &vec![&env, transfer_ctx(&env, &asset, &id, &to, 5_000_000)],
+            &vec![
+                &env,
+                checkout_ctx(&env, &checkout, &id, &to, 5_000_000, 127, 1),
+                transfer_ctx(&env, &asset, &id, &to, 5_000_000)
+            ],
         ),
         Err(Ok(SmartAccountError::OrderCapExceeded))
     );
@@ -484,4 +570,109 @@ fn failed_downstream_call_rolls_back_spent_atomically() {
     assert!(res.is_err());
     assert_eq!(client.get_budget(&asset).unwrap().spent, 0);
     assert_eq!(client.get_delegate(&del_pk).unwrap().spent, 0);
+}
+
+#[test]
+fn delegate_requires_exact_checkout_payouts_and_visible_spend() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (id, client, _, asset, checkout) = setup(&env);
+    let sk = EdSigningKey::from_bytes(&[18; 32]);
+    let pk = BytesN::from_array(&env, &sk.verifying_key().to_bytes());
+    client.add_delegate(
+        &pk,
+        &DelegateGrant {
+            active: true,
+            role: ROLE_SUPERVISOR_AGENT,
+            max_per_order: 15_000_000,
+            spent: 0,
+            cap: 15_000_000,
+            expires_at: 1_700_040_000,
+            required_rights_mask: 1,
+            nonce: 0,
+            require_human_for_private: true,
+        },
+    );
+    let to = Address::generate(&env);
+    let other = Address::generate(&env);
+    let payment = transfer_ctx(&env, &asset, &id, &to, 7_000_000);
+    let root = checkout_ctx(&env, &checkout, &id, &to, 7_000_000, 127, 1);
+    let check = |contexts| {
+        env.try_invoke_contract_check_auth::<SmartAccountError>(
+            &id,
+            &BytesN::from_array(&env, &[12; 32]),
+            sign_delegate(&env, &sk, &[12; 32], 0).into_val(&env),
+            &contexts,
+        )
+    };
+    for bad in [
+        vec![&env, payment.clone()],
+        vec![&env, payment.clone(), root.clone()],
+        vec![&env, root.clone()],
+        vec![&env, root.clone(), payment.clone(), payment.clone()],
+        vec![
+            &env,
+            root.clone(),
+            transfer_ctx(&env, &asset, &other, &to, 7_000_000),
+        ],
+        vec![
+            &env,
+            root.clone(),
+            transfer_ctx(&env, &asset, &id, &other, 7_000_000),
+        ],
+        vec![&env, root.clone(), transfer_ctx(&env, &asset, &id, &to, 1)],
+        vec![
+            &env,
+            checkout_ctx(&env, &checkout, &other, &to, 7_000_000, 127, 1),
+            payment.clone(),
+        ],
+    ] {
+        assert_eq!(check(bad), Err(Ok(SmartAccountError::UnsupportedContext)));
+    }
+    let Context::Contract(c) = root else { panic!() };
+    let mut item: Map<Symbol, Val> =
+        Vec::<Map<Symbol, Val>>::try_from_val(&env, &c.args.get(2).unwrap())
+            .unwrap()
+            .first()
+            .unwrap();
+    item.set(
+        Symbol::new(&env, "payee_mux_id"),
+        None::<u64>.into_val(&env),
+    );
+    let v4 = |mode: u32, count: u32| {
+        let mut items = Vec::new(&env);
+        for _ in 0..count {
+            items.push_back(item.clone());
+        }
+        Context::Contract(ContractContext {
+            contract: checkout.clone(),
+            fn_name: Symbol::new(&env, "checkout_v4"),
+            args: (
+                id.clone(),
+                BytesN::from_array(&env, &[1; 32]),
+                asset.clone(),
+                mode,
+                items,
+                Vec::<Val>::new(&env),
+                (),
+                (),
+            )
+                .into_val(&env),
+        })
+    };
+    for mode in [1, 2] {
+        assert_eq!(
+            check(vec![&env, v4(mode, 1)]),
+            Err(Ok(SmartAccountError::InvalidBudget))
+        );
+    }
+    assert_eq!(
+        check(vec![&env, v4(0, 2), payment.clone(), payment.clone()]),
+        Err(Ok(SmartAccountError::OrderCapExceeded))
+    );
+    assert_eq!(client.get_budget(&asset).unwrap().spent, 0);
+    assert_eq!(client.get_delegate(&pk).unwrap().nonce, 0);
+    check(vec![&env, v4(0, 1), payment]).unwrap();
+    assert_eq!(client.get_budget(&asset).unwrap().spent, 7_000_000);
+    assert_eq!(client.get_delegate(&pk).unwrap().spent, 7_000_000);
 }

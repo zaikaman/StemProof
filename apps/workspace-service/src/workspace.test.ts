@@ -18,12 +18,17 @@ const mocks = vi.hoisted(() => ({
   supervisorConfig: vi.fn(() => ({ config: true })),
   readOnChainBudget: vi.fn(),
   readOnChainCampaignInfo: vi.fn(),
+  requireCurrentAccount: vi.fn(),
   readOnChainDelegate: vi.fn(),
   readOnChainPqKey: vi.fn(),
   pqKeysRoutes: vi.fn((_sql: unknown, _opts: unknown) => ({ fetch: vi.fn() })),
   smartAccountRoutes: vi.fn((_sql: unknown, _opts: unknown) => ({ fetch: vi.fn() })),
 }))
 
+vi.mock('../../../packages/stellar/src/smartAccountTx.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../packages/stellar/src/smartAccountTx.ts')>(),
+  requireCurrentAccount: mocks.requireCurrentAccount,
+}))
 vi.mock('../../../packages/stellar/src/smartAccountWallet.ts', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../../packages/stellar/src/smartAccountWallet.ts')>()
   return {
@@ -357,6 +362,8 @@ describe('workspace service composition', () => {
     mocks.readOnChainBudget.mockResolvedValue(matchingBudget)
     mocks.readOnChainCampaignInfo.mockResolvedValue(matchingInfo)
     expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(true)
+    mocks.requireCurrentAccount.mockRejectedValueOnce(new Error('Wrong executable'))
+    expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(false)
 
     mocks.readOnChainBudget.mockResolvedValue({ ...matchingBudget, cap: 99_000_000n })
     expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(false)

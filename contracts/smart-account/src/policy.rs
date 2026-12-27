@@ -2,82 +2,33 @@ use crate::types::{
     AccountKey, BudgetPolicy, DelegateGrant, PRIVATE_OFFER_FLAG, SmartAccountError,
 };
 use soroban_sdk::{
-    Address, Env, Map, Symbol, TryFromVal, Val, Vec,
+    Address, Env, Map, MuxedAddress, Symbol, TryFromVal, Val, Vec,
     auth::{Context, ContractContext},
 };
 
-fn is_checkout_fn(fn_name: &Symbol, env: &Env) -> bool {
-    *fn_name == Symbol::new(env, "checkout") || *fn_name == Symbol::new(env, "checkout_v4")
-}
+const INVALID: SmartAccountError = SmartAccountError::UnsupportedContext;
 
-fn is_transfer_fn(fn_name: &Symbol, env: &Env) -> bool {
-    *fn_name == Symbol::new(env, "transfer")
-}
-
-fn inspect_checkout_items(
+fn arg<T: TryFromVal<Env, Val>>(
     env: &Env,
     ctx: &ContractContext,
-    delegate: Option<&DelegateGrant>,
-) -> Result<(bool, i128), SmartAccountError> {
-    // v2/v3 checkout: (payer, order_id, items)
-    // v4 checkout_v4: (payer, order_id, asset, settlement_mode, items, ...)
-    let items_idx = if ctx.fn_name == Symbol::new(env, "checkout_v4") && ctx.args.len() >= 5 {
-        4
-    } else if ctx.args.len() >= 3 {
-        2
-    } else {
-        return Err(SmartAccountError::UnsupportedContext);
-    };
-    let items_val = ctx
-        .args
-        .get(items_idx)
-        .ok_or(SmartAccountError::UnsupportedContext)?;
-    let items = Vec::<Val>::try_from_val(env, &items_val)
-        .map_err(|_| SmartAccountError::UnsupportedContext)?;
-
-    let allowed_sym = Symbol::new(env, "allowed_flags");
-    let granted_sym = Symbol::new(env, "granted_flags");
-    let price_sym = Symbol::new(env, "price");
-
-    let mut total_price: i128 = 0;
-    let mut has_private = false;
-    for raw_item in items.iter() {
-        let map = Map::<Symbol, Val>::try_from_val(env, &raw_item)
-            .map_err(|_| SmartAccountError::UnsupportedContext)?;
-        let allowed_flags = map
-            .get(allowed_sym.clone())
-            .and_then(|v| u32::try_from_val(env, &v).ok())
-            .unwrap_or(0);
-        let granted_flags = map
-            .get(granted_sym.clone())
-            .and_then(|v| u32::try_from_val(env, &v).ok())
-            .unwrap_or(0);
-        let price = map
-            .get(price_sym.clone())
-            .and_then(|v| u64::try_from_val(env, &v).ok())
-            .ok_or(SmartAccountError::UnsupportedContext)?;
-        total_price = total_price
-            .checked_add(i128::from(price))
-            .ok_or(SmartAccountError::BudgetExceeded)?;
-
-        if allowed_flags & PRIVATE_OFFER_FLAG != 0 {
-            has_private = true;
-            if let Some(d) = delegate
-                && d.require_human_for_private
-            {
-                return Err(SmartAccountError::HumanApprovalRequired);
-            }
-        }
-        if let Some(d) = delegate
-            && d.required_rights_mask != 0
-            && (granted_flags & d.required_rights_mask) != d.required_rights_mask
-        {
-            return Err(SmartAccountError::RightsMaskMismatch);
-        }
-    }
-    Ok((has_private, total_price))
+    i: u32,
+) -> Result<T, SmartAccountError> {
+    T::try_from_val(env, &ctx.args.get(i).ok_or(INVALID)?).map_err(|_| INVALID)
 }
 
+fn transfer(
+    env: &Env,
+    ctx: &ContractContext,
+    payer: &Address,
+) -> Result<(MuxedAddress, i128), SmartAccountError> {
+    if ctx.fn_name != Symbol::new(env, "transfer")
+        || ctx.args.len() != 3
+        || arg::<Address>(env, ctx, 0)? != *payer
+    {
+        return Err(INVALID);
+    }
+    Ok((arg(env, ctx, 1)?, arg(env, ctx, 2)?))
+}
 fn debit_account_budget(env: &Env, asset: &Address, amount: i128) -> Result<(), SmartAccountError> {
     if amount <= 0 {
         return Err(SmartAccountError::InvalidBudget);
@@ -123,81 +74,106 @@ pub fn enforce_contexts(
         return Err(SmartAccountError::AccountExpired);
     }
 
-    let self_addr = env.current_contract_address();
-    let mut saw_transfer = false;
-    let mut transfer_total: i128 = 0;
-    let mut items_total_sum: i128 = 0;
-
-    for ctx_val in auth_contexts.iter() {
-        let Context::Contract(ctx) = ctx_val else {
-            return Err(SmartAccountError::UnsupportedContext);
-        };
-
-        if ctx.contract == self_addr {
-            if !is_passkey {
-                return Err(SmartAccountError::InvalidAuth);
-            }
-            continue;
-        }
-
-        let is_allowed: bool = env
-            .storage()
-            .instance()
-            .get(&AccountKey::AllowedContract(ctx.contract.clone()))
-            .unwrap_or(false);
-        if !is_allowed && !is_transfer_fn(&ctx.fn_name, env) {
-            return Err(SmartAccountError::ContractNotAllowed);
-        }
-
-        if is_transfer_fn(&ctx.fn_name, env) {
-            // Token contract must have an explicit Budget entry to be spendable.
-            if ctx.args.len() != 3 {
-                return Err(SmartAccountError::UnsupportedContext);
-            }
-            let amount_val = ctx
-                .args
-                .get(2)
-                .ok_or(SmartAccountError::UnsupportedContext)?;
-            let amount = i128::try_from_val(env, &amount_val)
-                .map_err(|_| SmartAccountError::UnsupportedContext)?;
-            debit_account_budget(env, &ctx.contract, amount)?;
-            saw_transfer = true;
-            transfer_total = transfer_total
-                .checked_add(amount)
-                .ok_or(SmartAccountError::BudgetExceeded)?;
-            continue;
-        }
-
-        if is_checkout_fn(&ctx.fn_name, env) {
-            let (_has_private, items_total) =
-                inspect_checkout_items(env, &ctx, delegate.as_deref())?;
-            items_total_sum = items_total_sum
-                .checked_add(items_total)
-                .ok_or(SmartAccountError::BudgetExceeded)?;
-        }
-    }
-
-    let checkout_total = if saw_transfer {
-        transfer_total
-    } else {
-        items_total_sum
+    // Soroban flattens one authorization tree in preorder. Require the root
+    // itself to be the checkout and consume exactly its expected SAC payouts.
+    let payer = env.current_contract_address();
+    let Some(Context::Contract(root)) = auth_contexts.first() else {
+        return Err(INVALID);
     };
-
-    if let Some(d) = delegate
-        && checkout_total > 0
+    if root.contract == payer {
+        return if is_passkey && auth_contexts.len() == 1 {
+            Ok(())
+        } else {
+            Err(SmartAccountError::InvalidAuth)
+        };
+    }
+    if root.fn_name == Symbol::new(env, "transfer") {
+        if !is_passkey || auth_contexts.len() != 1 {
+            return Err(INVALID);
+        }
+        let (_, amount) = transfer(env, &root, &payer)?;
+        return debit_account_budget(env, &root.contract, amount);
+    }
+    if !env
+        .storage()
+        .instance()
+        .get::<_, bool>(&AccountKey::AllowedContract(root.contract.clone()))
+        .unwrap_or(false)
     {
-        if checkout_total > d.max_per_order {
+        return Err(SmartAccountError::ContractNotAllowed);
+    }
+    let v4 = root.fn_name == Symbol::new(env, "checkout_v4");
+    if (!v4 && root.fn_name != Symbol::new(env, "checkout"))
+        || root.args.len() != if v4 { 8 } else { 3 }
+        || arg::<Address>(env, &root, 0)? != payer
+    {
+        return Err(INVALID);
+    }
+    // Modes 1/2 publish zero placeholders and prove no upper spend bound.
+    // Neither a missing transfer nor that placeholder can satisfy a budget.
+    if v4 && arg::<u32>(env, &root, 3)? != 0 {
+        return Err(SmartAccountError::InvalidBudget);
+    }
+    let mut asset = if v4 {
+        Some(arg::<Address>(env, &root, 2)?)
+    } else {
+        None
+    };
+    let items: Vec<Val> = arg(env, &root, if v4 { 4 } else { 2 })?;
+    let mut next = 1;
+    let mut total = 0i128;
+    for raw in items.iter() {
+        let item = Map::<Symbol, Val>::try_from_val(env, &raw).map_err(|_| INVALID)?;
+        let field = |name| item.get(Symbol::new(env, name)).ok_or(INVALID);
+        let flags = |name| u32::try_from_val(env, &field(name)?).map_err(|_| INVALID);
+        if let Some(d) = delegate.as_deref() {
+            if flags("allowed_flags")? & PRIVATE_OFFER_FLAG != 0 && d.require_human_for_private {
+                return Err(SmartAccountError::HumanApprovalRequired);
+            }
+            if flags("granted_flags")? & d.required_rights_mask != d.required_rights_mask {
+                return Err(SmartAccountError::RightsMaskMismatch);
+            }
+        }
+        let payee = Address::try_from_val(env, &field("payee")?).map_err(|_| INVALID)?;
+        let price = u64::try_from_val(env, &field("price")?).map_err(|_| INVALID)?;
+        if payee == payer && price == 0 {
+            continue;
+        }
+        let mux = if v4 {
+            Option::<u64>::try_from_val(env, &field("payee_mux_id")?).map_err(|_| INVALID)?
+        } else {
+            None
+        };
+        let Some(Context::Contract(child)) = auth_contexts.get(next) else {
+            return Err(INVALID);
+        };
+        let (target, amount) = transfer(env, &child, &payer)?;
+        if asset.get_or_insert(child.contract.clone()) != &child.contract
+            || target.address() != payee
+            || target.id() != mux
+            || amount <= 0
+            || amount != i128::from(price)
+        {
+            return Err(INVALID);
+        }
+        total = total
+            .checked_add(amount)
+            .ok_or(SmartAccountError::BudgetExceeded)?;
+        next += 1;
+    }
+    if next != auth_contexts.len() || total == 0 {
+        return Err(INVALID);
+    }
+    debit_account_budget(env, &asset.ok_or(INVALID)?, total)?;
+    if let Some(d) = delegate {
+        if total > d.max_per_order {
             return Err(SmartAccountError::OrderCapExceeded);
         }
-        let next_delegate_spent = d
+        d.spent = d
             .spent
-            .checked_add(checkout_total)
+            .checked_add(total)
+            .filter(|&n| n <= d.cap)
             .ok_or(SmartAccountError::BudgetExceeded)?;
-        if next_delegate_spent > d.cap {
-            return Err(SmartAccountError::BudgetExceeded);
-        }
-        d.spent = next_delegate_spent;
     }
-
     Ok(())
 }

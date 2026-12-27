@@ -107,21 +107,7 @@ fn bind<I: stemproof_package::grant::OrderItems>(
     policy: &policy::Policy,
 ) -> Result<Option<crate::delegation::DelegationOutcome>, &'static str> {
     let n = policy.network();
-    // An independently supplied policy can narrow the ledger window, but
-    // cannot rename a checkout or assign it a different executable.
-    // check-sdk.mjs checks these offline pins against the app registry.
-    let pins: Vec<(&str, Address<true>, Hash, u32)> =
-        serde_json::from_str(include_str!("testnet.json")).map_err(|_| "BAD_POLICY")?;
-    if n.id() != externalize_core::Network::testnet().id()
-        || !pins.iter().any(|&(epoch, contract, wasm, first)| {
-            epoch == policy.epoch
-                && contract == p.checkout
-                && wasm == policy.deployment_wasm_hash
-                && proof.ledger().sequence() >= first
-        })
-    {
-        return Err("POLICY_MISMATCH");
-    }
+    policy.check_historical_deployment(proof.ledger().sequence())?;
     grant::public(p)?;
     signatures::verify_standing_grants(p).map_err(|_| "BAD_GRANT")?;
     if complete(proof).map_err(reason)? != tx.0 {
@@ -215,23 +201,17 @@ pub(crate) fn confidential(
     transfer: &[u8],
     zk: Option<&[u8]>,
     expected: &[stellar_xdr::ContractEvent; 2],
-    digest: Hash,
+    trust: (&policy::Policy, &[u8]),
 ) -> Option<([u8; 32], u32)> {
-    let network = externalize_core::Network::new(externalize_core::Network::TESTNET);
-    if network.id() != p.network_id.0 {
-        return None;
-    }
-    let proof = authenticate_bounded(
-        raw,
-        include_bytes!("../../../fixtures/trust/validators.toml"),
-        &network,
-        2,
-    )
-    .ok()?;
+    let (policy, validators) = trust;
+    let network = policy.network();
+    policy.confidential_proof(p)?;
+    let proof = authenticate_bounded(raw, validators, &network, 2).ok()?;
+    let digest = digest::order_mode(p, if zk.is_some() { 2 } else { 1 });
     let tx = complete(&proof).ok()?;
     let ledger = proof.ledger();
     let close = ledger.close_time();
-    if ledger.header().ledger_version != 30
+    if !policy.covers(ledger.sequence(), ledger.header().ledger_version)
         || close < p.items[0].valid_from.0
         || close >= p.items[0].valid_until.0
     {

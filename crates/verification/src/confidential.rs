@@ -1,4 +1,4 @@
-//! Testnet settlement check. The certified invocation authenticates execution
+//! Policy-bound settlement check. The certified invocation authenticates execution
 //! of the enrolled token verifier. The view file is just one Pedersen opening,
 //! never an account viewing key or the sender's balance randomness.
 use crate::transfers::{account, bytes, contract, event, fields, symbol};
@@ -10,13 +10,7 @@ use sha2::{Digest, Sha256};
 use stellar_xdr::{Limits, ReadXdr, ScVal};
 use stemproof_package::{confidential::Section, grant::LicenseOrder, scalars::record, signatures};
 
-const ZK_TOKEN: &str = "CDUIFLPIHGEYN2YUCOW6L63XELRJ5QF2IDTBYG6K4EZYE5KTWLVUP4QZ";
-const ZK_CHECKOUT: &str = "CCXCWODGGUFHJMBGWBSRUGWXDE7EZWWIIMLPGRJEAIMWDKJ5W5SL4YBK";
-pub(crate) const UNIFIED_CHECKOUT: &str =
-    "CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ";
-const TOKEN: &str = "CBJUML7N62TDXWTBHQUWJFJD7MT25FECYLNXVSB733K7XLRERBNSSTTM";
-const CHECKOUT: &str = "CDHSPVVIR7EYWPT6NKXBWH4KQZ5WQDBWHDRLFH5QQK3NU4YQJDQIYUWO";
-const SAC: &str = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+use crate::policy::{self, Policy, TransferProof};
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -102,22 +96,19 @@ fn reconcile(data: &[u8], key: &[u8], zk: bool) -> Option<u64> {
     (field(&payload, "c_transfer")? == &bytes(&expected)).then_some(amount)
 }
 
-pub(crate) fn verify(data: &[u8], key: Option<&[u8]>, compliance: Option<&[u8]>) -> Option<Report> {
+pub(crate) fn verify(
+    data: &[u8],
+    key: Option<&[u8]>,
+    compliance: Option<&[u8]>,
+    policy: &Policy,
+    validators: &[u8],
+) -> Option<Report> {
     let section = Section::decode(data).ok()?;
     let p: LicenseOrder = record(section.order).ok()?;
     let [x] = p.items.as_slice() else { return None };
     let asset = p.asset?;
-    // Select the proof format by the authenticated deployment, never by user input.
-    let zk = match (asset.encoded().as_str(), p.checkout.encoded().as_str()) {
-        (ZK_TOKEN, crate::zk::CHECKOUT) | (ZK_TOKEN, UNIFIED_CHECKOUT) if compliance.is_some() => {
-            true
-        }
-        _ if compliance.is_some() => return None,
-        (ZK_TOKEN, ZK_CHECKOUT) | (ZK_TOKEN, UNIFIED_CHECKOUT) => true,
-        (TOKEN, CHECKOUT) => false,
-        _ => return None,
-    };
-    if p.native_sac.encoded() != SAC
+    let zk = policy.confidential_proof(&p)? == TransferProof::Zk;
+    if (compliance.is_some() && !zk)
         || x.payee.0 != x.musician.0
         || x.payee.1.is_some()
         || x.payee == p.payer
@@ -184,7 +175,7 @@ pub(crate) fn verify(data: &[u8], key: Option<&[u8]>, compliance: Option<&[u8]>)
         section.transfer,
         compliance,
         &[sent, settled],
-        digest,
+        (policy, validators),
     )?;
     let (status, reason, amount) = match key {
         None => ("unknown", "VIEW_KEY_MISSING", None),
@@ -211,19 +202,23 @@ pub(crate) fn verify(data: &[u8], key: Option<&[u8]>, compliance: Option<&[u8]>)
         payee: Some(x.payee.encoded()),
     })
 }
-pub fn review(data: &[u8], key: Option<&[u8]>) -> Report {
-    verify(data, key, None).unwrap_or(Report {
-        status: "fail",
-        reason: "CONFIDENTIAL_MISMATCH",
-        amount: None,
-        proof_system: None,
-        tx: None,
-        order_id: None,
-        source: None,
-        ledger: None,
-        payer: None,
-        payee: None,
-    })
+pub fn review(data: &[u8], key: Option<&[u8]>, raw_policy: &[u8], validators: &[u8]) -> Report {
+    policy::read(raw_policy, validators)
+        .and_then(|policy| {
+            verify(data, key, None, &policy, validators).ok_or("CONFIDENTIAL_MISMATCH")
+        })
+        .unwrap_or_else(|reason| Report {
+            status: "fail",
+            reason,
+            amount: None,
+            proof_system: None,
+            tx: None,
+            order_id: None,
+            source: None,
+            ledger: None,
+            payer: None,
+            payee: None,
+        })
 }
 
 pub(crate) fn point(data: &[u8]) -> Option<Vec<u8>> {

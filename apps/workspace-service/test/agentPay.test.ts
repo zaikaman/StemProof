@@ -6,6 +6,7 @@ import { Account, FeeBumpTransaction, Keypair, Operation, StrKey, Transaction, T
 import { Hono } from 'hono'
 import type postgres from 'postgres'
 import { describe, expect, it, vi } from 'vitest'
+import * as smartAccountTx from '../../../packages/stellar/src/smartAccountTx.ts'
 import * as smartAccountWallet from '../../../packages/stellar/src/smartAccountWallet.ts'
 import { invocationEvidence } from '../../../packages/stellar/src/reconstruct.ts'
 import { createApi } from '../../receipt-service/src/api.ts'
@@ -788,7 +789,7 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
         epoch: ARRANGEMENT_V4_PQ.epoch,
       }
       let chainCounters: { account: bigint; delegate: bigint; active: boolean } | null = { account: 0n, delegate: 0n, active: true }
-      let verifyHook: { ok: boolean; kind?: 'checkout_v4' | 'transfer'; error?: string } = { ok: true, kind: 'checkout_v4' }
+      let verifyHook: { ok: boolean; kind?: 'checkout_v4'; error?: string } = { ok: true, kind: 'checkout_v4' }
       let receiptBundle: { state: string; bundle?: Buffer; ledger?: number; reason?: string } = { state: 'pending_rpc' }
       let throwVerifier = false
       const app = new Hono()
@@ -913,7 +914,7 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
       })).status).toBe(409)
 
       // Verifier throwing -> caught VERIFIER_ERROR -> 422 quarantined, verify endpoint -> 422, replay -> 422
-      verifyHook = { ok: true, kind: 'transfer' }
+      verifyHook = { ok: true }
       throwVerifier = true
       const qRes = await app.request('/api/v4/agent-pay/procure', {
         method: 'POST', headers: { ...headers, 'X-Payment-Proof': encodeProof('22'.repeat(32)) }, body: JSON.stringify(base2),
@@ -1131,11 +1132,13 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
       const wsApp2 = new Hono()
       mountPqRoutes(wsApp2, sql, 'http://localhost:5173', undefined, undefined, { fetch: badColFetch } as never)
       expect((await wsApp2.request(`/api/v4/agent-pay/procurements/${wsProcId}/verify`, { method: 'POST', headers })).status).toBe(202)
+      const codeSpy = vi.spyOn(smartAccountTx, 'requireCurrentAccount').mockResolvedValue(undefined)
       const budgetSpy = vi.spyOn(smartAccountWallet, 'readOnChainBudget').mockRejectedValueOnce(new Error('rpc off'))
       const delSpy = vi.spyOn(smartAccountWallet, 'readOnChainDelegate').mockRejectedValueOnce(new Error('rpc off'))
       try {
         expect((await wsApp2.request(`/api/v4/agent-pay/budget/${isa}/${idel}`, { headers: iHeaders })).status).toBe(503)
       } finally {
+        codeSpy.mockRestore()
         budgetSpy.mockRestore()
         delSpy.mockRestore()
       }
@@ -1294,6 +1297,7 @@ describe('expired-challenge FeeBumpTransaction recovery', () => {
     const directory = mkdtempSync(join(tmpdir(), 'stemproof-x402-fb-'))
     const store = new Store(directory)
     const { pg, sql } = await setupDb()
+    const codeSpy = vi.spyOn(smartAccountTx, 'requireCurrentAccount').mockResolvedValue(undefined)
     const budgetSpy = vi.spyOn(smartAccountWallet, 'readOnChainBudget').mockResolvedValue({
       cap: 1_000_000_000n,
       spent: 0n,
@@ -1409,6 +1413,7 @@ describe('expired-challenge FeeBumpTransaction recovery', () => {
       expect(directLate.status).toBe(409)
       expect(directLate.fetchedBundle).toBe(false)
     } finally {
+      codeSpy.mockRestore()
       budgetSpy.mockRestore()
       delegateSpy.mockRestore()
       store.close()

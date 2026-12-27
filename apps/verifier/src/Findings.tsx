@@ -179,7 +179,7 @@ export function Findings({ report }: { report: Report }) {
 
 export function ComplianceFindings({ report }: { report: ComplianceReport }) {
   const [error, fail] = useState(false)
-  const explanation = {
+  const explanation: Partial<Record<ComplianceReport['reason'], string>> = {
     ZK_PROOF_MATCH: 'The encrypted fee meets the minimum. The signed edits and use time match this brief.',
     ZK_PROOF_INVALID: 'The proof is invalid. Request a new export from the producer.',
     ZK_INPUT_MISMATCH: 'Check that the commitment and settlement belong to the same campaign and order.',
@@ -191,7 +191,7 @@ export function ComplianceFindings({ report }: { report: ComplianceReport }) {
         <StatusWord status={report.status} />
         <strong>{report.reason}</strong>
       </div>
-      <p>{explanation[report.reason]}</p>
+      <p>{explanation[report.reason] ?? 'Check the trusted policy and validator list.'}</p>
       {report.reason === 'ZK_PROOF_MATCH' && report.grantedFlags !== null && (
         <p>
           <strong>Permitted uses and edits</strong> {permissions(report.grantedFlags & 255)}

@@ -1,6 +1,6 @@
+import { reviewCompliance } from '../../../../packages/privateReview.ts'
 import './compliance.css'
 import type { Input } from '../../../../circuits/private-terms/prove'
-import { reviewCompliance } from '../../../../generated/stemproof.js'
 
 import { ActionDialog } from '@stemproof/ui'
 import { OrderSummary } from './OrderSummary'

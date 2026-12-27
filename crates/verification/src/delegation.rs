@@ -5,8 +5,7 @@ use p256::ecdsa::{
 use sha2::{Digest, Sha256};
 use stellar_xdr::*;
 
-const B64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-const MAX_CLIENT_DATA_BYTES: usize = 1024;
+use stemproof_webauthn::{MAX_CLIENT_DATA_BYTES, assertion_origin};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DelegationPolicy {
@@ -15,6 +14,8 @@ pub struct DelegationPolicy {
     pub max_per_order: i128,
     pub spent: i128,
     pub cap: i128,
+    pub rp_id_hash: [u8; 32],
+    pub origin_hash: [u8; 32],
     pub root_passkey: Option<[u8; 65]>,
 }
 
@@ -24,30 +25,6 @@ pub struct DelegationOutcome {
     pub delegate_id: Option<String>,
     pub is_passkey: bool,
     pub code: &'static str,
-}
-
-fn base64url_encode_32(input: &[u8; 32]) -> [u8; 43] {
-    let mut out = [0u8; 43];
-    let mut i = 0;
-    let mut o = 0;
-    while i < 30 {
-        let n = ((input[i] as u32) << 16) | ((input[i + 1] as u32) << 8) | (input[i + 2] as u32);
-        out[o] = B64URL[((n >> 18) & 63) as usize];
-        out[o + 1] = B64URL[((n >> 12) & 63) as usize];
-        out[o + 2] = B64URL[((n >> 6) & 63) as usize];
-        out[o + 3] = B64URL[(n & 63) as usize];
-        i += 3;
-        o += 4;
-    }
-    let n = ((input[30] as u32) << 16) | ((input[31] as u32) << 8);
-    out[40] = B64URL[((n >> 18) & 63) as usize];
-    out[41] = B64URL[((n >> 12) & 63) as usize];
-    out[42] = B64URL[((n >> 6) & 63) as usize];
-    out
-}
-
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|w| w == needle)
 }
 
 fn map_lookup<'a>(entries: &'a [ScMapEntry], key: &str) -> Option<&'a ScVal> {
@@ -103,7 +80,7 @@ pub fn auth_payload_hash_v2(
 /// - `Delegate` entries always verify Ed25519 cryptographically over the preimage,
 ///   and enforce `active`, `expires_at`, `max_per_order`, and `cap` when a policy is supplied.
 /// - `Passkey` entries require a pinned uncompressed SEC1 `root_passkey` (failing closed
-///   with `UNKNOWN_SIGNER` if absent), check WebAuthn UP/type/challenge binding, and verify
+///   with `UNKNOWN_SIGNER` if absent), check WebAuthn RP ID hash, origin, UP, type and challenge, and verify
 ///   canonical low-S `secp256r1` ECDSA over `sha256(authenticator_data || sha256(client_data_json))`.
 pub fn verify_auth_entry(
     network_id: [u8; 32],
@@ -128,7 +105,11 @@ pub fn verify_auth_entry(
     let SorobanAuthorizedFunction::ContractFn(root_fn) = &entry.root_invocation.function else {
         return Err("INVALID_AUTH");
     };
-    if root_fn.contract_address != ScAddress::Contract(ContractId(Hash(expected_checkout))) {
+    if !matches!(
+        root_fn.function_name.0.as_slice(),
+        b"checkout" | b"checkout_v4"
+    ) || root_fn.contract_address != ScAddress::Contract(ContractId(Hash(expected_checkout)))
+    {
         return Err("WRONG_ORDER");
     }
 
@@ -211,28 +192,13 @@ pub fn verify_auth_entry(
             return Err("INVALID_AUTH");
         }
         let client_slice = client_data.as_slice();
-        if !contains(client_slice, b"\"type\":\"webauthn.get\"")
-            && !contains(client_slice, b"\"type\": \"webauthn.get\"")
+        let origin = assertion_origin(client_slice, &payload).ok_or("INVALID_AUTH")?;
+        let policy = delegate_policy.ok_or("UNKNOWN_SIGNER")?;
+        if auth_data[..32] != policy.rp_id_hash || Sha256::digest(origin)[..] != policy.origin_hash
         {
             return Err("INVALID_AUTH");
         }
-        let challenge_b64 = base64url_encode_32(&payload);
-        let mut field = [0u8; 57];
-        field[..13].copy_from_slice(b"\"challenge\":\"");
-        field[13..56].copy_from_slice(&challenge_b64);
-        field[56] = b'"';
-        let mut field_sp = [0u8; 58];
-        field_sp[..14].copy_from_slice(b"\"challenge\": \"");
-        field_sp[14..57].copy_from_slice(&challenge_b64);
-        field_sp[57] = b'"';
-        if !contains(client_slice, &field) && !contains(client_slice, &field_sp) {
-            return Err("INVALID_AUTH");
-        }
-
-        // Fail closed if the root passkey SEC1 key is not pinned in policy.
-        let Some(root_pk_bytes) = delegate_policy.and_then(|p| p.root_passkey) else {
-            return Err("UNKNOWN_SIGNER");
-        };
+        let root_pk_bytes = policy.root_passkey.ok_or("UNKNOWN_SIGNER")?;
         let vk = P256VerifyingKey::from_sec1_bytes(&root_pk_bytes).map_err(|_| "INVALID_AUTH")?;
         let sig = P256Signature::from_slice(sig_bytes.as_slice()).map_err(|_| "BAD_GRANT")?;
         // Enforce canonical low-S matching Soroban host secp256r1_verify semantics.
@@ -245,19 +211,16 @@ pub fn verify_auth_entry(
         signed_msg.extend_from_slice(&client_hash);
         vk.verify(&signed_msg, &sig).map_err(|_| "BAD_GRANT")?;
 
-        if let Some(pol) = delegate_policy {
-            if ledger_ts >= pol.expires_at {
-                return Err("DELEGATION_EXPIRED");
-            }
-            let next = pol
-                .spent
-                .checked_add(order_amount)
-                .ok_or("DELEGATION_CAP_EXCEEDED")?;
-            if order_amount > pol.max_per_order || next > pol.cap {
-                return Err("DELEGATION_CAP_EXCEEDED");
-            }
+        if ledger_ts >= policy.expires_at {
+            return Err("DELEGATION_EXPIRED");
         }
-
+        let next = policy
+            .spent
+            .checked_add(order_amount)
+            .ok_or("DELEGATION_CAP_EXCEEDED")?;
+        if order_amount > policy.max_per_order || next > policy.cap {
+            return Err("DELEGATION_CAP_EXCEEDED");
+        }
         return Ok(DelegationOutcome {
             smart_account,
             delegate_id: None,

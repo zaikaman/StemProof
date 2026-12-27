@@ -1,7 +1,7 @@
+import { reviewConfidential } from '../../../../packages/privateReview.ts'
 import { useState } from 'react'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { Fingerprint } from '@stemproof/ui'
-import { reviewConfidential } from '@stemproof/generated/stemproof.js'
 import { limits } from '../../../../packages/protocolLimits'
 import { CATALOG, confidentialProfile } from '../../../../packages/stellar/src/deployment'
 import { authorize, download, enc, hex, request } from '../catalog/api'

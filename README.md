@@ -144,18 +144,22 @@ After the [source build](#build-from-a-clean-clone), run these five commands in 
 
 ```powershell
 $proof = 'fixtures/compliance/studio.stpf'
-./dist/stemproof.exe verify-compliance $proof --brief fixtures/compliance/studio.txt
-./dist/stemproof.exe verify-compliance $proof --brief fixtures/compliance/brief.txt
+./dist/stemproof.exe verify-compliance $proof --brief fixtures/compliance/studio.txt --policy fixtures/compliance/policy.json --validators fixtures/trust/validators.toml
+./dist/stemproof.exe verify-compliance $proof --brief fixtures/compliance/brief.txt --policy fixtures/compliance/policy.json --validators fixtures/trust/validators.toml
 
 $receipt = 'fixtures/confidential/zk-studio.conf'
-./dist/stemproof.exe verify-confidential $receipt
-./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/zk-studio.spview
-./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/studio.spview
+./dist/stemproof.exe verify-confidential $receipt --policy fixtures/confidential/zk-policy.json --validators fixtures/trust/validators.toml
+./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/zk-studio.spview --policy fixtures/confidential/zk-policy.json --validators fixtures/trust/validators.toml
+./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/studio.spview --policy fixtures/confidential/zk-policy.json --validators fixtures/trust/validators.toml
 ```
 
 Expected exit codes in order are **0, 1, 2, 0, 1**. The first two commands change only the independent commitment. The last three use the same encrypted receipt. Only the matching opening reveals 70,000,000 stroops, or 7 test XLM. Keep real openings private.
 
+Supply an independently reviewed policy and the matching validator file. The CLI, SDK and WASM accept these inputs at runtime. [Private receipt enrollment](specs/stellar-2026-dual-network/contracts/offline-evidence-v4.md) covers token formats, network selection, key rotation and the limits of the evidence. The packaged Studio and example reviewer use Testnet profiles.
+
 ### What ran on Stellar
+
+The [hardened smart-account rehearsal](docs/acceptance/cap71-smart-account.md) used the unified checkout. A delegate [paid 1 test XLM](https://stellar.expert/explorer/testnet/tx/7700eb4c9e9ee3bf1e320bd318562affeb4a9212a29583ebf5439ef0d33e6a03) at ledger 6473284. Separate signed simulations rejected a direct transfer and invalid passkey origins. Older smart accounts cannot upgrade in place. Revoke their delegates and deploy a new account before further spending.
 
 Each link below opens a historical Testnet transaction. These runs used different deployments. The unified Studio contract has its own [deployment record](fixtures/trust/v4-deployment.json). The USDC treasury rows describe one transaction. The Supervisor three-payout purchase is distinct from the delegated example above.
 
@@ -192,6 +196,8 @@ In one [desktop Chromium rehearsal](apps/workspace-service/README.md#supervisor)
 | --- | --- | ---: | --- |
 | [Unified v4 · 6470076](https://horizon-testnet.stellar.org/transactions/2fe04b47cda0ab8283bda1a53e54f38345ac63d6f85b1506df794a2a9effddf6/operations) | 1 + 2 + 3 | 54,699 | One recovered order and one confirmation event. The archive supplied 221,757 bytes of proof. |
 | [Three-slot checkout · 6471170](https://horizon-testnet.stellar.org/transactions/ff660c6e4d14d462fb11df881b20b7624eb24af818b1c0a48589f88df9f275f3/operations) | 2 + 3 + 4 | 7,740,378 | Three payout CSVs matched settlement. The archive supplied 189,945 bytes of proof. |
+
+Both transactions paid the 100-stroop base inclusion fee (no surge pricing). The ~141.5x spread came from Soroban resource rent: the older `testnet-p30-20261218-v2-1` instance and its 13,287-byte WASM were archived and auto-restored inline (7,704,527 stroops in rent, 99.54% of the fee), whereas `testnet-p30-20261227-v4` was already live (26,549 stroops in rent).
 
 **Failure and recovery.** The [recovery harness](apps/workspace-service/test/recovery.live.mjs) first stopped the collector. Receipt registration failed before broadcast. With collection restored, the buyer paid once. The harness simulated closing the app before order registration. Recovery reconciled the existing transaction, denied all three unauthenticated original requests and served all three signed buyer requests. The CLI, WASM and disconnected Chromium verified the result. In the separate three-slot run, native and browser reports matched exactly. Changing just the campaign produced `CAMPAIGN_MISMATCH` while settlement remained valid.
 
@@ -273,7 +279,7 @@ The [hosted verification run](https://github.com/zaikaman/StemProof/actions/runs
 
 **Capacity and costs.** At 16 grants, the local Soroban host estimated 62,620 transaction bytes for registered keys and 83,612 for inline keys. This used a test asset and simulated authorization. These estimates describe checkout size. See the [Testnet receipts](#recovery-and-delivery-on-december-27) for fees actually paid. Run `node scripts/checkout-costs.mjs` after building for the resource report.
 
-**Production checks.** After deployment, the backend returned 200 for `/ready`. The [base](https://stemproof.vercel.app/api/v2/capabilities) and [arrangement](https://stemproof.vercel.app/api/v3/capabilities) endpoints reported read, publish, checkout and recovery ready. All eight developer examples returned the expected reasons. Changing the campaign failed scope while settlement passed. The page fit 320 and 1440 px widths. The live verifier, offline Studio and Windows CLI downloads matched the hosted build manifest. The full 93-case browser suite ran on the built application. The separate UI review sampled 45 states at 320, 390, 768 and 1440 px in both themes, including keyboard focus and status labels. No physical screen reader was used.
+**Production checks.** After deployment, the backend returned 200 for [stemproof-backend-aeb5366dd044.herokuapp.com/ready](https://stemproof-backend-aeb5366dd044.herokuapp.com/ready). The [base](https://stemproof.vercel.app/api/v2/capabilities) and [arrangement](https://stemproof.vercel.app/api/v3/capabilities) endpoints reported read, publish, checkout and recovery ready. All eight developer examples returned the expected reasons. Changing the campaign failed scope while settlement passed. The page fit 320 and 1440 px widths. The live verifier, offline Studio and Windows CLI downloads matched the hosted build manifest. The full 93-case browser suite ran on the built application. The separate UI review sampled 45 states at 320, 390, 768 and 1440 px in both themes, including keyboard focus and status labels. No physical screen reader was used.
 
 **Scope of these results.** The project team ran these functional checks on controlled inputs. Mainnet readiness and independent security review remain outside their scope.
 

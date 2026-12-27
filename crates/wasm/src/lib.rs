@@ -153,10 +153,17 @@ pub fn verify_decision(
 }
 
 #[wasm_bindgen(js_name=reviewConfidential)]
-pub fn review_confidential(data: &[u8], key: Option<Vec<u8>>) -> String {
+pub fn review_confidential(
+    data: &[u8],
+    key: Option<Vec<u8>>,
+    policy: &[u8],
+    validators: &[u8],
+) -> String {
     serde_json::to_string(&stemproof_verification::confidential::review(
         data,
         key.as_deref(),
+        policy,
+        validators,
     ))
     .expect("serializable report")
 }
@@ -193,7 +200,12 @@ pub fn confidential_grant(raw: &[u8], signed: bool) -> Result<Vec<u8>, BindingEr
 }
 
 #[wasm_bindgen(js_name=reviewCompliance)]
-pub fn review_compliance(data: &[u8], brief: &str) -> String {
-    serde_json::to_string(&stemproof_verification::zk::review(data, brief.trim()))
-        .expect("serializable report")
+pub fn review_compliance(data: &[u8], brief: &str, policy: &[u8], validators: &[u8]) -> String {
+    serde_json::to_string(&stemproof_verification::zk::review(
+        data,
+        brief.trim(),
+        policy,
+        validators,
+    ))
+    .expect("serializable report")
 }

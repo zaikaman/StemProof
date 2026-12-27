@@ -47,10 +47,14 @@ export interface Report {
 }
 
 /** Checks a Testnet settlement only. No campaign or audio verdict. */
+export type SettlementPolicyError =
+  | 'NO_POLICY' | 'LIMIT' | 'BAD_POLICY' | 'BAD_VALIDATORS' | 'VALIDATOR_MISMATCH'
+  | 'NETWORK_MISMATCH' | 'WRONG_ASSET' | 'ASSET_NOT_ALLOWED' | 'BAD_ROSTER' | 'ZK_VK_UNTRUSTED'
+
 export interface ConfidentialReport {
   proofSystem: 'UltraHonk-ZK' | 'UltraHonk-non-ZK' | null
   status: Status
-  reason: 'CONFIDENTIAL_MATCH' | 'CONFIDENTIAL_MISMATCH' | 'VIEW_KEY_MISSING'
+  reason: SettlementPolicyError | 'CONFIDENTIAL_MATCH' | 'CONFIDENTIAL_MISMATCH' | 'VIEW_KEY_MISSING'
   amount: string | null
   orderId: string | null
   tx: string | null
@@ -62,7 +66,7 @@ export interface ConfidentialReport {
 
 export interface ComplianceReport {
   status: 'pass' | 'fail'
-  reason: 'ZK_PROOF_MATCH' | 'ZK_PROOF_INVALID' | 'ZK_VK_UNTRUSTED' | 'ZK_INPUT_MISMATCH'
+  reason: SettlementPolicyError | 'ZK_PROOF_MATCH' | 'ZK_PROOF_INVALID' | 'ZK_INPUT_MISMATCH'
   vkHash: string
   briefCommitment: string | null
   termsCommitment: string | null

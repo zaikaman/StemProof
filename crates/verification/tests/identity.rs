@@ -127,7 +127,7 @@ fn policy_field_boundaries_are_independent() {
     read(&valid).unwrap();
     for (field, bad) in [
         ("schema", json!("stemproof/policy/1")),
-        ("protocol", json!(31)),
+        ("protocol", json!(0)),
         ("issuedAt", json!("253402300800")),
         ("firstLedger", json!(0)),
         ("lastLedger", json!(0)),

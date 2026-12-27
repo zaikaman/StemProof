@@ -1,8 +1,8 @@
+import { reviewCompliance } from '../../packages/privateReview.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { Keypair } from '@stemproof/stellar'
-import { reviewCompliance } from '@stemproof/generated/stemproof.js'
 import { briefFor, dealFor } from '../../packages/stellar/src/compliance'
 import { commitments } from '../../circuits/private-terms/terms'
 import { complianceProfile } from '../../packages/stellar/src/deployment'
@@ -37,7 +37,8 @@ test(
       mountCompliance(app, sql, storage, scope)
       const receipt = readFileSync('fixtures/compliance/checkout.stpf')
       const brief = readFileSync('fixtures/compliance/brief.txt', 'utf8').trim()
-      const { orderId, reason } = JSON.parse(reviewCompliance(receipt, brief))
+      const { orderId, reason, briefCommitment } = JSON.parse(reviewCompliance(receipt, brief.toUpperCase()))
+      expect(briefCommitment).toBe(brief)
       expect(reason).toBe('ZK_PROOF_MATCH')
       const wallet = Keypair.random()
       const payloadDigest = createHash('sha256').update(receipt).digest('hex')
@@ -53,7 +54,7 @@ test(
       )
       const headers = {
         'x-stemproof-wallet': wallet.publicKey(),
-        'x-stemproof-brief': brief,
+        'x-stemproof-brief': brief.toUpperCase(),
         'x-stemproof-nonce': nonceId,
         'x-stemproof-signature': Buffer.from(wallet.signMessage(Buffer.from(challengeText))).toString('hex'),
       }

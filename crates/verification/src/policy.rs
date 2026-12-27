@@ -37,6 +37,8 @@ pub struct DelegatePin {
 pub struct SmartAccountPin {
     pub contract_id: Address<true>,
     pub root_passkey: String,
+    pub rp_id_hash: Hash,
+    pub origin_hash: Hash,
     pub expires_at: Decimal,
     pub max_per_order: Decimal,
     pub spent: Decimal,
@@ -44,6 +46,21 @@ pub struct SmartAccountPin {
     #[serde(default)]
     pub delegates: Vec<DelegatePin>,
 }
+#[derive(Deserialize, serde::Serialize, Clone, Copy, PartialEq)]
+pub enum TransferProof {
+    #[serde(rename = "UltraHonk-ZK")]
+    Zk,
+    #[serde(rename = "UltraHonk-non-ZK")]
+    NonZk,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ConfidentialAsset {
+    pub contract: Address<true>,
+    pub proof_system: TransferProof,
+}
+
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Policy {
@@ -69,6 +86,10 @@ pub struct Policy {
     pub smart_accounts: Vec<SmartAccountPin>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zk_verifying_keys: Vec<Hash>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub zk_verifying_key_data: Vec<Fixed<1088>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub confidential_assets: Vec<ConfidentialAsset>,
 }
 fn valid_key(raw: &[u8; 32]) -> bool {
     VerifyingKey::from_bytes(raw).is_ok_and(|key| {
@@ -138,7 +159,7 @@ pub fn read(raw: &[u8], validators: &[u8]) -> Result<Policy, &'static str> {
 /// Check a roster for signing or journal import. Settlement still requires read().
 pub fn validate_roster(p: Policy) -> Result<Policy, &'static str> {
     if p.schema != "stemproof/policy/2"
-        || p.protocol != 30
+        || p.protocol == 0
         || p.issued_at.0 > crate::brief::MAX_UTC_SECOND
         || p.checkout.0 == [0; 32]
         || p.deployment_wasm_hash.0 == [0; 32]
@@ -167,26 +188,39 @@ pub fn validate_roster(p: Policy) -> Result<Policy, &'static str> {
     {
         return Err("WRONG_ASSET");
     }
-    if !p.zk_verifying_keys.is_empty()
-        && (p.network_passphrase != Network::TESTNET
-            || (p.checkout.encoded() != crate::zk::CHECKOUT
-                && p.checkout.encoded() != crate::confidential::UNIFIED_CHECKOUT)
-            || p.zk_verifying_keys.len() != 1
-            || p.zk_verifying_keys[0].0[..] != Sha256::digest(crate::zk::VK)[..])
+    if p.zk_verifying_keys.len() != p.zk_verifying_key_data.len()
+        || p.zk_verifying_keys.iter().enumerate().any(|(i, key)| {
+            p.zk_verifying_keys[..i].contains(key)
+                || key.0[..] != Sha256::digest(p.zk_verifying_key_data[i].0)[..]
+        })
     {
         return Err("ZK_VK_UNTRUSTED");
     }
-    if !p.allowed_assets.is_empty()
-        && (p.network_passphrase != Network::TESTNET
-            || p.allowed_assets.len() > 2
-            || p.allowed_assets.iter().enumerate().any(|(i, a)| {
-                p.allowed_assets[..i].contains(a)
-                    || (*a != p.native_sac
-                        && a.encoded()
-                            != "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA")
-            }))
+    let mut assets = std::collections::BTreeSet::new();
+    for asset in p
+        .allowed_assets
+        .iter()
+        .chain(p.confidential_assets.iter().map(|a| &a.contract))
+    {
+        if asset.0 == [0; 32] || *asset == p.checkout || !assets.insert(asset.0) {
+            return Err("ASSET_NOT_ALLOWED");
+        }
+    }
+    if p.confidential_assets
+        .iter()
+        .any(|a| a.contract == p.native_sac)
     {
         return Err("ASSET_NOT_ALLOWED");
+    }
+    for (i, account) in p.smart_accounts.iter().enumerate() {
+        if account.rp_id_hash.0 == [0; 32]
+            || account.origin_hash.0 == [0; 32]
+            || p.smart_accounts[..i]
+                .iter()
+                .any(|a| a.contract_id == account.contract_id)
+        {
+            return Err("BAD_POLICY");
+        }
     }
     for (i, s) in p.signers.iter().enumerate() {
         if s.display_label.trim().is_empty()
@@ -270,6 +304,8 @@ pub fn enroll(
         allowed_assets: vec![],
         smart_accounts: vec![],
         zk_verifying_keys: vec![],
+        zk_verifying_key_data: vec![],
+        confidential_assets: vec![],
     };
     let bytes = serde_json::to_vec_pretty(&p).map_err(|_| "BAD_POLICY")?;
     read(&bytes, validators)?;
@@ -277,6 +313,24 @@ pub fn enroll(
 }
 
 impl Policy {
+    // Protect previously published public receipts against conflicting metadata.
+    // This archive is not an allowlist for new deployments or other networks.
+    pub(crate) fn check_historical_deployment(&self, ledger: u32) -> Result<(), &'static str> {
+        if self.network_passphrase == Network::TESTNET {
+            let archive: Vec<(&str, Address<true>, Hash, u32)> =
+                serde_json::from_str(include_str!("testnet.json")).map_err(|_| "BAD_POLICY")?;
+            if archive.iter().any(|&(epoch, contract, wasm, first)| {
+                (epoch == self.epoch || (contract == self.checkout && self.first_ledger <= first))
+                    && (contract != self.checkout
+                        || epoch != self.epoch
+                        || wasm != self.deployment_wasm_hash
+                        || ledger < first)
+            }) {
+                return Err("POLICY_MISMATCH");
+            }
+        }
+        Ok(())
+    }
     pub fn network(&self) -> Network {
         Network::new(&self.network_passphrase)
     }
@@ -301,6 +355,8 @@ impl Policy {
                 spent: i128::from(del.spent.0),
                 cap: i128::from(del.cap.0),
                 root_passkey: root_ok.then_some(root_passkey),
+                rp_id_hash: pin.rp_id_hash.0,
+                origin_hash: pin.origin_hash.0,
             });
         }
         Some(crate::delegation::DelegationPolicy {
@@ -310,8 +366,30 @@ impl Policy {
             spent: i128::from(pin.spent.0),
             cap: i128::from(pin.cap.0),
             root_passkey: root_ok.then_some(root_passkey),
+            rp_id_hash: pin.rp_id_hash.0,
+            origin_hash: pin.origin_hash.0,
         })
     }
+    pub(crate) fn confidential_proof(
+        &self,
+        p: &stemproof_package::grant::LicenseOrder,
+    ) -> Option<TransferProof> {
+        if self.checkout != p.checkout
+            || self.native_sac != p.native_sac
+            || self.network().id() != p.network_id.0
+        {
+            return None;
+        }
+        self.confidential_assets
+            .iter()
+            .find(|a| Some(a.contract) == p.asset)
+            .map(|a| a.proof_system)
+    }
+
+    pub(crate) fn covers(&self, ledger: u32, protocol: u32) -> bool {
+        self.protocol == protocol && (self.first_ledger..=self.last_ledger).contains(&ledger)
+    }
+
     pub fn check<I: stemproof_package::grant::OrderItems>(
         &self,
         p: &Purchase<I>,

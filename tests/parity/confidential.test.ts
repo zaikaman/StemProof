@@ -1,6 +1,7 @@
+import { reviewConfidential } from '../../packages/privateReview.ts'
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { confidentialGrant, confidentialOpening, initSync, reviewConfidential } from '@stemproof/generated/stemproof.js'
+import { confidentialGrant, confidentialOpening, initSync } from '@stemproof/generated/stemproof.js'
 initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
 it('opens only the matching scoped transfer and rejects altered evidence', () => {
   const data = readFileSync('fixtures/confidential/checkout.conf')

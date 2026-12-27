@@ -8,16 +8,26 @@ Preserves full backward verification of v1/v2/v3 historical fixtures (`stemproof
 ---
 
 ## 1. Trust Policy (`stemproof/policy/2`)
-Supplied independently of WAV and producer service:
-- `network`: `'testnet'` with the verified Testnet `networkId`
-- `epoch`, `checkout`, `wasmHash`, `firstLedger`, `lastLedger`
-- `validatorsSha256` (matches independent `validators.toml`)
-- `allowedAssets`: `[{ contractId, symbol, assetKind, decimals }]`
-- `pqPolicy`: `'none' | 'optional_hybrid' | 'required_hybrid'`
-- `confidentialTokens`: allowlisted ERC-7984 contract IDs (optional)
-- `zkVerifyingKeys`: allowlisted `vk_hash` pins (optional)
+Obtain the policy and validator TOML independently of the producer and receipt. The policy establishes trust. Compare its checkout, executable hash and ledger range against deployment evidence before using it. The invocation certificate proves execution at an address. It cannot independently prove the historical executable hash. The public WAV verifier also rejects metadata conflicting with its recorded Testnet epochs. A rotation uses a fresh epoch with a new coverage start. Preserve the previous snapshot for historical receipts.
 
-*Rule*: a policy applies only to matching network/epoch/interval inputs. A client-supplied policy or WAV cannot establish its own trust.
+| Policy field | Enforcement |
+| --- | --- |
+| `networkPassphrase`, `nativeSac` | Stellar Testnet or public network. Derive the native SAC from the network ID. The trust set and signed order must match that network. |
+| `epoch`, `checkout`, `deploymentWasmHash`, `firstLedger`, `lastLedger`, `protocol` | Enroll the deployment and exact protocol. Check the checkout and inclusive ledger interval against the certified execution. Private receipts have no independent epoch string. |
+| `validatorFileSha256` | SHA-256 of the exact TOML bytes, including line endings. |
+| `allowedAssets` | Public settlement contract IDs. |
+| `confidentialAssets` | Separate list of `{ contract, proofSystem }` entries. Use `UltraHonk-ZK` for current deployments. Historical `UltraHonk-non-ZK` receipts require explicit enrollment. Never infer the format from proof length. |
+| `zkVerifyingKeys`, `zkVerifyingKeyData` | Parallel lists of SHA-256 hashes and lower-case hex encodings of the 1,088-byte Groth16 keys for the nine-input statement. The hash of each key must match its pin. Mode 2 requires a pinned key and a ZK transfer. Rotating keys within this statement format requires no verifier rebuild. |
+| `smartAccounts` | Independent account and grant snapshots. [Passkey enrollment](../../../docs/acceptance/cap71-smart-account.md) requires root key, RP ID hash and exact origin hash. |
+
+`verify-confidential` and `verify-compliance` require `--policy FILE --validators FILE`. For the historical Testnet examples, pair `fixtures/trust/validators.toml` with the corresponding policy below. Studio and the bundled offline example reviewer supply curated Testnet profiles. The underlying verifier accepts the caller’s policy and validator bytes on every call. The product has no Mainnet deployment.
+
+| Receipt | Policy |
+| --- | --- |
+| `fixtures/confidential/checkout.conf` and `studio.conf` | `fixtures/confidential/policy.json` |
+| `fixtures/confidential/zk-studio.conf` | `fixtures/confidential/zk-policy.json` |
+| `fixtures/compliance/checkout.stpf` and `studio.stpf` | `fixtures/compliance/policy.json` |
+| Unified Testnet checkout | `fixtures/trust/v4-policy.json` |
 
 ---
 

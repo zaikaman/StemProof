@@ -1,5 +1,5 @@
-import { verifyLicenseGrant, verifyInlineLicenseGrant, verifyPublicSettlement,
-  reviewConfidential, reviewCompliance } from '../generated/stemproof.js'
+import { reviewConfidential, reviewCompliance } from '../packages/privateReview.ts'
+import { verifyLicenseGrant, verifyInlineLicenseGrant, verifyPublicSettlement } from '../generated/stemproof.js'
 import hybrid from '../fixtures/vectors/hybrid.json'
 import delegated from '../fixtures/vectors/delegate.json'
 import agent from '../fixtures/receipts/x402-testnet.json'

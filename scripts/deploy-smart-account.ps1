@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [Parameter(Mandatory)][string]$Origin,
     [Parameter(Mandatory)][string]$RootPasskeyHex,
     [Parameter(Mandatory)][string]$CredentialIdBase64Url,
     [Parameter(Mandatory)][string]$CampaignIdHex,
@@ -30,18 +31,28 @@ if ($CampaignIdHex -notmatch '^[a-fA-F0-9]{64}$') {
 }
 
 $wasm = 'target/smart-account/stemproof_smart_account.wasm'
-if (-not (Test-Path $wasm)) {
-    stellar contract build --locked --optimize --manifest-path contracts/smart-account/Cargo.toml --out-dir target/smart-account
+$uri = [Uri]$Origin
+if (!$uri.IsAbsoluteUri -or $Origin -cne $uri.GetLeftPart([UriPartial]::Authority) -or $uri.UserInfo -or
+    ($uri.Scheme -ne 'https' -and !($uri.Scheme -eq 'http' -and $uri.IsLoopback))) {
+    throw 'Supply the exact HTTPS WebAuthn origin without a trailing slash or path.'
 }
+$relyingParty = ConvertTo-Json -Compress -InputObject @(
+    foreach ($value in $uri.Host, $Origin) {
+        [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($value))).ToLowerInvariant()
+    }
+)
+stellar contract build --locked --optimize --manifest-path contracts/smart-account/Cargo.toml --out-dir target/smart-account
+$pin = Select-String -Path packages/stellar/src/smartAccountTx.ts -Pattern "SMART_ACCOUNT_WASM_HASH =" -Context 0,1
+if (!$pin -or $pin.Context.PostContext[0] -notmatch (Get-FileHash $wasm).Hash) { throw 'Unreviewed account WASM hash' }
 
 $padded = $CredentialIdBase64Url.Replace('-', '+').Replace('_', '/')
 switch ($padded.Length % 4) { 2 { $padded += '==' } 3 { $padded += '=' } }
 $credHex = ([System.Convert]::FromBase64String($padded) | ForEach-Object { $_.ToString('x2') }) -join ''
 
-$allowedJson = ($AllowedContracts | ConvertTo-Json -Compress)
-if ($AllowedContracts.Count -eq 1) { $allowedJson = "[$allowedJson]" }
-$budgetsJson = "[[\"$AssetContractId\",{\"cap\":\"$BudgetCapUnits\",\"spent\":\"0\",\"max_per_order\":\"$MaxPerOrderUnits\"}]]"
-
+$allowedJson = ConvertTo-Json -InputObject $AllowedContracts -Compress
+$budgetsJson = ConvertTo-Json -InputObject @(, @($AssetContractId, @{
+    cap = $BudgetCapUnits; spent = '0'; max_per_order = $MaxPerOrderUnits
+})) -Compress -Depth 5
 $deployed = stellar contract deploy `
     --wasm $wasm `
     --source $SourceIdentity `
@@ -53,6 +64,7 @@ $deployed = stellar contract deploy `
     --campaign_id $CampaignIdHex `
     --expires_at $ExpiresAtUtc `
     --allowed_contracts $allowedJson `
+    --relying_party $relyingParty `
     --budgets $budgetsJson
 
 Write-Output $deployed

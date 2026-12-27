@@ -1,9 +1,18 @@
-use stemproof_verification::zk::review;
+use stemproof_verification::zk;
+const VALIDATORS: &[u8] = include_bytes!("../../../fixtures/trust/validators.toml");
+const POLICY: &[u8] = include_bytes!("../../../fixtures/compliance/policy.json");
+fn review(data: &[u8], brief: &str) -> zk::Report {
+    zk::review(data, brief, POLICY, VALIDATORS)
+}
 const RECEIPT: &[u8] = include_bytes!("../../../fixtures/compliance/checkout.stpf");
 const BRIEF: &str = include_str!("../../../fixtures/compliance/brief.txt");
 #[test]
 fn redacted_checkout_requires_an_independent_brief_and_certificate() {
     let ok = review(RECEIPT, BRIEF.trim());
+    assert_eq!(
+        review(RECEIPT, &BRIEF.trim().to_ascii_uppercase()).brief_commitment,
+        ok.brief_commitment
+    );
     assert_eq!((ok.status, ok.reason), ("pass", "ZK_PROOF_MATCH"));
     assert_eq!(review(RECEIPT, "").reason, "ZK_INPUT_MISMATCH");
     assert_eq!(
@@ -100,9 +109,13 @@ fn unified_v4_policy_validates_and_rejects_untrusted_checkout_or_vk() {
     bad_checkout["checkout"] =
         serde_json::json!("CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V");
     let bad = decode(&serde_json::to_vec(&bad_checkout).unwrap()).unwrap();
-    assert_eq!(validate_roster(bad).err(), Some("ZK_VK_UNTRUSTED"));
+    assert!(validate_roster(bad).is_ok());
+    assert_eq!(
+        zk::review(RECEIPT, BRIEF.trim(), raw, validators).status,
+        "fail"
+    );
 
-    // Verify zk::review selects v4-policy.json for UNIFIED_CHECKOUT and rejects
+    // A valid policy cannot be used to reroute an existing receipt to
     // unrelated checkout contract IDs before pairing.
     use stemproof_package::{confidential::Section, zk_table::SIZE};
     let (zk, conf) = RECEIPT.split_at(SIZE);
@@ -125,4 +138,38 @@ fn unified_v4_policy_validates_and_rejects_untrusted_checkout_or_vk() {
             "ZK_INPUT_MISMATCH"
         );
     }
+}
+
+#[test]
+fn runtime_enrollment_supports_new_network_and_key_pins_but_never_crosses_networks() {
+    use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
+    let mut policy: Value = serde_json::from_slice(POLICY).unwrap();
+    let public = include_bytes!("../../../fixtures/receipts/upstream/public.toml");
+    policy["networkPassphrase"] = json!(externalize_core::Network::PUBLIC);
+    policy["nativeSac"] = json!("CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA");
+    policy["epoch"] = json!("rotated");
+    policy["validatorFileSha256"] = json!(hex::encode(Sha256::digest(public)));
+    let raw = serde_json::to_vec(&policy).unwrap();
+    assert!(stemproof_verification::policy::read(&raw, public).is_ok());
+    assert_eq!(
+        zk::review(RECEIPT, BRIEF.trim(), &raw, public).status,
+        "fail"
+    );
+    assert_eq!(
+        zk::review(RECEIPT, BRIEF.trim(), POLICY, public).reason,
+        "VALIDATOR_MISMATCH"
+    );
+    let mut altered: Value = serde_json::from_slice(POLICY).unwrap();
+    altered["zkVerifyingKeyData"][0] = json!("00".repeat(1088));
+    assert_eq!(
+        zk::review(
+            RECEIPT,
+            BRIEF.trim(),
+            &serde_json::to_vec(&altered).unwrap(),
+            VALIDATORS
+        )
+        .reason,
+        "ZK_VK_UNTRUSTED"
+    );
 }

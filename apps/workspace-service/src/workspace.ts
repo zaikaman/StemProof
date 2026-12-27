@@ -22,7 +22,7 @@ import { smartAccountRoutes, type ExpectedSmartAccountState } from './smartAccou
 import { agentPayRoutes } from './agentPay.ts'
 import { readOnChainPqKey } from '../../../packages/stellar/src/pqTx.ts'
 import { readOnChainBudget, readOnChainCampaignInfo, readOnChainDelegate } from '../../../packages/stellar/src/smartAccountWallet.ts'
-import { verifyOnChainDelegatedSettlement } from '../../../packages/stellar/src/smartAccountTx.ts'
+import { requireCurrentAccount, verifyOnChainDelegatedSettlement } from '../../../packages/stellar/src/smartAccountTx.ts'
 
 export async function verifyOnChainSmartAccount(
   contractId: string,
@@ -34,6 +34,7 @@ export async function verifyOnChainSmartAccount(
     if (!Number.isFinite(expiresMs)) return false
     const expectedCap = BigInt(expected.budgetCap)
     const expectedMaxPerOrder = BigInt(expected.maxPerOrder)
+    await requireCurrentAccount(contractId, profile)
     const [budget, info] = await Promise.all([
       readOnChainBudget(contractId, expected.asset, profile),
       readOnChainCampaignInfo(contractId, profile),
@@ -54,6 +55,7 @@ export async function verifyOnChainSmartAccount(
 
 async function readChainCounters(smartAccount: string, asset: string, delegatePubkey: string) {
   try {
+    await requireCurrentAccount(smartAccount, CATALOG)
     const [budget, grant] = await Promise.all([
       readOnChainBudget(smartAccount, asset, CATALOG),
       readOnChainDelegate(smartAccount, delegatePubkey, CATALOG),
@@ -173,6 +175,7 @@ export function mountPqRoutes(
     verifyOnChainAccount: (contractId, expected) => verifyOnChainSmartAccount(contractId, expected, CATALOG),
     verifyOnChainDelegate: async (contractId, delegatePubkey, expectedActive) => {
       try {
+        if (expectedActive) await requireCurrentAccount(contractId, CATALOG)
         const grant = await readOnChainDelegate(contractId, delegatePubkey, CATALOG)
         return Boolean(grant && grant.active === expectedActive)
       } catch {

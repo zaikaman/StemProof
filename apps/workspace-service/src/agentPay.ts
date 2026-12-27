@@ -288,7 +288,7 @@ export interface AgentPayRouteOptions {
     challenge: X402Challenge,
     smartAccount?: string,
     delegatePubkey?: string,
-  ) => Promise<{ ok: boolean; kind?: 'checkout_v4' | 'transfer'; error?: string; certified?: boolean }>
+  ) => Promise<{ ok: boolean; kind?: 'checkout_v4'; error?: string; certified?: boolean }>
   v4SaCatalog?: V4SaCatalog
   v4SaEpoch?: string
   registerReceipt?: (txHash: string) => Promise<{ state: string; reason?: string }>
@@ -1178,7 +1178,7 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
     const onChainDelegateActive = chain?.active ?? true
 
     let preParsedProof: z.infer<typeof paymentProofSchema> | null = null
-    let preVerifiedHook: { ok: boolean; certified?: boolean; kind?: 'checkout_v4' | 'transfer'; error?: string } | null = null
+    let preVerifiedHook: { ok: boolean; certified?: boolean; kind?: 'checkout_v4'; error?: string } | null = null
     if (proofHeader && options.verifySettlementProof) {
       preParsedProof = parsePaymentProofHeader(proofHeader)
       if (!preParsedProof) {

@@ -11,6 +11,9 @@ import type { Metadata } from './reviewInput.ts'
 import { limits } from '../../../packages/protocolLimits.ts'
 
 const validators = readFileSync(new URL('../../../fixtures/trust/validators.toml', import.meta.url), 'utf8')
+const nodes = Buffer.from(validators)
+const active = readFileSync(new URL('../../../fixtures/trust/v4-policy.json', import.meta.url))
+const sealed = readFileSync(new URL('../../../fixtures/confidential/zk-policy.json', import.meta.url))
 const enrollment = readFileSync(
   new URL('../../../fixtures/receipts/arrangement/policy.json', import.meta.url),
   'utf8',
@@ -91,7 +94,9 @@ export async function licensed(
 
 export function confidentialRecipient(receipt:Uint8Array,orderId:string,buyer:string){
   if(receipt.length>limits.conf+limits.proof)return false
-  const result=JSON.parse(reviewConfidential(receipt))
+  let result = JSON.parse(reviewConfidential(receipt, undefined, active, nodes))
+  if (result.reason === 'CONFIDENTIAL_MISMATCH')
+    result = JSON.parse(reviewConfidential(receipt, undefined, sealed, nodes))
   return (
     result.reason === 'VIEW_KEY_MISSING' &&
     result.proofSystem === 'UltraHonk-ZK' &&
@@ -113,7 +118,7 @@ export function mountCompliance(app: Hono, sql: postgres.Sql, storage: Storage, 
         scope.networkId !== networkId ||
         scope.epoch !== epoch ||
         !/^[a-f0-9]{64}$/.test(orderId) ||
-        !/^[a-f0-9]{64}$/.test(brief)
+        !/^[a-f0-9]{64}$/i.test(brief)
       )
         return c.json({ error: 'Invalid proof scope' }, 400)
       const data = Buffer.from(await c.req.arrayBuffer())
@@ -127,7 +132,7 @@ export function mountCompliance(app: Hono, sql: postgres.Sql, storage: Storage, 
         payloadDigest: createHash('sha256').update(data).digest('hex'),
       }
       if (!(await consumeVerifiedNonce(sql, auth, scope))) return c.json({ error: 'Unauthorized' }, 403)
-      const checked = JSON.parse(reviewCompliance(data, brief))
+      const checked = JSON.parse(reviewCompliance(data, brief, active, nodes))
       if (checked.reason !== 'ZK_PROOF_MATCH' || checked.orderId !== orderId || checked.payer !== wallet)
         return c.json({ error: 'Unverified order' }, 422)
       // Retain only the fixed proof section. A retry must not replace a prior
@@ -138,7 +143,7 @@ export function mountCompliance(app: Hono, sql: postgres.Sql, storage: Storage, 
       await sql.begin(async (tx) => {
         const inserted =
           await tx`insert into zk_order_proofs(network_id,deployment_epoch,order_id,buyer,vk_hash,brief_commitment,proof_sha256,object_key)
-        values(${networkId},${epoch},${orderId},${wallet},${checked.vkHash},${brief},${digest},${key})
+        values(${networkId},${epoch},${orderId},${wallet},${checked.vkHash},${checked.briefCommitment},${digest},${key})
         on conflict(network_id,deployment_epoch,order_id) do nothing returning order_id`
         if (inserted.length) await storage.put(key, proof)
       })

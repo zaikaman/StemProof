@@ -63,6 +63,7 @@ fn passkey_challenge_hash(env: &Env, nonce: &BytesN<32>) -> BytesN<32> {
 
 #[contractimpl]
 impl CampaignSmartAccount {
+    #[allow(clippy::too_many_arguments)]
     pub fn __constructor(
         env: Env,
         root_passkey: BytesN<65>,
@@ -71,6 +72,7 @@ impl CampaignSmartAccount {
         expires_at: u64,
         allowed_contracts: Vec<Address>,
         budgets: Vec<(Address, BudgetPolicy)>,
+        relying_party: (BytesN<32>, BytesN<32>),
     ) -> Result<(), SmartAccountError> {
         if env.storage().instance().has(&AccountKey::RootPasskey) {
             return Err(SmartAccountError::AlreadyInitialized);
@@ -82,6 +84,13 @@ impl CampaignSmartAccount {
         if credential_id.is_empty() || credential_id.len() > MAX_CREDENTIAL_ID_BYTES {
             return Err(SmartAccountError::InvalidRootPasskey);
         }
+        let zero = BytesN::from_array(&env, &[0; 32]);
+        if relying_party.0 == zero || relying_party.1 == zero {
+            return Err(SmartAccountError::InvalidRootPasskey);
+        }
+        env.storage()
+            .instance()
+            .set(&AccountKey::RelyingParty, &relying_party);
         if budgets.is_empty() {
             return Err(SmartAccountError::InvalidBudget);
         }

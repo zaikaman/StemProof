@@ -12,8 +12,8 @@ const SMALL: u64 = stemproof_package::limits::RECORD as u64;
 type Options = BTreeMap<String, String>;
 
 const HELP: &str = "Usage:
-  stemproof verify-compliance RECEIPT.stpf --brief COMMITMENT.txt
-  stemproof verify-confidential RECEIPT.conf [--view-key AUDITOR.spview]
+  stemproof verify-compliance RECEIPT.stpf --brief COMMITMENT.txt --policy FILE --validators FILE
+  stemproof verify-confidential RECEIPT.conf --policy FILE --validators FILE [--view-key AUDITOR.spview]
   stemproof decision RECEIPT.json [--keys trusted.json] [--audio preview.wav]
   stemproof verify-arrangement MASTER.wav --backup FILE.stpf --brief FILE --policy FILE --validators FILE
   stemproof arrange RECIPE.bin --sources SOURCES.bin --out MASTER.wav
@@ -51,8 +51,8 @@ fn read(path: &str, max: u64) -> Result<Vec<u8>, &'static str> {
 
 fn options(command: &str, mut args: impl Iterator<Item = String>) -> Result<Options, &'static str> {
     let allowed: &[&str] = match command {
-        "verify-compliance" => &["--brief"],
-        "verify-confidential" => &["--view-key"],
+        "verify-compliance" => &["--brief", "--policy", "--validators"],
+        "verify-confidential" => &["--view-key", "--policy", "--validators"],
         "decision" => &["--keys", "--audio"],
         "arrange" => &["--sources", "--out"],
         "verify" | "verify-arrangement" => &["--brief", "--backup", "--policy", "--validators"],

@@ -1,7 +1,9 @@
-# Supervisor `x402` / MPP Bounded Procurement Live Testnet Acceptance
+# Historical Supervisor `x402` / MPP Testnet acceptance
+
+This run predates [checkout-only delegation](cap71-smart-account.md). Use the new executable for new campaign accounts. The historical transaction remains valid evidence for its original deployment.
 
 - **Network**: Stellar Testnet (`Test SDF Network ; September 2015`, Protocol 30)
-- **Script**: [x402.live.mjs](../../apps/workspace-service/test/live/x402.live.mjs) (disposable Friendbot-funded keypairs, zero hardcoded secrets)
+- The historical run used disposable Friendbot-funded keypairs. Run `pnpm exec vitest run apps/workspace-service/test/agentPay.test.ts` for the current [middleware checks](../../apps/workspace-service/test/agentPay.test.ts).
 - **Smart Account WASM Hash**: `9b9857140d51a5dd6b8a9e890bbc7bd50747a07d25da26a0718c82e83854bc3f`
 - **Smart Account Contract**: `CCJVMAQHS4NOONPOAIK7H3IMS2L7OIJP5RQT257L7MXBLF3H34IVXOKN`
 - **Owner (disposable Friendbot-funded)**: `GALX4T7TRNFUPEVNDBCGZNCKQZWP33XIGMCGKVPCOJ6DXT3D5XS46KJY`
@@ -29,7 +31,7 @@
 
 ## Disclosure
 
-- `x402.live.mjs` verifies the live Testnet delegated native SAC transfer directly via `getTransaction` and uses an injected deliverable verification callback (not a full live `checkout_v4` + audio WAV manifest round-trip). Full `checkout_v4` delegated settlement is separately recorded in [cap71-smart-account.md](cap71-smart-account.md) (tx `c8051778...`, ledger `6448917`).
+The historical script checked a direct transfer via `getTransaction` and injected a callback for deliverable verification. Current accounts reject that transfer. The [new rehearsal](cap71-smart-account.md) records the delegated `checkout_v4` at ledger 6473284 and its budget readback.
 
 ## Browser rehearsal with a real checkout and receipt
 

@@ -129,6 +129,7 @@ fn build_passkey_entry(
     };
     let payload = auth_payload_hash_v2(network_id, &creds, &invocation).unwrap();
     let mut auth_data = [0u8; 37];
+    auth_data[..32].copy_from_slice(&Sha256::digest(b"stemproof.vercel.app"));
     auth_data[32] = 0x01;
     let challenge_b64 = b64url_32(&payload);
     let client_data = format!(
@@ -192,6 +193,8 @@ fn verifies_delegation_valid_expired_revoked_and_cap_exceeded() {
         max_per_order: 12_000_000,
         spent: 5_000_000,
         cap: 15_000_000,
+        rp_id_hash: Sha256::digest(b"stemproof.vercel.app").into(),
+        origin_hash: Sha256::digest(b"https://stemproof.vercel.app").into(),
         root_passkey: None,
     };
 
@@ -356,6 +359,8 @@ fn verifies_passkey_secp256r1_cryptographically_and_fails_closed_unpinned() {
         max_per_order: 12_000_000,
         spent: 0,
         cap: 15_000_000,
+        rp_id_hash: Sha256::digest(b"stemproof.vercel.app").into(),
+        origin_hash: Sha256::digest(b"https://stemproof.vercel.app").into(),
         root_passkey: Some(pk),
     };
     let ok = verify_auth_entry(
@@ -371,6 +376,29 @@ fn verifies_passkey_secp256r1_cryptographically_and_fails_closed_unpinned() {
     assert!(ok.is_passkey);
     assert_eq!(ok.code, "DELEGATION_VALID");
 
+    for invalid in [
+        DelegationPolicy {
+            rp_id_hash: [1; 32],
+            ..pinned.clone()
+        },
+        DelegationPolicy {
+            origin_hash: [1; 32],
+            ..pinned.clone()
+        },
+    ] {
+        assert_eq!(
+            verify_auth_entry(
+                network_id,
+                400,
+                1_700_000_000,
+                checkout,
+                5_000_000,
+                &entry,
+                Some(&invalid)
+            ),
+            Err("INVALID_AUTH")
+        );
+    }
     // Wrong pinned root key fails closed with BAD_GRANT.
     let wrong_pinned = DelegationPolicy {
         root_passkey: Some(wrong_pk),
@@ -688,6 +716,8 @@ fn verify_auth_entry_and_extract_delegate_reject_malformed_inputs() {
         max_per_order: 100,
         spent: i128::MAX - 5,
         cap: i128::MAX,
+        rp_id_hash: Sha256::digest(b"stemproof.vercel.app").into(),
+        origin_hash: Sha256::digest(b"https://stemproof.vercel.app").into(),
         root_passkey: None,
     };
     assert_eq!(
@@ -809,6 +839,8 @@ fn verify_auth_entry_and_extract_delegate_reject_malformed_inputs() {
         max_per_order: 12_000_000,
         spent: 0,
         cap: 15_000_000,
+        rp_id_hash: Sha256::digest(b"stemproof.vercel.app").into(),
+        origin_hash: Sha256::digest(b"https://stemproof.vercel.app").into(),
         root_passkey: Some([0u8; 65]),
     };
     assert_eq!(
@@ -914,6 +946,8 @@ fn policy_delegation_policy_resolves_root_passkey_and_delegate_pins() {
         "signers": [],
         "smartAccounts": [{
             "contractId": contract_str,
+            "rpIdHash": hex::encode(Sha256::digest(b"stemproof.vercel.app")),
+            "originHash": hex::encode(Sha256::digest(b"https://stemproof.vercel.app")),
             "rootPasskey": root_hex,
             "expiresAt": "2000",
             "maxPerOrder": "500",
@@ -1120,6 +1154,8 @@ fn settlement_verify_licenses_detail_accepts_live_testnet_x402_delegation() {
         "signers": [],
         "smartAccounts": [{
             "contractId": account_str,
+            "rpIdHash": hex::encode(Sha256::digest(b"stemproof.vercel.app")),
+            "originHash": hex::encode(Sha256::digest(b"https://stemproof.vercel.app")),
             "rootPasskey": hex::encode(dummy_root),
             "expiresAt": "9999999999",
             "maxPerOrder": "100000000",

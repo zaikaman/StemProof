@@ -51,5 +51,19 @@ fn certificate_contradictions() {
     let mut p: Value =
         serde_json::from_slice(include_bytes!("../../../fixtures/trust/policy.json")).unwrap();
     p["protocol"] = json!(31);
-    assert!(policy::read(p.to_string().as_bytes(), TRUST.as_bytes()).is_err());
+    let policy = policy::read(p.to_string().as_bytes(), TRUST.as_bytes()).unwrap();
+    let cases: Value =
+        serde_json::from_str(include_str!("../../../fixtures/vectors/signing.json")).unwrap();
+    let purchase: stemproof_package::grant::Purchase =
+        serde_json::from_value(cases[0]["manifest"]["purchase"].clone()).unwrap();
+    let ledger = authenticate(RAW, TRUST.as_bytes(), &Network::testnet()).unwrap();
+    assert_eq!(
+        policy.check(
+            &purchase,
+            &policy.epoch,
+            ledger.ledger().sequence(),
+            ledger.ledger().header().ledger_version
+        ),
+        Err("POLICY_MISMATCH")
+    );
 }

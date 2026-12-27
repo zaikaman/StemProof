@@ -139,7 +139,12 @@ pub fn confidential(path: &str, opts: &Options) -> Result<u8, &'static str> {
         .get("--view-key")
         .map(|path| bounded(path, 76))
         .transpose()?;
-    let report = stemproof_verification::confidential::review(&receipt, key.as_deref());
+    let report = stemproof_verification::confidential::review(
+        &receipt,
+        key.as_deref(),
+        &bounded(opts.get("--policy").ok_or("USAGE")?, SMALL)?,
+        &bounded(opts.get("--validators").ok_or("USAGE")?, SMALL)?,
+    );
     writeln!(
         io::stdout().lock(),
         "{}",
@@ -159,6 +164,8 @@ pub fn compliance(path: &str, opts: &Options) -> Result<u8, &'static str> {
     let report = stemproof_verification::zk::review(
         &receipt,
         std::str::from_utf8(&brief).unwrap_or("").trim(),
+        &bounded(opts.get("--policy").ok_or("USAGE")?, SMALL)?,
+        &bounded(opts.get("--validators").ok_or("USAGE")?, SMALL)?,
     );
     writeln!(
         io::stdout().lock(),

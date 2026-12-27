@@ -15,9 +15,9 @@ After `pnpm build`, open `dist/verifier.html` and select **Check a confidential 
 
 ```powershell
 $receipt = 'fixtures/confidential/zk-studio.conf'
-./dist/stemproof.exe verify-confidential $receipt
-./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/zk-studio.spview
-./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/studio.spview
+./dist/stemproof.exe verify-confidential $receipt --policy fixtures/confidential/zk-policy.json --validators fixtures/trust/validators.toml
+./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/zk-studio.spview --policy fixtures/confidential/zk-policy.json --validators fixtures/trust/validators.toml
+./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/studio.spview --policy fixtures/confidential/zk-policy.json --validators fixtures/trust/validators.toml
 ```
 
 Expected exits are 2 (missing), 0 (match) and 1 (mismatch). The SDK's `verifyConfidential` reports the matched amount in stroops. The verifier checks certified ledger inclusion, the authorized invocation, grant, result and events. It relies on Testnet consensus for execution of the enrolled on-chain verifier. It checks the opening against the certified commitment locally. [Earlier receipts](erc7984-confidential.md) identify a separate non-ZK deployment.

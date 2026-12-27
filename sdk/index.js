@@ -40,20 +40,24 @@ function initialize() {
   }
 }
 
-export function verifyConfidential(receipt, viewKey) {
+export function verifyConfidential(receipt, viewKey, { policy, validators }) {
+  check('policy', policy, 'record')
+  check('validators', validators, 'record')
   if (!(receipt instanceof Uint8Array) || receipt.length > limits.conf + limits.proof)
     throw new TypeError('Invalid settlement receipt')
   if (viewKey !== undefined) check('viewKey', viewKey, 'record')
   initialize()
-  return JSON.parse(reviewConfidential(receipt, viewKey))
+  return JSON.parse(reviewConfidential(receipt, viewKey, policy, validators))
 }
 
 export { limits, withinLimit }
 
-export function verifyCompliance(receipt, briefCommitment) {
+export function verifyCompliance(receipt, briefCommitment, { policy, validators }) {
+  check('policy', policy, 'record')
+  check('validators', validators, 'record')
   if (!(receipt instanceof Uint8Array) || receipt.length > limits.conf + limits.proof + limits.zkpf ||
       typeof briefCommitment !== 'string' || briefCommitment.length>128)
     throw new TypeError('Invalid compliance inputs')
   initialize()
-  return JSON.parse(reviewCompliance(receipt, briefCommitment))
+  return JSON.parse(reviewCompliance(receipt, briefCommitment, policy, validators))
 }

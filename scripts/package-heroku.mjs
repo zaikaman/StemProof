@@ -32,6 +32,8 @@ const requiredPaths = [
   'fixtures/receipts/upstream/LICENSE',
   'fixtures/trust/validators.toml',
   'fixtures/trust/policy.json',
+  'fixtures/trust/v4-policy.json',
+  'fixtures/confidential/zk-policy.json',
 ]
 
 rmSync(output, { recursive: true, force: true })

@@ -1,10 +1,11 @@
+import { reviewConfidential } from '../../../../packages/privateReview.ts'
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { initSync, reviewConfidential } from '@stemproof/generated/stemproof.js'
+import { initSync } from '@stemproof/generated/stemproof.js'
 import { Keypair, type PayoutWallet } from '@stemproof/stellar'
 import * as confidential from '../../../../packages/stellar/src/confidential'
 import * as marker from '../../../../packages/stellar/src/marker'

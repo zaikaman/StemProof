@@ -1,6 +1,7 @@
+import { reviewCompliance } from '../../../../packages/privateReview.ts'
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { initSync, reviewCompliance } from '@stemproof/generated/stemproof.js'
+import { initSync } from '@stemproof/generated/stemproof.js'
 import { generateProof } from './zkProver'
 
 const read = (path: string) => new Uint8Array(readFileSync('circuits/private-terms/' + path))

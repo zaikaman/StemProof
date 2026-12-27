@@ -36,6 +36,12 @@ fn certified_zk_statement_cannot_be_omitted_or_replaced() {
         panic!()
     };
     let expected = [events[0].0.clone(), events[1].0.clone()];
+    let validators = include_bytes!("../../../../fixtures/trust/validators.toml");
+    let policy = policy::read(
+        include_bytes!("../../../../fixtures/compliance/policy.json"),
+        validators,
+    )
+    .unwrap();
     let verify = |p: &grant::LicenseOrder, statement: Option<&[u8]>, events: &[_; 2]| {
         confidential(
             p,
@@ -43,7 +49,7 @@ fn certified_zk_statement_cannot_be_omitted_or_replaced() {
             receipt.transfer,
             statement,
             events,
-            digest::order_mode(&order, 2),
+            (&policy, validators),
         )
     };
     assert!(verify(&order, Some(statement), &expected).is_some());

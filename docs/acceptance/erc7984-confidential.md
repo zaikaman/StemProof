@@ -25,9 +25,9 @@ After `pnpm build`, open `dist/verifier.html` and expand **Check a confidential 
 
 ```powershell
 $receipt = 'fixtures/confidential/studio.conf'
-./dist/stemproof.exe verify-confidential $receipt
-./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/studio.spview
-./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/rehearsal.spview
+./dist/stemproof.exe verify-confidential $receipt --policy fixtures/confidential/policy.json --validators fixtures/trust/validators.toml
+./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/studio.spview --policy fixtures/confidential/policy.json --validators fixtures/trust/validators.toml
+./dist/stemproof.exe verify-confidential $receipt --view-key fixtures/confidential/rehearsal.spview --policy fixtures/confidential/policy.json --validators fixtures/trust/validators.toml
 ```
 
 | Input | Verdict and reason | CLI exit | Visible payout |
@@ -36,7 +36,7 @@ $receipt = 'fixtures/confidential/studio.conf'
 | Matching opening | Pass / CONFIDENTIAL_MATCH | 0 | 7.0000000 XLM |
 | Other order's key or altered commitment | Fail / CONFIDENTIAL_MISMATCH | 1 | Redacted |
 
-The packaged SDK exports `verifyConfidential(receiptBytes, optionalKeyBytes)`. The amount is a decimal string in stroops on pass and null otherwise. The second checkout reconciles to 23741235 stroops. The Rust verifier authenticates the Externalize certificate against the pinned Testnet validators, transaction inclusion, invocation and authorization tree, both emitted events, return digest, grant signature and validity window. It checks the scoped opening against the Grumpkin transfer commitment. It relies on Testnet consensus and the deployed token verifier for proof execution.
+The packaged SDK exports `verifyConfidential(receiptBytes, optionalKeyBytes, { policy, validators })`. The amount is a decimal string in stroops on pass and null otherwise. The second checkout reconciles to 23741235 stroops. The Rust verifier authenticates the Externalize certificate against the pinned Testnet validators, transaction inclusion, invocation and authorization tree, both emitted events, return digest, grant signature and validity window. It checks the scoped opening against the Grumpkin transfer commitment. It relies on Testnet consensus and the deployed token verifier for proof execution.
 
 - Run `pnpm exec playwright test confidential-erc7984.spec.ts --workers=1` after the build. CI signs a fresh counteroffer with isolated wallets, reaches the payment confirmation and replays the already-spent proof's certified settlement offline. Only the live rehearsal above submitted that payment.
 - The browser review covered 320, 390, 768 and 1440 px, both themes, the backup requirement, export, clipboard clearing, file replacement, drop, PDF text and redaction. Dashboard delivery used the original buyer and payee wallets. A wrong passphrase failed, the right one downloaded the exact opening and **Hide amount** restored redaction.

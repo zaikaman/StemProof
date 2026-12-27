@@ -16,6 +16,7 @@ import {
 import type { PayoutWallet } from './wallet.ts'
 import { ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA } from './deployment.ts'
 import {
+  SMART_ACCOUNT_WASM_HASH,
   agentTermsDigest,
   attachSmartAccountAuth,
   computeSorobanAuthPayload,
@@ -25,7 +26,6 @@ import {
   readOnChainBalance,
   submitAddDelegate,
   submitDelegatedCheckoutV4,
-  submitDelegatedTransfer,
   submitDeploySmartAccount,
   submitFundSmartAccount,
   submitRevokeDelegate,
@@ -141,6 +141,7 @@ function stubRpcBase(walletKp: Keypair) {
 
 describe('smartAccountTx', () => {
   afterEach(() => {
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
@@ -332,7 +333,7 @@ describe('smartAccountTx', () => {
     expect(await isContractAllowed(saId, ARRANGEMENT_V4_SA.checkout, ARRANGEMENT_V4_SA)).toBe(false)
   })
 
-  it('verifies on-chain delegated checkout_v4 (single & multi-item) and transfer settlements', async () => {
+  it('verifies on-chain delegated checkout_v4 (single & multi-item) and rejects standalone transfers', async () => {
     const saId = StrKey.encodeContract(Buffer.alloc(32, 0x44))
     const asset = ARRANGEMENT_V4_SA.nativeSac
     const checkout = ARRANGEMENT_V4_SA.checkout
@@ -434,10 +435,10 @@ describe('smartAccountTx', () => {
     } as never)
     expect(
       await verifyOnChainDelegatedSettlement(txHash, { smartAccount: saId, asset, payee, amountUnits: '5000000' }),
-    ).toEqual({ ok: true, kind: 'transfer' })
+    ).toMatchObject({ ok: false })
   })
 
-  it('submits deploy, fund, add/revoke delegate, transfer, and delegated checkout_v4', async () => {
+  it('submits deploy, fund, add/revoke delegate and delegated checkout_v4', async () => {
     const walletKp = Keypair.random()
     const wallet = makeWallet(walletKp)
     const saId = StrKey.encodeContract(Buffer.alloc(32, 0x66))
@@ -445,6 +446,14 @@ describe('smartAccountTx', () => {
     const delHex = '11'.repeat(32)
     stubRpcBase(walletKp)
 
+    let executableHash = SMART_ACCOUNT_WASM_HASH
+    vi.spyOn(rpc.Server.prototype, 'getLedgerEntries').mockImplementation(async (key) => ({
+      entries: [{ key, val: { type: 'contractData', value: { val: {
+        type: 'scvContractInstance', value: {
+          executable: xdr.ContractExecutable.contractExecutableWasm(Buffer.from(executableHash, 'hex')),
+        },
+      } } } }],
+    }) as never)
     let delegateActive = true
     vi.spyOn(rpc.Server.prototype, 'simulateTransaction').mockImplementation(async (tx) => {
       const built = tx as ReturnType<TransactionBuilder['build']>
@@ -492,6 +501,7 @@ describe('smartAccountTx', () => {
     })
     vi.spyOn(delegateKeystore, 'signWithDelegateKey').mockResolvedValue(new Uint8Array(64).fill(4))
 
+    vi.stubGlobal('window', { location: new URL('https://studio.test:8443') })
     const deployed = await submitDeploySmartAccount(
       wallet,
       {
@@ -536,19 +546,6 @@ describe('smartAccountTx', () => {
     )
     expect(added.txHash).toHaveLength(64)
 
-    const transferred = await submitDelegatedTransfer(
-      wallet,
-      {
-        smartAccountId: saId,
-        delegatePubkeyHex: delHex,
-        assetContractId: ARRANGEMENT_V4_SA.nativeSac,
-        payee,
-        amountUnits: 5_000_000n,
-      },
-      ARRANGEMENT_V4_SA,
-    )
-    expect(transferred.txHash).toHaveLength(64)
-
     const checked = await submitDelegatedCheckoutV4(
       wallet,
       {
@@ -569,6 +566,11 @@ describe('smartAccountTx', () => {
       ARRANGEMENT_V4_SA,
     )
     expect(revoked.txHash).toHaveLength(64)
+
+    executableHash = '00'.repeat(32)
+    await expect(submitFundSmartAccount(wallet, {
+      smartAccountId: saId, assetContractId: ARRANGEMENT_V4_SA.nativeSac, amountUnits: 1n,
+    }, ARRANGEMENT_V4_SA)).rejects.toThrow(/Unrecognized smart account code/)
 
     // Validation error branches
     await expect(
@@ -591,13 +593,6 @@ describe('smartAccountTx', () => {
           requiredRightsMask: 1,
           humanApprovalRequiredForPrivate: true,
         },
-        ARRANGEMENT_V4_SA,
-      ),
-    ).rejects.toThrow()
-    await expect(
-      submitDelegatedTransfer(
-        wallet,
-        { smartAccountId: 'bad', delegatePubkeyHex: delHex, assetContractId: ARRANGEMENT_V4_SA.nativeSac, payee, amountUnits: 1n },
         ARRANGEMENT_V4_SA,
       ),
     ).rejects.toThrow()

@@ -65,7 +65,7 @@ if ($Check) {
 # CAP-0071 campaign passkey smart account contract (T070 / T071)
 stellar contract build --locked --optimize --manifest-path contracts/smart-account/Cargo.toml --out-dir target/smart-account
 $saWasm = 'target/smart-account/stemproof_smart_account.wasm'
-if ((Get-FileHash $saWasm).Hash -ne '9b9857140d51a5dd6b8a9e890bbc7bd50747a07d25da26a0718c82e83854bc3f') { throw 'Smart account WASM drift' }
+if ((Get-FileHash $saWasm).Hash -ne 'c3887ef41ebb17d513fd427a644f46c6d254ab4de996bbaa8e9c8770023be475') { throw 'Smart account WASM drift' }
 $saSpec = stellar contract info interface --wasm $saWasm --output json | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
 $saExpected = Get-Content contracts/smart-account/abi.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
 if ($saSpec -cne $saExpected) { throw 'Smart account ABI drift' }

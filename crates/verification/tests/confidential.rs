@@ -1,8 +1,13 @@
 use stemproof_package::{confidential::Section, limits};
-use stemproof_verification::confidential::review;
+use stemproof_verification::confidential;
+const VALIDATORS: &[u8] = include_bytes!("../../../fixtures/trust/validators.toml");
+const ZK_POLICY: &[u8] = include_bytes!("../../../fixtures/confidential/zk-policy.json");
+const POLICY: &[u8] = include_bytes!("../../../fixtures/confidential/policy.json");
 
 #[test]
 fn confidential_reconciliation() {
+    let review =
+        |data: &[u8], key: Option<&[u8]>| confidential::review(data, key, POLICY, VALIDATORS);
     let receipt = include_bytes!("../../../fixtures/confidential/checkout.conf");
     let key = include_bytes!("../../../fixtures/confidential/rehearsal.spview");
     let table = Section::decode(receipt).unwrap();
@@ -26,6 +31,8 @@ fn confidential_reconciliation() {
 
 #[test]
 fn zk_checkout_is_deployment_bound_and_never_downgrades() {
+    let review =
+        |data: &[u8], key: Option<&[u8]>| confidential::review(data, key, ZK_POLICY, VALIDATORS);
     let data = include_bytes!("../../../fixtures/confidential/zk-studio.conf");
     let key = include_bytes!("../../../fixtures/confidential/zk-studio.spview");
     let other = include_bytes!("../../../fixtures/confidential/studio.spview");
@@ -113,8 +120,42 @@ fn opening_rejects_malformed_payloads_and_noncanonical_scalars() {
         .encode()
         .unwrap();
         assert_eq!(
-            review(&mixed, Some(original)).reason,
+            confidential::review(&mixed, Some(original), ZK_POLICY, VALIDATORS).reason,
             "CONFIDENTIAL_MISMATCH"
         );
+    }
+}
+
+#[test]
+fn trust_is_selected_by_the_reviewer_and_not_by_the_receipt() {
+    use serde_json::{Value, json};
+    let data = include_bytes!("../../../fixtures/confidential/zk-studio.conf");
+    let key = include_bytes!("../../../fixtures/confidential/zk-studio.spview");
+    let check = |policy: &[u8], validators: &[u8]| {
+        confidential::review(data, Some(key), policy, validators)
+    };
+    assert_eq!(check(POLICY, VALIDATORS).status, "fail");
+    assert_eq!(check(ZK_POLICY, b"wrong").reason, "VALIDATOR_MISMATCH");
+    assert_eq!(check(&[], VALIDATORS).reason, "NO_POLICY");
+    let original: Value = serde_json::from_slice(ZK_POLICY).unwrap();
+    for (path, value) in [
+        ("/protocol", json!(31)),
+        ("/firstLedger", json!(6456333)),
+        ("/lastLedger", json!(6456331)),
+        (
+            "/confidentialAssets/0/proofSystem",
+            json!("UltraHonk-non-ZK"),
+        ),
+        (
+            "/confidentialAssets/0/contract",
+            serde_json::from_slice::<Value>(POLICY).unwrap()["confidentialAssets"][0]["contract"]
+                .clone(),
+        ),
+    ] {
+        let mut changed = original.clone();
+        *changed.pointer_mut(path).unwrap() = value;
+        let report = check(&serde_json::to_vec(&changed).unwrap(), VALIDATORS);
+        assert_eq!(report.status, "fail", "{path}");
+        assert!(report.amount.is_none() && report.tx.is_none());
     }
 }

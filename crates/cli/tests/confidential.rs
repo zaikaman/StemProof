@@ -12,9 +12,18 @@ fn recorded_studio_settlement_is_redacted_until_the_matching_opening() {
             (Some("rehearsal.spview"), 1, "CONFIDENTIAL_MISMATCH"),
         ] {
             let mut command = Command::new(env!("CARGO_BIN_EXE_stemproof"));
-            command
-                .current_dir("../../fixtures/confidential")
-                .args(["verify-confidential", receipt]);
+            command.current_dir("../../fixtures/confidential").args([
+                "verify-confidential",
+                receipt,
+                "--policy",
+                if receipt.starts_with("zk-") {
+                    "zk-policy.json"
+                } else {
+                    "policy.json"
+                },
+                "--validators",
+                "../trust/validators.toml",
+            ]);
             if let Some(path) = key {
                 command.args(["--view-key", path]);
             }
@@ -39,7 +48,16 @@ fn compliance_requires_the_client_commitment() {
     ] {
         let result = Command::new(env!("CARGO_BIN_EXE_stemproof"))
             .current_dir("../../fixtures/compliance")
-            .args(["verify-compliance", "checkout.stpf", "--brief", path])
+            .args([
+                "verify-compliance",
+                "checkout.stpf",
+                "--brief",
+                path,
+                "--policy",
+                "policy.json",
+                "--validators",
+                "../trust/validators.toml",
+            ])
             .output()
             .unwrap();
         assert_eq!(result.status.code(), Some(code));

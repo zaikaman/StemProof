@@ -1,5 +1,9 @@
 # Stellar Testnet deployments
 
+## Campaign smart account, 27 December 2026
+
+[Deployment, signed refusal checks and delegated payment](../acceptance/cap71-smart-account.md) cover the new executable and the account at `CCPJT6N3SCFH3SR7KJ5B5BNWRRYJCQAZOKDSPTGUHLMUJ4I46LIQ63KD`. The checkout was unchanged. Previous account instances cannot be upgraded in place.
+
 ## Unified arrangement checkout · 27 December 2026
 
 The [v4 deployment record](../../fixtures/trust/v4-deployment.json) identifies `testnet-p30-20261227-v4` at `CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ`. The [deployment transaction](https://horizon-testnet.stellar.org/transactions/164910b728cd5d3fe40b4da90928134cbb72c3649f60c5f887a2ba6d5740b1f6) is at ledger 6468392. Compare the optimized `target/v4/stemproof_arrangement_checkout.wasm` SHA-256 with `wasmHash` in that record.

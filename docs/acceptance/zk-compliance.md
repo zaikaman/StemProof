@@ -8,12 +8,12 @@ From a built checkout, disconnect the network and open `dist/verifier.html`. Exp
 
 ```powershell
 $dir = 'fixtures/compliance'
-./dist/stemproof.exe verify-compliance "$dir/studio.stpf" --brief "$dir/studio.txt"
-./dist/stemproof.exe verify-compliance "$dir/checkout.stpf" --brief "$dir/brief.txt"
-./dist/stemproof.exe verify-compliance "$dir/studio.stpf" --brief "$dir/brief.txt"
+./dist/stemproof.exe verify-compliance "$dir/studio.stpf" --brief "$dir/studio.txt" --policy fixtures/compliance/policy.json --validators fixtures/trust/validators.toml
+./dist/stemproof.exe verify-compliance "$dir/checkout.stpf" --brief "$dir/brief.txt" --policy fixtures/compliance/policy.json --validators fixtures/trust/validators.toml
+./dist/stemproof.exe verify-compliance "$dir/studio.stpf" --brief "$dir/brief.txt" --policy fixtures/compliance/policy.json --validators fixtures/trust/validators.toml
 ```
 
-The first two calls exit 0. The last deliberately exits 1. The packed SDK exposes `verifyCompliance(bytes, commitmentHex)`. WASM exposes `reviewCompliance(bytes, commitmentHex)` as JSON. CLI, WASM, the browser and SDK use the same verifier. A changed proof byte at offset 707 yields `ZK_PROOF_INVALID`. Changing key byte 4 yields `ZK_VK_UNTRUSTED`. Changing order byte 100 yields `ZK_INPUT_MISMATCH`. These are historical certificates. Replaying them requires no RPC, wallet, private opening or proving key.
+The first two calls exit 0. The last deliberately exits 1. The packed SDK exposes `verifyCompliance(bytes, commitmentHex, { policy, validators })`. WASM exposes `reviewCompliance(bytes, commitmentHex, policy, validators)` as JSON. CLI, WASM, the browser and SDK use the same verifier. A changed proof byte at offset 707 yields `ZK_PROOF_INVALID`. Changing key byte 4 yields `ZK_VK_UNTRUSTED`. Changing order byte 100 yields `ZK_INPUT_MISMATCH`. These are historical certificates. Replaying them requires no RPC, wallet, private opening or proving key.
 
 ## Testnet evidence
 

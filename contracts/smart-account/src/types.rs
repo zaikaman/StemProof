@@ -4,7 +4,7 @@ pub const ROLE_EDITOR: u32 = 0;
 pub const ROLE_SUPERVISOR_AGENT: u32 = 1;
 pub const PRIVATE_OFFER_FLAG: u32 = 1024;
 pub const MAX_CREDENTIAL_ID_BYTES: u32 = 256;
-pub const MAX_CLIENT_DATA_BYTES: usize = 1024;
+
 pub const MIN_AUTH_DATA_BYTES: u32 = 37;
 pub const WEBAUTHN_FLAG_UP: u8 = 0x01;
 
@@ -91,6 +91,7 @@ pub enum AccountSignatures {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AccountKey {
     RootPasskey,
+    RelyingParty,
     CredentialId,
     CampaignId,
     ExpiresAt,

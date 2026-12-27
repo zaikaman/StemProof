@@ -1,6 +1,7 @@
+import { reviewCompliance } from '../../../packages/privateReview.ts'
 import { useRef, useState } from 'react'
 import { IconChevronDown, IconShieldCheck } from '@stemproof/ui'
-import { initSync, reviewCompliance } from '@stemproof/generated/stemproof.js'
+import { initSync } from '@stemproof/generated/stemproof.js'
 import { loadWasmModule } from '@stemproof/wasm-source'
 import { limits } from '../../../packages/protocolLimits'
 import { ComplianceFindings } from './Findings'

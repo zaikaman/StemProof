@@ -378,6 +378,25 @@
                       "key": {
                         "vec": [
                           {
+                            "symbol": "RelyingParty"
+                          }
+                        ]
+                      },
+                      "val": {
+                        "vec": [
+                          {
+                            "bytes": "413d3b21b006a67c91c5c225c944754016dc67ac406064c43ca2be3f92f56918"
+                          },
+                          {
+                            "bytes": "29a47247f42d8589b04410a288fe9f0fb75a514838af16d34738612ffd3dee9d"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "key": {
+                        "vec": [
+                          {
                             "symbol": "RootPasskey"
                           }
                         ]

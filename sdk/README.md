@@ -2,6 +2,21 @@
 
 Use Node 24 or a modern browser module worker with WebAssembly enabled. Install the downloaded package with `npm install ./verify.tgz`. The package embeds the same Rust verifier as the workspace. It has no runtime dependencies, network requests or wallet requirement. Check the download against SHA256SUMS from a trusted release.
 
+## Verify a private payment
+
+Pass independently approved policy JSON and validator TOML as byte arrays. An opening reveals the amount to the reviewer. Keep it out of logs and redacted exports.
+
+```js
+import { verifyCompliance, verifyConfidential } from '@stemproof/verify'
+
+const trust = { policy, validators }
+const sealed = verifyConfidential(receipt, undefined, trust)
+const opened = verifyConfidential(receipt, opening, trust)
+const compliance = verifyCompliance(redacted, briefCommitment, trust)
+```
+
+Use the policy for each receipt’s deployment. The WASM exports `reviewConfidential(receipt, opening, policy, validators)` and `reviewCompliance(redacted, briefCommitment, policy, validators)` return JSON strings. The independent commitment is 64 hex digits in either case. The policy selects the network, protocol, ledger interval, checkout, confidential token, proof format and any Groth16 keys. Missing or mismatched trust inputs cannot produce a verified payment. Only an authenticated receipt without an opening returns `VIEW_KEY_MISSING`.
+
 ## Version 4 test vectors
 
 Run `node intake.mjs --vector treasury` or call `inspectVector('treasury')` in the browser example. The Developers page runs the same checks in a worker. Each result contains only `overall` and `reasons`. The exit codes match intake. A passing example says nothing about a submitted WAV.

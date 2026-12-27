@@ -1,8 +1,9 @@
+import { reviewConfidential, reviewCompliance } from '../../privateReview.ts'
 import { registerPayment } from './registerPayment.ts'
 import { markerById } from './marker.ts'
 import { Buffer } from 'buffer'
 import { Keypair, TransactionBuilder, rpc } from '@stellar/stellar-sdk'
-import { confidentialGrant, confidentialOpening, reviewConfidential, reviewCompliance } from '../../../generated/stemproof.js'
+import { confidentialGrant, confidentialOpening } from '../../../generated/stemproof.js'
 import { limits } from '../../protocolLimits.ts'
 import {
   ARRANGEMENT_V4,

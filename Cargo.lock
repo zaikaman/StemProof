@@ -2203,6 +2203,7 @@ dependencies = [
  "p256",
  "sha2 0.11.3",
  "soroban-sdk",
+ "stemproof-webauthn",
 ]
 
 [[package]]
@@ -2225,6 +2226,7 @@ dependencies = [
  "stellar-xdr",
  "stemproof-audio",
  "stemproof-package",
+ "stemproof-webauthn",
 ]
 
 [[package]]
@@ -2241,6 +2243,10 @@ dependencies = [
  "stemproof-verification",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "stemproof-webauthn"
+version = "0.1.0"
 
 [[package]]
 name = "strsim"

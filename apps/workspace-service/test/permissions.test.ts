@@ -18,7 +18,8 @@ initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
 it('restricts delivery to the current deployment and certified buyer', () => {
   for (const name of ['studio', 'zk-studio']) {
     const receipt = readFileSync('fixtures/confidential/' + name + '.conf')
-    const { payer, orderId, payee } = JSON.parse(reviewConfidential(receipt))
+    const policy = readFileSync(name === 'studio' ? 'fixtures/confidential/policy.json' : 'fixtures/confidential/zk-policy.json')
+    const { payer, orderId, payee } = JSON.parse(reviewConfidential(receipt, undefined, policy, readFileSync('fixtures/trust/validators.toml')))
     expect(confidentialRecipient(receipt, orderId, payer)).toBe(name === 'zk-studio')
     expect(confidentialRecipient(receipt, orderId, payee)).toBe(false)
     expect(confidentialRecipient(receipt, randomBytes(32).toString('hex'), payer)).toBe(false)
