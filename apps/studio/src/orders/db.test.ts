@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { Dexie } from 'dexie'
 import { describe, expect, it } from 'vitest'
-import { StudioDB } from './db'
+import { StudioDB, db, selectWorkspace, workspaceDb } from './db'
 import type { Journal } from '../catalog/payment'
 import type { PqKeyRecord } from '../../../../packages/stellar/src/pqKeys'
 import type { AgentSessionRecord, SmartAccountRecord } from '../../../../packages/stellar/src/smartAccountWallet'
@@ -113,5 +113,36 @@ describe('StudioDB Dexie v4 -> v7 migration', () => {
     expect((await upgraded.agentSessions.get('sess-1'))?.maxPerOrder).toBe('50000000')
     upgraded.close()
     await Dexie.delete(dbName)
+  })
+
+  it('defaults missing project revision during v2 -> v7 upgrade and switches workspaceDb', async () => {
+    const suffix = '-v2-upgrade-' + Math.random().toString(36).slice(2)
+    const dbName = 'stemproof-standing' + suffix
+    const legacy = new Dexie(dbName)
+    legacy.version(1).stores({ orders: 'txHash,account,created' })
+    legacy.version(2).stores({
+      projects: '&id, updatedAt, active',
+      mixVersions: '&id, projectId, [projectId+createdAt]',
+      favorites: '&stemId, addedAt',
+      collections: '&id, updatedAt',
+    })
+    await legacy.open()
+    await legacy.table('projects').put({ id: 'p-old', title: 'Old', updatedAt: 1, active: 1 })
+    legacy.close()
+
+    const upgraded = new StudioDB(suffix)
+    await upgraded.open()
+    expect((await upgraded.projects.get('p-old'))?.revision).toBe(1)
+
+    const previous = workspaceDb
+    try {
+      selectWorkspace(upgraded)
+      expect(workspaceDb).toBe(upgraded)
+    } finally {
+      selectWorkspace(previous)
+      expect(workspaceDb).toBe(db)
+      upgraded.close()
+      await Dexie.delete(dbName)
+    }
   })
 })

@@ -418,4 +418,63 @@ describe('CampaignSmartAccountDialog', () => {
     await screen.findByText('Draft')
     expect(sync.ensureDelegateSynced).not.toHaveBeenCalled()
   })
+
+  it('pauses locally on failed revocation confirmation and retries cleanly', async () => {
+    const contractId = 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S'
+    const delKey = '77'.repeat(32)
+    await db.smartAccounts.put({
+      contractId,
+      networkId: ARRANGEMENT_V4_SA.networkId,
+      ownerWallet: walletMock.account,
+      campaignId: 'camp-6',
+      credentialId: 'cred-6',
+      rootPubkeyHex: '04' + 'ab'.repeat(64),
+      asset: ARRANGEMENT_V4_SA.nativeSac,
+      assetSymbol: 'XLM',
+      budgetCap: '150000000',
+      spent: '0',
+      maxPerOrder: '100000000',
+      allowedContracts: [],
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      status: 'active',
+      delegates: [
+        {
+          id: 'del-6',
+          smartAccount: contractId,
+          delegatePubkey: delKey,
+          role: 'supervisor_agent',
+          maxPerOrder: '50000000',
+          budgetCap: '100000000',
+          spent: '0',
+          requiredRightsMask: 1,
+          humanApprovalRequiredForPrivate: true,
+          expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+          active: true,
+          nonce: 1,
+          revokedAt: null,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      createdAt: new Date().toISOString(),
+    })
+    vi.spyOn(smartAccountWallet, 'readOnChainDelegate')
+      .mockResolvedValueOnce({ active: true } as never)
+      .mockResolvedValueOnce({ active: true } as never)
+      .mockResolvedValueOnce({ active: false } as never)
+    vi.spyOn(smartAccountTx, 'submitRevokeDelegate').mockResolvedValueOnce({ txHash: 'ee'.repeat(32), ledger: 6450400 } as never)
+    vi.spyOn(catalogApi, 'authorize').mockResolvedValue({ nonceId: 'n1', signature: 'sig1' } as never)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'down' }), { status: 500 })))
+
+    render(<CampaignSmartAccountDialog campaignId="camp-6" campaignLabel="Spot F" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Passkey/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm revoke' }))
+
+    expect(await screen.findByText(/Paused locally\. Stellar has not confirmed revocation/i)).toBeTruthy()
+    expect(await screen.findByText('Paused locally')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry revocation' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm revoke' }))
+    expect(await screen.findByText(/Revocation confirmed on Stellar\. Workspace sync pending\./i)).toBeTruthy()
+  })
 })

@@ -636,36 +636,51 @@ fn multitrack_v4_inline_pq_and_edition_hybrid_fail_closed() {
             .map(|f| (f.status, f.reason.as_str()))
             .collect::<Vec<_>>()
     );
-    assert!(!valid
-        .findings
-        .iter()
-        .any(|f| f.reason.as_str() == "BAD_EDITION_SIGNATURE"));
+    assert!(
+        !valid
+            .findings
+            .iter()
+            .any(|f| f.reason.as_str() == "BAD_EDITION_SIGNATURE")
+    );
 
     // Tamper edition.hybrid pq_sig -> fail closed with BAD_EDITION_SIGNATURE.
     manifest.edition.hybrid.as_mut().unwrap().pq_sig.0[0] ^= 1;
     let tampered_sig = review_manifest(&manifest);
-    assert!(tampered_sig
-        .findings
-        .iter()
-        .any(|f| f.status == Status::Fail && f.reason.as_str() == "BAD_EDITION_SIGNATURE"));
+    assert!(
+        tampered_sig
+            .findings
+            .iter()
+            .any(|f| f.status == Status::Fail && f.reason.as_str() == "BAD_EDITION_SIGNATURE")
+    );
 
     // Tamper wallet binding sig -> fail closed with BAD_EDITION_SIGNATURE.
     manifest.edition.hybrid.as_mut().unwrap().pq_sig.0[0] ^= 1;
-    manifest.edition.hybrid.as_mut().unwrap().wallet_pq_binding_sig.0[0] ^= 1;
+    manifest
+        .edition
+        .hybrid
+        .as_mut()
+        .unwrap()
+        .wallet_pq_binding_sig
+        .0[0] ^= 1;
     let tampered_bind = review_manifest(&manifest);
-    assert!(tampered_bind
-        .findings
-        .iter()
-        .any(|f| f.status == Status::Fail && f.reason.as_str() == "BAD_EDITION_SIGNATURE"));
+    assert!(
+        tampered_bind
+            .findings
+            .iter()
+            .any(|f| f.status == Status::Fail && f.reason.as_str() == "BAD_EDITION_SIGNATURE")
+    );
 
     // Restore edition.hybrid, then verify both complete and omitted cases under pqPolicy: required_hybrid.
-    manifest.edition.hybrid.as_mut().unwrap().wallet_pq_binding_sig.0[0] ^= 1;
-    let base_policy = std::fs::read_to_string("../../fixtures/receipts/arrangement/policy.json").unwrap();
-    let required_policy = base_policy.replacen(
-        "{",
-        "{\"pqPolicy\":\"required_hybrid\",",
-        1,
-    );
+    manifest
+        .edition
+        .hybrid
+        .as_mut()
+        .unwrap()
+        .wallet_pq_binding_sig
+        .0[0] ^= 1;
+    let base_policy =
+        std::fs::read_to_string("../../fixtures/receipts/arrangement/policy.json").unwrap();
+    let required_policy = base_policy.replacen("{", "{\"pqPolicy\":\"required_hybrid\",", 1);
     let validators = std::fs::read("../../fixtures/trust/validators.toml").unwrap();
     let review_required = |m: &Manifest| {
         let m_bytes = serde_json::to_vec(m).unwrap();
@@ -687,10 +702,12 @@ fn multitrack_v4_inline_pq_and_edition_hybrid_fail_closed() {
             .count(),
         2
     );
-    assert!(!complete_required
-        .findings
-        .iter()
-        .any(|f| f.reason.as_str() == "PQ_MISSING" || f.reason.as_str() == "PQ_MISMATCH"));
+    assert!(
+        !complete_required
+            .findings
+            .iter()
+            .any(|f| f.reason.as_str() == "PQ_MISSING" || f.reason.as_str() == "PQ_MISMATCH")
+    );
 
     let ed_hybrid = manifest.edition.hybrid.take();
     let omitted_required = review_required(&manifest);

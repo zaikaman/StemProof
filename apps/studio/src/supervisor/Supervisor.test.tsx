@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   hasDelegateKey: vi.fn(),
   isContractAllowed: vi.fn(),
   submitDelegatedCheckoutV4: vi.fn(),
+  registerPayment: vi.fn(async () => {}),
   fetchV4SaOfferings: vi.fn(),
   procureStemWithX402: vi.fn(),
   loadStems: vi.fn(),
@@ -85,6 +86,9 @@ vi.mock('./selection', () => ({
 }))
 vi.mock('../../../../packages/stellar/src/delegateKeystore', () => ({
   hasDelegateKey: mocks.hasDelegateKey,
+}))
+vi.mock('../../../../packages/stellar/src/registerPayment', () => ({
+  registerPayment: mocks.registerPayment,
 }))
 vi.mock('../../../../packages/stellar/src/smartAccountTx', () => ({
   computeV4SaOrderDigest: () => '11'.repeat(32),
@@ -1041,8 +1045,16 @@ describe('Supervisor', () => {
       }
       return new Response(JSON.stringify({ procurements: [] }), { status: 200 })
     })
+    mocks.submitDelegatedCheckoutV4.mockImplementationOnce(async (_wallet: unknown, params: { journal?: { register: (h: string) => Promise<void>; beforeSend: (h: string) => Promise<void>; rejected: (h: string) => Promise<void> } }) => {
+      const txHash = 'cc'.repeat(32)
+      await params.journal?.beforeSend(txHash)
+      await params.journal?.register(txHash)
+      await params.journal?.rejected(txHash)
+      return { txHash, ledger: 42 }
+    })
     await buy()
     await waitFor(() => expect(mocks.submitDelegatedCheckoutV4).toHaveBeenCalled())
+    expect(mocks.registerPayment).toHaveBeenCalled()
     await waitFor(() => expect(location.hash).toBe('#library'))
 
     // loadStems error alert
