@@ -9,22 +9,17 @@ stellar contract build --locked --optimize --manifest-path contracts/checkout/Ca
 $spec = stellar contract info interface --wasm $wasm --output json | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 $expected = Get-Content contracts/checkout/abi.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 if ($spec -cne $expected) { throw 'Checkout v2 ABI drift' }
-stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features zk-compliance --out-dir target/zk-compliance
-if ($LASTEXITCODE) { throw "Compliance contract build failed" }
-$zkPin = node --input-type=module -e "import { complianceProfile } from './packages/stellar/src/deployment.ts'; console.log(complianceProfile.deploymentWasmHash)"
-if ((Get-FileHash target/zk-compliance/stemproof_arrangement_checkout.wasm).Hash -ne $zkPin) { throw "Compliance checkout differs from Testnet deployment" }
-# The confidential epoch has a separate token constructor and no plaintext asset allowlist.
-stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features confidential --out-dir target/confidential
-$confPin = node --input-type=module -e "import { confidentialProfile } from './packages/stellar/src/deployment.ts'; console.log(confidentialProfile.deploymentWasmHash)"
-if ((Get-FileHash target/confidential/stemproof_arrangement_checkout.wasm).Hash -ne $confPin) { throw 'Confidential checkout differs from Testnet deployment' }
-# Candidate artifact. The prior four-argument PQ deployment keeps its own immutable pin.
+# Single frozen upgradeable v4 ABI (PQ hybrid, multi-asset, CAP-84 mux,
+# smart-account payers, confidential mode 1, ZK compliance mode 2, and fleet upgrades).
+# Historical v4 epoch WASMs remain verifiable at their deployment commits.
 # Build before the plain historical arrangement contract so target/wasm32v1-none/release keeps its 1-arg WASM.
-stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features v4-pq --out-dir target/v4-assets
-$v4 = 'target/v4-assets/stemproof_arrangement_checkout.wasm'
-if ((Get-FileHash $v4).Hash -ne 'b01ea4f9c650f3d72c2c12eb458e9cf80f2b1c80157262c4e8a49a1e1aebb70b') { throw 'Multi-asset v4 WASM drift' }
+stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features v4 --out-dir target/v4
+$v4 = 'target/v4/stemproof_arrangement_checkout.wasm'
+$v4Pin = node --input-type=module -e "import { V4_UNIFIED_WASM } from './packages/stellar/src/deployment.ts'; console.log(V4_UNIFIED_WASM)"
+if ((Get-FileHash $v4).Hash -ne $v4Pin) { throw 'Unified v4 WASM drift' }
 $v4Spec = stellar contract info interface --wasm $v4 --output json | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
 $v4Expected = Get-Content contracts/arrangement/abi-v4.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
-if ($v4Spec -cne $v4Expected) { throw 'Multi-asset v4 ABI drift' }
+if ($v4Spec -cne $v4Expected) { throw 'Unified v4 ABI drift' }
 stellar contract bindings typescript --wasm $v4 --output-dir target/v4-ts --overwrite
 $v4Source = (Get-Content target/v4-ts/src/index.ts -Raw).Replace('constructor(public readonly options:', 'constructor(options:')
 $v4Source = $v4Source -creplace '(?m)^  (ClientOptions as ContractClientOptions|MethodOptions|Result),','  type $1,'

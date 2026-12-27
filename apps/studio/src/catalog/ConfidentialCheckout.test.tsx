@@ -8,7 +8,7 @@ import { Keypair, type PayoutWallet } from '@stemproof/stellar'
 import * as confidential from '../../../../packages/stellar/src/confidential'
 import * as marker from '../../../../packages/stellar/src/marker'
 const { collectConfidential, payConfidential, receiptSlot } = confidential
-import { complianceProfile } from '../../../../packages/stellar/src/deployment'
+import { complianceProfile, HISTORICAL_CONFIDENTIAL } from '../../../../packages/stellar/src/deployment'
 import { privateLicense, type Permission } from '../../../../packages/stellar/src/permission'
 import { ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
 import { ConfidentialCheckout } from './ConfidentialCheckout'
@@ -27,6 +27,7 @@ const purchase = JSON.parse(receipt.subarray(20, start).toString())
 const transfer = receipt.subarray(start, end)
 const bundle = receipt.subarray(end)
 const slot = receiptSlot(orderId)
+const historicalSlot = receiptSlot(orderId, HISTORICAL_CONFIDENTIAL)
 const record = JSON.stringify({ hash: tx, transfer: transfer.toString('base64') })
 const wallet = { account: payer, signContractTx: async () => { throw Error('Signing disabled in offline review') } } as unknown as PayoutWallet
 const hash = () => randomBytes(32).toString('hex')
@@ -42,15 +43,16 @@ function select(label: RegExp, data: File | undefined) {
 afterEach(() => {
   cleanup()
   localStorage.removeItem(slot)
+  localStorage.removeItem(historicalSlot)
   vi.restoreAllMocks()
 })
 
 it('recovers the exact certified receipt and refuses a different transaction or missing evidence', async () => {
   const recover = () => collectConfidential(purchase)
   await expect(recover()).rejects.toThrow('No saved')
-  localStorage.setItem(slot, '{}')
+  localStorage.setItem(historicalSlot, '{}')
   await expect(recover()).rejects.toThrow('Invalid saved')
-  localStorage.setItem(slot, record)
+  localStorage.setItem(historicalSlot, record)
   const network = vi.spyOn(globalThis, 'fetch')
   network.mockResolvedValueOnce(new Response(null, { status: 503 }))
   await expect(recover()).rejects.toThrow('register')
@@ -61,10 +63,10 @@ it('recovers the exact certified receipt and refuses a different transaction or 
   await expect(recover()).rejects.toThrow('certificate')
   available().mockResolvedValueOnce(new Response(new Uint8Array(bundle)))
   expect(Buffer.from((await recover())!)).toEqual(receipt)
-  localStorage.setItem(slot, record.replace(tx, hash()))
+  localStorage.setItem(historicalSlot, record.replace(tx, hash()))
   available().mockResolvedValueOnce(new Response(new Uint8Array(bundle)))
   await expect(recover()).rejects.toThrow('does not match')
-  expect(localStorage.getItem(slot)).not.toContain(opening.toString('base64'))
+  expect(localStorage.getItem(historicalSlot)).not.toContain(opening.toString('base64'))
 })
 
 it('stops before signing on wallet, price, duplicate submission or collector errors', async () => {
@@ -73,15 +75,15 @@ it('stops before signing on wallet, price, duplicate submission or collector err
   await expect(pay({ ...wallet, account: payee })).rejects.toThrow('buyer')
   await expect(pay({ account: payer } as PayoutWallet)).rejects.toThrow('buyer')
   await expect(pay(wallet, '1')).rejects.toThrow('opening')
-  localStorage.setItem(slot, record)
+  localStorage.setItem(historicalSlot, record)
   await expect(pay()).rejects.toThrow('saved transaction')
-  localStorage.removeItem(slot)
+  localStorage.removeItem(historicalSlot)
   const network = vi.spyOn(globalThis, 'fetch')
   for (const response of [new Response(null, { status: 500 }), Response.json({ ready: false })]) {
     network.mockResolvedValueOnce(response)
     await expect(pay()).rejects.toThrow('unavailable')
   }
-  expect(localStorage.getItem(slot)).toBeNull()
+  expect(localStorage.getItem(historicalSlot)).toBeNull()
 })
 
 function signedOffer(extra?: { floor?: string; useTime?: string }) {

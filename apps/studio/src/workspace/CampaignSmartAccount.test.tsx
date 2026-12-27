@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { ARRANGEMENT_V4_SA } from '../../../../packages/stellar/src/deployment'
+import { CATALOG } from '../../../../packages/stellar/src/deployment'
 import * as smartAccountWallet from '../../../../packages/stellar/src/smartAccountWallet'
 import * as smartAccountTx from '../../../../packages/stellar/src/smartAccountTx'
 import * as delegateKeystore from '../../../../packages/stellar/src/delegateKeystore'
@@ -78,7 +78,7 @@ describe('CampaignSmartAccountDialog', () => {
     if (capInputs[0]) fireEvent.change(capInputs[0], { target: { value: '20' } })
     const maxInputs = screen.getAllByDisplayValue('10')
     if (maxInputs[0]) fireEvent.change(maxInputs[0], { target: { value: '12' } })
-    fireEvent.change(screen.getByDisplayValue(ARRANGEMENT_V4_SA.checkout), { target: { value: ARRANGEMENT_V4_SA.checkout } })
+    fireEvent.change(screen.getByDisplayValue(CATALOG.checkout), { target: { value: CATALOG.checkout } })
     fireEvent.click(deployBtn)
     await waitFor(() => expect(smartAccountTx.submitDeploySmartAccount).toHaveBeenCalled())
   })
@@ -87,12 +87,12 @@ describe('CampaignSmartAccountDialog', () => {
     const contractId = 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S'
     await db.smartAccounts.put({
       contractId,
-      networkId: ARRANGEMENT_V4_SA.networkId,
+      networkId: CATALOG.networkId,
       ownerWallet: walletMock.account,
       campaignId: 'camp-1',
       credentialId: 'cred-1',
       rootPubkeyHex: '04' + 'ab'.repeat(64),
-      asset: ARRANGEMENT_V4_SA.nativeSac,
+      asset: CATALOG.nativeSac,
       assetSymbol: 'XLM',
       budgetCap: '150000000',
       spent: '0',
@@ -195,7 +195,7 @@ describe('CampaignSmartAccountDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm revoke' }))
     await screen.findByText(/Stellar has not confirmed/)
     expect(delegateKeystore.deleteDelegateKey).not.toHaveBeenCalled()
-    const live = await smartAccountWallet.readOnChainDelegate(contractId, '22'.repeat(32), ARRANGEMENT_V4_SA)
+    const live = await smartAccountWallet.readOnChainDelegate(contractId, '22'.repeat(32), CATALOG)
     vi.mocked(smartAccountWallet.readOnChainDelegate).mockResolvedValue({ ...live!, active: false })
     fireEvent.click(screen.getByRole('button', { name: 'Retry revocation' }))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm revoke' }))
@@ -242,12 +242,12 @@ describe('CampaignSmartAccountDialog', () => {
     const contractId = 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S'
     await db.smartAccounts.put({
       contractId,
-      networkId: ARRANGEMENT_V4_SA.networkId,
+      networkId: CATALOG.networkId,
       ownerWallet: walletMock.account,
       campaignId: 'camp-3',
       credentialId: 'cred-3',
       rootPubkeyHex: '04' + 'ab'.repeat(64),
-      asset: ARRANGEMENT_V4_SA.nativeSac,
+      asset: CATALOG.nativeSac,
       assetSymbol: 'XLM',
       budgetCap: '150000000',
       spent: '0',
@@ -294,8 +294,8 @@ describe('CampaignSmartAccountDialog', () => {
     fireEvent.change(capInput, { target: { value: '15' } })
     const expInput = document.querySelector<HTMLInputElement>('input[type="datetime-local"]')
     if (expInput) fireEvent.change(expInput, { target: { value: '2027-05-01T00:00' } })
-    const allowInput = screen.getByDisplayValue(ARRANGEMENT_V4_SA.checkout)
-    fireEvent.change(allowInput, { target: { value: ARRANGEMENT_V4_SA.checkout } })
+    const allowInput = screen.getByDisplayValue(CATALOG.checkout)
+    fireEvent.change(allowInput, { target: { value: CATALOG.checkout } })
     fireEvent.click(screen.getByRole('button', { name: /Deploy on Testnet/i }))
     expect(await screen.findByText(/Deploy failed on RPC/i)).toBeTruthy()
   })
@@ -328,12 +328,12 @@ describe('CampaignSmartAccountDialog', () => {
     const contractId = 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S'
     await db.smartAccounts.put({
       contractId,
-      networkId: ARRANGEMENT_V4_SA.networkId,
+      networkId: CATALOG.networkId,
       ownerWallet: walletMock.account,
       campaignId: 'camp-3',
       credentialId: 'cred-3',
       rootPubkeyHex: '04' + 'ab'.repeat(64),
-      asset: ARRANGEMENT_V4_SA.nativeSac,
+      asset: CATALOG.nativeSac,
       assetSymbol: 'XLM',
       budgetCap: '150000000',
       spent: '0',
@@ -364,12 +364,12 @@ describe('CampaignSmartAccountDialog', () => {
     const contractId = 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S'
     await db.smartAccounts.put({
       contractId,
-      networkId: ARRANGEMENT_V4_SA.networkId,
+      networkId: CATALOG.networkId,
       ownerWallet: walletMock.account,
       campaignId: 'camp-5',
       credentialId: 'cred-5',
       rootPubkeyHex: '04' + 'ab'.repeat(64),
-      asset: ARRANGEMENT_V4_SA.nativeSac,
+      asset: CATALOG.nativeSac,
       assetSymbol: 'XLM',
       budgetCap: '150000000',
       spent: '0',
@@ -424,12 +424,12 @@ describe('CampaignSmartAccountDialog', () => {
     const delKey = '77'.repeat(32)
     await db.smartAccounts.put({
       contractId,
-      networkId: ARRANGEMENT_V4_SA.networkId,
+      networkId: CATALOG.networkId,
       ownerWallet: walletMock.account,
       campaignId: 'camp-6',
       credentialId: 'cred-6',
       rootPubkeyHex: '04' + 'ab'.repeat(64),
-      asset: ARRANGEMENT_V4_SA.nativeSac,
+      asset: CATALOG.nativeSac,
       assetSymbol: 'XLM',
       budgetCap: '150000000',
       spent: '0',

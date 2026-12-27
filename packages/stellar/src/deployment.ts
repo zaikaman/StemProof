@@ -1,3 +1,4 @@
+import { TESTNET_ASSETS, TESTNET_USDC, TESTNET_XLM } from './assets.ts'
 import { TESTNET_IDENTITY, TESTNET_RPC } from './identity.ts'
 
 export const TESTNET = Object.freeze({
@@ -21,6 +22,12 @@ export const HISTORICAL_ARRANGEMENT = Object.freeze({
 
 export const V4_PQ_WASM = '64872179b7aec3ba3eb22dd1a23eadd9caff2d314c02d7f018b34ea199d33f00'
 export const V4_SA_WASM = '26e797af65ec1521cadd3ad3bf980a9053b0d20ce677fd898c00bd3248fe92f2'
+// Single frozen upgradeable v4 ABI (contracts/arrangement --features v4).
+// Combines PQ hybrid, multi-asset, CAP-84 mux, smart-account payers,
+// confidential mode 1, ZK compliance mode 2 (multi-VK), and CAP-85/86 upgrades.
+export const V4_UNIFIED_WASM = '88c94ea22e54eed12efaff605e7ac0c49fd7d917258c8700ceb61dac66e60449'
+export const ZK_CONFIDENTIAL_ASSET = 'CDUIFLPIHGEYN2YUCOW6L63XELRJ5QF2IDTBYG6K4EZYE5KTWLVUP4QZ'
+export const COMPLIANCE_VK_HASH = '06e2a542666a70fb520496399ba67deaa847f6cf1e53f554f045da3549448dcc'
 
 export const ARRANGEMENT = Object.freeze({
   ...TESTNET,
@@ -35,7 +42,7 @@ export const ARRANGEMENT = Object.freeze({
 export const ARRANGEMENT_V4_PQ = Object.freeze({
   ...TESTNET,
   family: 'arrangement', manifestVersion: 4, minLicenses: 1, maxLicenses: 16, grantedFlags: 1023,
-  allowedFlags: 2047, privateOffers: true, pqHybrid: true, status: 'active',
+  allowedFlags: 2047, privateOffers: true, pqHybrid: true, status: 'recovery-only',
   epoch: 'testnet-p30-20261226-v4-pq',
   checkout: 'CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K',
   deploymentWasmHash: V4_PQ_WASM,
@@ -68,33 +75,71 @@ export const ARRANGEMENT_V4_SA = Object.freeze({
   checkout: 'CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V',
   deploymentWasmHash: V4_SA_WASM,
   firstLedger: 6448900,
+  status: 'recovery-only',
   multiAsset: true,
   smartAccountPayer: true,
 })
 
-// One public catalog for wallet and delegated purchases. The single-recording
-// confidential deployments are settlement modes for separately approved offers.
-export const CATALOG = ARRANGEMENT_V4_SA
-
-export const confidentialProfile = Object.freeze({
+export const HISTORICAL_CONFIDENTIAL = Object.freeze({
   ...ARRANGEMENT_V4_PQ,
   firstLedger: 6456311,
   maxLicenses: 1,
+  status: 'recovery-only',
   epoch: 'testnet-p30-20261227-zk-confidential',
   checkout: 'CCXCWODGGUFHJMBGWBSRUGWXDE7EZWWIIMLPGRJEAIMWDKJ5W5SL4YBK',
-  assetContract: 'CDUIFLPIHGEYN2YUCOW6L63XELRJ5QF2IDTBYG6K4EZYE5KTWLVUP4QZ',
+  assetContract: ZK_CONFIDENTIAL_ASSET,
   deploymentWasmHash: 'f18c6cf78fb758645b79c981b3bb0c7d4ac54da1d6ad0bfc879ed832d51f348f',
 })
 
-export const complianceProfile = Object.freeze({
-  ...confidentialProfile,
+export const HISTORICAL_COMPLIANCE = Object.freeze({
+  ...HISTORICAL_CONFIDENTIAL,
   firstLedger: 6457868,
+  status: 'recovery-only',
   epoch: 'testnet-p30-20261227-compliance',
   checkout: 'CATWQBQ4RZPFKSDQYJHZRY2Z5LVYKIIDOI3UERZFLQBQVB75RQ2G2EGK',
   deploymentWasmHash: '509a724bb838c30119ca5bd873ee4ac0c415411540bf82ced0ec833ff96cdf92',
 })
 
-export const DEPLOYMENTS = Object.freeze([TESTNET, HISTORICAL_ARRANGEMENT, ARRANGEMENT, ARRANGEMENT_V4_PQ, HISTORICAL_ARRANGEMENT_ASSETS, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_SA, confidentialProfile, complianceProfile] as const)
+// Single live upgradeable v4 Testnet deployment (2-of-2 Governance):
+// unifies PQ hybrid, USDC/CAP-84 mux, smart-account payers, ERC-7984 confidential
+// mode 1, ZK compliance mode 2 (multi-VK registry), and CAP-85/86 migrate_fleet.
+export const ARRANGEMENT_V4 = Object.freeze({
+  ...ARRANGEMENT_V4_PQ,
+  epoch: 'testnet-p30-20261227-v4',
+  checkout: 'CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ',
+  deploymentWasmHash: V4_UNIFIED_WASM,
+  firstLedger: 6468392,
+  status: 'active',
+  multiAsset: true,
+  smartAccountPayer: true,
+  confidential: true,
+  zkCompliance: true,
+  upgradeable: true,
+  assetContract: ZK_CONFIDENTIAL_ASSET,
+  allowedAssets: Object.freeze([TESTNET_XLM.contractId, TESTNET_USDC.contractId]),
+  confidentialAssets: Object.freeze([ZK_CONFIDENTIAL_ASSET]),
+  zkVkHash: COMPLIANCE_VK_HASH,
+})
+
+// Keep a single active public catalog, confidential, and ZK compliance contract.
+export const CATALOG = ARRANGEMENT_V4
+export const confidentialProfile = ARRANGEMENT_V4
+export const complianceProfile = ARRANGEMENT_V4
+
+export { TESTNET_ASSETS }
+
+export const DEPLOYMENTS = Object.freeze([
+  TESTNET,
+  HISTORICAL_ARRANGEMENT,
+  ARRANGEMENT,
+  ARRANGEMENT_V4_PQ,
+  HISTORICAL_ARRANGEMENT_ASSETS,
+  ARRANGEMENT_ASSETS,
+  ARRANGEMENT_V4_SA,
+  HISTORICAL_CONFIDENTIAL,
+  HISTORICAL_COMPLIANCE,
+  ARRANGEMENT_V4,
+] as const)
 export type Profile = (typeof DEPLOYMENTS)[number]
 
 export function arrangementProfile(epoch: string) {

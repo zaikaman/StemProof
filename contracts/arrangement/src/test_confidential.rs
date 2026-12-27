@@ -37,7 +37,7 @@ fn confidential_private_only_no_plaintext_or_fallback() {
     e.as_contract(&f.id, || {
         e.storage()
             .instance()
-            .set(&soroban_sdk::symbol_short!("conf"), &f.asset)
+            .set(&Key::ConfidentialAsset(f.asset.clone()), &true)
     });
     assert_eq!(pay(x.clone()), Err(Ok(Error::InvalidItems)));
     x.allowed_flags |= 1024;
@@ -153,12 +153,28 @@ pub(super) fn replay(data: &[u8], zk: Option<&[u8]>) {
     };
     e.ledger().set_network_id(b(&p["networkId"]).to_array());
     e.ledger().set_timestamp(x.valid_from);
-    e.register_at(&id, Checkout, (&addr(&p["nativeSac"]), &asset));
-    e.as_contract(&id, || {
-        e.storage()
-            .instance()
-            .set(&soroban_sdk::symbol_short!("conf"), &asset);
-    });
+    let native = addr(&p["nativeSac"]);
+    let second_admin = Address::from_payload(
+        &e,
+        soroban_sdk::address_payload::AddressPayload::AccountIdPublicKeyEd25519(
+            BytesN::from_array(&e, &[1; 32]),
+        ),
+    );
+    let admin = if zk.is_some() {
+        Some(FleetAdmin::Governance(payer.clone(), second_admin))
+    } else {
+        None
+    };
+    e.register_at(
+        &id,
+        Checkout,
+        (
+            &native,
+            &soroban_sdk::vec![&e, native.clone()],
+            &soroban_sdk::vec![&e, asset.clone()],
+            admin,
+        ),
+    );
     e.mock_all_auths();
     let items = soroban_sdk::vec![&e, x.clone()];
     let transfer = Bytes::from_slice(&e, &data[start..end]);
@@ -189,7 +205,6 @@ pub(super) fn replay(data: &[u8], zk: Option<&[u8]>) {
             Err(Ok(Error::ZkInputMismatch))
         );
         assert_eq!(submit(&items), Err(Ok(Error::ZkVkNotFound)));
-        e.as_contract(&id, || e.storage().instance().set(&Key::FleetAdmin, &payer));
         client.register_zk_vk(&Bytes::from_slice(
             &e,
             include_bytes!("../../../circuits/private-terms/vk.bin"),

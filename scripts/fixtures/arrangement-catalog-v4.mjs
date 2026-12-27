@@ -445,7 +445,7 @@ if (setupWallets) {
   process.exit(0)
 }
 
-// 3. Sign all v4 grants directly against CATALOG (ARRANGEMENT_V4_SA) and verify every entry.
+// 3. Sign all v4 grants directly against CATALOG (ARRANGEMENT_V4) and verify every entry.
 const signed = []
 const sources = new Set()
 for (const spec of SPECS) {

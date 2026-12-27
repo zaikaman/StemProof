@@ -1,16 +1,16 @@
 #![cfg_attr(target_family = "wasm", no_std)]
 #![allow(clippy::too_many_arguments)]
 use soroban_sdk::{Address, BytesN, Env, Vec, contract, contractevent, contractimpl};
-#[cfg(any(test, feature = "v4-pq"))]
+#[cfg(any(test, feature = "v4"))]
 mod assets;
-#[cfg(any(test, feature = "confidential"))]
+#[cfg(any(test, feature = "v4"))]
 mod confidential;
 mod hash;
-#[cfg(feature = "fleet")]
+#[cfg(any(test, feature = "v4"))]
 mod migrate;
-#[cfg(feature = "fleet")]
+#[cfg(any(test, feature = "v4"))]
 pub use migrate::FleetAdmin;
-#[cfg(any(test, feature = "v4-pq"))]
+#[cfg(any(test, feature = "v4"))]
 mod pq_registry;
 #[path = "../../checkout/src/settle.rs"]
 mod settle;
@@ -18,23 +18,25 @@ mod settle;
 mod test_assets;
 #[cfg(test)]
 mod test_confidential;
-#[cfg(all(test, feature = "fleet"))]
+#[cfg(test)]
 mod test_migrate;
 #[cfg(test)]
 mod test_zk;
-#[cfg(not(any(test, feature = "v4-pq")))]
+#[cfg(not(any(test, feature = "v4")))]
 #[path = "../../checkout/src/types.rs"]
 mod types;
-#[cfg(any(test, feature = "v4-pq"))]
+#[cfg(any(test, feature = "v4"))]
 #[path = "types_v4.rs"]
 mod types;
 mod validate;
-#[cfg(any(test, feature = "zk-compliance"))]
+#[cfg(any(test, feature = "v4"))]
 mod zk;
-#[cfg(any(test, feature = "v4-pq"))]
+#[cfg(any(test, feature = "v4"))]
 pub use pq_registry::{PqKeyRegistered, StandingItemV4};
 use types::Key;
 pub use types::{Error, Marker, StandingItem};
+#[cfg(any(test, feature = "v4"))]
+pub use zk::ZkVkRegistered;
 #[contract]
 pub struct Checkout;
 #[contractevent(data_format = "single-value")]
@@ -45,91 +47,23 @@ pub struct Settled {
 }
 #[contractimpl]
 impl Checkout {
-    #[cfg(all(feature = "zk-compliance", not(test), not(feature = "fleet")))]
+    #[cfg(any(test, feature = "v4"))]
     pub fn __constructor(
         e: Env,
         native_sac: Address,
-        token: Address,
-        admin: Address,
-    ) -> Result<(), Error> {
-        hash::contract_id(&native_sac)?;
-        hash::contract_id(&token)?;
-        if token == native_sac
-            || e.ledger().network_id()
-                != e.crypto()
-                    .sha256(&soroban_sdk::Bytes::from_slice(
-                        &e,
-                        b"Test SDF Network ; September 2015",
-                    ))
-                    .to_bytes()
-        {
-            return Err(Error::AssetNotAllowed);
-        }
-        let store = e.storage().instance();
-        store.set(&Key::FleetAdmin, &admin);
-        store.set(&soroban_sdk::symbol_short!("conf"), &token);
-        Ok(())
-    }
-    #[cfg(any(test, feature = "zk-compliance"))]
-    pub fn register_zk_vk(e: Env, vk: soroban_sdk::Bytes) -> Result<BytesN<32>, Error> {
-        zk::register(&e, vk)
-    }
-    #[cfg(all(
-        feature = "confidential",
-        not(test),
-        not(feature = "zk-compliance"),
-        not(feature = "fleet")
-    ))]
-    pub fn __constructor(e: Env, native_sac: Address, token: Address) -> Result<(), Error> {
-        hash::contract_id(&native_sac)?;
-        hash::contract_id(&token)?;
-        if token == native_sac
-            || e.ledger().network_id()
-                != BytesN::from_array(
-                    &e,
-                    &[
-                        0xce, 0xe0, 0x30, 0x2d, 0x59, 0x84, 0x4d, 0x32, 0xbd, 0xca, 0x91, 0x5c,
-                        0x82, 0x03, 0xdd, 0x44, 0xb3, 0x3f, 0xbb, 0x7e, 0xdc, 0x19, 0x05, 0x1e,
-                        0xa3, 0x7a, 0xbe, 0xdf, 0x28, 0xec, 0xd4, 0x72,
-                    ],
-                )
-        {
-            return Err(Error::AssetNotAllowed);
-        }
-        let store = e.storage().instance();
-        store.set(&Key::Native, &native_sac);
-        store.set(&soroban_sdk::symbol_short!("conf"), &token);
-        Ok(())
-    }
-    #[cfg(all(feature = "fleet", not(test)))]
-    pub fn __constructor(
-        e: Env,
-        native_sac: Address,
-        usdc_sac: Address,
+        allowed_assets: Vec<Address>,
+        confidential_assets: Vec<Address>,
         fleet_admin: Option<FleetAdmin>,
     ) -> Result<(), Error> {
-        migrate::initialize(&e, native_sac, usdc_sac, fleet_admin)
-    }
-    #[cfg(any(
-        test,
-        all(
-            feature = "v4-pq",
-            not(any(feature = "confidential", feature = "fleet"))
+        migrate::initialize(
+            &e,
+            native_sac,
+            allowed_assets,
+            confidential_assets,
+            fleet_admin,
         )
-    ))]
-    pub fn __constructor(e: Env, native_sac: Address, usdc_sac: Address) -> Result<(), Error> {
-        hash::contract_id(&native_sac)?;
-        hash::contract_id(&usdc_sac)?;
-        if native_sac == usdc_sac {
-            return Err(Error::AssetNotAllowed);
-        }
-        let store = e.storage().instance();
-        store.set(&Key::Native, &native_sac);
-        store.set(&Key::AllowedAsset(native_sac), &true);
-        store.set(&Key::AllowedAsset(usdc_sac), &true);
-        Ok(())
     }
-    #[cfg(not(any(test, feature = "v4-pq")))]
+    #[cfg(not(any(test, feature = "v4")))]
     pub fn __constructor(e: Env, native_sac: Address) -> Result<(), Error> {
         hash::contract_id(&native_sac)?;
         e.storage().instance().set(&Key::Native, &native_sac);
@@ -138,19 +72,23 @@ impl Checkout {
     pub fn settled(e: Env, payer: Address, order_id: BytesN<32>) -> Option<Marker> {
         e.storage().persistent().get(&Key::Order(payer, order_id))
     }
-    #[cfg(feature = "fleet")]
+    #[cfg(any(test, feature = "v4"))]
+    pub fn register_zk_vk(e: Env, vk: soroban_sdk::Bytes) -> Result<BytesN<32>, Error> {
+        zk::register(&e, vk)
+    }
+    #[cfg(any(test, feature = "v4"))]
     pub fn schema_version(e: Env) -> Result<u32, Error> {
         migrate::version(&e)
     }
-    #[cfg(feature = "fleet")]
+    #[cfg(any(test, feature = "v4"))]
     pub fn fleet_members(e: Env) -> Vec<Address> {
         migrate::members(&e)
     }
-    #[cfg(feature = "fleet")]
+    #[cfg(any(test, feature = "v4"))]
     pub fn advance_schema(e: Env, expected: u32, target: BytesN<32>) -> Result<u32, Error> {
         migrate::advance(&e, expected, target)
     }
-    #[cfg(feature = "fleet")]
+    #[cfg(any(test, feature = "v4"))]
     pub fn migrate_fleet(
         e: Env,
         target_wasm_hash: BytesN<32>,
@@ -158,7 +96,7 @@ impl Checkout {
     ) -> Result<u32, Error> {
         migrate::upgrade(&e, target_wasm_hash, migration_data)
     }
-    #[cfg(any(test, feature = "v4-pq"))]
+    #[cfg(any(test, feature = "v4"))]
     pub fn register_pq_key(
         e: Env,
         owner: Address,
@@ -167,7 +105,7 @@ impl Checkout {
     ) -> Result<BytesN<32>, Error> {
         pq_registry::register(&e, owner, pk, pop_sig)
     }
-    #[cfg(any(test, feature = "v4-pq"))]
+    #[cfg(any(test, feature = "v4"))]
     pub fn get_pq_key(e: Env, owner: Address, key_id: BytesN<32>) -> Option<BytesN<1312>> {
         pq_registry::get(&e, &owner, &key_id)
     }
@@ -183,7 +121,7 @@ impl Checkout {
             .instance()
             .get(&Key::Native)
             .ok_or(Error::InvalidItems)?;
-        #[cfg(any(test, feature = "v4-pq"))]
+        #[cfg(any(test, feature = "v4"))]
         for item in items.iter() {
             hash::account(&item.payee)?;
         }
@@ -199,7 +137,7 @@ impl Checkout {
         .publish(&e);
         Ok(digest)
     }
-    #[cfg(any(test, feature = "v4-pq"))]
+    #[cfg(any(test, feature = "v4"))]
     pub fn checkout_v4(
         e: Env,
         payer: Address,
@@ -212,15 +150,37 @@ impl Checkout {
         zk_proof: Option<soroban_sdk::Bytes>,
     ) -> Result<BytesN<32>, Error> {
         payer.require_auth();
-        #[cfg(any(test, feature = "zk-compliance"))]
-        if settlement_mode == 2 {
-            let proof = zk_proof.ok_or(Error::ZkInputMismatch)?;
-            let data = confidential_payload
-                .as_ref()
-                .ok_or(Error::ConfidentialProofInvalid)?;
-            let item = validate::confidential(&e, &payer, &order_id, &items, data)?;
-            zk::verify(&e, &payer, &order_id, &asset, &item, data, &proof)?;
-            return confidential::checkout(
+        match settlement_mode {
+            0 => {
+                if !e
+                    .storage()
+                    .instance()
+                    .has(&Key::AllowedAsset(asset.clone()))
+                {
+                    return Err(Error::AssetNotAllowed);
+                }
+                if confidential_payload.is_some() || zk_proof.is_some() {
+                    return Err(Error::InvalidItems);
+                }
+                validate::items_v4(&e, &payer, &items)?;
+                validate::grants_v4(&e, &asset, &payer, &items, &inline_pq_keys)?;
+                let digest = hash::order_v4_mode(&e, &asset, &payer, &order_id, &items, 0)?;
+                pq_registry::pay_v4(&e, &asset, &payer, &order_id, &digest, &items)?;
+                let mut payee_mux_ids = Vec::new(&e);
+                for item in items.iter() {
+                    payee_mux_ids.push_back(item.payee_mux_id);
+                }
+                assets::SettledV4 {
+                    asset,
+                    settlement_mode,
+                    payee_mux_ids,
+                    order_id,
+                    digest: digest.clone(),
+                }
+                .publish(&e);
+                Ok(digest)
+            }
+            1 => confidential::checkout(
                 &e,
                 &payer,
                 &order_id,
@@ -228,50 +188,34 @@ impl Checkout {
                 &items,
                 &inline_pq_keys,
                 confidential_payload,
-                2,
-            );
-        }
-        #[cfg(all(not(feature = "zk-compliance"), any(test, feature = "confidential")))]
-        if settlement_mode == 1 && zk_proof.is_none() {
-            return confidential::checkout(
-                &e,
-                &payer,
-                &order_id,
-                &asset,
-                &items,
-                &inline_pq_keys,
-                confidential_payload,
-                #[cfg(test)]
+                zk_proof,
                 1,
-            );
+            ),
+            2 => {
+                if !e
+                    .storage()
+                    .instance()
+                    .has(&Key::ConfidentialAsset(asset.clone()))
+                {
+                    return Err(Error::AssetNotAllowed);
+                }
+                if zk_proof.is_none() {
+                    return Err(Error::ZkInputMismatch);
+                }
+                confidential::checkout(
+                    &e,
+                    &payer,
+                    &order_id,
+                    &asset,
+                    &items,
+                    &inline_pq_keys,
+                    confidential_payload,
+                    zk_proof,
+                    2,
+                )
+            }
+            _ => Err(Error::InvalidItems),
         }
-        if !e
-            .storage()
-            .instance()
-            .has(&Key::AllowedAsset(asset.clone()))
-        {
-            return Err(Error::AssetNotAllowed);
-        }
-        if settlement_mode != 0 || confidential_payload.is_some() || zk_proof.is_some() {
-            return Err(Error::InvalidItems);
-        }
-        validate::items_v4(&e, &payer, &items)?;
-        validate::grants_v4(&e, &asset, &payer, &items, &inline_pq_keys)?;
-        let digest = hash::order_v4(&e, &asset, &payer, &order_id, &items)?;
-        pq_registry::pay_v4(&e, &asset, &payer, &order_id, &digest, &items)?;
-        let mut payee_mux_ids = Vec::new(&e);
-        for item in items.iter() {
-            payee_mux_ids.push_back(item.payee_mux_id);
-        }
-        assets::SettledV4 {
-            asset,
-            settlement_mode,
-            payee_mux_ids,
-            order_id,
-            digest: digest.clone(),
-        }
-        .publish(&e);
-        Ok(digest)
     }
 }
 #[cfg(test)]

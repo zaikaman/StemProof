@@ -1,7 +1,17 @@
 import { unwrapSettlementEnvelope, verifyAgentReceipt } from './agentReceipt.ts'
 import { supervisor } from './supervisor.ts'
 import { supervisorConfig, verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
-import { complianceProfile, confidentialProfile, TESTNET, ARRANGEMENT, CATALOG, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous, type Profile } from '../../../packages/stellar/src/deployment.ts'
+import {
+  ARRANGEMENT,
+  ARRANGEMENT_ASSETS,
+  ARRANGEMENT_V4_SA,
+  CATALOG,
+  HISTORICAL_COMPLIANCE,
+  HISTORICAL_CONFIDENTIAL,
+  HISTORICAL_ARRANGEMENT as previous,
+  TESTNET,
+  type Profile,
+} from '../../../packages/stellar/src/deployment.ts'
 import type postgres from 'postgres'
 import * as wasm from '../../../generated/stemproof.js'
 import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
@@ -20,7 +30,7 @@ import { verifyOnChainDelegatedSettlement } from '../../../packages/stellar/src/
 export async function verifyOnChainSmartAccount(
   contractId: string,
   expected: ExpectedSmartAccountState,
-  profile: Profile = ARRANGEMENT_V4_PQ,
+  profile: Profile = CATALOG,
 ): Promise<boolean> {
   try {
     const expiresMs = Date.parse(expected.expiresAt)
@@ -48,8 +58,8 @@ export async function verifyOnChainSmartAccount(
 async function readChainCounters(smartAccount: string, asset: string, delegatePubkey: string) {
   try {
     const [budget, grant] = await Promise.all([
-      readOnChainBudget(smartAccount, asset, ARRANGEMENT_V4_SA),
-      readOnChainDelegate(smartAccount, delegatePubkey, ARRANGEMENT_V4_SA),
+      readOnChainBudget(smartAccount, asset, CATALOG),
+      readOnChainDelegate(smartAccount, delegatePubkey, CATALOG),
     ])
     return budget && grant ? { account: budget.spent, delegate: grant.spent, active: grant.active } : null
   } catch {
@@ -110,24 +120,26 @@ export async function workspace(
   const historicalCollector = await hostedReceipts(sql, origin, signal, {profile:previous.epoch, checkout:previous.checkout}, options.identity)
   const newCollector = await hostedReceipts(sql, origin, signal, {profile:ARRANGEMENT.epoch,checkout:ARRANGEMENT.checkout}, options.identity)
   mountCatalog(app, '/api/v3/history/', historical, previous)
-  const complianceCollector = await hostedReceipts(sql, origin, signal, {profile:complianceProfile.epoch,checkout:complianceProfile.checkout},options.identity)
-  if(network==="testnet"){
-    const scope={origin,networkId:options.identity?.networkId??complianceProfile.networkId,epoch:complianceProfile.epoch}
-    mountAuthNonceRoutes(app,sql,scope,"/api/v4/compliance/auth/nonce")
-    mountCompliance(app,sql,storage,scope)
+  const historicalComplianceCollector = await hostedReceipts(sql, origin, signal, { profile: HISTORICAL_COMPLIANCE.epoch, checkout: HISTORICAL_COMPLIANCE.checkout }, options.identity)
+  if (network === 'testnet') {
+    const scope = { origin, networkId: options.identity?.networkId ?? CATALOG.networkId, epoch: CATALOG.epoch }
+    mountAuthNonceRoutes(app, sql, scope, '/api/v4/compliance/auth/nonce')
+    mountCompliance(app, sql, storage, scope)
   }
-  const confidentialCollector = await hostedReceipts(sql, origin, signal, { profile: confidentialProfile.epoch, checkout: confidentialProfile.checkout }, options.identity)
+  const historicalConfidentialCollector = await hostedReceipts(sql, origin, signal, { profile: HISTORICAL_CONFIDENTIAL.epoch, checkout: HISTORICAL_CONFIDENTIAL.checkout }, options.identity)
   const v4SaCollector = await hostedReceipts(sql, origin, signal, { profile: ARRANGEMENT_V4_SA.epoch, checkout: ARRANGEMENT_V4_SA.checkout }, options.identity)
+  const catalogCollector = await hostedReceipts(sql, origin, signal, { profile: CATALOG.epoch, checkout: CATALOG.checkout }, options.identity)
   const v4SaCatalog = shouldSeed ? createV4SaCatalog() : undefined
   app.route('/api/v3/supervisor', supervisor(sql, origin, supervisorConfig(), signal, {
     readChainCounters,
-    networkId: options.identity?.networkId ?? ARRANGEMENT_V4_PQ.networkId,
+    networkId: options.identity?.networkId ?? CATALOG.networkId,
   }))
-  mountPqRoutes(app, sql, origin, options.identity, v4SaCatalog, v4SaCollector)
+  mountPqRoutes(app, sql, origin, options.identity, v4SaCatalog, catalogCollector)
   mountCatalog(app, '/api/v3/', arrangements, CATALOG)
   const collectors = new Map<string, typeof collector>([
-    [confidentialProfile.epoch, confidentialCollector],
-    [complianceProfile.epoch, complianceCollector],
+    [CATALOG.epoch, catalogCollector],
+    [HISTORICAL_CONFIDENTIAL.epoch, historicalConfidentialCollector],
+    [HISTORICAL_COMPLIANCE.epoch, historicalComplianceCollector],
     [ARRANGEMENT_V4_SA.epoch, v4SaCollector],
     [ARRANGEMENT_ASSETS.epoch, assetCollector],
     [TESTNET.epoch, collector], [ARRANGEMENT.epoch, newCollector], [previous.epoch, historicalCollector],
@@ -143,13 +155,9 @@ export function mountPqRoutes(
   identity?: EnvironmentIdentity,
   v4SaCatalog?: V4SaCatalog,
   v4SaCollector?: Awaited<ReturnType<typeof hostedReceipts>>,
+  receiptProfile: Profile = CATALOG,
 ) {
   const pqScope = {
-    origin,
-    networkId: identity?.networkId ?? ARRANGEMENT_V4_PQ.networkId,
-    epoch: ARRANGEMENT_V4_PQ.epoch,
-  }
-  const catalogPqScope = {
     origin,
     networkId: identity?.networkId ?? CATALOG.networkId,
     epoch: CATALOG.epoch,
@@ -157,7 +165,7 @@ export function mountPqRoutes(
   mountViewKeys(app, sql, pqScope)
   mountAuthNonceRoutes(app, sql, pqScope, '/api/v4/auth/nonce')
   app.route('/api/v4/pq-keys', pqKeysRoutes(sql, {
-    scope: catalogPqScope,
+    scope: pqScope,
     contractId: CATALOG.checkout,
     verifyOnChain: async (owner, keyId, expectedHex) => {
       try {
@@ -170,10 +178,10 @@ export function mountPqRoutes(
   }))
   app.route('/api/v4/smart-accounts', smartAccountRoutes(sql, {
     scope: pqScope,
-    verifyOnChainAccount: (contractId, expected) => verifyOnChainSmartAccount(contractId, expected, ARRANGEMENT_V4_PQ),
+    verifyOnChainAccount: (contractId, expected) => verifyOnChainSmartAccount(contractId, expected, CATALOG),
     verifyOnChainDelegate: async (contractId, delegatePubkey, expectedActive) => {
       try {
-        const grant = await readOnChainDelegate(contractId, delegatePubkey, ARRANGEMENT_V4_PQ)
+        const grant = await readOnChainDelegate(contractId, delegatePubkey, CATALOG)
         return Boolean(grant && grant.active === expectedActive)
       } catch {
         return false
@@ -182,15 +190,15 @@ export function mountPqRoutes(
   }))
   app.route('/api/v4/agent-pay', agentPayRoutes(sql, {
     scope: pqScope,
-    checkoutContract: ARRANGEMENT_V4_SA.checkout,
-    nativeSac: ARRANGEMENT_V4_SA.nativeSac,
-    v4SaEpoch: ARRANGEMENT_V4_SA.epoch,
+    checkoutContract: receiptProfile.checkout,
+    nativeSac: receiptProfile.nativeSac,
+    v4SaEpoch: receiptProfile.epoch,
     ...(v4SaCatalog ? { v4SaCatalog } : {}),
     ...(v4SaCollector
       ? {
           registerReceipt: async (txHash: string) => {
             const res = await v4SaCollector.fetch(
-              new Request(`${origin}/v1/receipts/${ARRANGEMENT_V4_SA.epoch}/${txHash}`, {
+              new Request(`${origin}/v1/receipts/${receiptProfile.epoch}/${txHash}`, {
                 method: 'PUT',
                 headers: { Origin: origin },
               }),
@@ -201,13 +209,13 @@ export function mountPqRoutes(
           },
           getReceiptBundle: async (txHash: string) => {
             let statusRes = await v4SaCollector.fetch(
-              new Request(`${origin}/v1/receipts/${ARRANGEMENT_V4_SA.epoch}/${txHash}`, {
+              new Request(`${origin}/v1/receipts/${receiptProfile.epoch}/${txHash}`, {
                 headers: { Origin: origin },
               }),
             )
             if (statusRes.status === 404) {
               statusRes = await v4SaCollector.fetch(
-                new Request(`${origin}/v1/receipts/${ARRANGEMENT_V4_SA.epoch}/${txHash}`, {
+                new Request(`${origin}/v1/receipts/${receiptProfile.epoch}/${txHash}`, {
                   method: 'PUT',
                   headers: { Origin: origin },
                 }),
@@ -228,7 +236,7 @@ export function mountPqRoutes(
               }
             }
             const proofRes = await v4SaCollector.fetch(
-              new Request(`${origin}/v1/receipts/${ARRANGEMENT_V4_SA.epoch}/${txHash}/bundle`, {
+              new Request(`${origin}/v1/receipts/${receiptProfile.epoch}/${txHash}/bundle`, {
                 headers: { Origin: origin },
               }),
             )
@@ -244,12 +252,12 @@ export function mountPqRoutes(
             const [record] = await sql<{ envelope: string; ledger: number; campaign_id: string }[]>`
               select capture::jsonb->>'envelopeXdr' as envelope, ledger, sa.campaign_id from receipt_jobs r
               join campaign_smart_accounts sa on sa.contract_id = ${smartAccount}
-              where r.profile = ${ARRANGEMENT_V4_SA.epoch} and r.hash = ${txHash} and r.state = 'available'
+              where r.profile = ${receiptProfile.epoch} and r.hash = ${txHash} and r.state = 'available'
             `
             let items: ReturnType<typeof verifyAgentReceipt>
             try {
               if (!record) throw Error('MISSING_CAPTURE')
-              items = verifyAgentReceipt(record.envelope, txHash, record.ledger, bundle, smartAccount, delegatePubkey, record.campaign_id, challenge)
+              items = verifyAgentReceipt(record.envelope, txHash, record.ledger, bundle, smartAccount, delegatePubkey, record.campaign_id, challenge, receiptProfile)
             } catch (error) {
               const detail = error instanceof Error ? error.message : String(error)
               const findings = [{ check: 'settlement', code: 'INVALID_RECEIPT', status: 'fail', detail }]
@@ -302,10 +310,10 @@ export function mountPqRoutes(
           const [row] = await sql<{ envelope: string; ledger: number; campaign_id: string }[]>`
             select capture::jsonb->>'envelopeXdr' as envelope, ledger, sa.campaign_id from receipt_jobs r
             join campaign_smart_accounts sa on sa.contract_id = ${smartAccount}
-            where r.profile = ${ARRANGEMENT_V4_SA.epoch} and r.hash = ${proof.txHash} and r.state = 'available'
+            where r.profile = ${receiptProfile.epoch} and r.hash = ${proof.txHash} and r.state = 'available'
           `
           if (!row) return { ok: false, error: 'Waiting for certified settlement.' }
-          const tx = unwrapSettlementEnvelope(row.envelope, proof.txHash, ARRANGEMENT_V4_SA.networkPassphrase)
+          const tx = unwrapSettlementEnvelope(row.envelope, proof.txHash, receiptProfile.networkPassphrase)
           const maxTime = tx.timeBounds?.maxTime
           const expiresAtMs = Date.parse(challenge.expiresAt)
           if (
@@ -317,11 +325,11 @@ export function mountPqRoutes(
           )
             return { ok: false, error: 'Settlement outside the payment challenge.' }
           const bundle = await v4SaCollector.fetch(new Request(
-            `${origin}/v1/receipts/${ARRANGEMENT_V4_SA.epoch}/${proof.txHash}/bundle`, { headers: { Origin: origin } },
+            `${origin}/v1/receipts/${receiptProfile.epoch}/${proof.txHash}/bundle`, { headers: { Origin: origin } },
           ))
           if (!bundle.ok) return { ok: false, error: 'Missing certificate.' }
           verifyAgentReceipt(row.envelope, proof.txHash, row.ledger, Buffer.from(await bundle.arrayBuffer()),
-            smartAccount, delegatePubkey, row.campaign_id, challenge)
+            smartAccount, delegatePubkey, row.campaign_id, challenge, receiptProfile)
           return { ok: true, kind: 'checkout_v4', certified: true }
         }
         return await verifyOnChainDelegatedSettlement(
@@ -335,7 +343,7 @@ export function mountPqRoutes(
             orderDigest: challenge.orderDigest,
             ...(challenge.items && { items: challenge.items }),
           },
-          ARRANGEMENT_V4_SA,
+          receiptProfile,
         )
       } catch (err) {
         return {

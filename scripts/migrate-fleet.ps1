@@ -12,8 +12,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if ($Plan) { $Plan = (Resolve-Path -LiteralPath $Plan).Path }
 $archive = '2b344bc74a249ac3324a8e5f7f05c99303451391'
-$prior = 'cdf9877f202f32980d3bf786fc6bed86e0b88cf4b3fd2ed55f08e09a777f8008'
-$target = '665ddd41d4088f21bf80bc43208b64abea31a47953541e70d41744130cffd1c6'
+$prior = node --input-type=module -e "import { V4_UNIFIED_WASM } from './packages/stellar/src/deployment.ts'; console.log(V4_UNIFIED_WASM)"
+$target = 'f11facc3f7c1d1f4beaa7e101536fd9fba5edf33ffda35a3a57f5594cb814bfb'
 $originalPath = $env:PATH
 $originalTarget = $env:CARGO_TARGET_DIR
 $offline = $env:CARGO_NET_OFFLINE
@@ -32,19 +32,20 @@ try {
     if ($IsWindows) { $env:PATH = "$env:LOCALAPPDATA\StemProof\tools\bin;$env:PATH" }
     if ((stellar --version | Out-String) -notmatch 'stellar 30\.0\.1\b') { throw 'Require Stellar CLI 30.0.1' }
     # Keep the default release artifact pinned to the historical checkout.
+    # Rehearse the single frozen upgradeable v4 ABI by appending a standard
+    # WebAssembly custom section to produce a distinct target code hash.
     $env:CARGO_TARGET_DIR = "$dir/wasm-build"
-    foreach ($build in @(
-        @{ Name='fleet-prior'; Features='fleet'; Pin=$prior },
-        @{ Name='fleet-next'; Features='fleet,smart-account-payer'; Pin=$target }
-    )) {
-        $out = "target/$($build.Name)"
-        stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features $build.Features --out-dir $out
-        if ((Get-FileHash "$out/stemproof_arrangement_checkout.wasm").Hash -ne $build.Pin) { throw "Unreviewed WASM in $out" }
-    }
+    $priorOut = 'target/fleet-prior'
+    $nextOut = 'target/fleet-next'
+    stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features v4 --out-dir $priorOut
+    if ((Get-FileHash "$priorOut/stemproof_arrangement_checkout.wasm").Hash -ne $prior) { throw "Unreviewed WASM in $priorOut" }
+    New-Item -ItemType Directory -Force $nextOut | Out-Null
+    node --input-type=module -e "import { readFileSync, writeFileSync } from 'node:fs'; const prior = readFileSync(process.argv[1]); const name = Buffer.from('stemproof_upgrade_rev'), val = Buffer.from('v4-next'); const body = Buffer.concat([Buffer.from([name.length]), name, val]); writeFileSync(process.argv[2], Buffer.concat([prior, Buffer.from([0, body.length]), body]));" "$priorOut/stemproof_arrangement_checkout.wasm" "$nextOut/stemproof_arrangement_checkout.wasm"
+    if ((Get-FileHash "$nextOut/stemproof_arrangement_checkout.wasm").Hash -ne $target) { throw "Unreviewed WASM in $nextOut" }
     $env:CARGO_TARGET_DIR = "$PWD/target"
     cargo build --locked --offline --manifest-path "$history/Cargo.toml" --target-dir "$dir/archive-build" -p stemproof-cli
     cargo build --locked --offline -p stemproof-cli
-    $binary = cargo test --offline --locked -p stemproof-arrangement-checkout --lib --features fleet --no-run --message-format=json-render-diagnostics |
+    $binary = cargo test --offline --locked -p stemproof-arrangement-checkout --lib --features v4 --no-run --message-format=json-render-diagnostics |
         ForEach-Object { ($_ | ConvertFrom-Json -Depth 64).executable } | Where-Object { $_ }
     if (@($binary).Count -ne 1) { throw 'Missing contract harness' }
     Copy-Item -LiteralPath $binary -Destination "$dir/contracts$([IO.Path]::GetExtension($binary))" -Force
@@ -53,7 +54,7 @@ try {
         $snapshot = Get-Content -LiteralPath "$dir/$name.json" -Raw | ConvertFrom-Json -Depth 80
         foreach ($row in $snapshot.ledger_entries) {
             $data = $row.entry.data.contract_data
-            if ($data.key.vec -and $data.key.vec[0].symbol -cin 'Order','PqKey') {
+            if ($data.key.vec -and $data.key.vec[0].symbol -cin 'Order','PqKey','ZkVk') {
                 ConvertTo-Json -InputObject $row -Depth 80 -Compress
             }
         }
@@ -62,8 +63,9 @@ try {
     $after = @(Read-FleetHistory after | Sort-Object -CaseSensitive)
     $orders = @($before -cmatch '"symbol":"Order"').Count
     $keys = @($before -cmatch '"symbol":"PqKey"').Count
-    if ($orders -ne 3 -or $keys -ne 3 -or (Compare-Object $before $after -CaseSensitive)) { throw 'Historical storage changed or rehearsal incomplete' }
-    Write-Host "Disposable ledger preserved 100% of $orders orders and $keys PQ keys. Rollback, replay rejection and both dated CLI reports passed."
+    $vks = @($before -cmatch '"symbol":"ZkVk"').Count
+    if ($orders -ne 3 -or $keys -ne 3 -or $vks -ne 3 -or (Compare-Object $before $after -CaseSensitive)) { throw 'Historical storage changed or rehearsal incomplete' }
+    Write-Host "Disposable ledger preserved 100% of $orders orders, $keys PQ keys and $vks ZK verifying keys. Rollback, replay rejection and both dated CLI reports passed."
     if (!$Plan) {
         if (!$DryRun) { throw 'A Testnet plan is required for execution' }
         return

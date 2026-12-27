@@ -1,5 +1,5 @@
 import type { PayoutWallet } from '@stemproof/stellar'
-import { ARRANGEMENT_V4_PQ } from '../../../../packages/stellar/src/deployment'
+import { CATALOG } from '../../../../packages/stellar/src/deployment'
 import type {
   AgentSessionRecord,
   SmartAccountDelegateRecord,
@@ -36,7 +36,7 @@ export async function ensureSmartAccountSynced(
   )
   const auth = await authorize(wallet, 'register_smart_account', record.contractId, {
     api: '/api/v4/',
-    deployment: ARRANGEMENT_V4_PQ,
+    deployment: CATALOG,
     payloadDigest,
   })
   const res = await fetch('/api/v4/smart-accounts', {
@@ -98,7 +98,7 @@ async function fetchServerAccount(
   } else {
     const auth = await authorize(wallet, 'agent_read', contractId, {
       api: '/api/v4/',
-      deployment: ARRANGEMENT_V4_PQ,
+      deployment: CATALOG,
     })
     const proof = toBase64(
       JSON.stringify({
@@ -156,7 +156,7 @@ export async function ensureDelegateSynced(
   )
   const auth = await authorize(wallet, 'add_delegate', account.contractId, {
     api: '/api/v4/',
-    deployment: ARRANGEMENT_V4_PQ,
+    deployment: CATALOG,
     payloadDigest,
   })
   const res = await fetch(`/api/v4/smart-accounts/${encodeURIComponent(account.contractId)}/delegates`, {

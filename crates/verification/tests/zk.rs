@@ -81,3 +81,48 @@ fn policy_rejects_changed_or_duplicate_verifying_keys() {
         .push(duplicate.zk_verifying_keys[0]);
     assert_eq!(validate_roster(duplicate).err(), Some("ZK_VK_UNTRUSTED"));
 }
+
+#[test]
+fn unified_v4_policy_validates_and_rejects_untrusted_checkout_or_vk() {
+    use stemproof_verification::policy::{decode, read, validate_roster};
+    let raw = include_bytes!("../../../fixtures/trust/v4-policy.json");
+    let validators = include_bytes!("../../../fixtures/trust/validators.toml");
+    let parsed = read(raw, validators).unwrap();
+    assert_eq!(parsed.epoch, "testnet-p30-20261227-v4");
+    assert_eq!(parsed.zk_verifying_keys.len(), 1);
+    assert_eq!(parsed.allowed_assets.len(), 2);
+
+    let mut altered = decode(raw).unwrap();
+    altered.zk_verifying_keys[0].0[0] ^= 1;
+    assert_eq!(validate_roster(altered).err(), Some("ZK_VK_UNTRUSTED"));
+
+    let mut bad_checkout = serde_json::from_slice::<serde_json::Value>(raw).unwrap();
+    bad_checkout["checkout"] =
+        serde_json::json!("CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V");
+    let bad = decode(&serde_json::to_vec(&bad_checkout).unwrap()).unwrap();
+    assert_eq!(validate_roster(bad).err(), Some("ZK_VK_UNTRUSTED"));
+
+    // Verify zk::review selects v4-policy.json for UNIFIED_CHECKOUT and rejects
+    // unrelated checkout contract IDs before pairing.
+    use stemproof_package::{confidential::Section, zk_table::SIZE};
+    let (zk, conf) = RECEIPT.split_at(SIZE);
+    let payment = Section::decode(conf).unwrap();
+    for checkout_id in [
+        "CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ",
+        "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+    ] {
+        let mut order: serde_json::Value = serde_json::from_slice(payment.order).unwrap();
+        order["checkout"] = serde_json::json!(checkout_id);
+        let encoded = serde_json::to_vec(&order).unwrap();
+        let rerouted = Section {
+            order: &encoded,
+            ..payment
+        }
+        .encode()
+        .unwrap();
+        assert_eq!(
+            review(&[zk, rerouted.as_slice()].concat(), BRIEF.trim()).reason,
+            "ZK_INPUT_MISMATCH"
+        );
+    }
+}

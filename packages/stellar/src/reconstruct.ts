@@ -1,6 +1,6 @@
 import { Address, FeeBumpTransaction, hash, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base'
 import { Buffer } from 'buffer'
-import { ARRANGEMENT_V4_SA } from './deployment.ts'
+import { ARRANGEMENT_V4_SA, CATALOG } from './deployment.ts'
 
 /** Public fields common to RPC capture and the producer's private recovery journal. */
 export interface EvidenceRecord {
@@ -68,9 +68,10 @@ export function invocationEvidence(saved: EvidenceRecord, passphrase: string) {
   checked(call.args[0]?.type === 'scvAddress' && call.args[1]?.type === 'scvBytes'
     && call.args[1].bytes.value.length === 32, 'Unexpected checkout arguments')
   const buyer = Address.fromScAddress(call.args[0].address).toString()
-  // Only the smart-account deployment accepts a contract buyer with a separate fee source.
+  // Smart-account deployments accept a contract buyer with a separate fee source.
   checked(buyer === tx.source || (asset && buyer.startsWith('C') &&
-    checkout === ARRANGEMENT_V4_SA.checkout && passphrase === ARRANGEMENT_V4_SA.networkPassphrase),
+    (checkout === CATALOG.checkout || checkout === ARRANGEMENT_V4_SA.checkout) &&
+    passphrase === CATALOG.networkPassphrase),
   'Unexpected checkout buyer')
   let paidCount = 0
   for (const item of items) {

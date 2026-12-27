@@ -78,9 +78,9 @@ if ($Suite -in 'all','cargo') {
     if ($LASTEXITCODE) { Stop-Setup 'Check Cargo.lock and run cargo fetch --locked online' }
     Run-Check pwsh @('-NoProfile','-File','tests/setup/testnet.ps1')
     Run-Check pwsh @('-NoProfile','-File','tests/setup/runner.ps1')
+    $tools = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'StemProof/tools/bin' } else { Join-Path $HOME '.local/share/stemproof-tools/bin' }
+    if ($tools -and (Test-Path -LiteralPath $tools)) { $env:PATH = "$tools$([IO.Path]::PathSeparator)$env:PATH" }
     if ($Coverage) {
-        $tools = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'StemProof/tools/bin' } else { Join-Path $HOME '.local/share/stemproof-tools/bin' }
-        if ($tools -and (Test-Path -LiteralPath $tools)) { $env:PATH = "$tools$([IO.Path]::PathSeparator)$env:PATH" }
         if (!(Get-Command cargo-llvm-cov -ErrorAction SilentlyContinue)) {
             Stop-Setup 'Install cargo-llvm-cov into %LOCALAPPDATA%\StemProof\tools\bin (Windows), ~/.local/share/stemproof-tools/bin (Linux), or PATH'
         }

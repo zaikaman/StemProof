@@ -14,7 +14,7 @@ import {
 } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { orderAsset, payoutTarget } from './assets.ts'
-import { CATALOG, confidentialProfile, complianceProfile } from './deployment.ts'
+import { CATALOG, confidentialProfile, HISTORICAL_COMPLIANCE, HISTORICAL_CONFIDENTIAL } from './deployment.ts'
 import { feePolicyFor } from './feePolicy.ts'
 import { checkNetwork, rpcServer, type Profile } from './network.ts'
 import { PQ_PUBLIC_KEY_BYTES, PQ_SIGNATURE_BYTES } from './pqKeys.ts'
@@ -272,9 +272,17 @@ export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = CATALOG,
   if (!StrKey.isValidEd25519PublicKey(p.payer) || p.items.length < 1 || p.items.length > 16) {
     throw new Error('Invalid checkout v4 payer or item count.')
   }
-  if (proof || transfer || profile === complianceProfile || profile.epoch === confidentialProfile.epoch) {
+  const isLegacyConfidential = profile.epoch === HISTORICAL_CONFIDENTIAL.epoch
+  const isLegacyCompliance = profile.epoch === HISTORICAL_COMPLIANCE.epoch
+  const supportsConfidential = 'confidential' in profile || isLegacyConfidential || isLegacyCompliance
+  if (proof || transfer || isLegacyConfidential || isLegacyCompliance) {
     const x = p.items[0]
-    if (profile !== (proof ? complianceProfile : confidentialProfile) || (proof && proof.length !== 708) || p.asset !== confidentialProfile.assetContract || p.items.length !== 1 ||
+    const modeOk = isLegacyCompliance
+      ? !!proof
+      : isLegacyConfidential
+        ? !proof
+        : supportsConfidential && !!transfer
+    if (!modeOk || (proof && proof.length !== 708) || p.asset !== confidentialProfile.assetContract || p.items.length !== 1 ||
         !x || x.price !== '0' || x.minPrice !== '0' || !(x.allowedFlags & 1024) ||
         x.terms !== p.orderId || !transfer || transfer.length > 32768 ||
         Buffer.from(hash(transfer)).toString('hex') !== p.orderId)

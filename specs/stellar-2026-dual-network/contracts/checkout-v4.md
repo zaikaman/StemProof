@@ -10,9 +10,11 @@ Preserves existing v2.1 (`contracts/checkout`) and v3 (`contracts/arrangement` h
 
 ## 1. `contracts/arrangement` v4 Public Functions
 
-### `__constructor(e, native_sac, allowed_assets, fleet_admin)`
-- Verifies `native_sac` is a contract address matching the derived native XLM SAC (checked in deployment verification and instance readback).
-- Stores `Key::SchemaVersion = 4`, `Key::Native = native_sac`, each `Key::AllowedAsset(asset)`, and optional `Key::FleetAdmin`.
+### `__constructor(e, native_sac, allowed_assets, confidential_assets, fleet_admin)`
+- Verifies `native_sac` is a contract ID and is included in `allowed_assets` (`1..=16` unique contract IDs).
+- Verifies `confidential_assets` (`0..=16` unique contract IDs) is disjoint from `allowed_assets`.
+- Stores `Key::SchemaVersion = 4`, `Key::Native = native_sac`, each `Key::AllowedAsset(asset)`, each `Key::ConfidentialAsset(token)`, and optional `Key::FleetAdmin` (`Governance(first, second)` for a single 2-of-2 upgradeable contract, `Council(first, second, count)` for a root plus `1..=8` `ExternalRef` members, `Member(owner, index)` for child instances, or `None` for permanent freeze).
+- Single frozen ABI (`contracts/arrangement --features v4`, pin `V4_UNIFIED_WASM`); no mutually exclusive v4 constructors or feature splits. No hardcoded network ID check.
 
 ### `register_pq_key(e, owner: Address, pk: BytesN<1312>, pop_sig: BytesN<2420>) -> Result<BytesN<32>, Error>`
 - Requires `owner.require_auth()`.
@@ -26,18 +28,19 @@ Preserves existing v2.1 (`contracts/checkout`) and v3 (`contracts/arrangement` h
 ### `get_pq_key(e, owner: Address, key_id: BytesN<32>) -> Option<BytesN<1312>>`
 - Read-only lookup returning registered ML-DSA-44 verifying key.
 
-### `register_zk_vk(e, vk: VerifyingKeyData) -> Result<BytesN<32>, Error>`
-- Requires `Key::FleetAdmin` authorization (fails with `Unauthorized` if `FleetAdmin` is `None`).
-- Stores immutable `Key::ZkVk(sha256(vk))`.
+### `register_zk_vk(e, vk: Bytes) -> Result<BytesN<32>, Error>`
+- Requires `Key::FleetAdmin` authorization (`Governance`/`Council`: both 2-of-2 signers; `Member`: root contract owner; fails with `Unauthorized` if `FleetAdmin` is `None`).
+- Validates 1088-byte Groth16 BN254 verifying key structure (canonical `Fq` limbs, non-zero `alpha`/`beta`/`gamma`/`delta`, on-curve `G1` points, and host `bn254_multi_pairing_check` on-curve + subgroup verification for `beta`/`gamma`/`delta`). No hardcoded `vk.bin`.
+- Stores immutable `Key::ZkVk(sha256(vk))`, emits `ZkVkRegistered { vk_id, size }`, and propagates atomically to every fleet member when invoked on a `Council` root.
 
 ### `checkout_v4(e, payer, order_id, items, inline_pq_keys)` (implemented in `v4-pq` epoch `testnet-p30-20261226-v4-pq`, contract `CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K`) and target unified v4 signature:
 `checkout_v4(e, payer, order_id, asset, settlement_mode, items, inline_pq_keys, confidential_payload, zk_proof) -> Result<BytesN<32>, Error>`
 - Preserves existing v3 `checkout(e, payer, order_id, items)` unchanged for historical replay.
 - `payer.require_auth()` (supports classic `G`-account Ed25519 and Protocol 27 `contracts/smart-account` custom `__check_auth`).
-- Validates `asset` is active in `Key::AllowedAsset` and matches `settlement_mode`:
-  - `0 = Plaintext`: `Native` or `Sep41Stablecoin`
-  - `1 = Confidential`: `Erc7984Confidential` (private offers only, `allowed_flags & 1024 != 0`)
-  - `2 = ZkCompliant`: `Native` / `Sep41Stablecoin` / `Erc7984Confidential` with valid `zk_proof`
+- Validates `asset` matches `settlement_mode`:
+  - `0 = Plaintext`: `Key::AllowedAsset` (`Native` or `Sep41Stablecoin`), classic `G` or CAP-0071 contract `C` payer
+  - `1 = Confidential`: `Key::ConfidentialAsset` (ERC-7984 private offers only, `allowed_flags & 1024 != 0`, classic `G` payer, `zk_proof` must be `None`)
+  - `2 = ZkCompliant`: `Key::ConfidentialAsset` with ERC-7984 `confidential_payload` and valid `zk_proof` (classic `G` payer)
 - Validates `1 <= items.len() <= 16`, unique `source`, ascending `slot`, `paid_count >= 1`, `total > 0` (checked arithmetic), `valid_from <= ledger_ts < valid_until`, `granted_flags & !allowed_flags == 0`, `use_code == 1`.
 - Validates `payee` target:
   - Classic `G`-account (`AddressPayload::AccountIdPublicKeyEd25519`) OR

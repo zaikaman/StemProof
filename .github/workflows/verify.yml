@@ -172,6 +172,7 @@ jobs:
             target/wasm32v1-none/release/stemproof_checkout.wasm
             target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm
             target/private-offers/stemproof_arrangement_checkout.wasm
+            target/v4/stemproof_arrangement_checkout.wasm
             pnpm-lock.yaml
             Cargo.lock
             generated
@@ -390,7 +391,7 @@ jobs:
             import { execFileSync } from 'node:child_process';
             import { hash } from 'node:crypto';
             import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-            const paths = ['target/wasm32v1-none/release/stemproof_checkout.wasm','target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm','target/private-offers/stemproof_arrangement_checkout.wasm'];
+            const paths = ['target/wasm32v1-none/release/stemproof_checkout.wasm','target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm','target/private-offers/stemproof_arrangement_checkout.wasm','target/v4/stemproof_arrangement_checkout.wasm'];
             const dirty = Boolean(execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim());
             const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
             const autocrlf = execFileSync('git', ['config', '--get', '--default', 'false', 'core.autocrlf'], { encoding: 'utf8' }).trim();
@@ -671,6 +672,13 @@ jobs:
             tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
             Get-ChildItem $env:RUNNER_TEMP -Filter cargo-llvm-cov -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
             chmod +x "$tools/cargo-llvm-cov"
+          }
+          if (!(Test-Path -LiteralPath "$tools/stellar")) {
+            $archive = 'stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz'
+            Invoke-WebRequest "https://github.com/stellar/stellar-cli/releases/download/v30.0.1/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f') { throw 'Tool hash mismatch for Stellar CLI' }
+            tar -xzf "$env:RUNNER_TEMP/$archive" -C $tools stellar
+            chmod +x "$tools/stellar"
           }
       - name: Run Rust formatting, Clippy, tests, coverage, and invariants
         env:

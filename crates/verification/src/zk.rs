@@ -74,16 +74,24 @@ fn pairing(s: &Section) -> Option<()> {
 fn verify(data: &[u8], brief: &str, r: &mut Report) -> Result<(), &'static str> {
     let (raw, conf) = data.split_at_checked(SIZE).ok_or(MISMATCH)?;
     let s = Section::decode(raw).ok_or(MISMATCH)?;
+    let payment = Payment::decode(conf).map_err(|_| MISMATCH)?;
+    let p: LicenseOrder = record(payment.order).map_err(|_| MISMATCH)?;
+    let checkout = p.checkout.encoded();
+    let policy_bytes: &[u8] = if checkout == CHECKOUT {
+        include_bytes!("../../../fixtures/compliance/policy.json")
+    } else if checkout == crate::confidential::UNIFIED_CHECKOUT {
+        include_bytes!("../../../fixtures/trust/v4-policy.json")
+    } else {
+        return Err(MISMATCH);
+    };
     let policy = crate::policy::read(
-        include_bytes!("../../../fixtures/compliance/policy.json"),
+        policy_bytes,
         include_bytes!("../../../fixtures/trust/validators.toml"),
     )
     .map_err(|_| UNTRUSTED)?;
     if !policy.zk_verifying_keys.iter().any(|k| k.0 == s.vk) {
         return Err(UNTRUSTED);
     }
-    let payment = Payment::decode(conf).map_err(|_| MISMATCH)?;
-    let p: LicenseOrder = record(payment.order).map_err(|_| MISMATCH)?;
     let [x] = p.items.as_slice() else {
         return Err(MISMATCH);
     };
@@ -109,11 +117,7 @@ fn verify(data: &[u8], brief: &str, r: &mut Report) -> Result<(), &'static str> 
         inputs.extend([0; 24]);
         inputs.extend(n.to_be_bytes())
     }
-    if binding != s.binding
-        || inputs != s.signals
-        || p.checkout.encoded() != CHECKOUT
-        || p.network_id.0 != policy.network().id()
-    {
+    if binding != s.binding || inputs != s.signals || p.network_id.0 != policy.network().id() {
         return Err(MISMATCH);
     }
     pairing(&s).ok_or(INVALID)?;

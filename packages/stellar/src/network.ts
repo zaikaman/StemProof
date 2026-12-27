@@ -1,7 +1,7 @@
 import { TESTNET_ASSETS } from './assets.ts'
 import { Address, Asset, Networks, hash, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
-import { complianceProfile, DEPLOYMENTS, type Profile } from './deployment.ts'
+import { COMPLIANCE_VK_HASH, DEPLOYMENTS, HISTORICAL_COMPLIANCE, ZK_CONFIDENTIAL_ASSET, type Profile } from './deployment.ts'
 import { NETWORKS, TESTNET_RPC } from './identity.ts'
 import { CheckoutError } from './errors.ts'
 import type { Purchase } from './types.ts'
@@ -186,16 +186,30 @@ async function contract(server: NetworkReader, profile: Profile, sequence: numbe
   const native = storage?.filter(entry => entry.key.toXDR('base64') === nativeKey)
   requireTrusted(executable.type === 'contractExecutableWasm' &&
     hex(executable.value.value) === profile.deploymentWasmHash)
-  // Mode 2 has no public transfer path. Verify its actual token rather than
-  // trusting an unused native SAC entry.
-  if (profile.epoch === complianceProfile.epoch) {
+  // Historical mode 2 has no public transfer path. Verify its legacy token key
+  // rather than trusting an unused native SAC entry.
+  if (profile.epoch === HISTORICAL_COMPLIANCE.epoch) {
     const tokenKey = nativeToScVal('conf', { type: 'symbol' }).toXDR('base64')
     const tokens = storage?.filter(entry => entry.key.toXDR('base64') === tokenKey)
     requireTrusted(tokens?.length === 1 && native?.length === 0 &&
-      tokens[0]!.val.toXDR('base64') === new Address(complianceProfile.assetContract).toScVal().toXDR('base64'))
+      tokens[0]!.val.toXDR('base64') === new Address(ZK_CONFIDENTIAL_ASSET).toScVal().toXDR('base64'))
   } else {
     requireTrusted(native?.length === 1 &&
       native[0]!.val.toXDR('base64') === new Address(profile.nativeSac).toScVal().toXDR('base64'))
+  }
+  if ('confidential' in profile) {
+    const confKey = xdr.ScVal.scvVec([
+      nativeToScVal('ConfidentialAsset', { type: 'symbol' }),
+      new Address(ZK_CONFIDENTIAL_ASSET).toScVal(),
+    ])
+    const confFlag = storage?.find(entry => entry.key.toXDR('base64') === confKey.toXDR('base64'))?.val
+    requireTrusted(confFlag?.type === 'scvBool' && confFlag.value)
+    const vkKey = xdr.ScVal.scvVec([
+      nativeToScVal('ZkVk', { type: 'symbol' }),
+      xdr.ScVal.scvBytes(Buffer.from(COMPLIANCE_VK_HASH, 'hex')),
+    ])
+    const vkEntry = storage?.find(entry => entry.key.toXDR('base64') === vkKey.toXDR('base64'))?.val
+    requireTrusted(vkEntry?.type === 'scvBytes' && vkEntry.bytes.value.length === 1088)
   }
   if ('multiAsset' in profile) {
     for (const asset of TESTNET_ASSETS) {

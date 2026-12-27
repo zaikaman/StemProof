@@ -11,8 +11,7 @@ import {
   StatusBadge,
 } from '@stemproof/ui'
 import {
-  ARRANGEMENT_V4_PQ,
-  ARRANGEMENT_V4_SA,
+  CATALOG,
   TESTNET,
 } from '../../../../packages/stellar/src/deployment'
 import {
@@ -105,7 +104,7 @@ export function CampaignSmartAccountDialog({
   const [capInput, setCapInput] = useState('15')
   const [maxOrderInput, setMaxOrderInput] = useState('10')
   const [expiryInput, setExpiryInput] = useState(() => defaultExpiryInput(168))
-  const [allowedContract, setAllowedContract] = useState<string>(ARRANGEMENT_V4_SA.checkout)
+  const [allowedContract, setAllowedContract] = useState<string>(CATALOG.checkout)
   const [contractIdInput, setContractIdInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
@@ -149,12 +148,12 @@ export function CampaignSmartAccountDialog({
       return
     }
     let cancelled = false
-    void readOnChainBalance(account.contractId, account.asset, ARRANGEMENT_V4_SA)
+    void readOnChainBalance(account.contractId, account.asset, CATALOG)
       .then((bal) => {
         if (!cancelled) setOnChainBalance(bal)
       })
       .catch(() => {})
-    void isContractAllowed(account.contractId, ARRANGEMENT_V4_SA.checkout, ARRANGEMENT_V4_SA)
+    void isContractAllowed(account.contractId, CATALOG.checkout, CATALOG)
       .then((ok) => {
         if (!cancelled) setV4SaAllowed(ok)
       })
@@ -183,7 +182,7 @@ export function CampaignSmartAccountDialog({
           assetContractId: account.asset,
           amountUnits,
         },
-        ARRANGEMENT_V4_PQ,
+        CATALOG,
         setStatus,
       )
       setOnChainBalance(funded.balanceAfter ?? ((onChainBalance ?? 0n) + amountUnits))
@@ -271,7 +270,7 @@ export function CampaignSmartAccountDialog({
           maxPerOrder: maxUnits,
           allowedContracts: [allowedContract.trim()],
         },
-        ARRANGEMENT_V4_PQ,
+        CATALOG,
         setStatus,
       )
       setContractIdInput(deployed.contractId)
@@ -347,7 +346,7 @@ export function CampaignSmartAccountDialog({
       let spentUnits = 0n
       if (navigator.onLine) {
         setStatus('Reading on-chain budget from Stellar Testnet…')
-        const onChain = await readOnChainBudget(trimmedContract, assetContract, ARRANGEMENT_V4_PQ)
+        const onChain = await readOnChainBudget(trimmedContract, assetContract, CATALOG)
         if (!onChain) {
           throw new Error('On-chain get_budget readback returned empty for this contract and asset.')
         }
@@ -414,14 +413,14 @@ export function CampaignSmartAccountDialog({
     setStatus('Refreshing live budget and delegates from Stellar Testnet…')
     try {
       const [budget, liveBalance] = await Promise.all([
-        readOnChainBudget(account.contractId, account.asset, ARRANGEMENT_V4_PQ),
-        readOnChainBalance(account.contractId, account.asset, ARRANGEMENT_V4_PQ).catch(() => null),
+        readOnChainBudget(account.contractId, account.asset, CATALOG),
+        readOnChainBalance(account.contractId, account.asset, CATALOG).catch(() => null),
       ])
       if (liveBalance !== null) setOnChainBalance(liveBalance)
       if (!budget) throw Error('Could not confirm the current budget. Last saved figures are unchanged.')
       const nextDelegates = await Promise.all(
         account.delegates.map(async (d) => {
-          const chainDel = await readOnChainDelegate(account.contractId, d.delegatePubkey, ARRANGEMENT_V4_PQ).catch(() => null)
+          const chainDel = await readOnChainDelegate(account.contractId, d.delegatePubkey, CATALOG).catch(() => null)
           if (!chainDel) return d
           return {
             ...d,
@@ -515,7 +514,7 @@ export function CampaignSmartAccountDialog({
               requiredRightsMask: rightsMask,
               humanApprovalRequiredForPrivate: requireHumanForPrivate,
             },
-            ARRANGEMENT_V4_PQ,
+            CATALOG,
             (msg) => setStatus(`${prefix}${msg}`),
           )
           onChainTxHash = submitted.txHash
@@ -618,13 +617,13 @@ export function CampaignSmartAccountDialog({
       window.dispatchEvent(new Event('stemproof-budget-changed'))
       if (!wallet?.signContractTx || !navigator.onLine)
         throw Error('Paused on this device. Connect the funding wallet online to confirm revocation on Stellar.')
-      const check = () => readOnChainDelegate(account.contractId, delegate.delegatePubkey, ARRANGEMENT_V4_PQ)
+      const check = () => readOnChainDelegate(account.contractId, delegate.delegatePubkey, CATALOG)
       if ((await check())?.active !== false) {
         await submitRevokeDelegate(wallet, {
           smartAccountId: account.contractId,
           credentialId: account.credentialId,
           delegatePubkey: delegate.delegatePubkey,
-        }, ARRANGEMENT_V4_PQ, setStatus)
+        }, CATALOG, setStatus)
         if ((await check())?.active !== false)
           throw Error('Paused locally. Stellar has not confirmed revocation. Retry to check again.')
       }
@@ -645,7 +644,7 @@ export function CampaignSmartAccountDialog({
         const payloadDigest = await sha256Hex(`${account.contractId}:${delegate.id}:revoke`)
         const auth = await authorize(wallet, 'revoke_delegate', delegate.id, {
           api: '/api/v4/',
-          deployment: ARRANGEMENT_V4_PQ,
+          deployment: CATALOG,
           payloadDigest,
         })
         const res = await fetch(

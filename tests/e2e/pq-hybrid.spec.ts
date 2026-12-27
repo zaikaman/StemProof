@@ -169,7 +169,7 @@ test.describe('CAP-87 hybrid PQ UI', () => {
       const reopened = page.getByRole('dialog', { name: /Post-quantum signing key/ })
       await expect(reopened.getByText('Other deployment')).toBeVisible()
       await expect(reopened.getByRole('alert')).toContainText(/CC7FIA/)
-      await expect(reopened.getByRole('alert')).toContainText(/CDEJU4/)
+      await expect(reopened.getByRole('alert')).toContainText(/CC3EIJ/)
       await expect(reopened.getByRole('button', { name: 'Estimate fee' })).toBeDisabled()
       await expect(reopened.getByRole('button', { name: 'Register on Testnet' })).toBeDisabled()
       await expect(reopened.getByRole('button', { name: 'Verify get_pq_key' })).toBeDisabled()

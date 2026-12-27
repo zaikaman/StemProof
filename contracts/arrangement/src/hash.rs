@@ -6,15 +6,11 @@ pub fn contract_id(a: &Address) -> Result<BytesN<32>, Error> {
         _ => Err(Error::InvalidItems),
     }
 }
-#[cfg(feature = "smart-account-payer")]
+#[cfg(any(test, feature = "v4"))]
 pub fn payer_bytes(a: &Address) -> Result<BytesN<32>, Error> {
-    match a.to_payload() {
-        Some(AddressPayload::AccountIdPublicKeyEd25519(b))
-        | Some(AddressPayload::ContractIdHash(b)) => Ok(b),
-        None => Err(Error::InvalidItems),
-    }
+    account(a).or_else(|_| contract_id(a))
 }
-#[cfg(not(feature = "smart-account-payer"))]
+#[cfg(not(any(test, feature = "v4")))]
 pub fn payer_bytes(a: &Address) -> Result<BytesN<32>, Error> {
     account(a)
 }
@@ -118,7 +114,7 @@ fn wallet_payload(e: &Env, mut payload: Bytes, digest: &BytesN<32>) -> Bytes {
     e.crypto().sha256(&payload).to_bytes().into()
 }
 
-#[cfg(any(test, feature = "v4-pq"))]
+#[cfg(any(test, feature = "v4"))]
 pub fn standing_grant_v4(
     e: &Env,
     asset: &Address,
@@ -164,7 +160,7 @@ pub fn standing_grant_v4(
     Ok(e.crypto().sha256(&b).to_bytes())
 }
 
-#[cfg(any(test, feature = "v4-pq"))]
+#[cfg(any(test, feature = "v4"))]
 pub fn private_grant_digest_v4(
     e: &Env,
     grant: &BytesN<32>,
@@ -178,13 +174,13 @@ pub fn private_grant_digest_v4(
     Ok(e.crypto().sha256(&b).to_bytes())
 }
 
-#[cfg(any(test, feature = "v4-pq"))]
+#[cfg(any(test, feature = "v4"))]
 pub fn wallet_private_v4(e: &Env, digest: &BytesN<32>) -> Bytes {
     let payload = Bytes::from_slice(e, b"Stellar Signed Message:\nStemProof: sign permission\n");
     wallet_payload(e, payload, digest)
 }
 
-#[cfg(any(test, feature = "v4-pq"))]
+#[cfg(any(test, feature = "v4"))]
 pub fn item_v4(e: &Env, grant: &BytesN<32>, x: &pq_registry::StandingItemV4) -> BytesN<32> {
     let mut b = Bytes::from_slice(e, b"StemProof/v4/item\0");
     b.push_back(x.slot as u8);
@@ -209,31 +205,7 @@ pub fn item_v4(e: &Env, grant: &BytesN<32>, x: &pq_registry::StandingItemV4) -> 
     e.crypto().sha256(&b).to_bytes()
 }
 
-#[cfg(any(test, feature = "v4-pq"))]
-pub fn order_v4(
-    e: &Env,
-    asset: &Address,
-    payer: &Address,
-    id: &BytesN<32>,
-    items: &Vec<pq_registry::StandingItemV4>,
-) -> Result<BytesN<32>, Error> {
-    let mut b = Bytes::from_slice(e, b"StemProof/v4/order\0");
-    for v in [
-        e.ledger().network_id(),
-        contract_id(&e.current_contract_address())?,
-        contract_id(asset)?,
-    ] {
-        b.append(v.as_bytes())
-    }
-    b.extend_from_slice(&0u32.to_be_bytes());
-    b.append(payer_bytes(payer)?.as_bytes());
-    b.append(id.as_bytes());
-    for x in items.iter() {
-        b.append(item_v4(e, &standing_grant_v4(e, asset, &x)?, &x).as_bytes())
-    }
-    Ok(e.crypto().sha256(&b).to_bytes())
-}
-#[cfg(any(test, feature = "confidential"))]
+#[cfg(any(test, feature = "v4"))]
 pub fn order_v4_mode(
     e: &Env,
     asset: &Address,

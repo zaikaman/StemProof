@@ -101,6 +101,7 @@ fn both_dated_deliveries_survive_the_compiled_fleet_migration() {
     for name in [
         "invalid_councils_cannot_create_a_fleet",
         "frozen_checkout_cannot_opt_in",
+        "governed_single_contract_upgrade_preserves_all_v4_state",
         "governed_upgrade_preserves_history_and_rolls_back",
     ] {
         assert!(

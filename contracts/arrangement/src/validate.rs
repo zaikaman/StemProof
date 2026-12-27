@@ -11,9 +11,9 @@ pub fn items(e: &Env, payer: &Address, items: &Vec<StandingItem>) -> Result<(), 
     let mut paid_count = 0u32;
     let mut total = 0u64;
     for (i, x) in items.iter().enumerate() {
-        #[cfg(not(any(test, feature = "v4-pq")))]
+        #[cfg(not(any(test, feature = "v4")))]
         hash::account(&x.payee)?;
-        #[cfg(any(test, feature = "v4-pq"))]
+        #[cfg(any(test, feature = "v4"))]
         if hash::account(&x.payee).is_err() {
             hash::contract_id(&x.payee)?;
         }
@@ -83,7 +83,7 @@ pub fn grants(
     Ok(())
 }
 
-#[cfg(any(test, feature = "v4-pq"))]
+#[cfg(any(test, feature = "v4"))]
 pub fn items_v4(
     e: &Env,
     payer: &Address,
@@ -97,7 +97,7 @@ pub fn items_v4(
     self::items(e, payer, &v3)
 }
 
-#[cfg(any(test, feature = "v4-pq"))]
+#[cfg(any(test, feature = "v4"))]
 pub fn grants_v4(
     e: &Env,
     asset: &Address,
@@ -127,7 +127,7 @@ pub fn grants_v4(
     Ok(())
 }
 
-#[cfg(any(test, feature = "confidential"))]
+#[cfg(any(test, feature = "v4"))]
 pub fn confidential(
     e: &Env,
     payer: &Address,

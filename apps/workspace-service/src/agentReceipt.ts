@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { FeeBumpTransaction, StrKey, Transaction, TransactionBuilder, scValToNative } from '@stellar/stellar-sdk'
 import * as wasm from '../../../generated/stemproof.js'
-import { ARRANGEMENT_V4_SA as profile } from '../../../packages/stellar/src/deployment.ts'
+import { CATALOG, type Profile } from '../../../packages/stellar/src/deployment.ts'
 import { TESTNET_TRUST } from '../../../packages/stellar/src/identity.ts'
 import { agentTermsDigest } from '../../../packages/stellar/src/smartAccountTx.ts'
 import type { X402Challenge } from './agentPay.ts'
@@ -29,6 +29,7 @@ export function unwrapSettlementEnvelope(envelope: string, txHash: string, passp
 export function verifyAgentReceipt(
   envelope: string, txHash: string, ledger: number, bundle: Buffer,
   smartAccount: string, delegatePubkey: string, campaignId: string, challenge: X402Challenge,
+  profile: Profile = CATALOG,
 ) {
   const tx = unwrapSettlementEnvelope(envelope, txHash, profile.networkPassphrase)
   const op = tx.operations[0]

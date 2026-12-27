@@ -169,7 +169,8 @@ pub fn validate_roster(p: Policy) -> Result<Policy, &'static str> {
     }
     if !p.zk_verifying_keys.is_empty()
         && (p.network_passphrase != Network::TESTNET
-            || p.checkout.encoded() != crate::zk::CHECKOUT
+            || (p.checkout.encoded() != crate::zk::CHECKOUT
+                && p.checkout.encoded() != crate::confidential::UNIFIED_CHECKOUT)
             || p.zk_verifying_keys.len() != 1
             || p.zk_verifying_keys[0].0[..] != Sha256::digest(crate::zk::VK)[..])
     {

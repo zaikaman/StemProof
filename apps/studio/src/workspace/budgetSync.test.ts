@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ARRANGEMENT_V4_SA as profile } from '../../../../packages/stellar/src/deployment'
+import { CATALOG as profile } from '../../../../packages/stellar/src/deployment'
 import * as smartAccountWallet from '../../../../packages/stellar/src/smartAccountWallet'
 import type { AgentSessionRecord, SmartAccountRecord } from '../../../../packages/stellar/src/smartAccountWallet'
 import { db } from '../orders/db'

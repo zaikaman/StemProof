@@ -17,21 +17,26 @@ pub fn checkout(
     items: &Vec<StandingItemV4>,
     keys: &Vec<BytesN<1312>>,
     payload: Option<Bytes>,
-    #[cfg(any(test, feature = "zk-compliance"))] mode: u32,
+    zk_proof: Option<Bytes>,
+    mode: u32,
 ) -> Result<BytesN<32>, Error> {
-    if e.storage()
+    if mode != 2 && zk_proof.is_some() {
+        return Err(Error::InvalidItems);
+    }
+    if !e
+        .storage()
         .instance()
-        .get::<_, Address>(&soroban_sdk::symbol_short!("conf"))
-        .as_ref()
-        != Some(asset)
+        .has(&Key::ConfidentialAsset(asset.clone()))
     {
         return Err(Error::AssetNotAllowed);
     }
     let data = payload.ok_or(Error::ConfidentialProofInvalid)?;
     let x = validate::confidential(e, payer, id, items, &data)?;
+    if mode == 2 {
+        let proof = zk_proof.ok_or(Error::ZkInputMismatch)?;
+        zk::verify(e, payer, id, asset, &x, &data, &proof)?;
+    }
     validate::grants_v4(e, asset, payer, items, keys)?;
-    #[cfg(not(any(test, feature = "zk-compliance")))]
-    let mode = 1;
     let digest = hash::order_v4_mode(e, asset, payer, id, items, mode)?;
     reserve(e, payer, id, &digest)?;
     // Reject every remote error, including ABI/return type mismatches. Returning
@@ -52,6 +57,7 @@ pub fn checkout(
     .publish(e);
     Ok(digest)
 }
+
 fn reserve(e: &Env, payer: &Address, id: &BytesN<32>, digest: &BytesN<32>) -> Result<(), Error> {
     let key = Key::Order(payer.clone(), id.clone());
     let store = e.storage().persistent();

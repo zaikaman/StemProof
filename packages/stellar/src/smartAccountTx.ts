@@ -13,7 +13,7 @@ import {
   scValToNative,
   xdr,
 } from '@stellar/stellar-sdk'
-import { ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA } from './deployment.ts'
+import { CATALOG } from './deployment.ts'
 import { feePolicyFor } from './feePolicy.ts'
 import { rpcServer, verifiedNetworkHead, type Profile } from './network.ts'
 import {
@@ -203,7 +203,7 @@ export async function submitDeploySmartAccount(
     allowedContracts: string[]
     wasmHashHex?: string
   },
-  profile: Profile = ARRANGEMENT_V4_PQ,
+  profile: Profile = CATALOG,
   onStatus?: (message: string) => void,
 ): Promise<{ contractId: string; txHash: string; ledger: number }> {
   const server = rpcServer(profile)
@@ -360,7 +360,7 @@ export async function submitAddDelegate(
     requiredRightsMask: number
     humanApprovalRequiredForPrivate: boolean
   },
-  profile: Profile = ARRANGEMENT_V4_PQ,
+  profile: Profile = CATALOG,
   onStatus?: (message: string) => void,
 ): Promise<{ txHash: string; ledger: number }> {
   const pubkeyHex = normalizeDelegatePubkeyHex(params.delegatePubkey)
@@ -403,7 +403,7 @@ export async function submitRevokeDelegate(
     credentialId: string
     delegatePubkey: string
   },
-  profile: Profile = ARRANGEMENT_V4_PQ,
+  profile: Profile = CATALOG,
   onStatus?: (message: string) => void,
 ): Promise<{ txHash: string; ledger: number }> {
   const pubkeyHex = normalizeDelegatePubkeyHex(params.delegatePubkey)
@@ -432,7 +432,7 @@ export async function submitRevokeDelegate(
 export async function readOnChainBalance(
   smartAccountId: string,
   assetContractId: string,
-  profile: Profile = ARRANGEMENT_V4_PQ,
+  profile: Profile = CATALOG,
 ): Promise<bigint | null> {
   if (!StrKey.isValidContract(smartAccountId) || !StrKey.isValidContract(assetContractId)) {
     return null
@@ -470,7 +470,7 @@ export async function submitFundSmartAccount(
     assetContractId: string
     amountUnits: bigint
   },
-  profile: Profile = ARRANGEMENT_V4_PQ,
+  profile: Profile = CATALOG,
   onStatus?: (message: string) => void,
 ): Promise<{ txHash: string; ledger: number; balanceAfter: bigint | null }> {
   if (params.amountUnits <= 0n) {
@@ -525,7 +525,7 @@ export async function submitDelegatedTransfer(
     payee: string
     amountUnits: bigint
   },
-  profile: Profile = ARRANGEMENT_V4_PQ,
+  profile: Profile = CATALOG,
   onStatus?: (message: string) => void,
 ): Promise<{ txHash: string; ledger: number; feeStroops: string }> {
   const pubkeyHex = normalizeDelegatePubkeyHex(params.delegatePubkeyHex)
@@ -654,7 +654,7 @@ export async function submitDelegatedTransfer(
 export async function isContractAllowed(
   smartAccountId: string,
   targetContractId: string,
-  profile: Profile = ARRANGEMENT_V4_SA,
+  profile: Profile = CATALOG,
 ): Promise<boolean> {
   if (!StrKey.isValidContract(smartAccountId) || !StrKey.isValidContract(targetContractId)) {
     return false
@@ -818,7 +818,7 @@ export function encodeStandingItemV4ScVal(item: DelegatedCheckoutV4Item): xdr.Sc
 
 /**
  * Executes a real CAP-0071 delegated `checkout_v4` invocation on the `v4-sa`
- * checkout contract (`CDEJU4UD...`), authorized by the non-extractable browser
+ * checkout contract (`CC3EIJ4V...`), authorized by the non-extractable browser
  * Ed25519 delegate key. Produces an on-chain `settled` marker compatible with
  * SCP receipt collection and offline `wasm.review(...)`.
  */
@@ -832,7 +832,7 @@ export async function submitDelegatedCheckoutV4(
     items: readonly DelegatedCheckoutV4Item[]
     journal?: PaymentJournal
   },
-  profile: Profile = ARRANGEMENT_V4_SA,
+  profile: Profile = CATALOG,
   onStatus?: (message: string) => void,
 ): Promise<{
   txHash: string
@@ -998,7 +998,7 @@ export async function verifyOnChainDelegatedSettlement(
     orderDigest?: string
     items?: { source: string; payee: string; price: string }[]
   },
-  profile: Profile = ARRANGEMENT_V4_PQ,
+  profile: Profile = CATALOG,
 ): Promise<{ ok: boolean; kind?: 'checkout_v4' | 'transfer'; error?: string }> {
   if (!/^[a-f0-9]{64}$/.test(txHash)) {
     return { ok: false, error: 'Invalid transaction hash.' }

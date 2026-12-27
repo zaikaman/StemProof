@@ -14,7 +14,7 @@ import { hasDelegateKey } from '../../../../packages/stellar/src/delegateKeystor
 import {
   computeV4SaOrderDigest, agentTermsDigest, isContractAllowed, submitDelegatedCheckoutV4,
 } from '../../../../packages/stellar/src/smartAccountTx'
-import { ARRANGEMENT_V4_SA } from '../../../../packages/stellar/src/deployment'
+import { CATALOG } from '../../../../packages/stellar/src/deployment'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IconInfo, IconShieldCheck, IconSliders, ActionDialog, Spinner, StatusBadge, utcInputToUnixSeconds } from '@stemproof/ui'
 import type { useProject } from '../timeline/ProjectShelf'
@@ -415,7 +415,7 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
       throw Error('Agent checkout requires public Testnet demo recordings.')
     if (!await hasDelegateKey(activeSession.delegatePubkey))
       throw Error('No browser signing key found for this delegate. Open Campaigns and add a delegate to the passkey account.')
-    if (!await isContractAllowed(activeSession.smartAccount, ARRANGEMENT_V4_SA.checkout, ARRANGEMENT_V4_SA))
+    if (!await isContractAllowed(activeSession.smartAccount, CATALOG.checkout, CATALOG))
       throw Error('This smart account uses an older checkout allowlist. Deploy a new campaign passkey smart account in Campaigns to run verified agent purchases.')
     const { offerings } = await fetchV4SaOfferings(signal, agentPay)
     const chosen = checked.due.map(target => {
@@ -438,7 +438,7 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
       price: BigInt(grant.minPrice), grantedFlags: grant.allowedFlags,
       termsHex: agentTermsDigest(campaign.campaignId, orderIdHex, grant.source),
     }))
-    const orderDigest = computeV4SaOrderDigest(ARRANGEMENT_V4_SA.networkId, ARRANGEMENT_V4_SA.checkout,
+    const orderDigest = computeV4SaOrderDigest(CATALOG.networkId, CATALOG.checkout,
       first.grant.asset, activeSession.smartAccount, orderIdHex, items)
     try {
       const paid = await procureStemWithX402({
@@ -449,7 +449,7 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
         requiredRightsMask: items.reduce((mask, item) => mask & item.grantedFlags, 1023),
         orderDigest, privateOffer: checked.due.some(row => !!(row.grant.allowedFlags & 1024)),
       }, async (challenge, body) => {
-        if (challenge.epoch !== ARRANGEMENT_V4_SA.epoch || challenge.checkout !== ARRANGEMENT_V4_SA.checkout)
+        if (challenge.epoch !== CATALOG.epoch || challenge.checkout !== CATALOG.checkout)
           throw Error('Unexpected checkout deployment.')
         await savePlan()
         signal.throwIfAborted()
@@ -468,7 +468,7 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
             },
             rejected: hash => finishPayment(activeSession.smartAccount, hash),
           },
-        }, ARRANGEMENT_V4_SA, status)
+        }, CATALOG, status)
         return { txHash: settled.txHash, proof: {
           txHash: settled.txHash, profile: challenge.epoch, orderId: challenge.orderDigest,
         } }

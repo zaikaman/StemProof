@@ -1,5 +1,5 @@
 import { liveQuery } from 'dexie'
-import { ARRANGEMENT_V4_SA as profile } from '../../../../packages/stellar/src/deployment'
+import { CATALOG as profile } from '../../../../packages/stellar/src/deployment'
 import { readOnChainBudget, readOnChainDelegate, type SmartAccountRecord } from '../../../../packages/stellar/src/smartAccountWallet'
 import { db } from '../orders/db'
 

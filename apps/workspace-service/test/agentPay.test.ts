@@ -1164,7 +1164,7 @@ it.each(['x402-testnet', 'x402-mix-testnet'])('replays %s through the receipt co
     store.publish(store.claim(now)!, JSON.stringify(bundle), now)
     const collector = createApi(store, profile.epoch, [origin])
     const catalog = createV4SaCatalog()
-    mountPqRoutes(app, sql, origin, undefined, catalog, collector)
+    mountPqRoutes(app, sql, origin, undefined, catalog, collector, profile)
     const id = randomUUID()
     await sql`insert into receipt_jobs(profile,hash,state,created,due,capture,ledger,bundle)
       values(${profile.epoch},${capture.txHash},'available',0,0,${JSON.stringify(capture)},${capture.ledger},${JSON.stringify(bundle)})`
@@ -1197,7 +1197,7 @@ it.each(['x402-testnet', 'x402-mix-testnet'])('replays %s through the receipt co
     if (challenge.items) {
       const swapped = { ...challenge, items: challenge.items.toReversed() }
       expect(() => verifyAgentReceipt(capture.envelopeXdr, capture.txHash, capture.ledger,
-        Buffer.from(JSON.stringify(bundle)), smartAccount, fixture.delegate, fixture.campaign, swapped)).toThrow('CHALLENGE_MISMATCH')
+        Buffer.from(JSON.stringify(bundle)), smartAccount, fixture.delegate, fixture.campaign, swapped, profile)).toThrow('CHALLENGE_MISMATCH')
     }
     const original = catalog.readWav
     catalog.readWav = source => {
@@ -1215,7 +1215,7 @@ it.each(['x402-testnet', 'x402-mix-testnet'])('replays %s through the receipt co
     expect((await verify(422, 'INVALID_RECEIPT')).findings[0].detail).toBe('CAMPAIGN_MISMATCH')
     await sql`update campaign_smart_accounts set campaign_id=${fixture.campaign}`
     expect(() => verifyAgentReceipt(capture.envelopeXdr, capture.txHash, capture.ledger,
-      Buffer.from('{}'), smartAccount, fixture.delegate, fixture.campaign, challenge)).toThrow()
+      Buffer.from('{}'), smartAccount, fixture.delegate, fixture.campaign, challenge, profile)).toThrow()
     await sql`update receipt_jobs set capture=${JSON.stringify({ ...capture, envelopeXdr: '' })}`
     await verify(422, 'INVALID_RECEIPT')
   } finally {
@@ -1321,7 +1321,7 @@ describe('expired-challenge FeeBumpTransaction recovery', () => {
       const collector = createApi(store, profile.epoch, [origin])
       const collectorFetch = vi.spyOn(collector, 'fetch')
       const app = new Hono()
-      mountPqRoutes(app, sql, origin, undefined, createV4SaCatalog(), collector)
+      mountPqRoutes(app, sql, origin, undefined, createV4SaCatalog(), collector, profile)
 
       const makeExpired = async (key: string, txHash: string, envelopeXdr: string, expiresAtSec: number) => {
         const expIso = new Date(expiresAtSec * 1000).toISOString()
@@ -1385,6 +1385,7 @@ describe('expired-challenge FeeBumpTransaction recovery', () => {
           fixture.delegate,
           fixture.campaign,
           { ...challenge, expiresAt: new Date(innerMaxTimeSec * 1000).toISOString() },
+          profile,
         )
       } catch (err) {
         feeBumpErr = err

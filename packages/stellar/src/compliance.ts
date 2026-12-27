@@ -4,7 +4,7 @@ import { confidentialGrant, confidentialOpening } from '../../../generated/stemp
 import { commitments, hex32, type Deal } from '../../../circuits/private-terms/terms.ts'
 import type { Input } from '../../../circuits/private-terms/prove.ts'
 import type { Purchase } from './types.ts'
-import { complianceProfile } from './deployment.ts'
+import { complianceProfile, HISTORICAL_COMPLIANCE } from './deployment.ts'
 
 import { poseidon2, poseidon3 } from 'poseidon-lite'
 
@@ -62,7 +62,7 @@ export function dealFor(
 export function proofInput(p: Purchase, deal: Deal, transfer: Uint8Array, key: Uint8Array): Input {
   const c = commitments(deal)
   if (
-    p.checkout !== complianceProfile.checkout ||
+    (p.checkout !== complianceProfile.checkout && p.checkout !== HISTORICAL_COMPLIANCE.checkout) ||
     c.terms !== p.items[0]?.agreementDigest ||
     confidentialOpening(transfer, key)?.toString() !== deal.price
   )

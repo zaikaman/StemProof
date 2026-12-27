@@ -143,7 +143,7 @@ describe('pqTx', () => {
     void nativeToScVal
   })
 
-  it('encodes checkout_v4 invocations and rejects mismatched profile fields', () => {
+  it('encodes checkout_v4 invocations and rejects mismatched profile fields', async () => {
     const payee = Keypair.random().publicKey()
     const payer = Keypair.random().publicKey()
     const valid = {
@@ -195,6 +195,26 @@ describe('pqTx', () => {
     }, ARRANGEMENT_V4_PQ)
     expect(legacyEncoded.inlineKeyCount).toBe(1)
     expect(() => encodeCheckoutV4({ ...valid, networkId: 'ff'.repeat(32) })).toThrow()
+    // Unified v4 accepts mode 0 (public, no transfer/proof), mode 1 (transfer only),
+    // and mode 2 (transfer + 708-byte ZK proof), while rejecting proof without transfer.
+    const invokeArgs = (op: typeof encoded.operation) => {
+      if (op.body.type !== 'invokeHostFunction' || op.body.value.hostFunction.type !== 'hostFunctionTypeInvokeContract') {
+        throw new Error('Expected invokeContract operation')
+      }
+      return op.body.value.hostFunction.value.args
+    }
+    expect(invokeArgs(encoded.operation)[3]!.value).toBe(0)
+    const transfer = Buffer.from('confidential-transfer')
+    const orderId = Buffer.from(await crypto.subtle.digest('SHA-256', transfer)).toString('hex')
+    const confPurchase = {
+      ...valid,
+      orderId,
+      asset: CATALOG.assetContract,
+      items: [{ ...valid.items[0]!, price: '0', minPrice: '0', allowedFlags: 1027, grantedFlags: 3, terms: orderId }],
+    }
+    expect(invokeArgs(encodeCheckoutV4(confPurchase, CATALOG, transfer).operation)[3]!.value).toBe(1)
+    expect(invokeArgs(encodeCheckoutV4(confPurchase, CATALOG, transfer, new Uint8Array(708)).operation)[3]!.value).toBe(2)
+    expect(() => encodeCheckoutV4(confPurchase, CATALOG, undefined, new Uint8Array(708))).toThrow(/Invalid confidential transfer/)
     expect(() =>
       encodeCheckoutV4({
         ...valid,

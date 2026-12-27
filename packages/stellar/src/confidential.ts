@@ -4,16 +4,26 @@ import { Buffer } from 'buffer'
 import { Keypair, TransactionBuilder, rpc } from '@stellar/stellar-sdk'
 import { confidentialGrant, confidentialOpening, reviewConfidential, reviewCompliance } from '../../../generated/stemproof.js'
 import { limits } from '../../protocolLimits.ts'
-import { confidentialProfile, complianceProfile } from './deployment.ts'
+import {
+  ARRANGEMENT_V4,
+  HISTORICAL_COMPLIANCE,
+  HISTORICAL_CONFIDENTIAL,
+  type Profile,
+} from './deployment.ts'
 import { checkNetwork, rpcServer } from './network.ts'
 import { feePolicyFor } from './feePolicy.ts'
 import { encodeCheckoutV4 } from './pqTx.ts'
 import type { Purchase } from './types.ts'
 import type { PayoutWallet } from './wallet.ts'
 
-const profileFor=(p:Purchase)=>p.checkout===complianceProfile.checkout ? complianceProfile : confidentialProfile
+const profileFor = (p: Purchase) =>
+  p.checkout === HISTORICAL_CONFIDENTIAL.checkout
+    ? HISTORICAL_CONFIDENTIAL
+    : p.checkout === HISTORICAL_COMPLIANCE.checkout
+      ? HISTORICAL_COMPLIANCE
+      : ARRANGEMENT_V4
 const encode = (p: Purchase) => new TextEncoder().encode(JSON.stringify(p))
-export const receiptSlot = (order: string, profile: ReturnType<typeof profileFor> = confidentialProfile) => 'stemproof.confidential.' + profile.epoch + '.' + order
+export const receiptSlot = (order: string, profile: Profile = ARRANGEMENT_V4) => 'stemproof.confidential.' + profile.epoch + '.' + order
 
 export async function payConfidential(
   p: Purchase,
@@ -139,11 +149,11 @@ export async function collectConfidential(p: Purchase, brief?:string) {
   header.writeUInt32BE(1, 4)
   fields.forEach((field, i) => header.writeUInt32BE(field.length, 8 + 4 * i))
   const receipt = Buffer.concat([header, ...fields])
-  if(profile===complianceProfile) {
-    if(typeof zk!=='string' || zk.length!==944 || !brief)throw Error('Missing saved proof or independent brief.')
-    const data=Buffer.concat([Buffer.from(zk,'base64'),receipt])
-    const checked=JSON.parse(reviewCompliance(data,brief))
-    if(checked.reason!=='ZK_PROOF_MATCH'||checked.tx!==hash||checked.orderId!==p.orderId)
+  if (profile === ARRANGEMENT_V4 ? typeof zk === 'string' : profile === HISTORICAL_COMPLIANCE) {
+    if (typeof zk !== 'string' || zk.length !== 944 || !brief) throw Error('Missing saved proof or independent brief.')
+    const data = Buffer.concat([Buffer.from(zk, 'base64'), receipt])
+    const checked = JSON.parse(reviewCompliance(data, brief))
+    if (checked.reason !== 'ZK_PROOF_MATCH' || checked.tx !== hash || checked.orderId !== p.orderId)
       throw Error('The certificate and signed terms do not match.')
     return new Uint8Array(data)
   }

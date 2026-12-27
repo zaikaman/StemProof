@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { TESTNET, ARRANGEMENT, CATALOG, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, complianceProfile, confidentialProfile, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET, ARRANGEMENT, CATALOG, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_SA, HISTORICAL_COMPLIANCE, HISTORICAL_CONFIDENTIAL, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 
 const mocks = vi.hoisted(() => ({
   apps: [] as Array<{
@@ -113,7 +113,7 @@ describe('workspace service composition', () => {
     expect(mocks.seedArrangementStems).toHaveBeenCalledWith(sql, storage)
     expect(mocks.catalog).toHaveBeenNthCalledWith(1, sql, storage, 'https://origin.test')
     expect(mocks.catalog).toHaveBeenNthCalledWith(2, sql, storage, 'https://origin.test', ARRANGEMENT_ASSETS)
-    expect(mocks.catalog).toHaveBeenNthCalledWith(3, sql, storage, 'https://origin.test', ARRANGEMENT_V4_SA)
+    expect(mocks.catalog).toHaveBeenNthCalledWith(3, sql, storage, 'https://origin.test', CATALOG)
     expect(mocks.catalog).toHaveBeenNthCalledWith(4, sql, storage, 'https://origin.test', ARRANGEMENT)
     expect(mocks.catalog).toHaveBeenNthCalledWith(5, sql, storage, 'https://origin.test', previous)
     expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(1, sql, 'https://origin.test', signal, {
@@ -133,20 +133,24 @@ describe('workspace service composition', () => {
       checkout: ARRANGEMENT.checkout,
     }, undefined)
     expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(5, sql, 'https://origin.test', signal, {
-      profile: complianceProfile.epoch,
-      checkout: complianceProfile.checkout,
+      profile: HISTORICAL_COMPLIANCE.epoch,
+      checkout: HISTORICAL_COMPLIANCE.checkout,
     }, undefined)
     expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(6, sql, 'https://origin.test', signal, {
-      profile: confidentialProfile.epoch,
-      checkout: confidentialProfile.checkout,
+      profile: HISTORICAL_CONFIDENTIAL.epoch,
+      checkout: HISTORICAL_CONFIDENTIAL.checkout,
     }, undefined)
     expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(7, sql, 'https://origin.test', signal, {
       profile: ARRANGEMENT_V4_SA.epoch,
       checkout: ARRANGEMENT_V4_SA.checkout,
     }, undefined)
+    expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(8, sql, 'https://origin.test', signal, {
+      profile: CATALOG.epoch,
+      checkout: CATALOG.checkout,
+    }, undefined)
     expect(mocks.supervisor).toHaveBeenCalledWith(sql, 'https://origin.test', { config: true }, signal, {
       readChainCounters: expect.any(Function),
-      networkId: ARRANGEMENT_V4_PQ.networkId,
+      networkId: CATALOG.networkId,
     })
     expect(mocks.apps[0]!.route).toHaveBeenCalledWith('/api/v3/supervisor', mocks.supervisorApp)
     expect(app).toBe(mocks.apps[0])
@@ -278,14 +282,18 @@ describe('workspace service composition', () => {
     expect(mocks.collectors[2]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[3]!.fetch).toHaveBeenCalledTimes(1)
     expect(
-      await (await receipts(context('https://origin.test/v1/receipts/p/x', confidentialProfile.epoch)) as Response).text(),
+      await (await receipts(context('https://origin.test/v1/receipts/p/x', HISTORICAL_CONFIDENTIAL.epoch)) as Response).text(),
     ).toBe('collector:/v1/receipts/p/x')
     expect(
-      await (await receipts(context('https://origin.test/v1/receipts/p/x', complianceProfile.epoch)) as Response).text(),
+      await (await receipts(context('https://origin.test/v1/receipts/p/x', HISTORICAL_COMPLIANCE.epoch)) as Response).text(),
+    ).toBe('collector:/v1/receipts/p/x')
+    expect(
+      await (await receipts(context('https://origin.test/v1/receipts/p/x', CATALOG.epoch)) as Response).text(),
     ).toBe('collector:/v1/receipts/p/x')
     expect(mocks.collectors[6]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[4]!.fetch).toHaveBeenCalledTimes(1)
     expect(mocks.collectors[5]!.fetch).toHaveBeenCalledTimes(1)
+    expect(mocks.collectors[7]!.fetch).toHaveBeenCalledTimes(1)
   })
 
   it('skips demo seeding on mainnet schema-only mode and refuses mainnet seed attempts', async () => {
@@ -345,7 +353,7 @@ describe('workspace service composition', () => {
     mountCatalog(app, '/api/v4/assets/', assetsTarget, ARRANGEMENT_ASSETS)
     mountCatalog(app, '/api/v3/previous/', previousTarget, ARRANGEMENT)
     mountCatalog(app, '/api/v3/history/', historyTarget, previous)
-    mountCatalog(app, '/api/v3/', catalogTarget, ARRANGEMENT_V4_SA)
+    mountCatalog(app, '/api/v3/', catalogTarget, CATALOG)
 
     const id = '00000000-0000-0000-0000-000000000000'
     expect(await (await app.request('https://origin.test/api/v3/trust')).json()).toEqual({
@@ -387,7 +395,7 @@ describe('workspace service composition', () => {
   it('verifyOnChainSmartAccount checks budgetCap, maxPerOrder, rootPubkeyHex, expiresAt, campaignId, and credentialId', async () => {
     const expiresSec = 1_900_000_000n
     const expected = {
-      asset: ARRANGEMENT_V4_PQ.nativeSac,
+      asset: CATALOG.nativeSac,
       budgetCap: '15000000',
       maxPerOrder: '10000000',
       rootPubkeyHex: '04' + 'a'.repeat(128),
@@ -404,41 +412,41 @@ describe('workspace service composition', () => {
     }
     mocks.readOnChainBudget.mockResolvedValue(matchingBudget)
     mocks.readOnChainCampaignInfo.mockResolvedValue(matchingInfo)
-    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(true)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(true)
 
     mocks.readOnChainBudget.mockResolvedValue({ ...matchingBudget, cap: 99_000_000n })
-    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(false)
 
     mocks.readOnChainBudget.mockResolvedValue({ ...matchingBudget, maxPerOrder: 15_000_000n })
-    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(false)
 
     mocks.readOnChainBudget.mockResolvedValue(null)
-    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(false)
 
     mocks.readOnChainBudget.mockResolvedValue(matchingBudget)
     mocks.readOnChainCampaignInfo.mockResolvedValue({ ...matchingInfo, rootPubkeyHex: '04' + 'b'.repeat(128) })
-    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(false)
 
     mocks.readOnChainCampaignInfo.mockResolvedValue({ ...matchingInfo, expiresAt: expiresSec + 1n })
-    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(false)
 
     mocks.readOnChainCampaignInfo.mockResolvedValue({ ...matchingInfo, campaignId: '2'.repeat(64) })
-    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(false)
 
     mocks.readOnChainCampaignInfo.mockResolvedValue({ ...matchingInfo, credentialId: 'cred-other' })
-    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(false)
 
     mocks.readOnChainCampaignInfo.mockResolvedValue(null)
-    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(false)
 
     mocks.readOnChainCampaignInfo.mockRejectedValue(new Error('rpc down'))
-    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, CATALOG)).toBe(false)
 
     mocks.readOnChainCampaignInfo.mockResolvedValue(matchingInfo)
-    expect(await verifyOnChainSmartAccount('CTEST', { ...expected, expiresAt: 'not-a-date' }, ARRANGEMENT_V4_PQ)).toBe(false)
+    expect(await verifyOnChainSmartAccount('CTEST', { ...expected, expiresAt: 'not-a-date' }, CATALOG)).toBe(false)
   })
 
-  it('mounts /api/v4/pq-keys on CATALOG while keeping /api/v4/smart-accounts on ARRANGEMENT_V4_PQ', async () => {
+  it('mounts /api/v4/pq-keys and /api/v4/smart-accounts on unified CATALOG', async () => {
     await workspace(sql, storage, 'https://origin.test', signal)
     expect(mocks.pqKeysRoutes).toHaveBeenCalledTimes(1)
     const pqOpts = mocks.pqKeysRoutes.mock.calls[0]![1] as {
@@ -464,11 +472,11 @@ describe('workspace service composition', () => {
       verifyOnChainAccount: (id: string, expected: unknown) => Promise<boolean>
       verifyOnChainDelegate: (id: string, pubkey: string, active: boolean) => Promise<boolean>
     }
-    expect(saOpts.scope.epoch).toBe(ARRANGEMENT_V4_PQ.epoch)
+    expect(saOpts.scope.epoch).toBe(CATALOG.epoch)
     mocks.readOnChainBudget.mockResolvedValueOnce(null)
     mocks.readOnChainCampaignInfo.mockResolvedValueOnce(null)
     expect(await saOpts.verifyOnChainAccount('CTEST', {
-      asset: ARRANGEMENT_V4_PQ.nativeSac,
+      asset: CATALOG.nativeSac,
       budgetCap: '10',
       maxPerOrder: '10',
       rootPubkeyHex: '04' + 'a'.repeat(128),

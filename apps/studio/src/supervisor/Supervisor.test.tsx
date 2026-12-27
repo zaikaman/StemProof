@@ -989,8 +989,8 @@ describe('Supervisor', () => {
     location.hash = ''
     const challenge = {
       networkId: TESTNET.networkId,
-      epoch: (await import('../../../../packages/stellar/src/deployment')).ARRANGEMENT_V4_SA.epoch,
-      checkout: (await import('../../../../packages/stellar/src/deployment')).ARRANGEMENT_V4_SA.checkout,
+      epoch: (await import('../../../../packages/stellar/src/deployment')).CATALOG.epoch,
+      checkout: (await import('../../../../packages/stellar/src/deployment')).CATALOG.checkout,
       asset: 's',
       amountUnits: '10000000',
       payee: 'other',

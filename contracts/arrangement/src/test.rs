@@ -72,7 +72,16 @@ pub(crate) fn fixture_with_contract(fixed: usize, wasm: Option<&[u8]>) -> Fixtur
         e.register_at(&id, bytes, (&asset,));
     } else {
         let usdc = Address::from_str(&e, test_assets::USDC);
-        e.register_at(&id, Checkout, (&asset, &usdc));
+        e.register_at(
+            &id,
+            Checkout,
+            (
+                &asset,
+                &soroban_sdk::vec![&e, asset.clone(), usdc],
+                &Vec::<Address>::new(&e),
+                None::<FleetAdmin>,
+            ),
+        );
     }
 
     let mut items = Vec::new(&e);

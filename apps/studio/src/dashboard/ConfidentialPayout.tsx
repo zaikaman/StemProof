@@ -3,12 +3,12 @@ import type { PayoutWallet } from '@stemproof/stellar'
 import { Fingerprint } from '@stemproof/ui'
 import { reviewConfidential } from '@stemproof/generated/stemproof.js'
 import { limits } from '../../../../packages/protocolLimits'
-import { ARRANGEMENT_V4_PQ, confidentialProfile } from '../../../../packages/stellar/src/deployment'
+import { CATALOG, confidentialProfile } from '../../../../packages/stellar/src/deployment'
 import { authorize, download, enc, hex, request } from '../catalog/api'
 import { formatXlm } from '../orders/money'
 
 const api = '/api/v4/'
-const scope = { api, deployment: ARRANGEMENT_V4_PQ } as const
+const scope = { api, deployment: CATALOG } as const
 type Receipt = {
   proofSystem: string
   bytes: Uint8Array

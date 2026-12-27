@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { StrKey, encodeBudgetPolicyScVal } from '../../packages/stellar/src/index'
 import { expect, test } from './offline'
-import { ARRANGEMENT_V4_SA } from '../../packages/stellar/src/deployment'
+import { CATALOG } from '../../packages/stellar/src/deployment'
 import { describeSmartAccountError } from '../../packages/stellar/src/smartAccountWallet'
 import { studioCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
@@ -40,12 +40,13 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
 
     try {
       await workspaceHost(page, app)
+      const mockLedger = CATALOG.firstLedger + 100
       // Intercept Soroban RPC + Horizon checkpoint for readOnChainBudget in isolated E2E.
       await page.route('https://horizon-testnet.stellar.org/**', async (route) => {
         await route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({
-            sequence: 6447999,
+            sequence: mockLedger - 1,
             hash: 'aa'.repeat(32),
             protocol_version: 30,
           }),
@@ -76,8 +77,8 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
               id: body.id ?? 1,
               result: {
                 status: 'healthy',
-                latestLedger: 6448000,
-                oldestLedger: 6430000,
+                latestLedger: mockLedger,
+                oldestLedger: mockLedger - 18000,
                 ledgerRetentionWindow: 120960,
               },
             }),
@@ -97,7 +98,7 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
             }),
             txSetResultHash: Buffer.alloc(32),
             bucketListHash: Buffer.alloc(32),
-            ledgerSeq: 6448000,
+            ledgerSeq: mockLedger,
             totalCoins: 1000n,
             feePool: 0n,
             inflationSeq: 0,
@@ -118,7 +119,7 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
               result: {
                 id: ledgerId,
                 protocolVersion: 30,
-                sequence: 6448000,
+                sequence: mockLedger,
                 closeTime: closeTime.toString(),
                 headerXdr: Buffer.from(headerBytes).toString('base64'),
                 metadataXdr:
@@ -140,7 +141,7 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
               jsonrpc: '2.0',
               id: body.id ?? 1,
               result: {
-                latestLedger: 6448000,
+                latestLedger: mockLedger,
                 minResourceFee: '100',
                 results: [{ auth: [], xdr: budgetXdr }],
                 transactionData: '',
@@ -169,7 +170,7 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
       await expect(dialog.getByText('Passkey ready')).toBeVisible({ timeout: 15_000 })
       await expect(dialog.getByRole('button', { name: /Connect wallet to deploy|Deploy on Testnet/i })).toBeVisible()
       await dialog.getByText('CLI deploy command (advanced)').click()
-      await expect(dialog.getByText(ARRANGEMENT_V4_SA.checkout.slice(0, 6))).toBeVisible()
+      await expect(dialog.getByText(CATALOG.checkout.slice(0, 6))).toBeVisible()
 
       // Fill contract ID and enroll via simulated on-chain get_budget readback.
       await dialog.getByLabel('Or enroll an already-deployed Testnet contract ID (C-address)').fill(fakeSmartAccount)

@@ -1,5 +1,6 @@
 import type postgres from 'postgres'
 import * as wasm from '../../../generated/stemproof.js'
+import { arrangementProfile } from '../../../packages/stellar/src/deployment.ts'
 import { verifyAgentReceipt } from './agentReceipt.ts'
 import { matchesCatalogAgreement, type V4SaCatalog } from './catalogV4Sa.ts'
 import type { X402Challenge } from './agentPay.ts'
@@ -35,7 +36,7 @@ export async function agentLibrary(sql: postgres.Sql, wallet: string, network: s
     const base = { id: row.procurement_id, smartAccount: row.smart_account, txHash: row.tx_hash, state: row.state }
     if (row.state === 'approved' && row.envelope && row.bundle) {
       const lines = verifyAgentReceipt(row.envelope, row.tx_hash, row.ledger, Buffer.from(row.bundle),
-        row.smart_account, row.delegate_pubkey, row.campaign_id, challenge)
+        row.smart_account, row.delegate_pubkey, row.campaign_id, challenge, arrangementProfile(epoch))
       return lines.map(line => {
         const offering = catalog.findById(line.source)
         if (!offering || !matchesCatalogAgreement(offering, line.agreementDigest)) throw Error('Recording unavailable')
