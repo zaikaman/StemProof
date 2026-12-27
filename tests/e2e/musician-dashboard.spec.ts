@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs'
+import { CATALOG } from '../../packages/stellar/src/deployment'
 import { checkConsole } from '../setup/workspaceLayout'
 import { workspaceHost } from '../setup/workspaceHost'
 import { test, expect } from './offline'
@@ -39,15 +40,15 @@ test('musician can publish and unlist a recording while historical payouts and o
     await page.getByRole('button', { name: 'Confirm unlist' }).click()
     await expect(page.getByText('Unlisted', { exact: true }).first()).toBeVisible()
     await checkConsole(page, info, 'listings')
-    // Replay the genuine four-recording Studio order, with one payee credited twice.
+    // Record a CATALOG-scoped four-recording order for the same seeded recordings, with one payee credited twice.
     const { purchase } = fixture('receipts/arrangement/manifest.json')
     const { ledger, txHash: transactionHash } = fixture('receipts/arrangement/attempt.json')
-    const payouts = await Promise.all(purchase.items.map(async (item: { grantSignature: string, payee: string, price: string, slot: number }) => {
-      const [stem] = await sql`select id from catalog_stems where grant_signature=${item.grantSignature}`
-      return { stemId: stem!.id, payee: item.payee, priceStroops: item.price, slot: item.slot }
+    const payouts = await Promise.all(purchase.items.map(async (item: { source: string, price: string, slot: number }) => {
+      const [stem] = await sql<{ id: string, payee_wallet: string }[]>`select id, payee_wallet from catalog_stems where checkout_contract=${CATALOG.checkout} and source_digest=${item.source}`
+      return { stemId: stem!.id, payee: stem!.payee_wallet, priceStroops: item.price, slot: item.slot }
     }))
-    await sql`insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label,item_payouts)
-      values(${purchase.orderId},${purchase.payer},'',${transactionHash},${ledger},${payouts.map(p => p.stemId)}::uuid[],${payouts.reduce((sum,p) => sum + BigInt(p.priceStroops),0n).toString()},'',${JSON.stringify(payouts)}::jsonb)`
+    await sql`insert into license_orders(order_id,payer_wallet,order_digest,tx_hash,ledger,stem_ids,total_stroops,campaign_label,item_payouts,network_id,deployment_epoch,checkout_contract,settlement_asset)
+      values(${purchase.orderId},${purchase.payer},'',${transactionHash},${ledger},${payouts.map(p => p.stemId)}::uuid[],${payouts.reduce((sum,p) => sum + BigInt(p.priceStroops),0n).toString()},'',${JSON.stringify(payouts)}::jsonb,${CATALOG.networkId},${CATALOG.epoch},${CATALOG.checkout},${CATALOG.nativeSac})`
     await sql`update catalog_stems set active=false,unlisted_at=now() where id=${payouts[1]!.stemId}`
     await page.goto('http://localhost/#dashboard?wallet=' + payouts[1]!.payee)
     await page.getByRole('button', { name: 'Payouts', exact: true }).click()

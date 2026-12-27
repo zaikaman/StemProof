@@ -196,10 +196,11 @@ function createFakeCatalogSql(
     }
 
     if (query.includes('from catalog_stems') && query.includes('payee_wallet=')) {
-      const [_assetsEpoch, _nativeSac, _contracts, _networkId, targetWallet] = values as [
+      const [_profile, _assets, _nativeSac, _checkout, _networkId, targetWallet] = values as [
+        string,
+        boolean,
         string,
         string,
-        string[],
         string,
         string,
       ]

@@ -1,8 +1,8 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { expect, test, vi } from 'vitest'
 import { Keypair, TESTNET_USDC, TESTNET_XLM, assetGrantDigest, encodeTreasury } from '@stemproof/stellar'
-import { CATALOG } from '../../packages/stellar/src/deployment.ts'
+import { ARRANGEMENT, ARRANGEMENT_ASSETS, CATALOG, HISTORICAL_ARRANGEMENT } from '../../packages/stellar/src/deployment.ts'
 import * as wasm from '@stemproof/generated/stemproof.js'
 import * as settlement from '../../packages/stellar/src/lookup.ts'
 import { dashboardCatalog, studioCatalog } from '../setup/dashboard.ts'
@@ -209,6 +209,156 @@ test('ranks bestSellersByAsset independently per currency and never mixes XLM st
     expect(anomalous.earnedStroops).toBe('10000000')
     expect(anomalous.earnedByAsset).toEqual({ XLM: '10000000', USDC: '90000000' })
     expect(anomalous.salesCount).toBe(2)
+  } finally {
+    await db.close()
+  }
+}, 30000)
+
+test('musician profile and dashboard include only CATALOG stems and same-contract orders', async () => {
+  const { db, app, sql } = await studioCatalog()
+  const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex')
+  const randHash = () => randomBytes(32).toString('hex')
+  const owner = Keypair.random()
+  const ownerWallet = owner.publicKey()
+  const ownerKey = hex(owner.rawPublicKey())
+  const buyer = Keypair.random().publicKey()
+  const wav = readFileSync('fixtures/audio/drums.wav')
+  const { digest: source, frames } = JSON.parse(wasm.importRecording(wav))
+  const now = Math.floor(Date.now() / 1000)
+
+  async function publishCatalogStem(title: string, price: string) {
+    const agreement = `Catalog terms for ${title}`
+    const grant = {
+      networkId: CATALOG.networkId,
+      checkout: CATALOG.checkout,
+      nativeSac: CATALOG.nativeSac,
+      asset: TESTNET_XLM.contractId,
+      source,
+      musician: ownerKey,
+      payee: ownerWallet,
+      minPrice: price,
+      validFrom: String(now - 60),
+      validUntil: String(now + 86400 * 30),
+      useCode: 1 as const,
+      allowedFlags: 127,
+      agreementDigest: hex(wasm.agreementDigest(agreement)),
+    }
+    const digestHex = hex(assetGrantDigest(grant))
+    const sep53 = createHash('sha256').update('Stellar Signed Message:\nStemProof: publish stem\n' + digestHex).digest()
+    const grantSignature = hex(owner.sign(sep53))
+    const form = new FormData()
+    form.set('metadata', JSON.stringify({ title, artistName: 'Single Epoch', agreement, grant, grantSignature }))
+    form.set('audio', new Blob([wav], { type: 'audio/wav' }), `${title}.wav`)
+    const res = await app.fetch(new Request('http://localhost/api/v3/stems', { method: 'POST', body: form }))
+    expect(res.status, await res.clone().text()).toBe(201)
+    const { id } = (await res.json()) as { id: string }
+    return id
+  }
+
+  async function insertLegacyStem(deployment: typeof HISTORICAL_ARRANGEMENT | typeof ARRANGEMENT | typeof ARRANGEMENT_ASSETS, title: string, price: string, asset: string) {
+    const id = randomUUID()
+    const agreement = `Legacy terms for ${title}`
+    const sig = randomBytes(64).toString('hex')
+    await sql`
+      insert into catalog_stems(
+        id, slot, title, artist_name, genre, musician_key, payee_wallet, source_digest,
+        frames, min_price_stroops, allowed_flags, use_code, valid_from, valid_until,
+        agreement_text, agreement_digest, grant_signature, network_id, checkout_contract,
+        object_key, seeded, channels, deployment_epoch, settlement_asset, payee_kind
+      ) values (
+        ${id}, ${null}, ${title}, 'Single Epoch', 'Electronic', ${ownerKey}, ${ownerWallet}, ${source},
+        ${frames}, ${price}, 127, 1, ${String(now - 60)}, ${String(now + 86400 * 30)},
+        ${agreement}, ${hex(wasm.agreementDigest(agreement))}, ${sig}, ${deployment.networkId}, ${deployment.checkout},
+        ${'catalog/' + id + '.wav'}, false, 2, ${deployment.epoch}, ${asset}, 'classic_g'
+      )
+    `
+    return id
+  }
+
+  async function insertOrder(
+    deployment: typeof CATALOG | typeof HISTORICAL_ARRANGEMENT | typeof ARRANGEMENT | typeof ARRANGEMENT_ASSETS,
+    stemId: string,
+    priceStroops: string,
+    asset: string,
+    ledger: number,
+  ) {
+    const txHash = randHash()
+    const orderId = randHash()
+    const payouts = [{ slot: 0, stemId, payee: ownerWallet, priceStroops, asset }]
+    await sql`
+      insert into license_orders(
+        order_id, payer_wallet, order_digest, tx_hash, ledger, stem_ids, total_stroops,
+        campaign_label, item_payouts, network_id, deployment_epoch, checkout_contract,
+        settlement_asset, settlement_mode, verification_provenance, outer_tx_hash
+      ) values (
+        ${orderId}, ${buyer}, ${orderId}, ${txHash}, ${ledger}, ${[stemId]}::uuid[], ${priceStroops},
+        '', ${JSON.stringify(payouts)}::text::jsonb, ${deployment.networkId},
+        ${deployment.epoch}, ${deployment.checkout}, ${asset},
+        'plaintext', 'archive_verified', ${txHash}
+      )
+    `
+    return { txHash, orderId }
+  }
+
+  try {
+    const catalogStemId = await publishCatalogStem('Active Catalog Stem', '20000000')
+    const catalogOrder = await insertOrder(CATALOG, catalogStemId, '20000000', TESTNET_XLM.contractId, 6450001)
+
+    const histStemId = await insertLegacyStem(HISTORICAL_ARRANGEMENT, 'Historical Stem', '30000000', TESTNET_XLM.contractId)
+    await insertOrder(HISTORICAL_ARRANGEMENT, histStemId, '30000000', TESTNET_XLM.contractId, 6335001)
+
+    const prevStemId = await insertLegacyStem(ARRANGEMENT, 'Previous Stem', '40000000', TESTNET_XLM.contractId)
+    await insertOrder(ARRANGEMENT, prevStemId, '40000000', TESTNET_XLM.contractId, 6361001)
+
+    const assetsStemId = await insertLegacyStem(ARRANGEMENT_ASSETS, 'Assets Stem', '50000000', TESTNET_USDC.contractId)
+    await insertOrder(ARRANGEMENT_ASSETS, assetsStemId, '50000000', TESTNET_USDC.contractId, 6448001)
+
+    // Anomalous cross-contract order referencing the active CATALOG stem from ARRANGEMENT_ASSETS.
+    await insertOrder(ARRANGEMENT_ASSETS, catalogStemId, '70000000', TESTNET_USDC.contractId, 6448002)
+
+    const profileRes = await app.request(`/api/v3/musicians/${ownerWallet}`)
+    expect(profileRes.status).toBe(200)
+    const profileBody = (await profileRes.json()) as {
+      stems: Array<{ id: string }>
+      stats: { activeCount: number; totalSalesCount: number }
+    }
+    expect(profileBody.stems.map((s) => s.id)).toEqual([catalogStemId])
+    expect(profileBody.stats).toEqual({ activeCount: 1, totalSalesCount: 1 })
+
+    const dashRes = await app.request(`/api/v3/musicians/${ownerWallet}/dashboard`)
+    expect(dashRes.status).toBe(200)
+    const dash = (await dashRes.json()) as {
+      totalListingsCount: number
+      totalSalesCount: number
+      totalEarnedStroops: string
+      totalsByAsset: { XLM: string; USDC: string }
+      listings: Array<{ id: string; salesCount: number; earnedStroops: string }>
+      sales: Array<{ stemId: string; txHash: string; orderId: string; priceStroops: string }>
+      bestSellers: Array<{ id: string; salesCount: number; earnedStroops: string }>
+      bestSellersByAsset: {
+        XLM: Array<{ id: string; salesCount: number; earnedStroops: string }>
+        USDC: Array<{ id: string; salesCount: number; earnedStroops: string }>
+      }
+    }
+    expect(dash.totalListingsCount).toBe(1)
+    expect(dash.listings.map((l) => ({ id: l.id, salesCount: l.salesCount, earnedStroops: l.earnedStroops }))).toEqual([
+      { id: catalogStemId, salesCount: 1, earnedStroops: '20000000' },
+    ])
+    expect(dash.sales).toHaveLength(1)
+    expect(dash.sales[0]).toMatchObject({
+      stemId: catalogStemId,
+      txHash: catalogOrder.txHash,
+      orderId: catalogOrder.orderId,
+      priceStroops: '20000000',
+    })
+    expect(dash.totalSalesCount).toBe(1)
+    expect(dash.totalEarnedStroops).toBe('20000000')
+    expect(dash.totalsByAsset).toEqual({ XLM: '20000000', USDC: '0' })
+    expect(dash.bestSellers.map((s) => ({ id: s.id, salesCount: s.salesCount, earnedStroops: s.earnedStroops }))).toEqual([
+      { id: catalogStemId, salesCount: 1, earnedStroops: '20000000' },
+    ])
+    expect(dash.bestSellersByAsset.XLM.map((s) => s.id)).toEqual([catalogStemId])
+    expect(dash.bestSellersByAsset.USDC).toEqual([])
   } finally {
     await db.close()
   }

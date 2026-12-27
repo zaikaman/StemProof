@@ -320,9 +320,9 @@ export async function authorize(
 export const authorizeUnlist = (wallet: PayoutWallet, id: string, options?: AuthorizeOptions) =>
   authorize(wallet, 'unlist_stem', id, options)
 
-export async function unlistStem(wallet: PayoutWallet, id: string, multi = false, multiAsset = false): Promise<void> {
-  const api = multiAsset ? '/api/v4/assets/' : multi ? '/api/v3/' : '/api/v2/'
-  const deployment = multiAsset ? ARRANGEMENT_ASSETS : multi ? ARRANGEMENT : TESTNET
+export async function unlistStem(wallet: PayoutWallet, id: string, multi = false): Promise<void> {
+  const api = multi ? '/api/v3/' : '/api/v2/'
+  const deployment = multi ? ARRANGEMENT : TESTNET
   const proof = await authorizeUnlist(wallet, id, { api, deployment })
   await request('stems/' + encodeURIComponent(id) + '/unlist', enc({ wallet: wallet.account, ...proof }), 'POST', api)
   stemsCache = undefined

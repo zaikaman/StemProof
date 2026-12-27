@@ -2,18 +2,15 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { expect, test } from './offline'
 import { pqKeyFromSeed, pqPopMessage, pqSign, pqVerify } from '../../generated/stemproof.js'
-import { ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ } from '../../packages/stellar/src/deployment'
-import { catalog } from '../../apps/workspace-service/src/catalog.ts'
-import { mountCatalog, mountPqRoutes } from '../../apps/workspace-service/src/workspace.ts'
+import { ARRANGEMENT_V4_PQ } from '../../packages/stellar/src/deployment'
+import { mountPqRoutes } from '../../apps/workspace-service/src/workspace.ts'
 import { studioCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
 
 test.describe('CAP-87 hybrid PQ UI', () => {
   test('Publish requires the active key and keeps the grant attached through license review', async ({ page }, info) => {
     test.setTimeout(90_000)
-    const { db, app, sql, storage } = await studioCatalog()
-    const assets = catalog(sql, storage, 'http://localhost', ARRANGEMENT_ASSETS)
-    mountCatalog(app, '/api/v4/assets/', assets, ARRANGEMENT_ASSETS)
+    const { db, app, sql } = await studioCatalog()
     mountPqRoutes(app, sql, 'http://localhost')
     try {
       await workspaceHost(page, app)

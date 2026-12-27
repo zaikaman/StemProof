@@ -19,8 +19,8 @@ vi.mock('@stemproof/stellar', async (importOriginal) => {
 import { assertPaymentAttempt, submitCheckout, type SubmissionStage } from './submitCheckout'
 import type { ReceiptClient, ReceiptStatus } from '../receipts/client'
 
-import { ARRANGEMENT, HISTORICAL_ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
-const profile: Profile = ARRANGEMENT
+import { CATALOG, HISTORICAL_ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
+const profile: Profile = CATALOG
 
 const purchase = {
   networkId: profile.networkId,

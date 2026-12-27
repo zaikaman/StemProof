@@ -25,7 +25,7 @@ export const V4_SA_WASM = '26e797af65ec1521cadd3ad3bf980a9053b0d20ce677fd898c00b
 export const ARRANGEMENT = Object.freeze({
   ...TESTNET,
   family: 'arrangement', manifestVersion: 3, minLicenses: 1, maxLicenses: 16, grantedFlags: 1023,
-  allowedFlags: 2047, privateOffers: true, status: 'active',
+  allowedFlags: 2047, privateOffers: true, status: 'recovery-only',
   epoch: 'testnet-p30-20261221-v3-2',
   checkout: 'CB3FU4SL7D2SLSJ2WYIHYKKCDUZQSTQBI4MIOSNOKYF6REBAVI5LS4J7',
   deploymentWasmHash: PRIVATE_OFFERS_WASM,
@@ -58,6 +58,7 @@ export const ARRANGEMENT_ASSETS = Object.freeze({
   checkout: 'CBEBONK465QDO4GXKWB7YEKDW2P7BQFICVIRSUPDLFW4RFWNY7HB4XYP',
   deploymentWasmHash: 'b01ea4f9c650f3d72c2c12eb458e9cf80f2b1c80157262c4e8a49a1e1aebb70b',
   firstLedger: 6447763,
+  status: 'recovery-only',
   multiAsset: true,
 })
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
 import { Keypair } from '@stemproof/stellar'
 import * as wasm from '@stemproof/generated/stemproof.js'
-import { CATALOG, ARRANGEMENT } from '../../packages/stellar/src/deployment.ts'
+import { CATALOG } from '../../packages/stellar/src/deployment.ts'
 import { catalog } from '../../apps/workspace-service/src/catalog.ts'
 import { dashboardCatalog, studioCatalog } from '../setup/dashboard.ts'
 import { encodePcmWav } from '../setup/audio-fixtures.ts'
@@ -83,7 +83,10 @@ describe('Server-side API pagination', () => {
       const buyer = Keypair.random().publicKey()
       for (let i = 0; i < 5; i++) {
         await sql`
-          insert into license_orders(order_id, payer_wallet, order_digest, tx_hash, ledger, stem_ids, total_stroops, campaign_label, item_payouts)
+          insert into license_orders(
+            order_id, payer_wallet, order_digest, tx_hash, ledger, stem_ids, total_stroops,
+            campaign_label, item_payouts, network_id, deployment_epoch, checkout_contract, settlement_asset
+          )
           values(
             ${hash()},
             ${buyer},
@@ -93,7 +96,11 @@ describe('Server-side API pagination', () => {
             ${[stems[0]!.id]}::uuid[],
             '20000000',
             '',
-            ${JSON.stringify([{ slot: 0, stemId: stems[0]!.id, payee: stems[0]!.payee_wallet, priceStroops: '20000000' }])}::jsonb
+            ${JSON.stringify([{ slot: 0, stemId: stems[0]!.id, payee: stems[0]!.payee_wallet, priceStroops: '20000000' }])}::jsonb,
+            ${CATALOG.networkId},
+            ${CATALOG.epoch},
+            ${CATALOG.checkout},
+            ${CATALOG.nativeSac}
           )
         `
       }
@@ -146,7 +153,7 @@ describe('Server-side API pagination', () => {
     const { db, sql, storage } = await dashboardCatalog()
     const artist = Keypair.random()
     const buyer = Keypair.random()
-    const app = catalog(sql, storage, 'http://localhost', ARRANGEMENT)
+    const app = catalog(sql, storage, 'http://localhost', CATALOG)
     const post = (path: string, body: unknown) =>
       app.request('/api/v2/' + path, { method: 'POST', body: JSON.stringify(body) })
     async function auth(pair: Keypair, kind: string, data: object) {
@@ -163,9 +170,10 @@ describe('Server-side API pagination', () => {
       const now = Math.floor(Date.now() / 1000)
       const agreement = 'Campaign distribution and source handoff'
       const grant = {
-        networkId: ARRANGEMENT.networkId,
-        checkout: ARRANGEMENT.checkout,
-        nativeSac: ARRANGEMENT.nativeSac,
+        networkId: CATALOG.networkId,
+        checkout: CATALOG.checkout,
+        nativeSac: CATALOG.nativeSac,
+        asset: CATALOG.nativeSac,
         musician: hex(artist.rawPublicKey()),
         payee: artist.publicKey(),
         source: JSON.parse(wasm.importRecording(audio)).digest,

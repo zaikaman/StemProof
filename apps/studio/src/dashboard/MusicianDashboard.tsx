@@ -29,7 +29,6 @@ import {
   type Dashboard,
   type Listing,
 } from '../catalog/api'
-import { ARRANGEMENT_ASSETS } from '@stemproof/stellar'
 import { assetSymbolFor } from '../catalog/rules'
 import { formatAssetAmount, formatAssetWithSymbol, formatXlm, type AssetSymbol } from '../orders/money'
 import { useWallet } from '../wallet/WalletContext'
@@ -727,7 +726,7 @@ export function MusicianDashboard({
                                 <button
                                   className={primary}
                                   disabled={busy}
-                                  onClick={() => void save(() => unlistStem(owner, stem.id, true, stem.grant.checkout === ARRANGEMENT_ASSETS.checkout))}
+                                  onClick={() => void save(() => unlistStem(owner, stem.id, true))}
                                 >
                                   {busy ? 'Unlisting…' : 'Confirm unlist'}
                                 </button>

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
 import { Keypair } from '@stemproof/stellar'
 import * as wasm from '@stemproof/generated/stemproof.js'
-import { ARRANGEMENT } from '../../packages/stellar/src/deployment.ts'
+import { CATALOG } from '../../packages/stellar/src/deployment.ts'
 import { privateLicense } from '../../packages/stellar/src/permission.ts'
 import { catalog } from '../../apps/workspace-service/src/catalog.ts'
 import { dashboardCatalog } from '../setup/dashboard'
@@ -17,7 +17,7 @@ test('only the musician can issue a campaign grant and only its buyer can retrie
   const artist = Keypair.random(),
     buyer = Keypair.random(),
     other = Keypair.random()
-  const app = catalog(sql, storage, 'http://localhost', ARRANGEMENT)
+  const app = catalog(sql, storage, 'http://localhost', CATALOG)
   const post = (path: string, body: unknown) =>
     app.request('/api/v2/' + path, { method: 'POST', body: JSON.stringify(body) })
   async function authorize(pair: Keypair, kind: string, data: object) {
@@ -34,13 +34,14 @@ test('only the musician can issue a campaign grant and only its buyer can retrie
   }
   try {
     const audio = encodePcmWav(new Int16Array([10, 12, 14, 15]), 48000, 1)
-    const { networkId, checkout, nativeSac } = ARRANGEMENT
+    const { networkId, checkout, nativeSac } = CATALOG
     const now = Math.floor(Date.now() / 1000)
     const agreement = 'Campaign distribution and source handoff'
     const grant = {
       networkId,
       checkout,
       nativeSac,
+      asset: nativeSac,
       musician: hex(artist.rawPublicKey()),
       payee: artist.publicKey(),
       source: JSON.parse(wasm.importRecording(audio)).digest,

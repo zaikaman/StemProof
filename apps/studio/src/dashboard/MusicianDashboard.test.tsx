@@ -207,7 +207,7 @@ describe('MusicianDashboard', () => {
     await screen.findByText('Cannot unlist')
     mocks.unlistStem.mockResolvedValueOnce(undefined)
     fireEvent.click(screen.getByRole('button', { name: 'Confirm unlist' }))
-    await waitFor(() => expect(mocks.unlistStem).toHaveBeenCalledWith(ownerWallet, 'l-1', true, false))
+    await waitFor(() => expect(mocks.unlistStem).toHaveBeenCalledWith(ownerWallet, 'l-1', true))
     await waitFor(() => expect(mocks.getDashboard.mock.calls.length).toBeGreaterThanOrEqual(3))
 
     // Best sellers and payouts views.

@@ -11,7 +11,7 @@ import { cors } from 'hono/cors'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import * as wasm from '../../../generated/stemproof.js'
-import { TESTNET as net, CATALOG, ARRANGEMENT, ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET as net } from '../../../packages/stellar/src/deployment.ts'
 import { lookup } from '../../../packages/stellar/src/lookup.ts'
 import { consumeVerifiedNonce, mountAuthNonceRoutes, type ChallengeScope } from './authNonce.ts'
 import { mountPermissions } from './permissions.ts'
@@ -596,12 +596,11 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       where wallet = ${targetWallet}
     `
     const owner = Buffer.from(StrKey.decodeEd25519PublicKey(targetWallet)).toString('hex')
-    const contracts = deployment.epoch === ARRANGEMENT.epoch ? [checkout, ARRANGEMENT_ASSETS.checkout] : [checkout]
     const rawStems = await sql<RawStemRow[]>`
       select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",pq_proof as pq,replaces_stem_id as "replacesStemId",created_at as "createdAt",
-        channels, json_strip_nulls(json_build_object('asset',case when deployment_epoch=${assets ? profile : ARRANGEMENT_ASSETS.epoch} then settlement_asset end,'payeeMuxId',payee_mux_id,'pqKeyId',pq_key_id,'networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest)) as "grant"
+        channels, json_strip_nulls(json_build_object('asset',case when deployment_epoch=${profile} and ${assets}::boolean then settlement_asset end,'payeeMuxId',payee_mux_id,'pqKeyId',pq_key_id,'networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest)) as "grant"
       from catalog_stems
-      where checkout_contract = any(${contracts}::text[])
+      where checkout_contract=${checkout}
         and network_id=${networkId}
         and (payee_wallet=${targetWallet} or (payee_kind='muxed_w' and musician_key=${owner}))
         and (${all}::boolean or (active = true
@@ -640,7 +639,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       select count(*)::int as count from license_orders o
       join catalog_stems s on s.id = any(o.stem_ids)
       where (s.payee_wallet = ${targetWallet} or (s.payee_kind = 'muxed_w' and s.musician_key = ${ownerKey})) and o.payer_wallet <> ${targetWallet}
-      and s.network_id=${networkId} and s.checkout_contract=${checkout}
+      and s.network_id=${networkId} and s.checkout_contract=${checkout} and o.checkout_contract=${checkout}
     `
     const pagedStems = page ? stems.slice(page.offset, page.offset + page.limit) : stems
     if (page) setPageHeaders(c, stems.length, page.offset, pagedStems.length)
@@ -658,10 +657,6 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const listingsPage = parseOptionalPage((k) => c.req.query(k === 'limit' ? 'listingsLimit' : 'listingsOffset'), 10)
     const salesPage = parseOptionalPage((k) => c.req.query(k === 'limit' ? 'salesLimit' : 'salesOffset'), 10)
     const { profile, stems } = await musician(account, true)
-    const salesContracts =
-      deployment.epoch === CATALOG.epoch || deployment.epoch === ARRANGEMENT.epoch
-        ? [checkout, HISTORICAL_ARRANGEMENT.checkout, ARRANGEMENT.checkout, ARRANGEMENT_ASSETS.checkout]
-        : [checkout]
     const sales = await sql<{ asset: string, payeeMuxId?: string | null, stemId: string, priceStroops: string, txHash: string, ledger: number,
       orderId: string, stemTitle: string, buyerWallet: string, createdAt: Date }[]>`
       select o.order_id as "orderId", o.tx_hash as "txHash", o.ledger, s.id as "stemId",
@@ -672,7 +667,8 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       join catalog_stems s on s.id=(p->>'stemId')::uuid
       where (s.payee_wallet=${account} or (s.payee_kind='muxed_w' and s.musician_key=${Buffer.from(StrKey.decodeEd25519PublicKey(account)).toString('hex')})) and p->>'payee'=s.payee_wallet and o.payer_wallet<>${account}
         and s.network_id=${networkId}
-        and s.checkout_contract = any(${salesContracts}::text[])
+        and s.checkout_contract=${checkout}
+        and o.checkout_contract=${checkout}
         and (p->>'priceStroops')::numeric > 0
       order by o.ledger desc, o.created_at desc, o.order_id, s.slot, s.id`
     type AssetCode = 'XLM' | 'USDC'

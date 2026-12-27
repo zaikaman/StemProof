@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { Buffer } from 'node:buffer'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as wasm from '@stemproof/generated/stemproof.js'
-import { ARRANGEMENT, HISTORICAL_ARRANGEMENT, TESTNET } from '../../packages/stellar/src/deployment.ts'
+import { CATALOG, HISTORICAL_ARRANGEMENT, TESTNET } from '../../packages/stellar/src/deployment.ts'
 import { Keypair, type PayoutWallet, type SignedOrder } from '@stemproof/stellar'
 import { createApi } from '../../apps/receipt-service/src/api.ts'
 import { workOnce } from '../../apps/receipt-service/src/worker.ts'
@@ -190,15 +190,15 @@ async function createTestWorkspace() {
 
   const v2Store = await receiptStore(sql, TESTNET.epoch)
   const v3HistStore = await receiptStore(sql, HISTORICAL_ARRANGEMENT.epoch)
-  const v3Store = await receiptStore(sql, ARRANGEMENT.epoch)
+  const v3Store = await receiptStore(sql, CATALOG.epoch)
 
   const v2Collector = createApi(v2Store, TESTNET.epoch, [origin])
   const v3HistCollector = createApi(v3HistStore, HISTORICAL_ARRANGEMENT.epoch, [origin])
-  const v3Collector = createApi(v3Store, ARRANGEMENT.epoch, [origin])
+  const v3Collector = createApi(v3Store, CATALOG.epoch, [origin])
 
   const v2App = catalog(sql, storage, origin, TESTNET)
   const v3HistApp = catalog(sql, storage, origin, HISTORICAL_ARRANGEMENT)
-  const v3App = catalog(sql, storage, origin, ARRANGEMENT)
+  const v3App = catalog(sql, storage, origin, CATALOG)
 
   const routeRequest = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const req = input instanceof Request ? input : new Request(new URL(String(input), location.origin), init)
@@ -206,7 +206,7 @@ async function createTestWorkspace() {
     if (url.pathname.startsWith('/v1/receipts/')) {
       const profile = url.pathname.split('/')[3]
       if (profile === HISTORICAL_ARRANGEMENT.epoch) return v3HistCollector.fetch(req)
-      if (profile === ARRANGEMENT.epoch) return v3Collector.fetch(req)
+      if (profile === CATALOG.epoch) return v3Collector.fetch(req)
       return v2Collector.fetch(req)
     }
     if (url.pathname.startsWith('/api/v3/history/')) {
@@ -582,7 +582,7 @@ describe('R1 payment recovery reproduction', () => {
           const nonce = 'b'.repeat(64)
           const expiresAt = '2099-01-01T00:00:00Z'
           const body = await req.json()
-          const epoch = body.deploymentEpoch ?? (url.pathname.startsWith('/api/v3/') ? ARRANGEMENT.epoch : TESTNET.epoch)
+          const epoch = body.deploymentEpoch ?? (url.pathname.startsWith('/api/v3/') ? CATALOG.epoch : TESTNET.epoch)
           const payload = body.payloadDigest ?? 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
           return new Response(
             JSON.stringify({
@@ -677,7 +677,7 @@ describe('R1 payment recovery reproduction', () => {
           const nonce = 'c'.repeat(64)
           const expiresAt = '2099-01-01T00:00:00Z'
           const body = await req.json()
-          const epoch = body.deploymentEpoch ?? (url.pathname.startsWith('/api/v3/') ? ARRANGEMENT.epoch : TESTNET.epoch)
+          const epoch = body.deploymentEpoch ?? (url.pathname.startsWith('/api/v3/') ? CATALOG.epoch : TESTNET.epoch)
           const payload = body.payloadDigest ?? 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
           return new Response(
             JSON.stringify({
@@ -1123,7 +1123,7 @@ describe('R1 payment recovery reproduction', () => {
             const nonce = 'd'.repeat(64)
             const expiresAt = '2099-01-01T00:00:00Z'
             const body = await req.json()
-            const epoch = body.deploymentEpoch ?? (url.pathname.startsWith('/api/v3/') ? ARRANGEMENT.epoch : TESTNET.epoch)
+            const epoch = body.deploymentEpoch ?? (url.pathname.startsWith('/api/v3/') ? CATALOG.epoch : TESTNET.epoch)
             const payload = body.payloadDigest ?? 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
             return new Response(
               JSON.stringify({
@@ -1166,7 +1166,7 @@ describe('R1 payment recovery reproduction', () => {
     }
   })
 
-  it.each([TESTNET, ARRANGEMENT])('locks $epoch before signing and persists the send barrier', async (profile) => {
+  it.each([TESTNET, CATALOG])('locks $epoch before signing and persists the send barrier', async (profile) => {
     const ws = await createTestWorkspace()
     try {
       vi.stubGlobal('fetch', ws.routeRequest)
@@ -1243,7 +1243,7 @@ describe('R1 payment recovery reproduction', () => {
             wallet: buyer.publicKey(),
             action: 'checkout_intent',
             resourceId,
-            deploymentEpoch: ARRANGEMENT.epoch,
+            deploymentEpoch: CATALOG.epoch,
           }),
         })
         expect(liveNonce.status).toBe(200)
@@ -1271,7 +1271,7 @@ describe('R1 payment recovery reproduction', () => {
           maxTime: 1000,
           maxFeeStroops: '50000',
           totalAmountUnits: '10000000',
-          settlementAsset: ARRANGEMENT.nativeSac,
+          settlementAsset: CATALOG.nativeSac,
           orderedStemIds: saved.ids,
           ...auth1,
         }),
@@ -1297,7 +1297,7 @@ describe('R1 payment recovery reproduction', () => {
           maxTime: 1000,
           maxFeeStroops: '50000',
           totalAmountUnits: '10000000',
-          settlementAsset: ARRANGEMENT.nativeSac,
+          settlementAsset: CATALOG.nativeSac,
           orderedStemIds: saved.ids,
           ...auth2,
         }),
@@ -1365,7 +1365,7 @@ describe('R1 payment recovery reproduction', () => {
           maxTime: 1000,
           maxFeeStroops: '50000',
           totalAmountUnits: '10000000',
-          settlementAsset: ARRANGEMENT.nativeSac,
+          settlementAsset: CATALOG.nativeSac,
           orderedStemIds: saved.ids,
           ...auth3,
         }),
