@@ -8,6 +8,7 @@ import { scan } from './security.mjs'
 export const artifactPaths = ['dist/stemproof.exe', 'generated/stemproof_bg.wasm', 'dist/verifier.html',
   'dist/studio-offline.html', 'dist/integrations/verify.tgz', 'target/wasm32v1-none/release/stemproof_checkout.wasm',
   'target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm', 'target/private-offers/stemproof_arrangement_checkout.wasm',
+  'target/v4/stemproof_arrangement_checkout.wasm',
   'pnpm-lock.yaml', 'Cargo.lock']
 
 export function validArtifacts(artifacts, read) {
@@ -30,7 +31,7 @@ export function engineeringSummary(result, checks, mutations) {
   return [
     '## Engineering evidence for [' + result.commit.slice(0, 12) + '](' + result.run + ')', '',
     ...engineeringChecks.map(name => '- **' + name + '** · ' + checks.find(c => c.name === name).summary),
-    '- **Downloaded Windows build** · All eight artifacts and both lockfiles matched the build manifest.',
+    '- **Downloaded Windows build** · All nine artifacts and both lockfiles matched the build manifest.',
     '', mutations.trimEnd(), '', '',
   ].join('\n')
 }
