@@ -330,22 +330,99 @@
 .mp-grid[data-layout=list] .mp-card-sleeve-wrap:has(.mp-audition-track) .mp-play-btn { bottom: 24px; height: auto; }
 .mp-grid[data-layout=list] .mp-card-sleeve-wrap:has(.mp-audition-track) .mp-play-btn > span { width: 34px; height: 34px; }
 .mp-grid[data-layout=list] .mp-audition-track svg { height: 12px; }
-.mp-grid[data-layout=list] .mp-card { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; }
-.mp-grid[data-layout=list] .mp-card-head { grid-column: 1/-1; display: grid; grid-template-columns: 76px 1fr auto; align-items: center; }
+.mp-grid[data-layout=list] .mp-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; }
+.mp-grid[data-layout=list] .mp-card-head { grid-column: 1 / -1; display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; }
 .mp-grid[data-layout=list] .mp-card-sleeve-wrap { grid-column: 1; aspect-ratio: 1; }
-.mp-grid[data-layout=list] .mp-card-specs { grid-column: 1/-1; }
-.mp-grid[data-layout=list] .mp-card-actions { border: none; padding: 0; }
-@container catalog (min-width: 800px) {
-  .mp-grid[data-layout=list] .mp-card { grid-template-columns: minmax(0,1fr) minmax(190px,.52fr) auto; gap: 6px 24px; }
-  .mp-grid[data-layout=list] .mp-card-head { grid-area: 1/1/3/2; }
-  .mp-grid[data-layout=list] .mp-card-specs { grid-area: 1/2; align-self: end; }
-  .mp-grid[data-layout=list] .mp-rights { grid-area: 2/2; align-self: start; }
-  .mp-grid[data-layout=list] .mp-card-actions { grid-area: 1/3/3/4; margin: 0; }
+.mp-grid[data-layout=list] .mp-card-specs { grid-column: 1 / -1; align-items: baseline; }
+.mp-grid[data-layout=list] .mp-card .mp-card-actions { border: none; padding: 0; margin: 0; flex-wrap: nowrap; align-items: center; }
+.mp-grid[data-layout=list] .mp-add-studio-btn { margin-left: 0; white-space: nowrap; }
+.mp-grid[data-layout=list] .mp-rights > summary { gap: 8px; }
+.mp-grid[data-layout=list] .mp-rights > summary::after { margin-left: auto; flex: none; }
+@container catalog (min-width: 920px) {
+  .mp-grid[data-layout=list] .mp-card {
+    grid-template-columns: minmax(0, 1.08fr) minmax(240px, 0.92fr) 236px;
+    grid-template-rows: auto 1fr;
+    gap: 6px 24px;
+    align-items: start;
+  }
+  .mp-grid[data-layout=list] .mp-card-head {
+    grid-area: 1 / 1 / 3 / 2;
+    grid-template-columns: 76px minmax(0, 1fr) 104px;
+    gap: 10px 14px;
+    align-self: start;
+  }
+  .mp-grid[data-layout=list] .mp-card-price {
+    max-width: 104px;
+    white-space: normal;
+  }
+  .mp-grid[data-layout=list] .mp-card-specs {
+    grid-area: 1 / 2;
+    align-self: start;
+    padding-top: 4px;
+    gap: 4px 10px;
+  }
+  .mp-grid[data-layout=list] .mp-card-specs > span {
+    white-space: nowrap;
+  }
+  .mp-grid[data-layout=list] .mp-rights {
+    grid-area: 2 / 2;
+    align-self: start;
+    min-width: 0;
+  }
+  .mp-grid[data-layout=list] .mp-card .mp-card-actions {
+    grid-area: 1 / 3 / 3 / 4;
+    align-self: start;
+    min-height: 76px;
+    display: grid;
+    grid-template-columns: 34px minmax(78px, 1fr) 108px;
+    align-items: center;
+    justify-items: start;
+    gap: 6px;
+  }
+  .mp-grid[data-layout=list] .mp-card-actions > .fc-btn:not(.mp-favorite):not(.mp-add-studio-btn) {
+    justify-self: start;
+    white-space: nowrap;
+  }
+  .mp-grid[data-layout=list] .mp-add-studio-btn {
+    grid-column: 3;
+    width: 100%;
+    justify-content: center;
+  }
+}
+@container catalog (min-width: 511px) and (max-width: 919px) {
+  .mp-grid[data-layout=list] .mp-card {
+    grid-template-columns: minmax(0, 1fr) 236px;
+  }
+  .mp-grid[data-layout=list] .mp-card-head {
+    grid-template-columns: 76px minmax(0, 1fr) 104px;
+  }
+  .mp-grid[data-layout=list] .mp-card-price {
+    max-width: 104px;
+    white-space: normal;
+  }
+  .mp-grid[data-layout=list] .mp-card .mp-card-actions {
+    display: grid;
+    grid-template-columns: 34px minmax(78px, 1fr) 108px;
+    align-items: center;
+    justify-items: start;
+    gap: 6px;
+  }
+  .mp-grid[data-layout=list] .mp-card-actions > .fc-btn:not(.mp-favorite):not(.mp-add-studio-btn) {
+    justify-self: start;
+    white-space: nowrap;
+  }
+  .mp-grid[data-layout=list] .mp-add-studio-btn {
+    grid-column: 3;
+    width: 100%;
+    justify-content: center;
+  }
 }
 @container catalog (max-width: 510px) {
-  .mp-grid[data-layout=list] .mp-card { grid-template-columns: minmax(0,1fr); }
-  .mp-grid[data-layout=list] .mp-card-head { grid-template-columns: 66px minmax(0,1fr) auto; }
+  .mp-grid[data-layout=list] .mp-card { grid-template-columns: minmax(0, 1fr); }
+  .mp-grid[data-layout=list] .mp-card-head { grid-template-columns: 66px minmax(0, 1fr) auto; }
   .mp-grid[data-layout=list] .mp-play-btn > span { width: 34px; height: 34px; }
+  .mp-grid[data-layout=list] .mp-card .mp-card-actions { flex-wrap: wrap; justify-content: flex-start; }
+  .mp-grid[data-layout=list] .mp-add-studio-btn { margin-left: auto; }
 }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
   html:not(.still) .mp-grid[data-layout=covers] .mp-card-sleeve-wrap:hover {

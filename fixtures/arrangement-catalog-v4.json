@@ -1,0 +1,370 @@
+[
+  {
+    "seeded": false,
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "musician": "fef21d3f607d567923c82e951cc56493e9d7a93d483709588d531c95b1a58146",
+      "payee": "GD7PEHJ7MB6VM6JDZAXJKHGFMSJ6TV5JHVEDOCKYRVJRZFNRUWAUNMA5",
+      "source": "c0daa0ac9680a4ddae62448fe9258d0bd498c6b8488af25a7d93b4ba6d24d93f",
+      "minPrice": "25000000",
+      "allowedFlags": 831,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "af7502d87e5b92ff44ea4f9846e4499b4e1ee5815dc078889c8ea25d93cb838f"
+    },
+    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic snare recording created for StemProof fixtures; no samples, external performers or third-party compositions. Open Testnet negotiation listing (seeded = false). Recut is locked (bit 64 off) so buyers can request an upgraded license via encrypted offers. The holder of the signing musician key grants permission to publish \"Amber Snare\" by Camila under the signed rights and UTC window.",
+    "grantSignature": "219ada51fd263344c4e38c4198543aab8783fa4e59e0ceb938eb9461e3b316680c661163a6cc368375fceb4de6dc37fa5aa6e2cecf25b47787fe21f64f7b2506",
+    "title": "Amber Snare",
+    "artistName": "Camila",
+    "genre": "Indie",
+    "bpm": 102,
+    "musicalKey": "A minor",
+    "energy": 0.68,
+    "tags": [
+      "drums",
+      "snare",
+      "indie",
+      "negotiable"
+    ],
+    "audio": "audio/amber-snare.wav"
+  },
+  {
+    "seeded": false,
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "musician": "11ff2369f5d7dd7159d417a7dc69052e25872ab83f51f1733d885558aa2d739b",
+      "payee": "GAI76I3J6XL524KZ2QL2PXDJAUXCLBZKXA7VD4LTHWEFKWFKFVZZXANR",
+      "source": "ef380b30a3e465060299326885bb6d08695d1b59c467c39aa3ac24f7e52f81f6",
+      "minPrice": "30000000",
+      "allowedFlags": 831,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "bfb632242ce8922e2f59e3fb601a01a884dff7b8ce5a6907f8f0a6185561d12a"
+    },
+    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic bass recording created for StemProof fixtures; no samples, external performers or third-party compositions. Open Testnet negotiation listing (seeded = false). Recut is locked (bit 64 off) so buyers can request an upgraded license via encrypted offers. The holder of the signing musician key grants permission to publish \"Velvet Bass\" by Rohan under the signed rights and UTC window.",
+    "grantSignature": "153c380bf21be50ec26711a83f31cfdaf6e934d86f3ef0d5b087efbbd43cc4f1fbd16d6b86e0ca80e3d7f8b8a0483297f06e3a8d63b6154b5feac0e88ef4a40c",
+    "title": "Velvet Bass",
+    "artistName": "Rohan",
+    "genre": "Soul",
+    "bpm": 102,
+    "musicalKey": "A minor",
+    "energy": 0.64,
+    "tags": [
+      "bass",
+      "soul",
+      "warm",
+      "negotiable"
+    ],
+    "audio": "audio/velvet-bass.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "musician": "2c715909073a7f20167ac3118636a4588fdddc6136762eafef38fa7ab06e323b",
+      "payee": "GAWHCWIJA45H6IAWPLBRDBRWURMI7XO4ME3HMLVP544PU6VQNYZDWB52",
+      "source": "896e8a807f13a8b68bb5851effdc5b6b97b19c51bc29a4c9c3f345a6d6676e88",
+      "minPrice": "1000000",
+      "allowedFlags": 895,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "ca817cef569d6eceafb5fbacf5dce02bcbfd4b9c51dfb2768304964039ee5498"
+    },
+    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic kick recording created for StemProof fixtures; no samples, external performers or third-party compositions. Priced in Circle Testnet USDC with a funded classic payee trustline for single-currency multi-payee checkout. The holder of the signing musician key grants permission to publish \"Quartz Pulse\" by Tessa under the signed rights and UTC window.",
+    "grantSignature": "58ce3c4523733a4e37d74bc0583234634716c664b03e0a15cf154e67f4685b91ca648571b880c13758ef5d59ab36bb405597b0c183f365283001f627d3ea140d",
+    "title": "Quartz Pulse",
+    "artistName": "Tessa",
+    "genre": "House",
+    "bpm": 122,
+    "musicalKey": "D minor",
+    "energy": 0.84,
+    "tags": [
+      "Pack: Clearline",
+      "drums",
+      "house",
+      "usdc"
+    ],
+    "audio": "audio/quartz-pulse.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "musician": "8003198cb3aa32de11372fbaef4b3259bd6d0cd98fe669c7fd1628ab514d18e0",
+      "payee": "GCAAGGMMWOVDFXQRG4X3V32LGJM323IM3GH6M2OH7ULCRK2RJUMOAF7C",
+      "source": "e3d9420f7e5467b61b457f33d00526d8aeee53af492c652052593026af0308cd",
+      "minPrice": "1500000",
+      "allowedFlags": 895,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "266ad81485c2d3ac915b214c49c2b3cc0047fe1b48fa152221ed5d354450aa24"
+    },
+    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic sub recording created for StemProof fixtures; no samples, external performers or third-party compositions. Priced in Circle Testnet USDC with a funded classic payee trustline for single-currency multi-payee checkout. The holder of the signing musician key grants permission to publish \"Copper Sub\" by Omar under the signed rights and UTC window.",
+    "grantSignature": "6c539e91b5ff1bff246654a684e6488f7151367860b17eeda53eaf3221adc40fb423e53db582e66be70a04a0083ea5923f037761c9dfa0b8107ca16e57c0d604",
+    "title": "Copper Sub",
+    "artistName": "Omar",
+    "genre": "House",
+    "bpm": 122,
+    "musicalKey": "D minor",
+    "energy": 0.78,
+    "tags": [
+      "Pack: Clearline",
+      "bass",
+      "house",
+      "usdc"
+    ],
+    "audio": "audio/copper-sub.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "musician": "09a7875cfb43dfd78fab8af947facfa925cdff7b3e2c897c77fecb959919b8bd",
+      "payee": "GAE2PB247NB57V4PVOFPSR72Z6USLTP7PM7CZCL4O77MXFMZDG4L2PD5",
+      "source": "be011564e25d3cba7a55eb101544f0657f7faf26b5af3b08227ff77ecd2d7926",
+      "minPrice": "2000000",
+      "allowedFlags": 879,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "505f98eda8148637b2ecceb77968eeeaa8f18b5433da771c87cb40b2f3dcdac8"
+    },
+    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic chords recording created for StemProof fixtures; no samples, external performers or third-party compositions. Priced in Circle Testnet USDC with a funded classic payee trustline; gain edits are locked. The holder of the signing musician key grants permission to publish \"Prism Chords\" by Linh under the signed rights and UTC window.",
+    "grantSignature": "29a80b51d9a094dff7716aacbf4a5c329c2c7755fd12d5b91c96936f1a053a3e9eec8c62be1b090b9d0b4c8c30b845f41b34caf37d8769628b04465a32f2c10f",
+    "title": "Prism Chords",
+    "artistName": "Linh",
+    "genre": "House",
+    "bpm": 122,
+    "musicalKey": "D minor",
+    "energy": 0.74,
+    "tags": [
+      "Pack: Clearline",
+      "keys",
+      "house",
+      "usdc"
+    ],
+    "audio": "audio/prism-chords.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "musician": "89e14cc3ff1b482e7fe8d940b73954c3c3fdce17c3eaefd3f0491f659525a8a1",
+      "payee": "WDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWAAAAAAAAAJ4NF5CC",
+      "payeeMuxId": "81001",
+      "source": "a3e969cf07e1d323aa484f58df7154c8a721e490b2c6fa231d209cb705511457",
+      "minPrice": "2500000",
+      "allowedFlags": 895,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "4060021e48956458f21dc951c1f727bfaaedca7103b2633cee659adae32899a0"
+    },
+    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic taiko recording created for StemProof fixtures; no samples, external performers or third-party compositions. Routes Circle Testnet USDC payout to a CAP-84 muxed contract W-address treasury (routing ID 81001). The holder of the signing musician key grants permission to publish \"Vault Kick\" by Northstar Label under the signed rights and UTC window.",
+    "grantSignature": "dd30fe4ae9337b86cc4092c68a790f4cc54775bdbceacc3570c445d000fb2af7acb4adb4b411c765b5859f952ba0bed6de86e94b7c94eca9ffde8f4991e42003",
+    "title": "Vault Kick",
+    "artistName": "Northstar Label",
+    "genre": "Cinematic",
+    "bpm": 100,
+    "musicalKey": "C minor",
+    "energy": 0.76,
+    "tags": [
+      "drums",
+      "cinematic",
+      "treasury",
+      "usdc"
+    ],
+    "audio": "audio/vault-kick.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "musician": "d605f249f62c1c6ed2fe26e86ccac33f20d8fcd2c7fd1fe6e01eccb309603cfb",
+      "payee": "WDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWAAAAAAAAAJ4NIMRC",
+      "payeeMuxId": "81002",
+      "source": "920a9fb2fe6da14e9396b8a51db1bb21030cd31f514042d715661aeff759428e",
+      "minPrice": "3000000",
+      "allowedFlags": 863,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "cf5bcc745a32abc66ecfb234165b07b33b8fc907d60759bdb30c20df8e4b10a0"
+    },
+    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic pad recording created for StemProof fixtures; no samples, external performers or third-party compositions. Routes Circle Testnet USDC payout to a CAP-84 muxed contract W-address treasury (routing ID 81002); mute is locked. The holder of the signing musician key grants permission to publish \"Ledger Brass\" by Meridian Publishing under the signed rights and UTC window.",
+    "grantSignature": "8e30ad72f312a874b338e1730099499798a94dd673d79e095c3f72ac4742a835b8be86b39cd96f3674c49a9bd618c90846d9766af1e00b8848614d6765959e09",
+    "title": "Ledger Brass",
+    "artistName": "Meridian Publishing",
+    "genre": "Orchestral",
+    "bpm": 100,
+    "musicalKey": "C minor",
+    "energy": 0.72,
+    "tags": [
+      "brass",
+      "orchestral",
+      "treasury",
+      "usdc"
+    ],
+    "audio": "audio/ledger-brass.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "pqKeyId": "8782af2ec1ae1c581cdcaf021a54f92e63cd7f689223e7f3960574106354cf7c",
+      "musician": "cd30d4ef02e8a3c7eaba6e3ca9b4a4b8ea4134fd287a918fee3f8e0cac739006",
+      "payee": "GDGTBVHPALUKHR7KXJXDZKNUUS4OUQJU7UUHVEMP5Y7Y4DFMOOIAMVOE",
+      "source": "721a0cd5ac96f2b74fdb2d0021fb6d7e5b666095291ab75f16201e06858643d5",
+      "minPrice": "40000000",
+      "allowedFlags": 895,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "926626d5a544ead13a63b8921b58f20ebf87b35959f36e11deccbe73e735cb16"
+    },
+    "pq": {
+      "publicKey": "108d199d5829b65f271bb607e7f34516042daa2d65acf88d4f1506268ced441f9b8a5340a1c95b517388af6019016447956ebe700d0c207666a7ebfeab59f6412dabacdc1a53d5a83cf544dbc883c629403a7bd13d065d5522de184bb18be235da16cc44a49ea5950ed51718fd58327201a7d2180c3e8c6fddc4375b50ed3056db0f21433f671580c8eb946f1e05099f857274cbeb33cbc2f1b31248dadd957fdf8f509c7645ab67a507444f196b34f2831792ad8fa02de213a45bd3f47a9dd7bcf4551b77bed71041303185e2835e4739f66b2650d4e62a65572cb1dd115eac7f69a8794b451eae7eb626cf986b77ee06f446f099d175a4870bdf792c2b0a43c12fb0b5405c72ab6d553232e1130090fadc8a4a934fedf9113a550cfb39229a5635cab471dbf40ce2145611b0951956c4ae0235482144eefa316a92652186a6527bbf576ac49da46cf73cb8299f88175fb0e0158c4b5953cd0a58941b556b5c239b39f84e8d71629838e7f9d22d3d1b8068056708db54c004b39d088f46373a691d41aaa996bd18136a6d3ab0ee5efa32c5458061f3846fbad7c583ef0b2f735febfedf65bab4933fbb138a3c33c3776cd21bc9da903458f04296897a094de7e70c1d8a8ff511c987dfb54d4822cb5725d717d6df748bc9cc797fd10f38c25c499230fc1c6bfe013a853891440e4390a4575d10385adb35eae7fa1217f112a74b97bfd12f15c91beedaa556c6e5cf0a2ed5a5165b7d755afcb7550f912b61836a7c01b5947b9f43297342ff41680f4fe5b21fa8404c4ff748de3c78cd3288a8c96e450d3df047a4551ef965d4c05a9caffaee6d899d239b41c603853fb1d21ea0aac13878a38deaa7b8493de8e2ce543dc4d7044f2b41846a63b85ca8deffc984d554b9fa476426a57e2d085f9a47ecd2e0a99a140e15888db9f295db60029ffb841c691dc1de3055d5515a9060d3ba0fb5a4ba44208dfe2571e64d3edb405046ef648e59d4226d0461b14ff8c28696341407abfbcd5eb93b71f1ede56d3acab1b3a61412463b37e99fb56124f82657ce9d7787aeef3dd193ffbf19f350500ac0c5edca70d0d802bec0e9781224375c87641c027ea14a4c8eedc649db71367bd4726efe874436dcef81e8df160e5e10bec8fd9346871491a63e692abe90d62c92908fb42be5f75ce64676171a19a2845bcd1298e38b20aa647ee5bfe46f1df02bdb68f100da85dd53da51005936b733dc23f0eebf3ccfe78a5117e0549070853962d6fef6dc9b480a5f9fa9c6ee46a5634a0f9af445094095985f702eeb0bf7c2f57b341cdfc45623af95392bb0b9161f56d5caf0558d5edba43afd28b3fd47120922921f7b9bb682ba299fdae5eb482c0b6e2cf61a3644810c2830c04c25ec4e1b0e3cc85bd2d4e373866cc5992d1c635541d57671a9bfee70f2c184992419c9b0b3d3741ed49306fc374a60c91562b4472bee70390a528f4b4eaf9aad73e89aa5129a6abdd1335a9e2b99afa5ca2c443ed5428bd5a860384c72103937937d2494fa21a759e854f0faee419dca4d2bc64dda61e039979a761d0cf985916659af58e6d364f5bea6856459f08e2422427f627fa2b10d27037f98e50c9cf17d8aef6b72fa6111de9f606ec46526e7f9f2a35e139c9a9e086d12e3f1a36f68fc8bbb9ace696c7a04471be9c8ec21649f3a087cc7b7406093865a958bca25bc2d5a2d1924c1c8c351e4667c83b63ac488628f0eee48433ff933449139035d605ca34d8ecb6497ced69bfb450188876f58099f5c03a62b3ac580bd5f638f51d3498edff2e0957207123f8197a1f20637c446803cdb57da0c0ab3ef4097ad30c85ac4",
+      "walletPqBindingSig": "b3082b6976023ad65d8cfbf2c49cece5824e4625980e2b32050fb198ae20b94cb95ad881befd0491a3418e26ea5fe0c2ea4d330c3685d269f9c546c58de02f0e",
+      "pqSig": "8785f6702c12df864c66a65411cc3db87b2878e09df42c8e29f633bf329db5b28fcf5bfba754d3986207180968c8e5516d1155577eb483cedcdeb3efa189c2c7c19d5ca272da423cff3b285f102f7648c6f5de529704ebc176033d422e87d6083a951e9a050b5e0eec8adcbca37410b8771ede6d689eb767629cad847a79ce87d278024681f0e3a2187309e9c81e4d3ab608456b06df43997c9a2aeca4c1b717f47146744704318a523505256e5b32aa69a2f4108b3a276a95818329a3ab7654e8e14eb18d36c013c204c1e476578545f6e6ad2728f704a4ad898b0d8d161fb678c12dfebaad9ef76d98b02a73c5e95a0c4f8e86a90411688173fcba9bc66d26dc831f650017d0273417c510175b64ef6ed8a9ffeb9456dc4f016b784e9429a9f011015d6ce5f31784c73a746abc58edd7551da04acfb4b08f2e3a25917ada286c521bdb57795ea2f4c36272153e41a59c27f54c0e1417d2de44b9714fd436fe0078c9b526a63fc165c26a6db0c846841a4ead903a39e3ca233bb25c2c10a05ca09f86a97298de12eeeaabcd9f5af970e0bcfa04945fb72788464ccfc4a89686dfb92d1c7d9fb2533fb5dd3a7ddef8a69eb1565a96e10b226783330a22ccd6d84aaaa10727603e406753d02385889224435cff6420548dee783317ef22551fb817c3a51f1cf100258f38145bc04f2eafeb3d5ffde4a29927d1321559dd768fb45d40f96142f9f914fb66447b02748502ed04b664387893fa9269a17f2b36732229dcacf2632179ea7516c7419510fe5256b5f0bb6b1050abfe710122017618b5e904f6463a226a1c566b93be0fa8fb08aff881785ad9f400c2ea0361b822e5a7b85fbed4d89a16eeae2b061384a4df3d326a2b923b4151ca60f6f939072ecc5d14e011a976e1f7eeba868596f5bfea034746352c7b701b6d2d0f050c123a2e3acfcd2b6206cff6bda8eac79172b16f82f95a897a61cc29d2874407b244a17e262d9bfdbc34342b8021136e12ab904e739d578ab0eae73f3cce3eab72aebdaf14fde1ee616c0b716b7132e6d4a259474edba3bc7e2c84c589015bb9a63deebdfe75e03b17fe254e2728707447e31997f1927c90733bc58c468b4a01cd2783e9baa30bbf1b9766da59f503adac3b71df8ea1a5d3c4c981c599459d85a73d66676372b410a9ebe4db77d76640472f637e623cc63ec94cfe603ae3353d62f37e504a61c68129441feaea2b5406ba7488529e03d67a94d865a1c8f25c167addff66ab3dd89d6549df5f49db2191759d4cc6776ba999e94df7111e0d43461679181131e4acd4d7e2f461d2a093c26f9bd0708b450a388dde6f96dda039bacecd1b0c8bf9adfdb34dc9801cc19b7e8b9ad4f305645963837cde79ba1ca369dbf177821727bba882a306fda3876f9002bedfa3113727d1c37442fde450ecd7cc228b2fefca0e7d7ceb6f9bc3e2c2a017e9474ffd015bae6f279895a8b35f045927bfa17b8806aeb9a69581f824bfd82b578e9c40840329b5fc3f553a0ee3f38f695184f292d458843041a7d944eb1af4d3aab8b390467ea9c573806d0a83d8add6ebb1069d7a197c5cf310be00e3d53912de07c17627f729c9f794e6ec7921fa7b785e614809c665b65a48e771f9a3470d738b8eab430c7bfa337c1b27d3e68013b5bb21d91fd75351c5705794eb63a44af21253bbf4bc731bad9486777670cabe13b2fc1ba4caa8411cc1e05697959fedc4f6d1c8479d752864558661576f228b6998a4285980eb1433e97c80790445402b28f42fb0bcc130a15df3222134c49e4481424047b2b79a3d92ee90c7f83921084bf0647fff2262a2e55a3f85fe026230ee5c974aaac271704f06c6efc367430e3b1935d4a6fb4819fe8253e25cb4f6e539366f381c610dc5e83662aa93200d2e9eb4d8710f9439bf7c62cbcbf01cc4a000f0795a9c68aa4c00e7707457a8e707ddb2fd8b62e0b4a4bb752eebb3bda4cfa6527f9c80e35abbbd421c52675abcce92d487372849d666a829d5316b69520b2b49f73429ee1c56b21eedc06e99857f950d40ef2b32a33c917af073c84d7440be5593b45d9dea8a9f4a2904f4bb3e6696d53c4da0fe42db37627e6c43583b4e921e743358875abd1de933cc78be884c42441c2b739e6a3b1fccdb3ae73a890e7364caac3c6a726972417d96bdc55ac50113e27b1ab766f1a5d866f63d9ecf0a15c6b0e0b39dad16e821a1a6254cb6c00409c96a4c6801732d7e99ecc3f6b99eb7262d7660b8148a6f89e66efff4f19699f5f883582b9b487248266a79866c07d0bb87ebae319f36225e049dc2c26b2f3b33b52b6200e12188ec46b0556750693b6c5db664b8c5b2c82027e9f737edf6089c313872390fbe501abacbf9c2b9652d4ee7aa327318fec2ddf0480d46858ae53ad6f0e20958e6afe34721fb1e66bf5ad7125370164a176fc04866753aa2162beb93307857f8eb784a495993a004014bdaaa421ec6775f830fc66269340f5d46c09231d44716b08c8235b069c8ff169ae49678e872046ed06769d54b680e215a511f5f43234e8f997df9584bf21e6431bd19aaba865b69827d362f1e647b54040e6fd1b345fd13b69218713d9830408fd2fd19137e9c7e277115b998c684e94940d32dd7b8f3939929d0a1ddcc9d65e8fd352730009f6c9ea70187884dbc4fce13beaf8501af55fbc697ec9db88fc488697df7d587258065463e721b220477f761d7e2f7c42ab8ca3dda0ffc19e859df742be403cf5f7807ddcd1749920b57cb539cefdc3d9c747709e09c30bcc02d52f9af3f38e68f0b2340b5cabfad217ee4fb6f166cb3a5db9440bcd5906554482bd4232365cd829c25e82fa5eb7e9270f36f07b0764261e19edcdf715c4b5f280b6ae1b9f57cb649fb26b4bd95748f0ab6b571d1eefdb98ed7d64d52680b043549cc7708f2bc7907dc2290d3812cc6c0ba92dad8266424d8839f1903ca3f82533d9f140a524dc4de0b682750ba927fc4b6e46997e1d5ca80434e627b1a6fdc5421b3934c7bf3968a90dc601223b9e61198886fa99a5b2390b09d9ef99cc2116c1e90f17a8ae6f62e00ff33ca98fba2e86439e5f97ebb894c61c7529a5b6e42646a1af932b958449ec6ad4c7fa166e569f9e721fc4dd0716f48c6ceeca5f85e3dda1ede0694f43d6b71c2a2555778af4d971f951ea33ef755b83ae8152eb471faab015b25e0b9cf78fe9a409d95cd8d5207df675a11b72fe38b488cea1238423b4af899a3dae29bc979ca19b967bca0ce30b16f28cbb2af068d618aa45747e862a37004163c4b5e616b8aa0c6d3e0f2fcff172b3e405354606a717377848991a4a6afba031112181a1c495b5d628283869697c1d4ef03181d2427282e3962636d7b7c8ea0aaafb6b9bdecedf50000000000000f21334a"
+    },
+    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic bell recording created for StemProof fixtures; no samples, external performers or third-party compositions. Signed with a hybrid Ed25519 + ML-DSA-44 inline post-quantum grant verified offline. The holder of the signing musician key grants permission to publish \"Lattice Bell\" by Sora under the signed rights and UTC window.",
+    "grantSignature": "e52c9e7646e4daba6fca52c1d1d41ae1e20d3b3e9ab51ac4c0b877062a89d5f8fda4eb1476615d5944536c8a9fb0602dd07cffd5664d270d0d7c74856b8e700d",
+    "title": "Lattice Bell",
+    "artistName": "Sora",
+    "genre": "Ambient",
+    "bpm": 78,
+    "musicalKey": "G major",
+    "energy": 0.42,
+    "tags": [
+      "bell",
+      "ambient",
+      "ml-dsa-44",
+      "post-quantum"
+    ],
+    "audio": "audio/lattice-bell.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "pqKeyId": "1a69282ed1de51c8a79fa22437d2606b90da4842e3f36d932898b1bc2a21b6aa",
+      "musician": "91c4fd3ddbf2f279e53b98fe61d9855aa9dd07f48ac0c5af2a1c51bef3e8ebc8",
+      "payee": "GCI4J7J53PZPE6PFHOMP4YOZQVNKTXIH6SFMBRNPFIOFDPXT5DV4Q2TC",
+      "source": "4db636dcdcd22f9c721354543f893637942ed3966745622f628c4ca2dd502502",
+      "minPrice": "2000000",
+      "allowedFlags": 895,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "1de87566b123e26a175c980a53f5218c5027828ace74562068095dadf30c5d58"
+    },
+    "pq": {
+      "publicKey": "c655e73edf8982fde8f206bf93988e437e68d18be79da7c66fa9f888d4d031967e151aa0553de612a50de8fab2efd318879bf3556f36c30909111e7d33a4a19144abfb48ad9e92902639b93167b071cc44e3b56ca9eead9513f8a82c6215c5029ccb61cc89fe931607e7e53bc6a1179b6d4878f114bf14ce98cf9de1fafa34f2014362ea2868ca76d8914489a7dc304dc7643f5dea686b22e71c7c04ce6a1dc18be58e91991ec835a3a1d31aab33c3f1e2cee86abc4d2968c9e2d054b50d99f8ffd299bb716c8b67b97e9f5349bc16a1f98c47e61addfe5a83b0da6c42f905d64bafec60f94f6d9345ca299c3d63cefb77ccad3e45cb8b53fdfe07d89b67d0b39080c32e4d5d872f206313031e381b63ae6e2dfe0affec17c72eb48630c51c47a25d79c44b6fa6710b75d965becbd1c4661467de16bad131797eec17d43c674b356e06199a6e721867709d4584c8b961e1addf32dc06fe2668c8db7ac6c252a12a50a30fe018dfb1359479753671d19b125031ebaec27d2e4fc6c9126959a8a1633e5e53dab7dcfb6d5c54480d20c4f87e745079cd9ddf433815c7d3c6e81166986919239bd554fa728f82d03ab3f5e93d520da03cb25e1ba1d62c5e29166fa4c005f2b39f4c295bed86b758118c6748e2d2f7de84a521d4f20820362c2fcf2d43dd1d65a03ec4626b25bc67ea04c7c4e4ac797083475a8bd23f2cb25909425c1d05694abb1b0e3f3b9980d86e245ee17e4e4b44226b55247fe30fa3ee32abd59cc4ba58d9bf7d7467040510a6749c6b68ac512e0d796c7ed50b95a8b014b635f093645333e097baeaa1f57d3938e87e5117010c4e215493e46c9f1ed2fd21c3f1fc1b65c2a4bf9554d8c77870ba7946ff9276ae9d11c5e7ca48b9f0f316b62dab1962f2a98513fe2050e80005213f613523bb7013cb9f4f43bb40541c27c87d979057dbb722aceb1048aa5a46ee5236e8537d7294936c8394b1960a6a8646cacaa4f18b5cc0c19ab9a00da330c87bfdd8df48ad40257671bea75632d167495bf92a3b07ad3364e6a680c90f94f7d79552c55b763ab5d3508b7dd46113d3bb4603f8ce9862bc2535fe74733e0feb7731651b4f63325032c344256a37e6fcfbce6f7f21b4c4c4a10183284e019574d30a23fe6e8a434475fa3faabf3a6a6bf3bb1cfea10435428415dc239cb44acd5ebd8a3e49a72a018a0a359a41e12234104bbb4b2e2d084fe69f31a7e0a4536450b4368c551fde8c3d0dc94990e0bd5b99d72fb9c8db8e68daa504a2de565df9f6c1bd1312f99bcec118f149e383e4cc5a12c8dbd9870116b44070ee3b66a3410047543ac38d3fe306d10c77f593e114584bf30480be918ca7539faeffefc142fcd407b2a6cfde9d401155641b9bae8ebb47b0e8176a2c322dbd3acac82971db211c06eac2e6f99f793c09bef7252d324db0e8b296d7b8bba0a5a931f84cf3d316bc0ac9fc840b1fe864529e7cbce424c7fbcec11b542e06c47808db9e9440e354df3946d563acdd28888ff7eff0f47dfa9ac9a1533e86664e2154daab7b39b67724124bba72a1db9fead060e35954629bc6cc5ed6d753dc06767866f9c08d324d912879f31beae6491f2d4655c7b6f609ccdf269a58b2d10b6a55c287463b5d058c01e1cc2eab171c6dd726239428cd6cd3a7674a42cc755e77d278afc78853900c4efe88e08f34461279c0a1d34444d4c8e208969051498142ce4f5ae9f77a840f22f9817983173e54fb6462747e3acb51bcb2dfcd22a6ad3a52a492cc59659311e008dac72842e64d50889a9e3086412900c7640aa4cbef894d31f82b6f37d68a070d90e24afc9ffecbc8575019eae62b",
+      "walletPqBindingSig": "e161e867b20355644f48d011786d4e632714e27b79b7d73a161342444f98bc26177c0ddfb71a12783f532e7886fd9f21a7bf672ec80c344af36bea7baa540809",
+      "pqSig": "db17543c7ecffc61c504c3bcf80e458a5f876c71b16ca493692cbb30331d76a58f643cb9b62a9f9ffd274541b3f690f4cf071753e8f42a1d7b07d74c52123cfffdf17fc22f9009f0e81082ff675b5b5d521f4cbcce8a0be3623e8451d9374dd929b2977bb1a8551baf57074a62b2092f2d72943d73dcc5b24901721700926709300e1210ccb4f8ca558728c3c99e80a1b7468517581713a5b5feecacfac23bd359cb2bd78f8a98f660ff49a2f4d2394df41dc77ae13468cc188a3b0a6e1b34477373c252faafe4f719f8c352b72fdc042fe7770ddd5ec1135b4d625a3921abea4da25d33f5f8b31d07086f1afc6787bf463e97273a45c35bdbbed006130228eb72def8bb7b4c18a015b456618339ce78bb405c5b7021707779e6387e79bc71ebfbc74c5df12f36f42475821ec47badaa8ba597e5a3f63159dd5cfb046b904f494730a6bb366632410b63e9d202b5e39d08f33fdc325e08d78d210f88b16fbd11e731c5a81b07a40846ff1a086f7863ae6d0d4b9fdacf4dec7d87681857f11ce6977e83200b1e01dbbc4dfe239250c01e1e228fa05d75af19cef234e90b6d108b31fbfad5a36206f717250385f9a1130cd386553027be9c2a637d7b2596cf5c26e2c802982e17befc5c4135484ab3a4d13b649dd648d9056e9089dfc5f2375fd2e64eaa023cd39f6ba8701820d19b0737e36ed9c323e153462ee14f5a222995509d4045f0b79e8f9ed48e80086d55209487c35adfd3d1beacb69e66a6d2a6c794919ffda343741d3a9695aa837293d3379db5f859de26103f9b922b2a10fbc59d09908343d221d9662a28cb1b8bf152e7b1d8aae8777092d8324abea08cf1445db5dc16ba2a3ebf504a55363ff6e197df0818d15c02298662c3cae245afc2afc71573041b3f15fbf3233f70d2e005ba11c7da5ffe6f4e8cc48b5d299cad356c275003b8e9a112701eeb1708fec19473d5945405bd55bad2d7f1ee8819debb58d73cef61ab95dcfdc47b86af96f32507aa20060e09fcd2f0e897a8376ea5c91c167e31725ba6fd718d2d151471b80b4be58a336f5562a8c5b57525a1b8dac1f04b6db37121896628e11dc28440adede0db104679da468e62a2b0cc9ac12de39df6df31d57ae0b91bb723a41433777009cecbb1418dc59b53b9c5a33557feacef66fd7d61dfbfc230481956bcf556cc05f986938ffd28c260d074b62909cf0158a255ff686799789a19ab164af77fd090517c539bd0795e9057e9a49abb4a0a50005c0ffcc95130fcb6c3453f94a9d9a2523b225f6528fb0323533b4be7aa856e8e5c47e3cb23050fc9573dd1a88eb3a01f0d3111b41d24ed074ba51f11f61e05bf575cc3fe6e0b8ae78bc61c9cb69edc0f7881d706d5bbc5124aa7afe330f7fec4801ba7969a20fc96ed7f9a03a18d26f90153adc353168052816df705c47334f8c760a6fec76c5211505a73c21fe2ff386d233d9f8062b6082cf380573d25538d2b17ff71c6e1f09114b8bec48fecdb77962d5dbf7867191d6599275598eb3c72d04f70b9d0dd7a9c3a396a6f08c517fe4dfbe1b94d0277a2dd4d012dff90d7bda98f5507044b763cd1cfc3c63b307b1a8a231d0e09537d011a5f87c33b435f66dcecc9f4dff6fbbf2c878ad3e4d0ad56ebf839c8146d948aad5ebaf854dff899c46faaa923b71455031ca2d84f6b8f9dcfa66d69f12111b48e8d0ecf63df323ee0c46531dff23873e406cd69cc37dc0d3395e7a1f198b6909f2a9099fb00c585f8c111efca376566c3694bd7fc83f583abfd6c8d6a433fa18335e876ba0feefe571cf96a6a32b237bd4dbb42cb31d8e723bf1e1ff98ef86780535cb5c872757b34e4106a9721c3c767af733acf3103a129d8c9218521eb18bd74e70bc1bbfa8ebf5e6aa8f12f85b0c95faaf7de78478916b3263ee086252e1c7a8de656f91498e32faece2c9121e70dd9af9fd46fbc5f858cecf90983f1fa9411c57dcfd6b12581165f51008c606dd2ccebc4673c19a36f9611c4ebc170cacd15344bc04d510446d181a842ca0a083e51a36f72975f1cfc800b68fa73a5f57af3cb3d16202b206074e4b8d52fad136e2be64ee332e6ead3c2dd1713e3642b151333b1d14b1ffd641febca7b0cd6f022ad5d678710257e2df2b9af79eb35ef0db39b1c1ee1252c8ec7bb6a7f20f3135d7affe88710c16178d5090d4f718911a70e464b6c7bdb5061bc8b65e2cdb62947c1c542aea85d275193e77fc5a7c642acc095ffeea006e8f67da658939fb4c7928a95e8f9f4774de71950faee2068d162e1e04cc1d62ca87289506e983dc005d646d44b0333415a5c30410cdde857e0effa75ac21b4e2f8f6864bceefe12e63cd6d2e4ed66a400e7d2f97cc4db532b32291471f2556ec45e7c6b65e61cba6a7e00cff4dbaff13e44f92b9396c41f0af4799aa01f66df7c44049b741e121f757a827f3d57d57cbecfb0dc31d286ff4731d523abca43ca66efacb9298bd22427c88c83e9ceacc1a7486fc38835b6f45446e493eb3132e3fc5d1db0b9e047addf58cfe15de410e5136306fa4e9ae581d4554f9ce6226f55121b300d144420a1b2a7799d8df2d8036a5d39141871db54edcceeaf142a8276bf5aba5340014509a93b6557c31e0bca034e18398657443acdaf9c880a539727ffc4d7a667f56960b649c935c11c3b77f407be21932c47daf8a0ec34d1e051b55e3c3f18e91c5dd8258f80e1c95e27154ac0d031841d8dd6fc2688897df9c21a4b75064d4642821c442bb3da74a06475d9f862944aaacaf68bc6960cde470050e9c7e3bda259e342dcc0c30511db1ed464df0e3dd8f9f20c0fbb8b1981a08ace64ad270114b4cadafecc0109530fbade07b2df3d5ae8e0f07c8e28ee6b4d1a448f66719a6a3183ac2ca92339f39ffb4978e22dc079ab9c2ab620ab154e5f5f89c5df926a0e1480a2bfde6fd4bd5a70ddbf39203560ad195dbe6267a1ac9bb9066b6d9f88e3452b1e0d829bfca7d252c9caf8ab044410729cb03ab9477ad17be35408f43c08ffe379f99d23b85c4e9f79bf051eaf4f91351a9baa7d96cf560049ae73cf8161b4d6956d621f8d4695e3ce94bef317ef7b26a30f45efffc563aaa8474505448b4bd4bfe550295b6f4b5d83169af3f4da7fa98d0054613168d695ef7ccd8a9d129e87edb89554ab8ea31b7505af6a5d3fdb835fccb292580bbc2e9afc4f28927ef38732d5b379089bd5b24158407bdbe5a4d6dae2da3db2301b1dda5e8b2e86c603ba9a643f31056693e7d831ee1d16910593d4e2ee846b7fa56324ec50204142a3f404c5c686c7088a5abb3e4e60210585c6c90a0afde0a17334b4d6977999aa9bcbdc0c3cacfd5d9db5b69c0c7cce2ef00000000000000000000000000000000000000000000000000000000111a2d34"
+    },
+    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic pad recording created for StemProof fixtures; no samples, external performers or third-party compositions. Priced in Circle Testnet USDC and signed with a hybrid Ed25519 + ML-DSA-44 inline post-quantum grant. The holder of the signing musician key grants permission to publish \"Cipher Pad\" by Kofi under the signed rights and UTC window.",
+    "grantSignature": "7f4c978236f87bfca145265a352cc96335269045d3028590a173741be2c0ad998067cfec3312d4f18f5e7a468507e68bbd424641be94a368db50e93d8e079502",
+    "title": "Cipher Pad",
+    "artistName": "Kofi",
+    "genre": "Electronic",
+    "bpm": 116,
+    "musicalKey": "E minor",
+    "energy": 0.66,
+    "tags": [
+      "pad",
+      "electronic",
+      "ml-dsa-44",
+      "usdc"
+    ],
+    "audio": "audio/cipher-pad.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "musician": "999e37e522dca23ca4c83d716b183a37fe794c67a745f5b8ebd39450f118a867",
+      "payee": "GCMZ4N7FELOKEPFEZA6XC2YYHI3746KMM6TUL5NY5PJZIUHRDCUGPF3J",
+      "source": "52d367ca8f5e650234f1a3952cbe0f2c02927cad9384b631b1d437d39a6794d2",
+      "minPrice": "50000000",
+      "allowedFlags": 128,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "e638a7a2939ab600a9f7e2dc5d4b7d5d088418ce0dd18223092f9a79791d29d6"
+    },
+    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic bell recording created for StemProof fixtures; no samples, external performers or third-party compositions. Preview-only recording (approval bit 128 set, distribution/handoff bits cleared). Cannot enter checkout directly. The holder of the signing musician key grants permission to publish \"Holdback Motif\" by Elena for audition preview only until manually approved.",
+    "grantSignature": "5e0d589e9302ce203f589a48e34194511420dfc95d6d8e157533f5ad23d662f3c220b116ad5422b84cd04cbb6507ca5f95b3bb5a1ec9eb80b53884ccd4425d01",
+    "title": "Holdback Motif",
+    "artistName": "Elena",
+    "genre": "Cinematic",
+    "bpm": 90,
+    "musicalKey": "F minor",
+    "energy": 0.46,
+    "tags": [
+      "motif",
+      "cinematic",
+      "preview-only",
+      "approval-required"
+    ],
+    "audio": "audio/holdback-motif.wav"
+  },
+  {
+    "grant": {
+      "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+      "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+      "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "musician": "3701d1b8f92e0489f9eb5dfcca46a28ba0c7607b8f73857a48c425f50cad804a",
+      "payee": "GA3QDUNY7EXAJCPZ5NO7ZSSGUKF2BR3APOHXHBL2JDCCL5IMVWAEUYLM",
+      "source": "f7f9d042cb19b35109a0d05abf47de1261f4914daadf656a050cac5fcff9345d",
+      "minPrice": "1500000",
+      "allowedFlags": 895,
+      "useCode": 1,
+      "validFrom": "1797694557",
+      "validUntil": "1805470857",
+      "agreementDigest": "cb19cfb53d08b6c777516ee8e24ad3d044e6b5ff3049c02db4f9dd0892c3b86b"
+    },
+    "agreement": "Controlled testnet demonstration v4 catalog license. Original deterministic synthesis of a synthetic chords recording created for StemProof fixtures; no samples, external performers or third-party compositions. Intentionally unfunded classic Testnet payee with no USDC trustline to demonstrate fail-closed preflight refusal. The holder of the signing musician key grants permission to publish \"Dryline Loop\" by Harbor Demo under the signed rights and UTC window.",
+    "grantSignature": "5a8e2a16820fbdd123c4e46be3cc06de866697307feaa2072fccca46068a6097eab4198919f1ef29ece2aae98ff9d4bf520086fd68f197f4beae296fecbb3b0e",
+    "title": "Dryline Loop",
+    "artistName": "Harbor Demo",
+    "genre": "Lo-Fi",
+    "bpm": 86,
+    "musicalKey": "C major",
+    "energy": 0.45,
+    "tags": [
+      "keys",
+      "lofi",
+      "usdc",
+      "unfunded-test"
+    ],
+    "audio": "audio/dryline-loop.wav"
+  }
+]

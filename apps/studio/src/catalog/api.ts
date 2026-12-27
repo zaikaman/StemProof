@@ -7,6 +7,7 @@ import type { StandingGrantInput, Purchase, PayoutWallet } from '@stemproof/stel
 import { CATALOG as ARRANGEMENT, ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
 import { unhex } from '../keys/keyfile'
 import { importMonoFile, type MonoSource } from '../media/import'
+import { assetSymbolFor } from './rules'
 
 export type Metadata = {
   grant: StandingGrantInput
@@ -33,6 +34,7 @@ export type Stem = Metadata & {
 export type StemFilter = {
   slot?: number
   genre?: string
+  asset?: 'XLM' | 'USDC'
   bpmMin?: number
   bpmMax?: number
   key?: string
@@ -134,6 +136,7 @@ export function filterStemsLocally(stems: readonly Stem[], filter: StemFilter): 
     if (!includeInactive && stem.active === false) return false
     if (filter.slot !== undefined && stem.grant.slot !== filter.slot) return false
     if (filter.genre && (stem.genre ?? 'Electronic').toLowerCase() !== filter.genre.trim().toLowerCase()) return false
+    if (filter.asset && assetSymbolFor(stem.grant) !== filter.asset) return false
     if (filter.bpmMin !== undefined && (stem.bpm === null || stem.bpm === undefined || stem.bpm < filter.bpmMin))
       return false
     if (filter.bpmMax !== undefined && (stem.bpm === null || stem.bpm === undefined || stem.bpm > filter.bpmMax))

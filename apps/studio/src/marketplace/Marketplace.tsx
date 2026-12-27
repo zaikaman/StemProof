@@ -218,6 +218,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   const filterState = useMemo<StemFilter>(() => {
     const filter: StemFilter = {}
     if (genreFilter) filter.genre = genreFilter
+    if (assetFilter !== 'ALL') filter.asset = assetFilter
     const minBpm = Number(bpmMinInput)
     if (bpmMinInput.trim() && Number.isInteger(minBpm) && minBpm >= 40 && minBpm <= 240) {
       filter.bpmMin = minBpm
@@ -230,9 +231,9 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
       delete filter.bpmMax
     }
     if (keyFilter) filter.key = keyFilter
-    if (priceMaxInput.trim()) {
+    if (priceMaxInput.trim() && assetFilter !== 'ALL') {
       try {
-        filter.priceMax = parseAssetAmount(priceMaxInput.trim(), assetFilter === 'USDC' ? 'USDC' : 'XLM').toString()
+        filter.priceMax = parseAssetAmount(priceMaxInput.trim(), assetFilter).toString()
       } catch {
         /* Ignore incomplete numeric entry while typing */
       }
@@ -245,9 +246,11 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   const filterIssue = (bpmMinInput && filterState.bpmMin === undefined) ||
     (bpmMaxInput && filterState.bpmMax === undefined)
     ? 'Enter a BPM range from 40 to 240, lowest first.'
-    : priceMaxInput.trim() && filterState.priceMax === undefined
-      ? `Enter a valid ${assetFilter === 'USDC' ? 'USDC' : 'XLM'} limit.`
-      : ''
+    : priceMaxInput.trim() && assetFilter === 'ALL'
+      ? 'Select XLM or USDC to filter by max price.'
+      : priceMaxInput.trim() && filterState.priceMax === undefined
+        ? `Enter a valid ${assetFilter} limit.`
+        : ''
   const hasActiveFilters = useMemo(
     () =>
       channelFilter !== undefined ||
@@ -325,7 +328,13 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
     if (sort === 'catalog') return selected
     const cost = (stem: Stem) => isSelfOwned(stem, wallet?.account) ? 0n : BigInt(stem.grant.minPrice)
     return [...selected].sort((a, b) => {
-      if (sort === 'price') return Number(cost(a) - cost(b))
+      if (sort === 'price') {
+        const aRank = assetSymbolFor(a.grant) === 'XLM' ? 0 : 1
+        const bRank = assetSymbolFor(b.grant) === 'XLM' ? 0 : 1
+        if (aRank !== bRank) return aRank - bRank
+        const diff = cost(a) - cost(b)
+        return diff < 0n ? -1 : diff > 0n ? 1 : 0
+      }
       if (sort === 'tempo') return (a.bpm || Infinity) - (b.bpm || Infinity)
       return a.title.localeCompare(b.title)
     })
@@ -571,12 +580,12 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
           </label>
 
           <label className="mp-field">
-            <span>Max {assetFilter === 'USDC' ? 'USDC' : 'XLM'}</span>
+            <span>{assetFilter === 'ALL' ? 'Max price' : `Max ${assetFilter}`}</span>
             <input className="sp-input"
               type="text"
               inputMode="decimal"
-              aria-label={`Max price (${assetFilter === 'USDC' ? 'USDC' : 'XLM'})`}
-              placeholder="Any"
+              aria-label={assetFilter === 'ALL' ? 'Max price' : `Max price (${assetFilter})`}
+              placeholder={assetFilter === 'ALL' ? 'Select currency first' : 'Any'}
               value={priceMaxInput}
               onChange={(e) => setPriceMaxInput(e.target.value)}
             />
@@ -867,6 +876,10 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                   <div className="mp-card-specs">
                     {stem.seeded && <span>{[packName(stem), 'Project-controlled demo'].filter(Boolean).join(' · ')}</span>}
                     <span className="mp-asset-badge">{stemAsset}</span>
+                    {!stem.seeded && stemAsset === 'XLM' && stem.grant.payeeMuxId == null && !previewOnly && (
+                      <span>Negotiable</span>
+                    )}
+                    {stem.grant.pqKeyId != null && <span>ML-DSA-44</span>}
                     {stem.grant.payeeMuxId != null && (
                       <span className="sp-mono">W-routing {stem.grant.payeeMuxId}</span>
                     )}

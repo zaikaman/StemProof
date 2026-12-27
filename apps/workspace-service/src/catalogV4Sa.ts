@@ -45,10 +45,11 @@ export interface V4SaCatalog {
 }
 
 type Seed = {
+  seeded?: boolean
   title: string
   artistName: string
   audio: string
-  grant: Omit<V4SaOffering['grant'], 'slot'>
+  grant: Omit<V4SaOffering['grant'], 'slot'> & { payeeMuxId?: string; pqKeyId?: string }
   agreement: string
   grantSignature: string
 }
@@ -69,6 +70,15 @@ export function createV4SaCatalog(): V4SaCatalog {
   const items: V4SaOffering[] = []
 
   for (const spec of arrangementSeeds() as Seed[]) {
+    // Supervisor x402 quotes cover classic XLM seeded buyable offerings without inline PQ proofs.
+    if (
+      spec.seeded === false ||
+      spec.grant.asset !== spec.grant.nativeSac ||
+      spec.grant.payeeMuxId != null ||
+      spec.grant.pqKeyId != null ||
+      (spec.grant.allowedFlags & 3) !== 3 ||
+      Boolean(spec.grant.allowedFlags & 128)
+    ) continue
     if (!/^audio\/[a-z0-9-]+\.wav$/.test(spec.audio)) throw Error('Invalid catalog audio path')
     const path = new URL('../../../fixtures/' + spec.audio, import.meta.url)
     const wav = readFileSync(path)

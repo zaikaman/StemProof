@@ -134,11 +134,11 @@ test.describe('USDC settlement and CAP-84 W-address end-to-end', () => {
 
       // 1. Filter USDC in Marketplace and verify card badge + W-routing ID + price.
       await page.goto('http://localhost/#marketplace')
-      await expect(page.getByText('73 stems matching')).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByText('84 stems matching')).toBeVisible({ timeout: 15_000 })
       await page.getByRole('button', { name: /Filters/ }).click()
       await page.getByLabel('Currency').selectOption('USDC')
-      await expect(page.locator('.mp-card')).toHaveCount(1)
-      const card = page.locator('.mp-card').first()
+      await expect(page.locator('.mp-card')).toHaveCount(8)
+      const card = page.locator('.mp-card').filter({ hasText: 'Treasury Drums USDC' })
       await expect(card).toContainText('Treasury Drums USDC')
       await expect(card).toContainText('2.5 USDC')
       await expect(card).toContainText('W-routing 70001')
@@ -152,7 +152,7 @@ test.describe('USDC settlement and CAP-84 W-address end-to-end', () => {
       await expect(page.getByRole('button', { name: /Review licenses/ })).toContainText('2.5\u00a0USDC')
       await page.getByRole('button', { name: /Browse recordings/ }).click()
       const browseDialog = page.getByRole('dialog', { name: 'Browse recordings' })
-      await browseDialog.getByRole('button', { name: 'Add to mix' }).first().click()
+      await browseDialog.locator('.ar-record').filter({ hasText: 'XLM' }).getByRole('button', { name: 'Add to mix' }).first().click()
       await expect(browseDialog.getByRole('button', { name: 'In mix', exact: true })).toHaveCount(1, { timeout: 15_000 })
       await expect(browseDialog).toContainText('2 of 16 recordings · Mixed currencies')
       await browseDialog.getByRole('button', { name: 'Back to mix' }).click()

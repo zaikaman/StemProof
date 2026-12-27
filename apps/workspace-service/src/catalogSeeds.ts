@@ -1,3 +1,4 @@
+import { StrKey } from '@stellar/stellar-sdk'
 import { defaultBaseSchemaPaths, runAdditiveMigrations, type MigrationTarget } from './migrations/runner.ts'
 import type postgres from 'postgres'
 import { z } from 'zod'
@@ -22,6 +23,17 @@ const demoBios = new Map([
   ['Controlled session 1', 'Drums and the reference stereo mix for the original checkout rehearsal.'],
   ['Controlled session 2', 'Bass line for the original checkout rehearsal.'],
   ['Controlled session 3', 'Keyboard part for the original checkout rehearsal.'],
+  ['Camila', 'Indie snare grooves published with an open Testnet negotiation wallet (recut locked).'],
+  ['Rohan', 'Soul bass lines published with an open Testnet negotiation wallet (recut locked).'],
+  ['Tessa', 'House percussion priced in Circle Testnet USDC (Clearline pack).'],
+  ['Omar', 'Warm house bass lines priced in Circle Testnet USDC (Clearline pack).'],
+  ['Linh', 'Layered house chords priced in Circle Testnet USDC (Clearline pack).'],
+  ['Northstar Label', 'Cinematic label release routing Circle Testnet USDC payouts through a CAP-84 W-address.'],
+  ['Meridian Publishing', 'Orchestral publishing catalog routing Circle Testnet USDC payouts through a CAP-84 W-address.'],
+  ['Sora', 'Ambient bells signed with hybrid Ed25519 + ML-DSA-44 post-quantum grants.'],
+  ['Kofi', 'Electronic pads priced in Circle Testnet USDC with hybrid Ed25519 + ML-DSA-44 grants.'],
+  ['Elena', 'Preview-only cinematic motif held for manual approval before licensing.'],
+  ['Harbor Demo', 'Intentionally unfunded Testnet USDC payee demonstrating fail-closed preflight refusal.'],
 ])
 
 export function arrangementSeeds() {
@@ -33,10 +45,15 @@ export function arrangementSeeds() {
       ...row, bpm:120, musicalKey:'D minor', tags:['Pack: First Session',row.title],
     })),
     ...JSON.parse(file('fixtures/arrangement-catalog-additions.json').toString()),
+    ...JSON.parse(file('fixtures/arrangement-catalog-v4.json').toString()),
   ].map(row => ({
     ...row,
-    grant: { ...row.grant, checkout: CATALOG.checkout, asset: CATALOG.nativeSac },
-    grantSignature: signed.signatures[row.grant.source],
+    grant: {
+      ...row.grant,
+      checkout: CATALOG.checkout,
+      asset: row.grant.asset ?? CATALOG.nativeSac,
+    },
+    grantSignature: signed.signatures[row.grant.source] ?? row.grantSignature,
   }))
 }
 
@@ -57,18 +74,20 @@ export async function seedArrangementStems(sql: postgres.Sql, storage: Storage) 
   await seedRecordings(sql, storage, CATALOG, arrangementSeeds())
 }
 
-export async function seedRecordings(sql: postgres.Sql, storage: Storage, deployment: Profile, rows: { audio: string }[]) {
+export async function seedRecordings(sql: postgres.Sql, storage: Storage, deployment: Profile, rows: { audio: string; seeded?: boolean }[]) {
   assertTestnetSeedTarget(deployment.network, 'seedRecordings')
   const profiles = new Map<string, {name: string, genres: Set<string>}>()
   const existing = await sql<{grant_signature:string, bpm:number|null}[]>`
-    select grant_signature,bpm from catalog_stems where checkout_contract=${deployment.checkout} and seeded=true
+    select grant_signature,bpm from catalog_stems where checkout_contract=${deployment.checkout}
   `
   const known = new Map(existing.map(row => [row.grant_signature,row.bpm]))
-  const missing: { stem: ReturnType<typeof validateRecording>, bytes: Buffer }[] = []
-  for (const {audio, ...metadata} of rows) {
+  const missing: { stem: ReturnType<typeof validateRecording>, bytes: Buffer, seeded: boolean }[] = []
+  for (const {audio, seeded = true, ...metadata} of rows) {
     const bytes = file('fixtures/' + seedAudio.parse(audio))
     const stem = validateRecording(metadata, bytes, deployment)
-    const wallet = stem.grant.payee
+    const wallet = stem.grant.payee.startsWith('W')
+      ? StrKey.encodeEd25519PublicKey(Buffer.from(stem.grant.musician, 'hex'))
+      : stem.grant.payee
     const artist = profiles.get(wallet) ?? {name:stem.artistName, genres:new Set<string>()}
     artist.genres.add(stem.genre)
     profiles.set(wallet, artist)
@@ -79,13 +98,13 @@ export async function seedRecordings(sql: postgres.Sql, storage: Storage, deploy
       }
       continue
     }
-    missing.push({ stem, bytes })
+    missing.push({ stem, bytes, seeded })
   }
   let next = 0
   await Promise.all(Array.from({ length: Math.min(4, missing.length) }, async () => {
     while (next < missing.length) {
-      const { stem, bytes } = missing[next++]!
-      try { await insert(sql, storage, stem, bytes, true) }
+      const { stem, bytes, seeded } = missing[next++]!
+      try { await insert(sql, storage, stem, bytes, seeded) }
       catch (e) {
         if (!(e instanceof Error && 'code' in e && e.code === '23505')) {
           next = missing.length

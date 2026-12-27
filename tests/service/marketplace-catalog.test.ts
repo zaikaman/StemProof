@@ -117,6 +117,9 @@ function createFakeCatalogSql(
         _slot2,
         genre1,
         _genre2,
+        asset1,
+        assetNativeSac,
+        asset2,
         bpmMin1,
         _bpmMin2,
         bpmMax1,
@@ -145,6 +148,9 @@ function createFakeCatalogSql(
         number | null,
         string | null,
         string | null,
+        string | null,
+        string,
+        string | null,
         number | null,
         number | null,
         number | null,
@@ -171,6 +177,11 @@ function createFakeCatalogSql(
         .filter((r) => (includeInactive ? true : r.active))
         .filter((r) => (slot1 === null ? true : r.slot === slot1))
         .filter((r) => (genre1 === null ? true : r.genre.toLowerCase() === genre1.toLowerCase()))
+        .filter((r) =>
+          asset1 === null
+            ? true
+            : ((r.grant as { asset?: string }).asset ?? assetNativeSac) === asset2,
+        )
         .filter((r) => (bpmMin1 === null ? true : r.bpm !== null && r.bpm >= bpmMin1))
         .filter((r) => (bpmMax1 === null ? true : r.bpm !== null && r.bpm <= bpmMax1))
         .filter((r) => (key1 === null ? true : (r.musicalKey ?? '').toLowerCase() === key1.toLowerCase()))

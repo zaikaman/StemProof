@@ -62,3 +62,25 @@ git diff --exit-code -- fixtures/audio
 ```
 
 Only the operator needs the existing local Stellar identities to run the [signer](../../scripts/fixtures/arrangement-catalog-additions.mjs). Startup verifies the committed audio and grants. Pack names, covers, profiles, tempo and key are descriptive metadata outside the signed terms. Renew expiring grants before further live rehearsals.
+
+## v4 marketplace fixtures
+
+Eleven additional original cues in [arrangement-catalog-v4.json](../arrangement-catalog-v4.json) are signed directly against the active `CATALOG` deployment (`testnet-p30-20261226-v4-sa`). Each cue uses its own synthetic mono 48 kHz PCM16 WAV and its own newly generated disposable Testnet identity kept outside the repository in `%LOCALAPPDATA%\StemProof\standing-v2`.
+
+| Cue | Artist | Asset | Price | Rights / mode | Purpose |
+| --- | --- | --- | ---: | --- | --- |
+| Amber Snare | Camila | XLM | 2.5 XLM | `831` (no recut), `seeded = false` | Negotiable listing |
+| Velvet Bass | Rohan | XLM | 3 XLM | `831` (no recut), `seeded = false` | Negotiable listing |
+| Quartz Pulse | Tessa | USDC | 0.10 USDC | `895`, `Pack: Clearline` | Funded USDC trustline |
+| Copper Sub | Omar | USDC | 0.15 USDC | `895`, `Pack: Clearline` | Funded USDC trustline |
+| Prism Chords | Linh | USDC | 0.20 USDC | `879` (no gain), `Pack: Clearline` | Funded USDC trustline |
+| Vault Kick | Northstar Label | USDC | 0.25 USDC | `895`, `W`-address mux `81001` | CAP-84 treasury routing |
+| Ledger Brass | Meridian Publishing | USDC | 0.30 USDC | `863` (no mute), `W`-address mux `81002` | CAP-84 treasury routing |
+| Lattice Bell | Sora | XLM | 4 XLM | `895`, inline `ML-DSA-44` | Hybrid PQ grant |
+| Cipher Pad | Kofi | USDC | 0.20 USDC | `895`, inline `ML-DSA-44` | Hybrid PQ + USDC |
+| Holdback Motif | Elena | XLM | 5 XLM | `128` (approval required) | Preview-only / not for sale |
+| Dryline Loop | Harbor Demo | USDC | 0.15 USDC | `895`, unfunded `G`-account | Fail-closed USDC refusal |
+
+Run `node scripts/fixtures/arrangement-catalog-v4.mjs --render-only` to regenerate the 11 WAV files without keys or network access. Operators can run `--setup-wallets` once to create missing Testnet keys, fund non-`unfunded` accounts via Friendbot, add Circle Testnet USDC trustlines for classic USDC payees, and generate local `ML-DSA-44` seeds before signing.
+
+For encrypted negotiation on Amber Snare or Velvet Bass, the musician wallet must still enable encrypted offers in the browser (`negotiation_keys`) so the buyer can encrypt requests to its device key. Keep secret keys outside the repository.

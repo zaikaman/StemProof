@@ -197,10 +197,12 @@ describe('Marketplace', () => {
     fireEvent.change(screen.getByLabelText('Min BPM'), { target: { value: '90' } })
     fireEvent.change(screen.getByLabelText('Max BPM'), { target: { value: '130' } })
     fireEvent.change(screen.getByLabelText('Musical key'), { target: { value: 'C major' } })
+    fireEvent.change(screen.getByLabelText('Currency'), { target: { value: 'XLM' } })
     fireEvent.change(screen.getByLabelText('Max price (XLM)'), { target: { value: '5' } })
     fireEvent.click(screen.getByLabelText('Gain'))
     expect(screen.getByLabelText('Gain')).toBeTruthy()
     await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('genre=Electronic'), false), { timeout: 2000 })
+    await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('asset=XLM'), false), { timeout: 2000 })
     await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('bpmMin=90'), false), { timeout: 2000 })
     await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('key=C+major'), false), { timeout: 2000 })
     await waitFor(() => expect(mocks.listings).toHaveBeenCalledWith(expect.stringContaining('priceMax=50000000'), false), { timeout: 2000 })
@@ -213,6 +215,8 @@ describe('Marketplace', () => {
     fireEvent.change(screen.getByLabelText('Max BPM'), { target: { value: '130' } })
     fireEvent.change(screen.getByLabelText('Max price (XLM)'), { target: { value: 'bad' } })
     expect(await screen.findByText('Enter a valid XLM limit. Invalid filters are ignored.')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Currency'), { target: { value: 'ALL' } })
+    expect(await screen.findByText('Select XLM or USDC to filter by max price. Invalid filters are ignored.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     expect((screen.getByLabelText('Search stems') as HTMLInputElement).value).toBe('')
 
@@ -418,5 +422,28 @@ describe('Marketplace', () => {
     const saved = JSON.parse(sessionStorage.getItem('sp-marketplace-state') ?? '{}')
     expect(saved.assetFilter).toBe('USDC')
     expect(saved.priceMaxInput).toBe('abc')
+  })
+
+  it('shows Negotiable and ML-DSA-44 labels and sorts XLM and USDC separately by price', async () => {
+    const usdcContract = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'
+    const mixedRows = [
+      stem('44444444-4444-4444-4444-444444444444', {
+        title: 'Cheap USDC',
+        grant: { ...rows[0]!.grant, asset: usdcContract, minPrice: '1000000' },
+      }),
+      stem('55555555-5555-5555-5555-555555555555', {
+        title: 'Negotiable XLM',
+        seeded: false,
+        grant: { ...rows[0]!.grant, minPrice: '30000000', pqKeyId: 'a'.repeat(64) },
+      }),
+    ]
+    mocks.listings.mockResolvedValue(mixedRows)
+    render(<Marketplace projectName="" inStudio={[]} wallet={wallet} browsing={false} />)
+    await screen.findByText('Negotiable XLM')
+    expect(screen.getByText('Negotiable')).toBeTruthy()
+    expect(screen.getByText('ML-DSA-44')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Sort stems'), { target: { value: 'price' } })
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(headings).toEqual(['Negotiable XLM', 'Cheap USDC'])
   })
 })

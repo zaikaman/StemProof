@@ -14,6 +14,7 @@ export function localCatalog(catalog) {
       const needle = filter.q?.toLowerCase()
       const rows = listings.filter(row =>
         (!filter.genre || row.genre === filter.genre) &&
+        (!filter.asset || (row.grant.asset === filter.asset || (filter.asset === 'XLM' && (!row.grant.asset || row.grant.asset === row.grant.nativeSac)) || (filter.asset === 'USDC' && Boolean(row.grant.asset && row.grant.asset !== row.grant.nativeSac)))) &&
         (!filter.key || row.musicalKey === filter.key) &&
         (!filter.payee || row.grant.payee === filter.payee) &&
         (!filter.bpmMin || row.bpm >= Number(filter.bpmMin)) &&

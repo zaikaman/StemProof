@@ -91,6 +91,7 @@ const stemQuerySchema = z
   .strictObject({
     slot: z.enum(['0', '1', '2']).transform(Number).optional(),
     genre: shortText(40).optional(),
+    asset: z.enum(['XLM', 'USDC']).optional(),
     bpmMin: z.coerce.number().int().min(40).max(240).optional(),
     bpmMax: z.coerce.number().int().min(40).max(240).optional(),
     key: shortText(32).optional(),
@@ -395,7 +396,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   })
   app.get('/api/v2/stems', async (c) => {
     const rawQuery: Record<string, string> = {}
-    for (const key of ['slot', 'genre', 'bpmMin', 'bpmMax', 'key', 'priceMax', 'flags', 'payee', 'q', 'includeInactive', 'limit', 'offset']) {
+    for (const key of ['slot', 'genre', 'asset', 'bpmMin', 'bpmMax', 'key', 'priceMax', 'flags', 'payee', 'q', 'includeInactive', 'limit', 'offset']) {
       const val = c.req.query(key)
       if (val !== undefined && val !== '') rawQuery[key] = val
     }
@@ -410,6 +411,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const parsed = (multi ? stemQuerySchema.safeExtend({flags:z.coerce.number().int().min(0).max(1023).optional()}) : stemQuerySchema).parse(rawQuery)
     const includeInactive = parsed.includeInactive === '1' && Boolean(parsed.payee)
     const normalizedKey = parsed.key ? (normalizeMusicalKey(parsed.key) ?? parsed.key) : null
+    const assetContract = parsed.asset === 'USDC' ? TESTNET_USDC.contractId : parsed.asset === 'XLM' ? nativeSac : null
     const qPattern = parsed.q ? `%${escapeLike(parsed.q)}%` : null
     const hasPaging = parsed.limit !== undefined || parsed.offset !== undefined
 
@@ -426,6 +428,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
           and (${includeInactive}::boolean or active = true)
           and (${parsed.slot ?? null}::smallint is null or slot = ${parsed.slot ?? null}::smallint)
           and (${parsed.genre ?? null}::text is null or lower(genre) = lower(${parsed.genre ?? null}::text))
+          and (${assetContract}::text is null or coalesce(settlement_asset, ${nativeSac}) = ${assetContract}::text)
           and (${parsed.bpmMin ?? null}::smallint is null or bpm >= ${parsed.bpmMin ?? null}::smallint)
           and (${parsed.bpmMax ?? null}::smallint is null or bpm <= ${parsed.bpmMax ?? null}::smallint)
           and (${normalizedKey}::text is null or lower(musical_key) = lower(${normalizedKey}::text))
@@ -445,6 +448,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
           and (${includeInactive}::boolean or active = true)
           and (${parsed.slot ?? null}::smallint is null or slot = ${parsed.slot ?? null}::smallint)
           and (${parsed.genre ?? null}::text is null or lower(genre) = lower(${parsed.genre ?? null}::text))
+          and (${assetContract}::text is null or coalesce(settlement_asset, ${nativeSac}) = ${assetContract}::text)
           and (${parsed.bpmMin ?? null}::smallint is null or bpm >= ${parsed.bpmMin ?? null}::smallint)
           and (${parsed.bpmMax ?? null}::smallint is null or bpm <= ${parsed.bpmMax ?? null}::smallint)
           and (${normalizedKey}::text is null or lower(musical_key) = lower(${normalizedKey}::text))
@@ -471,6 +475,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
         and (${includeInactive}::boolean or active = true)
         and (${parsed.slot ?? null}::smallint is null or slot = ${parsed.slot ?? null}::smallint)
         and (${parsed.genre ?? null}::text is null or lower(genre) = lower(${parsed.genre ?? null}::text))
+        and (${assetContract}::text is null or coalesce(settlement_asset, ${nativeSac}) = ${assetContract}::text)
         and (${parsed.bpmMin ?? null}::smallint is null or bpm >= ${parsed.bpmMin ?? null}::smallint)
         and (${parsed.bpmMax ?? null}::smallint is null or bpm <= ${parsed.bpmMax ?? null}::smallint)
         and (${normalizedKey}::text is null or lower(musical_key) = lower(${normalizedKey}::text))

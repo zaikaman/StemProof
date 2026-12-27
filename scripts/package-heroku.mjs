@@ -27,6 +27,7 @@ const requiredPaths = [
   'fixtures/catalog-signatures.json',
   'fixtures/arrangement-catalog.json',
   'fixtures/arrangement-catalog-additions.json',
+  'fixtures/arrangement-catalog-v4.json',
   'fixtures/receipts/arrangement/policy.json',
   'fixtures/receipts/upstream/LICENSE',
   'fixtures/trust/validators.toml',
