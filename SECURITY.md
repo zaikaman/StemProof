@@ -4,6 +4,10 @@ Email [zaikaman123@gmail.com](mailto:zaikaman123@gmail.com) privately with the a
 
 ## Checks
 
+Keep production view keys, wallet backups and private offers out of the repository, logs and exported client summaries. The bundled opening is deliberately public and scoped to the sample receipt. Experimental ERC-7984 transfers still expose participants. The Groth16 pilot used a single-operator setup. Independently approve the verification key, validator snapshot and policy before relying on a result.
+
+Preserve evidence before the [collector deadlines](docs/operations/collector.md). Reconcile a pending payment by its original hash. A missing proof must block delivery even if a wallet shows a successful transaction. Keep the client brief separate from the submitted files.
+
 See the [Soroban patch record](third-party/SOROBAN.md) for the upstream pins and removal checks. The prior affected versions remain in the advisory list to block accidental reintroduction during an outage.
 
 Use cargo-audit 0.23.0 and Gitleaks 8.30.1 on PATH. The Windows [verification workflow](.github/workflows/verify.yml) pins their archives and SHA-256 digests. In PowerShell, add the installed tool directory with `$env:PATH = "$env:LOCALAPPDATA/StemProof/tools/bin;$env:PATH"` if needed.

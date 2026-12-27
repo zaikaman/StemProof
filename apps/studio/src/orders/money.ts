@@ -1,7 +1,14 @@
+import { TESTNET_USDC } from '@stemproof/stellar'
+
 const ONE_UNIT = 10_000_000n
 const MAX_UNITS = (1n << 64n) - 1n
 
 export type AssetSymbol = 'XLM' | 'USDC'
+
+export function assetSymbolFor(input?: { asset?: string | null | undefined; nativeSac?: string | null | undefined }): AssetSymbol {
+  if (input?.asset && input.asset === TESTNET_USDC.contractId) return 'USDC'
+  return 'XLM'
+}
 
 function checked(value: bigint | string, symbol: AssetSymbol = 'XLM'): bigint {
   if (typeof value === 'string' && !/^(0|[1-9][0-9]{0,19})$/.test(value)) {

@@ -2,6 +2,12 @@
 
 Externalize Labs [Core](https://github.com/Externalize-Labs/externalize/tree/a483d2d2365a2d2478cce02946b92d7c01d161b9) a483d2d2365a2d2478cce02946b92d7c01d161b9 and [exnode](https://github.com/Externalize-Labs/externalize-node/tree/7b575473f051f0f02d80ad35b0f68939426bd3b5) 7b575473f051f0f02d80ad35b0f68939426bd3b5 use Apache-2.0. The kit includes Apache-2.0 text. Core is linked with bundle and config only. exnode is built in the service image and is excluded from the user archives. The upstream public replay and validator lists are attributed to Externalize Labs. No upstream source modification is claimed.
 
+## Version 4 signing and proof dependencies
+
+- RustCrypto [ml-dsa 0.1.3](https://crates.io/crates/ml-dsa/0.1.3) supplies ML-DSA-44 in the CLI, SDK and browser WASM. Its Apache-2.0 and MIT texts are indexed under `cargo/ml-dsa@0.1.3`.
+- The Testnet confidential token uses the [OpenZeppelin draft at 9a9aace](https://github.com/OpenZeppelin/stellar-contracts/tree/9a9aacefd1a1c4fd4f2210abbfd5a8095f1be00b/packages/confidential) under MIT. See `OpenZeppelin-MIT.txt`, the [pinned build](scripts/confidential/build.ps1) and [verification limits](docs/acceptance/zk-confidential.md). The separate transfer tooling and deployed beta verifier are outside the offline browser kit.
+- The compliance worker uses snarkjs 0.8.1 (GPL-3.0). The circuit uses circomlib 2.0.5 with circom2 0.2.23 (GPL-3.0). Keep `GPL-3.0.txt` with the distribution. The browser commitment code uses poseidon-lite 0.3.0 (MIT). The dependency inventory also includes circom_runtime 0.1.29 (Apache-2.0). See [circuit source and build](circuits/private-terms/), [worker](apps/studio/src/catalog/zkWorker.ts) and [locked packages](pnpm-lock.yaml). Preserve access to the matching source and build scripts when distributing the compiled artifacts.
+
 ## Files in each release archive
 
 - Evidence PDFs use Noto Sans and Noto Sans SC from Google Fonts (regular instances with layout tables removed) and Noto Sans Arabic Regular from notofonts/noto-fonts. The WOFF files and SIL Open Font License notices are in packages/ui/src/fonts/.

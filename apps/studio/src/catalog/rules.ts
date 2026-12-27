@@ -1,8 +1,8 @@
 import { termsDigest } from '@stemproof/generated/stemproof.js'
 import { unhex } from '../keys/keyfile'
-import { StrKey, TESTNET_USDC } from '@stemproof/stellar'
+import { StrKey } from '@stemproof/stellar'
 import type { Stem } from './api'
-import { totalStroops, type AssetSymbol } from '../orders/money'
+import { assetSymbolFor, totalStroops } from '../orders/money'
 import type { Arrangement } from '../orders/project'
 
 const encJson = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
@@ -12,10 +12,7 @@ export function musicianAddress(grant: { musician: string; payee: string }) {
   return grant.payee.startsWith('W') ? StrKey.encodeEd25519PublicKey(unhex(grant.musician)) : grant.payee
 }
 
-export function assetSymbolFor(input?: { asset?: string | null | undefined; nativeSac?: string | null | undefined }): AssetSymbol {
-  if (input?.asset && input.asset === TESTNET_USDC.contractId) return 'USDC'
-  return 'XLM'
-}
+export { assetSymbolFor }
 
 export function hasMixedAssets(stems: readonly { grant: { asset?: string | null | undefined; nativeSac?: string | null | undefined } }[]): boolean {
   return new Set(stems.map((s) => assetSymbolFor(s.grant))).size > 1

@@ -103,11 +103,11 @@ describe('contract archival and entry validation', () => {
   test('distinguishes active and archived Protocol 30 entries while verifying identity and hashes', async () => {
     const f = fixture()
     await expect(verifiedDeployment(f.server, TESTNET)).resolves.toMatchObject({
-      instance: 'active', code: 'active', archivedEntries: [],
+      instance: 'active', code: 'active', archivedEntries: [], ttlMarginLedgers: 10,
     })
     f.instanceEntry.liveUntilLedgerSeq = 0
     await expect(verifiedDeployment(f.server, TESTNET)).resolves.toMatchObject({
-      instance: 'archived', code: 'active', archivedEntries: ['instance'],
+      instance: 'archived', code: 'active', archivedEntries: ['instance'], ttlMarginLedgers: 0,
     })
     f.instanceEntry.liveUntilLedgerSeq = f.sequence + 10
     f.codeEntry.liveUntilLedgerSeq = 0

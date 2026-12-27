@@ -239,7 +239,10 @@ vi.mock('./timeline/versionStatus', () => ({
 }))
 vi.mock('./timeline/Overview', () => ({ Overview: () => <div data-testid="overview" /> }))
 vi.mock('./workspace/Activity', () => ({ Activity: () => <div data-testid="activity" /> }))
-vi.mock('./orders/money', () => ({ formatXlm: mocks.formatXlm, formatAssetAmount: mocks.formatXlm, totalStroops: mocks.totalStroops }))
+vi.mock('./orders/money', async (original) => ({
+  ...await original<typeof import('./orders/money')>(),
+  formatXlm: mocks.formatXlm, formatAssetAmount: mocks.formatXlm, totalStroops: mocks.totalStroops,
+}))
 vi.mock('./supervisor/Supervisor', () => ({ Supervisor: () => <div data-testid="supervisor" /> }))
 vi.mock('./catalog/LicenseFace', () => ({ LicenseFace: () => <div data-testid="license-face" />, PayoutTotal: () => <div data-testid="payout-total" /> }))
 vi.mock('./catalog/Permissions', () => ({
@@ -433,6 +436,7 @@ vi.mock('./Arrangement', () => ({
 }))
 
 import LicensedMix from './LicensedMix'
+import { clearManualReview, saveManualReview } from './supervisor/manualReview'
 
 const locationStub = {
   href: 'http://localhost/#studio',
@@ -577,6 +581,30 @@ function reviewText() {
 }
 
 describe('LicensedMix', () => {
+  it('starts a separate mix with only the requested preview when a Supervisor handoff conflicts with the open mix', async () => {
+    const row = mocks.listing2
+    saveManualReview({
+      procurementId: 'review-2', reason: 'over_per_order_cap', message: 'Review the license',
+      stemId: row.title, payee: row.grant.payee, asset: row.grant.nativeSac,
+      amountUnits: row.grant.minPrice, assetSymbol: 'XLM', savedAt: new Date().toISOString(),
+    })
+    try {
+      locationStub.hash = '#studio?procurement=review-2'
+      renderMix()
+      const start = await screen.findByText('Start a separate mix')
+      expect(mocks.newProject).not.toHaveBeenCalled()
+      fireEvent.click(start)
+      await waitFor(() => expect(mocks.newProject).toHaveBeenCalledWith(expect.objectContaining({
+        sources: [expect.objectContaining({ listing: row })],
+        clips: [{ source: 0, track: 0, from: 0, to: row.frames, start: 0 }],
+        tracks: [expect.objectContaining({ mute: false })],
+      }), row.title))
+      expect(mocks.replace).not.toHaveBeenCalled()
+    } finally {
+      clearManualReview()
+    }
+  })
+
   it('opens review, toggles permissions, purchases, delivers, signs editions and shares review links', async () => {
     mocks.picture = { file: new File(['video'], 'ref.mp4', { type: 'video/mp4' }), url: 'blob:ref', frames: 48000, markers: [] }
     mocks.matchesScore.mockReturnValue(true)

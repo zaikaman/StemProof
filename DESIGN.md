@@ -354,6 +354,10 @@ Use the three-loop `Mark`, instrument line icons (`Drums`, `Bass`, `Keys`), and 
 
 ## Rehearsal and tradeoffs
 
+Keep the signed amount, currency, routing ID and XLM fee guidance readable together in license review. A shortened address or delegate key must open a keyboard-accessible full value that wraps at 320 px. Escape restores focus. Distinguish an empty Testnet catalog from a filtered search and offer reload when no listings are available.
+
+For the developer examples, show the specific claim, verifier reason and matching SDK command. Announce the result in a status region. A missing view key leaves the claim unknown. Keep this separate from the delivery verdict.
+
 | Judging criterion | What to verify | Risk to check |
 | --- | --- | --- |
 | Working product | Audition a preview, change gain, swap a restricted stem and review the three payouts. | A swap must preserve edits on the other tracks. |

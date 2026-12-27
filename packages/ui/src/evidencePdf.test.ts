@@ -10,7 +10,7 @@ describe('evidence PDF', () => {
       '',
       'Name: علي حسن and علي A',
       'CJK: 山田あき张伟',
-      'Emoji: 😀 and control: \u0001',
+      'Emoji: \u{1f600} and control: \u0001',
       'Long ASCII without spaces ' + 'A'.repeat(180),
       'Long Arabic ' + 'علي حسن '.repeat(16),
       ...Array.from({ length: 34 }, (_, i) => 'Repeated line ' + i + ' with some text ' + 'x'.repeat(12)),

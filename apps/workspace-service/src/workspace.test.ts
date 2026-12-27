@@ -87,6 +87,7 @@ beforeEach(() => {
     const handlers: Record<string, (c: unknown) => unknown> = {}
     const app = {
       handlers,
+      use: vi.fn(),
       put: vi.fn(),
       post: vi.fn((path: string, handler: (c: unknown) => unknown) => {
         handlers[path] = handler

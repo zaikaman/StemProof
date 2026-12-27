@@ -365,6 +365,7 @@ export function PqKeyBadge({
 
   async function handleExportBackup() {
     if (!targetOwner) return
+    setNotice('')
     if (passphrase.length < 8) {
       setError('Enter a passphrase of at least 8 characters to export the encrypted PQ key backup.')
       return
@@ -384,6 +385,7 @@ export function PqKeyBadge({
 
   async function handleImportBackup(file: File | undefined) {
     if (!file || !targetOwner) return
+    setNotice('')
     if (passphrase.length < 8) {
       setError('Enter the backup passphrase before importing.')
       return

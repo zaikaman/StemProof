@@ -1,6 +1,6 @@
 import { compress } from 'hono/compress'
 import { createApp } from './app.ts'
-import { logRequest, type Logger } from './logging.ts'
+import { logMetrics, logRequest, type Logger } from './logging.ts'
 import { MAX_BUNDLE, type Job, type State, type ReceiptStore } from './store.ts'
 
 type Options = { now?: () => number, limit?: number, registerLimit?: number, log?: Logger, ready?: () => boolean }
@@ -39,6 +39,8 @@ export function createApi(store: ReceiptStore, profile: string, origins: string[
     c.header('Cache-Control', 'no-store')
     c.header('Vary', 'Origin')
     await next()
+    if (c.req.method === 'PUT' && !c.res.ok) logMetrics(profile, { registrationFailures: 1 }, log)
+    if (c.res.status === 403) logMetrics(profile, { accessDenials: 1 }, log)
     logRequest(log, started, c.res.status, c.get('state'))
   })
   app.all('*', async c => {

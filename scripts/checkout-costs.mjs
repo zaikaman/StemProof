@@ -20,6 +20,8 @@ for (const mode of ['registry', 'inline']) {
   const rows = pqSamples.filter(r => r.mode === mode)
   assert.deepEqual(rows.map(r => r.licenses).sort((a, b) => a - b), [1, 2, 3, 4, 8, 16], `missing PQ cost rows for ${mode}`)
   for (const row of rows) {
+    const budget = mode === 'registry' ? 65_000 : 90_000
+    assert(row.estimatedTxBytes <= budget, `${mode}/${row.licenses} exceeds ${budget} byte rehearsal budget`)
     assert(row.estimatedTxBytes <= TX_MAX_SIZE_BYTES, `${mode}/${row.licenses} tx size ${row.estimatedTxBytes} > ${TX_MAX_SIZE_BYTES}`)
     assert(row.instructions <= TEST_HOST_CPU_LIMIT, `${mode}/${row.licenses} cpu ${row.instructions} > ${TEST_HOST_CPU_LIMIT}`)
     assert(row.memoryBytes <= MEMORY_LIMIT_BYTES, `${mode}/${row.licenses} memory ${row.memoryBytes} > ${MEMORY_LIMIT_BYTES}`)

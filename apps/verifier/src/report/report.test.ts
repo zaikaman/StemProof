@@ -209,7 +209,7 @@ describe('PDF report', () => {
     expect([...lines('abcdef', false, 2)]).toEqual(['ab', 'cd', 'ef'])
     expect([...lines('', false, 2)]).toEqual([])
     expect([...lines('A\n', true, 12)]).toEqual(['U+0041', 'U+000A'])
-    const wrapped = [...lines('A😀B', true, 10)]
+    const wrapped = [...lines('A\u{1f600}B', true, 10)]
     expect(wrapped).toEqual(['U+0041', 'U+1F600', 'U+0042'])
     expect([...lines('AB', true, 12)]).toEqual(['U+0041', 'U+0042'])
     expect([...lines('AB', true, 13)]).toEqual(['U+0041 U+0042'])

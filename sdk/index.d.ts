@@ -1,5 +1,8 @@
 import type { Report } from './report.js'
 export type * from './report.js'
+export type VectorName = 'grant' | 'treasury' | 'delegate' | 'sealed' | 'opened' | 'wrong-key' | 'compliance' | 'wrong-brief'
+export interface VectorResult { overall: Report['overall']; reasons: string[] }
+export function runVector(name: VectorName): VectorResult
 
 export interface VerificationInput {
   wav: Uint8Array

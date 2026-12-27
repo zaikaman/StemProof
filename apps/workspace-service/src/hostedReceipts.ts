@@ -7,6 +7,7 @@ import { archive } from '../../receipt-service/src/archive.ts'
 import { checkBinary } from '../../receipt-service/src/exnode.ts'
 import { TESTNET, receiptDeployment } from '../../receipt-service/src/config.ts'
 import { workOnce } from '../../receipt-service/src/worker.ts'
+import { logMetrics, queueMetrics } from '../../receipt-service/src/logging.ts'
 import { delaySeconds } from '../../receipt-service/src/backoff.ts'
 import { LEASE_MS, type Job, type Lease, type ReceiptStore } from '../../receipt-service/src/store.ts'
 import { verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
@@ -26,6 +27,12 @@ export async function receiptStore(sql: postgres.Sql, epoch?: string): Promise<R
   const day = 86400000
   return {
     close() {},
+    async queue(profile) {
+      const [row] = await sql<{ depth: number; oldest: number | null }[]>`
+        select count(*)::int as depth, min(created) filter (where state='pending_rpc')::float8 as oldest
+        from receipt_jobs where profile=${profile} and state in ('pending_rpc','waiting_archive','assembling')`
+      return row!
+    },
     async ready() {
       await sql`select 1 from receipt_jobs limit 1`
       return true
@@ -177,6 +184,8 @@ export async function hostedReceipts(
         if (Date.now() > cleanup) {
           await store.cleanup(Date.now())
           cleanup = Date.now() + 60000
+          const { depth, oldest } = await store.queue(profile.profile)
+          logMetrics(profile.profile, queueMetrics(depth, oldest, Date.now()))
         }
         if (await workOnce(store, profile, { capture, archive }, signal)) continue
       } catch {

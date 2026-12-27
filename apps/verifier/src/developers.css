@@ -130,6 +130,13 @@
   color: var(--ink);
 }
 
+.dev-vector-result {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
 .dev-lab-grid {
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);

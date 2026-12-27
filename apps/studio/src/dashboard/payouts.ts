@@ -1,6 +1,5 @@
 import type { Dashboard } from '../catalog/api'
-import { assetSymbolFor } from '../catalog/rules'
-import type { AssetSymbol } from '../orders/money'
+import { assetSymbolFor, type AssetSymbol } from '../orders/money.ts'
 
 type Sales = Dashboard['sales']
 export function payouts(rows: Sales, recording: string, from: string, to: string, asset?: '' | AssetSymbol) {

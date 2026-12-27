@@ -1,4 +1,9 @@
-import { limits, verify, type Report } from '@stemproof/verify'
+import { limits, verify, runVector, type Report, type VectorName } from '@stemproof/verify'
+
+// Only checks the selected built-in example. Use inspect for a delivered WAV.
+export function inspectVector(name: VectorName) {
+  return runVector(name)
+}
 
 // Call from a module worker. The File objects stay on the device.
 export async function inspect(wav: File, brief: File, policy: File, validators: File, backup?: File): Promise<Report> {

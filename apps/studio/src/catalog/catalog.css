@@ -1185,7 +1185,7 @@
   .sg .sg-dock { display: grid; grid-template-columns: 1fr auto; gap: 12px 8px; }
   .sg-dock > section, .sg-studio-wallet { grid-column: 1 / -1; }
   .sg-total { margin: 0 auto 0 0; justify-items: start; }
-  .sg-account-meta .sg-account { max-width: 15ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sg-account-meta .sg-account { max-width: 100%; overflow-wrap: anywhere; }
 }
 @container workspace (max-width: 600px) {
   .md-totals dt { font-size: 12px; }

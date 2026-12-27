@@ -1042,7 +1042,7 @@ export function CampaignSmartAccountDialog({
                               <StatusBadge tone="neutral">Browser signer</StatusBadge>
                             )}
                             <strong>{d.role === 'supervisor_agent' ? 'Supervisor agent' : 'Editor'}</strong>
-                            <code className="sp-mono">{d.delegatePubkey.slice(0, 8)}…{d.delegatePubkey.slice(-6)}</code>
+                            <Fingerprint label="Delegate public key" value={d.delegatePubkey} />
                           </div>
                           {!d.revokedAt && (
                             confirming ? (

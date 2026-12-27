@@ -13,6 +13,7 @@ import * as wasm from '../../../generated/stemproof.js'
 import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
 import { matchesCatalogAgreement, createV4SaCatalog, type V4SaCatalog } from './catalogV4Sa.ts'
 import { hostedReceipts } from './hostedReceipts.ts'
+import { logMetrics } from '../../receipt-service/src/logging.ts'
 import { mountCompliance } from "./reviewEvidence.ts"
 import { mountViewKeys } from './permissions.ts'
 import { mountAuthNonceRoutes } from './authNonce.ts'
@@ -111,6 +112,12 @@ export async function workspace(
 
   const arrangements = catalog(sql, storage, origin, CATALOG, { signal, agentCatalog: shouldSeed })
   const scope = { origin, networkId: CATALOG.networkId, epoch: CATALOG.epoch }
+  app.use('/api/v4/*', async (c, next) => {
+    await next()
+    // Mounted recovery catalogs count their own denials under the original epoch.
+    if (!/^\/api\/v4\/(recovery|assets)\//.test(c.req.path) && [401, 403].includes(c.res.status))
+      logMetrics(scope.epoch, { accessDenials: 1 })
+  })
   mountAuthNonceRoutes(app, sql, scope, '/api/v4/compliance/auth/nonce')
   mountCompliance(app, sql, storage, scope)
   const collectors = new Map<string, Awaited<ReturnType<typeof hostedReceipts>>>()
@@ -244,6 +251,7 @@ export function mountPqRoutes(
               if (!record) throw Error('MISSING_CAPTURE')
               items = verifyAgentReceipt(record.envelope, txHash, record.ledger, bundle, smartAccount, delegatePubkey, record.campaign_id, challenge, receiptProfile)
             } catch (error) {
+              logMetrics(receiptProfile.epoch, { verificationErrors: 1 })
               const detail = error instanceof Error ? error.message : String(error)
               const findings = [{ check: 'settlement', code: 'INVALID_RECEIPT', status: 'fail', detail }]
               return { overall: 'fail', exitCode: 1, findings, raw: { schema: 'stemproof/review/2', overall: 'fail', checks: findings } }

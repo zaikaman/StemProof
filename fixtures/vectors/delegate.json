@@ -1,0 +1,47 @@
+{
+  "purchase": {
+    "networkId": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+    "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+    "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "payer": "GD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW5BZL",
+    "orderId": "d799ff0d48a52f8990a9deb7241d4fac90d6cfb715baf2e32c9d80d41351d00d",
+    "items": [
+      {
+        "slot": 0,
+        "source": "054e87c48b736805380d972cfa65862b1c47d68dc57bd5afbefb60ba1238fe73",
+        "musician": "008a4c88503223211d3afdc185a6581a4831d7fdb3668426044c1b77f6bc7964",
+        "payee": "GAAIUTEIKAZCGII5HL64DBNGLANEQMOX7WZWNBBGARGBW57WXR4WJOIN",
+        "terms": "fb87742a7f04d6266652da285386590aff41366bf4bef07882ab8f7858a17637",
+        "price": "20000000",
+        "minPrice": "20000000",
+        "validFrom": "1798286553",
+        "validUntil": "1829823153",
+        "useCode": 1,
+        "allowedFlags": 127,
+        "grantedFlags": 127,
+        "agreementDigest": "b23c489bb1a3727f8cfec2a24bf6a19efa863a7d72ac06ec7529ccb1f6675c54",
+        "grantSignature": "b48954244c62fa5be14d905669985c9e8b6f3a567f9241d91d329d3fe4e2e5ab582b4f5c2b7ff0422cad59a4c71c22819200b62914b591712db0fe9de37bc801"
+      }
+    ]
+  },
+  "policy": {
+    "schema": "stemproof/policy/2",
+    "networkPassphrase": "Test SDF Network ; September 2015",
+    "epoch": "testnet-p30-20261226-v4-sa",
+    "checkout": "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V",
+    "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "deploymentWasmHash": "26e797af65ec1521cadd3ad3bf980a9053b0d20ce677fd898c00bd3248fe92f2",
+    "firstLedger": 6448900,
+    "lastLedger": 6452728,
+    "protocol": 30,
+    "allowedAssets": [
+      "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+    ],
+    "validatorFileSha256": "786131630c44fa78204ca057a24f6d32d01ed619de87a10f50d242174bcafecb",
+    "issuedAt": "1798373512",
+    "signers": [],
+    "policyId": "73f6d7b1d71ae7af03d4d75d92110f46306906f9f614f10f13947a1c02bbb037"
+  },
+  "accountHex": "ff82be35e41bace1d9f9f0b860ca66e066ede1d3bdd7f2da694f9a1b2151e76e"
+}

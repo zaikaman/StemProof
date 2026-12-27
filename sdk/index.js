@@ -1,6 +1,12 @@
 import { limits, withinLimit } from '../packages/protocolLimits.ts'
 import { initSync, review, reviewCompliance, reviewConfidential, BindingError } from '../generated/stemproof.js'
 import engine from '../generated/stemproof_bg.wasm?url&inline'
+import { checkVector } from './vectors.ts'
+
+export function runVector(name) {
+  initialize()
+  return checkVector(name)
+}
 
 let ready = false
 

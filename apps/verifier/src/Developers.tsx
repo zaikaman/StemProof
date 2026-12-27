@@ -18,6 +18,9 @@ import {
 import { loadComparisonCore, type ComparisonCore } from '@stemproof/demo-fixtures'
 import { download } from './campaign'
 import { useSession } from './session'
+import { loadWasmModule } from '@stemproof/wasm-source'
+import VectorWorker from './vectorWorker?worker'
+import type { VectorName, VectorResult } from '../../../sdk'
 import { Findings, StatusWord } from './Findings'
 import { downloads } from './exampleDownloads'
 import intake from '../../../sdk/intake.mjs?raw'
@@ -132,6 +135,77 @@ function Code({
         {text}
       </pre>
     </div>
+  )
+}
+
+const vectors = [
+  ['grant', 'Hybrid grant', 'Local example. Both signatures and the wallet binding cover one recording.'],
+  ['treasury', 'USDC treasury', 'Check the Testnet asset and the full treasury routing ID against the transfer.'],
+  ['delegate', 'Delegated purchase', 'Check the campaign account and its delegate against the certified purchase.'],
+  ['sealed', 'No view key', 'The encrypted payment alone cannot establish the amount.'],
+  ['opened', 'Matching key', 'Use the public rehearsal key to check the encrypted amount.'],
+  ['wrong-key', 'Wrong key', 'Change one byte of the rehearsal key and repeat the check.'],
+  ['compliance', 'Matching brief', 'Check the redacted proof against the original brief commitment.'],
+  ['wrong-brief', 'Wrong brief', 'Supply a different campaign commitment to the same proof.'],
+] as const
+
+function VectorLab() {
+  const [selected, select] = useState<VectorName>('grant')
+  const [result, update] = useState<VectorResult | 'error'>()
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    const worker = new VectorWorker()
+    let active = true
+    const finish = (value: VectorResult | 'error') => {
+      if (!active) return
+      update(value)
+      stop()
+    }
+    const timeout = setTimeout(() => finish('error'), 30000)
+    function stop() {
+      active = false
+      clearTimeout(timeout)
+      worker.terminate()
+    }
+    worker.onmessage = event => finish(event.data)
+    worker.onerror = () => finish('error')
+    void loadWasmModule().then(module => {
+      if (active) worker.postMessage({ module, selected })
+    }).catch(() => finish('error'))
+    return stop
+  }, [selected, attempt])
+  return (
+    <section className="dev-lab" aria-label="Version 4 test vectors">
+      <div className="dev-lab-head">
+        <h2>Version 4 test vectors</h2>
+        <span className="dev-provenance">Local signatures and historical Testnet receipts</span>
+      </div>
+      <div className="dev-lab-grid">
+        <div className="dev-input">
+          <div className="dev-choice-grid">
+            {vectors.map(([id, title]) => (
+              <button type="button" key={id} className="dev-choice-btn" aria-pressed={selected === id}
+                onClick={() => { update(undefined); select(id); retry(n => n + 1) }}>
+                <span className="dev-choice-title">{title}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="dev-output">
+          <p className="dev-note">{vectors.find(([id]) => id === selected)?.[2]}</p>
+          <div role="status" className="dev-vector-result">
+            {!result ? 'Checking evidence…' : result === 'error' ? 'Check stopped. Select the example again to retry.' : (
+              <>
+                <StatusWord status={result.overall} />
+                {result.reasons.map(reason => <code key={reason}>{reason}</code>)}
+              </>
+            )}
+          </div>
+          <p className="dev-provenance">This checks one part of the evidence. Verify the WAV separately.</p>
+          <code>node intake.mjs --vector {selected}</code>
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -426,6 +500,7 @@ export default function Developers() {
 
         <section className="fc-band dev-band">
           <Playground />
+          <VectorLab />
         </section>
 
         <section className="fc-band dev-band">
@@ -645,7 +720,7 @@ export default function Developers() {
 
                 <div className="dev-schema-card">
                   <div className="dev-schema-head">
-                    <code>stemproof/review/1</code>
+                    <code>stemproof/review/1 · stemproof/review/2</code>
                     <span>Machine-readable report envelope</span>
                   </div>
                   <dl className="dev-spec-dl">

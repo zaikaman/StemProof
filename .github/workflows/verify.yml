@@ -716,7 +716,10 @@ jobs:
           node-version: '24'
           cache: pnpm
       - name: Test judge startup before installing dependencies
-        run: node demo.mjs -Check -Port 5307
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          ./tests/setup/testnet.ps1
+          pnpm demo -Check -Port 5307
       - name: Restore Playwright headless shell
         id: pw-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -985,6 +988,8 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           chmod +x dist/stemproof
           pnpm install --frozen-lockfile --prefer-offline
+      - name: Check the three-slot runner loads in Node without accessing a wallet
+        run: node --input-type=module -e "await import('./apps/workspace-service/test/settle.live.mjs')"
       - name: Restore Playwright headless shell
         id: pw-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4

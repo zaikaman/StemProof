@@ -26,10 +26,18 @@ while (args.length) {
 
 const read = path => readFile(new URL(path, import.meta.url))
 const archive = await read('demo/browser.json.gz')
-assert.equal(hash('sha256', archive), (await read('demo/SHA256SUMS')).toString().split(' ')[0],
-  'Demo archive checksum mismatch. Restore demo/ from Git.')
+const manifest = (await read('demo/SHA256SUMS')).toString().trim().split(/\r?\n/)
+assert.deepEqual(manifest, [hash('sha256', archive) + '  browser.json.gz',
+  hash('sha256', await read('demo/notices.zip')) + '  notices.zip'],
+  'Demo or notices checksum mismatch. Restore demo/ from Git.')
 const files = new Map()
 const { entries, catalog } = JSON.parse(gunzipSync(archive))
+for (const name of ['studio-offline.html', 'verifier.html']) {
+  const html = Buffer.from(entries['downloads/' + name], 'base64')
+  assert(html.includes("connect-src 'none'") && html.includes("default-src 'none'"), 'Offline CSP missing')
+  assert(Buffer.from(entries['downloads/SHA256SUMS'], 'base64').toString().split('\n')
+    .includes(hash('sha256', html) + '  ' + name), 'Offline checksum mismatch')
+}
 const lookup = localCatalog(catalog)
 for (const [path, data] of Object.entries(entries)) {
   files.set('/' + path, Buffer.from(data, 'base64'))

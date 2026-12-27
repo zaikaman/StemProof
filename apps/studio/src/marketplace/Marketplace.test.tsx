@@ -385,7 +385,8 @@ describe('Marketplace', () => {
     expect(mocks.listings).toHaveBeenCalledTimes(1)
     mocks.listings.mockResolvedValue([])
     fireEvent.click(screen.getByRole('button', { name: 'Reload marketplace' }))
-    await screen.findByText('No stems match these filters')
+    await screen.findByText('No stems available on Testnet yet')
+    expect(screen.queryByText('Reset filters')).toBeNull()
     expect(mocks.listings).toHaveBeenLastCalledWith('checkout=1', true)
     // Filter state active when empty and reset button present.
     fireEvent.change(screen.getByLabelText('Search stems'), { target: { value: 'zzz' } })

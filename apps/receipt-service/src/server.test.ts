@@ -54,6 +54,7 @@ vi.mock('./api.ts', () => ({
 }))
 vi.mock('./store.ts', () => ({
   Store: class {
+    queue = () => ({ depth: 0, oldest: null })
     cleanup = vi.fn((...args: unknown[]) => {
       mocks.storeCalls.push(['cleanup', args])
     })
@@ -173,6 +174,7 @@ describe('receipt collector server', () => {
     // Exercise all API store adapter methods and notification wake.
     const api = mocks.apiStore!
     expect(await api.ready!()).toBe(true)
+    expect(await api.queue!('p')).toEqual({ depth: 0, oldest: null })
     expect(await api.get!('p', 'h')).toBe('job')
     expect(await api.bundle!('p', 'h')).toBe('bundle')
     expect(await api.register!('p', 'h', 100)).toBe('registered')

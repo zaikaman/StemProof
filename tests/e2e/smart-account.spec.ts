@@ -170,7 +170,12 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
       await expect(dialog.getByText('Passkey ready')).toBeVisible({ timeout: 15_000 })
       await expect(dialog.getByRole('button', { name: /Connect wallet to deploy|Deploy on Testnet/i })).toBeVisible()
       await dialog.getByText('CLI deploy command (advanced)').click()
-      await expect(dialog.getByText(CATALOG.checkout.slice(0, 6))).toBeVisible()
+      const contract = dialog.getByLabel('Allowed checkout contract')
+      const deploy = dialog.locator('.sa-code-cmd')
+      await contract.fill(fakeSmartAccount)
+      await expect(deploy).toContainText('-AllowedContracts ' + fakeSmartAccount)
+      await contract.fill(CATALOG.checkout)
+      await expect(deploy).toContainText('-AllowedContracts ' + CATALOG.checkout)
 
       // Fill contract ID and enroll via simulated on-chain get_budget readback.
       await dialog.getByLabel('Or enroll an already-deployed Testnet contract ID (C-address)').fill(fakeSmartAccount)
@@ -201,6 +206,17 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
       await expect(dialog.getByText('Browser signer')).toBeVisible()
       await expect(dialog.getByText('Supervisor agent', { exact: true })).toBeVisible()
       await expect(dialog.getByText('Private offers locked')).toBeVisible()
+      const key = dialog.getByRole('button', { name: 'Delegate public key' })
+      await key.press('Enter')
+      const inspector = page.getByRole('dialog', { name: 'Delegate public key' })
+      await expect(inspector.locator('code')).toHaveText(/^[a-f0-9]{64}$/)
+      await expect(inspector.getByRole('button', { name: 'Copy' })).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(inspector.getByRole('status')).toHaveText(/Copied\.|Copy unavailable\./)
+      await page.keyboard.press('Tab')
+      await expect(inspector.getByRole('button', { name: 'Close' })).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(key).toBeFocused()
 
       // Smart account auto-activates on enrollment; toggle off and back on to verify both states.
       await expect(dialog.getByRole('button', { name: 'Budget pinned' })).toBeVisible()

@@ -13,6 +13,19 @@ test('developer intake separates payment from permission and verifies private fi
     const main = page.locator('main')
     const verdict = main.getByRole('status').first()
     await expect(verdict).toContainText('Pass')
+    const vectors = main.getByRole('region', { name: 'Version 4 test vectors' })
+    for (const [name, reason] of [
+      ['Hybrid grant', 'PQ_MATCH'], ['USDC treasury', 'MUXED_PAYEE_MATCH'],
+      ['Delegated purchase', 'DELEGATION_VALID'], ['No view key', 'VIEW_KEY_MISSING'],
+      ['Matching key', 'CONFIDENTIAL_MATCH'], ['Wrong key', 'CONFIDENTIAL_MISMATCH'],
+      ['Matching brief', 'ZK_PROOF_MATCH'], ['Wrong brief', 'ZK_INPUT_MISMATCH'],
+    ] as const) {
+      const button = vectors.getByRole('button', { name, exact: true })
+      await button.press('Enter')
+      await expect(vectors.getByRole('status')).toContainText(reason)
+      await expect(button).toBeFocused()
+    }
+    await expect(verdict).toContainText('Pass')
     await main.getByText('Northstar Winter').click()
     await expect(verdict).toContainText('Fail')
     await expect(main.getByText('CAMPAIGN_MISMATCH', { exact: true })).toBeVisible()
@@ -44,10 +57,16 @@ test('developer intake separates payment from permission and verifies private fi
       expect(await main.evaluate(m => m.scrollWidth - m.clientWidth)).toBeLessThanOrEqual(1)
     }
     await page.screenshot({ path: info.outputPath('expanded.png'), fullPage: true })
+    const copy = main.locator('.dev-copy-btn').first()
+    await copy.press('Enter')
+    await expect(copy).toHaveText(/Copied|Selected/)
+    await expect(copy).toHaveText('Copy')
     await main.getByText('Master B', { exact: true }).first().click()
     await expect(verdict).toContainText('Pass')
     await main.getByRole('tab', { name: 'Testnet replay' }).press('ArrowRight')
     await main.getByLabel('Master WAV').setInputFiles('fixtures/briefs/a.json')
+    await expect(main.getByRole('alert')).toContainText('RIFF')
+    await main.getByRole('button', { name: 'Retry' }).click()
     await expect(main.getByRole('alert')).toContainText('RIFF')
     await main.getByLabel('Master WAV').setInputFiles('fixtures/masters/stripped.wav')
     await main.getByLabel('Campaign brief').setInputFiles('fixtures/briefs/a.json')

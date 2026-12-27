@@ -21,6 +21,8 @@
 !apps/receipt-service/src/worker.ts
 !packages/stellar/package.json
 !packages/stellar/src/reconstruct.ts
+!packages/stellar/src/feePolicy.ts
+!packages/stellar/src/errors.ts
 !packages/stellar/src/identity.ts
 !packages/stellar/src/deployment.ts
 !packages/protocolLimits.ts

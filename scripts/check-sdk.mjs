@@ -48,6 +48,25 @@ try {
   page.on('request', r => requests.push(r.url()))
   await page.setContent('<input type=file multiple>')
   await page.addScriptTag({path:resolve(cwd,'dist/adapter.js')})
+  for (const [vector, reasons, code] of [
+    ['grant', ['PQ_MATCH'], 0],
+    ['treasury', ['ASSET_MATCH', 'MUXED_PAYEE_MATCH'], 0],
+    ['delegate', ['DELEGATION_VALID'], 0],
+    ['sealed', ['VIEW_KEY_MISSING'], 2],
+    ['opened', ['CONFIDENTIAL_MATCH'], 0],
+    ['wrong-key', ['CONFIDENTIAL_MISMATCH'], 1],
+    ['compliance', ['ZK_PROOF_MATCH'], 0],
+    ['wrong-brief', ['ZK_INPUT_MISMATCH'], 1],
+  ]) {
+    const cli = spawnSync(process.execPath, ['intake.mjs', '--vector', vector], { cwd, encoding: 'utf8' })
+    assert.equal(cli.status, code, cli.stderr)
+    const web = await page.evaluate(name => window.Adapter.inspectVector(name), vector)
+    assert.deepEqual(web, JSON.parse(cli.stdout))
+    assert.deepEqual(web.reasons, reasons)
+    assert.equal(web.overall, ['pass', 'fail', 'unknown'][code])
+    assert.deepEqual(Object.keys(web).sort(), ['overall', 'reasons'])
+  }
+  assert.equal(spawnSync(process.execPath, ['intake.mjs', '--vector', 'invalid'], { cwd }).status, 3)
   const { verify, verifyCompliance, verifyConfidential, limits, withinLimit } = await import(pathToFileURL(cwd + '/node_modules/@stemproof/verify/index.js'))
   const compliance = readFileSync('fixtures/compliance/checkout.stpf')
   const commitment = readFileSync('fixtures/compliance/brief.txt','utf8').trim()

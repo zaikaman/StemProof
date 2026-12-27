@@ -37,7 +37,8 @@ test('A paid mix waits for archive evidence and completes without another checko
       await page.screenshot({path:info.outputPath('waiting'+width+'.png'), fullPage:true, animations:'disabled'})
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
     }
-    await expect(page.getByText(/Verified offline at ledger/)).toBeVisible({ timeout: 15000 })
+    // The retry delay, four original checks and lossless WASM render all run before this verdict.
+    await expect(page.getByText(/Verified offline at ledger/)).toBeVisible({ timeout: 30000 })
     await expect(timer).toHaveCount(0)
     expect(requests).toEqual(['GET', 'PUT', 'GET', 'bundle'])
   })

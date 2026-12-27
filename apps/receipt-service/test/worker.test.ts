@@ -1,8 +1,40 @@
-import { test, expect } from 'vitest'
+import { test, expect, vi } from 'vitest'
 import { database, id, tx, day, bundle, observed, profile } from './fixture.ts'
 import { workOnce } from '../src/worker.ts'
 import { CollectionError, delaySeconds } from '../src/backoff.ts'
 import { LEASE_MS } from '../src/store.ts'
+import { feePolicyFor } from '../../../packages/stellar/src/feePolicy.ts'
+
+test('worker counts lost leases, fee deviations and rejected evidence without logging identifiers', async () => {
+  const { store } = database()
+  const samples: unknown[] = []
+  const logger = vi.spyOn(console, 'info').mockImplementation(line => { samples.push(JSON.parse(line)) })
+  try {
+    store.register(id, tx, 0)
+    let now = 0
+    const controller = new AbortController()
+    const run = () => workOnce(store, profile, {
+      capture: async () => {
+        // The first result arrives after its lease expired. Only the next capture counts.
+        if (!now) now = LEASE_MS
+        return { ...observed, feeStroops: String(feePolicyFor(profile.network).maxCombinedFeeStroops + 1n) }
+      },
+      archive: async () => '{}',
+    }, controller.signal, () => now)
+    await run()
+    await run()
+    await run()
+    const labels = { network: profile.network, epoch: id }
+    expect(samples).toEqual([
+      { ...labels, leaseConflicts: 1 },
+      { ...labels, feeDeviations: 1 },
+      { ...labels, verificationErrors: 1 },
+    ])
+    expect(store.get(id, tx)?.state).toBe('blocked')
+  } finally {
+    logger.mockRestore()
+  }
+})
 
 test('restart after registration, checkpoint delay, throttling, atomic publication and retention', async () => {
   const { store, open } = database()

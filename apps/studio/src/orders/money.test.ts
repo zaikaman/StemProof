@@ -1,5 +1,13 @@
 import { expect, test } from 'vitest'
-import { formatAssetAmount, formatAssetWithSymbol, formatXlm, parseAssetAmount, parseXlm, totalStroops } from './money'
+import { TESTNET_USDC, TESTNET_XLM } from '@stemproof/stellar'
+import { assetSymbolFor, formatAssetAmount, formatAssetWithSymbol, formatXlm, parseAssetAmount, parseXlm, totalStroops } from './money'
+
+test('payouts distinguish three-slot native sales from explicit settlement assets', () => {
+  expect(assetSymbolFor()).toBe('XLM')
+  expect(assetSymbolFor({ asset: null })).toBe('XLM')
+  expect(assetSymbolFor({ asset: TESTNET_XLM.contractId })).toBe('XLM')
+  expect(assetSymbolFor({ asset: TESTNET_USDC.contractId })).toBe('USDC')
+})
 
 test('one stroop precision survives values above safe integer range', () => {
   expect(parseXlm('0.0000001')).toBe(1n)

@@ -28,6 +28,13 @@ export function browserNotices(target: string, directory: string) {
         if (!packages.size) throw Error('Empty browser inventory for ' + target)
         mkdirSync(directory, { recursive: true })
         const list = [...new Set(packages.values())].sort()
+        // Both the proof worker and the client-side commitment check ship on the site.
+        if (target === 'site') {
+          for (const name of ['snarkjs', 'poseidon-lite']) {
+            if (!list.some(id => id.startsWith('npm/' + name + '@')))
+              throw Error('Missing proof dependency in browser inventory: ' + name)
+          }
+        }
         writeFileSync(resolve(directory, target + '.json'), JSON.stringify(list, null, 2) + '\n')
       }
     },

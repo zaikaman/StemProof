@@ -1,3 +1,43 @@
+# Phase 12 · Full Orbit audit · 27 December 2026
+
+**Release audit.** GitHub reported [public main at 83eff98](https://github.com/zaikaman/StemProof/tree/83eff9846948b0db9c9eb1983ee369407a1ee460). [Verify](https://github.com/zaikaman/StemProof/actions/runs/52106114714) and [Deploy](https://github.com/zaikaman/StemProof/actions/runs/52107295827) passed for that revision. Those runs predate Phase 12. Use the [Verify](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) and [Deploy](https://github.com/zaikaman/StemProof/actions/workflows/deploy.yml) results for the exact revision under review.
+
+## Rehearse the delivery
+
+1. Run `pnpm demo` with Node 24 and pnpm 10.22.0 before installing dependencies. The packaged replay uses no credentials. `pnpm demo -Check -Port 5307` checked 141 local files, 83 previews and restricted routes. After browser setup, run `pnpm demo -BrowserCheck -Port 5307` to exercise playback, receipts, PDF, tampering, restoration, the USDC example and the downloaded verifier.
+2. Compare [Spring A](https://horizon-testnet.stellar.org/transactions/dee93ffafadfe121cbd48f1b11c1cccb6b9ef4901757f789793d73fa986e2761) and [Winter B](https://horizon-testnet.stellar.org/transactions/699aa323efd447f51ada8d731e6cf9755496382c66a6f7afca11b49d916b72ee). Horizon confirmed both historical Testnet transactions and the seven distinct transactions in the [eight-capability table](#eight-capabilities). In disconnected Chromium the two masters had identical audio. Spring passed A and Winter passed B. Each other file reported `CAMPAIGN_MISMATCH` while settlement passed. Both matching JSON summaries exported. Removing the evidence returned Unknown.
+3. Open Developers and run the eight [v4 examples](../../sdk/README.md#version-4-test-vectors). The local hybrid grant and historical receipts exercise separate claims. Check the audience, intended edits and the independent client brief before releasing a file. Preserve the signed terms, original trust inputs and proof under the [retention procedure](../operations/collector.md).
+
+## Interrupted order on Stellar Testnet
+
+One operator used disposable accounts and isolated local storage with `testnet-p30-20261227-v4`, checkout `CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ`. The stopped collector refused registration before broadcast. The [successful transaction](https://horizon-testnet.stellar.org/transactions/2fe04b47cda0ab8283bda1a53e54f38345ac63d6f85b1506df794a2a9effddf6/operations) used one submission at ledger 6470076 with a fee of 54,699 stroops. Horizon confirmed the following transfers. Balance readings came from the local rehearsal.
+
+| Musician wallet | Before · test XLM | After · test XLM |
+| --- | ---: | ---: |
+| `GBA5LLL7XW3XKJ5GTQ4VNC7KZBAF4YCKHGYKKFV2MKIKTA5MFHSVL2BN` | 10,000 | 10,001 |
+| `GBQ2QOE6M2AB66AK6AAMPZSZIYUJIRRPBK3ZPDGN4LEDKFBV3HMTMOGZ` | 10,000 | 10,002 |
+| `GBU5WLMDUTGXYIZIBXAWNCUAZC5NUPS4OCKUUOW6NHC2WFELW4TPUUQA` | 10,000 | 10,003 |
+
+The harness simulated closing before order registration. Recovery produced one order and one confirmation event in the outbox. All three unauthenticated original requests returned 403 and buyer requests returned 200. The archive supplied a 221,757-byte bundle. The CLI, WASM and offline Chromium verified the resulting WAV. This private delivery preceded final UI and packaging adjustments. An [earlier independent order](https://horizon-testnet.stellar.org/transactions/1fb6bd926d27d9093b2a5946cb5c47ec186c66076ef9328baf7d1ac6d1374a11) settled at ledger 6469963 but its integrated browser run timed out. Keep the two transactions separate.
+
+## Three-slot regression on Stellar Testnet
+
+The separate [three-slot checkout](https://horizon-testnet.stellar.org/transactions/ff660c6e4d14d462fb11df881b20b7624eb24af818b1c0a48589f88df9f275f3/operations) used `testnet-p30-20261218-v2-1` and contract `CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ`. One submission at ledger 6471170 paid 2, 3 and 4 test XLM plus a transaction fee of 7,740,378 stroops. Horizon, balance deltas, dashboard rows and the three CSV exports agreed on the payouts. The runner checked denial of unauthenticated original requests and retrieved the purchased audio with signed buyer challenges.
+
+The collector assembled 189,945 bytes of proof. The CLI and offline Chromium produced identical JSON reports on the new WAV. Changing just the campaign ID produced `CAMPAIGN_MISMATCH` and left settlement valid. The browser made no network requests. The delivery and private order stayed in ignored local storage. The CLI keys stayed outside the repository.
+
+## Local checks and release boundaries
+
+- **Working product and code quality.** Disposable checkouts used locked dependencies and the local change set. All eleven build manifest entries matched across two Windows builds. Both optimized arrangement contract variants, lint, type checking, 204 Rust tests, 12 contract invariants, 873 Vitest cases, 53 WASM exports, 59 adversarial parity cases and the offline benchmark passed. Merged TypeScript coverage reached 93.70% of lines, 92.63% of statements, 85.67% of branches and 95.23% of functions. Rust line coverage was 97.86%. The settlement mutation run caught 53 of 61 viable mutations, matching the prior report. The eight survivors remain a test limitation. TypeScript mutation testing scored 99.44% before the final payout import fix. Use the hosted report for the final score. The collector restarted with egress disabled. Service tests used disposable PostgreSQL and object storage. The encoder route also passed separately with the local model available.
+- **Rendered checks.** Playwright passed 93 Chromium cases with zero skipped or flaky results. The separate review exercised 27 scenarios, capturing 45 states at 320, 390, 768 and 1440 px in both themes. Screenshots stayed under the ignored `.local/ui-review/p12/` directory. Keyboard checks covered key inspection, focus return, wrong-wallet backup rejection and reload after an empty catalog. The lowest sampled text contrast was 4.78 to 1. Accessible names and status roles were checked programmatically. No physical screen reader was used.
+- **Delivery packages.** Local Vercel staging succeeded. The Heroku package used the pinned Linux exnode and encoder digests. All nine bundled Node checks passed locally. Hosted deployment still requires a verified public revision.
+- **Innovation and market fit.** Compare the matching summary with the wrong campaign, inspect the treasury routing ID and try the missing and incorrect view keys. A passing payment cannot answer which WAV the client can use. A standing grant is limited to signed terms. See [trust limits](../../README.md#trust-assumptions) and the earlier table for experimental features.
+- **Resource and upgrade risk.** At 16 grants the registry and inline test-host estimates were 62,620 and 83,612 bytes. The dry run preserved three orders, three PQ keys and three verification keys, rejected replay and checked rollback and both dated reports. No live upgrade ran.
+- **Credits and privacy.** The [notices](../../THIRD_PARTY_NOTICES.md) and [archive](../../demo/notices.zip) cover emitted browser packages and WASM dependencies. Ten npm records outside the emitted browser lists lacked local texts. Cargo and pnpm audits passed with an empty exception list. Secret scanning included new files. Preserve upstream Soroban SDK source verbatim. Its comments contain pictographs and are excluded from the first-party emoji check.
+- **Submission audit.** Reviewed the [brief](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail) and [official rules](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules) in Chrome. The countdown showed 29 December 2026 at 20:00 UTC as the deadline. Review the public source on main at the deadline, the README setup and disclosures, the labeled Testnet records and the dependency credits. Only work within the submission window counts. Confirm a clean checkout with `git status --short --branch` and match the deployed revision to its successful checks. Entrant eligibility and submitting the BUIDL remain with the operator.
+
+---
+
 # Phase 11 · Testnet evidence reviewed 27 December 2026
 
 **Local source.** [Public main at 1708049](https://github.com/zaikaman/StemProof/tree/17080491719ec9e713f1f1b25b6cf000f2f7e3f9) plus uncommitted Phase 11 changes. The linked commit alone excludes these changes. No release, hosted build of these edits, independent audit or live upgrade is claimed.

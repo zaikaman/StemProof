@@ -29,9 +29,17 @@ export async function checkDemo(origin) {
   try {
     const page = await browser.newPage({ serviceWorkers: 'block' })
     const external = []
-    await page.route(/^https?:/, route => {
-      if (new URL(route.request().url()).origin === origin) return route.continue()
-      external.push(route.request().url())
+    page.on('dialog', dialog => {
+      // Studio warns about the unsaved mix when opening the downloaded file.
+      if (dialog.type() === 'beforeunload') return dialog.accept()
+      external.push('prompt')
+      return dialog.dismiss()
+    })
+    await page.context().routeWebSocket(/.*/, socket => { external.push('socket'); return socket.close() })
+    await page.context().route(/^https?:/, route => {
+      const request = route.request()
+      if (new URL(request.url()).origin === origin && ['GET', 'HEAD'].includes(request.method())) return route.continue()
+      external.push(request.resourceType())
       return route.abort()
     })
     page.setDefaultTimeout(15000)
@@ -94,6 +102,9 @@ export async function checkDemo(origin) {
     await visible(page.getByText('Master B matches the brief for Northstar Winter.'))
 
     await page.goto(origin + '/#developers')
+    const vectors = page.getByRole('region', { name: 'Version 4 test vectors' })
+    await vectors.getByRole('button', { name: 'USDC treasury' }).click()
+    await expect(vectors.getByRole('status')).toContainText('MUXED_PAYEE_MATCH')
     await expect(page.locator('.dev-output h2')).toContainText('Pass')
     await page.getByRole('button', { name: /^Northstar Winter\b/ }).click()
     await expect(page.locator('.dev-output h2')).toContainText('Fail')

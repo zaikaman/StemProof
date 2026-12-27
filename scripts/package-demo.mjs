@@ -38,4 +38,6 @@ for (const { audio, seeded = true, ...metadata } of arrangementSeeds().reverse()
 }
 const archive = gzipSync(JSON.stringify({ entries, catalog }), { level: 9 })
 await writeFile('demo/browser.json.gz', archive)
-await writeFile('demo/SHA256SUMS', hash('sha256', archive) + '  browser.json.gz\n')
+const notices = await readFile('demo/notices.zip')
+await writeFile('demo/SHA256SUMS', hash('sha256', archive) + '  browser.json.gz\n' +
+  hash('sha256', notices) + '  notices.zip\n')

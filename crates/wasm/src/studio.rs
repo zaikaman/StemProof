@@ -186,11 +186,13 @@ pub fn verify_public_settlement(
     }
     if multitrack {
         let p: stemproof_package::grant::LicenseOrder = record(purchase_bytes)?;
-        let (ledger, close_time) =
-            settlement::verify_licenses(&p, tx, bundle, &parsed_policy, validators)?;
+        let result =
+            settlement::verify_licenses_detail(&p, tx, bundle, &parsed_policy, validators)?;
         Ok(json!({
-            "ledger": ledger,
-            "closeTime": close_time.to_string(),
+            "ledger": result.ledger,
+            "closeTime": result.purchased_at.to_string(),
+            "smartAccount": result.smart_account,
+            "delegateId": result.delegate_id,
             "txHash": tx,
             "orderDigest": hex::encode(digest::order(&p).0),
         })

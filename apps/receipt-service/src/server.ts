@@ -3,6 +3,7 @@ import { createApi } from './api.ts'
 import { Store, type ReceiptStore } from './store.ts'
 import type { Config } from './config.ts'
 import { type Adapters, workOnce } from './worker.ts'
+import { logMetrics, queueMetrics } from './logging.ts'
 
 export async function startServer(config: Config, adapters: Adapters) {
   const store = new Store(config.directory)
@@ -44,6 +45,7 @@ export async function startServer(config: Config, adapters: Adapters) {
     close: () => store.close(),
     ready: () => store.ready(),
     cleanup: (now) => store.cleanup(now),
+    queue: profile => store.queue(profile),
     get: (profile, txHash) => store.get(profile, txHash),
     bundle: (profile, txHash) => store.bundle(profile, txHash),
     register: (profile, txHash, now) => {
@@ -88,6 +90,8 @@ export async function startServer(config: Config, adapters: Adapters) {
         if (now >= nextCleanup) {
           store.cleanup(now)
           nextCleanup = now + 30_000
+          const { depth, oldest } = store.queue(config.profile.profile)
+          logMetrics(config.profile.profile, queueMetrics(depth, oldest, now))
         }
         const busy = await workOnce(store, config.profile, adapters, signal)
         healthy = true

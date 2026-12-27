@@ -5,6 +5,8 @@ $dir=(New-Item -ItemType Directory -Path $Destination -Force).FullName
 Copy-Item packages/ui/src/fonts/*-OFL.txt $dir
 Copy-Item THIRD_PARTY_NOTICES.md,packages/ui/src/inter-tight-LICENSE,apps/verifier/src/report/assets/plex-mono-LICENSE.txt,apps/verifier/src/report/assets/plex-sans-LICENSE.txt $dir
 Copy-Item fixtures/receipts/upstream/LICENSE "$dir/Apache-2.0.txt"
+Copy-Item scripts/confidential/LICENSE-OpenZeppelin "$dir/OpenZeppelin-MIT.txt"
+Copy-Item node_modules/snarkjs/COPYING "$dir/GPL-3.0.txt"
 Copy-Item "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$dir/rust-library.html"
 $inventory=[Collections.Generic.List[object]]::new()
 $notices=Get-Content "$PSScriptRoot/../third-party/notices/index.json" -Raw|ConvertFrom-Json
@@ -21,7 +23,7 @@ function Add-Attribution($component,$license,$path){
     foreach($f in Get-ChildItem -LiteralPath $path -File | Where-Object Name -Match '^(licen[cs]e|copying|notice|copyright|unlicense|third-party-license)([-._].*)?$'){
         $id=(Get-FileHash -LiteralPath $f.FullName).Hash.ToLowerInvariant()+'.txt'
         if(!(Test-Path "$dir/$id")){Copy-Item -LiteralPath $f.FullName -Destination "$dir/$id"}
-        $texts+=$id
+        if($texts -notcontains $id){$texts+=$id}
     }
     # Several locked MIT packages put the complete license in README only.
     if(!$texts.Count -and $license -eq 'MIT'){
@@ -52,7 +54,13 @@ foreach($path in $vite,"$(Split-Path $vite)/rolldown"){
     $meta=Get-Content "$path/package.json" -Raw|ConvertFrom-Json
     Add-Attribution "npm/$($meta.name)@$($meta.version)" $meta.license $path
 }
-$crates=foreach($platform in 'x86_64-pc-windows-msvc','wasm32v1-none'){
+# Circom inputs are compiled to WASM, outside Vite's JavaScript module graph.
+foreach ($name in 'circom2','circomlib') {
+    $meta=Get-Content "node_modules/$name/package.json" -Raw | ConvertFrom-Json
+    if($meta.license -cne 'GPL-3.0'){throw "Review changed license for $name"}
+    $inventory.Add([ordered]@{component="npm/$name@$($meta.version)";license=$meta.license;texts=@('GPL-3.0.txt')})
+}
+$crates=foreach($platform in 'x86_64-pc-windows-msvc','wasm32v1-none','wasm32-unknown-unknown'){
     $metadata=cargo metadata --offline --locked --format-version 1 --filter-platform $platform |ConvertFrom-Json -AsHashtable
     $metadata.packages
 }
@@ -65,6 +73,9 @@ foreach($p in $crates | Sort-Object { $_.id } -Unique){
 }
 $byName=@{}
 foreach($item in $inventory){$byName[$item.component]=$item}
+foreach($name in 'cargo/ml-dsa@0.1.3','npm/snarkjs@0.8.1','npm/poseidon-lite@0.3.0','npm/circom_runtime@0.1.29'){
+    if(!$byName[$name].texts.Count){throw "Missing proof license for $name"}
+}
 # The browser WASM graph can differ from both Windows and contract metadata.
 $wasmDeps=cargo tree --offline --locked -p stemproof-wasm --target wasm32-unknown-unknown --edges normal --prefix none --format '{p}'
 foreach($line in $wasmDeps){

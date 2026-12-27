@@ -72,6 +72,12 @@ async function bundle(app: string, entry: string, title: string) {
 }
 
 const verifierOnly = process.argv.includes('--verifier-only')
+const wasm = await readFile(resolve(dist, '../generated/stemproof_bg.wasm'))
+if (wasm.length > 3 * 1024 * 1024) throw Error('Verifier exceeds the 3 MiB WASM budget')
+const exported = new Set(WebAssembly.Module.exports(new WebAssembly.Module(wasm)).map(e => e.name))
+for (const name of ['review', 'verifyInlineLicenseGrant', 'reviewConfidential', 'reviewCompliance']) {
+  if (!exported.has(name)) throw Error('Missing offline verifier export: ' + name)
+}
 const cliName = process.platform === 'win32' ? 'stemproof.exe' : 'stemproof'
 await mkdir(dist, { recursive: true })
 if (verifierOnly) {

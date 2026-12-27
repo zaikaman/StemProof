@@ -2,6 +2,7 @@ import { TESTNET_ASSETS, TESTNET_USDC, TESTNET_XLM } from '../../../packages/ste
 import { StrKey } from '@stellar/stellar-sdk'
 import { TESTNET_TRUST } from '../../../packages/stellar/src/identity.ts'
 import { providers } from '../../receipt-service/src/config.ts'
+import { logMetrics } from '../../receipt-service/src/logging.ts'
 import { assertProfile, checkNetwork, rpcServer, type Profile } from '../../../packages/stellar/src/network.ts'
 import { createHash } from 'node:crypto'
 import { Hono } from 'hono'
@@ -49,9 +50,13 @@ const validatorsSha256 = createHash('sha256').update(validators).digest('hex')
 if (validatorsSha256 !== providers[net.network].validators) throw Error('Unapproved validator snapshot')
 const { networkId, nativeSac } = net
 
+
 async function livePolicy(net: Profile) {
   const {checkout,nativeSac,deploymentWasmHash,firstLedger,epoch:profile}=net
-  const head = await checkNetwork(rpcServer(net), net)
+  const head = await checkNetwork(rpcServer(net), net, state => logMetrics(profile, {
+    headLagMs: Math.max(0, Date.now() - Number(state.head.closeTime) * 1000),
+    ttlMarginLedgers: state.ttlMarginLedgers,
+  }))
   // Limit each portable policy to the same coverage span as the reviewed snapshot.
   const span = TESTNET_TRUST.ledgerWindow
   const policy = {
@@ -69,6 +74,7 @@ async function livePolicy(net: Profile) {
     issuedAt: String(Math.floor(Date.now() / 1000)),
     signers: [],
   }
+  logMetrics(profile, { policyMarginLedgers: policy.lastLedger - head })
   return { ...policy, policyId: createHash('sha256').update(JSON.stringify(policy)).digest('hex') }
 }
 const uuid = z.uuid()
@@ -210,6 +216,12 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   if (deployment.networkId !== networkId || deployment.nativeSac !== nativeSac || deployment.networkPassphrase !== net.networkPassphrase)
     throw Error('Unsupported network')
   const app = new Hono()
+  app.use('/api/v2/*', async (c, next) => {
+    await next()
+    if (c.res.status === 401 || c.res.status === 403) logMetrics(profile, { accessDenials: 1 })
+    if (c.req.path === '/api/v2/intents' && c.req.method === 'POST' && !c.res.ok)
+      logMetrics(profile, { registrationFailures: 1 })
+  })
   if (deployment.status === 'recovery-only') {
     app.use('/api/v2/*', async (c, next) => {
       const recovery = /^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(c.req.path)
@@ -876,6 +888,15 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   }
 
   function verifyBundleOnServer(p: Purchase, txHash: string, digest: string, bundle: Uint8Array): number {
+    try {
+      return checkBundle(p, txHash, digest, bundle)
+    } catch (error) {
+      logMetrics(profile, { verificationErrors: 1 })
+      throw error
+    }
+  }
+
+  function checkBundle(p: Purchase, txHash: string, digest: string, bundle: Uint8Array): number {
     if (!bundle.length || bundle.length > limits.proof) throw Error('Invalid proof size')
     const verified = JSON.parse(
       wasm.verifyPublicSettlement(

@@ -79,7 +79,7 @@ Already have pnpm 10.22.0? **`pnpm demo`** runs the same launcher. Skip `pnpm in
 
 1. Open [the local comparison](http://127.0.0.1:5173/#listen) if it doesn't open automatically. Play both masters and choose **Check both licenses**.
 2. Choose **Try another campaign** and switch to **Northstar Winter**. The matching master changes from A to B. Both payments still pass. Download the matching PDF or change one sample to test the audio check.
-3. In **Marketplace**, audition one of 72 demo recordings and choose **Add to Studio** to try a mix. The read-only catalog runs in memory. Browser projects and favorites can persist on this computer.
+3. In **Marketplace**, audition one of 83 demo recordings and choose **Add to Studio** to try a mix. The read-only catalog runs in memory. Browser projects and favorites can persist on this computer.
 
 Press Ctrl+C to stop. If port 5173 is busy, use the alternate URL printed in the terminal. For a terminal-only check, run `node demo.mjs -Check`.
 
@@ -132,6 +132,8 @@ After browser, WASM or catalog changes, run `pnpm demo:package` to refresh the b
 The build resolves Cargo dependencies offline. If it reports a missing crate, repeat `cargo fetch --locked` online. For a CLI mismatch, check `stellar --version` and `wasm-bindgen --version` against the pins above, including any copies in the local tools directory.
 
 ## Developer platform
+
+In the local demo, open **Developers → Version 4 test vectors**. Run the USDC treasury check, inspect the routing result and try the confidential receipt with a missing, matching or incorrect key. Each example checks one claim with the same WASM verifier used by the [SDK](sdk/README.md). Only a full review with the independent brief can clear a WAV for delivery.
 
 Start with the [packed SDK examples](sdk/README.md#standalone-checks). Follow the [architecture decisions](docs/architecture-decisions.md) from wallet authorization to offline review. See [contribution checks](CONTRIBUTING.md) and [private security reporting](SECURITY.md).
 
@@ -203,6 +205,8 @@ A connected workspace can notify one trusted HTTPS receiver for the entire deplo
 The [receiver example](sdk/receiver.mjs) authenticates the timestamp and original request bytes with HMAC-SHA256 before parsing JSON. Persist each `stemproof/event/1` event by unique `id` before returning a 2xx response. Delivery can repeat or arrive out of order. The [dispatcher](apps/workspace-service/src/webhooks.ts) retries failed deliveries up to eight total attempts. See [webhook setup and recovery](apps/workspace-service/README.md#webhooks) for configuration and exhausted deliveries.
 
 ## Stellar Testnet evidence
+
+**Phase 12 · 27 December 2026.** A [new Testnet checkout](https://horizon-testnet.stellar.org/transactions/2fe04b47cda0ab8283bda1a53e54f38345ac63d6f85b1506df794a2a9effddf6/operations) on `CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ` paid 1, 2 and 3 test XLM. The local service recovered the same order after interruption and the resulting WAV passed offline. See the [release audit](docs/release/checklist.md) for balances, fee, revision and limits. This rehearsal used disposable accounts. The packaged comparison still uses the December 18 recordings.
 
 **27 December 2026 rehearsal.** On local `main` at `1708049` with uncommitted Phase 11 changes, the [interrupted checkout](docs/acceptance/gate-a-recovery.md) paid three musicians 1, 2 and 3 test XLM at ledger 6469604. [Check the transaction](https://horizon-testnet.stellar.org/transactions/02d9a403f93bb185de0a22265087cf02329bfcad25c264fb54d750a62b2f0447) and compare the balances. A [separate Studio purchase](docs/demo/rehearsal.md) reached verified delivery at ledger 6469674. The [eight-capability checklist](docs/release/checklist.md) distinguishes earlier Testnet contracts, local checks and review limits. The public demo replays the December 18 purchases offline.
 
@@ -493,6 +497,8 @@ This separation lets the reviewer identify the next action. A missing backup cal
 | [`fixtures`](fixtures) and [`tests`](tests) | Signed examples, historical proofs, tampered files, cross-runtime checks and browser journeys |
 
 ## Trust assumptions
+
+The standing grant covers the signed recording, allowed edits, price, asset, payout destination and validity window. Check the purchaser’s campaign and intended use separately. A musician’s signature alone cannot establish ownership, clear third-party samples or authorize a new campaign. Save the proof, audio, terms, dated trust files and client brief while [recovery data is available](docs/operations/collector.md).
 
 A **Pass** means the supplied evidence supports this audio, purchase and intended use under the selected policy. A reviewer still has to decide whether to trust the inputs.
 

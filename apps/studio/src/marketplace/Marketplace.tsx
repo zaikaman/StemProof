@@ -107,6 +107,10 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   const [inlineCollectionName, setInlineCollectionName] = useState<Record<string, string>>({})
   const baselineLoaded = useRef(false)
   const forceReload = useRef(false)
+  function reloadMarketplace() {
+    forceReload.current = true
+    setReloadToken(n => n + 1)
+  }
 
   const updateBaseline = useCallback((catalogRows: Stem[]) => {
     baselineLoaded.current = true
@@ -742,10 +746,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
             <button
               type="button"
               className="fc-btn fc-btn-secondary fc-btn-sm"
-              onClick={() => {
-                forceReload.current = true
-                setReloadToken((n) => n + 1)
-              }}
+              onClick={reloadMarketplace}
             >
               Reload marketplace
             </button>
@@ -767,16 +768,21 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                   ? selectedCollection
                     ? `No stems in "${selectedCollection.name}" match`
                     : 'Create a collection to organize stems'
-                  : 'No stems match these filters'}
+                  : hasActiveFilters ? 'No stems match these filters' : 'No stems available on Testnet yet'}
             </h2>
             <p className="sp-field-hint">
               {view === 'all'
-                ? 'Try a wider tempo range or clear your filters.'
+                ? hasActiveFilters ? 'Try a wider tempo range or clear your filters.' : 'Reload to check for new listings.'
                 : view === 'favorites'
                   ? 'Use the heart to save a stem.'
                   : 'Choose Collect on a stem to add it here.'}
             </p>
             <div className="sg-row">
+              {view === 'all' && !hasActiveFilters && (
+                <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={reloadMarketplace}>
+                  Reload marketplace
+                </button>
+              )}
               {hasActiveFilters && (
                 <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={resetFilters}>
                   Reset filters

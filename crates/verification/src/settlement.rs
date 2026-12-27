@@ -51,13 +51,13 @@ pub(crate) fn verify_with_policy(
         delegate_id: delegation.and_then(|d| d.delegate_id),
     })
 }
-pub(crate) struct LicenseSettlement {
+pub struct LicenseSettlement {
     pub ledger: u32,
     pub purchased_at: u64,
     pub smart_account: Option<String>,
     pub delegate_id: Option<String>,
 }
-pub(crate) fn verify_licenses_detail(
+pub fn verify_licenses_detail(
     p: &grant::LicenseOrder,
     tx: Hash,
     raw: &[u8],

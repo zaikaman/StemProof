@@ -1,5 +1,5 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
-import { limits, verify } from '@stemproof/verify'
+import { limits, verify, runVector } from '@stemproof/verify'
 
 function read(path, limit) {
   const fd = openSync(path, 'r')
@@ -19,16 +19,20 @@ function read(path, limit) {
 }
 
 const [wav, brief, policy, validators, backup] = process.argv.slice(2)
-try {
+function inspect() {
+  if (wav === '--vector' && process.argv.length === 4) return runVector(brief)
   if (!wav || !brief || !policy || !validators)
     throw Error('Expected WAV BRIEF POLICY VALIDATORS [BACKUP]')
-  const report = verify({
+  return verify({
     wav: read(wav, limits.wav),
     brief: read(brief, limits.record),
     policy: read(policy, limits.record),
     validators: read(validators, limits.record),
     ...(backup && { backup: read(backup, limits.backup) }),
   })
+}
+try {
+  const report = inspect()
   console.log(JSON.stringify(report))
   process.exitCode = report.overall === 'pass' ? 0 : report.overall === 'fail' ? 1 : 2
 } catch (error) {

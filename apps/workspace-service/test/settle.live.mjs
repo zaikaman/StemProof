@@ -141,7 +141,11 @@ export async function settle(base, run) {
       id = (await (await get(api + 'stems', { method: 'POST', body: form })).json()).id
     }
     ids.push(id)
-    assert.equal((await fetch(base + api + 'stems/' + id + '/original')).status, 403)
+    const denied = await fetch(base + api + 'stems/' + id + '/original', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', redirect: 'error',
+    })
+    assert.equal(denied.status, 403)
+    assert.deepEqual(await denied.json(), { error: 'Original access denied' })
     const wav = Buffer.from(await (await get(api + 'stems/' + id + '/preview')).arrayBuffer())
     const info = JSON.parse(wasm.importMono(wav))
     assert.notEqual(info.digest, stem.grant.source)
@@ -156,7 +160,7 @@ export async function settle(base, run) {
     const signed = inspect(purchase, envelope, net, true, candidate)
     await checkFunding(purchase, candidate, net)
     writeFileSync(path, signed.txHash, { flag: 'wx', flush: true })
-    await broadcast(net, signed.envelopeXdr)
+    await broadcast(net, signed.envelopeXdr, purchase, candidate)
   }
   const txHash = readFileSync(path, 'utf8')
   const endpoint = '/v1/receipts/' + profile + '/' + txHash
@@ -231,6 +235,9 @@ export async function settle(base, run) {
   const wav = ctx.write('private', enc(manifest), ...pcm)
   ctx.free()
   writeFileSync(dir + 'licensed.wav', wav)
+  writeFileSync(dir + 'brief.json', enc(brief))
+  writeFileSync(dir + 'policy.json', enc(policy))
+  writeFileSync(dir + 'validators.toml', nodes)
   if (longReview) {
     assert(pcm.every(source => source.length === 120 * 48000 * 2))
     assert(wav.length > 42 * 1024 ** 2)

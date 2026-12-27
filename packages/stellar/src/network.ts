@@ -108,6 +108,7 @@ export const MIN_AUTO_RESTORE_PROTOCOL = 23
 export type EntryLifetime = 'active' | 'archived'
 export interface DeploymentState {
   head: Head
+  ttlMarginLedgers: number
   instance: EntryLifetime
   code: EntryLifetime
   archivedEntries: readonly ('instance' | 'code')[]
@@ -166,6 +167,7 @@ async function contract(server: NetworkReader, profile: Profile, sequence: numbe
   requireTrusted(Number.isSafeInteger(rows.latestLedger) && Math.abs(rows.latestLedger - sequence) <= 5)
   requireTrusted(Array.isArray(rows.entries) && rows.entries.length === keys.length)
   const minLive = Math.max(sequence, rows.latestLedger)
+  let ttlMarginLedgers = Number.MAX_SAFE_INTEGER
   const allowArchived = Number.isSafeInteger(profile.protocol) && profile.protocol >= MIN_AUTO_RESTORE_PROTOCOL
   function readEntry(key: xdr.LedgerKey, minModified: number): { val: xdr.LedgerEntryData; lifetime: EntryLifetime } {
     const encoded = key.toXDR('base64')
@@ -174,6 +176,7 @@ async function contract(server: NetworkReader, profile: Profile, sequence: numbe
     const row = matches[0]!
     const ttl = row.liveUntilLedgerSeq
     requireTrusted(Number.isSafeInteger(ttl) && ttl! >= 0 && ttl! <= 0xffffffff)
+    ttlMarginLedgers = Math.min(ttlMarginLedgers, Math.max(0, ttl! - minLive))
     requireTrusted(Number.isSafeInteger(row.lastModifiedLedgerSeq) &&
       row.lastModifiedLedgerSeq! >= minModified && row.lastModifiedLedgerSeq! <= minLive)
     if (ttl === 0) {
@@ -232,7 +235,7 @@ async function contract(server: NetworkReader, profile: Profile, sequence: numbe
   const archivedEntries: ('instance' | 'code')[] = []
   if (instance.lifetime === 'archived') archivedEntries.push('instance')
   if (code.lifetime === 'archived') archivedEntries.push('code')
-  return { instance: instance.lifetime, code: code.lifetime, archivedEntries }
+  return { instance: instance.lifetime, code: code.lifetime, archivedEntries, ttlMarginLedgers }
 }
 
 export async function verifiedNetworkHead(server: NetworkReader, profile: Profile) {
@@ -262,8 +265,10 @@ export async function verifiedHead(server: NetworkReader, profile: Profile) {
   return (await verifiedDeployment(server, profile)).head
 }
 
-export async function checkNetwork(server: NetworkReader, profile: Profile) {
-  return (await verifiedHead(server, profile)).sequence
+export async function checkNetwork(server: NetworkReader, profile: Profile, observe?: (state: DeploymentState) => void) {
+  const state = await verifiedDeployment(server, profile)
+  observe?.(state)
+  return state.head.sequence
 }
 
 export function testnetTxUrl(txHash: string): string {

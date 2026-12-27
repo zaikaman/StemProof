@@ -25,6 +25,7 @@ COPY --from=collector /exnode /usr/local/bin/exnode
 COPY --from=collector /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=dependencies /app/ /app/
 COPY packages/stellar/src/reconstruct.ts packages/stellar/src/identity.ts packages/stellar/src/deployment.ts packages/stellar/src/
+COPY packages/stellar/src/feePolicy.ts packages/stellar/src/errors.ts packages/stellar/src/
 COPY packages/protocolLimits.ts packages/
 COPY apps/receipt-service/src/ apps/receipt-service/src/
 RUN install -d -m 0700 -o node -g node /data

@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { expect, test } from './offline'
 import { pqKeyFromSeed, pqPopMessage, pqSign, pqVerify } from '../../generated/stemproof.js'
 import { CATALOG } from '../../packages/stellar/src/deployment'
+import { Keypair } from '../../packages/stellar/src/index'
 import { mountPqRoutes } from '../../apps/workspace-service/src/workspace.ts'
 import { studioCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
@@ -117,6 +118,14 @@ test.describe('CAP-87 hybrid PQ UI', () => {
       expect(backup.suggestedFilename()).toMatch(/\.stemproof-pq$/)
       await dialog.getByLabel('Import backup').setInputFiles(await backup.path())
       await expect(dialog.getByText(/Imported 2 encrypted ML-DSA-44/)).toBeVisible()
+      const foreign = JSON.parse(readFileSync(await backup.path(), 'utf8'))
+      foreign.wallet = Keypair.random().publicKey()
+      await dialog.getByLabel('Import backup').setInputFiles({
+        name: backup.suggestedFilename(), mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(foreign)),
+      })
+      await expect(dialog.getByText(/belongs to a different wallet/)).toBeVisible()
+      await expect(dialog.getByText(/Imported 2 encrypted ML-DSA-44/)).toHaveCount(0)
+      await expect(dialog.getByText('Key history (2)')).toBeVisible()
     } finally {
       await db.close()
     }

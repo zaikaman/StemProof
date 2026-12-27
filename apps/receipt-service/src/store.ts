@@ -89,6 +89,13 @@ export class Store {
     cleanup(this.#db, now)
   }
 
+  queue(profile: string) {
+    return this.#db.prepare(`SELECT count(*) AS depth,
+      min(CASE WHEN state='pending_rpc' THEN created END) AS oldest
+      FROM jobs WHERE profile=? AND state IN ('pending_rpc','waiting_archive','assembling')`)
+      .get(profile) as { depth: number; oldest: number | null }
+  }
+
   get(profile: string, txHash: string): Job | undefined {
     return this.#stmtGet.get(profile, txHash) as Job | undefined
   }

@@ -2,6 +2,20 @@
 
 Use Node 24 or a modern browser module worker with WebAssembly enabled. Install the downloaded package with `npm install ./verify.tgz`. The package embeds the same Rust verifier as the workspace. It has no runtime dependencies, network requests or wallet requirement. Check the download against SHA256SUMS from a trusted release.
 
+## Version 4 test vectors
+
+Run `node intake.mjs --vector treasury` or call `inspectVector('treasury')` in the browser example. The Developers page runs the same checks in a worker. Each result contains only `overall` and `reasons`. The exit codes match intake. A passing example says nothing about a submitted WAV.
+
+| Vector | Evidence and expected result |
+| --- | --- |
+| `grant` | Local test grant, disposable signing keys discarded. Verify Ed25519, the wallet binding and ML-DSA-44 for `PQ_MATCH`. No payment or rights issued. |
+| `treasury` | Testnet ledger 6447218, USDC and full W-address routing, `ASSET_MATCH` and `MUXED_PAYEE_MATCH`. |
+| `delegate` | Testnet ledger 6452728, `DELEGATION_VALID` for the captured x402 invocation and delegate. This does not check current revocation. |
+| `sealed`, `opened`, `wrong-key` | Same historical encrypted receipt, respectively `VIEW_KEY_MISSING` (unknown), `CONFIDENTIAL_MATCH` and `CONFIDENTIAL_MISMATCH`. Only the published Testnet sample opening is embedded. Keep real keys private. |
+| `compliance`, `wrong-brief` | Same redacted proof, `ZK_PROOF_MATCH` or `ZK_INPUT_MISMATCH` under different brief commitments. The circuit uses a demonstration setup. |
+
+The delegated order is reconstructed from the public envelope in `fixtures/receipts/x402-testnet.json`. Its sample policy pins the historical deployment through that ledger. Obtain independent policies, validators and campaign briefs for real intake. A standing grant covers only its signed recording, terms, edit flags and time window. It does not establish ownership or clear samples.
+
 ## Asset intake
 
 Download intake.mjs and the example files from Developers. From the fixture root in a new project run

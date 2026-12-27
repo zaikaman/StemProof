@@ -1,5 +1,7 @@
 # Local testnet receipt collector
 
+The standalone SQLite collector expires completed jobs after 14 days. Obtain and verify the bundle promptly. Unseen hashes block after 24 hours and expire after 48 hours. Keep the capture until archive assembly succeeds. Follow the [operating procedure](../../docs/operations/collector.md) for stalled jobs, backups and the separate hosted retention policy.
+
 Run these PowerShell commands from the workspace root with Docker running Linux containers.
 
 ```powershell
