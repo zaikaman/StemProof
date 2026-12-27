@@ -47,7 +47,7 @@ export function LicenseScreen({ stage, busy, canPause, nextCheck, message, error
   const heading = useRef<HTMLHeadingElement>(null)
   const feedback = useRef<HTMLDivElement>(null)
   const walletCtx = useWallet()
-  const smartAccount = walletCtx?.activeSmartAccount
+  const payer = walletCtx?.wallet?.account
   const displayError = error ? describeSmartAccountError(error) : undefined
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
@@ -81,11 +81,11 @@ export function LicenseScreen({ stage, busy, canPause, nextCheck, message, error
         </ol>
       </StudioHeading>
       <div ref={feedback} className="license-feedback">
-        {smartAccount && (
-          <p className="sp-field-hint sp-mono" role="status">
-            Campaign smart account active: {smartAccount.contractId.slice(0, 6)}…{smartAccount.contractId.slice(-4)} ·{' '}
-            {formatAssetAmount(smartAccount.spent, smartAccount.assetSymbol)} / {formatAssetAmount(smartAccount.budgetCap, smartAccount.assetSymbol)} {smartAccount.assetSymbol}
-          </p>
+        {stage === 'review' && payer && (
+          <div className="sp-field-hint">
+            <Fingerprint label="Paying wallet" value={payer} />
+            {walletCtx.activeSmartAccount && <p>Campaign accounts fund delegated Supervisor purchases only.</p>}
+          </div>
         )}
         {message && (
           <div className="license-status">

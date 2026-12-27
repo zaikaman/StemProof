@@ -7,7 +7,7 @@ export async function lockCheckout(
   profile: Profile, purchase: Purchase, candidate: Candidate, wallet: PayoutWallet,
   orderedStemIds: string[],
 ) {
-  const api = 'multiAsset' in profile ? '/api/v4/assets/' : profile.family === 'arrangement' ? '/api/v3/' : '/api/v2/'
+  const api = profile.family === 'arrangement' ? '/api/v3/' : '/api/v2/'
   const input = {
     idempotencyKey: candidate.txHash,
     payer: purchase.payer,

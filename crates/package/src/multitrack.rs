@@ -27,7 +27,16 @@ pub struct Manifest {
 }
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EditionEvidence {
+    pub public_key: Fixed<1312>,
+    pub wallet_pq_binding_sig: Fixed<64>,
+    pub pq_sig: Fixed<2420>,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Edition {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hybrid: Option<Box<EditionEvidence>>,
     pub transaction_hash: Hash,
     pub editor: Hash,
     pub recipe: String,
@@ -125,6 +134,28 @@ impl Manifest {
         signatures::verify_standing_grants(p).map_err(|_| "BAD_GRANT")?;
         let ed = &self.edition;
         let d = self.edition_digest()?;
+        if let Some(evidence) = &ed.hybrid {
+            use crate::pq_tables::{CTX_EDITION, PqKeyEntry};
+            if p.asset.is_none() || self.pq.is_some() {
+                return Err("BAD_EDITION_SIGNATURE");
+            }
+            let key_id = PqKeyEntry::compute_key_id(&evidence.public_key.0);
+            let binding = signatures::wallet_pq_bind_message(
+                &p.network_id.0,
+                &p.checkout.0,
+                &ed.editor.0,
+                &key_id,
+            );
+            signatures::verify(ed.editor, binding, evidence.wallet_pq_binding_sig)
+                .map_err(|_| "BAD_EDITION_SIGNATURE")?;
+            signatures::verify_ml_dsa_44(
+                &evidence.public_key.0,
+                &d.0,
+                &evidence.pq_sig.0,
+                CTX_EDITION,
+            )
+            .map_err(|_| "BAD_EDITION_SIGNATURE")?;
+        }
         signatures::verify(ed.editor, d, ed.signature)
             .or_else(|_| {
                 signatures::verify(

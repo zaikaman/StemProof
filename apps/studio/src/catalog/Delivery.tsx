@@ -436,7 +436,7 @@ export function ComplianceExport({ input, brief, order, receipt, onPrepared, sav
               className="fc-btn fc-btn-secondary"
               onClick={() => {
                 stop()
-                message('Cancelled. No payment sent.')
+                message(receipt ? 'Proof regeneration cancelled. Existing receipt is unchanged.' : 'Cancelled. No payment sent.')
               }}
             >
               Cancel

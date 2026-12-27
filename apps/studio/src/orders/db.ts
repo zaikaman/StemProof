@@ -14,6 +14,7 @@ export class StudioDB extends Dexie {
   collections!: Table<StemCollection, string>
   pqKeys!: Table<PqKeyRecord, string>
   smartAccounts!: Table<SmartAccountRecord, string>
+  pendingPayments!: Table<import('../supervisor/paymentRecovery').PendingPayment, string>
   agentMixes!: Table<import('../supervisor/agentMix').AgentMix, string>
   agentSessions!: Table<AgentSessionRecord, string>
 
@@ -44,6 +45,7 @@ export class StudioDB extends Dexie {
       agentSessions: '&sessionId, networkId, smartAccount, delegateId, active, expiresAt',
     })
     this.version(6).stores({ agentMixes: '&id, wallet, smartAccount' })
+    this.version(7).stores({ pendingPayments: '&smartAccount, wallet' })
   }
 }
 

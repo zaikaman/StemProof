@@ -2,7 +2,7 @@ import { defaultBaseSchemaPaths, runAdditiveMigrations, type MigrationTarget } f
 import type postgres from 'postgres'
 import { z } from 'zod'
 import type { Profile } from '../../../packages/stellar/src/network.ts'
-import { ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
+import { CATALOG } from '../../../packages/stellar/src/deployment.ts'
 import type { Storage } from './catalog.ts'
 import { file, submission, normalizeMusicalKey, validateStem, validateRecording } from './catalogValidation.ts'
 import { insert } from './catalogRepository.ts'
@@ -25,13 +25,19 @@ const demoBios = new Map([
 ])
 
 export function arrangementSeeds() {
+  const signed = JSON.parse(file('fixtures/catalog-signatures.json').toString())
+  if (signed.epoch !== CATALOG.epoch) throw Error('Reissue catalog grants for the current checkout')
   return [
     // The original score in scripts/fixtures/audio.mjs uses a 120 BPM D minor progression.
     ...JSON.parse(file('fixtures/arrangement-catalog.json').toString()).map((row: {title:string}) => ({
       ...row, bpm:120, musicalKey:'D minor', tags:['Pack: First Session',row.title],
     })),
     ...JSON.parse(file('fixtures/arrangement-catalog-additions.json').toString()),
-  ]
+  ].map(row => ({
+    ...row,
+    grant: { ...row.grant, checkout: CATALOG.checkout, asset: CATALOG.nativeSac },
+    grantSignature: signed.signatures[row.grant.source],
+  }))
 }
 
 function assertTestnetSeedTarget(network: string, label: string) {
@@ -47,8 +53,8 @@ export async function ensureCatalogSchema(sql: postgres.Sql, target: MigrationTa
 }
 
 export async function seedArrangementStems(sql: postgres.Sql, storage: Storage) {
-  assertTestnetSeedTarget(ARRANGEMENT.network, 'seedArrangementStems')
-  await seedRecordings(sql, storage, ARRANGEMENT, arrangementSeeds())
+  assertTestnetSeedTarget(CATALOG.network, 'seedArrangementStems')
+  await seedRecordings(sql, storage, CATALOG, arrangementSeeds())
 }
 
 export async function seedRecordings(sql: postgres.Sql, storage: Storage, deployment: Profile, rows: { audio: string }[]) {

@@ -47,7 +47,8 @@ export function EditionPanel({ master, current, sign, restore }: {
           <StatusBadge tone={isMaster ? 'pass' : 'info'}>
             {isMaster ? 'Master' : 'Derived edition'}
           </StatusBadge>
-          <PqKeyBadge owner={master.saved.account} compact roleLabel="Edition PQ" />
+          <StatusBadge tone="neutral">{current.hybridSigned ? 'Ed25519 + ML-DSA-44' : 'Ed25519'}</StatusBadge>
+          <PqKeyBadge owner={master.saved.account} compact roleLabel="Signing key" />
         </div>
         {!isMaster && (
           <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={restore}>

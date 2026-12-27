@@ -389,4 +389,34 @@ describe('Marketplace', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Reset filters' })[0]!)
     expect((screen.getByLabelText('Search stems') as HTMLInputElement).value).toBe('')
   })
+
+  it('persists assetFilter with price limit in sessionStorage and validates using the selected currency', async () => {
+    sessionStorage.setItem(
+      'sp-marketplace-state',
+      JSON.stringify({
+        expanded: true,
+        view: 'all',
+        sort: 'catalog',
+        channelFilter: null,
+        genreFilter: '',
+        pack: '',
+        bpmMinInput: '',
+        bpmMaxInput: '',
+        keyFilter: '',
+        assetFilter: 'USDC',
+        priceMaxInput: 'abc',
+        requiredFlags: 0,
+        queryInput: '',
+        activeCollectionId: '',
+        page: 1,
+        pageSize: 12,
+      }),
+    )
+    baseMocks()
+    render(<Marketplace projectName="" inStudio={[]} wallet={wallet} browsing />)
+    expect(await screen.findByText(/Enter a valid USDC limit\./)).toBeTruthy()
+    const saved = JSON.parse(sessionStorage.getItem('sp-marketplace-state') ?? '{}')
+    expect(saved.assetFilter).toBe('USDC')
+    expect(saved.priceMaxInput).toBe('abc')
+  })
 })

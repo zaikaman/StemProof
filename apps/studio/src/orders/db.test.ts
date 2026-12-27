@@ -6,12 +6,12 @@ import type { Journal } from '../catalog/payment'
 import type { PqKeyRecord } from '../../../../packages/stellar/src/pqKeys'
 import type { AgentSessionRecord, SmartAccountRecord } from '../../../../packages/stellar/src/smartAccountWallet'
 
-describe('StudioDB Dexie v4 -> v6 migration', () => {
+describe('StudioDB Dexie v4 -> v7 migration', () => {
   it('preserves existing v1/v2/v3 orders, projects, favorites, and v4 pqKeys while adding smartAccounts and agentSessions', async () => {
     const suffix = '-migration-test-' + Math.random().toString(36).slice(2)
     const dbName = 'stemproof-standing' + suffix
 
-    // Seed a legacy v4 database before opening with StudioDB (v6).
+    // Seed a legacy v4 database before opening with StudioDB (v7).
     const legacy = new Dexie(dbName)
     legacy.version(1).stores({ orders: 'txHash,account,created' })
     legacy.version(2).stores({
@@ -64,11 +64,11 @@ describe('StudioDB Dexie v4 -> v6 migration', () => {
     await legacy.table('pqKeys').put(samplePqKey)
     legacy.close()
 
-    // Reopen using the v6 StudioDB schema.
+    // Reopen using the v7 StudioDB schema.
     const upgraded = new StudioDB(suffix)
     await upgraded.open()
 
-    expect(upgraded.verno).toBe(6)
+    expect(upgraded.verno).toBe(7)
     expect(await upgraded.agentMixes.count()).toBe(0)
     expect((await upgraded.orders.get('a'.repeat(64)))?.account).toBe(sampleOrder.account)
     expect((await upgraded.projects.get('proj-1'))?.title).toBe('Legacy Mix')

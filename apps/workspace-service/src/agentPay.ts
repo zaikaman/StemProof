@@ -286,7 +286,8 @@ export interface AgentPayRouteOptions {
     proof: z.infer<typeof paymentProofSchema>,
     challenge: X402Challenge,
     smartAccount?: string,
-  ) => Promise<{ ok: boolean; kind?: 'checkout_v4' | 'transfer'; error?: string }>
+    delegatePubkey?: string,
+  ) => Promise<{ ok: boolean; kind?: 'checkout_v4' | 'transfer'; error?: string; certified?: boolean }>
   v4SaCatalog?: V4SaCatalog
   v4SaEpoch?: string
   registerReceipt?: (txHash: string) => Promise<{ state: string; reason?: string }>
@@ -1173,7 +1174,7 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
     const onChainDelegateActive = chain?.active ?? true
 
     let preParsedProof: z.infer<typeof paymentProofSchema> | null = null
-    let preVerifiedHook: { ok: boolean; kind?: 'checkout_v4' | 'transfer'; error?: string } | null = null
+    let preVerifiedHook: { ok: boolean; certified?: boolean; kind?: 'checkout_v4' | 'transfer'; error?: string } | null = null
     if (proofHeader && options.verifySettlementProof) {
       preParsedProof = parsePaymentProofHeader(proofHeader)
       if (!preParsedProof) {
@@ -1192,6 +1193,7 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
           preParsedProof,
           preChallenge,
           req.smartAccount,
+          preDelegate.delegate_pubkey,
         )
       }
     }
@@ -1485,7 +1487,11 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
           body: { error: 'PROFILE_MISMATCH', message: 'Payment proof profile does not match challenge epoch.' },
         }
       }
-      if (existing.expires_at && Date.parse(toIso(existing.expires_at)!) <= Date.now()) {
+      if (existing.expires_at && Date.parse(toIso(existing.expires_at)!) <= Date.now() &&
+          !(preVerifiedHook?.ok && preVerifiedHook.certified)) {
+        // Never invalidate a challenged row while its certified archive proof is pending.
+        if (options.getReceiptBundle && options.verifySettlementProof && !preVerifiedHook?.ok)
+          return { status: 409 as const, body: { error: 'CERTIFICATE_REQUIRED', procurementId: existing.procurement_id } }
         await tx`
           update agent_procurements
           set state = 'refused', resolution_note = 'Payment challenge expired before settlement', updated_at = ${new Date().toISOString()}

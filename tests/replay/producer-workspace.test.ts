@@ -28,7 +28,7 @@ test('upgrade the actual standing journal without changing its keys or embedded 
     request.onsuccess = () => { request.result.close(); resolve() }
   })
   expect(await db.orders.where('account').equals('payer').first()).toEqual(row)
-  expect(db.verno).toBe(6)
+  expect(db.verno).toBe(7)
   expect(db.tables.map(t => t.name)).toEqual(expect.arrayContaining(['projects', 'mixVersions', 'recoverySnapshots', 'favorites', 'collections', 'pqKeys', 'smartAccounts', 'agentSessions', 'agentMixes']))
 })
 

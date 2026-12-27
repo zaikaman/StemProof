@@ -1,3 +1,4 @@
+import { registerPayment } from './registerPayment.ts'
 import { Buffer } from 'buffer'
 import { Keypair, TransactionBuilder, rpc } from '@stellar/stellar-sdk'
 import { confidentialGrant, confidentialOpening, reviewConfidential, reviewCompliance } from '../../../generated/stemproof.js'
@@ -51,6 +52,7 @@ export async function payConfidential(
   const prepared = rpc.assembleTransaction(tx, sim).build()
   if (BigInt(prepared.fee) > policy.maxCombinedFeeStroops) throw Error('Fee exceeds the Testnet ceiling.')
   const hash = Buffer.from(prepared.hash()).toString('hex')
+  await registerPayment(profile.epoch, hash)
   status('Approve the encrypted transfer in your wallet…')
   const signed = TransactionBuilder.fromXDR(
     await wallet.signContractTx(prepared.toXDR(), profile.networkPassphrase),
@@ -64,6 +66,7 @@ export async function payConfidential(
     throw Error('Wallet returned an invalid transaction.')
   // Preserve the public receipt inputs before the irreversible network send.
   // Never write the opening or negotiation prose into the recovery record.
+  if (localStorage.getItem(slot)) throw Error('Check the saved transaction before sending again.')
   localStorage.setItem(slot, JSON.stringify({ hash, transfer: Buffer.from(transfer).toString('base64'), zk:proof && Buffer.from(proof).toString('base64') }))
   status('Submitting to Stellar Testnet…')
   const sent = await server.sendTransaction(signed)
@@ -84,9 +87,11 @@ export async function collectConfidential(p: Purchase, brief?:string) {
     throw Error('Invalid saved transfer.')
   const url = collector + hash
   const register = await fetch(url, { method: 'PUT', cache: 'no-store', redirect: 'error' })
+  if (register.status === 409) throw Error('Receipt blocked. Keep transaction ' + hash + ' and do not pay again.')
   if (!register.ok)
     throw Error('The collector could not register the transfer. Check the transaction before retrying.')
   const state = await register.json()
+  if (state.state === 'blocked') throw Error('Receipt blocked. Keep transaction ' + hash + ' and do not pay again.')
   if (state.state !== 'available') return
   const proof = await fetch(url + '/bundle', { cache: 'no-store', redirect: 'error' })
   if (!proof.ok) throw Error('The ledger certificate is unavailable.')

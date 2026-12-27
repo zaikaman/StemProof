@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { chromium } from '@playwright/test'
-import { ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
+import { CATALOG as ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
 import { catalog, seedDefaultStems, seedArrangementStems } from '../src/catalog.ts'
 import { startDisposablePostgres, createTempStorage } from './pg-harness.ts'
 

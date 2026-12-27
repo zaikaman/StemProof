@@ -73,6 +73,8 @@ const panels = {
 }
 type Panel = keyof typeof panels | 'publish' | 'review' | 'preparing' | 'delivery' | 'published'
 
+import { useSignatureUnlock } from './catalog/useSignatureUnlock'
+
 export default function LicensedMix({ supervising, active, publish, browsing, onProject, onSelection }: {
   active: boolean
   supervising?: boolean
@@ -92,6 +94,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
   const [permissions,setPermissions]=useState<Permission[]>([])
   const [requestStem,setRequestStem]=useState<string>()
   const [confirmed, setConfirmed] = useState<Licensing>()
+  const signature = useSignatureUnlock()
   const [password, protect] = useState('')
   const [panel, setPanel] = useState<Panel>()
   const [busy, wait] = useState(false)
@@ -100,7 +103,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
   const {
     checkout, exportOrder, deliveryTask, processing, setProcessing, delivery, deliver,
     handoff, setHandoff, step, nextCheck,
-  } = useOrderDelivery(wallet, setPanel, status, () => protect(''))
+  } = useOrderDelivery(wallet, setPanel, status, () => protect(''), signature.unlock)
   const trigger = useRef<HTMLElement | null>(null)
   const publisher = useRef<HTMLButtonElement>(null)
   const returningFocus = useRef(false)
@@ -288,7 +291,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
     </button>
   )
   return (
-    <Arrangement
+    <>{signature.dialog}<Arrangement
       {...(supervising ? { Supervisor } : {})}
       onSelection={onSelection}
       onProject={onProject}
@@ -1184,6 +1187,6 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
           ),
         }
       }}
-    />
+    /></>
   )
 }

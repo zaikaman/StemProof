@@ -160,6 +160,7 @@ vi.mock('../../../../packages/stellar/src/permission', async (importOriginal) =>
 })
 vi.mock('../../../../packages/stellar/src/deployment', () => ({
   arrangementProfile: () => ({ networkId: 'net', checkout: 'checkout', nativeSac: 'sac', epoch: 'profile' }),
+  CATALOG: { minLicenses: 1, maxLicenses: 16, networkId: 'net', checkout: 'checkout', nativeSac: 'sac', epoch: 'profile' },
   ARRANGEMENT: { minLicenses: 1, maxLicenses: 16, networkId: 'net', checkout: 'checkout', nativeSac: 'sac', epoch: 'profile' },
   ARRANGEMENT_ASSETS: { minLicenses: 1, maxLicenses: 16, networkId: 'net', checkout: 'assets-checkout', nativeSac: 'sac', epoch: 'assets-profile', multiAsset: true },
   HISTORICAL_ARRANGEMENT: { epoch: 'old', checkout: 'old-checkout' },
@@ -200,6 +201,7 @@ function listing(overrides: Record<string, unknown> = {}) {
       networkId: 'net',
       checkout: 'checkout',
       nativeSac: 'sac',
+      asset: 'sac',
       source: 'hash1',
       musician: 'musician1',
       payee: 'payee1',
@@ -621,6 +623,14 @@ describe('catalog arrangement helpers', () => {
     await expect(collect(savedOrder({ state: 'pending', expires: 1, proof: undefined }) as never, wallet, vi.fn())).rejects.toThrow(
       'Checkout expired without payment.',
     )
+  })
+
+  it('stops polling and preserves the hash when confirmed delivery is blocked', async () => {
+    mocks.request.mockResolvedValueOnce([])
+    mocks.receiptStatus.mockResolvedValueOnce({ profile: 'profile', txHash: 'txhash', state: 'blocked', ledger: null, reason: 'unsupported', retryAfterSeconds: null })
+    await expect(collect(savedOrder({ proof: undefined, state: 'pending' }) as never, wallet, vi.fn()))
+      .rejects.toThrow(/Payment confirmed.*blocked.*unsupported.*txhash.*do not pay again/)
+    expect(mocks.receiptStatus).toHaveBeenCalledTimes(1)
   })
 
   it('purchases mixes through checkout and validates limits', async () => {

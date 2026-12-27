@@ -78,7 +78,8 @@ function formatUtc(iso: string): string {
 }
 
 function delegateBadge(d: SmartAccountDelegateRecord): { label: string; tone: 'pass' | 'fail' | 'warn' } {
-  if (!d.active || d.revokedAt) return { label: 'Revoked', tone: 'fail' }
+  if (!d.active && !d.revokedAt) return { label: d.revocationPending ? 'Paused locally' : 'Draft', tone: 'warn' }
+  if (d.revokedAt) return { label: 'Revoked', tone: 'fail' }
   if (Date.parse(d.expiresAt) <= Date.now()) return { label: 'Expired', tone: 'warn' }
   return { label: 'Active', tone: 'pass' }
 }
@@ -425,7 +426,7 @@ export function CampaignSmartAccountDialog({
         if (Date.parse(current.expiresAt) <= Date.now()) current.status = 'expired'
         current.delegates = current.delegates.map(d => {
           const refreshed = nextDelegates.find(item => item.id === d.id)
-          return refreshed && d.active && BigInt(refreshed.spent) >= BigInt(d.spent) ? refreshed : d
+          return refreshed && !d.revokedAt && !d.revocationPending && BigInt(refreshed.spent) >= BigInt(d.spent) ? refreshed : d
         })
       })
       window.dispatchEvent(new Event('stemproof-budget-changed'))
@@ -519,12 +520,12 @@ export function CampaignSmartAccountDialog({
         expiresAt: expiresIso,
         humanApprovalRequiredForPrivate: requireHumanForPrivate,
         nonce: 0,
-        active: true,
+        active: Boolean(onChainTxHash),
         revokedAt: null,
         txHash: onChainTxHash,
         createdAt: new Date().toISOString(),
       }
-      if (wallet) {
+      if (wallet && onChainTxHash) {
         setStatus(generatedKeyHex ? 'Step 3/3 · Syncing delegate with workspace service…' : 'Step 2/2 · Syncing delegate with workspace service…')
         const syncRes = await ensureDelegateSynced(wallet, account, draftDelegate).catch(() => null)
         if (syncRes?.ok && syncRes.serverDelegateId) {
@@ -553,7 +554,7 @@ export function CampaignSmartAccountDialog({
           remainingCap: String(capUnits < accountLeft ? capUnits : accountLeft),
           requiredRightsMask: rightsMask,
           expiresAt: expiresIso,
-          active: true,
+          active: Boolean(onChainTxHash),
           createdAt: new Date().toISOString(),
         }
         await db.agentSessions.put(session)
@@ -562,7 +563,7 @@ export function CampaignSmartAccountDialog({
       setStatus(
         onChainTxHash
           ? 'Delegate created, authorized on-chain, and ready to sign.'
-          : (prev) => prev || 'Delegate added. Run add_delegate on-chain with your passkey to activate.',
+          : 'Draft saved. Authorize this key on-chain and refresh before use.',
       )
     } catch (err) {
       if (generatedKeyHex) {
@@ -586,24 +587,46 @@ export function CampaignSmartAccountDialog({
     setError('')
     setStatus('Revoking delegate…')
     try {
-      let revokedAt = new Date().toISOString()
-      if (wallet && navigator.onLine && wallet.signContractTx) {
-        try {
-          await submitRevokeDelegate(
-            wallet,
-            {
-              smartAccountId: account.contractId,
-              credentialId: account.credentialId,
-              delegatePubkey: delegate.delegatePubkey,
-            },
-            ARRANGEMENT_V4_PQ,
-            setStatus,
-          )
-        } catch (err) {
-          setStatus(`On-chain revoke_delegate was not completed (${err instanceof Error ? err.message : 'cancelled'}). Marking revoked locally.`)
-        }
+      // Pause every local session for this key before prompting. A failed or
+      // cancelled wallet operation must never restore spending implicitly.
+      await db.transaction('rw', db.smartAccounts, db.agentSessions, async () => {
+        await db.smartAccounts.update(account.contractId, current => {
+          for (const d of current.delegates) {
+            if (d.delegatePubkey === delegate.delegatePubkey && !d.revokedAt)
+              Object.assign(d, { active: false, revocationPending: true })
+          }
+        })
+        await db.agentSessions.where('smartAccount').equals(account.contractId)
+          .filter(s => s.delegatePubkey === delegate.delegatePubkey).modify({ active: false })
+      })
+      setRevokeConfirmId(null)
+      window.dispatchEvent(new Event('stemproof-budget-changed'))
+      if (!wallet?.signContractTx || !navigator.onLine)
+        throw Error('Paused on this device. Connect the funding wallet online to confirm revocation on Stellar.')
+      const check = () => readOnChainDelegate(account.contractId, delegate.delegatePubkey, ARRANGEMENT_V4_PQ)
+      if ((await check())?.active !== false) {
+        await submitRevokeDelegate(wallet, {
+          smartAccountId: account.contractId,
+          credentialId: account.credentialId,
+          delegatePubkey: delegate.delegatePubkey,
+        }, ARRANGEMENT_V4_PQ, setStatus)
+        if ((await check())?.active !== false)
+          throw Error('Paused locally. Stellar has not confirmed revocation. Retry to check again.')
       }
-      if (wallet && navigator.onLine) {
+      const revokedAt = new Date().toISOString()
+      await db.smartAccounts.update(account.contractId, current => {
+        for (const d of current.delegates) {
+          if (d.delegatePubkey === delegate.delegatePubkey)
+            Object.assign(d, { active: false, revokedAt, revocationPending: false })
+        }
+      })
+      await deleteDelegateKey(delegate.delegatePubkey).catch(() => {})
+      setLocalSignerKeys(prev => {
+        const next = new Set(prev)
+        next.delete(delegate.delegatePubkey.toLowerCase())
+        return next
+      })
+      try {
         const payloadDigest = await sha256Hex(`${account.contractId}:${delegate.id}:revoke`)
         const auth = await authorize(wallet, 'revoke_delegate', delegate.id, {
           api: '/api/v4/',
@@ -622,30 +645,11 @@ export function CampaignSmartAccountDialog({
             }),
           },
         )
-        if (res.ok) {
-          const body = (await res.json()) as { revokedAt?: string }
-          revokedAt = body.revokedAt ?? revokedAt
-        } else {
-          const body = (await res.json().catch(() => null)) as { error?: string } | null
-          setStatus(`Marked revoked locally. Backend check returned ${res.status}: ${body?.error ?? 'confirm on-chain revoke_delegate'}.`)
-        }
+        if (!res.ok) throw Error('Sync pending')
+        setStatus('Revocation confirmed on Stellar.')
+      } catch {
+        setStatus('Revocation confirmed on Stellar. Workspace sync pending.')
       }
-      await db.smartAccounts.update(account.contractId, current => {
-        const revoked = current.delegates.find(d => d.id === delegate.id)
-        if (revoked) Object.assign(revoked, { active: false, revokedAt })
-      })
-      await deleteDelegateKey(delegate.delegatePubkey).catch(() => {})
-      setLocalSignerKeys((prev) => {
-        const next = new Set(prev)
-        next.delete(delegate.delegatePubkey.toLowerCase())
-        return next
-      })
-      const session = await db.agentSessions.get(delegate.id)
-      if (session) {
-        await db.agentSessions.put({ ...session, active: false })
-      }
-      setRevokeConfirmId(null)
-      setStatus((prev) => prev || 'Delegate revoked.')
     } catch (err) {
       setError(describeSmartAccountError(err instanceof Error ? err.message : 'Revocation failed.'))
       setStatus('')
@@ -827,14 +831,15 @@ export function CampaignSmartAccountDialog({
                     {isConnected ? (
                       <>
                         <IconCheck size={13} />
-                        Active for checkout
+                        Budget pinned
                       </>
                     ) : (
-                      'Use for checkout'
+                      'Pin budget'
                     )}
                   </button>
                 </div>
               </div>
+              <p className="sp-field-hint">Pin this budget to the wallet bar. Studio purchases use your wallet. Delegated Supervisor purchases use the campaign account.</p>
               <Fingerprint label="Smart account contract" value={account.contractId} />
               <div>
                 <div className="sa-summary-head">
@@ -935,7 +940,7 @@ export function CampaignSmartAccountDialog({
                             <strong>{d.role === 'supervisor_agent' ? 'Supervisor agent' : 'Editor'}</strong>
                             <code className="sp-mono">{d.delegatePubkey.slice(0, 8)}…{d.delegatePubkey.slice(-6)}</code>
                           </div>
-                          {d.active && !d.revokedAt && (
+                          {!d.revokedAt && (
                             confirming ? (
                               <div className="sa-row">
                                 <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy} onClick={() => setRevokeConfirmId(null)}>
@@ -947,7 +952,7 @@ export function CampaignSmartAccountDialog({
                               </div>
                             ) : (
                               <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy} onClick={() => setRevokeConfirmId(d.id)}>
-                                Revoke
+                                {d.revocationPending ? 'Retry revocation' : 'Revoke'}
                               </button>
                             )
                           )}

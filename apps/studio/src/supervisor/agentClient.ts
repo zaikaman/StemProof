@@ -423,7 +423,11 @@ export function assertChallengeWithinSession(challenge: X402Challenge, session: 
 export async function loadAgentSessions(networkId: string = TESTNET.networkId, wallet?: string): Promise<AgentSessionRecord[]> {
   const sessions = await db.agentSessions.where('networkId').equals(networkId).toArray()
   const accounts = await db.smartAccounts.bulkGet(sessions.map(s => s.smartAccount))
-  return sessions.filter((_, i) => !accounts[i]?.ownerWallet || accounts[i]?.ownerWallet === wallet)
+  return sessions.filter((s, i) => {
+    const account = accounts[i]
+    const delegate = account?.delegates.find(d => d.delegatePubkey === s.delegatePubkey)
+    return (!account?.ownerWallet || account.ownerWallet === wallet) && (!delegate || delegate.active && !delegate.revokedAt)
+  })
 }
 
 export async function saveAgentSession(session: AgentSessionRecord): Promise<void> {
@@ -574,7 +578,7 @@ export interface SettlementResult {
 
 export async function procureStemWithX402(
   input: ProcureRequest,
-  settleChallenge: (challenge: X402Challenge) => Promise<SettlementResult>,
+  settleChallenge: (challenge: X402Challenge, body: string) => Promise<SettlementResult>,
   signal: AbortSignal,
   fetchFn: AgentFetch = defaultFetch,
 ): Promise<{
@@ -695,7 +699,7 @@ export async function procureStemWithX402(
   // Step 3: Execute settlement ONCE. Never auto-retry if broadcast outcome is ambiguous.
   let settled: SettlementResult
   try {
-    settled = await settleChallenge(challenge)
+    settled = await settleChallenge(challenge, body)
   } catch (err) {
     throw new AmbiguousBroadcastError(
       err instanceof Error

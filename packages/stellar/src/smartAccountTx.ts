@@ -125,12 +125,19 @@ export async function attachSmartAccountAuth(
   return updated
 }
 
+type PaymentJournal = {
+  register: (hash: string) => Promise<void>
+  beforeSend: (hash: string) => Promise<void>
+  rejected: (hash: string) => Promise<unknown>
+}
+
 async function signVerifyAndSend(
   wallet: PayoutWallet,
   server: rpc.Server,
   tx: ReturnType<TransactionBuilder['build']>,
   profile: Profile,
   onStatus?: (message: string) => void,
+  journal?: PaymentJournal,
 ): Promise<{ txHash: string; ledger: number; returnValue?: xdr.ScVal }> {
   if (!wallet.signContractTx) {
     throw new Error(
@@ -142,6 +149,7 @@ async function signVerifyAndSend(
   if (BigInt(tx.fee) > policy.maxCombinedFeeStroops) {
     throw new Error(`Estimated fee ${tx.fee} exceeds ceiling ${policy.maxCombinedFeeStroops}.`)
   }
+  await journal?.register(expectedHash)
   onStatus?.('Approve the Testnet transaction in your wallet…')
   const signedXdr = await wallet.signContractTx(tx.toXDR(), profile.networkPassphrase)
   const signed = TransactionBuilder.fromXDR(signedXdr, profile.networkPassphrase)
@@ -156,7 +164,9 @@ async function signVerifyAndSend(
     throw new Error('Invalid wallet signature.')
   }
   onStatus?.('Submitting to Stellar Testnet…')
+  await journal?.beforeSend(expectedHash)
   const sent = await server.sendTransaction(signed)
+  if (sent.status === 'ERROR') await journal?.rejected(expectedHash)
   if (sent.status !== 'PENDING' && sent.status !== 'DUPLICATE') {
     throw new Error(`Transaction rejected (${sent.status}).`)
   }
@@ -168,6 +178,7 @@ async function signVerifyAndSend(
       continue
     }
     if (res.status !== 'SUCCESS') {
+      await journal?.rejected(expectedHash)
       throw new Error(`Transaction failed on-chain (${res.status}).`)
     }
     return {
@@ -819,6 +830,7 @@ export async function submitDelegatedCheckoutV4(
     assetContractId: string
     orderIdHex: string
     items: readonly DelegatedCheckoutV4Item[]
+    journal?: PaymentJournal
   },
   profile: Profile = ARRANGEMENT_V4_SA,
   onStatus?: (message: string) => void,
@@ -952,7 +964,7 @@ export async function submitDelegatedCheckoutV4(
     throw new Error(resSim.error || 'Delegated checkout_v4 authorization simulation failed.')
   }
   const finalTx = rpc.assembleTransaction(freshTx, resSim).build()
-  const confirmed = await signVerifyAndSend(wallet, server, finalTx, profile, onStatus)
+  const confirmed = await signVerifyAndSend(wallet, server, finalTx, profile, onStatus, params.journal)
   const orderDigest = computeV4SaOrderDigest(
     profile.networkId,
     profile.checkout,

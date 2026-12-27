@@ -4,7 +4,7 @@ import seeds from '../../../../fixtures/catalog.json'
 
 import { agreementDigest, verifyStandingGrant } from '@stemproof/generated/stemproof.js'
 import type { StandingGrantInput, Purchase, PayoutWallet } from '@stemproof/stellar'
-import { ARRANGEMENT, ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
+import { CATALOG as ARRANGEMENT, ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
 import { unhex } from '../keys/keyfile'
 import { importMonoFile, type MonoSource } from '../media/import'
 
@@ -254,7 +254,7 @@ export async function getDashboard(account: string, multi = false): Promise<Dash
 export const EMPTY_PAYLOAD_DIGEST = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 
 export type AuthorizeOptions = {
-  api?: '/api/v4/compliance/' | '/api/v4/' | '/api/v4/assets/' | '/api/v2/' | '/api/v3/' | '/api/v3/history/'
+  api?: '/api/v4/compliance/' | '/api/v4/' | '/api/v4/assets/' | '/api/v2/' | '/api/v3/' | '/api/v3/history/' | '/api/v3/previous/'
   deployment?: Pick<import('@stemproof/stellar').Profile, 'networkId' | 'epoch'>
   payloadDigest?: string
 }
@@ -469,7 +469,7 @@ export async function trust(deployment: import('@stemproof/stellar').Profile): P
   assertStudioOrigin(location.origin)
   const { assertActive, checkNetwork, rpcServer } = await import('@stemproof/stellar')
   assertActive(deployment)
-  const api = 'multiAsset' in deployment ? '/api/v4/assets/' : deployment.family === 'arrangement' ? '/api/v3/' : '/api/v2/'
+  const api = deployment.epoch === ARRANGEMENT_ASSETS.epoch ? '/api/v4/assets/' : deployment.family === 'arrangement' ? '/api/v3/' : '/api/v2/'
   const [{ policy, validators }, head] = await Promise.all([
     request('trust', undefined, 'GET', api),
     checkNetwork(rpcServer(deployment), deployment),

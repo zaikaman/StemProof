@@ -4,7 +4,8 @@ vi.mock('@stemproof/generated/stemproof.js', () => ({
   termsDigest: vi.fn(() => new Uint8Array([1, 2])),
 }))
 
-import { blocked, buildCheckoutItems } from './rules'
+import { Keypair, TESTNET_USDC } from '@stemproof/stellar'
+import { assetSymbolFor, blocked, buildCheckoutItems, musicianAddress } from './rules'
 
 const stem = (flags: number, index = 0) =>
   ({
@@ -67,5 +68,15 @@ describe('catalog rules', () => {
     expect(() =>
       buildCheckoutItems([stem(0), stem(0), stem(0)], [63, 63, 63], [{ agreement: 'Terms' }, { agreement: 'Terms' }, { agreement: 'Terms' }], 'payer'),
     ).toThrow('Choose three different recordings.')
+  })
+
+  it('resolves signing musician key for W-routed payouts and detects USDC asset symbols', () => {
+    const signer = Keypair.random()
+    const musicianHex = Buffer.from(signer.rawPublicKey()).toString('hex')
+    expect(musicianAddress({ musician: musicianHex, payee: signer.publicKey() })).toBe(signer.publicKey())
+    expect(musicianAddress({ musician: musicianHex, payee: 'WAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' })).toBe(signer.publicKey())
+    expect(assetSymbolFor({ asset: TESTNET_USDC.contractId, nativeSac: 'native' })).toBe('USDC')
+    expect(assetSymbolFor({ asset: 'native', nativeSac: 'native' })).toBe('XLM')
+    expect(assetSymbolFor({ nativeSac: 'native' })).toBe('XLM')
   })
 })

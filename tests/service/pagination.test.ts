@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
 import { Keypair } from '@stemproof/stellar'
 import * as wasm from '@stemproof/generated/stemproof.js'
-import { ARRANGEMENT } from '../../packages/stellar/src/deployment.ts'
+import { CATALOG, ARRANGEMENT } from '../../packages/stellar/src/deployment.ts'
 import { catalog } from '../../apps/workspace-service/src/catalog.ts'
 import { dashboardCatalog, studioCatalog } from '../setup/dashboard.ts'
 import { encodePcmWav } from '../setup/audio-fixtures.ts'
@@ -78,7 +78,7 @@ describe('Server-side API pagination', () => {
     const { app, db, sql } = await studioCatalog()
     try {
       const stems = await sql<{ id: string; payee_wallet: string }[]>`
-        select id, payee_wallet from catalog_stems where checkout_contract = ${ARRANGEMENT.checkout} limit 3
+        select id, payee_wallet from catalog_stems where checkout_contract = ${CATALOG.checkout} limit 3
       `
       const buyer = Keypair.random().publicKey()
       for (let i = 0; i < 5; i++) {

@@ -76,18 +76,33 @@ pub fn review(
             let p = &m.purchase;
             context.order_digest = Some(digest::order(p));
             context.edition_digest = m.edition_digest().ok();
-            findings.extend(crate::pq::review_package(
-                &mut context,
-                p,
-                m.edition.editor,
-                m.pq.as_ref(),
-                side.trailer,
-                pq_policy,
-            ));
+            // Sidecar decoding verifies every inline signature and owner binding.
+            // A hybrid policy also requires all slots and the editor to be covered.
+            let complete =
+                m.edition.hybrid.is_some() && p.items.iter().all(|x| x.inline_pq_index.is_some());
+            if !complete || m.pq.is_some() || !side.trailer.is_empty() {
+                findings.extend(crate::pq::review_package(
+                    &mut context,
+                    p,
+                    m.edition.editor,
+                    m.pq.as_ref(),
+                    side.trailer,
+                    pq_policy,
+                ));
+            }
             // Sidecar::decode verified these wallet bindings and grant signatures.
             // Inline grants alone do not satisfy a policy requiring a hybrid edition.
             if m.pq.is_none() && side.trailer.is_empty() {
                 let mut ids = Vec::new();
+                if let Some(ed) = &m.edition.hybrid {
+                    ids.push(hex::encode(
+                        stemproof_package::pq_tables::PqKeyEntry::compute_key_id(&ed.public_key.0),
+                    ));
+                    findings.push(
+                        Finding::new(Check::Signatures, None, Status::Pass, "PQ_MATCH")
+                            .detail("Wallet-bound ML-DSA-44 edition signature verified."),
+                    );
+                }
                 for item in &p.items {
                     if let (Some(_), Some(id)) = (item.inline_pq_index, item.pq_key_id) {
                         ids.push(hex::encode(id.0));

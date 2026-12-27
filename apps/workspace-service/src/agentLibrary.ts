@@ -1,7 +1,7 @@
 import type postgres from 'postgres'
 import * as wasm from '../../../generated/stemproof.js'
 import { verifyAgentReceipt } from './agentReceipt.ts'
-import type { V4SaCatalog } from './catalogV4Sa.ts'
+import { matchesCatalogAgreement, type V4SaCatalog } from './catalogV4Sa.ts'
 import type { X402Challenge } from './agentPay.ts'
 
 type Purchase = {
@@ -38,7 +38,7 @@ export async function agentLibrary(sql: postgres.Sql, wallet: string, network: s
         row.smart_account, row.delegate_pubkey, row.campaign_id, challenge)
       return lines.map(line => {
         const offering = catalog.findById(line.source)
-        if (!offering || offering.grant.agreementDigest !== line.agreementDigest) throw Error('Recording unavailable')
+        if (!offering || !matchesCatalogAgreement(offering, line.agreementDigest)) throw Error('Recording unavailable')
         return { ...base, source: line.source, title: offering.title, artist: offering.artistName,
           price: line.price, flags: Number(line.grantedFlags), until: Number(line.validUntil), frames: offering.frames }
       })

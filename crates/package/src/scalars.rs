@@ -1,3 +1,4 @@
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use stellar_strkey::{Contract, ed25519::PublicKey};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -11,6 +12,18 @@ impl<const N: usize> Serialize for Fixed<N> {
 impl<'de, const N: usize> Deserialize<'de> for Fixed<N> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let x = String::deserialize(d)?;
+        if matches!(N, 1312 | 2420)
+            && let Some(data) = x.strip_prefix("b64:")
+        {
+            let mut bytes = [0; N];
+            if data.len() != N.div_ceil(3) * 4
+                || STANDARD.decode_slice(data, &mut bytes).ok() != Some(N)
+                || STANDARD.encode(bytes) != data
+            {
+                return Err(D::Error::custom("invalid compact evidence"));
+            }
+            return Ok(Self(bytes));
+        }
         if x.len() != 2 * N || x.bytes().any(|b| b.is_ascii_uppercase()) {
             return Err(D::Error::custom("invalid hex"));
         }
@@ -78,7 +91,36 @@ pub enum Schema {
 pub fn record<T: serde::de::DeserializeOwned + Serialize>(raw: &[u8]) -> Result<T, &'static str> {
     crate::limits::json(raw, crate::limits::RECORD, crate::limits::RECORD)?;
     let typed: T = serde_json::from_slice(raw).map_err(|_| "INVALID_RECORD")?;
-    let value: serde_json::Value = serde_json::from_slice(raw).map_err(|_| "INVALID_RECORD")?;
+    let mut value: serde_json::Value = serde_json::from_slice(raw).map_err(|_| "INVALID_RECORD")?;
+    // Keep the duplicate-field and named-record checks for both historical
+    // hex and compact v4 wire values. Only typed, fixed-size PQ fields vary.
+    if raw.windows(4).any(|w| w == b"b64:") {
+        fn expand(value: &mut serde_json::Value) {
+            if let Some(s) = value.as_str().and_then(|s| s.strip_prefix("b64:"))
+                && let Ok(bytes) = STANDARD.decode(s)
+            {
+                *value = serde_json::Value::String(hex::encode(bytes));
+            }
+        }
+        let purchase = if value.get("purchase").is_some() {
+            &mut value["purchase"]
+        } else {
+            &mut value
+        };
+        if let Some(keys) = purchase
+            .get_mut("inlinePqKeys")
+            .and_then(|v| v.as_array_mut())
+        {
+            keys.iter_mut().for_each(expand);
+        }
+        if let Some(items) = purchase.get_mut("items").and_then(|v| v.as_array_mut()) {
+            for item in items {
+                if let Some(sig) = item.get_mut("pqSig") {
+                    expand(sig);
+                }
+            }
+        }
+    }
     if serde_json::to_value(&typed).map_err(|_| "INVALID_RECORD")? != value {
         return Err("INVALID_RECORD");
     }

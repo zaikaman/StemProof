@@ -33,7 +33,9 @@ import { download, enc, listProducerReviews } from '../catalog/api'
 import { history } from '../catalog/mixRecovery'
 import { newBriefIds, readBriefFile, validateBrief, type Brief } from '../catalog/brief'
 import { duration } from '../audio/arrange'
-import { formatXlm, parseXlm } from '../orders/money'
+import { assetSymbolFor } from '../catalog/rules'
+import { formatAssetAmount, formatAssetWithSymbol, formatXlm, parseXlm } from '../orders/money'
+import { clearManualReview, loadManualReview, type ManualReviewHandoff } from '../supervisor/manualReview'
 import { fresh, list, projectWriter } from '../timeline/projects'
 import { Overview } from '../timeline/Overview'
 import { campaigns, type Plan } from './campaignStore'
@@ -93,9 +95,9 @@ async function load(scope: string, account?: string) {
   if (account) {
     const accounts = await walletAccounts(account)
     for (const group of groups) {
-      group.accounts = accounts.filter(a => a.campaignId === group.id && a.assetSymbol === 'XLM')
-        .map(({ contractId, spent, budgetCap, budgetCheckedAt }) =>
-          ({ contractId, spent, budgetCap, ...(budgetCheckedAt && { budgetCheckedAt }) }))
+      group.accounts = accounts.filter(a => a.campaignId === group.id)
+        .map(({ contractId, spent, budgetCap, budgetCheckedAt, assetSymbol }) =>
+          ({ contractId, spent, budgetCap, assetSymbol, ...(budgetCheckedAt && { budgetCheckedAt }) }))
     }
   }
   return { guestPlans, groups, downloads }
@@ -348,7 +350,135 @@ function PayoutSplit({ payees }: { payees: Map<string, bigint> }) {
   )
 }
 
-export default function Campaigns({ scope, selected }: { scope: string; selected: string | null }) {
+const HANDOFF_REASON_LABELS: Record<ManualReviewHandoff['reason'], string> = {
+  private_offer: 'Private negotiated offer',
+  rights_escalation: 'Rights escalation requested',
+  rights_mask_mismatch: 'Required rights mask mismatch',
+  over_per_order_cap: 'Exceeds per-order spend limit',
+  over_cumulative_cap: 'Exceeds remaining campaign cap',
+  delegate_expired: 'Delegate grant expired',
+  delegate_revoked: 'Delegate grant revoked',
+  delegate_paused: 'Delegate paused by operator',
+  account_inactive: 'Campaign smart account inactive',
+}
+
+const HANDOFF_RIGHT_BITS = [
+  [1, 'Distribute'],
+  [2, 'Source handoff'],
+  [4, 'Trim'],
+  [8, 'Offset'],
+  [16, 'Gain'],
+  [32, 'Mute'],
+  [64, 'Recut'],
+] as const
+
+function formatHandoffRights(mask: number): string {
+  if (mask === 0) return 'Any granted flags'
+  const active = HANDOFF_RIGHT_BITS.filter(([bit]) => (mask & bit) !== 0).map(([, label]) => label)
+  return active.length > 0 ? active.join(', ') : `Mask ${mask}`
+}
+
+function ManualReviewCard({
+  handoff,
+  hasWallet,
+  onConnect,
+  onDismiss,
+}: {
+  handoff: ManualReviewHandoff
+  hasWallet: boolean
+  onConnect: () => void
+  onDismiss: () => void
+}) {
+  return (
+    <section className="cp-card" aria-label="Manual review required">
+      <div className="cp-card-head">
+        <div>
+          <h2>Manual review required</h2>
+          <p className="cp-muted">
+            {HANDOFF_REASON_LABELS[handoff.reason]} · {handoff.message}
+          </p>
+        </div>
+        <StatusBadge tone="warn">Zero spend executed</StatusBadge>
+      </div>
+      <div className="cp-id-strip">
+        {handoff.stemId && (
+          <div className="cp-id-cell">
+            <span className="cp-id-label">Recording</span>
+            <strong>{handoff.stemId}</strong>
+          </div>
+        )}
+        {handoff.amountUnits && (
+          <div className="cp-id-cell">
+            <span className="cp-id-label">Requested price</span>
+            <strong className="cp-mono">
+              {formatAssetAmount(handoff.amountUnits, handoff.assetSymbol)} {handoff.assetSymbol}
+            </strong>
+          </div>
+        )}
+        {handoff.requiredRightsMask !== undefined && (
+          <div className="cp-id-cell">
+            <span className="cp-id-label">Required rights</span>
+            <span>{formatHandoffRights(handoff.requiredRightsMask)}</span>
+          </div>
+        )}
+        {handoff.payee && (
+          <div className="cp-id-cell">
+            <span className="cp-id-label">Payee</span>
+            <code className="cp-wallet-code">{handoff.payee}</code>
+          </div>
+        )}
+        {handoff.privateOffer && (
+          <div className="cp-id-cell">
+            <span className="cp-id-label">Offer type</span>
+            <span>Private negotiated offer</span>
+          </div>
+        )}
+        {handoff.campaignId && (
+          <div className="cp-id-cell">
+            <span className="cp-id-label">Campaign</span>
+            <code className="cp-wallet-code">{handoff.campaignId}</code>
+          </div>
+        )}
+        {handoff.smartAccount && (
+          <div className="cp-id-cell">
+            <span className="cp-id-label">Smart account</span>
+            <code className="cp-wallet-code">{handoff.smartAccount}</code>
+          </div>
+        )}
+        {handoff.procurementId && (
+          <div className="cp-id-cell">
+            <span className="cp-id-label">Procurement</span>
+            <code className="cp-wallet-code">{handoff.procurementId}</code>
+          </div>
+        )}
+      </div>
+      <div className="cp-tools" style={{ marginTop: 12 }}>
+        {!hasWallet && location.protocol !== 'file:' && (
+          <button type="button" className={primary} onClick={onConnect}>
+            <IconWallet size={14} />
+            Connect paying wallet
+          </button>
+        )}
+        <a className={hasWallet ? primary : secondary} href="#studio">
+          Open Studio to sign manually
+        </a>
+        <button type="button" className={secondary} onClick={onDismiss}>
+          Dismiss
+        </button>
+      </div>
+    </section>
+  )
+}
+
+export default function Campaigns({
+  scope,
+  selected,
+  procurement,
+}: {
+  scope: string
+  selected: string | null
+  procurement?: string | null
+}) {
   const { wallet, setPickerOpen } = useWallet()
   const [data, set] = useState<Data>()
   const [error, fail] = useState(false)
@@ -357,6 +487,14 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
   const [filter, setFilter] = useState<'all' | 'orders' | 'drafts'>('all')
   const [revision, refresh] = useState(0)
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000))
+  const [manualReview, setManualReview] = useState<ManualReviewHandoff | null>(() => loadManualReview(procurement))
+  useEffect(() => {
+    setManualReview(loadManualReview(procurement))
+  }, [procurement, selected])
+  const dismissManualReview = () => {
+    clearManualReview()
+    setManualReview(null)
+  }
   useEffect(() => {
     const update = () => refresh((n) => n + 1)
     window.addEventListener('stemproof-mix-saved', update)
@@ -435,12 +573,25 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
     return (
       <>
         {copy && <div className="cp-feedback">{copy}</div>}
+        {manualReview && (!manualReview.campaignId || manualReview.campaignId === current.id) && (
+          <div className="cp-feedback">
+            <ManualReviewCard
+              handoff={manualReview}
+              hasWallet={!!wallet}
+              onConnect={() => setPickerOpen(true)}
+              onDismiss={dismissManualReview}
+            />
+          </div>
+        )}
         <Workspace key={current.id} scope={scope} campaign={current} downloads={data.downloads} />
       </>
     )
   }
 
-  const matchedSpend = wallet ? matches.reduce((sum, c) => sum + payments(c.orders, c.accounts).spent, 0n) : 0n
+  const totals = wallet ? matches.map(c => payments(c.orders, c.accounts)) : []
+  const matchedUsdc = totals.reduce((sum, t) => sum + t.usdc.spent, 0n)
+  const matchedSpend = totals.reduce((sum, t) => sum + t.spent, 0n)
+
 
   return (
     <>
@@ -471,6 +622,17 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
       >
         <p>Group mixes by client brief and track licensing against your budget.</p>
       </StudioHeading>
+
+      {manualReview && (
+        <div className="cp-feedback">
+          <ManualReviewCard
+            handoff={manualReview}
+            hasWallet={!!wallet}
+            onConnect={() => setPickerOpen(true)}
+            onDismiss={dismissManualReview}
+          />
+        </div>
+      )}
 
       {data.groups.length > 0 && !creating && (
         <div className="fc-band cp-bar">
@@ -505,7 +667,8 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
             )}
             <span className="cp-count" role="status">
               {matches.length} {matches.length === 1 ? 'campaign' : 'campaigns'}
-              {wallet && matchedSpend > 0n ? ` · ${formatXlm(matchedSpend)} XLM settled` : ''}
+              {matchedUsdc > 0n && ' · ' + formatAssetWithSymbol(matchedUsdc, 'USDC') + ' settled'}
+                  {wallet && matchedSpend > 0n ? ` · ${formatXlm(matchedSpend)} XLM settled` : ''}
             </span>
           </div>
           {showFilter && (
@@ -595,7 +758,7 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
                   ? c.plan.requirements
                   : h.passkeySpent > 0n ? `${formatXlm(h.passkeySpent)} XLM via passkey · Stellar Testnet`
                   : c.orders.length > 0
-                    ? `${h.payees.size === 1 ? '1 paid wallet' : `${h.payees.size} paid wallets`} · Stellar Testnet`
+                    ? `${h.wallets.size === 1 ? '1 paid wallet' : `${h.wallets.size} paid wallets`} · Stellar Testnet`
                     : h.mixCount > 0
                       ? 'No private requirements saved yet'
                       : 'Add requirements, budget or a mix'
@@ -638,6 +801,7 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
                       <div className="cp-panel-top">
                         {wallet ? (
                           <strong className="cp-panel-amount">
+                            {h.usdc.spent > 0n && <span>{formatAssetWithSymbol(h.usdc.spent, 'USDC')} · </span>}
                             {formatXlm(h.spent)}
                             <span>{h.budget !== undefined ? ` / ${formatXlm(h.budget)} XLM` : ' XLM'}</span>
                           </strong>
@@ -670,8 +834,8 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
                           {h.mixCount === 1 ? '1 mix' : `${h.mixCount} mixes`} ·{' '}
                           {h.passkeySpent > 0n ? 'Passkey payments' : c.orders.length === 1 ? '1 order' : `${c.orders.length} orders`}
                         </span>
-                        {wallet && h.payees.size > 0 && (
-                          <span>{h.payees.size === 1 ? '1 wallet' : `${h.payees.size} wallets`}</span>
+                        {wallet && h.wallets.size > 0 && (
+                          <span>{h.wallets.size === 1 ? '1 wallet' : `${h.wallets.size} wallets`}</span>
                         )}
                       </div>
                     </div>
@@ -700,7 +864,7 @@ export default function Campaigns({ scope, selected }: { scope: string; selected
             <IconInfo size={14} />
             <span>
               Campaign plans stay in this browser’s {scope === 'guest' ? 'guest' : 'account'} workspace. Settled
-              spend includes Studio orders and linked XLM passkey accounts on Stellar Testnet.
+              spend includes Studio orders and passkey accounts. Only XLM counts toward the XLM budget.
             </span>
           </p>
         </>
@@ -734,7 +898,7 @@ function Workspace({
   }, [c.orders.length, c.accounts?.length])
   const { brief, orders, mixes, plan } = c
   const roots = mixes.filter((m) => !m.parent)
-  const { spent, payees, passkeySpent } = payments(orders, c.accounts)
+  const { spent, payees, passkeySpent, usdc, wallets } = payments(orders, c.accounts)
   const budget = safeParseXlm(plan?.budget)
   const overBudget = budget !== undefined && spent > budget
   const purchases = orders.map((o) => ({ o, ...delivery(o, brief, reviews, now / 1000) }))
@@ -770,7 +934,10 @@ function Workspace({
       })),
     ),
   ].sort((a, b) => b.at - a.at)
-  const payeeEntries = Array.from(payees.entries())
+  const payeeEntries = [
+    ...Array.from(payees, ([addr, total]) => ({ addr, total, symbol: 'XLM' as const })),
+    ...Array.from(usdc.payees, ([addr, total]) => ({ addr, total, symbol: 'USDC' as const })),
+  ]
   const wsResetKey = `${c.id}|${view}`
   const mixesPage = usePagination(roots, { defaultPageSize: 10, resetKey: wsResetKey })
   const ordersPage = usePagination(rows, { defaultPageSize: 10, resetKey: wsResetKey })
@@ -946,10 +1113,11 @@ function Workspace({
               <p className="cp-bento-foot">
               {wallet ? passkeySpent > 0n
                 ? `${formatXlm(passkeySpent)} XLM via passkey · ${formatXlm(spent - passkeySpent)} XLM via Studio`
-                : payees.size + ' paid wallets · Stellar Testnet' : 'Expenditure unavailable'}
+                : wallets.size + ' paid wallets · Stellar Testnet' : 'Expenditure unavailable'}
               </p>
             {wallet && c.accounts?.some(a => !a.budgetCheckedAt || now - a.budgetCheckedAt > 120000) &&
               <p className="cp-muted" role="status">Showing saved passkey totals. Checking Stellar Testnet when online.</p>}
+              {wallet && usdc.spent > 0n && <p>{formatAssetWithSymbol(usdc.spent, 'USDC')} settled separately from the XLM budget.</p>}
               {wallet && <PayoutSplit payees={payees} />}
               <div className="cp-tools" style={{ marginTop: 10 }}>
                 <CampaignSmartAccountDialog campaignId={c.id} campaignLabel={brief.label} />
@@ -1107,7 +1275,7 @@ function Workspace({
                         </div>
                         <div className="cp-row-meta">
                           <span className="cp-id-pill">Edition {(o.editionDigest ?? o.txHash).slice(0, 8)}</span>
-                          <span className="cp-mono">{format ? 'Same purchase' : formatXlm(orderTotal) + ' XLM'}</span>
+                          <span className="cp-mono">{format ? 'Same purchase' : formatAssetWithSymbol(orderTotal, assetSymbolFor(o.order.purchase))}</span>
                           <span>{o.ids.length === 1 ? '1 recording' : `${o.ids.length} recordings`}</span>
                         </div>
                       </div>
@@ -1158,16 +1326,16 @@ function Workspace({
             </div>
 
             <section className="cp-console" aria-label="Contributor totals">
-              {!payees.size ? (
+              {!wallets.size ? (
                 <div className="cp-empty-panel">
                   <p>{passkeySpent > 0n ? 'Passkey spending is included in the budget. See Supervisor for individual receipts.' : 'No paid contributors in this view.'}</p>
                 </div>
               ) : (
                 <>
-                {payeesPage.items.map(([addr, total]) => (
-                  <div className="cp-row cp-payee-row" key={addr}>
+                {payeesPage.items.map(({ addr, total, symbol }) => (
+                  <div className="cp-row cp-payee-row" key={symbol + addr}>
                     <code className="cp-wallet-code">{addr}</code>
-                    <strong className="cp-amount-pass">{formatXlm(total)} XLM</strong>
+                    <strong className="cp-amount-pass">{formatAssetWithSymbol(total, symbol)}</strong>
                   </div>
                 ))}
                 <div className="cp-pagination-wrap">
@@ -1202,7 +1370,7 @@ function Workspace({
                       <span className="cp-muted">{o.artists?.[n]}</span>
                     </div>
                     <code className="cp-wallet-code">{i.payee}</code>
-                    <span className="cp-metric cp-amount-mono">{formatXlm(i.price)} XLM</span>
+                    <span className="cp-metric cp-amount-mono">{formatAssetWithSymbol(i.price, assetSymbolFor(o.order.purchase))}</span>
                   </div>
                 ))}
               </article>

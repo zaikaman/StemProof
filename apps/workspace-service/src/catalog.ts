@@ -11,7 +11,7 @@ import { cors } from 'hono/cors'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import * as wasm from '../../../generated/stemproof.js'
-import { TESTNET as net, ARRANGEMENT, ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET as net, CATALOG, ARRANGEMENT, ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
 import { lookup } from '../../../packages/stellar/src/lookup.ts'
 import { consumeVerifiedNonce, mountAuthNonceRoutes, type ChallengeScope } from './authNonce.ts'
 import { mountPermissions } from './permissions.ts'
@@ -599,7 +599,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const contracts = deployment.epoch === ARRANGEMENT.epoch ? [checkout, ARRANGEMENT_ASSETS.checkout] : [checkout]
     const rawStems = await sql<RawStemRow[]>`
       select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",pq_proof as pq,replaces_stem_id as "replacesStemId",created_at as "createdAt",
-        channels, json_strip_nulls(json_build_object('asset',case when deployment_epoch=${ARRANGEMENT_ASSETS.epoch} then settlement_asset end,'payeeMuxId',payee_mux_id,'pqKeyId',pq_key_id,'networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest)) as "grant"
+        channels, json_strip_nulls(json_build_object('asset',case when deployment_epoch=${assets ? profile : ARRANGEMENT_ASSETS.epoch} then settlement_asset end,'payeeMuxId',payee_mux_id,'pqKeyId',pq_key_id,'networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest)) as "grant"
       from catalog_stems
       where checkout_contract = any(${contracts}::text[])
         and network_id=${networkId}
@@ -659,8 +659,8 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const salesPage = parseOptionalPage((k) => c.req.query(k === 'limit' ? 'salesLimit' : 'salesOffset'), 10)
     const { profile, stems } = await musician(account, true)
     const salesContracts =
-      deployment.epoch === ARRANGEMENT.epoch
-        ? [checkout, HISTORICAL_ARRANGEMENT.checkout, ARRANGEMENT_ASSETS.checkout]
+      deployment.epoch === CATALOG.epoch || deployment.epoch === ARRANGEMENT.epoch
+        ? [checkout, HISTORICAL_ARRANGEMENT.checkout, ARRANGEMENT.checkout, ARRANGEMENT_ASSETS.checkout]
         : [checkout]
     const sales = await sql<{ asset: string, payeeMuxId?: string | null, stemId: string, priceStroops: string, txHash: string, ledger: number,
       orderId: string, stemTitle: string, buyerWallet: string, createdAt: Date }[]>`
@@ -853,7 +853,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
       const row = rows.find((r) => r.id === stemIds[i])
       if (!row) return true
       if (assets !== !!p.asset || (row.settlement_asset ?? nativeSac) !== (p.asset ?? nativeSac) ||
-          (row.payee_mux_id ?? null) !== (x.payeeMuxId ?? null) || (row.pq_key_id ?? null) !== (x.pqKeyId ?? null) ||
+          (row.payee_mux_id ?? null) !== (x.payeeMuxId ?? null) || (!(x.allowedFlags & 1024) ? (row.pq_key_id ?? null) !== (x.pqKeyId ?? null) : !!row.pq_key_id && !x.pqKeyId) ||
           (assets && (row.deployment_epoch !== profile || row.payee_wallet !== x.payee))) return true
       if (deployment.privateOffers && (x.allowedFlags & 1024)) {
         return (

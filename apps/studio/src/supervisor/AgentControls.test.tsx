@@ -231,6 +231,10 @@ describe('AgentControls', () => {
     const replaceBtn = await screen.findByRole('button', { name: 'Request replacement' })
     fireEvent.click(replaceBtn)
     await waitFor(() => expect(decSpy).toHaveBeenCalledWith('proc-1', 'request_replacement', '', expect.anything(), fetcher))
+    expect(screen.getAllByText(/No message was sent to the musician/i).length).toBeGreaterThanOrEqual(1)
+    expect(await screen.findByText(/Manual follow-up required/i)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss follow-up' }))
+    expect(screen.queryByText(/Manual follow-up required/i)).toBeNull()
   })
 
   it('handles 401/error states and renders pause/limit controls cleanly', async () => {

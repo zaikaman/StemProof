@@ -24,16 +24,20 @@ import {
 } from '@stemproof/ui'
 import type { PayoutWallet } from '@stemproof/stellar'
 import { arrangementInputs } from '@stemproof/generated/stemproof.js'
-import { ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
+import { CATALOG as ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
 import { privateLicense, type Permission, type Proposal } from '../../../../packages/stellar/src/permission'
 import { briefFor } from '../../../../packages/stellar/src/compliance'
 import { authorize, download, enc, hex, requestWithMeta, type Dashboard } from './api'
 import { editRights, requiredEdits, type Listing, applyPermission } from './arrangement'
 import { pack, type Session } from '../audio/arrange'
 import { randomId } from '../orders/project'
-import { formatXlm, parseXlm } from '../orders/money'
+import { assetSymbolFor, musicianAddress } from './rules'
+import { formatAssetWithSymbol, formatXlm, parseXlm } from '../orders/money'
 import type { Licensing } from '../timeline/projects'
 import { resolveCheckoutBrief } from './brief'
+import { signBoundEvidence, getActivePqKey } from './pqSigning'
+import { useSignatureUnlock } from './useSignatureUnlock'
+import { PQ_CTX_PRIVATE_GRANT } from '../../../../packages/stellar/src/pqKeys'
 import { PqKeyBadge } from './PqKeyStatus'
 import './permissions.css'
 
@@ -358,6 +362,7 @@ function Inbox({
   validateScope?: (row: Permission) => void
 }) {
   const { busy, run, feedback } = useAction()
+  const { unlock, dialog } = useSignatureUnlock()
   const [items, setItems] = useState<(Permission & { sealed: SealedRequest })[]>()
   const [enabled, setEnabled] = useState(false)
   useEffect(() => {
@@ -395,8 +400,9 @@ function Inbox({
         const listing = stem ?? rows?.find((s) => s.id === entry.stemId)
         if (!listing || !device) continue
         try {
-          const chat = await channel(device, entry.buyer, listing.grant.payee, entry)
+          const chat = await channel(device, entry.buyer, musicianAddress(listing.grant), entry)
           const request = await chat.read(entry)
+          if (request.proposal.hybrid) throw Error('Unexpected signature in unsigned request.')
           privateLicense(listing.grant, request, entry.buyer, request.proposal)
           const response = entry.response && (await chat.readReply(entry.id, entry, entry.response))
           if (
@@ -452,6 +458,7 @@ function Inbox({
   )
   return (
     <div className={title ? 'perm-inbox-console' : 'perm-inbox-inline'}>
+      {dialog}
       {title ? (
         <div className="perm-console-head">
           <div className="perm-console-title">
@@ -498,11 +505,19 @@ function Inbox({
             async function reply(proposal?: Proposal) {
               let offer = null
               if (proposal) {
-                const { digest } = privateLicense(recording!.grant, row, row.buyer, proposal)
+                const grant = recording!.grant
+                const active = grant.asset && !proposal.confidentialMode ? await getActivePqKey(wallet.account) : undefined
+                if (!proposal.confidentialMode && grant.pqKeyId && !active)
+                  throw Error('Restore your ML-DSA-44 key before signing these terms.')
+                const { digest } = privateLicense(grant, row, row.buyer, proposal, undefined, active?.keyId)
+                if (active) {
+                  const proof = await signBoundEvidence(wallet, active, digest, PQ_CTX_PRIVATE_GRANT, grant.checkout, unlock)
+                  proposal = { ...proposal, hybrid: { ...proof, keyId: active.keyId } }
+                }
                 const signature = await wallet.signApproval('sign permission', digest)
                 privateLicense(recording!.grant, row, row.buyer, proposal, signature)
                 const chat = await channel(await deviceKey(wallet), row.buyer, wallet.account, row.sealed)
-                const countered = Object.entries(proposal).some(([k, v]) =>
+                const countered = Object.entries(proposal).filter(([k]) => k !== 'hybrid').some(([k, v]) =>
                   k === 'confidentialMode'
                     ? !!v !== !!row.proposal.confidentialMode
                     : v !== row.proposal[k as keyof Proposal],
@@ -510,6 +525,7 @@ function Inbox({
                 offer = {
                   proposal: await chat.reply(row.id, row.sealed, proposal, digest, countered),
                   signature,
+                  ...(proposal.hybrid && { pqSig: proposal.hybrid.pqSig, pqKeyId: proposal.hybrid.keyId }),
                 }
               }
               const { data: replyData } = await send(wallet, 'license_reply', { id: row.id, offer })
@@ -536,7 +552,7 @@ function Inbox({
                     <Scope row={row} />
                     <div className="perm-current-price">
                       <span className="perm-cell-key">Current catalog price</span>
-                      <strong>{formatXlm(recording.grant.minPrice)} XLM</strong>
+                      <strong>{formatAssetWithSymbol(recording.grant.minPrice, assetSymbolFor(recording.grant))}</strong>
                       <PqKeyBadge owner={wallet.account} compact roleLabel="Hybrid PQ" />
                     </div>
                   </div>
@@ -555,6 +571,7 @@ function Inbox({
                             <IconShieldCheck size={15} />
                           </div>
                           <Offer proposal={row.response} />
+                          <span>{row.response.hybrid ? 'Ed25519 + ML-DSA-44' : 'Ed25519'}</span>
                         </>
                       )}
                       {stem && row.response?.confidentialMode && (
@@ -658,6 +675,10 @@ export function RequestPermission({
   const scope = licensing.brief ?? licensing.ids
   const label = licensing.brief?.label ?? licensing.client.trim() + ' / ' + licensing.campaign.trim()
   const scopeId = scope && scope.campaignId + scope.recipientId
+  if (assetSymbolFor(stem.grant) === 'USDC' || stem.grant.payeeMuxId != null) {
+    return <p className="perm-sub">Current price · {formatAssetWithSymbol(stem.grant.minPrice, assetSymbolFor(stem.grant))}.
+      Private offers require XLM and a direct musician payout. Use the published terms for this recording.</p>
+  }
   return (
     <details
       className="perm-inline-disclosure"
@@ -768,7 +789,7 @@ export function RequestPermission({
                         proposal,
                       }
                       privateLicense(stem.grant, request, wallet.account, proposal)
-                      const artist = stem.grant.payee
+                      const artist = musicianAddress(stem.grant)
                       const artistKey = await recipientKey(artist)
                       const device = await deviceKey(wallet, true)
                       const chat = await channel(device, wallet.account, artist, {

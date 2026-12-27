@@ -34,8 +34,20 @@ pub fn order(raw: &[u8]) -> Result<Vec<u8>, BindingError> {
 
 #[wasm_bindgen(js_name=privateGrantDigest)]
 pub fn private_digest(raw: &[u8]) -> Result<Vec<u8>, BindingError> {
-    let p: LicenseOrder = record(raw)?;
+    let mut p: LicenseOrder = record(raw)?;
+    // A private grant is digested before its signature exists. Validate its
+    // unsigned shape, then include the key ID in the digest being signed.
+    let pending = p.items.first_mut().and_then(|x| {
+        if x.pq_sig.is_none() && p.asset.is_some() {
+            x.pq_key_id.take()
+        } else {
+            None
+        }
+    });
     grant::public(&p)?;
+    if let Some(id) = pending {
+        p.items[0].pq_key_id = Some(id);
+    }
     if p.items.len() != 1 || p.items[0].allowed_flags & 1024 == 0 {
         return Err("INVALID_GRANT".into());
     }

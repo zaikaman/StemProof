@@ -15,6 +15,7 @@ export type SavedMarketplace = {
   bpmMinInput: string
   bpmMaxInput: string
   keyFilter: string
+  assetFilter: 'ALL' | 'XLM' | 'USDC'
   priceMaxInput: string
   requiredFlags: number
   queryInput: string
@@ -26,7 +27,7 @@ export type SavedMarketplace = {
 export function readMarketplaceState(): SavedMarketplace {
   const empty: SavedMarketplace = {
     expanded: false, view: 'all', sort: 'catalog', channelFilter: null, genreFilter: '', pack: '',
-    bpmMinInput: '', bpmMaxInput: '', keyFilter: '', priceMaxInput: '', requiredFlags: 0,
+    bpmMinInput: '', bpmMaxInput: '', keyFilter: '', assetFilter: 'ALL', priceMaxInput: '', requiredFlags: 0,
     queryInput: '', activeCollectionId: '', page: 1, pageSize: 12,
   }
   try {
@@ -48,6 +49,7 @@ export function readMarketplaceState(): SavedMarketplace {
       bpmMinInput: text('bpmMinInput'),
       bpmMaxInput: text('bpmMaxInput'),
       keyFilter: text('keyFilter'),
+      assetFilter: record.assetFilter === 'USDC' || record.assetFilter === 'XLM' ? record.assetFilter : 'ALL',
       priceMaxInput: text('priceMaxInput'),
       requiredFlags: typeof record.requiredFlags === 'number' && Number.isInteger(record.requiredFlags)
         ? Math.max(0, Math.min(1023, record.requiredFlags))

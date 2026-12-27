@@ -41,7 +41,7 @@ vi.mock('../../receipt-service/src/worker.ts', () => ({ workOnce: vi.fn(async ()
 vi.mock('../../receipt-service/src/capture.ts', () => ({ capture: vi.fn() }))
 vi.mock('../../receipt-service/src/archive.ts', () => ({ archive: vi.fn() }))
 import { refreshVectors, vectors } from './vectors.ts'
-import { ARRANGEMENT, TESTNET } from '../../../packages/stellar/src/deployment.ts'
+import { ARRANGEMENT, CATALOG, TESTNET } from '../../../packages/stellar/src/deployment.ts'
 import { revision, processing } from '../../studio/src/supervisor/clap.ts'
 import { Refused } from './planner.ts'
 import { LEASE_MS } from '../../receipt-service/src/store.ts'
@@ -789,7 +789,7 @@ test('vector refresh validates audio, stores embeddings, ignores failures and li
       min_price_stroops,allowed_flags,valid_from,valid_until,agreement_text,agreement_digest,grant_signature,network_id,
       checkout_contract,object_key,seeded,preview_object_key,preview_sha256,channels,active,bpm)
       values(${stemId},0,'T','A','m','p',${'d'.repeat(64)},100,100,1,${now - 10},${now + 3600},'a',${'e'.repeat(64)},
-      ${'g'.repeat(64)},${ARRANGEMENT.networkId},${ARRANGEMENT.checkout},${'catalog/' + stemId + '.wav'},false,
+      ${'g'.repeat(64)},${CATALOG.networkId},${CATALOG.checkout},${'catalog/' + stemId + '.wav'},false,
       ${key},${checksum},2,true,120)`
 
     const validVector = Array.from({ length: 512 }, (_, i) => (i === 0 ? 1 : 0))

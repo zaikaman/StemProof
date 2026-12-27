@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { initSync } from '@stemproof/generated/stemproof.js'
 import type { PayoutWallet } from '@stemproof/stellar'
-import { ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
+import { CATALOG as ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
 import {
   EMPTY_PAYLOAD_DIGEST,
   assertListed,

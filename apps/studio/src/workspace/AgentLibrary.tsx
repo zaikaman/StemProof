@@ -35,6 +35,8 @@ async function original(stem: AgentStem, fetcher: AgentFetch) {
   } } }
 }
 
+import { recoverPayments } from '../supervisor/paymentRecovery'
+
 export default function AgentLibrary({ wallet, fetcher, onCount }: {
   wallet: string; fetcher: AgentFetch; onCount: (count: number) => void
 }) {
@@ -50,6 +52,9 @@ export default function AgentLibrary({ wallet, fetcher, onCount }: {
     async function update() {
       try {
         const plans = await db.agentMixes.where('wallet').equals(wallet).toArray()
+        await recoverPayments(wallet, fetcher, signal).catch(e => {
+          if (!signal.aborted) report(e instanceof Error ? e.message : 'Check the previous payment before paying again.')
+        })
         const stems = await loadStems(fetcher, signal)
         if (signal.aborted) return
         show(groupPurchases(plans, stems))

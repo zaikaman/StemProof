@@ -1,6 +1,6 @@
 import type postgres from 'postgres'
 import { createHash } from 'node:crypto'
-import { ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
+import { CATALOG as ARRANGEMENT } from '../../../packages/stellar/src/deployment.ts'
 import { revision, processing, valid } from '../../studio/src/supervisor/clap.ts'
 import type { Storage } from './catalog.ts'
 

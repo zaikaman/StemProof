@@ -17,6 +17,7 @@ import { formatAssetAmount, parseAssetAmount } from '../orders/money'
 import { useWallet } from '../wallet/WalletContext'
 import { autoSyncAgentSession } from '../workspace/smartAccountSync'
 import { hasDelegateKey } from '../../../../packages/stellar/src/delegateKeystore'
+import { saveManualReview, type ManualReviewHandoff } from './manualReview'
 import {
   AgentHttpError,
   fetchAgentBudget,
@@ -126,7 +127,7 @@ function extractFindings(record: ProcurementRecord): ReviewFinding[] {
 export interface AgentControlsProps {
   onActiveSessionChange?: ((session: AgentSessionRecord | undefined) => void) | undefined
   onAssetSymbolChange?: ((symbol: 'XLM' | 'USDC') => void) | undefined
-  onReviewManual?: (() => void) | undefined
+  onReviewManual?: ((handoff: ManualReviewHandoff) => void) | undefined
   agentFetch?: AgentFetch | undefined
   escalation?: HumanApprovalRequiredError | null | undefined
   onDismissEscalation?: (() => void) | undefined
@@ -185,6 +186,13 @@ export function AgentControls({
   const [selectedEscalation, setSelectedEscalation] = useState<HumanApprovalRequiredError | null>(null)
   const [decisionNote, setDecisionNote] = useState('')
   const [decisionBusy, setDecisionBusy] = useState(false)
+  const [manualFollowUp, setManualFollowUp] = useState<{
+    procurementId: string
+    stemId: string
+    payee: string | null
+    txHash: string | null
+    note: string
+  } | null>(null)
   const [checkingReceiptId, setCheckingReceiptId] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState('')
 
@@ -480,11 +488,21 @@ export function AgentControls({
             : item,
         ),
       )
-      setStatusMessage(
-        decision === 'hold'
-          ? 'Procurement held in quarantine.'
-          : 'Replacement requested and procurement refused.',
-      )
+      if (decision === 'hold') {
+        setStatusMessage('Procurement held in quarantine.')
+        setManualFollowUp(null)
+      } else {
+        setStatusMessage(
+          'Procurement marked refused and note saved. No message was sent to the musician. Contact the payee manually or choose a replacement recording; settled spend remains counted.',
+        )
+        setManualFollowUp({
+          procurementId: record.procurementId,
+          stemId: displayStemName(record.stemId, record.procurementId),
+          payee: record.payee ?? null,
+          txHash: record.txHash ?? null,
+          note: res.resolutionNote ?? decisionNote.trim(),
+        })
+      }
       setDecisionNote('')
       setDrawerRecord(null)
     } catch (err) {
@@ -685,6 +703,27 @@ export function AgentControls({
         <p className="sv-status" role="status">
           {statusMessage}
         </p>
+      )}
+      {manualFollowUp && (
+        <div className="sv-agent-warn" role="status">
+          <IconAlert size={13} />
+          <div>
+            <strong>Manual follow-up required · {manualFollowUp.stemId}</strong>
+            <p>
+              No message was sent to the musician.{' '}
+              {manualFollowUp.payee ? `Payee: ${manualFollowUp.payee}. ` : ''}
+              {manualFollowUp.txHash ? `Tx: ${manualFollowUp.txHash}. ` : ''}
+              {manualFollowUp.note ? `Saved note: ${manualFollowUp.note}` : ''}
+            </p>
+            <button
+              type="button"
+              className="fc-btn fc-btn-secondary fc-btn-sm"
+              onClick={() => setManualFollowUp(null)}
+            >
+              Dismiss follow-up
+            </button>
+          </div>
+        </div>
       )}
       {budgetError && (
         <p className="sv-agent-warn" role="status">
@@ -986,8 +1025,33 @@ export function AgentControls({
                     type="button"
                     className="fc-btn fc-btn-primary fc-btn-sm"
                     onClick={() => {
-                      dismissEscalation()
-                      onReviewManual?.()
+                      const escalationToHandOff = activeEscalation
+                      const smartAccountId = activeSession?.smartAccount
+                      const handoffBase: ManualReviewHandoff = {
+                        ...(escalationToHandOff.procurementId ? { procurementId: escalationToHandOff.procurementId } : {}),
+                        reason: escalationToHandOff.reason,
+                        message: escalationToHandOff.message,
+                        ...(escalationToHandOff.stemId ? { stemId: escalationToHandOff.stemId } : {}),
+                        ...(escalationToHandOff.asset ? { asset: escalationToHandOff.asset } : {}),
+                        assetSymbol,
+                        ...(escalationToHandOff.amountUnits ? { amountUnits: escalationToHandOff.amountUnits } : {}),
+                        ...(escalationToHandOff.remainingCapUnits ? { remainingCapUnits: escalationToHandOff.remainingCapUnits } : {}),
+                        ...(escalationToHandOff.payee ? { payee: escalationToHandOff.payee } : {}),
+                        ...(escalationToHandOff.requiredRightsMask !== undefined ? { requiredRightsMask: escalationToHandOff.requiredRightsMask } : {}),
+                        ...(escalationToHandOff.privateOffer !== undefined ? { privateOffer: escalationToHandOff.privateOffer } : {}),
+                        ...(smartAccountId ? { smartAccount: smartAccountId } : {}),
+                        savedAt: new Date().toISOString(),
+                      }
+                      void (async () => {
+                        const acct = smartAccountId ? await db.smartAccounts.get(smartAccountId).catch(() => undefined) : undefined
+                        const handoff: ManualReviewHandoff = {
+                          ...handoffBase,
+                          ...(acct?.campaignId ? { campaignId: acct.campaignId } : {}),
+                        }
+                        saveManualReview(handoff)
+                        dismissEscalation()
+                        onReviewManual?.(handoff)
+                      })()
                     }}
                   >
                     Review and sign manually

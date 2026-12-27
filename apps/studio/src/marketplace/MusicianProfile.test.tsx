@@ -144,4 +144,26 @@ describe('MusicianProfile', () => {
     expect(mocks.onClose).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('button', { name: /Add to Studio/ })).toBeTruthy()
   })
+
+  it('formats USDC listing prices with USDC instead of XLM', async () => {
+    mocks.request.mockResolvedValueOnce({
+      ...profile,
+      stems: [
+        stem('stem-2', {
+          grant: {
+            minPrice: '25000000',
+            allowedFlags: 28,
+            validUntil: '2100000000',
+            slot: 0,
+            source: 'source-2',
+            payee: 'GPAYEE',
+            asset: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
+          },
+        }),
+      ],
+    })
+    renderProfile()
+    expect(await screen.findByText('2.5 USDC')).toBeTruthy()
+    expect(screen.queryByText('2.5 XLM')).toBeNull()
+  })
 })

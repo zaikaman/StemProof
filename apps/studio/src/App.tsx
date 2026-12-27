@@ -101,7 +101,7 @@ function StudioAppShell({ scope, status, compact }: { scope: string; status: Rea
             {error && <p role="alert">{error}</p>}
 
             {view === 'campaigns' && <Suspense fallback={<PageSkeleton variant="projects" label="Opening campaigns…" />}>
-              <Campaigns scope={scope} key={wallet?.account} selected={params.get('id')} />
+              <Campaigns scope={scope} key={wallet?.account} selected={params.get('id')} procurement={params.get('procurement')} />
             </Suspense>}
             {view === 'projects' && <Suspense fallback={<PageSkeleton variant="projects" label="Opening projects…" />}>
               <Projects onArchive={id => {

@@ -1,3 +1,4 @@
+import { arrangementSeeds } from '../../../../apps/workspace-service/src/catalogSeeds'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { initSync, importRecording } from '@stemproof/generated/stemproof.js'
@@ -9,7 +10,7 @@ import { quoteMix } from './agentMix'
 import { features, similarity, valid } from './clap'
 
 initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
-const base = JSON.parse(readFileSync('fixtures/arrangement-catalog.json', 'utf8'))
+const base = arrangementSeeds().slice(0, 4)
 const recordings = base
   .slice(0, 3)
   .map((row: Listing & { audio: string }) => {
@@ -132,7 +133,7 @@ test('centered CLAP features and normalized cosine inputs', () => {
 })
 
 test('style requests find aligned, signed recordings in the complete Marketplace', () => {
-  const additions = JSON.parse(readFileSync('fixtures/arrangement-catalog-additions.json', 'utf8'))
+  const additions = arrangementSeeds().slice(4)
   const catalog = [...base.map((row: Listing) => ({ ...row, bpm: 120, musicalKey: 'D minor', tags: ['Pack: First Session', row.title] })), ...additions].map((row: Listing & { audio: string }) => {
     const { frames, channels, digest } = JSON.parse(importRecording(readFileSync('fixtures/' + row.audio)))
     return { ...row, frames, channels, id: digest }

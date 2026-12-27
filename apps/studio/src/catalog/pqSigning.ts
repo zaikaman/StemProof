@@ -7,6 +7,7 @@ import { StrKey } from '@stemproof/stellar'
 import { ARRANGEMENT_V4_PQ } from '../../../../packages/stellar/src/deployment'
 import {
   PQ_CTX_EDITION,
+  formatWalletPqBindText,
   PQ_CTX_POP,
   PQ_CTX_PRIVATE_GRANT,
   PQ_CTX_STANDING_GRANT,
@@ -105,4 +106,20 @@ export function bytesToBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(i, Math.min(bytes.length, i + 0x8000)))
   }
   return btoa(binary)
+}
+
+export async function signBoundEvidence(
+  wallet: import('@stemproof/stellar').PayoutWallet,
+  key: PqKeyRecord,
+  digest: string,
+  context: typeof PQ_CTX_EDITION | typeof PQ_CTX_PRIVATE_GRANT,
+  checkout: string,
+  unlock: (label: string) => Promise<string>,
+) {
+  const passphrase = await unlock(context === PQ_CTX_EDITION ? 'this edition' : 'the private license')
+  const signed = await signWithActivePqKey(key.owner, hexToBytes(digest), context, passphrase)
+  if (wallet.account !== key.owner || signed.pqKeyId !== key.keyId) throw Error('Wallet or signing key changed.')
+  const binding = await pqBindDigestHex(key.owner, key.keyId, key.networkId, checkout)
+  const walletPqBindingSig = await wallet.signMessage(formatWalletPqBindText(binding))
+  return { publicKey: bytesToHex(key.publicKey), walletPqBindingSig, pqSig: signed.pqSigHex }
 }

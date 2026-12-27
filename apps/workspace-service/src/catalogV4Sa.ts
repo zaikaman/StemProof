@@ -1,9 +1,6 @@
-import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { Keypair } from '@stellar/stellar-sdk'
 import * as wasm from '../../../generated/stemproof.js'
-import { ARRANGEMENT_V4_SA } from '../../../packages/stellar/src/deployment.ts'
-import { assetGrantDigest, verifyAssetGrant } from '../../../packages/stellar/src/assetDigest.ts'
+import { verifyAssetGrant } from '../../../packages/stellar/src/assetDigest.ts'
 
 import { arrangementSeeds } from './catalogSeeds.ts'
 
@@ -51,19 +48,23 @@ type Seed = {
   title: string
   artistName: string
   audio: string
-  grant: { source: string; minPrice: string; allowedFlags: number }
+  grant: Omit<V4SaOffering['grant'], 'slot'>
+  agreement: string
+  grantSignature: string
 }
 
-/**
- * Generates fresh ephemeral Testnet demo musician keys in memory (zero hardcoded
- * secrets) and signs real `StemProof/v4/standing_grant` SEP-53 grants bound to
- * the live `v4-sa` checkout contract (`CDEJU4UD...`).
- */
+// Before catalog consolidation, Supervisor issued these precise demo terms.
+// Accept them for certified historical purchases only, never for new quotes.
+export function matchesCatalogAgreement(item: V4SaOffering, digest: string) {
+  if (item.grant.agreementDigest === digest) return true
+  const previous = `Controlled Testnet demonstration license for "${item.title}" by ${item.artistName}. ` +
+    'Authorizes delegated campaign smart-account settlement and offline verification.'
+  return Buffer.from(wasm.agreementDigest(previous)).toString('hex') === digest
+}
+
+/** Supervisor and Studio must quote the same signed license across restarts. */
 export function createV4SaCatalog(): V4SaCatalog {
   ensureWasm()
-  const nowSec = Math.floor(Date.now() / 1000)
-  const validFrom = String(nowSec - 600)
-  const validUntil = String(nowSec + 86_400 * 365)
   const wavPaths = new Map<string, URL>()
   const items: V4SaOffering[] = []
 
@@ -77,34 +78,10 @@ export function createV4SaCatalog(): V4SaCatalog {
       channels: number
     }
     if (digest !== spec.grant.source) throw Error('Catalog WAV does not match signed recording')
-    const musicianKp = Keypair.random()
-    const musicianHex = Buffer.from(musicianKp.rawPublicKey()).toString('hex')
-    const payee = musicianKp.publicKey()
-    const agreement =
-      `Controlled Testnet demonstration license for "${spec.title}" by ${spec.artistName}. ` +
-      `Authorizes delegated campaign smart-account settlement and offline verification.`
-    const agreementDigest = Buffer.from(wasm.agreementDigest(agreement)).toString('hex')
-    const grant = {
-      networkId: ARRANGEMENT_V4_SA.networkId,
-      checkout: ARRANGEMENT_V4_SA.checkout,
-      nativeSac: ARRANGEMENT_V4_SA.nativeSac,
-      asset: ARRANGEMENT_V4_SA.nativeSac,
-      slot: 0,
-      musician: musicianHex,
-      payee,
-      source: digest,
-      minPrice: spec.grant.minPrice,
-      allowedFlags: spec.grant.allowedFlags & 1023,
-      useCode: 1 as const,
-      validFrom,
-      validUntil,
-      agreementDigest,
-    }
-    const rawDigest = assetGrantDigest(grant)
-    const msgHash = createHash('sha256')
-      .update('Stellar Signed Message:\nStemProof: publish stem\n' + rawDigest.toString('hex'))
-      .digest()
-    const sig = Buffer.from(musicianKp.sign(msgHash)).toString('hex')
+    const { agreement, grantSignature: sig } = spec
+    const grant = { ...spec.grant, slot: 0 }
+    if (Buffer.from(wasm.agreementDigest(agreement)).toString('hex') !== grant.agreementDigest)
+      throw Error('Catalog terms do not match the license')
     if (!verifyAssetGrant(grant, sig)) {
       throw new Error(`Generated v4-sa grant failed self-verification for ${spec.title}.`)
     }

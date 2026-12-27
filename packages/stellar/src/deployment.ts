@@ -71,6 +71,10 @@ export const ARRANGEMENT_V4_SA = Object.freeze({
   smartAccountPayer: true,
 })
 
+// One public catalog for wallet and delegated purchases. The single-recording
+// confidential deployments are settlement modes for separately approved offers.
+export const CATALOG = ARRANGEMENT_V4_SA
+
 export const confidentialProfile = Object.freeze({
   ...ARRANGEMENT_V4_PQ,
   firstLedger: 6456311,

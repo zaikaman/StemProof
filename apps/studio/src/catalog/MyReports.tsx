@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pagination, StatusBadge, usePagination } from '@stemproof/ui'
-import { ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
+import { CATALOG as ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
 import { authorize, enc, hex, request } from './api'
 import { useWallet } from '../wallet/WalletContext'
 import '../dashboard/dashboard.css'

@@ -3,7 +3,7 @@ import { gzipSync } from 'node:zlib'
 import { join } from 'node:path'
 import { hash } from 'node:crypto'
 import { arrangementSeeds, validateRecording } from '../apps/workspace-service/src/catalog.ts'
-import { ARRANGEMENT } from '../packages/stellar/src/deployment.ts'
+import { CATALOG as ARRANGEMENT } from '../packages/stellar/src/deployment.ts'
 import { importRecording } from '../generated/stemproof.js'
 
 // Package only the scanned browser outputs. Reuse the original WAVs and

@@ -1,3 +1,5 @@
+import { assetSymbolFor } from '../catalog/rules'
+import type { AssetSymbol } from '../orders/money'
 import type { ProducerReview } from '@stemproof/ui'
 import type { Saved } from '../catalog/arrangement'
 import type { Brief, BriefIds } from '../catalog/brief'
@@ -13,7 +15,7 @@ export type Campaign = {
   plan?: Plan
   mixes: Stored[]
   orders: Saved[]
-  accounts?: { contractId: string; spent: string; budgetCap: string; budgetCheckedAt?: number }[]
+  accounts?: { assetSymbol?: AssetSymbol; contractId: string; spent: string; budgetCap: string; budgetCheckedAt?: number }[]
 }
 
 export function groupCampaigns(plans: Plan[], mixes: Stored[], orders: Saved[]) {
@@ -37,18 +39,26 @@ export function groupCampaigns(plans: Plan[], mixes: Stored[], orders: Saved[]) 
 }
 
 export function payments(orders: Saved[], accounts: Campaign['accounts'] = []) {
-  const payees = new Map<string, bigint>()
-  const passkeySpent = accounts.reduce((sum, a) => sum + BigInt(a.spent), 0n)
-  let spent = passkeySpent
+  const split = {
+    XLM: { spent: 0n, passkeySpent: 0n, payees: new Map<string, bigint>() },
+    USDC: { spent: 0n, passkeySpent: 0n, payees: new Map<string, bigint>() },
+  }
+  for (const account of accounts) {
+    const total = split[account.assetSymbol ?? 'XLM']
+    total.passkeySpent += BigInt(account.spent)
+    total.spent += BigInt(account.spent)
+  }
   for (const o of orders) {
     if (o.state !== 'settled' || accounts.some(a => a.contractId === o.account)) continue
+    const total = split[assetSymbolFor(o.order.purchase)]
     for (const { payee, price } of o.order.purchase.items) {
       if (payee === o.account || !BigInt(price)) continue
-      spent += BigInt(price)
-      payees.set(payee, (payees.get(payee) ?? 0n) + BigInt(price))
+      total.spent += BigInt(price)
+      total.payees.set(payee, (total.payees.get(payee) ?? 0n) + BigInt(price))
     }
   }
-  return { spent, payees, passkeySpent }
+  const wallets = new Set([...split.XLM.payees.keys(), ...split.USDC.payees.keys()])
+  return { ...split.XLM, usdc: split.USDC, wallets }
 }
 
 export function delivery(o: Saved, brief: Brief, reviews: ProducerReview[] | undefined, now: number) {

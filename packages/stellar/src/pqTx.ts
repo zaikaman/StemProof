@@ -63,6 +63,11 @@ export interface RegisterPqKeyResult {
 }
 
 function exactBytes(hex: string, length: number, label: string): Buffer {
+  if ((length === PQ_PUBLIC_KEY_BYTES || length === PQ_SIGNATURE_BYTES) && hex.startsWith('b64:')) {
+    const bytes = Buffer.from(hex.slice(4), 'base64')
+    if (bytes.length !== length || 'b64:' + bytes.toString('base64') !== hex) throw Error('Invalid ' + label)
+    return bytes
+  }
   if (!/^[a-f0-9]+$/i.test(hex) || hex.length !== length * 2) {
     throw new Error(`Invalid ${label} length.`)
   }

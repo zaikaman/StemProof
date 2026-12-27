@@ -23,7 +23,8 @@ import {
   issue,
   type MusicianProfileData as Profile,
 } from '../catalog/api'
-import { formatXlm } from '../orders/money'
+import { assetSymbolFor } from '../catalog/rules'
+import { formatAssetWithSymbol } from '../orders/money'
 import type { AuditionController } from './useAudition'
 
 import { type Listing as Stem, editRights, packName, validateListing } from '../catalog/arrangement'
@@ -215,8 +216,8 @@ export function MusicianProfile({
                                   {previewOnly
                                     ? 'Not for sale'
                                     : self
-                                      ? '0 XLM (Your stem)'
-                                      : `${formatXlm(stem.grant.minPrice)} XLM`}
+                                      ? `0 ${assetSymbolFor(stem.grant)} (Your stem)`
+                                      : formatAssetWithSymbol(stem.grant.minPrice, assetSymbolFor(stem.grant))}
                                 </span>
                               </div>
                               <details className="mp-rights">

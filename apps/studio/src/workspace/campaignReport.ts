@@ -15,7 +15,7 @@ export function safeParseXlm(value?: string): bigint | undefined {
 export function campaignHealth(c: Campaign, hasWallet: boolean, nowSec: number) {
   const roots = c.mixes.filter((m) => !m.parent)
   const activeMixes = roots.filter((m) => !m.archivedAt)
-  const { spent, payees, passkeySpent } = payments(c.orders, c.accounts)
+  const { spent, payees, passkeySpent, usdc, wallets } = payments(c.orders, c.accounts)
   const budget = safeParseXlm(c.plan?.budget)
   const overBudget = hasWallet && budget !== undefined && spent > budget
   const settledOrders = c.orders.filter((o) => o.state === 'settled')
@@ -48,7 +48,7 @@ export function campaignHealth(c: Campaign, hasWallet: boolean, nowSec: number) 
   } else if (hasWallet && settledOrders.length > 0) {
     rail = 'pass'
     badge = { tone: 'pass', label: 'Licensed' }
-  } else if (passkeySpent > 0n) {
+  } else if (passkeySpent > 0n || usdc.passkeySpent > 0n) {
     badge = { tone: 'neutral', label: 'Passkey spend' }
   } else if (activeMixes.length > 0) {
     badge = { tone: 'neutral', label: 'In progress' }
@@ -61,6 +61,8 @@ export function campaignHealth(c: Campaign, hasWallet: boolean, nowSec: number) 
     activeMixCount: activeMixes.length,
     spent,
     passkeySpent,
+    usdc,
+    wallets,
     payees,
     budget,
     overBudget,
@@ -86,6 +88,7 @@ export function campaignReport(
     ...(accounts?.length && { campaignAccounts: accounts }),
     brief,
     spentStroops: String(spent),
+    spentByAssetUnits: { XLM: String(spent), USDC: String(payments(orders, accounts).usdc.spent) },
     activity: events,
     purchases: orders.map((o) => ({
       txHash: o.txHash,

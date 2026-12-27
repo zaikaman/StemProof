@@ -71,7 +71,7 @@ test('confidential Testnet checkout receipt, scoped auditor opening and offline 
 })
 
 import { Keypair } from '../../packages/stellar/src/index'
-import { ARRANGEMENT } from '../../packages/stellar/src/deployment'
+import { CATALOG as ARRANGEMENT } from '../../packages/stellar/src/deployment'
 import { dashboardCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
 import { catalog } from '../../apps/workspace-service/src/catalog'
@@ -110,6 +110,7 @@ async function privateCheckout(
       networkId,
       checkout,
       nativeSac,
+      asset: nativeSac,
       musician: hex(signer.rawPublicKey()),
       payee: signer.publicKey(),
       source: JSON.parse(wasm.importRecording(wav)).digest,

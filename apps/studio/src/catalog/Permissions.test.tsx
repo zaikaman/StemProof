@@ -358,6 +358,47 @@ describe('Permissions', () => {
     fireEvent.submit(form)
     await screen.findByText('Wallet refused')
   })
+
+  it('disables private offers for USDC and W-routed listings with formatted currency before entry', () => {
+    const usdcListing = {
+      ...listing,
+      grant: {
+        ...listing.grant,
+        minPrice: '25000000',
+        asset: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
+      },
+    }
+    const { rerender } = render(
+      <RequestPermission
+        wallet={wallet}
+        stem={usdcListing as never}
+        session={{ sources: [], tracks: [], clips: [] } as never}
+        index={0}
+        licensing={{ client: 'Client', campaign: 'Campaign', ids: { campaignId: 'a'.repeat(64), recipientId: 'b'.repeat(64) } } as never}
+        apply={vi.fn()}
+        applied={false}
+        expanded
+      />,
+    )
+    expect(screen.getByText(/2\.5 USDC/)).toBeTruthy()
+    expect(screen.getByText(/Private offers require XLM and a direct musician payout/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull()
+
+    rerender(
+      <RequestPermission
+        wallet={wallet}
+        stem={{ ...listing, grant: { ...listing.grant, minPrice: '25000000', payeeMuxId: '70001' } } as never}
+        session={{ sources: [], tracks: [], clips: [] } as never}
+        index={0}
+        licensing={{ client: 'Client', campaign: 'Campaign', ids: { campaignId: 'a'.repeat(64), recipientId: 'b'.repeat(64) } } as never}
+        apply={vi.fn()}
+        applied={false}
+        expanded
+      />,
+    )
+    expect(screen.getByText(/2\.5 XLM/)).toBeTruthy()
+    expect(screen.getByText(/Private offers require XLM and a direct musician payout/)).toBeTruthy()
+  })
 })
 
 function proposalsAgreement(row: unknown) {

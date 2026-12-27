@@ -2,7 +2,7 @@
 import { buffer } from 'node:stream/consumers'
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
-import { ARRANGEMENT, HISTORICAL_ARRANGEMENT } from '../../packages/stellar/src/deployment'
+import { CATALOG as ARRANGEMENT, HISTORICAL_ARRANGEMENT } from '../../packages/stellar/src/deployment'
 import { catalog, seedRecordings, seedArrangementStems, seedDefaultStems, type Storage } from '../../apps/workspace-service/src/catalog.ts'
 
 type Sql = Parameters<typeof catalog>[0]

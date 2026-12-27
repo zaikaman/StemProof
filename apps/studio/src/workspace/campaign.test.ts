@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { test, expect } from 'vitest'
+import { TESTNET_USDC } from '@stemproof/stellar'
 import { groupCampaigns, delivery, payments } from './campaign'
+import { campaignHealth, campaignReport } from './campaignReport'
 import type { Saved } from '../catalog/arrangement'
 import type { Brief } from '../catalog/brief'
 
@@ -54,4 +56,45 @@ test('settlement alone never authorizes a delivery', () => {
   for (const now of [from - 1, until]) expect(delivery(purchase, brief, [], now).status).toBe('Blocked')
   expect(delivery(purchase, { ...brief, useAt: String(until) }, [], now).status).toBe('Blocked')
   expect(delivery(purchase, { ...brief, recipientId: 'c'.repeat(64) }, [], now).status).toBe('Blocked')
+})
+
+test('keeps XLM and USDC orders, accounts, budgets, and reports strictly separate', () => {
+  const usdcPurchase = {
+    ...purchase,
+    txHash: 'f'.repeat(64),
+    order: {
+      ...order,
+      purchase: {
+        ...order.purchase,
+        asset: TESTNET_USDC.contractId,
+        items: [{ ...order.purchase.items[0], payee: 'GUSDC1', price: '30000' }],
+      },
+    },
+  } as Saved
+  const result = payments(
+    [purchase, usdcPurchase],
+    [{ contractId: 'CSMART1', spent: '10000000', budgetCap: '50000000', assetSymbol: 'USDC' }],
+  )
+  expect(result.spent).toBe(80000000n)
+  expect(result.usdc.spent).toBe(10030000n)
+  expect(result.payees.has('GUSDC1')).toBe(false)
+  expect(result.usdc.payees.get('GUSDC1')).toBe(30000n)
+  expect(result.wallets.size).toBe(4)
+
+  const campaign = {
+    id: brief.campaignId,
+    brief,
+    plan: { id: brief.campaignId, scope: 'local', brief, budget: '10', requirements: '', updated: 1 },
+    mixes: [],
+    orders: [purchase, usdcPurchase],
+    accounts: [{ contractId: 'CSMART1', spent: '10000000', budgetCap: '50000000', assetSymbol: 'USDC' as const }],
+  }
+  const health = campaignHealth(campaign, true, now)
+  expect(health.overBudget).toBe(false)
+  expect(health.spent).toBe(80000000n)
+  expect(health.usdc.spent).toBe(10030000n)
+
+  const report = campaignReport(campaign, health.spent, [], undefined, [])
+  expect(report.spentStroops).toBe('80000000')
+  expect(report.spentByAssetUnits).toEqual({ XLM: '80000000', USDC: '10030000' })
 })

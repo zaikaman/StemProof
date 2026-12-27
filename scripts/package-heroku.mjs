@@ -24,6 +24,7 @@ const requiredPaths = [
   'generated/stemproof_bg.wasm',
   'fixtures/audio',
   'fixtures/catalog.json',
+  'fixtures/catalog-signatures.json',
   'fixtures/arrangement-catalog.json',
   'fixtures/arrangement-catalog-additions.json',
   'fixtures/receipts/arrangement/policy.json',

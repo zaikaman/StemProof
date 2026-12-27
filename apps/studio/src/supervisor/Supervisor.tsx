@@ -1,3 +1,5 @@
+import { assertDelegateActive, finishPayment, reservePayment } from './paymentRecovery'
+import { registerPayment } from '../../../../packages/stellar/src/registerPayment'
 import { Signal } from './Signal'
 import { recent, useConversations } from './conversations'
 import { db } from '../orders/db'
@@ -423,6 +425,7 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
       return offering
     })
     const first = chosen[0]!
+    await assertDelegateActive(activeSession.smartAccount, activeSession.delegatePubkey)
     const orderIdHex = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('')
     const campaign = await db.smartAccounts.get(activeSession.smartAccount)
     if (!campaign) throw Error('Open the campaign passkey account before purchasing.')
@@ -437,14 +440,14 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
     const orderDigest = computeV4SaOrderDigest(ARRANGEMENT_V4_SA.networkId, ARRANGEMENT_V4_SA.checkout,
       first.grant.asset, activeSession.smartAccount, orderIdHex, items)
     try {
-      await procureStemWithX402({
+      const paid = await procureStemWithX402({
         session: activeSession, stemId: chosen.map(o => o.title).join(' / ').slice(0, 128),
         items: items.map(i => ({ source: i.sourceHex, price: String(i.price), payee: i.payee })),
         idempotencyKey: 'sv-' + orderDigest.slice(0, 24), asset: first.grant.asset,
         amountUnits: checked.total.toString(), payee: first.grant.payee,
         requiredRightsMask: items.reduce((mask, item) => mask & item.grantedFlags, 1023),
         orderDigest, privateOffer: checked.due.some(row => !!(row.grant.allowedFlags & 1024)),
-      }, async challenge => {
+      }, async (challenge, body) => {
         if (challenge.epoch !== ARRANGEMENT_V4_SA.epoch || challenge.checkout !== ARRANGEMENT_V4_SA.checkout)
           throw Error('Unexpected checkout deployment.')
         await savePlan()
@@ -452,11 +455,24 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
         const settled = await submitDelegatedCheckoutV4(wallet, {
           smartAccountId: activeSession.smartAccount, delegatePubkeyHex: activeSession.delegatePubkey,
           assetContractId: challenge.asset, orderIdHex, items,
+          journal: {
+            register: hash => registerPayment(challenge.epoch, hash),
+            beforeSend: async hash => {
+              signal.throwIfAborted()
+              if (Date.parse(challenge.expiresAt) <= Date.now()) throw Error('Challenge expired before submission.')
+              await reservePayment({
+                smartAccount: activeSession.smartAccount, wallet: wallet.account, orderId: orderIdHex, body,
+                proof: { txHash: hash, profile: challenge.epoch, orderId: orderDigest },
+              }, activeSession.delegatePubkey)
+            },
+            rejected: hash => finishPayment(activeSession.smartAccount, hash),
+          },
         }, ARRANGEMENT_V4_SA, status)
         return { txHash: settled.txHash, proof: {
           txHash: settled.txHash, profile: challenge.epoch, orderId: challenge.orderDigest,
         } }
       }, signal, agentPay)
+      if (paid?.txHash) await finishPayment(activeSession.smartAccount, paid.txHash)
       location.hash = 'library'
     } catch (e) {
       if (e instanceof VerifyingProcurementError) location.hash = 'library'
@@ -642,7 +658,13 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
               assetSymbol={agentAssetSymbol}
               agentFetch={agentPay}
               refreshSignal={agentRefresh}
-              onReviewManual={() => { location.hash = 'campaigns' }}
+              onReviewManual={(handoff) => {
+                const params = new URLSearchParams()
+                if (handoff.campaignId) params.set('id', handoff.campaignId)
+                if (handoff.procurementId) params.set('procurement', handoff.procurementId)
+                const qs = params.toString()
+                location.hash = qs ? `campaigns?${qs}` : 'campaigns'
+              }}
               escalation={escalation}
               onDismissEscalation={() => setEscalation(null)}
               quarantine={quarantine}

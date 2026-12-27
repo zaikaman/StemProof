@@ -8,6 +8,7 @@ export function useOrderDelivery(
   setPanel: (panel: 'preparing' | 'delivery') => void,
   status: (message: string) => void,
   clearPassword: () => void,
+  unlock?: (label: string) => Promise<string>,
 ) {
   const [handoff, setHandoff] = useState<ReviewLink>()
   const [step, setStep] = useState<DeliveryStep>('receipt')
@@ -36,7 +37,7 @@ export function useOrderDelivery(
         setNextCheck(deadline)
         status(message)
         setStep(next)
-      }, task.signal)
+      }, task.signal, unlock)
       if (task.signal.aborted) return
       setHandoff(undefined)
       deliver({ account: order.account, label: order.brief.label, master: files, files })

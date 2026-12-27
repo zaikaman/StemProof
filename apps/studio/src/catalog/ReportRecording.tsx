@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useWallet } from '../wallet/WalletContext'
-import { ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
+import { CATALOG as ARRANGEMENT, TESTNET } from '../../../../packages/stellar/src/deployment'
 import { authorize, enc, hex, request } from './api'
 
 export function ReportRecording({ id, multi = false }: { id: string; multi?: boolean }) {

@@ -152,7 +152,8 @@ export function mountPermissions(app: Hono, sql: postgres.Sql, net: Profile, sco
       s.valid_from::text as "validFrom",s.valid_until::text as "validUntil",s.agreement_digest as "agreementDigest",
       s.use_code as "useCode" from catalog_stems s
       where s.checkout_contract=${net.checkout} and s.network_id=${net.networkId}
-      and s.slot is null and s.active and not s.seeded and s.valid_until>extract(epoch from now())
+      and s.slot is null and s.active and not s.seeded and s.payee_mux_id is null
+      and coalesce(s.settlement_asset,${net.nativeSac})=${net.nativeSac} and s.valid_until>extract(epoch from now())
       and ((s.id=${data.kind === 'license_request' ? data.request.stemId : null}::uuid and s.payee_wallet<>${account})
         or (s.payee_wallet=${account} and s.id=(select stem_id from license_requests
           where id=${data.kind === 'license_reply' ? data.id : null}::uuid)))`

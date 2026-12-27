@@ -13,6 +13,7 @@ import { dealFor } from './compliance.ts'
 import { complianceProfile, confidentialProfile } from './deployment.ts'
 
 export type Proposal = {
+  hybrid?: import('./types.ts').InlineGrantProof & { keyId: string }
   confidentialMode?: boolean | undefined
   transferId?: string | undefined
   floor?: string | undefined
@@ -52,7 +53,16 @@ export function privateLicense(
   buyer: string,
   offer: Proposal,
   signature?: string,
+  signingKeyId?: string,
 ) {
+  if (base.payeeMuxId != null || base.asset && base.asset !== base.nativeSac)
+    throw Error('Private offers require a direct XLM listing.')
+  const hybrid = offer.hybrid
+  const keyId = hybrid?.keyId ?? signingKeyId
+  if (keyId && (offer.confidentialMode || !base.asset)) throw Error('This settlement does not accept hybrid grants.')
+  if (signature && base.pqKeyId && !offer.confidentialMode && !hybrid) throw Error('Missing private hybrid signature.')
+  const asset = base.asset && !offer.confidentialMode ? { asset: base.asset } : {}
+  const key = keyId ? { pqKeyId: keyId } : {}
   const { networkId, checkout, nativeSac, musician, source, payee } = base
   const { price, flags, validFrom, validUntil } = offer
   const { campaignId, recipientId, label, salt, commitment } = request
@@ -100,6 +110,7 @@ export function privateLicense(
     agreement,
   }
   const grant = {
+    ...asset, ...key,
     networkId,
     checkout,
     nativeSac,
@@ -114,6 +125,8 @@ export function privateLicense(
     agreementDigest: hex(agreementDigest(agreement)),
   }
   const purchase: Purchase = {
+    ...asset,
+    ...(hybrid && { inlinePqKeys: [hybrid.publicKey] }),
     networkId,
     checkout,
     nativeSac,
@@ -121,6 +134,8 @@ export function privateLicense(
     orderId: salt,
     items: [
       {
+        ...key,
+        ...(hybrid && { inlinePqIndex: 0, pqSig: hybrid.pqSig, walletPqBindingSig: hybrid.walletPqBindingSig }),
         musician,
         source,
         payee,

@@ -31,7 +31,7 @@ import {
   arrangementSidecar,
   verifyArrangement,
 } from '@stemproof/generated/stemproof.js'
-import { ARRANGEMENT as net, ARRANGEMENT_ASSETS, arrangementProfile } from '../../../../packages/stellar/src/deployment'
+import { CATALOG as net, ARRANGEMENT, ARRANGEMENT_ASSETS, arrangementProfile } from '../../../../packages/stellar/src/deployment'
 import { getLimits, importRecording, pack, type Session } from '../audio/arrange'
 import {
   OrderMaterializeError,
@@ -53,13 +53,11 @@ import { trustSnapshot, verifyOrderReceipt } from '../receipts/verify'
 import { lockCheckout } from './checkoutIntent'
 import { assertPaymentAttempt, submitCheckout, type SubmissionStage } from './submitCheckout'
 import { parseAssetAmount, type AssetSymbol } from '../orders/money'
-import { getActivePqKey, pqBindDigestHex, signWithActivePqKey } from './pqSigning'
-import { formatWalletPqBindText, PQ_CTX_STANDING_GRANT } from '../../../../packages/stellar/src/pqKeys'
+import { getActivePqKey, pqBindDigestHex, signWithActivePqKey, signBoundEvidence } from './pqSigning'
+import { formatWalletPqBindText, PQ_CTX_EDITION, PQ_CTX_STANDING_GRANT } from '../../../../packages/stellar/src/pqKeys'
 
 const api = '/api/v3/'
 const assetsApi = '/api/v4/assets/'
-const listingApi = (row: Pick<Listing, 'grant'>) =>
-  row.grant.checkout === ARRANGEMENT_ASSETS.checkout ? assetsApi : api
 const { networkId, checkout, nativeSac } = net
 export type Listing = {
   active?: boolean
@@ -83,7 +81,7 @@ export function packName(row: Listing) {
   return row.seeded ? row.tags?.find(tag => tag.startsWith('Pack: '))?.slice(6) : undefined
 }
 
-export type SignedCut = { masterDigest: string; format: Format; recipe: Uint8Array; signature: string; editionDigest: string }
+export type SignedCut = { hybrid?: InlineGrantProof; masterDigest: string; format: Format; recipe: Uint8Array; signature: string; editionDigest: string }
 export type Saved = {
   cuts?: SignedCut[]
   editionDigest?:string
@@ -125,24 +123,9 @@ export function listings(query = 'checkout=1', force = false): Promise<Listing[]
     if (hit && now - hit.at <= LISTINGS_TTL_MS) return hit.promise
   }
   const pending = (async (): Promise<Listing[]> => {
-    const v3Rows: Listing[] = await request('stems?' + query, undefined, 'GET', api)
-    for (const row of v3Rows) validateListing(row)
-    let v4Rows: Listing[] = []
-    try {
-      const response = await fetch(assetsApi + 'stems?' + query, {
-        cache: 'no-store',
-        redirect: 'error',
-        credentials: 'omit',
-      })
-      if (response.ok && response.headers.get('Content-Type')?.includes('application/json')) {
-        v4Rows = await response.json()
-      }
-    } catch {
-      /* Legacy hosts may not mount /api/v4/assets/. */
-    }
-    for (const row of v4Rows) validateListing(row)
-    const seen = new Set(v3Rows.map((r) => r.id))
-    return [...v3Rows, ...v4Rows.filter((r) => !seen.has(r.id))]
+    const rows: Listing[] = await request('stems?' + query, undefined, 'GET', api)
+    for (const row of rows) validateListing(row)
+    return rows
   })()
   pending.catch(() => {
     if (listingsCache.get(query)?.promise === pending) listingsCache.delete(query)
@@ -152,9 +135,8 @@ export function listings(query = 'checkout=1', force = false): Promise<Listing[]
 }
 export function validateListing(row: Listing) {
   const g = row.grant
-  const isAssets = g.checkout === ARRANGEMENT_ASSETS.checkout
-  const validEpoch = g.networkId === networkId && g.nativeSac === nativeSac &&
-    (isAssets ? g.asset === nativeSac || g.asset === TESTNET_USDC.contractId : g.checkout === checkout && !g.asset)
+  const validEpoch = g.networkId === networkId && g.nativeSac === nativeSac && g.checkout === checkout &&
+    (g.asset === nativeSac || g.asset === TESTNET_USDC.contractId)
   const encoded = enc(g)
   const pq = row.pq
   if (
@@ -165,12 +147,12 @@ export function validateListing(row: Listing) {
     !validEpoch || !verifyLicenseGrant(encoded, unhex(row.grantSignature))
   )
     throw Error('Could not verify this catalog.')
-  if (Boolean(g.pqKeyId) !== Boolean(pq) || (pq && (!isAssets ||
+  if (Boolean(g.pqKeyId) !== Boolean(pq) || (pq && (
       !verifyInlineLicenseGrant(encoded, unhex(pq.publicKey), unhex(pq.walletPqBindingSig), unhex(pq.pqSig)))))
     throw Error('Invalid ML-DSA-44 recording grant.')
 }
 const assetUrl = (id: string, suffix: string, base = api) => base + 'stems/' + encodeURIComponent(id) + '/' + suffix
-export const previewUrl = (row: Listing) => assetUrl(row.id, 'preview', listingApi(row))
+export const previewUrl = (row: Listing) => assetUrl(row.id, 'preview', api)
 async function load(id: string, suffix: string, title: string, base = api, signal?: AbortSignal, postBody?: object) {
   const r = await fetch(assetUrl(id, suffix, base), {
     ...(postBody ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(postBody) } : {}),
@@ -183,7 +165,7 @@ async function load(id: string, suffix: string, title: string, base = api, signa
   return importRecording(new File([await r.blob()], title))
 }
 export async function preview(listing: Listing, signal?:AbortSignal) {
-  const source = await load(listing.id, 'preview', listing.title, listingApi(listing), signal)
+  const source = await load(listing.id, 'preview', listing.title, api, signal)
   if (source.frames !== listing.frames || source.channels !== listing.channels)
     throw Error('Preview format changed.')
   return { ...source, listing }
@@ -221,13 +203,12 @@ export async function publishRecording(
   if (active?.keyId !== unlock?.keyId)
     throw Error('Your signing key changed. Check the active ML-DSA-44 key and enter its passphrase.')
   const payeeMuxId = settlement?.payeeMuxId?.trim() || undefined
-  const useAssets = Boolean(active || assetSymbol === 'USDC' || payeeMuxId)
-  const deployment = useAssets ? ARRANGEMENT_ASSETS : net
+  const deployment = net
   const grant = {
     networkId: deployment.networkId,
     checkout: deployment.checkout,
     nativeSac: deployment.nativeSac,
-    ...(useAssets && { asset: assetSymbol === 'USDC' ? TESTNET_USDC.contractId : deployment.nativeSac }),
+    asset: assetSymbol === 'USDC' ? TESTNET_USDC.contractId : deployment.nativeSac,
     ...(active && { pqKeyId: active.keyId }),
     source,
     musician: hex(StrKey.decodeEd25519PublicKey(owner)),
@@ -272,7 +253,7 @@ export async function publishRecording(
     }),
   )
   form.set('audio', file)
-  const { id } = await request('stems', form, 'POST', useAssets ? assetsApi : api)
+  const { id } = await request('stems', form, 'POST', api)
   invalidateListings()
   return id as string
 }
@@ -292,7 +273,9 @@ export function applyPermission(row: Listing, permission: Permission, account: s
       permission.recipientId !== scope.recipientId || permission.label !== label)
     throw Error('This permission belongs to another buyer, recording or campaign.')
   const { grant, terms } = privateLicense(row.grant, permission, account, permission.response, permission.signature)
-  return { ...row, grant, agreement: terms.agreement, grantSignature: permission.signature, signedTerms: terms }
+  const { pq: _publicProof, ...listing } = row
+  const pq = permission.response.hybrid
+  return { ...listing, ...(pq && { pq }), grant, agreement: terms.agreement, grantSignature: permission.signature, signedTerms: terms }
 }
 
 export function prepareMixOrder(
@@ -304,23 +287,20 @@ export function prepareMixOrder(
   if (session.sources.length < net.minLicenses || session.sources.length > net.maxLicenses) throw Error('Choose 1 to 16 licensed recordings.')
   const originals = session.sources.map((s) => {
     if (!s.listing) throw Error('Choose published recordings for checkout.')
-    if (s.listing.grant.pqKeyId || s.listing.pq || s.listing.grant.checkout === ARRANGEMENT_ASSETS.checkout)
-      validateListing(s.listing)
+    if (s.listing.grant.checkout !== checkout)
+      throw Error('This project uses an older license. Replace the recording with its current catalog version.')
+    validateListing(s.listing)
     return s.listing
   })
   const stems: (Listing & { signedTerms?: import('@stemproof/stellar').Terms })[] = originals.map(row => {
     const permission = permissions.find(p => p.stemId === row.id)
-    if (permission && row.pq) throw Error('A private offer cannot reuse a public ML-DSA-44 grant.')
     return permission ? applyPermission(row, permission, account, licensing) : row
   })
   const orderAssets = new Set(stems.map(s => s.grant.asset ?? nativeSac))
   if (orderAssets.size > 1)
     throw Error('Mixed currencies (XLM and USDC). Swap recordings so every stem uses one currency.')
-  const useAssets = stems[0]!.grant.checkout === ARRANGEMENT_ASSETS.checkout
-  const orderProfile = useAssets ? ARRANGEMENT_ASSETS : net
-  if (stems.some(s => s.grant.checkout !== orderProfile.checkout))
-    throw Error('These recordings use different checkout contracts. Choose recordings signed for the same contract.')
-  const orderAsset = useAssets ? [...orderAssets][0]! : undefined
+  const orderProfile = net
+  const orderAsset = stems[0]!.grant.asset
   if (stems.every(s => s.grant.payee === account)) throw Error('Include a paid recording from another wallet.')
   const editor = hex(StrKey.decodeEd25519PublicKey(account))
   const { recipe, packed } = pack(session)
@@ -358,15 +338,17 @@ export function prepareMixOrder(
     }
   })
   const inlinePqKeys: string[] = []
+  const compact = (value: string) => 'b64:' + btoa(String.fromCharCode(...unhex(value)))
   const items = stems.map(({ pq, grant: { networkId: _networkId, checkout: _checkout, nativeSac: _nativeSac, asset: _asset, ...g }, grantSignature }, slot) => {
-    if (pq && !inlinePqKeys.includes(pq.publicKey)) inlinePqKeys.push(pq.publicKey)
+    const key = pq && compact(pq.publicKey)
+    if (key && !inlinePqKeys.includes(key)) inlinePqKeys.push(key)
     return {
       ...g,
       slot,
       grantSignature,
       ...(pq && {
-        inlinePqIndex: inlinePqKeys.indexOf(pq.publicKey),
-        pqSig: pq.pqSig,
+        inlinePqIndex: inlinePqKeys.indexOf(key!),
+        pqSig: compact(pq.pqSig),
         walletPqBindingSig: pq.walletPqBindingSig,
       }),
       price: g.payee === account ? '0' : g.minPrice,
@@ -385,7 +367,7 @@ export function prepareMixOrder(
     items,
   }
   const order = { purchase, privateTerms, profile: orderProfile.epoch }
-  if (enc(order).length + 2 * recipe.length + 1024 > 128 * 1024)
+  if (enc(order).length + 2 * recipe.length + 9000 > 128 * 1024)
     throw Error('The combined grants and agreements exceed the private manifest limit. Choose fewer recordings.')
   const digest = hex(licenseOrderDigest(enc(purchase)))
   return { order, orderProfile, digest, stems, originals, recipe, brief }
@@ -563,14 +545,15 @@ async function pollCollectorOnce(
 }
 
 export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: string, step: DeliveryStep, nextCheck?: number) => void,
-  signal = new AbortController().signal) {
+  signal = new AbortController().signal, unlock?: (label: string) => Promise<string>) {
   const { order, txHash, digest, ids, setup, brief, recipe } = saved
   const profile = order.profile
   const deployment = arrangementProfile(profile)
   trustSnapshot(deployment, setup)
   assertPaymentAttempt(saved)
   const api =
-    'multiAsset' in deployment
+    deployment.epoch === ARRANGEMENT.epoch ? '/api/v3/previous/' :
+    deployment.epoch === ARRANGEMENT_ASSETS.epoch
       ? assetsApi
       : deployment.status === 'recovery-only'
         ? '/api/v3/history/'
@@ -732,8 +715,10 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
         throw Error('Checkout expired without payment.')
       }
     }
-    if (!proof && collectorBlocked && !rpcConfirmed && !confirmed) {
-      throw Error('Receipt blocked. Keep transaction hash ' + txHash + ' for recovery and do not pay again.')
+    if (!proof && collectorBlocked) {
+      const payment = confirmed || rpcConfirmed || catalogRecorded ? 'Payment confirmed. ' : ''
+      throw Error(payment + 'Receipt blocked. Reason: ' + (collectorBlocked.reason ?? 'unknown') +
+        '. Keep transaction hash ' + txHash + ' for recovery in Library and do not pay again.')
     }
     if (!proof && transientFailures > 5) {
       throw Error('Receipt service unavailable. Keep transaction hash ' + txHash + ' for recovery and do not pay again.')
@@ -837,6 +822,11 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
     signal.throwIfAborted()
     const editionDigest = hex(arrangementEditionDigest(enc(manifest)))
     const existing = cuts.find(c => c.editionDigest === editionDigest)
+    const active = purchase.asset && unlock ? await getActivePqKey(wallet.account) : undefined
+    const hybrid = existing?.hybrid ?? (active && unlock
+      ? await signBoundEvidence(wallet, active, editionDigest, PQ_CTX_EDITION, purchase.checkout, unlock)
+      : undefined)
+    if (hybrid) Object.assign(edition, { hybrid })
     edition.signature = existing?.signature ?? await wallet.signApproval('sign edition', editionDigest)
     signal.throwIfAborted()
     const backup = arrangementSidecar(enc(manifest), packed, verifiedProof)
@@ -845,7 +835,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
     if (label === 'master') {
       await db.orders.update(txHash, { proof: verifiedProof, state: 'settled', ...evidence })
     } else if (!existing) {
-      const cut = { format: label, recipe, signature: edition.signature, editionDigest, masterDigest: evidence.masterDigest }
+      const cut = { ...(hybrid && { hybrid }), format: label, recipe, signature: edition.signature, editionDigest, masterDigest: evidence.masterDigest }
       cuts = await db.transaction('rw', db.orders, async () => {
         const row = await db.orders.get(txHash)
         if (!row || row.digest !== saved.digest) throw Error('Reopen the original purchase before saving edits.')
@@ -857,6 +847,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
     return {
       wav,
       backup,
+      hybridSigned: Boolean(hybrid),
       brief: enc(brief),
       ...setup,
       ledger,
@@ -905,7 +896,7 @@ export async function renewMix(row: Saved): Promise<Session> {
   const { purchase } = row.order
   for (const item of purchase.items) {
     const match = rows.find(({ grant }) => grant.source === item.source && grant.payee === item.payee &&
-      grant.asset === purchase.asset && (!item.pqKeyId || (grant.checkout === purchase.checkout && grant.pqKeyId)))
+      (grant.asset ?? grant.nativeSac) === (purchase.asset ?? purchase.nativeSac) && (!item.pqKeyId || (grant.checkout === purchase.checkout && grant.pqKeyId)))
     if (!match) throw Error('A recording is no longer listed. Open the original project to find a replacement.')
     sources.push(await preview(match))
   }

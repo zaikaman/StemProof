@@ -10,7 +10,7 @@ import {
   assetGrantDigest,
   encodeTreasury,
 } from '../../packages/stellar/src/index.ts'
-import { ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT_ASSETS } from '../../packages/stellar/src/deployment.ts'
+import { CATALOG as ARRANGEMENT_ASSETS, HISTORICAL_ARRANGEMENT_ASSETS } from '../../packages/stellar/src/deployment.ts'
 import { agreementDigest, importRecording, initSync, verifyPublicSettlement } from '../../generated/stemproof.js'
 import { catalog } from '../../apps/workspace-service/src/catalog.ts'
 import { studioCatalog } from '../setup/dashboard'
@@ -56,8 +56,8 @@ test.describe('USDC settlement and CAP-84 W-address end-to-end', () => {
     })
 
     try {
-      // Confirm /api/v4/assets/capabilities exposes both XLM and USDC SACs.
-      const capsRes = await app.fetch(new Request('http://localhost/api/v4/assets/capabilities'))
+      // Confirm /api/v3/capabilities exposes both XLM and USDC SACs.
+      const capsRes = await app.fetch(new Request('http://localhost/api/v3/capabilities'))
       expect(capsRes.status).toBe(200)
       const caps = (await capsRes.json()) as { allowedAssets: { symbol: string; contractId: string }[] }
       expect(caps.allowedAssets.map((a) => a.contractId)).toEqual([
@@ -65,7 +65,7 @@ test.describe('USDC settlement and CAP-84 W-address end-to-end', () => {
         TESTNET_USDC.contractId,
       ])
 
-      // Sign and publish a real USDC + CAP-84 W-address recording to /api/v4/assets/stems.
+      // Sign and publish a real USDC + CAP-84 W-address recording to /api/v3/stems.
       const wav = readFileSync(WAV_PATH)
       const { digest: source } = JSON.parse(importRecording(wav))
       const owner = Keypair.random()
@@ -109,7 +109,7 @@ test.describe('USDC settlement and CAP-84 W-address end-to-end', () => {
         }),
       )
       form.set('audio', new Blob([wav], { type: 'audio/wav' }), 'treasury-drums.wav')
-      const postRes = await app.fetch(new Request('http://localhost/api/v4/assets/stems', { method: 'POST', body: form }))
+      const postRes = await app.fetch(new Request('http://localhost/api/v3/stems', { method: 'POST', body: form }))
       expect(postRes.status).toBe(201)
       const { id: stemId } = (await postRes.json()) as { id: string }
 

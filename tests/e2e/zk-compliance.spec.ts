@@ -86,7 +86,7 @@ test('redacted Studio export proves a certified Testnet payment in the offline v
   await expect(page.getByText('What stays hidden')).toBeVisible()
   await button('Regenerate proof').click()
   await button('Cancel').click()
-  await expect(page.getByText(/Cancelled/)).toBeVisible()
+  await expect(page.getByText('Proof regeneration cancelled. Existing receipt is unchanged.')).toBeVisible()
   await button('Regenerate proof').click()
   await expect(page.getByText(/Fresh proof verified/)).toBeVisible({ timeout: 30_000 })
   await inspect('.action-dialog', 'export')

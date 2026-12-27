@@ -18,7 +18,7 @@ const { xdr } = require('../../packages/stellar/node_modules/@stellar/stellar-sd
 }
 
 test.describe('CAP-0071 campaign passkey smart accounts', () => {
-  test('creates a passkey via virtual WebAuthn authenticator, enrolls a campaign account, adds and revokes a delegate', async ({
+  test('creates a passkey via virtual WebAuthn authenticator, enrolls a campaign account, keeps an offline revocation retryable', async ({
     page,
     context,
   }) => {
@@ -202,16 +202,18 @@ test.describe('CAP-0071 campaign passkey smart accounts', () => {
       await expect(dialog.getByText('Private offers locked')).toBeVisible()
 
       // Smart account auto-activates on enrollment; toggle off and back on to verify both states.
-      await expect(dialog.getByRole('button', { name: 'Active for checkout' })).toBeVisible()
-      await dialog.getByRole('button', { name: 'Active for checkout' }).click()
-      await expect(dialog.getByRole('button', { name: 'Use for checkout' })).toBeVisible()
-      await dialog.getByRole('button', { name: 'Use for checkout' }).click()
-      await expect(dialog.getByRole('button', { name: 'Active for checkout' })).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Budget pinned' })).toBeVisible()
+      await dialog.getByRole('button', { name: 'Budget pinned' }).click()
+      await expect(dialog.getByRole('button', { name: 'Pin budget' })).toBeVisible()
+      await dialog.getByRole('button', { name: 'Pin budget' }).click()
+      await expect(dialog.getByRole('button', { name: 'Budget pinned' })).toBeVisible()
 
       await dialog.getByRole('button', { name: 'Revoke' }).click()
       await dialog.getByRole('button', { name: 'Confirm revoke' }).click()
-      await expect(dialog.getByText('Revoked')).toBeVisible()
-      await expect(dialog.getByText('Browser signer')).toBeHidden()
+      await expect(dialog.getByText('Paused locally', { exact: true })).toBeVisible()
+      await expect(dialog.getByText('Browser signer')).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Retry revocation' })).toBeVisible()
+      await expect(dialog.getByText('Revoked', { exact: true })).toHaveCount(0)
       await expect(dialog.getByRole('button', { name: 'Revoke' })).toBeHidden()
     } finally {
       await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId }).catch(() => {})

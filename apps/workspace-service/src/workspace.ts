@@ -1,11 +1,12 @@
+import { Transaction, TransactionBuilder } from '@stellar/stellar-sdk'
 import { verifyAgentReceipt } from './agentReceipt.ts'
 import { supervisor } from './supervisor.ts'
 import { supervisorConfig, verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
-import { complianceProfile, confidentialProfile, TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { complianceProfile, confidentialProfile, TESTNET, ARRANGEMENT, CATALOG, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 import type postgres from 'postgres'
 import * as wasm from '../../../generated/stemproof.js'
 import { catalog, seedArrangementStems, type Storage } from './catalog.ts'
-import { createV4SaCatalog, type V4SaCatalog } from './catalogV4Sa.ts'
+import { matchesCatalogAgreement, createV4SaCatalog, type V4SaCatalog } from './catalogV4Sa.ts'
 import { hostedReceipts } from './hostedReceipts.ts'
 import { mountCompliance } from "./reviewEvidence.ts"
 import { mountViewKeys } from './permissions.ts'
@@ -61,9 +62,17 @@ export async function workspace(
   app.all('/api/v4/assets/*', c => {
     const url = new URL(c.req.url)
     url.pathname = url.pathname.replace('/api/v4/assets/', '/api/v2/')
+    if (!/^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(url.pathname)) return c.notFound()
     return assets.fetch(new Request(url, c.req.raw))
   })
-  const arrangements = catalog(sql, storage, origin, ARRANGEMENT)
+  const arrangements = catalog(sql, storage, origin, CATALOG)
+  const previousCatalog = catalog(sql, storage, origin, ARRANGEMENT)
+  app.all('/api/v3/previous/*', c => {
+    const url = new URL(c.req.url)
+    url.pathname = url.pathname.replace('/api/v3/previous/', '/api/v2/')
+    if (!/^\/api\/v2\/(auth\/nonce|orders(?:\/recover)?|stems\/[a-f0-9-]{36}\/original)$/.test(url.pathname)) return c.notFound()
+    return previousCatalog.fetch(new Request(url, c.req.raw))
+  })
   const historical = catalog(sql, storage, origin, previous)
   const historicalCollector = await hostedReceipts(sql, origin, signal, {profile:previous.epoch, checkout:previous.checkout}, options.identity)
   const newCollector = await hostedReceipts(sql, origin, signal, {profile:ARRANGEMENT.epoch,checkout:ARRANGEMENT.checkout}, options.identity)
@@ -230,7 +239,7 @@ export function mountPqRoutes(
             for (const line of items) {
               const offering = v4SaCatalog?.findById(line.source)
               if (!offering || !v4SaCatalog || (!challenge.items && offering.title !== stemId) ||
-                  offering.grant.agreementDigest !== line.agreementDigest || offering.grant.minPrice !== line.price) {
+                  !matchesCatalogAgreement(offering, line.agreementDigest) || offering.grant.minPrice !== line.price) {
                 findings.push({ check: 'evidence', code: 'OFFERING_NOT_FOUND', status: 'fail', detail: 'Recording or terms differ from the signed order.' })
                 continue
               }
@@ -263,9 +272,28 @@ export function mountPqRoutes(
         }
       : {}),
     readChainCounters,
-    verifySettlementProof: async (proof, challenge, smartAccount) => {
+    verifySettlementProof: async (proof, challenge, smartAccount, delegatePubkey) => {
       if (!smartAccount) return { ok: false, error: 'Missing smartAccount for settlement verification.' }
       try {
+        if (Date.parse(challenge.expiresAt) <= Date.now() && v4SaCollector && delegatePubkey) {
+          const [row] = await sql<{ envelope: string; ledger: number; campaign_id: string }[]>`
+            select capture::jsonb->>'envelopeXdr' as envelope, ledger, sa.campaign_id from receipt_jobs r
+            join campaign_smart_accounts sa on sa.contract_id = ${smartAccount}
+            where r.profile = ${ARRANGEMENT_V4_SA.epoch} and r.hash = ${proof.txHash} and r.state = 'available'
+          `
+          if (!row) return { ok: false, error: 'Waiting for certified settlement.' }
+          const tx = TransactionBuilder.fromXDR(row.envelope, ARRANGEMENT_V4_SA.networkPassphrase)
+          const deadline = tx instanceof Transaction && Number(tx.timeBounds?.maxTime)
+          if (!deadline || deadline * 1000 > Date.parse(challenge.expiresAt))
+            return { ok: false, error: 'Settlement outside the payment challenge.' }
+          const bundle = await v4SaCollector.fetch(new Request(
+            `${origin}/v1/receipts/${ARRANGEMENT_V4_SA.epoch}/${proof.txHash}/bundle`, { headers: { Origin: origin } },
+          ))
+          if (!bundle.ok) return { ok: false, error: 'Missing certificate.' }
+          verifyAgentReceipt(row.envelope, proof.txHash, row.ledger, Buffer.from(await bundle.arrayBuffer()),
+            smartAccount, delegatePubkey, row.campaign_id, challenge)
+          return { ok: true, kind: 'checkout_v4', certified: true }
+        }
         return await verifyOnChainDelegatedSettlement(
           proof.txHash,
           {

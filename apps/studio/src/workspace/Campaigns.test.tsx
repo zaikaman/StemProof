@@ -108,6 +108,7 @@ vi.mock('@stemproof/ui', async (importOriginal) => {
   return { ...actual, SoundField: () => null, SleevePrint: () => null, PageSkeleton: () => null }
 })
 
+import { saveManualReview, clearManualReview } from '../supervisor/manualReview'
 import Campaigns from './Campaigns'
 
 const briefA = {
@@ -652,5 +653,45 @@ describe('Campaigns', () => {
     await screen.findByRole('heading', { name: 'Northstar / Launch' })
     fireEvent.click(screen.getByRole('button', { name: /Connect paying wallet/ }))
     expect(mocks.setPickerOpen).toHaveBeenCalledWith(true)
+  })
+
+  it('retains manual review handoff details across wallet connect remount and clears on dismiss', async () => {
+    clearManualReview()
+    saveManualReview({
+      procurementId: 'proc-handoff-1',
+      reason: 'private_offer',
+      message: 'Private negotiated offers require manual approval.',
+      stemId: 'Private Strings',
+      assetSymbol: 'USDC',
+      amountUnits: '50000000',
+      payee: 'GPAYEE123',
+      requiredRightsMask: 1,
+      privateOffer: true,
+      campaignId: briefA.campaignId + '-' + briefA.recipientId,
+      savedAt: new Date().toISOString(),
+    })
+    mocks.wallet = undefined
+    mocks.plans = [planFor(briefA)]
+    mocks.history.mockResolvedValue([])
+    mocks.list.mockResolvedValue([mixFor('mix-1', '30s Brand Film')])
+    const selected = briefA.campaignId + '-' + briefA.recipientId
+    const { rerender } = render(<Campaigns key="offline" scope="acct" selected={selected} procurement="proc-handoff-1" />)
+    await screen.findByText('Manual review required')
+    expect(screen.getByText('Private Strings')).toBeTruthy()
+    expect(screen.getByText('5 USDC')).toBeTruthy()
+    expect(screen.getByText('Distribute')).toBeTruthy()
+    expect(screen.getByText('GPAYEE123')).toBeTruthy()
+    expect(screen.getByText('Zero spend executed')).toBeTruthy()
+
+    // Simulate App.tsx remounting Campaigns when wallet connects (key={wallet?.account}).
+    mocks.wallet = { account: 'GBUYER' }
+    rerender(<Campaigns key="GBUYER" scope="acct" selected={selected} procurement="proc-handoff-1" />)
+    await screen.findByText('Manual review required')
+    expect(screen.getByText('Private Strings')).toBeTruthy()
+    expect(screen.getByText('5 USDC')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByText('Manual review required')).toBeNull()
+    expect(sessionStorage.getItem('stemproof.manualReview')).toBeNull()
   })
 })

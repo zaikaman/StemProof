@@ -87,8 +87,9 @@ describe('workspace service composition', () => {
     expect(mocks.seedArrangementStems).toHaveBeenCalledWith(sql, storage)
     expect(mocks.catalog).toHaveBeenNthCalledWith(1, sql, storage, 'https://origin.test')
     expect(mocks.catalog).toHaveBeenNthCalledWith(2, sql, storage, 'https://origin.test', ARRANGEMENT_ASSETS)
-    expect(mocks.catalog).toHaveBeenNthCalledWith(3, sql, storage, 'https://origin.test', ARRANGEMENT)
-    expect(mocks.catalog).toHaveBeenNthCalledWith(4, sql, storage, 'https://origin.test', previous)
+    expect(mocks.catalog).toHaveBeenNthCalledWith(3, sql, storage, 'https://origin.test', ARRANGEMENT_V4_SA)
+    expect(mocks.catalog).toHaveBeenNthCalledWith(4, sql, storage, 'https://origin.test', ARRANGEMENT)
+    expect(mocks.catalog).toHaveBeenNthCalledWith(5, sql, storage, 'https://origin.test', previous)
     expect(mocks.hostedReceipts).toHaveBeenNthCalledWith(1, sql, 'https://origin.test', signal, {
       profile: TESTNET.epoch,
       checkout: TESTNET.checkout,
@@ -135,7 +136,7 @@ describe('workspace service composition', () => {
     // Since catalog mock returns apps without fetch, add fetch to the captured app objects.
     Object.assign(mocks.apps[1]!, assetsApp)
     Object.assign(mocks.apps[2]!, arrangementApp)
-    Object.assign(mocks.apps[3]!, historicalApp)
+    Object.assign(mocks.apps[4]!, historicalApp)
 
     // history route forwards allowed paths and rejects others.
     const history = handlers['/api/v3/history/*']!

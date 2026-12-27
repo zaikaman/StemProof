@@ -1,11 +1,16 @@
 import { termsDigest } from '@stemproof/generated/stemproof.js'
-import { TESTNET_USDC } from '@stemproof/stellar'
+import { unhex } from '../keys/keyfile'
+import { StrKey, TESTNET_USDC } from '@stemproof/stellar'
 import type { Stem } from './api'
 import { totalStroops, type AssetSymbol } from '../orders/money'
 import type { Arrangement } from '../orders/project'
 
 const encJson = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 const toHex = (bytes: Uint8Array) => Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')
+
+export function musicianAddress(grant: { musician: string; payee: string }) {
+  return grant.payee.startsWith('W') ? StrKey.encodeEd25519PublicKey(unhex(grant.musician)) : grant.payee
+}
 
 export function assetSymbolFor(input?: { asset?: string | null | undefined; nativeSac?: string | null | undefined }): AssetSymbol {
   if (input?.asset && input.asset === TESTNET_USDC.contractId) return 'USDC'

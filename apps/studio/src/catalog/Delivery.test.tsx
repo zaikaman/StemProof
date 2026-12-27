@@ -49,7 +49,7 @@ vi.mock('@stemproof/ui', async (importOriginal) => {
   }
 })
 
-import { Delivery } from './Delivery'
+import { ComplianceExport, Delivery } from './Delivery'
 
 const entryTxHash = 'abcdef1234567890'
 const entry = {
@@ -139,5 +139,45 @@ describe('Delivery', () => {
     expect(mocks.download).toHaveBeenCalledWith(expect.stringContaining('review-kit'), new Uint8Array([9]))
     expect(mocks.download).toHaveBeenCalledWith(expect.stringContaining('listening'), expect.any(Uint8Array))
     expect(mocks.refreshOrders).not.toHaveBeenCalled()
+  })
+})
+
+describe('ComplianceExport cancel messaging', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('distinguishes post-payment regeneration cancellation from pre-payment cancellation', async () => {
+    class MockWorker {
+      onmessage: ((e: MessageEvent) => void) | null = null
+      onerror: (() => void) | null = null
+      postMessage() {}
+      terminate() {}
+    }
+    vi.stubGlobal('Worker', MockWorker)
+
+    const { rerender } = render(
+      <ComplianceExport
+        input={() => ({}) as never}
+        brief="brief-hex"
+        order="order-1"
+        receipt={new Uint8Array([1, 2, 3])}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Redacted compliance export' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate proof' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByText('Proof regeneration cancelled. Existing receipt is unchanged.')).toBeTruthy()
+
+    rerender(
+      <ComplianceExport
+        input={() => ({}) as never}
+        brief="brief-hex"
+        order="order-1"
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Generate proof' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByText('Cancelled. No payment sent.')).toBeTruthy()
   })
 })

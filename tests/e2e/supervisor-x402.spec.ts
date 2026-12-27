@@ -319,11 +319,12 @@ test.describe('Supervisor x402 / MPP bounded agent procurement', () => {
       await dialog.screenshot({ path: '.local/ui-review/quarantine-dialog-light.png' })
       await dialog.getByRole('button', { name: 'Request replacement' }).click()
       await expect(dialog).toBeHidden()
-      await expect(page.getByText('Replacement requested and procurement refused.')).toBeVisible()
+      await expect(page.locator('.sv-status')).toContainText(/No message was sent to the musician/i)
+      await expect(page.getByText(/Manual follow-up required/i)).toBeVisible()
       await page.getByRole('button', { name: 'Refresh agent budget' }).click()
       await expect(page.getByTestId('agent-remaining-budget')).toContainText('8 USDC')
 
-      // Human approval escalation modal + Review and sign manually navigates to #campaigns.
+      // Human approval escalation modal + Review and sign manually navigates to #campaigns with procurement context.
       const privateRow = page.locator('.sv-audit-row', { hasText: 'Private Strings Offer' })
       await privateRow.getByRole('button', { name: 'Review escalation' }).click()
       const escalationDialog = page.getByRole('dialog', { name: /Human approval required/i })
@@ -331,7 +332,10 @@ test.describe('Supervisor x402 / MPP bounded agent procurement', () => {
       await expect(escalationDialog.getByText('Zero spend executed')).toBeVisible()
       await expect(escalationDialog.getByText('Private negotiated offer', { exact: true })).toBeVisible()
       await escalationDialog.getByRole('button', { name: 'Review and sign manually' }).click()
-      await expect(page).toHaveURL(/#campaigns$/)
+      await expect(page).toHaveURL(/#campaigns\?.*procurement=/)
+      await expect(page.getByText('Manual review required')).toBeVisible()
+      await expect(page.getByText('Private Strings Offer')).toBeVisible()
+      await expect(page.getByText('Zero spend executed')).toBeVisible()
     } finally {
       await db.close()
     }

@@ -522,14 +522,14 @@ export function WalletStatusStrip() {
         <code className="sp-mono sg-account">{wallet.account}</code>
         {activeSmartAccount && (
           <span className="sg-wallet-pill sp-mono" title={activeSmartAccount.contractId}>
-            Campaign spent {formatXlm(activeSmartAccount.spent)}/{formatXlm(activeSmartAccount.budgetCap)} {activeSmartAccount.assetSymbol}
+            {activeSmartAccount.campaignLabel} · Spent {formatXlm(activeSmartAccount.spent)}/{formatXlm(activeSmartAccount.budgetCap)} {activeSmartAccount.assetSymbol}
           </span>
         )}
       </div>
       <div className="sg-row">
         {activeSmartAccount && (
           <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" onClick={clearActiveSmartAccount}>
-            Clear smart account
+            Unpin budget
           </button>
         )}
         <FundTestnet />

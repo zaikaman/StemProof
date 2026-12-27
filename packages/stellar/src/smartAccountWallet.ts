@@ -32,6 +32,7 @@ export interface SmartAccountDelegateRecord {
   humanApprovalRequiredForPrivate: boolean
   nonce: number
   active: boolean
+  revocationPending?: boolean
   revokedAt: string | null
   txHash?: string | null
   createdAt: string

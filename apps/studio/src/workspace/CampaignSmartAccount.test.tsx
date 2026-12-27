@@ -15,6 +15,7 @@ const walletMock = {
   account: 'GAAIUTEIKAZCGII5HL64DBNGLANEQMOX7WZWNBBGARGBW57WXR4WJOIN',
   walletId: 'session',
   walletName: 'Test Wallet',
+  signContractTx: async (x: string) => x,
   sign: async (x: string) => x,
   disconnect: async () => {},
   signMessage: async () => 'aa'.repeat(64),
@@ -165,7 +166,7 @@ describe('CampaignSmartAccountDialog', () => {
     await waitFor(() => expect((refreshBtn as HTMLButtonElement).disabled).toBe(false))
 
     // Exercise active/checkout toggle (set then clear) and funding now that refresh has settled
-    const useBtn = screen.getAllByRole('button').find((b) => /Use for checkout|Active for checkout/i.test(b.textContent ?? ''))
+    const useBtn = screen.getAllByRole('button').find((b) => /Pin budget|Budget pinned/i.test(b.textContent ?? ''))
     if (useBtn) {
       fireEvent.click(useBtn)
       expect(setActive).toHaveBeenCalled()
@@ -191,6 +192,12 @@ describe('CampaignSmartAccountDialog', () => {
     fireEvent.click(revokeBtn!)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     fireEvent.click(screen.getAllByRole('button').find((b) => /^Revoke$/i.test((b.textContent ?? '').trim()))!)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm revoke' }))
+    await screen.findByText(/Stellar has not confirmed/)
+    expect(delegateKeystore.deleteDelegateKey).not.toHaveBeenCalled()
+    const live = await smartAccountWallet.readOnChainDelegate(contractId, '22'.repeat(32), ARRANGEMENT_V4_SA)
+    vi.mocked(smartAccountWallet.readOnChainDelegate).mockResolvedValue({ ...live!, active: false })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry revocation' }))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm revoke' }))
     await waitFor(() => expect(delegateKeystore.deleteDelegateKey).toHaveBeenCalled())
     await waitFor(() => expect((screen.getByRole('button', { name: /refresh/i }) as HTMLButtonElement).disabled).toBe(false))
@@ -395,7 +402,8 @@ describe('CampaignSmartAccountDialog', () => {
     vi.spyOn(smartAccountTx, 'readOnChainBalance').mockResolvedValue(150_000_000n)
     vi.spyOn(smartAccountTx, 'isContractAllowed').mockRejectedValue(new Error('allow rpc'))
     vi.spyOn(sync, 'reconcileSmartAccountWithBackend').mockRejectedValue(new Error('sync rpc'))
-    vi.spyOn(sync, 'ensureDelegateSynced').mockRejectedValueOnce(new Error('sync err'))
+    vi.spyOn(smartAccountTx, 'submitAddDelegate').mockRejectedValueOnce(new Error('cancelled'))
+    vi.spyOn(sync, 'ensureDelegateSynced')
     render(<CampaignSmartAccountDialog campaignId="camp-5" campaignLabel="Spot E" />)
     fireEvent.click(await screen.findByRole('button', { name: /Passkey/i }))
     await screen.findByText(/CD7YFP/i)
@@ -407,6 +415,7 @@ describe('CampaignSmartAccountDialog', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add delegate' })).toBeTruthy())
     await waitFor(() => expect((screen.getByRole('button', { name: 'Add delegate' }) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: 'Add delegate' }))
-    await waitFor(() => expect(sync.ensureDelegateSynced).toHaveBeenCalled())
+    await screen.findByText('Draft')
+    expect(sync.ensureDelegateSynced).not.toHaveBeenCalled()
   })
 })

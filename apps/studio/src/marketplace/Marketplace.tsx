@@ -29,7 +29,7 @@ import {
   issue,
   type StemFilter,
 } from '../catalog/api'
-import { assetSymbolFor } from '../catalog/rules'
+import { musicianAddress, assetSymbolFor } from '../catalog/rules'
 import { formatAssetWithSymbol, parseAssetAmount, type AssetSymbol } from '../orders/money'
 import {
   createCollection,
@@ -79,7 +79,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   const [pack, setPack] = useState(saved.pack)
   const [packs, setPacks] = useState<string[]>([])
   const [genreFilter, setGenreFilter] = useState(saved.genreFilter)
-  const [assetFilter, setAssetFilter] = useState<'ALL' | AssetSymbol>('ALL')
+  const [assetFilter, setAssetFilter] = useState<'ALL' | AssetSymbol>(saved.assetFilter)
   const [bpmMinInput, setBpmMinInput] = useState(saved.bpmMinInput)
   const [bpmMaxInput, setBpmMaxInput] = useState(saved.bpmMaxInput)
   const [keyFilter, setKeyFilter] = useState(saved.keyFilter)
@@ -141,14 +141,14 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
   useEffect(() => {
     const state: SavedMarketplace = {
       expanded, view, sort, channelFilter: channelFilter ?? null, genreFilter, pack, bpmMinInput, bpmMaxInput,
-      keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId, page, pageSize,
+      keyFilter, assetFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId, page, pageSize,
     }
     try {
       sessionStorage.setItem(MARKETPLACE_STATE_KEY, JSON.stringify(state))
     } catch {
       /* In-memory only. */
     }
-  }, [expanded, view, sort, channelFilter, genreFilter, pack, bpmMinInput, bpmMaxInput, keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId, page, pageSize])
+  }, [expanded, view, sort, channelFilter, genreFilter, pack, bpmMinInput, bpmMaxInput, keyFilter, assetFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId, page, pageSize])
 
   useEffect(() => {
     try {
@@ -246,7 +246,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
     (bpmMaxInput && filterState.bpmMax === undefined)
     ? 'Enter a BPM range from 40 to 240, lowest first.'
     : priceMaxInput.trim() && filterState.priceMax === undefined
-      ? 'Enter a valid XLM limit.'
+      ? `Enter a valid ${assetFilter === 'USDC' ? 'USDC' : 'XLM'} limit.`
       : ''
   const hasActiveFilters = useMemo(
     () =>
@@ -333,7 +333,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
 
   const pageResetKey = JSON.stringify([
     view, sort, channelFilter ?? null, pack, genreFilter, assetFilter, bpmMinInput, bpmMaxInput,
-    keyFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId,
+    keyFilter, assetFilter, priceMaxInput, requiredFlags, queryInput, activeCollectionId,
   ])
   const prevPageResetKey = useRef(pageResetKey)
   useEffect(() => {
@@ -848,7 +848,7 @@ export function Marketplace({ projectName, inStudio, wallet, browsing }: Marketp
                           className="mp-artist-link"
                           onClick={(event) => {
                             profileTrigger.current = event.currentTarget
-                            setProfileWallet(stem.grant.payee)
+                            setProfileWallet(musicianAddress(stem.grant))
                           }}
                         >
                           {stem.artistName}

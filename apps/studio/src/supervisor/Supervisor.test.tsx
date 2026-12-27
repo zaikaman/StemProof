@@ -699,7 +699,16 @@ describe('Supervisor', () => {
     expect(screen.getByText('5 XLM')).toBeTruthy()
     expect(screen.getByText('15 XLM')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Review and sign manually' }))
-    expect(location.hash).toBe('#campaigns')
+    await waitFor(() => expect(location.hash).toBe('#campaigns'))
+    const stored = JSON.parse(sessionStorage.getItem('stemproof.manualReview') ?? 'null')
+    expect(stored).toMatchObject({
+      reason: 'private_offer',
+      stemId: 'Private Strings',
+      amountUnits: '50000000',
+      payee: 'GPAYEE123',
+      requiredRightsMask: 1,
+      privateOffer: true,
+    })
     void rerender
   })
 

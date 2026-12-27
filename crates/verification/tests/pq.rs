@@ -449,3 +449,262 @@ fn hybrid_rejects_duplicate_slots_and_inconsistent_key_pointers() {
     f.pq_ref.edition_key_id = Some(Fixed([2; 32]));
     f.assert_rejected("PQ_MISMATCH", 2);
 }
+
+#[test]
+fn multitrack_v4_inline_pq_and_edition_hybrid_fail_closed() {
+    use stemproof_audio::arrangement::{Arrangement, Clip, Track, UNITY};
+    use stemproof_package::{
+        digest,
+        grant::{Item, LicenseOrder, Terms},
+        multitrack::{Edition, EditionEvidence, Manifest, Sidecar},
+        riff,
+    };
+
+    let wav_bytes = std::fs::read("../../fixtures/audio/drums.wav").unwrap();
+    let pcm_mono = stemproof_package::wav::source(&wav_bytes).unwrap().bytes();
+    let frames = (pcm_mono.len() / 2) as u32;
+    let source = stemproof_audio::arrangement::Source::new(pcm_mono, 1).unwrap();
+    let mut packed = vec![1u8, 1u8];
+    packed.extend_from_slice(&(pcm_mono.len() as u32).to_le_bytes());
+    packed.extend_from_slice(pcm_mono);
+    let recipe = Arrangement {
+        kind: 0,
+        frames,
+        sources: 1,
+        tracks: vec![Track {
+            gain: UNITY,
+            pan: 0,
+            mute: false,
+        }],
+        clips: vec![Clip {
+            source: 0,
+            track: 0,
+            start: 0,
+            from: 0,
+            to: frames,
+            fade_in: 0,
+            fade_out: 0,
+        }],
+    };
+    let recipe_bytes = recipe.encode().unwrap();
+    let mut rendered = Vec::with_capacity(frames as usize * 4);
+    recipe
+        .stream(&[source], |pair| {
+            rendered.extend_from_slice(&pair[0].to_le_bytes());
+            rendered.extend_from_slice(&pair[1].to_le_bytes());
+            Ok(())
+        })
+        .unwrap();
+    let master_wav = riff::write(&rendered, None).unwrap();
+    let master_digest = Fixed(stemproof_audio::pcm::stereo(&rendered).unwrap().digest());
+
+    let signer = EdSigningKey::from_bytes(&[7u8; 32]);
+    let owner = Fixed(signer.verifying_key().to_bytes());
+    let editor_sk = EdSigningKey::from_bytes(&[19u8; 32]);
+    let editor = Fixed(editor_sk.verifying_key().to_bytes());
+    let pq_sk = MlSigningKey::<MlDsa44>::from_seed(&[41u8; 32].into());
+    let pq_pub: [u8; limits::PQ_KEY_BYTES] = pq_sk.verifying_key().encode().into();
+    let pq_key_id = PqKeyEntry::compute_key_id(&pq_pub);
+    let editor_pq_sk = MlSigningKey::<MlDsa44>::from_seed(&[53u8; 32].into());
+    let editor_pq_pub: [u8; limits::PQ_KEY_BYTES] = editor_pq_sk.verifying_key().encode().into();
+    let editor_pq_key_id = PqKeyEntry::compute_key_id(&editor_pq_pub);
+
+    let net = [3u8; 32];
+    let checkout = [4u8; 32];
+    let native_sac = [5u8; 32];
+    let agreement = "Licensed for campaign test.";
+    let agreement_digest = digest::agreement(agreement);
+    let terms = Terms {
+        salt: Fixed([10u8; 32]),
+        campaign_id: Fixed([11u8; 32]),
+        recipient_id: Fixed([12u8; 32]),
+        editor,
+        use_code: 1,
+        valid_from: stemproof_package::scalars::Decimal(100),
+        valid_until: stemproof_package::scalars::Decimal(200),
+        flags: 127,
+        initial_recipe: None,
+        agreement: agreement.into(),
+    };
+    let terms_digest = digest::terms_for(&terms, true);
+
+    let mut purchase = LicenseOrder {
+        network_id: Fixed(net),
+        checkout: stemproof_package::scalars::Address(checkout),
+        native_sac: stemproof_package::scalars::Address(native_sac),
+        asset: Some(stemproof_package::scalars::Address(native_sac)),
+        inline_pq_keys: vec![Fixed(pq_pub)],
+        payer: stemproof_package::scalars::Address(editor.0),
+        order_id: Fixed([21u8; 32]),
+        items: vec![Item {
+            slot: 0,
+            musician: owner,
+            payee: stemproof_package::scalars::Payee(owner.0, None),
+            payee_mux_id: None,
+            pq_key_id: Some(Fixed(pq_key_id)),
+            inline_pq_index: Some(0),
+            wallet_pq_binding_sig: None,
+            pq_sig: None,
+            source: Fixed(source.digest),
+            min_price: stemproof_package::scalars::Decimal(10),
+            allowed_flags: 127,
+            use_code: 1,
+            valid_from: stemproof_package::scalars::Decimal(100),
+            valid_until: stemproof_package::scalars::Decimal(200),
+            agreement_digest,
+            grant_signature: Fixed([0u8; 64]),
+            price: stemproof_package::scalars::Decimal(10),
+            granted_flags: 127,
+            terms: terms_digest,
+        }],
+    };
+    let grant = stemproof_package::grant::RecordingGrant::new(&purchase, &purchase.items[0]);
+    let grant_digest = grant.digest();
+    let bind_msg = wallet_pq_bind_message(&net, &checkout, &owner.0, &pq_key_id);
+    purchase.items[0].wallet_pq_binding_sig = Some(Fixed(signer.sign(&bind_msg.0).to_bytes()));
+    let grant_pq_sig: [u8; limits::PQ_SIG_BYTES] = pq_sk
+        .expanded_key()
+        .sign_deterministic(&grant_digest.0, CTX_STANDING_GRANT)
+        .unwrap()
+        .encode()
+        .into();
+    purchase.items[0].pq_sig = Some(Box::new(Fixed(grant_pq_sig)));
+    purchase.items[0].grant_signature = Fixed(
+        signer
+            .sign(&stemproof_package::signatures::wallet_message(grant_digest, "publish stem").0)
+            .to_bytes(),
+    );
+
+    let mut manifest = Manifest {
+        schema: "stemproof/manifest/4".into(),
+        purchase,
+        private_terms: vec![terms],
+        edition: Edition {
+            hybrid: None,
+            transaction_hash: Fixed([31u8; 32]),
+            editor,
+            recipe: hex::encode(recipe_bytes),
+            master_digest,
+            signature: Fixed([0u8; 64]),
+        },
+        pq: None,
+    };
+    let edition_digest = manifest.edition_digest().unwrap();
+    let ed_bind_msg = wallet_pq_bind_message(&net, &checkout, &editor.0, &editor_pq_key_id);
+    let ed_bind_sig = Fixed(editor_sk.sign(&ed_bind_msg.0).to_bytes());
+    let ed_pq_sig: [u8; limits::PQ_SIG_BYTES] = editor_pq_sk
+        .expanded_key()
+        .sign_deterministic(&edition_digest.0, CTX_EDITION)
+        .unwrap()
+        .encode()
+        .into();
+    manifest.edition.hybrid = Some(Box::new(EditionEvidence {
+        public_key: Fixed(editor_pq_pub),
+        wallet_pq_binding_sig: ed_bind_sig,
+        pq_sig: Fixed(ed_pq_sig),
+    }));
+    manifest.edition.signature = Fixed(editor_sk.sign(&edition_digest.0).to_bytes());
+
+    let review_manifest = |m: &Manifest| {
+        let m_bytes = serde_json::to_vec(m).unwrap();
+        let stpf = Sidecar::encode(&m_bytes, &packed, b"{}").unwrap_or_else(|_| {
+            [
+                b"STPF\x02".as_slice(),
+                &(m_bytes.len() as u32).to_le_bytes(),
+                &m_bytes,
+                &packed,
+                &2u32.to_le_bytes(),
+                b"{}",
+            ]
+            .concat()
+        });
+        stemproof_verification::multitrack::review(&master_wav, &stpf, &[], &[], &[])
+    };
+
+    let valid = review_manifest(&manifest);
+    assert_eq!(
+        valid
+            .findings
+            .iter()
+            .filter(|f| f.status == Status::Pass && f.reason.as_str() == "PQ_MATCH")
+            .count(),
+        2,
+        "unexpected findings: {:?}",
+        valid
+            .findings
+            .iter()
+            .map(|f| (f.status, f.reason.as_str()))
+            .collect::<Vec<_>>()
+    );
+    assert!(!valid
+        .findings
+        .iter()
+        .any(|f| f.reason.as_str() == "BAD_EDITION_SIGNATURE"));
+
+    // Tamper edition.hybrid pq_sig -> fail closed with BAD_EDITION_SIGNATURE.
+    manifest.edition.hybrid.as_mut().unwrap().pq_sig.0[0] ^= 1;
+    let tampered_sig = review_manifest(&manifest);
+    assert!(tampered_sig
+        .findings
+        .iter()
+        .any(|f| f.status == Status::Fail && f.reason.as_str() == "BAD_EDITION_SIGNATURE"));
+
+    // Tamper wallet binding sig -> fail closed with BAD_EDITION_SIGNATURE.
+    manifest.edition.hybrid.as_mut().unwrap().pq_sig.0[0] ^= 1;
+    manifest.edition.hybrid.as_mut().unwrap().wallet_pq_binding_sig.0[0] ^= 1;
+    let tampered_bind = review_manifest(&manifest);
+    assert!(tampered_bind
+        .findings
+        .iter()
+        .any(|f| f.status == Status::Fail && f.reason.as_str() == "BAD_EDITION_SIGNATURE"));
+
+    // Restore edition.hybrid, then verify both complete and omitted cases under pqPolicy: required_hybrid.
+    manifest.edition.hybrid.as_mut().unwrap().wallet_pq_binding_sig.0[0] ^= 1;
+    let base_policy = std::fs::read_to_string("../../fixtures/receipts/arrangement/policy.json").unwrap();
+    let required_policy = base_policy.replacen(
+        "{",
+        "{\"pqPolicy\":\"required_hybrid\",",
+        1,
+    );
+    let validators = std::fs::read("../../fixtures/trust/validators.toml").unwrap();
+    let review_required = |m: &Manifest| {
+        let m_bytes = serde_json::to_vec(m).unwrap();
+        let stpf = Sidecar::encode(&m_bytes, &packed, b"{}").unwrap();
+        stemproof_verification::multitrack::review(
+            &master_wav,
+            &stpf,
+            &[],
+            required_policy.as_bytes(),
+            &validators,
+        )
+    };
+    let complete_required = review_required(&manifest);
+    assert_eq!(
+        complete_required
+            .findings
+            .iter()
+            .filter(|f| f.status == Status::Pass && f.reason.as_str() == "PQ_MATCH")
+            .count(),
+        2
+    );
+    assert!(!complete_required
+        .findings
+        .iter()
+        .any(|f| f.reason.as_str() == "PQ_MISSING" || f.reason.as_str() == "PQ_MISMATCH"));
+
+    let ed_hybrid = manifest.edition.hybrid.take();
+    let omitted_required = review_required(&manifest);
+    assert!(
+        omitted_required
+            .findings
+            .iter()
+            .any(|f| f.status == Status::Fail && f.reason.as_str() == "PQ_KEY_MISSING"),
+        "unexpected findings: {:?}",
+        omitted_required
+            .findings
+            .iter()
+            .map(|f| (f.status, f.reason.as_str()))
+            .collect::<Vec<_>>()
+    );
+    manifest.edition.hybrid = ed_hybrid;
+}

@@ -1,5 +1,5 @@
 import type { PayoutWallet } from '@stemproof/stellar'
-import { ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
+import { CATALOG as ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
 import { authentic, newDevice, type Device, type Binding } from '../../../../packages/stellar/src/negotiation'
 import { request } from './api'
 
