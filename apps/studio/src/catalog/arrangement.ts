@@ -6,15 +6,13 @@ export { history, backupMix, restoreMix } from './mixRecovery'
 import {
   StrKey,
   TESTNET_USDC,
-  assetGrantDigest,
-  assetOrderDigest,
+  type InlineGrantProof,
   checkFunding,
   lookup,
   marker,
   payoutTarget,
   recoverHash,
   simulate,
-  verifyAssetGrant,
   type PayoutWallet,
   type SignedOrder,
   type StandingGrantInput,
@@ -28,6 +26,7 @@ import {
   importRecording as inspectRecording,
   agreementDigest,
   verifyLicenseGrant,
+  verifyInlineLicenseGrant,
   arrangementEditionDigest,
   arrangementSidecar,
   verifyArrangement,
@@ -54,6 +53,8 @@ import { trustSnapshot, verifyOrderReceipt } from '../receipts/verify'
 import { lockCheckout } from './checkoutIntent'
 import { assertPaymentAttempt, submitCheckout, type SubmissionStage } from './submitCheckout'
 import { parseAssetAmount, type AssetSymbol } from '../orders/money'
+import { getActivePqKey, pqBindDigestHex, signWithActivePqKey } from './pqSigning'
+import { formatWalletPqBindText, PQ_CTX_STANDING_GRANT } from '../../../../packages/stellar/src/pqKeys'
 
 const api = '/api/v3/'
 const assetsApi = '/api/v4/assets/'
@@ -74,6 +75,7 @@ export type Listing = {
   channels: number
   frames: number
   grant: Omit<StandingGrantInput, 'slot'>
+  pq?: InlineGrantProof
   grantSignature: string
   agreement: string
 }
@@ -133,13 +135,12 @@ export function listings(query = 'checkout=1', force = false): Promise<Listing[]
         credentials: 'omit',
       })
       if (response.ok && response.headers.get('Content-Type')?.includes('application/json')) {
-        const parsed = (await response.json()) as Listing[]
-        for (const row of parsed) validateListing(row)
-        v4Rows = parsed
+        v4Rows = await response.json()
       }
     } catch {
       /* Legacy hosts may not mount /api/v4/assets/. */
     }
+    for (const row of v4Rows) validateListing(row)
     const seen = new Set(v3Rows.map((r) => r.id))
     return [...v3Rows, ...v4Rows.filter((r) => !seen.has(r.id))]
   })()
@@ -151,17 +152,22 @@ export function listings(query = 'checkout=1', force = false): Promise<Listing[]
 }
 export function validateListing(row: Listing) {
   const g = row.grant
-  const validEpoch =
-    (g.networkId === networkId && g.checkout === checkout && g.nativeSac === nativeSac && verifyLicenseGrant(enc(g), unhex(row.grantSignature))) ||
-    (g.networkId === ARRANGEMENT_ASSETS.networkId && g.checkout === ARRANGEMENT_ASSETS.checkout && g.nativeSac === ARRANGEMENT_ASSETS.nativeSac && verifyAssetGrant(g, row.grantSignature))
+  const isAssets = g.checkout === ARRANGEMENT_ASSETS.checkout
+  const validEpoch = g.networkId === networkId && g.nativeSac === nativeSac &&
+    (isAssets ? g.asset === nativeSac || g.asset === TESTNET_USDC.contractId : g.checkout === checkout && !g.asset)
+  const encoded = enc(g)
+  const pq = row.pq
   if (
     typeof row.title !== 'string' ||
     typeof row.artistName !== 'string' ||
     !/^[0-9a-f-]{36}$/.test(row.id) ||
     hex(agreementDigest(row.agreement)) !== g.agreementDigest ||
-    !validEpoch
+    !validEpoch || !verifyLicenseGrant(encoded, unhex(row.grantSignature))
   )
     throw Error('Could not verify this catalog.')
+  if (Boolean(g.pqKeyId) !== Boolean(pq) || (pq && (!isAssets ||
+      !verifyInlineLicenseGrant(encoded, unhex(pq.publicKey), unhex(pq.walletPqBindingSig), unhex(pq.pqSig)))))
+    throw Error('Invalid ML-DSA-44 recording grant.')
 }
 const assetUrl = (id: string, suffix: string, base = api) => base + 'stems/' + encodeURIComponent(id) + '/' + suffix
 export const previewUrl = (row: Listing) => assetUrl(row.id, 'preview', listingApi(row))
@@ -193,6 +199,7 @@ export async function publishRecording(
   allowedFlags: number,
   metadata: { genre: string; bpm?: number; musicalKey?: string },
   settlement?: { assetSymbol?: AssetSymbol; payee?: string; payeeMuxId?: string },
+  unlock?: { keyId: string; passphrase: string },
 ) {
   const { id: source } = await importRecording(file)
   const assetSymbol: AssetSymbol = settlement?.assetSymbol === 'USDC' ? 'USDC' : 'XLM'
@@ -209,54 +216,23 @@ export async function publishRecording(
     new TextEncoder().encode(agreement).length > 16384
   )
     throw Error('Enter an artist, positive price, future end date and agreement.')
-  const useV4Assets = assetSymbol === 'USDC' || Boolean(settlement?.payeeMuxId)
-  if (useV4Assets) {
-    const asset = assetSymbol === 'USDC' ? TESTNET_USDC.contractId : ARRANGEMENT_ASSETS.nativeSac
-    const payeeMuxId = settlement?.payeeMuxId?.trim() || undefined
-    const target = payoutTarget(settlement?.payee?.trim() || wallet.account, payeeMuxId)
-    const grant = {
-      networkId: ARRANGEMENT_ASSETS.networkId,
-      checkout: ARRANGEMENT_ASSETS.checkout,
-      nativeSac: ARRANGEMENT_ASSETS.nativeSac,
-      asset,
-      source,
-      musician: hex(StrKey.decodeEd25519PublicKey(wallet.account)),
-      payee: target.destination,
-      ...(payeeMuxId !== undefined ? { payeeMuxId } : {}),
-      minPrice: String(minPrice),
-      validFrom: String(now - 15),
-      validUntil: String(end),
-      useCode: 1 as const,
-      allowedFlags,
-      agreementDigest: hex(agreementDigest(agreement)),
-    }
-    const grantDigest = hex(assetGrantDigest(grant))
-    const grantSignature = await wallet.signApproval('publish stem', grantDigest)
-    if (!verifyAssetGrant(grant, grantSignature)) throw Error('Invalid recording signature.')
-    const form = new FormData()
-    form.set(
-      'metadata',
-      JSON.stringify({
-        ...metadata,
-        title: file.name.replace(/\.wav$/i, ''),
-        artistName,
-        grant,
-        grantSignature,
-        agreement,
-      }),
-    )
-    form.set('audio', file)
-    await request('stems', form, 'POST', '/api/v4/assets/')
-    invalidateListings()
-    return
-  }
+  const owner = wallet.account
+  const active = await getActivePqKey(owner)
+  if (active?.keyId !== unlock?.keyId)
+    throw Error('Your signing key changed. Check the active ML-DSA-44 key and enter its passphrase.')
+  const payeeMuxId = settlement?.payeeMuxId?.trim() || undefined
+  const useAssets = Boolean(active || assetSymbol === 'USDC' || payeeMuxId)
+  const deployment = useAssets ? ARRANGEMENT_ASSETS : net
   const grant = {
-    networkId,
-    checkout,
-    nativeSac,
+    networkId: deployment.networkId,
+    checkout: deployment.checkout,
+    nativeSac: deployment.nativeSac,
+    ...(useAssets && { asset: assetSymbol === 'USDC' ? TESTNET_USDC.contractId : deployment.nativeSac }),
+    ...(active && { pqKeyId: active.keyId }),
     source,
-    musician: hex(StrKey.decodeEd25519PublicKey(wallet.account)),
-    payee: wallet.account,
+    musician: hex(StrKey.decodeEd25519PublicKey(owner)),
+    payee: payeeMuxId ? payoutTarget(settlement?.payee?.trim() || owner, payeeMuxId).destination : owner,
+    ...(payeeMuxId && { payeeMuxId }),
     minPrice: String(minPrice),
     validFrom: String(now - 15),
     validUntil: String(end),
@@ -264,7 +240,23 @@ export async function publishRecording(
     allowedFlags,
     agreementDigest: hex(agreementDigest(agreement)),
   }
-  const grantSignature = await wallet.signApproval('publish stem', hex(licenseGrantDigest(enc(grant))))
+  const digest = licenseGrantDigest(enc(grant))
+  let pq: InlineGrantProof | undefined
+  if (active && unlock) {
+    const signed = await signWithActivePqKey(owner, digest, PQ_CTX_STANDING_GRANT, unlock.passphrase)
+    if (signed.pqKeyId !== active.keyId || wallet.account !== owner)
+      throw Error('Signing key or wallet changed. Review the recording again.')
+    // The popup registry lives on a different contract. Its certificate cannot
+    // authorize checkout on the multi-asset deployment, even for native XLM.
+    const binding = await pqBindDigestHex(owner, active.keyId, grant.networkId, grant.checkout)
+    const walletPqBindingSig = await wallet.signMessage(formatWalletPqBindText(binding))
+    if (!verifyInlineLicenseGrant(enc(grant), active.publicKey, unhex(walletPqBindingSig), unhex(signed.pqSigHex)))
+      throw Error('Invalid ML-DSA-44 recording grant.')
+    pq = { publicKey: hex(active.publicKey), walletPqBindingSig, pqSig: signed.pqSigHex }
+  }
+  const grantSignature = await wallet.signApproval('publish stem', hex(digest))
+  if (wallet.account !== owner || (await getActivePqKey(owner))?.keyId !== active?.keyId)
+    throw Error('Signing key or wallet changed. Review the recording again.')
   if (!verifyLicenseGrant(enc(grant), unhex(grantSignature))) throw Error('Invalid recording signature.')
   const form = new FormData()
   form.set(
@@ -275,12 +267,14 @@ export async function publishRecording(
       artistName,
       grant,
       grantSignature,
+      ...(pq && { pq }),
       agreement,
     }),
   )
   form.set('audio', file)
-  await request('stems', form, 'POST', api)
+  const { id } = await request('stems', form, 'POST', useAssets ? assetsApi : api)
   invalidateListings()
+  return id as string
 }
 
 export function licenseWindow(stems: Listing[]) {
@@ -301,36 +295,31 @@ export function applyPermission(row: Listing, permission: Permission, account: s
   return { ...row, grant, agreement: terms.agreement, grantSignature: permission.signature, signedTerms: terms }
 }
 
-export async function purchaseMix(
+export function prepareMixOrder(
   session: Session,
-  wallet: PayoutWallet,
+  account: string,
   licensing: Licensing,
-  projectId: string,
-  password?: string,
   permissions: Permission[] = [],
 ) {
   if (session.sources.length < net.minLicenses || session.sources.length > net.maxLicenses) throw Error('Choose 1 to 16 licensed recordings.')
   const originals = session.sources.map((s) => {
     if (!s.listing) throw Error('Choose published recordings for checkout.')
+    if (s.listing.grant.pqKeyId || s.listing.pq || s.listing.grant.checkout === ARRANGEMENT_ASSETS.checkout)
+      validateListing(s.listing)
     return s.listing
   })
-  const account = wallet.account
-  if ((await history(account)).some((s) => s.state === 'pending'))
-    throw Error('Resolve the pending checkout before paying again.')
   const stems: (Listing & { signedTerms?: import('@stemproof/stellar').Terms })[] = originals.map(row => {
     const permission = permissions.find(p => p.stemId === row.id)
+    if (permission && row.pq) throw Error('A private offer cannot reuse a public ML-DSA-44 grant.')
     return permission ? applyPermission(row, permission, account, licensing) : row
   })
-  const checkoutContracts = new Set(stems.map(s => s.grant.checkout))
-  if (checkoutContracts.size > 1)
-    throw Error('Mixed currencies (XLM and USDC). Swap recordings so every stem uses one currency.')
-  const useAssets = stems.some(
-    s => s.grant.checkout === ARRANGEMENT_ASSETS.checkout || s.grant.asset === TESTNET_USDC.contractId || s.grant.payeeMuxId != null,
-  )
-  const orderProfile = useAssets ? ARRANGEMENT_ASSETS : net
-  const orderAssets = new Set(stems.map(s => s.grant.asset ?? orderProfile.nativeSac))
+  const orderAssets = new Set(stems.map(s => s.grant.asset ?? nativeSac))
   if (orderAssets.size > 1)
     throw Error('Mixed currencies (XLM and USDC). Swap recordings so every stem uses one currency.')
+  const useAssets = stems[0]!.grant.checkout === ARRANGEMENT_ASSETS.checkout
+  const orderProfile = useAssets ? ARRANGEMENT_ASSETS : net
+  if (stems.some(s => s.grant.checkout !== orderProfile.checkout))
+    throw Error('These recordings use different checkout contracts. Choose recordings signed for the same contract.')
   const orderAsset = useAssets ? [...orderAssets][0]! : undefined
   if (stems.every(s => s.grant.payee === account)) throw Error('Include a paid recording from another wallet.')
   const editor = hex(StrKey.decodeEd25519PublicKey(account))
@@ -368,27 +357,54 @@ export async function purchaseMix(
       agreement,
     }
   })
-  const items = stems.map(({ grant: { networkId: _networkId, checkout: _checkout, nativeSac: _nativeSac, asset: _asset, ...g }, grantSignature }, slot) => ({
-    ...g,
-    slot,
-    grantSignature,
-    price: g.payee === account ? '0' : g.minPrice,
-    grantedFlags: g.allowedFlags & 1023,
-    terms: hex(licenseTermsDigest(enc(privateTerms[slot]))),
-  }))
+  const inlinePqKeys: string[] = []
+  const items = stems.map(({ pq, grant: { networkId: _networkId, checkout: _checkout, nativeSac: _nativeSac, asset: _asset, ...g }, grantSignature }, slot) => {
+    if (pq && !inlinePqKeys.includes(pq.publicKey)) inlinePqKeys.push(pq.publicKey)
+    return {
+      ...g,
+      slot,
+      grantSignature,
+      ...(pq && {
+        inlinePqIndex: inlinePqKeys.indexOf(pq.publicKey),
+        pqSig: pq.pqSig,
+        walletPqBindingSig: pq.walletPqBindingSig,
+      }),
+      price: g.payee === account ? '0' : g.minPrice,
+      grantedFlags: g.allowedFlags & 1023,
+      terms: hex(licenseTermsDigest(enc(privateTerms[slot]))),
+    }
+  })
   const purchase = {
     networkId: orderProfile.networkId,
     checkout: orderProfile.checkout,
     nativeSac: orderProfile.nativeSac,
     ...(orderAsset ? { asset: orderAsset } : {}),
+    ...(inlinePqKeys.length && { inlinePqKeys }),
     payer: account,
     orderId: randomId(),
     items,
   }
   const order = { purchase, privateTerms, profile: orderProfile.epoch }
   if (enc(order).length + 2 * recipe.length + 1024 > 128 * 1024)
-    throw Error('The combined agreements exceed the private manifest limit.')
-  const digest = orderAsset ? assetOrderDigest(purchase) : hex(licenseOrderDigest(enc(purchase)))
+    throw Error('The combined grants and agreements exceed the private manifest limit. Choose fewer recordings.')
+  const digest = hex(licenseOrderDigest(enc(purchase)))
+  return { order, orderProfile, digest, stems, originals, recipe, brief }
+}
+
+export async function purchaseMix(
+  session: Session,
+  wallet: PayoutWallet,
+  licensing: Licensing,
+  projectId: string,
+  password?: string,
+  permissions: Permission[] = [],
+) {
+  const account = wallet.account
+  if ((await history(account)).some((s) => s.state === 'pending'))
+    throw Error('Resolve the pending checkout before paying again.')
+  const { order, orderProfile, digest, stems, originals, recipe, brief } =
+    prepareMixOrder(session, account, licensing, permissions)
+  const { purchase } = order
   const setup = await trust(orderProfile)
   const candidate = await simulate(purchase, digest, orderProfile)
   let saved!: Saved
@@ -560,7 +576,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
         ? '/api/v3/history/'
         : '/api/v3/'
   const { purchase, privateTerms } = order
-  const expectedDigest = purchase.asset ? assetOrderDigest(purchase) : hex(licenseOrderDigest(enc(purchase)))
+  const expectedDigest = hex(licenseOrderDigest(enc(purchase)))
   if (saved.account !== purchase.payer || purchase.networkId !== deployment.networkId || purchase.checkout !== deployment.checkout ||
       purchase.nativeSac !== deployment.nativeSac || wallet.account !== purchase.payer || expectedDigest !== digest)
     throw Error('Check the paying wallet and order.')
@@ -886,8 +902,10 @@ export function resetEdit(session: Session, index: number, bit: number): Session
 export async function renewMix(row: Saved): Promise<Session> {
   const rows = await listings('checkout=1', true)
   const sources = []
-  for (const item of row.order.purchase.items) {
-    const match = rows.find((r) => r.grant.source === item.source && r.grant.payee === item.payee)
+  const { purchase } = row.order
+  for (const item of purchase.items) {
+    const match = rows.find(({ grant }) => grant.source === item.source && grant.payee === item.payee &&
+      grant.asset === purchase.asset && (!item.pqKeyId || (grant.checkout === purchase.checkout && grant.pqKeyId)))
     if (!match) throw Error('A recording is no longer listed. Open the original project to find a replacement.')
     sources.push(await preview(match))
   }

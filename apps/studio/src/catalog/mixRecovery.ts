@@ -1,6 +1,5 @@
 import { trustSnapshot } from '../receipts/verify'
 import { Dexie, type Table } from 'dexie'
-import { assetOrderDigest } from '@stemproof/stellar'
 import { licenseOrderDigest, licenseTermsDigest } from '@stemproof/generated/stemproof.js'
 import { arrangementProfile } from '../../../../packages/stellar/src/deployment'
 import { validateBrief } from './brief'
@@ -95,7 +94,7 @@ export async function restoreMix(file: File, password: string, account: string) 
     recipe[6] !== ids.length ||
     purchase.items.length !== ids.length ||
     privateTerms.length !== ids.length ||
-    (purchase.asset ? assetOrderDigest(purchase) : hex(licenseOrderDigest(enc(purchase)))) !== digest ||
+    hex(licenseOrderDigest(enc(purchase))) !== digest ||
     privateTerms.some(
       (terms, i) =>
         terms.campaignId !== brief.campaignId ||

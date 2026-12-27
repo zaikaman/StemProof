@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { liveQuery } from 'dexie'
 import {
   Fingerprint,
   IconArrowLeft,
@@ -25,6 +26,32 @@ import { editRights } from './arrangement'
 import { seconds } from '../timeline/ArrangementLane'
 import { useRecordingPreparation } from './useRecordingPreparation'
 import { PqKeyBadge } from './PqKeyStatus'
+import { getActivePqKey } from './pqSigning'
+
+function GrantUnlock({ owner }: { owner: string }) {
+  const [id, setId] = useState<string>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const subscription = liveQuery(async () => (await getActivePqKey(owner))?.keyId).subscribe({
+      next: setId,
+      error: () => setFailed(true),
+    })
+    return () => subscription.unsubscribe()
+  }, [owner])
+  if (failed) return <p role="alert">Cannot read your signing keys. Check browser storage before publishing.</p>
+  if (!id) return null
+  return (
+    <div className="pub-field" key={id}>
+      <label htmlFor="grant-unlock">ML-DSA-44 passphrase</label>
+      <input type="hidden" name="pqKeyId" value={id} />
+      <input id="grant-unlock" className="sp-input" name="pqPassphrase" type="password"
+        required minLength={8} autoComplete="off" aria-describedby="grant-unlock-hint" />
+      <span className="sp-field-hint" id="grant-unlock-hint">
+        Unlock key {id.slice(0, 8)} on this device. Your wallet will approve the checkout key binding and the recording grant.
+      </span>
+    </div>
+  )
+}
 
 const rightDescriptions: Record<number, string> = {
   4: 'Shorten start or end',
@@ -764,6 +791,7 @@ export function PublishRecording({
             />
           </div>
 
+          {walletAccount && <GrantUnlock key={walletAccount} owner={walletAccount} />}
           <label className="pub-consent">
             <input
               type="checkbox"

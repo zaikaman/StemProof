@@ -84,6 +84,31 @@ pub fn review(
                 side.trailer,
                 pq_policy,
             ));
+            // Sidecar::decode verified these wallet bindings and grant signatures.
+            // Inline grants alone do not satisfy a policy requiring a hybrid edition.
+            if m.pq.is_none() && side.trailer.is_empty() {
+                let mut ids = Vec::new();
+                for item in &p.items {
+                    if let (Some(_), Some(id)) = (item.inline_pq_index, item.pq_key_id) {
+                        ids.push(hex::encode(id.0));
+                        findings.push(
+                            Finding::new(
+                                Check::Signatures,
+                                Some(item.slot.into()),
+                                Status::Pass,
+                                "PQ_MATCH",
+                            )
+                            .detail("Wallet-bound ML-DSA-44 grant signature verified."),
+                        );
+                    }
+                }
+                if !ids.is_empty() {
+                    ids.sort();
+                    ids.dedup();
+                    context.pq_algorithm = Some("ML-DSA-44".into());
+                    context.pq_key_ids = Some(ids);
+                }
+            }
             findings.push(pass(Check::Structure, "PACKAGE_VALID"));
             findings.push(pass(Check::Signatures, "SIGNATURES_MATCH"));
             findings.push(match audio(pcm, &side) {

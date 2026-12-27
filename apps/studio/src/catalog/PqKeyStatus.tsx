@@ -396,7 +396,10 @@ export function PqKeyBadge({
   return (
     <ActionDialog
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={next => {
+        if (!next) setPassphrase('')
+        setOpen(next)
+      }}
       wide
       label={badgeText}
       ariaLabel={'Manage ' + roleLabel + ' post-quantum signing key'}

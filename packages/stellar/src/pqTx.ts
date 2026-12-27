@@ -37,12 +37,14 @@ export interface StandingItemV4Input {
   terms: string
   payeeMuxId?: string | null
   pqKeyId?: string | null
+  inlinePqIndex?: number
   inlinePqPublicKey?: string | null
   pqSig?: string | null
   walletPqBindingSig?: string | null
 }
 
 export interface PurchaseV4Input {
+  inlinePqKeys?: string[]
   networkId: string
   checkout: string
   nativeSac: string
@@ -278,15 +280,29 @@ export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = ARRANGEM
   if (!unified && (asset.contractId !== p.nativeSac || p.items.some(i => i.payeeMuxId != null))) {
     throw Error('This checkout does not support the requested asset or treasury.')
   }
-  const inlineKeys: Buffer[] = []
+  // Saved orders carry the same indexed table as the offline Rust verifier.
+  // Never reorder that table when rebuilding a reviewed transaction.
+  if (p.inlinePqKeys && (p.inlinePqKeys.length > p.items.length ||
+      new Set(p.inlinePqKeys).size !== p.inlinePqKeys.length ||
+      p.inlinePqKeys.some((_, index) => !p.items.some(i => i.inlinePqIndex === index)))) {
+    throw Error('Invalid inline key table.')
+  }
+  const inlineKeys = (p.inlinePqKeys ?? []).map(key => exactBytes(key, PQ_PUBLIC_KEY_BYTES, 'inline ML-DSA-44 public key'))
   const inlineMap = new Map<string, number>()
 
   const encodedItems = p.items.map((item, slot) => {
     if (item.slot !== slot) {
       throw new Error('Invalid slot order or payee address.')
     }
-    let inlineIndex: number | null = null
+    let inlineIndex = item.inlinePqIndex ?? null
+    if (inlineIndex !== null) {
+      const key = inlineKeys[inlineIndex]
+      if (!Number.isInteger(inlineIndex) || !key || !p.inlinePqKeys ||
+          Buffer.from(hash(key)).toString('hex') !== item.pqKeyId)
+        throw Error('Invalid inline key reference.')
+    }
     if (item.inlinePqPublicKey) {
+      if (p.inlinePqKeys) throw Error('Conflicting inline key representations.')
       const normalized = item.inlinePqPublicKey.toLowerCase()
       const keyBuf = exactBytes(normalized, PQ_PUBLIC_KEY_BYTES, 'inline ML-DSA-44 public key')
       const existing = inlineMap.get(normalized)
@@ -298,6 +314,9 @@ export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = ARRANGEM
         inlineKeys.push(keyBuf)
       }
     }
+    if ((item.pqKeyId != null) !== (item.pqSig != null) ||
+        (inlineIndex !== null) !== (item.walletPqBindingSig != null) ||
+        (inlineIndex !== null && !item.pqKeyId)) throw Error('Incomplete hybrid grant.')
     // Soroban contracttype struct map entries sorted alphabetically by field name.
     const fields = [
       scMapEntry(

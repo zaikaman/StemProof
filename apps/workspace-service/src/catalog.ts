@@ -18,7 +18,7 @@ import { mountPermissions } from './permissions.ts'
 import { studioSync } from './studioSync.ts'
 import { reviews } from './reviews.ts'
 import { synthesizePreviewWav } from './previewAudio.ts'
-import type { Purchase } from '../../../packages/stellar/src/types.ts'
+import type { InlineGrantProof, Purchase } from '../../../packages/stellar/src/types.ts'
 import { limits } from '../../../packages/protocolLimits.ts'
 import { existingSettlement, insert, matchesSettlement, orderStems, recordSettlement } from './catalogRepository.ts'
 import {
@@ -147,6 +147,7 @@ type RawStemRow = {
   channels?: number
   frames: number
   agreement: string
+  pq?: InlineGrantProof | null
   grantSignature: string
   replacesStemId?: string | null
   createdAt?: Date | string | null
@@ -187,6 +188,7 @@ function formatStemRow(row: RawStemRow) {
     durationSeconds: Number((frames / 48000).toFixed(2)),
     agreement: row.agreement,
     grantSignature: row.grantSignature,
+    ...(row.pq && { pq: row.pq }),
     replacesStemId: row.replacesStemId ?? null,
     createdAt:
       row.createdAt instanceof Date
@@ -287,7 +289,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     if (!stemsInFlight) {
       stemsInFlight = (async () => {
         const fetchedAt = Date.now()
-        const rawRows = await sql<RawStemRow[]>`select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
+        const rawRows = await sql<RawStemRow[]>`select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",pq_proof as pq,replaces_stem_id as "replacesStemId",created_at as "createdAt",
  channels, json_strip_nulls(json_build_object('asset',case when deployment_epoch=${profile} and ${assets}::boolean then settlement_asset end,'payeeMuxId',payee_mux_id,'pqKeyId',pq_key_id,'networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest)) as "grant"
  from catalog_stems where checkout_contract=${checkout} and network_id=${networkId} and active = true and valid_from<=extract(epoch from now()) and valid_until>extract(epoch from now()) order by slot,created_at desc,id`
         const rows = rawRows.map(formatStemRow)
@@ -433,7 +435,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
           and (${qPattern}::text is null or title ilike ${qPattern}::text or artist_name ilike ${qPattern}::text or genre ilike ${qPattern}::text or exists (select 1 from unnest(tags) as t where t ilike ${qPattern}::text))
       `
       const rawRows = await sql<RawStemRow[]>`
-        select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
+        select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",pq_proof as pq,replaces_stem_id as "replacesStemId",created_at as "createdAt",
           channels, json_strip_nulls(json_build_object('asset',case when deployment_epoch=${profile} and ${assets}::boolean then settlement_asset end,'payeeMuxId',payee_mux_id,'pqKeyId',pq_key_id,'networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest)) as "grant"
         from catalog_stems
         where checkout_contract=${checkout}
@@ -459,7 +461,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     }
 
     const rawRows = await sql<RawStemRow[]>`
-      select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
+      select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",pq_proof as pq,replaces_stem_id as "replacesStemId",created_at as "createdAt",
         channels, json_strip_nulls(json_build_object('asset',case when deployment_epoch=${profile} and ${assets}::boolean then settlement_asset end,'payeeMuxId',payee_mux_id,'pqKeyId',pq_key_id,'networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest)) as "grant"
       from catalog_stems
       where checkout_contract=${checkout}
@@ -596,7 +598,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
     const owner = Buffer.from(StrKey.decodeEd25519PublicKey(targetWallet)).toString('hex')
     const contracts = deployment.epoch === ARRANGEMENT.epoch ? [checkout, ARRANGEMENT_ASSETS.checkout] : [checkout]
     const rawStems = await sql<RawStemRow[]>`
-      select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",replaces_stem_id as "replacesStemId",created_at as "createdAt",
+      select id,title,artist_name as "artistName",genre,bpm,musical_key as "musicalKey",energy,tags,seeded,active,frames,agreement_text as agreement,grant_signature as "grantSignature",pq_proof as pq,replaces_stem_id as "replacesStemId",created_at as "createdAt",
         channels, json_strip_nulls(json_build_object('asset',case when deployment_epoch=${ARRANGEMENT_ASSETS.epoch} then settlement_asset end,'payeeMuxId',payee_mux_id,'pqKeyId',pq_key_id,'networkId',network_id,'checkout',checkout_contract,'nativeSac',${nativeSac}::text,'slot',slot,'musician',musician_key,'payee',payee_wallet,'source',source_digest,'minPrice',min_price_stroops::text,'allowedFlags',allowed_flags,'useCode',use_code,'validFrom',valid_from::text,'validUntil',valid_until::text,'agreementDigest',agreement_digest)) as "grant"
       from catalog_stems
       where checkout_contract = any(${contracts}::text[])

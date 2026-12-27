@@ -1,5 +1,15 @@
 # CAP-87 Hybrid Post-Quantum (`Ed25519 + ML-DSA-44`) Live Testnet Acceptance
 
+## Studio Publish and Buy
+
+New public recordings use the musician's active local ML-DSA-44 key when one exists. Unlock it under **Rights & terms**. The wallet signs the key binding and the grant for the Testnet multi-asset deployment `testnet-p30-20261226-v4-assets-2`. Both XLM and USDC use its eight-argument `checkout_v4`. The registry below is a separate contract, so Studio sends the public key inline even after registration. The passphrase and private key stay on the musician's device.
+
+The catalog migration `012_catalog_pq_proof.sql` preserves each listing's public proof across key rotation. Buyers can inspect the key under **License terms**. A mix needs one settlement asset and one checkout contract. Existing v3 recordings retain their original signatures. The normal manifest size limit still applies, including inline evidence. A hybrid grant alone does not satisfy a policy requiring a hybrid edition.
+
+Run `pnpm build`, then `pnpm exec playwright test pq-hybrid.spec.ts` and `pnpm exec vitest run tests/service/pq-checkout.test.ts`. These local checks cover publishing, retry, catalog storage, transaction construction and offline signature checks. They do not broadcast a payment. The historical transactions below cover the separate registry deployment.
+
+## Testnet registry deployment
+
 - **Network**: Stellar Testnet (`Test SDF Network ; September 2015`)
 - **Deployment Epoch**: `testnet-p30-20261226-v4-pq`
 - **Contract ID**: `CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K`

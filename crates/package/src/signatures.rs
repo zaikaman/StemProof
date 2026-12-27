@@ -23,12 +23,25 @@ pub fn verify_standing_grant<I: OrderItems>(
     p: &Purchase<I>,
     x: &crate::grant::Item,
 ) -> Result<(), ed25519_dalek::SignatureError> {
+    if let Some(index) = x.inline_pq_index {
+        let invalid = ed25519_dalek::SignatureError::new;
+        let grant = crate::grant::RecordingGrant::new(p, x);
+        grant.verify_inline(
+            p.inline_pq_keys.get(index as usize).ok_or_else(invalid)?,
+            x.wallet_pq_binding_sig.ok_or_else(invalid)?,
+            x.pq_sig.as_deref().ok_or_else(invalid)?,
+            (x.allowed_flags & 1024 != 0).then(|| crate::digest::private_grant(p, x)),
+        )?;
+    }
     if I::MULTI && x.allowed_flags & 1024 != 0 {
         return verify(
             x.musician,
             wallet_message(crate::digest::private_grant(p, x), "sign permission"),
             x.grant_signature,
         );
+    }
+    if I::MULTI {
+        return crate::grant::RecordingGrant::new(p, x).verify(x.grant_signature);
     }
     let d = crate::digest::standing_grant(p, x);
     verify(
@@ -40,6 +53,33 @@ pub fn verify_standing_grant<I: OrderItems>(
         },
         x.grant_signature,
     )
+}
+
+impl crate::grant::RecordingGrant {
+    pub fn verify_inline(
+        &self,
+        key: &Fixed<1312>,
+        binding: Fixed<64>,
+        signature: &Fixed<2420>,
+        private_digest: Option<Hash>,
+    ) -> Result<(), ed25519_dalek::SignatureError> {
+        use crate::pq_tables::{CTX_PRIVATE_GRANT, CTX_STANDING_GRANT, PqKeyEntry};
+        let invalid = ed25519_dalek::SignatureError::new;
+        let id = PqKeyEntry::compute_key_id(&key.0);
+        if self.asset.is_none() || self.pq_key_id != Some(Fixed(id)) {
+            return Err(invalid());
+        }
+        verify(
+            self.musician,
+            wallet_pq_bind_message(&self.network_id.0, &self.checkout.0, &self.musician.0, &id),
+            binding,
+        )?;
+        let (digest, context) = match private_digest {
+            Some(d) => (d, CTX_PRIVATE_GRANT),
+            None => (self.digest(), CTX_STANDING_GRANT),
+        };
+        verify_ml_dsa_44(&key.0, &digest.0, &signature.0, context).map_err(|_| invalid())
+    }
 }
 pub fn verify_standing_grants<I: OrderItems>(p: &Purchase<I>) -> Result<(), u8> {
     for x in p.items.as_ref() {

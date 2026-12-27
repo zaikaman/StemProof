@@ -148,6 +148,10 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
     }
   }, [active, publish, browsing, requested, requestedRecording, supervising])
   const publishPage = active && publish
+  const publishAlert = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (publishPage && error) publishAlert.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [publishPage, error])
   useEffect(() => {
     if (publishPage) {
       pubHeadingRef.current?.focus({ preventScroll: true })
@@ -233,6 +237,8 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
   const refresh = () => run(async () => show(await listings('checkout=1', true)), 'Checking catalog signatures…')
   function submit(form: HTMLFormElement, required: number, file: File) {
     const data = new FormData(form)
+    const unlock = form.elements.namedItem('pqPassphrase')
+    if (unlock instanceof HTMLInputElement) unlock.value = ''
     void run(async () => {
       const allowed = data.getAll('rights').reduce<number>((f, n) => f | Number(n), 3)
       if (required & ~allowed)
@@ -243,7 +249,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
       const payeeKind = String(data.get('payeeKind') ?? 'classic_g')
       const payeeAddress = String(data.get('payeeAddress') ?? '').trim()
       const payeeMuxId = String(data.get('payeeMuxId') ?? '').trim()
-      await publishRecording(
+      const publishedId = await publishRecording(
         file,
         wallet!,
         String(data.get('artist')),
@@ -256,19 +262,22 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
           ...(data.get('bpm') ? { bpm: Number(data.get('bpm')) } : {}),
           ...(data.get('key') ? { musicalKey: String(data.get('key')) } : {}),
         },
-        assetSymbol === 'USDC' || payeeKind === 'muxed_w'
-          ? {
-              assetSymbol,
-              ...(payeeKind === 'muxed_w' && payeeAddress ? { payee: payeeAddress } : {}),
-              ...(payeeKind === 'muxed_w' && payeeMuxId ? { payeeMuxId } : {}),
-            }
+        {
+          assetSymbol,
+          ...(payeeKind === 'muxed_w' && payeeAddress ? { payee: payeeAddress } : {}),
+          ...(payeeKind === 'muxed_w' && payeeMuxId ? { payeeMuxId } : {}),
+        },
+        data.has('pqKeyId')
+          ? { keyId: String(data.get('pqKeyId')), passphrase: String(data.get('pqPassphrase')) }
           : undefined,
       )
       setPanel(publish ? 'published' : 'browse')
       confirm('Your signed recording is listed.')
       show([])
       status('Recording published. Refreshing catalog…')
-      show(await listings())
+      // Keep the new listing on page one even when v3 rows precede the v4 catalog.
+      const updated = await listings()
+      show(updated.toSorted((a, b) => Number(b.id === publishedId) - Number(a.id === publishedId)))
     }, 'Preparing your recording for signature…')
   }
   if (location.protocol === 'file:' && !publish) return <Arrangement active={active} onProject={onProject} />
@@ -343,6 +352,8 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
             ? 'Remove local files or select each local clip to register or replace it.'
             : mixedAssets
               ? 'Mixed currencies (XLM and USDC). Swap recordings so every stem uses one currency.'
+            : new Set(selected.map(s => s.grant.checkout)).size > 1
+              ? 'These recordings use different checkout contracts. Choose recordings signed for the same contract.'
             : selected.some(s=>s.grant.allowedFlags & 1024 && +s.grant.validFrom>Date.now()/1000)
               ? 'Wait until the signed permission starts before paying.'
             : selected.some(isPreviewOnly)
@@ -747,7 +758,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
                 <div className="pub-feedback">
                   {message && <p role="status">{message}</p>}
                   {(error || walletError) && (
-                    <p role="alert" className="sp-alert sp-alert-fail">
+                    <p ref={publishAlert} role="alert" className="sp-alert sp-alert-fail">
                       {error || walletError}
                     </p>
                   )}

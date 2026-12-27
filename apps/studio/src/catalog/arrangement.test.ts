@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -400,6 +401,7 @@ describe('catalog arrangement helpers', () => {
   })
 
   it('publishes recordings and validates inputs', async () => {
+    mocks.request.mockResolvedValueOnce({ id: listing().id })
     mocks.importRecording.mockResolvedValueOnce({ id: 'source-hash' })
     await publishRecording(
       new File([new Uint8Array([1])], 'mix.wav'),

@@ -80,15 +80,22 @@ export async function signWithActivePqKey(
   if (!active) {
     throw new Error('No local ML-DSA-44 key found. Open the PQ badge to generate one.')
   }
-  const seed = await unwrapPqSeed(active, passphrase)
-  const sig = pqSign(seed, digest, enc(context))
-  if (!pqVerify(active.publicKey, digest, sig, enc(context))) {
-    throw new Error('ML-DSA-44 self-verification failed after signing.')
+  if (active.networkId !== ARRANGEMENT_V4_PQ.networkId || active.deploymentEpoch !== ARRANGEMENT_V4_PQ.epoch) {
+    throw Error('The active ML-DSA-44 key belongs to another deployment.')
   }
-  return {
-    pqKeyId: active.keyId,
-    pqSigHex: bytesToHex(sig),
-    registeredOnChain: active.registeredOnChain,
+  const seed = await unwrapPqSeed(active, passphrase)
+  try {
+    const sig = pqSign(seed, digest, enc(context))
+    if (!pqVerify(active.publicKey, digest, sig, enc(context))) {
+      throw new Error('ML-DSA-44 self-verification failed after signing.')
+    }
+    return {
+      pqKeyId: active.keyId,
+      pqSigHex: bytesToHex(sig),
+      registeredOnChain: active.registeredOnChain,
+    }
+  } finally {
+    seed.fill(0)
   }
 }
 

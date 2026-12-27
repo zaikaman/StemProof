@@ -61,6 +61,22 @@ pub fn grant_digest(raw: &[u8]) -> Result<Vec<u8>, BindingError> {
 pub fn verify_grant(raw: &[u8], sig: &[u8]) -> Result<bool, BindingError> {
     Ok(recording(raw)?.verify(fixed(sig)?).is_ok())
 }
+#[wasm_bindgen(js_name=verifyInlineLicenseGrant)]
+pub fn verify_inline_grant(
+    raw: &[u8],
+    public_key: &[u8],
+    binding: &[u8],
+    signature: &[u8],
+) -> Result<bool, BindingError> {
+    Ok(recording(raw)?
+        .verify_inline(
+            &fixed(public_key)?,
+            fixed(binding)?,
+            &fixed(signature)?,
+            None,
+        )
+        .is_ok())
+}
 #[wasm_bindgen(js_name=importRecording)]
 pub fn import(bytes: &[u8]) -> Result<String, BindingError> {
     let (pcm, channels) = if let Ok(mono) = wav::source(bytes) {

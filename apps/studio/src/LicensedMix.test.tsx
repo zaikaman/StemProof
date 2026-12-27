@@ -824,6 +824,7 @@ describe('LicensedMix', () => {
       '9999999999',
       7,
       { genre: 'Rock', bpm: 120, musicalKey: 'C' },
+      { assetSymbol: 'XLM' },
       undefined,
     )
     expect(screen.getByText('Your signed recording is listed.')).toBeTruthy()

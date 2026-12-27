@@ -236,6 +236,7 @@ async function startDisposablePostgresInternal(
         '009_confidential_and_zk.sql',
         '010_negotiation_keys.sql',
         '011_zk_order_proofs.sql',
+        '012_catalog_pq_proof.sql',
       ]) {
         const migPath = fileURLToPath(new URL('../src/migrations/' + mig, import.meta.url))
         if (existsSync(migPath)) {

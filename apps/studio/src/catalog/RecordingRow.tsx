@@ -67,6 +67,12 @@ export function RecordingRow({
             </StatusBadge>
           </div>
           <p className="ar-terms-copy">{row.agreement}</p>
+          {row.grant.pqKeyId && (
+            <div className="ar-terms-cell">
+              <span className="ar-terms-label">Ed25519 + ML-DSA-44 grant</span>
+              <Fingerprint label={row.title + ' ML-DSA-44 key'} value={row.grant.pqKeyId} />
+            </div>
+          )}
           <div className="ar-terms-section">
             <span className="ar-terms-label">Permitted edits</span>
             <div className="ar-terms-chips">

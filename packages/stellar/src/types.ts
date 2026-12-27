@@ -11,6 +11,9 @@ export interface Item {
   readonly asset?: string
   readonly payeeMuxId?: string | null
   readonly pqKeyId?: string | null
+  readonly inlinePqIndex?: number
+  readonly pqSig?: string
+  readonly walletPqBindingSig?: string
   readonly slot: number
   readonly musician: string
   readonly source: string
@@ -27,10 +30,18 @@ export interface Item {
   readonly grantSignature: string
 }
 
-export type StandingGrantInput = Pick<Context, 'networkId' | 'checkout' | 'nativeSac'> & Omit<Item, 'terms' | 'price' | 'grantedFlags' | 'grantSignature'>
+export type StandingGrantInput = Pick<Context, 'networkId' | 'checkout' | 'nativeSac'> &
+  Omit<Item, 'terms' | 'price' | 'grantedFlags' | 'grantSignature' | 'pqSig' | 'inlinePqIndex' | 'walletPqBindingSig'>
+
+export interface InlineGrantProof {
+  readonly publicKey: string
+  readonly walletPqBindingSig: string
+  readonly pqSig: string
+}
 
 export interface Purchase extends Context {
   readonly asset?: string
+  readonly inlinePqKeys?: string[]
   readonly items: Item[]
 }
 

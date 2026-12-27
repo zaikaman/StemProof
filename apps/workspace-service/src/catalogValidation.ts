@@ -273,8 +273,20 @@ export function validateRecording(data: unknown, audio: Uint8Array, deployment: 
       ctx.addIssue({ code: 'custom', message: 'Invalid payout address or routing ID' })
     }
   }) : fields
-  const stem = submission.extend({grant}).parse(data)
+  const stem = submission.extend({
+    grant,
+    pq: z.strictObject({
+      publicKey: z.string().regex(/^[a-f0-9]{2624}$/),
+      walletPqBindingSig: z.string().regex(/^[a-f0-9]{128}$/),
+      pqSig: z.string().regex(/^[a-f0-9]{4840}$/),
+    }).optional(),
+  }).parse(data)
   const g = stem.grant
+  const pq = stem.pq
+  if (Boolean('pqKeyId' in g && g.pqKeyId) !== Boolean(pq) ||
+      (pq && !wasm.verifyInlineLicenseGrant(encode(g), Buffer.from(pq.publicKey, 'hex'),
+        Buffer.from(pq.walletPqBindingSig, 'hex'), Buffer.from(pq.pqSig, 'hex'))))
+    throw Error('Invalid hybrid recording grant')
   const { frames, digest, channels } = JSON.parse(wasm.importRecording(audio))
   if (digest !== g.source || BigInt(g.validUntil) > 253402300799n ||
       hex(wasm.agreementDigest(stem.agreement)) !== g.agreementDigest ||
