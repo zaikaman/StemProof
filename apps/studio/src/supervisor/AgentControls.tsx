@@ -260,6 +260,7 @@ export function AgentControls({
       session: AgentSessionRecord,
       budget: Awaited<ReturnType<typeof fetchAgentBudget>>,
       log: ProcurementRecord[],
+      preserveMessages = false,
     ) => {
       const sym = budget.assetSymbol ?? resolveAssetSymbol(budget.asset)
       setDetectedSymbol(sym)
@@ -278,15 +279,17 @@ export function AgentControls({
       if (!mountedRef.current) return
       setSessions((prev) => prev.map((item) => (item.sessionId === next.sessionId ? next : item)))
       setProcurements(log)
-      setStatusMessage('')
-      setBudgetError('')
+      if (!preserveMessages) {
+        setStatusMessage('')
+        setBudgetError('')
+      }
       onActiveSessionChange?.(next)
     },
     [onActiveSessionChange, onAssetSymbolChange],
   )
 
   const refreshLive = useCallback(
-    async (session: AgentSessionRecord, allowAutoSync = true) => {
+    async (session: AgentSessionRecord, allowAutoSync = true, preserveMessages = false) => {
       if (!agentFetch && wallet) {
         setBudgetError('')
         setStatusMessage('Connecting wallet session to sync live agent budget…')
@@ -294,13 +297,13 @@ export function AgentControls({
       }
       setRefreshing(true)
       const version = ++revision.current
-      setBudgetError('')
+      if (!preserveMessages) setBudgetError('')
       const controller = new AbortController()
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
       try {
         const budget = await fetchAgentBudget(session.smartAccount, session.delegateId, signal, agentFetch)
         const log = await fetchAgentProcurements(session.smartAccount, session.delegateId, signal, agentFetch)
-        if (version === revision.current) await applyLiveState(session, budget, log)
+        if (version === revision.current) await applyLiveState(session, budget, log, preserveMessages)
       } catch (err) {
         if (!mountedRef.current) return
         if (
@@ -381,10 +384,10 @@ export function AgentControls({
         if (cancelled) return
         if (res.state === 'approved') {
           setStatusMessage(`Approved · ${displayStemName(rec.stemId, rec.procurementId)} verified with on-chain receipt.`)
-          void refreshLive(activeSession)
+          void refreshLive(activeSession, true, true)
         } else if (res.state === 'quarantined') {
           setStatusMessage(`Verification finished with findings for ${displayStemName(rec.stemId, rec.procurementId)}.`)
-          void refreshLive(activeSession)
+          void refreshLive(activeSession, true, true)
         }
       } catch {
         // Keep polling quietly on transient network errors.
@@ -782,6 +785,7 @@ export function AgentControls({
                             setBudgetError('')
                             void verifyProcurementReceipt(rec.procurementId, AbortSignal.timeout(15000), agentFetch)
                               .then((res) => {
+                                setCheckingReceiptId((prev) => (prev === rec.procurementId ? null : prev))
                                 if (res.state === 'approved') {
                                   setStatusMessage(`Approved · ${displayStemName(rec.stemId, rec.procurementId)} verified with on-chain receipt.`)
                                 } else if (res.state === 'verifying') {
@@ -789,12 +793,12 @@ export function AgentControls({
                                 } else {
                                   setStatusMessage('Verification completed with findings; held in quarantine.')
                                 }
-                                if (activeSession) void refreshLive(activeSession)
+                                if (activeSession) void refreshLive(activeSession, true, true)
                               })
                               .catch((err) => {
+                                setCheckingReceiptId((prev) => (prev === rec.procurementId ? null : prev))
                                 setBudgetError(err instanceof Error ? err.message : 'Could not check receipt proof.')
                               })
-                              .finally(() => setCheckingReceiptId((prev) => (prev === rec.procurementId ? null : prev)))
                           }}
                         >
                           {checkingReceiptId === rec.procurementId ? 'Checking…' : 'Check now'}

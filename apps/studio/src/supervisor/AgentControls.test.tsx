@@ -280,23 +280,25 @@ describe('AgentControls', () => {
     }
     await db.agentSessions.put(session)
     await db.agentSessions.put(s2)
-    vi.spyOn(agentClient, 'fetchAgentBudget')
+    const budgetPayload = {
+      smartAccount: session.smartAccount,
+      delegateId: session.delegateId,
+      asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+      assetSymbol: 'XLM',
+      spentUnits: '0',
+      remainingCapUnits: '150000000',
+      effectiveCapUnits: '150000000',
+      effectiveMaxPerOrderUnits: '100000000',
+      requiredRightsMask: 1,
+      humanApprovalRequiredForPrivate: true,
+      paused: false,
+      pausedAt: null,
+      active: true,
+    }
+    const budgetSpy = vi.spyOn(agentClient, 'fetchAgentBudget')
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValue({
-        smartAccount: session.smartAccount,
-        delegateId: session.delegateId,
-        asset: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
-        assetSymbol: 'XLM',
-        spentUnits: '0',
-        remainingCapUnits: '150000000',
-        effectiveCapUnits: '150000000',
-        effectiveMaxPerOrderUnits: '100000000',
-        requiredRightsMask: 1,
-        humanApprovalRequiredForPrivate: true,
-        paused: false,
-        pausedAt: null,
-        active: true,
-      } as never)
+      .mockResolvedValue(budgetPayload as never)
+    const saveSpy = vi.spyOn(agentClient, 'saveAgentSession')
     vi.spyOn(agentClient, 'fetchAgentProcurements').mockResolvedValue([])
     vi.spyOn(agentClient, 'verifyProcurementReceipt')
       .mockResolvedValueOnce({ state: 'verifying' } as never)
@@ -370,10 +372,27 @@ describe('AgentControls', () => {
     const checkBtn = screen.getByRole('button', { name: 'Check now' })
     fireEvent.click(checkBtn)
     expect(await screen.findByText(/Still finalizing/i)).toBeTruthy()
+    expect(checkBtn.hasAttribute('disabled')).toBe(false)
+
+    // Hold the background refresh triggered by the quarantined response open
+    // until after the next RPC failure to verify late refreshes never clear messages.
+    let resolveDelayedBudget!: (value: never) => void
+    const delayedBudget = new Promise<never>((resolve) => { resolveDelayedBudget = resolve })
+    budgetSpy.mockReturnValueOnce(delayedBudget)
+
     fireEvent.click(checkBtn)
     expect(await screen.findByText(/held in quarantine/i)).toBeTruthy()
+    expect(checkBtn.hasAttribute('disabled')).toBe(false)
+
     fireEvent.click(checkBtn)
     expect(await screen.findByText(/Receipt RPC down/i)).toBeTruthy()
+    expect(checkBtn.hasAttribute('disabled')).toBe(false)
+
+    const savesBeforeResolve = saveSpy.mock.calls.length
+    resolveDelayedBudget(budgetPayload as never)
+    await waitFor(() => expect(saveSpy.mock.calls.length).toBeGreaterThan(savesBeforeResolve))
+    expect(screen.getByText(/held in quarantine/i)).toBeTruthy()
+    expect(screen.getByText(/Receipt RPC down/i)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Inspect findings' }))
     expect(await screen.findByText(/No structured check entries/i)).toBeTruthy()
