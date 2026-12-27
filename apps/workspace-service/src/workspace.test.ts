@@ -16,7 +16,18 @@ const mocks = vi.hoisted(() => ({
   supervisor: vi.fn(() => ({ fetch: vi.fn() })),
   supervisorApp: { fetch: vi.fn() },
   supervisorConfig: vi.fn(() => ({ config: true })),
+  readOnChainBudget: vi.fn(),
+  readOnChainCampaignInfo: vi.fn(),
 }))
+
+vi.mock('../../../packages/stellar/src/smartAccountWallet.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../packages/stellar/src/smartAccountWallet.ts')>()
+  return {
+    ...original,
+    readOnChainBudget: mocks.readOnChainBudget,
+    readOnChainCampaignInfo: mocks.readOnChainCampaignInfo,
+  }
+})
 
 vi.mock('./catalog.ts', () => ({
   catalog: mocks.catalog,
@@ -32,7 +43,7 @@ vi.mock('./config.ts', async (importOriginal) => {
   }
 })
 
-import { mountCatalog, workspace } from './workspace'
+import { mountCatalog, verifyOnChainSmartAccount, workspace } from './workspace'
 
 const sql = { sql: true } as never
 const storage = { storage: true } as never
@@ -357,5 +368,59 @@ describe('workspace service composition', () => {
         method: 'POST', path: `/api/v2/stems/${id}/original`, search: '', body: '{}',
       })
     }
+  })
+
+  it('verifyOnChainSmartAccount checks budgetCap, maxPerOrder, rootPubkeyHex, expiresAt, campaignId, and credentialId', async () => {
+    const expiresSec = 1_900_000_000n
+    const expected = {
+      asset: ARRANGEMENT_V4_PQ.nativeSac,
+      budgetCap: '15000000',
+      maxPerOrder: '10000000',
+      rootPubkeyHex: '04' + 'a'.repeat(128),
+      expiresAt: new Date(Number(expiresSec) * 1000).toISOString(),
+      campaignId: '1'.repeat(64),
+      ownerPasskeyId: 'cred-1',
+    }
+    const matchingBudget = { cap: 15_000_000n, spent: 0n, maxPerOrder: 10_000_000n }
+    const matchingInfo = {
+      rootPubkeyHex: expected.rootPubkeyHex,
+      credentialId: expected.ownerPasskeyId,
+      campaignId: expected.campaignId,
+      expiresAt: expiresSec,
+    }
+    mocks.readOnChainBudget.mockResolvedValue(matchingBudget)
+    mocks.readOnChainCampaignInfo.mockResolvedValue(matchingInfo)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(true)
+
+    mocks.readOnChainBudget.mockResolvedValue({ ...matchingBudget, cap: 99_000_000n })
+    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+
+    mocks.readOnChainBudget.mockResolvedValue({ ...matchingBudget, maxPerOrder: 15_000_000n })
+    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+
+    mocks.readOnChainBudget.mockResolvedValue(null)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+
+    mocks.readOnChainBudget.mockResolvedValue(matchingBudget)
+    mocks.readOnChainCampaignInfo.mockResolvedValue({ ...matchingInfo, rootPubkeyHex: '04' + 'b'.repeat(128) })
+    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+
+    mocks.readOnChainCampaignInfo.mockResolvedValue({ ...matchingInfo, expiresAt: expiresSec + 1n })
+    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+
+    mocks.readOnChainCampaignInfo.mockResolvedValue({ ...matchingInfo, campaignId: '2'.repeat(64) })
+    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+
+    mocks.readOnChainCampaignInfo.mockResolvedValue({ ...matchingInfo, credentialId: 'cred-other' })
+    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+
+    mocks.readOnChainCampaignInfo.mockResolvedValue(null)
+    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+
+    mocks.readOnChainCampaignInfo.mockRejectedValue(new Error('rpc down'))
+    expect(await verifyOnChainSmartAccount('CTEST', expected, ARRANGEMENT_V4_PQ)).toBe(false)
+
+    mocks.readOnChainCampaignInfo.mockResolvedValue(matchingInfo)
+    expect(await verifyOnChainSmartAccount('CTEST', { ...expected, expiresAt: 'not-a-date' }, ARRANGEMENT_V4_PQ)).toBe(false)
   })
 })

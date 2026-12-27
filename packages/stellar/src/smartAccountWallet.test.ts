@@ -18,6 +18,7 @@ import {
   encodePasskeyAccountSignature,
   normalizeDelegatePubkeyHex,
   readOnChainBudget,
+  readOnChainCampaignInfo,
   readOnChainDelegate,
   registerCampaignPasskey,
   spkiToSec1Uncompressed,
@@ -282,6 +283,46 @@ describe('smartAccountWallet helpers and codecs', () => {
 
     simSpy.mockResolvedValueOnce({ error: 'boom' } as never)
     await expect(readOnChainDelegate(sa, delHex, ARRANGEMENT_V4_PQ)).rejects.toThrow(/delegate/)
+
+    expect(await readOnChainCampaignInfo('invalid', ARRANGEMENT_V4_PQ)).toBeNull()
+    const rootBytes = Buffer.alloc(65, 0xaa)
+    rootBytes[0] = 0x04
+    const credBytes = Buffer.from([1, 2, 3, 4, 5])
+    const campaignBytes = Buffer.alloc(32, 0xcc)
+    simSpy.mockResolvedValueOnce(
+      okSim(
+        xdr.ScVal.scvMap([
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('campaign_id'), val: xdr.ScVal.scvBytes(campaignBytes) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('credential_id'), val: xdr.ScVal.scvBytes(credBytes) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('expires_at'), val: nativeToScVal(1_900_000_000n, { type: 'u64' }) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('root_passkey'), val: xdr.ScVal.scvBytes(rootBytes) }),
+        ]),
+      ) as never,
+    )
+    expect(await readOnChainCampaignInfo(sa, ARRANGEMENT_V4_PQ)).toEqual({
+      rootPubkeyHex: rootBytes.toString('hex'),
+      credentialId: base64UrlEncode(credBytes),
+      campaignId: campaignBytes.toString('hex'),
+      expiresAt: 1_900_000_000n,
+    })
+
+    simSpy.mockResolvedValueOnce(okSim(xdr.ScVal.scvVoid()) as never)
+    expect(await readOnChainCampaignInfo(sa, ARRANGEMENT_V4_PQ)).toBeNull()
+
+    simSpy.mockResolvedValueOnce(
+      okSim(
+        xdr.ScVal.scvMap([
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('campaign_id'), val: xdr.ScVal.scvBytes(Buffer.alloc(16, 1)) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('credential_id'), val: xdr.ScVal.scvBytes(credBytes) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('expires_at'), val: nativeToScVal(1_900_000_000n, { type: 'u64' }) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('root_passkey'), val: xdr.ScVal.scvBytes(rootBytes) }),
+        ]),
+      ) as never,
+    )
+    await expect(readOnChainCampaignInfo(sa, ARRANGEMENT_V4_PQ)).rejects.toThrow(/malformed/)
+
+    simSpy.mockResolvedValueOnce({ error: 'boom' } as never)
+    await expect(readOnChainCampaignInfo(sa, ARRANGEMENT_V4_PQ)).rejects.toThrow(/campaign info/)
 
     expect(headSpy).toHaveBeenCalled()
     void nativeToScVal

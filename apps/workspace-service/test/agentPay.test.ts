@@ -973,7 +973,8 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
       }
       const wsApp = new Hono()
       mountPqRoutes(wsApp, sql, 'http://localhost:5173', undefined, undefined, { fetch: colFetch } as never)
-      expect((await wsApp.request('/api/v4/smart-accounts/' + smartAccount)).status).toBe(200)
+      expect((await wsApp.request('/api/v4/smart-accounts/' + smartAccount)).status).toBe(401)
+      expect((await wsApp.request('/api/v4/smart-accounts/' + smartAccount, { headers })).status).toBe(200)
       expect((await wsApp.request('/api/v4/agent-pay/procurements/' + p1Id + '/verify', { method: 'POST', headers })).status).toBe(200)
       const wsProcId = randomUUID()
       const wsChallenge = {

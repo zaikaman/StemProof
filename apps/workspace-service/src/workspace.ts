@@ -12,11 +12,39 @@ import { mountCompliance } from "./reviewEvidence.ts"
 import { mountViewKeys } from './permissions.ts'
 import { mountAuthNonceRoutes } from './authNonce.ts'
 import { pqKeysRoutes } from './pqKeys.ts'
-import { smartAccountRoutes } from './smartAccounts.ts'
+import { smartAccountRoutes, type ExpectedSmartAccountState } from './smartAccounts.ts'
 import { agentPayRoutes } from './agentPay.ts'
 import { readOnChainPqKey } from '../../../packages/stellar/src/pqTx.ts'
-import { readOnChainBudget, readOnChainDelegate } from '../../../packages/stellar/src/smartAccountWallet.ts'
+import { readOnChainBudget, readOnChainCampaignInfo, readOnChainDelegate } from '../../../packages/stellar/src/smartAccountWallet.ts'
 import { verifyOnChainDelegatedSettlement } from '../../../packages/stellar/src/smartAccountTx.ts'
+
+export async function verifyOnChainSmartAccount(
+  contractId: string,
+  expected: ExpectedSmartAccountState,
+  profile: Profile = ARRANGEMENT_V4_PQ,
+): Promise<boolean> {
+  try {
+    const expiresMs = Date.parse(expected.expiresAt)
+    if (!Number.isFinite(expiresMs)) return false
+    const expectedCap = BigInt(expected.budgetCap)
+    const expectedMaxPerOrder = BigInt(expected.maxPerOrder)
+    const [budget, info] = await Promise.all([
+      readOnChainBudget(contractId, expected.asset, profile),
+      readOnChainCampaignInfo(contractId, profile),
+    ])
+    if (!budget || !info) return false
+    return (
+      budget.cap === expectedCap &&
+      budget.maxPerOrder === expectedMaxPerOrder &&
+      info.rootPubkeyHex.toLowerCase() === expected.rootPubkeyHex.toLowerCase() &&
+      info.expiresAt === BigInt(Math.floor(expiresMs / 1000)) &&
+      info.campaignId.toLowerCase() === expected.campaignId.toLowerCase() &&
+      info.credentialId === expected.ownerPasskeyId
+    )
+  } catch {
+    return false
+  }
+}
 
 async function readChainCounters(smartAccount: string, asset: string, delegatePubkey: string) {
   try {
@@ -138,13 +166,7 @@ export function mountPqRoutes(
   }))
   app.route('/api/v4/smart-accounts', smartAccountRoutes(sql, {
     scope: pqScope,
-    verifyOnChainAccount: async (contractId, asset) => {
-      try {
-        return Boolean(await readOnChainBudget(contractId, asset, ARRANGEMENT_V4_PQ))
-      } catch {
-        return false
-      }
-    },
+    verifyOnChainAccount: (contractId, expected) => verifyOnChainSmartAccount(contractId, expected, ARRANGEMENT_V4_PQ),
     verifyOnChainDelegate: async (contractId, delegatePubkey, expectedActive) => {
       try {
         const grant = await readOnChainDelegate(contractId, delegatePubkey, ARRANGEMENT_V4_PQ)

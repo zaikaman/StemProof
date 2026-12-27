@@ -3,6 +3,7 @@ import { StrKey } from '@stellar/stellar-sdk'
 import { Hono } from 'hono'
 import type postgres from 'postgres'
 import { z } from 'zod'
+import { authenticateCaller } from './agentPay.ts'
 import { consumeVerifiedNonce, type ChallengeScope } from './authNonce.ts'
 
 const hex64 = z.string().regex(/^[a-f0-9]{64}$/)
@@ -53,9 +54,19 @@ const revokeDelegateSchema = z.strictObject({
   authSignature: z.string().regex(/^[a-f0-9]{128}$/),
 })
 
+export interface ExpectedSmartAccountState {
+  asset: string
+  budgetCap: string
+  maxPerOrder: string
+  rootPubkeyHex: string
+  expiresAt: string
+  campaignId: string
+  ownerPasskeyId: string
+}
+
 export interface SmartAccountRouteOptions {
   scope: ChallengeScope
-  verifyOnChainAccount?: (contractId: string, expectedAsset: string) => Promise<boolean>
+  verifyOnChainAccount?: (contractId: string, expected: ExpectedSmartAccountState) => Promise<boolean>
   verifyOnChainDelegate?: (contractId: string, delegatePubkey: string, expectedActive: boolean) => Promise<boolean>
 }
 
@@ -136,21 +147,38 @@ function mapAccount(r: SmartAccountRow, delegates: DelegateRow[]) {
   }
 }
 
+function isSmartAccountOwner(ownerWallet: string | null, callerWallet: string): boolean {
+  return typeof ownerWallet === 'string' && ownerWallet.length > 0 && ownerWallet === callerWallet
+}
+
 export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRouteOptions): Hono {
   const app = new Hono()
   const { scope } = options
+
+  app.use('*', async (c, next) => {
+    c.header('Cache-Control', 'private, no-store')
+    await next()
+  })
 
   app.get('/', async (c) => {
     const campaignId = c.req.query('campaignId')
     if (campaignId !== undefined && !/^[a-f0-9]{64}$/.test(campaignId)) {
       return c.json({ error: 'Invalid campaignId filter' }, 400)
     }
+    const caller = await authenticateCaller(c, sql, scope, 'agent_read', {
+      resourceId: campaignId ?? 'smart-accounts',
+    })
+    if (!caller) {
+      return c.json({ error: 'AUTH_REQUIRED', message: 'Authenticated wallet session required.' }, 401)
+    }
     const accounts = campaignId
       ? await sql<SmartAccountRow[]>`
           select contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
                  asset, budget_cap, max_per_order, expires_at, status, created_at
           from campaign_smart_accounts
-          where network_id = ${scope.networkId} and campaign_id = ${campaignId}
+          where network_id = ${scope.networkId}
+            and owner_wallet = ${caller}
+            and campaign_id = ${campaignId}
           order by created_at desc
         `
       : await sql<SmartAccountRow[]>`
@@ -158,6 +186,7 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
                  asset, budget_cap, max_per_order, expires_at, status, created_at
           from campaign_smart_accounts
           where network_id = ${scope.networkId}
+            and owner_wallet = ${caller}
           order by created_at desc
         `
     const ids = accounts.map((a) => a.contract_id)
@@ -187,6 +216,12 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
     if (!StrKey.isValidContract(contractId)) {
       return c.json({ error: 'Invalid smart account contract ID' }, 400)
     }
+    const caller = await authenticateCaller(c, sql, scope, 'agent_read', {
+      resourceId: contractId,
+    })
+    if (!caller) {
+      return c.json({ error: 'AUTH_REQUIRED', message: 'Authenticated wallet session required.' }, 401)
+    }
     const rows = await sql<SmartAccountRow[]>`
       select contract_id, network_id, owner_wallet, campaign_id, owner_passkey_id, root_pubkey_hex,
              asset, budget_cap, max_per_order, expires_at, status, created_at
@@ -195,6 +230,9 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
     `
     const row = rows[0]
     if (!row) return c.json({ error: 'Smart account not found' }, 404)
+    if (!isSmartAccountOwner(row.owner_wallet, caller)) {
+      return c.json({ error: 'FORBIDDEN', message: 'Only the smart-account owner can view this smart account' }, 403)
+    }
     const delegates = await sql<DelegateRow[]>`
       select id, smart_account, delegate_pubkey, role, max_per_order, budget_cap,
              required_rights_mask, human_approval_required_for_private, expires_at, revoked_at, paused_at, created_at
@@ -239,9 +277,17 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
       return c.json({ error: 'Invalid or expired authorization challenge' }, 401)
     }
     if (options.verifyOnChainAccount) {
-      const ok = await options.verifyOnChainAccount(data.contractId, data.asset)
+      const ok = await options.verifyOnChainAccount(data.contractId, {
+        asset: data.asset,
+        budgetCap: data.budgetCap,
+        maxPerOrder: data.maxPerOrder,
+        rootPubkeyHex: data.rootPubkeyHex,
+        expiresAt: data.expiresAt,
+        campaignId: data.campaignId,
+        ownerPasskeyId: data.ownerPasskeyId,
+      })
       if (!ok) {
-        return c.json({ error: 'On-chain smart account budget readback did not match' }, 409)
+        return c.json({ error: 'On-chain smart account state did not match submitted registration' }, 409)
       }
     }
     const status = Date.parse(data.expiresAt) <= Date.now() ? 'expired' : 'active'
@@ -323,7 +369,7 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
     if (!existing[0]) {
       return c.json({ error: 'Smart account not found' }, 404)
     }
-    if (existing[0].owner_wallet && existing[0].owner_wallet !== data.ownerWallet) {
+    if (!isSmartAccountOwner(existing[0].owner_wallet, data.ownerWallet)) {
       return c.json({ error: 'Only the smart-account owner can add delegates' }, 403)
     }
     if (Date.parse(data.expiresAt) > Date.parse(toIso(existing[0].expires_at)!)) {
@@ -416,11 +462,11 @@ export function smartAccountRoutes(sql: postgres.Sql, options: SmartAccountRoute
              d.revoked_at, d.paused_at, d.created_at, sa.owner_wallet
       from smart_account_delegates d
       join campaign_smart_accounts sa on sa.contract_id = d.smart_account
-      where d.id = ${delegateId} and d.smart_account = ${smartAccount}
+      where d.id = ${delegateId} and d.smart_account = ${smartAccount} and sa.network_id = ${scope.networkId}
     `
     const row = rows[0]
     if (!row) return c.json({ error: 'Delegate not found' }, 404)
-    if (row.owner_wallet && row.owner_wallet !== data.ownerWallet) {
+    if (!isSmartAccountOwner(row.owner_wallet, data.ownerWallet)) {
       return c.json({ error: 'Only the smart-account owner can revoke delegates' }, 403)
     }
     if (options.verifyOnChainDelegate) {

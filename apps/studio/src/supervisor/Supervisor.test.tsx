@@ -738,8 +738,11 @@ describe('Supervisor', () => {
     })
 
     const originalFetch = globalThis.fetch
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input)
+    globalThis.fetch = vi.fn(async () => new Response('{}', { status: 404 })) as typeof fetch
+
+    const calls: string[] = []
+    const authedFetch = async (url: string) => {
+      calls.push(url)
       if (url.includes(`/api/v4/smart-accounts/${smartAccount}`)) {
         return new Response(
           JSON.stringify({
@@ -749,12 +752,6 @@ describe('Supervisor', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      return new Response('{}', { status: 404 })
-    }) as typeof fetch
-
-    const calls: string[] = []
-    const authedFetch = async (url: string) => {
-      calls.push(url)
       if (url.includes(localId)) {
         return new Response(JSON.stringify({ error: 'Delegate not found' }), {
           status: 404,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useContext, useEffect, useRef, useState, type FormEvent } from 'react'
 import { liveQuery } from 'dexie'
 import { StrKey } from '@stemproof/stellar'
 import {
@@ -45,6 +45,7 @@ import { db } from '../orders/db'
 import { available } from './budgetSync'
 import { formatAssetAmount, parseAssetAmount, type AssetSymbol } from '../orders/money'
 import { useWallet } from '../wallet/WalletContext'
+import { Context } from '../supervisor/state'
 import { authorize, enc } from '../catalog/api'
 import {
   ensureDelegateSynced,
@@ -97,6 +98,7 @@ export function CampaignSmartAccountDialog({
   campaignLabel: string
 }) {
   const { wallet, activeSmartAccount, setActiveSmartAccount, clearActiveSmartAccount } = useWallet()
+  const agentPay = useContext(Context)?.agentPay
   const [account, setAccount] = useState<SmartAccountRecord>()
   const [passkey, setPasskey] = useState<PasskeyCredentialResult>()
   const [assetSymbol, setAssetSymbol] = useState<AssetSymbol>('XLM')
@@ -121,6 +123,21 @@ export function CampaignSmartAccountDialog({
   const [localSignerKeys, setLocalSignerKeys] = useState<Set<string>>(() => new Set())
   const [onChainBalance, setOnChainBalance] = useState<bigint | null>(null)
   const [v4SaAllowed, setV4SaAllowed] = useState<boolean | null>(null)
+  const [campaignIdHex, setCampaignIdHex] = useState<string>(() => (/^[a-f0-9]{64}$/.test(campaignId) ? campaignId : ''))
+
+  useEffect(() => {
+    if (/^[a-f0-9]{64}$/.test(campaignId)) {
+      setCampaignIdHex(campaignId)
+      return
+    }
+    let cancelled = false
+    void sha256Hex(campaignId).then((hex) => {
+      if (!cancelled) setCampaignIdHex(hex)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [campaignId])
 
   const autoSyncKeyRef = useRef<string>('')
 
@@ -191,13 +208,13 @@ export function CampaignSmartAccountDialog({
   }, [campaignId, wallet?.account])
 
   useEffect(() => {
-    if (!account || !wallet) return
+    if (!account || !wallet || !agentPay) return
     const activeDelegates = account.delegates.filter((d) => d.active && !d.revokedAt)
     const key = `${account.contractId}:${wallet.account}:${activeDelegates.map((d) => d.id).join(',')}`
     if (autoSyncKeyRef.current === key) return
     autoSyncKeyRef.current = key
-    void reconcileSmartAccountWithBackend(wallet, account).catch(() => {})
-  }, [account, wallet])
+    void reconcileSmartAccountWithBackend(wallet, account, agentPay).catch(() => {})
+  }, [account, wallet, agentPay])
 
   const assetContract = assetSymbol === 'USDC' ? TESTNET_USDC.contractId : TESTNET.nativeSac
 
@@ -241,9 +258,7 @@ export function CampaignSmartAccountDialog({
       }
       const deployCampaignHex = /^[a-f0-9]{64}$/.test(campaignId)
         ? campaignId
-        : /^[a-f0-9]{64}-[a-f0-9]{64}$/.test(campaignId)
-          ? campaignId.slice(0, 64)
-          : await sha256Hex(campaignId)
+        : await sha256Hex(campaignId)
       const deployed = await submitDeploySmartAccount(
         wallet,
         {
@@ -432,7 +447,7 @@ export function CampaignSmartAccountDialog({
       window.dispatchEvent(new Event('stemproof-budget-changed'))
       if (wallet) {
         const latest = await db.smartAccounts.get(account.contractId)
-        const reconciled = latest && await reconcileSmartAccountWithBackend(wallet, latest).catch(() => null)
+        const reconciled = latest && await reconcileSmartAccountWithBackend(wallet, latest, agentPay).catch(() => null)
         if (reconciled) {
           setStatus('On-chain state refreshed and synced with workspace service.')
         } else {
@@ -527,7 +542,7 @@ export function CampaignSmartAccountDialog({
       }
       if (wallet && onChainTxHash) {
         setStatus(generatedKeyHex ? 'Step 3/3 · Syncing delegate with workspace service…' : 'Step 2/2 · Syncing delegate with workspace service…')
-        const syncRes = await ensureDelegateSynced(wallet, account, draftDelegate).catch(() => null)
+        const syncRes = await ensureDelegateSynced(wallet, account, draftDelegate, agentPay).catch(() => null)
         if (syncRes?.ok && syncRes.serverDelegateId) {
           id = syncRes.serverDelegateId
         } else if (syncRes && !syncRes.ok) {
@@ -663,12 +678,7 @@ export function CampaignSmartAccountDialog({
   const meterPct = capBig > 0n ? Math.min(100, Math.round((Number(spentBig) / Number(capBig)) * 100)) : 0
   const isOver = account ? spentBig > capBig : false
   const isConnected = activeSmartAccount?.contractId === account?.contractId && Boolean(account)
-  const campaignIdHex = /^[a-f0-9]{64}$/.test(campaignId)
-    ? campaignId
-    : /^[a-f0-9]{64}-[a-f0-9]{64}$/.test(campaignId)
-      ? campaignId.slice(0, 64)
-      : campaignId
-  const deployCmd = passkey
+  const deployCmd = passkey && campaignIdHex
     ? `pwsh -File scripts/deploy-smart-account.ps1 -RootPasskeyHex ${passkey.rootPubkeyHex} -CredentialIdBase64Url ${passkey.credentialId} -CampaignIdHex ${campaignIdHex} -ExpiresAtUtc ${Math.floor(Date.parse(expiryInput + 'Z') / 1000)} -AssetContractId ${assetContract} -BudgetCapUnits ${(() => { try { return parseAssetAmount(capInput, assetSymbol).toString() } catch { return '0' } })()} -MaxPerOrderUnits ${(() => { try { return parseAssetAmount(maxOrderInput, assetSymbol).toString() } catch { return '0' } })()} -AllowedContracts ${allowedContract}`
     : ''
 

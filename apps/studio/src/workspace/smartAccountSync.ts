@@ -7,6 +7,7 @@ import type {
 } from '../../../../packages/stellar/src/smartAccountWallet'
 import { authorize, enc } from '../catalog/api'
 import { db } from '../orders/db'
+import type { AgentFetch } from '../supervisor/agentClient'
 
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
@@ -63,19 +64,65 @@ export async function ensureSmartAccountSynced(
   return { ok: false, status: res.status, ...(body?.error ? { error: body.error } : {}) }
 }
 
-async function fetchServerAccount(contractId: string): Promise<{
-  contractId: string
-  delegates: Array<{ id: string; delegatePubkey: string; revokedAt: string | null; active: boolean }>
-} | null> {
-  const res = await fetch(`/api/v4/smart-accounts/${encodeURIComponent(contractId)}`, {
-    cache: 'no-store',
-    credentials: 'omit',
-    redirect: 'error',
-  })
-  if (!res.ok) return null
-  return (await res.json()) as {
-    contractId: string
-    delegates: Array<{ id: string; delegatePubkey: string; revokedAt: string | null; active: boolean }>
+type ServerAccountFetchResult =
+  | {
+      status: 'ok'
+      account: {
+        contractId: string
+        delegates: Array<{ id: string; delegatePubkey: string; revokedAt: string | null; active: boolean }>
+      }
+    }
+  | { status: 'not_found' }
+  | { status: 'error'; httpStatus: number }
+
+function toBase64(value: string): string {
+  const bytes = new TextEncoder().encode(value)
+  let binary = ''
+  for (const b of bytes) binary += String.fromCharCode(b)
+  return btoa(binary)
+}
+
+async function fetchServerAccount(
+  contractId: string,
+  wallet: PayoutWallet,
+  agentFetch?: AgentFetch,
+): Promise<ServerAccountFetchResult> {
+  const url = `/api/v4/smart-accounts/${encodeURIComponent(contractId)}`
+  let res: Response
+  if (agentFetch) {
+    res = await agentFetch(url, {
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+    })
+  } else {
+    const auth = await authorize(wallet, 'agent_read', contractId, {
+      api: '/api/v4/',
+      deployment: ARRANGEMENT_V4_PQ,
+    })
+    const proof = toBase64(
+      JSON.stringify({
+        wallet: wallet.account,
+        nonceId: auth.nonceId,
+        signature: auth.signature,
+        resourceId: contractId,
+      }),
+    )
+    res = await fetch(url, {
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      headers: { 'X-StemProof-Auth': proof },
+    })
+  }
+  if (res.status === 404) return { status: 'not_found' }
+  if (!res.ok) return { status: 'error', httpStatus: res.status }
+  return {
+    status: 'ok',
+    account: (await res.json()) as {
+      contractId: string
+      delegates: Array<{ id: string; delegatePubkey: string; revokedAt: string | null; active: boolean }>
+    },
   }
 }
 
@@ -83,16 +130,20 @@ export async function ensureDelegateSynced(
   wallet: PayoutWallet,
   account: SmartAccountRecord,
   delegate: SmartAccountDelegateRecord,
+  agentFetch?: AgentFetch,
 ): Promise<SyncResult> {
   if (typeof wallet.signApproval !== 'function') {
     return { ok: false, status: 0, error: 'Wallet cannot sign sync challenges.' }
   }
-  const existing = await fetchServerAccount(account.contractId)
-  if (!existing) {
+  const existing = await fetchServerAccount(account.contractId, wallet, agentFetch)
+  if (existing.status === 'error') {
+    return { ok: false, status: existing.httpStatus }
+  }
+  if (existing.status === 'not_found') {
     const syncedAccount = await ensureSmartAccountSynced(wallet, account)
     if (!syncedAccount.ok) return syncedAccount
   } else {
-    const matched = existing.delegates.find(
+    const matched = existing.account.delegates.find(
       (d) => d.delegatePubkey.toLowerCase() === delegate.delegatePubkey.toLowerCase() && !d.revokedAt,
     )
     if (matched) {
@@ -140,8 +191,13 @@ export async function ensureDelegateSynced(
 export async function reconcileSmartAccountWithBackend(
   wallet: PayoutWallet,
   account: SmartAccountRecord,
+  agentFetch?: AgentFetch,
 ): Promise<{ account: SmartAccountRecord; sessionUpdated: boolean }> {
-  const existingServer = await fetchServerAccount(account.contractId).catch(() => null)
+  const fetched = await fetchServerAccount(account.contractId, wallet, agentFetch).catch(() => null)
+  if (!fetched || fetched.status === 'error') {
+    return { account, sessionUpdated: false }
+  }
+  const existingServer = fetched.status === 'ok' ? fetched.account : null
   if (!existingServer) {
     const acctRes = await ensureSmartAccountSynced(wallet, account)
     if (!acctRes.ok) return { account, sessionUpdated: false }
@@ -159,7 +215,7 @@ export async function reconcileSmartAccountWithBackend(
     )
     const canonicalId = serverMatch
       ? serverMatch.id
-      : (await ensureDelegateSynced(wallet, account, d).catch(() => null))?.serverDelegateId
+      : (await ensureDelegateSynced(wallet, account, d, agentFetch).catch(() => null))?.serverDelegateId
 
     if (canonicalId && canonicalId !== d.id) {
       nextDelegates.push({ ...d, id: canonicalId })
@@ -228,9 +284,14 @@ async function persistCanonicalDelegateId(
 export async function autoSyncAgentSession(
   wallet: PayoutWallet,
   session: AgentSessionRecord,
+  agentFetch?: AgentFetch,
 ): Promise<AgentSessionRecord | null> {
   // Fast path: check if server already has this delegate pubkey under a canonical UUID.
-  const serverAcct = await fetchServerAccount(session.smartAccount).catch(() => null)
+  const fetched = await fetchServerAccount(session.smartAccount, wallet, agentFetch).catch(() => null)
+  if (fetched?.status === 'error' && (fetched.httpStatus === 401 || fetched.httpStatus === 403)) {
+    return null
+  }
+  const serverAcct = fetched?.status === 'ok' ? fetched.account : null
   const serverMatch = serverAcct?.delegates.find(
     (d) => d.delegatePubkey.toLowerCase() === session.delegatePubkey.toLowerCase() && !d.revokedAt,
   )
@@ -245,7 +306,7 @@ export async function autoSyncAgentSession(
     localAcct.delegates.find((d) => d.delegatePubkey.toLowerCase() === session.delegatePubkey.toLowerCase())
   if (!localDel) return null
 
-  const delRes = await ensureDelegateSynced(wallet, localAcct, localDel).catch(() => null)
+  const delRes = await ensureDelegateSynced(wallet, localAcct, localDel, agentFetch).catch(() => null)
   if (!delRes?.ok || !delRes.serverDelegateId) return null
   return persistCanonicalDelegateId(session, delRes.serverDelegateId)
 }

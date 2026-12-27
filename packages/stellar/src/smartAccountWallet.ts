@@ -423,6 +423,13 @@ export interface OnChainDelegate {
   humanApprovalRequiredForPrivate: boolean
 }
 
+export interface OnChainCampaignInfo {
+  rootPubkeyHex: string
+  credentialId: string
+  campaignId: string
+  expiresAt: bigint
+}
+
 export async function readOnChainBudget(
   contractId: string,
   assetContractId: string,
@@ -451,6 +458,48 @@ export async function readOnChainBudget(
     cap: BigInt(decoded.cap),
     spent: BigInt(decoded.spent),
     maxPerOrder: BigInt(decoded.max_per_order),
+  }
+}
+
+export async function readOnChainCampaignInfo(
+  contractId: string,
+  profile: Profile,
+): Promise<OnChainCampaignInfo | null> {
+  if (!StrKey.isValidContract(contractId)) return null
+  const server = rpcServer(profile)
+  await verifiedNetworkHead(server, profile)
+  const contract = new Contract(contractId)
+  const source = new Account(Keypair.random().publicKey(), '0')
+  const tx = new TransactionBuilder(source, {
+    fee: '100',
+    networkPassphrase: profile.networkPassphrase,
+  })
+    .addOperation(contract.call('get_campaign_info'))
+    .setTimeout(60)
+    .build()
+  const sim = await server.simulateTransaction(tx)
+  if (!rpc.Api.isSimulationSuccess(sim) || !sim.result?.retval) {
+    throw new Error('Could not read on-chain smart account campaign info.')
+  }
+  const value = sim.result.retval
+  if (value.type === 'scvVoid') return null
+  const decoded = scValToNative(value) as {
+    root_passkey: Uint8Array
+    credential_id: Uint8Array
+    campaign_id: Uint8Array
+    expires_at: bigint | number | string
+  }
+  const rootBytes = new Uint8Array(decoded.root_passkey)
+  const campaignBytes = new Uint8Array(decoded.campaign_id)
+  const credBytes = new Uint8Array(decoded.credential_id)
+  if (rootBytes.length !== 65 || campaignBytes.length !== 32 || credBytes.length === 0) {
+    throw new Error('On-chain campaign info returned malformed fields.')
+  }
+  return {
+    rootPubkeyHex: bytesToHex(rootBytes),
+    credentialId: base64UrlEncode(credBytes),
+    campaignId: bytesToHex(campaignBytes),
+    expiresAt: BigInt(decoded.expires_at),
   }
 }
 

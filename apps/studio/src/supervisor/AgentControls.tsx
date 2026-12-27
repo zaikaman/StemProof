@@ -315,7 +315,7 @@ export function AgentControls({
         ) {
           autoSyncAttemptedRef.current.add(session.sessionId)
           setStatusMessage('Syncing delegate with workspace service…')
-          const reconciled = await autoSyncAgentSession(wallet, session).catch(() => null)
+          const reconciled = await autoSyncAgentSession(wallet, session, agentFetch).catch(() => null)
           if (!mountedRef.current) return
           if (reconciled) {
             setSessions((prev) => {

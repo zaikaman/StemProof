@@ -404,7 +404,7 @@ function canCallerAccessDelegate(
   return false
 }
 
-async function authenticateCaller(
+export async function authenticateCaller(
   c: Context,
   sql: postgres.Sql,
   scope: ChallengeScope,

@@ -131,7 +131,8 @@ describe('smartAccountSync', () => {
     expect(await ensureSmartAccountSynced(wallet, acct)).toEqual({ ok: false, status: 400, error: 'Bad request' })
   })
 
-  it('syncs delegates and reconciles canonical server UUIDs into IndexedDB', async () => {
+  it('syncs delegates via agentFetch and SEP-53 fallback, stops on 401/403, and reconciles canonical server UUIDs into IndexedDB', async () => {
+    const authSpy = vi.spyOn(catalogApi, 'authorize').mockResolvedValue({ nonceId: 'n1', signature: 'aa'.repeat(64) } as never)
     const wallet = makeWallet()
     const localDel = makeDelegate({ id: 'local-del-1', delegatePubkey: '11'.repeat(32) })
     const revokedDel = makeDelegate({ id: 'revoked-del', revokedAt: new Date().toISOString(), active: false })
@@ -152,11 +153,34 @@ describe('smartAccountSync', () => {
     await db.smartAccounts.put(acct)
     await db.agentSessions.put(session)
 
+    const seenAuthHeaders: string[] = []
+    const bearerFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/smart-accounts/')) {
+        return jsonResponse({
+          contractId: acct.contractId,
+          delegates: [{ id: 'server-del-99', delegatePubkey: localDel.delegatePubkey, revokedAt: null, active: true }],
+        })
+      }
+      if (url.includes('/delegates') && init?.method === 'POST') return jsonResponse({ id: 'server-del-99' }, 201)
+      return jsonResponse({}, 404)
+    })
+
+    // agentFetch path uses provided authenticated fetcher without triggering authorize('agent_read').
+    expect(await ensureDelegateSynced(wallet, acct, localDel, bearerFetch)).toEqual({
+      ok: true,
+      status: 200,
+      serverDelegateId: 'server-del-99',
+    })
+    expect(authSpy).not.toHaveBeenCalled()
+    expect(bearerFetch).toHaveBeenCalledTimes(1)
+
+    // Without agentFetch, fetchServerAccount sends X-StemProof-Auth header bound to agent_read.
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
-      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n1', challengeText: 'challenge' })
-      if (url.includes('/delegates') && init?.method === 'POST') return jsonResponse({ id: 'server-del-99' }, 201)
       if (url.includes('/smart-accounts/')) {
+        const hdr = new Headers(init?.headers).get('X-StemProof-Auth') ?? ''
+        seenAuthHeaders.push(hdr)
         return jsonResponse({
           contractId: acct.contractId,
           delegates: [{ id: 'server-del-99', delegatePubkey: localDel.delegatePubkey, revokedAt: null, active: true }],
@@ -165,20 +189,35 @@ describe('smartAccountSync', () => {
       return jsonResponse({}, 404)
     }))
 
-    expect(await ensureDelegateSynced(wallet, acct, localDel)).toEqual({
-      ok: true,
-      status: 200,
-      serverDelegateId: 'server-del-99',
-    })
-
     const rec = await reconcileSmartAccountWithBackend(wallet, acct)
     expect(rec.sessionUpdated).toBe(true)
     expect(rec.account.delegates[0]!.id).toBe('server-del-99')
     expect(await db.agentSessions.get('server-del-99')).toBeTruthy()
     expect(await db.agentSessions.get('local-del-1')).toBeUndefined()
+    expect(seenAuthHeaders).toHaveLength(1)
+    expect(JSON.parse(atob(seenAuthHeaders[0]!))).toMatchObject({
+      wallet: wallet.account,
+      nonceId: 'n1',
+      signature: 'aa'.repeat(64),
+      resourceId: acct.contractId,
+    })
 
-    const auto = await autoSyncAgentSession(wallet, session)
+    const auto = await autoSyncAgentSession(wallet, session, bearerFetch)
     expect(auto?.delegateId).toBe('server-del-99')
+
+    // 401/403 from GET must fail closed without attempting registration.
+    const postSpy = vi.fn(async () => jsonResponse({ ok: true }, 201))
+    vi.stubGlobal('fetch', postSpy)
+    const unauthFetch = vi.fn(async () => jsonResponse({ error: 'AUTH_REQUIRED' }, 401))
+    expect(await ensureDelegateSynced(wallet, acct, localDel, unauthFetch)).toEqual({ ok: false, status: 401 })
+    expect(await reconcileSmartAccountWithBackend(wallet, acct, unauthFetch)).toEqual({ account: acct, sessionUpdated: false })
+    expect(await autoSyncAgentSession(wallet, session, unauthFetch)).toBeNull()
+    expect(postSpy).not.toHaveBeenCalled()
+
+    const forbiddenFetch = vi.fn(async () => jsonResponse({ error: 'FORBIDDEN' }, 403))
+    expect(await ensureDelegateSynced(wallet, acct, localDel, forbiddenFetch)).toEqual({ ok: false, status: 403 })
+    expect(await autoSyncAgentSession(wallet, session, forbiddenFetch)).toBeNull()
+    expect(postSpy).not.toHaveBeenCalled()
   })
 
   it('autoSyncAgentSession falls back to local DB and returns null when missing', async () => {
@@ -249,7 +288,7 @@ describe('smartAccountSync', () => {
       return new Response('not-json', { status: 502 })
     }))
     expect(await ensureSmartAccountSynced(wallet, acct)).toEqual({ ok: false, status: 502 })
-    expect(await ensureDelegateSynced(wallet, acct, acct.delegates[0]!)).toEqual({ ok: false, status: 502 })
+    expect(await ensureDelegateSynced(wallet, acct, acct.delegates[0]!)).toEqual({ ok: false, status: 500 })
 
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
@@ -326,11 +365,8 @@ describe('smartAccountSync', () => {
     }))
     expect(await autoSyncAgentSession(wallet, { ...localSession, delegatePubkey: acct.delegates[0]!.delegatePubkey })).toBeNull()
 
-    // reconcileSmartAccountWithBackend when fetch throws & ensureSmartAccountSynced succeeds & ensureDelegateSynced throws
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input)
-      if (url.includes('/auth/nonce')) return jsonResponse({ nonceId: 'n1', challengeText: 'challenge' })
-      if (url.includes('/smart-accounts') && !url.includes('/delegates') && init?.method === 'POST') return jsonResponse({ ok: true }, 201)
+    // reconcileSmartAccountWithBackend when fetch throws returns unchanged without attempting registration
+    vi.stubGlobal('fetch', vi.fn(async () => {
       throw new Error('network boom')
     }))
     const recErr = await reconcileSmartAccountWithBackend(wallet, acct)
