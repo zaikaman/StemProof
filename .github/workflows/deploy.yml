@@ -51,6 +51,7 @@ jobs:
         packages/stellar
         packages/ui
         fixtures/audio
+        fixtures/confidential
         fixtures/receipts
         fixtures/trust
     steps:

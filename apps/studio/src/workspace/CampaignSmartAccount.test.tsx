@@ -197,7 +197,7 @@ describe('CampaignSmartAccountDialog', () => {
     expect(delegateKeystore.deleteDelegateKey).not.toHaveBeenCalled()
     const live = await smartAccountWallet.readOnChainDelegate(contractId, '22'.repeat(32), CATALOG)
     vi.mocked(smartAccountWallet.readOnChainDelegate).mockResolvedValue({ ...live!, active: false })
-    fireEvent.click(screen.getByRole('button', { name: 'Retry revocation' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry revocation' }))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm revoke' }))
     await waitFor(() => expect(delegateKeystore.deleteDelegateKey).toHaveBeenCalled())
     await waitFor(() => expect((screen.getByRole('button', { name: /refresh/i }) as HTMLButtonElement).disabled).toBe(false))
@@ -487,7 +487,7 @@ describe('CampaignSmartAccountDialog', () => {
     expect(await screen.findByText(/Paused locally\. Stellar has not confirmed revocation/i)).toBeTruthy()
     expect(await screen.findByText('Paused locally')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry revocation' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry revocation' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm revoke' }))
     expect(await screen.findByText(/Revocation confirmed on Stellar\. Workspace sync pending\./i)).toBeTruthy()
   })

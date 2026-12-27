@@ -1,23 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { liveQuery } from 'dexie'
 import {
-  Dialog,
   IconAlert,
   IconPause,
   IconPlay,
   IconRefresh,
   IconShieldCheck,
-  Spinner,
   StatusBadge,
 } from '@stemproof/ui'
 import type { AgentSessionRecord } from '../../../../packages/stellar/src/smartAccountWallet'
 import { TESTNET } from '../../../../packages/stellar/src/deployment'
+import { hasDelegateKey } from '../../../../packages/stellar/src/delegateKeystore'
 import { db } from '../orders/db'
 import { formatAssetAmount, parseAssetAmount } from '../orders/money'
 import { useWallet } from '../wallet/WalletContext'
 import { autoSyncAgentSession } from '../workspace/smartAccountSync'
-import { hasDelegateKey } from '../../../../packages/stellar/src/delegateKeystore'
-import { saveManualReview, type ManualReviewHandoff } from './manualReview'
 import {
   AgentHttpError,
   fetchAgentBudget,
@@ -32,97 +29,12 @@ import {
   submitQuarantineDecision,
   verifyProcurementReceipt,
   type AgentFetch,
-  type EscalationReason,
   type ProcurementRecord,
-  type ReviewFinding,
 } from './agentClient'
-
-const RIGHT_BITS = [
-  [1, 'Distribute'],
-  [2, 'Source handoff'],
-  [4, 'Trim'],
-  [8, 'Offset'],
-  [16, 'Gain'],
-  [32, 'Mute'],
-  [64, 'Recut'],
-] as const
-
-const REASON_LABELS: Record<EscalationReason, string> = {
-  private_offer: 'Private negotiated offer',
-  rights_escalation: 'Rights escalation requested',
-  rights_mask_mismatch: 'Required rights mask mismatch',
-  over_per_order_cap: 'Exceeds per-order spend limit',
-  over_cumulative_cap: 'Exceeds remaining campaign cap',
-  delegate_expired: 'Delegate grant expired',
-  delegate_revoked: 'Delegate grant revoked',
-  delegate_paused: 'Delegate paused by operator',
-  account_inactive: 'Campaign smart account inactive',
-}
-
-function stateTone(state: ProcurementRecord['state']): 'pass' | 'fail' | 'warn' | 'neutral' {
-  if (state === 'approved') return 'pass'
-  if (state === 'quarantined' || state === 'refused') return 'fail'
-  if (state === 'awaiting_human' || state === 'challenged' || state === 'verifying') return 'warn'
-  return 'neutral'
-}
-
-const DISPLAY_STEM_NAMES: Record<string, string> = {
-  'v4sa-drums-1': 'Lantern Steps',
-  'v4sa-bass-1': 'Silk Bridge',
-  'v4sa-keys-1': 'Bamboo Mist',
-  'catalog-drums-1': 'Lantern Steps',
-  'catalog-bass-1': 'Silk Bridge',
-  'catalog-keys-1': 'Bamboo Mist',
-}
-
-function displayStemName(stemId: string | null, fallbackId: string): string {
-  if (!stemId) return fallbackId.slice(0, 8)
-  return DISPLAY_STEM_NAMES[stemId] ?? stemId.replace(/\s*\(v4-sa\)\s*$/i, '')
-}
-
-function stateLabel(state: ProcurementRecord['state']): string {
-  switch (state) {
-    case 'approved':
-      return 'Approved · Exit 0'
-    case 'quarantined':
-      return 'Quarantined'
-    case 'awaiting_human':
-      return 'Human approval'
-    case 'challenged':
-      return '402 Challenged'
-    case 'settled':
-      return 'Settled'
-    case 'verifying':
-      return 'Verifying'
-    case 'refused':
-      return 'Refused'
-  }
-}
-
-function formatRights(mask: number): string {
-  if (mask === 0) return 'Any granted flags'
-  const active = RIGHT_BITS.filter(([bit]) => (mask & bit) !== 0).map(([, label]) => label)
-  return active.length > 0 ? active.join(', ') : `Mask ${mask}`
-}
-
-function extractFindings(record: ProcurementRecord): ReviewFinding[] {
-  const report = record.verificationReport
-  if (!report || typeof report !== 'object') return []
-  const checks = Array.isArray(report.checks)
-    ? report.checks
-    : Array.isArray(report.findings)
-      ? report.findings
-      : []
-  return checks
-    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-    .map((item) => ({
-      ...(typeof item.check === 'string' ? { check: item.check } : {}),
-      ...(typeof item.code === 'string' ? { code: item.code } : {}),
-      ...(typeof item.status === 'string' ? { status: item.status } : {}),
-      ...(typeof item.detail === 'string' ? { detail: item.detail } : {}),
-      ...(typeof item.message === 'string' ? { message: item.message } : {}),
-    }))
-}
+import { AgentAuditLog } from './AgentAuditLog'
+import { AgentEscalationDialog, AgentQuarantineDialog } from './AgentControlsDialogs'
+import { displayStemName, extractFindings, RIGHT_BITS } from './agentControlsFormat'
+import type { ManualReviewHandoff } from './manualReview'
 
 export interface AgentControlsProps {
   onActiveSessionChange?: ((session: AgentSessionRecord | undefined) => void) | undefined
@@ -324,7 +236,6 @@ export function AgentControls({
             })
             if (reconciled.sessionId !== session.sessionId) {
               setSelectedId(reconciled.sessionId)
-              // Changing the active session triggers the live budget effect.
               return
             }
             onActiveSessionChange?.(reconciled)
@@ -347,8 +258,7 @@ export function AgentControls({
           }
           setStatusMessage('')
         }
-        const isOffline =
-          err instanceof TypeError && /fetch|network/i.test(err.message)
+        const isOffline = err instanceof TypeError && /fetch|network/i.test(err.message)
         setStatusMessage('')
         setBudgetError(
           isOffline
@@ -431,11 +341,7 @@ export function AgentControls({
         )
       }
     } catch (err) {
-      setBudgetError(
-        err instanceof Error
-          ? err.message
-          : 'Could not persist pause/resume state on the server.',
-      )
+      setBudgetError(err instanceof Error ? err.message : 'Could not persist pause/resume state on the server.')
     } finally {
       setToggling(false)
     }
@@ -483,11 +389,7 @@ export function AgentControls({
       setProcurements((prev) =>
         prev.map((item) =>
           item.procurementId === record.procurementId
-            ? {
-                ...item,
-                state: res.state as ProcurementRecord['state'],
-                resolutionNote: res.resolutionNote,
-              }
+            ? { ...item, state: res.state as ProcurementRecord['state'], resolutionNote: res.resolutionNote }
             : item,
         ),
       )
@@ -513,6 +415,27 @@ export function AgentControls({
     } finally {
       setDecisionBusy(false)
     }
+  }
+
+  function handleCheckNow(rec: ProcurementRecord) {
+    setCheckingReceiptId(rec.procurementId)
+    setBudgetError('')
+    void verifyProcurementReceipt(rec.procurementId, AbortSignal.timeout(15000), agentFetch)
+      .then((res) => {
+        setCheckingReceiptId((prev) => (prev === rec.procurementId ? null : prev))
+        if (res.state === 'approved') {
+          setStatusMessage(`Approved · ${displayStemName(rec.stemId, rec.procurementId)} verified with on-chain receipt.`)
+        } else if (res.state === 'verifying') {
+          setStatusMessage('Payment confirmed. Still finalizing your receipt (usually 1–5 min) — updates automatically.')
+        } else {
+          setStatusMessage('Verification completed with findings; held in quarantine.')
+        }
+        if (activeSession) void refreshLive(activeSession, true, true)
+      })
+      .catch((err) => {
+        setCheckingReceiptId((prev) => (prev === rec.procurementId ? null : prev))
+        setBudgetError(err instanceof Error ? err.message : 'Could not check receipt proof.')
+      })
   }
 
   const activeQuarantineRecord: ProcurementRecord | null =
@@ -545,7 +468,6 @@ export function AgentControls({
         }
       : null)
 
-  const approved = activeQuarantineRecord?.state === 'approved'
   const quarantineFindings = activeQuarantineRecord
     ? quarantine && !drawerRecord
       ? quarantine.findings
@@ -707,11 +629,7 @@ export function AgentControls({
         </div>
       )}
 
-      {statusMessage && (
-        <p className="sv-status" role="status">
-          {statusMessage}
-        </p>
-      )}
+      {statusMessage && <p className="sv-status" role="status">{statusMessage}</p>}
       {manualFollowUp && (
         <div className="sv-agent-warn" role="status">
           <IconAlert size={13} />
@@ -740,340 +658,39 @@ export function AgentControls({
         </p>
       )}
 
-      {displayedProcurements.length > 0 && (
-        <details className="sv-details" open>
-          <summary>
-            <span className="sv-summary-title">
-              <span>Procurement audit log</span>
-              <span className="sv-summary-meta">
-                {displayedProcurements.length} {displayedProcurements.length === 1 ? 'record' : 'records'}
-              </span>
-            </span>
-          </summary>
-          <div className="sv-details-body">
-            <div className="sv-audit-list">
-              {displayedProcurements.map((rec) => (
-                <div className="sv-audit-row-wrap" key={rec.procurementId}>
-                  <div className="sv-audit-row">
-                    <div className="sv-audit-meta">
-                      <StatusBadge tone={stateTone(rec.state)}>
-                        {rec.state === 'verifying' ? (
-                          <span className="sv-verifying-badge">
-                            <Spinner size={11} />
-                            <span>Verifying receipt</span>
-                          </span>
-                        ) : (
-                          stateLabel(rec.state)
-                        )}
-                      </StatusBadge>
-                      <strong className="sv-audit-stem">{displayStemName(rec.stemId, rec.procurementId)}</strong>
-                      {rec.amountUnits && (
-                        <span className="sv-payload-meta">
-                          {formatAssetAmount(rec.amountUnits, assetSymbol)} {assetSymbol}
-                        </span>
-                      )}
-                      {rec.txHash && (
-                        <span className="sv-payload-meta">tx {rec.txHash.slice(0, 8)}…</span>
-                      )}
-                      {rec.escalationReason && (
-                        <span className="sv-payload-meta">{REASON_LABELS[rec.escalationReason]}</span>
-                      )}
-                    </div>
-                    <div className="sv-row">
-                      {rec.state === 'verifying' && (
-                        <button
-                          type="button"
-                          className="fc-btn fc-btn-secondary fc-btn-sm"
-                          disabled={checkingReceiptId === rec.procurementId}
-                          onClick={() => {
-                            setCheckingReceiptId(rec.procurementId)
-                            setBudgetError('')
-                            void verifyProcurementReceipt(rec.procurementId, AbortSignal.timeout(15000), agentFetch)
-                              .then((res) => {
-                                setCheckingReceiptId((prev) => (prev === rec.procurementId ? null : prev))
-                                if (res.state === 'approved') {
-                                  setStatusMessage(`Approved · ${displayStemName(rec.stemId, rec.procurementId)} verified with on-chain receipt.`)
-                                } else if (res.state === 'verifying') {
-                                  setStatusMessage('Payment confirmed. Still finalizing your receipt (usually 1–5 min) — updates automatically.')
-                                } else {
-                                  setStatusMessage('Verification completed with findings; held in quarantine.')
-                                }
-                                if (activeSession) void refreshLive(activeSession, true, true)
-                              })
-                              .catch((err) => {
-                                setCheckingReceiptId((prev) => (prev === rec.procurementId ? null : prev))
-                                setBudgetError(err instanceof Error ? err.message : 'Could not check receipt proof.')
-                              })
-                          }}
-                        >
-                          {checkingReceiptId === rec.procurementId ? 'Checking…' : 'Check now'}
-                        </button>
-                      )}
-                      {(rec.state === 'approved' || rec.state === 'verifying') &&
-                        <a className="fc-btn fc-btn-secondary fc-btn-sm" href="#library">View Library</a>}
-                      {rec.state === 'awaiting_human' && (
-                        <button
-                          type="button"
-                          className="fc-btn fc-btn-secondary fc-btn-sm"
-                          onClick={() =>
-                            setSelectedEscalation(
-                              new HumanApprovalRequiredError({
-                                reason: rec.escalationReason ?? 'private_offer',
-                                message: rec.resolutionNote ?? 'Human approval is required before any spend.',
-                                procurementId: rec.procurementId,
-                                items: rec.reviewItems ?? rec.challenge?.items,
-                                smartAccount: rec.smartAccount,
-                                stemId: displayStemName(rec.stemId, rec.procurementId),
-                                asset: rec.asset ?? undefined,
-                                amountUnits: rec.amountUnits ?? undefined,
-                                payee: rec.payee ?? undefined,
-                                requiredRightsMask: rec.requiredRightsMask,
-                                privateOffer: rec.privateOffer,
-                                remainingCapUnits: activeSession?.remainingCap,
-                                zeroSpend: true,
-                              }),
-                            )
-                          }
-                        >
-                          Review escalation
-                        </button>
-                      )}
-                      {(rec.state === 'quarantined' || rec.verificationReport) && (
-                        <button
-                          type="button"
-                          className="fc-btn fc-btn-secondary fc-btn-sm"
-                          onClick={() => {
-                            setDecisionNote('')
-                            setDrawerRecord(rec)
-                          }}
-                        >
-                          Inspect findings
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {rec.state === 'verifying' && (
-                    <div className="sv-verifying-note" role="status">
-                      <Spinner size={12} />
-                      <span>
-                        Payment confirmed. Finalizing your receipt (usually 1–5 min) —{' '}
-                        {checkingReceiptId === rec.procurementId ? 'checking now…' : 'updates automatically.'}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        </details>
-      )}
-
-      <Dialog.Root
-        open={Boolean(activeQuarantineRecord)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDrawerRecord(null)
-            onDismissQuarantine?.()
-          }
+      <AgentAuditLog
+        procurements={displayedProcurements}
+        assetSymbol={assetSymbol}
+        checkingReceiptId={checkingReceiptId}
+        remainingCap={activeSession?.remainingCap}
+        onCheckNow={handleCheckNow}
+        onReviewEscalation={setSelectedEscalation}
+        onInspectFindings={(rec) => {
+          setDecisionNote('')
+          setDrawerRecord(rec)
         }}
-      >
-        <Dialog.Portal>
-          <Dialog.Overlay className="scrim" />
-          <Dialog.Content className="inspector action-dialog">
-            <div className="sp-modal-head">
-              <div>
-                <Dialog.Title>{approved ? 'Approved recording' : 'Quarantine detail'} · stemproof/review/2</Dialog.Title>
-                <Dialog.Description>
-                  {approved ? `${activeQuarantineRecord.stemId} passed offline verification.` : activeQuarantineRecord
-                    ? `Deliverable did not pass offline verification (overall: ${activeQuarantineRecord.verificationOverall ?? 'unknown'}, exit ${activeQuarantineRecord.exitCode ?? 2}). It is held outside the approved queue.`
-                    : ''}
-                </Dialog.Description>
-              </div>
-              <Dialog.Close className="fc-btn fc-btn-secondary fc-btn-sm">Close</Dialog.Close>
-            </div>
-            {activeQuarantineRecord && (
-              <div className="sv-quarantine-body">
-                <div className="sv-quarantine-meta">
-                  <StatusBadge tone={approved ? 'pass' : 'fail'}>
-                    {approved ? 'Pass · Exit 0' : activeQuarantineRecord.verificationOverall === 'fail' ? 'Fail · Exit 1' : 'Unknown · Exit 2'}
-                  </StatusBadge>
-                  {activeQuarantineRecord.txHash && (
-                    <span className="sv-payload-meta sv-mono-wrap">tx {activeQuarantineRecord.txHash}</span>
-                  )}
-                </div>
-                <div className="sv-findings-list" role="list" aria-label="Verification findings">
-                  {quarantineFindings.length > 0 ? (
-                    quarantineFindings.map((f, idx) => (
-                      <div className="sv-finding-row" role="listitem" key={idx}>
-                        <div className="sv-finding-head">
-                          <strong>{f.check ?? f.code ?? `Finding ${idx + 1}`}</strong>
-                          {f.status && (
-                            <StatusBadge tone={f.status === 'pass' ? 'pass' : f.status === 'fail' ? 'fail' : 'warn'}>
-                              {f.status}
-                            </StatusBadge>
-                          )}
-                        </div>
-                        {f.code && <span className="sv-payload-meta">{f.code}</span>}
-                        <p>{f.detail ?? f.message ?? 'Verification check did not pass.'}</p>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="sv-empty-msg">No structured check entries were returned in this report.</p>
-                  )}
-                </div>
-                {activeQuarantineRecord.state === 'quarantined' && <>
-                <label className="sp-field">
-                  <span>Operator note (optional)</span>
-                  <input
-                    type="text"
-                    className="sp-input"
-                    value={decisionNote}
-                    onChange={(e) => setDecisionNote(e.target.value)}
-                    placeholder="Reason for hold or replacement request"
-                  />
-                </label>
-                <div className="sv-row sv-dialog-foot">
-                  <button
-                    type="button"
-                    className="fc-btn fc-btn-secondary fc-btn-sm"
-                    disabled={decisionBusy}
-                    onClick={() => void handleDecision(activeQuarantineRecord, 'hold')}
-                  >
-                    Hold in quarantine
-                  </button>
-                  <button
-                    type="button"
-                    className="fc-btn fc-btn-primary fc-btn-sm"
-                    disabled={decisionBusy}
-                    onClick={() => void handleDecision(activeQuarantineRecord, 'request_replacement')}
-                  >
-                    Request replacement
-                  </button>
-                </div>
-                </>}
-              </div>
-            )}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+      />
 
-      <Dialog.Root
-        open={Boolean(activeEscalation)}
-        onOpenChange={(open) => {
-          if (!open) dismissEscalation()
+      <AgentQuarantineDialog
+        record={activeQuarantineRecord}
+        findings={quarantineFindings}
+        decisionNote={decisionNote}
+        decisionBusy={decisionBusy}
+        onDecisionNoteChange={setDecisionNote}
+        onDecision={(rec, decision) => void handleDecision(rec, decision)}
+        onClose={() => {
+          setDrawerRecord(null)
+          onDismissQuarantine?.()
         }}
-      >
-        <Dialog.Portal>
-          <Dialog.Overlay className="scrim" />
-          <Dialog.Content className="inspector action-dialog">
-            <div className="sp-modal-head">
-              <div>
-                <Dialog.Title>Human approval required (409)</Dialog.Title>
-                <Dialog.Description>
-                  Automated agent procurement halted before signing or spending. Zero funds moved.
-                </Dialog.Description>
-              </div>
-              <Dialog.Close className="fc-btn fc-btn-secondary fc-btn-sm">Close</Dialog.Close>
-            </div>
-            {activeEscalation && (
-              <div className="sv-escalation-body">
-                <div className="sp-alert sp-alert-fail sv-alert">
-                  <span>
-                    <strong>{REASON_LABELS[activeEscalation.reason]}</strong> · {activeEscalation.message}
-                  </span>
-                </div>
-                <dl className="sv-escalation-dl">
-                  <div>
-                    <dt>Spend status</dt>
-                    <dd>Zero spend executed</dd>
-                  </div>
-                  {activeEscalation.stemId && (
-                    <div>
-                      <dt>Recording</dt>
-                      <dd>{activeEscalation.stemId}</dd>
-                    </div>
-                  )}
-                  {activeEscalation.amountUnits && (
-                    <div>
-                      <dt>Requested price</dt>
-                      <dd>{formatAssetAmount(activeEscalation.amountUnits, reviewSymbol)} {reviewSymbol}</dd>
-                    </div>
-                  )}
-                  {activeEscalation.remainingCapUnits && (
-                    <div>
-                      <dt>Remaining delegated cap</dt>
-                      <dd>{formatAssetAmount(activeEscalation.remainingCapUnits, reviewSymbol)} {reviewSymbol}</dd>
-                    </div>
-                  )}
-                  {activeEscalation.payee && (
-                    <div>
-                      <dt>Payee</dt>
-                      <dd className="sv-mono-wrap">{activeEscalation.payee}</dd>
-                    </div>
-                  )}
-                  {activeEscalation.requiredRightsMask !== undefined && (
-                    <div>
-                      <dt>Required rights</dt>
-                      <dd>{formatRights(activeEscalation.requiredRightsMask)}</dd>
-                    </div>
-                  )}
-                  {activeEscalation.privateOffer && (
-                    <div>
-                      <dt>Offer type</dt>
-                      <dd>Private negotiated offer (root passkey / manual signing required)</dd>
-                    </div>
-                  )}
-                </dl>
-                <div className="sv-row sv-dialog-foot">
-                  <button
-                    type="button"
-                    className="fc-btn fc-btn-secondary fc-btn-sm"
-                    onClick={dismissEscalation}
-                  >
-                    Keep blocked
-                  </button>
-                  <button
-                    type="button"
-                    className="fc-btn fc-btn-primary fc-btn-sm"
-                    onClick={() => {
-                      const escalationToHandOff = activeEscalation
-                      const smartAccountId = escalationToHandOff.smartAccount ?? activeSession?.smartAccount
-                      const handoffBase: ManualReviewHandoff = {
-                        ...(escalationToHandOff.procurementId ? { procurementId: escalationToHandOff.procurementId } : {}),
-                        reason: escalationToHandOff.reason,
-                        message: escalationToHandOff.message,
-                        ...(escalationToHandOff.stemId ? { stemId: escalationToHandOff.stemId } : {}),
-                        ...(escalationToHandOff.asset ? { asset: escalationToHandOff.asset } : {}),
-                        items: escalationToHandOff.items,
-                        assetSymbol: reviewSymbol,
-                        ...(escalationToHandOff.amountUnits ? { amountUnits: escalationToHandOff.amountUnits } : {}),
-                        ...(escalationToHandOff.remainingCapUnits ? { remainingCapUnits: escalationToHandOff.remainingCapUnits } : {}),
-                        ...(escalationToHandOff.payee ? { payee: escalationToHandOff.payee } : {}),
-                        ...(escalationToHandOff.requiredRightsMask !== undefined ? { requiredRightsMask: escalationToHandOff.requiredRightsMask } : {}),
-                        ...(escalationToHandOff.privateOffer !== undefined ? { privateOffer: escalationToHandOff.privateOffer } : {}),
-                        ...(smartAccountId ? { smartAccount: smartAccountId } : {}),
-                        savedAt: new Date().toISOString(),
-                      }
-                      void (async () => {
-                        const acct = smartAccountId ? await db.smartAccounts.get(smartAccountId).catch(() => undefined) : undefined
-                        const handoff: ManualReviewHandoff = {
-                          ...handoffBase,
-                          ...(acct?.campaignId ? { campaignId: acct.campaignId } : {}),
-                        }
-                        saveManualReview(handoff)
-                        dismissEscalation()
-                        onReviewManual?.(handoff)
-                      })()
-                    }}
-                  >
-                    Review and sign manually
-                  </button>
-                </div>
-              </div>
-            )}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+      />
+
+      <AgentEscalationDialog
+        escalation={activeEscalation}
+        reviewSymbol={reviewSymbol}
+        activeSmartAccount={activeSession?.smartAccount}
+        onDismiss={dismissEscalation}
+        onReviewManual={onReviewManual}
+      />
     </div>
   )
 }
