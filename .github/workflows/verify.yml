@@ -320,6 +320,7 @@ jobs:
             scripts
             packages/stellar
             fixtures/trust
+            circuits/private-terms
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -1072,6 +1073,7 @@ jobs:
             scripts
             fixtures
             packages/stellar
+            circuits/private-terms
           persist-credentials: false
       - name: Restore Rust toolchain
         id: rustup-cache

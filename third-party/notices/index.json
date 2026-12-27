@@ -205,5 +205,11 @@
     "source": "https://github.com/LedgerHQ/ts-libs/blob/fb31a5a9ee39dbacbe6645272abad529c4e6d302/libs/logs/package.json",
     "file": "1d8e79dfd4c7a8702e6fa49e45a2f1b4b553a9507b29b2dc14d3656b7c47862f.txt",
     "basis": "Declared license with standard text"
+  },
+  {
+    "component": "npm/poseidon-lite@0.3.0",
+    "source": "https://registry.npmjs.org/poseidon-lite/0.3.0",
+    "file": "2362506a6f0e75dcb492289635fb194fd222cbb3f9c3c8857a6c735c0674a201.txt",
+    "basis": "Declared license with standard text"
   }
 ]

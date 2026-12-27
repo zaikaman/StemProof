@@ -184,6 +184,10 @@ pub(super) fn replay(data: &[u8], zk: Option<&[u8]>) {
     let submit = |entries: &Vec<StandingItemV4>| check(entries, &section);
     if let Some(proof) = section.as_ref() {
         assert_eq!(check(&items, &None), Err(Ok(Error::ZkInputMismatch)));
+        assert_eq!(
+            check(&items, &Some(Bytes::new(&e))),
+            Err(Ok(Error::ZkInputMismatch))
+        );
         assert_eq!(submit(&items), Err(Ok(Error::ZkVkNotFound)));
         e.as_contract(&id, || e.storage().instance().set(&Key::FleetAdmin, &payer));
         client.register_zk_vk(&Bytes::from_slice(
@@ -247,4 +251,147 @@ pub(super) fn replay(data: &[u8], zk: Option<&[u8]>) {
             }
         }
     }
+}
+
+#[test]
+fn confidential_validation_rejects_each_invalid_field() {
+    use soroban_sdk::testutils::Ledger;
+    let f = test::fixture(0);
+    let e = &f.e;
+    e.ledger().set_timestamp(100);
+    let sk = SigningKey::from_bytes(&[42; 32]);
+    let payee = Address::from_payload(
+        e,
+        soroban_sdk::address_payload::AddressPayload::AccountIdPublicKeyEd25519(
+            BytesN::from_array(e, sk.verifying_key().as_bytes()),
+        ),
+    );
+    let data = Bytes::from_slice(e, b"proof");
+    let id = e.crypto().sha256(&data).to_bytes();
+    let mut base = test_assets::grant(&f, &f.asset, 0, &payee, None);
+    base.allowed_flags = 1024 | 1;
+    base.granted_flags = 1;
+    base.min_price = 0;
+    base.price = 0;
+    base.valid_from = 100;
+    base.valid_until = 200;
+    base.terms = id.clone();
+
+    let run = |payer: &Address, oid: &BytesN<32>, items: &Vec<StandingItemV4>, buf: &Bytes| {
+        e.as_contract(&f.id, || {
+            validate::confidential(e, payer, oid, items, buf).map(|_| ())
+        })
+    };
+    let one = |x: StandingItemV4| soroban_sdk::vec![e, x];
+
+    assert!(run(&f.payer, &id, &one(base.clone()), &data).is_ok());
+
+    let mut max_flags = base.clone();
+    max_flags.allowed_flags = 2047;
+    max_flags.granted_flags = 1023;
+    assert!(run(&f.payer, &id, &one(max_flags), &data).is_ok());
+
+    let max_data = Bytes::from_slice(e, &[7; 32768]);
+    let max_id = e.crypto().sha256(&max_data).to_bytes();
+    let mut max_item = base.clone();
+    max_item.terms = max_id.clone();
+    assert!(run(&f.payer, &max_id, &one(max_item), &max_data).is_ok());
+
+    assert_eq!(
+        run(&f.asset, &id, &one(base.clone()), &data),
+        Err(Error::InvalidItems)
+    );
+    assert_eq!(
+        run(
+            &f.payer,
+            &id,
+            &soroban_sdk::vec![e, base.clone(), base.clone()],
+            &data
+        ),
+        Err(Error::InvalidItems)
+    );
+
+    type Case = (&'static str, fn(&mut StandingItemV4, &Address, &BytesN<32>));
+    let cases: [Case; 10] = [
+        ("slot", |x, _, _| x.slot = 1),
+        ("no private bit", |x, _, _| x.allowed_flags = 1),
+        ("flags overflow", |x, _, _| {
+            x.allowed_flags = 2048;
+            x.granted_flags = 0;
+        }),
+        ("granted mismatch", |x, _, _| x.granted_flags = 0),
+        ("use_code", |x, _, _| x.use_code = 2),
+        ("price", |x, _, _| x.price = 1),
+        ("min_price", |x, _, _| x.min_price = 1),
+        ("mux_id", |x, _, _| x.payee_mux_id = Some(1)),
+        ("self payee", |x, payer, _| x.payee = payer.clone()),
+        ("musician mismatch", |x, _, bad_id| {
+            x.musician = bad_id.clone()
+        }),
+    ];
+    let other_musician = BytesN::from_array(e, &[9; 32]);
+    for (name, mutate) in cases {
+        let mut bad = base.clone();
+        mutate(&mut bad, &f.payer, &other_musician);
+        assert_eq!(
+            run(&f.payer, &id, &one(bad), &data),
+            Err(Error::InvalidItems),
+            "{name}"
+        );
+    }
+
+    e.ledger().set_timestamp(99);
+    assert_eq!(
+        run(&f.payer, &id, &one(base.clone()), &data),
+        Err(Error::NotYetValid)
+    );
+    e.ledger().set_timestamp(200);
+    assert_eq!(
+        run(&f.payer, &id, &one(base.clone()), &data),
+        Err(Error::Expired)
+    );
+    e.ledger().set_timestamp(100);
+
+    let empty = Bytes::new(e);
+    let empty_id = e.crypto().sha256(&empty).to_bytes();
+    let mut empty_item = base.clone();
+    empty_item.terms = empty_id.clone();
+    assert_eq!(
+        run(&f.payer, &empty_id, &one(empty_item), &empty),
+        Err(Error::ConfidentialProofInvalid)
+    );
+
+    let too_big = Bytes::from_slice(e, &[7; 32769]);
+    let big_id = e.crypto().sha256(&too_big).to_bytes();
+    let mut big_item = base.clone();
+    big_item.terms = big_id.clone();
+    assert_eq!(
+        run(&f.payer, &big_id, &one(big_item), &too_big),
+        Err(Error::ConfidentialProofInvalid)
+    );
+
+    assert_eq!(
+        run(&f.payer, &other_musician, &one(base.clone()), &data),
+        Err(Error::ConfidentialProofInvalid)
+    );
+    let mut wrong_terms = base.clone();
+    wrong_terms.terms = other_musician;
+    assert_eq!(
+        run(&f.payer, &id, &one(wrong_terms), &data),
+        Err(Error::ConfidentialProofInvalid)
+    );
+    e.mock_all_auths();
+    assert_eq!(
+        f.client().try_checkout_v4(
+            &f.payer,
+            &id,
+            &f.asset,
+            &1,
+            &one(base),
+            &Vec::new(e),
+            &Some(data),
+            &Some(Bytes::from_slice(e, b"zk")),
+        ),
+        Err(Ok(Error::InvalidItems))
+    );
 }
