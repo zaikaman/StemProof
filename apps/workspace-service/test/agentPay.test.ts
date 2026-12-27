@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
-import { Keypair, StrKey } from '@stellar/stellar-sdk'
+import { Account, FeeBumpTransaction, Keypair, Operation, StrKey, Transaction, TransactionBuilder } from '@stellar/stellar-sdk'
 import { Hono } from 'hono'
 import type postgres from 'postgres'
 import { describe, expect, it, vi } from 'vitest'
@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mountPqRoutes, workspace } from '../src/workspace.ts'
 import { createV4SaCatalog } from '../src/catalogV4Sa.ts'
-import { verifyAgentReceipt } from '../src/agentReceipt.ts'
+import { unwrapSettlementEnvelope, verifyAgentReceipt } from '../src/agentReceipt.ts'
 import { ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA } from '../../../packages/stellar/src/deployment.ts'
 import { TESTNET_USDC } from '../../../packages/stellar/src/assets.ts'
 import {
@@ -1207,3 +1207,192 @@ it.each(['x402-testnet', 'x402-mix-testnet'])('replays %s through the receipt co
     await pg.close()
   }
 }, 30000)
+
+describe('expired-challenge FeeBumpTransaction recovery', () => {
+  it('unwraps valid FeeBumpTransaction envelopes and rejects unsigned, zero-fee, or mismatched envelopes', () => {
+    const fixture = JSON.parse(readFileSync('apps/workspace-service/test/x402-testnet.json', 'utf8'))
+    const profile = ARRANGEMENT_V4_SA
+    const inner = TransactionBuilder.fromXDR(fixture.capture.envelopeXdr, profile.networkPassphrase) as Transaction
+    expect(unwrapSettlementEnvelope(fixture.capture.envelopeXdr, fixture.capture.txHash, profile.networkPassphrase).hash()).toEqual(inner.hash())
+
+    const sponsor = Keypair.random()
+    const bumped = TransactionBuilder.buildFeeBumpTransaction(
+      sponsor,
+      String(Number(inner.fee) + 1000),
+      inner,
+      profile.networkPassphrase,
+    )
+    const unsignedXdr = bumped.toXDR()
+    const unsignedHash = Buffer.from(bumped.hash()).toString('hex')
+    expect(() => unwrapSettlementEnvelope(unsignedXdr, unsignedHash, profile.networkPassphrase)).toThrow('WRONG_ORDER')
+
+    bumped.sign(sponsor)
+    const signedXdr = bumped.toXDR()
+    const bumpedHash = Buffer.from(bumped.hash()).toString('hex')
+    const unwrapped = unwrapSettlementEnvelope(signedXdr, bumpedHash, profile.networkPassphrase)
+    expect(unwrapped).toBeInstanceOf(Transaction)
+    expect(unwrapped.hash()).toEqual(inner.hash())
+    expect(unwrapped.timeBounds?.maxTime).toBe(inner.timeBounds?.maxTime)
+
+    expect(() => unwrapSettlementEnvelope(signedXdr, fixture.capture.txHash, profile.networkPassphrase)).toThrow('WRONG_ORDER')
+    expect(() => unwrapSettlementEnvelope(signedXdr, bumpedHash, 'wrong network')).toThrow()
+
+    const zeroFeeEnv = bumped.toEnvelope()
+    zeroFeeEnv.value.tx.fee = 0n
+    const zeroFeeBump = new FeeBumpTransaction(zeroFeeEnv, profile.networkPassphrase)
+    expect(() =>
+      unwrapSettlementEnvelope(zeroFeeBump.toXDR(), Buffer.from(zeroFeeBump.hash()).toString('hex'), profile.networkPassphrase),
+    ).toThrow('WRONG_ORDER')
+  })
+
+  it('checks inner timeBounds during expired-challenge recovery for both Transaction and FeeBumpTransaction', async () => {
+    const fixture = JSON.parse(readFileSync('apps/workspace-service/test/x402-testnet.json', 'utf8'))
+    const { capture, bundle, challenge } = fixture
+    const profile = ARRANGEMENT_V4_SA
+    const inner = TransactionBuilder.fromXDR(capture.envelopeXdr, profile.networkPassphrase) as Transaction
+    const innerMaxTimeSec = Number(inner.timeBounds!.maxTime)
+    const sponsor = Keypair.random()
+    const bumped = TransactionBuilder.buildFeeBumpTransaction(
+      sponsor,
+      String(Number(inner.fee) + 1000),
+      inner,
+      profile.networkPassphrase,
+    )
+    bumped.sign(sponsor)
+    const bumpedHash = Buffer.from(bumped.hash()).toString('hex')
+    const bumpedXdr = bumped.toXDR()
+
+    const noBoundsInner = new TransactionBuilder(new Account(sponsor.publicKey(), '1'), {
+      fee: '100',
+      networkPassphrase: profile.networkPassphrase,
+    })
+      .addOperation(Operation.payment({ destination: sponsor.publicKey(), asset: (await import('@stellar/stellar-sdk')).Asset.native(), amount: '1' }))
+      .setTimeout(0)
+      .build()
+    noBoundsInner.sign(sponsor)
+    const noBoundsBump = TransactionBuilder.buildFeeBumpTransaction(sponsor, '200', noBoundsInner, profile.networkPassphrase)
+    noBoundsBump.sign(sponsor)
+    const noBoundsHash = Buffer.from(noBoundsBump.hash()).toString('hex')
+
+    const directory = mkdtempSync(join(tmpdir(), 'stemproof-x402-fb-'))
+    const store = new Store(directory)
+    const { pg, sql } = await setupDb()
+    const budgetSpy = vi.spyOn(smartAccountWallet, 'readOnChainBudget').mockResolvedValue({
+      cap: 1_000_000_000n,
+      spent: 0n,
+      maxPerOrder: 1_000_000_000n,
+    })
+    const delegateSpy = vi.spyOn(smartAccountWallet, 'readOnChainDelegate').mockResolvedValue({
+      active: true,
+      spent: 0n,
+      cap: 1_000_000_000n,
+      maxPerOrder: 1_000_000_000n,
+      expiresAt: BigInt(Math.floor(Date.now() / 1000) + 3600),
+      requiredRightsMask: 0,
+      nonce: 0n,
+    } as never)
+    try {
+      const { ownerToken, smartAccount, delegateId } = await seedAccountAndDelegate(sql, fixture)
+      const origin = 'http://localhost:5173'
+      const now = Date.now()
+      store.register(profile.epoch, capture.txHash, now)
+      store.captured(store.claim(now)!, capture, now)
+      store.publish(store.claim(now)!, JSON.stringify(bundle), now)
+      store.register(profile.epoch, bumpedHash, now)
+      store.captured(store.claim(now)!, { ...capture, txHash: bumpedHash, envelopeXdr: bumpedXdr }, now)
+      store.publish(store.claim(now)!, JSON.stringify(bundle), now)
+      const collector = createApi(store, profile.epoch, [origin])
+      const collectorFetch = vi.spyOn(collector, 'fetch')
+      const app = new Hono()
+      mountPqRoutes(app, sql, origin, undefined, createV4SaCatalog(), collector)
+
+      const makeExpired = async (key: string, txHash: string, envelopeXdr: string, expiresAtSec: number) => {
+        const expIso = new Date(expiresAtSec * 1000).toISOString()
+        const ch = { ...challenge, idempotencyKey: key, expiresAt: expIso }
+        const id = randomUUID()
+        await sql`insert into receipt_jobs(profile,hash,state,created,due,capture,ledger,bundle)
+          values(${profile.epoch},${txHash},'available',0,0,${JSON.stringify({ ...capture, txHash, envelopeXdr })},${capture.ledger},${JSON.stringify(bundle)})
+          on conflict(profile,hash) do update set capture=excluded.capture`
+        await sql`insert into agent_procurements(procurement_id,network_id,smart_account,delegate_id,
+          idempotency_key,challenge_digest,state,stem_id,challenge_json,expires_at)
+          values(${id},${profile.networkId},${smartAccount},${delegateId},${key},
+            ${ch.orderDigest},'challenged','drums',${JSON.stringify(ch)}::jsonb,${expIso})`
+        collectorFetch.mockClear()
+        const res = await app.request('/api/v4/agent-pay/procure', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + ownerToken,
+            'Content-Type': 'application/json',
+            'X-Payment-Proof': encodeProof(txHash, profile.epoch, '22'.repeat(32)),
+          },
+          body: JSON.stringify({
+            smartAccount,
+            delegateId,
+            stemId: 'drums',
+            idempotencyKey: key,
+            asset: ch.asset,
+            amountUnits: ch.amountUnits,
+            payee: ch.payee,
+            requiredRightsMask: ch.requiredRightsMask,
+            orderDigest: ch.orderDigest,
+          }),
+        })
+        const fetchedBundle = collectorFetch.mock.calls.some(([req]) =>
+          new URL((req as Request).url).pathname.endsWith(`/${txHash}/bundle`),
+        )
+        return { status: res.status, body: await res.json(), fetchedBundle }
+      }
+
+      // Direct transaction inside expired challenge succeeds with certified proof
+      const directOk = await makeExpired('exp-direct-ok', capture.txHash, capture.envelopeXdr, innerMaxTimeSec)
+      expect(directOk.status).toBe(200)
+      expect(directOk.fetchedBundle).toBe(true)
+
+      // FeeBumpTransaction with inner maxTime <= expiresAt passes deadline check and envelope unwrap
+      // and reaches certificate verification (fails only because the fixture bundle commits to the inner hash).
+      const fbPastDeadlineCheck = await makeExpired('exp-fb-ok-bounds', bumpedHash, bumpedXdr, innerMaxTimeSec)
+      expect(fbPastDeadlineCheck.status).toBe(409)
+      expect(fbPastDeadlineCheck.body.error).toBe('CERTIFICATE_REQUIRED')
+      expect(fbPastDeadlineCheck.fetchedBundle).toBe(true)
+      let feeBumpErr: unknown
+      try {
+        verifyAgentReceipt(
+          bumpedXdr,
+          bumpedHash,
+          capture.ledger,
+          Buffer.from(JSON.stringify(bundle)),
+          smartAccount,
+          fixture.delegate,
+          fixture.campaign,
+          { ...challenge, expiresAt: new Date(innerMaxTimeSec * 1000).toISOString() },
+        )
+      } catch (err) {
+        feeBumpErr = err
+      }
+      expect(feeBumpErr).toBeDefined()
+      expect((feeBumpErr as { message?: string })?.message).not.toBe('WRONG_ORDER')
+      expect((feeBumpErr as { code?: string })?.code).toBeTruthy()
+
+      // FeeBumpTransaction with inner maxTime > expiresAt is rejected before fetching the bundle
+      const fbLate = await makeExpired('exp-fb-late', bumpedHash, bumpedXdr, innerMaxTimeSec - 1)
+      expect(fbLate.status).toBe(409)
+      expect(fbLate.fetchedBundle).toBe(false)
+
+      // FeeBumpTransaction wrapping inner transaction with maxTime=0 is rejected before fetching the bundle
+      const fbUnbounded = await makeExpired('exp-fb-unbounded', noBoundsHash, noBoundsBump.toXDR(), innerMaxTimeSec)
+      expect(fbUnbounded.status).toBe(409)
+      expect(fbUnbounded.fetchedBundle).toBe(false)
+
+      // Direct transaction with inner maxTime > expiresAt is rejected before fetching the bundle
+      const directLate = await makeExpired('exp-direct-late', capture.txHash, capture.envelopeXdr, innerMaxTimeSec - 1)
+      expect(directLate.status).toBe(409)
+      expect(directLate.fetchedBundle).toBe(false)
+    } finally {
+      budgetSpy.mockRestore()
+      delegateSpy.mockRestore()
+      store.close()
+      rmSync(directory, { recursive: true, force: true })
+      await pg.close()
+    }
+  }, 30000)
+})

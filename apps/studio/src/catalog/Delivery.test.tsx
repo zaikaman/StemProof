@@ -180,4 +180,29 @@ describe('ComplianceExport cancel messaging', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(await screen.findByText('Cancelled. No payment sent.')).toBeTruthy()
   })
+
+  it('surfaces detailed save errors and falls back when error message is empty', async () => {
+    const save = vi.fn()
+      .mockRejectedValueOnce(new Error('Proof upload failed (HTTP 422): Unverified order.'))
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockRejectedValueOnce(new Error(''))
+
+    render(
+      <ComplianceExport
+        brief="brief-hex"
+        order="order-1"
+        receipt={new Uint8Array([1, 2, 3])}
+        save={save}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Redacted compliance export' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save proof privately' }))
+    expect(await screen.findByText('Proof upload failed (HTTP 422): Unverified order. Download the redacted file or retry.')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save proof privately' }))
+    expect(await screen.findByText('Network down. Download the redacted file or retry.')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save proof privately' }))
+    expect(await screen.findByText('Could not save. Download the redacted file or retry.')).toBeTruthy()
+  })
 })

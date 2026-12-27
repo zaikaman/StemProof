@@ -70,11 +70,31 @@ export async function payConfidential(
   localStorage.setItem(slot, JSON.stringify({ hash, transfer: Buffer.from(transfer).toString('base64'), zk:proof && Buffer.from(proof).toString('base64') }))
   status('Submitting to Stellar Testnet…')
   const sent = await server.sendTransaction(signed)
-  if (sent.status === 'ERROR') {
-    localStorage.removeItem(slot)
-    throw Error('Stellar rejected the payment.')
+  if (!sent || typeof sent.status !== 'string') {
+    throw Error(`Unexpected Stellar submission response. Check transaction ${hash} before retrying.`)
   }
-  return hash
+  if (typeof sent.hash === 'string' && sent.hash !== hash) {
+    throw Error(`Stellar returned a different transaction hash. Check transaction ${hash} before retrying.`)
+  }
+  switch (sent.status) {
+    case 'PENDING':
+    case 'DUPLICATE':
+      if (sent.hash !== hash) {
+        throw Error(`Stellar did not confirm the transaction hash. Check transaction ${hash} before retrying.`)
+      }
+      return hash
+    case 'ERROR': {
+      const code = typeof sent.errorResult?.result?.type === 'string' ? sent.errorResult.result.type : undefined
+      localStorage.removeItem(slot)
+      throw Error(code ? `Stellar rejected the payment (${code}).` : 'Stellar rejected the payment.')
+    }
+    case 'TRY_AGAIN_LATER':
+      throw Error(`Stellar could not accept the transaction yet (TRY_AGAIN_LATER). Check transaction ${hash} before retrying.`)
+    default: {
+      const unexpected: string = sent.status
+      throw Error(`Stellar did not confirm submission (${unexpected}). Check transaction ${hash} before retrying.`)
+    }
+  }
 }
 
 export async function collectConfidential(p: Purchase, brief?:string) {

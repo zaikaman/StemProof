@@ -1,5 +1,4 @@
-import { Transaction, TransactionBuilder } from '@stellar/stellar-sdk'
-import { verifyAgentReceipt } from './agentReceipt.ts'
+import { unwrapSettlementEnvelope, verifyAgentReceipt } from './agentReceipt.ts'
 import { supervisor } from './supervisor.ts'
 import { supervisorConfig, verifyDatabaseIdentity, type EnvironmentIdentity } from './config.ts'
 import { complianceProfile, confidentialProfile, TESTNET, ARRANGEMENT, CATALOG, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, HISTORICAL_ARRANGEMENT as previous, type Profile } from '../../../packages/stellar/src/deployment.ts'
@@ -301,9 +300,16 @@ export function mountPqRoutes(
             where r.profile = ${ARRANGEMENT_V4_SA.epoch} and r.hash = ${proof.txHash} and r.state = 'available'
           `
           if (!row) return { ok: false, error: 'Waiting for certified settlement.' }
-          const tx = TransactionBuilder.fromXDR(row.envelope, ARRANGEMENT_V4_SA.networkPassphrase)
-          const deadline = tx instanceof Transaction && Number(tx.timeBounds?.maxTime)
-          if (!deadline || deadline * 1000 > Date.parse(challenge.expiresAt))
+          const tx = unwrapSettlementEnvelope(row.envelope, proof.txHash, ARRANGEMENT_V4_SA.networkPassphrase)
+          const maxTime = tx.timeBounds?.maxTime
+          const expiresAtMs = Date.parse(challenge.expiresAt)
+          if (
+            !Number.isSafeInteger(expiresAtMs) ||
+            typeof maxTime !== 'string' ||
+            !/^\d+$/.test(maxTime) ||
+            BigInt(maxTime) <= 0n ||
+            BigInt(maxTime) * 1000n > BigInt(expiresAtMs)
+          )
             return { ok: false, error: 'Settlement outside the payment challenge.' }
           const bundle = await v4SaCollector.fetch(new Request(
             `${origin}/v1/receipts/${ARRANGEMENT_V4_SA.epoch}/${proof.txHash}/bundle`, { headers: { Origin: origin } },

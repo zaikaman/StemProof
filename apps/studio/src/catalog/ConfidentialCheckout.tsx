@@ -64,7 +64,35 @@ export function ConfidentialCheckout({
         'x-stemproof-signature': auth.signature,
       },
     })
-    if (!result.ok) throw Error()
+    if (!result.ok) {
+      const contentType = (result.headers.get('content-type') ?? '').toLowerCase()
+      let detail = ''
+      if (contentType.includes('application/json') || contentType.includes('text/plain')) {
+        const raw = (await result.text().catch(() => '')).trim()
+        if (contentType.includes('application/json')) {
+          try {
+            const payload = JSON.parse(raw) as { error?: unknown; message?: unknown } | null
+            const value =
+              typeof payload?.error === 'string'
+                ? payload.error
+                : typeof payload?.message === 'string'
+                  ? payload.message
+                  : ''
+            detail = value.replace(/\s+/g, ' ').trim().slice(0, 200)
+          } catch {
+            detail = ''
+          }
+        } else if (raw) {
+          detail = raw.replace(/\s+/g, ' ').slice(0, 200)
+        }
+      }
+      const statusText = result.statusText ? ` ${result.statusText}` : ''
+      throw new Error(
+        detail
+          ? `Proof upload failed (HTTP ${result.status}): ${detail.replace(/[.!?]+$/, '')}.`
+          : `Proof upload failed (HTTP ${result.status}${statusText}).`,
+      )
+    }
   }
   const saved = () => {
     try {

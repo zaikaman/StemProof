@@ -481,9 +481,15 @@ export function ComplianceExport({ input, brief, order, receipt, onPrepared, sav
                     try {
                       await save(bundle)
                       message('Proof saved privately for this order.')
-                    } catch {
+                    } catch (e) {
                       message('')
-                      fail('Could not save. Download the redacted file or retry.')
+                      const reason = e instanceof Error ? e.message.trim() : ''
+                      const formatted = reason ? (/[.!?]$/.test(reason) ? reason : reason + '.') : ''
+                      fail(
+                        formatted
+                          ? `${formatted} Download the redacted file or retry.`
+                          : 'Could not save. Download the redacted file or retry.',
+                      )
                     } finally {
                       wait(false)
                     }

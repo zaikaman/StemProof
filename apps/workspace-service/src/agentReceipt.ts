@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { StrKey, Transaction, TransactionBuilder, scValToNative } from '@stellar/stellar-sdk'
+import { FeeBumpTransaction, StrKey, Transaction, TransactionBuilder, scValToNative } from '@stellar/stellar-sdk'
 import * as wasm from '../../../generated/stemproof.js'
 import { ARRANGEMENT_V4_SA as profile } from '../../../packages/stellar/src/deployment.ts'
 import { TESTNET_TRUST } from '../../../packages/stellar/src/identity.ts'
@@ -11,14 +11,26 @@ const validators = readFileSync(new URL('../../../fixtures/trust/validators.toml
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex')
 const json = (value: unknown) => Buffer.from(JSON.stringify(value))
 
+export function unwrapSettlementEnvelope(envelope: string, txHash: string, passphrase: string): Transaction {
+  const outer = TransactionBuilder.fromXDR(envelope, passphrase)
+  if (hex(outer.hash()) !== txHash) throw Error('WRONG_ORDER')
+  if (outer instanceof FeeBumpTransaction) {
+    if (outer.signatures.length === 0 || !/^\d+$/.test(outer.fee) || BigInt(outer.fee) <= 0n) {
+      throw Error('WRONG_ORDER')
+    }
+    return outer.innerTransaction
+  }
+  if (outer instanceof Transaction) return outer
+  throw Error('WRONG_ORDER')
+}
+
 /** Rebuild the order from the collector's public envelope. The Rust
  * verifier independently matches it against the certified transaction set. */
 export function verifyAgentReceipt(
   envelope: string, txHash: string, ledger: number, bundle: Buffer,
   smartAccount: string, delegatePubkey: string, campaignId: string, challenge: X402Challenge,
 ) {
-  const tx = TransactionBuilder.fromXDR(envelope, profile.networkPassphrase)
-  if (!(tx instanceof Transaction) || hex(tx.hash()) !== txHash) throw Error('WRONG_ORDER')
+  const tx = unwrapSettlementEnvelope(envelope, txHash, profile.networkPassphrase)
   const op = tx.operations[0]
   if (op?.type !== 'invokeHostFunction' || op.func.type !== 'hostFunctionTypeInvokeContract') throw Error('WRONG_ORDER')
   const credentials = op.auth?.[0]?.credentials

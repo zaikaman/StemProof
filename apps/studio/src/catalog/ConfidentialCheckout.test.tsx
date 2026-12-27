@@ -5,7 +5,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest'
 import { initSync, reviewConfidential } from '@stemproof/generated/stemproof.js'
 import { Keypair, type PayoutWallet } from '@stemproof/stellar'
-import { collectConfidential, payConfidential, receiptSlot } from '../../../../packages/stellar/src/confidential'
+import * as confidential from '../../../../packages/stellar/src/confidential'
+const { collectConfidential, payConfidential, receiptSlot } = confidential
+import { complianceProfile } from '../../../../packages/stellar/src/deployment'
 import { privateLicense, type Permission } from '../../../../packages/stellar/src/permission'
 import { ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
 import { ConfidentialCheckout } from './ConfidentialCheckout'
@@ -81,12 +83,13 @@ it('stops before signing on wallet, price, duplicate submission or collector err
   expect(localStorage.getItem(slot)).toBeNull()
 })
 
-function signedOffer() {
+function signedOffer(extra?: { floor?: string; useTime?: string }) {
   const signer = Keypair.random()
   const now = Math.floor(Date.now() / 1000)
   const proposal = {
     confidentialMode: true, transferId: orderId, flags: 3, price: '70000000',
     validFrom: String(now - 60), validUntil: String(now + 600), agreement: 'Campaign use only',
+    ...extra,
   }
   const base = {
     ...ARRANGEMENT, payee: signer.publicKey(), musician: Buffer.from(signer.rawPublicKey()).toString('hex'),
@@ -147,6 +150,78 @@ it('resumes from a saved transaction without asking the wallet to sign twice', a
   fireEvent.click(screen.getByText('Check settlement'))
   await screen.findByText(/next archive checkpoint/)
   expect(localStorage.getItem(slot)).toBe(record)
+})
+
+it('surfaces HTTP status and error details when private proof upload fails', async () => {
+  const now = Math.floor(Date.now() / 1000)
+  const { row: complianceRow, stem } = signedOffer({
+    floor: '70000000',
+    useTime: String(now),
+  })
+  const complianceSlot = receiptSlot(orderId, complianceProfile)
+  localStorage.setItem(complianceSlot, record)
+  const authorize = vi.spyOn(api, 'authorize').mockResolvedValue({ nonceId: crypto.randomUUID(), signature: hash() })
+  const complianceReceipt = readFileSync('fixtures/compliance/checkout.stpf')
+  vi.spyOn(confidential, 'collectConfidential').mockResolvedValueOnce(complianceReceipt)
+  const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: 'Unverified order' }), {
+        status: 422,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      }),
+    )
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'Rate limited.' }), {
+        status: 429,
+        headers: { 'Content-Type': 'APPLICATION/JSON' },
+      }),
+    )
+    .mockResolvedValueOnce(
+      new Response('Payload Too Large', {
+        status: 413,
+        headers: { 'Content-Type': 'text/plain' },
+      }),
+    )
+    .mockResolvedValueOnce(
+      new Response('<html><body>Bad Gateway</body></html>', {
+        status: 502,
+        statusText: 'Bad Gateway',
+        headers: { 'Content-Type': 'text/html' },
+      }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ orderId, vkHash: '0'.repeat(64) }))
+
+  try {
+    render(<ConfidentialCheckout row={complianceRow} wallet={wallet} stem={stem} validateScope={() => undefined} />)
+    fireEvent.click(screen.getByText('Check settlement'))
+    const trigger = await screen.findByRole('button', { name: 'Redacted compliance export' })
+    fireEvent.click(trigger)
+
+    const saveBtn = await screen.findByRole('button', { name: 'Save proof privately' })
+    fireEvent.click(saveBtn)
+    await screen.findByText('Proof upload failed (HTTP 422): Unverified order. Download the redacted file or retry.')
+
+    fireEvent.click(saveBtn)
+    await screen.findByText('Proof upload failed (HTTP 429): Rate limited. Download the redacted file or retry.')
+
+    fireEvent.click(saveBtn)
+    await screen.findByText('Proof upload failed (HTTP 413): Payload Too Large. Download the redacted file or retry.')
+
+    fireEvent.click(saveBtn)
+    await screen.findByText('Proof upload failed (HTTP 502 Bad Gateway). Download the redacted file or retry.')
+
+    fireEvent.click(saveBtn)
+    await screen.findByText('Proof upload failed (HTTP 503). Download the redacted file or retry.')
+
+    fireEvent.click(saveBtn)
+    await screen.findByText('Proof saved privately for this order.')
+
+    expect(authorize).toHaveBeenCalledTimes(6)
+    expect(fetchSpy).toHaveBeenCalledTimes(6)
+  } finally {
+    localStorage.removeItem(complianceSlot)
+  }
 })
 
 it('wraps one certified opening, rejects incorrect passphrases and redacts a closed payout', async () => {

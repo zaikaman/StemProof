@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Keypair, StrKey } from '@stellar/stellar-sdk'
+import { Keypair, StrKey, TransactionBuilder } from '@stellar/stellar-sdk'
 import { confidentialProfile } from './deployment.ts'
 import type { Purchase } from './types.ts'
 
@@ -125,5 +125,75 @@ describe('confidential payment pre-send registration and blocked collection', ()
 
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ state: 'blocked' }), { status: 200 })))
     await expect(collectConfidential(purchase)).rejects.toThrow(`Receipt blocked. Keep transaction ${hash} and do not pay again.`)
+  })
+
+  it('handles sendTransaction statuses and retains or clears the recovery slot safely', async () => {
+    const buyer = Keypair.random()
+    const txHash = 'ab'.repeat(32)
+    const txHashBytes = Uint8Array.from({ length: 32 }, () => 0xab)
+    const sig = buyer.sign(txHashBytes)
+    const slot = receiptSlot('order-3', confidentialProfile)
+    const purchase = {
+      networkId: confidentialProfile.networkId,
+      checkout: confidentialProfile.checkout,
+      nativeSac: confidentialProfile.nativeSac,
+      payer: buyer.publicKey(),
+      orderId: 'order-3',
+      items: [],
+    } as unknown as Purchase
+    const wallet = { account: buyer.publicKey(), signContractTx: vi.fn(async () => 'signed-xdr') } as never
+
+    const runWith = async (sendResponse: unknown) => {
+      storage.clear()
+      vi.spyOn(TransactionBuilder, 'fromXDR').mockReturnValueOnce({
+        hash: () => txHashBytes,
+        signatures: [{ signature: sig }],
+      } as never)
+      vi.mocked(rpcServer).mockReturnValue({
+        getAccount: async () => ({ accountId: () => buyer.publicKey(), sequenceNumber: () => '1', incrementSequenceNumber: () => {} }),
+        simulateTransaction: async () => ({}),
+        sendTransaction: async () => sendResponse,
+      } as never)
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith('/ready')) return Response.json({ ready: true })
+        if (init?.method === 'PUT') {
+          return Response.json({ profile: confidentialProfile.epoch, txHash, state: 'pending_rpc' })
+        }
+        return new Response('{}', { status: 404 })
+      }))
+      return payConfidential(purchase, new Uint8Array([1]), new Uint8Array([2]), '1000', wallet, vi.fn())
+    }
+
+    expect(await runWith({ status: 'PENDING', hash: txHash })).toBe(txHash)
+    expect(storage.get(slot)).toBeTruthy()
+
+    expect(await runWith({ status: 'DUPLICATE', hash: txHash })).toBe(txHash)
+    expect(storage.get(slot)).toBeTruthy()
+
+    await expect(runWith({ status: 'TRY_AGAIN_LATER', hash: txHash })).rejects.toThrow(`TRY_AGAIN_LATER`)
+    expect(storage.get(slot)).toBeTruthy()
+
+    await expect(runWith({ status: 'QUEUED', hash: txHash })).rejects.toThrow(`QUEUED`)
+    expect(storage.get(slot)).toBeTruthy()
+
+    await expect(runWith({ status: 'PENDING' })).rejects.toThrow(`did not confirm the transaction hash`)
+    expect(storage.get(slot)).toBeTruthy()
+
+    await expect(runWith({ status: 'PENDING', hash: 'cd'.repeat(32) })).rejects.toThrow(`different transaction hash`)
+    expect(storage.get(slot)).toBeTruthy()
+
+    await expect(runWith({})).rejects.toThrow(`Unexpected Stellar submission response`)
+    expect(storage.get(slot)).toBeTruthy()
+
+    await expect(runWith({ status: 'ERROR', hash: 'cd'.repeat(32) })).rejects.toThrow(`different transaction hash`)
+    expect(storage.get(slot)).toBeTruthy()
+
+    await expect(runWith({ status: 'ERROR', hash: txHash, errorResult: { result: { type: 'txBadSeq' } } })).rejects.toThrow(
+      'Stellar rejected the payment (txBadSeq).',
+    )
+    expect(storage.get(slot)).toBeUndefined()
+
+    await expect(runWith({ status: 'ERROR', hash: txHash })).rejects.toThrow('Stellar rejected the payment.')
+    expect(storage.get(slot)).toBeUndefined()
   })
 })
