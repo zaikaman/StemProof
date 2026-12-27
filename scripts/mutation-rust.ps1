@@ -66,8 +66,8 @@ foreach ($f in $File) { $argsList += @('--file', $f) }
 if ($Shard) { $argsList += @('--shard', $Shard) }
 $private = $packages.Count -eq 1 -and $packages[0] -eq 'stemproof-arrangement-checkout'
 if ($private) {
-    $argsList += @('--features', 'private-offers')
-    # The compiled tests load prebuilt WASM, so they cannot observe source mutations.
+    $argsList += @('--features', 'private-offers,fleet')
+    # Historical compiled tests load prebuilt WASM. Fleet tests build each mutant.
     if (!$ListOnly) { $argsList += @('--', '--', '--skip', 'compiled') }
 }
 

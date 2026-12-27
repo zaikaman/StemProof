@@ -303,16 +303,16 @@
 
 ### Tests for User Story 9
 
-- [ ] T111 [P] [US9] Add contract migration tests covering unauthorized upgrade refusal, `FleetAdmin == None` permanent freeze, mid-migration rollback atomicity, and preservation of historical `Order` markers and `PqKey` entries in `contracts/arrangement/src/test_migrate.rs` (new)
+- [X] T111 [P] [US9] Add contract migration tests covering unauthorized upgrade refusal, `FleetAdmin == None` permanent freeze, mid-migration rollback atomicity, and preservation of historical `Order` markers and `PqKey` entries in `contracts/arrangement/src/test_migrate.rs` (new)
 
 ### Implementation for User Story 9
 
-- [ ] T112 [US9] Implement `FleetAdmin`-gated `migrate_fleet` entrypoint with `Key::SchemaVersion` tracking and `CAP-85`/`CAP-86` persistent-storage invariants in `contracts/arrangement/src/migrate.rs` (new) and `contracts/arrangement/src/lib.rs`
-- [ ] T113 [US9] Create operator dry-run, storage snapshot diff, governance confirmation, and rollback-verification script in `scripts/migrate-fleet.ps1` (new)
-- [ ] T114 [US9] Add epoch-continuity test confirming pre-upgrade `stemproof/policy/1` and `stemproof/policy/2` deliveries verify identically after simulated fleet upgrade in `crates/verification/tests/migration_continuity.rs` (new)
-- [ ] T115 [US9] Document operator upgrade/rollback runbook, multi-sig governance thresholds, and historical-policy retention procedure in `docs/operations/fleet-upgrades.md` (new)
+- [X] T112 [US9] Implement `FleetAdmin`-gated `migrate_fleet` entrypoint with `Key::SchemaVersion` tracking and `CAP-85`/`CAP-86` persistent-storage invariants in `contracts/arrangement/src/migrate.rs` (new) and `contracts/arrangement/src/lib.rs`
+- [X] T113 [US9] Create operator dry-run, storage snapshot diff, governance confirmation, and rollback-verification script in `scripts/migrate-fleet.ps1` (new)
+- [X] T114 [US9] Add epoch-continuity test confirming pre-upgrade `stemproof/policy/1` and `stemproof/policy/2` deliveries verify identically after simulated fleet upgrade in `crates/verification/tests/migration_continuity.rs` (new)
+- [X] T115 [US9] Document operator upgrade/rollback runbook, multi-sig governance thresholds, and historical-policy retention procedure in `docs/operations/fleet-upgrades.md` (new)
 
-**Checkpoint (v4 ABI & Policy Freeze)**: All targeted 2026 Stellar capabilities (`US3`-`US9`) are complete and verified on Testnet; v4 contract ABI and `stemproof/policy/2` schema are frozen before Mainnet split (`US2`).
+**Checkpoint (v4 ABI & Policy Freeze)** — [Runbook and Testnet evidence](../../docs/operations/fleet-upgrades.md). Ledger `6464265` advanced three opt-in checkout instances to schema 5. Retain the reviewed v4 WASM pins and dated `stemproof/policy/2` snapshots before the Mainnet split. This rehearsal grants no Mainnet approval.
 
 ---
 
@@ -410,7 +410,7 @@
 
 ## Notes
 
-- Total tasks: **141** (`T001`-`T141`) — **49** `[X]` (`T001`-`T049`), **92** remaining `[ ]` (`US4` `18`, `US5` `14`, `US6` `8`, `US7` `11`, `US8` `10`, `US9` `5`, `US2` `17`, Polish `9`).
+- Total tasks: **141** (`T001`-`T141`) — **115** `[X]` (`T001`-`T115`), **26** remaining `[ ]` (`US2` `17`, Polish `9`).
 - Task breakdown: Setup `6`, Foundational `10`, `US1` `11`, `US3` `22`, `US4` `18`, `US5` `14`, `US6` `8`, `US7` `11`, `US8` `10`, `US9` `5`, `US2` `17`, Polish `9`.
 - Branch policy: all work remains on `main`; do not create branches or commit without explicit approval.
 - Never run tests or migrations against the production database referenced in `.env`.

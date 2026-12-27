@@ -26,17 +26,28 @@ pub struct Marker {
     pub ledger: u32,
 }
 
-#[cfg(not(any(test, feature = "zk-compliance")))]
+#[cfg(not(any(test, feature = "zk-compliance", feature = "fleet")))]
 #[contracttype]
 pub enum Key {
     Native,
     AllowedAsset(Address),
     Order(Address, BytesN<32>),
 }
-#[cfg(any(test, feature = "zk-compliance"))]
+#[cfg(all(not(test), feature = "zk-compliance", not(feature = "fleet")))]
 #[contracttype]
 pub enum Key {
     FleetAdmin,
+    ZkVk(BytesN<32>),
+    Native,
+    AllowedAsset(Address),
+    Order(Address, BytesN<32>),
+}
+#[cfg(any(test, feature = "fleet"))]
+#[contracttype]
+pub enum Key {
+    FleetAdmin,
+    SchemaVersion,
+    FleetMembers,
     ZkVk(BytesN<32>),
     Native,
     AllowedAsset(Address),
@@ -66,14 +77,28 @@ pub enum Error {
     $($extra)*
 }
 }; }
-#[cfg(any(test, feature = "zk-compliance"))]
+#[cfg(all(not(test), feature = "zk-compliance", not(feature = "fleet")))]
 checkout_errors!(
     ConfidentialProofInvalid = 16,
     ZkVkNotFound = 17,
     ZkProofInvalid = 18,
     ZkInputMismatch = 19,
 );
-#[cfg(all(not(test), feature = "confidential", not(feature = "zk-compliance")))]
+#[cfg(any(test, feature = "fleet"))]
+checkout_errors!(
+    ConfidentialProofInvalid = 16,
+    ZkVkNotFound = 17,
+    ZkProofInvalid = 18,
+    ZkInputMismatch = 19,
+    UpgradeUnauthorized = 20,
+    MigrationInvariantFailed = 21,
+);
+#[cfg(all(
+    not(test),
+    feature = "confidential",
+    not(feature = "zk-compliance"),
+    not(feature = "fleet")
+))]
 checkout_errors!(ConfidentialProofInvalid = 16,);
-#[cfg(not(any(test, feature = "confidential")))]
+#[cfg(not(any(test, feature = "confidential", feature = "fleet")))]
 checkout_errors!();

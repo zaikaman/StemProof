@@ -7,13 +7,13 @@ use soroban_sdk::{
     testutils::{MockAuth, MockAuthInvoke},
 };
 
-fn mldsa_keypair(seed: u8) -> (MldsaSigningKey<MlDsa44>, [u8; 1312]) {
+pub(super) fn mldsa_keypair(seed: u8) -> (MldsaSigningKey<MlDsa44>, [u8; 1312]) {
     let sk = MldsaSigningKey::<MlDsa44>::from_seed(&[seed; 32].into());
     let vk: [u8; 1312] = sk.verifying_key().encode().into();
     (sk, vk)
 }
 
-fn mldsa_sign(sk: &MldsaSigningKey<MlDsa44>, msg: &[u8], ctx: &[u8]) -> [u8; 2420] {
+pub(super) fn mldsa_sign(sk: &MldsaSigningKey<MlDsa44>, msg: &[u8], ctx: &[u8]) -> [u8; 2420] {
     sk.expanded_key()
         .sign_deterministic(msg, ctx)
         .unwrap()

@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+fleet-rehearsal = []
+
 [dependencies]
 ark-bn254 = { version = "=0.5.0", default-features = false, features = ["curve"] }
 ark-grumpkin = { version = "=0.5.0", default-features = false }

@@ -55,6 +55,75 @@ fn base() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
 }
 
 #[test]
+fn inline_keys_remain_verifiable_without_a_registry_or_a_newer_policy() {
+    use ed25519_dalek::{Signer, SigningKey};
+    use ml_dsa::{Keypair, MlDsa44};
+    use stemproof_package::{
+        digest,
+        grant::RecordingGrant,
+        multitrack::Manifest,
+        pq_tables::{CTX_STANDING_GRANT, PqKeyEntry},
+        scalars::Fixed,
+        signatures::{wallet_message, wallet_pq_bind_message},
+    };
+    // Sign an isolated arrangement. A grant can pass independently of payment.
+    let (master, _, packed) = base();
+    let mut m: Manifest =
+        serde_json::from_slice(&file("receipts/arrangement/manifest.json")).unwrap();
+    let editor = SigningKey::from_bytes(&[71; 32]);
+    let artist = SigningKey::from_bytes(&[72; 32]);
+    let pq = ml_dsa::SigningKey::<MlDsa44>::from_seed(&[73; 32].into());
+    let key = pq.verifying_key().encode().into();
+    let id = PqKeyEntry::compute_key_id(&key);
+    m.schema = "stemproof/manifest/4".into();
+    m.edition.editor = Fixed(editor.verifying_key().to_bytes());
+    let p = &mut m.purchase;
+    p.asset = Some(p.native_sac);
+    p.inline_pq_keys.push(Fixed(key));
+    let musician = Fixed(artist.verifying_key().to_bytes());
+    let binding = wallet_pq_bind_message(&p.network_id.0, &p.checkout.0, &musician.0, &id);
+    for (i, terms) in m.private_terms.iter_mut().enumerate() {
+        terms.editor = m.edition.editor;
+        let mut item = p.items[i].clone();
+        item.musician = musician;
+        item.terms = digest::terms_for(terms, true);
+        item.pq_key_id = Some(Fixed(id));
+        item.inline_pq_index = Some(0);
+        item.wallet_pq_binding_sig = Some(Fixed(artist.sign(&binding.0).to_bytes()));
+        let grant = RecordingGrant::new(p, &item).digest();
+        item.grant_signature = Fixed(
+            artist
+                .sign(&wallet_message(grant, "publish stem").0)
+                .to_bytes(),
+        );
+        item.pq_sig = Some(Box::new(Fixed(
+            pq.expanded_key()
+                .sign_deterministic(&grant.0, CTX_STANDING_GRANT)
+                .unwrap()
+                .encode()
+                .into(),
+        )));
+        p.items[i] = item;
+    }
+    m.edition.signature = Fixed(editor.sign(&m.edition_digest().unwrap().0).to_bytes());
+    let check = |m: &Manifest| {
+        review(
+            &master,
+            &raw_sidecar(&serde_json::to_vec(m).unwrap(), &packed, b"{}"),
+            &[],
+            &[],
+            &[],
+        )
+    };
+    let result = check(&m);
+    assert_review(&result, Check::Signatures, "PQ_MATCH");
+    assert_eq!(result.context.pq_key_ids, Some(vec![hex::encode(id)]));
+    assert_ne!(result.overall, Status::Pass);
+    m.purchase.inline_pq_keys[0].0[0] ^= 1;
+    assert_review(&check(&m), Check::Signatures, "BAD_GRANT");
+}
+
+#[test]
 fn multitrack_review_rejects_truncated_pq_evidence() {
     let (master, mut backup, _) = base();
     backup.extend_from_slice(b"PQSG");

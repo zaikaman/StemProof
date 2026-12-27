@@ -6,6 +6,10 @@ mod assets;
 #[cfg(any(test, feature = "confidential"))]
 mod confidential;
 mod hash;
+#[cfg(feature = "fleet")]
+mod migrate;
+#[cfg(feature = "fleet")]
+pub use migrate::FleetAdmin;
 #[cfg(any(test, feature = "v4-pq"))]
 mod pq_registry;
 #[path = "../../checkout/src/settle.rs"]
@@ -14,6 +18,8 @@ mod settle;
 mod test_assets;
 #[cfg(test)]
 mod test_confidential;
+#[cfg(all(test, feature = "fleet"))]
+mod test_migrate;
 #[cfg(test)]
 mod test_zk;
 #[cfg(not(any(test, feature = "v4-pq")))]
@@ -39,7 +45,7 @@ pub struct Settled {
 }
 #[contractimpl]
 impl Checkout {
-    #[cfg(all(feature = "zk-compliance", not(test)))]
+    #[cfg(all(feature = "zk-compliance", not(test), not(feature = "fleet")))]
     pub fn __constructor(
         e: Env,
         native_sac: Address,
@@ -68,7 +74,12 @@ impl Checkout {
     pub fn register_zk_vk(e: Env, vk: soroban_sdk::Bytes) -> Result<BytesN<32>, Error> {
         zk::register(&e, vk)
     }
-    #[cfg(all(feature = "confidential", not(test), not(feature = "zk-compliance")))]
+    #[cfg(all(
+        feature = "confidential",
+        not(test),
+        not(feature = "zk-compliance"),
+        not(feature = "fleet")
+    ))]
     pub fn __constructor(e: Env, native_sac: Address, token: Address) -> Result<(), Error> {
         hash::contract_id(&native_sac)?;
         hash::contract_id(&token)?;
@@ -90,7 +101,22 @@ impl Checkout {
         store.set(&soroban_sdk::symbol_short!("conf"), &token);
         Ok(())
     }
-    #[cfg(any(test, all(feature = "v4-pq", not(feature = "confidential"))))]
+    #[cfg(all(feature = "fleet", not(test)))]
+    pub fn __constructor(
+        e: Env,
+        native_sac: Address,
+        usdc_sac: Address,
+        fleet_admin: Option<FleetAdmin>,
+    ) -> Result<(), Error> {
+        migrate::initialize(&e, native_sac, usdc_sac, fleet_admin)
+    }
+    #[cfg(any(
+        test,
+        all(
+            feature = "v4-pq",
+            not(any(feature = "confidential", feature = "fleet"))
+        )
+    ))]
     pub fn __constructor(e: Env, native_sac: Address, usdc_sac: Address) -> Result<(), Error> {
         hash::contract_id(&native_sac)?;
         hash::contract_id(&usdc_sac)?;
@@ -111,6 +137,26 @@ impl Checkout {
     }
     pub fn settled(e: Env, payer: Address, order_id: BytesN<32>) -> Option<Marker> {
         e.storage().persistent().get(&Key::Order(payer, order_id))
+    }
+    #[cfg(feature = "fleet")]
+    pub fn schema_version(e: Env) -> Result<u32, Error> {
+        migrate::version(&e)
+    }
+    #[cfg(feature = "fleet")]
+    pub fn fleet_members(e: Env) -> Vec<Address> {
+        migrate::members(&e)
+    }
+    #[cfg(feature = "fleet")]
+    pub fn advance_schema(e: Env, expected: u32, target: BytesN<32>) -> Result<u32, Error> {
+        migrate::advance(&e, expected, target)
+    }
+    #[cfg(feature = "fleet")]
+    pub fn migrate_fleet(
+        e: Env,
+        target_wasm_hash: BytesN<32>,
+        migration_data: soroban_sdk::Bytes,
+    ) -> Result<u32, Error> {
+        migrate::upgrade(&e, target_wasm_hash, migration_data)
     }
     #[cfg(any(test, feature = "v4-pq"))]
     pub fn register_pq_key(
