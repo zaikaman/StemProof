@@ -67,4 +67,26 @@ test('encrypted multitrack recovery retains the historical purchase, requires th
   await restoreMix(legacyFile, password, account)
   const restored = await history(account)
   expect(restored.find((row) => row.txHash === legacySaved.txHash)?.titles).toBeUndefined()
+
+  // Recording confidential refs updates matching orders and survives backup/restore.
+  const { recordOrderRefs, db: mixDb } = await import('./mixRecovery')
+  await recordOrderRefs({
+    orderId: purchase.orderId,
+    txHash: saved.txHash,
+    account,
+    settlementMode: 'confidential',
+    viewKeyRef: '/api/v4/deliveries/' + purchase.orderId + '/view-key',
+    zkProofRef: '/api/v4/orders/' + purchase.orderId + '/zk-proof',
+  })
+  const annotated = (await mixDb.orders.get(saved.txHash))!
+  expect(annotated.viewKeyRef).toBe('/api/v4/deliveries/' + purchase.orderId + '/view-key')
+  expect(annotated.zkProofRef).toBe('/api/v4/orders/' + purchase.orderId + '/zk-proof')
+  const refFile = new File([await backupMix(annotated, password)], 'refs.sporder')
+  await mixDb.orders.delete(saved.txHash)
+  await restoreMix(refFile, password, account)
+  expect(await mixDb.orders.get(saved.txHash)).toMatchObject({
+    settlementMode: 'confidential',
+    viewKeyRef: '/api/v4/deliveries/' + purchase.orderId + '/view-key',
+    zkProofRef: '/api/v4/orders/' + purchase.orderId + '/zk-proof',
+  })
 })

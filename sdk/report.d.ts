@@ -40,7 +40,7 @@ export interface Context {
   delegateId?: string | null
 }
 export interface Report {
-  schema: 'stemproof/review/1'
+  schema: 'stemproof/review/1' | 'stemproof/review/2'
   overall: Status
   context: Context
   findings: Finding[]

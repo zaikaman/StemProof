@@ -6,8 +6,27 @@ use crate::{
     review::Report,
     settlement,
 };
+use externalize_core::Network;
+use sha2::{Digest, Sha256};
 use stemproof_audio::pcm::stereo;
 use stemproof_package::{digest, multitrack::Sidecar, riff, scalars::Decimal};
+
+const TESTNET_USDC_SAC: &str = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+
+fn known_asset_symbol(
+    network_id: &[u8; 32],
+    native_sac: stemproof_package::scalars::Address<true>,
+    asset: stemproof_package::scalars::Address<true>,
+) -> Option<String> {
+    if asset == native_sac {
+        return Some("XLM".into());
+    }
+    let testnet_id: [u8; 32] = Sha256::digest(Network::TESTNET.as_bytes()).into();
+    if network_id == &testnet_id && asset.encoded() == TESTNET_USDC_SAC {
+        return Some("USDC".into());
+    }
+    None
+}
 
 fn audio(pcm: &[u8], side: &Sidecar) -> Result<(), &'static str> {
     let m = &side.manifest;
@@ -48,6 +67,7 @@ pub fn review(
     let mut context = Context::external(b.as_ref().ok(), policy.as_ref().ok(), policy_bytes);
     context.backup_used = true;
     let mut findings = vec![];
+    let mut schema = "stemproof/review/1";
     let pass = |check, code| Finding::new(check, None, Status::Pass, code);
     let mut frames = 0;
     let parsed = riff::read(wav).and_then(|(pcm, embedded)| {
@@ -74,6 +94,9 @@ pub fn review(
         Ok((pcm, side)) => {
             let m = &side.manifest;
             let p = &m.purchase;
+            if m.schema == "stemproof/manifest/4" {
+                schema = "stemproof/review/2";
+            }
             context.order_digest = Some(digest::order(p));
             context.edition_digest = m.edition_digest().ok();
             // Sidecar decoding verifies every inline signature and owner binding.
@@ -188,7 +211,7 @@ pub fn review(
                     if let Some(asset) = p.asset {
                         context.asset = Some(asset);
                         context.asset_symbol =
-                            Some(if asset == p.native_sac { "XLM" } else { "USDC" }.into());
+                            known_asset_symbol(&p.network_id.0, p.native_sac, asset);
                         context.payee_mux_ids =
                             Some(p.items.iter().map(|x| x.payee_mux_id).collect());
                         findings.push(pass(Check::Settlement, "ASSET_MATCH"));
@@ -214,7 +237,7 @@ pub fn review(
     }
     findings.sort_by_key(|f| (f.check, f.target));
     Report {
-        schema: "stemproof/review/1",
+        schema,
         overall: overall(&findings),
         context,
         findings,
@@ -237,4 +260,35 @@ pub fn verify(
             .map_or("UNAVAILABLE", |f| f.reason.as_str()));
     }
     r.context.ledger.ok_or("PROOF_INCOMPLETE")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_asset_symbol_matches_only_native_and_testnet_usdc() {
+        let testnet_id: [u8; 32] = Sha256::digest(Network::TESTNET.as_bytes()).into();
+        let other_net = [9u8; 32];
+        let parse = |s: &str| {
+            serde_json::from_value::<stemproof_package::scalars::Address<true>>(
+                serde_json::Value::String(s.into()),
+            )
+            .unwrap()
+        };
+        let native = parse("CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC");
+        let usdc = parse(TESTNET_USDC_SAC);
+        let custom = parse("CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ");
+
+        assert_eq!(
+            known_asset_symbol(&testnet_id, native, native).as_deref(),
+            Some("XLM")
+        );
+        assert_eq!(
+            known_asset_symbol(&testnet_id, native, usdc).as_deref(),
+            Some("USDC")
+        );
+        assert_eq!(known_asset_symbol(&other_net, native, usdc), None);
+        assert_eq!(known_asset_symbol(&testnet_id, native, custom), None);
+    }
 }

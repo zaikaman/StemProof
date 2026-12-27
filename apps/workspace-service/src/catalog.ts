@@ -385,7 +385,7 @@ export function catalog(sql: postgres.Sql, storage: Storage, origin: string, dep
   mountAuthNonceRoutes(app, sql, scope)
   if (deployment.privateOffers) mountPermissions(app, sql, deployment, scope)
   app.get('/api/v2/capabilities', (c) => {
-    c.header('Cache-Control', 'public, max-age=300')
+    c.header('Cache-Control', 'no-store')
     c.header('ETag', capabilitiesEtag)
     if (etagMatches(c.req.header('if-none-match'), capabilitiesEtag)) return c.body(null, 304)
     return c.body(capabilitiesJson, 200, { 'Content-Type': 'application/json' })

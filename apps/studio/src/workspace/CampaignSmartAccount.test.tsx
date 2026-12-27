@@ -417,6 +417,20 @@ describe('CampaignSmartAccountDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add delegate' }))
     await screen.findByText('Draft')
     expect(sync.ensureDelegateSynced).not.toHaveBeenCalled()
+
+    // Authorizing the saved draft submits add_delegate, syncs, and promotes it to Active.
+    vi.spyOn(smartAccountTx, 'submitAddDelegate').mockResolvedValueOnce({ txHash: 'ff'.repeat(32), ledger: 6450500 })
+    vi.mocked(sync.ensureDelegateSynced).mockResolvedValueOnce({ ok: true, status: 201, serverDelegateId: 'del-srv-draft' })
+    fireEvent.click(screen.getByRole('button', { name: 'Authorize on-chain' }))
+    await waitFor(() => expect(smartAccountTx.submitAddDelegate).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(sync.ensureDelegateSynced).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByText('Draft')).toBeNull())
+    const updated = await db.smartAccounts.get(contractId)
+    expect(updated?.delegates.find((d) => d.delegatePubkey === '66'.repeat(32))).toMatchObject({
+      id: 'del-srv-draft',
+      active: true,
+      txHash: 'ff'.repeat(32),
+    })
   })
 
   it('pauses locally on failed revocation confirmation and retries cleanly', async () => {

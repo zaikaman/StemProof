@@ -302,4 +302,25 @@ test('unified CATALOG mixes classic and hybrid XLM recordings, rejects older con
   expect(() =>
     privateLicense(artistItem.listing.grant, req, buyer.publicKey(), baseOffer, privateSig),
   ).toThrow(/Missing private hybrid signature/)
+
+  // Hybrid PQ also works in confidentialMode (ERC-7984 mode 1) and rejects missing hybrid signature.
+  const transferId = '55'.repeat(32)
+  const confBase = { ...baseOffer, confidentialMode: true, transferId }
+  const { digest: confDigest } = privateLicense(artistItem.listing.grant, req, buyer.publicKey(), confBase, undefined, artistItem.info.keyId)
+  const confOffer = {
+    ...confBase,
+    hybrid: {
+      keyId: artistItem.info.keyId,
+      publicKey: artistItem.info.publicKey,
+      walletPqBindingSig: artistItem.walletPqBindingSig,
+      pqSig: hex(wasm.pqSign(artistItem.seed, Buffer.from(confDigest, 'hex'), new TextEncoder().encode(PQ_CTX_PRIVATE_GRANT))),
+    },
+  }
+  const confSig = hex(artistItem.owner.signMessage(Buffer.from('StemProof: sign permission\n' + confDigest)))
+  const confBuilt = privateLicense(artistItem.listing.grant, req, buyer.publicKey(), confOffer, confSig)
+  expect(confBuilt.purchase.inlinePqKeys).toEqual([artistItem.info.publicKey])
+  expect(confBuilt.purchase.items[0]!.pqSig).toBe(confOffer.hybrid.pqSig)
+  expect(() =>
+    privateLicense(artistItem.listing.grant, req, buyer.publicKey(), confBase, confSig),
+  ).toThrow(/Missing private hybrid signature/)
 }, 60_000)

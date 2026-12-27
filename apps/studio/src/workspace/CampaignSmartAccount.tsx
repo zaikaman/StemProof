@@ -595,6 +595,101 @@ export function CampaignSmartAccountDialog({
     }
   }
 
+  async function handleAuthorizeDraftDelegate(delegate: SmartAccountDelegateRecord) {
+    if (!account) return
+    if (!wallet || !navigator.onLine || !wallet.signContractTx) {
+      setError('Connect a signing Testnet wallet online to authorize this draft delegate.')
+      return
+    }
+    const expiresMs = Date.parse(delegate.expiresAt)
+    if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+      setError('This draft delegate has expired. Revoke it and create a new delegate.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setStatus('Checking on-chain delegate status…')
+    try {
+      const existingOnChain = await readOnChainDelegate(account.contractId, delegate.delegatePubkey, CATALOG).catch(
+        () => null,
+      )
+      let onChainTxHash: string | null = delegate.txHash ?? null
+      if (!existingOnChain?.active) {
+        const submitted = await submitAddDelegate(
+          wallet,
+          {
+            smartAccountId: account.contractId,
+            credentialId: account.credentialId,
+            delegatePubkey: delegate.delegatePubkey,
+            role: delegate.role,
+            maxPerOrder: BigInt(delegate.maxPerOrder),
+            budgetCap: BigInt(delegate.budgetCap),
+            expiresAtSec: BigInt(Math.floor(expiresMs / 1000)),
+            requiredRightsMask: delegate.requiredRightsMask,
+            humanApprovalRequiredForPrivate: delegate.humanApprovalRequiredForPrivate,
+          },
+          CATALOG,
+          setStatus,
+        )
+        onChainTxHash = submitted.txHash
+      }
+      let nextId = delegate.id
+      const activeDelegate: SmartAccountDelegateRecord = {
+        ...delegate,
+        active: true,
+        revokedAt: null,
+        revocationPending: false,
+        txHash: onChainTxHash,
+        nonce: existingOnChain ? Number(existingOnChain.nonce) : delegate.nonce,
+        spent: existingOnChain ? existingOnChain.spent.toString() : delegate.spent,
+      }
+      setStatus('Syncing authorized delegate with workspace service…')
+      const syncRes = await ensureDelegateSynced(wallet, account, activeDelegate, agentPay).catch(() => null)
+      if (syncRes?.ok && syncRes.serverDelegateId) {
+        nextId = syncRes.serverDelegateId
+      }
+      const finalDelegate: SmartAccountDelegateRecord = { ...activeDelegate, id: nextId }
+      await db.transaction('rw', db.smartAccounts, db.agentSessions, async () => {
+        await db.smartAccounts.update(account.contractId, (current) => {
+          current.delegates = current.delegates.map((item) =>
+            item.id === delegate.id || item.delegatePubkey === delegate.delegatePubkey ? finalDelegate : item,
+          )
+        })
+        if (delegate.role === 'supervisor_agent') {
+          const accountLeft = available(account.budgetCap, account.spent)
+          const capUnits = BigInt(delegate.budgetCap)
+          if (nextId !== delegate.id) {
+            await db.agentSessions.delete(delegate.id).catch(() => {})
+          }
+          await db.agentSessions.put({
+            sessionId: nextId,
+            networkId: account.networkId,
+            smartAccount: account.contractId,
+            delegateId: nextId,
+            delegatePubkey: delegate.delegatePubkey,
+            maxPerOrder: delegate.maxPerOrder,
+            remainingCap: String(capUnits < accountLeft ? capUnits : accountLeft),
+            requiredRightsMask: delegate.requiredRightsMask,
+            expiresAt: delegate.expiresAt,
+            active: true,
+            createdAt: delegate.createdAt,
+          })
+        }
+      })
+      window.dispatchEvent(new Event('stemproof-budget-changed'))
+      setStatus(
+        syncRes && !syncRes.ok
+          ? `Delegate authorized on-chain. Backend sync pending (${syncRes.status}: ${syncRes.error ?? 'retry refresh'}).`
+          : 'Delegate authorized on-chain and ready to sign.',
+      )
+    } catch (err) {
+      setError(describeSmartAccountError(err instanceof Error ? err.message : 'Could not authorize delegate on-chain.'))
+      setStatus('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function handleRevokeDelegate(delegate: SmartAccountDelegateRecord) {
     if (!account) return
     setBusy(true)
@@ -960,9 +1055,21 @@ export function CampaignSmartAccountDialog({
                                 </button>
                               </div>
                             ) : (
-                              <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy} onClick={() => setRevokeConfirmId(d.id)}>
-                                {d.revocationPending ? 'Retry revocation' : 'Revoke'}
-                              </button>
+                              <div className="sa-row">
+                                {!d.active && !d.revocationPending && (
+                                  <button
+                                    type="button"
+                                    className="fc-btn fc-btn-primary fc-btn-sm"
+                                    disabled={busy || !wallet || Date.parse(d.expiresAt) <= Date.now()}
+                                    onClick={() => void handleAuthorizeDraftDelegate(d)}
+                                  >
+                                    Authorize on-chain
+                                  </button>
+                                )}
+                                <button type="button" className="fc-btn fc-btn-secondary fc-btn-sm" disabled={busy} onClick={() => setRevokeConfirmId(d.id)}>
+                                  {d.revocationPending ? 'Retry revocation' : 'Revoke'}
+                                </button>
+                              </div>
                             )
                           )}
                         </div>

@@ -2,7 +2,7 @@
 
 ## Studio Publish and Buy
 
-New public recordings use the musician's active local ML-DSA-44 key when one exists. Unlock it under **Rights & terms**. The wallet signs the key binding and the grant for the Testnet multi-asset deployment `testnet-p30-20261226-v4-assets-2`. Both XLM and USDC use its eight-argument `checkout_v4`. The registry below is a separate contract, so Studio sends the public key inline even after registration. The passphrase and private key stay on the musician's device.
+New public recordings use the musician's active local ML-DSA-44 key when one exists. Unlock it under **Rights & terms**. The wallet signs the key binding and the grant for the active unified Testnet deployment `testnet-p30-20261227-v4` (`CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ`). Both XLM and USDC use its eight-argument `checkout_v4`. The registry below is a separate historical contract, so Studio sends the public key inline even after registration. The passphrase and private key stay on the musician's device.
 
 The catalog migration `012_catalog_pq_proof.sql` preserves each listing's public proof across key rotation. Buyers can inspect the key under **License terms**. A mix needs one settlement asset and one checkout contract. Existing v3 recordings retain their original signatures. The normal manifest size limit still applies, including inline evidence. A hybrid grant alone does not satisfy a policy requiring a hybrid edition.
 

@@ -1,5 +1,6 @@
-import { TESTNET_ASSETS, TESTNET_USDC, TESTNET_XLM } from './assets.ts'
 import { TESTNET_IDENTITY, TESTNET_RPC } from './identity.ts'
+
+const TESTNET_USDC_SAC = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'
 
 export const TESTNET = Object.freeze({
   ...TESTNET_IDENTITY,
@@ -116,7 +117,7 @@ export const ARRANGEMENT_V4 = Object.freeze({
   zkCompliance: true,
   upgradeable: true,
   assetContract: ZK_CONFIDENTIAL_ASSET,
-  allowedAssets: Object.freeze([TESTNET_XLM.contractId, TESTNET_USDC.contractId]),
+  allowedAssets: Object.freeze([TESTNET.nativeSac, TESTNET_USDC_SAC]),
   confidentialAssets: Object.freeze([ZK_CONFIDENTIAL_ASSET]),
   zkVkHash: COMPLIANCE_VK_HASH,
 })
@@ -125,8 +126,6 @@ export const ARRANGEMENT_V4 = Object.freeze({
 export const CATALOG = ARRANGEMENT_V4
 export const confidentialProfile = ARRANGEMENT_V4
 export const complianceProfile = ARRANGEMENT_V4
-
-export { TESTNET_ASSETS }
 
 export const DEPLOYMENTS = Object.freeze([
   TESTNET,

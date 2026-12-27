@@ -27,6 +27,7 @@ test('trust, readiness, capabilities and filtered stems cover catalog route gaps
     expect((await app.request('/ready')).status).toBe(200)
 
     const caps = await app.request('/api/v2/capabilities')
+    expect(caps.headers.get('cache-control')).toBe('no-store')
     const etag = caps.headers.get('etag')!
     expect((await app.request('/api/v2/capabilities')).status).toBe(200)
     expect(

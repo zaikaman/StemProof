@@ -116,6 +116,7 @@ fn inline_keys_remain_verifiable_without_a_registry_or_a_newer_policy() {
         )
     };
     let result = check(&m);
+    assert_eq!(result.schema, "stemproof/review/2");
     assert_review(&result, Check::Signatures, "PQ_MATCH");
     assert_eq!(result.context.pq_key_ids, Some(vec![hex::encode(id)]));
     assert_ne!(result.overall, Status::Pass);
@@ -170,6 +171,7 @@ fn licensed_arrangement_review_and_delivery_verification_are_native() {
     assert_eq!(ledger, 6334243);
 
     let direct = review(&master, &sidecar, &brief, &policy, &validators);
+    assert_eq!(direct.schema, "stemproof/review/1");
     assert_eq!(direct.overall, Status::Pass);
     assert_eq!(direct.context.ledger, Some(6334243));
     assert_eq!(direct.context.transfers.as_ref().unwrap().len(), 4);

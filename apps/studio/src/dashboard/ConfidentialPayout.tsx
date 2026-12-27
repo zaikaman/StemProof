@@ -5,6 +5,7 @@ import { reviewConfidential } from '@stemproof/generated/stemproof.js'
 import { limits } from '../../../../packages/protocolLimits'
 import { CATALOG, confidentialProfile } from '../../../../packages/stellar/src/deployment'
 import { authorize, download, enc, hex, request } from '../catalog/api'
+import { rememberOrderRefs } from '../catalog/mixRecovery'
 import { formatXlm } from '../orders/money'
 
 const api = '/api/v4/'
@@ -127,9 +128,24 @@ export function ConfidentialPayout({ wallet }: { wallet: PayoutWallet }) {
           'PUT',
           api,
         )
+        rememberOrderRefs({
+          orderId,
+          txHash: receipt.tx,
+          account: wallet.account,
+          settlementMode: 'confidential',
+          viewKeyRef: '/api/v4/' + path,
+        })
         setStatus('Encrypted key saved for this recipient. Send the passphrase separately.')
       } else {
-        download(orderId + '.spview', opening)
+        const name = orderId + '.spview'
+        download(name, opening)
+        rememberOrderRefs({
+          orderId,
+          txHash: receipt.tx,
+          account: wallet.account,
+          settlementMode: 'confidential',
+          viewKeyRef: name,
+        })
         setStatus('View key verified and downloaded.')
       }
       setAmount(formatXlm(report.amount))

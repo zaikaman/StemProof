@@ -290,7 +290,15 @@ export function Delivery({ entry, wallet, close, returnLabel = 'Back to studio',
   )
 }
 
-export function ViewKeyExport({ opening, orderId }: {opening: Uint8Array; orderId: string}) {
+export function ViewKeyExport({
+  opening,
+  orderId,
+  onExported,
+}: {
+  opening: Uint8Array
+  orderId: string
+  onExported?: (ref: string) => void
+}) {
   const [message, setMessage] = useState('')
   async function copy() {
     try {
@@ -303,7 +311,11 @@ export function ViewKeyExport({ opening, orderId }: {opening: Uint8Array; orderI
     <div className="conf-checkout">
       <Fingerprint label="Order" value={orderId} />
       <div className="conf-actions">
-        <button type="button" className="fc-btn fc-btn-primary" onClick={()=>download(orderId+'.spview',opening)}>Download .spview</button>
+        <button type="button" className="fc-btn fc-btn-primary" onClick={()=>{
+          const name = orderId + '.spview'
+          download(name, opening)
+          onExported?.(name)
+        }}>Download .spview</button>
         <button type="button" className="fc-btn fc-btn-secondary" onClick={()=>void copy()}>Copy key</button>
         <button type="button" className="fc-btn fc-btn-secondary" onClick={async()=>{
           try {
@@ -324,9 +336,10 @@ type ProofProps = {
   receipt?: Uint8Array | undefined
   onPrepared?: (bytes: Uint8Array) => void
   save?: (bytes: Uint8Array) => Promise<void>
+  onDownloaded?: (ref: string) => void
 }
 
-export function ComplianceExport({ input, brief, order, receipt, onPrepared, save }: ProofProps) {
+export function ComplianceExport({ input, brief, order, receipt, onPrepared, save, onDownloaded }: ProofProps) {
   const [open, show] = useState(false)
   const worker = useRef<Worker | null>(null)
   const [progress, setProgress] = useState(0)
@@ -464,7 +477,11 @@ export function ComplianceExport({ input, brief, order, receipt, onPrepared, sav
                 <button
                   type="button"
                   className="fc-btn fc-btn-primary"
-                  onClick={() => download(order + '.stpf', bundle)}
+                  onClick={() => {
+                    const name = order + '.stpf'
+                    download(name, bundle)
+                    onDownloaded?.(name)
+                  }}
                 >
                   Download redacted .stpf
                 </button>

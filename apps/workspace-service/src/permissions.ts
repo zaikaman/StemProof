@@ -147,19 +147,22 @@ export function mountPermissions(app: Hono, sql: postgres.Sql, net: Profile, sco
       c.header('X-Has-More', hasMore ? '1' : '0')
       return c.json(pageRows.map(({ request, ...row }) => ({ ...request, ...row })))
     }
+    const allowedAssets = 'allowedAssets' in net ? [...net.allowedAssets] : [net.nativeSac]
     const [stem] = await sql`select s.id,s.musician_key as musician,s.source_digest as source,
       s.payee_wallet as payee,s.min_price_stroops::text as "minPrice",s.allowed_flags as "allowedFlags",
       s.valid_from::text as "validFrom",s.valid_until::text as "validUntil",s.agreement_digest as "agreementDigest",
-      s.use_code as "useCode" from catalog_stems s
+      s.use_code as "useCode",coalesce(s.settlement_asset,${net.nativeSac}) as asset from catalog_stems s
       where s.checkout_contract=${net.checkout} and s.network_id=${net.networkId}
       and s.slot is null and s.active and not s.seeded and s.payee_mux_id is null
-      and coalesce(s.settlement_asset,${net.nativeSac})=${net.nativeSac} and s.valid_until>extract(epoch from now())
+      and coalesce(s.settlement_asset,${net.nativeSac}) = any(${allowedAssets}::text[]) and s.valid_until>extract(epoch from now())
       and ((s.id=${data.kind === 'license_request' ? data.request.stemId : null}::uuid and s.payee_wallet<>${account})
         or (s.payee_wallet=${account} and s.id=(select stem_id from license_requests
           where id=${data.kind === 'license_reply' ? data.id : null}::uuid)))`
     if (!stem || stem.musician !== Buffer.from(StrKey.decodeEd25519PublicKey(stem.payee)).toString('hex'))
       return c.json({ error: 'Recording unavailable' }, 403)
     if (data.kind === 'license_request') {
+      if (data.request.proposal.confidentialMode && stem.asset !== net.nativeSac)
+        return c.json({ error: 'Encrypted ERC-7984 settlement requires an XLM listing.' }, 400)
       const [registered] = await sql`select public_point from negotiation_keys
         where network_id=${net.networkId} and checkout=${net.checkout} and wallet=${stem.payee}`
       if (
@@ -181,6 +184,8 @@ export function mountPermissions(app: Hono, sql: postgres.Sql, net: Profile, sco
     if (!row) return c.json({ error: 'Already answered' }, 409)
     const offer = data.offer
     if (offer) {
+      if (offer.proposal.confidentialMode && stem.asset !== net.nativeSac)
+        return c.json({ error: 'Encrypted ERC-7984 settlement requires an XLM listing.' }, 400)
       try {
         const { digest } = offer.proposal
         if (!verifyChallengeSignature(account, 'StemProof: sign permission\n' + digest, offer.signature))

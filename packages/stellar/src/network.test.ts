@@ -11,8 +11,11 @@ vi.mock('./deployment.ts', async original => {
   const { TESTNET, HISTORICAL_COMPLIANCE, ZK_CONFIDENTIAL_ASSET, COMPLIANCE_VK_HASH } = await original<typeof import('./deployment.ts')>()
   const { Buffer } = await import('buffer')
   const { hash } = await import('@stellar/stellar-sdk')
-  const record = Object.freeze({ ...TESTNET, deploymentWasmHash: Buffer.from(hash(Buffer.from('code'))).toString('hex') })
-  return { TESTNET: record, DEPLOYMENTS: [record], HISTORICAL_COMPLIANCE, ZK_CONFIDENTIAL_ASSET, COMPLIANCE_VK_HASH }
+  const digest = Buffer.from(hash(Buffer.from('code'))).toString('hex')
+  const record = Object.freeze({ ...TESTNET, deploymentWasmHash: digest })
+  const unified = Object.freeze({ ...record, confidential: true, multiAsset: true })
+  const legacy = Object.freeze({ ...HISTORICAL_COMPLIANCE, firstLedger: TESTNET.firstLedger, deploymentWasmHash: digest })
+  return { TESTNET: record, DEPLOYMENTS: [record, unified, legacy], HISTORICAL_COMPLIANCE: legacy, ZK_CONFIDENTIAL_ASSET, COMPLIANCE_VK_HASH }
 })
 
 afterEach(() => {
@@ -204,5 +207,51 @@ describe('contract archival and entry validation', () => {
     // Non-persistent keys rejected.
     expect(() => readArchivedEntries(makeData([tempKey], [0]), 30)).toThrow(/UntrustedNetwork/)
     expect(() => readArchivedEntries(makeData([accountKey], [0]), 30)).toThrow(/UntrustedNetwork/)
+  })
+
+  test('verifies confidential, ZK verifying key, multi-asset, and legacy compliance instance storage', async () => {
+    const { DEPLOYMENTS, ZK_CONFIDENTIAL_ASSET, COMPLIANCE_VK_HASH } = await import('./deployment.ts')
+    const { TESTNET_ASSETS } = await import('./assets.ts')
+    const unified = DEPLOYMENTS[1]!
+    const legacy = DEPLOYMENTS[2]!
+    const f = fixture()
+    const storage = [
+      f.native,
+      {
+        key: xdr.ScVal.scvVec([nativeToScVal('ConfidentialAsset', { type: 'symbol' }), new Address(ZK_CONFIDENTIAL_ASSET).toScVal()]),
+        val: xdr.ScVal.scvBool(true),
+      },
+      {
+        key: xdr.ScVal.scvVec([nativeToScVal('ZkVk', { type: 'symbol' }), xdr.ScVal.scvBytes(Buffer.from(COMPLIANCE_VK_HASH, 'hex'))]),
+        val: xdr.ScVal.scvBytes(Buffer.alloc(1088, 1)),
+      },
+      ...TESTNET_ASSETS.map((a) => ({
+        key: xdr.ScVal.scvVec([nativeToScVal('AllowedAsset', { type: 'symbol' }), new Address(a.contractId).toScVal()]),
+        val: xdr.ScVal.scvBool(true),
+      })),
+    ]
+    f.instanceEntry.val.value.val.value.storage = storage
+    await expect(verifiedDeployment(f.server, unified)).resolves.toMatchObject({ instance: 'active', code: 'active' })
+
+    const legacyEntry = {
+      ...f.instanceEntry,
+      key: contractKeys(legacy).instanceKey,
+      val: {
+        ...f.instanceEntry.val,
+        value: {
+          ...f.instanceEntry.val.value,
+          contract: new Address(legacy.checkout).toScAddress(),
+          val: {
+            ...f.instanceEntry.val.value.val,
+            value: {
+              ...f.instanceEntry.val.value.val.value,
+              storage: [{ key: nativeToScVal('conf', { type: 'symbol' }), val: new Address(ZK_CONFIDENTIAL_ASSET).toScVal() }],
+            },
+          },
+        },
+      },
+    }
+    f.setEntries([legacyEntry, f.codeEntry])
+    await expect(verifiedDeployment(f.server, legacy)).resolves.toMatchObject({ instance: 'active', code: 'active' })
   })
 })

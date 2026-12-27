@@ -359,7 +359,7 @@ describe('Permissions', () => {
     await screen.findByText('Wallet refused')
   })
 
-  it('disables private offers for USDC and W-routed listings with formatted currency before entry', () => {
+  it('allows plaintext private offers for USDC listings and disables W-routed listings', () => {
     const usdcListing = {
       ...listing,
       grant: {
@@ -381,8 +381,9 @@ describe('Permissions', () => {
       />,
     )
     expect(screen.getByText(/2\.5 USDC/)).toBeTruthy()
-    expect(screen.getByText(/Private offers require XLM and a direct musician payout/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Send request' })).toBeTruthy()
+    expect(screen.getByLabelText<HTMLInputElement>('Encrypted ERC-7984').disabled).toBe(true)
+    expect(screen.getByText(/Encrypted ERC-7984 requires an XLM listing/)).toBeTruthy()
 
     rerender(
       <RequestPermission
@@ -397,7 +398,8 @@ describe('Permissions', () => {
       />,
     )
     expect(screen.getByText(/2\.5 XLM/)).toBeTruthy()
-    expect(screen.getByText(/Private offers require XLM and a direct musician payout/)).toBeTruthy()
+    expect(screen.getByText(/Private offers require a direct musician G-address payout/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull()
   })
 })
 

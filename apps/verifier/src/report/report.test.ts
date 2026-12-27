@@ -238,4 +238,28 @@ describe('PDF report', () => {
     expect(new TextDecoder().decode(paged.slice(0, 5))).toBe('%PDF-')
     expect(paged.byteLength).toBeGreaterThan(simple.byteLength)
   }, 30_000) // Subsetting embedded fonts for multi-page PDFs under V8 coverage can exceed 5s.
+
+  test('renders PQ, CAP-0071, and Asset badges together on page 1', async () => {
+    const combined: Review = structuredClone(clean)
+    combined.report.context.pqAlgorithm = 'ML-DSA-44'
+    combined.report.context.smartAccount = 'CD7YFPRV4QN2ZYOZ7HYLQYGKM3QGN3PB2O65P4W2NFHZUGZBKHTW4F4S'
+    combined.report.context.assetSymbol = 'USDC'
+    const pdfBytes = await createPdf(combined, 'Combined badges test.')
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+    const task = getDocument({ data: pdfBytes, useSystemFonts: true })
+    const doc = await task.promise
+    try {
+      const page1 = await doc.getPage(1)
+      const content = await page1.getTextContent()
+      const text = content.items
+        .map((item) => ('str' in item ? item.str : ''))
+        .join(' ')
+        .replace(/\s+/g, ' ')
+      expect(text).toContain('PQ: ML-DSA-44')
+      expect(text).toContain('CAP-0071: CD7YFPRV4Q')
+      expect(text).toContain('Asset: USDC')
+    } finally {
+      await task.destroy()
+    }
+  }, 30_000)
 })

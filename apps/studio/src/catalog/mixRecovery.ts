@@ -8,15 +8,93 @@ import type { Saved } from './arrangement'
 
 const enc = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 const hex = (bytes: Uint8Array) => Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')
+export type OrderRefs = {
+  orderId: string
+  txHash?: string
+  account: string
+  settlementMode?: 'plaintext' | 'confidential'
+  viewKeyRef?: string
+  zkProofRef?: string
+  updatedAt: number
+}
+
+const isRemoteRef = (value: string | undefined) => Boolean(value && value.startsWith('/api/'))
+
 class MixOrders extends Dexie {
   orders!: Table<Saved, string>
+  orderRefs!: Table<OrderRefs, string>
   constructor() {
     super('stemproof-arrangement')
     this.version(1).stores({ orders: 'txHash,account' })
+    this.version(2).stores({ orders: 'txHash,account', orderRefs: 'orderId,txHash,account' })
   }
 }
 export const db = new MixOrders()
 export const history = (account: string) => db.orders.where('account').equals(account).reverse().sortBy('created')
+
+export function rememberOrderRefs(input: {
+  orderId: string
+  txHash?: string
+  account: string
+  settlementMode?: 'plaintext' | 'confidential'
+  viewKeyRef?: string
+  zkProofRef?: string
+}): void {
+  // Best-effort local index update; never fail a confirmed delivery or server upload.
+  void recordOrderRefs(input).catch(() => {
+    console.warn('Could not record confidential order metadata locally.')
+  })
+}
+
+export async function recordOrderRefs(input: {
+  orderId: string
+  txHash?: string
+  account: string
+  settlementMode?: 'plaintext' | 'confidential'
+  viewKeyRef?: string
+  zkProofRef?: string
+}): Promise<void> {
+  await db.transaction('rw', db.orders, db.orderRefs, async () => {
+    const existing = await db.orderRefs.get(input.orderId)
+    const txHash = input.txHash ?? existing?.txHash
+    const settlementMode = input.settlementMode ?? existing?.settlementMode
+    const viewKeyRef =
+      input.viewKeyRef && (!isRemoteRef(existing?.viewKeyRef) || isRemoteRef(input.viewKeyRef))
+        ? input.viewKeyRef
+        : existing?.viewKeyRef
+    const zkProofRef =
+      input.zkProofRef && (!isRemoteRef(existing?.zkProofRef) || isRemoteRef(input.zkProofRef))
+        ? input.zkProofRef
+        : existing?.zkProofRef
+    const next: OrderRefs = {
+      orderId: input.orderId,
+      account: input.account,
+      updatedAt: Date.now(),
+      ...(txHash ? { txHash } : {}),
+      ...(settlementMode ? { settlementMode } : {}),
+      ...(viewKeyRef ? { viewKeyRef } : {}),
+      ...(zkProofRef ? { zkProofRef } : {}),
+    }
+    await db.orderRefs.put(next)
+    const patch: Partial<Saved> = {
+      ...(settlementMode ? { settlementMode } : {}),
+      ...(viewKeyRef ? { viewKeyRef } : {}),
+      ...(zkProofRef ? { zkProofRef } : {}),
+    }
+    if (Object.keys(patch).length === 0) return
+    const target = txHash ? await db.orders.get(txHash) : undefined
+    if (target && target.account === input.account) {
+      await db.orders.update(target.txHash, patch)
+      return
+    }
+    const matching = await db.orders.where('account').equals(input.account).toArray()
+    for (const row of matching) {
+      if (row.order.purchase.orderId === input.orderId) {
+        await db.orders.update(row.txHash, patch)
+      }
+    }
+  })
+}
 
 const format = 'stemproof-multitrack-recovery/1'
 export async function backupMix(row: Saved, password: string) {
@@ -104,12 +182,31 @@ export async function restoreMix(file: File, password: string, account: string) 
   )
     throw Error('Invalid purchase details. Check the wallet and recovery file.')
   // Never import a claimed settlement or overwrite a local receipt.
-  await db.transaction('rw', db.orders, async () => {
+  await db.transaction('rw', db.orders, db.orderRefs, async () => {
+    const localRefs =
+      (await db.orderRefs.get(purchase.orderId)) ??
+      (await db.orderRefs.where('txHash').equals(txHash).first())
+    const settlementMode =
+      data.settlementMode === 'plaintext' || data.settlementMode === 'confidential'
+        ? data.settlementMode
+        : localRefs?.settlementMode
+    const viewKeyRef = typeof data.viewKeyRef === 'string' ? data.viewKeyRef : localRefs?.viewKeyRef
+    const zkProofRef = typeof data.zkProofRef === 'string' ? data.zkProofRef : localRefs?.zkProofRef
+    const refPatch: Partial<Saved> = {
+      ...(settlementMode ? { settlementMode } : {}),
+      ...(viewKeyRef ? { viewKeyRef } : {}),
+      ...(zkProofRef ? { zkProofRef } : {}),
+    }
     const existing = await db.orders.get(txHash)
     if (existing) {
       if (existing.digest !== digest || existing.account !== account) throw Error('Conflicting local order.')
-      // Keep recovered evidence for the verifier without promoting the purchase to settled.
-      if (proof && !existing.proof) await db.orders.update(txHash, { proof })
+      const updatePatch: Partial<Saved> = {
+        ...(proof && !existing.proof ? { proof } : {}),
+        ...(settlementMode && !existing.settlementMode ? { settlementMode } : {}),
+        ...(viewKeyRef && !existing.viewKeyRef ? { viewKeyRef } : {}),
+        ...(zkProofRef && !existing.zkProofRef ? { zkProofRef } : {}),
+      }
+      if (Object.keys(updatePatch).length > 0) await db.orders.update(txHash, updatePatch)
       return
     }
     await db.orders.add({
@@ -127,9 +224,7 @@ export async function restoreMix(file: File, password: string, account: string) 
       submissionStage: 'send_started',
       ...(data.sequence && { sequence: data.sequence, quoteHash: txHash }),
       ...(typeof data.projectId === 'string' ? { projectId: data.projectId } : {}),
-      ...(data.settlementMode === 'plaintext' || data.settlementMode === 'confidential' ? { settlementMode: data.settlementMode } : {}),
-      ...(typeof data.viewKeyRef === 'string' ? { viewKeyRef: data.viewKeyRef } : {}),
-      ...(typeof data.zkProofRef === 'string' ? { zkProofRef: data.zkProofRef } : {}),
+      ...refPatch,
       ...(proof ? { proof } : {}),
       ...(artists ? { artists } : {}),
       ...(titles ? { titles } : {}),

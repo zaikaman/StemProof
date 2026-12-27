@@ -14,6 +14,7 @@ import { complianceProfile } from '../../../../packages/stellar/src/deployment'
 import { authorize, hex } from './api'
 import { ComplianceExport, ViewKeyExport } from './Delivery'
 import { download, issue } from './api'
+import { rememberOrderRefs } from './mixRecovery'
 import type { Listing } from './arrangement'
 import { formatXlm } from '../orders/money'
 
@@ -93,6 +94,14 @@ export function ConfidentialCheckout({
           : `Proof upload failed (HTTP ${result.status}${statusText}).`,
       )
     }
+    const txHash = tx ?? saved()
+    rememberOrderRefs({
+      orderId: id,
+      account: wallet.account,
+      settlementMode: 'confidential',
+      zkProofRef: '/api/v4/orders/' + id + '/zk-proof',
+      ...(txHash ? { txHash } : {}),
+    })
   }
   const saved = () => {
     try {
@@ -131,6 +140,15 @@ export function ConfidentialCheckout({
       setStatus('Checking the ledger certificate…')
       const data = await collectConfidential(purchase, brief)
       setReceipt(data)
+      if (data) {
+        const txHash = tx ?? saved()
+        rememberOrderRefs({
+          orderId: id,
+          account: wallet.account,
+          settlementMode: 'confidential',
+          ...(txHash ? { txHash } : {}),
+        })
+      }
       setStatus(
         data
           ? 'Payment verified. Download the receipt for offline review.'
@@ -171,7 +189,22 @@ export function ConfidentialCheckout({
           Inspect transaction on Testnet
         </a>
       )}
-      {matches && prepared && <ViewKeyExport orderId={id} opening={prepared.key} />}
+      {matches && prepared && (
+        <ViewKeyExport
+          orderId={id}
+          opening={prepared.key}
+          onExported={(ref) => {
+            const txHash = tx ?? saved()
+            rememberOrderRefs({
+              orderId: id,
+              account: wallet.account,
+              settlementMode: 'confidential',
+              viewKeyRef: ref,
+              ...(txHash ? { txHash } : {}),
+            })
+          }}
+        />
+      )}
       {error && <p role="alert">{error}</p>}
       {status && <p role="status">{status}</p>}
       {proof && !tx && <p role="status">Campaign proof prepared. Review the payment before signing.</p>}
@@ -184,6 +217,16 @@ export function ConfidentialCheckout({
           receipt={receipt}
           onPrepared={setProof}
           save={saveProof}
+          onDownloaded={(ref) => {
+            const txHash = tx ?? saved()
+            rememberOrderRefs({
+              orderId: id,
+              account: wallet.account,
+              settlementMode: 'confidential',
+              zkProofRef: ref,
+              ...(txHash ? { txHash } : {}),
+            })
+          }}
         />
       )}
       {receipt && brief ? null : receipt ? (

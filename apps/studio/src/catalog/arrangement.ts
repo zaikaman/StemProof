@@ -844,6 +844,7 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
         return next
       })
     }
+    const currentOrder = await db.orders.get(txHash)
     return {
       wav,
       backup,
@@ -851,7 +852,14 @@ export async function collect(saved: Saved, wallet: PayoutWallet, progress: (s: 
       brief: enc(brief),
       ...setup,
       ledger,
-      saved: { ...saved, ...evidence, state: 'settled' as const },
+      saved: {
+        ...saved,
+        ...(currentOrder?.settlementMode ? { settlementMode: currentOrder.settlementMode } : {}),
+        ...(currentOrder?.viewKeyRef ? { viewKeyRef: currentOrder.viewKeyRef } : {}),
+        ...(currentOrder?.zkProofRef ? { zkProofRef: currentOrder.zkProofRef } : {}),
+        ...evidence,
+        state: 'settled' as const,
+      },
       edition: label === 'master' ? txHash.slice(0, 12) : (existing?.format ?? label) + '-' + editionDigest.slice(0, 12),
       signedCuts: () => cuts,
       txHash,

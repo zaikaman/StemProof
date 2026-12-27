@@ -221,6 +221,34 @@ describe('pqTx', () => {
         items: [{ ...valid.items[0]!, source: 'bad' }],
       }),
     ).toThrow(/source length/)
+
+    // Indexed inlinePqKeys table, payeeMuxId encoding, and duplicate-key rejection.
+    const rawKey = Buffer.alloc(PQ_PUBLIC_KEY_BYTES, 0x55)
+    const keyHash = Buffer.from(await crypto.subtle.digest('SHA-256', rawKey)).toString('hex')
+    const treasuryContract = Address.fromString(CATALOG.checkout).toString()
+    const muxEncoded = encodeCheckoutV4({
+      ...valid,
+      inlinePqKeys: ['b64:' + rawKey.toString('base64')],
+      items: [{
+        ...valid.items[0]!,
+        payee: treasuryContract,
+        payeeMuxId: '70001',
+        pqKeyId: keyHash,
+        inlinePqIndex: 0,
+        walletPqBindingSig: 'bb'.repeat(64),
+      }],
+    })
+    expect(muxEncoded.inlineKeyCount).toBe(1)
+    expect(() => encodeCheckoutV4({
+      ...valid,
+      inlinePqKeys: ['b64:' + rawKey.toString('base64')],
+      items: [{
+        ...valid.items[0]!,
+        pqKeyId: keyHash,
+        inlinePqIndex: 1,
+        walletPqBindingSig: 'bb'.repeat(64),
+      }],
+    })).toThrow(/inline key/)
     void StrKey
   })
 })

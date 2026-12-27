@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -14,6 +15,7 @@ import { ARRANGEMENT } from '../../../../packages/stellar/src/deployment'
 import { ConfidentialCheckout } from './ConfidentialCheckout'
 import { ConfidentialPayout } from '../dashboard/ConfidentialPayout'
 import type { Listing } from './arrangement'
+import { db as mixDb } from './mixRecovery'
 import * as api from './api'
 
 initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
@@ -155,6 +157,9 @@ it('clears stale transfer inputs, exports only the matching opening and checks s
   const download = vi.spyOn(api, 'download').mockImplementation(() => undefined)
   fireEvent.click(screen.getByText('Download .spview'))
   expect(Buffer.from(download.mock.calls[0]![1] as Uint8Array)).toEqual(opening)
+  await waitFor(async () => {
+    expect((await mixDb.orderRefs.get(orderId))?.viewKeyRef).toBe(`${orderId}.spview`)
+  })
   rerender(view(() => { throw Error('Wrong brief') }))
   submit()
   await screen.findByText('Wrong brief')
@@ -171,6 +176,13 @@ it('resumes from a saved transaction without asking the wallet to sign twice', a
   fireEvent.click(screen.getByText('Check settlement'))
   await screen.findByText(/next archive checkpoint/)
   expect(localStorage.getItem(slot)).toBe(record)
+
+  // Once a non-brief receipt settles, downloading it saves a .conf file.
+  const dlSpy = vi.spyOn(api, 'download').mockImplementation(() => undefined)
+  vi.spyOn(confidential, 'collectConfidential').mockResolvedValueOnce(receipt)
+  fireEvent.click(screen.getByText('Check settlement'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Download settlement receipt' }))
+  expect(dlSpy).toHaveBeenCalledWith(orderId + '.conf', receipt)
 })
 
 it('surfaces HTTP status and error details when private proof upload fails', async () => {
@@ -211,6 +223,12 @@ it('surfaces HTTP status and error details when private proof upload fails', asy
       }),
     )
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(
+      new Response('{not-json', {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
     .mockResolvedValueOnce(Response.json({ orderId, vkHash: '0'.repeat(64) }))
 
   try {
@@ -236,10 +254,16 @@ it('surfaces HTTP status and error details when private proof upload fails', asy
     await screen.findByText('Proof upload failed (HTTP 503). Download the redacted file or retry.')
 
     fireEvent.click(saveBtn)
-    await screen.findByText('Proof saved privately for this order.')
+    await screen.findByText('Proof upload failed (HTTP 500). Download the redacted file or retry.')
 
-    expect(authorize).toHaveBeenCalledTimes(6)
-    expect(fetchSpy).toHaveBeenCalledTimes(6)
+    fireEvent.click(saveBtn)
+    await screen.findByText('Proof saved privately for this order.')
+    await waitFor(async () => {
+      expect((await mixDb.orderRefs.get(orderId))?.zkProofRef).toBe(`/api/v4/orders/${orderId}/zk-proof`)
+    })
+
+    expect(authorize).toHaveBeenCalledTimes(7)
+    expect(fetchSpy).toHaveBeenCalledTimes(7)
   } finally {
     localStorage.removeItem(complianceSlot)
   }
@@ -277,6 +301,9 @@ it('wraps one certified opening, rejects incorrect passphrases and redacts a clo
   request.mockResolvedValueOnce({})
   submit(buyer, password, opening)
   await screen.findByText(/Encrypted key saved/)
+  await waitFor(async () => {
+    expect((await mixDb.orderRefs.get(orderId))?.viewKeyRef).toBe(`/api/v4/deliveries/${orderId}/view-key`)
+  })
   const delivery = JSON.parse(new TextDecoder().decode(request.mock.calls[0]![1] as Uint8Array))
   expect(delivery.ciphertext).toHaveLength(160)
   expect(delivery.ciphertext).not.toContain(opening.toString('base64'))

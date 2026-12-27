@@ -33,6 +33,49 @@ fn with_custom_section(wasm: &[u8], name: &str, payload: &[u8]) -> std::vec::Vec
     out
 }
 
+fn resolve_stellar_cli() -> std::path::PathBuf {
+    fn major_version(path: &std::path::Path) -> Option<u32> {
+        let out = std::process::Command::new(path)
+            .arg("--version")
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        let ver = text.lines().next()?.split_whitespace().nth(1)?;
+        ver.split('.').next()?.parse().ok()
+    }
+
+    let mut candidates = std::vec::Vec::<std::path::PathBuf>::new();
+    if let Some(explicit) = std::env::var_os("STELLAR_CLI") {
+        candidates.push(explicit.into());
+    }
+    if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+        candidates.push(
+            std::path::PathBuf::from(local_app_data)
+                .join("StemProof")
+                .join("tools")
+                .join("bin")
+                .join("stellar.exe"),
+        );
+    }
+    candidates.push(std::path::PathBuf::from("stellar"));
+
+    let mut checked = std::vec::Vec::new();
+    for candidate in candidates {
+        match major_version(&candidate) {
+            Some(major) if major >= 30 => return candidate,
+            Some(major) => checked.push(format!("{} (v{major})", candidate.display())),
+            None => checked.push(format!("{} (unavailable)", candidate.display())),
+        }
+    }
+    panic!(
+        "Stellar CLI 30+ is required (set STELLAR_CLI or install under %LOCALAPPDATA%\\StemProof\\tools\\bin\\stellar.exe); checked: {}",
+        checked.join(", ")
+    );
+}
+
 fn wasm(dir: &str) -> &'static std::vec::Vec<u8> {
     use std::sync::OnceLock;
     static PRIOR: OnceLock<std::vec::Vec<u8>> = OnceLock::new();
@@ -45,7 +88,7 @@ fn wasm(dir: &str) -> &'static std::vec::Vec<u8> {
                 format!("../../target/{dir}")
             } else {
                 let out = format!("../../target/{dir}/source");
-                let mut cmd = std::process::Command::new("stellar");
+                let mut cmd = std::process::Command::new(resolve_stellar_cli());
                 for (key, _) in std::env::vars_os() {
                     let s = key.to_string_lossy();
                     if s.starts_with("CARGO_LLVM_COV")

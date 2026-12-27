@@ -184,6 +184,39 @@ test('only the musician can issue a campaign grant and only its buyer can retrie
     expect(publicRows).not.toContain(signature)
     expect(publicRows).not.toContain(request.label)
     expect(publicRows).toContain(grantSignature)
+
+    // Direct G-address USDC listings allow plaintext private offers and reject confidentialMode.
+    const usdcAudio = encodePcmWav(new Int16Array([20, 22, 24, 25]), 48000, 1)
+    const usdcContract = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'
+    const usdcGrant = {
+      ...grant,
+      asset: usdcContract,
+      source: JSON.parse(wasm.importRecording(usdcAudio)).digest,
+    }
+    const usdcDigest = hex(wasm.licenseGrantDigest(Buffer.from(JSON.stringify(usdcGrant))))
+    const usdcGrantSig = hex(artist.signMessage(Buffer.from('StemProof: publish stem\n' + usdcDigest)))
+    const usdcForm = new FormData()
+    usdcForm.set(
+      'metadata',
+      JSON.stringify({ title: 'USDC Keys', artistName: 'Pianist', agreement, grant: usdcGrant, grantSignature: usdcGrantSig }),
+    )
+    usdcForm.set('audio', new File([new Uint8Array(usdcAudio)], 'usdc-keys.wav', { type: 'audio/wav' }))
+    const usdcUploaded = await app.request('/api/v2/stems', { method: 'POST', body: usdcForm })
+    expect(usdcUploaded.status).toBe(201)
+    const { id: usdcStemId } = await usdcUploaded.json()
+    const usdcRequest = { ...request, stemId: usdcStemId, campaignId: hash() }
+    const usdcSealed = await outgoing.request(usdcRequest)
+    expect((await send(buyer, 'license_request', { request: usdcSealed })).status).toBe(201)
+    const usdcConfReq = { ...usdcRequest, campaignId: hash(), proposal: { ...proposal, confidentialMode: true } }
+    const usdcConfSealed = await outgoing.request(usdcConfReq)
+    expect((await send(buyer, 'license_request', { request: usdcConfSealed })).status).toBe(400)
+    expect(() => privateLicense(usdcGrant, usdcRequest, payer, proposal)).not.toThrow()
+    expect(() =>
+      privateLicense(usdcGrant, usdcRequest, payer, { ...proposal, confidentialMode: true, transferId: hash() }),
+    ).toThrow(/XLM/)
+    expect(() =>
+      privateLicense({ ...grant, payeeMuxId: '1' } as typeof grant, request, payer, proposal),
+    ).toThrow(/G-address/)
   } finally {
     await db.close()
   }

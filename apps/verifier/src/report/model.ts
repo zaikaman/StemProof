@@ -84,7 +84,7 @@ export async function snapshot(source: Review, inputSummary?: string) {
         ['Transaction', c.txHash ?? manifest?.edition.transactionHash],
         ['Ledger', c.ledger],
         ['Purchased at', utc(c.purchasedAt)],
-        ['Settlement asset', c.asset ? `${c.assetSymbol ?? 'XLM'} (${c.asset})` : (c.assetSymbol ?? 'XLM')],
+        ['Settlement asset', c.asset ? `${c.assetSymbol ?? 'Unknown asset'} (${c.asset})` : (c.assetSymbol ?? 'XLM')],
       ],
     },
   ]

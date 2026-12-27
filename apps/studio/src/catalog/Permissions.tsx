@@ -32,7 +32,7 @@ import { editRights, requiredEdits, type Listing, applyPermission } from './arra
 import { pack, type Session } from '../audio/arrange'
 import { randomId } from '../orders/project'
 import { assetSymbolFor, musicianAddress } from './rules'
-import { formatAssetWithSymbol, formatXlm, parseXlm } from '../orders/money'
+import { formatAssetAmount, formatAssetWithSymbol, parseAssetAmount, type AssetSymbol } from '../orders/money'
 import type { Licensing } from '../timeline/projects'
 import { resolveCheckoutBrief } from './brief'
 import { signBoundEvidence, getActivePqKey } from './pqSigning'
@@ -103,7 +103,7 @@ function useAction() {
   }
 }
 
-function Offer({ proposal }: { proposal: Proposal }) {
+function Offer({ proposal, assetSymbol = 'XLM' }: { proposal: Proposal; assetSymbol?: AssetSymbol }) {
   const rights = [
     'Distribution',
     'Source handoff',
@@ -112,8 +112,8 @@ function Offer({ proposal }: { proposal: Proposal }) {
   return (
     <div className="perm-offer">
       {proposal.confidentialMode && <span>Encrypted ERC-7984 · Public wallets</span>}
-      {proposal.floor && proposal.useTime && <span>Private proof required · Minimum {formatXlm(proposal.floor)} XLM · Use {formatUtcSeconds(proposal.useTime)}</span>}
-      <strong className="perm-offer-price">{formatXlm(proposal.price)} XLM</strong>
+      {proposal.floor && proposal.useTime && <span>Private proof required · Minimum {formatAssetWithSymbol(proposal.floor, assetSymbol)} · Use {formatUtcSeconds(proposal.useTime)}</span>}
+      <strong className="perm-offer-price">{formatAssetWithSymbol(proposal.price, assetSymbol)}</strong>
       <div className="perm-rights-chips" aria-label="Included rights">
         {rights.map((label) => (
           <span className="perm-chip" key={label}>
@@ -138,23 +138,28 @@ function TermsForm({
   reply,
   submit,
   decline,
+  assetSymbol = 'XLM',
 }: {
   decline?: () => Promise<void>
   initial: Proposal
   reply: boolean
   submit: (offer: Proposal) => Promise<void>
+  assetSymbol?: AssetSymbol
 }) {
+  const confidentialAllowed = assetSymbol === 'XLM'
   const { busy, run, feedback } = useAction()
-  const [price, setPrice] = useState(formatXlm(initial.price))
-  const [draft, setDraft] = useState(initial)
+  const [price, setPrice] = useState(formatAssetAmount(initial.price, assetSymbol))
+  const [draft, setDraft] = useState(
+    confidentialAllowed ? initial : { ...initial, confidentialMode: false, transferId: undefined },
+  )
   const [prepared, prepare] = useState<Prepared>()
   const [compliance,setCompliance]=useState(false)
-  const [minimum,setMinimum]=useState(formatXlm(initial.price))
+  const [minimum,setMinimum]=useState(formatAssetAmount(initial.price, assetSymbol))
   const [useTime,setTime]=useState(initial.validFrom)
   const changed = compliance ||
     !!initial.confidentialMode !== !!draft.confidentialMode ||
     (draft.confidentialMode && prepared?.id !== initial.transferId) ||
-    price !== formatXlm(initial.price) ||
+    price !== formatAssetAmount(initial.price, assetSymbol) ||
     draft.flags !== initial.flags ||
     draft.validFrom !== initial.validFrom ||
     draft.validUntil !== initial.validUntil ||
@@ -165,15 +170,17 @@ function TermsForm({
       onSubmit={(e) => {
         e.preventDefault()
         void run(async () => {
-          const amount = parseXlm(price)
+          const amount = parseAssetAmount(price, assetSymbol)
           if (!amount || amount > 9223372036854775807n)
             throw Error('Enter a positive Stellar payment amount.')
           if (+draft.validUntil <= Math.max(Date.now() / 1000, +draft.validFrom))
             throw Error('Choose a future end time after the start.')
+          if (draft.confidentialMode && !confidentialAllowed)
+            throw Error('Encrypted ERC-7984 settlement requires an XLM listing.')
           if (draft.confidentialMode && prepared?.price !== String(amount))
             throw Error('Use a transfer prepared for this exact price.')
           const prove = reply && draft.confidentialMode && compliance
-          const floor=prove ? parseXlm(minimum) : undefined
+          const floor=prove ? parseAssetAmount(minimum, assetSymbol) : undefined
           if(prove && (!floor || floor>amount))throw Error("Enter a positive minimum at or below the offered price.")
           await submit({
             ...draft,
@@ -186,7 +193,7 @@ function TermsForm({
       }}
     >
       <label className="perm-field">
-        <span>Offered price in XLM</span>
+        <span>Offered price in {assetSymbol}</span>
         <div className="perm-price-input">
           <input
             className="sp-input perm-mono"
@@ -196,7 +203,7 @@ function TermsForm({
             onChange={(e) => setPrice(e.target.value)}
           />
           <span className="perm-price-unit" aria-hidden="true">
-            XLM
+            {assetSymbol}
           </span>
         </div>
       </label>
@@ -209,6 +216,7 @@ function TermsForm({
               <input
                 type="radio"
                 name="settlement"
+                disabled={mode && !confidentialAllowed}
                 checked={!!draft.confidentialMode === mode}
                 onChange={() => {
                   prepare(undefined)
@@ -219,11 +227,14 @@ function TermsForm({
             </label>
           ))}
         </div>
+        {!confidentialAllowed && (
+          <p className="perm-sub">Encrypted ERC-7984 requires an XLM listing. Plaintext {assetSymbol} offers settle on checkout_v4.</p>
+        )}
         {reply && draft.confidentialMode && <>
           <label className="perm-right-tile"><input type="checkbox" checked={compliance}
             onChange={e=>setCompliance(e.target.checked)} />Require a private campaign proof</label>
           {compliance && <div className="zk-columns">
-            <label className="perm-field">Minimum fee in XLM
+            <label className="perm-field">Minimum fee in {assetSymbol}
               <input className="sp-input" required inputMode="decimal" value={minimum} onChange={e=>setMinimum(e.target.value)} />
             </label>
             <label className="perm-field">Campaign use (UTC)
@@ -506,8 +517,8 @@ function Inbox({
               let offer = null
               if (proposal) {
                 const grant = recording!.grant
-                const active = grant.asset && !proposal.confidentialMode ? await getActivePqKey(wallet.account) : undefined
-                if (!proposal.confidentialMode && grant.pqKeyId && !active)
+                const active = grant.asset ? await getActivePqKey(wallet.account) : undefined
+                if (grant.pqKeyId && !active)
                   throw Error('Restore your ML-DSA-44 key before signing these terms.')
                 const { digest } = privateLicense(grant, row, row.buyer, proposal, undefined, active?.keyId)
                 if (active) {
@@ -561,7 +572,7 @@ function Inbox({
                       <div className="perm-offer-head">
                         <strong>Requested terms</strong>
                       </div>
-                      <Offer proposal={row.proposal} />
+                      <Offer proposal={row.proposal} assetSymbol={assetSymbolFor(recording.grant)} />
                     </div>
                     <div className="perm-offer-card">
                       {row.response && (
@@ -570,7 +581,7 @@ function Inbox({
                             <strong>Signed terms</strong>
                             <IconShieldCheck size={15} />
                           </div>
-                          <Offer proposal={row.response} />
+                          <Offer proposal={row.response} assetSymbol={assetSymbolFor(recording.grant)} />
                           <span>{row.response.hybrid ? 'Ed25519 + ML-DSA-44' : 'Ed25519'}</span>
                         </>
                       )}
@@ -599,7 +610,13 @@ function Inbox({
                           <div className="perm-offer-head">
                             <strong>Your reply</strong>
                           </div>
-                          <TermsForm initial={row.proposal} reply submit={reply} decline={() => reply()} />
+                          <TermsForm
+                            initial={row.proposal}
+                            assetSymbol={assetSymbolFor(recording.grant)}
+                            reply
+                            submit={reply}
+                            decline={() => reply()}
+                          />
                         </>
                       )}
                       {!row.response && (stem || row.status !== 'pending') && (
@@ -675,9 +692,10 @@ export function RequestPermission({
   const scope = licensing.brief ?? licensing.ids
   const label = licensing.brief?.label ?? licensing.client.trim() + ' / ' + licensing.campaign.trim()
   const scopeId = scope && scope.campaignId + scope.recipientId
-  if (assetSymbolFor(stem.grant) === 'USDC' || stem.grant.payeeMuxId != null) {
-    return <p className="perm-sub">Current price · {formatAssetWithSymbol(stem.grant.minPrice, assetSymbolFor(stem.grant))}.
-      Private offers require XLM and a direct musician payout. Use the published terms for this recording.</p>
+  const assetSymbol = assetSymbolFor(stem.grant)
+  if (stem.grant.payeeMuxId != null) {
+    return <p className="perm-sub">Current price · {formatAssetWithSymbol(stem.grant.minPrice, assetSymbol)}.
+      Private offers require a direct musician G-address payout under the active v4 contract. Use the published terms for this recording.</p>
   }
   return (
     <details
@@ -759,11 +777,12 @@ export function RequestPermission({
                       <strong>
                         {stem.title} · {label}
                       </strong>
-                      <span className="perm-sub">Current price · {formatXlm(stem.grant.minPrice)} XLM</span>
+                      <span className="perm-sub">Current price · {formatAssetWithSymbol(stem.grant.minPrice, assetSymbol)}</span>
                     </div>
                   </div>
                   <TermsForm
                     key={scopeId}
+                    assetSymbol={assetSymbol}
                     reply={false}
                     initial={{
                       price: stem.grant.minPrice,

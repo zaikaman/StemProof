@@ -55,12 +55,15 @@ export function privateLicense(
   signature?: string,
   signingKeyId?: string,
 ) {
-  if (base.payeeMuxId != null || base.asset && base.asset !== base.nativeSac)
-    throw Error('Private offers require a direct XLM listing.')
+  if (base.payeeMuxId != null)
+    throw Error('Private offers require a direct musician G-address payout under the active v4 contract.')
+  if (offer.confidentialMode && base.asset && base.asset !== base.nativeSac)
+    throw Error('Encrypted ERC-7984 settlement is only available for XLM listings.')
   const hybrid = offer.hybrid
   const keyId = hybrid?.keyId ?? signingKeyId
-  if (keyId && (offer.confidentialMode || !base.asset)) throw Error('This settlement does not accept hybrid grants.')
-  if (signature && base.pqKeyId && !offer.confidentialMode && !hybrid) throw Error('Missing private hybrid signature.')
+  if (keyId && !base.asset && !offer.confidentialMode)
+    throw Error('This settlement does not accept hybrid grants.')
+  if (signature && base.pqKeyId && !hybrid) throw Error('Missing private hybrid signature.')
   const asset = base.asset && !offer.confidentialMode ? { asset: base.asset } : {}
   const key = keyId ? { pqKeyId: keyId } : {}
   const { networkId, checkout, nativeSac, musician, source, payee } = base

@@ -49,14 +49,20 @@ export async function createPdf(review: Review, inputSummary?: string): Promise<
   newPage()
   draw(model.overall.toUpperCase(), left, 26)
   draw(model.failed + ' failed findings   /   ' + model.unknown + ' unresolved', valueX, 12)
-  if (review.report.context.pqAlgorithm) {
-    draw('PQ: ' + review.report.context.pqAlgorithm, width - left - 110, small, fixed, 0.28)
-  } else if (review.report.context.smartAccount) {
-    draw('CAP-0071: ' + review.report.context.smartAccount.slice(0, 10), width - left - 130, small, fixed, 0.28)
-  } else if (review.report.context.assetSymbol) {
-    draw('Asset: ' + review.report.context.assetSymbol, width - left - 110, small, fixed, 0.28)
+  const badges = [
+    review.report.context.pqAlgorithm ? 'PQ: ' + review.report.context.pqAlgorithm : null,
+    review.report.context.smartAccount
+      ? 'CAP-0071: ' + review.report.context.smartAccount.slice(0, 10)
+      : null,
+    review.report.context.assetSymbol ? 'Asset: ' + review.report.context.assetSymbol : null,
+  ].filter((badge): badge is string => badge !== null)
+  if (badges.length > 0) {
+    y -= 16
+    draw(badges.join('   /   '), left, small, fixed, 0.28)
+    y -= 18
+  } else {
+    y -= 24
   }
-  y -= 24
   let line = ''
   for (const word of disclaimer.split(' ')) {
     if (body.widthOfTextAtSize(line + ' ' + word, 10) > width - 2 * left) {
