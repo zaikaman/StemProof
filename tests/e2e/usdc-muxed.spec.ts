@@ -152,9 +152,22 @@ test.describe('USDC settlement and CAP-84 W-address end-to-end', () => {
       await expect(page.getByRole('button', { name: /Review licenses/ })).toContainText('2.5\u00a0USDC')
       await page.getByRole('button', { name: /Browse recordings/ }).click()
       const browseDialog = page.getByRole('dialog', { name: 'Browse recordings' })
-      await browseDialog.locator('.ar-record').filter({ hasText: 'XLM' }).getByRole('button', { name: 'Add to mix' }).first().click()
-      await expect(browseDialog.getByRole('button', { name: 'In mix', exact: true })).toHaveCount(1, { timeout: 15_000 })
-      await expect(browseDialog).toContainText('2 of 16 recordings · Mixed currencies')
+      const xlmCandidate = browseDialog
+        .locator('.ar-record')
+        .filter({ hasText: 'XLM' })
+        .filter({ has: page.getByRole('button', { name: 'Add to mix', exact: true }) })
+        .first()
+      const xlmTitle = (await xlmCandidate.locator('.ar-track strong').first().textContent())?.trim()
+      expect(xlmTitle).toBeTruthy()
+      await xlmCandidate.getByRole('button', { name: 'Add to mix', exact: true }).click()
+      await expect(
+        browseDialog
+          .locator('.ar-record')
+          .filter({ hasText: 'XLM' })
+          .filter({ has: page.getByText(xlmTitle!, { exact: true }) })
+          .getByRole('button', { name: 'In mix', exact: true }),
+      ).toBeVisible({ timeout: 15_000 })
+      await expect(browseDialog).toContainText('2 of 16 recordings · Mixed currencies', { timeout: 15_000 })
       await browseDialog.getByRole('button', { name: 'Back to mix' }).click()
       await expect(page.getByRole('button', { name: /Review licenses/ })).toContainText('Mixed currencies', { timeout: 15_000 })
       await page.getByRole('button', { name: /Review licenses/ }).click()
