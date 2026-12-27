@@ -39,11 +39,12 @@ test.describe('CAP-87 hybrid PQ UI', () => {
       await page.keyboard.press('Escape')
       await expect(manage).toBeFocused()
       const unlock = page.getByLabel('ML-DSA-44 passphrase', { exact: true })
+      const existingPq = (await db.query('select id from catalog_stems where pq_key_id is not null order by id')).rows
       await unlock.fill(crypto.randomUUID())
       await button('Sign and publish').click()
       await expect(page.getByText(/Wrong passphrase/)).toBeVisible()
       await expect(unlock).toHaveValue('')
-      expect((await db.query('select id from catalog_stems where pq_key_id is not null')).rows).toEqual([])
+      expect((await db.query('select id from catalog_stems where pq_key_id is not null order by id')).rows).toEqual(existingPq)
       for (const width of [1440, 768, 390, 320]) {
         await page.setViewportSize({ width, height: 860 })
         for (const dark of [true, false]) {

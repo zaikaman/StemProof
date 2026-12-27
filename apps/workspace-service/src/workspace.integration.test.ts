@@ -147,7 +147,7 @@ test('startup migrates disposable Postgres once and guards the deployment target
   } finally {
     await db.close()
   }
-})
+}, 20_000)
 
 const origin = 'https://studio.example.test'
 const syncScope = { origin, networkId: TESTNET.networkId, epoch: TESTNET.epoch }

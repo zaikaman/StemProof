@@ -73,10 +73,11 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
   const [agentRefresh, setAgentRefresh] = useState(0)
   const [purchases, setPurchases] = useState<AgentStem[]>()
   const [libraryError, setLibraryError] = useState('')
+  const activeSmartAccount = activeSession?.smartAccount
   useEffect(() => {
     setPurchases(undefined)
     setLibraryError('')
-    if (!selected || !agentPay || !activeSession) return
+    if (!selected || !agentPay || !activeSmartAccount) return
     const controller = new AbortController()
     void loadStems(agentPay, controller.signal).then(rows => {
       if (!controller.signal.aborted) setPurchases(rows)
@@ -84,7 +85,7 @@ function Panel({ project, disabled, stop, controls, offers, review, initialEscal
       if (!controller.signal.aborted) setLibraryError('Could not check purchases. Refresh the agent budget before paying.')
     })
     return () => controller.abort()
-  }, [selected, agentPay, activeSession, agentRefresh])
+  }, [selected, agentPay, activeSmartAccount, agentRefresh])
   const quote = selected && purchases && activeSession
     ? quoteMix(selected.option.rows, selected.session, purchases, activeSession.smartAccount) : undefined
   const [escalation, setEscalation] = useState<HumanApprovalRequiredError | null>(initialEscalation ?? null)

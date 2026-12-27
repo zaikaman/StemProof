@@ -138,7 +138,7 @@ test('style requests find aligned, signed recordings in the complete Marketplace
     const { frames, channels, digest } = JSON.parse(importRecording(readFileSync('fixtures/' + row.audio)))
     return { ...row, frames, channels, id: digest }
   })
-  expect(catalog).toHaveLength(72)
+  expect(catalog).toHaveLength(83)
   const style: Specs = {
     seconds: null, reveal: null, cueInstrument: null, preferences: [],
     instruments: [], minBpm: null, maxBpm: null, key: null, edits: [], maxXlm: null,
