@@ -20,13 +20,14 @@ export async function marker(order: SignedOrder, digest: string): Promise<Marker
   }
 }
 
+// For absence-only checks pass null. Any existing marker then blocks a retry.
 export async function markerById(
-  profile: ReturnType<typeof resolveProfile>, payer: string, orderId: string, digest: string,
+  profile: ReturnType<typeof resolveProfile>, payer: string, orderId: string, digest: string | null,
 ): Promise<MarkerResult> {
   try {
     assertProfile(profile)
     const { checkout } = profile
-    if (![orderId, digest].every(s => /^[a-f0-9]{64}$/.test(s))) return unknown
+    if (!/^[a-f0-9]{64}$/.test(orderId) || (digest !== null && !/^[a-f0-9]{64}$/.test(digest))) return unknown
     const server = rpcServer(profile)
     const deployment = await verifiedDeployment(server, profile)
     const first = deployment.head.sequence

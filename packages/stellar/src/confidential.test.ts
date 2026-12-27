@@ -12,6 +12,7 @@ const wasmMocks = vi.hoisted(() => ({
 
 const fakeTx = vi.hoisted(() => ({
   fee: '100',
+  timeBounds: { maxTime: '1700000180' },
   hash: () => Uint8Array.from({ length: 32 }, () => 0xab),
   toXDR: () => 'unsigned-xdr',
 }))
@@ -36,6 +37,8 @@ vi.mock('@stellar/stellar-sdk', async (importOriginal) => {
   }
 })
 vi.mock('../../../generated/stemproof.js', () => wasmMocks)
+vi.mock('./marker.ts', () => ({ markerById: vi.fn() }))
+import { markerById } from './marker.ts'
 vi.mock('./pqTx.ts', () => ({
   encodeCheckoutV4: vi.fn(() => ({
     operation: { type: 'invokeHostFunction' },
@@ -172,6 +175,20 @@ describe('confidential payment pre-send registration and blocked collection', ()
 
     await expect(runWith({ status: 'TRY_AGAIN_LATER', hash: txHash })).rejects.toThrow(`TRY_AGAIN_LATER`)
     expect(storage.get(slot)).toBeTruthy()
+    expect(JSON.parse(storage.get(slot)!)).toMatchObject({ maxTime: 1700000180, payer: purchase.payer })
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ state: 'pending_rpc' })))
+    for (const marker of [
+      { state: 'absent', closeTime: 1700000180 }, { state: 'unknown' }, { state: 'conflict' },
+      { state: 'matching', ledger: 42 },
+    ] as const) {
+      vi.mocked(markerById).mockResolvedValueOnce(marker)
+      await collectConfidential(purchase)
+      expect(storage.has(slot)).toBe(true)
+    }
+    vi.mocked(markerById).mockResolvedValueOnce({ state: 'absent', closeTime: 1700000181 })
+    await expect(collectConfidential(purchase)).rejects.toThrow('expired without payment')
+    expect(markerById).toHaveBeenCalledWith(confidentialProfile, purchase.payer, purchase.orderId, null)
+    expect(storage.has(slot)).toBe(false)
 
     await expect(runWith({ status: 'QUEUED', hash: txHash })).rejects.toThrow(`QUEUED`)
     expect(storage.get(slot)).toBeTruthy()

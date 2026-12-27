@@ -33,15 +33,28 @@ export function finishPayment(account: string, hash: string) {
 // Retry only the original proof. Never call a wallet, regenerate an order or submit a transaction.
 export async function recoverPayments(wallet: string, fetcher: AgentFetch, signal: AbortSignal) {
   const pending = await db.pendingPayments.where('wallet').equals(wallet).toArray()
+  const unresolved: string[] = []
   for (const p of pending) {
-    const result = await fetcher('/api/v4/agent-pay/procure', {
-      method: 'POST', body: p.body, signal,
-      headers: { 'Content-Type': 'application/json', 'X-Payment-Proof': encodeX402PaymentProof(p.proof) },
-    })
-    const data = await result.json()
-    if (data.txHash !== p.proof.txHash || ![200, 202, 422].includes(result.status) ||
-        !['approved', 'verifying', 'quarantined'].includes(data.state))
-      throw Error('Receipt pending for ' + p.proof.txHash + '. Refresh Library to recheck. Do not pay again.')
-    await finishPayment(p.smartAccount, p.proof.txHash)
+    signal.throwIfAborted()
+    try {
+      const result = await fetcher('/api/v4/agent-pay/procure', {
+        method: 'POST', body: p.body, signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+        headers: { 'Content-Type': 'application/json', 'X-Payment-Proof': encodeX402PaymentProof(p.proof) },
+      })
+      const data = await result.json()
+      if (data.txHash === p.proof.txHash && (
+        (result.status === 200 && data.state === 'approved') ||
+        (result.status === 202 && data.state === 'verifying') ||
+        (result.status === 422 && data.state === 'quarantined')
+      )) {
+        await finishPayment(p.smartAccount, p.proof.txHash)
+        continue
+      }
+    } catch {
+      signal.throwIfAborted()
+    }
+    unresolved.push(p.proof.txHash)
   }
+  if (unresolved.length)
+    throw Error('Receipt pending for ' + unresolved.join(', ') + '. Refresh Library to recheck. Do not pay again.')
 }

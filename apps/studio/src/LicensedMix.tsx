@@ -1,5 +1,7 @@
 import { useOrderDelivery } from './catalog/useOrderDelivery'
 import { Supervisor } from './supervisor/Supervisor'
+import { loadManualReview, reviewRecordings } from './supervisor/manualReview'
+import { ManualReviewDetails } from './supervisor/ManualReviewDetails'
 import { EditionPanel } from './catalog/EditionPanel'
 import { RequestPermission } from './catalog/Permissions'
 import type { Permission } from '../../../packages/stellar/src/permission'
@@ -114,6 +116,8 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
   const orders = saved.filter((s) => s.account === account)
   const params = new URLSearchParams(location.hash.split('?')[1])
   const requestedRecording = browsing && params.get('browse')
+  const procurement = active && !supervising && !publish && !browsing ? params.get('procurement') : null
+  const manual = procurement === null ? null : loadManualReview(procurement)
   const requested = params.get('orders')
   const renewRequested = params.get('renew') === '1' ? requested : null
   const renewRef = useRef<((order: Saved) => void) | undefined>(undefined)
@@ -140,16 +144,21 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
       setPubStage('audio')
       setPanel('publish')
     } else if (active && requested !== null) open('orders')
-    else if (active && browsing) {
+    else if (active && (browsing || procurement !== null)) {
+      replaceAt(undefined)
+      setLocal(undefined)
       open('browse')
-      void run(async () => show(await listings()), 'Loading catalog…')
+      if (procurement !== null) {
+        show([])
+        void refresh()
+      } else void run(async () => show(await listings()), 'Loading catalog…')
     } else {
       protect('')
       setPanel(undefined)
       replaceAt(undefined)
       setLocal(undefined)
     }
-  }, [active, publish, browsing, requested, requestedRecording, supervising])
+  }, [active, publish, browsing, requested, requestedRecording, supervising, procurement])
   const publishPage = active && publish
   const publishAlert = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
@@ -334,6 +343,12 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
               )
 
         const selected = session.sources.flatMap((s) => (s.listing ? [s.listing] : []))
+        const requestedRows = manual ? reviewRecordings(manual, candidates) : []
+        const complete = requestedRows.length > 0
+        const otherSources = complete && originalSession.sources.some(source =>
+          !requestedRows.some(row => source.listing?.id === row.id && source.listing.grantSignature === row.grantSignature))
+        const inMix = complete && !otherSources && session.sources.length === requestedRows.length &&
+          requestedRows.every(row => selected.some(s => s.id === row.id))
         const mixedAssets = hasMixedAssets(selected)
         const orderAssetSymbol = selected.length && !mixedAssets ? assetSymbolFor(selected[0]!.grant) : 'XLM'
         const prices = selected.map((s) => (s.grant.payee === account ? '0' : s.grant.minPrice))
@@ -350,7 +365,17 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
               ? 'The requested use is before the license starts on ' + formatUtcSeconds(dates.validFrom) + '.'
               : 'The requested use must be before ' + formatUtcSeconds(dates.validUntil) + '.'
           : ''
-        const issue =
+        const reviewIssue = manual && (
+          !inMix ? 'The mix must contain exactly the requested recordings.' :
+          manual.campaignId && manual.campaignId !== scope?.campaignId + '-' + scope?.recipientId
+            ? 'Import the original campaign brief before signing.' :
+          manual.privateOffer && requestedRows.some(r => !activeOffers.some(p => p.stemId === r.id && p.response && p.signature))
+            ? 'Apply the signed private offer for this campaign before paying.' :
+          manual.amountUnits && total !== BigInt(manual.amountUnits)
+            ? 'The total differs from the original request. Check the signed terms.' :
+          selected.some(r => (r.grant.allowedFlags & (manual.requiredRightsMask ?? 0)) !== (manual.requiredRightsMask ?? 0))
+            ? 'The signed terms do not cover all requested rights.' : '')
+        const mixIssue =
           session.sources.length !== selected.length
             ? 'Remove local files or select each local clip to register or replace it.'
             : mixedAssets
@@ -374,6 +399,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
                     : total === 0n
                       ? 'Include a paid recording from another wallet.'
                       : ''
+        const issue = reviewIssue || mixIssue
         const startRenew = (order: Saved) =>
           void run(async () => {
             try {
@@ -454,12 +480,13 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
                 setPanel(undefined)
                 protect('')
                 report('')
-                if (supervising || requested !== null) location.replace('#studio')
+                if (supervising || requested !== null || procurement !== null) location.replace('#studio')
                 requestAnimationFrame(() => trigger.current?.focus())
               }}>
               {screen === 'review' && (
                 <div className="fc-console license-sheet studio-license">
                   <div className="license-delivery">
+                    {manual && <ManualReviewDetails handoff={manual} />}
                     <LicenseFace campaign={brief?.label || campaign.trim() || projectName || 'Untitled mix'}
                       client={brief ? 'Imported brief' : client.trim()} frames={duration(session)} recordings={selected.length} />
                     <div className="ar-brief">
@@ -992,7 +1019,7 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
                     setLocal(undefined)
                     report('')
                     if (browsing) location.replace('#marketplace')
-                    else if (publish || requested !== null) location.replace('#studio')
+                    else if (publish || requested !== null || procurement !== null) location.replace('#studio')
                   }
                 }}
               >
@@ -1013,8 +1040,10 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
                       <>
                         <div className="sp-modal-head">
                           <div>
-                            <Dialog.Title>{browsing ? 'Add to Studio' : panels[modal][0]}</Dialog.Title>
-                            <Dialog.Description>{browsing
+                            <Dialog.Title>{procurement !== null ? 'Review Supervisor request' : browsing ? 'Add to Studio' : panels[modal][0]}</Dialog.Title>
+                            <Dialog.Description>{procurement !== null
+                              ? 'Check the requested recordings and terms before signing with your wallet.'
+                              : browsing
                               ? <>Add previews to <strong>{projectName || 'Untitled mix'}</strong> or start a new project.</>
                               : panels[modal][1]}</Dialog.Description>
                           </div>
@@ -1100,6 +1129,13 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
                             ))}
                           {panel === 'browse' && (
                             <>
+                              {procurement !== null && !manual && (
+                                <p role="alert">This request is unavailable in this tab. Reopen it from Supervisor.</p>
+                              )}
+                              {manual && !busy && !complete && (
+                                <p className="sp-alert sp-alert-warn" role="alert">The requested recordings or terms are unavailable. Return to Supervisor to review the request.</p>
+                              )}
+                              {manual && <ManualReviewDetails handoff={manual} />}
                               {published && <p role="status">{published}</p>}
                               {target !== undefined && (
                                 <p>
@@ -1107,8 +1143,8 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
                                   channel settings. Only recordings that fit these edits are shown.
                                 </p>
                               )}
-                              <Catalog
-                                rows={requestedRecording ? candidates.filter(r => r.id === requestedRecording) : candidates}
+                              {(procurement === null || complete) && <Catalog
+                                rows={manual ? requestedRows : requestedRecording ? candidates.filter(r => r.id === requestedRecording) : candidates}
                                 account={account}
                                 selected={selected.filter((s) => s !== session.sources[target ?? -1]?.listing)}
                                 loading={busy || !project.ready}
@@ -1142,12 +1178,27 @@ export default function LicensedMix({ supervising, active, publish, browsing, on
                                     'Adding ' + row.title + '…',
                                   )
                                 }
-                              />
+                              />}
                               <div className="ar-total">
-                                <span>
+                                {procurement !== null ? <span>{complete ? 'Review the signed terms before payment.' : 'No payment sent'}</span> : <span>
                                   {selected.length} of 16 recordings · {mixedAssets ? 'Mixed currencies' : `${formatAssetAmount(total, orderAssetSymbol)} ${orderAssetSymbol} before fees`}
-                                </span>
-                                {browsing ? <button className={primary} onClick={() => {
+                                </span>}
+                                {procurement !== null ? inMix ? (
+                                  <button className={primary} onClick={() => {
+                                    open('review')
+                                    if (manual?.privateOffer) setRequestStem(requestedRows[0]?.id)
+                                  }}>Review license</button>
+                                ) : otherSources ? (
+                                  <button className={primary} disabled={busy} onClick={() => void run(async () => {
+                                    const sources = []
+                                    for (const row of requestedRows) sources.push(await preview(row))
+                                    await newProject({
+                                      sources, tracks: sources.map(() => channel()),
+                                      clips: sources.map((source, i) => ({ source: i, track: i, from: 0, to: source.frames, start: 0 })),
+                                    }, requestedRows.map(r => r.title).join(' / ').slice(0, 70))
+                                  }, 'Starting a new project…')}>Start a separate mix</button>
+                                ) : <a className={secondary} href="#supervisor">Return to Supervisor</a>
+                                : browsing ? <button className={primary} onClick={() => {
                                   setPanel(undefined)
                                   location.replace('#studio')
                                 }}>Open mix</button> : <Dialog.Close className={primary}>Back to mix</Dialog.Close>}

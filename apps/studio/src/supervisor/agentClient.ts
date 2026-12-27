@@ -48,6 +48,7 @@ export interface ReviewFinding {
 }
 
 export interface ProcurementRecord {
+  reviewItems?: X402Challenge['items'] | null
   procurementId: string
   networkId: string
   smartAccount: string
@@ -99,6 +100,8 @@ export function resolveAssetSymbol(assetContractId?: string | null): 'XLM' | 'US
 
 export class HumanApprovalRequiredError extends Error {
   readonly code = 'HUMAN_APPROVAL_REQUIRED'
+  readonly items: X402Challenge['items']
+  readonly smartAccount: string | undefined
   readonly reason: EscalationReason
   readonly procurementId: string | undefined
   readonly stemId: string | undefined
@@ -113,6 +116,8 @@ export class HumanApprovalRequiredError extends Error {
   constructor(data: {
     message: string
     reason: EscalationReason
+    items?: X402Challenge['items']
+    smartAccount?: string
     procurementId?: string | undefined
     stemId?: string | undefined
     asset?: string | undefined
@@ -125,6 +130,8 @@ export class HumanApprovalRequiredError extends Error {
   }) {
     super(data.message)
     this.name = 'HumanApprovalRequiredError'
+    this.items = data.items
+    this.smartAccount = data.smartAccount
     this.reason = data.reason
     this.procurementId = data.procurementId
     this.stemId = data.stemId
@@ -623,6 +630,8 @@ export async function procureStemWithX402(
     if (data.code === 'HUMAN_APPROVAL_REQUIRED') {
       throw new HumanApprovalRequiredError({
         reason: (data.reason as EscalationReason) ?? 'private_offer',
+        items: input.items,
+        smartAccount: input.session.smartAccount,
         message: String(data.message ?? 'Human approval is required before any spend.'),
         procurementId: typeof data.procurementId === 'string' ? data.procurementId : undefined,
         stemId: input.stemId,

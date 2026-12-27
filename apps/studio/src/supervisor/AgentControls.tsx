@@ -553,6 +553,7 @@ export function AgentControls({
     : []
 
   const activeEscalation = escalation ?? selectedEscalation
+  const reviewSymbol = displayedProcurements.find(p => p.procurementId === activeEscalation?.procurementId)?.assetSymbol ?? assetSymbol
   const dismissEscalation = () => {
     setSelectedEscalation(null)
     onDismissEscalation?.()
@@ -820,6 +821,8 @@ export function AgentControls({
                                 reason: rec.escalationReason ?? 'private_offer',
                                 message: rec.resolutionNote ?? 'Human approval is required before any spend.',
                                 procurementId: rec.procurementId,
+                                items: rec.reviewItems ?? rec.challenge?.items,
+                                smartAccount: rec.smartAccount,
                                 stemId: displayStemName(rec.stemId, rec.procurementId),
                                 asset: rec.asset ?? undefined,
                                 amountUnits: rec.amountUnits ?? undefined,
@@ -993,13 +996,13 @@ export function AgentControls({
                   {activeEscalation.amountUnits && (
                     <div>
                       <dt>Requested price</dt>
-                      <dd>{formatAssetAmount(activeEscalation.amountUnits, assetSymbol)} {assetSymbol}</dd>
+                      <dd>{formatAssetAmount(activeEscalation.amountUnits, reviewSymbol)} {reviewSymbol}</dd>
                     </div>
                   )}
                   {activeEscalation.remainingCapUnits && (
                     <div>
                       <dt>Remaining delegated cap</dt>
-                      <dd>{formatAssetAmount(activeEscalation.remainingCapUnits, assetSymbol)} {assetSymbol}</dd>
+                      <dd>{formatAssetAmount(activeEscalation.remainingCapUnits, reviewSymbol)} {reviewSymbol}</dd>
                     </div>
                   )}
                   {activeEscalation.payee && (
@@ -1034,14 +1037,15 @@ export function AgentControls({
                     className="fc-btn fc-btn-primary fc-btn-sm"
                     onClick={() => {
                       const escalationToHandOff = activeEscalation
-                      const smartAccountId = activeSession?.smartAccount
+                      const smartAccountId = escalationToHandOff.smartAccount ?? activeSession?.smartAccount
                       const handoffBase: ManualReviewHandoff = {
                         ...(escalationToHandOff.procurementId ? { procurementId: escalationToHandOff.procurementId } : {}),
                         reason: escalationToHandOff.reason,
                         message: escalationToHandOff.message,
                         ...(escalationToHandOff.stemId ? { stemId: escalationToHandOff.stemId } : {}),
                         ...(escalationToHandOff.asset ? { asset: escalationToHandOff.asset } : {}),
-                        assetSymbol,
+                        items: escalationToHandOff.items,
+                        assetSymbol: reviewSymbol,
                         ...(escalationToHandOff.amountUnits ? { amountUnits: escalationToHandOff.amountUnits } : {}),
                         ...(escalationToHandOff.remainingCapUnits ? { remainingCapUnits: escalationToHandOff.remainingCapUnits } : {}),
                         ...(escalationToHandOff.payee ? { payee: escalationToHandOff.payee } : {}),

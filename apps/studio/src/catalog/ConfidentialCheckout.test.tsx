@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { initSync, reviewConfidential } from '@stemproof/generated/stemproof.js'
 import { Keypair, type PayoutWallet } from '@stemproof/stellar'
 import * as confidential from '../../../../packages/stellar/src/confidential'
+import * as marker from '../../../../packages/stellar/src/marker'
 const { collectConfidential, payConfidential, receiptSlot } = confidential
 import { complianceProfile } from '../../../../packages/stellar/src/deployment'
 import { privateLicense, type Permission } from '../../../../packages/stellar/src/permission'
@@ -105,6 +106,24 @@ function signedOffer(extra?: { floor?: string; useTime?: string }) {
   return { row, stem: { grant: base, id: row.stemId, title: row.label, artistName: base.payee,
       agreement: proposal.agreement, grantSignature: row.signature, channels: 2, frames: 48000 } satisfies Listing }
 }
+
+it('reopens checkout only after the signed payment expires with no order on chain', async () => {
+  const { row, stem } = signedOffer()
+  const maxTime = Math.floor(Date.now() / 1000) - 5
+  localStorage.setItem(slot, JSON.stringify({ ...JSON.parse(record), payer, maxTime }))
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 409 })))
+  vi.spyOn(marker, 'markerById').mockResolvedValueOnce({ state: 'unknown' })
+    .mockResolvedValueOnce({ state: 'absent', closeTime: maxTime + 1 })
+  render(<ConfidentialCheckout row={row} wallet={wallet} stem={stem} validateScope={() => undefined} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Check settlement' }))
+  await screen.findByText(/Receipt blocked/)
+  expect(localStorage.getItem(slot)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Check settlement' }))
+  await screen.findByText(/expired without payment/)
+  expect(localStorage.getItem(slot)).toBeNull()
+  expect(screen.getByLabelText(/OpenZeppelin transfer/)).toBeTruthy()
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: /Accept and pay/ }).disabled).toBe(true)
+})
 
 it('clears stale transfer inputs, exports only the matching opening and checks scope before payment', async () => {
   const { row, stem } = signedOffer()

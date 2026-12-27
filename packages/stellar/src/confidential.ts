@@ -1,4 +1,5 @@
 import { registerPayment } from './registerPayment.ts'
+import { markerById } from './marker.ts'
 import { Buffer } from 'buffer'
 import { Keypair, TransactionBuilder, rpc } from '@stellar/stellar-sdk'
 import { confidentialGrant, confidentialOpening, reviewConfidential, reviewCompliance } from '../../../generated/stemproof.js'
@@ -67,7 +68,12 @@ export async function payConfidential(
   // Preserve the public receipt inputs before the irreversible network send.
   // Never write the opening or negotiation prose into the recovery record.
   if (localStorage.getItem(slot)) throw Error('Check the saved transaction before sending again.')
-  localStorage.setItem(slot, JSON.stringify({ hash, transfer: Buffer.from(transfer).toString('base64'), zk:proof && Buffer.from(proof).toString('base64') }))
+  const maxTime = Number(prepared.timeBounds?.maxTime)
+  if (!Number.isSafeInteger(maxTime) || maxTime <= 0) throw Error('Missing payment expiry. No payment sent.')
+  localStorage.setItem(slot, JSON.stringify({
+    hash, maxTime, payer: p.payer, transfer: Buffer.from(transfer).toString('base64'),
+    zk: proof && Buffer.from(proof).toString('base64'),
+  }))
   status('Submitting to Stellar Testnet…')
   const sent = await server.sendTransaction(signed)
   if (!sent || typeof sent.status !== 'string') {
@@ -89,7 +95,7 @@ export async function payConfidential(
       throw Error(code ? `Stellar rejected the payment (${code}).` : 'Stellar rejected the payment.')
     }
     case 'TRY_AGAIN_LATER':
-      throw Error(`Stellar could not accept the transaction yet (TRY_AGAIN_LATER). Check transaction ${hash} before retrying.`)
+      throw Error('Stellar is busy (TRY_AGAIN_LATER). Check settlement after the transaction expires in about three minutes.')
     default: {
       const unexpected: string = sent.status
       throw Error(`Stellar did not confirm submission (${unexpected}). Check transaction ${hash} before retrying.`)
@@ -100,19 +106,30 @@ export async function payConfidential(
 export async function collectConfidential(p: Purchase, brief?:string) {
   const profile=profileFor(p)
   const collector='/v1/receipts/'+profile.epoch+'/'
-  const saved = localStorage.getItem(receiptSlot(p.orderId,profile))
+  const slot = receiptSlot(p.orderId,profile)
+  const saved = localStorage.getItem(slot)
   if (!saved) throw Error('No saved transfer on this device.')
-  const { hash, transfer, zk } = JSON.parse(saved)
+  const { hash, transfer, zk, maxTime, payer } = JSON.parse(saved)
   if (!/^[0-9a-f]{64}$/.test(hash) || typeof transfer !== 'string' || transfer.length > 44000)
     throw Error('Invalid saved transfer.')
   const url = collector + hash
   const register = await fetch(url, { method: 'PUT', cache: 'no-store', redirect: 'error' })
-  if (register.status === 409) throw Error('Receipt blocked. Keep transaction ' + hash + ' and do not pay again.')
-  if (!register.ok)
+  if (!register.ok && register.status !== 409)
     throw Error('The collector could not register the transfer. Check the transaction before retrying.')
-  const state = await register.json()
-  if (state.state === 'blocked') throw Error('Receipt blocked. Keep transaction ' + hash + ' and do not pay again.')
-  if (state.state !== 'available') return
+  const state = register.status === 409 ? 'blocked' : (await register.json()).state
+  if (state !== 'available') {
+    // Local time only avoids an early RPC. Only an empty order at a ledger
+    // closed strictly after the signed deadline can release the reservation.
+    if (payer === p.payer && Number.isSafeInteger(maxTime) && maxTime > 0 && Date.now() > maxTime * 1000) {
+      const marker = await markerById(profile, p.payer, p.orderId, null)
+      if (marker.state === 'absent' && marker.closeTime > maxTime && localStorage.getItem(slot) === saved) {
+        localStorage.removeItem(slot)
+        throw Error('The transaction expired without payment. Review the offer before signing again.')
+      }
+    }
+    if (state === 'blocked') throw Error('Receipt blocked. Keep transaction ' + hash + ' and do not pay again.')
+    return
+  }
   const proof = await fetch(url + '/bundle', { cache: 'no-store', redirect: 'error' })
   if (!proof.ok) throw Error('The ledger certificate is unavailable.')
   const fields = [encode(p), Buffer.from(transfer, 'base64'), new Uint8Array(await proof.arrayBuffer())]

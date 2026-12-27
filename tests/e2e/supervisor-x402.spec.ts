@@ -150,6 +150,9 @@ test.describe('Supervisor x402 / MPP bounded agent procurement', () => {
 
       const results = await page.evaluate(
         async ({ smartAccount, delegateId, asset, payee, epoch, networkId }) => {
+          const listings = await (await fetch('/api/v3/stems?checkout=1')).json()
+          const listing = listings.find((r: { grant: { asset: string; payee: string; allowedFlags: number } }) =>
+            r.grant.asset === asset && r.grant.payee.startsWith('G') && (r.grant.allowedFlags & 3) === 3)
           const base = {
             smartAccount,
             delegateId,
@@ -208,6 +211,14 @@ test.describe('Supervisor x402 / MPP bounded agent procurement', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(p3),
           })
+          const review = await fetch('/api/v4/agent-pay/procure', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...base, stemId: listing.title, payee: listing.grant.payee, amountUnits: listing.grant.minPrice,
+              idempotencyKey: 'e2e-review-catalog', rightsEscalation: true,
+            }),
+          })
 
           await new Promise<void>((resolve, reject) => {
             const open = indexedDB.open('stemproof-standing')
@@ -240,6 +251,8 @@ test.describe('Supervisor x402 / MPP bounded agent procurement', () => {
             fail2Status: fail2.status,
             esc3Status: esc3.status,
             esc3Body: await esc3.json(),
+            reviewStatus: review.status,
+            title: listing.title as string,
           }
         },
         {
@@ -259,6 +272,7 @@ test.describe('Supervisor x402 / MPP bounded agent procurement', () => {
       expect(results.esc3Status).toBe(409)
       expect(results.esc3Body.code).toBe('HUMAN_APPROVAL_REQUIRED')
       expect(results.esc3Body.zeroSpend).toBe(true)
+      expect(results.reviewStatus).toBe(409)
 
       await page.reload()
       await page.getByRole('button', { name: /Agent budget|Agent active/ }).click()
@@ -336,6 +350,36 @@ test.describe('Supervisor x402 / MPP bounded agent procurement', () => {
       await expect(page.getByText('Manual review required')).toBeVisible()
       await expect(page.getByText('Private Strings Offer')).toBeVisible()
       await expect(page.getByText('Zero spend executed')).toBeVisible()
+      await page.getByRole('link', { name: 'Open Studio to sign manually' }).click()
+      await expect(page).toHaveURL(/#studio\?procurement=/)
+      const request = page.getByRole('dialog', { name: 'Review Supervisor request' })
+      await expect(request.getByText('Private Strings Offer')).toBeVisible()
+      await expect(request.getByText('3 USDC', { exact: true })).toBeVisible()
+      await expect(request.getByText(/recordings or terms are unavailable/)).toBeVisible()
+      await expect(request.getByRole('button', { name: 'Add to mix' })).toHaveCount(0)
+      for (const width of [1280, 320]) {
+        await page.setViewportSize({ width, height: 850 })
+        expect(await request.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+        await request.screenshot({ path: `.local/ui-review/manual-${width}.png` })
+      }
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await request.getByRole('link', { name: 'Return to Supervisor' }).click()
+      await page.getByRole('button', { name: /Agent budget|Agent active/ }).click()
+      const catalogRow = page.locator('.sv-audit-row', { hasText: results.title })
+      await catalogRow.getByRole('button', { name: 'Review escalation' }).click()
+      await escalationDialog.getByRole('button', { name: 'Review and sign manually' }).click()
+      await page.getByRole('link', { name: 'Open Studio to sign manually' }).click()
+      await page.reload()
+      await expect(request.locator('.ar-record')).toHaveCount(1)
+      await expect(request.locator('.ar-record')).toContainText(results.title)
+      await page.setViewportSize({ width: 320, height: 850 })
+      await request.getByRole('button', { name: 'Add to mix' }).click()
+      await expect(request.getByRole('button', { name: 'Review license' })).toBeVisible()
+      expect(await request.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      await request.screenshot({ path: '.local/ui-review/manual-catalog-320.png' })
+      await request.getByRole('button', { name: 'Review license' }).click()
+      await expect(page.getByText('Campaign brief', { exact: true })).toBeVisible()
+      await expect(page.locator('.license-sheet .cp-id-strip')).toContainText(results.title)
     } finally {
       await db.close()
     }

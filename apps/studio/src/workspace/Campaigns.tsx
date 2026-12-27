@@ -34,7 +34,8 @@ import { history } from '../catalog/mixRecovery'
 import { newBriefIds, readBriefFile, validateBrief, type Brief } from '../catalog/brief'
 import { duration } from '../audio/arrange'
 import { assetSymbolFor } from '../catalog/rules'
-import { formatAssetAmount, formatAssetWithSymbol, formatXlm, parseXlm } from '../orders/money'
+import { ManualReviewDetails } from '../supervisor/ManualReviewDetails'
+import { formatAssetWithSymbol, formatXlm, parseXlm } from '../orders/money'
 import { clearManualReview, loadManualReview, type ManualReviewHandoff } from '../supervisor/manualReview'
 import { fresh, list, projectWriter } from '../timeline/projects'
 import { Overview } from '../timeline/Overview'
@@ -362,22 +363,6 @@ const HANDOFF_REASON_LABELS: Record<ManualReviewHandoff['reason'], string> = {
   account_inactive: 'Campaign smart account inactive',
 }
 
-const HANDOFF_RIGHT_BITS = [
-  [1, 'Distribute'],
-  [2, 'Source handoff'],
-  [4, 'Trim'],
-  [8, 'Offset'],
-  [16, 'Gain'],
-  [32, 'Mute'],
-  [64, 'Recut'],
-] as const
-
-function formatHandoffRights(mask: number): string {
-  if (mask === 0) return 'Any granted flags'
-  const active = HANDOFF_RIGHT_BITS.filter(([bit]) => (mask & bit) !== 0).map(([, label]) => label)
-  return active.length > 0 ? active.join(', ') : `Mask ${mask}`
-}
-
 function ManualReviewCard({
   handoff,
   hasWallet,
@@ -400,58 +385,7 @@ function ManualReviewCard({
         </div>
         <StatusBadge tone="warn">Zero spend executed</StatusBadge>
       </div>
-      <div className="cp-id-strip">
-        {handoff.stemId && (
-          <div className="cp-id-cell">
-            <span className="cp-id-label">Recording</span>
-            <strong>{handoff.stemId}</strong>
-          </div>
-        )}
-        {handoff.amountUnits && (
-          <div className="cp-id-cell">
-            <span className="cp-id-label">Requested price</span>
-            <strong className="cp-mono">
-              {formatAssetAmount(handoff.amountUnits, handoff.assetSymbol)} {handoff.assetSymbol}
-            </strong>
-          </div>
-        )}
-        {handoff.requiredRightsMask !== undefined && (
-          <div className="cp-id-cell">
-            <span className="cp-id-label">Required rights</span>
-            <span>{formatHandoffRights(handoff.requiredRightsMask)}</span>
-          </div>
-        )}
-        {handoff.payee && (
-          <div className="cp-id-cell">
-            <span className="cp-id-label">Payee</span>
-            <code className="cp-wallet-code">{handoff.payee}</code>
-          </div>
-        )}
-        {handoff.privateOffer && (
-          <div className="cp-id-cell">
-            <span className="cp-id-label">Offer type</span>
-            <span>Private negotiated offer</span>
-          </div>
-        )}
-        {handoff.campaignId && (
-          <div className="cp-id-cell">
-            <span className="cp-id-label">Campaign</span>
-            <code className="cp-wallet-code">{handoff.campaignId}</code>
-          </div>
-        )}
-        {handoff.smartAccount && (
-          <div className="cp-id-cell">
-            <span className="cp-id-label">Smart account</span>
-            <code className="cp-wallet-code">{handoff.smartAccount}</code>
-          </div>
-        )}
-        {handoff.procurementId && (
-          <div className="cp-id-cell">
-            <span className="cp-id-label">Procurement</span>
-            <code className="cp-wallet-code">{handoff.procurementId}</code>
-          </div>
-        )}
-      </div>
+      <ManualReviewDetails handoff={handoff} />
       <div className="cp-tools" style={{ marginTop: 12 }}>
         {!hasWallet && location.protocol !== 'file:' && (
           <button type="button" className={primary} onClick={onConnect}>
@@ -459,7 +393,8 @@ function ManualReviewCard({
             Connect paying wallet
           </button>
         )}
-        <a className={hasWallet ? primary : secondary} href="#studio">
+        <a className={hasWallet ? primary : secondary}
+          href={'#studio?procurement=' + encodeURIComponent(handoff.procurementId ?? '')}>
           Open Studio to sign manually
         </a>
         <button type="button" className={secondary} onClick={onDismiss}>

@@ -875,16 +875,23 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
 
       // Unverified settlement hook -> 402 SETTLEMENT_UNVERIFIED
       verifyHook = { ok: false, error: 'bad tx' }
+      chainCounters = { account: 0n, delegate: 0n, active: false }
       expect((await app.request('/api/v4/agent-pay/procure', {
         method: 'POST', headers: { ...headers, 'X-Payment-Proof': encodeProof('11'.repeat(32)) }, body: JSON.stringify(base),
       })).status).toBe(402)
+      const stillOpen = await app.request('/api/v4/agent-pay/procurements/' + p1Id, { headers })
+      expect(await stillOpen.json()).toMatchObject({ state: 'challenged', txHash: null })
 
       // Settle checkout_v4 without deliverable -> enters verifying (202), idempotent replay returns 202
       verifyHook = { ok: true, kind: 'checkout_v4' }
+      chainCounters = null
+      await sql`update smart_account_delegates set paused_at = now() where id = ${delegateId}`
       const vRes = await app.request('/api/v4/agent-pay/procure', {
         method: 'POST', headers: { ...headers, 'X-Payment-Proof': encodeProof('11'.repeat(32)) }, body: JSON.stringify(base),
       })
       expect(vRes.status).toBe(202)
+      await sql`update smart_account_delegates set paused_at = null where id = ${delegateId}`
+      chainCounters = { account: 0n, delegate: 0n, active: true }
       expect((await app.request('/api/v4/agent-pay/procure', {
         method: 'POST', headers, body: JSON.stringify(base),
       })).status).toBe(202)
@@ -1051,6 +1058,16 @@ describe('agentPayRoutes (hardened x402 / MPP procurement middleware)', () => {
         orderDigest: '66'.repeat(32),
         items: [{ source: offering.grant.source, payee: offering.grant.payee, price: offering.grant.minPrice }],
       }
+      const approval = await itemApp.request('/api/v4/agent-pay/procure', {
+        method: 'POST', headers: iHeaders,
+        body: JSON.stringify({ ...itemReq, idempotencyKey: 'item-review', rightsEscalation: true }),
+      })
+      expect(approval.status).toBe(409)
+      const approvalId = (await approval.json()).procurementId
+      const review = await itemApp.request('/api/v4/agent-pay/procurements/' + approvalId, { headers: iHeaders })
+      expect(await review.json()).toMatchObject({
+        reviewItems: itemReq.items, state: 'awaiting_human', challenge: null, txHash: null,
+      })
       // Changed terms -> 409
       expect((await itemApp.request('/api/v4/agent-pay/procure', {
         method: 'POST', headers: iHeaders, body: JSON.stringify({ ...itemReq, requiredRightsMask: 0 }),
@@ -1343,9 +1360,12 @@ describe('expired-challenge FeeBumpTransaction recovery', () => {
         return { status: res.status, body: await res.json(), fetchedBundle }
       }
 
-      // Direct transaction inside expired challenge succeeds with certified proof
+      // Revocation after settlement must not turn certified spend into a zero-spend escalation.
+      delegateSpy.mockResolvedValueOnce({ active: false, spent: BigInt(challenge.amountUnits) } as never)
       const directOk = await makeExpired('exp-direct-ok', capture.txHash, capture.envelopeXdr, innerMaxTimeSec)
       expect(directOk.status).toBe(200)
+      expect(directOk.body).toMatchObject({ state: 'approved', txHash: capture.txHash })
+      expect(directOk.body.zeroSpend).toBeUndefined()
       expect(directOk.fetchedBundle).toBe(true)
 
       // FeeBumpTransaction with inner maxTime <= expiresAt passes deadline check and envelope unwrap

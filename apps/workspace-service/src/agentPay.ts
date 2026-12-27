@@ -111,6 +111,7 @@ export interface DelegatePolicyInput {
   accountMaxPerOrder: string
   delegateRole: 'editor' | 'supervisor_agent'
   delegateRevokedAt: string | null
+  onChainDelegateActive?: boolean
   delegatePausedAt?: string | null
   delegateExpiresAt: string
   delegateBudgetCap: string
@@ -172,7 +173,7 @@ export function evaluateDelegatePolicy(input: DelegatePolicyInput): DelegatePoli
       ...base,
     }
   }
-  if (input.delegateRole !== 'supervisor_agent' || input.delegateRevokedAt !== null) {
+  if (input.delegateRole !== 'supervisor_agent' || input.delegateRevokedAt !== null || input.onChainDelegateActive === false) {
     return {
       allowed: false,
       code: 'HUMAN_APPROVAL_REQUIRED',
@@ -356,6 +357,7 @@ interface ProcurementRow {
   tx_hash: string | null
   settled_at: Date | string | null
   challenge_json: X402Challenge | null
+  review_items: unknown
   expires_at: Date | string | null
   resolution_note: string | null
   created_at: Date | string
@@ -689,6 +691,7 @@ function mapProcurement(row: ProcurementRow, assetSymbols?: Readonly<Record<stri
     txHash: row.tx_hash,
     settledAt: toIso(row.settled_at),
     challenge: decodeJsonb<X402Challenge>(row.challenge_json),
+    reviewItems: decodeJsonb<X402Challenge['items']>(row.review_items),
     expiresAt: toIso(row.expires_at),
     resolutionNote: row.resolution_note,
     createdAt: toIso(row.created_at)!,
@@ -1170,7 +1173,8 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
     }
 
     const chain = await options.readChainCounters?.(req.smartAccount, req.asset, preDelegate.delegate_pubkey)
-    if (options.readChainCounters && !chain) return c.json({ error: 'BUDGET_UNAVAILABLE', message: 'Cannot confirm Stellar spending. Refresh before paying.' }, 503)
+    if (!proofHeader && options.readChainCounters && !chain)
+      return c.json({ error: 'BUDGET_UNAVAILABLE', message: 'Cannot confirm Stellar spending. Refresh before paying.' }, 503)
     const onChainDelegateActive = chain?.active ?? true
 
     let preParsedProof: z.infer<typeof paymentProofSchema> | null = null
@@ -1295,41 +1299,35 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
         }
       }
 
-      if (!onChainDelegateActive && delegate.revoked_at === null) {
-        const procurementId = existing?.procurement_id ?? randomUUID()
-        const nowIso = new Date().toISOString()
-        if (!existing) {
-          const digest = createHash('sha256').update(`revoked:${req.idempotencyKey}`).digest('hex')
-          await tx`
-            insert into agent_procurements (
-              procurement_id, network_id, smart_account, delegate_id, idempotency_key,
-              challenge_digest, payload_hash, state, stem_id, asset, amount_units, payee,
-              required_rights_mask, private_offer, escalation_reason, updated_at
-            ) values (
-              ${procurementId}, ${scope.networkId}, ${req.smartAccount}, ${req.delegateId},
-              ${req.idempotencyKey}, ${digest}, ${payloadHash}, 'awaiting_human', ${req.stemId},
-              ${req.asset}, ${req.amountUnits}, ${req.payee}, ${req.requiredRightsMask},
-              ${req.privateOffer}, 'delegate_revoked', ${nowIso}
-            )
-          `
-        }
+      // A verified contract checkout has already spent the funds. Current limits
+      // govern new authorizations, never the recording of an existing payment.
+      const settledCheckout = preVerifiedHook?.ok && preVerifiedHook.kind === 'checkout_v4'
+      const challenged = existing ? decodeJsonb<X402Challenge>(existing.challenge_json) : null
+      if (proofHeader && (!existing || existing.state !== 'challenged' || !challenged)) {
         return {
-          status: 409 as const,
+          status: 400 as const,
           body: {
-            code: 'HUMAN_APPROVAL_REQUIRED',
-            reason: 'delegate_revoked',
-            message: 'Delegate key is no longer active on-chain.',
-            procurementId,
-            state: 'awaiting_human',
-            zeroSpend: true,
+            error: 'CHALLENGE_REQUIRED',
+            message: 'Request an HTTP 402 payment challenge before submitting X-Payment-Proof.',
           },
         }
       }
+      if (proofHeader && existing && options.verifySettlementProof && !preVerifiedHook?.ok) {
+        // Leave the challenge recoverable while the certificate is outstanding.
+        if (options.getReceiptBundle && existing.expires_at && Date.parse(toIso(existing.expires_at)!) <= Date.now())
+          return { status: 409 as const, body: { error: 'CERTIFICATE_REQUIRED', procurementId: existing.procurement_id } }
+        return {
+          status: 402 as const,
+          body: { error: 'SETTLEMENT_UNVERIFIED', message: preVerifiedHook?.error ?? 'Settlement proof rejected.' },
+        }
+      }
+      if (proofHeader && !settledCheckout && options.readChainCounters && !chain)
+        return { status: 503 as const, body: { error: 'BUDGET_UNAVAILABLE', message: 'Cannot confirm Stellar spending. Refresh before paying.' } }
 
       // A confirmed checkout is already reflected in the chain budget. Compare
       // the pre-order amount with local settlements before charging this row.
       const spend = await computeSpend(tx, scope.networkId, req.smartAccount, req.delegateId, chain ?? null,
-        preVerifiedHook?.ok && preVerifiedHook.kind === 'checkout_v4' ? BigInt(req.amountUnits) : 0n)
+        settledCheckout ? BigInt(req.amountUnits) : 0n)
       const policy = evaluateDelegatePolicy({
         accountStatus: account.status,
         accountExpiresAt: toIso(account.expires_at)!,
@@ -1337,6 +1335,7 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
         accountMaxPerOrder: account.max_per_order,
         delegateRole: delegate.role,
         delegateRevokedAt: toIso(delegate.revoked_at),
+        onChainDelegateActive,
         delegatePausedAt: toIso(delegate.paused_at),
         delegateExpiresAt: toIso(delegate.expires_at)!,
         delegateBudgetCap: delegate.budget_cap,
@@ -1351,7 +1350,7 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
         rightsEscalation: req.rightsEscalation,
       })
 
-      if (!policy.allowed) {
+      if (!policy.allowed && !settledCheckout) {
         const procurementId = existing?.procurement_id ?? randomUUID()
         const challengeDigest =
           existing?.challenge_digest ??
@@ -1364,12 +1363,13 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
             insert into agent_procurements (
               procurement_id, network_id, smart_account, delegate_id, idempotency_key,
               challenge_digest, payload_hash, state, stem_id, asset, amount_units, payee,
-              required_rights_mask, private_offer, escalation_reason, resolution_note, updated_at
+              required_rights_mask, private_offer, escalation_reason, resolution_note, review_items, updated_at
             ) values (
               ${procurementId}, ${scope.networkId}, ${req.smartAccount}, ${req.delegateId},
               ${req.idempotencyKey}, ${challengeDigest}, ${payloadHash}, 'awaiting_human', ${req.stemId},
               ${req.asset}, ${req.amountUnits}, ${req.payee}, ${req.requiredRightsMask},
-              ${req.privateOffer}, ${policy.reason}, ${req.escalationNote ?? policy.message}, ${nowIso}
+              ${req.privateOffer}, ${policy.reason}, ${req.escalationNote ?? policy.message},
+              ${req.items ? JSON.stringify(req.items) : null}::text::jsonb, ${nowIso}
             )
           `
         } else {
@@ -1417,7 +1417,7 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
         })
         if (duplicate) return { status: 409 as const, body: { error: 'A recording was already purchased or has a pending checkout. Check Library before paying again.' } }
       }
-      if (!proofHeader) {
+      if (!proofHeader || !existing || !challenged) {
         const procurementId = randomUUID()
         const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS).toISOString()
         const challenge: X402Challenge = {
@@ -1464,17 +1464,7 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
         }
       }
 
-      const challenged = existing ? decodeJsonb<X402Challenge>(existing.challenge_json) : null
-      if (!existing || existing.state !== 'challenged' || !challenged) {
-        return {
-          status: 400 as const,
-          body: {
-            error: 'CHALLENGE_REQUIRED',
-            message: 'Request an HTTP 402 payment challenge before submitting X-Payment-Proof.',
-          },
-        }
-      }
-      const proof = parsePaymentProofHeader(proofHeader)
+      const proof = preParsedProof ?? parsePaymentProofHeader(proofHeader)
       if (!proof) {
         return {
           status: 400 as const,
@@ -1489,9 +1479,6 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
       }
       if (existing.expires_at && Date.parse(toIso(existing.expires_at)!) <= Date.now() &&
           !(preVerifiedHook?.ok && preVerifiedHook.certified)) {
-        // Never invalidate a challenged row while its certified archive proof is pending.
-        if (options.getReceiptBundle && options.verifySettlementProof && !preVerifiedHook?.ok)
-          return { status: 409 as const, body: { error: 'CERTIFICATE_REQUIRED', procurementId: existing.procurement_id } }
         await tx`
           update agent_procurements
           set state = 'refused', resolution_note = 'Payment challenge expired before settlement', updated_at = ${new Date().toISOString()}
@@ -1512,14 +1499,7 @@ export function agentPayRoutes(sql: postgres.Sql, options: AgentPayRouteOptions)
         }
       }
 
-      if (options.verifySettlementProof) {
-        if (!preVerifiedHook || !preVerifiedHook.ok) {
-          return {
-            status: 402 as const,
-            body: { error: 'SETTLEMENT_UNVERIFIED', message: preVerifiedHook?.error ?? 'Settlement proof rejected.' },
-          }
-        }
-      } else {
+      if (!options.verifySettlementProof) {
         // Production fallback: require BOTH an available receipt bundle AND a matching
         // verified license_orders record bound to challenge orderDigest, asset, amountUnits, payee, and payer.
         const observed = await tx<{ hash: string }[]>`

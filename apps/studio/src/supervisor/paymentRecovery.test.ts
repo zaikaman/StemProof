@@ -82,6 +82,24 @@ describe('delegated payment recovery journal', () => {
     await expect(reservePayment(payment('ee'.repeat(32)), delegateKey)).rejects.toThrow(/Recover the previous payment/)
   })
 
+  it.each(['pending', 'offline'])('recovers another campaign when the first is %s', async failure => {
+    await db.pendingPayments.bulkAdd([
+      payment(),
+      { ...payment('dd'.repeat(32)), smartAccount: TESTNET.checkout, orderId: 'order-2', body: '{"idempotencyKey":"sv-2"}' },
+    ])
+    const [first, second] = await db.pendingPayments.where('wallet').equals(wallet).toArray()
+    const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.body === first!.body) {
+        if (failure === 'offline') throw Error('Offline')
+        return Response.json({ error: 'CERTIFICATE_REQUIRED' }, { status: 409 })
+      }
+      return Response.json({ state: 'approved', txHash: second!.proof.txHash })
+    })
+    await expect(recoverPayments(wallet, fetcher, new AbortController().signal)).rejects.toThrow(first!.proof.txHash)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(await db.pendingPayments.toArray()).toEqual([first])
+  })
+
   it('resubmits the exact saved proof and clears only on recognized terminal or verifying responses', async () => {
     const pending = payment()
     await reservePayment(pending, delegateKey)
