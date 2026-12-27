@@ -233,6 +233,11 @@ async function startDisposablePostgresInternal(
       for (const mig of [
         '002_dual_network_identity.sql',
         '003_checkout_intents.sql',
+        '004_pq_keys_and_assets.sql',
+        '005_intent_lock.sql',
+        '006_testnet_assets.sql',
+        '007_smart_accounts_and_agents.sql',
+        '008_agent_procurement_details.sql',
         '009_confidential_and_zk.sql',
         '010_negotiation_keys.sql',
         '011_zk_order_proofs.sql',

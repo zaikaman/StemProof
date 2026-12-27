@@ -4,7 +4,7 @@ import {
   pqWalletBindMessage,
 } from '@stemproof/generated/stemproof.js'
 import { StrKey } from '@stemproof/stellar'
-import { ARRANGEMENT_V4_PQ } from '../../../../packages/stellar/src/deployment'
+import { CATALOG } from '../../../../packages/stellar/src/deployment'
 import {
   PQ_CTX_EDITION,
   formatWalletPqBindText,
@@ -34,8 +34,8 @@ export async function sha256Bytes(parts: Uint8Array[]): Promise<Uint8Array> {
 export async function pqBindDigestHex(
   owner: string,
   keyIdHex: string,
-  networkIdHex: string = ARRANGEMENT_V4_PQ.networkId,
-  contractId: string = ARRANGEMENT_V4_PQ.checkout,
+  networkIdHex: string = CATALOG.networkId,
+  contractId: string = CATALOG.checkout,
 ): Promise<string> {
   const digest = await sha256Bytes([
     enc('StemProof/v4/pq_key_bind\0'),
@@ -49,8 +49,8 @@ export async function pqBindDigestHex(
 
 export function expectedBindMessage(owner: string, keyIdHex: string): Uint8Array {
   return pqWalletBindMessage(
-    hexToBytes(ARRANGEMENT_V4_PQ.networkId),
-    StrKey.decodeContract(ARRANGEMENT_V4_PQ.checkout),
+    hexToBytes(CATALOG.networkId),
+    StrKey.decodeContract(CATALOG.checkout),
     StrKey.decodeEd25519PublicKey(owner),
     hexToBytes(keyIdHex),
   )
@@ -81,8 +81,8 @@ export async function signWithActivePqKey(
   if (!active) {
     throw new Error('No local ML-DSA-44 key found. Open the PQ badge to generate one.')
   }
-  if (active.networkId !== ARRANGEMENT_V4_PQ.networkId || active.deploymentEpoch !== ARRANGEMENT_V4_PQ.epoch) {
-    throw Error('The active ML-DSA-44 key belongs to another deployment.')
+  if (active.networkId !== CATALOG.networkId || active.deploymentEpoch !== CATALOG.epoch) {
+    throw Error('The active ML-DSA-44 key belongs to another deployment. Open the PQ badge to rotate it for the active catalog.')
   }
   const seed = await unwrapPqSeed(active, passphrase)
   try {

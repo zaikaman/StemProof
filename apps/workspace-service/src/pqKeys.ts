@@ -73,6 +73,7 @@ export function pqKeysRoutes(sql: postgres.Sql, options: PqKeyRouteOptions): Hon
       select pq_key_id, algorithm, registered_on_chain, register_tx_hash, created_at
       from pq_key_bindings
       where network_id = ${scope.networkId}
+        and deployment_epoch = ${scope.epoch}
         and owner_address = ${owner}
       order by created_at desc
     `
@@ -109,6 +110,7 @@ export function pqKeysRoutes(sql: postgres.Sql, options: PqKeyRouteOptions): Hon
              registered_on_chain, register_tx_hash, created_at
       from pq_key_bindings
       where network_id = ${scope.networkId}
+        and deployment_epoch = ${scope.epoch}
         and owner_address = ${owner}
         and pq_key_id = ${pqKeyId}
     `
@@ -170,6 +172,7 @@ export function pqKeysRoutes(sql: postgres.Sql, options: PqKeyRouteOptions): Hon
       select public_key_bytes, registered_on_chain, register_tx_hash
       from pq_key_bindings
       where network_id = ${scope.networkId}
+        and deployment_epoch = ${scope.epoch}
         and owner_address = ${data.owner}
         and pq_key_id = ${pqKeyId}
     `
@@ -196,6 +199,7 @@ export function pqKeysRoutes(sql: postgres.Sql, options: PqKeyRouteOptions): Hon
       set registered_on_chain = true,
           register_tx_hash = coalesce(register_tx_hash, ${data.registerTxHash})
       where network_id = ${scope.networkId}
+        and deployment_epoch = ${scope.epoch}
         and owner_address = ${data.owner}
         and pq_key_id = ${pqKeyId}
     `
@@ -289,8 +293,27 @@ export function pqKeysRoutes(sql: postgres.Sql, options: PqKeyRouteOptions): Hon
       )
       on conflict (network_id, owner_address, pq_key_id)
       do update set
-        registered_on_chain = pq_key_bindings.registered_on_chain or excluded.registered_on_chain,
-        register_tx_hash = coalesce(pq_key_bindings.register_tx_hash, excluded.register_tx_hash)
+        deployment_epoch = excluded.deployment_epoch,
+        wallet_binding_sig = case
+          when pq_key_bindings.deployment_epoch = excluded.deployment_epoch
+            then pq_key_bindings.wallet_binding_sig
+          else excluded.wallet_binding_sig
+        end,
+        pop_sig_bytes = case
+          when pq_key_bindings.deployment_epoch = excluded.deployment_epoch
+            then pq_key_bindings.pop_sig_bytes
+          else excluded.pop_sig_bytes
+        end,
+        registered_on_chain = case
+          when pq_key_bindings.deployment_epoch = excluded.deployment_epoch
+            then pq_key_bindings.registered_on_chain or excluded.registered_on_chain
+          else excluded.registered_on_chain
+        end,
+        register_tx_hash = case
+          when pq_key_bindings.deployment_epoch = excluded.deployment_epoch
+            then coalesce(pq_key_bindings.register_tx_hash, excluded.register_tx_hash)
+          else excluded.register_tx_hash
+        end
     `
 
     return c.json({

@@ -227,8 +227,8 @@ export async function publishRecording(
     const signed = await signWithActivePqKey(owner, digest, PQ_CTX_STANDING_GRANT, unlock.passphrase)
     if (signed.pqKeyId !== active.keyId || wallet.account !== owner)
       throw Error('Signing key or wallet changed. Review the recording again.')
-    // The popup registry lives on a different contract. Its certificate cannot
-    // authorize checkout on the multi-asset deployment, even for native XLM.
+    // Bind this recording grant directly to its checkout contract so offline
+    // verification stays self-contained without RPC access.
     const binding = await pqBindDigestHex(owner, active.keyId, grant.networkId, grant.checkout)
     const walletPqBindingSig = await wallet.signMessage(formatWalletPqBindText(binding))
     if (!verifyInlineLicenseGrant(enc(grant), active.publicKey, unhex(walletPqBindingSig), unhex(signed.pqSigHex)))

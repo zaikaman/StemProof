@@ -2,6 +2,7 @@ import { Buffer } from 'buffer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   Account,
+  Address,
   Keypair,
   StrKey,
   TransactionBuilder,
@@ -9,7 +10,7 @@ import {
   rpc,
   xdr,
 } from '@stellar/stellar-sdk'
-import { ARRANGEMENT_V4_PQ } from './deployment.ts'
+import { ARRANGEMENT_V4_PQ, CATALOG } from './deployment.ts'
 import * as networkMod from './network.ts'
 import { PQ_PUBLIC_KEY_BYTES, PQ_SIGNATURE_BYTES } from './pqKeys.ts'
 import {
@@ -58,6 +59,9 @@ describe('pqTx', () => {
 
     const op = buildRegisterPqKeyOperation(owner, pk, pop)
     expect(op.body.type).toBe('invokeHostFunction')
+    if (op.body.type === 'invokeHostFunction' && op.body.value.hostFunction.type === 'hostFunctionTypeInvokeContract') {
+      expect(Address.fromScAddress(op.body.value.hostFunction.invokeContract.contractAddress).toString()).toBe(CATALOG.checkout)
+    }
 
     const tx = buildRegisterPqKeyTx(new Account(owner, '1'), owner, pk, pop)
     expect(tx.operations).toHaveLength(1)
@@ -135,6 +139,7 @@ describe('pqTx', () => {
     vi.useRealTimers()
     expect(res.keyId).toBe(keyIdHex)
     expect(res.ledger).toBe(6_450_010)
+    expect(res.contractId).toBe(CATALOG.checkout)
     void nativeToScVal
   })
 
@@ -142,9 +147,9 @@ describe('pqTx', () => {
     const payee = Keypair.random().publicKey()
     const payer = Keypair.random().publicKey()
     const valid = {
-      networkId: ARRANGEMENT_V4_PQ.networkId,
-      checkout: ARRANGEMENT_V4_PQ.checkout,
-      nativeSac: ARRANGEMENT_V4_PQ.nativeSac,
+      networkId: CATALOG.networkId,
+      checkout: CATALOG.checkout,
+      nativeSac: CATALOG.nativeSac,
       payer,
       orderId: 'aa'.repeat(32),
       items: [
@@ -177,6 +182,18 @@ describe('pqTx', () => {
       }],
     })
     expect(encoded.inlineKeyCount).toBe(1)
+    const legacyEncoded = encodeCheckoutV4({
+      ...valid,
+      networkId: ARRANGEMENT_V4_PQ.networkId,
+      checkout: ARRANGEMENT_V4_PQ.checkout,
+      nativeSac: ARRANGEMENT_V4_PQ.nativeSac,
+      items: [{
+        ...valid.items[0]!,
+        inlinePqPublicKey: 'aa'.repeat(PQ_PUBLIC_KEY_BYTES),
+        walletPqBindingSig: 'bb'.repeat(64),
+      }],
+    }, ARRANGEMENT_V4_PQ)
+    expect(legacyEncoded.inlineKeyCount).toBe(1)
     expect(() => encodeCheckoutV4({ ...valid, networkId: 'ff'.repeat(32) })).toThrow()
     expect(() =>
       encodeCheckoutV4({

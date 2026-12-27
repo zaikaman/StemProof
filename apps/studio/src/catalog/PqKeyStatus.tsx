@@ -16,7 +16,7 @@ import {
   pqSign,
   pqVerify,
 } from '@stemproof/generated/stemproof.js'
-import { ARRANGEMENT_V4_PQ } from '../../../../packages/stellar/src/deployment'
+import { ARRANGEMENT_V4_PQ, CATALOG } from '../../../../packages/stellar/src/deployment'
 import {
   PQ_ALGORITHM,
   PQ_CTX_EDITION,
@@ -103,7 +103,15 @@ export function PqKeyBadge({
   }, [refresh])
 
   const active = keys[0]
+  const keyMatchesCatalog = Boolean(
+    active && active.networkId === CATALOG.networkId && active.deploymentEpoch === CATALOG.epoch,
+  )
   const canTransact = Boolean(wallet && (!owner || wallet.account === owner))
+  const mismatchMessage = active && !keyMatchesCatalog
+    ? active.networkId === ARRANGEMENT_V4_PQ.networkId && active.deploymentEpoch === ARRANGEMENT_V4_PQ.epoch
+      ? `This key is bound to v4-pq (${ARRANGEMENT_V4_PQ.checkout.slice(0, 6)}…) instead of the active catalog contract (${CATALOG.checkout.slice(0, 6)}…). It cannot be registered or used to sign for this catalog. Rotate your PQ key to bind a new key to the active catalog.`
+      : `This key is bound to ${active.deploymentEpoch}, not the active catalog contract ${CATALOG.epoch} (${CATALOG.checkout.slice(0, 6)}…). Rotate your PQ key to bind a new key to this catalog.`
+    : ''
 
   async function handleGenerate() {
     if (!wallet) {
@@ -119,15 +127,16 @@ export function PqKeyBadge({
     setNotice('')
     setFeeEstimate(null)
     setSelfTest(null)
+    let seed: Uint8Array | undefined
     try {
-      const seed = crypto.getRandomValues(new Uint8Array(32))
+      seed = crypto.getRandomValues(new Uint8Array(32))
       const info = JSON.parse(pqKeyFromSeed(seed)) as { keyId: string; publicKey: string }
       const publicKey = hexToBytes(info.publicKey)
       const wrapped = await wrapPqSeed(seed, passphrase)
 
       setBusy('Signing ML-DSA-44 proof-of-possession…')
-      const netBytes = hexToBytes(ARRANGEMENT_V4_PQ.networkId)
-      const contractBytes = StrKey.decodeContract(ARRANGEMENT_V4_PQ.checkout)
+      const netBytes = hexToBytes(CATALOG.networkId)
+      const contractBytes = StrKey.decodeContract(CATALOG.checkout)
       const ownerBytes = StrKey.decodeEd25519PublicKey(wallet.account)
       const kidBytes = hexToBytes(info.keyId)
       const popMsg = pqPopMessage(netBytes, contractBytes, ownerBytes, kidBytes)
@@ -141,8 +150,8 @@ export function PqKeyBadge({
       const record: PqKeyRecord = {
         keyId: info.keyId,
         owner: wallet.account,
-        networkId: ARRANGEMENT_V4_PQ.networkId,
-        deploymentEpoch: ARRANGEMENT_V4_PQ.epoch,
+        networkId: CATALOG.networkId,
+        deploymentEpoch: CATALOG.epoch,
         algorithm: PQ_ALGORITHM,
         publicKey,
         ...wrapped,
@@ -158,8 +167,8 @@ export function PqKeyBadge({
         setBusy('Saving key binding to /api/v4/pq-keys…')
         const payloadDigest = bytesToHex(await sha256Bytes([publicKey, popSigBytes]))
         const proof = await authorize(wallet, 'register_pq_key', info.keyId, {
-          api: '/api/v4/',
-          deployment: ARRANGEMENT_V4_PQ,
+          api: '/api/v3/',
+          deployment: CATALOG,
           payloadDigest,
         })
         const res = await fetch('/api/v4/pq-keys', {
@@ -176,7 +185,7 @@ export function PqKeyBadge({
           }),
         })
         if (res.ok) {
-          setNotice('ML-DSA-44 key encrypted locally and saved to /api/v4/pq-keys (inline fallback ready).')
+          setNotice('ML-DSA-44 key encrypted locally and saved to /api/v4/pq-keys for the active catalog contract (inline fallback stays ready for offline verification).')
         } else {
           setNotice('ML-DSA-44 key encrypted locally (inline fallback ready; backend binding skipped).')
         }
@@ -188,12 +197,17 @@ export function PqKeyBadge({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not generate ML-DSA-44 key.')
     } finally {
+      seed?.fill(0)
       setBusy('')
     }
   }
 
   async function handleEstimateFee() {
     if (!wallet || !active) return
+    if (!keyMatchesCatalog) {
+      setError(mismatchMessage)
+      return
+    }
     setBusy('Simulating register_pq_key fee on Stellar Testnet…')
     setError('')
     try {
@@ -201,7 +215,7 @@ export function PqKeyBadge({
         wallet.account,
         active.publicKey,
         hexToBytes(active.popSig),
-        ARRANGEMENT_V4_PQ,
+        CATALOG,
       )
       setFeeEstimate(sim.feeStroops)
     } catch (err) {
@@ -213,6 +227,10 @@ export function PqKeyBadge({
 
   async function handleRegisterOnChain() {
     if (!wallet || !active) return
+    if (!keyMatchesCatalog) {
+      setError(mismatchMessage)
+      return
+    }
     setBusy('Preparing on-chain registration…')
     setError('')
     setNotice('')
@@ -221,7 +239,7 @@ export function PqKeyBadge({
         wallet,
         active.publicKey,
         hexToBytes(active.popSig),
-        ARRANGEMENT_V4_PQ,
+        CATALOG,
         (msg) => setBusy(msg),
       )
       const updated: PqKeyRecord = {
@@ -234,8 +252,8 @@ export function PqKeyBadge({
       try {
         const patchDigest = bytesToHex(await sha256Bytes([textEnc(`${active.keyId}:${result.txHash}`)]))
         const proof = await authorize(wallet, 'register_pq_key', active.keyId, {
-          api: '/api/v4/',
-          deployment: ARRANGEMENT_V4_PQ,
+          api: '/api/v3/',
+          deployment: CATALOG,
           payloadDigest: patchDigest,
         })
         const response = await fetch(`/api/v4/pq-keys/${active.keyId}/registration`, {
@@ -257,7 +275,7 @@ export function PqKeyBadge({
 
       setFeeEstimate(result.feeStroops)
       setNotice(
-        `Registered on Testnet ledger #${result.ledger} (fee ${result.feeStroops} stroops) and confirmed via get_pq_key readback.`,
+        `Registered on Testnet catalog contract ledger #${result.ledger} (fee ${result.feeStroops} stroops) and confirmed via get_pq_key readback.`,
       )
       await refresh()
     } catch (err) {
@@ -273,13 +291,17 @@ export function PqKeyBadge({
 
   async function handleVerifyReadback() {
     if (!active) return
+    if (!keyMatchesCatalog) {
+      setError(mismatchMessage)
+      return
+    }
     setBusy('Reading get_pq_key from Stellar Testnet…')
     setError('')
     setNotice('')
     try {
-      const onChainHex = await readOnChainPqKey(active.owner, active.keyId, ARRANGEMENT_V4_PQ)
+      const onChainHex = await readOnChainPqKey(active.owner, active.keyId, CATALOG)
       if (!onChainHex) {
-        setNotice('Not registered on-chain yet. Eligible for inline fallback (CAP-0073).')
+        setNotice('Not registered on the active catalog contract yet. Eligible for inline fallback (CAP-0073).')
         return
       }
       if (onChainHex === bytesToHex(active.publicKey)) {
@@ -287,7 +309,7 @@ export function PqKeyBadge({
           await db.pqKeys.put({ ...active, registeredOnChain: true })
           await refresh()
         }
-        setNotice('On-chain get_pq_key readback matches your local ML-DSA-44 public key.')
+        setNotice('On-chain get_pq_key readback on the active catalog contract matches your local ML-DSA-44 public key.')
       } else {
         setError('On-chain key bytes did not match local public key.')
       }
@@ -307,8 +329,9 @@ export function PqKeyBadge({
     setBusy('Running ML-DSA-44 sign & cross-context self-test…')
     setError('')
     setNotice('')
+    let seed: Uint8Array | undefined
     try {
-      const seed = await unwrapPqSeed(active, passphrase)
+      seed = await unwrapPqSeed(active, passphrase)
       const digest = await sha256Bytes([
         textEnc('StemProof/v4/self_test\0'),
         hexToBytes(active.keyId),
@@ -335,6 +358,7 @@ export function PqKeyBadge({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Self-test failed.')
     } finally {
+      seed?.fill(0)
       setBusy('')
     }
   }
@@ -379,19 +403,29 @@ export function PqKeyBadge({
 
   if (!loaded) return null
 
-  const badgeTone = !active ? 'neutral' : active.registeredOnChain ? 'pass' : 'unknown'
+  const badgeTone = !active
+    ? 'neutral'
+    : !keyMatchesCatalog
+      ? 'fail'
+      : active.registeredOnChain
+        ? 'pass'
+        : 'unknown'
   const short = active ? active.keyId.slice(0, 8) : ''
   const badgeText = !active
     ? compact
       ? roleLabel + ' · Manage'
       : roleLabel + ' · Ed25519 + inline fallback eligible'
-    : active.registeredOnChain
+    : !keyMatchesCatalog
       ? compact
-        ? roleLabel + ' · ' + short
-        : roleLabel + ' registered · ' + short
-      : compact
-        ? roleLabel + ' · Inline ' + short
-        : roleLabel + ' inline fallback (unfunded CAP-0073) · ' + short
+        ? roleLabel + ' · Rotate ' + short
+        : roleLabel + ' · other deployment · ' + short
+      : active.registeredOnChain
+        ? compact
+          ? roleLabel + ' · ' + short
+          : roleLabel + ' registered · ' + short
+        : compact
+          ? roleLabel + ' · Inline ' + short
+          : roleLabel + ' inline fallback (unfunded CAP-0073) · ' + short
 
   return (
     <ActionDialog
@@ -415,16 +449,18 @@ export function PqKeyBadge({
             <StatusBadge tone={badgeTone}>
               {!active
                 ? 'No local ML-DSA-44 key'
-                : active.registeredOnChain
-                  ? 'Registered on-chain'
-                  : 'Inline fallback (CAP-0073)'}
+                : !keyMatchesCatalog
+                  ? 'Other deployment'
+                  : active.registeredOnChain
+                    ? 'Registered on-chain'
+                    : 'Inline fallback (CAP-0073)'}
             </StatusBadge>
-            <code className="sp-mono text-xs">{ARRANGEMENT_V4_PQ.epoch}</code>
+            <code className="sp-mono text-xs">{CATALOG.epoch}</code>
           </div>
           <div className="pq-meta-grid">
             <div className="pq-meta-cell">
-              <span className="pq-label">Registry contract (Testnet)</span>
-              <Fingerprint label="v4-pq registry contract" value={ARRANGEMENT_V4_PQ.checkout} />
+              <span className="pq-label">Catalog registry contract (Testnet)</span>
+              <Fingerprint label="Catalog registry contract" value={CATALOG.checkout} />
             </div>
             {active && (
               <div className="pq-meta-cell">
@@ -433,7 +469,10 @@ export function PqKeyBadge({
               </div>
             )}
           </div>
-          {active?.registerTxHash && (
+          <p className="sp-field-hint">
+            Registers on the active catalog contract ({CATALOG.checkout.slice(0, 6)}…). Studio also embeds the deduplicated public key inline in hybrid orders so offline verification works without RPC access.
+          </p>
+          {active?.registerTxHash && keyMatchesCatalog && (
             <a
               className="fc-btn fc-btn-secondary fc-btn-sm"
               href={testnetTxUrl(active.registerTxHash)}
@@ -444,6 +483,12 @@ export function PqKeyBadge({
             </a>
           )}
         </div>
+
+        {mismatchMessage && (
+          <p className="sp-alert sp-alert-fail" role="alert">
+            {mismatchMessage}
+          </p>
+        )}
 
         {busy && (
           <p className="pq-status" role="status">
@@ -499,7 +544,7 @@ export function PqKeyBadge({
               <button
                 type="button"
                 className="fc-btn fc-btn-secondary fc-btn-sm"
-                disabled={Boolean(busy) || !canTransact}
+                disabled={Boolean(busy) || !canTransact || !keyMatchesCatalog}
                 onClick={() => void handleEstimateFee()}
               >
                 Estimate fee
@@ -507,15 +552,15 @@ export function PqKeyBadge({
               <button
                 type="button"
                 className="fc-btn fc-btn-primary fc-btn-sm"
-                disabled={Boolean(busy) || !canTransact || active.registeredOnChain}
+                disabled={Boolean(busy) || !canTransact || !keyMatchesCatalog || active.registeredOnChain}
                 onClick={() => void handleRegisterOnChain()}
               >
-                {active.registeredOnChain ? 'Already registered' : 'Register on Testnet'}
+                {keyMatchesCatalog && active.registeredOnChain ? 'Already registered' : 'Register on Testnet'}
               </button>
               <button
                 type="button"
                 className="fc-btn fc-btn-secondary fc-btn-sm"
-                disabled={Boolean(busy)}
+                disabled={Boolean(busy) || !keyMatchesCatalog}
                 onClick={() => void handleVerifyReadback()}
               >
                 Verify get_pq_key
@@ -608,17 +653,20 @@ export function PqKeyBadge({
           <div className="pq-section">
             <h4>Key history ({keys.length})</h4>
             <ul className="pq-history">
-              {keys.map((k, idx) => (
-                <li key={k.keyId}>
-                  <code className="sp-mono">
-                    {idx === 0 ? 'Active · ' : 'Rotated · '}
-                    {k.keyId.slice(0, 16)}…
-                  </code>
-                  <StatusBadge tone={k.registeredOnChain ? 'pass' : 'unknown'}>
-                    {k.registeredOnChain ? 'On-chain' : 'Inline'}
-                  </StatusBadge>
-                </li>
-              ))}
+              {keys.map((k, idx) => {
+                const matchesCatalog = k.networkId === CATALOG.networkId && k.deploymentEpoch === CATALOG.epoch
+                return (
+                  <li key={k.keyId}>
+                    <code className="sp-mono">
+                      {idx === 0 ? 'Active · ' : 'Rotated · '}
+                      {k.keyId.slice(0, 16)}…
+                    </code>
+                    <StatusBadge tone={!matchesCatalog ? 'unknown' : k.registeredOnChain ? 'pass' : 'unknown'}>
+                      {!matchesCatalog ? 'Other deployment' : k.registeredOnChain ? 'On-chain' : 'Inline'}
+                    </StatusBadge>
+                  </li>
+                )
+              })}
             </ul>
           </div>
         )}

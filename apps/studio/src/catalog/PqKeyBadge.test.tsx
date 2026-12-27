@@ -2,8 +2,11 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { ARRANGEMENT_V4_PQ, CATALOG } from '../../../../packages/stellar/src/deployment'
 import { PQ_PUBLIC_KEY_BYTES, PQ_SIGNATURE_BYTES, bytesToHex, type PqKeyRecord } from '../../../../packages/stellar/src/pqKeys'
+import * as pqKeysMod from '../../../../packages/stellar/src/pqKeys'
 import * as pqTx from '../../../../packages/stellar/src/pqTx'
+import * as stemproofWasm from '@stemproof/generated/stemproof.js'
 import { db } from '../orders/db'
 import * as catalogApi from './api'
 import { PqKeyBadge } from './PqKeyStatus'
@@ -25,8 +28,8 @@ vi.mock('../wallet/WalletContext', () => ({
 const makeKey = (overrides: Partial<PqKeyRecord> = {}): PqKeyRecord => ({
   keyId: 'ab'.repeat(32),
   owner: walletMock.account,
-  networkId: 'aa'.repeat(32),
-  deploymentEpoch: 'testnet-p30-20261226-v4-pq',
+  networkId: CATALOG.networkId,
+  deploymentEpoch: CATALOG.epoch,
   algorithm: 'ML-DSA-44',
   publicKey: new Uint8Array(PQ_PUBLIC_KEY_BYTES).fill(0x11),
   wrappedPrivateKey: new ArrayBuffer(16),
@@ -69,21 +72,22 @@ describe('PqKeyBadge', () => {
       ledger: 6450123,
       keyId: key.keyId,
       feeStroops: '12345',
-      contractId: 'CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V',
+      contractId: CATALOG.checkout,
     })
-    vi.spyOn(catalogApi, 'authorize').mockResolvedValue({ nonceId: 'n1', signature: 'aa'.repeat(64) } as never)
+    const authSpy = vi.spyOn(catalogApi, 'authorize').mockResolvedValue({ nonceId: 'n1', signature: 'aa'.repeat(64) } as never)
 
     render(<PqKeyBadge />)
     fireEvent.click(await screen.findByRole('button', { name: /ML-DSA-44/i }))
 
     fireEvent.click(await screen.findByRole('button', { name: 'Estimate fee' }))
-    await waitFor(() => expect(simSpy).toHaveBeenCalled())
+    await waitFor(() => expect(simSpy).toHaveBeenCalledWith(walletMock.account, key.publicKey, expect.any(Uint8Array), CATALOG))
     expect((await screen.findAllByText(/12345/)).length).toBeGreaterThan(0)
 
     const verifyBtn = screen.getByRole('button', { name: 'Verify get_pq_key' })
     fireEvent.click(verifyBtn)
     await waitFor(() => expect(readSpy).toHaveBeenCalledTimes(1))
-    expect(await screen.findByText(/Not registered on-chain yet/i)).toBeTruthy()
+    expect(readSpy).toHaveBeenLastCalledWith(key.owner, key.keyId, CATALOG)
+    expect(await screen.findByText(/Not registered on the active catalog contract yet/i)).toBeTruthy()
 
     fireEvent.click(verifyBtn)
     await waitFor(() => expect(readSpy).toHaveBeenCalledTimes(2))
@@ -98,7 +102,10 @@ describe('PqKeyBadge', () => {
     render(<PqKeyBadge />)
     fireEvent.click(await screen.findByRole('button', { name: /ML-DSA-44/i }))
     fireEvent.click(await screen.findByRole('button', { name: 'Register on Testnet' }))
-    await waitFor(() => expect(submitSpy).toHaveBeenCalled())
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith(walletMock, key.publicKey, expect.any(Uint8Array), CATALOG, expect.any(Function))
+      expect(authSpy).toHaveBeenCalledWith(walletMock, 'register_pq_key', key.keyId, expect.objectContaining({ api: '/api/v3/', deployment: CATALOG }))
+    })
     expect(await screen.findByText(/6450123/)).toBeTruthy()
   })
 
@@ -117,5 +124,58 @@ describe('PqKeyBadge', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Verify get_pq_key' }))
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/read fail/i))
+  })
+
+  it('blocks registry actions for legacy v4-pq keys and prompts rotation to the active catalog', async () => {
+    await db.pqKeys.put(makeKey({
+      networkId: ARRANGEMENT_V4_PQ.networkId,
+      deploymentEpoch: ARRANGEMENT_V4_PQ.epoch,
+      registeredOnChain: true,
+    }))
+
+    render(<PqKeyBadge />)
+    fireEvent.click(await screen.findByRole('button', { name: /ML-DSA-44/i }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain(ARRANGEMENT_V4_PQ.checkout.slice(0, 6))
+    expect(alert.textContent).toContain(CATALOG.checkout.slice(0, 6))
+    expect((screen.getByRole('button', { name: 'Estimate fee' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Register on Testnet' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Verify get_pq_key' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Rotate PQ key' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('zeroes the unwrapped seed in finally during self-test even when signing throws', async () => {
+    await db.pqKeys.put(makeKey())
+    const secretSeed = new Uint8Array(32).fill(0x5a)
+    vi.spyOn(pqKeysMod, 'unwrapPqSeed').mockResolvedValueOnce(secretSeed)
+    vi.spyOn(stemproofWasm, 'pqSign').mockImplementationOnce(() => {
+      throw new Error('sign boom')
+    })
+
+    render(<PqKeyBadge />)
+    fireEvent.click(await screen.findByRole('button', { name: /ML-DSA-44/i }))
+    fireEvent.change(screen.getByLabelText('PQ key passphrase'), { target: { value: 'test-passphrase' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Run ML-DSA-44 self-test' }))
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/sign boom/i))
+    expect(Array.from(secretSeed)).toEqual(Array.from({ length: 32 }, () => 0))
+  })
+
+  it('zeroes the generated seed in finally if key wrapping throws', async () => {
+    const generatedSeed = new Uint8Array(32).fill(0x7c)
+    vi.spyOn(crypto, 'getRandomValues').mockImplementationOnce(() => generatedSeed as never)
+    vi.spyOn(stemproofWasm, 'pqKeyFromSeed').mockReturnValueOnce(JSON.stringify({
+      keyId: 'ab'.repeat(32),
+      publicKey: '11'.repeat(PQ_PUBLIC_KEY_BYTES),
+    }))
+    vi.spyOn(pqKeysMod, 'wrapPqSeed').mockRejectedValueOnce(new Error('wrap boom'))
+
+    render(<PqKeyBadge />)
+    fireEvent.click(await screen.findByRole('button', { name: /ML-DSA-44/i }))
+    fireEvent.change(screen.getByLabelText('PQ key passphrase'), { target: { value: 'test-passphrase' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate ML-DSA-44 key' }))
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/wrap boom/i))
+    expect(Array.from(generatedSeed)).toEqual(Array.from({ length: 32 }, () => 0))
   })
 })

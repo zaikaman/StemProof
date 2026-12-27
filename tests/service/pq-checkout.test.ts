@@ -25,10 +25,13 @@ test('normal hybrid grants survive catalog storage, checkout_v4 and offline veri
   const seed = crypto.getRandomValues(new Uint8Array(32))
   const info = JSON.parse(wasm.pqKeyFromSeed(seed)) as { keyId: string; publicKey: string }
   const { keyId } = info
-  const { networkId, checkout, epoch } = ARRANGEMENT_V4_PQ
+  const { networkId, checkout, epoch } = CATALOG
   const pop = wasm.pqPopMessage(Buffer.from(networkId, 'hex'), StrKey.decodeContract(checkout),
     StrKey.decodeEd25519PublicKey(owner), Buffer.from(keyId, 'hex'))
   const walletBindingSig = await wallet.signMessage(formatWalletPqBindText(await pqBindDigestHex(owner, keyId)))
+  const wrongContractBindingSig = await wallet.signMessage(
+    formatWalletPqBindText(await pqBindDigestHex(owner, keyId, ARRANGEMENT_V4_PQ.networkId, ARRANGEMENT_V4_PQ.checkout)),
+  )
   const record = {
     keyId, owner, networkId, deploymentEpoch: epoch, algorithm: 'ML-DSA-44' as const,
     publicKey: new Uint8Array(Buffer.from(info.publicKey, 'hex')),
@@ -66,7 +69,8 @@ test('normal hybrid grants survive catalog storage, checkout_v4 and offline veri
       const listing = rows.find(r => r.grant.source === source.id)!
       validateListing(listing)
       expect(listing.grant.pqKeyId).toBe(keyId)
-      expect(listing.pq!.walletPqBindingSig).not.toBe(walletBindingSig)
+      expect(listing.pq!.walletPqBindingSig).toBe(walletBindingSig)
+      expect(listing.pq!.walletPqBindingSig).not.toBe(wrongContractBindingSig)
       return { ...source, listing }
     }))
     const buyer = Keypair.random()
@@ -123,7 +127,7 @@ test('normal hybrid grants survive catalog storage, checkout_v4 and offline veri
       expect(report.findings.filter((f: { reason: string }) => f.reason === 'PQ_MATCH')).toHaveLength(takes.length)
       expect(report.overall).not.toBe('pass')
       const item = purchase.items[0]!
-      for (const change of [{ pqSig: '00'.repeat(2420) }, { walletPqBindingSig: walletBindingSig },
+      for (const change of [{ pqSig: '00'.repeat(2420) }, { walletPqBindingSig: wrongContractBindingSig },
         { inlinePqIndex: 1 }, { pqSig: undefined }, { pqKeyId: undefined }]) {
         purchase.items[0] = { ...item, ...change } as typeof item
         expect(() => wasm.licenseOrderDigest(enc(purchase))).toThrow()
@@ -133,7 +137,7 @@ test('normal hybrid grants survive catalog storage, checkout_v4 and offline veri
     const listing = sources[0]!.listing
     const { grant, title, artistName, agreement, grantSignature, pq } = listing
     const audio = new Uint8Array(await files[0]!.arrayBuffer())
-    for (const bad of [undefined, { ...pq!, pqSig: '00'.repeat(2420) }, { ...pq!, walletPqBindingSig: walletBindingSig },
+    for (const bad of [undefined, { ...pq!, pqSig: '00'.repeat(2420) }, { ...pq!, walletPqBindingSig: wrongContractBindingSig },
       { ...pq!, publicKey: '00'.repeat(1312) }]) {
       const metadata = { grant, title, artistName, agreement, grantSignature, pq: bad }
       expect(() => validateRecording(metadata, audio, CATALOG)).toThrow()

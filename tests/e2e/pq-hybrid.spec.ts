@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { expect, test } from './offline'
 import { pqKeyFromSeed, pqPopMessage, pqSign, pqVerify } from '../../generated/stemproof.js'
-import { ARRANGEMENT_V4_PQ } from '../../packages/stellar/src/deployment'
+import { CATALOG } from '../../packages/stellar/src/deployment'
 import { mountPqRoutes } from '../../apps/workspace-service/src/workspace.ts'
 import { studioCatalog } from '../setup/dashboard'
 import { workspaceHost } from '../setup/workspaceHost'
@@ -77,8 +77,9 @@ test.describe('CAP-87 hybrid PQ UI', () => {
     await trigger.click()
     const dialog = page.getByRole('dialog', { name: /Post-quantum signing key \(CAP-87\)/i })
     await expect(dialog).toBeVisible()
-    await expect(dialog.getByText(ARRANGEMENT_V4_PQ.checkout.slice(0, 6))).toBeVisible()
-    await expect(dialog.getByText(ARRANGEMENT_V4_PQ.epoch)).toBeVisible()
+    await expect(dialog.getByText(CATALOG.checkout.slice(0, 6)).first()).toBeVisible()
+    await expect(dialog.getByText(CATALOG.epoch)).toBeVisible()
+    await expect(dialog.getByText(/inline in hybrid orders so offline verification works without RPC access/i)).toBeVisible()
     await expect(dialog.getByLabel('PQ key passphrase')).toBeVisible()
     await expect(dialog.getByRole('button', { name: /Generate ML-DSA-44 key/i })).toBeVisible()
     await expect(dialog.getByRole('button', { name: /Close/i })).toBeVisible()
@@ -103,7 +104,7 @@ test.describe('CAP-87 hybrid PQ UI', () => {
       await button('Generate ML-DSA-44 key').click()
       await expect(dialog.getByText(/saved to \/api\/v4\/pq-keys/)).toBeVisible()
       const keys = await db.query('select deployment_epoch from pq_key_bindings')
-      expect(keys.rows).toEqual([{ deployment_epoch: ARRANGEMENT_V4_PQ.epoch }])
+      expect(keys.rows).toEqual([{ deployment_epoch: CATALOG.epoch }])
       await button('Run ML-DSA-44 self-test').click()
       const results = dialog.getByRole('status', { name: 'ML-DSA-44 self-test results' })
       await expect(results.getByText('PQ_MATCH')).toBeVisible()
@@ -116,6 +117,72 @@ test.describe('CAP-87 hybrid PQ UI', () => {
       expect(backup.suggestedFilename()).toMatch(/\.stemproof-pq$/)
       await dialog.getByLabel('Import backup').setInputFiles(await backup.path())
       await expect(dialog.getByText(/Imported 2 encrypted ML-DSA-44/)).toBeVisible()
+    } finally {
+      await db.close()
+    }
+  })
+
+  test('shows mismatch alert and disables registry actions for legacy v4-pq keys', async ({ page }, info) => {
+    test.setTimeout(60_000)
+    const { db, app, sql } = await studioCatalog()
+    mountPqRoutes(app, sql, 'http://localhost')
+    try {
+      await workspaceHost(page, app)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.goto('http://localhost/#studio')
+      await page.getByRole('button', { name: 'Testnet wallet', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible()
+      await page.goto('http://localhost/#publish')
+      const trigger = page.getByRole('button', { name: /Manage ML-DSA-44 post-quantum signing key/i })
+      await trigger.click()
+      const dialog = page.getByRole('dialog', { name: /Post-quantum signing key/ })
+      await dialog.getByLabel('PQ key passphrase').fill(crypto.randomUUID())
+      await dialog.getByRole('button', { name: 'Generate ML-DSA-44 key', exact: true }).click()
+      await expect(dialog.getByText(/saved to \/api\/v4\/pq-keys/)).toBeVisible()
+      await page.evaluate(async () => {
+        const req = indexedDB.open('stemproof-standing')
+        const idb = await new Promise<IDBDatabase>((resolve, reject) => {
+          req.onsuccess = () => resolve(req.result)
+          req.onerror = () => reject(req.error)
+        })
+        const tx = idb.transaction('pqKeys', 'readwrite')
+        const store = tx.objectStore('pqKeys')
+        const rows = await new Promise<Array<Record<string, unknown>>>((resolve, reject) => {
+          const all = store.getAll()
+          all.onsuccess = () => resolve(all.result as Array<Record<string, unknown>>)
+          all.onerror = () => reject(all.error)
+        })
+        for (const row of rows) {
+          row.deploymentEpoch = 'testnet-p30-20261226-v4-pq'
+          row.registeredOnChain = true
+          await new Promise<void>((resolve, reject) => {
+            const put = store.put(row)
+            put.onsuccess = () => resolve()
+            put.onerror = () => reject(put.error)
+          })
+        }
+        idb.close()
+      })
+      await page.reload()
+      await page.goto('http://localhost/#publish')
+      await page.getByRole('button', { name: /Manage ML-DSA-44 post-quantum signing key/i }).click()
+      const reopened = page.getByRole('dialog', { name: /Post-quantum signing key/ })
+      await expect(reopened.getByText('Other deployment')).toBeVisible()
+      await expect(reopened.getByRole('alert')).toContainText(/CC7FIA/)
+      await expect(reopened.getByRole('alert')).toContainText(/CDEJU4/)
+      await expect(reopened.getByRole('button', { name: 'Estimate fee' })).toBeDisabled()
+      await expect(reopened.getByRole('button', { name: 'Register on Testnet' })).toBeDisabled()
+      await expect(reopened.getByRole('button', { name: 'Verify get_pq_key' })).toBeDisabled()
+      await expect(reopened.getByRole('button', { name: 'Rotate PQ key' })).toBeEnabled()
+      for (const [width, height] of [[1440, 900], [390, 844], [320, 740]] as const) {
+        await page.setViewportSize({ width, height })
+        for (const dark of [true, false]) {
+          await page.evaluate(d => document.documentElement.classList.toggle('dark', d), dark)
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+          expect(await reopened.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+          await page.screenshot({ path: info.outputPath(`mismatch-${width}-${dark ? 'dark' : 'light'}.png`) })
+        }
+      }
     } finally {
       await db.close()
     }

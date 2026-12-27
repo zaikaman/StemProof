@@ -5,7 +5,7 @@ import { Keypair, StrKey } from '@stemproof/stellar'
 import { initSync, pqKeyFromSeed, pqPopMessage, pqSign, pqVerify, pqWalletBindMessage } from '@stemproof/generated/stemproof.js'
 
 initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
-import { ARRANGEMENT_V4_PQ } from '../../../../packages/stellar/src/deployment'
+import { CATALOG } from '../../../../packages/stellar/src/deployment'
 import {
   PQ_CTX_EDITION,
   PQ_CTX_POP,
@@ -36,8 +36,8 @@ describe('Studio PQ key helpers & binding parity', () => {
     const tsHash = bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', tsPrefixed)))
     const wasmHash = bytesToHex(
       pqWalletBindMessage(
-        hexToBytes(ARRANGEMENT_V4_PQ.networkId),
-        StrKey.decodeContract(ARRANGEMENT_V4_PQ.checkout),
+        hexToBytes(CATALOG.networkId),
+        StrKey.decodeContract(CATALOG.checkout),
         StrKey.decodeEd25519PublicKey(owner),
         hexToBytes(info.keyId),
       ),
@@ -56,8 +56,8 @@ describe('Studio PQ key helpers & binding parity', () => {
 
     const pk1 = hexToBytes(info1.publicKey)
     const popMsg = pqPopMessage(
-      hexToBytes(ARRANGEMENT_V4_PQ.networkId),
-      StrKey.decodeContract(ARRANGEMENT_V4_PQ.checkout),
+      hexToBytes(CATALOG.networkId),
+      StrKey.decodeContract(CATALOG.checkout),
       StrKey.decodeEd25519PublicKey(owner),
       hexToBytes(info1.keyId),
     )
@@ -68,8 +68,8 @@ describe('Studio PQ key helpers & binding parity', () => {
     const rec = {
       keyId: info1.keyId,
       owner,
-      networkId: ARRANGEMENT_V4_PQ.networkId,
-      deploymentEpoch: ARRANGEMENT_V4_PQ.epoch,
+      networkId: CATALOG.networkId,
+      deploymentEpoch: CATALOG.epoch,
       algorithm: 'ML-DSA-44' as const,
       publicKey: pk1,
       ...wrapped,

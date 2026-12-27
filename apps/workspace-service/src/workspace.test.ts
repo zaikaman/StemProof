@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { TESTNET, ARRANGEMENT, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, complianceProfile, confidentialProfile, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
+import { TESTNET, ARRANGEMENT, CATALOG, ARRANGEMENT_ASSETS, ARRANGEMENT_V4_PQ, ARRANGEMENT_V4_SA, complianceProfile, confidentialProfile, HISTORICAL_ARRANGEMENT as previous } from '../../../packages/stellar/src/deployment.ts'
 
 const mocks = vi.hoisted(() => ({
   apps: [] as Array<{
@@ -18,6 +18,10 @@ const mocks = vi.hoisted(() => ({
   supervisorConfig: vi.fn(() => ({ config: true })),
   readOnChainBudget: vi.fn(),
   readOnChainCampaignInfo: vi.fn(),
+  readOnChainDelegate: vi.fn(),
+  readOnChainPqKey: vi.fn(),
+  pqKeysRoutes: vi.fn((_sql: unknown, _opts: unknown) => ({ fetch: vi.fn() })),
+  smartAccountRoutes: vi.fn((_sql: unknown, _opts: unknown) => ({ fetch: vi.fn() })),
 }))
 
 vi.mock('../../../packages/stellar/src/smartAccountWallet.ts', async (importOriginal) => {
@@ -26,8 +30,18 @@ vi.mock('../../../packages/stellar/src/smartAccountWallet.ts', async (importOrig
     ...original,
     readOnChainBudget: mocks.readOnChainBudget,
     readOnChainCampaignInfo: mocks.readOnChainCampaignInfo,
+    readOnChainDelegate: mocks.readOnChainDelegate,
   }
 })
+vi.mock('../../../packages/stellar/src/pqTx.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../packages/stellar/src/pqTx.ts')>()
+  return {
+    ...original,
+    readOnChainPqKey: mocks.readOnChainPqKey,
+  }
+})
+vi.mock('./pqKeys.ts', () => ({ pqKeysRoutes: mocks.pqKeysRoutes }))
+vi.mock('./smartAccounts.ts', () => ({ smartAccountRoutes: mocks.smartAccountRoutes }))
 
 vi.mock('./catalog.ts', () => ({
   catalog: mocks.catalog,
@@ -422,5 +436,49 @@ describe('workspace service composition', () => {
 
     mocks.readOnChainCampaignInfo.mockResolvedValue(matchingInfo)
     expect(await verifyOnChainSmartAccount('CTEST', { ...expected, expiresAt: 'not-a-date' }, ARRANGEMENT_V4_PQ)).toBe(false)
+  })
+
+  it('mounts /api/v4/pq-keys on CATALOG while keeping /api/v4/smart-accounts on ARRANGEMENT_V4_PQ', async () => {
+    await workspace(sql, storage, 'https://origin.test', signal)
+    expect(mocks.pqKeysRoutes).toHaveBeenCalledTimes(1)
+    const pqOpts = mocks.pqKeysRoutes.mock.calls[0]![1] as {
+      scope: { networkId: string; epoch: string }
+      contractId: string
+      verifyOnChain: (owner: string, keyId: string, expectedHex: string) => Promise<boolean>
+    }
+    expect(pqOpts.contractId).toBe(CATALOG.checkout)
+    expect(pqOpts.scope.epoch).toBe(CATALOG.epoch)
+
+    const owner = 'GAAIUTEIKAZCGII5HL64DBNGLANEQMOX7WZWNBBGARGBW57WXR4WJOIN'
+    const keyId = 'ab'.repeat(32)
+    mocks.readOnChainPqKey.mockResolvedValueOnce('11'.repeat(1312))
+    expect(await pqOpts.verifyOnChain(owner, keyId, '11'.repeat(1312))).toBe(true)
+    expect(mocks.readOnChainPqKey).toHaveBeenLastCalledWith(owner, keyId, CATALOG)
+    mocks.readOnChainPqKey.mockResolvedValueOnce('22'.repeat(1312))
+    expect(await pqOpts.verifyOnChain(owner, keyId, '11'.repeat(1312))).toBe(false)
+    mocks.readOnChainPqKey.mockRejectedValueOnce(new Error('rpc down'))
+    expect(await pqOpts.verifyOnChain(owner, keyId, '11'.repeat(1312))).toBe(false)
+
+    const saOpts = mocks.smartAccountRoutes.mock.calls[0]![1] as {
+      scope: { epoch: string }
+      verifyOnChainAccount: (id: string, expected: unknown) => Promise<boolean>
+      verifyOnChainDelegate: (id: string, pubkey: string, active: boolean) => Promise<boolean>
+    }
+    expect(saOpts.scope.epoch).toBe(ARRANGEMENT_V4_PQ.epoch)
+    mocks.readOnChainBudget.mockResolvedValueOnce(null)
+    mocks.readOnChainCampaignInfo.mockResolvedValueOnce(null)
+    expect(await saOpts.verifyOnChainAccount('CTEST', {
+      asset: ARRANGEMENT_V4_PQ.nativeSac,
+      budgetCap: '10',
+      maxPerOrder: '10',
+      rootPubkeyHex: '04' + 'a'.repeat(128),
+      expiresAt: new Date(1_900_000_000_000).toISOString(),
+      campaignId: '1'.repeat(64),
+      ownerPasskeyId: 'cred',
+    })).toBe(false)
+    mocks.readOnChainDelegate.mockResolvedValueOnce({ active: true })
+    expect(await saOpts.verifyOnChainDelegate('CTEST', '22'.repeat(32), true)).toBe(true)
+    mocks.readOnChainDelegate.mockRejectedValueOnce(new Error('rpc down'))
+    expect(await saOpts.verifyOnChainDelegate('CTEST', '22'.repeat(32), true)).toBe(false)
   })
 })

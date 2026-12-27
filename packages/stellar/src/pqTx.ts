@@ -14,7 +14,7 @@ import {
 } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
 import { orderAsset, payoutTarget } from './assets.ts'
-import { ARRANGEMENT_V4_PQ, confidentialProfile, complianceProfile } from './deployment.ts'
+import { CATALOG, confidentialProfile, complianceProfile } from './deployment.ts'
 import { feePolicyFor } from './feePolicy.ts'
 import { checkNetwork, rpcServer, type Profile } from './network.ts'
 import { PQ_PUBLIC_KEY_BYTES, PQ_SIGNATURE_BYTES } from './pqKeys.ts'
@@ -87,7 +87,7 @@ export function buildRegisterPqKeyOperation(
   owner: string,
   publicKey: Uint8Array,
   popSig: Uint8Array,
-  contractId: string = ARRANGEMENT_V4_PQ.checkout,
+  contractId: string = CATALOG.checkout,
 ): xdr.Operation {
   if (!StrKey.isValidEd25519PublicKey(owner)) {
     throw new Error('Invalid owner Stellar address.')
@@ -112,7 +112,7 @@ export function buildRegisterPqKeyTx(
   owner: string,
   publicKey: Uint8Array,
   popSig: Uint8Array,
-  profile: Profile = ARRANGEMENT_V4_PQ,
+  profile: Profile = CATALOG,
 ) {
   const policy = feePolicyFor(profile.network)
   const op = buildRegisterPqKeyOperation(owner, publicKey, popSig, profile.checkout)
@@ -128,7 +128,7 @@ export function buildRegisterPqKeyTx(
 export async function readOnChainPqKey(
   owner: string,
   keyIdHex: string,
-  profile: Profile = ARRANGEMENT_V4_PQ,
+  profile: Profile = CATALOG,
 ): Promise<string | null> {
   if (!StrKey.isValidEd25519PublicKey(owner)) return null
   if (!/^[a-f0-9]{64}$/i.test(keyIdHex)) return null
@@ -167,7 +167,7 @@ export async function simulateRegisterPqKeyFee(
   owner: string,
   publicKey: Uint8Array,
   popSig: Uint8Array,
-  profile: Profile = ARRANGEMENT_V4_PQ,
+  profile: Profile = CATALOG,
 ): Promise<{ feeStroops: string; assembledXdr: string; txHash: string }> {
   const server = rpcServer(profile)
   await checkNetwork(server, profile)
@@ -196,7 +196,7 @@ export async function submitRegisterPqKey(
   wallet: PayoutWallet,
   publicKey: Uint8Array,
   popSig: Uint8Array,
-  profile: Profile = ARRANGEMENT_V4_PQ,
+  profile: Profile = CATALOG,
   onStatus?: (message: string) => void,
 ): Promise<RegisterPqKeyResult> {
   const owner = wallet.account
@@ -261,7 +261,7 @@ export async function submitRegisterPqKey(
   throw new Error(`Transaction ${txHash} is still pending. Check status before retrying.`)
 }
 
-export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = ARRANGEMENT_V4_PQ, transfer?: Uint8Array, proof?: Uint8Array) {
+export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = CATALOG, transfer?: Uint8Array, proof?: Uint8Array) {
   if (
     p.networkId !== profile.networkId ||
     p.checkout !== profile.checkout ||

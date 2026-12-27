@@ -4,7 +4,7 @@ import { Keypair, StrKey } from '@stellar/stellar-sdk'
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import { initSync, pqKeyFromSeed, pqPopMessage, pqSign, pqWalletBindMessage } from '../../../generated/stemproof.js'
-import { ARRANGEMENT_V4_PQ } from '../../../packages/stellar/src/deployment.ts'
+import { ARRANGEMENT_V4_PQ, CATALOG } from '../../../packages/stellar/src/deployment.ts'
 import { mountAuthNonceRoutes } from '../src/authNonce.ts'
 import { pqKeysRoutes } from '../src/pqKeys.ts'
 
@@ -14,8 +14,8 @@ describe('pqKeys routes (/api/v4/pq-keys)', () => {
   it('validates POST, GET list, GET single, and idempotent PATCH registration', async () => {
     const scope = {
       origin: 'https://stemproof.vercel.app',
-      networkId: ARRANGEMENT_V4_PQ.networkId,
-      epoch: ARRANGEMENT_V4_PQ.epoch,
+      networkId: CATALOG.networkId,
+      epoch: CATALOG.epoch,
     }
     const nonces = new Map<string, {
       wallet: string; action: string; resourceId: string; nonce: string
@@ -56,27 +56,36 @@ describe('pqKeys routes (/api/v4/pq-keys)', () => {
           return [{ id: String(vals[0]) }]
         }
         if (q.startsWith('insert into pq_key_bindings')) {
-          const [owner, networkId, , pqKeyId, pk, bindSig, popSig, reg, tx] = vals
+          const [owner, networkId, epoch, pqKeyId, pk, bindSig, popSig, reg, tx] = vals
           const k = `${networkId}:${owner}:${pqKeyId}`
-          bindings.set(k, {
-            pq_key_id: pqKeyId, algorithm: 'ML-DSA-44', public_key_bytes: pk, wallet_binding_sig: bindSig,
-            pop_sig_bytes: popSig, registered_on_chain: Boolean(reg), register_tx_hash: tx, created_at: new Date(),
-          })
+          const existing = bindings.get(k)
+          if (existing && existing.deployment_epoch === epoch) {
+            existing.registered_on_chain = Boolean(existing.registered_on_chain) || Boolean(reg)
+            existing.register_tx_hash = existing.register_tx_hash ?? tx
+          } else {
+            bindings.set(k, {
+              deployment_epoch: epoch, pq_key_id: pqKeyId, algorithm: 'ML-DSA-44', public_key_bytes: pk,
+              wallet_binding_sig: bindSig, pop_sig_bytes: popSig, registered_on_chain: Boolean(reg),
+              register_tx_hash: tx, created_at: new Date(),
+            })
+          }
           return []
         }
         if (q.includes('from pq_key_bindings') && q.includes('and pq_key_id =')) {
-          const [networkId, owner, pqKeyId] = vals
+          const [networkId, epoch, owner, pqKeyId] = vals
           const row = bindings.get(`${networkId}:${owner}:${pqKeyId}`)
-          return row ? [row] : []
+          return row && row.deployment_epoch === epoch ? [row] : []
         }
         if (q.includes('from pq_key_bindings')) {
-          const [networkId, owner] = vals
-          return [...bindings.entries()].filter(([k]) => k.startsWith(`${networkId}:${owner}:`)).map(([, v]) => v)
+          const [networkId, epoch, owner] = vals
+          return [...bindings.entries()]
+            .filter(([k, v]) => k.startsWith(`${networkId}:${owner}:`) && v.deployment_epoch === epoch)
+            .map(([, v]) => v)
         }
         if (q.startsWith('update pq_key_bindings')) {
-          const [tx, networkId, owner, pqKeyId] = vals
+          const [tx, networkId, epoch, owner, pqKeyId] = vals
           const row = bindings.get(`${networkId}:${owner}:${pqKeyId}`)
-          if (row) {
+          if (row && row.deployment_epoch === epoch) {
             row.registered_on_chain = true
             row.register_tx_hash = row.register_tx_hash ?? tx
           }
@@ -100,7 +109,7 @@ describe('pqKeys routes (/api/v4/pq-keys)', () => {
     }
     app.route('/api/v4/pq-keys', pqKeysRoutes(sql as never, {
       scope,
-      contractId: ARRANGEMENT_V4_PQ.checkout,
+      contractId: CATALOG.checkout,
       verifyOnChain: async (_owner, _kid, _pk, tx) => tx === 'aa'.repeat(32),
     }))
 
@@ -109,9 +118,18 @@ describe('pqKeys routes (/api/v4/pq-keys)', () => {
     const info = JSON.parse(pqKeyFromSeed(seed)) as { keyId: string; publicKey: string }
     const pubkey = Buffer.from(info.publicKey, 'hex')
     const netBytes = Buffer.from(scope.networkId, 'hex')
-    const contractBytes = StrKey.decodeContract(ARRANGEMENT_V4_PQ.checkout)
+    const contractBytes = StrKey.decodeContract(CATALOG.checkout)
     const ownerBytes = StrKey.decodeEd25519PublicKey(wallet.publicKey())
     const kidBytes = Buffer.from(info.keyId, 'hex')
+
+    // Pre-seed a legacy v4-pq binding with the same key ID and verify epoch isolation + reset on re-POST.
+    bindings.set(`${scope.networkId}:${wallet.publicKey()}:${info.keyId}`, {
+      deployment_epoch: ARRANGEMENT_V4_PQ.epoch, pq_key_id: info.keyId, algorithm: 'ML-DSA-44',
+      public_key_bytes: pubkey, wallet_binding_sig: '00'.repeat(64), pop_sig_bytes: Buffer.alloc(2420),
+      registered_on_chain: true, register_tx_hash: 'bb'.repeat(32), created_at: new Date(),
+    })
+    const emptyList = await (await app.request(`/api/v4/pq-keys/${wallet.publicKey()}`)).json() as { keys: unknown[] }
+    expect(emptyList.keys).toHaveLength(0)
 
     const bindMsg = pqWalletBindMessage(netBytes, contractBytes, ownerBytes, kidBytes)
     const walletBindingSig = Buffer.from(wallet.sign(Buffer.from(bindMsg))).toString('hex')
@@ -142,9 +160,10 @@ describe('pqKeys routes (/api/v4/pq-keys)', () => {
 
     const listRes = await app.request(`/api/v4/pq-keys/${wallet.publicKey()}`)
     expect(listRes.status).toBe(200)
-    const listJson = await listRes.json() as { keys: Array<{ pqKeyId: string; registeredOnChain: boolean }> }
+    const listJson = await listRes.json() as { keys: Array<{ pqKeyId: string; registeredOnChain: boolean; registerTxHash: string | null }> }
     expect(listJson.keys[0]?.pqKeyId).toBe(info.keyId)
     expect(listJson.keys[0]?.registeredOnChain).toBe(false)
+    expect(listJson.keys[0]?.registerTxHash).toBeNull()
 
     const singleRes = await app.request(`/api/v4/pq-keys/${wallet.publicKey()}/${info.keyId}`)
     expect(singleRes.status).toBe(200)

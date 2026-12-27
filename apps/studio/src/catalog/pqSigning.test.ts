@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { initSync, pqKeyFromSeed } from '@stemproof/generated/stemproof.js'
-import { ARRANGEMENT_V4_PQ } from '../../../../packages/stellar/src/deployment'
+import { ARRANGEMENT_V4_PQ, CATALOG } from '../../../../packages/stellar/src/deployment'
 import {
   PQ_CTX_EDITION,
   PQ_CTX_PRIVATE_GRANT,
@@ -19,6 +19,7 @@ import {
   listPqKeys,
   pqBindDigestHex,
   signBoundEvidence,
+  signWithActivePqKey,
 } from './pqSigning'
 
 initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
@@ -39,8 +40,8 @@ describe('pqSigning', () => {
     const record: import('../../../../packages/stellar/src/pqKeys').PqKeyRecord = {
       keyId,
       owner: OWNER,
-      networkId: ARRANGEMENT_V4_PQ.networkId,
-      deploymentEpoch: ARRANGEMENT_V4_PQ.epoch,
+      networkId: CATALOG.networkId,
+      deploymentEpoch: CATALOG.epoch,
       algorithm: 'ML-DSA-44',
       publicKey,
       ...wrapped,
@@ -67,11 +68,11 @@ describe('pqSigning', () => {
       record,
       digest,
       PQ_CTX_EDITION,
-      ARRANGEMENT_V4_PQ.checkout,
+      CATALOG.checkout,
       unlock,
     )
     expect(unlock).toHaveBeenCalledWith('this edition')
-    const expectedBind = await pqBindDigestHex(OWNER, keyId, record.networkId, ARRANGEMENT_V4_PQ.checkout)
+    const expectedBind = await pqBindDigestHex(OWNER, keyId, record.networkId, CATALOG.checkout)
     expect(signMessage).toHaveBeenCalledWith(formatWalletPqBindText(expectedBind))
     expect(result.publicKey).toBe(bytesToHex(publicKey))
     expect(result.walletPqBindingSig).toBe('bb'.repeat(64))
@@ -79,8 +80,13 @@ describe('pqSigning', () => {
 
     const wrongWallet = { account: 'GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', signMessage } as unknown as import('@stemproof/stellar').PayoutWallet
     await expect(
-      signBoundEvidence(wrongWallet, record, digest, PQ_CTX_PRIVATE_GRANT, ARRANGEMENT_V4_PQ.checkout, unlock),
+      signBoundEvidence(wrongWallet, record, digest, PQ_CTX_PRIVATE_GRANT, CATALOG.checkout, unlock),
     ).rejects.toThrow('Wallet or signing key changed.')
     expect(unlock).toHaveBeenLastCalledWith('the private license')
+
+    await db.pqKeys.put({ ...record, deploymentEpoch: ARRANGEMENT_V4_PQ.epoch })
+    await expect(
+      signWithActivePqKey(OWNER, hexToBytes(digest), PQ_CTX_EDITION, 'pass-123'),
+    ).rejects.toThrow(/another deployment/)
   })
 })

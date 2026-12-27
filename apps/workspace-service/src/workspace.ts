@@ -149,14 +149,19 @@ export function mountPqRoutes(
     networkId: identity?.networkId ?? ARRANGEMENT_V4_PQ.networkId,
     epoch: ARRANGEMENT_V4_PQ.epoch,
   }
+  const catalogPqScope = {
+    origin,
+    networkId: identity?.networkId ?? CATALOG.networkId,
+    epoch: CATALOG.epoch,
+  }
   mountViewKeys(app, sql, pqScope)
   mountAuthNonceRoutes(app, sql, pqScope, '/api/v4/auth/nonce')
   app.route('/api/v4/pq-keys', pqKeysRoutes(sql, {
-    scope: pqScope,
-    contractId: ARRANGEMENT_V4_PQ.checkout,
+    scope: catalogPqScope,
+    contractId: CATALOG.checkout,
     verifyOnChain: async (owner, keyId, expectedHex) => {
       try {
-        const readback = await readOnChainPqKey(owner, keyId, ARRANGEMENT_V4_PQ)
+        const readback = await readOnChainPqKey(owner, keyId, CATALOG)
         return Boolean(readback && readback === expectedHex)
       } catch {
         return false
