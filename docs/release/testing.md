@@ -1,43 +1,43 @@
 # Testing evidence
 
-## Measured baseline (`21303ac` · 28 December 2026)
+## Measured baseline (`dfefa8d` · 28 December 2026)
 
-On 28 December 2026 [Verify StemProof](https://github.com/zaikaman/StemProof/actions/runs/52203153761) passed 49/49 jobs for [`21303ac`](https://github.com/zaikaman/StemProof/commit/21303acb5b80cef9a5bc088489ffb4f23db8b3f3) and [Deploy](https://github.com/zaikaman/StemProof/actions/runs/52204405045) published it to Heroku and Vercel. These figures come from the hosted quality report for `21303ac` only (separate from the earlier `d21b65a` Phase 12 audit below and the Dec 28 live read-only check).
+On 28 December 2026 [Verify StemProof](https://github.com/zaikaman/StemProof/actions/runs/52303747224) passed 49/49 jobs for [`dfefa8d`](https://github.com/zaikaman/StemProof/commit/dfefa8d7baf85695554263a28249e4ebfe66975a) and [Deploy](https://github.com/zaikaman/StemProof/actions/runs/52305225197) published it to Heroku and Vercel. These figures come from the hosted quality report for `dfefa8d` (alongside the earlier `21303ac` and `d21b65a` CI baselines and the Dec 28 live read-only check).
 
-| Check | `21303ac` (Dec 28) | `d21b65a` (Dec 27) |
-| --- | --- | --- |
-| Rust, Vitest and Chromium | 208, 873, 93 (0 skipped/flaky) | 204, 873, 93 (0 skipped/flaky) |
-| Contract invariants and adversarial parity | 12/12 and 59/59 | 12/12 and 59/59 |
-| Lint and type checks | 703 files, 0 warnings/errors | 676 files, 0 warnings/errors |
-| Native Rust line coverage and WASM exports | 97.88% and 53/53 | 97.80% and 53/53 |
-| Merged TypeScript coverage | Lines 93.82%, stmts 92.74%, branches 85.68%, funcs 95.23% | Lines 93.71%, stmts 92.65%, branches 85.70%, funcs 95.21% |
-| Rust mutation checks | Contracts 315/324; selected 93.54%, `settlement.rs` 42/50 | Contracts 315/324; selected 94.20%, `settlement.rs` 53/61 |
-| TypeScript mutation checks | 1,073/1,079 (5 survived, 1 uncovered) | 1,073/1,079 (5 survived, 1 uncovered) |
+| Check | `dfefa8d` (Dec 28) | `21303ac` (Dec 28) | `d21b65a` (Dec 27) |
+| --- | --- | --- | --- |
+| Rust, Vitest and Chromium | 212, 874, 93 (0 skipped/flaky) | 208, 873, 93 (0 skipped/flaky) | 204, 873, 93 (0 skipped/flaky) |
+| Contract invariants and adversarial parity | 12/12 and 59/59 | 12/12 and 59/59 | 12/12 and 59/59 |
+| Lint and type checks | 704 files, 0 warnings/errors | 703 files, 0 warnings/errors | 676 files, 0 warnings/errors |
+| Native Rust line coverage and WASM exports | 97.95% and 53/53 | 97.88% and 53/53 | 97.80% and 53/53 |
+| Merged TypeScript coverage | Lines 93.82%, stmts 92.75%, branches 85.70%, funcs 95.25% | Lines 93.82%, stmts 92.74%, branches 85.68%, funcs 95.23% | Lines 93.71%, stmts 92.65%, branches 85.70%, funcs 95.21% |
+| Rust mutation checks | Contracts 319/319; selected 523/523 (100.00%), `settlement.rs` 50/50 | Contracts 315/324; selected 93.54%, `settlement.rs` 42/50 | Contracts 315/324; selected 94.20%, `settlement.rs` 53/61 |
+| TypeScript mutation checks | 1,079/1,079 (100.00%) | 1,073/1,079 (5 survived, 1 uncovered) | 1,073/1,079 (5 survived, 1 uncovered) |
 
 **Live read-only check (28 December 2026).** `pnpm verify:testnet` passed 17/17 against live Soroban RPC (unified v4 WASM hash), Horizon (all 13 recorded Testnet transactions and payouts), Heroku `/ready` (HTTP 200), Vercel `/api/v2/capabilities` (HTTP 200) and Vercel `/api/v3/capabilities` (HTTP 200).
 
-**Post-`21303ac` local mutation checks (28 December 2026).** Targeted tests killed all 41 distinguishable survivors across all three gates (4 contract, 31 selected Rust, 6 TypeScript), with 8 proven uncompiled/unreachable/equivalent Rust mutants excluded explicitly in `.cargo/mutants.toml` (0 TypeScript ignores). Affected Rust shards ran locally with `scripts/mutation-rust.ps1 -Profile mutants -Jobs 1`; the full 7-file TypeScript suite ran locally via `pnpm mutation:ts`. Hosted CI numbers above (`21303ac`, run `52203153761`; unchanged in `645aef0`, run `52229714618`) remain separate from these local measurements until CI re-runs on the updated tree.
+**Mutation checks in `dfefa8d` CI (28 December 2026).** Targeted tests killed all 41 distinguishable survivors across all three gates (4 contract, 31 selected Rust, 6 TypeScript), with 8 proven uncompiled/unreachable/equivalent Rust mutants excluded explicitly in `.cargo/mutants.toml` (0 TypeScript ignores). Commit `dfefa8d` ([Verify run `52303747224`](https://github.com/zaikaman/StemProof/actions/runs/52303747224)) confirmed all three mutation gates at 100.00% on GitHub Actions, including the two mutants that had hit transient Windows `LNK1104` during the earlier local run (`zk.rs:109:21` and `identity.rs:21:5`).
 
-| Gate | CI `645aef0` baseline | Local post-fix result | Excluded (`.cargo/mutants.toml`) | Unviable (CI / local) |
+| Gate | CI `645aef0` baseline | CI `dfefa8d` result | Excluded (`.cargo/mutants.toml`) | Unviable (`645aef0` / `dfefa8d`) |
 | --- | --- | --- | ---: | --- |
-| Soroban contracts (`stemproof-checkout`, `stemproof-arrangement-checkout`) | 315/324 (9 missed, 0 timeout) | **318/318 killable caught** (`checkout` 67/67, `arrangement` 251/251; 0 missed, 0 timeout) | 5 | 52 / 53 (1 transient Windows `LNK1104` on `zk.rs:109:21`, caught in CI) |
-| Selected Rust modules (14 files, 18 shards) | 492/526 (93.54%, 34 missed, 0 timeout) | **522/522 killable caught** (8 rerun shards 360/360 + 6 unchanged CI 100% shards 162/162; 0 missed, 0 timeout) | 3 | 43 / 44 (1 transient Windows `LNK1104` on `identity.rs:21:5`, caught in CI) |
-| TypeScript (7 files, `stryker.config.mjs`) | 1,073/1,079 (99.44%, 5 survived, 1 no coverage) | **1,079/1,079 raw (100.00%)** (1,079 killed, 0 timeout, 0 survived, 0 no coverage, 0 ignored) | 0 | 0 / 0 |
+| Soroban contracts (`stemproof-checkout`, `stemproof-arrangement-checkout`) | 315/324 (9 missed, 0 timeout) | **319/319 caught (100.00%)** (`checkout` 67/67, `arrangement` 252/252; 0 missed, 0 timeout) | 5 | 52 / 52 |
+| Selected Rust modules (14 files, 18 shards) | 492/526 (93.54%, 34 missed, 0 timeout) | **523/523 caught (100.00%)** (0 missed, 0 timeout) | 3 | 43 / 43 |
+| TypeScript (7 files, `stryker.config.mjs`) | 1,073/1,079 (99.44%, 5 survived, 1 no coverage) | **1,079/1,079 detected (100.00%)** (1,079 killed, 0 timeout, 0 survived, 0 no coverage, 0 ignored) | 0 | 0 / 0 |
 
-Per-module local selected Rust results (8 rerun modules; `scope.rs` 29/29, `campaign.rs` 27/27, `permissions.rs` 44/44, `agreements.rs` 4/4, `reproduce.rs` 8/8 and `recipe.rs` 50/50 remained unchanged from CI `645aef0`):
+Per-module CI `dfefa8d` selected Rust results (8 previously failing modules; `scope.rs` 29/29, `campaign.rs` 27/27, `permissions.rs` 44/44, `agreements.rs` 4/4, `reproduce.rs` 8/8 and `recipe.rs` 50/50 remained 100.00%):
 
-| Module | CI `645aef0` | Local post-fix | Excluded |
+| Module | CI `645aef0` | CI `dfefa8d` | Excluded |
 | --- | --- | --- | ---: |
 | `crates/verification/src/settlement.rs` | 42/50 | **50/50** (4 unviable) | 0 |
 | `crates/verification/src/transfers.rs` | 24/25 | **25/25** (0 unviable) | 0 |
 | `crates/verification/src/policy.rs` | 142/152 | **152/152** (6 unviable) | 0 |
-| `crates/verification/src/identity.rs` | 21/22 | **21/21** (4 unviable; `21:5` hit `LNK1104` locally, caught in CI) | 0 |
+| `crates/verification/src/identity.rs` | 21/22 | **22/22** (3 unviable) | 0 |
 | `crates/package/src/evidence.rs` | 18/20 | **18/18** (4 unviable) | 2 |
 | `crates/package/src/signatures.rs` | 11/19 | **19/19** (3 unviable) | 0 |
 | `crates/package/src/digest.rs` | 1/4 | **4/4** (11 unviable) | 0 |
 | `crates/audio/src/render.rs` | 71/72 | **71/71** (2 unviable) | 1 |
 
-Per-file local TypeScript results (`pnpm mutation:ts`): `brief.ts` 210/210, `compatibility.ts` 329/329, `editions.ts` 236/236, `payouts.ts` 91/91 (was 88/91), `money.ts` 82/82 (was 79/82), `cut.ts` 45/45, `open.ts` 86/86.
+Per-file CI `dfefa8d` TypeScript results (7 shards): `brief.ts` 210/210, `compatibility.ts` 329/329, `editions.ts` 236/236, `payouts.ts` 91/91 (was 88/91), `money.ts` 82/82 (was 79/82), `cut.ts` 45/45, `open.ts` 86/86.
 
 Disclosed `.cargo/mutants.toml` exclusions (8 total; verified via `-ListOnly` diff against CI with 0 unintended removals):
 

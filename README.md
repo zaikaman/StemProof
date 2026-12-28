@@ -10,7 +10,7 @@ StemProof is a music licensing marketplace, multitrack studio and offline WAV ve
 
 [![Verify StemProof](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml?query=branch%3Amain+is%3Asuccess) · **[Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail) · Stellar Testnet only · [No-wallet demo](#how-to-run) · [Live Testnet check](#engineering-evidence)**
 
-*Measured CI baseline below covers `21303ac` (Dec 28, 2026); Phase 12 audit notes cover `d21b65a` (Dec 27, 2026); live read-only checks ran Dec 28, 2026.*
+*Measured CI baseline below covers `dfefa8d` (Dec 28, 2026); Phase 12 audit notes cover `d21b65a` (Dec 27, 2026); live read-only checks ran Dec 28, 2026.*
 
 [Rubric index](#full-orbit-rubric-index) · [2026 features](#stellar-2026-features) · [Testnet evidence](#stellar-testnet-evidence) · [Engineering evidence](#engineering-evidence) · [Threat model](docs/threats.md) · [Guides](docs/guides/campaign-workflow.md)
 
@@ -226,20 +226,20 @@ Policy & validators --------> Audio | Signatures | Scope | Settlement | Delivery
 
 ## Engineering evidence
 
-### Measured CI results (`21303ac` · Dec 28, 2026)
+### Measured CI results (`dfefa8d` · Dec 28, 2026)
 
-From [Verify StemProof run `52203153761`](https://github.com/zaikaman/StemProof/actions/runs/52203153761) (49/49 jobs; [Deploy `52204405045`](https://github.com/zaikaman/StemProof/actions/runs/52204405045)). Controlled inputs; not an independent audit or mainnet guarantee.
+From [Verify StemProof run `52303747224`](https://github.com/zaikaman/StemProof/actions/runs/52303747224) (49/49 jobs; [Deploy `52305225197`](https://github.com/zaikaman/StemProof/actions/runs/52305225197)). Controlled inputs; not an independent audit or mainnet guarantee.
 
 | Check | Result |
 | --- | --- |
 | Contract invariants | 12/12 passed across both compiled arrangement variants |
-| Test suites | 208 Rust · 873 Vitest · 93 Chromium E2E (0 skipped/flaky) · 53 WASM exports |
+| Test suites | 212 Rust · 874 Vitest · 93 Chromium E2E (0 skipped/flaky) · 53 WASM exports |
 | Parity | 59/59 adversarial cases identical across CLI, WASM and SDK |
-| Offline benchmark | 0 HTTP(S)/WS attempts; 517 ms cold, 185-447 ms warm (5 runs) |
+| Offline benchmark | 0 HTTP(S)/WS attempts; 942 ms first (1,181 ms cold), 291-420 ms warm (5 runs) |
 | Reproducibility | Two Windows builds (opposite Git EOL settings) matched 9 artifacts + both lockfiles |
-| Static & security | Typechecks passed; 0 lint errors/warnings (703 files); dep & secret scans passed |
-| Coverage | Rust lines 97.88% · TS lines 93.82%, branches 85.68%, funcs 95.23%, stmts 92.74% |
-| Mutation | CI (`21303ac`): Contracts 315/324 · Rust 93.54% (`settlement.rs` 42/50) · TS 1,073/1,079. Local post-fix (uncommitted): Contracts 318/318 killable (5 excluded, 53 unviable) · Rust 522/522 killable (3 excluded, 44 unviable; `settlement.rs` 50/50) · TS 1,079/1,079 raw |
+| Static & security | Typechecks passed; 0 lint errors/warnings (704 files); dep & secret scans passed |
+| Coverage | Rust lines 97.95% · TS lines 93.82%, branches 85.70%, funcs 95.25%, stmts 92.75% |
+| Mutation | Contracts 319/319 (5 excluded, 52 unviable) · Rust 523/523 (3 excluded, 43 unviable; `settlement.rs` 50/50) · TS 1,079/1,079 |
 | 16-grant size est. | Local Soroban host sim: 62,620 B (registered keys), 83,612 B (inline keys) |
 
 *Historical Phase 12 baseline (`d21b65a` · Dec 27, 2026, run `52119791953`):* 204 Rust, 873 Vitest, 93 Chromium, `settlement.rs` 53/61, plus UI review of 45 states across 320-1440 px in both themes (no physical screen reader). See [docs/release/testing.md](docs/release/testing.md) and [docs/release/checklist.md](docs/release/checklist.md).
