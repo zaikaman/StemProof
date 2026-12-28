@@ -1185,6 +1185,25 @@ fn settlement_verify_licenses_detail_accepts_live_testnet_x402_delegation() {
         Err("DELEGATION_REVOKED")
     );
 
+    // Active delegate with cap 1 stroop below the external payout (20,000,000 stroops)
+    // must fail closed; ensures self-owned filter (`x.payee != p.payer`) counts external items.
+    let over_cap_json = revoked_policy_json
+        .replace("\"active\":false", "\"active\":true")
+        .replace("\"cap\":\"1000000000\"", "\"cap\":\"19999999\"");
+    assert_ne!(over_cap_json, revoked_policy_json);
+    let over_cap_policy =
+        stemproof_verification::policy::read(over_cap_json.as_bytes(), validators).unwrap();
+    assert_eq!(
+        stemproof_verification::settlement::verify_licenses(
+            &order,
+            tx_hash,
+            &bundle_bytes,
+            &over_cap_policy,
+            validators,
+        ),
+        Err("DELEGATION_CAP_EXCEEDED")
+    );
+
     // Smart account envelope with SourceAccount credentials fails envelope::matches and smart_account_auth.
     let mut source_auth_tx = tx.clone();
     if let TransactionEnvelope::Tx(ref mut v1) = source_auth_tx {

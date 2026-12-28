@@ -24,7 +24,7 @@ On 18 December 2026 the same producer reused three standing grants on [Stellar T
 
 The [v2.1 deployment](deployments.md) at `CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ` settled [25cee317727aa149bd70594d0098123f6ae4e2fa1a2ca34c22e692849c718627](https://stellar.expert/explorer/testnet/tx/25cee317727aa149bd70594d0098123f6ae4e2fa1a2ca34c22e692849c718627) at Testnet ledger 6311881. The payer owned drums. Bass received 3 XLM and keys received 4 XLM. The fee was 177,676 stroops.
 
-See the [rehearsal](../acceptance/marketplace.md) and [walkthrough](../../README.md#work-with-a-new-campaign). Marketplace and Dashboard report catalog data. Studio’s RPC report is provisional until archive verification. Client approval records a decision about a version. Check the signed file against the client’s independently supplied brief.
+See the [rehearsal](../acceptance/marketplace.md) and [walkthrough](../guides/campaign-workflow.md). Marketplace and Dashboard report catalog data. Studio’s RPC report is provisional until archive verification. Client approval records a decision about a version. Check the signed file against the client’s independently supplied brief.
 
 ## December 21 negotiated checkout on Stellar Testnet
 

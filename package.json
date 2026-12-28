@@ -38,7 +38,8 @@
     "test:service": "pwsh -NoProfile -File scripts/test.ps1 -Suite service",
     "test:replay": "pwsh -NoProfile -File scripts/test.ps1 -Suite replay",
     "test:browser": "pwsh -NoProfile -File scripts/test.ps1 -Suite browser",
-    "test:testnet": "pwsh -NoProfile -File scripts/test.ps1 -Suite testnet"
+    "test:testnet": "pwsh -NoProfile -File scripts/test.ps1 -Suite testnet",
+    "verify:testnet": "node scripts/verify-testnet.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",

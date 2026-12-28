@@ -1,5 +1,7 @@
 # Trust boundaries and service keys
 
+See the [STRIDE threat model](../threats.md) for the full guard, test, proof and open-boundary matrix across every component.
+
 ## Offline review inputs
 
 Authenticate the exact kit SHA-256 manifest through a separately verified publisher channel before opening HTML or running code. Obtain the client brief from the client and the policy and validator digest directly from the independent reviewer. Compare full fingerprints, deployment, network and ledger coverage. The co-hosted example files establish only the controlled exercise. Never carry them into personal review. A valid receipt attests transfers under the selected quorum assumptions. It cannot establish deployed code, copyright ownership or clearance.

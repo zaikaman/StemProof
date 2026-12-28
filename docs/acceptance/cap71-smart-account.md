@@ -59,7 +59,7 @@ These older accounts allowed direct delegate transfers. Their historical transac
 | Deploy `CampaignSmartAccount` | `489baff0540bb1a0afc4cd5ed4ef5da9a833bad22f388fa040626b022248d6ac` | Testnet | CLI deploy | `cap: 150000000`, `max_per_order: 120000000`, allows `CDEJU4UD...` |
 | Fund smart account (`20 XLM` native SAC) | `46b70139901db760258fa479380b3a1dd3b51b0dca1db9707604c973ca41e115` | `6448915` | `119974` | Funded for delegated `checkout_v4` |
 | `add_delegate` (real `secp256r1` passkey assertion) | `8736b03faf89cedce40e19371dc2a4b0fd90a270485b1090d17ae751f00b9051` | `6448916` | `83850` | `required_rights_mask: 1`, `require_human_for_private: true` |
-| Delegated **`checkout_v4`** (`10 XLM` standing grant) | `c8051778fb7861d05c1c8d7b7572958f0402ff57100a57f81fb9c7c7fffd766c` | `6448917` | `74993` | `settled` marker `a18d442b...` at ledger `6448917`; `get_budget`: `spent: 100000000 / 150000000` |
+| Delegated **`checkout_v4`** (`10 XLM` standing grant) | `c8051778fb7861d05c1c8d7b7572958f0402ff57100a57f81fb9c7c7fffd766c` | `6448917` | `63616` (max `74993`) | `settled` marker `a18d442b...` at ledger `6448917`; `get_budget`: `spent: 100000000 / 150000000` |
 | Over-cap `8 XLM` `checkout_v4` simulation | Simulation only | `6448917+` | N/A | Rejected: `HostError: Error(Auth, InvalidAction)` |
 | `revoke_delegate` (real `secp256r1` passkey assertion) | `81754284f09d5872eb80fe572fdb6180ec81922c4772413625042027436169c` | `6448919` | `32761` | `active: false` |
 | Post-revoke `1 XLM` `checkout_v4` simulation | Simulation only | `6448919+` | N/A | Rejected: `HostError: Error(Auth, InvalidAction)` |

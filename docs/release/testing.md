@@ -1,18 +1,36 @@
 # Testing evidence
 
+## Measured baseline (`21303ac` · 28 December 2026)
+
+On 28 December 2026 [Verify StemProof](https://github.com/zaikaman/StemProof/actions/runs/52203153761) passed 49/49 jobs for [`21303ac`](https://github.com/zaikaman/StemProof/commit/21303acb5b80cef9a5bc088489ffb4f23db8b3f3) and [Deploy](https://github.com/zaikaman/StemProof/actions/runs/52204405045) published it to Heroku and Vercel. These figures come from the hosted quality report for `21303ac` only (separate from the earlier `d21b65a` Phase 12 audit below and the Dec 28 live read-only check).
+
+| Check | `21303ac` (Dec 28) | `d21b65a` (Dec 27) |
+| --- | --- | --- |
+| Rust, Vitest and Chromium | 208, 873, 93 (0 skipped/flaky) | 204, 873, 93 (0 skipped/flaky) |
+| Contract invariants and adversarial parity | 12/12 and 59/59 | 12/12 and 59/59 |
+| Lint and type checks | 703 files, 0 warnings/errors | 676 files, 0 warnings/errors |
+| Native Rust line coverage and WASM exports | 97.88% and 53/53 | 97.80% and 53/53 |
+| Merged TypeScript coverage | Lines 93.82%, stmts 92.74%, branches 85.68%, funcs 95.23% | Lines 93.71%, stmts 92.65%, branches 85.70%, funcs 95.21% |
+| Rust mutation checks | Contracts 315/324; selected 93.54%, `settlement.rs` 42/50 | Contracts 315/324; selected 94.20%, `settlement.rs` 53/61 |
+| TypeScript mutation checks | 1,073/1,079 (5 survived, 1 uncovered) | 1,073/1,079 (5 survived, 1 uncovered) |
+
+**Live read-only check (28 December 2026).** `pnpm verify:testnet` passed 17/17 against live Soroban RPC (unified v4 WASM hash), Horizon (all 13 recorded Testnet transactions and payouts), Heroku `/ready` (HTTP 200), Vercel `/api/v2/capabilities` (HTTP 200) and Vercel `/api/v3/capabilities` (HTTP 200).
+
+**Post-`21303ac` local scoped `settlement.rs` mutation check (28 December 2026).** Adding an active-delegate cap-exceeded check in `crates/verification/tests/delegation.rs` (`settlement_verify_licenses_detail_accepts_live_testnet_x402_delegation`) and an out-of-range policy check in `crates/verification/tests/internal/zk_statement.rs` (`certified_zk_statement_cannot_be_omitted_or_replaced`) raised scoped `cargo-mutants` on `crates/verification/src/settlement.rs` from `42/50` (84% in `21303ac`) to **`43/50` (86%; 7 missed, 0 timeout, 4 unviable)**, catching both `bind` line 153 (`x.payee != p.payer` -> `==`) and `confidential` line 215 (`!policy.covers(...) || close < valid_from` -> `&&`). The 7 remaining survivors are documented defense-in-depth / unreachable guards:
+
+| Location | Mutation | Why it survives |
+| --- | --- | --- |
+| `settlement.rs:141:9` (`bind`) | `\|\|` -> `&&` | `inclusion::verify_transactions` (`externalize-core/src/inclusion.rs:66`) computes `hash = env.hash(network.id())`, so `env.hash != tx.0` is unreachable; consensus txsets carry unique hashes. |
+| `settlement.rs:216:9` (`confidential`) | `\|\|` -> `&&` | Parses as `!covers \|\| (close < valid_from && close >= valid_until)`. Killing requires `close < valid_from` while `envelope::matches_payload` passes, which is blocked by `envelope.rs:213` (`x.valid_from.0 <= close`). |
+| `settlement.rs:215:18` (`confidential`) | `<` -> `==` | Defense-in-depth duplicate of `envelope::matches_payload` (`x.valid_from.0 <= close`). |
+| `settlement.rs:215:18` (`confidential`) | `<` -> `<=` | Only distinguishable if a certified tx has `ledger.close_time() == valid_from`; published fixtures have `valid_from < close`. |
+| `settlement.rs:229:9` (`confidential`) | `\|\|` -> `&&` | Same unreachable `env.hash != tx` guard as `bind` line 141 (`inclusion::verify_transactions` guarantees equality). |
+| `settlement.rs:230:9` (`confidential`) | `\|\|` -> `&&` | Parses as `hits.next().is_some() \|\| (env.hash != tx && !matches_payload)`. Because `env.hash == tx` by construction, `return_value` and `events` checks still pin the invocation. |
+| `settlement.rs:243:9` (`confidential`) | `\|\|` -> `&&` | Killing requires `return_value != digest` while `envelope::matches_payload` and `events == expected` pass, which cannot occur on an authentic ledger proof for the pinned contract. |
+
 ## Phase 12 results
 
-On 27 December 2026 [Verify](https://github.com/zaikaman/StemProof/actions/runs/52119791953) passed 49 jobs for [d21b65a](https://github.com/zaikaman/StemProof/commit/d21b65a41b83940e58c58c166c858a09bd6cf592). Download the run’s `stemproof-quality-<commit>` artifact and compare the revision in `report.json` with the [release audit](checklist.md). These figures come from the hosted report.
-
-| Check | Result |
-| --- | --- |
-| Rust, Vitest and Chromium | 204, 873 and 93 passed respectively. No skipped or flaky browser cases |
-| Contract invariants and adversarial parity | 12/12 and 59/59 |
-| Lint and type checks | 676 files, zero lint warnings or errors. Root and workspace types passed |
-| Native Rust line coverage and WASM exports exercised | 97.80% and 53/53 |
-| Merged TypeScript coverage | Lines 93.71%, statements 92.65%, branches 85.70%, functions 95.21% |
-| Rust mutation checks | Contracts 315/324 caught (97.22%). Selected modules 94.20%, including settlement 53/61 |
-| TypeScript mutation checks | 1,073/1,079 detected (99.44%). Five survived and one lacked coverage |
+On 27 December 2026 [Verify](https://github.com/zaikaman/StemProof/actions/runs/52119791953) passed 49 jobs for [`d21b65a`](https://github.com/zaikaman/StemProof/commit/d21b65a41b83940e58c58c166c858a09bd6cf592). Download the run's `stemproof-quality-<commit>` artifact and compare the revision in `report.json` with the [release audit](checklist.md).
 
 All configured thresholds passed. Surviving mutations remain a limitation. The historical survivor analysis below applies to its own revision.
 
@@ -22,7 +40,7 @@ The [verified baseline at `32f69ce`](https://github.com/zaikaman/StemProof/actio
 
 22 December 2026. Measured from the main working tree on Windows x64 with Node 24.11.1, pnpm 10.22.0 and Rust 1.93.0. CI jobs run the same suites on Windows and Linux through [Verify StemProof](../../.github/workflows/verify.yml).
 
-> The figures below are a dated quality report, not the latest run totals. Check the [successful main workflow runs](../../README.md#tests-and-reproducibility) for the commit currently being reviewed.
+> The figures below are a dated quality report, not the latest run totals. Check the [engineering evidence section](../../README.md#engineering-evidence) and [successful main workflow runs](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml?query=branch%3Amain+is%3Asuccess) for the commit currently being reviewed.
 
 ## Commands
 

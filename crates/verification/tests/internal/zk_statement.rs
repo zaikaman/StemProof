@@ -54,6 +54,27 @@ fn certified_zk_statement_cannot_be_omitted_or_replaced() {
     };
     assert!(verify(&order, Some(statement), &expected).is_some());
     assert!(verify(&order, None, &expected).is_none());
+    let mut expired_policy_json: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../../../../fixtures/compliance/policy.json"
+    ))
+    .unwrap();
+    expired_policy_json["lastLedger"] = serde_json::json!(proof.ledger().sequence() - 1);
+    let expired_policy = policy::read(
+        &serde_json::to_vec(&expired_policy_json).unwrap(),
+        validators,
+    )
+    .unwrap();
+    assert!(
+        confidential(
+            &order,
+            receipt.proof,
+            receipt.transfer,
+            Some(statement),
+            &expected,
+            (&expired_policy, validators),
+        )
+        .is_none()
+    );
     let mut swapped = expected.clone();
     swapped.swap(0, 1);
     assert!(verify(&order, Some(statement), &swapped).is_none());

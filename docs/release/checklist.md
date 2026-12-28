@@ -1,6 +1,14 @@
-# Phase 12 · Full Orbit audit · 27 December 2026
+# Current release status (`21303ac` · 28 December 2026)
 
-**Verified release.** On 27 December 2026 all 49 jobs in [Verify](https://github.com/zaikaman/StemProof/actions/runs/52119791953) passed for [d21b65a](https://github.com/zaikaman/StemProof/commit/d21b65a41b83940e58c58c166c858a09bd6cf592) on public main. [Deploy](https://github.com/zaikaman/StemProof/actions/runs/52120765665) released the same revision to Heroku and Vercel. A fresh clone ran the demo before dependency installation. Independent Windows builds matched all eleven SHA-256 entries with opposite Git line-ending settings. The working tree was clean and local main matched origin/main.
+On 28 December 2026 [Verify StemProof](https://github.com/zaikaman/StemProof/actions/runs/52203153761) passed 49/49 jobs for [`21303ac`](https://github.com/zaikaman/StemProof/commit/21303acb5b80cef9a5bc088489ffb4f23db8b3f3) and [Deploy](https://github.com/zaikaman/StemProof/actions/runs/52204405045) released it to Heroku and Vercel. See [testing.md](testing.md#measured-baseline-21303ac--28-december-2026) for exact `21303ac` metrics (`208` Rust, `873` Vitest, `93` Chromium, `settlement.rs` `42/50`). On 28 December 2026, read-only `pnpm verify:testnet` passed 17/17 against live Soroban RPC (unified v4 WASM hash), Horizon (all 13 recorded Testnet transactions and payouts), Heroku `/ready`, Vercel `/api/v2/capabilities` and Vercel `/api/v3/capabilities`.
+
+The Phase 12 audit section immediately below records the earlier `d21b65a` baseline from 27 December 2026 (`settlement.rs` `53/61`, 45 sampled UI states, live recovery/3-slot runs). Keep each commit's checks separate.
+
+---
+
+# Phase 12 · Full Orbit audit · 27 December 2026 (`d21b65a`)
+
+**Verified release (`d21b65a`).** On 27 December 2026 all 49 jobs in [Verify](https://github.com/zaikaman/StemProof/actions/runs/52119791953) passed for [d21b65a](https://github.com/zaikaman/StemProof/commit/d21b65a41b83940e58c58c166c858a09bd6cf592) on public main. [Deploy](https://github.com/zaikaman/StemProof/actions/runs/52120765665) released the same revision to Heroku and Vercel. A fresh clone ran the demo before dependency installation. Independent Windows builds matched all eleven SHA-256 entries with opposite Git line-ending settings. The working tree was clean and local main matched origin/main.
 
 **Production checks.** The backend returned HTTP 200 from `/ready`. Both [base](https://stemproof.vercel.app/api/v2/capabilities) and [arrangement](https://stemproof.vercel.app/api/v3/capabilities) profiles reported read, publish, checkout and recovery ready. All eight [developer examples](https://stemproof.vercel.app/#developers) returned their expected reasons. Changing the campaign produced `CAMPAIGN_MISMATCH` while settlement passed. The page fit 320 and 1440 px. The downloaded verifier, offline Studio and Windows CLI matched the hosted build manifest. These checks made no purchases. The live Testnet rehearsals below used isolated local services.
 

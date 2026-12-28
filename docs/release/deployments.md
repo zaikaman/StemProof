@@ -32,4 +32,4 @@ Run ./scripts/build-contract.ps1 -Check and compare the resulting hash. Recheck 
 
 The collector supplies evidence. The offline verifier checks that evidence under the reviewer’s policy and validator set. The Testnet quorum depends on one organization. A matching signature identifies the key used to authorize a grant and cannot establish copyright ownership. A review link grants access to its holder and comments use self-reported names.
 
-Use the [Marketplace, Studio and Dashboard walkthrough](../../README.md#work-with-a-new-campaign) and [client handoff](../../README.md#share-a-client-review) to check this deployment. Compare the [transaction records](transactions.md) for the three-payment historical example and the two-payment self-owned example.
+Use the [Marketplace, Studio and Dashboard walkthrough](../guides/campaign-workflow.md) and [client handoff](../guides/commercial-editions.md#share-a-client-review) to check this deployment. Compare the [transaction records](transactions.md) for the three-payment historical example and the two-payment self-owned example.
