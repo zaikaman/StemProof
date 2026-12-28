@@ -8,7 +8,7 @@ StemProof is a music licensing marketplace and multitrack studio for producers, 
 
 [![Two vinyl masters and a shared 15-second waveform in StemProof. Play either master, inspect the receipt or check both licenses.](docs/demo/northstar-listen.png)](https://stemproof.vercel.app/#listen)
 
-**[Stellar Hacks · Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail) · Stellar Testnet · [49/49 CI jobs passed](https://github.com/zaikaman/StemProof/actions/runs/52119791953) · [Deployed build](https://github.com/zaikaman/StemProof/actions/runs/52120765665) · [No-wallet demo](#how-to-run)**
+**[Stellar Hacks · Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail) · Stellar Testnet · [49/49 CI jobs passed](https://github.com/zaikaman/StemProof/actions/runs/52203153761) · [Deployed build](https://github.com/zaikaman/StemProof/actions/runs/52204405045) · [No-wallet demo](#how-to-run)**
 
 [Product evidence](#what-you-can-verify) · [2026 features](#stellar-2026-features) · [ZK proof walkthrough](#private-campaign-compliance) · [Testnet contracts](#stellar-testnet-evidence) · [Test results](#engineering-evidence) · [Trust model](#trust-assumptions)
 
@@ -53,9 +53,9 @@ The [three-slot checkout](contracts/checkout/src/settle.rs) settles all transfer
 | Can a producer find a similar sound without uploading the reference? | [CLAP audio matching and Supervisor](#what-changes-for-a-producer) | The browser compares 512-value embeddings locally. Rights checks still govern edits and checkout. |
 | Can a musician add a post-quantum signature? | [Hybrid grant](#eight-checks-you-can-run-without-a-wallet) · [Testnet purchase](#what-ran-on-stellar) | Ed25519 and ML-DSA-44 signatures bind the grant to the wallet. The buyer’s edition has a separate signature check. |
 | Can the client check sensitive terms? | [Replay the same redacted receipt with two commitments](#private-campaign-compliance) | The Groth16 proof passes with the original brief commitment and fails with a different one. This experiment covers one encrypted payment. |
-| Do the different verifiers agree? | [Tests and reproducibility](#tests-and-reproducibility) · [Hosted run](https://github.com/zaikaman/StemProof/actions/runs/52119791953) | CLI, WASM and SDK reports matched in 59/59 adversarial cases. All 12 settlement invariants passed. |
+| Do the different verifiers agree? | [Tests and reproducibility](#tests-and-reproducibility) · [Hosted run](https://github.com/zaikaman/StemProof/actions/runs/52203153761) | CLI, WASM and SDK reports matched in 59/59 adversarial cases. All 12 settlement invariants passed. |
 
-**Release scope.** [Source d21b65a](https://github.com/zaikaman/StemProof/commit/d21b65a41b83940e58c58c166c858a09bd6cf592) passed [49 verification jobs](https://github.com/zaikaman/StemProof/actions/runs/52119791953) and [deployed to production](https://github.com/zaikaman/StemProof/actions/runs/52120765665) on December 27, 2026. **Stellar Testnet only.** The packaged demo replays archived purchases. The December 27 recovery and three-slot purchases used isolated services and project wallets. No real customer files or adoption figures are presented.
+**Release scope.** [Source 21303ac](https://github.com/zaikaman/StemProof/commit/21303acb5b80cef9a5bc088489ffb4f23db8b3f3) passed [49 verification jobs](https://github.com/zaikaman/StemProof/actions/runs/52203153761) and [deployed to production](https://github.com/zaikaman/StemProof/actions/runs/52204405045) on December 28, 2026. **Stellar Testnet only.** The packaged demo replays archived purchases. The December 27 recovery and three-slot purchases used isolated services and project wallets. No real customer files or adoption figures are presented.
 
 [2026 features](#stellar-2026-features) · [Stellar transactions and contracts](#stellar-testnet-evidence) · [Offline checks](#offline-rehearsal) · [Build from source](#build-from-a-clean-clone) · [SDK and webhooks](#developer-platform) · [Production workflow](#work-with-a-new-campaign) · [Client handoff](#deliver-a-specific-commercial-edition) · [Architecture](#architecture) · [Trust assumptions](#trust-assumptions) · [Tests](#tests-and-reproducibility)
 
@@ -262,24 +262,24 @@ Use each purchase’s own policy. The [contract build](scripts/build-contract.ps
 
 [Latest successful main runs](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml?query=branch%3Amain+is%3Asuccess) · [Architecture](#architecture) · [Trust assumptions](#trust-assumptions) · [Reproduce the checks](CONTRIBUTING.md)
 
-### Measured results for d21b65a
+### Measured results for 21303ac
 
-The [hosted verification run](https://github.com/zaikaman/StemProof/actions/runs/52119791953) covers [d21b65a](https://github.com/zaikaman/StemProof/commit/d21b65a41b83940e58c58c166c858a09bd6cf592). See the [test report](docs/release/testing.md) and [production checks](docs/release/checklist.md). These results describe that build and its fixtures. They are not a guarantee for later commits or other hardware.
+The [hosted verification run](https://github.com/zaikaman/StemProof/actions/runs/52203153761) covers [21303ac](https://github.com/zaikaman/StemProof/commit/21303acb5b80cef9a5bc088489ffb4f23db8b3f3). See the [test report](docs/release/testing.md) and [production checks](docs/release/checklist.md) for the earlier [d21b65a](https://github.com/zaikaman/StemProof/commit/d21b65a41b83940e58c58c166c858a09bd6cf592) Phase 12 baseline. The results below describe `21303ac` and its fixtures. They are not a guarantee for later commits or other hardware.
 
 | Check | Recorded result |
 | --- | --- |
 | Contract behavior | 12/12 invariants. Both compiled arrangement variants tested for exact transfer authorization, settlement, rollback, replay and private permissions. |
-| Correctness | 204 Rust tests, 873 Vitest cases, 93 Chromium journeys with zero skipped or flaky cases. All 53 public WASM exports exercised. |
+| Correctness | 208 Rust tests, 873 Vitest cases, 93 Chromium journeys with zero skipped or flaky cases. All 53 public WASM exports exercised. |
 | Cross-platform agreement | All 59 adversarial cases produced matching CLI, WASM and SDK reports. |
-| Offline benchmark | Zero HTTP(S) and WebSocket attempts. First check 495 ms. Five warm checks ranged from 144 to 250 ms. |
+| Offline benchmark | Zero HTTP(S) and WebSocket attempts. First check 517 ms. Five warm checks ranged from 185 to 447 ms. |
 | Reproducibility | Two independent Windows builds with opposite Git line-ending settings matched all nine artifacts and both lockfiles. |
-| Static checks and dependencies | Root and workspace types passed. Lint found zero warnings or errors across 676 files. Dependency and secret scans passed. |
-| Coverage | Native Rust lines 97.80%. Merged TypeScript lines 93.71%, branches 85.70%, functions 95.21%, statements 92.65%. |
-| Mutation testing | Contracts caught 315/324 viable mutations. Selected Rust modules caught 94.20%, including settlement 53/61. TypeScript detected 1,073/1,079. Five TypeScript mutations survived and one lacked coverage. |
+| Static checks and dependencies | Root and workspace types passed. Lint found zero warnings or errors across 703 files. Dependency and secret scans passed. |
+| Coverage | Native Rust lines 97.88%. Merged TypeScript lines 93.82%, branches 85.68%, functions 95.23%, statements 92.74%. |
+| Mutation testing | Contracts caught 315/324 viable mutations. Selected Rust modules caught 93.54%, including settlement 42/50. TypeScript detected 1,073/1,079. Five TypeScript mutations survived and one lacked coverage. |
 
 **Capacity and costs.** At 16 grants, the local Soroban host estimated 62,620 transaction bytes for registered keys and 83,612 for inline keys. This used a test asset and simulated authorization. These estimates describe checkout size. See the [Testnet receipts](#recovery-and-delivery-on-december-27) for fees actually paid. Run `node scripts/checkout-costs.mjs` after building for the resource report.
 
-**Production checks.** After deployment, the backend returned 200 for [stemproof-backend-aeb5366dd044.herokuapp.com/ready](https://stemproof-backend-aeb5366dd044.herokuapp.com/ready). The [base](https://stemproof.vercel.app/api/v2/capabilities) and [arrangement](https://stemproof.vercel.app/api/v3/capabilities) endpoints reported read, publish, checkout and recovery ready. All eight developer examples returned the expected reasons. Changing the campaign failed scope while settlement passed. The page fit 320 and 1440 px widths. The live verifier, offline Studio and Windows CLI downloads matched the hosted build manifest. The full 93-case browser suite ran on the built application. The separate UI review sampled 45 states at 320, 390, 768 and 1440 px in both themes, including keyboard focus and status labels. No physical screen reader was used.
+**Production checks (d21b65a).** After the December 27 deployment, the backend returned 200 for [stemproof-backend-aeb5366dd044.herokuapp.com/ready](https://stemproof-backend-aeb5366dd044.herokuapp.com/ready). The [base](https://stemproof.vercel.app/api/v2/capabilities) and [arrangement](https://stemproof.vercel.app/api/v3/capabilities) endpoints reported read, publish, checkout and recovery ready. All eight developer examples returned the expected reasons. Changing the campaign failed scope while settlement passed. The page fit 320 and 1440 px widths. The live verifier, offline Studio and Windows CLI downloads matched the hosted build manifest. The full 93-case browser suite ran on the built application. The separate UI review sampled 45 states at 320, 390, 768 and 1440 px in both themes, including keyboard focus and status labels. No physical screen reader was used.
 
 **Scope of these results.** The project team ran these functional checks on controlled inputs. Mainnet readiness and independent security review remain outside their scope.
 
@@ -291,7 +291,7 @@ The [hosted verification run](https://github.com/zaikaman/StemProof/actions/runs
 | Audio reproduction and tamper detection | [Audio verification](crates/verification/src/reproduce.rs), [mix renderer](crates/audio/src/render.rs), [recipe](crates/audio/src/recipe.rs) | [Verification gaps](crates/verification/tests/gaps.rs), [audio gaps](crates/audio/tests/gaps.rs), [tamper cases](tests/parity/tampered.test.ts) | `verification-matrix.json` |
 | Evidence, signatures and package integrity | [Evidence parser](crates/package/src/evidence.rs), [signatures](crates/package/src/signatures.rs), [digests](crates/package/src/digest.rs), [agreements](crates/verification/src/agreements.rs) | [Package coverage](crates/package/tests/coverage.rs), [package limits](crates/package/tests/limits.rs), [identity](crates/verification/tests/identity.rs) | `stemproof-mutation-<sha>` |
 | Atomic checkout and three payouts | [Checkout contract](contracts/checkout/src/lib.rs), [settlement](contracts/checkout/src/settle.rs) | [Atomicity](contracts/checkout/src/test_atomicity.rs), [compiled arrangement contracts](contracts/arrangement/src/test.rs) | `contract-invariants.json`, [Testnet transactions](docs/release/transactions.md) |
-| Reproducible builds and browser journeys | [Verify workflow](.github/workflows/verify.yml), [quality harness](scripts/quality.mjs) | [Quality tests](scripts/quality.test.mjs), [browser journeys](tests/e2e) | [Verified Phase 12 build](https://github.com/zaikaman/StemProof/actions/runs/52119791953), `report.json` |
+| Reproducible builds and browser journeys | [Verify workflow](.github/workflows/verify.yml), [quality harness](scripts/quality.mjs) | [Quality tests](scripts/quality.test.mjs), [browser journeys](tests/e2e) | [Verified build 21303ac](https://github.com/zaikaman/StemProof/actions/runs/52203153761), `report.json` |
 | Mutation gates on critical logic | [Mutation merger](scripts/mutation-merge.mjs), [Stryker config](stryker.config.mjs) | [Merge tests](scripts/mutation-merge.test.mjs) | `stemproof-mutation-<sha>` |
 
 For newer revisions, match the run SHA to your checkout. The **quality-report** summary shows compiled contract checks and separate mutation results for contracts, selected Rust modules and Studio. It checks whether independent Windows jobs with opposite Git line-ending settings produced identical bytes and whether the downloaded `stemproof-build` artifact matches the manifest for all nine outputs and both lockfiles.
