@@ -36,7 +36,7 @@ The comparison replays two **historical Stellar Testnet** purchases from Dec 18,
 | Editor | Which WAV belongs in Winter? | Offline per-file verdicts + JSON/PDF reports |
 | Developer | Should this asset enter the queue? | Offline WASM SDK (`@stemproof/verify`) + HMAC webhooks |
 
-**Release scope.** Testnet only; packaged demo replays Dec 18 purchases; Dec 27 live runs used isolated services/project wallets. CI: `21303ac` (Dec 28); Phase 12 audit: `d21b65a` (Dec 27); `pnpm verify:testnet`: Dec 28. No customer files or adoption claims.
+**Release scope.** Testnet only; packaged demo replays Dec 18 purchases; Dec 27 live runs used isolated services/project wallets. CI: `dfefa8d` (Dec 28); Phase 12 audit: `d21b65a` (Dec 27); `pnpm verify:testnet`: Dec 28. No customer files or adoption claims.
 
 ## How to Run
 
@@ -243,18 +243,18 @@ Policy & validators --------> Audio | Signatures | Scope | Settlement | Delivery
 
 ## Engineering Evidence & Reproducibility
 
-Results: CI [`52203153761`](https://github.com/zaikaman/StemProof/actions/runs/52203153761), [`21303ac`](https://github.com/zaikaman/StemProof/commit/21303acb5b80cef9a5bc088489ffb4f23db8b3f3) (Dec 28; controlled inputs, not an audit or mainnet guarantee):
+Results: CI [`52303747224`](https://github.com/zaikaman/StemProof/actions/runs/52303747224), [`dfefa8d`](https://github.com/zaikaman/StemProof/commit/dfefa8d7baf85695554263a28249e4ebfe66975a) (Dec 28; controlled inputs, not an audit or mainnet guarantee):
 
 | Check | Result |
 | --- | --- |
 | Contract invariants | 12/12 passed across both compiled arrangement variants |
-| Suites | 208 Rust · 873 Vitest · 93 Chromium E2E (0 skipped/flaky) · 53 WASM exports |
+| Suites | 212 Rust · 874 Vitest · 93 Chromium E2E (0 skipped/flaky) · 53 WASM exports |
 | Parity | 59/59 adversarial cases identical across CLI, WASM and SDK |
-| Offline benchmark | 0 HTTP(S)/WS attempts; 517 ms cold, 185-447 ms warm (5 runs) |
+| Offline benchmark | 0 HTTP(S)/WS attempts; 942 ms first (1,181 ms cold), 291-420 ms warm (5 runs) |
 | Reproducibility | Two Windows builds (opposite Git EOL settings) matched 9 artifacts + both lockfiles |
-| Static & security | Typechecks passed; 0 lint errors/warnings (703 files); dep & secret scans passed |
-| Coverage | Rust lines 97.88% · TS lines 93.82%, branches 85.68%, funcs 95.23%, stmts 92.74% |
-| Mutation | CI (`21303ac`): Contracts 315/324 · Rust 93.54% (`settlement.rs` 42/50) · TS 1,073/1,079. Local post-fix (uncommitted): Contracts 318/318 killable (5 excluded, 53 unviable) · Rust 522/522 killable (3 excluded, 44 unviable; `settlement.rs` 50/50) · TS 1,079/1,079 raw |
+| Static & security | Typechecks passed; 0 lint errors/warnings (704 files); dep & secret scans passed |
+| Coverage | Rust lines 97.95% · TS lines 93.82%, branches 85.70%, funcs 95.25%, stmts 92.75% |
+| Mutation | Contracts 319/319 (5 excluded, 52 unviable) · Rust 523/523 (3 excluded, 43 unviable; `settlement.rs` 50/50) · TS 1,079/1,079 |
 | 16-grant size est. | Local Soroban host sim: 62,620 B (registered keys), 83,612 B (inline keys) |
 
 **Live checks (Dec 28).** `pnpm verify:testnet` passed **17/17**: v4 WASM hash (Soroban RPC), 13 Testnet txs/payouts (Horizon), [Heroku `/ready`](https://stemproof-backend-aeb5366dd044.herokuapp.com/ready), [`/api/v2/capabilities`](https://stemproof.vercel.app/api/v2/capabilities) & [`/api/v3/capabilities`](https://stemproof.vercel.app/api/v3/capabilities) (200). Phase 12 (`d21b65a`, Dec 27): 204 Rust, `settlement.rs` 53/61, 45 UI states at 320-1440 px (both themes, no physical screen reader).
