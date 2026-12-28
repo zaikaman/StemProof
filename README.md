@@ -4,7 +4,7 @@
 
 StemProof is a music licensing marketplace and multitrack studio for producers, musicians and editors. A producer licenses the individual recordings in a mix and pays the musicians in one Stellar transaction. The editor gets a WAV that can be checked against the client’s brief offline. StemProof verifies the audio, signatures, payment and campaign rights separately, so the editor can explain *why* a file failed and send the right evidence with the right cut.
 
-[**Play the two masters**](https://stemproof.vercel.app/#listen) · [Run locally](#how-to-run) · [Open Studio](https://stemproof.vercel.app/#studio) · [Verify a WAV](https://stemproof.vercel.app/#verify) · [Try the proof examples](https://stemproof.vercel.app/#developers)
+[**Play the two masters**](https://stemproof.vercel.app/#listen) · [Watch the demo video](https://www.youtube.com/watch?v=44S3AZdOjFk) · [Run locally](#how-to-run) · [Open Studio](https://stemproof.vercel.app/#studio) · [Verify a WAV](https://stemproof.vercel.app/#verify) · [Try the proof examples](https://stemproof.vercel.app/#developers)
 
 [![Two vinyl masters and a shared 15-second waveform in StemProof. Play either master, inspect the receipt or check both licenses.](docs/demo/northstar-listen.png)](https://stemproof.vercel.app/#listen)
 
