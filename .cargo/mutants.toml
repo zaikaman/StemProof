@@ -12,3 +12,26 @@ copy_vcs = false
 gitignore = true
 minimum_test_timeout = 30
 timeout_multiplier = 4.0
+# Only proven uncompiled, unreachable or mathematically equivalent mutants are excluded.
+# Every exclusion below is disclosed in docs/release/testing.md.
+exclude_re = [
+  # Uncompiled under `stemproof-arrangement-checkout --features v4` (and `cfg(test)`):
+  # both functions live under `#[cfg(not(any(test, feature = "v4")))]`.
+  '^contracts/arrangement/src/lib\.rs:68:9: replace Checkout::__constructor -> Result<\(\), Error> with Ok\(\(\)\)$',
+  '^contracts/arrangement/src/hash\.rs:15:5: replace payer_bytes -> Result<BytesN<32>, Error> with Ok\(Default::default\(\)\)$',
+  # Proven equivalent invariant: `!self_owned` requires `min_price >= 1` and `price >= min_price >= 1`,
+  # and checked addition rejects overflow before this guard, so `paid_count == 0 <=> total == 0`.
+  '^contracts/arrangement/src/validate\.rs:55:24: replace \|\| with && in items$',
+  '^contracts/checkout/src/validate\.rs:44:24: replace \|\| with && in items$',
+  # Proven equivalent: `validate_vk` discards the boolean return (`let _ = bn.pairing_check(...)`);
+  # the Soroban host validates canonical Fq2, on-curve, and G2 subgroup membership identically,
+  # and BN254 G1 has cofactor 1 so `alpha` and `-alpha` behave identically for abort/return/state.
+  '^contracts/arrangement/src/zk\.rs:78:21: delete - in validate_vk$',
+  # Proven unreachable defense-in-depth: `26 + RECORD (131072) + 3 * MONO (11520000) + PROOF (20971520)`
+  # equals `55662618`, which is strictly less than `LIMIT` (`EVIDENCE = 62914560`).
+  "^crates/package/src/evidence\\.rs:49:16: replace > with (==|>=) in Evidence<'a>::encode$",
+  # Proven equivalent: when `min_len == tail_start`, `expected_pcm[tail_start..min_len]` is empty
+  # (0 iterations), `frame_sample` is pure and safe for `frame <= r.frames` (`Recipe::validate`
+  # enforces `end <= r.frames`), and execution returns the identical `MixMismatch::Sample`.
+  '^crates/audio/src/render\.rs:140:20: replace > with >= in verify_mix$',
+]

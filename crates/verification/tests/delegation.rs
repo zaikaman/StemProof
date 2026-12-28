@@ -983,6 +983,18 @@ fn policy_delegation_policy_resolves_root_passkey_and_delegate_pins() {
     assert_eq!(del.spent, 20);
     assert_eq!(del.max_per_order, 200);
     assert_eq!(del.expires_at, 1500);
+    // Valid 65-byte hex with non-0x04 SEC1 prefix must not be treated as an uncompressed passkey.
+    let bad_prefix_json = policy_json.replace(&root_hex, &"00".repeat(65));
+    assert_ne!(bad_prefix_json, policy_json);
+    let bad_prefix_policy =
+        stemproof_verification::policy::read(bad_prefix_json.as_bytes(), trust).unwrap();
+    assert!(
+        bad_prefix_policy
+            .delegation_policy(contract_id, None)
+            .unwrap()
+            .root_passkey
+            .is_none()
+    );
 }
 
 #[test]

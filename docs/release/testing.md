@@ -16,17 +16,42 @@ On 28 December 2026 [Verify StemProof](https://github.com/zaikaman/StemProof/act
 
 **Live read-only check (28 December 2026).** `pnpm verify:testnet` passed 17/17 against live Soroban RPC (unified v4 WASM hash), Horizon (all 13 recorded Testnet transactions and payouts), Heroku `/ready` (HTTP 200), Vercel `/api/v2/capabilities` (HTTP 200) and Vercel `/api/v3/capabilities` (HTTP 200).
 
-**Post-`21303ac` local scoped `settlement.rs` mutation check (28 December 2026).** Adding an active-delegate cap-exceeded check in `crates/verification/tests/delegation.rs` (`settlement_verify_licenses_detail_accepts_live_testnet_x402_delegation`) and an out-of-range policy check in `crates/verification/tests/internal/zk_statement.rs` (`certified_zk_statement_cannot_be_omitted_or_replaced`) raised scoped `cargo-mutants` on `crates/verification/src/settlement.rs` from `42/50` (84% in `21303ac`) to **`43/50` (86%; 7 missed, 0 timeout, 4 unviable)**, catching both `bind` line 153 (`x.payee != p.payer` -> `==`) and `confidential` line 215 (`!policy.covers(...) || close < valid_from` -> `&&`). The 7 remaining survivors are documented defense-in-depth / unreachable guards:
+**Post-`21303ac` local mutation checks (28 December 2026).** Targeted tests killed all 41 distinguishable survivors across all three gates (4 contract, 31 selected Rust, 6 TypeScript), with 8 proven uncompiled/unreachable/equivalent Rust mutants excluded explicitly in `.cargo/mutants.toml` (0 TypeScript ignores). Affected Rust shards ran locally with `scripts/mutation-rust.ps1 -Profile mutants -Jobs 1`; the full 7-file TypeScript suite ran locally via `pnpm mutation:ts`. Hosted CI numbers above (`21303ac`, run `52203153761`; unchanged in `645aef0`, run `52229714618`) remain separate from these local measurements until CI re-runs on the updated tree.
 
-| Location | Mutation | Why it survives |
+| Gate | CI `645aef0` baseline | Local post-fix result | Excluded (`.cargo/mutants.toml`) | Unviable (CI / local) |
+| --- | --- | --- | ---: | --- |
+| Soroban contracts (`stemproof-checkout`, `stemproof-arrangement-checkout`) | 315/324 (9 missed, 0 timeout) | **318/318 killable caught** (`checkout` 67/67, `arrangement` 251/251; 0 missed, 0 timeout) | 5 | 52 / 53 (1 transient Windows `LNK1104` on `zk.rs:109:21`, caught in CI) |
+| Selected Rust modules (14 files, 18 shards) | 492/526 (93.54%, 34 missed, 0 timeout) | **522/522 killable caught** (8 rerun shards 360/360 + 6 unchanged CI 100% shards 162/162; 0 missed, 0 timeout) | 3 | 43 / 44 (1 transient Windows `LNK1104` on `identity.rs:21:5`, caught in CI) |
+| TypeScript (7 files, `stryker.config.mjs`) | 1,073/1,079 (99.44%, 5 survived, 1 no coverage) | **1,079/1,079 raw (100.00%)** (1,079 killed, 0 timeout, 0 survived, 0 no coverage, 0 ignored) | 0 | 0 / 0 |
+
+Per-module local selected Rust results (8 rerun modules; `scope.rs` 29/29, `campaign.rs` 27/27, `permissions.rs` 44/44, `agreements.rs` 4/4, `reproduce.rs` 8/8 and `recipe.rs` 50/50 remained unchanged from CI `645aef0`):
+
+| Module | CI `645aef0` | Local post-fix | Excluded |
+| --- | --- | --- | ---: |
+| `crates/verification/src/settlement.rs` | 42/50 | **50/50** (4 unviable) | 0 |
+| `crates/verification/src/transfers.rs` | 24/25 | **25/25** (0 unviable) | 0 |
+| `crates/verification/src/policy.rs` | 142/152 | **152/152** (6 unviable) | 0 |
+| `crates/verification/src/identity.rs` | 21/22 | **21/21** (4 unviable; `21:5` hit `LNK1104` locally, caught in CI) | 0 |
+| `crates/package/src/evidence.rs` | 18/20 | **18/18** (4 unviable) | 2 |
+| `crates/package/src/signatures.rs` | 11/19 | **19/19** (3 unviable) | 0 |
+| `crates/package/src/digest.rs` | 1/4 | **4/4** (11 unviable) | 0 |
+| `crates/audio/src/render.rs` | 71/72 | **71/71** (2 unviable) | 1 |
+
+Per-file local TypeScript results (`pnpm mutation:ts`): `brief.ts` 210/210, `compatibility.ts` 329/329, `editions.ts` 236/236, `payouts.ts` 91/91 (was 88/91), `money.ts` 82/82 (was 79/82), `cut.ts` 45/45, `open.ts` 86/86.
+
+Disclosed `.cargo/mutants.toml` exclusions (8 total; verified via `-ListOnly` diff against CI with 0 unintended removals):
+
+| Location | Mutation | Proof |
 | --- | --- | --- |
-| `settlement.rs:141:9` (`bind`) | `\|\|` -> `&&` | `inclusion::verify_transactions` (`externalize-core/src/inclusion.rs:66`) computes `hash = env.hash(network.id())`, so `env.hash != tx.0` is unreachable; consensus txsets carry unique hashes. |
-| `settlement.rs:216:9` (`confidential`) | `\|\|` -> `&&` | Parses as `!covers \|\| (close < valid_from && close >= valid_until)`. Killing requires `close < valid_from` while `envelope::matches_payload` passes, which is blocked by `envelope.rs:213` (`x.valid_from.0 <= close`). |
-| `settlement.rs:215:18` (`confidential`) | `<` -> `==` | Defense-in-depth duplicate of `envelope::matches_payload` (`x.valid_from.0 <= close`). |
-| `settlement.rs:215:18` (`confidential`) | `<` -> `<=` | Only distinguishable if a certified tx has `ledger.close_time() == valid_from`; published fixtures have `valid_from < close`. |
-| `settlement.rs:229:9` (`confidential`) | `\|\|` -> `&&` | Same unreachable `env.hash != tx` guard as `bind` line 141 (`inclusion::verify_transactions` guarantees equality). |
-| `settlement.rs:230:9` (`confidential`) | `\|\|` -> `&&` | Parses as `hits.next().is_some() \|\| (env.hash != tx && !matches_payload)`. Because `env.hash == tx` by construction, `return_value` and `events` checks still pin the invocation. |
-| `settlement.rs:243:9` (`confidential`) | `\|\|` -> `&&` | Killing requires `return_value != digest` while `envelope::matches_payload` and `events == expected` pass, which cannot occur on an authentic ledger proof for the pinned contract. |
+| `contracts/arrangement/src/lib.rs:68:9` | `Checkout::__constructor` -> `Ok(())` | Inside `#[cfg(not(any(test, feature = "v4")))]`; uncompiled when `stemproof-arrangement-checkout` runs with `--features v4` and `cfg(test)`. |
+| `contracts/arrangement/src/hash.rs:15:5` | `payer_bytes` -> `Ok(Default::default())` | Inside `#[cfg(not(any(test, feature = "v4")))]`; uncompiled when `stemproof-arrangement-checkout` runs with `--features v4` and `cfg(test)`. |
+| `contracts/arrangement/src/validate.rs:55:24` | `\|\|` -> `&&` in `items` | `!self_owned` enforces `min_price >= 1` and `price >= min_price >= 1`, and checked addition rejects overflow before the guard, so `paid_count == 0 <=> total == 0`. |
+| `contracts/checkout/src/validate.rs:44:24` | `\|\|` -> `&&` in `items` | Same invariant: `paid_count == 0 <=> total == 0` under `min_price >= 1`, `price >= min_price`, and checked addition. |
+| `contracts/arrangement/src/zk.rs:78:21` | delete `-` in `validate_vk` | Return value of `bn.pairing_check(...)` is discarded (`let _ = ...`); host validates canonical Fq2, on-curve and G2 subgroup membership identically, and BN254 G1 has cofactor 1. |
+| `crates/package/src/evidence.rs:49:16` | `>` -> `==`, `>` -> `>=` (2 mutants) | Unreachable defense-in-depth: `26 + RECORD (131,072) + 3 * MONO (11,520,000) + PROOF (20,971,520) = 55,662,618 < EVIDENCE (62,914,560)`. |
+| `crates/audio/src/render.rs:140:20` | `>` -> `>=` in `verify_mix` | When `min_len == tail_start`, `expected_pcm[tail_start..min_len]` is empty (0 iterations), `frame_sample` is pure and safe (`Recipe::validate` enforces `end <= r.frames`), and execution returns the identical `MixMismatch::Sample`. |
+
+All 7 previously documented `settlement.rs` survivors (`141:9`, `215:18` x2, `216:9`, `229:9`, `230:9`, `243:9`) and `153:33` are now killed by deterministic tests (`crates/verification/tests/delegation.rs` and synthetic test-quorum bundles in `crates/verification/tests/internal/zk_statement.rs`), so `settlement.rs` reaches 50/50 with 0 exclusions. No production contract code or `fixtures/trust/*.json` changed; no Testnet redeploy is required.
 
 ## Phase 12 results
 

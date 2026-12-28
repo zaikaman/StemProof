@@ -417,3 +417,63 @@ fn allowlist_mixed_grants_mux_and_atomic_rollback() {
     );
     assert_eq!(CheckoutClient::new(e, &mainnet_id).schema_version(), 4);
 }
+
+#[test]
+fn validate_assets_accepts_max_and_rejects_over_limit_even_with_native() {
+    let f = test::fixture(0);
+    let e = &f.e;
+    let mut allowed = soroban_sdk::vec![e, f.asset.clone()];
+    for _ in 1..16 {
+        allowed.push_back(Address::generate(e));
+    }
+    let mut conf = Vec::new(e);
+    for _ in 0..16 {
+        conf.push_back(Address::generate(e));
+    }
+    let empty = Vec::new(e);
+    assert_eq!(
+        e.as_contract(&f.id, || Checkout::__constructor(
+            e.clone(),
+            f.asset.clone(),
+            allowed.clone(),
+            empty.clone(),
+            None,
+        )),
+        Ok(())
+    );
+    assert_eq!(
+        e.as_contract(&f.id, || Checkout::__constructor(
+            e.clone(),
+            f.asset.clone(),
+            soroban_sdk::vec![e, f.asset.clone()],
+            conf,
+            None,
+        )),
+        Ok(())
+    );
+    // Keep f.asset inside allowed_assets so rejection comes strictly from the MAX_ASSETS bound.
+    allowed.push_back(Address::generate(e));
+    assert_eq!(allowed.len(), 17);
+    assert_eq!(
+        e.as_contract(&f.id, || Checkout::__constructor(
+            e.clone(),
+            f.asset.clone(),
+            allowed.clone(),
+            empty.clone(),
+            None,
+        )),
+        Err(Error::AssetNotAllowed)
+    );
+    allowed.push_back(Address::generate(e));
+    assert_eq!(allowed.len(), 18);
+    assert_eq!(
+        e.as_contract(&f.id, || Checkout::__constructor(
+            e.clone(),
+            f.asset.clone(),
+            allowed,
+            empty,
+            None,
+        )),
+        Err(Error::AssetNotAllowed)
+    );
+}

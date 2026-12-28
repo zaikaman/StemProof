@@ -32,6 +32,13 @@ fn testnet_usdc_routing_and_tampering() {
     changed = p.clone();
     changed.asset = Some(p.native_sac);
     assert_eq!(transfers::check(&changed, &events), Err("ASSET_MISMATCH"));
+    let mut bad_mux_events = events.clone();
+    let stellar_xdr::ContractEventBody::V0(ref mut v0) = bad_mux_events[0].body;
+    v0.data = stellar_xdr::ScVal::Void;
+    assert_eq!(
+        transfers::check(&p, &bad_mux_events),
+        Err("MUXED_PAYEE_MISMATCH")
+    );
 
     let validators = include_bytes!("../../../fixtures/trust/testnet.toml");
     let pol = stemproof_verification::policy::read(

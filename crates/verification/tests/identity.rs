@@ -180,6 +180,60 @@ fn reject_duplicate_identities_destinations_and_keys() {
         policy::read(p.to_string().as_bytes(), VALIDATORS),
         Err("BAD_ROSTER")
     ));
+    // Canonical identity point is weak (small order) yet torsion-free and canonically encoded.
+    let mut identity_bytes = [0u8; 32];
+    identity_bytes[0] = 1;
+    p["signers"][0]["publicKey"] = json!(hex::encode(identity_bytes));
+    assert_eq!(
+        policy::read(p.to_string().as_bytes(), VALIDATORS).err(),
+        Some("BAD_ROSTER")
+    );
+    // Smart account pin validation rejects zero rpIdHash, zero originHash and duplicate contractId.
+    let sa = |id: &str, rp: String, origin: String| {
+        json!({
+            "contractId": id,
+            "rootPasskey": "04".to_string() + &"00".repeat(64),
+            "rpIdHash": rp,
+            "originHash": origin,
+            "expiresAt": "100",
+            "maxPerOrder": "10",
+            "spent": "0",
+            "cap": "100",
+            "delegates": [],
+        })
+    };
+    let c1 = "CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ";
+    let c2 = "CDEJU4UDFYK4SBESCFYTURYSGH5HARGGIFQDX5VE2MCOOJ77EPWIWN6V";
+    let nonzero = "11".repeat(32);
+    let zero = "00".repeat(32);
+    for (accounts, expected) in [
+        (
+            vec![sa(c1, zero.clone(), nonzero.clone())],
+            Some("BAD_POLICY"),
+        ),
+        (vec![sa(c1, nonzero.clone(), zero)], Some("BAD_POLICY")),
+        (
+            vec![
+                sa(c1, nonzero.clone(), nonzero.clone()),
+                sa(c1, nonzero.clone(), nonzero.clone()),
+            ],
+            Some("BAD_POLICY"),
+        ),
+        (
+            vec![
+                sa(c1, nonzero.clone(), nonzero.clone()),
+                sa(c2, nonzero.clone(), nonzero),
+            ],
+            None,
+        ),
+    ] {
+        let mut s = snapshot();
+        s["smartAccounts"] = json!(accounts);
+        assert_eq!(
+            policy::read(s.to_string().as_bytes(), VALIDATORS).err(),
+            expected
+        );
+    }
 }
 
 #[test]
@@ -385,4 +439,15 @@ fn self_owned_slots_pass_recognition_while_external_duplicates_fail() {
             .iter()
             .any(|f| f["reason"] == "DUPLICATE_PAYOUT" && f["status"] == "fail")
     );
+
+    // Same musician key reused across a self-owned slot and an external slot must fail.
+    let mut mixed_dup = manifest();
+    mixed_dup.purchase.items[0].musician = payer_key;
+    mixed_dup.purchase.items[0].payee = mixed_dup.purchase.payer.into();
+    mixed_dup.purchase.items[0].price.0 = 0;
+    mixed_dup.purchase.items[1].musician = payer_key;
+    let mixed_findings = recognize(&mixed_dup, &p);
+    assert!(mixed_findings.iter().any(|f| f["target"] == "slot:1"
+        && f["reason"] == "DUPLICATE_MUSICIAN"
+        && f["status"] == "fail"));
 }

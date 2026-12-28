@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { TESTNET_USDC } from '@stemproof/stellar'
 import { payouts, payoutCsv } from './payouts'
 test('payouts group by UTC month and recording without losing stroops', () => {
   const a = {
@@ -80,4 +81,34 @@ test('payout CSV writes the exact header, network and row order', () => {
   expect(cell('  =Indent')).toBe('"\'  =Indent"')
   expect(cell('safe')).toBe('"safe"')
   expect(cell('a"b')).toBe('"a""b"')
+})
+
+test('payout CSV labels and filters XLM and USDC rows independently', () => {
+  const base = {
+    createdAt: '2026-12-01T00:00:00Z',
+    stemTitle: 'Track',
+    ledger: 9,
+    orderId: 'order-1',
+    txHash: 'tx-1',
+    stemId: 'stem-1',
+    buyerWallet: 'buyer',
+    priceStroops: '10',
+  }
+  const rows = [base, { ...base, stemId: 'stem-2', orderId: 'order-2', asset: TESTNET_USDC.contractId }]
+  const all = payoutCsv(rows).split('\r\n')
+  expect(all).toHaveLength(3)
+  expect(all[1]).toContain('"stem-1"')
+  expect(all[1]).toContain('"XLM"')
+  expect(all[2]).toContain('"stem-2"')
+  expect(all[2]).toContain('"USDC"')
+
+  const xlmOnly = payoutCsv(rows, 'XLM').split('\r\n')
+  expect(xlmOnly).toHaveLength(2)
+  expect(xlmOnly[1]).toContain('"stem-1"')
+  expect(xlmOnly[1]).toContain('"XLM"')
+
+  const usdcOnly = payoutCsv(rows, 'USDC').split('\r\n')
+  expect(usdcOnly).toHaveLength(2)
+  expect(usdcOnly[1]).toContain('"stem-2"')
+  expect(usdcOnly[1]).toContain('"USDC"')
 })

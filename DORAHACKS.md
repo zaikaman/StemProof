@@ -254,7 +254,7 @@ Results: CI [`52203153761`](https://github.com/zaikaman/StemProof/actions/runs/5
 | Reproducibility | Two Windows builds (opposite Git EOL settings) matched 9 artifacts + both lockfiles |
 | Static & security | Typechecks passed; 0 lint errors/warnings (703 files); dep & secret scans passed |
 | Coverage | Rust lines 97.88% · TS lines 93.82%, branches 85.68%, funcs 95.23%, stmts 92.74% |
-| Mutation | Contracts 315/324 · Rust 93.54% (`settlement.rs` 42/50) · TS 1,073/1,079 (5 survived, 1 uncovered) |
+| Mutation | CI (`21303ac`): Contracts 315/324 · Rust 93.54% (`settlement.rs` 42/50) · TS 1,073/1,079. Local post-fix (uncommitted): Contracts 318/318 killable (5 excluded, 53 unviable) · Rust 522/522 killable (3 excluded, 44 unviable; `settlement.rs` 50/50) · TS 1,079/1,079 raw |
 | 16-grant size est. | Local Soroban host sim: 62,620 B (registered keys), 83,612 B (inline keys) |
 
 **Live checks (Dec 28).** `pnpm verify:testnet` passed **17/17**: v4 WASM hash (Soroban RPC), 13 Testnet txs/payouts (Horizon), [Heroku `/ready`](https://stemproof-backend-aeb5366dd044.herokuapp.com/ready), [`/api/v2/capabilities`](https://stemproof.vercel.app/api/v2/capabilities) & [`/api/v3/capabilities`](https://stemproof.vercel.app/api/v3/capabilities) (200). Phase 12 (`d21b65a`, Dec 27): 204 Rust, `settlement.rs` 53/61, 45 UI states at 320-1440 px (both themes, no physical screen reader).

@@ -221,3 +221,178 @@ fn rejects_ambiguous_and_out_of_bounds_pq_sections() {
     );
     assert_eq!(encode_section(b"xxxx", &[]).unwrap_err(), "BAD_SECTION_TAG");
 }
+
+#[test]
+fn inline_pq_standing_grants_optional_v4_digest_and_context_bounds() {
+    use stemproof_package::{
+        digest,
+        grant::{Item, LicenseOrder, RecordingGrant},
+        pq_tables::CTX_PRIVATE_GRANT,
+        scalars::{Address, Decimal, Payee},
+        signatures::{verify_standing_grant, wallet_message},
+    };
+    let net = [1u8; 32];
+    let contract = [2u8; 32];
+    let (ed_sk, pq_sk, entry) = build_entry(15, &net, &contract);
+
+    // FIPS 204 allows contexts up to 255 bytes inclusive and rejects 256 bytes.
+    let msg = Sha256::digest(b"ctx-boundary");
+    let ctx255 = [0x5au8; 255];
+    let sig255: [u8; limits::PQ_SIG_BYTES] = pq_sk
+        .expanded_key()
+        .sign_deterministic(&msg, &ctx255)
+        .unwrap()
+        .encode()
+        .into();
+    assert!(verify_ml_dsa_44(&entry.pubkey, &msg, &sig255, &ctx255).is_ok());
+    assert_eq!(
+        verify_ml_dsa_44(&entry.pubkey, &msg, &sig255, &[0x5au8; 256]),
+        Err("BAD_PQ_CONTEXT")
+    );
+
+    // Independently check v4 optional field tagging (0 for None, 1 || bytes for Some).
+    let asset = Address::<true>([3u8; 32]);
+    let base_item = |mux: Option<u64>, pq_id: Option<[u8; 32]>, allowed_flags: u16| Item {
+        slot: 0,
+        musician: Fixed(entry.owner),
+        source: Fixed([4u8; 32]),
+        terms: Fixed([5u8; 32]),
+        payee: Payee(entry.owner, mux),
+        payee_mux_id: mux.map(Decimal),
+        pq_key_id: pq_id.map(Fixed),
+        inline_pq_index: Some(0),
+        pq_sig: None,
+        wallet_pq_binding_sig: Some(Fixed(entry.wallet_binding_sig)),
+        price: Decimal(10),
+        min_price: Decimal(10),
+        allowed_flags,
+        granted_flags: allowed_flags & 1023,
+        use_code: 1,
+        valid_from: Decimal(1),
+        valid_until: Decimal(100),
+        agreement_digest: Fixed([6u8; 32]),
+        grant_signature: Fixed([0u8; 64]),
+    };
+    let expected_grant_hash = |mux: Option<u64>, pq_id: Option<[u8; 32]>, allowed_flags: u16| {
+        let mut h = Sha256::new();
+        h.update(b"StemProof/v4/standing_grant\0");
+        h.update(net);
+        h.update(contract);
+        h.update(asset.0);
+        h.update(entry.owner);
+        h.update(entry.owner);
+        match mux {
+            Some(m) => {
+                h.update([1u8]);
+                h.update(m.to_be_bytes());
+            }
+            None => h.update([0u8]),
+        }
+        h.update([4u8; 32]);
+        h.update(10u64.to_be_bytes());
+        h.update(allowed_flags.to_be_bytes());
+        h.update([1u8]);
+        h.update(1u64.to_be_bytes());
+        h.update(100u64.to_be_bytes());
+        h.update([6u8; 32]);
+        match pq_id {
+            Some(id) => {
+                h.update([1u8]);
+                h.update(id);
+            }
+            None => h.update([0u8]),
+        }
+        Fixed::<32>(h.finalize().into())
+    };
+    let make_order = |item: Item| LicenseOrder {
+        network_id: Fixed(net),
+        checkout: Address(contract),
+        native_sac: Address([9u8; 32]),
+        payer: Address([8u8; 32]),
+        asset: Some(asset),
+        inline_pq_keys: vec![Fixed(entry.pubkey)],
+        order_id: Fixed([7u8; 32]),
+        items: vec![item],
+    };
+
+    let none_order = make_order(base_item(None, None, 127));
+    assert_eq!(
+        digest::standing_grant(&none_order, &none_order.items[0]),
+        expected_grant_hash(None, None, 127)
+    );
+    let some_order = make_order(base_item(Some(42), Some(entry.pq_key_id), 127));
+    assert_eq!(
+        digest::standing_grant(&some_order, &some_order.items[0]),
+        expected_grant_hash(Some(42), Some(entry.pq_key_id), 127)
+    );
+
+    // Public inline PQ standing grant verifies cleanly.
+    let mut pub_item = base_item(None, Some(entry.pq_key_id), 127);
+    let pub_order_unsigned = make_order(pub_item.clone());
+    let pub_digest = digest::standing_grant(&pub_order_unsigned, &pub_order_unsigned.items[0]);
+    pub_item.grant_signature = Fixed(
+        ed_sk
+            .sign(&wallet_message(pub_digest, "publish stem").0)
+            .to_bytes(),
+    );
+    let pub_pq_sig: [u8; limits::PQ_SIG_BYTES] = pq_sk
+        .expanded_key()
+        .sign_deterministic(&pub_digest.0, CTX_STANDING_GRANT)
+        .unwrap()
+        .encode()
+        .into();
+    pub_item.pq_sig = Some(Box::new(Fixed(pub_pq_sig)));
+    let pub_order = make_order(pub_item.clone());
+    assert!(verify_standing_grant(&pub_order, &pub_order.items[0]).is_ok());
+
+    // Private inline PQ standing grant (flag 1024) verifies with private_grant digest and context.
+    let mut priv_item = base_item(None, Some(entry.pq_key_id), 1024 | 127);
+    let priv_order_unsigned = make_order(priv_item.clone());
+    let priv_digest = digest::private_grant(&priv_order_unsigned, &priv_order_unsigned.items[0]);
+    priv_item.grant_signature = Fixed(
+        ed_sk
+            .sign(&wallet_message(priv_digest, "sign permission").0)
+            .to_bytes(),
+    );
+    let priv_pq_sig: [u8; limits::PQ_SIG_BYTES] = pq_sk
+        .expanded_key()
+        .sign_deterministic(&priv_digest.0, CTX_PRIVATE_GRANT)
+        .unwrap()
+        .encode()
+        .into();
+    priv_item.pq_sig = Some(Box::new(Fixed(priv_pq_sig)));
+    let priv_order = make_order(priv_item);
+    assert!(verify_standing_grant(&priv_order, &priv_order.items[0]).is_ok());
+
+    // verify_inline rejects missing asset even when pq_sig matches the v3 digest (kills `|| -> &&`).
+    let mut no_asset_grant = RecordingGrant::new(&pub_order, &pub_order.items[0]);
+    no_asset_grant.asset = None;
+    let v3_pq_sig: [u8; limits::PQ_SIG_BYTES] = pq_sk
+        .expanded_key()
+        .sign_deterministic(&no_asset_grant.digest().0, CTX_STANDING_GRANT)
+        .unwrap()
+        .encode()
+        .into();
+    assert!(
+        no_asset_grant
+            .verify_inline(
+                &Fixed(entry.pubkey),
+                Fixed(entry.wallet_binding_sig),
+                &Fixed(v3_pq_sig),
+                None,
+            )
+            .is_err()
+    );
+    let mut wrong_kid_grant = RecordingGrant::new(&pub_order, &pub_order.items[0]);
+    wrong_kid_grant.pq_key_id = Some(Fixed([0u8; 32]));
+    assert!(
+        wrong_kid_grant
+            .verify_inline(
+                &Fixed(entry.pubkey),
+                Fixed(entry.wallet_binding_sig),
+                &Fixed(pub_pq_sig),
+                None,
+            )
+            .is_err()
+    );
+}
