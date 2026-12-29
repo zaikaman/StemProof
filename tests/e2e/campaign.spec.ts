@@ -50,7 +50,7 @@ test('multi-file offline review downloads from #listen, switches campaign and re
     ['a', 'b'].map(async (id) => ({
       name: 'Master ' + id.toUpperCase() + '.wav',
       mimeType: 'audio/wav',
-      buffer: await readFile('fixtures/masters/' + id + '.wav'),
+      buffer: await readFile('fixtures/orbit/masters/' + id + '.wav'),
     })),
   )
 

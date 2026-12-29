@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { expect, test } from './offline'
 import { pqKeyFromSeed, pqPopMessage, pqSign, pqVerify } from '../../generated/stemproof.js'
-import { CATALOG } from '../../packages/stellar/src/deployment'
+import { ARRANGEMENT_V4_PQ, CATALOG } from '../../packages/stellar/src/deployment'
 import { Keypair } from '../../packages/stellar/src/index'
 import { mountPqRoutes } from '../../apps/workspace-service/src/workspace.ts'
 import { studioCatalog } from '../setup/dashboard'
@@ -148,7 +148,7 @@ test.describe('CAP-87 hybrid PQ UI', () => {
       await dialog.getByLabel('PQ key passphrase').fill(crypto.randomUUID())
       await dialog.getByRole('button', { name: 'Generate ML-DSA-44 key', exact: true }).click()
       await expect(dialog.getByText(/saved to \/api\/v4\/pq-keys/)).toBeVisible()
-      await page.evaluate(async () => {
+      await page.evaluate(async (otherEpoch) => {
         const req = indexedDB.open('stemproof-standing')
         const idb = await new Promise<IDBDatabase>((resolve, reject) => {
           req.onsuccess = () => resolve(req.result)
@@ -162,7 +162,7 @@ test.describe('CAP-87 hybrid PQ UI', () => {
           all.onerror = () => reject(all.error)
         })
         for (const row of rows) {
-          row.deploymentEpoch = 'testnet-p30-20261226-v4-pq'
+          row.deploymentEpoch = otherEpoch
           row.registeredOnChain = true
           await new Promise<void>((resolve, reject) => {
             const put = store.put(row)
@@ -171,14 +171,14 @@ test.describe('CAP-87 hybrid PQ UI', () => {
           })
         }
         idb.close()
-      })
+      }, ARRANGEMENT_V4_PQ.epoch)
       await page.reload()
       await page.goto('http://localhost/#publish')
       await page.getByRole('button', { name: /Manage ML-DSA-44 post-quantum signing key/i }).click()
       const reopened = page.getByRole('dialog', { name: /Post-quantum signing key/ })
       await expect(reopened.getByText('Other deployment')).toBeVisible()
-      await expect(reopened.getByRole('alert')).toContainText(/CC7FIA/)
-      await expect(reopened.getByRole('alert')).toContainText(/CC3EIJ/)
+      await expect(reopened.getByRole('alert')).toContainText(ARRANGEMENT_V4_PQ.checkout.slice(0, 6))
+      await expect(reopened.getByRole('alert')).toContainText(CATALOG.checkout.slice(0, 6))
       await expect(reopened.getByRole('button', { name: 'Estimate fee' })).toBeDisabled()
       await expect(reopened.getByRole('button', { name: 'Register on Testnet' })).toBeDisabled()
       await expect(reopened.getByRole('button', { name: 'Verify get_pq_key' })).toBeDisabled()

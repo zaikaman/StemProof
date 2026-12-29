@@ -1,6 +1,6 @@
 # Full Orbit deployment
 
-The [public demo](https://stemproof.vercel.app/#listen) uses Vercel deployment `dpl_2KbSSPYT3yYzqgs8vEtS9Bm8m3Gw` and Heroku release `v121` (archive prefix `ba625ce54679`). Both were deployed from a local working tree. See [the release rehearsal](testing.md) for the checks performed.
+The [public demo](https://stemproof.vercel.app/#listen) uses Vercel deployment `dpl_G5mZe3LL3K4igb39P2DGbUDmqKrN` and Heroku release `v121` (archive prefix `ba625ce54679`). Both were deployed from a local working tree. See [the release rehearsal](testing.md) for the checks performed.
 
 **Stellar Testnet** · `testnet-p30-20261229-plonk` · [CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD)
 

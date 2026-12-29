@@ -10,6 +10,10 @@ Open [the Stellar Testnet transaction](https://stellar.expert/explorer/testnet/t
 
 The order totals 9 Testnet XLM. The network charged another 72,383 stroops. The project controls all demo wallets.
 
+In the [player](https://stemproof.vercel.app/#listen), open **View receipt** on Master A and expand **Network and transaction details**. Check the ledger, transaction and checkout links against the order.
+
+![Master A receipt with three matched transfers and expanded Stellar Testnet details](../demo/spring-receipt.png)
+
 After a [source build](testing.md), verify the delivered file from the repository root.
 
 ```powershell

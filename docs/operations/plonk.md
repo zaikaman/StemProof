@@ -4,7 +4,15 @@ The Testnet checkout uses snarkjs PLONK over BN254 with the public power-14 [Pow
 
 ## Rebuild before release
 
-With the [pinned tools](../build/toolchain.md), Stellar CLI 30.0.1 and `pnpm install --frozen-lockfile`, run `pnpm plonk:ci` from the root. Allow network access on the first run.
+Install the [pinned tools](../build/toolchain.md), including Stellar CLI 30.0.1 and wasm-bindgen 0.2.130. From the repository root in PowerShell, run the following with network access for the first run.
+
+```powershell
+cargo fetch --locked
+pnpm install --frozen-lockfile
+pnpm plonk:ci
+```
+
+The check builds the browser verifier bindings and both checkout variants needed by the compiled settlement tests before running those tests. A prior `pnpm build` is unnecessary.
 
 1. Review the [circuit pins](../../circuits/private-terms/plonk/manifest.json) and compare the BLAKE2b-512 digest to the published power-14 transcript. The check verifies the transcript and compiles the circuit.
 2. Reproduce the proving parameters and verification key. CI compares bytes and hashes, generates a fresh proof and checks a changed public signal. Proof randomness makes proof bytes different across runs.

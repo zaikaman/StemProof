@@ -51,4 +51,5 @@ export interface Manifest {
 export interface Review {
   report: Report
   manifest: Manifest | null
+  verifiedCheckout?: string
 }

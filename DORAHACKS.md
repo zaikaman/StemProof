@@ -1,40 +1,49 @@
-# StemProof | Stellar Hacks Full Orbit
+# StemProof | Which mix can you send?
 
-[Live demo](https://stemproof.vercel.app/#listen) · [Source and setup](https://github.com/zaikaman/StemProof#how-to-run) · [Testnet evidence](docs/release/transactions.md)
+[Play the demo](https://stemproof.vercel.app/#listen) · [Public source and setup](https://github.com/zaikaman/StemProof#how-to-run) · [Stellar Testnet checkout](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD)
 
-A producer pays the musicians in a single Soroban checkout. An editor receives two identical-sounding WAVs and must choose which one can run in the client’s campaign. StemProof checks the signed permissions, samples and payment evidence offline, then exports a report the editor can hand to the client.
+A client asks for the Winter ad. The editor finds two identical 15-second mixes. Both were paid for. Sending the Spring copy would deliver the right sound under the wrong license.
 
-## Judge walkthrough
+**StemProof lets an editor verify a music license from the delivered WAV, offline.** Musicians sign the terms for their recordings. A producer mixes the stems and pays every musician in one atomic Soroban checkout. The editor supplies the client’s brief and gets separate findings for audio, signatures, campaign rights and payment.
 
-Run `pnpm demo` with Node 24 and pnpm 10.22.0 or open the live demo. No wallet, account or secrets required for replay.
+## Try it without a wallet
 
-1. Play the two masters. Switch mid-song and open Master A’s receipt. The three musicians received 2, 3 and 4 Testnet XLM in one checkout.
-2. Select **Check both licenses**. Master A passes for Northstar Spring. Master B reports `CAMPAIGN_MISMATCH`.
-3. Select **Try another campaign**, then **Northstar Winter**. Master B now passes. Both payments still pass. Download the matching PDF or the JSON report.
-4. Change one sample in B. Audio fails while settlement still passes. Restore the sample.
-5. Use **Review offline** to download both WAVs, the review kit, the two briefs (switch campaigns to get each) and the offline verifier. Disconnect, open the downloaded HTML in Chromium and load the WAVs, kit and one brief together. Replace just the brief to repeat the decision.
+Open [the two masters](https://stemproof.vercel.app/#listen) in Chromium. To run locally, clone [the repository](https://github.com/zaikaman/StemProof) and run `pnpm demo` with Node.js 24 and pnpm 10.22.0. The packaged demo needs no install, credentials or environment variables.
 
-## Evidence by criterion
+1. Play A and switch to B mid-song. Open **View receipt**. One checkout paid three musicians **2 + 3 + 4 Testnet XLM**.
+2. Select **Check both licenses**. Master A passes for Spring. B fails with `CAMPAIGN_MISMATCH`.
+3. Choose **Try another campaign → Northstar Winter**. Now B passes. Both payments remain valid. Download the matching PDF for the client.
+4. Change one sample in B. Audio fails while the payment still passes. Restore B. Use **Review offline** to [repeat the comparison disconnected](https://github.com/zaikaman/StemProof/blob/main/docs/demo/rehearsal.md).
 
-| Criterion | What to check |
-| --- | --- |
-| Working product · 30 | [Spring checkout](docs/release/spring-trace.md) pays three musicians. Repeat the check in the downloaded verifier with the network disconnected. |
-| Innovation · 25 | Two valid purchases produce identical stereo samples. The brief changes the passing master. [PLONK compliance](docs/acceptance/zk-compliance.md) also checks a private license without handing over the agreement. |
-| Market fit · 25 | An editor can reject the wrong campaign, verify the authorized six-second Spring cut and send the matched report to a client. [Delivery workflow](docs/guides/campaign-workflow.md) |
-| Code quality · 20 | [Run the checks](docs/release/testing.md), change a sample and substitute the wrong private brief. Inspect [key governance](docs/operations/plonk.md) and [trust assumptions](docs/threats.md). |
+The player replays real project-controlled Stellar Testnet purchases. It never asks the judge to sign or spend.
 
-## Stellar Testnet
+## Why Stellar matters
 
-[CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD)
+An explorer can show three transfers. An audio fingerprint can identify the same mix. Neither answers the editor’s question about Winter. StemProof connects signed recording permissions to the order, certified Stellar execution and signed edit recipe. A shared Rust verifier checks the result in the browser, CLI and developer SDK.
 
-| Testnet action | Ledger | Fee in stroops | Stellar Expert transaction |
-| --- | ---: | ---: | --- |
-| WASM upload | 6498745 | 47982677 | [f4c6b6fbe7576bbd5c5100a8f8611c757a1a62ade8866429512d14748bea8c95](https://stellar.expert/explorer/testnet/tx/f4c6b6fbe7576bbd5c5100a8f8611c757a1a62ade8866429512d14748bea8c95) |
-| Checkout deployment | 6498751 | 110006 | [e5989423f3ac7799fec21534720bd6f88572881eaae43b30c1b4b2fa8cce995b](https://stellar.expert/explorer/testnet/tx/e5989423f3ac7799fec21534720bd6f88572881eaae43b30c1b4b2fa8cce995b) |
-| PLONK key registration | 6498772 | 219690 | [f73621b75b37c2d3543f11faf27d57abc243dd739a9125dff87598459baa5c7d](https://stellar.expert/explorer/testnet/tx/f73621b75b37c2d3543f11faf27d57abc243dd739a9125dff87598459baa5c7d) |
-| Spring | 6498893 | 72383 | [00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690](https://stellar.expert/explorer/testnet/tx/00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690) |
-| Winter | 6498858 | 72535 | [ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f](https://stellar.expert/explorer/testnet/tx/ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f) |
-| Winter PLONK | 6498824 | 478109 | [a43e9fa10def3d282a166e96ef0879e642ce25fb271b521edff051cbc9623ef9](https://stellar.expert/explorer/testnet/tx/a43e9fa10def3d282a166e96ef0879e642ce25fb271b521edff051cbc9623ef9) |
-| Spring PLONK | 6498833 | 167547 | [e138aa30a8191796eb04e52560f89fa488f56c086d26cd81527f913bbc53d805](https://stellar.expert/explorer/testnet/tx/e138aa30a8191796eb04e52560f89fa488f56c086d26cd81527f913bbc53d805) |
+That distinction matters again when the client orders a shorter ad. The [six-second Spring cut](https://github.com/zaikaman/StemProof/blob/main/docs/guides/commercial-editions.md) reuses the authorized purchase. Approve just that cut in the delivery brief and the full-length master stops qualifying, even though both versions share the same payment.
 
-The player replays the two public purchases. The separate PLONK examples each license one recording. All transactions are project-controlled Testnet activity. The signing council has two keys under one operator. The Winter witness is public test data. No mainnet launch, external audit or independent adoption is claimed. The signed policy and validators are demo inputs. A real reviewer needs their own trusted copies and client brief.
+## Stellar 2026 features
+
+**Private licensing.** A musician can prove a confidential payment meets a signed minimum and the requested edits and timing fit the agreement. Two single-recording purchases combine ERC-7984 transfers with PLONK campaign proofs. In [Developers](https://stemproof.vercel.app/#developers), click **Matching brief** and **Wrong brief**. The same redacted receipt passes once and fails once. The three-musician WAV comparison uses separate public XLM purchases.
+
+**Eight interactive checks.** The same panel also demonstrates hybrid Ed25519 and ML-DSA-44 grants, USDC treasury routing, delegated purchase verification and three outcomes for confidential payment openings. [Expected results](https://github.com/zaikaman/StemProof#eight-interactive-checks).
+
+**Additional workflows.** The [feature guide](https://github.com/zaikaman/StemProof#stellar-2026-features) links to passkey account limits, x402 delegated buying, local CLAP reference matching, interrupted checkout recovery and governed upgrade rehearsals. These have separate tests and examples. The four transactions below demonstrate the public and private licensing paths.
+
+## Verify on Stellar Testnet
+
+Checkout contract · [CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD)
+
+| Evidence | Stellar Expert | What to compare |
+| --- | --- | --- |
+| Master A · Spring | [00dbcf3bd172…](https://stellar.expert/explorer/testnet/tx/00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690) | [Three destinations and amounts](https://github.com/zaikaman/StemProof/blob/main/docs/release/spring-trace.md) |
+| Master B · Winter | [ad4adb5b3cc0…](https://stellar.expert/explorer/testnet/tx/ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f) | Same audio samples, separate order |
+| Spring private license | [e138aa30a819…](https://stellar.expert/explorer/testnet/tx/e138aa30a8191796eb04e52560f89fa488f56c086d26cd81527f913bbc53d805) | [PLONK receipt and brief](https://github.com/zaikaman/StemProof/blob/main/docs/acceptance/zk-compliance.md) |
+| Winter private license | [a43e9fa10def…](https://stellar.expert/explorer/testnet/tx/a43e9fa10def3d282a166e96ef0879e642ce25fb271b521edff051cbc9623ef9) | A second payment and a different commitment |
+
+Run `pnpm verify:testnet --hosted` for read-only checks of the deployed code, registered key, seven transactions and hosted services. [Full hashes and fees](https://github.com/zaikaman/StemProof/blob/main/docs/release/transactions.md) · [Build and test instructions](https://github.com/zaikaman/StemProof/blob/main/docs/release/testing.md) · [CI](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml)
+
+## Scope and trust
+
+Testnet only. One operator controls the rehearsal accounts and both governance keys. The Winter proof witness is deliberately public test data. PLONK uses a public universal setup. The integration has no independent security audit. For a real delivery, obtain the client brief, policy and validator list independently. The report checks evidence against those inputs. Copyright ownership and undisclosed samples still require separate review.

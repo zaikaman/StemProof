@@ -67,6 +67,19 @@ describe('verifier worker', () => {
     expect(first?.[0].result.audio.master).toBeInstanceOf(Int16Array)
     expect(first?.[1].transfer).toHaveLength(4)
 
+    const orbit = {
+      wav: read('orbit/masters/b.wav'),
+      brief: read('orbit/briefs/a.json'),
+      policy: read('orbit/trust/policy.json'),
+      validators: base.validators,
+    }
+    onmessage({ data: orbit })
+    const winter = post.mock.calls.at(-1)?.[0].result
+    expect(winter.report.overall).toBe('fail')
+    expect(winter.verifiedCheckout).toBe(JSON.parse(new TextDecoder().decode(orbit.policy)).checkout)
+    onmessage({ data: { ...orbit, validators: new Uint8Array() } })
+    expect(post.mock.calls.at(-1)?.[0].result.verifiedCheckout).toBeUndefined()
+
     onmessage({ data: { ...base, wav: read('masters/stripped.wav') } })
     const stripped = post.mock.calls.at(-1)
     expect(stripped?.[0].result.audio).toBeDefined()

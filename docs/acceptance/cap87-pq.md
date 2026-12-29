@@ -6,13 +6,13 @@ New public recordings use the musician's active local ML-DSA-44 key when one exi
 
 The catalog migration `012_catalog_pq_proof.sql` preserves each listing's public proof across key rotation. Buyers can inspect the key under **License terms**. A mix needs one settlement asset and one checkout contract. Existing v3 recordings retain their original signatures. The normal manifest size limit still applies, including inline evidence. A hybrid grant alone does not satisfy a policy requiring a hybrid edition.
 
-Run `pnpm build`, then `pnpm exec playwright test pq-hybrid.spec.ts` and `pnpm exec vitest run tests/service/pq-checkout.test.ts`. These local checks cover publishing, retry, catalog storage, transaction construction and offline signature checks. They do not broadcast a payment. The historical transactions below cover the separate registry deployment.
+Run `pnpm build`, then `pnpm exec playwright test pq-hybrid.spec.ts` and `pnpm exec vitest run tests/service/pq-checkout.test.ts`. These local checks cover publishing, retry, catalog storage, transaction construction and offline signature checks. They do not broadcast a payment.
 
 ## Verification
 
-Check the wallet signature, key binding, proof of possession and ML-DSA-44 grant together. The Developers grant vector checks a disposable signature sample. The [current payments](../release/transactions.md) demonstrate the public and PLONK settlement modes. Do not describe them as a separate registry deployment.
+Check the wallet signature, key binding, proof of possession and ML-DSA-44 grant together. The Developers grant vector checks a disposable signature sample. The [current payments](../release/transactions.md) demonstrate the public and PLONK settlement modes.
 
-## Automated Parity Checks Verified
+## Run the parity checks
 
 - `cargo test --locked --offline -p stemproof-arrangement-checkout test_pq`
 - `cargo test --locked --offline -p stemproof-package --test pq_tables`

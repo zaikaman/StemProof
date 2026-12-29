@@ -7,6 +7,10 @@ $oldTarget = $env:CARGO_TARGET_DIR
 Push-Location "$PSScriptRoot/../../.."
 try {
     if ((stellar --version | Out-String) -notmatch 'stellar 30\.0\.1\b') { throw 'Require Stellar CLI 30.0.1' }
+    # The compiled checkout tests sign browser orders via packages/stellar/src/permission.ts.
+    ./scripts/build-bindings.ps1
+    # The PLONK feature also enables tests against the public and private-offer WASMs.
+    ./scripts/build-contract.ps1 -Check
     ./circuits/private-terms/build.ps1
     node circuits/private-terms/plonk/check.mjs
     $env:CARGO_TARGET_DIR = "$PWD/target/plonk-build"

@@ -26,6 +26,12 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
     error = 'REVIEW_FAILED'
     const { wav, backup, brief, policy, validators } = data
     const verified: Review = JSON.parse(review(wav, backup, brief, policy, validators))
+    // Multitrack reports omit the private manifest. Use the checkout from
+    // the very policy WASM matched to the certified settlement.
+    if (!verified.manifest && verified.report.findings.some(f =>
+      f.check === 'settlement' && f.status === 'pass' && f.reason === 'TRANSFERS_MATCH')) {
+      verified.verifiedCheckout = JSON.parse(new TextDecoder().decode(policy)).checkout
+    }
     const playable = verified.report.findings.some(f =>
       f.check === 'structure' && (f.status === 'pass' || f.reason === 'EVIDENCE_MISSING'))
     const sourceError = verified.report.findings.some(f => f.reason === 'SOURCE_MISMATCH')
