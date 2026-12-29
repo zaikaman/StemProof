@@ -4,7 +4,7 @@
 
 ## Local development evidence
 
-Windows x64, main cdf0ae0 plus Phase 3 working changes. Testnet purchases are historical and team controlled. The artwork is illustrative and the three audio sources are synthesized. No fresh order, wallet or payment is needed.
+Windows x64, Phase 3 working changes on `main`. Testnet purchases are historical and team controlled. The artwork is illustrative and the three audio sources are synthesized. No fresh order, wallet or payment is needed.
 
 | Input | Expected and observed locally |
 |---|---|

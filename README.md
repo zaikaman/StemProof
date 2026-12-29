@@ -143,7 +143,7 @@ $trust = @('--policy','fixtures/orbit/trust/policy.json','--validators','fixture
 
 Expect exit **0** for Spring and **1** for Winter. The second report should contain both `CAMPAIGN_MISMATCH` and `TRANSFERS_MATCH`. Missing evidence returns **2**. Only exit 0 clears a delivery.
 
-The [release rehearsal](docs/release/testing.md) recorded **215 Rust workspace tests**, **874 Vitest tests** and **93 Playwright tests** passing locally. See [GitHub Actions](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) for revision-specific CI, coverage and mutation checks.
+See [testing.md](docs/release/testing.md) to run the Rust, Vitest and Playwright suites locally, and [GitHub Actions](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) for revision-specific CI results, coverage and mutation checks.
 
 ## Trust and limits
 

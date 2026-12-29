@@ -65,7 +65,7 @@ expiresAt=<iso_utc>
 - Transitions monotonically: `quoted -> reserved -> registered -> signing -> signed -> send_started -> rpc_observed | unknown_outcome -> verified | failed_definitive | expired_unpaid | conflict`.
 
 ### `POST /api/v2/orders/recover` (existing; aliased at `/api/v3/history/orders/recover`, bounded multipart proof import)
-- Already implemented in `c364deb` (`apps/workspace-service/src/catalog.ts`) accepting multipart `metadata` (256 KiB cap) + `proof` (`limits.proof`, 20 MiB cap), keeping 20 MiB proofs off the 4 MiB JSON `/api/v2/orders` route.
+- Implemented in `apps/workspace-service/src/catalog.ts`, accepting multipart `metadata` (256 KiB cap) + `proof` (`limits.proof`, 20 MiB cap), keeping 20 MiB proofs off the 4 MiB JSON `/api/v2/orders` route.
 - Re-verifies settlement proof server-side against operator-enrolled trust snapshot before materializing a missing catalog order row. (Extend to also accept a hosted receipt bundle reference `{ profile, hash }` and authenticate against enrolled `trust_snapshots` once added.)
 
 ---
@@ -105,8 +105,8 @@ Allow confidential transfers and ZK compliance only on Testnet profiles with the
 
 ---
 
-## 8. Webhooks (`stemproof/event/2`)
-Adds immutable fields to `payment.confirmed` / `review.*` events signed with HMAC-SHA256 over timestamp + raw body:
+## 8. Webhooks (`stemproof/event/1`, planned v2 fields)
+Currently implemented in `apps/workspace-service/src/marketplace-schema.sql` and validated by `sdk/receiver.mjs` as `stemproof/event/1` (`payment.confirmed`, `review.commented`, `review.decided`). The proposed `stemproof/event/2` extension below adds immutable fields signed with HMAC-SHA256 over timestamp + raw body (not yet emitted by the SQL trigger):
 - `network`: `'testnet'`
 - `epoch`: exact deployment epoch
 - `asset`: `{ contractId, symbol }`

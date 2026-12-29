@@ -1,6 +1,6 @@
 # Certified settlement · 2026-12-15 +07:00
 
-T047–055, main 5498061 plus working changes, Windows x64 MSI MS-7D90. The local result is positive. T056 was completed in the subsequent laptop run below.
+T047–055, working changes on `main`, Windows x64 MSI MS-7D90. The local result is positive. T056 was completed in the subsequent laptop run below.
 
 Ran scripts/fixtures/collect.ps1 with -Order a and b and the respective transaction hash from [the capture log](hour-24.md). Pinned exnode requested operation zero with --txset. Archive backoff retried evidence lookup for B until checkpoint 6249599 published. The raw bundles and SHA-256 sidecars are under fixtures/receipts/a and b.
 

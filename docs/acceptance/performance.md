@@ -1,6 +1,6 @@
 # Offline performance • 15 December 2026
 
-Windows x64 desktop, Core i5-14400F, 32 GiB, Chromium 160.0.8195.19. Local working tree from ddc4c1d. Run `pnpm build` and `node tests/bench/offline.ts`. One fresh context per run. Timings in ms include browser automation and waiting for the visible verdict. Cold means first file navigation through the file input becoming available. The host OS cache was not flushed. The edit measure is the selection change through two animation frames, excluding background audio rendering.
+Windows x64 desktop, Core i5-14400F, 32 GiB, Chromium 160.0.8195.19. Local working tree on `main`. Run `pnpm build` and `node tests/bench/offline.ts`. One fresh context per run. Timings in ms include browser automation and waiting for the visible verdict. Cold means first file navigation through the file input becoming available. The host OS cache was not flushed. The edit measure is the selection change through two animation frames, excluding background audio rendering.
 
 | Measurement | Initial | After decoding WASM directly into a byte array |
 |---|---|---|

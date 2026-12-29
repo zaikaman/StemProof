@@ -1,6 +1,6 @@
 # Checkout evidence · 2026-12-15 +07:00
 
-Windows x64, main base 5498061 plus Phase 2 working tree. No mainnet action.
+Windows x64, Phase 2 working tree on `main`. No mainnet action.
 
 ## Local evidence
 
@@ -15,9 +15,9 @@ The operator approved testnet deployment at most 5 test XLM and two controlled p
 
 The guard confirmed Protocol 30. Upload 913cee8f374afdd5bcd27d491d9dd2bf7fffdda42ce7a07d542f64093e5caee4 succeeded in ledger 6249445. Simulated fee 24,283 stroops, charged 18,617. Constructor simulation proposed 68,870 stroops, charged 56,187 in ledger 6249449 (`df0441fdb3d9a6f7abda09fb0da78acfd76959d7a48ad4b599ec409020c84dcd`). Total charged deployment cost 0.0074804 test XLM. T040–041 node scripts/fixtures/readback.mjs checked the source, salt, constructor, native SAC and SHA-256 obtained via stellar contract fetch. See [deployment](../../fixtures/trust/deployment.json).
 
-T042–046 operator-approved local demo only. Compared each payout against separate CLI identity records and the four signing fingerprints against the separate public files. Reviewed the order drafts and confirmed campaign, flags 127, null initial arrangements and same recipient before approval. node scripts/fixtures/sign-orders.ts prepare NAME then sign NAME DIGEST with NAME negative, a or b. Native order accepted all three preliminary and final signatures per order. The negative case using one stroop in slot 2 failed RPC simulation with HostError Error(Contract, #14). No payer signature, submission or fee. The host rollback evidence above is separate.
+T042–046 operator-approved local demo only. Compared each payout against separate CLI identity records and the four signing fingerprints against the separate public files. Reviewed the order drafts and confirmed campaign, flags 127, null initial arrangements and same recipient before approval. `node scripts/fixtures/sign-orders.ts` (since removed) `prepare NAME` then `sign NAME DIGEST` with NAME negative, a or b. Native order accepted all three preliminary and final signatures per order. The negative case using one stroop in slot 2 failed RPC simulation with HostError Error(Contract, #14). No payer signature, submission or fee. The host rollback evidence above is separate.
 
-Ran node scripts/fixtures/capture.ts watch a in an independent process, simulate NAME, stellar tx sign on the reviewed body and send NAME HASH with explicit hash approval. Order B was re-simulated after Order A advanced the payer sequence number. The watcher acknowledged durable registration and persisted both results after submission. node scripts/fixtures/export-capture.mjs copied only public transaction fields. No secrets or signed attempt journals in fixtures.
+Ran `node scripts/fixtures/capture.ts` (since removed) `watch a` in an independent process, simulate NAME, stellar tx sign on the reviewed body and send NAME HASH with explicit hash approval. Order B was re-simulated after Order A advanced the payer sequence number. The watcher acknowledged durable registration and persisted both results after submission. `node scripts/fixtures/export-capture.mjs` (since removed) copied only public transaction fields. No secrets or signed attempt journals in fixtures.
 
 | Order | Ledger | Proposed / charged stroops | Result |
 |---|---:|---:|---|

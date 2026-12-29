@@ -3,6 +3,8 @@
 **Input**: Design documents from `/specs/marketplace-platform/`
 **Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [checkout-v2-1.md](contracts/checkout-v2-1.md), [marketplace-api.md](contracts/marketplace-api.md), [quickstart.md](quickstart.md)
 
+> Completed historical checklist. Several Studio component paths cited below (`PublishStem.tsx`, `StudioWorkspace.tsx`, `timeline/Studio.tsx`, `timeline/Transport.tsx`, `workspace/ProjectManager.tsx`) were later refactored into `apps/studio/src/catalog/`, `apps/studio/src/timeline/`, `apps/studio/src/workspace/`, `apps/studio/src/Arrangement.tsx` and `apps/studio/src/LicensedMix.tsx`.
+
 **Tests**: Automated tests are required across contract, Rust, Vitest (`signing`, `replay`, `service`), Playwright (`browser`), and live Testnet rehearsal boundaries. All deterministic tests must contain zero skipped cases, zero live secrets, and run cleanly from a fresh checkout per `scripts/test.ps1`.
 
 **Organization**: Tasks are grouped by user story (`US1`–`US8`) so each increment can be implemented and verified independently on `main`.

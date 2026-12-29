@@ -2,7 +2,7 @@
 
 ## 29 December 2026
 
-The [public source](https://github.com/zaikaman/StemProof), [live demo](https://stemproof.vercel.app/#listen), [run instructions](../../README.md#how-to-run), [Stellar Testnet evidence](transactions.md) and [DoraHacks entry](https://dorahacks.io/build/57105) are published. The [release checklist](checklist.md#verified-release) links the verified [`08b3c2c`](https://github.com/zaikaman/StemProof/commit/08b3c2caf5de3272d49bd98d0147c206dfd69da7) build ([Verify `52475973843`](https://github.com/zaikaman/StemProof/actions/runs/52475973843)), artifact SHA-256 checksums and production deployment ([Deploy `52477459364`](https://github.com/zaikaman/StemProof/actions/runs/52477459364)). The operator must confirm eligibility, project rights and final DoraHacks submission details before the official countdown ends.
+The [public source](https://github.com/zaikaman/StemProof), [live demo](https://stemproof.vercel.app/#listen), [run instructions](../../README.md#how-to-run), [Stellar Testnet evidence](transactions.md) and [DoraHacks entry](https://dorahacks.io/build/57105) are published. The [release checklist](checklist.md#verified-release) links [Verify StemProof](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) (build verification and artifact SHA-256 checksums) and [Deploy StemProof](https://github.com/zaikaman/StemProof/actions/workflows/deploy.yml) (production Vercel and Heroku releases). The operator must confirm eligibility, project rights and final DoraHacks submission details before the official countdown ends.
 
 ## Historical status • 15 December 2026
 

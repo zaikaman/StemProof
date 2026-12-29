@@ -1,6 +1,6 @@
 # Confidential transfer verification
 
-The [two PLONK examples](zk-compliance.md) pair the private-terms proof with a certified encrypted transfer. The token proof and the terms proof serve different purposes. Check the [current deployment](../release/deployments.md) and the proof system listed by the independent policy before trusting either.
+The [two PLONK examples](zk-compliance.md) pair the private-terms proof with a certified encrypted transfer. The token proof and the terms proof serve different purposes. Check the [current deployment](../release/deployments.md) and the proof system listed by the independent policy before trusting either. The earlier non-ZK ERC-7984 pilot format (`CONF` v1 / `SPV1`) is documented in [erc7984-confidential.md](erc7984-confidential.md).
 
 ## Review a scoped opening
 

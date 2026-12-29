@@ -17,7 +17,7 @@ The copies include library sources, build scripts, normalized manifests, revisio
 
 - Both manifests select ed25519-dalek 3. The host uses curve25519-dalek 5.1, ecdsa 0.17, elliptic-curve, k256 and p256 0.14, and sec1 0.8. Cargo.lock resolves crypto-bigint 0.7.12.
 - The host's [signature adapter](soroban-env-host-30.0.1/src/crypto/mod.rs) uses EcdsaCurve and the renamed SEC1 encoding method. The [test helper](soroban-env-host-30.0.1/src/builtin_contracts/testutils.rs) passes 32 bytes from the existing test PRNG to SigningKey::from_bytes. The SDK library source is unchanged.
-- The local test host can differ from network execution. Preserve the three deployment hash checks and historical Testnet replay. These patches do not update Stellar nodes.
+- The local test host can differ from network execution. Preserve the contract hash checks in [`scripts/build-contract.ps1`](../scripts/build-contract.ps1) and historical Testnet replay. These patches do not update Stellar nodes.
 
 ## Retirement
 
