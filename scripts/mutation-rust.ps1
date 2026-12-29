@@ -67,6 +67,12 @@ if ($Shard) { $argsList += @('--shard', $Shard) }
 $private = $packages.Count -eq 1 -and $packages[0] -eq 'stemproof-arrangement-checkout'
 if ($private) {
     $argsList += @('--features', 'v4')
+    # `plonk` and `mpc` are mutually exclusive release features not compiled under `--features v4`.
+    $argsList += @(
+        '--exclude-re', '^contracts/arrangement/src/(plonk|mpc)\.rs:',
+        '--exclude-re', '^contracts/arrangement/src/(\.\./)+circuits/private-terms/plonk/verifier\.rs:',
+        '--exclude-re', '^contracts/arrangement/src/lib\.rs:(85|89|93|97):9: replace Checkout::(verify_plonk|activate_zk_vk|retire_zk_vk|active_zk_vk)\b'
+    )
     # Historical compiled tests load prebuilt WASM. Fleet tests build each mutant.
     if (!$ListOnly) { $argsList += @('--', '--', '--skip', 'compiled') }
 }
