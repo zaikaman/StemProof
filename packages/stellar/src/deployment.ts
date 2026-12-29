@@ -23,12 +23,12 @@ export const HISTORICAL_ARRANGEMENT = Object.freeze({
 
 export const V4_PQ_WASM = '64872179b7aec3ba3eb22dd1a23eadd9caff2d314c02d7f018b34ea199d33f00'
 export const V4_SA_WASM = '26e797af65ec1521cadd3ad3bf980a9053b0d20ce677fd898c00bd3248fe92f2'
-// Single frozen upgradeable v4 ABI (contracts/arrangement --features v4).
+// Single frozen upgradeable v4 ABI (contracts/arrangement --features plonk).
 // Combines PQ hybrid, multi-asset, CAP-84 mux, smart-account payers,
-// confidential mode 1, ZK compliance mode 2 (multi-VK), and CAP-85/86 upgrades.
-export const V4_UNIFIED_WASM = '88c94ea22e54eed12efaff605e7ac0c49fd7d917258c8700ceb61dac66e60449'
+// confidential mode 1, ZK compliance mode 2 (PLONK), and CAP-85/86 upgrades.
+export const V4_UNIFIED_WASM = '681f48c116fad2e592c5f945fa198bc4a134cd76abb801f2733111d0441562f6'
 export const ZK_CONFIDENTIAL_ASSET = 'CDUIFLPIHGEYN2YUCOW6L63XELRJ5QF2IDTBYG6K4EZYE5KTWLVUP4QZ'
-export const COMPLIANCE_VK_HASH = '06e2a542666a70fb520496399ba67deaa847f6cf1e53f554f045da3549448dcc'
+export const COMPLIANCE_VK_HASH = '5e017f96833e0d5599f15dfac6ee6ae5597f325e30523350876dbd42681827d0'
 
 export const ARRANGEMENT = Object.freeze({
   ...TESTNET,
@@ -103,13 +103,13 @@ export const HISTORICAL_COMPLIANCE = Object.freeze({
 
 // Single live upgradeable v4 Testnet deployment (2-of-2 Governance):
 // unifies PQ hybrid, USDC/CAP-84 mux, smart-account payers, ERC-7984 confidential
-// mode 1, ZK compliance mode 2 (multi-VK registry), and CAP-85/86 migrate_fleet.
+// mode 1, ZK compliance mode 2 (pinned PLONK key), and CAP-85/86 migrate_fleet.
 export const ARRANGEMENT_V4 = Object.freeze({
   ...ARRANGEMENT_V4_PQ,
-  epoch: 'testnet-p30-20261227-v4',
-  checkout: 'CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ',
+  epoch: 'testnet-p30-20261229-plonk',
+  checkout: 'CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD',
   deploymentWasmHash: V4_UNIFIED_WASM,
-  firstLedger: 6468392,
+  firstLedger: 6498751,
   status: 'active',
   multiAsset: true,
   smartAccountPayer: true,

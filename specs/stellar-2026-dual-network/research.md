@@ -89,12 +89,12 @@
 
 ## 8. Protocol 25 "X-Ray" ZK Private Campaign Compliance (`CAP-74` BN254 / `CAP-75` Poseidon)
 
-- **Decision**: Author a compact Groth16 circuit over BN254 using Poseidon hashing (`circuits/private-terms/`, compiled via Circom/Noir toolchain with reproducible pinned build hashes) that proves in zero knowledge:
+- **Decision**: Author a compact PLONK circuit over BN254 using Poseidon hashing (`circuits/private-terms/`, compiled via Circom toolchain with reproducible pinned build hashes) that proves in zero knowledge:
   1. Knowledge of plaintext private terms `(campaign_id, recipient_id, valid_from, valid_until, negotiated_price, granted_flags, salt)` hashing via Poseidon to the public `terms_commitment`.
   2. `negotiated_price >= musician_min_price` (price floor satisfied).
   3. `(granted_flags & !allowed_flags) == 0` (edit rights respected).
   4. `campaign_id` and `recipient_id` match the public `brief_commitment` (and `use_time` lies inside `[valid_from, valid_until)`).
-  Store the verifying key immutably in the contract (`Key::ZkVk(vk_hash)`) and pin `vk_hash` independently inside `stemproof/policy/2`. Verify the Groth16 proof on-chain via Soroban Protocol 25 native BN254 pairing host functions (`env.crypto().bn254().pairing_check(...)`) in `contracts/arrangement/src/zk.rs`, and verify offline in `crates/verification/src/zk.rs` from the binary `ZKPF` evidence section. Bind the proof public inputs to `(network_id, contract_id, order_id, grant_digest, terms_commitment, brief_commitment)` to prevent cross-order proof replay.
+  Store the verifying key immutably in the contract (`Key::ZkVk(vk_hash)`) and pin `vk_hash` independently inside `stemproof/policy/2`. Verify the PLONK proof on-chain via Soroban Protocol 25 native BN254 pairing host functions (`env.crypto().bn254().pairing_check(...)`) in `contracts/arrangement/src/plonk.rs`, and verify offline in `crates/verification/src/plonk.rs` from the binary `ZKPL` evidence section. Bind the proof public inputs to `(network_id, contract_id, order_id, grant_digest, terms_commitment, brief_commitment)` to prevent cross-order proof replay.
 - **Rationale**: Lets a brand agency prove licensing compliance to a third-party distributor or auditor *without* disclosing negotiated fees, private contract prose, or confidential brand identity. Using native BN254 + Poseidon host functions keeps on-chain verification cost predictable and well inside Protocol 30 limits.
 - **Alternatives considered**:
   - *SHA-256 inside ZK circuits*: Rejected — orders of magnitude more constraints and proving time than Poseidon (`CAP-75`).

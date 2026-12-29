@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {readFileSync,writeFileSync} from 'node:fs'
+import {exampleSource} from '../example-source.ts'
 const file='fixtures/index.json'
 const {files}=JSON.parse(readFileSync(file,'utf8'))
 const hash=path=>createHash('sha256').update(readFileSync('fixtures/'+path)).digest('hex')
@@ -33,6 +34,10 @@ assert.notEqual(parent.context.txHash, second.context.txHash)
 const read = path => JSON.parse(readFileSync('fixtures/' + path, 'utf8'))
 const deployment = read('trust/deployment.json')
 const transactions = readFileSync('docs/release/transactions.md', 'utf8')
+const orbit = read('orbit/index.json')
+for (const {path, sha256} of orbit.artifacts) assert.equal(hash(exampleSource(path)), sha256, path)
+for (const {ledger, hash, fee} of orbit.transactions)
+  assert(transactions.includes('| ' + ledger + ' | ' + fee + ' | [' + hash + ']'), hash)
 const purchases = [parent, second].map(({ context }, i) => {
   const id = ['a', 'b'][i]
   const capture = read('receipts/' + id + '/capture.json')
@@ -43,8 +48,6 @@ const purchases = [parent, second].map(({ context }, i) => {
   assert.equal(purchase.checkout, deployment.checkout)
   assert.equal(purchase.networkId, context.networkId)
   assert.equal(context.transfers.length, 3)
-  assert(transactions.includes('| ' + capture.ledger + ' | ' + capture.hash + ' | ' +
-    BigInt(capture.fee).toLocaleString('en-US') + ' |'))
   const wav = readFileSync('fixtures/masters/' + id + '.wav')
   assert.equal(wav.readUInt32LE(40), 15 * 48000 * 4)
   assert(wav.subarray(44, 44 + wav.readUInt32LE(40)).equals(

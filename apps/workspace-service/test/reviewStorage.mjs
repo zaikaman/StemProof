@@ -24,7 +24,7 @@ export async function checkStorage(sql, dir, port) {
       catch (e) { if (attempt >= 10) throw e; await wait(500) }
     }
     const storage = r2Storage(client, Bucket)
-    const section = readFileSync('fixtures/compliance/studio.stpf').subarray(0, 708)
+    const section = readFileSync('fixtures/orbit/compliance/spring.stpf').subarray(0, 1220)
     const Key = 'zk/' + section.subarray(100, 132).toString('hex') + '.bin'
     await storage.put(Key, section)
     assert.equal((await client.send(new HeadObjectCommand({ Bucket, Key }))).ContentType, 'application/octet-stream')

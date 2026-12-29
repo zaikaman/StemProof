@@ -43,8 +43,10 @@ export function ReportActions({
     manifest?.privateTerms.length === 3 &&
     manifest.privateTerms.every((term) => (term.flags & 3) === 3 && term.flags < 128) &&
     !report.findings.some((f) => f.reason === 'RECIPIENT_MISMATCH')
+  // Current multitrack reports contain payment findings but no private agreements.
+  const canExportPdf = privateReport || (!redacted && !manifest && report.schema === 'stemproof/review/2')
   const pdf = async () => {
-    if (!privateReport) return
+    if (!canExportPdf) return
     const id = run.current
     setBusy(true)
     setError('')
@@ -67,7 +69,7 @@ export function ReportActions({
           : 'Only the report without agreement text is available.'}
       </p>
       <div className="flex flex-wrap gap-2 items-center">
-        {privateReport && (
+        {canExportPdf && (
           <button
             type="button"
             className={

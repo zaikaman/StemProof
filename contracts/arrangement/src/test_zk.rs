@@ -153,5 +153,116 @@ fn registry_auth_and_pairing() {
 fn certified_compliance_uses_real_token_and_rejects_replays() {
     let (proof, receipt) =
         include_bytes!("../../../fixtures/compliance/checkout.stpf").split_at(708);
-    test_confidential::replay(receipt, Some(proof))
+    test_confidential::replay(receipt, Some(proof));
+    #[cfg(feature = "mpc")]
+    if let Some(path) = std::env::var_os("MPC_REHEARSAL") {
+        let read = |file: &str| std::fs::read(std::path::Path::new(&path).join(file)).unwrap();
+        let wasm = read("stemproof_arrangement_checkout.wasm");
+        let vk = read("vk.bin");
+        let pins = read("approved.bin");
+        let manifest = &pins[32..];
+        governance(&wasm, &vk, manifest);
+        test_confidential::replay_with_contract(
+            receipt,
+            Some(&read("sample.zkpf")),
+            Some((&wasm, &vk, manifest)),
+        );
+    }
+}
+
+#[cfg(feature = "mpc")]
+fn governance(wasm: &[u8], vk: &[u8], manifest: &[u8]) {
+    let f = test::fixture(0);
+    let e = &f.e;
+    let keys = [
+        SigningKey::from_bytes(&[76; 32]),
+        SigningKey::from_bytes(&[77; 32]),
+    ];
+    let [first, second] = keys.each_ref().map(|k| test_migrate::account(e, k));
+    let root = e.register(
+        wasm,
+        (
+            &f.asset,
+            &soroban_sdk::vec![e, f.asset.clone()],
+            &Vec::<Address>::new(e),
+            Some(FleetAdmin::Council(first, second, 2)),
+        ),
+    );
+    let c = CheckoutClient::new(e, &root);
+    let members = c.fleet_members();
+    assert_eq!(members.len(), 2);
+    let manifest = BytesN::from_array(e, &manifest.try_into().unwrap());
+    let vk = Bytes::from_slice(e, vk);
+    let id = e.crypto().sha256(&vk).to_bytes();
+    e.mock_all_auths();
+    assert_eq!(
+        c.try_activate_zk_vk(&id, &manifest),
+        Err(Ok(Error::ZkVkNotFound))
+    );
+    let demo = c.register_zk_vk(&Bytes::from_slice(
+        e,
+        include_bytes!("../../../circuits/private-terms/vk.bin"),
+    ));
+    assert_eq!(
+        c.try_activate_zk_vk(&demo, &manifest),
+        Err(Ok(Error::ZkVkNotFound))
+    );
+    assert_eq!(c.register_zk_vk(&vk), id);
+    assert_eq!(
+        c.try_activate_zk_vk(&id, &demo),
+        Err(Ok(Error::ZkVkNotFound))
+    );
+    let activate = keys.each_ref().map(|k| {
+        test_migrate::approval_fn(k, 1, &root, "activate_zk_vk", (&id, &manifest).into_val(e))
+    });
+    let retire = keys
+        .each_ref()
+        .map(|k| test_migrate::approval_fn(k, 2, &root, "retire_zk_vk", (&id,).into_val(e)));
+    e.set_auths(&activate[..1]);
+    assert!(c.try_activate_zk_vk(&id, &manifest).is_err());
+    assert_eq!(c.active_zk_vk(), None);
+    e.set_auths(&activate);
+    c.activate_zk_vk(&id, &manifest);
+    let expected = Some((id.clone(), manifest.clone()));
+    assert_eq!(c.active_zk_vk(), expected);
+    for address in members.iter() {
+        assert_eq!(CheckoutClient::new(e, &address).active_zk_vk(), expected);
+    }
+    // Retirement must roll back on every instance if a member is inconsistent.
+    let last = members.last().unwrap();
+    e.mock_all_auths();
+    assert_eq!(c.try_retire_zk_vk(&demo), Err(Ok(Error::ZkVkNotFound)));
+    assert_eq!(
+        c.try_activate_zk_vk(&id, &manifest),
+        Err(Ok(Error::ZkVkNotFound))
+    );
+    e.as_contract(&last, || {
+        e.storage().instance().remove(&mpc::State::ActiveZkKey)
+    });
+    assert!(c.try_retire_zk_vk(&id).is_err());
+    assert_eq!(c.active_zk_vk(), expected);
+    assert_eq!(
+        CheckoutClient::new(e, &members.first().unwrap()).active_zk_vk(),
+        expected
+    );
+    e.as_contract(&last, || {
+        e.storage()
+            .instance()
+            .set(&mpc::State::ActiveZkKey, &(&id, &manifest))
+    });
+    e.set_auths(&retire[..1]);
+    assert!(c.try_retire_zk_vk(&id).is_err());
+    assert_eq!(c.active_zk_vk(), expected);
+    e.set_auths(&retire);
+    c.retire_zk_vk(&id);
+    assert_eq!(c.active_zk_vk(), None);
+    for address in members.iter() {
+        assert_eq!(CheckoutClient::new(e, &address).active_zk_vk(), None);
+    }
+    e.mock_all_auths();
+    assert_eq!(c.register_zk_vk(&vk), id);
+    assert_eq!(
+        c.try_activate_zk_vk(&id, &manifest),
+        Err(Ok(Error::ZkVkNotFound))
+    );
 }

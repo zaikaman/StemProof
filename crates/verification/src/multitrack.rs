@@ -53,6 +53,27 @@ pub fn review(
     policy_bytes: &[u8],
     validators: &[u8],
 ) -> Report {
+    review_evidence(wav, backup, brief, policy_bytes, validators, false)
+}
+
+pub(crate) fn review_embedded(
+    wav: &[u8],
+    evidence: &[u8],
+    brief: &[u8],
+    policy: &[u8],
+    validators: &[u8],
+) -> Report {
+    review_evidence(wav, evidence, brief, policy, validators, true)
+}
+
+fn review_evidence(
+    wav: &[u8],
+    backup: &[u8],
+    brief: &[u8],
+    policy_bytes: &[u8],
+    validators: &[u8],
+    is_embedded: bool,
+) -> Report {
     let b = if brief.is_empty() {
         Err("NO_BRIEF")
     } else {
@@ -65,14 +86,14 @@ pub fn review(
         .and_then(|p| p.pq_policy)
         .unwrap_or_default();
     let mut context = Context::external(b.as_ref().ok(), policy.as_ref().ok(), policy_bytes);
-    context.backup_used = true;
+    context.backup_used = !is_embedded;
     let mut findings = vec![];
     let mut schema = "stemproof/review/1";
     let pass = |check, code| Finding::new(check, None, Status::Pass, code);
     let mut frames = 0;
     let parsed = riff::read(wav).and_then(|(pcm, embedded)| {
         frames = pcm.len() / 4;
-        if embedded.is_some() {
+        if embedded != is_embedded.then_some(backup) {
             return Err("AMBIGUOUS_EVIDENCE");
         }
         context.master_digest = Some(hex::encode(stereo(pcm)?.digest()));
@@ -278,7 +299,7 @@ mod tests {
         };
         let native = parse("CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC");
         let usdc = parse(TESTNET_USDC_SAC);
-        let custom = parse("CC3EIJ4V6QDMWPV36OKJYL7RE5PWISBUEGZ5CAMURT5KUMS5AY4WZKTJ");
+        let custom = parse("CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD");
 
         assert_eq!(
             known_asset_symbol(&testnet_id, native, native).as_deref(),

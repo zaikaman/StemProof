@@ -1,7 +1,7 @@
-import index from '../../../../fixtures/index.json'
-import deployment from '../../../../fixtures/trust/deployment.json'
-import orderA from '../../../../fixtures/receipts/a/order.json'
-import orderB from '../../../../fixtures/receipts/b/order.json'
+import index from '../../../../fixtures/orbit/index.json'
+import deployment from '../../../../fixtures/trust/v4-deployment.json'
+import orderA from '../../../../fixtures/orbit/receipts/a/order.json'
+import orderB from '../../../../fixtures/orbit/receipts/b/order.json'
 
 export const demoBase = new URL(
   document.querySelector('meta[name="stemproof-root"]') ? '../' : './',
@@ -139,7 +139,7 @@ export async function loadScenarioExtras(signal: AbortSignal) {
   }
 }
 
-// Only the isolated historical comparison may supply its own trust inputs.
+// Only the packaged Testnet comparison may supply its own trust inputs.
 export async function loadComparison(signal: AbortSignal) {
   const [core, extras] = await Promise.all([loadComparisonCore(signal), loadScenarioExtras(signal)])
   return { ...core, ...extras }

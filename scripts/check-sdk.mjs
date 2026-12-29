@@ -1,3 +1,4 @@
+import { exampleSource } from './example-source.ts'
 import assert from 'node:assert/strict'
 import { copyFileSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { execSync, spawnSync } from 'node:child_process'
@@ -69,17 +70,17 @@ try {
   assert.equal(spawnSync(process.execPath, ['intake.mjs', '--vector', 'invalid'], { cwd }).status, 3)
   const { verify, verifyCompliance, verifyConfidential, limits, withinLimit } = await import(pathToFileURL(cwd + '/node_modules/@stemproof/verify/index.js'))
   const trust = file => ({ policy: readFileSync('fixtures/' + file), validators: readFileSync('fixtures/trust/validators.toml') })
-  const complianceTrust = trust('compliance/policy.json')
+  const complianceTrust = trust('trust/v4-policy.json')
   const sealedTrust = trust('confidential/zk-policy.json')
   const legacyTrust = trust('confidential/policy.json')
-  const compliance = readFileSync('fixtures/compliance/checkout.stpf')
-  const commitment = readFileSync('fixtures/compliance/brief.txt','utf8').trim()
+  const compliance = readFileSync('fixtures/orbit/compliance/winter.stpf')
+  const commitment = readFileSync('fixtures/orbit/compliance/winter.txt','utf8').trim()
   assert.equal(verifyCompliance(compliance,commitment.toUpperCase(),complianceTrust).reason,'ZK_PROOF_MATCH')
-  const studio = readFileSync('fixtures/compliance/studio.stpf')
-  const independent = readFileSync('fixtures/compliance/studio.txt','utf8').trim()
+  const studio = readFileSync('fixtures/orbit/compliance/spring.stpf')
+  const independent = readFileSync('fixtures/orbit/compliance/spring.txt','utf8').trim()
   assert.equal(verifyCompliance(studio,independent,complianceTrust).reason,'ZK_PROOF_MATCH')
   assert.equal(verifyCompliance(studio,commitment,complianceTrust).reason,'ZK_INPUT_MISMATCH')
-  for (const [offset,reason] of [[4,'ZK_VK_UNTRUSTED'],[100,'ZK_INPUT_MISMATCH'],[707,'ZK_PROOF_INVALID']]) {
+  for (const [offset,reason] of [[4,'ZK_VK_UNTRUSTED'],[100,'ZK_INPUT_MISMATCH'],[1219,'ZK_PROOF_INVALID']]) {
     const bad = Buffer.from(compliance)
     bad[offset] ^= 1
     assert.equal(verifyCompliance(bad,commitment,complianceTrust).reason,reason)
@@ -111,7 +112,7 @@ try {
       }
     }
   }
-  const read = path => readFileSync('fixtures/' + path)
+  const read = path => readFileSync('fixtures/' + exampleSource(path))
   const files = {
     wav: read('masters/a.wav'), brief: read('briefs/a.json'),
     policy: read('trust/policy.json'), validators: read('trust/validators.toml'),
@@ -128,12 +129,13 @@ try {
     ['a', 'a', false, 0], ['a', 'b', false, 1], ['b', 'b', false, 0], ['b','a',false,1],
     ['stripped', 'a', false, 2], ['stripped', 'a', true, 0],
     ['a', 'a', false, 1, { networkPassphrase: 'Public Global Stellar Network ; September 2015' }, 'NETWORK_MISMATCH'],
-    ['a', 'a', false, 1, { checkout: policy.nativeSac }, 'POLICY_MISMATCH'],
+    ['a', 'a', false, 1, { checkout: policy.nativeSac }, 'ASSET_NOT_ALLOWED'],
+    ['a', 'a', false, 1, { checkout: DEPLOYMENTS.find(d => d.checkout !== policy.checkout).checkout }, 'POLICY_MISMATCH'],
     ['a', 'a', false, 1, { epoch: 'unknown' }, 'POLICY_MISMATCH'],
     ['a', 'a', false, 1, { deploymentWasmHash: 'ab'.repeat(32) }, 'POLICY_MISMATCH'],
   ]) {
     const args = ['masters/' + wav + '.wav', 'briefs/' + brief + '.json', 'trust/policy.json',
-      'trust/validators.toml', ...(backup ? ['masters/a.stpf'] : [])].map(f => resolve('fixtures', f))
+      'trust/validators.toml', ...(backup ? ['masters/a.stpf'] : [])].map(f => resolve('fixtures', exampleSource(f)))
     if (override) {
       args[2] = resolve(cwd, 'policy.json')
       writeFileSync(args[2], JSON.stringify({ ...policy, ...override }))

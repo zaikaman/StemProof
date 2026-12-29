@@ -1,3 +1,4 @@
+import { exampleSource } from '../../../../scripts/example-source.ts'
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -39,7 +40,7 @@ function serve(input: RequestInfo | URL): Promise<Response> {
     return Promise.resolve(new Response(body, { status: 200 }))
   }
   try {
-    return Promise.resolve(new Response(readFileSync('fixtures/' + path), { status: 200 }))
+    return Promise.resolve(new Response(readFileSync('fixtures/' + exampleSource(path)), { status: 200 }))
   } catch {
     return Promise.resolve(new Response('missing', { status: 404 }))
   }

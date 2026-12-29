@@ -207,6 +207,9 @@ pub(crate) fn confidential(
     let network = policy.network();
     policy.confidential_proof(p)?;
     let proof = authenticate_bounded(raw, validators, &network, 2).ok()?;
+    policy
+        .check_historical_deployment(proof.ledger().sequence())
+        .ok()?;
     let digest = digest::order_mode(p, if zk.is_some() { 2 } else { 1 });
     let tx = complete(&proof).ok()?;
     let ledger = proof.ledger();

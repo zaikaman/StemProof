@@ -229,7 +229,7 @@ pub(crate) fn matches_payload<I: stemproof_package::grant::OrderItems>(
     if !base_ok {
         return false;
     }
-    // Groth16 is randomized. A fresh export must prove the exact statement
+    // PLONK and Groth16 are randomized. A fresh export must prove the exact statement
     // certified at checkout, including the key, grant and payment point.
     let zk = if let Some(export) = zk {
         let OperationBody::InvokeHostFunction(invoke) = &op.body else {
@@ -242,7 +242,10 @@ pub(crate) fn matches_payload<I: stemproof_package::grant::OrderItems>(
             return false;
         };
         let raw: &[u8] = actual.as_ref();
-        if raw.len() != stemproof_package::zk_table::SIZE || raw.get(..452) != export.get(..452) {
+        if raw.len() != export.len()
+            || stemproof_package::zk_table::wire_size(raw) != Some(raw.len())
+            || raw.get(..452) != export.get(..452)
+        {
             return false;
         }
         Some(raw)

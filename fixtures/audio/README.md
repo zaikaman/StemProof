@@ -65,7 +65,7 @@ Only the operator needs the existing local Stellar identities to run the [signer
 
 ## v4 marketplace fixtures
 
-Eleven additional original cues in [arrangement-catalog-v4.json](../arrangement-catalog-v4.json) are signed directly against the active `CATALOG` deployment (`testnet-p30-20261226-v4-sa`). Each cue uses its own synthetic mono 48 kHz PCM16 WAV and its own newly generated disposable Testnet identity kept outside the repository in `%LOCALAPPDATA%\StemProof\standing-v2`.
+Eleven additional original cues in [arrangement-catalog-v4.json](../arrangement-catalog-v4.json) are signed directly against the active `CATALOG` deployment ([Testnet PLONK checkout](../trust/v4-deployment.json)). Each cue uses its own synthetic mono 48 kHz PCM16 WAV and its own newly generated disposable Testnet identity kept outside the repository in `%LOCALAPPDATA%\StemProof\standing-v2`.
 
 | Cue | Artist | Asset | Price | Rights / mode | Purpose |
 | --- | --- | --- | ---: | --- | --- |

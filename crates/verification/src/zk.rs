@@ -10,8 +10,11 @@ use stemproof_package::{
     digest,
     grant::LicenseOrder,
     scalars::record,
-    zk_table::{SIZE, Section},
+    zk_table::{Section, wire_size},
 };
+
+#[path = "plonk.rs"]
+mod plonk;
 
 const MISMATCH: &str = "ZK_INPUT_MISMATCH";
 const INVALID: &str = "ZK_PROOF_INVALID";
@@ -76,7 +79,9 @@ fn verify(
     raw_policy: &[u8],
     validators: &[u8],
 ) -> Result<(), &'static str> {
-    let (raw, conf) = data.split_at_checked(SIZE).ok_or(MISMATCH)?;
+    let (raw, conf) = data
+        .split_at_checked(wire_size(data).ok_or(MISMATCH)?)
+        .ok_or(MISMATCH)?;
     let s = Section::decode(raw).ok_or(MISMATCH)?;
     let payment = Payment::decode(conf).map_err(|_| MISMATCH)?;
     let p: LicenseOrder = record(payment.order).map_err(|_| MISMATCH)?;
@@ -119,7 +124,17 @@ fn verify(
     if binding != s.binding || inputs != s.signals || p.network_id.0 != policy.network().id() {
         return Err(MISMATCH);
     }
-    pairing(&s, vk).ok_or(INVALID)?;
+    if raw.starts_with(b"ZKPL") {
+        if vk != plonk::VK {
+            return Err(UNTRUSTED);
+        }
+        plonk::pairing(&s).ok_or(INVALID)?;
+    } else {
+        if vk == plonk::VK {
+            return Err(UNTRUSTED);
+        }
+        pairing(&s, vk).ok_or(INVALID)?;
+    }
     let paid =
         crate::confidential::verify(conf, None, Some(raw), &policy, validators).ok_or(MISMATCH)?;
     r.brief_commitment = Some(brief.to_ascii_lowercase());

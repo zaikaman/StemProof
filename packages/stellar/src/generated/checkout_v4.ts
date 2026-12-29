@@ -132,6 +132,11 @@ export interface Client {
   checkout_v4: ({payer, order_id, asset, settlement_mode, items, inline_pq_keys, confidential_payload, zk_proof}: {payer: string, order_id: Buffer, asset: string, settlement_mode: u32, items: Array<StandingItemV4>, inline_pq_keys: Array<Buffer>, confidential_payload: Option<Buffer>, zk_proof: Option<Buffer>}, options?: MethodOptions) => Promise<AssembledTransaction<Result<Buffer>>>
 
   /**
+   * Construct and simulate a verify_plonk transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   */
+  verify_plonk: ({proof}: {proof: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Result<Buffer>>>
+
+  /**
    * Construct and simulate a fleet_members transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
    */
   fleet_members: (options?: MethodOptions) => Promise<AssembledTransaction<Array<string>>>
@@ -191,6 +196,7 @@ export class Client extends ContractClient {
         "AAAAAAAAAAAAAAAIY2hlY2tvdXQAAAADAAAAAAAAAAVwYXllcgAAAAAAABMAAAAAAAAACG9yZGVyX2lkAAAD7gAAACAAAAAAAAAABWl0ZW1zAAAAAAAD6gAAB9AAAAAMU3RhbmRpbmdJdGVtAAAAAQAAA+kAAAPuAAAAIAAAB9AAAAAFRXJyb3IAAAA=",
         "AAAAAAAAAAAAAAAKZ2V0X3BxX2tleQAAAAAAAgAAAAAAAAAFb3duZXIAAAAAAAATAAAAAAAAAAZrZXlfaWQAAAAAA+4AAAAgAAAAAQAAA+gAAAPuAAAFIA==",
         "AAAAAAAAAAAAAAALY2hlY2tvdXRfdjQAAAAACAAAAAAAAAAFcGF5ZXIAAAAAAAATAAAAAAAAAAhvcmRlcl9pZAAAA+4AAAAgAAAAAAAAAAVhc3NldAAAAAAAABMAAAAAAAAAD3NldHRsZW1lbnRfbW9kZQAAAAAEAAAAAAAAAAVpdGVtcwAAAAAAA+oAAAfQAAAADlN0YW5kaW5nSXRlbVY0AAAAAAAAAAAADmlubGluZV9wcV9rZXlzAAAAAAPqAAAD7gAABSAAAAAAAAAAFGNvbmZpZGVudGlhbF9wYXlsb2FkAAAD6AAAAA4AAAAAAAAACHprX3Byb29mAAAD6AAAAA4AAAABAAAD6QAAA+4AAAAgAAAH0AAAAAVFcnJvcgAAAA==",
+        "AAAAAAAAAAAAAAAMdmVyaWZ5X3Bsb25rAAAAAQAAAAAAAAAFcHJvb2YAAAAAAAAOAAAAAQAAA+kAAAPuAAAAIAAAB9AAAAAFRXJyb3IAAAA=",
         "AAAAAAAAAAAAAAANX19jb25zdHJ1Y3RvcgAAAAAAAAQAAAAAAAAACm5hdGl2ZV9zYWMAAAAAABMAAAAAAAAADmFsbG93ZWRfYXNzZXRzAAAAAAPqAAAAEwAAAAAAAAATY29uZmlkZW50aWFsX2Fzc2V0cwAAAAPqAAAAEwAAAAAAAAALZmxlZXRfYWRtaW4AAAAD6AAAB9AAAAAKRmxlZXRBZG1pbgAAAAAAAQAAA+kAAAACAAAH0AAAAAVFcnJvcgAAAA==",
         "AAAAAAAAAAAAAAANZmxlZXRfbWVtYmVycwAAAAAAAAAAAAABAAAD6gAAABM=",
         "AAAAAAAAAAAAAAANbWlncmF0ZV9mbGVldAAAAAAAAAIAAAAAAAAAEHRhcmdldF93YXNtX2hhc2gAAAPuAAAAIAAAAAAAAAAObWlncmF0aW9uX2RhdGEAAAAAAA4AAAABAAAD6QAAAAQAAAfQAAAABUVycm9yAAAA",
@@ -209,6 +215,7 @@ export class Client extends ContractClient {
         checkout: this.txFromJSON<Result<Buffer>>,
         get_pq_key: this.txFromJSON<Option<Buffer>>,
         checkout_v4: this.txFromJSON<Result<Buffer>>,
+        verify_plonk: this.txFromJSON<Result<Buffer>>,
         fleet_members: this.txFromJSON<Array<string>>,
         migrate_fleet: this.txFromJSON<Result<u32>>,
         advance_schema: this.txFromJSON<Result<u32>>,

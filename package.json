@@ -15,6 +15,10 @@
     "dev:verifier": "pnpm --filter @stemproof/verifier dev",
     "start": "pnpm --filter @stemproof/receipt-service start",
     "bindings": "pwsh -NoProfile -File scripts/build-bindings.ps1",
+    "plonk:ci": "pwsh -NoProfile -File circuits/private-terms/plonk/check.ps1",
+    "mpc": "node circuits/private-terms/ceremony/cli.mjs",
+    "mpc:ci": "pwsh -NoProfile -File circuits/private-terms/ceremony/check.ps1",
+    "mpc:release": "pwsh -NoProfile -File circuits/private-terms/ceremony/check.ps1 -Release",
     "build": "pwsh -NoProfile -File scripts/build.ps1",
     "build:vercel": "pnpm build && node scripts/package-vercel.mjs",
     "heroku-postbuild": "pnpm --filter @stemproof/workspace-service typecheck && node --test apps/workspace-service/config.test.mjs",
@@ -43,6 +47,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",
+    "@noble/curves": "2.5.2",
     "@playwright/test": "1.66.0",
     "@stryker-mutator/core": "10.2.0",
     "@stryker-mutator/vitest-runner": "10.2.0",

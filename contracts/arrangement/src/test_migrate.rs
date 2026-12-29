@@ -115,7 +115,11 @@ fn wasm(dir: &str) -> &'static std::vec::Vec<u8> {
                         "--out-dir",
                         &out,
                         "--features",
-                        "v4",
+                        if cfg!(feature = "plonk") {
+                            "plonk"
+                        } else {
+                            "v4"
+                        },
                     ])
                     .status()
                     .expect("install Stellar CLI 30.0.1 on PATH");
@@ -274,7 +278,7 @@ fn frozen_checkout_cannot_opt_in() {
         client.try_advance_schema(&4, &hash),
         Err(Ok(Error::UpgradeUnauthorized))
     );
-    let vk = Bytes::from_slice(e, include_bytes!("../../../circuits/private-terms/vk.bin"));
+    let vk = Bytes::from_slice(e, verifying_key());
     assert_eq!(client.try_register_zk_vk(&vk), Err(Ok(Error::Unauthorized)));
     assert_eq!(client.schema_version(), 4);
 }
@@ -313,7 +317,7 @@ fn governed_single_contract_upgrade_preserves_all_v4_state() {
 
     f.fund(60_000_000);
     e.mock_all_auths();
-    let vk = Bytes::from_slice(e, include_bytes!("../../../circuits/private-terms/vk.bin"));
+    let vk = Bytes::from_slice(e, verifying_key());
     let vk_id = client.register_zk_vk(&vk);
     let (sk, raw) = test_pq::mldsa_keypair(9);
     let pk = BytesN::from_array(e, &raw);
@@ -427,7 +431,7 @@ fn governed_upgrade_preserves_history_and_rolls_back() {
 
     f.fund(1_000_000_000);
     e.mock_all_auths();
-    let vk = Bytes::from_slice(e, include_bytes!("../../../circuits/private-terms/vk.bin"));
+    let vk = Bytes::from_slice(e, verifying_key());
     let vk_id = client.register_zk_vk(&vk);
     let mut history = std::vec::Vec::new();
     for (i, id) in members.iter().enumerate() {
@@ -656,7 +660,7 @@ fn native_governance_and_fleet_paths_match_wasm_contract() {
     let empty = Vec::<Address>::new(e);
     let a = account(e, &SigningKey::from_bytes(&[51; 32]));
     let b = account(e, &SigningKey::from_bytes(&[52; 32]));
-    let vk = Bytes::from_slice(e, include_bytes!("../../../circuits/private-terms/vk.bin"));
+    let vk = Bytes::from_slice(e, verifying_key());
 
     // Frozen instance: missing SchemaVersion / UpgradeUnauthorized paths.
     let frozen = e.register(Checkout, (&f.asset, &allowed, &empty, None::<FleetAdmin>));
@@ -990,4 +994,12 @@ fn native_governance_and_fleet_paths_match_wasm_contract() {
         Ok(5)
     );
     assert_eq!(gov.executable(), Some(Executable::Wasm(target)));
+}
+
+fn verifying_key() -> &'static [u8] {
+    if cfg!(feature = "plonk") {
+        include_bytes!("../../../circuits/private-terms/plonk/vk.bin")
+    } else {
+        include_bytes!("../../../circuits/private-terms/vk.bin")
+    }
 }

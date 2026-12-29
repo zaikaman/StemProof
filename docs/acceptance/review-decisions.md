@@ -1,22 +1,10 @@
-# Review decisions and delivery rehearsal
+# Review decision acceptance
 
-## Controlled Testnet purchase
-
-On 20 December 2026 one operator used project-controlled Testnet keys and a disposable catalog. The Quick mix rehearsal published three two-minute recordings. A single [Stellar Testnet transaction](https://stellar.expert/explorer/testnet/tx/a2b9906d0ccfddd218bf2c909eb6f67af69a22b184bde63de0e6a1a106cdfd11) settled at ledger **6346086** on checkout **CC67EHHXILG4V6XGPYCPY5N7H7HS5O25KFCYNBSRZ3NW6QEAJR6IO6BQ**. Test XLM has no cash value.
-
-| Recording | Payee | Stroops |
-| --- | --- | ---: |
-| Tight Kit | GABFKLUOACNTKUVP5QKQD6IU6FZRQCYBUQNEMBMKFPUJVCY2PYA22H3A | 20000000 |
-| Warm Sub | GDMSS53BE4LMG3SELTY2J2FOAYKKHX737COSVUUKKWOWCKEYEI2TP7KM | 30000000 |
-| Rhodes Pulse | GD2S77FK4PCSCHRAYFZ5GA7DMF3LZ37CEM34TYKHKVYMJNECUQYRDQCY | 40000000 |
-
-The operator compared each balance change, catalog payout, order ID and ledger. A separate reconciliation loaded the same transaction into a disposable catalog and checked the dashboard CSV export for each payee. CSV time is the catalog recording time. Re-importing a historical purchase records it at a different time. Do not resubmit this transaction.
-
-After archive collection, the downloaded 57,741,368-byte private WAV passed in Chromium and the CLI. Changing only the campaign ID failed eligibility with settlement still passing. The service receipt for the audition was checked separately against the exact listening copy. The operator harness used Web Crypto and a disposable service key. The browser review tests separately exercise in-page signing. These were controlled exercises without an independent identity check or outside client.
+Use [the checkout trace](../release/spring-trace.md) for payment evidence. A review decision concerns a specific delivery. Authenticate the service signing key independently and compare the exact preview bytes.
 
 ## Judge walkthrough
 
-1. Run `pnpm demo -Check -Port 5307` to check the build, then `pnpm demo` to explore. This route replays historical evidence without submitting a payment. Follow the README comparison with both masters, disconnect and exchange the independently selected briefs. Inspect the settlement finding separately.
+1. Run `pnpm demo -Check -Port 5307` to check the build, then `pnpm demo` to explore. This route replays the four current Testnet examples without submitting a payment. Follow the README comparison with both masters, disconnect and exchange the independently selected briefs. Inspect the settlement finding separately.
 2. For hosted reviews, follow the [operator setup](../operations/full-orbit-trust.md#decision-signing-and-rotation). In Quick mix save two versions, share both and attach the verified purchase to V2. Leave preview export off to demonstrate receipt-only sharing. Enable it on a second link to allow saving the approved WAV. Multitrack uses the licensed master on a licensed link. Authorize delivery only to a permitted recipient.
 3. Request changes on V1. Approve V1 and inspect the mismatch lock. Approve V2, open Decision history and save the JSON, PDF and allowed preview. A later change request remains in history and supersedes the prior status. Producer review activity exposes the same receipts. Link expiry prevents new downloads. Keep the JSON because the PDF is a reading copy.
 4. Open `dist/verifier.html` offline. Choose **Check a review decision offline**. Load the saved JSON, independently obtained service keys and exact preview. Compare with `dist/stemproof.exe decision decision.json --keys service-keys.json --audio preview.wav`. Remove the preview, substitute another WAV and edit a copy of the note. Expect unknown audio, failed audio and failed signatures respectively. The receipt cannot establish that its decision is still current.

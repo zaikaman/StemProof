@@ -12,7 +12,7 @@ async function saveDownload(page, trigger, target) {
 }
 
 async function checkOfflinePaymentsAndScope(page, slot, expectMismatch) {
-  await page.getByRole('button', { name: new RegExp('^Master ' + slot.toUpperCase() + '\\b') }).click()
+  await page.getByRole('button', { name: new RegExp('^Master ' + slot.toUpperCase() + ' (Pass|Fail)$') }).click()
   await page.getByRole('tab', { name: 'Payments' }).click()
   const payments = page.locator('.payments-section')
   await expect(payments.getByRole('heading', { name: 'Matched transfers' })).toBeVisible()
@@ -127,6 +127,14 @@ export async function checkDemo(origin) {
     expect(JSON.parse(await readFile(springBrief, 'utf8')).label).toBe('Northstar Spring')
     expect(JSON.parse(await readFile(winterBrief, 'utf8')).label).toBe('Northstar Winter')
 
+    const complianceFile = async name => {
+      const response = await fetch(origin + '/examples/compliance/' + name)
+      expect(response.ok).toBe(true)
+      return { name, mimeType: name.endsWith('.txt') ? 'text/plain' : 'application/octet-stream', buffer: Buffer.from(await response.arrayBuffer()) }
+    }
+    const spring = await complianceFile('spring.stpf')
+    const matching = await complianceFile('spring.txt')
+    const wrong = await complianceFile('winter.txt')
     await page.context().setOffline(true)
     await page.goto(pathToFileURL(verifier).href)
     await page.getByLabel('Open campaign and recordings').setInputFiles([masterA, masterB, springBrief, kit])
@@ -141,8 +149,16 @@ export async function checkDemo(origin) {
     await checkOfflinePaymentsAndScope(page, 'a', true)
     await checkOfflinePaymentsAndScope(page, 'b', false)
 
+    await page.reload()
+    await page.getByText('Check private campaign compliance', { exact: true }).click()
+    const panel = page.locator('.zk-review')
+    await panel.getByLabel(/Redacted file/).setInputFiles(spring)
+    await panel.getByLabel(/Independent brief/).setInputFiles(wrong)
+    await expect(panel).toContainText('ZK_INPUT_MISMATCH')
+    await panel.getByLabel(/Independent brief/).setInputFiles(matching)
+    await expect(panel).toContainText('ZK_PROOF_MATCH')
     expect(external).toEqual([])
-    console.log('Verified playback, campaign names, reasons, PDF, tamper, restore, catalog and downloaded offline verifier (both WAVs, both briefs, review kit).')
+    console.log('Verified playback, campaign names, reasons, PDF, tamper, restore, catalog and downloaded offline verifier (both WAVs, both briefs, review kit, PLONK match and mismatch).')
   } finally {
     await browser.close()
     await rm(directory, { recursive: true, force: true })

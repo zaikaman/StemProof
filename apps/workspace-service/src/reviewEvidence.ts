@@ -137,7 +137,7 @@ export function mountCompliance(app: Hono, sql: postgres.Sql, storage: Storage, 
         return c.json({ error: 'Unverified order' }, 422)
       // Retain only the fixed proof section. A retry must not replace a prior
       // randomized proof or publish anything from the certificate.
-      const proof = data.subarray(0, 708)
+      const proof = data.subarray(0, 1220)
       const digest = createHash('sha256').update(proof).digest('hex')
       const key = 'zk/' + networkId + '/' + epoch + '/' + orderId + '.bin'
       await sql.begin(async (tx) => {

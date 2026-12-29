@@ -14,6 +14,7 @@ export function amount(stroops: string, symbol: string | null = 'XLM') {
 
 export function matchedTransfers(review: Review) {
   const { transfers, ledger, txHash } = review.report.context
+  if (!review.manifest && transfers?.length === 3) return multitrackTransfers(review)
   return transfers?.length === 3 && ledger != null && txHash === review.manifest?.edition.transactionHash
     ? transfers
     : undefined
@@ -23,7 +24,7 @@ export function matchedTransfers(review: Review) {
 // Settlement can pass even when the independent brief is for another campaign.
 export function multitrackTransfers({ report, manifest }: Review) {
   const { transfers, ledger, txHash, backupUsed } = report.context
-  if (manifest || !backupUsed || !ledger || !txHash || !transfers?.length) return
+  if (manifest || (!backupUsed && report.schema !== 'stemproof/review/2') || !ledger || !txHash || !transfers?.length) return
   if (report.findings.some(f => f.check === 'settlement' && f.status === 'pass' && f.reason === 'TRANSFERS_MATCH'))
     return transfers
 }
@@ -71,7 +72,9 @@ export function Payments({ review, example = false }: { review: Review; example?
   const index = c.transfers?.findIndex((t) => t.payee === address.trim()) ?? -1
   const transfer = c.transfers?.[index]
 
-  const payouts = manifest && (
+  const rows = manifest?.purchase.items ?? (example && multi?.length === 3
+    ? multi.map(t => ({payee:t.payee, price:t.stroops})) : undefined)
+  const payouts = rows && (
     <div className="overflow-x-auto mt-3">
       <table className="sp-table">
         <thead>
@@ -82,7 +85,7 @@ export function Payments({ review, example = false }: { review: Review; example?
           </tr>
         </thead>
         <tbody>
-          {manifest.purchase.items.map((item, i) => {
+          {rows.map((item, i) => {
             const transfer = c.transfers?.[i]
             const muxId = transfer?.payeeMuxId ?? c.payeeMuxIds?.[i]
             return (
@@ -121,7 +124,7 @@ export function Payments({ review, example = false }: { review: Review; example?
           : 'These claims come from the delivery. Check the brief, policy and validators before relying on them.'}
       </p>
       {example && payouts}
-      {multi && <MultitrackPayouts transfers={multi} assetSymbol={assetSymbol}/>}
+      {multi && !rows && <MultitrackPayouts transfers={multi} assetSymbol={assetSymbol}/>}
       {verified && (
         <div className="my-3">
           <label className="sp-field">

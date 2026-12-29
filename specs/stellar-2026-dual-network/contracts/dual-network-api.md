@@ -71,7 +71,7 @@ expiresAt=<iso_utc>
 ---
 
 ## 4. Post-Quantum Key Bindings (`US3`)
-- `POST /api/v4/pq-keys` (authenticated SEP-53 v2): registers `(owner, pq_key_id, public_key_b64, wallet_binding_sig, pop_sig_b64, register_tx_hash?)` after verifying both Ed25519 wallet binding cert and ML-DSA-44 proof-of-possession server-side. Must be mounted with the enrolled `v4-pq` contract ID (`CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K` on Testnet, never v3.2 `CB3FU4...`).
+- `POST /api/v4/pq-keys` (authenticated SEP-53 v2): registers `(owner, pq_key_id, public_key_b64, wallet_binding_sig, pop_sig_b64, register_tx_hash?)` after verifying both Ed25519 wallet binding cert and ML-DSA-44 proof-of-possession server-side. Use the separately enrolled PQ registry for key operations. New Studio payments must use the [current checkout](../../../docs/release/deployments.md).
 - `PATCH /api/v4/pq-keys/:pqKeyId/registration` (or idempotent `POST` upsert after on-chain `register_pq_key` confirmation): verifies on-chain `get_pq_key` readback / tx confirmation before flipping `registered_on_chain = true`.
 - `GET /api/v4/pq-keys/:owner`: returns active/historical `pq_key_id` list and `registeredOnChain` status.
 
@@ -101,7 +101,7 @@ expiresAt=<iso_utc>
 Allow confidential transfers and ZK compliance only on Testnet profiles with the matching token, verifier and policy. Mode 2 also requires the enrolled compliance key. Refuse an unsupported mode before creating an intent. Never fall back to a public payment.
 
 - `POST /api/v4/deliveries/:orderId/view-key` (authenticated authorized buyer/auditor only): returns encrypted view-key bundle bound to order and recipient session. Never returned on public endpoints.
-- `POST /api/v4/orders/:orderId/zk-proof`: attaches verified BN254 Groth16 proof metadata and stores proof bytes in private R2 (`zk/<orderId>.bin`).
+- `POST /api/v4/orders/:orderId/zk-proof`: attaches verified BN254 PLONK proof metadata and stores proof bytes in private R2 (`zk/<orderId>.bin`).
 
 ---
 

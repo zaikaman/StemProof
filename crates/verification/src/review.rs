@@ -30,6 +30,12 @@ pub fn review(
     if let Some(raw) = sidecar.filter(|s| s.starts_with(b"STPF\x02")) {
         return crate::multitrack::review(wav, raw, brief_bytes, policy_bytes, validators);
     }
+    if sidecar.is_none()
+        && let Ok((_, Some(raw))) = riff::read(wav)
+        && raw.starts_with(b"STPF\x02")
+    {
+        return crate::multitrack::review_embedded(wav, raw, brief_bytes, policy_bytes, validators);
+    }
     let mut findings = Vec::new();
     let policy = policy::read(policy_bytes, validators);
     let pq_policy = policy

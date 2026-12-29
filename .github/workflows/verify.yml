@@ -102,8 +102,8 @@ jobs:
       - name: Install offline browser test runtime
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --only-shell chromium
-      - name: Rebuild private terms circuit and verify proof pins
-        run: ./circuits/private-terms/build.ps1
+      - name: Rebuild PLONK parameters and verify Testnet checkout evidence
+        run: pnpm plonk:ci
       - name: Cache the archived verifier dependencies and rehearse the fleet offline
         run: |
           ./scripts/migrate-fleet.ps1 -PrepareHistory
@@ -113,6 +113,8 @@ jobs:
           CARGO_NET_OFFLINE: 'true'
           STEMPROOF_SPLIT_CI: '1'
         run: node scripts/quality.mjs --windows-ci
+      - name: Check release transaction references and fixture checksums
+        run: node scripts/fixtures/index.mjs --check
       - name: Upload Windows quality partial
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -589,7 +591,8 @@ jobs:
           $examples = Get-Content scripts/example-files.json -Raw | ConvertFrom-Json
           $checksums = foreach ($path in ($examples | Sort-Object -CaseSensitive)) {
             $name = if ($path -cmatch '^receipts/([ab])/proof.json$') { "proof-$($Matches[1]).json" } else { Split-Path $path -Leaf }
-            "$((Get-FileHash -LiteralPath "fixtures/$path").Hash.ToLowerInvariant())  $name"
+            $source = node --input-type=module -e "import { exampleSource } from './scripts/example-source.ts'; console.log(exampleSource(process.argv[1]))" $path
+            "$((Get-FileHash -LiteralPath "fixtures/$source").Hash.ToLowerInvariant())  $name"
           }
           [IO.File]::WriteAllText("$stage/downloads/EXAMPLE-SHA256SUMS", ($checksums -join "`n") + "`n")
       - name: Share the tested native verifier and browser bindings

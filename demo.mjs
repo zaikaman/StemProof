@@ -1,3 +1,4 @@
+import { exampleSource } from './scripts/example-source.ts'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { hash } from 'node:crypto'
@@ -45,7 +46,7 @@ for (const [path, data] of Object.entries(entries)) {
 const sums = files.get('/downloads/EXAMPLE-SHA256SUMS').toString().split('\n')
 for (const path of JSON.parse(await read('scripts/example-files.json'))) {
   assert(/^[a-z0-9/-]+\.[a-z]+$/.test(path) && !path.startsWith('/'))
-  const data = await read('fixtures/' + path)
+  const data = await read('fixtures/' + exampleSource(path))
   const name = path.startsWith('receipts/') ? 'proof-' + path.split('/')[1] + '.json' : path.split('/').pop()
   assert(sums.includes(hash('sha256', data) + '  ' + name), 'Demo fixture mismatch: ' + path)
   files.set('/examples/' + path, data)
@@ -106,9 +107,16 @@ try {
 }
 const origin = 'http://' + host + ':' + port
 const url = origin + '/#listen'
-console.log('StemProof historical Testnet replay · ' + url)
+console.log('StemProof · Stellar Testnet replay · PLONK checkout · ' + url)
 if (check) {
   try {
+    for (const season of ['spring', 'winter']) {
+      const packet = files.get('/examples/compliance/' + season + '.stpf')
+      const brief = files.get('/examples/compliance/' + season + '.txt').toString().trim()
+      assert.equal(packet.subarray(0, 4).toString(), 'ZKPL')
+      assert.equal(packet.subarray(196, 228).toString('hex'), brief)
+      assert.equal(packet.subarray(1220, 1224).toString(), 'CONF')
+    }
     if (browserCheck) await (await import('./scripts/check-demo.mjs')).checkDemo(origin)
     for (const [path, data] of files) {
       const response = await fetch(origin + path)

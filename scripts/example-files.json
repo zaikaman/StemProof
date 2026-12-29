@@ -20,5 +20,9 @@
   "masters/b.wav",
   "masters/recut.wav",
   "masters/stripped.wav",
-  "masters/a.stpf"
+  "masters/a.stpf",
+  "compliance/spring.stpf",
+  "compliance/winter.stpf",
+  "compliance/spring.txt",
+  "compliance/winter.txt"
 ]

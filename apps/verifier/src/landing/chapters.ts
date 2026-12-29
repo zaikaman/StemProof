@@ -1,4 +1,4 @@
-import spring from '../../../../fixtures/receipts/a/order.json'
+import spring from '../../../../fixtures/orbit/receipts/a/order.json'
 
 export const chapters = [
   'Intro',
@@ -15,7 +15,7 @@ export const chapters = [
 export const lastChapter = chapters.length - 1
 export const instruments = ['Drums', 'Bass', 'Keys']
 
-// Use the same historical order as the guided comparison, in recording order.
+// Use the same Testnet order as the guided comparison, in recording order.
 export const payouts = spring.purchase.items.map(item => Number(item.price) / 10_000_000)
 export const total = payouts.reduce((sum, price) => sum + price, 0)
 

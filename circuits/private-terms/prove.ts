@@ -1,5 +1,5 @@
 /// <reference path="./snarkjs.d.ts" />
-import { groth16 } from 'snarkjs'
+import { groth16, plonk } from 'snarkjs'
 import { commitments, hex32, type Deal } from './terms.ts'
 import manifest from './vk-manifest.json' with { type: 'json' }
 
@@ -62,7 +62,7 @@ export async function inputs(d: Input) {
   const limb = (b: Uint8Array) => b.reduce((v, n) => (v << 8n) + BigInt(n), 0n)
   return { ...witness(d), context: [limb(digest.slice(0, 16)), limb(digest.slice(16))] }
 }
-export async function prove(d: Input, wasm: Uint8Array, zkey: Uint8Array) {
+export async function prove(d: Input, wasm: Uint8Array, zkey: Uint8Array, vkHash = manifest.vkHash) {
   const { proof: p, publicSignals } = await groth16.fullProve(
     await inputs(d),
     wasm,
@@ -82,8 +82,29 @@ export async function prove(d: Input, wasm: Uint8Array, zkey: Uint8Array) {
     75,
     80,
     70,
-    ...bytes(manifest.vkHash),
+    ...bytes(vkHash),
     ...identifiers(d),
     ...numbers.flatMap((n) => Array.from(bytes(hex32(BigInt(n))))),
   ])
+}
+
+const points = ['A', 'B', 'C', 'Z', 'T1', 'T2', 'T3', 'Wxi', 'Wxiw'] as const
+const evaluations = ['eval_a', 'eval_b', 'eval_c', 'eval_s1', 'eval_s2', 'eval_zw'] as const
+export async function provePlonk(d: Input, wasm: Uint8Array, zkey: Uint8Array, vkHash: string) {
+  const { proof, publicSignals } = await plonk.fullProve(
+    await inputs(d), wasm, zkey, undefined, {}, { singleThread: true },
+  )
+  const words = [
+    ...publicSignals,
+    ...points.flatMap((k) => proof[k].slice(0, 2)),
+    ...evaluations.map((k) => proof[k]),
+  ]
+  if (words.length !== 33) throw Error('Unexpected PLONK proof shape.')
+  const wire = new Uint8Array([
+    ...new TextEncoder().encode('ZKPL'),
+    ...bytes(vkHash),
+    ...identifiers(d),
+    ...words.flatMap((n) => Array.from(bytes(hex32(BigInt(n))))),
+  ])
+  return { wire, proof, publicSignals }
 }

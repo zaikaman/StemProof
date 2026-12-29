@@ -110,6 +110,14 @@ fn signed_testnet_checkout_matches_public_events() {
     )
 }
 pub(super) fn replay(data: &[u8], zk: Option<&[u8]>) {
+    replay_with_contract(data, zk, None)
+}
+
+pub(super) fn replay_with_contract(
+    data: &[u8],
+    zk: Option<&[u8]>,
+    upgrade: Option<(&[u8], &[u8], &[u8])>,
+) {
     use soroban_sdk::{
         testutils::Ledger,
         xdr::{ContractEvent, ContractEventBody, Limits, ReadXdr, ScVal},
@@ -165,16 +173,17 @@ pub(super) fn replay(data: &[u8], zk: Option<&[u8]>) {
     } else {
         None
     };
-    e.register_at(
-        &id,
-        Checkout,
-        (
-            &native,
-            &soroban_sdk::vec![&e, native.clone()],
-            &soroban_sdk::vec![&e, asset.clone()],
-            admin,
-        ),
+    let args = (
+        &native,
+        &soroban_sdk::vec![&e, native.clone()],
+        &soroban_sdk::vec![&e, asset.clone()],
+        admin,
     );
+    if let Some((wasm, _, _)) = upgrade {
+        e.register_at(&id, wasm, args);
+    } else {
+        e.register_at(&id, Checkout, args);
+    }
     e.mock_all_auths();
     let items = soroban_sdk::vec![&e, x.clone()];
     let transfer = Bytes::from_slice(&e, &data[start..end]);
@@ -207,8 +216,23 @@ pub(super) fn replay(data: &[u8], zk: Option<&[u8]>) {
         assert_eq!(submit(&items), Err(Ok(Error::ZkVkNotFound)));
         client.register_zk_vk(&Bytes::from_slice(
             &e,
+            #[cfg(not(feature = "plonk"))]
             include_bytes!("../../../circuits/private-terms/vk.bin"),
+            #[cfg(feature = "plonk")]
+            include_bytes!("../../../circuits/private-terms/plonk/vk.bin"),
         ));
+        #[cfg(feature = "mpc")]
+        {
+            assert_eq!(submit(&items), Err(Ok(Error::ZkVkNotFound)));
+            assert_eq!(client.settled(&payer, &oid), None);
+            if let Some((_, vk, manifest)) = upgrade {
+                let key = client.register_zk_vk(&Bytes::from_slice(&e, vk));
+                assert_eq!(submit(&items), Err(Ok(Error::ZkVkNotFound)));
+                client.activate_zk_vk(&key, &BytesN::from_array(&e, &manifest.try_into().unwrap()));
+            } else {
+                return;
+            }
+        }
         for i in [36, 68, 100, 132, 164, 228, 292, 356, 388, 420] {
             let mut bad = proof.clone();
             bad.set(i, bad.get(i).unwrap() ^ 1);

@@ -1,3 +1,4 @@
+import { exampleSource } from '../../scripts/example-source.ts'
 import { existsSync, readFile, readFileSync } from 'node:fs'
 import { hash } from 'node:crypto'
 import { resolve } from 'node:path'
@@ -16,7 +17,7 @@ const examples: Plugin = {
     server.middlewares.use('/examples', (request, response, next) => {
       const path = request.url?.slice(1)
       if (!path || !paths.has(path)) return next()
-      readFile(resolve(import.meta.dirname, '../../fixtures', path), (error, data) => {
+      readFile(resolve(import.meta.dirname, '../../fixtures', exampleSource(path)), (error, data) => {
         if (error) return next(error)
         response.setHeader('Content-Type', path.endsWith('.wav') ? 'audio/wav' : 'application/octet-stream')
         response.end(data)
@@ -52,7 +53,7 @@ const devDownloads: Plugin = {
         const paths: string[] = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../scripts/example-files.json'), 'utf8'))
         const lines = paths.sort().map(path => {
           const file = path.startsWith('receipts/') ? 'proof-' + path.split('/')[1] + '.json' : path.split('/').at(-1)
-          return hash('sha256', readFileSync(resolve(import.meta.dirname, '../../fixtures', path))) + '  ' + file
+          return hash('sha256', readFileSync(resolve(import.meta.dirname, '../../fixtures', exampleSource(path)))) + '  ' + file
         })
         response.setHeader('Content-Type', 'text/plain; charset=utf-8')
         response.end(lines.join('\n') + '\n')

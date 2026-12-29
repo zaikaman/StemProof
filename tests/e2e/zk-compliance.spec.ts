@@ -7,11 +7,11 @@ import { test, expect } from './offline'
 test('redacted Studio export proves a certified Testnet payment in the offline verifier', async ({
   page: studio,
 }, info) => {
-  test.setTimeout(120_000)
+  test.setTimeout(210_000)
   let page = studio
   const file = (path: string) => readFileSync(path)
-  const receipt = file('fixtures/compliance/checkout.stpf')
-  const input = JSON.parse(file('circuits/private-terms/tests/input.json').toString())
+  const receipt = file('fixtures/orbit/compliance/winter.stpf')
+  const input = JSON.parse(file('circuits/private-terms/plonk/test-input.json').toString())
   const output = await build({
     root: resolve('apps/studio'),
     resolve: { dedupe: ['react', 'react-dom'] },
@@ -88,15 +88,15 @@ test('redacted Studio export proves a certified Testnet payment in the offline v
   await button('Cancel').click()
   await expect(page.getByText('Proof regeneration cancelled. Existing receipt is unchanged.')).toBeVisible()
   await button('Regenerate proof').click()
-  await expect(page.getByText(/Fresh proof verified/)).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/Fresh proof verified/)).toBeVisible({ timeout: 90_000 })
   await inspect('.action-dialog', 'export')
   const download = page.waitForEvent('download')
   await button('Download redacted .stpf').click()
   const path = await (await download).path()
   const exported = file(path)
   expect(exported.subarray(0, 452).equals(receipt.subarray(0, 452))).toBe(true)
-  expect(exported.subarray(452, 708).equals(receipt.subarray(452, 708))).toBe(false)
-  expect(exported.subarray(708).equals(receipt.subarray(708))).toBe(true)
+  expect(exported.subarray(452, 1220).equals(receipt.subarray(452, 1220))).toBe(false)
+  expect(exported.subarray(1220).equals(receipt.subarray(1220))).toBe(true)
   for (const privateValue of [input.price, input.blind, input.salt, 'Testnet listening session'])
     expect(exported.includes(privateValue)).toBe(false)
   await page.keyboard.press('Escape')
@@ -105,7 +105,7 @@ test('redacted Studio export proves a certified Testnet payment in the offline v
   await page.reload()
   await trigger.click()
   await button('Regenerate proof').click()
-  await expect(page.getByRole('alert')).toContainText('failed the signed terms', { timeout: 20_000 })
+  await expect(page.getByRole('alert')).toContainText('failed the signed terms', { timeout: 60_000 })
   // Review the exported file in a separate tab with no access to Studio's state.
   page = await studio.context().newPage()
   await page.goto(pathToFileURL(resolve('dist/verifier.html')).href)
@@ -124,7 +124,7 @@ test('redacted Studio export proves a certified Testnet payment in the offline v
     buffer: Buffer.from('0'.repeat(64)),
   })
   await expect(panel).toContainText('ZK_INPUT_MISMATCH')
-  await brief.setInputFiles('fixtures/compliance/brief.txt')
+  await brief.setInputFiles('fixtures/orbit/compliance/winter.txt')
   await expect(panel).toContainText('ZK_PROOF_MATCH')
   await expect(panel).toContainText('Redacted')
   await expect(panel).not.toContainText(input.price)
@@ -143,7 +143,7 @@ test('redacted Studio export proves a certified Testnet payment in the offline v
     await doc.destroy()
   }
   for (const [offset, reason] of [
-    [707, 'ZK_PROOF_INVALID'],
+    [1219, 'ZK_PROOF_INVALID'],
     [4, 'ZK_VK_UNTRUSTED'],
     [100, 'ZK_INPUT_MISMATCH'],
   ] as const) {
@@ -153,12 +153,12 @@ test('redacted Studio export proves a certified Testnet payment in the offline v
     await expect(panel).toContainText(reason)
     await expect(panel).not.toContainText('ZK_PROOF_MATCH')
   }
-  await bundle.setInputFiles('fixtures/compliance/studio.stpf')
+  await bundle.setInputFiles('fixtures/orbit/compliance/spring.stpf')
   await expect(panel).toContainText('ZK_INPUT_MISMATCH')
-  await brief.setInputFiles('fixtures/compliance/studio.txt')
+  await brief.setInputFiles('fixtures/orbit/compliance/spring.txt')
   await expect(panel).toContainText('ZK_PROOF_MATCH')
   await expect(panel).toContainText('Permitted uses and edits')
-  await expect(panel).toContainText('6458143')
+  await expect(panel).toContainText('6498833')
   await expect(panel).not.toContainText(/Northstar|Summer Launch|Authorized for|12300000/)
   await button('Clear files').click()
   await expect(panel.getByRole('status')).toHaveCount(0)

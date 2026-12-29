@@ -282,7 +282,10 @@ export function encodeCheckoutV4(p: PurchaseV4Input, profile: Profile = CATALOG,
       : isLegacyConfidential
         ? !proof
         : supportsConfidential && !!transfer
-    if (!modeOk || (proof && proof.length !== 708) || p.asset !== confidentialProfile.assetContract || p.items.length !== 1 ||
+    if (!modeOk || (proof && (isLegacyCompliance
+          ? proof.length !== 708
+          : proof.length !== 1220 || Buffer.from(proof.subarray(0, 4)).toString('hex') !== '5a4b504c' ||
+            Buffer.from(proof.subarray(4, 36)).toString('hex') !== CATALOG.zkVkHash)) || p.asset !== confidentialProfile.assetContract || p.items.length !== 1 ||
         !x || x.price !== '0' || x.minPrice !== '0' || !(x.allowedFlags & 1024) ||
         x.terms !== p.orderId || !transfer || transfer.length > 32768 ||
         Buffer.from(hash(transfer)).toString('hex') !== p.orderId)

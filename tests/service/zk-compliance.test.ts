@@ -35,8 +35,8 @@ test(
       const { networkId, epoch } = complianceProfile
       const scope = { networkId, epoch, origin: 'http://localhost' }
       mountCompliance(app, sql, storage, scope)
-      const receipt = readFileSync('fixtures/compliance/checkout.stpf')
-      const brief = readFileSync('fixtures/compliance/brief.txt', 'utf8').trim()
+      const receipt = readFileSync('fixtures/orbit/compliance/winter.stpf')
+      const brief = readFileSync('fixtures/orbit/compliance/winter.txt', 'utf8').trim()
       const { orderId, reason, briefCommitment } = JSON.parse(reviewCompliance(receipt, brief.toUpperCase()))
       expect(briefCommitment).toBe(brief)
       expect(reason).toBe('ZK_PROOF_MATCH')
@@ -65,7 +65,7 @@ test(
           body: new Uint8Array(body),
         })
       expect((await send(receipt, 'invalid')).status).toBe(400)
-      expect((await send(receipt.subarray(0, 708))).status).toBe(403)
+      expect((await send(receipt.subarray(0, 1220))).status).toBe(403)
       expect((await send(receipt)).status).toBe(422)
       expect((await send(receipt)).status).toBe(403)
       expect([...files.keys()].some((key) => key.startsWith('zk/'))).toBe(false)

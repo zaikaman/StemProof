@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -108,14 +109,22 @@ function decodeContractId(strKey) {
   return Buffer.from(raw.subarray(1, 33))
 }
 
-function buildContractInstanceLedgerKeyXdr(contractIdHexOrBytes) {
-  const buf = Buffer.alloc(4 + 4 + 32 + 4 + 4)
-  buf.writeUInt32BE(6, 0) // LedgerEntryType::ContractData
-  buf.writeUInt32BE(1, 4) // ScAddress::Contract
-  contractIdHexOrBytes.copy(buf, 8)
-  buf.writeUInt32BE(20, 40) // ScVal::LedgerKeyContractInstance
-  buf.writeUInt32BE(1, 44) // ContractDataDurability::Persistent
-  return buf.toString('base64')
+function xdrWords(...words) {
+  const buf = Buffer.alloc(4 * words.length)
+  words.forEach((word, index) => buf.writeUInt32BE(word, 4 * index))
+  return buf
+}
+
+function persistentKey(contract, ...parts) {
+  // ContractData, contract address, SCVal key, persistent durability.
+  return Buffer.concat([xdrWords(6, 1), contract, ...parts, xdrWords(1)]).toString('base64')
+}
+
+function registeredKey(contract, id) {
+  if (!/^[0-9a-f]{64}$/.test(id)) throw Error('Invalid verification key ID')
+  // Key::ZkVk(id) is a present SCVec with a four-byte symbol and 32-byte Bytes.
+  return persistentKey(contract, xdrWords(16, 1, 2, 15, 4), Buffer.from('ZkVk'),
+    xdrWords(13, 32), Buffer.from(id, 'hex'))
 }
 
 function parseContractInstanceWasmHash(xdrBase64, expectedContractBytes) {
@@ -175,18 +184,19 @@ function orderPayouts(orderJson) {
   const items = orderJson?.purchase?.items
   if (!Array.isArray(items)) return null
   return items.map((item) => ({
-    asset: orderJson.purchase.asset ? 'credit' : 'native',
+    asset: orderJson.purchase.asset === orderJson.purchase.nativeSac ? 'native' : 'credit',
     stroops: BigInt(item.price),
-    to: orderJson.purchase.asset ? undefined : item.payee,
+    to: item.payee,
     muxId: item.payeeMuxId ? String(item.payeeMuxId) : undefined,
   }))
 }
 
 async function verifyV4Contract(v4Deployment) {
-  const label = `Contract v4 ${v4Deployment.checkout}`
+  const label = `Contract PLONK ${v4Deployment.checkout}`
   try {
     const contractBytes = decodeContractId(v4Deployment.checkout)
-    const keyXdr = buildContractInstanceLedgerKeyXdr(contractBytes)
+    const keyXdr = persistentKey(contractBytes, xdrWords(20)) // LedgerKeyContractInstance
+    const keys = [keyXdr, registeredKey(contractBytes, v4Deployment.zkVkHash)]
     const rpc = await fetchJson(SOROBAN_RPC_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -194,7 +204,7 @@ async function verifyV4Contract(v4Deployment) {
         jsonrpc: '2.0',
         id: 1,
         method: 'getLedgerEntries',
-        params: { keys: [keyXdr] },
+        params: { keys },
       }),
     })
     if (!rpc.ok || !rpc.json) {
@@ -204,10 +214,19 @@ async function verifyV4Contract(v4Deployment) {
       return { ok: false, label, detail: `Soroban RPC error: ${JSON.stringify(rpc.json.error)}` }
     }
     const entries = rpc.json.result?.entries
-    if (!Array.isArray(entries) || entries.length !== 1 || !entries[0]?.xdr) {
+    const instance = entries?.find(entry => entry.key === keyXdr)
+    if (!Array.isArray(entries) || entries.length !== keys.length || !instance?.xdr) {
       return { ok: false, label, detail: 'Contract instance not found on Soroban RPC (possibly archived or reset)' }
     }
-    const liveWasmHash = parseContractInstanceWasmHash(entries[0].xdr, contractBytes)
+    const liveWasmHash = parseContractInstanceWasmHash(instance.xdr, contractBytes)
+    const registration = entries.find(entry => entry.key === keys[1])
+    const vk = readFileSync(resolve(ROOT,'circuits/private-terms/plonk/vk.bin'))
+    const expected = Buffer.concat([Buffer.from(keys[1], 'base64').subarray(0,4),xdrWords(0),
+      Buffer.from(keys[1], 'base64').subarray(4), xdrWords(13,vk.length),vk])
+    if (hash('sha256',vk)!==v4Deployment.zkVkHash ||
+        !registration || !Buffer.from(registration.xdr,'base64').equals(expected)) {
+      throw Error('Live PLONK registration differs from pinned key')
+    }
     if (liveWasmHash !== v4Deployment.wasmHash) {
       return {
         ok: false,
@@ -233,6 +252,10 @@ async function verifyTransaction(spec) {
       return { ok: false, label, detail: `Horizon HTTP ${txRes.status}: ${txRes.text.slice(0, 120)}` }
     }
     const tx = txRes.json
+    if (tx.hash !== spec.hash || (spec.source && tx.source_account !== spec.source) ||
+        (spec.fee && tx.fee_charged !== spec.fee)) {
+      return { ok: false, label, detail: 'Transaction identity or fee mismatch' }
+    }
     if (tx.successful !== true) {
       return { ok: false, label, detail: `successful=${tx.successful}` }
     }
@@ -240,12 +263,28 @@ async function verifyTransaction(spec) {
       return { ok: false, label, detail: `ledger=${tx.ledger}, expected=${spec.ledger}` }
     }
 
-    if (spec.payouts && spec.payouts.length > 0) {
+    if (spec.checkout) {
       const opsRes = await fetchJson(`${HORIZON_URL}/transactions/${spec.hash}/operations?limit=20`)
       if (!opsRes.ok || !opsRes.json) {
         return { ok: false, label, detail: `Horizon ops HTTP ${opsRes.status}` }
       }
       const records = opsRes.json._embedded?.records ?? []
+      const args = records[0]?.parameters?.map(({ value }) => Buffer.from(value, 'base64'))
+      const id = Buffer.concat([xdrWords(18, 1), decodeContractId(spec.checkout)])
+      const method = Buffer.concat([xdrWords(15, 11), Buffer.from('checkout_v4'), Buffer.of(0)])
+      if (records.length !== 1 || !args?.[0]?.equals(id) || !args[1]?.equals(method) ||
+          !args[5]?.equals(xdrWords(3, spec.mode))) throw Error('Wrong Testnet checkout or mode')
+      if (spec.mode === 2) {
+        // Studio regenerates a randomized proof for the redacted handoff.
+        // The key, context and all nine public signals must be identical.
+        const wire = spec.receipt.subarray(0, 1220)
+        if (wire.length !== 1220 || wire.subarray(0, 4).toString() !== 'ZKPL' ||
+            wire.subarray(4, 36).toString('hex') !== spec.vk ||
+            args[9]?.length !== 8 + wire.length ||
+            !args[9].subarray(0, 8).equals(xdrWords(13, wire.length)) ||
+            !args[9].subarray(8, 460).equals(wire.subarray(0, 452)))
+          throw Error('Checkout statement differs from the PLONK receipt or key')
+      }
       const actual = records.flatMap((op) =>
         (op.asset_balance_changes ?? [])
           .filter((c) => c.type === 'transfer')
@@ -319,115 +358,30 @@ async function verifyEndpoint(ep, fixtures) {
 async function main() {
   const v4Deployment = readJson('fixtures/trust/v4-deployment.json')
   const baseDeployment = readJson('fixtures/trust/deployment.json')
-  const orderA = readJson('fixtures/receipts/a/order.json')
-  const orderB = readJson('fixtures/receipts/b/order.json')
-  const orderUsdc = readJson('fixtures/receipts/usdc/order.json')
-  const fixtures = { v4Deployment, baseDeployment, orderA, orderB, orderUsdc }
-
+  const fixtures = { v4Deployment, baseDeployment }
+  const d = v4Deployment
+  const purchases = readJson('fixtures/orbit/index.json').transactions
   const transactions = [
-    {
-      name: 'Spring',
-      hash: orderA.transactionHash,
-      ledger: 6301558,
-      payouts: orderPayouts(orderA),
-    },
-    {
-      name: 'Winter',
-      hash: orderB.transactionHash,
-      ledger: 6301576,
-      payouts: orderPayouts(orderB),
-    },
-    {
-      name: 'Private counteroffer',
-      hash: '870491270f7685dfc73fef1894cfb77b74412b6910f4d6a762897a92789f8c37',
-      ledger: 6360708,
-      payouts: [
-        { asset: 'native', stroops: 20_000_000n },
-        { asset: 'native', stroops: 20_000_000n },
-        { asset: 'native', stroops: 70_000_000n },
-      ],
-    },
-    {
-      name: 'Unified v4 recovery',
-      hash: '2fe04b47cda0ab8283bda1a53e54f38345ac63d6f85b1506df794a2a9effddf6',
-      ledger: 6470076,
-      payouts: [
-        { asset: 'native', stroops: 10_000_000n },
-        { asset: 'native', stroops: 20_000_000n },
-        { asset: 'native', stroops: 30_000_000n },
-      ],
-    },
-    {
-      name: 'Three-slot regression',
-      hash: 'ff660c6e4d14d462fb11df881b20b7624eb24af818b1c0a48589f88df9f275f3',
-      ledger: 6471170,
-      payouts: [
-        { asset: 'native', stroops: 20_000_000n },
-        { asset: 'native', stroops: 30_000_000n },
-        { asset: 'native', stroops: 40_000_000n },
-      ],
-    },
-    {
-      name: 'Hardened delegate',
-      hash: '7700eb4c9e9ee3bf1e320bd318562affeb4a9212a29583ebf5439ef0d33e6a03',
-      ledger: 6473284,
-      payouts: [{ asset: 'native', stroops: 10_000_000n }],
-    },
-    {
-      name: 'Pilot hybrid PQ',
-      hash: 'd00a65a4bcb661664cffe399ef580cac78c4b17ff4c845b4ec7f962dbfd699d6',
-      ledger: 6441039,
-      payouts: [
-        { asset: 'native', stroops: 20_000_000n },
-        { asset: 'native', stroops: 20_000_000n },
-      ],
-    },
-    {
-      name: 'Pilot USDC + muxed',
-      hash: orderUsdc.txHash,
-      ledger: orderUsdc.ledger,
-      payouts: orderPayouts(orderUsdc).map((p) => ({ ...p, assetCode: 'USDC' })),
-    },
-    {
-      name: 'Pilot passkey',
-      hash: 'c8051778fb7861d05c1c8d7b7572958f0402ff57100a57f81fb9c7c7fffd766c',
-      ledger: 6448917,
-      payouts: [{ asset: 'native', stroops: 100_000_000n }],
-    },
-    {
-      name: 'Pilot Supervisor',
-      hash: '7710705dec3d7fd211361d4ead9624fb50970cc28f3613ae1166f1ea2a0f8358',
-      ledger: 6452995,
-      payouts: [
-        { asset: 'native', stroops: 20_000_000n },
-        { asset: 'native', stroops: 20_000_000n },
-        { asset: 'native', stroops: 20_000_000n },
-      ],
-    },
-    {
-      name: 'Pilot confidential',
-      hash: '34e6cfb037801096010da35a8f5dbd5b0e0bfa14f0e6c57fb875dd418fdb6369',
-      ledger: 6457438,
-      payouts: [],
-    },
-    {
-      name: 'Pilot ZK compliance',
-      hash: '0be318a893d04d86a18a5f303dd6dec57fbf0eda5f454aee4398965f1cc88674',
-      ledger: 6458143,
-      payouts: [],
-    },
-    {
-      name: 'Pilot fleet upgrade',
-      hash: 'fb22079831b1c718e66f821f250ed4d87fcfc276bc2fcf124dfc66ad84d3d52b',
-      ledger: 6464265,
-      payouts: [],
-    },
+    { name: 'PLONK upload', hash: d.uploadTransactionHash, ledger: d.uploadLedger, fee: d.uploadFee },
+    { name: 'PLONK deployment', hash: d.transactionHash, ledger: d.ledger, fee: d.fee },
+    { name: 'Key registration', hash: d.zkVkTransactionHash, ledger: d.zkVkLedger, fee: d.zkVkFee },
   ]
-
+  for (const [season, slot] of [['Spring', 'a'], ['Winter', 'b']]) {
+    const order = readJson(`fixtures/orbit/receipts/${slot}/order.json`)
+    const publicTx = purchases.find(tx => tx.name === season)
+    const privateTx = purchases.find(tx => tx.name === season + ' PLONK')
+    if (!publicTx || !privateTx || order.transactionHash !== publicTx.hash || order.purchase.checkout !== d.checkout)
+      throw Error('Missing purchase or mismatched checkout for ' + season)
+    const receipt = readFileSync(resolve(ROOT, `fixtures/orbit/compliance/${season.toLowerCase()}.stpf`))
+    transactions.push(
+      { ...publicTx, checkout: d.checkout, mode: 0, payouts: orderPayouts(order) },
+      { ...privateTx, checkout: d.checkout, mode: 2, vk: d.zkVkHash, receipt, payouts: [] },
+    )
+  }
   const results = await Promise.all([
-    verifyV4Contract(v4Deployment),
+    verifyV4Contract(d),
     ...transactions.map(verifyTransaction),
-    ...LIVE_ENDPOINTS.map((ep) => verifyEndpoint(ep, fixtures)),
+    ...(process.argv.includes('--hosted') ? LIVE_ENDPOINTS.map((ep) => verifyEndpoint(ep, fixtures)) : []),
   ])
 
   let passed = 0

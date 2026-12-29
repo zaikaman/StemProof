@@ -30,10 +30,14 @@ Preserves existing v2.1 (`contracts/checkout`) and v3 (`contracts/arrangement` h
 
 ### `register_zk_vk(e, vk: Bytes) -> Result<BytesN<32>, Error>`
 - Requires `Key::FleetAdmin` authorization (`Governance`/`Council`: both 2-of-2 signers; `Member`: root contract owner; fails with `Unauthorized` if `FleetAdmin` is `None`).
-- Validates 1088-byte Groth16 BN254 verifying key structure (canonical `Fq` limbs, non-zero `alpha`/`beta`/`gamma`/`delta`, on-curve `G1` points, and host `bn254_multi_pairing_check` on-curve + subgroup verification for `beta`/`gamma`/`delta`). No hardcoded `vk.bin`.
+- The PLONK build accepts only the reviewed 1,088-byte BN254 verification key. The executable and offline policy pin its SHA-256 ID.
 - Stores immutable `Key::ZkVk(sha256(vk))`, emits `ZkVkRegistered { vk_id, size }`, and propagates atomically to every fleet member when invoked on a `Council` root.
 
-### `checkout_v4(e, payer, order_id, items, inline_pq_keys)` (implemented in `v4-pq` epoch `testnet-p30-20261226-v4-pq`, contract `CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K`) and target unified v4 signature:
+### `verify_plonk`
+
+Checks the proof and context for diagnostics. This call does not settle an order. See [PLONK key governance](../../../docs/operations/plonk.md).
+
+### Public and confidential checkout
 `checkout_v4(e, payer, order_id, asset, settlement_mode, items, inline_pq_keys, confidential_payload, zk_proof) -> Result<BytesN<32>, Error>`
 - Preserves existing v3 `checkout(e, payer, order_id, items)` unchanged for historical replay.
 - `payer.require_auth()` (supports classic `G`-account Ed25519 and Protocol 27 `contracts/smart-account` custom `__check_auth`).
@@ -53,7 +57,7 @@ Preserves existing v2.1 (`contracts/checkout`) and v3 (`contracts/arrangement` h
 - Validates **ZK compliance proof** (when `settlement_mode == 2`):
   - Loads `Key::ZkVk(zk_proof.vk_hash)`.
   - Asserts public inputs match `(network_id, contract_id, order_id, grant_digest, terms_commitment, brief_commitment)`.
-  - Runs native Protocol 25 `e.crypto().bn254().pairing_check(...)` over Groth16 proof points.
+  - Checks the 1,220-byte `ZKPL` envelope with the pinned PLONK verifier and native BN254 host functions.
 - Executes atomic settlement (`settle::pay_v4`):
   - Writes immutable `Key::Order(payer, order_id)` marker first (`AlreadySettled` if same digest, `OrderConflict` if different digest).
   - Plaintext: invokes `sac.transfer(payer, payee, price)` for each non-self-owned slot (preserving CAP-84 `W` mux routing ID when present).

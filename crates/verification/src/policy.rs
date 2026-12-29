@@ -320,7 +320,11 @@ impl Policy {
             let archive: Vec<(&str, Address<true>, Hash, u32)> =
                 serde_json::from_str(include_str!("testnet.json")).map_err(|_| "BAD_POLICY")?;
             if archive.iter().any(|&(epoch, contract, wasm, first)| {
-                (epoch == self.epoch || (contract == self.checkout && self.first_ledger <= first))
+                // A policy may narrow coverage to start after registration.
+                // That must not rename the same checkout and executable.
+                (epoch == self.epoch
+                    || (contract == self.checkout
+                        && (self.first_ledger <= first || wasm == self.deployment_wasm_hash)))
                     && (contract != self.checkout
                         || epoch != self.epoch
                         || wasm != self.deployment_wasm_hash

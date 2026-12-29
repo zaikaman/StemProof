@@ -15,6 +15,12 @@ export const downloads = {
     ['Proof A', 'receipts/a/proof.json'],
     ['Proof B', 'receipts/b/proof.json'],
   ],
+  'Private campaign proofs': [
+    ['Spring PLONK receipt', 'compliance/spring.stpf'],
+    ['Spring brief commitment', 'compliance/spring.txt'],
+    ['Winter PLONK receipt', 'compliance/winter.stpf'],
+    ['Winter brief commitment', 'compliance/winter.txt'],
+  ],
   'Other versions': [
     ['Private licensed WAV · 6s recut', 'masters/recut.wav'],
     ['Listening WAV', 'masters/stripped.wav'],

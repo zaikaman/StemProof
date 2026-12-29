@@ -16,7 +16,7 @@ Every recording must permit recuts. Studio also checks the individual trims, off
 
 ## Rehearse the delivery matrix offline
 
-1. In **Verify**, load [Spring's brief](../../fixtures/briefs/a.json), the [policy](../../fixtures/trust/policy.json) and [validators](../../fixtures/trust/validators.toml). Open **Check a folder of masters** and select `fixtures/masters/a.wav` and `fixtures/masters/recut.wav`. Both pass for Spring.
+1. In **Verify**, load [Spring's brief](../../fixtures/orbit/briefs/a.json), the [policy](../../fixtures/orbit/trust/policy.json) and [validators](../../fixtures/trust/validators.toml). Open **Check a folder of masters** and select `fixtures/orbit/masters/a.wav` and `fixtures/orbit/masters/recut.wav`. Both pass for Spring.
 2. Acting as the client, open **Choose editions for delivery**. Exclude the full master. Name the recut **Bumper**, require six seconds and choose **Approve for delivery**. Download `delivery-brief.json`.
 3. Load that file as the new brief. The full master is now excluded. The bumper qualifies. Both still show the same valid payment. Rename either file and repeat.
 4. Use **Open result** for details or **Export combined report (JSON)** for the whole folder. For separate evidence files, use matching WAV and `.stpf` names for automatic pairing or **Attach evidence** to select a backup manually.

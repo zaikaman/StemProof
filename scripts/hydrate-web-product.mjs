@@ -1,3 +1,4 @@
+import { exampleSource } from './example-source.ts'
 import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
@@ -40,6 +41,6 @@ for (const rel of examples) {
   const example = join(studio, 'examples', rel)
   mkdirSync(dirname(example), { recursive: true })
   rmSync(example, { force: true })
-  copyFileSync(resolve('fixtures', rel), example)
+  copyFileSync(resolve('fixtures', exampleSource(rel)), example)
 }
 console.log(`Hydrated dist/product from canonical artifacts (${examples.length} examples).`)

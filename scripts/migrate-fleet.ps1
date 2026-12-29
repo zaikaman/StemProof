@@ -13,7 +13,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 if ($Plan) { $Plan = (Resolve-Path -LiteralPath $Plan).Path }
 $archive = '2b344bc74a249ac3324a8e5f7f05c99303451391'
 $prior = node --input-type=module -e "import { V4_UNIFIED_WASM } from './packages/stellar/src/deployment.ts'; console.log(V4_UNIFIED_WASM)"
-$target = 'f11facc3f7c1d1f4beaa7e101536fd9fba5edf33ffda35a3a57f5594cb814bfb'
+$target = '10f195e8c6050686e5663dd9252233fe222f93bdc3f013a6388a1d74e7c1b0bd'
 $originalPath = $env:PATH
 $originalTarget = $env:CARGO_TARGET_DIR
 $offline = $env:CARGO_NET_OFFLINE
@@ -37,7 +37,7 @@ try {
     $env:CARGO_TARGET_DIR = "$dir/wasm-build"
     $priorOut = 'target/fleet-prior'
     $nextOut = 'target/fleet-next'
-    stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features v4 --out-dir $priorOut
+    stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features plonk --out-dir $priorOut
     if ((Get-FileHash "$priorOut/stemproof_arrangement_checkout.wasm").Hash -ne $prior) { throw "Unreviewed WASM in $priorOut" }
     New-Item -ItemType Directory -Force $nextOut | Out-Null
     node --input-type=module -e "import { readFileSync, writeFileSync } from 'node:fs'; const prior = readFileSync(process.argv[1]); const name = Buffer.from('stemproof_upgrade_rev'), val = Buffer.from('v4-next'); const body = Buffer.concat([Buffer.from([name.length]), name, val]); writeFileSync(process.argv[2], Buffer.concat([prior, Buffer.from([0, body.length]), body]));" "$priorOut/stemproof_arrangement_checkout.wasm" "$nextOut/stemproof_arrangement_checkout.wasm"
@@ -45,7 +45,7 @@ try {
     $env:CARGO_TARGET_DIR = "$PWD/target"
     cargo build --locked --offline --manifest-path "$history/Cargo.toml" --target-dir "$dir/archive-build" -p stemproof-cli
     cargo build --locked --offline -p stemproof-cli
-    $binary = cargo test --offline --locked -p stemproof-arrangement-checkout --lib --features v4 --no-run --message-format=json-render-diagnostics |
+    $binary = cargo test --offline --locked -p stemproof-arrangement-checkout --lib --features plonk --no-run --message-format=json-render-diagnostics |
         ForEach-Object { ($_ | ConvertFrom-Json -Depth 64).executable } | Where-Object { $_ }
     if (@($binary).Count -ne 1) { throw 'Missing contract harness' }
     Copy-Item -LiteralPath $binary -Destination "$dir/contracts$([IO.Path]::GetExtension($binary))" -Force

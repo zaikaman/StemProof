@@ -1,0 +1,21 @@
+{
+  "scheme": "plonk-bn254",
+  "publicSignals": [
+    "terms",
+    "brief",
+    "contextHi",
+    "contextLo",
+    "cx",
+    "cy",
+    "granted",
+    "start",
+    "end"
+  ],
+  "r1cs": "5c1f891a9b9e4031ed88ee6537ed050eb35886e97b0e4419e3823dfe0fe6e496",
+  "wasm": "ead3835f240e8aa14979d3ed6f4aba07b42c98555fc02fe02bae04fa9985e6c3",
+  "provingParametersSha256": "3e33402276e7338b0903fb66da6fa269d3db4f618247d5ba0dd7f937271cf67f",
+  "vkHash": "5e017f96833e0d5599f15dfac6ee6ae5597f325e30523350876dbd42681827d0",
+  "power": 14,
+  "url": "https://circom.info/powersOfTau28_hez_final_14.ptau",
+  "blake2b512": "eeefbcf7c3803b523c94112023c7ff89558f9b8e0cf5d6cdcba3ade60f168af4a181c9c21774b94fbae6c90411995f7d854d02ebd93fb66043dbb06f17a831c1"
+}

@@ -10,6 +10,8 @@ mod hash;
 mod migrate;
 #[cfg(any(test, feature = "v4"))]
 pub use migrate::FleetAdmin;
+#[cfg(feature = "plonk")]
+mod plonk;
 #[cfg(any(test, feature = "v4"))]
 mod pq_registry;
 #[path = "../../checkout/src/settle.rs"]
@@ -20,8 +22,10 @@ mod test_assets;
 mod test_confidential;
 #[cfg(test)]
 mod test_migrate;
-#[cfg(test)]
+#[cfg(all(test, not(feature = "plonk")))]
 mod test_zk;
+#[cfg(all(feature = "plonk", feature = "mpc"))]
+compile_error!("Use separate PLONK and Groth16 MPC releases.");
 #[cfg(not(any(test, feature = "v4")))]
 #[path = "../../checkout/src/types.rs"]
 mod types;
@@ -75,6 +79,22 @@ impl Checkout {
     #[cfg(any(test, feature = "v4"))]
     pub fn register_zk_vk(e: Env, vk: soroban_sdk::Bytes) -> Result<BytesN<32>, Error> {
         zk::register(&e, vk)
+    }
+    #[cfg(feature = "plonk")]
+    pub fn verify_plonk(e: Env, proof: soroban_sdk::Bytes) -> Result<BytesN<32>, Error> {
+        plonk::diagnostic(&e, &proof)
+    }
+    #[cfg(feature = "mpc")]
+    pub fn activate_zk_vk(e: Env, id: BytesN<32>, manifest: BytesN<32>) -> Result<(), Error> {
+        mpc::activate(&e, id, manifest)
+    }
+    #[cfg(feature = "mpc")]
+    pub fn retire_zk_vk(e: Env, id: BytesN<32>) -> Result<(), Error> {
+        mpc::retire(&e, id)
+    }
+    #[cfg(feature = "mpc")]
+    pub fn active_zk_vk(e: Env) -> Option<(BytesN<32>, BytesN<32>)> {
+        mpc::active(&e)
     }
     #[cfg(any(test, feature = "v4"))]
     pub fn schema_version(e: Env) -> Result<u32, Error> {
@@ -218,6 +238,8 @@ impl Checkout {
         }
     }
 }
+#[cfg(feature = "mpc")]
+mod mpc;
 #[cfg(test)]
 mod test;
 #[cfg(test)]

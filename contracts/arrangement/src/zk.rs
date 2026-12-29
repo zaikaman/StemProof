@@ -1,20 +1,24 @@
 use super::*;
-use soroban_sdk::{
-    Bytes, Map, Symbol, TryFromVal, Val, contractevent,
-    crypto::bn254::{Bn254Fr, Bn254G1Affine as G1, Bn254G2Affine as G2},
-    xdr::FromXdr,
-};
+use soroban_sdk::{Bytes, Map, Symbol, TryFromVal, Val, contractevent, xdr::FromXdr};
 
+#[cfg(feature = "plonk")]
+use crate::plonk::{SIZE, pairing, validate_vk};
+#[cfg(not(feature = "plonk"))]
+use soroban_sdk::crypto::bn254::{Bn254Fr, Bn254G1Affine as G1, Bn254G2Affine as G2};
 const INVALID: Error = Error::ZkInputMismatch;
+#[cfg(not(feature = "plonk"))]
 const SIZE: u32 = 708;
+#[cfg(not(feature = "plonk"))]
 const SIGNALS: u32 = 164;
 const VK_SIZE: u32 = 1088;
 
+#[cfg(not(feature = "plonk"))]
 const BN254_FP_MODULUS_BE: [u8; 32] = [
     0x30, 0x64, 0x4e, 0x72, 0xe1, 0x31, 0xa0, 0x29, 0xb8, 0x50, 0x45, 0xb6, 0x81, 0x81, 0x58, 0x5d,
     0x97, 0x81, 0x6a, 0x91, 0x68, 0x71, 0xca, 0x8d, 0x3c, 0x20, 0x8c, 0x16, 0xd8, 0x7c, 0xfd, 0x47,
 ];
 
+#[cfg(not(feature = "plonk"))]
 const BN254_FR_MODULUS_BE: [u8; 32] = [
     0x30, 0x64, 0x4e, 0x72, 0xe1, 0x31, 0xa0, 0x29, 0xb8, 0x50, 0x45, 0xb6, 0x81, 0x81, 0x58, 0x5d,
     0x28, 0x33, 0xe8, 0x48, 0x79, 0xb9, 0x70, 0x91, 0x43, 0xe1, 0xf5, 0x93, 0xf0, 0x00, 0x00, 0x01,
@@ -31,10 +35,12 @@ fn part<const N: usize>(b: &Bytes, offset: u32) -> BytesN<N> {
     b.slice(offset..offset + N as u32).try_into().unwrap()
 }
 
+#[cfg(not(feature = "plonk"))]
 fn is_zero<const N: usize>(b: &BytesN<N>) -> bool {
     b.to_array().iter().all(|&byte| byte == 0)
 }
 
+#[cfg(not(feature = "plonk"))]
 fn check_fp(vk: &Bytes, offset: u32) -> Result<(), Error> {
     if part::<32>(vk, offset).to_array() >= BN254_FP_MODULUS_BE {
         return Err(Error::ZkVkNotFound);
@@ -42,6 +48,7 @@ fn check_fp(vk: &Bytes, offset: u32) -> Result<(), Error> {
     Ok(())
 }
 
+#[cfg(not(feature = "plonk"))]
 fn validate_vk(e: &Env, vk: &Bytes) -> Result<(), Error> {
     if vk.len() != VK_SIZE {
         return Err(Error::ZkVkNotFound);
@@ -131,6 +138,7 @@ pub fn register(e: &Env, vk: Bytes) -> Result<BytesN<32>, Error> {
     Ok(id)
 }
 
+#[cfg(not(feature = "plonk"))]
 pub(super) fn pairing(e: &Env, b: &Bytes) -> Result<(), Error> {
     if b.len() != SIZE || b.slice(..4) != Bytes::from_slice(e, b"ZKPF") {
         return Err(INVALID);
@@ -206,6 +214,8 @@ pub fn verify(
     {
         return Err(INVALID);
     }
+    #[cfg(feature = "mpc")]
+    crate::mpc::require_active(e, &part(b, 4))?;
     let digest = e.crypto().sha256(&binding).to_bytes();
     let mut expected = Bytes::new(e);
     for i in [0, 16] {

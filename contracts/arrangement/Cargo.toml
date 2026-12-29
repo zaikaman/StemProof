@@ -8,6 +8,8 @@ publish.workspace = true
 [features]
 private-offers = []
 v4 = ["private-offers"]
+mpc = ["v4"]
+plonk = ["v4"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

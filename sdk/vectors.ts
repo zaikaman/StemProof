@@ -9,9 +9,9 @@ import proof from '../fixtures/receipts/usdc/proof.json?raw'
 import validators from '../fixtures/trust/validators.toml?raw'
 import receipt from '../fixtures/confidential/zk-studio.conf?url&inline'
 import sampleKey from '../fixtures/confidential/zk-studio.spview?url&inline'
-import compliance from '../fixtures/compliance/studio.stpf?url&inline'
-import brief from '../fixtures/compliance/studio.txt?raw'
-import otherBrief from '../fixtures/compliance/brief.txt?raw'
+import compliance from '../fixtures/orbit/compliance/spring.stpf?url&inline'
+import brief from '../fixtures/orbit/compliance/spring.txt?raw'
+import otherBrief from '../fixtures/orbit/compliance/winter.txt?raw'
 import type { VectorResult, VectorName } from './index'
 
 const encode = (value: string) => new TextEncoder().encode(value)

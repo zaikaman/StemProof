@@ -1,0 +1,176 @@
+{
+  "files": [
+    {
+      "slot": 0,
+      "path": "audio/drums.wav",
+      "peak": 10583,
+      "sha256": "ccea5dc695a9c834d804994564ae5e497bafd0d9695c0383a5db323ef2ae03a9"
+    },
+    {
+      "slot": 1,
+      "path": "audio/bass.wav",
+      "peak": 7836,
+      "sha256": "e9f11951a7bbedb51f84a90cc9cd7214ea7a159731c98148eb4c7f24c9650518"
+    },
+    {
+      "slot": 2,
+      "path": "audio/keys.wav",
+      "peak": 6185,
+      "sha256": "9af998b9d672da6e9f462a41db026fdcec32f0c1e69aa1953beac4df12026a4a"
+    },
+    {
+      "slot": null,
+      "path": "audio/mix.wav",
+      "peak": 19927,
+      "sha256": "6fff239b3ad95b343a08a6bce9002b0c76738eb4e99a824a7f6832ecf844b4d7"
+    },
+    {
+      "slot": 0,
+      "path": "audio/dusty-break.wav",
+      "peak": 13500,
+      "sha256": "5db655901c6cb49e4ab9b406ad2fc60277b986cea0eb6fec2e22f53c906c0884",
+      "catalog": true
+    },
+    {
+      "slot": 0,
+      "path": "audio/peak-hour.wav",
+      "peak": 14000,
+      "sha256": "ca6b7570dc55f5903d85bdcf1d6b13aad1433f307551f231cb26e845fb29b03c",
+      "catalog": true
+    },
+    {
+      "slot": 0,
+      "path": "audio/half-time-halls.wav",
+      "peak": 12500,
+      "sha256": "51ff7acdf13681e401223b154469e9f5a059f65a837d012655fad43da5e60563",
+      "catalog": true
+    },
+    {
+      "slot": 1,
+      "path": "audio/roundhouse.wav",
+      "peak": 10500,
+      "sha256": "d3995fd2c29c8be19730ee80c17c12e062d8e77c5ce4936120f82c3b41b13f0b",
+      "catalog": true
+    },
+    {
+      "slot": 1,
+      "path": "audio/slow-tide.wav",
+      "peak": 10000,
+      "sha256": "6abd96138288f3f93daa1a0834c47a1ea41f3607ad9eb3d783cfa8d433d39a9c",
+      "catalog": true
+    },
+    {
+      "slot": 2,
+      "path": "audio/golden-chords.wav",
+      "peak": 9000,
+      "sha256": "636b33b87a99f1a1135ab16c401849b82706994614f7553315fc02a4ae262825",
+      "catalog": true
+    },
+    {
+      "slot": 2,
+      "path": "audio/glass-pad.wav",
+      "peak": 7500,
+      "sha256": "160fb626568431e334178281cde36dc5fcbcaef99204b776bbded0132860281d",
+      "catalog": true
+    },
+    {
+      "slot": 2,
+      "path": "audio/rainy-window.wav",
+      "peak": 8500,
+      "sha256": "6f1ed87691a6030847b2dfe2ff91c705c6fb7ed4ca25a40913e459d547a44be0",
+      "catalog": true
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "receipts/a/proof.json",
+      "sha256": "7169bb02c426e8cff6f7c25380d69288120887790c2ef9dae2fbd5e2f2f123ce"
+    },
+    {
+      "path": "receipts/b/proof.json",
+      "sha256": "7622ee30402df7204397d17cd0fe43c0fdbd78d9962a7cb70b74b8f0b094bf40"
+    },
+    {
+      "path": "trust/policy.json",
+      "sha256": "8857dd91a51f5bb5f3d3de3bb28fe792bacfa23df23ac75fb4f818ff40b6bb1d"
+    },
+    {
+      "path": "trust/validators.toml",
+      "sha256": "786131630c44fa78204ca057a24f6d32d01ed619de87a10f50d242174bcafecb"
+    },
+    {
+      "path": "briefs/a.json",
+      "sha256": "4702774f3a48bdf53872172335e1ccde45c16f31ff0e279dbee46c5d2d4b0edd"
+    },
+    {
+      "path": "briefs/b.json",
+      "sha256": "24de2d3de33a3012543130a87d7527423ac93bc556204cbd6ed8c43a7c9f5433"
+    },
+    {
+      "path": "masters/a.wav",
+      "sha256": "24cb34c4293ea065eddff8e345eef39a6d63136db7269dcbdb739d7d6ed31ce4"
+    },
+    {
+      "path": "masters/b.wav",
+      "sha256": "ec8e09161b7cc2e39de3ddfee4575c636f60314c4065abb9f12967cee97f858b"
+    },
+    {
+      "path": "masters/recut.wav",
+      "sha256": "cabe93e3668ff9879ad1cae1ef99e89eee5055cd2372c37e4f0621227e8dc57f"
+    },
+    {
+      "path": "masters/stripped.wav",
+      "sha256": "36ab0fa2029f19eca74985bc97db90bdee98b87fa228d54bf32693952bb980f4"
+    },
+    {
+      "path": "masters/a.stpf",
+      "sha256": "524c357d4c752d09c991b794db98e67113177162b2a1455da9a135773a9ffecc"
+    },
+    {
+      "path": "compliance/spring.stpf",
+      "sha256": "6b75e6c6f582a8b651ca938536fd87d7673637347a843b8bcfe2fb0e53e158bd"
+    },
+    {
+      "path": "compliance/winter.stpf",
+      "sha256": "4093fc4accca7f1d06c54b1d8ff11e725b81962886556d2caacdc5c01849c898"
+    },
+    {
+      "path": "compliance/spring.txt",
+      "sha256": "383c852b0e6a9bfe3b12098c14fb1fb04f6e73d13b532c655b1572d762e49ecc"
+    },
+    {
+      "path": "compliance/winter.txt",
+      "sha256": "3a562616f002727c33e07472d776572349fcfb16ae25fb25ff54532425f987dd"
+    }
+  ],
+  "transactions": [
+    {
+      "name": "Spring",
+      "hash": "00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690",
+      "source": "GA2W7DAA3XMQNR6V2OGE3MBRR4PD6Z76RBMMOJ7CKAGNVZAXIRI43LZZ",
+      "ledger": 6498893,
+      "fee": "72383"
+    },
+    {
+      "name": "Winter",
+      "hash": "ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f",
+      "source": "GA2W7DAA3XMQNR6V2OGE3MBRR4PD6Z76RBMMOJ7CKAGNVZAXIRI43LZZ",
+      "ledger": 6498858,
+      "fee": "72535"
+    },
+    {
+      "name": "Winter PLONK",
+      "hash": "a43e9fa10def3d282a166e96ef0879e642ce25fb271b521edff051cbc9623ef9",
+      "source": "GA2W7DAA3XMQNR6V2OGE3MBRR4PD6Z76RBMMOJ7CKAGNVZAXIRI43LZZ",
+      "ledger": 6498824,
+      "fee": "478109"
+    },
+    {
+      "name": "Spring PLONK",
+      "hash": "e138aa30a8191796eb04e52560f89fa488f56c086d26cd81527f913bbc53d805",
+      "source": "GA2W7DAA3XMQNR6V2OGE3MBRR4PD6Z76RBMMOJ7CKAGNVZAXIRI43LZZ",
+      "ledger": 6498833,
+      "fee": "167547"
+    }
+  ]
+}

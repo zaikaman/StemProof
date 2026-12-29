@@ -5,5 +5,11 @@ fixtures/audio/*.wav binary
 fixtures/**/*.json -text
 fixtures/**/*.wav binary
 fixtures/**/*.stpf binary
+fixtures/orbit/compliance/*.txt -text
+circuits/private-terms/**/*.bin binary
+circuits/private-terms/**/*.zkey binary
+circuits/private-terms/**/*.zkpf binary
+demo/*.gz binary
+demo/*.zip binary
 third-party/notices/*.txt -text
 third-party/soroban-*/** -text

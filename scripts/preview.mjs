@@ -1,3 +1,4 @@
+import { exampleSource } from './example-source.ts'
 import { preview } from 'vite'
 import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
@@ -50,7 +51,7 @@ if (mode === 'check') {
       assert.ok(data.equals(await readFile(resolve(root, path))), path)
       if (path.startsWith('examples/')) {
         const file = path.slice('examples/'.length)
-        assert(data.equals(await readFile(resolve('fixtures', file))))
+        assert(data.equals(await readFile(resolve('fixtures', exampleSource(file)))))
         const name = file.startsWith('receipts/') ? 'proof-' + file.split('/')[1] + '.json' : file.split('/').pop()
         assert(hashes.split('\n').includes(createHash('sha256').update(data).digest('hex') + '  ' + name))
       }

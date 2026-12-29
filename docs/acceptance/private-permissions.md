@@ -53,4 +53,4 @@ node apps/workspace-service/test/permissions.live.mjs --pay-testnet
 
 If delivery is interrupted after payment, use `node apps/workspace-service/test/permissions.live.mjs --resume` while RPC evidence and the signed listing are available. This command requires the original local browser profile and port. It never clicks the payment button. Keep the local rehearsal directory private because it includes wallet state and client data.
 
-After delivery, run `node scripts/fixtures/replay-private.mjs` to check the local evidence offline with the CLI, WebAssembly and Chromium. It uses the files under `.local/testnet-p30-20261221-v3-2/permission`. For a clean clone without private data, use `pnpm demo -Check` for the historical offline demo.
+After delivery, run `node scripts/fixtures/replay-private.mjs` to check the local evidence offline with the CLI, WebAssembly and Chromium. It requires the original private rehearsal directory. For a fresh checkout use the [wallet-free demo](../demo/rehearsal.md).

@@ -81,7 +81,7 @@
 
 **Goal**: Deliver end-to-end Hybrid `Ed25519 + ML-DSA-44` signing, on-chain registration, inline fallback for unfunded `CAP-0073` musicians, encrypted backup/restore, interactive Studio management UI, actual hybrid signature wiring in publish/permission/edition/checkout flows, CLI/WASM/SDK parity, and live Testnet verification.
 
-**Independent Test**: Open Studio's PQ key dialog, generate an ML-DSA-44 key in WASM, encrypt with passphrase, bind via SEP-53 + ML-DSA-44 PoP, save to `/api/v4/pq-keys`, execute `register_pq_key` on `CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K` with `get_pq_key` readback, export/import `.stemproof-pq` backup, run in-dialog `PQ_MATCH` vs cross-context rejection self-test, publish a hybrid grant, sign a hybrid edition, complete a `checkout_v4` order, and verify offline via CLI, browser verifier, and SDK.
+**Independent Test**: Open Studio's PQ key dialog, generate an ML-DSA-44 key in WASM, encrypt with passphrase, bind via SEP-53 + ML-DSA-44 PoP, save to `/api/v4/pq-keys`, execute `register_pq_key` on the enrolled PQ registry with `get_pq_key` readback, export/import `.stemproof-pq` backup, run in-dialog `PQ_MATCH` vs cross-context rejection self-test, publish a hybrid grant, sign a hybrid edition, complete a `checkout_v4` order, and verify offline via CLI, browser verifier, and SDK.
 
 ### Completed Core & Deployment (`US3`)
 
@@ -95,11 +95,11 @@
 - [X] T035 [P] [US3] Add `pq_key_bindings` migration and `/api/v4/pq-keys` routes verifying both wallet binding cert and ML-DSA-44 PoP server-side in `apps/workspace-service/src/migrations/004_pq_keys_and_assets.sql` and `apps/workspace-service/src/pqKeys.ts`
 - [X] T036 [US3] Add read-only `PqKeyBadge` component in `apps/studio/src/catalog/PqKeyStatus.tsx` and render status badge on `PublishRecording.tsx`, `Permissions.tsx`, `EditionPanel.tsx`, and `LicenseScreen.tsx`
 - [X] T037 [P] [US3] Surface `PQ_MATCH` / `PQ_MISMATCH` / `PQ_KEY_UNBOUND` / `PQ_KEY_MISSING`, `pqAlgorithm`, and `pqKeyIds` across `apps/verifier/src/Findings.tsx`, `apps/verifier/src/report/model.ts`, `apps/verifier/src/Developers.tsx`, and `sdk/report.d.ts`
-- [X] T038 [US3] Extend `scripts/checkout-costs.mjs` with `1, 2, 3, 4, 8, 16` license gates for registry-backed (~62.6 KB) and worst-case all-inline (~83.6 KB) hybrid checkouts; build and deploy `v4-pq` Testnet contract `CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K` (ledger `6440619`, recorded in `fixtures/trust/v4-pq-deployment.json`)
+- [X] T038 [US3] Extend `scripts/checkout-costs.mjs` with `1, 2, 3, 4, 8, 16` license gates for registry-backed (~62.6 KB) and worst-case all-inline (~83.6 KB) hybrid checkouts.
 
 ### Remaining Enrollment, Client Builders, Interactive UI, Wiring & E2E (`US3`)
 
-- [X] T039 [US3] Enroll `testnet-p30-20261226-v4-pq` (`CC7FIAXYYZVUOH4PIXTUW6D7UAJ7PPAHPFAWEAVLFJSUYWCFEIVYPD6K`, WASM hash `64872179b7aec3ba3eb22dd1a23eadd9caff2d314c02d7f018b34ea199d33f00`, ledger `6440619`) into `DEPLOYMENTS` in `packages/stellar/src/deployment.ts`, update `apps/receipt-service/src/config.ts` (dynamic via `DEPLOYMENTS`), and fix `apps/workspace-service/src/workspace.ts` so `/api/v4/auth/nonce` and `/api/v4/pq-keys` share the `ARRANGEMENT_V4_PQ` scope. Apply migration `004` in `ensureCatalogSchema`.
+- [X] T039 [US3] Enroll the separate PQ registry into `DEPLOYMENTS` in `packages/stellar/src/deployment.ts`, update `apps/receipt-service/src/config.ts` (dynamic via `DEPLOYMENTS`), and fix `apps/workspace-service/src/workspace.ts` so `/api/v4/auth/nonce` and `/api/v4/pq-keys` share the `ARRANGEMENT_V4_PQ` scope. Apply migration `004` in `ensureCatalogSchema`.
 - [X] T040 [P] [US3] Add idempotent `PATCH /api/v4/pq-keys/:pqKeyId/registration` (verifying on-chain `get_pq_key` readback before setting `registered_on_chain = true`) and GET single-key lookup in `apps/workspace-service/src/pqKeys.ts` plus unit tests in `apps/workspace-service/src/pqKeys.test.ts`
 - [X] T041 [P] [US3] Implement Soroban client transaction builders and readback helpers (`buildRegisterPqKeyTx`, `submitRegisterPqKey`, `readOnChainPqKey` via `get_pq_key`, `encodeCheckoutV4` with `StandingItemV4` + deduplicated `inline_pq_keys`) in `packages/stellar/src/pqTx.ts` (plus `signContractTx` in `wallet.ts`/`sessionWallet.ts` and unit tests in `packages/stellar/src/pqTx.test.ts`)
 - [X] T042 [US3] Build interactive `PqKeyDialog` inside `apps/studio/src/catalog/PqKeyStatus.tsx` (clickable `PqKeyBadge` trigger + modal using `@stemproof/ui` `ActionDialog` and `pq-key.css`) with WASM keygen, AES-256-GCM passphrase encryption into Dexie `pqKeys`, SEP-53 binding + ML-DSA-44 PoP save to `/api/v4/pq-keys`, fee estimate, on-chain `register_pq_key` + `get_pq_key` readback, and clear inline-fallback error states
@@ -185,7 +185,7 @@
 ### E2E & Live Rehearsal (`US5`)
 
 - [X] T080 [US5] Add Playwright E2E test (virtual WebAuthn authenticator) covering passkey account creation -> delegate add -> active toggle -> revoke -> post-revoke state -> error code descriptions in `tests/e2e/smart-account.spec.ts`
-- [X] T081 [US5] Deploy `contracts/smart-account` to Testnet (`CAPWX3EROJACPRLDOL33W3LGG6W73QF5EOAHWHRJHJ6YQGLKGVPQK5T6`) and record live `add_delegate`, delegated `10 XLM` transfer (`39c35a11...`, ledger `6448644`), failed over-cap `8 XLM` simulation, `revoke_delegate` (`087956af...`, ledger `6448646`), and post-revoke refusal in `docs/acceptance/cap71-smart-account.md`
+- [X] T081 [US5] Exercise the Testnet smart-account delegate lifecycle, spending cap and post-revocation refusal. See [account policy](../../docs/acceptance/cap71-smart-account.md).
 
 **Checkpoint**: Passkey campaign smart accounts enforce on-chain spend caps and revocable `CAP-0071` delegation with Dexie v5 migration safety, contract bindings, full interactive UI, offline proof parity, and Testnet evidence.
 
@@ -276,10 +276,10 @@
 
 ### Circuit, Contract, Backend, Package & Offline Verification (`US8`)
 
-- [X] T103 [US8] Author BN254 Groth16 + Poseidon compliance circuit, deterministic build script, and pinned verifying-key hash manifest in `circuits/private-terms/compliance.circom` (new), `circuits/private-terms/build.ps1` (new), and `circuits/private-terms/vk-manifest.json` (new)
-- [X] T104 [US8] Implement `register_zk_vk` (`FleetAdmin`-gated) and on-chain `e.crypto().bn254().pairing_check(...)` verification binding `(network_id, contract_id, order_id, grant_digest, terms_commitment, brief_commitment)` in `contracts/arrangement/src/zk.rs` (new) and `contracts/arrangement/src/lib.rs`
+- [X] T103 [US8] Author BN254 PLONK + Poseidon compliance circuit, deterministic build script, and pinned verifying-key hash manifest in `circuits/private-terms/compliance.circom` (new), `circuits/private-terms/build.ps1` (new), and `circuits/private-terms/vk-manifest.json` (new)
+- [X] T104 [US8] Implement `register_zk_vk` (`FleetAdmin`-gated) and on-chain `e.crypto().bn254().pairing_check(...)` verification binding `(network_id, contract_id, order_id, grant_digest, terms_commitment, brief_commitment)` in `contracts/arrangement/src/plonk.rs` (new) and `contracts/arrangement/src/lib.rs`
 - [X] T105 [P] [US8] Add `zk_order_proofs` table in `apps/workspace-service/src/migrations/011_zk_order_proofs.sql` (preserve the deployed checksum of 009) and `POST /api/v4/orders/:orderId/zk-proof` handler storing proof bytes privately in R2 in `apps/workspace-service/src/reviewEvidence.ts`
-- [X] T106 [P] [US8] Implement bounded binary `ZKPF` section codec (max 64 KiB) in `crates/package/src/zk_table.rs` (new), regenerate `packages/protocolLimits.ts`, add pinned `zkVerifyingKeys` policy check in `crates/verification/src/policy.rs`, and implement offline BN254 verification in `crates/verification/src/zk.rs` (new), `crates/wasm/src/lib.rs`, and `crates/cli/src/verify.rs`
+- [X] T106 [P] [US8] Implement bounded binary `ZKPL` section codec (max 64 KiB) in `crates/package/src/zk_table.rs` (new), regenerate `packages/protocolLimits.ts`, add pinned `zkVerifyingKeys` policy check in `crates/verification/src/policy.rs`, and implement offline BN254 verification in `crates/verification/src/plonk.rs` (new), `crates/wasm/src/lib.rs`, and `crates/cli/src/verify.rs`
 
 ### Interactive Studio & Verifier UI (`US8`)
 
@@ -353,7 +353,7 @@ The links point to prior results. Check the contract, deployment and evidence ty
 
 **Purpose**: Offline HTML & demo rebuilds, Developer Portal/SDK v4 vectors, license/security notices, full negative matrix verification, CI/coverage/mutation gates, responsive rendered UI review across every new dialog/state, operational observability, and submission/documentation updates.
 
-- [X] T133 [P] Rebuild and verify standalone offline HTML bundles (`scripts/build-offline.ts` -> `verifier.html`, `studio-offline.html` preserving `connect-src 'none'` and bounded WASM size incl. `ml-dsa 0.1.3` + `CONF` + `ZKPF`) and refresh bundled demo snapshot via `scripts/build-demo.ps1` (`pnpm demo:package`, checksums, `demo/notices.zip`)
+- [X] T133 [P] Rebuild and verify standalone offline HTML bundles (`scripts/build-offline.ts` -> `verifier.html`, `studio-offline.html` preserving `connect-src 'none'` and bounded WASM size incl. `ml-dsa 0.1.3` + `CONF` + `ZKPL`) and refresh bundled demo snapshot via `scripts/build-demo.ps1` (`pnpm demo:package`, checksums, `demo/notices.zip`)
 - [X] T134 [P] Update `apps/verifier/src/Developers.tsx`, `sdk/intake.mjs`, `sdk/browser.ts`, and `sdk/README.md` with interactive v4 test vectors (`PQ_MATCH`, `ASSET_MATCH`, `MUXED_PAYEE_MATCH`, `DELEGATION_VALID`, `CONFIDENTIAL_MATCH`/`VIEW_KEY_MISSING`, `ZK_PROOF_MATCH`) and verify `node scripts/check-sdk.mjs`
 - [X] T135 [P] Update `THIRD_PARTY_NOTICES.md`, `scripts/licenses.ps1`, `scripts/browser-notices.ts`, and `scripts/audit-exceptions.json` for newly added dependencies (`ml-dsa 0.1.3`, OpenZeppelin ERC-7984, Circom/Poseidon runtime) and pass dependency/security audit
 - [X] T136 [P] Add per-network/epoch redacted operational metrics (head lag, policy/TTL margin, registration failures, pending age vs retention, archive lag, queue depth, lease conflicts, proof size, verification errors, fee deviations, access denials) in `apps/workspace-service/src/workspace.ts` and `apps/receipt-service/src/logging.ts`

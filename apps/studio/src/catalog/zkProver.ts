@@ -1,5 +1,5 @@
-import { prove, type Input } from '../../../../circuits/private-terms/prove'
-import pins from '../../../../circuits/private-terms/vk-manifest.json'
+import { provePlonk, type Input } from '../../../../circuits/private-terms/prove'
+import pins from '../../../../circuits/private-terms/plonk/manifest.json'
 
 type Update = { progress: number; proof?: Uint8Array } | { error: string }
 
@@ -27,7 +27,7 @@ export async function generateProof(
     ])
     loaded = true
     notify({ progress: 40 })
-    const proof = await prove(input, wasm, key)
+    const { wire: proof } = await provePlonk(input, wasm, key, pins.vkHash)
     notify({ progress: 100, proof })
   } catch {
     notify({

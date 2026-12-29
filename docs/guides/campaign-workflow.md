@@ -52,7 +52,7 @@ A musician can make a buyer-specific offer without changing the listing for ever
 2. The musician opens **Dashboard -> Open private requests**, reviews the scope, then declines, accepts or signs a counteroffer.
 3. The producer uses **Check replies** in the same project and inspects the revised terms and payout before approving checkout.
 
-In the [two-wallet rehearsal](../acceptance/private-permissions.md), the musician published a fresh Golden Chords listing for 3.5 test XLM. The buyer offered 6 for recut rights. The musician countered at 7. The [settled order](https://stellar.expert/explorer/testnet/tx/870491270f7685dfc73fef1894cfb77b74412b6910f4d6a762897a92789f8c37) paid **2 + 2 + 7 = 11 test XLM** plus a network fee. The counteroffer replaced the public price for that recording. The conversation and agreement text stayed off chain.
+In a [two-wallet negotiation](../acceptance/private-permissions.md), the counteroffer replaces the public price for that recording. Check the final rights and amount before signing. The conversation and agreement text stay off chain. For a confidential purchase, use the [PLONK review procedure](../acceptance/zk-compliance.md).
 
 To try both roles, use two browser profiles and publish your own listing. The seeded musicians have no operator waiting to reply. The private order's local files are excluded from the public clone.
 

@@ -17,7 +17,7 @@ Instance storage (upgraded atomically via CAP-85/86):
 - `Key::SchemaVersion` -> `u32` (4 for v4)
 - `Key::Native` -> `Address` (derived network native XLM SAC, verified in `__constructor`)
 - `Key::AllowedAsset(Address)` -> `AssetConfig { asset_kind: u8 (0=Native, 1=Sep41Stablecoin, 2=Erc7984Confidential), decimals: u8, active: bool }`
-- `Key::ZkVk(BytesN<32>)` -> `VerifyingKeyData` (BN254 Groth16 VK bytes, immutable once registered)
+- `Key::ZkVk(BytesN<32>)` -> `VerifyingKeyData` (BN254 PLONK VK bytes, immutable once registered)
 - `Key::FleetAdmin` -> `Option<Address>` (multi-sig/governance contract; `None` freezes upgrades permanently)
 
 Persistent storage (immutable history, never deleted by migration):
@@ -254,7 +254,7 @@ To keep JSON manifests well under `limits::RECORD` (`128 KiB`), large cryptograp
 | `PQKG` | Deduplicated table of `(pq_key_id[32], owner[32], alg_id=1u8, pubkey[1312], wallet_binding_sig[64], pop_sig[2420])` | Max 16 entries (or +1 for producer edition key) = ~65 KiB |
 | `PQSG` | Ordered `(kind u8, slot_or_edition u8, pq_key_index u8, context_id u8, sig[2420])` | Max 17 entries = ~41 KiB |
 | `CONF` | ERC-7984 encrypted transfer commitments, UltraHonk proof bytes, and optional scoped auditor view-key record (present only in authorized delivery) | Max 2 MiB |
-| `ZKPF` | BN254 Groth16 proof (`256 B`), `vk_hash[32]`, ordered public inputs (`terms_commitment`, `brief_commitment`, `order_id`, `grant_digest`, `network_id`, `contract_id`) | Max 64 KiB |
+| `ZKPL` | Key hash, network/checkout/order/grant context, nine public signals in [manifest order](../../circuits/private-terms/plonk/manifest.json) and a 768-byte BN254 PLONK proof | Exactly 1,220 bytes |
 
 Total overhead for a full 16-stem hybrid PQ + confidential + ZK package stays `< 2.5 MiB`, well within `limits::EVIDENCE` (`60 MiB`), `limits::PROOF` (`20 MiB`), and `limits::WAV` (`96 MiB`).
 

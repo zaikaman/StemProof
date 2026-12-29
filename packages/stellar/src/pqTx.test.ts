@@ -196,7 +196,7 @@ describe('pqTx', () => {
     expect(legacyEncoded.inlineKeyCount).toBe(1)
     expect(() => encodeCheckoutV4({ ...valid, networkId: 'ff'.repeat(32) })).toThrow()
     // Unified v4 accepts mode 0 (public, no transfer/proof), mode 1 (transfer only),
-    // and mode 2 (transfer + 708-byte ZK proof), while rejecting proof without transfer.
+    // and mode 2 (transfer + 1,220-byte ZK proof), while rejecting proof without transfer.
     const invokeArgs = (op: typeof encoded.operation) => {
       if (op.body.type !== 'invokeHostFunction' || op.body.value.hostFunction.type !== 'hostFunctionTypeInvokeContract') {
         throw new Error('Expected invokeContract operation')
@@ -213,7 +213,9 @@ describe('pqTx', () => {
       items: [{ ...valid.items[0]!, price: '0', minPrice: '0', allowedFlags: 1027, grantedFlags: 3, terms: orderId }],
     }
     expect(invokeArgs(encodeCheckoutV4(confPurchase, CATALOG, transfer).operation)[3]!.value).toBe(1)
-    expect(invokeArgs(encodeCheckoutV4(confPurchase, CATALOG, transfer, new Uint8Array(708)).operation)[3]!.value).toBe(2)
+    const plonk = Buffer.concat([Buffer.from('ZKPL'), Buffer.from(CATALOG.zkVkHash, 'hex'), Buffer.alloc(1184)])
+    expect(() => encodeCheckoutV4(confPurchase, CATALOG, transfer, new Uint8Array(708))).toThrow(/Invalid confidential/)
+    expect(invokeArgs(encodeCheckoutV4(confPurchase, CATALOG, transfer, plonk).operation)[3]!.value).toBe(2)
     expect(() => encodeCheckoutV4(confPurchase, CATALOG, undefined, new Uint8Array(708))).toThrow(/Invalid confidential transfer/)
     expect(() =>
       encodeCheckoutV4({

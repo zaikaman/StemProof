@@ -6,7 +6,7 @@ An independent reviewer obtains each full public key, role and payout directly f
 
 Policy schema `stemproof/policy/2` makes the `signers` roster optional. Without a matching roster entry, [recognition](../../crates/verification/src/identity.rs) passes `WALLET_VERIFIED` when a musician key equals its on-chain payout or an editor key equals the paying wallet, and returns `UNKNOWN_SIGNER` otherwise. Roster entries add display labels and payout checks; they do not establish copyright ownership or replace independent confirmation. The workspace live policy serves an empty roster and relies on wallet-bound recognition. See [trust boundaries](full-orbit-trust.md).
 
-Run these commands with client-provided variables and new output paths. The [local enrollment check](../../scripts/check-enrollment.ps1) exercises the policy assembly commands from the checked-in [example policy](../../fixtures/trust/policy.json) and validators on 15 December 2026. Its output passed A. For new projects substitute independently reviewed deployment, roster and validator files.
+Run these commands with client-provided variables and new output paths. The [local enrollment check](../../scripts/check-enrollment.ps1) exercises policy assembly. For the submission replay use the [Spring and Winter policy](../../fixtures/orbit/trust/policy.json) with the [pinned validators](../../fixtures/trust/validators.toml). For new projects substitute independently reviewed deployment, roster and validator files.
 
 ~~~powershell
 ./dist/stemproof.exe brief create --campaign $campaign --recipient $recipient --label $label --use-code 1 --use-at $utcSeconds --out client.json

@@ -17,7 +17,7 @@ Obtain the policy and validator TOML independently of the producer and receipt. 
 | `validatorFileSha256` | SHA-256 of the exact TOML bytes, including line endings. |
 | `allowedAssets` | Public settlement contract IDs. |
 | `confidentialAssets` | Separate list of `{ contract, proofSystem }` entries. Use `UltraHonk-ZK` for current deployments. Historical `UltraHonk-non-ZK` receipts require explicit enrollment. Never infer the format from proof length. |
-| `zkVerifyingKeys`, `zkVerifyingKeyData` | Parallel lists of SHA-256 hashes and lower-case hex encodings of the 1,088-byte Groth16 keys for the nine-input statement. The hash of each key must match its pin. Mode 2 requires a pinned key and a ZK transfer. Rotating keys within this statement format requires no verifier rebuild. |
+| `zkVerifyingKeys`, `zkVerifyingKeyData` | Parallel lists of SHA-256 hashes and lower-case hex encodings of the 1,088-byte PLONK keys for the nine-input statement. The hash of each key must match its pin. Mode 2 requires a pinned key and a ZK transfer. A new key requires an approved contract build and a matching offline policy. |
 | `smartAccounts` | Independent account and grant snapshots. [Passkey enrollment](../../../docs/acceptance/cap71-smart-account.md) requires root key, RP ID hash and exact origin hash. |
 
 `verify-confidential` and `verify-compliance` require `--policy FILE --validators FILE`. For the historical Testnet examples, pair `fixtures/trust/validators.toml` with the corresponding policy below. Studio and the bundled offline example reviewer supply curated Testnet profiles. The underlying verifier accepts the caller’s policy and validator bytes on every call. The product has no Mainnet deployment.
@@ -37,7 +37,7 @@ Obtain the policy and validator TOML independently of the producer and receipt. 
   - `PQKG` (deduplicated ML-DSA-44 keys + wallet binding cert + PoP)
   - `PQSG` (ordered ML-DSA-44 grant & edition signatures)
   - `CONF` (ERC-7984 commitments, UltraHonk proofs, optional scoped view key)
-  - `ZKPF` (BN254 Groth16 proof + public inputs + `vk_hash`)
+  - `ZKPL` (BN254 PLONK proof + public inputs + `vk_hash`)
 
 ---
 

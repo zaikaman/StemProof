@@ -1,6 +1,6 @@
 import type { Input } from '../../../../circuits/private-terms/prove'
 import wasmUrl from '../../../../circuits/private-terms/compliance.wasm?url'
-import keyUrl from '../../../../circuits/private-terms/compliance.zkey?url'
+import keyUrl from '../../../../circuits/private-terms/plonk/compliance.zkey?url'
 import { generateProof } from './zkProver'
 
 self.onmessage = ({ data }: MessageEvent<Input>) =>

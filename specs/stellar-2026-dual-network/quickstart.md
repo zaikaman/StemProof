@@ -1,11 +1,11 @@
 # Quickstart and rehearsal for StemProof 2026 on Stellar Testnet
 
-**Date**: 2026-12-25
+**Date**: 2026-12-29
 **Branch**: `main`
 
-Use disposable local PostgreSQL and R2 test storage. Never run tests against the production database in `.env`. Live rehearsals use dedicated, project-controlled Testnet accounts and test assets with no cash value. Stop on a wrong network, unknown deployment or missing prerequisites. The historical demo requires no wallet.
+Use disposable local PostgreSQL and R2 test storage. Never run tests against the production database in `.env`. Live rehearsals use dedicated, project-controlled Testnet accounts and test assets with no cash value. Stop on a wrong network, unknown deployment or missing prerequisites. The packaged demo requires no wallet.
 
-For a quick check from a clean clone with the [README prerequisites](../../README.md#how-to-run), run `pnpm demo`. Use the [guided comparison](https://stemproof.vercel.app/#listen) for historical replay. Follow the remaining sections for release verification.
+For a quick check from a clean clone with the [README prerequisites](../../README.md#how-to-run), run `pnpm demo`. Use the [guided comparison](https://stemproof.vercel.app/#listen) for Testnet replay. [Verify the four purchases](../../docs/release/transactions.md) and [check private campaign proofs](../../docs/acceptance/zk-compliance.md). Follow the remaining sections for release verification.
 
 ---
 
@@ -18,7 +18,9 @@ pnpm lint
 pnpm typecheck
 pnpm build
 pnpm test
-pnpm demo -Check -Port 5307
+pnpm plonk:ci
+pnpm demo -BrowserCheck -NoOpen -Port 5307
+pnpm verify:testnet --hosted
 ```
 
 ---
@@ -66,7 +68,7 @@ node scripts/check-sdk.mjs
 ## 6. Confidential Tokens & ZK Compliance Rehearsal (`US7` / `US8`, Testnet only)
 - Verify public ledger events contain no plaintext negotiated payout amount in confidential mode.
 - Check offline verdict with view key (`Pass / CONFIDENTIAL_MATCH`), without view key (`Unknown / VIEW_KEY_MISSING`), and wrong view key (`Fail / CONFIDENTIAL_MISMATCH`).
-- Verify valid BN254 Groth16 / Poseidon compliance proof passes on-chain and offline; verify mutated floor, flipped flag, wrong brief commitment, and replayed order fail explicitly.
+- Verify valid BN254 PLONK / Poseidon compliance proof passes on-chain and offline; verify mutated floor, flipped flag, wrong brief commitment, and replayed order fail explicitly.
 
 ---
 

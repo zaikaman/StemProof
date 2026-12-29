@@ -151,7 +151,7 @@ export async function collectConfidential(p: Purchase, brief?:string) {
   fields.forEach((field, i) => header.writeUInt32BE(field.length, 8 + 4 * i))
   const receipt = Buffer.concat([header, ...fields])
   if (profile === ARRANGEMENT_V4 ? typeof zk === 'string' : profile === HISTORICAL_COMPLIANCE) {
-    if (typeof zk !== 'string' || zk.length !== 944 || !brief) throw Error('Missing saved proof or independent brief.')
+    if (typeof zk !== 'string' || zk.length !== (profile === ARRANGEMENT_V4 ? 1628 : 944) || !brief) throw Error('Missing saved proof or independent brief.')
     const data = Buffer.concat([Buffer.from(zk, 'base64'), receipt])
     const checked = JSON.parse(reviewCompliance(data, brief))
     if (checked.reason !== 'ZK_PROOF_MATCH' || checked.tx !== hash || checked.orderId !== p.orderId)

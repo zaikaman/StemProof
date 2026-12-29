@@ -4,7 +4,7 @@ Email [zaikaman123@gmail.com](mailto:zaikaman123@gmail.com) privately with the a
 
 ## Checks
 
-Keep production view keys, wallet backups and private offers out of the repository, logs and exported client summaries. The bundled opening is deliberately public and scoped to the sample receipt. Experimental ERC-7984 transfers still expose participants. The Groth16 pilot used a single-operator setup. Independently approve the verification key, validator snapshot and policy before relying on a result.
+Keep production view keys, wallet backups and private offers out of the repository, logs and exported client summaries. The bundled opening is deliberately public and scoped to the sample receipt. Experimental ERC-7984 transfers still expose participants. The Winter PLONK test witness is public and scoped to the demo. Independently approve the verification key, validator snapshot and policy before relying on a result.
 
 Preserve evidence before the [collector deadlines](docs/operations/collector.md). Reconcile a pending payment by its original hash. A missing proof must block delivery even if a wallet shows a successful transaction. Keep the client brief separate from the submitted files.
 
@@ -21,3 +21,7 @@ Record new unresolved package versions in [open advisories](scripts/open-advisor
 ## Workflow pins
 
 Review the upstream release and diff. Resolve the selected tag with `gh api repos/OWNER/REPO/commits/TAG --jq .sha`. Confirm the 40-character commit in the upstream repository. Update the uses reference and tag comment in both workflows, including cache/restore. Verify downloaded tools separately against the release asset digest. Run verification before deploying the selected main revision.
+
+## PLONK release boundary
+
+Run `pnpm plonk:ci` to verify the public universal setup, deterministic circuit artifacts and optimized contract. Check the [key governance procedure](docs/operations/plonk.md) and compare the live registration with the policy. Both signing keys in the Testnet deployment belong to the same operator. Require separate custodians and independent security review before handling real value. Do not publish proving inputs or wallet secrets.

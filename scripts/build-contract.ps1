@@ -13,7 +13,7 @@ if ($spec -cne $expected) { throw 'Checkout v2 ABI drift' }
 # smart-account payers, confidential mode 1, ZK compliance mode 2, and fleet upgrades).
 # Historical v4 epoch WASMs remain verifiable at their deployment commits.
 # Build before the plain historical arrangement contract so target/wasm32v1-none/release keeps its 1-arg WASM.
-stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features v4 --out-dir target/v4
+stellar contract build --locked --optimize --manifest-path contracts/arrangement/Cargo.toml --features plonk --out-dir target/v4
 $v4 = 'target/v4/stemproof_arrangement_checkout.wasm'
 $v4Pin = node --input-type=module -e "import { V4_UNIFIED_WASM } from './packages/stellar/src/deployment.ts'; console.log(V4_UNIFIED_WASM)"
 if ((Get-FileHash $v4).Hash -ne $v4Pin) { throw 'Unified v4 WASM drift' }

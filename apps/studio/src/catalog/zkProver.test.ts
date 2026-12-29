@@ -5,11 +5,11 @@ import { initSync } from '@stemproof/generated/stemproof.js'
 import { generateProof } from './zkProver'
 
 const read = (path: string) => new Uint8Array(readFileSync('circuits/private-terms/' + path))
-const sample = JSON.parse(new TextDecoder().decode(read('tests/input.json')))
+const sample = JSON.parse(new TextDecoder().decode(read('plonk/test-input.json')))
 const response = (data: Uint8Array) => Promise.resolve(new Response(new Uint8Array(data)))
 
 test('the local prover rejects modified or unavailable assets before evaluating terms', async () => {
-  const key = read('compliance.zkey')
+  const key = read('plonk/compliance.zkey')
   key[0] = key[0]! ^ 1
   for (const params of [response(key), Promise.resolve(new Response(null, { status: 404 }))]) {
     const events: unknown[] = []
@@ -20,7 +20,7 @@ test('the local prover rejects modified or unavailable assets before evaluating 
 
 test(
   'only a valid opening produces a completed proof acceptable to the offline verifier',
-  { timeout: 30_000 },
+  { timeout: 100_000 },
   async () => {
     initSync({ module: readFileSync('generated/stemproof_bg.wasm') })
     for (const deal of [{ ...sample, floor: String(BigInt(sample.price) + 1n) }, sample]) {
@@ -28,11 +28,11 @@ test(
       await generateProof(
         deal,
         response(read('compliance.wasm')),
-        response(read('compliance.zkey')),
+        response(read('plonk/compliance.zkey')),
         (event) => {
           events.push(event)
           if ('proof' in event && event.proof) {
-            const file = readFileSync('fixtures/compliance/checkout.stpf')
+            const file = readFileSync('fixtures/orbit/compliance/winter.stpf')
             file.set(event.proof)
             events.push(JSON.parse(reviewCompliance(file, sample.brief)).reason)
           }
