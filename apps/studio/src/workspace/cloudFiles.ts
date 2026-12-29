@@ -14,7 +14,10 @@ async function signedSession(wallet: PayoutWallet, signal: AbortSignal) {
     payloadDigest: EMPTY_PAYLOAD_DIGEST,
   })
   signal.throwIfAborted()
-  const { token, workspaceKey } = await request('sync/open', enc({ ...auth, wallet: wallet.account }))
+  const { token, workspaceKey } = await request<{ token: unknown; workspaceKey: unknown }>(
+    'sync/open',
+    enc({ ...auth, wallet: wallet.account }),
+  )
   if (![token, workspaceKey].every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)))
     throw Error('Invalid account session.')
   return { token: String(token), workspaceKey: String(workspaceKey) }

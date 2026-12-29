@@ -22,7 +22,7 @@ export function ReportRecording({ id, multi = false }: { id: string; multi?: boo
         api: apiBase,
         deployment: multi ? ARRANGEMENT : TESTNET,
       })
-      const result = await request(
+      const result = await request<{ id: string }>(
         'stems/' + id + '/report',
         enc({ ...proof, wallet: wallet.account, statement: text }),
         'POST',

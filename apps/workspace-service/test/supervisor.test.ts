@@ -10,7 +10,12 @@ import { turn, search, planRequest } from '../src/planner.ts'
 import { startDisposablePostgres } from './pg-harness.ts'
 
 const origin = 'https://studio.example.test'
-const env = { AI_BASE_URL: origin + '/v1/chat/completions/', AI_API_KEY: randomUUID(), AI_MODEL: 'gpt-6-luna' }
+const env = {
+  AI_BASE_URL: origin + '/v1/chat/completions/',
+  AI_API_KEY: randomUUID(),
+  AI_MODEL: 'gpt-6-luna',
+  AI_VIDEO_MODEL: 'gemini-3.5-flash-lite',
+}
 test('chat includes bounded context and cannot propose a transaction', () => {
   const history = [{ role: 'user', text: 'Find Japanese music' }]
   const input = { action: 'chat', prompt: 'License these tracks', id: randomUUID(), history,
@@ -30,9 +35,16 @@ test('closed server policy and strict request fields', () => {
   const config = supervisorConfig(env)!
   assert.equal(config.chat, origin + '/v1/chat/completions')
   assert.equal(config.video, origin + '/v1beta/models/gemini-3.5-flash-lite:generateContent')
+  assert.equal(config.videoModel, 'gemini-3.5-flash-lite')
+  const noVideo = supervisorConfig({ AI_BASE_URL: env.AI_BASE_URL, AI_API_KEY: env.AI_API_KEY, AI_MODEL: 'custom/chat-model' })!
+  assert.equal(noVideo.model, 'custom/chat-model')
+  assert.equal(noVideo.video, undefined)
   for (const AI_BASE_URL of ['http://example.test', 'https://a@host', origin + '?', origin + '#', origin + '?a=b'])
     assert.equal(supervisorConfig({ ...env, AI_BASE_URL }), undefined)
-  assert.equal(supervisorConfig({ ...env, AI_MODEL: 'other' }), undefined)
+  for (const AI_MODEL of ['', 'bad model', '../secret', 'a..b'])
+    assert.equal(supervisorConfig({ ...env, AI_MODEL }), undefined)
+  for (const AI_VIDEO_MODEL of ['bad/model', 'bad:model', '../secret', 'a..b'])
+    assert.equal(supervisorConfig({ ...env, AI_VIDEO_MODEL }), undefined)
   assert.equal(supervisorConfig({}), undefined)
   assert.equal(turn.safeParse({ action: 'search', id: randomUUID(), prompt: 'music', url: origin }).success, false)
   assert.equal(search.safeParse({ seconds: Infinity }).success, false)
@@ -67,6 +79,29 @@ test('no outbound access for guests editing or invalid sessions, atomic shared r
   )
   assert.equal((await app.request('/session')).status, 401)
   assert.ok(!JSON.stringify(details).includes(env.AI_API_KEY))
+  assert.ok(details.actions.includes('video'))
+  const noVideoApp = supervisor(
+    sql,
+    origin,
+    supervisorConfig({ AI_BASE_URL: env.AI_BASE_URL, AI_API_KEY: env.AI_API_KEY, AI_MODEL: env.AI_MODEL }),
+  )
+  const noVideoCaps = await (await noVideoApp.request('/capabilities')).json()
+  assert.ok(!noVideoCaps.actions.includes('video'))
+  assert.equal(
+    (
+      await noVideoApp.request('/media', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Supervisor-Session': noVideoCaps.guest },
+        body: JSON.stringify({
+          kind: 'video',
+          frames: 96000,
+          data: Buffer.from('00000018667479706d703432', 'hex').toString('base64'),
+          id: randomUUID(),
+        }),
+      })
+    ).status,
+    401,
+  )
   const post = (data: unknown, headers = {}) =>
     app.request('/turn', {
       method: 'POST',

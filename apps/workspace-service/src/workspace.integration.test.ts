@@ -556,6 +556,24 @@ test('supervisor enforces closed routes, limits, guest and owner sessions, quota
     expect(badMedia.status).toBe(422)
     expect(await badMedia.json()).toEqual({ error: 'media' })
 
+    const noVideoApp = supervisor(
+      sql,
+      origin,
+      supervisorConfig({ AI_BASE_URL: env.AI_BASE_URL, AI_API_KEY: env.AI_API_KEY, AI_MODEL: env.AI_MODEL }),
+    )
+    const noVideoResp = await noVideoApp.request('/media', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...ownerHeader },
+      body: JSON.stringify({
+        id: randomUUID(),
+        kind: 'video',
+        frames: 96000,
+        data: Buffer.from('00000018667479706d703432', 'hex').toString('base64'),
+      }),
+    })
+    expect(noVideoResp.status).toBe(503)
+    expect(await noVideoResp.json()).toEqual({ error: 'disabled' })
+
     await sql`delete from supervisor_calls`
     expect(await reserve(sql, randomUUID(), 'actor', false)).toBeNull()
     expect(await reserve(sql, randomUUID(), 'actor', false)).toBe('busy')
@@ -589,6 +607,7 @@ test('media checks and provider parsing cover artwork, frame and video cue paths
     AI_BASE_URL: origin + '/v1/chat/completions/',
     AI_API_KEY: randomUUID(),
     AI_MODEL: 'gpt-6-luna',
+    AI_VIDEO_MODEL: 'gemini-3.5-flash-lite',
   }
   const config = supervisorConfig(env)!
   const originalFetch = globalThis.fetch

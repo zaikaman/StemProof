@@ -42,19 +42,36 @@ export function MyReports({ multi }: { multi: boolean }) {
         api: base,
         deployment: multi ? ARRANGEMENT : TESTNET,
       })
-      const result = await request(
-        'reports' + (id ? '/' + id + '/close' : privateQueue ? '/queue' : ''),
-        enc({ ...proof, wallet: wallet.account, ...(id ? { resolution, internal } : {}) }),
-        'POST',
-        base,
-      )
       if (id) {
+        await request(
+          'reports/' + id + '/close',
+          enc({ ...proof, wallet: wallet.account, resolution, internal }),
+          'POST',
+          base,
+        )
         show((prev) => prev?.filter((r) => r.id !== id))
         return
       }
-      if (!privateQueue) allow(result.operator)
-      review(privateQueue)
-      show(privateQueue ? result : result.reports)
+      if (privateQueue) {
+        const result = await request<Case[]>(
+          'reports/queue',
+          enc({ ...proof, wallet: wallet.account }),
+          'POST',
+          base,
+        )
+        review(true)
+        show(result)
+        return
+      }
+      const result = await request<{ operator: boolean; reports: Case[] }>(
+        'reports',
+        enc({ ...proof, wallet: wallet.account }),
+        'POST',
+        base,
+      )
+      allow(result.operator)
+      review(false)
+      show(result.reports)
     } catch {
       fail('Could not update reports. Check wallet access and retry.')
     } finally {

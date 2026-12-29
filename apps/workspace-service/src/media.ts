@@ -122,6 +122,7 @@ const cuePrompt =
 const picture = (data: string) => ({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + data } })
 export async function analyze(config: Gateway, a: Attachment, signal: AbortSignal) {
   if (a.kind === 'video') {
+    if (!config.video) throw Error('Video disabled')
     const result = await gateway(
       config,
       config.video,

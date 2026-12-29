@@ -91,7 +91,7 @@ async function startCatalog() {
   if (stopping) return
   // Only the disposable service receives optional provider credentials.
   const local = existsSync('.env') ? parseEnv(readFileSync('.env','utf8')) : {}
-  const ai = Object.fromEntries(['AI_BASE_URL','AI_MODEL','AI_API_KEY'].map(k=>[k,process.env[k] ?? local[k]]))
+  const ai = Object.fromEntries(['AI_BASE_URL','AI_MODEL','AI_VIDEO_MODEL','AI_API_KEY'].map(k=>[k,process.env[k] ?? local[k]]))
   const child = monitor(fork('apps/workspace-service/test/marketplace.live.mjs', [port, '--docker'], {
     env: { ...process.env, ...ai, REVIEW_SIGNING_SEED:process.env.REVIEW_SIGNING_SEED||randomBytes(32).toString('hex'), EXNODE_PATH: exnode, PGTESTPASSWORD: password,
       STUDIO_ORIGIN: process.env.STUDIO_ORIGIN || 'http://localhost:5173' },

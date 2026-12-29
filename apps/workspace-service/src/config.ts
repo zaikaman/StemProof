@@ -190,16 +190,43 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   }
 }
 
-export function supervisorConfig(env: NodeJS.ProcessEnv = process.env) {
+const CHAT_MODEL_ID = /^(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9](?:[A-Za-z0-9._:/-]{0,126}[A-Za-z0-9])?$/
+const VIDEO_MODEL_ID = /^(?!.*\.\.)[A-Za-z0-9](?:[A-Za-z0-9._-]{0,126}[A-Za-z0-9])?$/
+
+export type SupervisorConfig = {
+  chat: string
+  video?: string
+  videoModel?: string
+  model: string
+  key: string
+}
+
+export function supervisorConfig(env: NodeJS.ProcessEnv = process.env): SupervisorConfig | undefined {
   const raw = env.AI_BASE_URL?.trim() ?? ''
   const url = URL.parse(raw)
   const key = env.AI_API_KEY?.trim()
-  if (!url || url.protocol !== 'https:' || url.username || url.password ||
-    /[?#\\]/.test(raw) || !key || /\s/.test(key) || env.AI_MODEL !== 'gpt-6-luna') return
+  const model = env.AI_MODEL?.trim() ?? ''
+  const videoModel = env.AI_VIDEO_MODEL?.trim() ?? ''
+  if (
+    !url ||
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    /[?#\\]/.test(raw) ||
+    !key ||
+    /\s/.test(key) ||
+    !CHAT_MODEL_ID.test(model) ||
+    (videoModel !== '' && !VIDEO_MODEL_ID.test(videoModel))
+  )
+    return
   const base = url.pathname.replace(/\/+$/, '').replace(/(\/chat\/completions)+$/, '')
   return {
     chat: url.origin + base + '/chat/completions',
-    video: url.origin + '/v1beta/models/gemini-3.5-flash-lite:generateContent',
-    model: env.AI_MODEL, key,
+    ...(videoModel && {
+      video: url.origin + '/v1beta/models/' + encodeURIComponent(videoModel) + ':generateContent',
+      videoModel,
+    }),
+    model,
+    key,
   }
 }

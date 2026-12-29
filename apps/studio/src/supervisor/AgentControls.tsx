@@ -274,17 +274,30 @@ export function AgentControls({
     [agentFetch, applyLiveState, onActiveSessionChange, wallet],
   )
 
-  useEffect(() => {
-    if (!activeSession) return
-    void refreshLive(activeSession)
-  }, [activeSession?.sessionId, agentFetch, isOnline, wallet?.account, refreshSignal]) // eslint-disable-line react-hooks/exhaustive-deps
-
+  const activeSessionId = activeSession?.sessionId
+  const walletAccount = wallet?.account
   const displayedProcurements = externalProcurements ?? procurements
   const verifyingRows = displayedProcurements.filter((p) => p.state === 'verifying')
+  const verifyingIdsKey = verifyingRows.map((r) => r.procurementId).join(',')
+  const latestSessionRef = useRef(activeSession)
+  const refreshLiveRef = useRef(refreshLive)
+  const verifyingRowsRef = useRef(verifyingRows)
+
+  useEffect(() => {
+    latestSessionRef.current = activeSession
+    refreshLiveRef.current = refreshLive
+    verifyingRowsRef.current = verifyingRows
+  })
+
+  useEffect(() => {
+    const session = latestSessionRef.current
+    if (!activeSessionId || !session) return
+    void refreshLiveRef.current(session)
+  }, [activeSessionId, agentFetch, isOnline, walletAccount, refreshSignal])
 
   // Automatically poll Stellar Testnet receipt checkpoints for verifying rows (survives reloads).
   useEffect(() => {
-    if (verifyingRows.length === 0 || !activeSession) return
+    if (!verifyingIdsKey || !activeSessionId) return
     if (wallet && !agentFetch) return
     let cancelled = false
     const checkOne = async (rec: ProcurementRecord) => {
@@ -292,12 +305,13 @@ export function AgentControls({
       try {
         const res = await verifyProcurementReceipt(rec.procurementId, AbortSignal.timeout(15000), agentFetch)
         if (cancelled) return
+        const session = latestSessionRef.current
         if (res.state === 'approved') {
           setStatusMessage(`Approved · ${displayStemName(rec.stemId, rec.procurementId)} verified with on-chain receipt.`)
-          void refreshLive(activeSession, true, true)
+          if (session) void refreshLiveRef.current(session, true, true)
         } else if (res.state === 'quarantined') {
           setStatusMessage(`Verification finished with findings for ${displayStemName(rec.stemId, rec.procurementId)}.`)
-          void refreshLive(activeSession, true, true)
+          if (session) void refreshLiveRef.current(session, true, true)
         }
       } catch {
         // Keep polling quietly on transient network errors.
@@ -306,7 +320,7 @@ export function AgentControls({
       }
     }
     const timer = window.setInterval(() => {
-      for (const rec of verifyingRows) {
+      for (const rec of verifyingRowsRef.current) {
         void checkOne(rec)
       }
     }, 12_000)
@@ -314,7 +328,7 @@ export function AgentControls({
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [verifyingRows.map((r) => r.procurementId).join(','), activeSession?.sessionId, agentFetch, wallet]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [verifyingIdsKey, activeSessionId, agentFetch, wallet])
 
   async function handleToggleActive() {
     if (!activeSession) return

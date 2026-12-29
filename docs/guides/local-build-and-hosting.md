@@ -86,6 +86,6 @@ The [environment template](../../.env.example) lists configuration names. Keep s
 | Routing and receipts | `WORKSPACE_API_ORIGIN` for the frontend proxy, `WORKSPACE_BIND` and `PORT` for the service, `EXNODE_PATH` for a custom collector path. |
 | Review operations | `REVIEW_SIGNING_SEED` for service-signed decisions and optional `REPORT_OPERATORS` for moderation. Follow [key rotation and verification](../operations/full-orbit-trust.md#decision-signing-and-rotation). |
 | Optional webhooks | Set `STEMPROOF_WEBHOOK_URL` and `STEMPROOF_WEBHOOK_SECRET` together on the server. Use a dedicated HTTPS endpoint and a high-entropy secret of at least 32 non-whitespace characters. Leave both unset to disable delivery. |
-| Optional Supervisor | `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL=gpt-6-luna` on the server. Restart after changes. Checkout and verification work without them. |
+| Optional Supervisor | `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` and optional `AI_VIDEO_MODEL` on the server. Restart after changes. Checkout and verification work without them. |
 
 See the [workspace service guide](../../apps/workspace-service/README.md), [Vercel and Heroku packaging](../operations/vercel-heroku.md) and [collector operations](../operations/collector.md) for deployment, storage, media processing and rollback.

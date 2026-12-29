@@ -241,8 +241,7 @@ export default function ClientReview({ token }: { token: string }) {
     setNotice(null)
     setHistoryOpen(false)
     void refreshReview({ initial: true, force: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, retry])
+  }, [clearPollTimer, invalidatePendingPolls, refreshReview, retry])
 
   useEffect(() => {
     if (gone || !data) {

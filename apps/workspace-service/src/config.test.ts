@@ -129,11 +129,29 @@ describe('workspace service configuration', () => {
       AI_BASE_URL: 'https://ai.example.test/v1/chat/completions/',
       AI_API_KEY: randomUUID(),
       AI_MODEL: 'gpt-6-luna',
+      AI_VIDEO_MODEL: 'gemini-3.5-flash-lite',
     }
     expect(supervisorConfig(env)).toEqual({
       chat: 'https://ai.example.test/v1/chat/completions',
       video: 'https://ai.example.test/v1beta/models/gemini-3.5-flash-lite:generateContent',
+      videoModel: 'gemini-3.5-flash-lite',
       model: 'gpt-6-luna',
+      key: env.AI_API_KEY,
+    })
+    expect(supervisorConfig({
+      AI_BASE_URL: env.AI_BASE_URL,
+      AI_API_KEY: env.AI_API_KEY,
+      AI_MODEL: 'provider/custom-model:latest',
+    })).toEqual({
+      chat: 'https://ai.example.test/v1/chat/completions',
+      model: 'provider/custom-model:latest',
+      key: env.AI_API_KEY,
+    })
+    expect(supervisorConfig({ ...env, AI_MODEL: '  chat-model-1  ', AI_VIDEO_MODEL: '  video-model-1  ' })).toEqual({
+      chat: 'https://ai.example.test/v1/chat/completions',
+      video: 'https://ai.example.test/v1beta/models/video-model-1:generateContent',
+      videoModel: 'video-model-1',
+      model: 'chat-model-1',
       key: env.AI_API_KEY,
     })
     expect(supervisorConfig({ ...env, AI_BASE_URL: 'https://ai.example.test/v1/' })?.chat)
@@ -143,7 +161,12 @@ describe('workspace service configuration', () => {
     }
     expect(supervisorConfig({ ...env, AI_API_KEY: 'bad key' })).toBeUndefined()
     expect(supervisorConfig({ ...env, AI_API_KEY: '' })).toBeUndefined()
-    expect(supervisorConfig({ ...env, AI_MODEL: 'other' })).toBeUndefined()
+    for (const AI_MODEL of ['', '   ', 'bad model', '../secret', 'a..b', 'a//b', 'a/', 'a?b', 'a'.repeat(129)]) {
+      expect(supervisorConfig({ ...env, AI_MODEL }), AI_MODEL).toBeUndefined()
+    }
+    for (const AI_VIDEO_MODEL of ['bad/model', 'bad:model', '../secret', 'a..b', 'bad model', 'a'.repeat(129)]) {
+      expect(supervisorConfig({ ...env, AI_VIDEO_MODEL }), AI_VIDEO_MODEL).toBeUndefined()
+    }
     expect(supervisorConfig({})).toBeUndefined()
   })
 })

@@ -122,7 +122,7 @@ export function listings(query = 'checkout=1', force = false): Promise<Listing[]
     if (hit && now - hit.at <= LISTINGS_TTL_MS) return hit.promise
   }
   const pending = (async (): Promise<Listing[]> => {
-    const rows: Listing[] = await request('stems?' + query, undefined, 'GET', api)
+    const rows = await request<Listing[]>('stems?' + query, undefined, 'GET', api)
     for (const row of rows) validateListing(row)
     return rows
   })()
@@ -253,9 +253,9 @@ export async function publishRecording(
     }),
   )
   form.set('audio', file)
-  const { id } = await request('stems', form, 'POST', api)
+  const { id } = await request<{ id: string }>('stems', form, 'POST', api)
   invalidateListings()
-  return id as string
+  return id
 }
 
 export function licenseWindow(stems: Listing[]) {
@@ -494,7 +494,7 @@ async function checkCatalogOrder(
   txHash: string,
 ): Promise<{ status: 'present'; ledger: number } | { status: 'absent' } | { status: 'unavailable' }> {
   try {
-    const recorded: CatalogOrderRow[] = await request(
+    const recorded = await request<CatalogOrderRow[]>(
       'orders?payer=' + encodeURIComponent(payer),
       undefined,
       'GET',

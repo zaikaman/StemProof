@@ -96,9 +96,8 @@ export async function requestWithMeta<T = unknown>(
   const hasMore = rawMore === '1' ? true : rawMore === '0' ? false : null
   return { data: await response.json() as T, totalCount: parsedTotal, hasMore }
 }
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function request(path: string, body?: BodyInit, method = 'POST', api = '/api/v2/'): Promise<any> {
-  return (await requestWithMeta(path, body, method, api)).data
+export async function request<T = unknown>(path: string, body?: BodyInit, method = 'POST', api = '/api/v2/'): Promise<T> {
+  return (await requestWithMeta<T>(path, body, method, api)).data
 }
 type Capabilities = {
   network: string
@@ -189,7 +188,7 @@ export async function searchStems(filter: StemFilter = {}): Promise<Stem[]> {
   if (!caps) {
     return filterStemsLocally(await previewStems(), filter)
   }
-  return request('stems?' + params.toString()) as Promise<Stem[]>
+  return request<Stem[]>('stems?' + params.toString())
 }
 
 export async function getMusicianProfile(walletAddress: string): Promise<MusicianProfileData> {
@@ -253,7 +252,7 @@ export async function getDashboard(account: string, multi = false): Promise<Dash
       throw Error('Local catalog unavailable. Restart pnpm dev, then retry.')
     throw Error('Connect to the Testnet catalog to load your dashboard.')
   }
-  return request('musicians/' + encodeURIComponent(account) + '/dashboard', undefined, 'GET', multi ? '/api/v3/' : '/api/v2/')
+  return request<Dashboard>('musicians/' + encodeURIComponent(account) + '/dashboard', undefined, 'GET', multi ? '/api/v3/' : '/api/v2/')
 }
 
 export const EMPTY_PAYLOAD_DIGEST = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
@@ -276,7 +275,12 @@ export async function authorize(
     (api === '/api/v4/assets/' ? ARRANGEMENT_ASSETS : api === '/api/v3/history/' ? HISTORICAL_ARRANGEMENT : api === '/api/v3/' ? ARRANGEMENT : TESTNET)
   const payloadDigest = options.payloadDigest ?? EMPTY_PAYLOAD_DIGEST
   const origin = location.origin
-  const { nonceId, nonce, expiresAt, challengeText } = await request(
+  const { nonceId, nonce, expiresAt, challengeText } = await request<{
+    nonceId: unknown
+    nonce: unknown
+    expiresAt: unknown
+    challengeText: unknown
+  }>(
     'auth/nonce',
     enc({
       wallet: wallet.account,
@@ -287,7 +291,7 @@ export async function authorize(
     }),
     'POST',
     api,
-  ) as { nonceId: unknown; nonce: unknown; expiresAt: unknown; challengeText: unknown }
+  )
   if (
     typeof nonceId !== 'string' ||
     !/^[a-f0-9-]{36}$/i.test(nonceId) ||
@@ -333,7 +337,7 @@ export async function updateMusicianProfile(wallet: PayoutWallet, profile: Music
 }
 
 export async function assertListed(stems: Stem[]) {
-  const current = await request('stems?checkout=1') as Stem[]
+  const current = await request<Stem[]>('stems?checkout=1')
   const missing = stems.find(s => !current.some(row => row.id === s.id && row.grantSignature === s.grantSignature))
   if (missing) throw Error(missing.title + ' is no longer listed. Choose another ' + parts[missing.grant.slot] + ' recording.')
 }
@@ -355,7 +359,7 @@ export async function list(force = false): Promise<Stem[]> {
   if (!await resolveCapabilities()) return previewStems()
   const now = Date.now()
   if (!stemsCache || now - stemsCache.at > STEMS_TTL_MS) {
-    const pending = request('stems') as Promise<Stem[]>
+    const pending = request<Stem[]>('stems')
     pending.catch(() => {
       if (stemsCache?.promise === pending) stemsCache = undefined
     })
@@ -456,7 +460,7 @@ export async function trust(deployment: import('@stemproof/stellar').Profile): P
   assertActive(deployment)
   const api = deployment.epoch === ARRANGEMENT_ASSETS.epoch ? '/api/v4/assets/' : deployment.family === 'arrangement' ? '/api/v3/' : '/api/v2/'
   const [{ policy, validators }, head] = await Promise.all([
-    request('trust', undefined, 'GET', api),
+    request<{ policy: { lastLedger: number; signers?: unknown[] }; validators: string }>('trust', undefined, 'GET', api),
     checkNetwork(rpcServer(deployment), deployment),
   ])
   if (
@@ -474,9 +478,9 @@ export async function publish(meta: Metadata, wav: Uint8Array<ArrayBuffer>) {
   const data = new FormData()
   data.set('metadata', JSON.stringify(meta))
   data.set('audio', new Blob([wav], { type: 'audio/wav' }), 'stem.wav')
-  const result = await request('stems', data)
+  const result = await request<{ id: string }>('stems', data)
   stemsCache = undefined
-  return result.id as string
+  return result.id
 }
 export class OrderMaterializeError extends Error {
   constructor(
@@ -555,7 +559,7 @@ export async function recoverOrderWithProof(
 export const record = (purchase: Purchase, txHash: string, stemIds: string[]) =>
   request('orders', enc({ purchase, txHash, stemIds }))
 export const history = (payer: string): Promise<{ tx_hash: string; ledger: number }[]> =>
-  request('orders?payer=' + encodeURIComponent(payer))
+  request<{ tx_hash: string; ledger: number }[]>('orders?payer=' + encodeURIComponent(payer))
 export function download(name: string, data: Uint8Array | Blob | ArrayBuffer) {
   const a = document.createElement('a')
   const part = data instanceof Blob ? data : data instanceof Uint8Array ? new Uint8Array(data) : new Uint8Array(data)
@@ -601,13 +605,13 @@ export async function createReviewLink(wallet: PayoutWallet, input: ShareInput):
   }))
   versions.forEach(({ wav }, i) => form.set('v' + i, wav, 'preview.wav'))
   if (file) form.set('deliverable', file)
-  return request('reviews', form)
+  return request<ReviewLink>('reviews', form)
 }
 export async function listProducerReviews(wallet: PayoutWallet): Promise<ProducerReview[]> {
   const proof = await authorize(wallet, 'list_reviews', wallet.account)
-  return request('reviews/list', enc({ wallet: wallet.account, ...proof }), 'POST')
+  return request<ProducerReview[]>('reviews/list', enc({ wallet: wallet.account, ...proof }), 'POST')
 }
 export async function revokeReviewLink(wallet: PayoutWallet, id: string): Promise<{ revoked: true }> {
   const proof = await authorize(wallet, 'revoke_review', id)
-  return request('reviews/' + id + '/revoke', enc({ wallet: wallet.account, ...proof }))
+  return request<{ revoked: true }>('reviews/' + id + '/revoke', enc({ wallet: wallet.account, ...proof }))
 }

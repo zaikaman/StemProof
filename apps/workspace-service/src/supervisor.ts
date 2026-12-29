@@ -82,7 +82,17 @@ export function supervisor(
       limits,
       agentX402: true,
       protocol: 'x402-stellar/1',
-      actions: ['chat', 'search', 'preview', 'agent', 'critique', 'document', 'video', 'frames', 'artwork'],
+      actions: [
+        'chat',
+        'search',
+        'preview',
+        'agent',
+        'critique',
+        'document',
+        ...(config.video ? ['video'] : []),
+        'frames',
+        'artwork',
+      ],
     })
   })
   app.get('/vectors', async (c) => (config ? c.json(await vectors(sql)) : c.notFound()))
@@ -121,6 +131,7 @@ export function supervisor(
       ? sign(config.key, owner.wallet)
       : guestActor(config.key, c.req.header('X-Supervisor-Session'))
     if (!actor) return c.json({ error: 'session' }, 401)
+    if ('kind' in input && input.kind === 'video' && !config.video) return c.json({ error: 'disabled' }, 503)
     if (!('kind' in input) && input.action === 'agent' && input.agentPolicy) {
       if (!owner) {
         return c.json({ error: 'session', message: 'Wallet session required for bounded agent execution.' }, 401)

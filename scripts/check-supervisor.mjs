@@ -32,7 +32,7 @@ async function post(body, video = false, signal = AbortSignal.timeout(45000)) {
   const result = await r.json()
   console.log(
     'reported model matches',
-    video ? result.modelVersion === 'gemini-3.5-flash-lite' : result.model === config.model,
+    video ? result.modelVersion === config.videoModel : result.model === config.model,
     'usage',
     result.usage?.total_tokens ?? result.usageMetadata?.totalTokenCount,
   )
@@ -101,17 +101,22 @@ if (!process.argv.includes('--video-only')) {
     return false
   })
 }
-const cue = {
-  text: 'If there is no video return NONE. Otherwise identify the first change of color, side and time in seconds.',
+if (!config.video) {
+  if (process.argv.includes('--video-only')) throw Error('Configure AI_VIDEO_MODEL for video probes.')
+  console.log('video probes skipped (AI_VIDEO_MODEL unset)')
+} else {
+  const cue = {
+    text: 'If there is no video return NONE. Otherwise identify the first change of color, side and time in seconds.',
+  }
+  for (const include of [false, true])
+    await probe(include ? 'picture' : 'control', async () => {
+      const parts = include
+        ? [{ inline_data: { mime_type: 'video/mp4', data: readFileSync('tests/e2e/picture.mp4', 'base64') } }, cue]
+        : [cue]
+      const text = await post({ contents: [{ role: 'user', parts }] }, true)
+      console.log('fixture answer', text.slice(0, 400))
+      return include
+        ? /left/i.test(text) && /orange/i.test(text) && /\b2\b|00:02/.test(text)
+        : text.trim() === 'NONE'
+    })
 }
-for (const include of [false, true])
-  await probe(include ? 'picture' : 'control', async () => {
-    const parts = include
-      ? [{ inline_data: { mime_type: 'video/mp4', data: readFileSync('tests/e2e/picture.mp4', 'base64') } }, cue]
-      : [cue]
-    const text = await post({ contents: [{ role: 'user', parts }] }, true)
-    console.log('fixture answer', text.slice(0, 400))
-    return include
-      ? /left/i.test(text) && /orange/i.test(text) && /\b2\b|00:02/.test(text)
-      : text.trim() === 'NONE'
-  })

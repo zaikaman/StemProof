@@ -31,7 +31,7 @@ import { type Listing as Stem, editRights, packName, validateListing } from '../
 
 type MusicianProfileData = Omit<Profile, 'stems'> & { stems: Stem[] }
 async function getMusicianProfile(wallet: string): Promise<MusicianProfileData> {
-  const profile = await request('musicians/' + encodeURIComponent(wallet), undefined, 'GET', '/api/v3/')
+  const profile = await request<MusicianProfileData>('musicians/' + encodeURIComponent(wallet), undefined, 'GET', '/api/v3/')
   profile.stems.forEach(validateListing)
   return profile
 }

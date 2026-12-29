@@ -82,11 +82,12 @@ Configure only these server values for the provider. Do not put the credential i
 
 | Variable | Value |
 | --- | --- |
-| AI_BASE_URL | CheapKeyAI HTTPS API base including the Luna API version, without query, credentials or fragment |
+| AI_BASE_URL | HTTPS OpenAI-compatible API base including the API version, without query, credentials or fragment |
 | AI_API_KEY | Server bearer credential |
-| AI_MODEL | gpt-6-luna |
+| AI_MODEL | Provider chat model identifier (for example `gpt-6-luna`; validated for safe characters, max 128) |
+| AI_VIDEO_MODEL | Optional provider video model identifier for `/v1beta/models/<model>:generateContent` (for example `gemini-3.5-flash-lite`). Omit to disable native MP4 video analysis. |
 
-Restart the workspace service. A fresh `pnpm dev` process reads just those values from the root .env for its disposable backend. If an older catalog is already listening, restart that catalog first. For production use the normal service startup after configuring the service environment. The existing schema initialization adds supervisor_calls and preview_vectors. No purchase or permission table is changed by Supervisor. To roll back, remove any one AI setting and restart every replica. Keep the tables, projects and orders.
+Restart the workspace service. A fresh `pnpm dev` process reads just those values from the root .env for its disposable backend. If an older catalog is already listening, restart that catalog first. For production use the normal service startup after configuring the service environment. The existing schema initialization adds supervisor_calls and preview_vectors. No purchase or permission table is changed by Supervisor. To roll back, remove `AI_BASE_URL`, `AI_API_KEY` or `AI_MODEL` and restart every replica. Keep the tables, projects and orders.
 
 ### Access and limits
 
@@ -100,8 +101,8 @@ Restart the workspace service. A fresh `pnpm dev` process reads just those value
 Install a maintained FFmpeg binary on the service PATH for media decoding. Run the service with least privilege and bounded resources. Decode runs with a pipe-only protocol allowlist, independent process deadline, pixel and frame limits, and no inherited provider keys. Keep private or confidential client material out until the operator verifies CheapKeyAI retention, training, deletion, subprocessor and upload terms. Cancel stops pending client work. A request already received by a provider cannot be recalled.
 
 - The authenticated media endpoint accepts a single bounded in-memory payload up to 4,100,000 bytes. The server stores neither chat history nor media uploads. Larger files are rejected. The browser keeps the local picture and manual markers. Reuse reviewed notes locally or explicitly send again. Replacing the reference clears its analysis. There is no background re-upload or cross-session media reuse.
-- The MP4 limit is 3,000,000 bytes before base64, 120 seconds and 2,073,600 pixels. The native Gemini route receives the complete MP4, including sound. Scene labels and times are estimates. Review them before adding markers. With separate consent a failed technical attempt can trigger one Luna request with at most 12 silent, reduced JPEGs. Refusal, session errors, withdrawal and quota failures do not trigger fallback. Unsupported codecs and non-streamable files may fail local validation.
-- Artwork is resized to at most 512 pixels per side. PDF.js extracts up to 1,600 characters across the first ten pages locally. Only displayed text goes to Luna after a send action. The critique uses locally rendered preview measurements. It does not establish that a model heard the music. Standalone audio uploads remain disabled.
+- The MP4 limit is 3,000,000 bytes before base64, 120 seconds and 2,073,600 pixels. When `AI_VIDEO_MODEL` is set, the native Gemini-compatible route receives the complete MP4, including sound. Scene labels and times are estimates. Review them before adding markers. With separate consent a failed technical attempt can trigger one chat-model request with at most 12 silent, reduced JPEGs. Refusal, session errors, withdrawal and quota failures do not trigger fallback. Unsupported codecs and non-streamable files may fail local validation.
+- Artwork is resized to at most 512 pixels per side. PDF.js extracts up to 1,600 characters across the first ten pages locally. Only displayed text goes to the configured chat model after a send action. The critique uses locally rendered preview measurements. It does not establish that a model heard the music. Standalone audio uploads remain disabled.
 - CLAP compares a mono 48 kHz reference in a browser worker. Center crop ten seconds or repeat whole short passages then zero-pad. Both paths use a 1,024-sample Hann window, 480-sample hop, 64 Slaney bands and normalized 512-value embeddings. No reference audio or reference vector is sent. Optional assets are cached separately from projects. Metadata matching remains available if assets, worker or vectors are missing.
 
 ### Optional preview index
@@ -117,7 +118,7 @@ Install the encoder in target/clap on each serving replica and keep the [notices
 
 ### Rehearsal and status on 21 December 2026
 
-For an isolated rehearsal, install the repository prerequisites, build bindings, install FFmpeg and Playwright Chromium, and use a local PostgreSQL 17 installation or Docker. The following commands download the pinned encoder and run the integration test with a new database and temporary storage. The launcher reads only the three AI settings from .env, starts Studio on loopback port 5342, checks preview rankings and runs the browser walkthrough. It shuts down the service and removes the disposable storage on completion. Leave any production database settings out of the shell.
+For an isolated rehearsal, install the repository prerequisites, build bindings, install FFmpeg and Playwright Chromium, and use a local PostgreSQL 17 installation or Docker. The following commands download the pinned encoder and run the integration test with a new database and temporary storage. The launcher reads only those AI settings from .env, starts Studio on loopback port 5342, checks preview rankings and runs the browser walkthrough. It shuts down the service and removes the disposable storage on completion. Leave any production database settings out of the shell.
 
 ~~~powershell
 node apps/workspace-service/prepare-vectors.mjs --download

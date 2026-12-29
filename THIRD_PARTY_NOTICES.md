@@ -22,7 +22,7 @@ Each inventory text filename is its SHA-256 plus .txt. Supplemental sources.json
 
 For packages declaring a license without a standalone file, entries marked “Declared license with standard text” use the published declaration and standard [MIT](https://spdx.org/licenses/MIT.html) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) terms. Author and contributor credits come from the packages. The fontkit entry includes the Joyent, Niklas von Hertzen and Google notices from its published JavaScript. No additional rights holder or copyright year was inferred.
 
-[HOT Wallet SDK 1.0.11](https://github.com/hot-dao/hot-sdk-js/tree/e21124c912eeb4d29941e261ea6e98368933d041) has no license declaration or standalone text in the reviewed package. Its entry remains unknown. It appears in the installed dependency graph and is absent from all three emitted package lists. No permission to distribute that SDK is claimed. Packaging fails if any emitted package lacks a notice. This inventory documents the sources and texts collected and does not certify legal clearance.
+[HOT Wallet SDK 1.0.11](https://github.com/hot-dao/hot-sdk-js/tree/e21124c912eeb4d29941e261ea6e98368933d041) has no license declaration or standalone text in the reviewed package. Its historical entry remains unknown. `pnpm-workspace.yaml` already drops it from installation via the override `'@creit.tech/stellar-wallets-kit@2.8.0>@hot-wallet/sdk': '-'`, so it is absent from the lockfile dependency tree and from all three emitted package lists. No permission to distribute that SDK is claimed. Packaging fails if any emitted package lacks a notice. This inventory documents the sources and texts collected and does not certify legal clearance.
 
 ## Demo recordings
 

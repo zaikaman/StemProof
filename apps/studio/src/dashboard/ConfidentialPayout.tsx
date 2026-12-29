@@ -88,7 +88,12 @@ export function ConfidentialPayout({ wallet }: { wallet: PayoutWallet }) {
         opening = new Uint8Array(await file.arrayBuffer())
       } else {
         const proof = await authorize(wallet, 'view_key', orderId, scope)
-        const response = await request(path, enc({ wallet: wallet.account, ...proof }), 'POST', api)
+        const response = await request<{ orderId?: string; recipient?: string; ciphertext?: string }>(
+          path,
+          enc({ wallet: wallet.account, ...proof }),
+          'POST',
+          api,
+        )
         if (
           response.orderId !== orderId ||
           response.recipient !== recipient ||

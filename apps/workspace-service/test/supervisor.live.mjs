@@ -16,7 +16,7 @@ import { startDisposablePostgres, createTempStorage } from './pg-harness.ts'
 
 if (existsSync('.env')) {
   const local = parseEnv(readFileSync('.env', 'utf8'))
-  for (const key of ['AI_BASE_URL', 'AI_MODEL', 'AI_API_KEY']) if (local[key]) process.env[key] ??= local[key]
+  for (const key of ['AI_BASE_URL', 'AI_MODEL', 'AI_VIDEO_MODEL', 'AI_API_KEY']) if (local[key]) process.env[key] ??= local[key]
 }
 if (!process.argv.includes('--live') || !supervisorConfig()) throw Error('Configure the gateway and pass --live.')
 if (process.platform === 'win32')
@@ -43,6 +43,7 @@ try {
   for (const key of [
     'AI_API_KEY',
     'AI_MODEL',
+    'AI_VIDEO_MODEL',
     'AI_BASE_URL',
     'DATABASE_URL',
     'R2_ACCESS_KEY_ID',

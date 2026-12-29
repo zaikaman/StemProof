@@ -247,7 +247,7 @@ export async function recover(
 
   async function checkCatalog(): Promise<'present' | 'absent' | 'unavailable'> {
     try {
-      const recorded: { order_digest: string; order_id: string; tx_hash: string; ledger: number }[] = await request(
+      const recorded = await request<{ order_digest: string; order_id: string; tx_hash: string; ledger: number }[]>(
         'orders?payer=' + encodeURIComponent(order.purchase.payer),
         undefined,
         'GET',

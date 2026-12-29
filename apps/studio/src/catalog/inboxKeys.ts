@@ -32,7 +32,7 @@ export async function deviceKey(wallet: PayoutWallet, create = false) {
 }
 
 export async function recipientKey(wallet: string): Promise<Binding> {
-  const key = await request('permissions/key/' + wallet, undefined, 'GET', '/api/v3/')
+  const key = await request<Binding | null>('permissions/key/' + wallet, undefined, 'GET', '/api/v3/')
   if (!key || !authentic(wallet, key))
     throw Error(
       'The musician needs to enable encrypted offers on their dashboard before you can send this request.',
