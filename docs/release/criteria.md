@@ -2,7 +2,7 @@
 
 > Historical release decision for the 15 December candidate. Several source test paths in this record have since been removed; this is not the current release status. See the [current quickstart](../../specs/marketplace-platform/quickstart.md), [deployment records](deployments.md), and [rehearsal records](../acceptance/marketplace.md).
 
-**Hold release.** All local rows refer to the Windows candidate identified by the [source and artifact hashes](checklist.md). The [clean build](../acceptance/clean-build.md) records the suite totals and CLI outcomes. A local pass is limited to the exercised inputs. Earlier operator evidence is dated in the linked records and applies to those earlier builds.
+**Hold release.** All local rows refer to the Windows candidate identified by the [archived 15 December source and artifact hashes](https://github.com/zaikaman/StemProof/blob/31c6d1bbec97e3750fa4ccc2794c8cad0e48720a/docs/release/checklist.md#local-inventory) (indexed under [earlier release records](checklist.md#earlier-release-records)). The [clean build](../acceptance/clean-build.md) records the suite totals and CLI outcomes. A local pass is limited to the exercised inputs. Earlier operator evidence is dated in the linked records and applies to those earlier builds.
 
 SC-002 and SC-006 below map the earlier evidence to the solo rehearsal recorded at that time. The original release decision applies only to that candidate.
 

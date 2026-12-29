@@ -2,8 +2,8 @@
 resolver = "3"
 members = ["contracts/checkout", "contracts/arrangement", "contracts/smart-account", "crates/*"]
 default-members = ["crates/cli", "crates/wasm"]
-# Planned additions (activated only in their respective implementation phases):
-# - Phase 9 (US8): circuits/private-terms (non-Cargo BN254 Groth16 + Poseidon circuit & pinned VK)
+# Non-Cargo circuit directory:
+# - circuits/private-terms/plonk: active BN254 PLONK + Poseidon circuit, pinned VK, and Soroban verifier (legacy Groth16 files remain separately gated behind feature `mpc`)
 
 [workspace.package]
 edition = "2024"
