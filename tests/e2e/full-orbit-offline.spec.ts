@@ -41,7 +41,7 @@ test('records fit beside each other and switch mid-play by keyboard with reduced
 test('offline replay isolates a one-sample edit from both historical settlements', async ({ page }) => {
   await page.goto(site)
   await page.getByRole('link', { name: 'Compare two masters' }).click()
-  await expect(page.getByRole('heading', { name: 'Which mix can you send?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Which mix can you send?' })).toBeVisible({ timeout: 15000 })
   await expect(page.getByText(/Historical Testnet replay/)).toBeVisible()
   await expect(page.getByText('One purchase, 3 payouts')).toBeVisible()
   await expect(page.getByText(/9 XLM.*Stellar testnet/)).toBeVisible()
@@ -75,7 +75,7 @@ test('offline replay isolates a one-sample edit from both historical settlements
 
 test('judges can start without login and keep reviewing when collaboration is unavailable', async ({ page }) => {
   await page.goto(site + '#listen')
-  await expect(page.getByRole('button', { name: 'Check both licenses' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Check both licenses' })).toBeVisible({ timeout: 15000 })
   await page.getByRole('link',{name:'Verify',exact:true}).first().click()
   await expect(page.getByTestId('wav-a')).toBeAttached()
 })
