@@ -1358,7 +1358,7 @@ jobs:
         run: node demo.mjs -BrowserCheck -Port 5307
 
   vitest:
-    needs: [build-web, security]
+    needs: build-web
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     strategy:
@@ -1611,7 +1611,7 @@ jobs:
             target/playwright-shards
 
   workspace:
-    needs: [build-web, security]
+    needs: build-web
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
@@ -1674,25 +1674,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: arrangement-0, package: stemproof-arrangement-checkout, shard: '0/8', sharding: round-robin, save_tools: true, save_cargo: true, cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-1, package: stemproof-arrangement-checkout, shard: '1/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-2, package: stemproof-arrangement-checkout, shard: '2/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-3, package: stemproof-arrangement-checkout, shard: '3/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-4, package: stemproof-arrangement-checkout, shard: '4/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-5, package: stemproof-arrangement-checkout, shard: '5/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-6, package: stemproof-arrangement-checkout, shard: '6/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-7, package: stemproof-arrangement-checkout, shard: '7/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-0, package: stemproof-arrangement-checkout, shard: '0/6', sharding: round-robin, save_tools: true, save_cargo: true, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-1, package: stemproof-arrangement-checkout, shard: '1/6', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-2, package: stemproof-arrangement-checkout, shard: '2/6', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-3, package: stemproof-arrangement-checkout, shard: '3/6', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-4, package: stemproof-arrangement-checkout, shard: '4/6', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-5, package: stemproof-arrangement-checkout, shard: '5/6', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
           - { id: policy-0, package: stemproof-verification, shard: '0/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: policy-1, package: stemproof-verification, shard: '1/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification, save_cargo: true }
           - { id: policy-2, package: stemproof-verification, shard: '2/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: policy-3, package: stemproof-verification, shard: '3/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: permissions-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
+          - { id: permissions-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
           - { id: audio, package: stemproof-audio, cache_key: linux-mutants-v3-audio, save_cargo: true, pack: audio }
           - { id: transfers, package: stemproof-verification, shard: '0/1', file: crates/verification/src/transfers.rs, cache_key: linux-mutants-v3-verification }
+          - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
           - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
           - { id: campaign, package: stemproof-verification, shard: '0/1', file: crates/verification/src/campaign.rs, cache_key: linux-mutants-v3-verification }
+          - { id: identity, package: stemproof-verification, shard: '0/1', file: crates/verification/src/identity.rs, cache_key: linux-mutants-v3-verification }
           - { id: scope-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
           - { id: scope-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
+          - { id: package, package: stemproof-package, cache_key: linux-mutants-v3-package, save_cargo: true, pack: package }
+          - { id: checkout-1, package: stemproof-checkout, shard: '1/2', cache_key: linux-mutants-v3-checkout }
     defaults:
       run:
         shell: pwsh
@@ -1989,12 +1992,7 @@ jobs:
       matrix:
         include:
           - { id: checkout-0, package: stemproof-checkout, shard: '0/2', save_cargo: true, cache_key: linux-mutants-v3-checkout }
-          - { id: checkout-1, package: stemproof-checkout, shard: '1/2', cache_key: linux-mutants-v3-checkout }
-          - { id: permissions-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
-          - { id: identity, package: stemproof-verification, shard: '0/1', file: crates/verification/src/identity.rs, cache_key: linux-mutants-v3-verification }
-          - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
           - { id: verification-a, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: verification-a }
-          - { id: package, package: stemproof-package, cache_key: linux-mutants-v3-package, save_cargo: true, pack: package }
     defaults:
       run:
         shell: pwsh
@@ -2216,7 +2214,7 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-ts:
-    needs: build-verifiers
+    needs: [build-verifiers, collector]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -2224,26 +2222,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: compat-recut
-            mutate: apps/studio/src/catalog/compatibility.ts,apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
-          - id: orders-money-1
-            mutate: apps/studio/src/orders/money.ts
-            end_before: 'export function parseAssetAmount('
           - id: brief-3-editions-2
             pack: brief-3-editions-2
-          - id: brief-1a
-            mutate: apps/studio/src/catalog/brief.ts
-            end_before: 'if (typeof record.campaignId !=='
-          - id: brief-1b
-            mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'if (typeof record.campaignId !=='
-            end_before: 'if (record.useCode !== 1'
-          - id: brief-4
-            mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'if (input.imported) {'
           - id: orders-money-2
             mutate: apps/studio/src/orders/money.ts
             start_at: 'export function parseAssetAmount('
+          - id: studio-recut
+            mutate: apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
+          - id: payouts-editions-3
+            pack: payouts-editions-3
+          - id: brief-1a
+            mutate: apps/studio/src/catalog/brief.ts
+            end_before: 'if (typeof record.campaignId !=='
           - id: editions-1
             mutate: apps/studio/src/catalog/editions.ts
             end_before: 'const fadeIn ='
@@ -2251,8 +2241,22 @@ jobs:
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (record.useCode !== 1'
             end_before: 'export async function readBriefFile('
-          - id: payouts-editions-3
-            pack: payouts-editions-3
+          - id: orders-money-1a
+            mutate: apps/studio/src/orders/money.ts
+            end_before: 'function checked('
+          - id: orders-money-1b
+            mutate: apps/studio/src/orders/money.ts
+            start_at: 'function checked('
+            end_before: 'export function parseAssetAmount('
+          - id: brief-1b
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'if (typeof record.campaignId !=='
+            end_before: 'if (record.useCode !== 1'
+          - id: brief-4
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'if (input.imported) {'
+          - id: compatibility
+            mutate: apps/studio/src/catalog/compatibility.ts
     defaults:
       run:
         shell: pwsh

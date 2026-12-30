@@ -48,6 +48,17 @@ jobs:
           mv third-party ../third-party
           sed -i 's|"third-party/|"../third-party/|g' Cargo.toml
 
+      - name: Cache Cargo registry for CodeQL Rust extraction
+        if: matrix.language == 'rust'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: codeql-cargo-registry-${{ hashFiles('Cargo.lock') }}
+          restore-keys: codeql-cargo-registry-
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:

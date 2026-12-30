@@ -14,13 +14,13 @@ function runMerge(t, caught, killed, total = 60, change) {
   const splitCounts = { policy: 4, permissions: 2, scope: 2, settlement: 2 }
   const ids = [
     'checkout-0', 'checkout-1',
-    ...Array.from({ length: 8 }, (_, i) => 'arrangement-' + i),
+    ...Array.from({ length: 6 }, (_, i) => 'arrangement-' + i),
     ...selectedRustModules.flatMap(({ id }) => {
       const count = splitCounts[id] ?? 1
       return count === 1 ? [id] : Array.from({ length: count }, (_, i) => id + '-' + i)
     }),
   ]
-  const contractCount = 10
+  const contractCount = 8
   const contractBase = Math.floor(total / contractCount)
   const contractRem = total % contractCount
   for (const [index, id] of ids.entries()) {
@@ -39,7 +39,7 @@ function runMerge(t, caught, killed, total = 60, change) {
     }))]
     const meta = {
       packages: pkg,
-      shard: pkg === 'stemproof-arrangement-checkout' ? (index - 2) + '/8'
+      shard: pkg === 'stemproof-arrangement-checkout' ? (index - 2) + '/6'
         : pkg === 'stemproof-checkout' ? index + '/2'
           : id.includes('-') ? id.at(-1) + '/' + splitCounts[module.id] : '0/1',
       privateOffers: pkg === 'stemproof-arrangement-checkout',

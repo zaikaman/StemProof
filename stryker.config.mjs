@@ -5,7 +5,7 @@ export default {
   vitest: {
     configFile: 'vitest.config.ts',
     related: true,
-    pool: 'forks',
+    pool: 'threads',
   },
   mutate: [
     'apps/studio/src/orders/money.ts',
