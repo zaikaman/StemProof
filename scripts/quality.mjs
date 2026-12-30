@@ -11,6 +11,7 @@ const rustCi = process.argv.includes('--rust-ci')
 const windowsCi = process.argv.includes('--windows-ci')
 const skipCosts = process.argv.includes('--skip-costs')
 const skipLint = process.argv.includes('--skip-lint')
+const excludeArrangement = process.argv.includes('--exclude-arrangement')
 const testToolIdx = process.argv.indexOf('--rust-test-tool')
 const rustTestTool = testToolIdx >= 0 ? process.argv[testToolIdx + 1] : 'cargo'
 if (!['cargo', 'nextest'].includes(rustTestTool)) throw Error('Invalid --rust-test-tool value')
@@ -196,7 +197,9 @@ function finishRustChecks(rustTests, contracts, { skipCosts = false } = {}) {
       .map(([name, value]) => name + ' ' + value.percent.toFixed(2) + '%').join(', ')
     // Regression floors from the 22 December 2026 workspace run.
     const floors = { lines: 90, regions: 88, functions: 85 }
-    const moduleFloors = { checkout: 100, arrangement: 100, audio: 98, verification: 98, package: 95, cli: 90 }
+    const moduleFloors = excludeArrangement
+      ? { checkout: 100, audio: 98, verification: 98, package: 95, cli: 90 }
+      : { checkout: 100, arrangement: 100, audio: 98, verification: 98, package: 95, cli: 90 }
     const failures = Object.entries(moduleFloors)
       .filter(([name, floor]) => modules[name].percent < floor)
       .map(([name, floor]) => name + ' below ' + floor + '%')
@@ -205,8 +208,11 @@ function finishRustChecks(rustTests, contracts, { skipCosts = false } = {}) {
     if (!ok) row.summary += ' (below floors 90/88/85' + (failures.length ? '; ' + failures.join('; ') : '') + ')'
   }, { needs: rustTests })
   check('Contract invariants', row => {
-    row.status = ['failed', 'unavailable', 'skipped'].find(status => contracts.some(c => c.status === status)) ?? 'passed'
-    row.summary = contracts.filter(c => c.status === 'passed').length + '/' + contracts.length + ' settlement, rollback and replay checks'
+    const active = excludeArrangement
+      ? contracts.filter(c => c.contract !== 'stemproof_arrangement_checkout')
+      : contracts
+    row.status = ['failed', 'unavailable', 'skipped'].find(status => active.some(c => c.status === status)) ?? 'passed'
+    row.summary = active.filter(c => c.status === 'passed').length + '/' + active.length + ' settlement, rollback and replay checks'
   })
   write('contract-invariants', contracts)
   if (!skipCosts) {
@@ -218,7 +224,8 @@ function finishRustChecks(rustTests, contracts, { skipCosts = false } = {}) {
 function runRustChecks({ skipCosts = false } = {}) {
   let contracts = invariants('')
   const toolArg = rustTestTool === 'nextest' ? ' -TestTool nextest' : ''
-  const rustTests = command('Rust tests', suite + 'cargo -Coverage' + toolArg, (row, log) => {
+  const exclArg = excludeArrangement ? ' -ExcludeArrangement' : ''
+  const rustTests = command('Rust tests', suite + 'cargo -Coverage' + toolArg + exclArg, (row, log) => {
     contracts = parseRustTests(row, log)
   })
   return finishRustChecks(rustTests, contracts, { skipCosts })

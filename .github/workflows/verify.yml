@@ -1010,7 +1010,7 @@ jobs:
         env:
           CARGO_NET_OFFLINE: 'true'
           CARGO_PROFILE_RELEASE_LTO: 'false'
-        run: node scripts/quality.mjs --rust-ci --skip-costs --skip-lint
+        run: node scripts/quality.mjs --rust-ci --skip-costs --skip-lint --rust-test-tool nextest --exclude-arrangement
       - name: Upload Rust quality partial
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -1025,6 +1025,118 @@ jobs:
             dist/quality/checkout-costs.json
             dist/quality/coverage/rust-coverage.json
             dist/quality/coverage/rust-coverage-summary.json
+            dist/quality/coverage/rust.lcov
+
+  rust-checks-arrangement:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Restore Rust toolchain
+        id: rustup-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
+          key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install Rust toolchain
+        if: steps.rustup-cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo registry and arrangement coverage build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: linux-rust-arr-cov-v1
+          cache-on-failure: true
+      - name: Restore Linux Rust check tools
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.local/share/stemproof-tools/bin/cargo-llvm-cov
+            ~/.local/share/stemproof-tools/bin/cargo-nextest
+            ~/.local/share/stemproof-tools/bin/stellar
+            ~/.local/share/stemproof-tools/bin/ld.mold
+            ~/.local/share/stemproof-tools/mold
+          key: tools-linux-rust-checks-v2
+      - name: Ensure locked Cargo deps and Linux check tools
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
+          cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $PSNativeCommandUseErrorActionPreference = $true
+            cargo fetch --locked
+          }
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
+          if (!(Test-Path -LiteralPath "$tools/cargo-llvm-cov")) {
+            $archive = 'cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz'
+            Invoke-WebRequest "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'd01fe75620737e7319bedcee93cd3a44d312ed0c0702cff6d4ea3e1a1f98b482') { throw 'Tool hash mismatch for cargo-llvm-cov' }
+            tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
+            Get-ChildItem $env:RUNNER_TEMP -Filter cargo-llvm-cov -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
+            chmod +x "$tools/cargo-llvm-cov"
+          }
+          if (!(Test-Path -LiteralPath "$tools/cargo-nextest")) {
+            $archive = 'cargo-nextest-0.9.155-x86_64-unknown-linux-gnu.tar.gz'
+            Invoke-WebRequest "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.155/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '57a03a92e0777006803c182d1008645f63970ee1a6ccba205f06ae9971d3ded3') { throw 'Tool hash mismatch for cargo-nextest' }
+            tar -xzf "$env:RUNNER_TEMP/$archive" -C $tools cargo-nextest
+            chmod +x "$tools/cargo-nextest"
+          }
+          if (!(Test-Path -LiteralPath "$tools/stellar")) {
+            $archive = 'stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz'
+            Invoke-WebRequest "https://github.com/stellar/stellar-cli/releases/download/v30.0.1/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f') { throw 'Tool hash mismatch for Stellar CLI' }
+            tar -xzf "$env:RUNNER_TEMP/$archive" -C $tools stellar
+            chmod +x "$tools/stellar"
+          }
+          $moldDir = "$HOME/.local/share/stemproof-tools/mold"
+          if (!(Test-Path -LiteralPath "$tools/ld.mold")) {
+            $archive = 'mold-3.1.0-x86_64-linux.tar.gz'
+            Invoke-WebRequest "https://github.com/rui314/mold/releases/download/v3.1.0/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d') { throw 'Tool hash mismatch for mold' }
+            Remove-Item -Recurse -Force $moldDir -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force $moldDir | Out-Null
+            tar -xzf "$env:RUNNER_TEMP/$archive" --strip-components=1 -C $moldDir
+            ln -sfn "$moldDir/bin/mold" "$tools/ld.mold"
+          }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-B$tools"
+      - name: Run arrangement contract tests and coverage
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          New-Item -ItemType Directory -Force dist/quality/coverage, target | Out-Null
+          $logPath = 'target/arrangement-cov.log'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          pwsh -NoProfile -File scripts/test.ps1 -Suite cargo -Coverage -TestTool nextest -OnlyArrangement *> $logPath
+          $exit = $LASTEXITCODE
+          $ms = [int]$sw.ElapsedMilliseconds
+          if (Test-Path -LiteralPath $logPath) { Get-Content -LiteralPath $logPath -Tail 80 }
+          node scripts/merge-rust-coverage.mjs --write-arrangement-meta $logPath $exit $ms
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload arrangement coverage partial
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rust-arrangement-partial
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: warn
+          path: |
+            dist/quality/arrangement-meta.json
+            dist/quality/coverage/rust-coverage.json
             dist/quality/coverage/rust.lcov
 
   plonk-checks:
@@ -1706,7 +1818,8 @@ jobs:
           - { id: transfers, package: stemproof-verification, shard: '0/1', file: crates/verification/src/transfers.rs, cache_key: linux-mutants-v4-verification }
           - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v4-verification }
           - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v4-verification }
-          - { id: verification-b, package: stemproof-verification, cache_key: linux-mutants-v4-verification, pack: verification-b }
+          - { id: campaign, package: stemproof-verification, shard: '0/1', file: crates/verification/src/campaign.rs, cache_key: linux-mutants-v4-verification }
+          - { id: identity, package: stemproof-verification, shard: '0/1', file: crates/verification/src/identity.rs, cache_key: linux-mutants-v4-verification }
           - { id: scope, package: stemproof-verification, cache_key: linux-mutants-v4-verification, pack: scope }
           - { id: package, package: stemproof-package, cache_key: linux-mutants-v4-package, save_cargo: true, pack: package }
     defaults:
@@ -1740,7 +1853,6 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: ${{ matrix.cache_key }}
-          cache-workspace-crates: 'true'
           save-if: ${{ matrix.save_cargo == true }}
       - name: Cache Linux mutation tools
         if: matrix.save_tools
@@ -2099,7 +2211,6 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: ${{ matrix.cache_key }}
-          cache-workspace-crates: 'true'
           save-if: ${{ matrix.save_cargo == true }}
       - name: Restore Linux mutation tools
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -2301,15 +2412,17 @@ jobs:
           - id: orders-money-1
             mutate: apps/studio/src/orders/money.ts
             end_before: 'export function parseAssetAmount('
+          - id: brief-4
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'if (input.imported) {'
           - id: brief-1b
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (typeof record.campaignId !=='
             end_before: 'if (record.useCode !== 1'
-          - id: editions-1
-            mutate: apps/studio/src/catalog/editions.ts
-            end_before: 'const fadeIn ='
           - id: brief-2-3
             pack: brief-2-3
+          - id: studio-recut
+            mutate: apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
     defaults:
       run:
         shell: pwsh
@@ -2414,25 +2527,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: brief-4
-            mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'if (input.imported) {'
-          - id: brief-1a
-            mutate: apps/studio/src/catalog/brief.ts
-            end_before: 'if (typeof record.campaignId !=='
-          - id: studio-recut
-            mutate: apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
           - id: orders-money-2
             mutate: apps/studio/src/orders/money.ts
             start_at: 'export function parseAssetAmount('
-          - id: compatibility
-            mutate: apps/studio/src/catalog/compatibility.ts
           - id: payouts-editions-3
             pack: payouts-editions-3
           - id: editions-2
             mutate: apps/studio/src/catalog/editions.ts
             start_at: 'const fadeIn ='
             end_before: 'export const editRights ='
+          - id: brief-1a
+            mutate: apps/studio/src/catalog/brief.ts
+            end_before: 'if (typeof record.campaignId !=='
+          - id: editions-1
+            mutate: apps/studio/src/catalog/editions.ts
+            end_before: 'const fadeIn ='
+          - id: compatibility
+            mutate: apps/studio/src/catalog/compatibility.ts
     defaults:
       run:
         shell: pwsh
@@ -2555,7 +2666,7 @@ jobs:
 
   quality-report:
     if: "!cancelled() && github.ref == 'refs/heads/main'"
-    needs: [build-windows, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-verifiers, build-web, rust-lint, rust-checks, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-rust-fast, mutation-ts-fast, mutation-ts, collector]
+    needs: [build-windows, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-verifiers, build-web, rust-lint, rust-checks, rust-checks-arrangement, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-rust-fast, mutation-ts-fast, mutation-ts, collector]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -2565,6 +2676,8 @@ jobs:
         with:
           sparse-checkout: |
             scripts
+            contracts/checkout/src
+            contracts/arrangement/src
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -2611,6 +2724,9 @@ jobs:
             $partial = "target/partials/$name-partial"
             if (Test-Path $partial) { Copy-Item "$partial/*" dist/quality -Recurse -Force }
           }
+          $mergeCovFailed = $false
+          node scripts/merge-rust-coverage.mjs
+          if ($LASTEXITCODE -ne 0) { $mergeCovFailed = $true }
           $mutFailed = $false
           node scripts/mutation-merge.mjs
           if ($LASTEXITCODE -ne 0) { $mutFailed = $true }
@@ -2628,7 +2744,7 @@ jobs:
           }
           node scripts/candidate.mjs
           $candidateExit = $LASTEXITCODE
-          if ($mutFailed -or $assembleExit -ne 0 -or $candidateExit -ne 0) { exit 1 }
+          if ($mergeCovFailed -or $mutFailed -or $assembleExit -ne 0 -or $candidateExit -ne 0) { exit 1 }
       - name: Upload merged mutation reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

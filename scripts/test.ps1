@@ -10,6 +10,8 @@ param(
     [string]$Shard = '',
     [ValidateSet('cargo', 'nextest')]
     [string]$TestTool = 'cargo',
+    [switch]$ExcludeArrangement,
+    [switch]$OnlyArrangement,
     [ValidateRange(1,16)]
     [int]$Workers = 3
 )
@@ -88,20 +90,31 @@ if ($Suite -in 'all','cargo') {
         }
         $covDir = 'dist/quality/coverage'
         New-Item -ItemType Directory -Force $covDir | Out-Null
+        if ($ExcludeArrangement -and $OnlyArrangement) { Stop-Setup 'Specify at most one of -ExcludeArrangement or -OnlyArrangement' }
         if ($TestTool -eq 'nextest') {
             if (!(Get-Command cargo-nextest -ErrorAction SilentlyContinue)) {
                 Stop-Setup 'Install cargo-nextest into %LOCALAPPDATA%\StemProof\tools\bin (Windows), ~/.local/share/stemproof-tools/bin (Linux), or PATH'
             }
-            # Run arrangement --lib separately so its #[cfg(not(any(test, feature = "v4")))] fallback is not compiled into an extra rlib.
             $covSw = [Diagnostics.Stopwatch]::StartNew()
             Run-Check cargo @('llvm-cov','clean','--profraw-only')
             Write-Host "[rust-cov] clean: $([Math]::Round($covSw.Elapsed.TotalSeconds, 1))s"
-            $covSw.Restart()
-            Run-Check cargo @('llvm-cov','nextest','--offline','--locked','--workspace','--exclude','stemproof-arrangement-checkout','--no-report','--status-level','pass','--final-status-level','none','--color','never')
-            Write-Host "[rust-cov] nextest workspace: $([Math]::Round($covSw.Elapsed.TotalSeconds, 1))s"
-            $covSw.Restart()
-            Run-Check cargo @('llvm-cov','nextest','--offline','--locked','-p','stemproof-arrangement-checkout','--lib','--no-report','--status-level','pass','--final-status-level','none','--color','never')
-            Write-Host "[rust-cov] nextest arrangement: $([Math]::Round($covSw.Elapsed.TotalSeconds, 1))s"
+            if ($ExcludeArrangement) {
+                $covSw.Restart()
+                Run-Check cargo @('llvm-cov','nextest','--offline','--locked','--workspace','--exclude','stemproof-arrangement-checkout','--no-report','--status-level','pass','--final-status-level','none','--color','never')
+                Write-Host "[rust-cov] nextest workspace (excl arrangement): $([Math]::Round($covSw.Elapsed.TotalSeconds, 1))s"
+            } elseif ($OnlyArrangement) {
+                $covSw.Restart()
+                Run-Check cargo @('llvm-cov','nextest','--offline','--locked','-p','stemproof-arrangement-checkout','--lib','--no-report','--status-level','pass','--final-status-level','none','--color','never')
+                Write-Host "[rust-cov] nextest arrangement: $([Math]::Round($covSw.Elapsed.TotalSeconds, 1))s"
+            } else {
+                # Run arrangement --lib separately so its #[cfg(not(any(test, feature = "v4")))] fallback is not compiled into an extra rlib.
+                $covSw.Restart()
+                Run-Check cargo @('llvm-cov','nextest','--offline','--locked','--workspace','--exclude','stemproof-arrangement-checkout','--no-report','--status-level','pass','--final-status-level','none','--color','never')
+                Write-Host "[rust-cov] nextest workspace: $([Math]::Round($covSw.Elapsed.TotalSeconds, 1))s"
+                $covSw.Restart()
+                Run-Check cargo @('llvm-cov','nextest','--offline','--locked','-p','stemproof-arrangement-checkout','--lib','--no-report','--status-level','pass','--final-status-level','none','--color','never')
+                Write-Host "[rust-cov] nextest arrangement: $([Math]::Round($covSw.Elapsed.TotalSeconds, 1))s"
+            }
         } else {
             Run-Check cargo @('llvm-cov','--offline','--locked','--workspace','--no-report')
         }

@@ -66,11 +66,9 @@ node scripts/check-sdk.mjs
 pnpm -r run build
 node scripts/build-offline.ts
 '@),
-    (Start-BuildTrack 'fixtures' @'
-./scripts/check-fixtures.ps1
-node scripts/fixtures/index.mjs --check
-./scripts/check-enrollment.ps1
-'@)
+    (Start-BuildTrack 'fixtures' './scripts/check-fixtures.ps1'),
+    (Start-BuildTrack 'fixtures-index' 'node scripts/fixtures/index.mjs --check'),
+    (Start-BuildTrack 'enrollment' './scripts/check-enrollment.ps1')
 )
 $failed = @(Wait-BuildTracks $phase2)
 if ($failed.Count) {
