@@ -94,8 +94,8 @@ if ($Suite -in 'all','cargo') {
             }
             # Run arrangement via cargo test so its #[cfg(not(any(test, feature = "v4")))] fallback is not compiled into an extra rlib.
             Run-Check cargo @('llvm-cov','clean','--workspace')
-            Run-Check cargo @('llvm-cov','nextest','--offline','--locked','--workspace','--exclude','stemproof-arrangement-checkout','--no-clean','--no-report','--status-level','pass','--final-status-level','none','--color','never')
-            Run-Check cargo @('llvm-cov','--offline','--locked','--no-clean','-p','stemproof-arrangement-checkout','--lib','--no-report')
+            Run-Check cargo @('llvm-cov','nextest','--offline','--locked','--workspace','--exclude','stemproof-arrangement-checkout','--no-report','--status-level','pass','--final-status-level','none','--color','never')
+            Run-Check cargo @('llvm-cov','--offline','--locked','-p','stemproof-arrangement-checkout','--lib','--no-report')
         } else {
             Run-Check cargo @('llvm-cov','--offline','--locked','--workspace','--no-report')
         }

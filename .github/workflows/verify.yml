@@ -154,33 +154,6 @@ jobs:
             if ($item.Process.ExitCode -ne 0) { $failed += "$($item.Name) (exit $($item.Process.ExitCode))" }
           }
           if ($failed.Count) { throw "Post-build checks failed: $($failed -join ', ')" }
-      - name: Upload verified build artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: stemproof-build
-          retention-days: 7
-          compression-level: 1
-          if-no-files-found: error
-          # The complete verifier site is already in dist/product/studio.
-          path: |
-            dist/product
-            dist/verifier.html
-            dist/studio-offline.html
-            dist/stemproof.exe
-            dist/SHA256SUMS
-            dist/integrations/verify.tgz
-            dist/integrations/intake.mjs
-            dist/integrations/cli.mjs
-            dist/integrations/SHA256SUMS
-            target/wasm32v1-none/release/stemproof_checkout.wasm
-            target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm
-            target/private-offers/stemproof_arrangement_checkout.wasm
-            target/v4/stemproof_arrangement_checkout.wasm
-            pnpm-lock.yaml
-            Cargo.lock
-            generated
-            apps/studio/dist
-
       - name: Package demo capsule from verified build
         run: |
           $ErrorActionPreference = 'Stop'
@@ -215,6 +188,33 @@ jobs:
             demo/browser.json.gz
             demo/notices.zip
             demo/SHA256SUMS
+
+      - name: Upload verified build artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: stemproof-build
+          retention-days: 7
+          compression-level: 1
+          if-no-files-found: error
+          # The complete verifier site is already in dist/product/studio.
+          path: |
+            dist/product
+            dist/verifier.html
+            dist/studio-offline.html
+            dist/stemproof.exe
+            dist/SHA256SUMS
+            dist/integrations/verify.tgz
+            dist/integrations/intake.mjs
+            dist/integrations/cli.mjs
+            dist/integrations/SHA256SUMS
+            target/wasm32v1-none/release/stemproof_checkout.wasm
+            target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm
+            target/private-offers/stemproof_arrangement_checkout.wasm
+            target/v4/stemproof_arrangement_checkout.wasm
+            pnpm-lock.yaml
+            Cargo.lock
+            generated
+            apps/studio/dist
 
   reproduce-cli:
     if: github.ref == 'refs/heads/main'
@@ -1207,6 +1207,12 @@ jobs:
             target/fleet-prior
             target/fleet-next
           cache-on-failure: true
+      - name: Cache fleet host debug build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/debug
+          key: linux-fleet-debug-${{ hashFiles('Cargo.lock', 'contracts/**/*.rs', 'crates/**/*.rs') }}
+          restore-keys: linux-fleet-debug-${{ hashFiles('Cargo.lock') }}-
       - name: Restore Linux stellar and mold tools
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -1352,7 +1358,7 @@ jobs:
         run: node demo.mjs -BrowserCheck -Port 5307
 
   vitest:
-    needs: build-web
+    needs: [build-web, security]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     strategy:
@@ -1439,7 +1445,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         shell: pwsh
@@ -1491,11 +1497,11 @@ jobs:
             $PSNativeCommandUseErrorActionPreference = $true
             pnpm exec playwright install-deps chromium-headless-shell
           }
-      - name: Run Playwright E2E shard ${{ matrix.shard }}/4
+      - name: Run Playwright E2E shard ${{ matrix.shard }}/6
         env:
           STEMPROOF_COVERAGE: '1'
           STEMPROOF_BROWSER_COVERAGE: '1'
-        run: ./scripts/test.ps1 -Suite browser -SkipBuild -Shard "${{ matrix.shard }}/4" -Workers 3
+        run: ./scripts/test.ps1 -Suite browser -SkipBuild -Shard "${{ matrix.shard }}/6" -Workers 3
       - name: Upload browser coverage and Playwright report
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -1605,7 +1611,7 @@ jobs:
             target/playwright-shards
 
   workspace:
-    needs: build-web
+    needs: [build-web, security]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
@@ -1681,7 +1687,7 @@ jobs:
           - { id: policy-2, package: stemproof-verification, shard: '2/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: policy-3, package: stemproof-verification, shard: '3/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: permissions-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
-          - { id: permissions-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
+          - { id: audio, package: stemproof-audio, cache_key: linux-mutants-v3-audio, save_cargo: true, pack: audio }
           - { id: transfers, package: stemproof-verification, shard: '0/1', file: crates/verification/src/transfers.rs, cache_key: linux-mutants-v3-verification }
           - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
           - { id: campaign, package: stemproof-verification, shard: '0/1', file: crates/verification/src/campaign.rs, cache_key: linux-mutants-v3-verification }
@@ -1974,7 +1980,7 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
   mutation-rust-fast:
-    needs: build-web
+    needs: collector
     if: "!cancelled() && github.ref == 'refs/heads/main'"
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1984,9 +1990,9 @@ jobs:
         include:
           - { id: checkout-0, package: stemproof-checkout, shard: '0/2', save_cargo: true, cache_key: linux-mutants-v3-checkout }
           - { id: checkout-1, package: stemproof-checkout, shard: '1/2', cache_key: linux-mutants-v3-checkout }
+          - { id: permissions-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
           - { id: identity, package: stemproof-verification, shard: '0/1', file: crates/verification/src/identity.rs, cache_key: linux-mutants-v3-verification }
           - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
-          - { id: audio, package: stemproof-audio, cache_key: linux-mutants-v3-audio, save_cargo: true, pack: audio }
           - { id: verification-a, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: verification-a }
           - { id: package, package: stemproof-package, cache_key: linux-mutants-v3-package, save_cargo: true, pack: package }
     defaults:
@@ -2218,29 +2224,29 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: brief-3-editions-2
-            pack: brief-3-editions-2
-          - id: brief-1a
-            mutate: apps/studio/src/catalog/brief.ts
-            end_before: 'if (typeof record.campaignId !=='
-          - id: brief-4
-            mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'if (input.imported) {'
           - id: compat-recut
             mutate: apps/studio/src/catalog/compatibility.ts,apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
           - id: orders-money-1
             mutate: apps/studio/src/orders/money.ts
             end_before: 'export function parseAssetAmount('
+          - id: brief-3-editions-2
+            pack: brief-3-editions-2
+          - id: brief-1a
+            mutate: apps/studio/src/catalog/brief.ts
+            end_before: 'if (typeof record.campaignId !=='
           - id: brief-1b
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (typeof record.campaignId !=='
             end_before: 'if (record.useCode !== 1'
-          - id: editions-1
-            mutate: apps/studio/src/catalog/editions.ts
-            end_before: 'const fadeIn ='
+          - id: brief-4
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'if (input.imported) {'
           - id: orders-money-2
             mutate: apps/studio/src/orders/money.ts
             start_at: 'export function parseAssetAmount('
+          - id: editions-1
+            mutate: apps/studio/src/catalog/editions.ts
+            end_before: 'const fadeIn ='
           - id: brief-2
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (record.useCode !== 1'

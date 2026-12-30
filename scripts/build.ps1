@@ -4,8 +4,6 @@ $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Set-Location "$PSScriptRoot/.."
 $env:CARGO_NET_OFFLINE='true'
-# The contract check type-checks @stemproof/stellar, including permission.ts.
-./scripts/build-bindings.ps1
 
 # Run bindings and contracts concurrently, then start SDK/web/fixtures as soon as bindings finish.
 $logDir = New-Item -ItemType Directory -Force 'target/build-logs'
