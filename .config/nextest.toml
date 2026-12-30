@@ -4,3 +4,4 @@ max-threads = 1
 [[profile.default.overrides]]
 filter = 'package(stemproof-arrangement-checkout) & test(/^test_migrate::/)'
 test-group = 'arrangement-wasm'
+priority = -100

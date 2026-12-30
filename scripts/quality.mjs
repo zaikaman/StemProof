@@ -9,6 +9,7 @@ import { wasmCheck, wasmResult, wasmSummary } from './wasm-coverage.mjs'
 
 const rustCi = process.argv.includes('--rust-ci')
 const windowsCi = process.argv.includes('--windows-ci')
+const skipCosts = process.argv.includes('--skip-costs')
 if (rustCi && windowsCi) throw Error('Specify at most one of --rust-ci or --windows-ci')
 
 const output = 'dist/quality'
@@ -277,7 +278,7 @@ if (rustCi) {
   })
   command('Rust formatting', 'cargo fmt --all -- --check')
   command('Clippy', 'cargo clippy --offline --locked --workspace --all-targets -- -D warnings')
-  runRustChecks({ skipCosts: process.env.STEMPROOF_SKIP_COSTS === '1' })
+  runRustChecks({ skipCosts })
   report.finished = new Date().toISOString()
   report.status = requiredPassed(checks) ? 'passed' : 'failed'
   write('rust-partial', { commit: value('git rev-parse HEAD'), started: report.started, finished: report.finished, tools: manifest.tools, checks, status: report.status })

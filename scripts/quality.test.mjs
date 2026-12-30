@@ -214,7 +214,7 @@ test('quality assembly merges partial reports and fails on missing shards', () =
         numPassedTests: 10, numTotalTests: 10, testResults: [{ startTime: 0, endTime: 100, assertionResults: [] }],
       }))
     }
-    for (const s of [1, 2, 3, 4, 5]) {
+    for (const s of [1, 2, 3]) {
       writeFileSync(join(cwd, 'target/playwright-shards', `playwright-${s}.json`), JSON.stringify({
         stats: { expected: 10, unexpected: 0, skipped: 0, flaky: 0, duration: 1000 },
       }))
@@ -222,7 +222,7 @@ test('quality assembly merges partial reports and fails on missing shards', () =
     const missing = assembleQualityReport(cwd)
     assert.equal(missing.status, 'failed')
     assert.equal(missing.checks.find(c => c.name === 'Isolated browser journeys').status, 'unavailable')
-    writeFileSync(join(cwd, 'target/playwright-shards/playwright-6.json'), JSON.stringify({
+    writeFileSync(join(cwd, 'target/playwright-shards/playwright-4.json'), JSON.stringify({
       stats: { expected: 10, unexpected: 0, skipped: 0, flaky: 0, duration: 1000 },
     }))
     const wasm = project => join(cwd, 'target/vitest-shards', 'vitest-wasm-' + project + '.json')
@@ -247,7 +247,7 @@ test('quality assembly merges partial reports and fails on missing shards', () =
     const summary = JSON.parse(readFileSync(join(cwd, 'dist/quality/coverage/wasm-coverage-summary.json'), 'utf8'))
     assert.deepEqual(summary.uncovered, [])
     assert.equal(complete.checks.find(c => c.name === 'Vitest').summary, '30/30 tests passed')
-    assert.equal(complete.checks.find(c => c.name === 'Isolated browser journeys').summary, '60 expected, 0 unexpected, 0 skipped, 0 flaky')
+    assert.equal(complete.checks.find(c => c.name === 'Isolated browser journeys').summary, '40 expected, 0 unexpected, 0 skipped, 0 flaky')
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }
@@ -299,7 +299,7 @@ test('split CI assembly verifies security and opposite-autocrlf independent rebu
       }))
       writeFileSync(join(cwd, 'target/vitest-shards', `vitest-wasm-${p}.json`), JSON.stringify(wasmShard))
     }
-    for (const s of [1, 2, 3, 4, 5, 6]) {
+    for (const s of [1, 2, 3, 4]) {
       writeFileSync(join(cwd, 'target/playwright-shards', `playwright-${s}.json`), JSON.stringify({
         stats: { expected: 1, unexpected: 0, skipped: 0, flaky: 0, duration: 10 },
       }))

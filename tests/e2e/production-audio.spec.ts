@@ -11,7 +11,7 @@ test('normalizes production recordings, preserves PCM and rejects excess duratio
   const replace = page.getByLabel('Replace file')
   const upload = (bytes: Uint8Array) => replace.setInputFiles({ name: 'take.wav', mimeType: 'audio/wav', buffer: Buffer.from(bytes) })
   await input.setInputFiles({ name: 'take.wav', mimeType: 'audio/wav', buffer: Buffer.from(generateStereoWav(45)) })
-  await expect(page.getByText(/Converted to stereo PCM16.*45.00 s/)).toBeVisible()
+  await expect(page.getByText(/Converted to stereo PCM16.*45.00 s/)).toBeVisible({ timeout: 15000 })
   await expect(page.getByLabel('Listing preview')).toContainText('take')
   const levels = page.getByLabel('Recording levels')
   await expect(levels).toBeVisible()

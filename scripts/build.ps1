@@ -7,76 +7,70 @@ $env:CARGO_NET_OFFLINE='true'
 # The contract check type-checks @stemproof/stellar, including permission.ts.
 ./scripts/build-bindings.ps1
 
-# Run independent contract, SDK, web/offline, and fixture tracks concurrently.
+# Run bindings and contracts concurrently, then start SDK/web/fixtures as soon as bindings finish.
 $logDir = New-Item -ItemType Directory -Force 'target/build-logs'
-$tracks = @(
-    @{
-        Name = 'contracts'
-        Command = @'
-$ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $true
-./scripts/build-contract.ps1 -Check
+function Start-BuildTrack([string]$Name, [string]$Command) {
+    $scriptPath = Join-Path $logDir "$Name.ps1"
+    Set-Content -LiteralPath $scriptPath -Value "`$ErrorActionPreference = 'Stop'`n`$PSNativeCommandUseErrorActionPreference = `$true`n$Command" -Encoding utf8NoBOM
+    $out = Join-Path $logDir "$Name.out.log"
+    $err = Join-Path $logDir "$Name.err.log"
+    $proc = Start-Process pwsh -ArgumentList @('-NoProfile', '-File', $scriptPath) -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
+    return @{ Name = $Name; Process = $proc; Out = $out; Err = $err }
+}
+function Wait-BuildTracks([hashtable[]]$Items) {
+    $failed = @()
+    foreach ($item in $Items) {
+        $item.Process.WaitForExit()
+        if (Test-Path -LiteralPath $item.Out) {
+            $text = Get-Content -LiteralPath $item.Out -Raw
+            if ($text) { Write-Host "[$($item.Name)]`n$($text.TrimEnd())" }
+        }
+        if (Test-Path -LiteralPath $item.Err) {
+            $etext = Get-Content -LiteralPath $item.Err -Raw
+            if ($etext) { [Console]::Error.WriteLine("[$($item.Name) stderr]`n$($etext.TrimEnd())") }
+        }
+        if ($item.Process.ExitCode -ne 0) {
+            $failed += "$($item.Name) (exit $($item.Process.ExitCode))"
+        }
+    }
+    return $failed
+}
+
+$bindingsTrack = Start-BuildTrack 'bindings' './scripts/build-bindings.ps1'
+$contractsTrack = Start-BuildTrack 'contracts' @'
+./scripts/build-contract.ps1 -Check -SkipTypecheck
 $wasm = 'target/wasm32v1-none/release/stemproof_checkout.wasm'
 $profile = node --input-type=module -e "import {TESTNET_IDENTITY} from './packages/stellar/src/identity.ts'; console.log(JSON.stringify(TESTNET_IDENTITY))" | ConvertFrom-Json
 if ((Get-FileHash $wasm).Hash -ne $profile.deploymentWasmHash) { throw 'Deployment hash mismatch' }
 '@
-    },
-    @{
-        Name = 'sdk'
-        Command = @'
-$ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $true
+$failed = @(Wait-BuildTracks @($bindingsTrack))
+if ($failed.Count) {
+    $null = Wait-BuildTracks @($contractsTrack)
+    throw "Parallel build tracks failed: $($failed -join ', ')"
+}
+
+$phase2 = @(
+    $contractsTrack,
+    (Start-BuildTrack 'sdk' @'
 node scripts/build-sdk.mjs
 node scripts/fixtures/replay-arrangement.mjs
 node scripts/check-sdk.mjs
-'@
-    },
-    @{
-        Name = 'web'
-        Command = @'
-$ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $true
+'@),
+    (Start-BuildTrack 'web' @'
 pnpm -r run build
 node scripts/build-offline.ts
-'@
-    },
-    @{
-        Name = 'fixtures'
-        Command = @'
-$ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $true
+'@),
+    (Start-BuildTrack 'fixtures' @'
 ./scripts/check-fixtures.ps1
 node scripts/fixtures/index.mjs --check
 ./scripts/check-enrollment.ps1
-'@
-    }
+'@)
 )
-$running = foreach ($track in $tracks) {
-    $scriptPath = Join-Path $logDir "$($track.Name).ps1"
-    Set-Content -LiteralPath $scriptPath -Value $track.Command -Encoding utf8NoBOM
-    $out = Join-Path $logDir "$($track.Name).out.log"
-    $err = Join-Path $logDir "$($track.Name).err.log"
-    $proc = Start-Process pwsh -ArgumentList @('-NoProfile', '-File', $scriptPath) -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
-    @{ Name = $track.Name; Process = $proc; Out = $out; Err = $err }
-}
-$failed = @()
-foreach ($item in $running) {
-    $item.Process.WaitForExit()
-    if (Test-Path -LiteralPath $item.Out) {
-        $text = Get-Content -LiteralPath $item.Out -Raw
-        if ($text) { Write-Host "[$($item.Name)]`n$($text.TrimEnd())" }
-    }
-    if (Test-Path -LiteralPath $item.Err) {
-        $etext = Get-Content -LiteralPath $item.Err -Raw
-        if ($etext) { [Console]::Error.WriteLine("[$($item.Name) stderr]`n$($etext.TrimEnd())") }
-    }
-    if ($item.Process.ExitCode -ne 0) {
-        $failed += "$($item.Name) (exit $($item.Process.ExitCode))"
-    }
-}
+$failed = @(Wait-BuildTracks $phase2)
 if ($failed.Count) {
     throw "Parallel build tracks failed: $($failed -join ', ')"
 }
+pnpm --filter @stemproof/stellar typecheck
 $wasm='target/wasm32v1-none/release/stemproof_checkout.wasm'
 # Preserve earlier evidence and unrelated local files in dist. Only replace the generated product.
 $stage=(New-Item -ItemType Directory "dist/build-$([guid]::NewGuid())").FullName
@@ -98,14 +92,16 @@ if ($env:VITE_RECEIPT_ORIGIN) {
 $headers|Set-Content "$stage/studio/_headers" -Encoding utf8NoBOM
 Copy-Item "$stage/offline" "$stage/studio/downloads" -Recurse
 $examples=Get-Content scripts/example-files.json -Raw | ConvertFrom-Json
-$checksums=foreach($path in ($examples | Sort-Object -CaseSensitive)){
+$sortedExamples = @($examples | Sort-Object -CaseSensitive)
+$sourceMap = node --input-type=module -e "import { readFileSync } from 'node:fs'; import { exampleSource } from './scripts/example-source.ts'; const list = JSON.parse(readFileSync('scripts/example-files.json', 'utf8')); console.log(JSON.stringify(Object.fromEntries(list.map(p => [p, exampleSource(p)]))))" | ConvertFrom-Json -AsHashtable
+$checksums=foreach($path in $sortedExamples){
     if($path -cnotmatch '^(audio/[a-z0-9-]+\.wav|compliance/(spring|winter)\.(txt|stpf)|masters/([ab]|recut|stripped)\.wav|masters/a\.stpf|briefs/[ab]\.json|trust/(policy\.json|validators\.toml)|receipts/[ab]/proof\.json)$'){
         throw "Unreviewed example $path"
     }
     if ($path -notmatch '^[a-z0-9/.-]+$' -or $path.Contains('..') -or $path.StartsWith('/')) { throw 'Invalid example path' }
     $out="$stage/studio/examples/$path"
     [IO.Directory]::CreateDirectory((Split-Path $out))|Out-Null
-    $source = node --input-type=module -e "import { exampleSource } from './scripts/example-source.ts'; console.log(exampleSource(process.argv[1]))" $path
+    $source = $sourceMap[$path]
     Copy-Item -LiteralPath "fixtures/$source" -Destination $out
     $name=if($path -cmatch '^receipts/([ab])/proof.json$'){"proof-$($Matches[1]).json"}else{Split-Path $path -Leaf}
     "$((Get-FileHash -LiteralPath $out).Hash.ToLowerInvariant())  $name"

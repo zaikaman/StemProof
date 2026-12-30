@@ -6,7 +6,7 @@ import { artifactPaths } from './candidate.mjs'
 import { mergeWasm, wasmCheck, wasmResult, wasmSummary } from './wasm-coverage.mjs'
 
 const VITEST_PROJECTS = ['signing', 'service', 'replay']
-const PLAYWRIGHT_SHARDS = [1, 2, 3, 4, 5, 6]
+const PLAYWRIGHT_SHARDS = [1, 2, 3, 4]
 
 const CHECK_ORDER = [
   'Source identity',

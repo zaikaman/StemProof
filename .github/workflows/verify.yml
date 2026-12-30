@@ -397,6 +397,15 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
+      - name: Restore Rust toolchain
+        id: rustup-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~\.rustup\toolchains\1.93.0-x86_64-pc-windows-msvc
+          key: rustup-windows-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install Rust toolchain
+        if: steps.rustup-cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install --no-self-update
       - name: Download independent CLI binary
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -864,8 +873,7 @@ jobs:
         env:
           CARGO_NET_OFFLINE: 'true'
           CARGO_PROFILE_RELEASE_LTO: 'false'
-          STEMPROOF_SKIP_COSTS: '1'
-        run: node scripts/quality.mjs --rust-ci
+        run: node scripts/quality.mjs --rust-ci --skip-costs
       - name: Upload Rust quality partial
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -1223,7 +1231,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [signing, service, replay]
+        include:
+          - id: signing-service
+            projects: signing,service
+          - id: replay
+            projects: replay
     defaults:
       run:
         shell: pwsh
@@ -1246,21 +1258,52 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           chmod +x dist/stemproof
           pnpm install --frozen-lockfile --prefer-offline
-      - name: Run Vitest project ${{ matrix.project }} with coverage
+      - name: Run Vitest project(s) ${{ matrix.id }} with coverage
         env:
           STEMPROOF_SHARDED_COVERAGE: '1'
-        run: ./scripts/test.ps1 -Suite ${{ matrix.project }} -SkipBindings -Coverage -Workers 4 -CoverageDir coverage/unit-${{ matrix.project }}
-      - name: Upload unit coverage shard
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($project in ('${{ matrix.projects }}' -split ',')) {
+            ./scripts/test.ps1 -Suite $project -SkipBindings -Coverage -Workers 4 -CoverageDir "coverage/unit-$project"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Upload signing unit coverage shard
+        if: matrix.id == 'signing-service'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: unit-coverage-${{ matrix.project }}
+          name: unit-coverage-signing
           retention-days: 1
           compression-level: 1
           if-no-files-found: error
           path: |
-            coverage/unit-${{ matrix.project }}
-            target/vitest-${{ matrix.project }}.json
-            target/vitest-wasm-${{ matrix.project }}.json
+            coverage/unit-signing
+            target/vitest-signing.json
+            target/vitest-wasm-signing.json
+      - name: Upload service unit coverage shard
+        if: matrix.id == 'signing-service'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unit-coverage-service
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            coverage/unit-service
+            target/vitest-service.json
+            target/vitest-wasm-service.json
+      - name: Upload replay unit coverage shard
+        if: matrix.id == 'replay'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unit-coverage-replay
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            coverage/unit-replay
+            target/vitest-replay.json
+            target/vitest-wasm-replay.json
 
   playwright:
     if: github.ref == 'refs/heads/main'
@@ -1269,7 +1312,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         shell: pwsh
@@ -1321,11 +1364,11 @@ jobs:
             $PSNativeCommandUseErrorActionPreference = $true
             pnpm exec playwright install-deps chromium-headless-shell
           }
-      - name: Run Playwright E2E shard ${{ matrix.shard }}/6
+      - name: Run Playwright E2E shard ${{ matrix.shard }}/4
         env:
           STEMPROOF_COVERAGE: '1'
           STEMPROOF_BROWSER_COVERAGE: '1'
-        run: ./scripts/test.ps1 -Suite browser -SkipBuild -Shard "${{ matrix.shard }}/6" -Workers 3
+        run: ./scripts/test.ps1 -Suite browser -SkipBuild -Shard "${{ matrix.shard }}/4" -Workers 3
       - name: Upload browser coverage and Playwright report
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -1499,26 +1542,26 @@ jobs:
         include:
           - { id: checkout-0, package: stemproof-checkout, shard: '0/2', save_tools: true, save_cargo: true, cache_key: linux-mutants-v3-checkout }
           - { id: checkout-1, package: stemproof-checkout, shard: '1/2', cache_key: linux-mutants-v3-checkout }
-          - { id: arrangement-0, package: stemproof-arrangement-checkout, shard: '0/8', save_cargo: true, cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-1, package: stemproof-arrangement-checkout, shard: '1/8', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-2, package: stemproof-arrangement-checkout, shard: '2/8', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-3, package: stemproof-arrangement-checkout, shard: '3/8', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-4, package: stemproof-arrangement-checkout, shard: '4/8', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-5, package: stemproof-arrangement-checkout, shard: '5/8', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-6, package: stemproof-arrangement-checkout, shard: '6/8', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-7, package: stemproof-arrangement-checkout, shard: '7/8', cache_key: linux-mutants-v3-arrangement }
-          - { id: policy-0, package: stemproof-verification, shard: '0/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification, save_cargo: true }
+          - { id: arrangement-0, package: stemproof-arrangement-checkout, shard: '0/10', save_cargo: true, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-1, package: stemproof-arrangement-checkout, shard: '1/10', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-2, package: stemproof-arrangement-checkout, shard: '2/10', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-3, package: stemproof-arrangement-checkout, shard: '3/10', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-4, package: stemproof-arrangement-checkout, shard: '4/10', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-5, package: stemproof-arrangement-checkout, shard: '5/10', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-6, package: stemproof-arrangement-checkout, shard: '6/10', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-7, package: stemproof-arrangement-checkout, shard: '7/10', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-8, package: stemproof-arrangement-checkout, shard: '8/10', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-9, package: stemproof-arrangement-checkout, shard: '9/10', cache_key: linux-mutants-v3-arrangement }
+          - { id: policy-0-va, package: stemproof-verification, cache_key: linux-mutants-v3-verification, save_cargo: true, pack: policy-0-va }
           - { id: policy-1, package: stemproof-verification, shard: '1/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: policy-2, package: stemproof-verification, shard: '2/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: policy-3, package: stemproof-verification, shard: '3/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: scope-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
           - { id: scope-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
-          - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
-          - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
+          - { id: settlement, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: settlement }
           - { id: permissions-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
           - { id: permissions-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
           - { id: transfers, package: stemproof-verification, shard: '0/1', file: crates/verification/src/transfers.rs, cache_key: linux-mutants-v3-verification }
-          - { id: verification-a, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: verification-a }
           - { id: verification-b, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: verification-b }
           - { id: package, package: stemproof-package, cache_key: linux-mutants-v3-package, save_cargo: true, pack: package }
           - { id: audio, package: stemproof-audio, cache_key: linux-mutants-v3-audio, save_cargo: true, pack: audio }
@@ -1634,10 +1677,17 @@ jobs:
           }
           git diff --exit-code HEAD -- crates contracts
           $jobs = switch ('${{ matrix.pack }}') {
-            'verification-a' {
+            'policy-0-va' {
               @(
+                @{ id = 'policy-0'; pkg = 'stemproof-verification'; shard = '0/4'; file = 'crates/verification/src/policy.rs' },
                 @{ id = 'agreements'; pkg = 'stemproof-verification'; shard = '0/1'; file = 'crates/verification/src/agreements.rs' },
                 @{ id = 'reproduce'; pkg = 'stemproof-verification'; shard = '0/1'; file = 'crates/verification/src/reproduce.rs' }
+              )
+            }
+            'settlement' {
+              @(
+                @{ id = 'settlement-0'; pkg = 'stemproof-verification'; shard = '0/2'; file = 'crates/verification/src/settlement.rs' },
+                @{ id = 'settlement-1'; pkg = 'stemproof-verification'; shard = '1/2'; file = 'crates/verification/src/settlement.rs' }
               )
             }
             'verification-b' {
@@ -1685,8 +1735,20 @@ jobs:
             dist/quality/mutation/rust-${{ matrix.id }}/summary.json
             dist/quality/mutation/rust-${{ matrix.id }}/mutants.out/mutants.json
             dist/quality/mutation/rust-${{ matrix.id }}/mutants.out/outcomes.json
+      - name: Upload policy-0 shard
+        if: always() && matrix.pack == 'policy-0-va'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-policy-0
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-policy-0/summary.json
+            dist/quality/mutation/rust-policy-0/mutants.out/mutants.json
+            dist/quality/mutation/rust-policy-0/mutants.out/outcomes.json
       - name: Upload agreements shard
-        if: always() && matrix.pack == 'verification-a'
+        if: always() && matrix.pack == 'policy-0-va'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mutation-rust-agreements
@@ -1698,7 +1760,7 @@ jobs:
             dist/quality/mutation/rust-agreements/mutants.out/mutants.json
             dist/quality/mutation/rust-agreements/mutants.out/outcomes.json
       - name: Upload reproduce shard
-        if: always() && matrix.pack == 'verification-a'
+        if: always() && matrix.pack == 'policy-0-va'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mutation-rust-reproduce
@@ -1709,6 +1771,30 @@ jobs:
             dist/quality/mutation/rust-reproduce/summary.json
             dist/quality/mutation/rust-reproduce/mutants.out/mutants.json
             dist/quality/mutation/rust-reproduce/mutants.out/outcomes.json
+      - name: Upload settlement-0 shard
+        if: always() && matrix.pack == 'settlement'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-settlement-0
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-settlement-0/summary.json
+            dist/quality/mutation/rust-settlement-0/mutants.out/mutants.json
+            dist/quality/mutation/rust-settlement-0/mutants.out/outcomes.json
+      - name: Upload settlement-1 shard
+        if: always() && matrix.pack == 'settlement'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-settlement-1
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-settlement-1/summary.json
+            dist/quality/mutation/rust-settlement-1/mutants.out/mutants.json
+            dist/quality/mutation/rust-settlement-1/mutants.out/outcomes.json
       - name: Upload campaign shard
         if: always() && matrix.pack == 'verification-b'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -1802,41 +1888,37 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: editions-1
-            mutate: apps/studio/src/catalog/editions.ts
-            end_before: 'const fadeIn ='
           - id: brief-3-editions-2
             pack: brief-3-editions-2
-          - id: payouts-editions-3
-            pack: payouts-editions-3
-          - id: compatibility-1
-            mutate: apps/studio/src/catalog/compatibility.ts
-            end_before: 'export function scoreCandidate('
-          - id: compatibility-2
-            mutate: apps/studio/src/catalog/compatibility.ts
-            start_at: 'export function scoreCandidate('
           - id: brief-1a
             mutate: apps/studio/src/catalog/brief.ts
             end_before: 'if (typeof record.campaignId !=='
+          - id: brief-4
+            mutate: apps/studio/src/catalog/brief.ts
+            start_at: 'if (input.imported) {'
+          - id: studio-recut
+            mutate: apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
+          - id: orders-money-1
+            mutate: apps/studio/src/orders/money.ts
+            end_before: 'export function parseAssetAmount('
           - id: brief-1b
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (typeof record.campaignId !=='
             end_before: 'if (record.useCode !== 1'
+          - id: editions-1
+            mutate: apps/studio/src/catalog/editions.ts
+            end_before: 'const fadeIn ='
+          - id: orders-money-2
+            mutate: apps/studio/src/orders/money.ts
+            start_at: 'export function parseAssetAmount('
           - id: brief-2
             mutate: apps/studio/src/catalog/brief.ts
             start_at: 'if (record.useCode !== 1'
             end_before: 'export async function readBriefFile('
-          - id: brief-4
-            mutate: apps/studio/src/catalog/brief.ts
-            start_at: 'if (input.imported) {'
-          - id: orders-money-1
-            mutate: apps/studio/src/orders/money.ts
-            end_before: 'export function parseAssetAmount('
-          - id: orders-money-2
-            mutate: apps/studio/src/orders/money.ts
-            start_at: 'export function parseAssetAmount('
-          - id: studio-recut
-            mutate: apps/studio/src/recut/cut.ts,apps/studio/src/recut/open.ts
+          - id: payouts-editions-3
+            pack: payouts-editions-3
+          - id: compatibility
+            mutate: apps/studio/src/catalog/compatibility.ts
     defaults:
       run:
         shell: pwsh
