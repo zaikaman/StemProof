@@ -94,8 +94,10 @@ async function loadOrFetchCapsule(expectedSha256) {
       chunks.push(value)
       if (!file.write(value)) {
         await new Promise((resolve, reject) => {
-          file.once('drain', resolve)
-          file.once('error', reject)
+          const onDrain = () => { file.off('error', onError); resolve() }
+          const onError = (err) => { file.off('drain', onDrain); reject(err) }
+          file.once('drain', onDrain)
+          file.once('error', onError)
         })
       }
     }

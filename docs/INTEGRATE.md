@@ -2,18 +2,18 @@
 
 `@stemproof/verify` is distributed without npmjs as an immutable, checksum-verified GitHub Release tarball (`verify.tgz` + `SHA256SUMS`) with zero runtime dependencies, zero network requests, and no npm account or auth required for users. It embeds the offline Rust/WASM verifier and ships the `stemproof-verify` CLI binary (Node.js 22+).
 
-The live Vercel mirror (`https://stemproof.vercel.app/integrations/verify.tgz` and `https://stemproof.vercel.app/integrations/SHA256SUMS`) is available immediately for quick trials. Pinned `v1.0.0` GitHub Release URLs below require publishing the `v1.0.0` GitHub Release first (they are not live until the `v1.0.0` tag is pushed and `Release SDK` completes). Release assets are verified by SHA-256 against `SHA256SUMS`; there is no Sigstore or GPG signature yet.
+The live Vercel mirror (`https://stemproof.vercel.app/integrations/verify.tgz` and `https://stemproof.vercel.app/integrations/SHA256SUMS`) is also available for quick trials. Release assets are verified by SHA-256 against `SHA256SUMS`; there is no Sigstore or GPG signature yet.
 
 ## Quick install and run
 
-Pinned GitHub Release (after `v1.0.0` is published):
+Pinned GitHub Release ([`v1.0.0`](https://github.com/zaikaman/StemProof/releases/tag/v1.0.0)):
 
 ```sh
 npm install https://github.com/zaikaman/StemProof/releases/download/v1.0.0/verify.tgz
 npx stemproof-verify delivery.wav --brief winter.json --policy policy.json --validators validators.toml
 ```
 
-No-install ephemeral run (after `v1.0.0` is published):
+No-install ephemeral run:
 
 ```sh
 npx --package=https://github.com/zaikaman/StemProof/releases/download/v1.0.0/verify.tgz stemproof-verify delivery.wav --brief winter.json --policy policy.json --validators validators.toml
@@ -33,7 +33,7 @@ Also supported: positional arguments (`stemproof-verify <wav> <brief.json> <poli
 
 ## GitHub Action gate
 
-Copy this step into a workflow to block any PR or build when exit code is not `0` (requires `v1.0.0` published; swap the URL to the Vercel mirror for a trial before tagging):
+Copy this step into a workflow to block any PR or build when exit code is not `0`:
 
 ```yaml
 - name: Verify audio delivery license
