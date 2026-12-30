@@ -1,0 +1,225 @@
+{
+  "schema": "stemproof/cc0-corpus/1",
+  "description": "Pinned third-party CC0 1.0 Universal audio recordings used to benchmark StemProof intake, rendering, verification, edit detection, and batch delivery.",
+  "licenseNotice": "All listed recordings are upstream-declared CC0 1.0 Universal Public Domain Dedication. No ownership, endorsement, or client relationship is claimed. Source repositories are pinned by exact Git commit SHA and verified by byte length and SHA-256.",
+  "sources": [
+    {
+      "repo": "sonic-pi-net/sonic-pi",
+      "commit": "9b639d4e282561e42375a5529d0459a680eb97f5",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://github.com/sonic-pi-net/sonic-pi/blob/9b639d4e282561e42375a5529d0459a680eb97f5/LICENSE.md",
+      "provenanceUrl": "https://github.com/sonic-pi-net/sonic-pi/blob/9b639d4e282561e42375a5529d0459a680eb97f5/etc/samples/README.md"
+    },
+    {
+      "repo": "sgossner/VCSL",
+      "commit": "7f9e4b50cf48d03092cbcb8091c77bc67cd81409",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://github.com/sgossner/VCSL/blob/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/LICENSE",
+      "provenanceUrl": "https://github.com/sgossner/VCSL/blob/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/README.md"
+    }
+  ],
+  "arrangements": [
+    {
+      "id": "cc0-electronic",
+      "label": "Electronic CC0 trio (stereo stems, recipe v3 with fades)",
+      "channels": 2,
+      "masterFrames": 576000,
+      "recipeVersion": 3,
+      "stems": ["arovane_beat_a", "bass_voxy_c", "tbd_fxbed_loop"]
+    },
+    {
+      "id": "cc0-breakbeat",
+      "label": "Breakbeat CC0 trio (mono stems, recipe v2)",
+      "channels": 1,
+      "masterFrames": 480000,
+      "recipeVersion": 2,
+      "stems": ["loop_amen_full", "bass_trance_c", "guit_em9"]
+    },
+    {
+      "id": "cc0-groove",
+      "label": "Groove CC0 trio (mono stems, recipe v2 with reuse and pan)",
+      "channels": 1,
+      "masterFrames": 384000,
+      "recipeVersion": 2,
+      "stems": ["loop_breakbeat", "loop_compus", "ambi_piano"]
+    },
+    {
+      "id": "cc0-acoustic",
+      "label": "Acoustic CC0 trio (VCSL stereo stems, recipe v2 with reuse)",
+      "channels": 2,
+      "masterFrames": 576000,
+      "recipeVersion": 2,
+      "stems": ["vcsl_bass_drum", "vcsl_snare", "vcsl_steinway_c4"]
+    }
+  ],
+  "recordings": [
+    {
+      "id": "arovane_beat_a",
+      "role": "drums",
+      "repo": "sonic-pi-net/sonic-pi",
+      "commit": "9b639d4e282561e42375a5529d0459a680eb97f5",
+      "repoPath": "etc/samples/arovane_beat_a.flac",
+      "localName": "arovane_beat_a.flac",
+      "rawUrl": "https://raw.githubusercontent.com/sonic-pi-net/sonic-pi/9b639d4e282561e42375a5529d0459a680eb97f5/etc/samples/arovane_beat_a.flac",
+      "license": "CC0-1.0",
+      "attribution": "Uwe Zahn (Arovane), donated to Sonic Pi under CC0",
+      "sourceUrl": "https://github.com/sonic-pi-net/sonic-pi/blob/9b639d4e282561e42375a5529d0459a680eb97f5/etc/samples/README.md",
+      "expectedBytes": 2463693,
+      "expectedSha256": "2060f1c91f9a2669b336159a3c18b2f26ce75077412ffe4e594499292960bb75"
+    },
+    {
+      "id": "bass_voxy_c",
+      "role": "bass",
+      "repo": "sonic-pi-net/sonic-pi",
+      "commit": "9b639d4e282561e42375a5529d0459a680eb97f5",
+      "repoPath": "etc/samples/bass_voxy_c.flac",
+      "localName": "bass_voxy_c.flac",
+      "rawUrl": "https://raw.githubusercontent.com/sonic-pi-net/sonic-pi/9b639d4e282561e42375a5529d0459a680eb97f5/etc/samples/bass_voxy_c.flac",
+      "license": "CC0-1.0",
+      "attribution": "ani_music via Freesound (modified/trimmed for Sonic Pi)",
+      "sourceUrl": "http://freesound.org/people/ani_music/sounds/165325/",
+      "expectedBytes": 562162,
+      "expectedSha256": "8b44bf26705e4efeba223aa6be46c8c3307e73c56290bcbe8270bc4cfc7d0df4"
+    },
+    {
+      "id": "tbd_fxbed_loop",
+      "role": "ambient",
+      "repo": "sonic-pi-net/sonic-pi",
+      "commit": "9b639d4e282561e42375a5529d0459a680eb97f5",
+      "repoPath": "etc/samples/tbd_fxbed_loop.flac",
+      "localName": "tbd_fxbed_loop.flac",
+      "rawUrl": "https://raw.githubusercontent.com/sonic-pi-net/sonic-pi/9b639d4e282561e42375a5529d0459a680eb97f5/etc/samples/tbd_fxbed_loop.flac",
+      "license": "CC0-1.0",
+      "attribution": "The Black Dog, donated to Sonic Pi under CC0",
+      "sourceUrl": "https://github.com/sonic-pi-net/sonic-pi/blob/9b639d4e282561e42375a5529d0459a680eb97f5/etc/samples/README.md",
+      "expectedBytes": 608326,
+      "expectedSha256": "06e4f95512ef5cb3cd0d8499b085715ceec8f640e86f6b8df251867b2cddadc6"
+    },
+    {
+      "id": "loop_amen_full",
+      "role": "drums",
+      "repo": "sonic-pi-net/sonic-pi",
+      "commit": "9b639d4e282561e42375a5529d0459a680eb97f5",
+      "repoPath": "etc/samples/loop_amen_full.flac",
+      "localName": "loop_amen_full.flac",
+      "rawUrl": "https://raw.githubusercontent.com/sonic-pi-net/sonic-pi/9b639d4e282561e42375a5529d0459a680eb97f5/etc/samples/loop_amen_full.flac",
+      "license": "CC0-1.0",
+      "attribution": "gowers via Freesound (modified/trimmed for Sonic Pi)",
+      "sourceUrl": "http://freesound.org/people/gowers/sounds/202537/",
+      "expectedBytes": 532669,
+      "expectedSha256": "87ba57c489244e10436c0ea2f500625c95e58fbedb6e38db2639ed72eb1da1b7"
+    },
+    {
+      "id": "bass_trance_c",
+      "role": "bass",
+      "repo": "sonic-pi-net/sonic-pi",
+      "commit": "9b639d4e282561e42375a5529d0459a680eb97f5",
+      "repoPath": "etc/samples/bass_trance_c.flac",
+      "localName": "bass_trance_c.flac",
+      "rawUrl": "https://raw.githubusercontent.com/sonic-pi-net/sonic-pi/9b639d4e282561e42375a5529d0459a680eb97f5/etc/samples/bass_trance_c.flac",
+      "license": "CC0-1.0",
+      "attribution": "ani_music via Freesound (modified/trimmed for Sonic Pi)",
+      "sourceUrl": "http://freesound.org/people/ani_music/sounds/165329/",
+      "expectedBytes": 201345,
+      "expectedSha256": "fdaab68b99592aa2b0a010f9cfd54e76630b4299f1845441b800adde435c1a62"
+    },
+    {
+      "id": "guit_em9",
+      "role": "guitar",
+      "repo": "sonic-pi-net/sonic-pi",
+      "commit": "9b639d4e282561e42375a5529d0459a680eb97f5",
+      "repoPath": "etc/samples/guit_em9.flac",
+      "localName": "guit_em9.flac",
+      "rawUrl": "https://raw.githubusercontent.com/sonic-pi-net/sonic-pi/9b639d4e282561e42375a5529d0459a680eb97f5/etc/samples/guit_em9.flac",
+      "license": "CC0-1.0",
+      "attribution": "Sub-d via Freesound (modified/trimmed for Sonic Pi)",
+      "sourceUrl": "http://www.freesound.org/people/Sub-d/sounds/46992/",
+      "expectedBytes": 501165,
+      "expectedSha256": "e6dbbdc5aef03fada9cbd84d9ef000472c6954db9badcf5721969c515d46c2f1"
+    },
+    {
+      "id": "loop_breakbeat",
+      "role": "drums",
+      "repo": "sonic-pi-net/sonic-pi",
+      "commit": "9b639d4e282561e42375a5529d0459a680eb97f5",
+      "repoPath": "etc/samples/loop_breakbeat.flac",
+      "localName": "loop_breakbeat.flac",
+      "rawUrl": "https://raw.githubusercontent.com/sonic-pi-net/sonic-pi/9b639d4e282561e42375a5529d0459a680eb97f5/etc/samples/loop_breakbeat.flac",
+      "license": "CC0-1.0",
+      "attribution": "Snapper4298 via Freesound (modified/trimmed for Sonic Pi)",
+      "sourceUrl": "http://freesound.org/people/Snapper4298/sounds/160354/",
+      "expectedBytes": 193076,
+      "expectedSha256": "2fe274ef02a4c052f3051ee79a60f2cedd8b03cbcabbe4903f7684a8a5a8aca3"
+    },
+    {
+      "id": "loop_compus",
+      "role": "percussion",
+      "repo": "sonic-pi-net/sonic-pi",
+      "commit": "9b639d4e282561e42375a5529d0459a680eb97f5",
+      "repoPath": "etc/samples/loop_compus.flac",
+      "localName": "loop_compus.flac",
+      "rawUrl": "https://raw.githubusercontent.com/sonic-pi-net/sonic-pi/9b639d4e282561e42375a5529d0459a680eb97f5/etc/samples/loop_compus.flac",
+      "license": "CC0-1.0",
+      "attribution": "godspine via Freesound (modified/trimmed for Sonic Pi)",
+      "sourceUrl": "http://freesound.org/people/godspine/sounds/212288/",
+      "expectedBytes": 412454,
+      "expectedSha256": "76d2156582500c496a5c168ab2a1ddd7f3df9534ca476eb760375c30f709ed1d"
+    },
+    {
+      "id": "ambi_piano",
+      "role": "keys",
+      "repo": "sonic-pi-net/sonic-pi",
+      "commit": "9b639d4e282561e42375a5529d0459a680eb97f5",
+      "repoPath": "etc/samples/ambi_piano.flac",
+      "localName": "ambi_piano.flac",
+      "rawUrl": "https://raw.githubusercontent.com/sonic-pi-net/sonic-pi/9b639d4e282561e42375a5529d0459a680eb97f5/etc/samples/ambi_piano.flac",
+      "license": "CC0-1.0",
+      "attribution": "RutgerMuller via Freesound (modified/trimmed for Sonic Pi)",
+      "sourceUrl": "http://freesound.org/people/RutgerMuller/sounds/51245/",
+      "expectedBytes": 141470,
+      "expectedSha256": "e6cd0efe8bd02f67beb76e2a930c9ff70c27712fa8829f03c2ae71362f88fe77"
+    },
+    {
+      "id": "vcsl_bass_drum",
+      "role": "drums",
+      "repo": "sgossner/VCSL",
+      "commit": "7f9e4b50cf48d03092cbcb8091c77bc67cd81409",
+      "repoPath": "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v7_rr1_Sum.wav",
+      "localName": "vcsl_bass_drum.wav",
+      "rawUrl": "https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Membranophones/Struck%20Membranophones/Bass%20Drum%201/BDrumNew_hit_v7_rr1_Sum.wav",
+      "license": "CC0-1.0",
+      "attribution": "Versilian Studios LLC, VCSL 1",
+      "sourceUrl": "https://github.com/sgossner/VCSL/blob/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Membranophones/Struck%20Membranophones/Bass%20Drum%201/BDrumNew_hit_v7_rr1_Sum.wav",
+      "expectedBytes": 1105152,
+      "expectedSha256": "7024054e68261d2cca0ee58fdf9d6f23b54370792d04aa2c1ccf41acc090bd2b"
+    },
+    {
+      "id": "vcsl_snare",
+      "role": "percussion",
+      "repo": "sgossner/VCSL",
+      "commit": "7f9e4b50cf48d03092cbcb8091c77bc67cd81409",
+      "repoPath": "Membranophones/Struck Membranophones/Snare Drum, Modern 1/Snare2_HitNS_v6_rr2_Mid.wav",
+      "localName": "vcsl_snare.wav",
+      "rawUrl": "https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Membranophones/Struck%20Membranophones/Snare%20Drum%2C%20Modern%201/Snare2_HitNS_v6_rr2_Mid.wav",
+      "license": "CC0-1.0",
+      "attribution": "Versilian Studios LLC, VCSL 1",
+      "sourceUrl": "https://github.com/sgossner/VCSL/blob/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Membranophones/Struck%20Membranophones/Snare%20Drum%2C%20Modern%201/Snare2_HitNS_v6_rr2_Mid.wav",
+      "expectedBytes": 212804,
+      "expectedSha256": "22974ad3e03d6f67c5524985c0fe468b04ddada97b6cd996f76242d1d1391f9d"
+    },
+    {
+      "id": "vcsl_steinway_c4",
+      "role": "keys",
+      "repo": "sgossner/VCSL",
+      "commit": "7f9e4b50cf48d03092cbcb8091c77bc67cd81409",
+      "repoPath": "Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_C4_vl2_rr1.wav",
+      "localName": "vcsl_steinway_c4.wav",
+      "rawUrl": "https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C4_vl2_rr1.wav",
+      "license": "CC0-1.0",
+      "attribution": "Versilian Studios LLC, VCSL 1 (Steinway B Grand Piano)",
+      "sourceUrl": "https://github.com/sgossner/VCSL/blob/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C4_vl2_rr1.wav",
+      "expectedBytes": 5857738,
+      "expectedSha256": "63a1eabb40bc288d310e68b399ffcd3558c41e628fe45733c120248efdff1e9d"
+    }
+  ]
+}

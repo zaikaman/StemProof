@@ -137,6 +137,8 @@ A musician publishes a stem with a payout destination, price and allowed edits. 
 | Delivery | [Workspace service](apps/workspace-service) coordinates catalog access, certificate collection and private review. | [Connected setup and environment variables](docs/operations/vercel-heroku.md) · [Example configuration](.env.example) |
 | Review | The [Rust verifier](crates/verification) powers the CLI, [browser WASM](apps/verifier) and [SDK](sdk/README.md). | [Native, SDK and browser comparison](scripts/check-sdk.mjs) · [Integrate CLI](docs/INTEGRATE.md) · [Developer integration](docs/guides/developer-platform.md) |
 
+For CI or post-production intake without building from source, use the pinned [`v1.0.0` `stemproof-verify` tarball and GitHub Action gate](docs/INTEGRATE.md).
+
 ### Verify a delivery from PowerShell
 
 After the [Windows source build](docs/release/testing.md#run-locally), run from the repository root.

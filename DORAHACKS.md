@@ -31,6 +31,8 @@ An explorer can show three transfers. An audio fingerprint can identify the same
 
 That distinction matters again when the client orders a shorter ad. The [six-second Spring cut](https://github.com/zaikaman/StemProof/blob/main/docs/guides/commercial-editions.md) reuses the authorized purchase. Approve just that cut in the delivery brief and the full-length master stops qualifying, even though both versions share the same payment.
 
+**CI and post-house integration.** Install the pinned [`v1.0.0` release tarball](https://github.com/zaikaman/StemProof/releases/tag/v1.0.0) (no npm account required) for the offline `stemproof-verify` CLI and copy-paste GitHub Action gate: [docs/INTEGRATE.md](https://github.com/zaikaman/StemProof/blob/main/docs/INTEGRATE.md).
+
 ## Stellar 2026 features
 
 **Private licensing.** A musician can prove a confidential payment meets a signed minimum and the requested edits and timing fit the agreement. Two single-recording purchases combine ERC-7984 transfers with PLONK campaign proofs. In [Developers](https://stemproof.vercel.app/#developers), click **Matching brief** and **Wrong brief**. The same redacted receipt passes once and fails once. The three-musician WAV comparison uses separate public XLM purchases.
