@@ -19,7 +19,7 @@ concurrency:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     permissions:
       actions: read
@@ -66,7 +66,7 @@ jobs:
           build-mode: ${{ matrix.build-mode }}
           queries: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'security-extended' || '' }}
           config-file: ${{ matrix.language == 'rust' && './.github/codeql/codeql-config.yml' || '' }}
-          tools: ${{ matrix.language == 'rust' && 'https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.26.3/codeql-bundle-linux64.tar.zst' || '' }}
+          tools: ${{ matrix.language == 'rust' && 'https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-linux-arm64.tar.zst' || '' }}
           ram: 14000
           threads: 4
 

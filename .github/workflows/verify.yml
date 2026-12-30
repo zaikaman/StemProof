@@ -1928,14 +1928,16 @@ jobs:
           - { id: policy-1, package: stemproof-verification, shard: '1/4', file: crates/verification/src/policy.rs, cache_key: linux-arm64-mutants-v1-verification, save_cargo: true }
           - { id: policy-2, package: stemproof-verification, shard: '2/4', file: crates/verification/src/policy.rs, cache_key: linux-arm64-mutants-v1-verification }
           - { id: policy-3, package: stemproof-verification, shard: '3/4', file: crates/verification/src/policy.rs, cache_key: linux-arm64-mutants-v1-verification }
-          - { id: permissions, package: stemproof-verification, cache_key: linux-arm64-mutants-v1-verification, pack: permissions }
+          - { id: permissions-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/permissions.rs, cache_key: linux-arm64-mutants-v1-verification }
+          - { id: permissions-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/permissions.rs, cache_key: linux-arm64-mutants-v1-verification }
           - { id: audio, package: stemproof-audio, cache_key: linux-arm64-mutants-v1-audio, save_cargo: true, pack: audio }
           - { id: transfers, package: stemproof-verification, shard: '0/1', file: crates/verification/src/transfers.rs, cache_key: linux-arm64-mutants-v1-verification }
           - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-arm64-mutants-v1-verification }
           - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-arm64-mutants-v1-verification }
           - { id: campaign, package: stemproof-verification, shard: '0/1', file: crates/verification/src/campaign.rs, cache_key: linux-arm64-mutants-v1-verification }
           - { id: identity, package: stemproof-verification, shard: '0/1', file: crates/verification/src/identity.rs, cache_key: linux-arm64-mutants-v1-verification }
-          - { id: scope, package: stemproof-verification, cache_key: linux-arm64-mutants-v1-verification, pack: scope }
+          - { id: scope-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/scope.rs, cache_key: linux-arm64-mutants-v1-verification }
+          - { id: scope-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/scope.rs, cache_key: linux-arm64-mutants-v1-verification }
     defaults:
       run:
         shell: pwsh
