@@ -22,7 +22,7 @@ export function validArtifacts(artifacts, read) {
 }
 
 const jobs = ['build-windows','reproduce-cli','reproduce-wasm-only','reproduce-sdk-web','reproduce-contracts','plonk-checks','fleet-rehearsal','security','build-verifiers','build-web','rust-lint','rust-checks','judge-demo','vitest','playwright',
-  'coverage-report','workspace','mutation-rust','mutation-rust-fast','mutation-ts','collector']
+  'coverage-report','workspace','mutation-rust','mutation-rust-fast','mutation-ts-fast','mutation-ts','collector']
 
 export const engineeringChecks = ['Contract invariants', 'Compiled arrangement contracts',
   'CLI, WASM and SDK parity', 'Independent rebuild']
