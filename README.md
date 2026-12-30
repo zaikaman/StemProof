@@ -6,7 +6,7 @@ A producer licenses drums, bass and keys in one Stellar checkout. Weeks later, a
 
 StemProof lets the editor check the delivered audio, signed permissions and Stellar settlement against the client’s brief, even offline.
 
-**[Play the demo](https://stemproof.vercel.app/#listen)** · [How to run](#how-to-run) · [Stellar 2026 features](#stellar-2026-features) · [Testnet evidence](#stellar-testnet-evidence) · [Eight interactive checks](#eight-interactive-checks)
+**[Play the demo](https://stemproof.vercel.app/#listen)** · [Video demo](https://www.youtube.com/watch?v=44S3AZdOjFk) · [How to run](#how-to-run) · [Stellar 2026 features](#stellar-2026-features) · [Testnet evidence](#stellar-testnet-evidence) · [Eight interactive checks](#eight-interactive-checks)
 
 [![The Northstar demo with two playable masters and a receipt for three payouts](docs/demo/northstar-listen.png)](https://stemproof.vercel.app/#listen)
 

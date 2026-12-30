@@ -1,6 +1,6 @@
 # StemProof | Which mix can you send?
 
-[Play the demo](https://stemproof.vercel.app/#listen) · [Public source and setup](https://github.com/zaikaman/StemProof#how-to-run) · [Stellar Testnet checkout](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD)
+[Play the demo](https://stemproof.vercel.app/#listen) · [Video demo](https://www.youtube.com/watch?v=44S3AZdOjFk) · [Public source and setup](https://github.com/zaikaman/StemProof#how-to-run) · [Stellar Testnet checkout](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD)
 
 A client asks for the Winter ad. The editor finds two identical 15-second mixes. Both were paid for. Sending the Spring copy would deliver the right sound under the wrong license.
 
