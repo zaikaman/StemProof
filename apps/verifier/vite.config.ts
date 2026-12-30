@@ -39,7 +39,7 @@ const devDownloads: Plugin = {
     ])
     server.middlewares.use('/integrations', (request, response, next) => {
       const name = request.url?.slice(1)
-      if (!name || !['verify.tgz','SHA256SUMS','intake.mjs','browser.ts','receiver.mjs'].includes(name)) return next()
+      if (!name || !['verify.tgz','SHA256SUMS','intake.mjs','cli.mjs','browser.ts','receiver.mjs'].includes(name)) return next()
       readFile(resolve(import.meta.dirname, '../../dist/integrations', name), (error, data) => {
         if (error) return next(error)
         response.setHeader('Content-Disposition', `attachment; filename="${name}"`)

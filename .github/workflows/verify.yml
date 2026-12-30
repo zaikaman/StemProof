@@ -171,6 +171,9 @@ jobs:
             dist/stemproof.exe
             dist/SHA256SUMS
             dist/integrations/verify.tgz
+            dist/integrations/intake.mjs
+            dist/integrations/cli.mjs
+            dist/integrations/SHA256SUMS
             target/wasm32v1-none/release/stemproof_checkout.wasm
             target/wasm32v1-none/release/stemproof_arrangement_checkout.wasm
             target/private-offers/stemproof_arrangement_checkout.wasm
@@ -179,6 +182,41 @@ jobs:
             Cargo.lock
             generated
             apps/studio/dist
+
+      - name: Package demo capsule from verified build
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $notices = "$env:RUNNER_TEMP/notices"
+          [IO.Directory]::CreateDirectory("$PWD/demo") | Out-Null
+          $stream = [IO.File]::Create("$PWD/demo/notices.zip")
+          try {
+            $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
+            try {
+              $names = [string[]](Get-ChildItem -LiteralPath $notices -File -Name)
+              [Array]::Sort($names, [StringComparer]::Ordinal)
+              foreach ($name in $names) {
+                $entry = $zip.CreateEntry($name)
+                $entry.LastWriteTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+                $output = $entry.Open()
+                try { $output.Write([IO.File]::ReadAllBytes("$notices/$name")) }
+                finally { $output.Dispose() }
+              }
+            } finally { $zip.Dispose() }
+          } finally { $stream.Dispose() }
+          node scripts/package-demo.mjs
+
+      - name: Upload packaged demo capsule
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: stemproof-demo
+          retention-days: 7
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            demo/browser.json.gz
+            demo/notices.zip
+            demo/SHA256SUMS
 
   reproduce-windows:
     if: github.ref == 'refs/heads/main'

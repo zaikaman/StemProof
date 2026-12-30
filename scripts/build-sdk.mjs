@@ -1,4 +1,4 @@
-import { cpSync, copyFileSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, cpSync, copyFileSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { hash } from 'node:crypto'
 import { execFileSync, execSync } from 'node:child_process'
 import { resolve } from 'node:path'
@@ -22,6 +22,10 @@ try {
     copyFileSync('sdk/' + name, stage + '/examples/' + name)
     copyFileSync('sdk/' + name, out + '/' + name)
   }
+  copyFileSync('sdk/cli.mjs', stage + '/cli.mjs')
+  chmodSync(stage + '/cli.mjs', 0o755)
+  copyFileSync('sdk/cli.mjs', out + '/cli.mjs')
+  chmodSync(out + '/cli.mjs', 0o755)
   // Ship one offline module. Drop the unused wasm-bindgen URL loader so
   // consumers never need to resolve an extra file or configure asset paths.
   const [bundle] = await build({
@@ -38,7 +42,15 @@ try {
   const [pack] = JSON.parse(execSync('npm pack --offline --ignore-scripts --json', { cwd: stage, encoding: 'utf8' }))
   const archive = readFileSync(stage + '/' + pack.filename)
   writeFileSync(out + '/verify.tgz', archive)
-  writeFileSync(out + '/SHA256SUMS', hash('sha256', archive) + '  verify.tgz\n')
+  const intake = readFileSync('sdk/intake.mjs')
+  const cli = readFileSync('sdk/cli.mjs')
+  // Keep verify.tgz on line 1 for callers reading the first SHA256SUMS entry.
+  writeFileSync(
+    out + '/SHA256SUMS',
+    hash('sha256', archive) + '  verify.tgz\n' +
+    hash('sha256', intake) + '  intake.mjs\n' +
+    hash('sha256', cli) + '  cli.mjs\n',
+  )
 } finally {
   rmSync(stage, { recursive: true, force: true })
 }

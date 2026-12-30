@@ -19,7 +19,7 @@ One operator used the project’s Testnet accounts. The checks below distinguish
 
 ## Run locally
 
-Use desktop Chromium, Node.js 22.18+ and pnpm 10.22.0. The capsule runs directly from the checkout. No dependency installation or secrets are needed for the first two commands.
+Use desktop Chromium, Node.js 22.18+ and pnpm 10.22.0. No dependency installation or secrets are needed for the first two commands. On first run, `demo.mjs` downloads `demo/browser.json.gz` from the GitHub Release (or `STEMPROOF_DEMO_URL`) and checks `demo/SHA256SUMS`; subsequent runs use the local cache offline.
 
 ```powershell
 node demo.mjs -Check

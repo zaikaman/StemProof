@@ -24,7 +24,7 @@ pnpm demo:source
 
 It builds the contracts, native verifier and browser apps, checks the deployment hashes, replays the archived multitrack purchase and opens [the comparison on localhost](http://127.0.0.1:5173/#listen). Leave the terminal running. Press Ctrl+C to stop.
 
-After browser, WASM or catalog changes, run `pnpm demo:package` to refresh the bundled snapshot, its checksum and [license notices](../../demo/notices.zip). The fast launcher uses that snapshot until you rebuild it. The native CLI is available through the source build.
+After browser, WASM or catalog changes, run `pnpm demo:package` to refresh the local demo capsule (`demo/browser.json.gz`, gitignored), its checksum in `demo/SHA256SUMS` and [license notices](../../demo/notices.zip). Attach the capsule, notices and `DEMO-SHA256SUMS` to the GitHub Release so `demo.mjs` can fetch and verify it on first run. The fast launcher uses the local snapshot until you delete or rebuild it. The native CLI is available through the source build.
 
 | If you want to... | Use |
 | --- | --- |

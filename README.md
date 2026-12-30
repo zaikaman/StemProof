@@ -14,7 +14,7 @@ StemProof lets the editor check the delivered audio, signed permissions and Stel
 
 **[Open the hosted demo](https://stemproof.vercel.app/#listen)** in desktop Chromium. No wallet, account or install required.
 
-For local replay, use **Node.js 22.18+** and **pnpm 10.22.0**. Clone while online. The packaged demo needs no dependency install, environment variables or database.
+For local replay, use **Node.js 22.18+** and **pnpm 10.22.0**. Clone while online. The demo needs no dependency install, environment variables or database; on first run, `demo.mjs` downloads the packaged capsule (`browser.json.gz`, ~72 MiB, from the `v1.0.0` GitHub Release once published or `STEMPROOF_DEMO_URL`) and verifies its SHA-256 against `demo/SHA256SUMS`. Subsequent runs stay offline.
 
 **5-second zero-clone check** (Node.js 22+, no clone or install): verify both certified `checkout_v4` purchases and all three Testnet XLM payouts directly against Stellar Horizon.
 
@@ -135,7 +135,7 @@ A musician publishes a stem with a payout destination, price and allowed edits. 
 | --- | --- | --- |
 | Purchase | [Studio](apps/studio) builds the order. [Soroban](contracts/arrangement) checks grants and settles transfers. | [Atomicity tests](contracts/arrangement/src/test.rs) |
 | Delivery | [Workspace service](apps/workspace-service) coordinates catalog access, certificate collection and private review. | [Connected setup and environment variables](docs/operations/vercel-heroku.md) · [Example configuration](.env.example) |
-| Review | The [Rust verifier](crates/verification) powers the CLI, [browser WASM](apps/verifier) and [SDK](sdk/README.md). | [Native, SDK and browser comparison](scripts/check-sdk.mjs) · [Developer integration](docs/guides/developer-platform.md) |
+| Review | The [Rust verifier](crates/verification) powers the CLI, [browser WASM](apps/verifier) and [SDK](sdk/README.md). | [Native, SDK and browser comparison](scripts/check-sdk.mjs) · [Integrate CLI](docs/INTEGRATE.md) · [Developer integration](docs/guides/developer-platform.md) |
 
 ### Verify a delivery from PowerShell
 

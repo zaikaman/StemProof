@@ -28,6 +28,7 @@ Thumbs.db
 *.rs.bk
 *.rlib
 /generated/
+/demo/browser.json.gz
 
 # Private inputs and collector state
 .env*

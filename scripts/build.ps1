@@ -86,7 +86,7 @@ Copy-Item generated/stemproof* "$stage/wasm"
 Copy-Item dist/stemproof.exe,dist/SHA256SUMS,dist/studio-offline.html,dist/verifier.html "$stage/offline"
 Copy-Item apps/verifier/dist "$stage/studio" -Recurse
 New-Item -ItemType Directory "$stage/studio/integrations" | Out-Null
-foreach ($file in 'verify.tgz','SHA256SUMS','browser.ts','intake.mjs','receiver.mjs') {
+foreach ($file in 'verify.tgz','SHA256SUMS','browser.ts','intake.mjs','cli.mjs','receiver.mjs') {
     Copy-Item "dist/integrations/$file" "$stage/studio/integrations"
 }
 $headers=Get-Content apps/studio/public/_headers -Raw

@@ -1,6 +1,6 @@
 # Extending StemProof
 
-Use main. Start without a .env file or live keys. Run `pnpm demo` before installing dependencies and stop it with Ctrl+C. It replays the historical pair. Follow [How to run](README.md#how-to-run) for Windows tools and the frozen install. Use a full clone for the history scan.
+Use main. Start without a .env file or live keys. Run `pnpm demo` before installing dependencies (it fetches `browser.json.gz` from the GitHub Release or `STEMPROOF_DEMO_URL` on first run and verifies `demo/SHA256SUMS`) and stop it with Ctrl+C. It replays the historical pair. Follow [How to run](README.md#how-to-run) for Windows tools and the frozen install. Use a full clone for the history scan.
 
 For an integration change, start with [standalone intake](sdk/README.md#standalone-checks). Add a case to [the consumer check](scripts/check-sdk.mjs) and compare the complete native, browser and Node reports. For a protocol change, edit the Rust constants first and run `node scripts/protocol-limits.mjs`. Include the regenerated TypeScript file. Keep application request envelopes separate from the [file limits](docs/architecture-decisions.md#byte-limits).
 

@@ -4,9 +4,15 @@
   "description": "Offline StemProof WAV and campaign verification for Node and browsers",
   "type": "module",
   "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "stemproof-verify": "./cli.mjs"
+  },
   "exports": {
     ".": { "types": "./index.d.ts", "default": "./index.js" }
   },
   "types": "./index.d.ts",
-  "files": ["index.js", "*.d.ts", "notices", "examples"]
+  "files": ["index.js", "cli.mjs", "*.d.ts", "notices", "examples"]
 }

@@ -1,0 +1,268 @@
+name: Release SDK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing git tag to publish (for example v1.0.0)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-sdk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.validate.outputs.tag }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      run_id: ${{ steps.resolve.outputs.run_id }}
+    steps:
+      - name: Validate release tag
+        id: validate
+        env:
+          RAW_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RAW_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag format: $RAW_TAG" >&2
+            exit 1
+          fi
+          echo "tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ steps.validate.outputs.tag }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+
+      - name: Resolve verified Verify StemProof run for tagged commit
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.validate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          SHA="$(git rev-parse HEAD)"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          RUN_ID="$(node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            const { REPO, SHA, TAG } = process.env;
+            const query = `repos/${REPO}/actions/workflows/verify.yml/runs?head_sha=${SHA}&branch=main&status=completed&per_page=100`;
+            const data = JSON.parse(execFileSync("gh", ["api", query], { encoding: "utf8" }));
+            const matching = (data.workflow_runs ?? [])
+              .filter(run =>
+                run.head_sha === SHA &&
+                run.head_branch === "main" &&
+                run.head_repository?.full_name === REPO &&
+                run.status === "completed" &&
+                run.conclusion === "success" &&
+                Number.isSafeInteger(run.id))
+              .sort((a, b) => b.id - a.id);
+            if (!matching.length) {
+              throw Error(`Tag ${TAG} (${SHA}) has no successful Verify StemProof run on main.`);
+            }
+            console.log(matching[0].id);
+          ')"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Download verified build artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: stemproof-build
+          path: downloaded-build
+          run-id: ${{ steps.resolve.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download packaged demo capsule artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: stemproof-demo
+          path: downloaded-demo
+          run-id: ${{ steps.resolve.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Stage and verify SDK and demo release assets
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          for file in verify.tgz intake.mjs cli.mjs SHA256SUMS; do
+            src="downloaded-build/dist/integrations/$file"
+            if [[ ! -s "$src" ]]; then
+              echo "Missing or empty verified artifact: $src" >&2
+              exit 1
+            fi
+            cp "$src" "release-assets/$file"
+          done
+          for file in browser.json.gz notices.zip; do
+            src="downloaded-demo/$file"
+            if [[ ! -s "$src" ]]; then
+              echo "Missing or empty demo artifact: $src" >&2
+              exit 1
+            fi
+            cp "$src" "release-assets/$file"
+          done
+          if [[ ! -s downloaded-demo/SHA256SUMS ]]; then
+            echo "Missing or empty demo artifact: downloaded-demo/SHA256SUMS" >&2
+            exit 1
+          fi
+          cp downloaded-demo/SHA256SUMS release-assets/DEMO-SHA256SUMS
+          chmod 755 release-assets/cli.mjs
+          (
+            cd release-assets
+            node --input-type=module -e '
+              import { readFileSync } from "node:fs";
+              const checkManifest = (file, expected) => {
+                const lines = readFileSync(file, "utf8").trim().split(/\r?\n/);
+                const names = lines.map(line => {
+                  const match = /^([a-f0-9]{64})  ([A-Za-z0-9._-]+)$/.exec(line);
+                  if (!match) throw Error(`Malformed ${file} line: ${line}`);
+                  return match[2];
+                });
+                if (names.length !== expected.length || names.some((name, i) => name !== expected[i])) {
+                  throw Error(`Unexpected ${file} entries: ${names.join(", ")}`);
+                }
+              };
+              checkManifest("SHA256SUMS", ["verify.tgz", "intake.mjs", "cli.mjs"]);
+              checkManifest("DEMO-SHA256SUMS", ["browser.json.gz", "notices.zip"]);
+            '
+            sha256sum -c SHA256SUMS
+            sha256sum -c DEMO-SHA256SUMS
+          )
+          cmp -s release-assets/DEMO-SHA256SUMS demo/SHA256SUMS || {
+            echo "DEMO-SHA256SUMS does not match committed demo/SHA256SUMS. Update demo/SHA256SUMS before tagging." >&2
+            exit 1
+          }
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { execFileSync } from "node:child_process";
+            const entries = execFileSync("tar", ["-tzf", "release-assets/verify.tgz"], { encoding: "utf8" }).trim().split("\n");
+            assert.ok(entries.includes("package/cli.mjs"), "verify.tgz is missing package/cli.mjs");
+            assert.ok(entries.includes("package/index.js"), "verify.tgz is missing package/index.js");
+            const pkg = JSON.parse(execFileSync("tar", ["-xOzf", "release-assets/verify.tgz", "package/package.json"], { encoding: "utf8" }));
+            assert.deepEqual(pkg.bin, { "stemproof-verify": "./cli.mjs" });
+            assert.equal(pkg.engines?.node, ">=22");
+          '
+
+      - name: Smoke-test installed stemproof-verify binary offline
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cp release-assets/verify.tgz "$tmp/verify.tgz"
+          printf '{"private":true,"type":"module"}\n' > "$tmp/package.json"
+          (
+            cd "$tmp"
+            npm install --offline --ignore-scripts --no-audit --no-fund ./verify.tgz
+            ./node_modules/.bin/stemproof-verify --help | grep -q 'Exit codes:'
+            ./node_modules/.bin/stemproof-verify --vector grant | grep -q '"PQ_MATCH"'
+            ./node_modules/.bin/stemproof-verify --vector compliance | grep -q '"ZK_PROOF_MATCH"'
+            set +e
+            ./node_modules/.bin/stemproof-verify --vector wrong-brief | grep -q '"ZK_INPUT_MISMATCH"'
+            status="${PIPESTATUS[0]}"
+            set -e
+            test "$status" -eq 1
+          )
+
+      - name: Upload verified SDK release assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sdk-release-assets
+          path: release-assets
+          retention-days: 1
+          if-no-files-found: error
+
+  release:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified SDK release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sdk-release-assets
+          path: release-assets
+
+      - name: Re-verify checksums and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+          RUN_ID: ${{ needs.prepare.outputs.run_id }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          set -euo pipefail
+          (
+            cd release-assets
+            sha256sum -c SHA256SUMS
+            sha256sum -c DEMO-SHA256SUMS
+          )
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            node --input-type=module -e '
+              import { execFileSync } from "node:child_process";
+              import { hash } from "node:crypto";
+              import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+              import { tmpdir } from "node:os";
+              import { join } from "node:path";
+              const { TAG, REPO } = process.env;
+              const files = ["verify.tgz", "intake.mjs", "cli.mjs", "SHA256SUMS", "browser.json.gz", "notices.zip", "DEMO-SHA256SUMS"];
+              const rel = JSON.parse(execFileSync("gh", ["release", "view", TAG, "--repo", REPO, "--json", "assets"], { encoding: "utf8" }));
+              const present = new Set((rel.assets ?? []).map(a => a.name));
+              const tmp = mkdtempSync(join(tmpdir(), "stemproof-release-check-"));
+              const missing = [];
+              try {
+                for (const name of files) {
+                  if (!present.has(name)) {
+                    missing.push(`release-assets/${name}`);
+                    continue;
+                  }
+                  execFileSync("gh", ["release", "download", TAG, "--repo", REPO, "--pattern", name, "--dir", tmp], { stdio: "inherit" });
+                  const remoteHash = hash("sha256", readFileSync(join(tmp, name)));
+                  const localHash = hash("sha256", readFileSync(join("release-assets", name)));
+                  if (remoteHash !== localHash) {
+                    throw Error(`Release asset mismatch for ${name}: existing=${remoteHash} verified=${localHash}`);
+                  }
+                }
+                if (missing.length) {
+                  execFileSync("gh", ["release", "upload", TAG, ...missing, "--repo", REPO], { stdio: "inherit" });
+                }
+              } finally {
+                rmSync(tmp, { recursive: true, force: true });
+              }
+            '
+          else
+            PRERELEASE_FLAG=()
+            if [[ "$TAG" == *-* ]]; then
+              PRERELEASE_FLAG=(--prerelease)
+            fi
+            gh release create "$TAG" \
+              release-assets/verify.tgz \
+              release-assets/intake.mjs \
+              release-assets/cli.mjs \
+              release-assets/SHA256SUMS \
+              release-assets/browser.json.gz \
+              release-assets/notices.zip \
+              release-assets/DEMO-SHA256SUMS \
+              --repo "$REPO" \
+              --verify-tag \
+              --title "StemProof $TAG" \
+              --notes "Offline @stemproof/verify tarball, stemproof-verify CLI, intake.mjs, demo capsule (browser.json.gz, notices.zip), and SHA-256 manifests for commit ${SHA}. Verified by Verify StemProof run ${SERVER_URL}/${REPO}/actions/runs/${RUN_ID}." \
+              "${PRERELEASE_FLAG[@]}"
+          fi

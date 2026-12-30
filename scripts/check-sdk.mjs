@@ -1,9 +1,9 @@
 import { exampleSource } from './example-source.ts'
 import assert from 'node:assert/strict'
-import { copyFileSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { execSync, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { randomBytes, randomUUID, createHmac } from 'node:crypto'
+import { hash, randomBytes, randomUUID, createHmac } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { chromium } from '@playwright/test'
 import { build } from 'vite'
@@ -16,7 +16,39 @@ let browser
 try {
   writeFileSync(cwd + '/package.json', '{"private":true,"type":"module"}')
   copyFileSync('dist/integrations/verify.tgz', cwd + '/verify.tgz')
+  const sums = readFileSync('dist/integrations/SHA256SUMS', 'utf8').trim().split(/\r?\n/)
+  const expectedFiles = ['verify.tgz', 'intake.mjs', 'cli.mjs']
+  assert.equal(sums.length, expectedFiles.length)
+  for (const [index, name] of expectedFiles.entries()) {
+    const digest = hash('sha256', readFileSync('dist/integrations/' + name))
+    assert.equal(sums[index], `${digest}  ${name}`)
+  }
   execSync('npm install --offline --ignore-scripts --no-audit --no-fund ./verify.tgz', { cwd })
+  const pkg = JSON.parse(readFileSync(cwd + '/node_modules/@stemproof/verify/package.json', 'utf8'))
+  assert.deepEqual(pkg.bin, { 'stemproof-verify': './cli.mjs' })
+  assert.equal(pkg.engines?.node, '>=22')
+  const cliSource = readFileSync('sdk/cli.mjs', 'utf8')
+  const packedCli = readFileSync(cwd + '/node_modules/@stemproof/verify/cli.mjs', 'utf8')
+  assert.equal(packedCli, cliSource)
+  assert.doesNotMatch(cliSource, /\bfetch\s*\(|XMLHttpRequest|WebSocket|\bnode:(?:http|http2|https|net|tls|dns|dgram)\b|\bundici\b/)
+  const noNetHook = 'data:text/javascript,' + encodeURIComponent(
+    "import http from 'node:http'; import https from 'node:https'; import net from 'node:net'; import dns from 'node:dns';" +
+    "const deny = () => { throw Error('Unexpected network call') };" +
+    "globalThis.fetch = deny; http.request = deny; http.get = deny; https.request = deny; https.get = deny; net.connect = deny; dns.lookup = deny;",
+  )
+  const binEnv = {
+    ...process.env,
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, '--import=' + noNetHook].filter(Boolean).join(' '),
+  }
+  const binPath = resolve(cwd, 'node_modules/.bin', process.platform === 'win32' ? 'stemproof-verify.ps1' : 'stemproof-verify')
+  assert.equal(existsSync(binPath), true, 'Missing installed stemproof-verify binary')
+  const runBin = (args) => process.platform === 'win32'
+    ? spawnSync('pwsh', ['-NoProfile', '-File', binPath, ...args], { cwd, encoding: 'utf8', env: binEnv })
+    : spawnSync(binPath, args, { cwd, encoding: 'utf8', env: binEnv })
+  const help = runBin(['--help'])
+  assert.equal(help.status, 0, help.stderr)
+  assert.match(help.stdout, /Usage:/)
+  assert.match(help.stdout, /Exit codes:/)
   for (const name of ['intake.mjs','browser.ts','receiver.mjs'])
     copyFileSync(cwd + '/node_modules/@stemproof/verify/examples/' + name, cwd + '/' + name)
   const typecheck = spawnSync(process.execPath, ['node_modules/typescript/bin/tsc', '--ignoreConfig',
@@ -61,13 +93,19 @@ try {
   ]) {
     const cli = spawnSync(process.execPath, ['intake.mjs', '--vector', vector], { cwd, encoding: 'utf8' })
     assert.equal(cli.status, code, cli.stderr)
+    const bin = runBin(['--vector', vector])
+    assert.equal(bin.status, code, bin.stderr)
     const web = await page.evaluate(name => window.Adapter.inspectVector(name), vector)
     assert.deepEqual(web, JSON.parse(cli.stdout))
+    assert.deepEqual(JSON.parse(bin.stdout), web)
     assert.deepEqual(web.reasons, reasons)
     assert.equal(web.overall, ['pass', 'fail', 'unknown'][code])
     assert.deepEqual(Object.keys(web).sort(), ['overall', 'reasons'])
   }
   assert.equal(spawnSync(process.execPath, ['intake.mjs', '--vector', 'invalid'], { cwd }).status, 3)
+  const badVector = runBin(['--vector', 'invalid'])
+  assert.equal(badVector.status, 3)
+  assert.ok(badVector.stderr.trim().length > 0)
   const { verify, verifyCompliance, verifyConfidential, limits, withinLimit } = await import(pathToFileURL(cwd + '/node_modules/@stemproof/verify/index.js'))
   const trust = file => ({ policy: readFileSync('fixtures/' + file), validators: readFileSync('fixtures/trust/validators.toml') })
   const complianceTrust = trust('trust/v4-policy.json')
@@ -141,13 +179,23 @@ try {
       writeFileSync(args[2], JSON.stringify({ ...policy, ...override }))
     }
     const intake = spawnSync(process.execPath, ['intake.mjs', ...args], { cwd, encoding: 'utf8' })
+    const binFlags = [args[0], '--brief', args[1], '--policy', args[2], '--validators', args[3],
+      ...(backup ? ['--backup', args[4]] : []), '--json']
+    const bin = runBin(binFlags)
     const cli = spawnSync(resolve(process.platform === 'win32' ? 'dist/stemproof.exe' : 'dist/stemproof'),
       ['verify', args[0], '--brief', args[1], '--policy', args[2], '--validators', args[3],
         ...(backup ? ['--backup', args[4]] : []), '--json'], { encoding: 'utf8' })
     assert.equal(intake.status, code, intake.stderr)
+    assert.equal(bin.status, code, bin.stderr)
     assert.equal(cli.status, code, cli.stderr)
     const report = JSON.parse(cli.stdout)
     assert.deepEqual(JSON.parse(intake.stdout), report)
+    assert.deepEqual(JSON.parse(bin.stdout), report)
+    if (!override) {
+      const binPos = runBin(args)
+      assert.equal(binPos.status, code, binPos.stderr)
+      assert.deepEqual(JSON.parse(binPos.stdout), report)
+    }
     await page.locator('input').setInputFiles(args)
     const web = await page.locator('input').evaluate(input => window.Adapter.inspect(...input.files))
     assert.deepEqual(web,report)
@@ -157,6 +205,32 @@ try {
       assert(web.findings.some(f => f.reason === 'CAMPAIGN_MISMATCH'))
       assert(web.findings.some(f => f.check === 'settlement' && f.status === 'pass'))
     }
+  }
+  const sample = ['masters/a.wav', 'briefs/a.json', 'trust/policy.json', 'trust/validators.toml']
+    .map(f => resolve('fixtures', exampleSource(f)))
+  for (const badArgs of [
+    [],
+    [sample[0]],
+    [sample[0], '--brief', sample[1], '--policy', sample[2]],
+    [sample[0], '--brief'],
+    [sample[0], '--brief', '--policy', sample[2], '--validators', sample[3]],
+    [sample[0], '--brief', sample[1], '--policy', sample[2], '--validators', sample[3], '--unknown'],
+    [sample[0], '-x'],
+    [sample[0], '--brief', sample[1], '--brief', sample[1], '--policy', sample[2], '--validators', sample[3]],
+    [sample[0], '--brief', sample[1], '--policy', sample[2], '--validators', sample[3], '--json', '--json'],
+    [sample[0], sample[1], '--policy', sample[2], '--validators', sample[3]],
+    [...sample, '--brief', sample[1]],
+    ['--vector'],
+    ['--vector', 'grant', '--vector', 'treasury'],
+    ['--vector', 'grant', '--brief', sample[1]],
+    ['--vector', 'grant', sample[0]],
+    ['--help', '--json'],
+    [resolve(cwd, 'missing.wav'), sample[1], sample[2], sample[3]],
+    [cwd, sample[1], sample[2], sample[3]],
+  ]) {
+    const bad = runBin(badArgs)
+    assert.equal(bad.status, 3, `Expected exit 3 for ${JSON.stringify(badArgs)}, got ${bad.status}: ${bad.stdout}`)
+    assert.ok(bad.stderr.trim().length > 0, `Expected stderr for ${JSON.stringify(badArgs)}`)
   }
   assert.deepEqual(requests,[])
   const arrangement = file => readFileSync('dist/arrangement/' + file)

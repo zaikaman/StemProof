@@ -1,10 +1,12 @@
 import { exampleSource } from './scripts/example-source.ts'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { hash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { createHash, hash } from 'node:crypto'
+import { createWriteStream } from 'node:fs'
+import { readFile, rename, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import { localCatalog } from './scripts/demo-catalog.mjs'
 
@@ -25,12 +27,107 @@ while (args.length) {
   } else throw Error('Usage: node demo.mjs [-NoOpen] [-Check | -BrowserCheck] [-Port 5307]')
 }
 
+const DEMO_RELEASE_TAG = 'v1.0.0'
+const DEFAULT_CAPSULE_URL = `https://github.com/zaikaman/StemProof/releases/download/${DEMO_RELEASE_TAG}/browser.json.gz`
+const MAX_CAPSULE_BYTES = 256 * 1024 * 1024
+
+function parseChecksumLine(line, filename) {
+  const match = /^([a-f0-9]{64})  (.+)$/.exec(line)
+  assert(match && match[2] === filename, `Invalid checksum entry for ${filename} in demo/SHA256SUMS.`)
+  return match[1]
+}
+
+function assertAllowedCapsuleUrl(raw) {
+  let parsed
+  try {
+    parsed = new URL(raw)
+  } catch {
+    throw Error(`Invalid demo capsule URL: ${raw}`)
+  }
+  const loopback = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '::1'
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && loopback)) {
+    throw Error(`Demo capsule URL must use HTTPS (got ${parsed.protocol}): ${raw}`)
+  }
+  return parsed.href
+}
+
+async function loadOrFetchCapsule(expectedSha256) {
+  const target = fileURLToPath(new URL('demo/browser.json.gz', import.meta.url))
+  try {
+    const existing = await readFile(target)
+    const actual = hash('sha256', existing)
+    assert.equal(actual, expectedSha256,
+      `Demo checksum mismatch for demo/browser.json.gz (expected ${expectedSha256}, got ${actual}). Delete demo/browser.json.gz to re-fetch or rebuild with pnpm demo:package.`)
+    return existing
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+  }
+
+  const capsuleUrl = assertAllowedCapsuleUrl(process.env.STEMPROOF_DEMO_URL || DEFAULT_CAPSULE_URL)
+  const tempPath = fileURLToPath(new URL(`demo/.browser.json.gz.${process.pid}.tmp`, import.meta.url))
+  console.log(`Fetching demo capsule from ${capsuleUrl} ...`)
+  let file
+  try {
+    const response = await fetch(capsuleUrl, { signal: AbortSignal.timeout(180_000) })
+    if (!response.ok || !response.body) {
+      throw Error(`HTTP ${response.status} ${response.statusText}`)
+    }
+    assertAllowedCapsuleUrl(response.url || capsuleUrl)
+    const contentLength = Number(response.headers.get('content-length') || '0')
+    if (Number.isFinite(contentLength) && contentLength > MAX_CAPSULE_BYTES) {
+      throw Error(`Demo capsule exceeds ${MAX_CAPSULE_BYTES} byte limit`)
+    }
+    const digest = createHash('sha256')
+    const chunks = []
+    let total = 0
+    file = createWriteStream(tempPath, { flags: 'wx' })
+    const reader = response.body.getReader()
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > MAX_CAPSULE_BYTES) {
+        await reader.cancel()
+        throw Error(`Demo capsule exceeds ${MAX_CAPSULE_BYTES} byte limit`)
+      }
+      digest.update(value)
+      chunks.push(value)
+      if (!file.write(value)) {
+        await new Promise((resolve, reject) => {
+          file.once('drain', resolve)
+          file.once('error', reject)
+        })
+      }
+    }
+    await new Promise((resolve, reject) => {
+      file.end(err => (err ? reject(err) : resolve()))
+    })
+    file = undefined
+    const actual = digest.digest('hex')
+    if (actual !== expectedSha256) {
+      throw Error(`Downloaded demo capsule SHA-256 mismatch (expected ${expectedSha256}, got ${actual})`)
+    }
+    await rename(tempPath, target)
+    return Buffer.concat(chunks, total)
+  } catch (error) {
+    if (file) file.destroy()
+    await rm(tempPath, { force: true })
+    const detail = error instanceof Error ? error.message : String(error)
+    throw Error(
+      `Failed to fetch demo capsule from ${capsuleUrl} (${expectedSha256}): ${detail}. ` +
+      'Ensure the release asset is published (or set STEMPROOF_DEMO_URL), or run pnpm demo:package locally.',
+    )
+  }
+}
+
 const read = path => readFile(new URL(path, import.meta.url))
-const archive = await read('demo/browser.json.gz')
 const manifest = (await read('demo/SHA256SUMS')).toString().trim().split(/\r?\n/)
-assert.deepEqual(manifest, [hash('sha256', archive) + '  browser.json.gz',
-  hash('sha256', await read('demo/notices.zip')) + '  notices.zip'],
-  'Demo or notices checksum mismatch. Restore demo/ from Git.')
+assert.equal(manifest.length, 2, 'Expected browser.json.gz and notices.zip in demo/SHA256SUMS.')
+const expectedCapsule = parseChecksumLine(manifest[0], 'browser.json.gz')
+const expectedNotices = parseChecksumLine(manifest[1], 'notices.zip')
+assert.equal(hash('sha256', await read('demo/notices.zip')), expectedNotices,
+  'Notices checksum mismatch. Restore demo/ from Git.')
+const archive = await loadOrFetchCapsule(expectedCapsule)
 const files = new Map()
 const { entries, catalog } = JSON.parse(gunzipSync(archive))
 for (const name of ['studio-offline.html', 'verifier.html']) {
