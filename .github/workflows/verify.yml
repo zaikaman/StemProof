@@ -1152,6 +1152,7 @@ jobs:
             third-party
             scripts
             fixtures
+            tests/setup/audio
             packages/stellar
             circuits/private-terms
           persist-credentials: false

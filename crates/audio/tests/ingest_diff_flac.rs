@@ -466,9 +466,11 @@ fn ingest_preserves_canonical_and_normalizes_all_wav_and_channel_layouts() {
     let u8_wav = build_wav(48_000, 1, 8, 1, &[128, 192, 64, 255], None);
     assert_eq!(ingest::ingest_bytes(&u8_wav, false).unwrap().frames, 4);
 
-    // 16-bit 44.1 kHz WAV
+    // 16-bit 44.1 kHz WAV (polyphase fast path) & 44,101 Hz WAV (direct fallback path)
     let s16_44 = build_wav(44_100, 2, 16, 1, &vec![0u8; 441 * 4], None);
     assert_eq!(ingest::ingest_bytes(&s16_44, false).unwrap().frames, 480);
+    let s16_prime = build_wav(44_101, 1, 16, 1, &vec![0u8; 441 * 2], None);
+    assert_eq!(ingest::ingest_bytes(&s16_prime, false).unwrap().frames, 480);
 
     // 32-bit int WAV & 64-bit float WAV
     let s32_wav = build_wav(48_000, 1, 32, 1, &vec![0u8; 64 * 4], None);

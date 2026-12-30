@@ -4,9 +4,9 @@ Windows x64 desktop, Intel Core i5-14400F (16 logical CPUs), 32 GiB RAM, Node.js
 
 Tested artifacts (SHA-256):
 
-- `dist/stemproof.exe`: `8000fe0bc0fe00cf9daecb50679ad721383347d9627027e996b80478dd02473c`
-- `generated/stemproof_bg.wasm`: `5087e0471d5fba32b435797fec982d9293fb754cd6af467f6055df9f8bc2095a`
-- `dist/verifier.html`: `6ea22e6f911e761b99b7ddf46a710e070199348935bf110db6e41a3ef5d44831`
+- `dist/stemproof.exe`: `8a9cb05a3391c92ef1b739c39b84fcae86716809b48e8d5bfd23078d58955bd2`
+- `generated/stemproof_bg.wasm`: `66804799308d02631fcb0f4551d398038836651b13c62419e4b69067c8069f64`
+- `dist/verifier.html`: `7f567e4ac672b4957944c8664f4bff4b5d7533292a42e4c52da78d31241939e8`
 
 ## Scope and honesty disclosure
 

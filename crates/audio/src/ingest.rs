@@ -398,8 +398,35 @@ fn remix_channels(samples: &[f64], src_ch: usize, dst_ch: usize) -> Vec<f64> {
     out
 }
 
+fn gcd(mut a: u32, mut b: u32) -> u32 {
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+fn sinc_tap(x: f64, cutoff: f64, inv_half_width: f64) -> f64 {
+    let u = x * inv_half_width;
+    if !(-1.0..=1.0).contains(&u) {
+        return 0.0;
+    }
+    let pi = core::f64::consts::PI;
+    let z = pi * x * cutoff;
+    let sinc = if z.abs() < 1e-12 {
+        cutoff
+    } else {
+        z.sin() / (pi * x)
+    };
+    let phase = pi * (u + 1.0);
+    let win = 0.42 - 0.5 * phase.cos() + 0.08 * (2.0 * phase).cos();
+    sinc * win
+}
+
 /// Deterministic Blackman-windowed sinc resampler (16 zero crossings per side).
-/// Uses pure IEEE-754 `f64` math so native CLI and WASM produce identical samples.
+/// Uses a polyphase kernel table for common ratios (`dst / gcd(src, dst) <= 1024`)
+/// and pure IEEE-754 `f64` math so native CLI and WASM produce identical samples.
 fn resample_sinc(
     samples: &[f64],
     channels: usize,
@@ -425,47 +452,93 @@ fn resample_sinc(
         return Err("PCM_LENGTH");
     }
     let out_frames = out_frames_u64 as usize;
-    let ratio = f64::from(src_rate) / f64::from(dst_rate);
     let cutoff = (f64::from(dst_rate) / f64::from(src_rate)).min(1.0);
-    let wings = 16.0;
-    let radius = (wings / cutoff).ceil() as isize;
-    let pi = core::f64::consts::PI;
+    let radius = (16.0 / cutoff).ceil() as isize;
+    let taps = (radius * 2 + 1) as usize;
     let inv_half_width = 1.0 / (radius as f64);
+    let g = gcd(src_rate, dst_rate);
+    let period = (dst_rate / g) as usize;
+    let step = u64::from(src_rate / g);
 
-    let mut out = vec![0.0f64; out_frames * channels];
-    for n in 0..out_frames {
-        let center = (n as f64) * ratio;
-        let center_idx = center.floor() as isize;
-        let mut wsum = 0.0f64;
-        let base = n * channels;
-        for k in (center_idx - radius)..=(center_idx + radius) {
-            let x = (k as f64) - center;
-            let u = x * inv_half_width;
-            if !(-1.0..=1.0).contains(&u) {
-                continue;
+    // Precompute normalized phase rows when rational period is compact (e.g. 160 for 44.1k->48k).
+    let table: Option<Vec<f64>> = if period <= 1024 {
+        let mut t = vec![0.0f64; period * taps];
+        let inv_p = 1.0 / (period as f64);
+        for r in 0..period {
+            let frac = (r as f64) * inv_p;
+            let row = &mut t[r * taps..(r + 1) * taps];
+            let mut wsum = 0.0f64;
+            for (i, slot) in row.iter_mut().enumerate() {
+                let w = sinc_tap((i as isize - radius) as f64 - frac, cutoff, inv_half_width);
+                *slot = w;
+                wsum += w;
             }
-            let z = pi * x * cutoff;
-            let sinc = if z.abs() < 1e-12 {
-                cutoff
-            } else {
-                z.sin() / (pi * x)
-            };
-            // Blackman window over [-radius, +radius]
-            let phase = pi * (u + 1.0);
-            let win = 0.42 - 0.5 * phase.cos() + 0.08 * (2.0 * phase).cos();
-            let w = sinc * win;
-            wsum += w;
-            if k >= 0 && (k as usize) < in_frames {
-                let src_base = (k as usize) * channels;
-                for c in 0..channels {
-                    out[base + c] += samples[src_base + c] * w;
+            if wsum.abs() > 1e-12 {
+                let inv = 1.0 / wsum;
+                for slot in row.iter_mut() {
+                    *slot *= inv;
                 }
             }
         }
-        if wsum.abs() > 1e-12 {
-            let inv = 1.0 / wsum;
-            for c in 0..channels {
-                out[base + c] *= inv;
+        Some(t)
+    } else {
+        None
+    };
+
+    let mut out = vec![0.0f64; out_frames * channels];
+    let p_u64 = period as u64;
+    if let Some(ref tbl) = table {
+        let in_i = in_frames as isize;
+        for n in 0..out_frames {
+            let num = (n as u64) * step;
+            let center_idx = (num / p_u64) as isize;
+            let r = (num % p_u64) as usize;
+            let row = &tbl[r * taps..(r + 1) * taps];
+            let base = n * channels;
+            let lo = center_idx - radius;
+            let hi = center_idx + radius;
+            if lo >= 0 && hi < in_i {
+                let mut src = (lo as usize) * channels;
+                for &w in row {
+                    for c in 0..channels {
+                        out[base + c] += samples[src + c] * w;
+                    }
+                    src += channels;
+                }
+            } else {
+                for (i, &w) in row.iter().enumerate() {
+                    let k = lo + i as isize;
+                    if k >= 0 && k < in_i {
+                        let src = (k as usize) * channels;
+                        for c in 0..channels {
+                            out[base + c] += samples[src + c] * w;
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        let ratio = f64::from(src_rate) / f64::from(dst_rate);
+        for n in 0..out_frames {
+            let center = (n as f64) * ratio;
+            let center_idx = center.floor() as isize;
+            let base = n * channels;
+            let mut wsum = 0.0f64;
+            for k in (center_idx - radius)..=(center_idx + radius) {
+                let w = sinc_tap((k as f64) - center, cutoff, inv_half_width);
+                wsum += w;
+                if k >= 0 && (k as usize) < in_frames {
+                    let src = (k as usize) * channels;
+                    for c in 0..channels {
+                        out[base + c] += samples[src + c] * w;
+                    }
+                }
+            }
+            if wsum.abs() > 1e-12 {
+                let inv = 1.0 / wsum;
+                for c in 0..channels {
+                    out[base + c] *= inv;
+                }
             }
         }
     }

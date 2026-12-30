@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { expect, test } from './offline'
 
@@ -31,4 +32,38 @@ test('delivery brief pins a specific Spring export offline', async ({ page }, in
   await expect(rows.first()).toContainText('Deliver · No')
   await expect(rows.last()).toContainText('Deliver · Yes')
   await check('matrix')
+})
+
+test('batch recovers stripped masters by digest and refuses ambiguous dual-campaign backups', async ({ page }) => {
+  await page.goto(pathToFileURL('dist/product/studio/index.html').href + '#verify')
+  await page.getByLabel('Open campaign and recordings').setInputFiles([
+    'fixtures/briefs/a.json', 'fixtures/trust/policy.json', 'fixtures/trust/validators.toml',
+  ])
+  const panel = page.locator('.batch-check')
+  await panel.locator('summary').first().click()
+  const aStpf = readFileSync('fixtures/masters/a.stpf')
+  const input = panel.locator('input[accept=".wav,.flac,.stpf"]')
+  await input.setInputFiles([
+    { name: 'stripped.wav', mimeType: 'audio/wav', buffer: readFileSync('fixtures/masters/stripped.wav') },
+    { name: 'unrelated-one.stpf', mimeType: 'application/octet-stream', buffer: aStpf },
+    { name: 'unrelated-copy.stpf', mimeType: 'application/octet-stream', buffer: aStpf },
+  ])
+  const row = panel.locator('.batch-row').first()
+  await expect(row).toContainText('Campaign & rights · Pass')
+  await expect(row).toContainText('Payment · Pass')
+  const bWav = readFileSync('fixtures/masters/b.wav')
+  let off = 12
+  let bStpf: Buffer | undefined
+  while (off + 8 <= bWav.length) {
+    const id = bWav.subarray(off, off + 4).toString('ascii')
+    const len = bWav.readUInt32LE(off + 4)
+    if (id === 'stpf') { bStpf = bWav.subarray(off + 8, off + 8 + len); break }
+    off += 8 + len + (len & 1)
+  }
+  await input.setInputFiles([
+    { name: 'stripped.wav', mimeType: 'audio/wav', buffer: readFileSync('fixtures/masters/stripped.wav') },
+    { name: 'unrelated-one.stpf', mimeType: 'application/octet-stream', buffer: aStpf },
+    { name: 'winter-other.stpf', mimeType: 'application/octet-stream', buffer: bStpf! },
+  ])
+  await expect(panel.locator('.batch-row').first()).toContainText('Multiple backups match this audio')
 })
