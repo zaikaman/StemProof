@@ -74,6 +74,37 @@ pub fn auth_payload_hash_v2(
     Ok(Sha256::digest(bytes).into())
 }
 
+/// Enforce delegate revocation, expiry, positive spend, per-order cap, and
+/// cumulative cap without `i128` overflow.
+#[allow(clippy::too_many_arguments)]
+pub fn check_budget_bounds(
+    is_delegate: bool,
+    active: bool,
+    ledger_ts: u64,
+    expires_at: u64,
+    order_amount: i128,
+    spent: i128,
+    max_per_order: i128,
+    cap: i128,
+) -> Result<i128, &'static str> {
+    if is_delegate && !active {
+        return Err("DELEGATION_REVOKED");
+    }
+    if ledger_ts >= expires_at {
+        return Err("DELEGATION_EXPIRED");
+    }
+    if order_amount <= 0 || spent < 0 || max_per_order < 0 || cap < 0 {
+        return Err("DELEGATION_CAP_EXCEEDED");
+    }
+    let next = spent
+        .checked_add(order_amount)
+        .ok_or("DELEGATION_CAP_EXCEEDED")?;
+    if order_amount > max_per_order || next > cap {
+        return Err("DELEGATION_CAP_EXCEEDED");
+    }
+    Ok(next)
+}
+
 /// Verify a `CampaignSmartAccount` authorization entry (`Delegate` or `Passkey`)
 /// offline against the Soroban authorization preimage and optional pinned policy.
 ///
@@ -148,19 +179,16 @@ pub fn verify_auth_entry(
         vk.verify_strict(&payload, &sig).map_err(|_| "BAD_GRANT")?;
 
         if let Some(pol) = delegate_policy {
-            if !pol.active {
-                return Err("DELEGATION_REVOKED");
-            }
-            if ledger_ts >= pol.expires_at {
-                return Err("DELEGATION_EXPIRED");
-            }
-            let next = pol
-                .spent
-                .checked_add(order_amount)
-                .ok_or("DELEGATION_CAP_EXCEEDED")?;
-            if order_amount > pol.max_per_order || next > pol.cap {
-                return Err("DELEGATION_CAP_EXCEEDED");
-            }
+            check_budget_bounds(
+                true,
+                pol.active,
+                ledger_ts,
+                pol.expires_at,
+                order_amount,
+                pol.spent,
+                pol.max_per_order,
+                pol.cap,
+            )?;
         }
 
         return Ok(DelegationOutcome {
@@ -211,16 +239,16 @@ pub fn verify_auth_entry(
         signed_msg.extend_from_slice(&client_hash);
         vk.verify(&signed_msg, &sig).map_err(|_| "BAD_GRANT")?;
 
-        if ledger_ts >= policy.expires_at {
-            return Err("DELEGATION_EXPIRED");
-        }
-        let next = policy
-            .spent
-            .checked_add(order_amount)
-            .ok_or("DELEGATION_CAP_EXCEEDED")?;
-        if order_amount > policy.max_per_order || next > policy.cap {
-            return Err("DELEGATION_CAP_EXCEEDED");
-        }
+        check_budget_bounds(
+            false,
+            true,
+            ledger_ts,
+            policy.expires_at,
+            order_amount,
+            policy.spent,
+            policy.max_per_order,
+            policy.cap,
+        )?;
         return Ok(DelegationOutcome {
             smart_account,
             delegate_id: None,

@@ -115,6 +115,10 @@ jobs:
         run: node scripts/quality.mjs --windows-ci
       - name: Check release transaction references and fixture checksums
         run: node scripts/fixtures/index.mjs --check
+      - name: Verify README and DORAHACKS doc-to-chain claims
+        run: |
+          node scripts/verify-doc-claims.mjs --check
+          node --test scripts/verify-doc-claims.test.mjs
       - name: Upload Windows quality partial
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

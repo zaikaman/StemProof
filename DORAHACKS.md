@@ -4,7 +4,18 @@
 
 A client asks for the Winter ad. The editor finds two identical 15-second mixes. Both were paid for. Sending the Spring copy would deliver the right sound under the wrong license.
 
-**StemProof lets an editor verify a music license from the delivered WAV, offline.** Musicians sign the terms for their recordings. A producer mixes the stems and pays every musician in one atomic Soroban checkout. The editor supplies the client’s brief and gets separate findings for audio, signatures, campaign rights and payment.
+**StemProof lets an editor verify a music license from the delivered WAV, offline.** Musicians sign the terms for their recordings. A producer mixes the stems and pays every musician in one atomic Soroban checkout. The editor switches the client's brief offline to confirm which copy matches, or checks a **PLONK compliance proof** without exposing negotiated fees.
+
+### Privacy cost tradeoff
+
+Real **Stellar Testnet** fees on [`CBZMR5ON…`](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD), circuit size from `compliance.r1cs` / `plonk.zkey`, and 10-run local medians from `dist/stemproof.exe` (`verify` rebuilds the full WAV mix; `verify-compliance` verifies the `.stpf` proof without PCM).
+
+| Mode | Testnet fee | Overhead vs Spring public | Circuit gates | Offline verify (median) |
+| --- | ---: | ---: | --- | ---: |
+| Spring public (3 payouts) | 72,383 stroops | 1.00× | None | 95.7 ms |
+| Winter public (3 payouts) | 72,535 stroops | 1.00× | None | 97.4 ms |
+| Spring PLONK (1 private) | 167,547 stroops | **2.31×** (+95,164) | 10,531 PLONK (5,324 R1CS, 2^14) | 36.6 ms |
+| Winter PLONK (1 private) | 478,109 stroops | **6.61×** (+405,726) | 10,531 PLONK (5,324 R1CS, 2^14) | 36.7 ms |
 
 ## Try it without a wallet
 
@@ -48,24 +59,25 @@ Target buyer: **post-production houses, boutique ad agencies and editors** shipp
 
 ## Stellar 2026 features
 
-**Private licensing.** A musician can prove a confidential payment meets a signed minimum and the requested edits and timing fit the agreement. Two single-recording purchases combine ERC-7984 transfers with PLONK campaign proofs. In [Developers](https://stemproof.vercel.app/#developers), click **Matching brief** and **Wrong brief**. The same redacted receipt passes once and fails once. The three-musician WAV comparison uses separate public XLM purchases.
+**Private licensing (PLONK).** A musician proves a confidential payment meets a signed minimum, permitted edits and timing window against a committed brief. Two single-recording purchases combine ERC-7984 transfers with PLONK campaign proofs. In [Developers](https://stemproof.vercel.app/#developers), click **Matching brief** and **Wrong brief**. The same redacted receipt passes once and fails once. The three-musician WAV comparison uses separate public XLM purchases.
 
-**Eight interactive checks.** The same panel also demonstrates hybrid Ed25519 and ML-DSA-44 grants, USDC treasury routing, delegated purchase verification and three outcomes for confidential payment openings. [Expected results](https://github.com/zaikaman/StemProof#eight-interactive-checks).
-
-**Additional workflows.** The [feature guide](https://github.com/zaikaman/StemProof#stellar-2026-features) links to passkey account limits, x402 delegated buying, local CLAP reference matching, interrupted checkout recovery and governed upgrade rehearsals. These have separate tests and examples. The four transactions below demonstrate the public and private licensing paths.
+**CAP-71, CAP-84 and CAP-87 on Testnet.** Passkey smart-account delegation (capped spend, allowlisted checkout, over-cap rejected), muxed USDC treasury splits (`W`-address routing IDs `70001`–`70003`) and hybrid Ed25519 + ML-DSA-44 grants (on-chain registry + inline CAP-73 fallback) all have verified Testnet transaction hashes in the table below. The same Developers panel lets you inspect each claim locally ([expected results](https://github.com/zaikaman/StemProof#eight-interactive-checks)).
 
 ## Verify on Stellar Testnet
 
 Checkout contract · [CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD)
 
-| Evidence | Stellar Expert | What to compare |
-| --- | --- | --- |
-| Master A · Spring | [00dbcf3bd172…](https://stellar.expert/explorer/testnet/tx/00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690) | [Three destinations and amounts](https://github.com/zaikaman/StemProof/blob/main/docs/release/spring-trace.md) |
-| Master B · Winter | [ad4adb5b3cc0…](https://stellar.expert/explorer/testnet/tx/ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f) | Same audio samples, separate order |
-| Spring private license | [e138aa30a819…](https://stellar.expert/explorer/testnet/tx/e138aa30a8191796eb04e52560f89fa488f56c086d26cd81527f913bbc53d805) | [PLONK receipt and brief](https://github.com/zaikaman/StemProof/blob/main/docs/acceptance/zk-compliance.md) |
-| Winter private license | [a43e9fa10def…](https://stellar.expert/explorer/testnet/tx/a43e9fa10def3d282a166e96ef0879e642ce25fb271b521edff051cbc9623ef9) | A second payment and a different commitment |
+| Evidence | Contract | Stellar Expert | What to compare |
+| --- | --- | --- | --- |
+| Master A · Spring | `CBZMR5ON…` | [00dbcf3bd172…](https://stellar.expert/explorer/testnet/tx/00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690) | [Three payouts](https://github.com/zaikaman/StemProof/blob/main/docs/release/spring-trace.md), `72,383` stroops (ledger `6498893`) |
+| Master B · Winter | `CBZMR5ON…` | [ad4adb5b3cc0…](https://stellar.expert/explorer/testnet/tx/ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f) | Same audio samples, separate order, `72,535` stroops (ledger `6498858`) |
+| Spring private license (PLONK) | `CBZMR5ON…` | [e138aa30a819…](https://stellar.expert/explorer/testnet/tx/e138aa30a8191796eb04e52560f89fa488f56c086d26cd81527f913bbc53d805) | [PLONK receipt and brief](https://github.com/zaikaman/StemProof/blob/main/docs/acceptance/zk-compliance.md), `167,547` stroops (ledger `6498833`) |
+| Winter private license (PLONK) | `CBZMR5ON…` | [a43e9fa10def…](https://stellar.expert/explorer/testnet/tx/a43e9fa10def3d282a166e96ef0879e642ce25fb271b521edff051cbc9623ef9) | Second payment and brief commitment, `478,109` stroops (ledger `6498824`) |
+| CAP-71 · Passkey smart account | `CBZMR5ON…` | [62f4a66d70ad…](https://stellar.expert/explorer/testnet/tx/62f4a66d70add02dd92965a5b71e8da87f43e42d31a4d60fe4bc132e28ffef7d) | [`CASYWBF5…`](https://stellar.expert/explorer/testnet/contract/CASYWBF5PCZOG6IABSOILZEUUASAXCKASEPQEWC66RYKSTG6QOFYBC4W) (`5 XLM` cap, allowlisted) spent `2 XLM`, `98,491` stroops (ledger `6521035`); over-cap rejected |
+| CAP-84 · Muxed USDC split | `CD4T5LJ…` | [9e96296c22f7…](https://stellar.expert/explorer/testnet/tx/9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028) | 3 × `0.0010000 USDC` to mux IDs `70001`–`70003`, `146,192` stroops (ledger `6447218`, [`v4-assets`](https://github.com/zaikaman/StemProof/blob/main/fixtures/receipts/usdc/order.json)) |
+| CAP-87 · Hybrid Ed25519 + ML-DSA-44 | `CBZMR5ON…` | [e7831cf6968a…](https://stellar.expert/explorer/testnet/tx/e7831cf6968a4b5f7e8d1ad86b05d2a829564b8c5688d22793a4ed3d3e4b1cff) | 2 × `2 XLM`: [`register_pq_key`](https://stellar.expert/explorer/testnet/tx/80aa8124e3420225f5ce843ce2a253e5ff7b0a7e1fceebd91338aa02f8d28708) + inline CAP-73 fallback, `99,949` stroops (ledger `6521046`) |
 
-Run `pnpm verify:testnet --hosted` for read-only checks of the deployed code, registered key, seven transactions and hosted services. [Full hashes and fees](https://github.com/zaikaman/StemProof/blob/main/docs/release/transactions.md) · [Build and test instructions](https://github.com/zaikaman/StemProof/blob/main/docs/release/testing.md) · [CI](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) · [Attest Contracts](https://github.com/zaikaman/StemProof/actions/workflows/attest-contracts.yml)
+Run `pnpm verify:testnet --hosted` for read-only checks of the deployed code, registered key, all 13 transactions and hosted services. [Full hashes and fees](https://github.com/zaikaman/StemProof/blob/main/docs/release/transactions.md) · [Build and test instructions](https://github.com/zaikaman/StemProof/blob/main/docs/release/testing.md) · [CI](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) · [Attest Contracts](https://github.com/zaikaman/StemProof/actions/workflows/attest-contracts.yml)
 
 Verify the deployed contract bytecode against GitHub-signed build provenance (once `Attest Contracts` runs on `main`; [SEP-55 upgrade status](https://github.com/zaikaman/StemProof/blob/main/docs/release/deployments.md#verified-build-provenance)):
 
@@ -73,6 +85,10 @@ Verify the deployed contract bytecode against GitHub-signed build provenance (on
 stellar contract fetch --id CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD --network testnet --out-file cbzmr5on.wasm
 gh attestation verify cbzmr5on.wasm --repo zaikaman/StemProof
 ```
+
+## Extended workflows
+
+Optional capabilities outside the core two-mix comparison, brief switch and PLONK compliance proof: [CLAP audio matching](https://github.com/zaikaman/StemProof#extended-workflows) (local browser worker), [x402 delegated buying](https://github.com/zaikaman/StemProof/blob/main/docs/acceptance/x402-agent-pay.md) (HTTP 402 + human approval gate), [commercial cue sheets](https://github.com/zaikaman/StemProof/blob/main/docs/guides/campaign-workflow.md#score-a-commercial) (JSON export outside WAV verdict), [governed fleet upgrades](https://github.com/zaikaman/StemProof/blob/main/docs/operations/fleet-upgrades.md) (2-of-2 upgrade and rollback rehearsal), and [checkout recovery](https://github.com/zaikaman/StemProof/blob/main/docs/acceptance/gate-a-recovery.md).
 
 ## Scope and trust
 

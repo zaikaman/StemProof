@@ -1,4 +1,12 @@
 use super::*;
+#[inline(always)]
+pub(crate) fn replay_decision(same_digest: bool) -> Error {
+    if same_digest {
+        Error::AlreadySettled
+    } else {
+        Error::OrderConflict
+    }
+}
 pub fn pay(
     e: &Env,
     asset: &Address,
@@ -10,11 +18,7 @@ pub fn pay(
     let key = Key::Order(payer.clone(), id.clone());
     let store = e.storage().persistent();
     if let Some(marker) = store.get::<_, Marker>(&key) {
-        return Err(if marker.digest == *digest {
-            Error::AlreadySettled
-        } else {
-            Error::OrderConflict
-        });
+        return Err(replay_decision(marker.digest == *digest));
     }
     store.set(
         &key,

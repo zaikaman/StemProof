@@ -4,9 +4,20 @@
 
 A producer licenses drums, bass and keys in one Stellar checkout. Weeks later, an editor receives two copies of the same mix for different campaigns. The waveforms match. Both receipts show the musicians got paid. **Only one license covers the job.**
 
-StemProof lets the editor check the delivered audio, signed permissions and Stellar settlement against the client’s brief, even offline.
+StemProof checks the delivered audio, signed permissions, brief switch and **PLONK compliance proof** offline.
 
-**[Play the demo](https://stemproof.vercel.app/#listen)** · [Video demo](https://www.youtube.com/watch?v=44S3AZdOjFk) · [How to run](#how-to-run) · [Stellar 2026 features](#stellar-2026-features) · [Testnet evidence](#stellar-testnet-evidence) · [Eight interactive checks](#eight-interactive-checks) · [Market fit](#market-fit)
+**[Play the demo](https://stemproof.vercel.app/#listen)** · [Video demo](https://www.youtube.com/watch?v=44S3AZdOjFk) · [How to run](#how-to-run) · [Privacy cost](#privacy-cost-tradeoff) · [Testnet evidence](#stellar-testnet-evidence) · [Market fit](#market-fit) · [Extended workflows](#extended-workflows)
+
+### Privacy cost tradeoff
+
+Real **Stellar Testnet** fees on [`CBZMR5ON…`](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD), circuit size from `compliance.r1cs` / `plonk.zkey`, and 10-run local medians from `dist/stemproof.exe` (`verify` rebuilds the full WAV mix; `verify-compliance` verifies the `.stpf` proof without PCM).
+
+| Mode | Testnet fee | Overhead vs Spring public | Circuit gates | Offline verify (median) |
+| --- | ---: | ---: | --- | ---: |
+| Spring public (3 payouts) | 72,383 stroops | 1.00× | None | 95.7 ms |
+| Winter public (3 payouts) | 72,535 stroops | 1.00× | None | 97.4 ms |
+| Spring PLONK (1 private) | 167,547 stroops | **2.31×** (+95,164) | 10,531 PLONK (5,324 R1CS, 2^14) | 36.6 ms |
+| Winter PLONK (1 private) | 478,109 stroops | **6.61×** (+405,726) | 10,531 PLONK (5,324 R1CS, 2^14) | 36.7 ms |
 
 [![The Northstar demo with two playable masters and a receipt for three payouts](docs/demo/northstar-listen.png)](https://stemproof.vercel.app/#listen)
 
@@ -63,19 +74,17 @@ Both print `1016e33b6f8bbb11a3b5eea8d326d5e1ec859e564aa65804f1415a08358b5ed5`. T
 
 A Stellar explorer can confirm a transfer. To decide whether a client can use a particular cut, an editor also needs the signed grant, the edit history and the intended campaign. StemProof binds those records to the purchase and checks them against the audio at delivery.
 
-The four [release purchases](#stellar-testnet-evidence) demonstrate public XLM splits and private PLONK compliance. The other capabilities below have separate examples, tests or rehearsals.
+The seven [Testnet purchases](#stellar-testnet-evidence) below exercise public XLM splits, private PLONK compliance, CAP-71 passkey smart-account delegation, CAP-84 muxed USDC routing, and CAP-87 hybrid Ed25519 + ML-DSA-44 grants.
 
-| Capability | What it does for the user | How to verify |
+| Capability | What it does for the user | Verified proof |
 | --- | --- | --- |
-| **PLONK campaign compliance** | Proves that price, permissions and timing satisfy signed terms for a committed brief. Uses BN254 and Poseidon with a public universal setup. | [Two Testnet proofs](#private-campaign-compliance) · [Circuit and key checks](docs/operations/plonk.md) |
-| **Confidential payouts** | An ERC-7984 transfer conceals the amount. A scoped opening lets a reviewer check one payment. Wallets remain visible. | [Token evidence](docs/acceptance/zk-confidential.md) · Try the three view-key checks below |
-| **Hybrid signatures** | A musician can bind an ML-DSA-44 key to a wallet and co-sign a grant with Ed25519 and ML-DSA-44. | [CAP-87 grant checks](docs/acceptance/cap87-pq.md) · **Hybrid grant** |
-| **XLM, USDC and muxed routing** | A shared treasury can verify which routing ID received a payout. A matching base wallet alone is insufficient. | [CAP-84 example](docs/acceptance/usdc-cap84.md) · **USDC treasury** |
-| **Passkey smart accounts** | Campaign owners can cap delegated public spending, restrict checkout destinations and revoke access. Confidential modes are excluded. | [Account policy](docs/acceptance/cap71-smart-account.md) · [Browser test](tests/e2e/smart-account.spec.ts) |
-| **Delegated x402 purchases** | The Supervisor agent can check authority and request human approval when a purchase exceeds its mandate. | [Procurement checks](docs/acceptance/x402-agent-pay.md) · **Delegated purchase** |
-| **CLAP audio matching** | A producer can search by reference sound in a browser worker. The reference stays on device. Metadata search works without the optional model. | [Supervisor workflow](apps/workspace-service/README.md#supervisor) · [Selection tests](apps/studio/src/supervisor/selection.test.ts) |
-| **Checkout recovery** | The buyer can resume an interrupted order using its saved transaction hash and recover the originals without paying twice. | [Restart test](tests/e2e/payment-recovery.spec.ts) · [Recovery procedure](docs/acceptance/gate-a-recovery.md) |
-| **Governed upgrades** | Two signatures authorize an upgrade. A disposable ledger rehearsal checks order and key preservation, refusal and rollback. | [Fleet rehearsal](docs/operations/fleet-upgrades.md) · [Migration tests](contracts/arrangement/src/test_migrate.rs) |
+| **PLONK campaign compliance** | Proves price, permissions and timing satisfy signed terms for a committed brief (BN254 + Poseidon, public universal setup). | [Two Testnet proofs](#private-campaign-compliance) · [Circuit and key checks](docs/operations/plonk.md) |
+| **Confidential payouts** | An ERC-7984 transfer conceals the amount. A scoped opening lets a reviewer check one payment. Wallets remain visible. | [Token evidence](docs/acceptance/zk-confidential.md) · Three view-key checks below |
+| **CAP-71 passkey smart accounts** | Caps delegated public spending, allowlists checkout contracts and revokes delegates via P-256 passkey auth. | [Ledger 6521035](https://stellar.expert/explorer/testnet/tx/62f4a66d70add02dd92965a5b71e8da87f43e42d31a4d60fe4bc132e28ffef7d) · [Account policy](docs/acceptance/cap71-smart-account.md) |
+| **CAP-84 USDC & muxed routing** | Settles single-asset Circle Testnet USDC splits to `W`-address treasury mux IDs; matching base wallet alone fails. | [Ledger 6447218](https://stellar.expert/explorer/testnet/tx/9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028) · [CAP-84 checks](docs/acceptance/usdc-cap84.md) |
+| **CAP-87 hybrid signatures** | Co-signs grants with Ed25519 + ML-DSA-44 via on-chain `register_pq_key` and inline CAP-73 fallback. | [Ledger 6521046](https://stellar.expert/explorer/testnet/tx/e7831cf6968a4b5f7e8d1ad86b05d2a829564b8c5688d22793a4ed3d3e4b1cff) · [CAP-87 checks](docs/acceptance/cap87-pq.md) |
+
+Secondary capabilities (**CLAP**, **x402**, **cue sheets**, **fleet upgrades**, checkout recovery) are listed under [Extended workflows](#extended-workflows).
 
 ### Eight interactive checks
 
@@ -108,14 +117,17 @@ The verifier checks the proof, the certified settlement and the supplied commitm
 
 **Checkout contract** · [CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD](https://stellar.expert/explorer/testnet/contract/CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD)
 
-| Purchase | Testnet transaction | What to inspect |
-| --- | --- | --- |
-| Spring · Master A | [Ledger 6498893](https://stellar.expert/explorer/testnet/tx/00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690) | [One order, three payouts](docs/release/spring-trace.md) totaling 9 Testnet XLM |
-| Winter · Master B | [Ledger 6498858](https://stellar.expert/explorer/testnet/tx/ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f) | A separate [signed order](fixtures/orbit/receipts/b/order.json) for the same audio |
-| Spring · PLONK | [Ledger 6498833](https://stellar.expert/explorer/testnet/tx/e138aa30a8191796eb04e52560f89fa488f56c086d26cd81527f913bbc53d805) | [Redacted receipt](fixtures/orbit/compliance/spring.stpf) and its committed brief |
-| Winter · PLONK | [Ledger 6498824](https://stellar.expert/explorer/testnet/tx/a43e9fa10def3d282a166e96ef0879e642ce25fb271b521edff051cbc9623ef9) | [Second receipt](fixtures/orbit/compliance/winter.stpf) with different public inputs |
+| Purchase | Contract | Testnet transaction | What to inspect |
+| --- | --- | --- | --- |
+| Spring · Master A | `CBZMR5ON…` | [Ledger 6498893](https://stellar.expert/explorer/testnet/tx/00dbcf3bd172e9c1e112bab6970b39ca57338f67445b867865cd961162e0f690) | [One order, three payouts](docs/release/spring-trace.md) totaling 9 Testnet XLM (`72,383` stroops) |
+| Winter · Master B | `CBZMR5ON…` | [Ledger 6498858](https://stellar.expert/explorer/testnet/tx/ad4adb5b3cc099762ba98d93b9d7c1dc38236084961de1ea94fe5156829d508f) | A separate [signed order](fixtures/orbit/receipts/b/order.json) for the same audio (`72,535` stroops) |
+| Spring · PLONK | `CBZMR5ON…` | [Ledger 6498833](https://stellar.expert/explorer/testnet/tx/e138aa30a8191796eb04e52560f89fa488f56c086d26cd81527f913bbc53d805) | [Redacted receipt](fixtures/orbit/compliance/spring.stpf) and committed brief (`167,547` stroops) |
+| Winter · PLONK | `CBZMR5ON…` | [Ledger 6498824](https://stellar.expert/explorer/testnet/tx/a43e9fa10def3d282a166e96ef0879e642ce25fb271b521edff051cbc9623ef9) | [Second receipt](fixtures/orbit/compliance/winter.stpf) with different public inputs (`478,109` stroops) |
+| CAP-71 · Smart-account delegate | `CBZMR5ON…` | [Ledger 6521035](https://stellar.expert/explorer/testnet/tx/62f4a66d70add02dd92965a5b71e8da87f43e42d31a4d60fe4bc132e28ffef7d) | P-256 passkey account [`CASYWBF5…`](https://stellar.expert/explorer/testnet/contract/CASYWBF5PCZOG6IABSOILZEUUASAXCKASEPQEWC66RYKSTG6QOFYBC4W) (`5 XLM` cap, `CBZMR5ON…` allowlisted) spent `2 XLM` (`98,491` stroops); over-cap rejected |
+| CAP-84 · Muxed USDC split | `CD4T5LJ…` | [Ledger 6447218](https://stellar.expert/explorer/testnet/tx/9e96296c22f79d90b21483af2fc980a9744909ce56677b54ad54939af83cc028) | 3 × `0.0010000 USDC` to mux IDs `70001`, `70002`, `70003` (`146,192` stroops, [`v4-assets`](fixtures/receipts/usdc/order.json)) |
+| CAP-87 · Hybrid Ed25519 + ML-DSA-44 | `CBZMR5ON…` | [Ledger 6521046](https://stellar.expert/explorer/testnet/tx/e7831cf6968a4b5f7e8d1ad86b05d2a829564b8c5688d22793a4ed3d3e4b1cff) | 2 × `2 XLM`: slot 0 [`register_pq_key`](https://stellar.expert/explorer/testnet/tx/80aa8124e3420225f5ce843ce2a253e5ff7b0a7e1fceebd91338aa02f8d28708), slot 1 inline CAP-73 fallback (`99,949` stroops) |
 
-Run `pnpm verify:testnet --hosted` online. It reads the deployed executable and key, checks seven transactions including upload, deployment and registration, then checks the backend and both hosted capability endpoints. It sends no payments.
+Run `pnpm verify:testnet --hosted` online. It reads the deployed executable and key, checks all 13 transactions (deployment, registration, Spring/Winter public & PLONK, CAP-71, CAP-84 and CAP-87), then checks the backend and both hosted capability endpoints. It sends no payments.
 
 Verify the deployed contract bytecode against GitHub-signed build provenance from [Attest Contracts](https://github.com/zaikaman/StemProof/actions/workflows/attest-contracts.yml) (available once run on `main`; see [SEP-55 upgrade status](docs/release/deployments.md#verified-build-provenance)):
 
@@ -124,15 +136,11 @@ stellar contract fetch --id CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODU
 gh attestation verify cbzmr5on.wasm --repo zaikaman/StemProof
 ```
 
-[Master A receipt](docs/demo/spring-receipt.png) · [All seven hashes and fees](docs/release/transactions.md) · [Deployment pins](fixtures/trust/v4-deployment.json) · [Fixture checksums](fixtures/orbit/index.json)
+[Master A receipt](docs/demo/spring-receipt.png) · [All 13 hashes and fees](docs/release/transactions.md) · [Deployment pins](fixtures/trust/v4-deployment.json) · [Fixture checksums](fixtures/orbit/index.json)
 
 ## From a musician’s grant to a client delivery
 
 A musician publishes a stem with a payout destination, price and allowed edits. A producer auditions it in [Marketplace](https://stemproof.vercel.app/#marketplace), negotiates any extra rights and builds a mix in [Studio](https://stemproof.vercel.app/#studio). Soroban settles the order atomically. The editor can then check the delivered WAV with the client’s brief and return a readable PDF or machine-readable JSON.
-
-### Score a commercial
-
-[Load a local picture](docs/guides/campaign-workflow.md#score-a-commercial), snap a clip to a scene marker and export the cue sheet. The verifier covers the music WAV. The picture and cue sheet stay outside that verdict.
 
 **When the client asks for six seconds**, compare [Master A](fixtures/orbit/masters/a.wav) with its [authorized cut](fixtures/orbit/masters/recut.wav). Both can pass for Spring. [Approve only the six-second edition](docs/guides/commercial-editions.md#rehearse-the-delivery-matrix-offline) and repeat the review. Now only the cut qualifies, using the original payment.
 
@@ -172,6 +180,18 @@ $trust = @('--policy','fixtures/orbit/trust/policy.json','--validators','fixture
 Expect exit **0** for Spring and **1** for Winter. The second report should contain both `CAMPAIGN_MISMATCH` and `TRANSFERS_MATCH`. Missing evidence returns **2**. Only exit 0 clears a delivery.
 
 See [testing.md](docs/release/testing.md) to run the Rust, Vitest and Playwright suites locally, and [GitHub Actions](https://github.com/zaikaman/StemProof/actions/workflows/verify.yml) for revision-specific CI results, coverage and mutation checks.
+
+## Extended workflows
+
+Optional capabilities outside the core two-mix comparison, brief switch and PLONK compliance proof:
+
+| Workflow | Summary | Docs and tests |
+| --- | --- | --- |
+| **CLAP audio matching** | Reference-sound search in a browser worker (stays on device); metadata search works without the optional model. | [Supervisor workflow](apps/workspace-service/README.md#supervisor) · [Selection tests](apps/studio/src/supervisor/selection.test.ts) |
+| **x402 delegated purchases** | HTTP 402 agent procurement gated by CAP-71 spend limits and explicit human approval. | [Procurement checks](docs/acceptance/x402-agent-pay.md) · **Delegated purchase** |
+| **Commercial cue sheets** | Load a local picture, snap clips to scene markers and export a JSON cue sheet (kept outside WAV verification). | [Score a commercial](docs/guides/campaign-workflow.md#score-a-commercial) |
+| **Governed fleet upgrades** | Two-signature upgrade flow rehearsed on a disposable ledger for order/key preservation, refusal and rollback. | [Fleet rehearsal](docs/operations/fleet-upgrades.md) · [Migration tests](contracts/arrangement/src/test_migrate.rs) |
+| **Checkout recovery** | Resume an interrupted order via its saved transaction hash and recover originals without paying twice. | [Restart test](tests/e2e/payment-recovery.spec.ts) · [Recovery procedure](docs/acceptance/gate-a-recovery.md) |
 
 ## Trust and limits
 

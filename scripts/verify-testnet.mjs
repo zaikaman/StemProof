@@ -274,6 +274,16 @@ async function verifyTransaction(spec) {
       const method = Buffer.concat([xdrWords(15, 11), Buffer.from('checkout_v4'), Buffer.of(0)])
       if (records.length !== 1 || !args?.[0]?.equals(id) || !args[1]?.equals(method) ||
           !args[5]?.equals(xdrWords(3, spec.mode))) throw Error('Wrong Testnet checkout or mode')
+      if (spec.payerContract) {
+        const payer = Buffer.concat([xdrWords(18, 1), decodeContractId(spec.payerContract)])
+        if (!args[2]?.equals(payer)) throw Error('Wrong smart-account payer')
+      }
+      if (spec.inlinePqKeyCount !== undefined) {
+        const expectedPrefix = xdrWords(16, 1, spec.inlinePqKeyCount, 13, 1312)
+        if (args[7]?.length !== 20 + spec.inlinePqKeyCount * 1312 ||
+            !args[7].subarray(0, 20).equals(expectedPrefix))
+          throw Error('Unexpected inline ML-DSA-44 key payload')
+      }
       if (spec.mode === 2) {
         // Studio regenerates a randomized proof for the redacted handoff.
         // The key, context and all nine public signals must be identical.
@@ -378,6 +388,52 @@ async function main() {
       { ...privateTx, checkout: d.checkout, mode: 2, vk: d.zkVkHash, receipt, payouts: [] },
     )
   }
+  const usdcOrder = readJson('fixtures/receipts/usdc/order.json')
+  const p26 = readJson('fixtures/trust/protocol-2026.json')
+  const byName = new Map(p26.transactions.map((t) => [t.name, t]))
+  const tx71Deploy = byName.get('CAP-71 smart-account deploy')
+  const tx71Add = byName.get('CAP-71 passkey add_delegate')
+  const tx71Checkout = byName.get('CAP-71 delegated checkout')
+  const tx84 = byName.get('CAP-84 muxed USDC split')
+  const tx87Reg = byName.get('CAP-87 register_pq_key')
+  const tx87Checkout = byName.get('CAP-87 hybrid checkout')
+  transactions.push(
+    { name: tx71Deploy.name, hash: tx71Deploy.hash, ledger: tx71Deploy.ledger, fee: tx71Deploy.fee },
+    { name: tx71Add.name, hash: tx71Add.hash, ledger: tx71Add.ledger, fee: tx71Add.fee },
+    {
+      name: tx71Checkout.name,
+      hash: tx71Checkout.hash,
+      ledger: tx71Checkout.ledger,
+      fee: tx71Checkout.fee,
+      checkout: tx71Checkout.contract,
+      mode: 0,
+      payerContract: p26.smartAccount.contract,
+      payouts: [{ asset: 'native', to: p26.cap71Payee, stroops: 20_000_000n }],
+    },
+    {
+      name: tx84.name,
+      hash: usdcOrder.txHash,
+      ledger: usdcOrder.ledger,
+      fee: tx84.fee,
+      checkout: usdcOrder.purchase.checkout,
+      mode: 0,
+      payouts: orderPayouts(usdcOrder).map((p) => ({ ...p, assetCode: 'USDC', to: usdcOrder.purchase.checkout })),
+    },
+    { name: tx87Reg.name, hash: tx87Reg.hash, ledger: tx87Reg.ledger, fee: tx87Reg.fee },
+    {
+      name: tx87Checkout.name,
+      hash: tx87Checkout.hash,
+      ledger: tx87Checkout.ledger,
+      fee: tx87Checkout.fee,
+      checkout: tx87Checkout.contract,
+      mode: 0,
+      inlinePqKeyCount: 1,
+      payouts: [
+        { asset: 'native', to: p26.cap87RegisteredPayee, stroops: 20_000_000n },
+        { asset: 'native', to: p26.cap87InlinePayee, stroops: 20_000_000n },
+      ],
+    },
+  )
   const results = await Promise.all([
     verifyV4Contract(d),
     ...transactions.map(verifyTransaction),

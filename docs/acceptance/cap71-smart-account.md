@@ -1,6 +1,14 @@
 # Campaign smart accounts on Stellar Testnet
 
-Use the [current checkout](../release/deployments.md) for the delegate allowlist. The [browser checks](../../tests/e2e/smart-account.spec.ts) cover enrollment and authorization. The submission payments use operator-controlled wallets.
+Use the [current checkout](../release/deployments.md) for the delegate allowlist. The [browser checks](../../tests/e2e/smart-account.spec.ts) cover enrollment and authorization. The submission payments use operator-controlled or disposable Testnet wallets.
+
+## Verified Testnet transaction
+
+- **Checkout contract (allowlisted):** `CBZMR5ONXSVB4O6SNVRFIQ65QFUFVJ5HDYJSGN24SNCDZWTUUODUHMSD`
+- **Smart account:** `CASYWBF5PCZOG6IABSOILZEUUASAXCKASEPQEWC66RYKSTG6QOFYBC4W` (WASM `c3887ef41ebb17d513fd427a644f46c6d254ab4de996bbaa8e9c8770023be475`, deployed ledger `6521030`, tx [`2f1ff51d…`](https://stellar.expert/explorer/testnet/tx/2f1ff51d033081531e30bb0eced17c2e908aa72606d131694f5da6ecd7da1fc3), fee `156,176` stroops)
+- **Passkey delegate registration (`add_delegate`):** ledger `6521034`, tx [`4a889c71…`](https://stellar.expert/explorer/testnet/tx/4a889c71e0cf32f3bbce57cb41f6ed79298c2c2fc0b525bfc0494fda26b1a02d), fee `120,407` stroops (`secp256r1` WebAuthn assertion; account cap `5 XLM`, max/order `3 XLM`; delegate cap `4 XLM`, max/order `3 XLM`)
+- **Delegated `checkout_v4`:** ledger `6521035`, tx [`62f4a66d…`](https://stellar.expert/explorer/testnet/tx/62f4a66d70add02dd92965a5b71e8da87f43e42d31a4d60fe4bc132e28ffef7d), fee `98,491` stroops (`2.0000000 XLM` transfer; on-chain readback confirms `allowedCheckout: true`, `accountSpent: 2 XLM / 5 XLM`, `delegateSpent: 2 XLM / 4 XLM`, `nonce: 1`; follow-up `2.5 XLM` order rejected in auth simulation with `HostError: Error(Auth, InvalidAction)`)
+- **Prior `v4-sa` rehearsal:** ledger `6452728`, tx [`c057b85d…`](https://stellar.expert/explorer/testnet/tx/c057b85d185a064380f1dd2c9d5f1150773912dd9068a20bb91b1c69bcc943e7) on `CDEJU4UD…` (`fixtures/receipts/x402-testnet.json`).
 
 ## Account policy and enrollment
 

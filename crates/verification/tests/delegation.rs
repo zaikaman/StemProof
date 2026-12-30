@@ -709,7 +709,23 @@ fn verify_auth_entry_and_extract_delegate_reject_malformed_inputs() {
     }
     assert_eq!(extract_delegate_pubkey(&no_pk_del), None);
 
-    // Delegate cap overflow & exceeding max_per_order
+    // Delegate cap overflow, non-positive spend, and exceeding max_per_order
+    assert_eq!(
+        stemproof_verification::delegation::check_budget_bounds(true, true, 10, 20, 0, 0, 100, 100),
+        Err("DELEGATION_CAP_EXCEEDED")
+    );
+    assert_eq!(
+        stemproof_verification::delegation::check_budget_bounds(
+            true, true, 10, 20, -1, 0, 100, 100
+        ),
+        Err("DELEGATION_CAP_EXCEEDED")
+    );
+    assert_eq!(
+        stemproof_verification::delegation::check_budget_bounds(
+            true, true, 10, 20, 10, -1, 100, 100
+        ),
+        Err("DELEGATION_CAP_EXCEEDED")
+    );
     let tight_policy = DelegationPolicy {
         active: true,
         expires_at: 1_700_050_000,

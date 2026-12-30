@@ -63,3 +63,5 @@ mod test_generated {
     const MAX: usize = 3;
     include!("../../checkout/src/test_generated.rs");
 }
+#[cfg(kani)]
+mod kani_proofs;

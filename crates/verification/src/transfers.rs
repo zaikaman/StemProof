@@ -112,6 +112,21 @@ pub fn expected_for<I: stemproof_package::grant::OrderItems>(
     ));
     events
 }
+pub fn check_route(
+    actual_contract: Option<[u8; 32]>,
+    expected_contract: Option<[u8; 32]>,
+    payee_mux: Option<u64>,
+    declared_mux_id: Option<u64>,
+    body_matches: bool,
+) -> Result<(), &'static str> {
+    if actual_contract != expected_contract {
+        return Err("ASSET_MISMATCH");
+    }
+    if payee_mux != declared_mux_id || (payee_mux.is_some() && !body_matches) {
+        return Err("MUXED_PAYEE_MISMATCH");
+    }
+    Ok(())
+}
 pub fn check<I: stemproof_package::grant::OrderItems>(
     p: &Purchase<I>,
     events: &[ContractEvent],
@@ -132,14 +147,13 @@ pub fn check_for<I: stemproof_package::grant::OrderItems>(
             .filter(|x| x.payee != p.payer)
             .zip(events.iter().zip(&wanted))
         {
-            if actual.contract_id != expected.contract_id {
-                return Err("ASSET_MISMATCH");
-            }
-            if x.payee.1 != x.payee_mux_id.map(|v| v.0)
-                || (x.payee.1.is_some() && actual.body != expected.body)
-            {
-                return Err("MUXED_PAYEE_MISMATCH");
-            }
+            check_route(
+                actual.contract_id.as_ref().map(|c| c.0.0),
+                expected.contract_id.as_ref().map(|c| c.0.0),
+                x.payee.1,
+                x.payee_mux_id.map(|v| v.0),
+                actual.body == expected.body,
+            )?;
         }
     }
     if events != wanted {

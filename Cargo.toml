@@ -11,6 +11,9 @@ rust-version = "1.93"
 version = "0.1.0"
 publish = false
 
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
 [profile.release]
 overflow-checks = true
 panic = "abort"
@@ -21,6 +24,16 @@ opt-level = "z"
 [profile.contract-tests]
 inherits = "test"
 debug = 0
+
+# Keep crypto and Soroban test-host deps fast when running 256-case proptests.
+[profile.test.package.ed25519-dalek]
+opt-level = 2
+
+[profile.test.package.curve25519-dalek]
+opt-level = 2
+
+[profile.test.package.soroban-env-host]
+opt-level = 2
 
 # Keep repeated mutant test executions fast without changing coverage or release builds.
 [profile.mutants]

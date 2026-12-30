@@ -4,6 +4,8 @@ pub mod digest;
 pub mod edition;
 pub mod evidence;
 pub mod grant;
+#[cfg(kani)]
+mod kani_proofs;
 pub mod limits;
 pub mod listening;
 pub mod manifest;

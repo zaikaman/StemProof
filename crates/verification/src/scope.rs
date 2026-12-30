@@ -46,6 +46,40 @@ pub(crate) fn check_signed(
     )
 }
 
+pub const SCOPE_CAMPAIGN_MISMATCH: u8 = 1;
+pub const SCOPE_RECIPIENT_MISMATCH: u8 = 2;
+pub const SCOPE_USE_MISMATCH: u8 = 4;
+pub const SCOPE_OUT_OF_SCOPE: u8 = 8;
+
+#[allow(clippy::too_many_arguments)]
+pub fn brief_scope_mismatch_mask(
+    grant_campaign: [u8; 32],
+    grant_recipient: [u8; 32],
+    grant_use_code: u8,
+    valid_from: u64,
+    valid_until: u64,
+    brief_campaign: [u8; 32],
+    brief_recipient: [u8; 32],
+    brief_use_code: u8,
+    use_at: u64,
+    listening: bool,
+) -> u8 {
+    let mut mask = 0u8;
+    if brief_campaign != grant_campaign {
+        mask |= SCOPE_CAMPAIGN_MISMATCH;
+    }
+    if !listening && brief_recipient != grant_recipient {
+        mask |= SCOPE_RECIPIENT_MISMATCH;
+    }
+    if brief_use_code != grant_use_code {
+        mask |= SCOPE_USE_MISMATCH;
+    }
+    if !(valid_from..valid_until).contains(&use_at) {
+        mask |= SCOPE_OUT_OF_SCOPE;
+    }
+    mask
+}
+
 pub(crate) fn evaluate(
     m: &Manifest,
     brief: Option<&Brief>,
@@ -119,28 +153,40 @@ pub(crate) fn evaluate(
             );
         }
         let Some(b) = brief else { continue };
-        if b.campaign_id != g.campaign_id {
+        let mask = brief_scope_mismatch_mask(
+            g.campaign_id.0,
+            g.recipient_id.0,
+            g.use_code,
+            g.valid_from.0,
+            g.valid_until.0,
+            b.campaign_id.0,
+            b.recipient_id.0,
+            b.use_code,
+            b.use_at.0,
+            mode == Delivery::Listening,
+        );
+        if mask & SCOPE_CAMPAIGN_MISMATCH != 0 {
             rows.push(
                 fail("CAMPAIGN_MISMATCH")
                     .detail("Select the edition licensed for the requested campaign.")
                     .values(b.campaign_id, g.campaign_id),
             );
         }
-        if mode != Delivery::Listening && b.recipient_id != g.recipient_id {
+        if mask & SCOPE_RECIPIENT_MISMATCH != 0 {
             rows.push(
                 fail("RECIPIENT_MISMATCH")
                     .detail("Source handoff is limited to the recipient named in the grant.")
                     .values(b.recipient_id, g.recipient_id),
             );
         }
-        if b.use_code != g.use_code {
+        if mask & SCOPE_USE_MISMATCH != 0 {
             rows.push(
                 fail("USE_MISMATCH")
                     .detail("The requested use differs from the grant.")
                     .values(b.use_code, g.use_code),
             );
         }
-        if !(g.valid_from.0..g.valid_until.0).contains(&b.use_at.0) {
+        if mask & SCOPE_OUT_OF_SCOPE != 0 {
             rows.push(
                 fail("OUT_OF_SCOPE")
                     .detail("Use must be on or after the start and before the end of this grant.")

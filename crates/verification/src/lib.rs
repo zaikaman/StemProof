@@ -12,6 +12,8 @@ pub mod delivery;
 pub mod envelope;
 pub mod findings;
 pub mod identity;
+#[cfg(kani)]
+mod kani_proofs;
 pub mod multitrack;
 pub mod permissions;
 pub mod policy;

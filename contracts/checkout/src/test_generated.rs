@@ -7,7 +7,12 @@ use soroban_sdk::{
 use std::collections::BTreeMap;
 
 fn exercise(rows: &[(u8, u64)], seed: [u8; 32], measure: bool) {
-    let f = test::fixture(0);
+    let mut f = test::fixture(0);
+    if !measure {
+        f.e.set_config(soroban_sdk::testutils::EnvTestConfig {
+            capture_snapshot_at_drop: false,
+        });
+    }
     let e = &f.e;
     let oid = BytesN::from_array(e, &seed);
     let mut items = Vec::new(e);
@@ -144,7 +149,7 @@ fn exercise(rows: &[(u8, u64)], seed: [u8; 32], measure: bool) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(8))]
+    #![proptest_config(ProptestConfig::with_cases(256))]
     #[test]
     fn generated_settlement(seed in any::<[u8;32]>(), rows in prop::collection::vec((0u8..=4,1u64..=1_000_000_000),MIN..=MAX)){
         let mut rows=rows;

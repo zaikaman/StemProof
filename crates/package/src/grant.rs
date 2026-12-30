@@ -68,6 +68,57 @@ impl OrderItems for Vec<Item> {
 }
 pub const MAX_LICENSES: usize = 16;
 pub type LicenseOrder = Purchase<Vec<Item>>;
+#[allow(clippy::too_many_arguments)]
+pub fn validate_item_terms_bounds(
+    self_owned: bool,
+    min_price: u64,
+    price: u64,
+    allowed_flags: u16,
+    granted_flags: u16,
+    use_code: u8,
+    valid_from: u64,
+    valid_until: u64,
+    payee_is_musician: bool,
+    multi: bool,
+) -> Result<(), &'static str> {
+    if (self_owned && price != 0)
+        || (!self_owned && (min_price == 0 || price < min_price))
+        || allowed_flags > if multi { 2047 } else { 255 }
+        || (allowed_flags & 1024 != 0
+            && (self_owned
+                || price != min_price
+                || granted_flags != (allowed_flags & 1023)
+                || !payee_is_musician))
+        || granted_flags & !allowed_flags != 0
+        || use_code != 1
+        || valid_from >= valid_until
+    {
+        return Err("INVALID_ITEMS");
+    }
+    Ok(())
+}
+
+pub fn accumulate_payout(
+    total: u64,
+    paid_count: u8,
+    self_owned: bool,
+    price: u64,
+) -> Result<(u64, u8), &'static str> {
+    if self_owned {
+        return Ok((total, paid_count));
+    }
+    let next_count = paid_count.checked_add(1).ok_or("INVALID_ITEMS")?;
+    let next_total = total.checked_add(price).ok_or("PRICE_OVERFLOW")?;
+    Ok((next_total, next_count))
+}
+
+pub fn finalize_payouts(paid_count: u8, total: u64) -> Result<(), &'static str> {
+    if paid_count == 0 || total == 0 {
+        return Err("INVALID_ITEMS");
+    }
+    Ok(())
+}
+
 pub fn public<I: OrderItems>(p: &Purchase<I>) -> Result<(), &'static str> {
     if !I::MULTI && p.asset.is_some() {
         return Err("ASSET_MISMATCH");
@@ -96,17 +147,6 @@ pub fn public<I: OrderItems>(p: &Purchase<I>) -> Result<(), &'static str> {
         }
         let self_owned = x.payee == p.payer;
         if x.slot as usize != i
-            || (self_owned && x.price.0 != 0)
-            || (!self_owned && (x.min_price.0 == 0 || x.price.0 < x.min_price.0))
-            || x.allowed_flags > if I::MULTI { 2047 } else { 255 }
-            || (x.allowed_flags & 1024 != 0
-                && (self_owned
-                    || x.price != x.min_price
-                    || x.granted_flags != (x.allowed_flags & 1023)
-                    || x.payee.0 != x.musician.0))
-            || x.granted_flags & !x.allowed_flags != 0
-            || x.use_code != 1
-            || x.valid_from.0 >= x.valid_until.0
             || items[..i].iter().any(|y| {
                 x.source == y.source
                     || (!(I::MULTI || self_owned && y.payee == p.payer)
@@ -115,15 +155,21 @@ pub fn public<I: OrderItems>(p: &Purchase<I>) -> Result<(), &'static str> {
         {
             return Err("INVALID_ITEMS");
         }
-        if !self_owned {
-            paid_count += 1;
-            total = total.checked_add(x.price.0).ok_or("PRICE_OVERFLOW")?;
-        }
+        validate_item_terms_bounds(
+            self_owned,
+            x.min_price.0,
+            x.price.0,
+            x.allowed_flags,
+            x.granted_flags,
+            x.use_code,
+            x.valid_from.0,
+            x.valid_until.0,
+            x.payee.0 == x.musician.0,
+            I::MULTI,
+        )?;
+        (total, paid_count) = accumulate_payout(total, paid_count, self_owned, x.price.0)?;
     }
-    if paid_count == 0 || total == 0 {
-        return Err("INVALID_ITEMS");
-    }
-    Ok(())
+    finalize_payouts(paid_count, total)
 }
 pub fn validate(p: &Purchase, terms: &[Terms; 3]) -> Result<(), &'static str> {
     public(p)?;

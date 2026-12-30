@@ -43,6 +43,8 @@
     "test:replay": "pwsh -NoProfile -File scripts/test.ps1 -Suite replay",
     "test:browser": "pwsh -NoProfile -File scripts/test.ps1 -Suite browser",
     "test:testnet": "pwsh -NoProfile -File scripts/test.ps1 -Suite testnet",
+    "verify:docs": "node scripts/verify-doc-claims.mjs --check",
+    "verify:kani": "node scripts/verify-kani-mutations.mjs",
     "verify:testnet": "node scripts/verify-testnet.mjs"
   },
   "devDependencies": {
