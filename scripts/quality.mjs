@@ -138,7 +138,7 @@ function value(cmd) {
 }
 const suite = 'pwsh -NoProfile -File scripts/test.ps1 -Suite '
 
-function runRustChecks() {
+function runRustChecks({ skipCosts = false } = {}) {
   let contracts = invariants('')
   const rustTests = command('Rust tests', suite + 'cargo -Coverage', (row, log) => {
     contracts = invariants(log)
@@ -202,7 +202,9 @@ function runRustChecks() {
     row.summary = contracts.filter(c => c.status === 'passed').length + '/' + contracts.length + ' settlement, rollback and replay checks'
   })
   write('contract-invariants', contracts)
-  command('Checkout host estimates', 'node scripts/checkout-costs.mjs', null, { needs: rustTests })
+  if (!skipCosts) {
+    command('Checkout host estimates', 'node scripts/checkout-costs.mjs', null, { needs: rustTests })
+  }
   return contracts
 }
 
@@ -275,7 +277,7 @@ if (rustCi) {
   })
   command('Rust formatting', 'cargo fmt --all -- --check')
   command('Clippy', 'cargo clippy --offline --locked --workspace --all-targets -- -D warnings')
-  runRustChecks()
+  runRustChecks({ skipCosts: process.env.STEMPROOF_SKIP_COSTS === '1' })
   report.finished = new Date().toISOString()
   report.status = requiredPassed(checks) ? 'passed' : 'failed'
   write('rust-partial', { commit: value('git rev-parse HEAD'), started: report.started, finished: report.finished, tools: manifest.tools, checks, status: report.status })

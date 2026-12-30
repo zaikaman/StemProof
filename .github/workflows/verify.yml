@@ -407,8 +407,17 @@ jobs:
         with:
           name: repro-wasm-generated
           path: generated
+      - name: Restore Playwright headless shell
+        id: pw-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~\AppData\Local\ms-playwright
+          key: playwright-windows-shell-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install locked pnpm dependencies
         run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Install offline browser test runtime
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --only-shell chromium
       - name: Rebuild SDK, web, and offline artifacts cleanly
         run: |
           $ErrorActionPreference = 'Stop'
@@ -855,6 +864,7 @@ jobs:
         env:
           CARGO_NET_OFFLINE: 'true'
           CARGO_PROFILE_RELEASE_LTO: 'false'
+          STEMPROOF_SKIP_COSTS: '1'
         run: node scripts/quality.mjs --rust-ci
       - name: Upload Rust quality partial
         if: always()
@@ -1105,6 +1115,45 @@ jobs:
         run: |
           ./scripts/migrate-fleet.ps1 -PrepareHistory
           ./scripts/migrate-fleet.ps1 -DryRun
+      - name: Measure checkout host resource estimates
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          node scripts/checkout-costs.mjs
+          $exit = $LASTEXITCODE
+          $ms = [int]$sw.ElapsedMilliseconds
+          $env:COST_EXIT = "$exit"
+          $env:COST_MS = "$ms"
+          node --input-type=module -e "
+            import { mkdirSync, writeFileSync } from 'node:fs';
+            const exit = Number(process.env.COST_EXIT);
+            const row = {
+              name: 'Checkout host estimates',
+              command: 'node scripts/checkout-costs.mjs',
+              required: true,
+              exit,
+              ms: Number(process.env.COST_MS),
+              status: exit === 0 ? 'passed' : 'failed',
+              summary: 'Exit ' + exit,
+            };
+            mkdirSync('dist/quality', { recursive: true });
+            writeFileSync('dist/quality/checkout-costs-partial.json', JSON.stringify({ checks: [row] }, null, 2) + '\n');
+            if (exit !== 0) process.exitCode = 1;
+          "
+      - name: Upload checkout costs partial
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: checkout-costs-partial
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: warn
+          path: |
+            dist/quality/checkout-costs.json
+            dist/quality/checkout-costs-partial.json
 
   judge-demo:
     if: github.ref == 'refs/heads/main'
@@ -1450,12 +1499,14 @@ jobs:
         include:
           - { id: checkout-0, package: stemproof-checkout, shard: '0/2', save_tools: true, save_cargo: true, cache_key: linux-mutants-v3-checkout }
           - { id: checkout-1, package: stemproof-checkout, shard: '1/2', cache_key: linux-mutants-v3-checkout }
-          - { id: arrangement-0, package: stemproof-arrangement-checkout, shard: '0/6', save_cargo: true, cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-1, package: stemproof-arrangement-checkout, shard: '1/6', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-2, package: stemproof-arrangement-checkout, shard: '2/6', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-3, package: stemproof-arrangement-checkout, shard: '3/6', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-4, package: stemproof-arrangement-checkout, shard: '4/6', cache_key: linux-mutants-v3-arrangement }
-          - { id: arrangement-5, package: stemproof-arrangement-checkout, shard: '5/6', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-0, package: stemproof-arrangement-checkout, shard: '0/8', save_cargo: true, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-1, package: stemproof-arrangement-checkout, shard: '1/8', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-2, package: stemproof-arrangement-checkout, shard: '2/8', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-3, package: stemproof-arrangement-checkout, shard: '3/8', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-4, package: stemproof-arrangement-checkout, shard: '4/8', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-5, package: stemproof-arrangement-checkout, shard: '5/8', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-6, package: stemproof-arrangement-checkout, shard: '6/8', cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-7, package: stemproof-arrangement-checkout, shard: '7/8', cache_key: linux-mutants-v3-arrangement }
           - { id: policy-0, package: stemproof-verification, shard: '0/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification, save_cargo: true }
           - { id: policy-1, package: stemproof-verification, shard: '1/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: policy-2, package: stemproof-verification, shard: '2/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
@@ -1959,7 +2010,7 @@ jobs:
           if (Test-Path target/partials/windows-quality-partial) {
             Copy-Item target/partials/windows-quality-partial/* dist -Recurse -Force
           }
-          foreach ($name in 'rust-quality', 'reproduce-cli', 'reproduce-wasm-web', 'reproduce-contracts', 'security', 'compiled-contracts') {
+          foreach ($name in 'rust-quality', 'reproduce-cli', 'reproduce-wasm-web', 'reproduce-contracts', 'security', 'compiled-contracts', 'checkout-costs') {
             $partial = "target/partials/$name-partial"
             if (Test-Path $partial) { Copy-Item "$partial/*" dist/quality -Recurse -Force }
           }

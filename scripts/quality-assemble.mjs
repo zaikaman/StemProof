@@ -203,6 +203,7 @@ export function assembleQualityReport(root = process.cwd(), { coverageThresholds
   const rustPartial = maybeReadJson(join(output, 'rust-partial.json'))
   const securityPartial = maybeReadJson(join(output, 'security-partial.json'))
   const compiledPartial = maybeReadJson(join(output, 'compiled-contracts-partial.json'))
+  const costsPartial = maybeReadJson(join(output, 'checkout-costs-partial.json'))
   const reproCli = maybeReadJson(join(output, 'reproduce-cli-partial.json'))
   const reproWasmWeb = maybeReadJson(join(output, 'reproduce-wasm-web-partial.json'))
   const reproContracts = maybeReadJson(join(output, 'reproduce-contracts-partial.json'))
@@ -211,7 +212,7 @@ export function assembleQualityReport(root = process.cwd(), { coverageThresholds
   const matrixData = maybeReadJson(join(output, 'verification-matrix.json')) ?? { status: 'unavailable', cases: [] }
 
   const byName = new Map()
-  for (const row of [...(winPartial?.checks ?? []), ...(rustPartial?.checks ?? []), ...(securityPartial?.checks ?? []), ...(compiledPartial?.checks ?? [])]) {
+  for (const row of [...(winPartial?.checks ?? []), ...(rustPartial?.checks ?? []), ...(securityPartial?.checks ?? []), ...(compiledPartial?.checks ?? []), ...(costsPartial?.checks ?? [])]) {
     if (row.name === 'Tool versions' && byName.has('Tool versions')) continue
     byName.set(row.name, row)
   }
