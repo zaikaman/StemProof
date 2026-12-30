@@ -147,10 +147,8 @@ function parseRustTests(row, log) {
   const contracts = invariants(log)
   const cargoCount = result => [...log.matchAll(new RegExp('^test .+ \\.\\.\\. ' + result + '\\r?$', 'gm'))].length
   const nextestCount = result => [...log.matchAll(new RegExp('^\\s*' + result + '\\s+\\[\\s*[\\d.]+s\\](?:\\s+\\(\\s*\\d+\\/\\d+\\))?\\s+\\S+\\s+\\S+\\s*$', 'gm'))].length
-  const cargoPassed = cargoCount('ok')
-  const cargoFailed = cargoCount('FAILED')
-  row.passed = cargoPassed || nextestCount('PASS')
-  row.failed = cargoFailed || nextestCount('(?:FAIL|TIMEOUT|LEAK)')
+  row.passed = cargoCount('ok') + nextestCount('PASS')
+  row.failed = cargoCount('FAILED') + nextestCount('(?:FAIL|TIMEOUT|LEAK)')
   row.summary = row.passed + ' passed, ' + row.failed + ' failed'
   if (row.failed) row.status = 'failed'
   else if (row.exit === 0 && !row.passed) row.status = 'unavailable'
