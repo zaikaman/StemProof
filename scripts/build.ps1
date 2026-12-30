@@ -12,13 +12,17 @@ function Start-BuildTrack([string]$Name, [string]$Command) {
     Set-Content -LiteralPath $scriptPath -Value "`$ErrorActionPreference = 'Stop'`n`$PSNativeCommandUseErrorActionPreference = `$true`n$Command" -Encoding utf8NoBOM
     $out = Join-Path $logDir "$Name.out.log"
     $err = Join-Path $logDir "$Name.err.log"
+    $sw = [Diagnostics.Stopwatch]::StartNew()
     $proc = Start-Process pwsh -ArgumentList @('-NoProfile', '-File', $scriptPath) -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
-    return @{ Name = $Name; Process = $proc; Out = $out; Err = $err }
+    return @{ Name = $Name; Process = $proc; Out = $out; Err = $err; Stopwatch = $sw }
 }
 function Wait-BuildTracks([hashtable[]]$Items) {
     $failed = @()
     foreach ($item in $Items) {
         $item.Process.WaitForExit()
+        $item.Stopwatch.Stop()
+        $elapsed = [Math]::Round($item.Stopwatch.Elapsed.TotalSeconds, 1)
+        Write-Host "[$($item.Name)] finished in ${elapsed}s (exit $($item.Process.ExitCode))"
         if (Test-Path -LiteralPath $item.Out) {
             $text = Get-Content -LiteralPath $item.Out -Raw
             if ($text) { Write-Host "[$($item.Name)]`n$($text.TrimEnd())" }
@@ -36,7 +40,8 @@ function Wait-BuildTracks([hashtable[]]$Items) {
 
 $bindingsTrack = Start-BuildTrack 'bindings' './scripts/build-bindings.ps1'
 $contractsTrack = Start-BuildTrack 'contracts' @'
-./scripts/build-contract.ps1 -Check -SkipTypecheck
+$extra = if ($env:STEMPROOF_SPLIT_CI -eq '1') { @('-SkipSmartAccount') } else { @() }
+./scripts/build-contract.ps1 -Check -SkipTypecheck @extra
 $wasm = 'target/wasm32v1-none/release/stemproof_checkout.wasm'
 $profile = node --input-type=module -e "import {TESTNET_IDENTITY} from './packages/stellar/src/identity.ts'; console.log(JSON.stringify(TESTNET_IDENTITY))" | ConvertFrom-Json
 if ((Get-FileHash $wasm).Hash -ne $profile.deploymentWasmHash) { throw 'Deployment hash mismatch' }
