@@ -6,7 +6,7 @@ A producer licenses drums, bass and keys in one Stellar checkout. Weeks later, a
 
 StemProof lets the editor check the delivered audio, signed permissions and Stellar settlement against the client’s brief, even offline.
 
-**[Play the demo](https://stemproof.vercel.app/#listen)** · [Video demo](https://www.youtube.com/watch?v=44S3AZdOjFk) · [How to run](#how-to-run) · [Stellar 2026 features](#stellar-2026-features) · [Testnet evidence](#stellar-testnet-evidence) · [Eight interactive checks](#eight-interactive-checks)
+**[Play the demo](https://stemproof.vercel.app/#listen)** · [Video demo](https://www.youtube.com/watch?v=44S3AZdOjFk) · [How to run](#how-to-run) · [Stellar 2026 features](#stellar-2026-features) · [Testnet evidence](#stellar-testnet-evidence) · [Eight interactive checks](#eight-interactive-checks) · [Market fit](#market-fit)
 
 [![The Northstar demo with two playable masters and a receipt for three payouts](docs/demo/northstar-listen.png)](https://stemproof.vercel.app/#listen)
 
@@ -128,6 +128,19 @@ A musician publishes a stem with a payout destination, price and allowed edits. 
 [Load a local picture](docs/guides/campaign-workflow.md#score-a-commercial), snap a clip to a scene marker and export the cue sheet. The verifier covers the music WAV. The picture and cue sheet stay outside that verdict.
 
 **When the client asks for six seconds**, compare [Master A](fixtures/orbit/masters/a.wav) with its [authorized cut](fixtures/orbit/masters/recut.wav). Both can pass for Spring. [Approve only the six-second edition](docs/guides/commercial-editions.md#rehearse-the-delivery-matrix-offline) and repeat the review. Now only the cut qualifies, using the original payment.
+
+## Market fit
+
+The commercial wedge is **pre-delivery intake for post-production houses, boutique ad agencies and editors** shipping multi-cut campaigns (15-second masters, 6-second bumpers, seasonal or regional versions) into broadcaster, E&O and platform review gates. Public statutes, court records and standard intake rules show why checking a payment receipt or audio waveform alone leaves a documented gap:
+
+| Documented risk or requirement | Public source | StemProof delivery check | Outside StemProof |
+| --- | --- | --- | --- |
+| Statutory damages of USD 750–30,000 per work, up to USD 150,000 if willful (registration rules apply); separate composition and sound-recording copyrights | [17 U.S.C. § 504(c)](https://www.law.cornell.edu/uscode/text/17/504), [17 U.S.C. § 412](https://www.law.cornell.edu/uscode/text/17/412), [U.S. Copyright Office Circular 56A](https://www.copyright.gov/circs/circ56a.pdf) | Binds signed recording grants (edit flags, campaign scope, UTC window) and settlement proofs to the delivered PCM WAV so a valid payment cannot clear the wrong brief or cut | Legal copyright ownership, composition/sample clearance and attorney opinions |
+| Handoff and platform-scope errors: an intermediary's remix did not authorize commercial promo use (USD 1.7M jury verdict: USD 1.2M willful copyright, USD 500K Lanham Act); consumer platform music terms did not clear brand promos (partial summary judgment July 2022, later routed into Chapter 11 bankruptcy) | [*Beastie Boys v. Monster Energy Co.*](https://digitalcommons.law.scu.edu/historical/552) (No. 1:12-cv-06065, S.D.N.Y. 2013 record; `66 F. Supp. 3d 424`, 2014); [*UMG Recordings, Inc. v. Vital Pharmaceuticals, Inc.*](https://www.govinfo.gov/app/details/USCOURTS-flsd-0_21-cv-60914) (No. 0:21-cv-60914, S.D. Fla.) | Flags `CAMPAIGN_MISMATCH`, edition mismatches, restricted edits and single-sample audio changes offline before handoff, even when both payments settled | Policing live social/influencer posts or clearing mainstream commercial catalogs |
+| Manual dispute and ad-monitoring friction: *"YouTube doesn’t know what content was properly licensed"* with a 30-day claimant window; 5+ minute infomercials use RapidCue cue sheets, while shorter commercials rely on third-party monitoring (MediaRadar, formerly Vivvix) and quarterly Advertisement Claims (e.g., Apr–Jun 2026 due Aug 14, 2026; Oct–Dec 2026 due Feb 12, 2027) | [YouTube Help: Dispute a copyright claim](https://support.google.com/youtube/answer/2797454?hl=en), [ASCAP Cue Sheet Corner](https://www.ascap.com/help/royalties-and-payment/cue-sheets), [RapidCue](https://www.rapidcue.com/), [ASCAP Music in Advertisements](https://www.ascap.com/help/royalties-and-payment/payment/musicinadvertisements) | Exports portable PDF/JSON evidence tied to the exact WAV (and `.stpf` sidecar when re-encoding strips embedded `stpf` chunks) so editors and clients verify scope before upload or air | Filing PRO cue sheets or Advertisement Claims; automatic Content ID whitelisting |
+| Broadcaster clearance and E&O gates: productions must budget for *"third-party clearances (including music clearances)"* and *"errors and omissions insurance"*, and *"provide a music cue sheet for your production to these collective societies"* (SOCAN or Re:Sound) | [CBC Business & Rights](https://www.cbc.ca/businessandrights/production-information/business-basics) | Acts as a pre-delivery intake gate (`stemproof-verify` CLI/GitHub Action in [docs/INTEGRATE.md](docs/INTEGRATE.md), standalone offline HTML verifier, edition-level [delivery briefs](docs/guides/commercial-editions.md) and Studio JSON cue-sheet export) | E&O underwriting, chain-of-title sign-off and PRO-formatted cue-sheet delivery |
+
+These sources anchor the operational problem, not adoption or ROI. No demand, pricing or time-saved claims are made; rehearsals use project-controlled Testnet accounts.
 
 ## Architecture and engineering evidence
 
