@@ -1596,17 +1596,20 @@ jobs:
   vitest:
     needs: build-web
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
           - id: signing
             projects: signing
+            runner: ubuntu-24.04-arm
           - id: service
             projects: service
+            runner: ubuntu-24.04-arm
           - id: replay
             projects: replay
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: pwsh
@@ -2516,7 +2519,7 @@ jobs:
   mutation-ts-fast:
     needs: [build-verifiers]
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -2668,7 +2671,7 @@ jobs:
   mutation-ts:
     needs: [build-verifiers, collector]
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     strategy:
       fail-fast: false
