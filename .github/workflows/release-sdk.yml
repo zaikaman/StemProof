@@ -59,6 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           SHA="$(git rev-parse HEAD)"
+          export SHA
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           RUN_ID="$(node --input-type=module -e '
             import { execFileSync } from "node:child_process";
