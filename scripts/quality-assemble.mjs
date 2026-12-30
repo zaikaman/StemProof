@@ -150,26 +150,25 @@ function summarizePlaywright(root, buildPassed) {
   return row
 }
 
-function summarizeIndependentRebuild(winPartial, manifest, reproWin, reproContracts) {
-  const row = { name: 'Independent rebuild', required: true, status: 'failed', ms: (reproWin?.ms ?? 0) + (reproContracts?.ms ?? 0), summary: 'Missing independent rebuild evidence' }
-  if (!reproWin || !reproContracts) return row
+function summarizeIndependentRebuild(winPartial, manifest, reproParts, reproContracts) {
+  const ms = reproParts.reduce((sum, part) => sum + (part?.ms ?? 0), 0) + (reproContracts?.ms ?? 0)
+  const row = { name: 'Independent rebuild', required: true, status: 'failed', ms, summary: 'Missing independent rebuild evidence' }
+  if (reproParts.some(p => !p) || !reproContracts) return row
   const baseCommit = winPartial?.source?.commit
   const baseAutocrlf = winPartial?.source?.autocrlf
-  if (reproWin.status !== 'passed' || reproContracts.status !== 'passed') {
+  const all = [...reproParts, reproContracts]
+  if (all.some(r => r.status !== 'passed')) {
     return { ...row, summary: 'Independent rebuild job failed' }
   }
   if (!/^[a-f0-9]{40}$/.test(baseCommit ?? '') || winPartial.source?.dirty !== false ||
-      reproWin.commit !== baseCommit || reproContracts.commit !== baseCommit ||
-      reproWin.dirty !== false || reproContracts.dirty !== false) {
+      all.some(r => r.commit !== baseCommit || r.dirty !== false)) {
     return { ...row, summary: 'Independent rebuild commit or cleanliness mismatch' }
   }
   if (!['true', 'false'].includes(baseAutocrlf) ||
-      !['true', 'false'].includes(reproWin.autocrlf) ||
-      !['true', 'false'].includes(reproContracts.autocrlf) ||
-      reproWin.autocrlf === baseAutocrlf || reproContracts.autocrlf === baseAutocrlf) {
+      all.some(r => !['true', 'false'].includes(r.autocrlf) || r.autocrlf === baseAutocrlf)) {
     return { ...row, summary: 'Independent rebuild did not use opposite Git autocrlf settings' }
   }
-  const combined = [...(reproWin.artifacts ?? []), ...(reproContracts.artifacts ?? [])]
+  const combined = all.flatMap(r => r.artifacts ?? [])
   const byPath = new Map()
   for (const item of combined) {
     if (!item?.path || byPath.has(item.path)) {
@@ -203,7 +202,8 @@ export function assembleQualityReport(root = process.cwd(), { coverageThresholds
   const winPartial = maybeReadJson(join(output, 'windows-partial.json'))
   const rustPartial = maybeReadJson(join(output, 'rust-partial.json'))
   const securityPartial = maybeReadJson(join(output, 'security-partial.json'))
-  const reproWin = maybeReadJson(join(output, 'reproduce-windows-partial.json'))
+  const reproCli = maybeReadJson(join(output, 'reproduce-cli-partial.json'))
+  const reproWasmWeb = maybeReadJson(join(output, 'reproduce-wasm-web-partial.json'))
   const reproContracts = maybeReadJson(join(output, 'reproduce-contracts-partial.json'))
   const manifest = maybeReadJson(join(output, 'build-manifest.json')) ?? { tools: {}, artifacts: [] }
   const contracts = maybeReadJson(join(output, 'contract-invariants.json')) ?? []
@@ -214,8 +214,8 @@ export function assembleQualityReport(root = process.cwd(), { coverageThresholds
     if (row.name === 'Tool versions' && byName.has('Tool versions')) continue
     byName.set(row.name, row)
   }
-  if (reproWin || reproContracts) {
-    byName.set('Independent rebuild', summarizeIndependentRebuild(winPartial, manifest, reproWin, reproContracts))
+  if (reproCli || reproWasmWeb || reproContracts) {
+    byName.set('Independent rebuild', summarizeIndependentRebuild(winPartial, manifest, [reproCli, reproWasmWeb], reproContracts))
   }
 
   // Merge tool versions from Windows and Linux Rust jobs.

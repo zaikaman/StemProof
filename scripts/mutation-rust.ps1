@@ -7,6 +7,8 @@ param(
     [switch]$CopyTarget,
     [switch]$ListOnly,
     [string]$Profile = '',
+    [ValidateSet('cargo', 'nextest')]
+    [string]$TestTool = 'cargo',
     [ValidateRange(1, 16)]
     [int]$Jobs = 1,
     [string]$Output = 'dist/quality/mutation',
@@ -55,6 +57,12 @@ if ($ListOnly) {
         if ($CopyTarget) { $argsList += '--copy-target=true' }
     }
     if ($Profile) { $argsList += @('--profile', $Profile) }
+    if ($TestTool -eq 'nextest') {
+        if (!(Get-Command cargo-nextest -ErrorAction SilentlyContinue)) {
+            Stop-Setup 'Install cargo-nextest into %LOCALAPPDATA%\StemProof\tools\bin (Windows), ~/.local/share/stemproof-tools/bin (Linux), or PATH'
+        }
+        $argsList += @('--test-tool', 'nextest')
+    }
 }
 $packages = @($Package | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($packages.Count -gt 0) {
@@ -74,7 +82,13 @@ if ($private) {
         '--exclude-re', '^contracts/arrangement/src/lib\.rs:(85|89|93|97):9: replace Checkout::(verify_plonk|activate_zk_vk|retire_zk_vk|active_zk_vk)\b'
     )
     # Historical compiled tests load prebuilt WASM. Fleet tests build each mutant.
-    if (!$ListOnly) { $argsList += @('--', '--', '--skip', 'compiled') }
+    if (!$ListOnly) {
+        $argsList += if ($TestTool -eq 'nextest') {
+            @('--', '-E', 'not test(compiled)')
+        } else {
+            @('--', '--', '--skip', 'compiled')
+        }
+    }
 }
 
 New-Item -ItemType Directory -Force $Output | Out-Null

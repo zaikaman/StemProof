@@ -34,15 +34,21 @@ export const selectedRustModules = [
   { id: 'render', package: 'stemproof-audio', file: 'crates/audio/src/render.rs' },
   { id: 'recipe', package: 'stemproof-audio', file: 'crates/audio/src/recipe.rs' },
 ]
+const SPLIT_MODULE_SHARDS = {
+  policy: 4,
+  permissions: 2,
+  scope: 2,
+  settlement: 2,
+}
 const rustShards = new Map([
   ['checkout-0', { package: 'stemproof-checkout', shard: '0/2' }],
   ['checkout-1', { package: 'stemproof-checkout', shard: '1/2' }],
-  ['arrangement-0', { package: 'stemproof-arrangement-checkout', shard: '0/4' }],
-  ['arrangement-1', { package: 'stemproof-arrangement-checkout', shard: '1/4' }],
-  ['arrangement-2', { package: 'stemproof-arrangement-checkout', shard: '2/4' }],
-  ['arrangement-3', { package: 'stemproof-arrangement-checkout', shard: '3/4' }],
+  ...Array.from({ length: 12 }, (_, index) => [
+    'arrangement-' + index,
+    { package: 'stemproof-arrangement-checkout', shard: index + '/12' },
+  ]),
   ...selectedRustModules.flatMap(({ id, package: pkg, file }) => {
-    const count = ['policy', 'permissions'].includes(id) ? 2 : 1
+    const count = SPLIT_MODULE_SHARDS[id] ?? 1
     return Array.from({ length: count }, (_, index) => [
       count === 1 ? id : id + '-' + index,
       { package: pkg, shard: index + '/' + count, file, moduleId: id },

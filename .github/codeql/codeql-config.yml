@@ -1,0 +1,4 @@
+name: "StemProof CodeQL config"
+
+paths-ignore:
+  - "third-party/**"

@@ -11,12 +11,16 @@ function runMerge(t, caught, killed, total = 60, change) {
   const cwd = mkdtempSync(join(tmpdir(), 'mutation-merge-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const shards = join(cwd, 'target/mutation-shards')
+  const splitCounts = { policy: 4, permissions: 2, scope: 2, settlement: 2 }
   const ids = [
     'checkout-0', 'checkout-1',
-    'arrangement-0', 'arrangement-1', 'arrangement-2', 'arrangement-3',
-    ...selectedRustModules.flatMap(({ id }) => ['policy', 'permissions'].includes(id) ? [id + '-0', id + '-1'] : [id]),
+    ...Array.from({ length: 12 }, (_, i) => 'arrangement-' + i),
+    ...selectedRustModules.flatMap(({ id }) => {
+      const count = splitCounts[id] ?? 1
+      return count === 1 ? [id] : Array.from({ length: count }, (_, i) => id + '-' + i)
+    }),
   ]
-  const contractCount = 6
+  const contractCount = 14
   const contractBase = Math.floor(total / contractCount)
   const contractRem = total % contractCount
   for (const [index, id] of ids.entries()) {
@@ -35,9 +39,9 @@ function runMerge(t, caught, killed, total = 60, change) {
     }))]
     const meta = {
       packages: pkg,
-      shard: pkg === 'stemproof-arrangement-checkout' ? (index - 2) + '/4'
+      shard: pkg === 'stemproof-arrangement-checkout' ? (index - 2) + '/12'
         : pkg === 'stemproof-checkout' ? index + '/2'
-          : id.includes('-') ? id.at(-1) + '/2' : '0/1',
+          : id.includes('-') ? id.at(-1) + '/' + splitCounts[module.id] : '0/1',
       privateOffers: pkg === 'stemproof-arrangement-checkout',
       total: inventory.length,
     }
@@ -106,14 +110,14 @@ for (const [name, change, message] of [
 
 test('requires actual detections in every selected Rust module', t => {
   const result = runMerge(t, 20, 20, 20, row => {
-    if (row.id === 'scope') for (const outcome of row.outcomes.slice(1)) outcome.summary = 'MissedMutant'
+    if (row.id.startsWith('scope-')) for (const outcome of row.outcomes.slice(1)) outcome.summary = 'MissedMutant'
   })
   assert.equal(result.status, 1)
   assert.match(result.stderr, /No detected mutations in scope/)
 })
 
-test('requires both shards of each split verification module', t => {
-  for (const id of ['permissions-1', 'policy-0']) {
+test('requires every shard of each split verification module', t => {
+  for (const id of ['permissions-1', 'policy-3', 'scope-1', 'settlement-1']) {
     const result = runMerge(t, 20, 20, 20, row => row.id === id && 'omit')
     assert.equal(result.status, 1)
     assert.match(result.stderr, new RegExp('Missing Rust shards: ' + id))
@@ -122,7 +126,7 @@ test('requires both shards of each split verification module', t => {
 
 test('rejects a mutant from the wrong module file', t => {
   const result = runMerge(t, 20, 20, 20, row => {
-    if (row.id === 'scope') row.inventory[0].file = 'crates/verification/src/policy.rs'
+    if (row.id === 'scope-0') row.inventory[0].file = 'crates/verification/src/policy.rs'
   })
   assert.equal(result.status, 1)
   assert.match(result.stderr, /Invalid Rust mutant/)
@@ -138,7 +142,7 @@ test('rejects a package mutant claimed by a verification module', t => {
 
 test('contract detections cannot hide a selected module regression', t => {
   const result = runMerge(t, 20, 20, 20, row => {
-    if (selectedRustModules.some(module => module.id === row.id)) {
+    if (selectedRustModules.some(module => module.id === row.id.replace(/-\d+$/, ''))) {
       row.outcomes[1].summary = 'MissedMutant'
       row.outcomes[2].summary = 'Timeout'
     }

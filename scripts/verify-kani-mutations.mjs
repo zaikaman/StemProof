@@ -83,8 +83,8 @@ function hasNativeKani() {
   return res.status === 0
 }
 
-function runDockerBatch(image) {
-  const payload = Buffer.from(JSON.stringify(HARNESSES)).toString('base64')
+function runDockerBatch(image, harnesses) {
+  const payload = Buffer.from(JSON.stringify(harnesses)).toString('base64')
   const stage = mkdtempSync(join(tmpdir(), 'stemproof-kani-stage-'))
   const tarPath = join(stage, 'ws.tar')
   try {
@@ -193,7 +193,7 @@ PY
   }
 }
 
-function runNativeBatch() {
+function runNativeBatch(harnesses) {
   const dir = mkdtempSync(join(tmpdir(), 'stemproof-kani-mut-'))
   try {
     for (const rel of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'contracts', 'crates', 'third-party', 'circuits', 'fixtures']) {
@@ -209,7 +209,7 @@ function runNativeBatch() {
 
     let failures = 0
     console.log('=== Baseline (must all PASS) ===')
-    for (const h of HARNESSES) {
+    for (const h of harnesses) {
       const res = runKani(h.pkg, h.harness)
       console.log(`${res.status === 0 ? 'PASS' : 'FAIL'} baseline ${h.pkg}::${h.harness} (exit=${res.status})`)
       if (res.status !== 0) {
@@ -218,7 +218,7 @@ function runNativeBatch() {
       }
     }
     console.log('=== Negative mutations (must all FAIL / be KILLED) ===')
-    for (const h of HARNESSES) {
+    for (const h of harnesses) {
       const p = join(dir, h.file)
       const orig = readFileSync(p, 'utf8')
       const norm = orig.replaceAll('\r\n', '\n')
@@ -249,7 +249,7 @@ function runNativeBatch() {
       console.error(`FAILED: ${failures} issue(s)`)
       process.exitCode = 1
     } else {
-      console.log(`PASSED: ${HARNESSES.length}/${HARNESSES.length} baseline verified, ${HARNESSES.length}/${HARNESSES.length} negative mutations killed`)
+      console.log(`PASSED: ${harnesses.length}/${harnesses.length} baseline verified, ${harnesses.length}/${harnesses.length} negative mutations killed`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -259,11 +259,18 @@ function runNativeBatch() {
 const forceDocker = process.argv.includes('--docker')
 const imageArgIdx = process.argv.indexOf('--image')
 const image = imageArgIdx !== -1 ? process.argv[imageArgIdx + 1] : DEFAULT_IMAGE
+const pkgArgIdx = process.argv.indexOf('--package')
+const pkgFilter = pkgArgIdx !== -1 ? process.argv[pkgArgIdx + 1] : null
 
 if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+  const selected = pkgFilter ? HARNESSES.filter(h => h.pkg === pkgFilter) : HARNESSES
+  if (!selected.length) {
+    console.error(`Unknown --package filter: ${pkgFilter}`)
+    process.exit(1)
+  }
   if (!forceDocker && hasNativeKani()) {
-    runNativeBatch()
+    runNativeBatch(selected)
   } else {
-    runDockerBatch(image)
+    runDockerBatch(image, selected)
   }
 }

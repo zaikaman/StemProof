@@ -305,10 +305,15 @@ test('split CI assembly verifies security and opposite-autocrlf independent rebu
       }))
     }
     const isContract = p => p.endsWith('checkout.wasm')
+    const isCli = p => p === 'dist/stemproof.exe'
     const writeRepro = (overrides = {}) => {
-      writeFileSync(join(cwd, 'dist/quality/reproduce-windows-partial.json'), JSON.stringify({
-        commit, dirty: false, autocrlf: 'false', status: 'passed', ms: 100,
-        artifacts: artifacts.filter(a => !isContract(a.path)), ...overrides.win,
+      writeFileSync(join(cwd, 'dist/quality/reproduce-cli-partial.json'), JSON.stringify({
+        commit, dirty: false, autocrlf: 'false', status: 'passed', ms: 40,
+        artifacts: artifacts.filter(a => isCli(a.path)), ...overrides.cli,
+      }))
+      writeFileSync(join(cwd, 'dist/quality/reproduce-wasm-web-partial.json'), JSON.stringify({
+        commit, dirty: false, autocrlf: 'false', status: 'passed', ms: 60,
+        artifacts: artifacts.filter(a => !isContract(a.path) && !isCli(a.path)), ...overrides.web,
       }))
       writeFileSync(join(cwd, 'dist/quality/reproduce-contracts-partial.json'), JSON.stringify({
         commit, dirty: false, autocrlf: 'false', status: 'passed', ms: 80,
@@ -321,7 +326,9 @@ test('split CI assembly verifies security and opposite-autocrlf independent rebu
     assert.equal(ok.checks.find(c => c.name === 'Independent rebuild').status, 'passed')
 
     // Reject matching autocrlf, dirty checkout, and altered artifact hash.
-    writeRepro({ win: { autocrlf: 'true' } })
+    writeRepro({ cli: { autocrlf: 'true' } })
+    assert.equal(assembleQualityReport(cwd).checks.find(c => c.name === 'Independent rebuild').status, 'failed')
+    writeRepro({ web: { autocrlf: 'true' } })
     assert.equal(assembleQualityReport(cwd).checks.find(c => c.name === 'Independent rebuild').status, 'failed')
     writeRepro({ contracts: { dirty: true } })
     assert.equal(assembleQualityReport(cwd).checks.find(c => c.name === 'Independent rebuild').status, 'failed')
