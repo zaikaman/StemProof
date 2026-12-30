@@ -39,7 +39,11 @@ function Wait-BuildTracks([hashtable[]]$Items) {
 }
 
 $skipContracts = $env:STEMPROOF_SKIP_CONTRACTS -eq '1'
-$bindingsTrack = Start-BuildTrack 'bindings' './scripts/build-bindings.ps1'
+$bindingsCliTrack = Start-BuildTrack 'bindings-cli' './scripts/build-bindings.ps1 -OnlyCli'
+$bindingsWasmTrack = Start-BuildTrack 'bindings-wasm' @'
+$env:CARGO_TARGET_DIR = 'target/wasm'
+./scripts/build-bindings.ps1 -OnlyWasm -SkipProtocolLimits
+'@
 $contractsTrack = $null
 if (!$skipContracts) {
     $contractsTrack = Start-BuildTrack 'contracts' @'
@@ -53,7 +57,7 @@ $profile = node --input-type=module -e "import {TESTNET_IDENTITY} from './packag
 if ((Get-FileHash $wasm).Hash -ne $profile.deploymentWasmHash) { throw 'Deployment hash mismatch' }
 '@
 }
-$failed = @(Wait-BuildTracks @($bindingsTrack))
+$failed = @(Wait-BuildTracks @($bindingsCliTrack, $bindingsWasmTrack))
 if ($failed.Count) {
     if ($contractsTrack) { $null = Wait-BuildTracks @($contractsTrack) }
     throw "Parallel build tracks failed: $($failed -join ', ')"

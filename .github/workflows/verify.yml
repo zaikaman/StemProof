@@ -1601,8 +1601,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: signing-service
-            projects: signing,service
+          - id: signing
+            projects: signing
+          - id: service
+            projects: service
           - id: replay
             projects: replay
     defaults:
@@ -1638,7 +1640,7 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Upload signing unit coverage shard
-        if: matrix.id == 'signing-service'
+        if: matrix.id == 'signing'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-coverage-signing
@@ -1650,7 +1652,7 @@ jobs:
             target/vitest-signing.json
             target/vitest-wasm-signing.json
       - name: Upload service unit coverage shard
-        if: matrix.id == 'signing-service'
+        if: matrix.id == 'service'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-coverage-service
@@ -2090,7 +2092,7 @@ jobs:
             if ($job.file) { $scope.File = $job.file }
             if ('${{ matrix.sharding }}') { $scope.Sharding = '${{ matrix.sharding }}' }
             $outDir = "dist/quality/mutation/rust-$($job.id)"
-            ./scripts/mutation-rust.ps1 -Package $job.pkg -Shard $job.shard @scope -Profile mutants -TestTool nextest -InPlace -Output $outDir
+            ./scripts/mutation-rust.ps1 -Package $job.pkg -Shard $job.shard @scope -Profile mutants -TestTool nextest -Jobs 2 -CopyTarget -Output $outDir
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             git diff --exit-code HEAD -- crates contracts
           }
@@ -2410,7 +2412,7 @@ jobs:
             $scope = @{}
             if ($job.file) { $scope.File = $job.file }
             $outDir = "dist/quality/mutation/rust-$($job.id)"
-            ./scripts/mutation-rust.ps1 -Package $job.pkg -Shard $job.shard @scope -Profile mutants -TestTool nextest -InPlace -Output $outDir
+            ./scripts/mutation-rust.ps1 -Package $job.pkg -Shard $job.shard @scope -Profile mutants -TestTool nextest -Jobs 2 -CopyTarget -Output $outDir
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             git diff --exit-code HEAD -- crates contracts
           }

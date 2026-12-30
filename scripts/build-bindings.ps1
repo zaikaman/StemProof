@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [switch]$OnlyCli,
-    [switch]$OnlyWasm
+    [switch]$OnlyWasm,
+    [switch]$SkipProtocolLimits
 )
 $ErrorActionPreference = 'Stop'
 if ($OnlyCli -and $OnlyWasm) { throw 'Specify at most one of -OnlyCli or -OnlyWasm' }
@@ -11,8 +12,10 @@ $buildWasm = !$OnlyCli
 Push-Location "$PSScriptRoot/.."
 $previousFlags = $env:CARGO_ENCODED_RUSTFLAGS
 try {
-    node scripts/protocol-limits.mjs --check
-    if ($LASTEXITCODE) { throw 'Regenerate protocol limits' }
+    if (!$SkipProtocolLimits) {
+        node scripts/protocol-limits.mjs --check
+        if ($LASTEXITCODE) { throw 'Regenerate protocol limits' }
+    }
     $target = 'wasm32-unknown-unknown'
     if ($buildWasm) {
         $tool = Join-Path $env:LOCALAPPDATA 'StemProof/tools/bin/wasm-bindgen.exe'
