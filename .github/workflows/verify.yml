@@ -257,13 +257,11 @@ jobs:
       - name: Ensure locked Cargo deps and stellar CLI
         run: |
           $ErrorActionPreference = 'Stop'
-          if ('${{ steps.cargo-cache.outputs.cache-hit }}' -ne 'true') {
-            $PSNativeCommandUseErrorActionPreference = $false
-            cargo metadata --locked --offline --format-version 1 --filter-platform wasm32v1-none | Out-Null
-            if ($LASTEXITCODE -ne 0) {
-              $PSNativeCommandUseErrorActionPreference = $true
-              cargo fetch --locked
-            }
+          $PSNativeCommandUseErrorActionPreference = $false
+          cargo metadata --locked --offline --format-version 1 --filter-platform wasm32v1-none | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $PSNativeCommandUseErrorActionPreference = $true
+            cargo fetch --locked
           }
           $PSNativeCommandUseErrorActionPreference = $true
           $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
@@ -657,13 +655,11 @@ jobs:
       - name: Ensure locked Cargo deps and stellar CLI
         run: |
           $ErrorActionPreference = 'Stop'
-          if ('${{ steps.cargo-cache.outputs.cache-hit }}' -ne 'true') {
-            $PSNativeCommandUseErrorActionPreference = $false
-            cargo metadata --locked --offline --format-version 1 --filter-platform wasm32v1-none | Out-Null
-            if ($LASTEXITCODE -ne 0) {
-              $PSNativeCommandUseErrorActionPreference = $true
-              cargo fetch --locked
-            }
+          $PSNativeCommandUseErrorActionPreference = $false
+          cargo metadata --locked --offline --format-version 1 --filter-platform wasm32v1-none | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $PSNativeCommandUseErrorActionPreference = $true
+            cargo fetch --locked
           }
           $PSNativeCommandUseErrorActionPreference = $true
           $tools = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/StemProof/tools/bin"
@@ -1991,13 +1987,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          if ('${{ steps.rust-cache.outputs.cache-hit }}' -ne 'true') {
-            $hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
-            cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
-            if ($LASTEXITCODE -ne 0) {
-              $PSNativeCommandUseErrorActionPreference = $true
-              cargo fetch --locked
-            }
+          $hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
+          cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $PSNativeCommandUseErrorActionPreference = $true
+            cargo fetch --locked
           }
           $PSNativeCommandUseErrorActionPreference = $true
           $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
@@ -2343,13 +2337,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          if ('${{ steps.rust-cache.outputs.cache-hit }}' -ne 'true') {
-            $hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
-            cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
-            if ($LASTEXITCODE -ne 0) {
-              $PSNativeCommandUseErrorActionPreference = $true
-              cargo fetch --locked
-            }
+          $hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
+          cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $PSNativeCommandUseErrorActionPreference = $true
+            cargo fetch --locked
           }
           $PSNativeCommandUseErrorActionPreference = $true
           $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
