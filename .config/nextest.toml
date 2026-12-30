@@ -13,3 +13,15 @@ priority = -50
 [[profile.default.overrides]]
 filter = 'test(/^test_generated::/)'
 priority = -100
+
+[[profile.default.overrides]]
+filter = 'package(stemproof-verification) & (binary(=multitrack) | binary(=delivery))'
+priority = -100
+
+[[profile.default.overrides]]
+filter = 'package(stemproof-verification) & (binary(=plonk) | binary(=pq) | binary(=recut) | binary(=rendition_and_flac))'
+priority = -75
+
+[[profile.default.overrides]]
+filter = 'package(stemproof-verification) & (binary(=backup) | binary(=report) | binary(=gaps) | binary(=migration_continuity))'
+priority = -50
