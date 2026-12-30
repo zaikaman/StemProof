@@ -40,8 +40,11 @@ function Wait-BuildTracks([hashtable[]]$Items) {
 
 $bindingsTrack = Start-BuildTrack 'bindings' './scripts/build-bindings.ps1'
 $contractsTrack = Start-BuildTrack 'contracts' @'
-$extra = if ($env:STEMPROOF_SPLIT_CI -eq '1') { @('-SkipSmartAccount') } else { @() }
-./scripts/build-contract.ps1 -Check -SkipTypecheck @extra
+if ($env:STEMPROOF_SPLIT_CI -eq '1') {
+    ./scripts/build-contract.ps1 -Check -SkipTypecheck -SkipSmartAccount
+} else {
+    ./scripts/build-contract.ps1 -Check -SkipTypecheck
+}
 $wasm = 'target/wasm32v1-none/release/stemproof_checkout.wasm'
 $profile = node --input-type=module -e "import {TESTNET_IDENTITY} from './packages/stellar/src/identity.ts'; console.log(JSON.stringify(TESTNET_IDENTITY))" | ConvertFrom-Json
 if ((Get-FileHash $wasm).Hash -ne $profile.deploymentWasmHash) { throw 'Deployment hash mismatch' }
