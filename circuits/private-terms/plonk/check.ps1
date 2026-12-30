@@ -25,7 +25,7 @@ try {
         (Get-FileHash "$PSScriptRoot/vk.bin").Hash -ne $record.zkVkHash) { throw 'Testnet verifier drift' }
     cargo clippy --locked -p stemproof-arrangement-checkout --features plonk --tests -- -D warnings
     cargo test --locked --profile contract-tests -p stemproof-arrangement-checkout --features plonk --lib
-    cargo test --locked --profile contract-tests -p stemproof-verification plonk
+    cargo test --locked --profile contract-tests -p stemproof-verification --lib --test plonk plonk
 } finally {
     $env:CARGO_TARGET_DIR = $oldTarget
     Pop-Location

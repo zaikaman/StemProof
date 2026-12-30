@@ -201,6 +201,7 @@ export function assembleQualityReport(root = process.cwd(), { coverageThresholds
   mkdirSync(join(output, 'coverage'), { recursive: true })
   const winPartial = maybeReadJson(join(output, 'windows-partial.json'))
   const rustPartial = maybeReadJson(join(output, 'rust-partial.json'))
+  const rustLintPartial = maybeReadJson(join(output, 'rust-lint-partial.json'))
   const securityPartial = maybeReadJson(join(output, 'security-partial.json'))
   const compiledPartial = maybeReadJson(join(output, 'compiled-contracts-partial.json'))
   const costsPartial = maybeReadJson(join(output, 'checkout-costs-partial.json'))
@@ -212,7 +213,7 @@ export function assembleQualityReport(root = process.cwd(), { coverageThresholds
   const matrixData = maybeReadJson(join(output, 'verification-matrix.json')) ?? { status: 'unavailable', cases: [] }
 
   const byName = new Map()
-  for (const row of [...(winPartial?.checks ?? []), ...(rustPartial?.checks ?? []), ...(securityPartial?.checks ?? []), ...(compiledPartial?.checks ?? []), ...(costsPartial?.checks ?? [])]) {
+  for (const row of [...(winPartial?.checks ?? []), ...(rustLintPartial?.checks ?? []), ...(rustPartial?.checks ?? []), ...(securityPartial?.checks ?? []), ...(compiledPartial?.checks ?? []), ...(costsPartial?.checks ?? [])]) {
     if (row.name === 'Tool versions' && byName.has('Tool versions')) continue
     byName.set(row.name, row)
   }

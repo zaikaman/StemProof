@@ -10,6 +10,7 @@ import { wasmCheck, wasmResult, wasmSummary } from './wasm-coverage.mjs'
 const rustCi = process.argv.includes('--rust-ci')
 const windowsCi = process.argv.includes('--windows-ci')
 const skipCosts = process.argv.includes('--skip-costs')
+const skipLint = process.argv.includes('--skip-lint')
 if (rustCi && windowsCi) throw Error('Specify at most one of --rust-ci or --windows-ci')
 
 const output = 'dist/quality'
@@ -285,16 +286,11 @@ if (rustCi) {
       name + ' ' + version.replace(/^\S+ (?=\d)/, '')).join(', ')
     row.status = 'passed'
   })
-  command('Rust formatting', 'cargo fmt --all -- --check')
-  // cargo-llvm-cov writes to target/llvm-cov-target while Clippy uses target/debug.
-  let contracts = invariants('')
-  const [, rustTests] = await Promise.all([
-    checkAsync('Clippy', 'clippy', 'cargo clippy --offline --locked --workspace --all-targets -- -D warnings'),
-    checkAsync('Rust tests', 'rust-tests', suite + 'cargo -Coverage', (row, log) => {
-      contracts = parseRustTests(row, log)
-    }),
-  ])
-  finishRustChecks(rustTests, contracts, { skipCosts })
+  if (!skipLint) {
+    command('Rust formatting', 'cargo fmt --all -- --check')
+    command('Clippy', 'cargo clippy --offline --locked --workspace --all-targets -- -D warnings')
+  }
+  runRustChecks({ skipCosts })
   report.finished = new Date().toISOString()
   report.status = requiredPassed(checks) ? 'passed' : 'failed'
   write('rust-partial', { commit: value('git rev-parse HEAD'), started: report.started, finished: report.finished, tools: manifest.tools, checks, status: report.status })

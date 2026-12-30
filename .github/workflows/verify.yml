@@ -672,7 +672,7 @@ jobs:
           if-no-files-found: warn
           path: dist/quality/security-partial.json
 
-  build-web:
+  build-verifiers:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
@@ -681,12 +681,17 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          sparse-checkout: |
+            .cargo
+            .config
+            contracts
+            crates
+            third-party
+            scripts
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
           persist-credentials: false
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '24'
-          cache: pnpm
       - name: Cache compiled Linux Rust outputs
         id: rust-outputs
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -746,6 +751,37 @@ jobs:
           & "$HOME/.local/share/stemproof-tools/bin/wasm-bindgen" target/wasm32-unknown-unknown/release/stemproof_wasm.wasm --target web --out-dir generated --out-name stemproof --typescript
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item -LiteralPath target/release/stemproof -Destination dist/stemproof -Force
+      - name: Share the tested native verifier and browser bindings
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-verifiers
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/stemproof
+            generated
+
+  build-web:
+    needs: build-verifiers
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Download the tested Linux verifiers
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-verifiers
       - name: Install pnpm dependencies and build canonical web test artifacts
         env:
           STEMPROOF_COVERAGE: '1'
@@ -760,22 +796,13 @@ jobs:
           New-Item -ItemType Directory -Force "$stage/downloads" | Out-Null
           Copy-Item apps/studio/public/_headers "$stage/_headers" -Force
           $examples = Get-Content scripts/example-files.json -Raw | ConvertFrom-Json
+          $sourceMap = node --input-type=module -e "import { readFileSync } from 'node:fs'; import { exampleSource } from './scripts/example-source.ts'; const list = JSON.parse(readFileSync('scripts/example-files.json', 'utf8')); console.log(JSON.stringify(Object.fromEntries(list.map(p => [p, exampleSource(p)]))))" | ConvertFrom-Json -AsHashtable
           $checksums = foreach ($path in ($examples | Sort-Object -CaseSensitive)) {
             $name = if ($path -cmatch '^receipts/([ab])/proof.json$') { "proof-$($Matches[1]).json" } else { Split-Path $path -Leaf }
-            $source = node --input-type=module -e "import { exampleSource } from './scripts/example-source.ts'; console.log(exampleSource(process.argv[1]))" $path
+            $source = $sourceMap[$path]
             "$((Get-FileHash -LiteralPath "fixtures/$source").Hash.ToLowerInvariant())  $name"
           }
           [IO.File]::WriteAllText("$stage/downloads/EXAMPLE-SHA256SUMS", ($checksums -join "`n") + "`n")
-      - name: Share the tested native verifier and browser bindings
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: linux-verifiers
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
-          path: |
-            dist/stemproof
-            generated
       - name: Upload canonical web test build artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -792,6 +819,92 @@ jobs:
             apps/verifier/dist
             dist/product/studio/_headers
             dist/product/studio/downloads/EXAMPLE-SHA256SUMS
+
+  rust-lint:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Restore Rust toolchain
+        id: rustup-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
+          key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install Rust toolchain
+        if: steps.rustup-cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo registry and Clippy build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: linux-rust-lint-v1
+          cache-on-failure: true
+      - name: Restore Linux mold linker
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.local/share/stemproof-tools/bin/ld.mold
+            ~/.local/share/stemproof-tools/mold
+          key: tools-linux-rust-checks-v1
+      - name: Ensure locked Cargo deps and mold
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
+          cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $PSNativeCommandUseErrorActionPreference = $true
+            cargo fetch --locked
+          }
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
+          $moldDir = "$HOME/.local/share/stemproof-tools/mold"
+          if (!(Test-Path -LiteralPath "$tools/ld.mold")) {
+            $archive = 'mold-3.1.0-x86_64-linux.tar.gz'
+            Invoke-WebRequest "https://github.com/rui314/mold/releases/download/v3.1.0/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d') { throw 'Tool hash mismatch for mold' }
+            Remove-Item -Recurse -Force $moldDir -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force $moldDir | Out-Null
+            tar -xzf "$env:RUNNER_TEMP/$archive" --strip-components=1 -C $moldDir
+            ln -sfn "$moldDir/bin/mold" "$tools/ld.mold"
+          }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-B$tools"
+      - name: Run Rust formatting and Clippy
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $checks = @()
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          cargo fmt --all -- --check
+          $fmtExit = $LASTEXITCODE
+          $checks += @{ name = 'Rust formatting'; command = 'cargo fmt --all -- --check'; required = $true; exit = $fmtExit; ms = [int]$sw.ElapsedMilliseconds; status = if ($fmtExit -eq 0) { 'passed' } else { 'failed' }; summary = "Exit $fmtExit" }
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          cargo clippy --offline --locked --workspace --all-targets -- -D warnings
+          $clippyExit = $LASTEXITCODE
+          $checks += @{ name = 'Clippy'; command = 'cargo clippy --offline --locked --workspace --all-targets -- -D warnings'; required = $true; exit = $clippyExit; ms = [int]$sw.ElapsedMilliseconds; status = if ($clippyExit -eq 0) { 'passed' } else { 'failed' }; summary = "Exit $clippyExit" }
+          New-Item -ItemType Directory -Force dist/quality | Out-Null
+          @{ checks = $checks } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath dist/quality/rust-lint-partial.json -Encoding utf8NoBOM
+          if ($fmtExit -ne 0 -or $clippyExit -ne 0) { exit 1 }
+      - name: Upload Rust lint partial
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rust-lint-partial
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: warn
+          path: dist/quality/rust-lint-partial.json
 
   rust-checks:
     if: github.ref == 'refs/heads/main'
@@ -869,11 +982,11 @@ jobs:
             ln -sfn "$moldDir/bin/mold" "$tools/ld.mold"
           }
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-B$tools"
-      - name: Run Rust formatting, Clippy, tests, coverage, and invariants
+      - name: Run Rust tests, coverage, and invariants
         env:
           CARGO_NET_OFFLINE: 'true'
           CARGO_PROFILE_RELEASE_LTO: 'false'
-        run: node scripts/quality.mjs --rust-ci --skip-costs
+        run: node scripts/quality.mjs --rust-ci --skip-costs --skip-lint
       - name: Upload Rust quality partial
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -925,7 +1038,12 @@ jobs:
       - name: Cache Cargo registry and PLONK build artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: linux-plonk-v1
+          shared-key: linux-plonk-v2
+          cache-directories: |
+            target/contract-tests
+            target/wasm32v1-none
+            target/v4
+            target/private-offers
           cache-on-failure: true
       - name: Cache Linux PLONK tools
         id: plonk-tools-cache
@@ -1225,7 +1343,7 @@ jobs:
         run: node demo.mjs -BrowserCheck -Port 5307
 
   vitest:
-    needs: build-web
+    needs: build-verifiers
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     strategy:
@@ -1478,7 +1596,7 @@ jobs:
             target/playwright-shards
 
   workspace:
-    needs: build-web
+    needs: build-verifiers
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
@@ -1540,9 +1658,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: checkout-0, package: stemproof-checkout, shard: '0/2', save_tools: true, save_cargo: true, cache_key: linux-mutants-v3-checkout }
-          - { id: checkout-1, package: stemproof-checkout, shard: '1/2', cache_key: linux-mutants-v3-checkout }
-          - { id: arrangement-0, package: stemproof-arrangement-checkout, shard: '0/8', sharding: round-robin, save_cargo: true, cache_key: linux-mutants-v3-arrangement }
+          - { id: arrangement-0, package: stemproof-arrangement-checkout, shard: '0/8', sharding: round-robin, save_tools: true, save_cargo: true, cache_key: linux-mutants-v3-arrangement }
           - { id: arrangement-1, package: stemproof-arrangement-checkout, shard: '1/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
           - { id: arrangement-2, package: stemproof-arrangement-checkout, shard: '2/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
           - { id: arrangement-3, package: stemproof-arrangement-checkout, shard: '3/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
@@ -1550,19 +1666,14 @@ jobs:
           - { id: arrangement-5, package: stemproof-arrangement-checkout, shard: '5/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
           - { id: arrangement-6, package: stemproof-arrangement-checkout, shard: '6/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
           - { id: arrangement-7, package: stemproof-arrangement-checkout, shard: '7/8', sharding: round-robin, cache_key: linux-mutants-v3-arrangement }
-          - { id: policy-0-va, package: stemproof-verification, cache_key: linux-mutants-v3-verification, save_cargo: true, pack: policy-0-va }
-          - { id: policy-1, package: stemproof-verification, shard: '1/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
+          - { id: policy-0, package: stemproof-verification, shard: '0/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
+          - { id: policy-1, package: stemproof-verification, shard: '1/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification, save_cargo: true }
           - { id: policy-2, package: stemproof-verification, shard: '2/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
           - { id: policy-3, package: stemproof-verification, shard: '3/4', file: crates/verification/src/policy.rs, cache_key: linux-mutants-v3-verification }
-          - { id: scope-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
-          - { id: scope-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
-          - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
-          - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
           - { id: permissions-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
           - { id: permissions-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/permissions.rs, cache_key: linux-mutants-v3-verification }
           - { id: transfers, package: stemproof-verification, shard: '0/1', file: crates/verification/src/transfers.rs, cache_key: linux-mutants-v3-verification }
           - { id: verification-b, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: verification-b }
-          - { id: package, package: stemproof-package, cache_key: linux-mutants-v3-package, save_cargo: true, pack: package }
           - { id: audio, package: stemproof-audio, cache_key: linux-mutants-v3-audio, save_cargo: true, pack: audio }
     defaults:
       run:
@@ -1850,8 +1961,214 @@ jobs:
             dist/quality/mutation/rust-recipe/mutants.out/mutants.json
             dist/quality/mutation/rust-recipe/mutants.out/outcomes.json
 
-  mutation-ts:
+  mutation-rust-fast:
     needs: build-web
+    if: "!cancelled() && github.ref == 'refs/heads/main'"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: checkout-0, package: stemproof-checkout, shard: '0/2', save_cargo: true, cache_key: linux-mutants-v3-checkout }
+          - { id: checkout-1, package: stemproof-checkout, shard: '1/2', cache_key: linux-mutants-v3-checkout }
+          - { id: scope-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
+          - { id: scope-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/scope.rs, cache_key: linux-mutants-v3-verification }
+          - { id: settlement-0, package: stemproof-verification, shard: '0/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
+          - { id: settlement-1, package: stemproof-verification, shard: '1/2', file: crates/verification/src/settlement.rs, cache_key: linux-mutants-v3-verification }
+          - { id: verification-a, package: stemproof-verification, cache_key: linux-mutants-v3-verification, pack: verification-a }
+          - { id: package, package: stemproof-package, cache_key: linux-mutants-v3-package, save_cargo: true, pack: package }
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: |
+            .cargo
+            .config
+            contracts
+            crates
+            third-party
+            scripts
+            fixtures
+            tests/setup/audio
+            packages/stellar
+            circuits/private-terms
+          persist-credentials: false
+      - name: Restore Rust toolchain
+        id: rustup-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.rustup/toolchains/1.93.0-x86_64-unknown-linux-gnu
+          key: rustup-linux-${{ hashFiles('rust-toolchain.toml') }}
+      - name: Install Rust toolchain
+        if: steps.rustup-cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo registry and optimized mutant test artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: ${{ matrix.cache_key }}
+          save-if: ${{ matrix.save_cargo == true }}
+      - name: Restore Linux mutation tools
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.local/share/stemproof-tools/bin/cargo-mutants
+            ~/.local/share/stemproof-tools/bin/cargo-nextest
+            ~/.local/share/stemproof-tools/bin/stellar
+            ~/.local/share/stemproof-tools/bin/ld.mold
+            ~/.local/share/stemproof-tools/mold
+          key: tools-linux-mutants-v3
+      - name: Ensure locked Cargo deps and Linux mutation tools
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $hostTriple = ((rustc -vV | Select-String '^host:\s+').Line -replace '^host:\s+', '').Trim()
+          cargo metadata --locked --offline --format-version 1 --filter-platform $hostTriple | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $PSNativeCommandUseErrorActionPreference = $true
+            cargo fetch --locked
+          }
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tools = New-Item -ItemType Directory -Force "$HOME/.local/share/stemproof-tools/bin"
+          if (!(Test-Path -LiteralPath "$tools/cargo-mutants")) {
+            $archive = 'cargo-mutants-x86_64-unknown-linux-gnu.tar.gz'
+            Invoke-WebRequest "https://github.com/sourcefrog/cargo-mutants/releases/download/v27.1.0/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'dfe6dc37d0342c891d2829b5a695aa57c2d0edecef7e7d0399a30cc6e206411e') { throw 'Tool hash mismatch for cargo-mutants' }
+            tar -xzf "$env:RUNNER_TEMP/$archive" -C $env:RUNNER_TEMP
+            Get-ChildItem $env:RUNNER_TEMP -Filter cargo-mutants -File -Recurse | Select-Object -First 1 | Copy-Item -Destination $tools -Force
+            chmod +x "$tools/cargo-mutants"
+          }
+          if (!(Test-Path -LiteralPath "$tools/cargo-nextest")) {
+            $archive = 'cargo-nextest-0.9.155-x86_64-unknown-linux-gnu.tar.gz'
+            Invoke-WebRequest "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.155/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '57a03a92e0777006803c182d1008645f63970ee1a6ccba205f06ae9971d3ded3') { throw 'Tool hash mismatch for cargo-nextest' }
+            tar -xzf "$env:RUNNER_TEMP/$archive" -C $tools cargo-nextest
+            chmod +x "$tools/cargo-nextest"
+          }
+          $moldDir = "$HOME/.local/share/stemproof-tools/mold"
+          if (!(Test-Path -LiteralPath "$tools/ld.mold")) {
+            $archive = 'mold-3.1.0-x86_64-linux.tar.gz'
+            Invoke-WebRequest "https://github.com/rui314/mold/releases/download/v3.1.0/$archive" -OutFile "$env:RUNNER_TEMP/$archive"
+            if ((Get-FileHash "$env:RUNNER_TEMP/$archive" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d') { throw 'Tool hash mismatch for mold' }
+            Remove-Item -Recurse -Force $moldDir -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force $moldDir | Out-Null
+            tar -xzf "$env:RUNNER_TEMP/$archive" --strip-components=1 -C $moldDir
+            ln -sfn "$moldDir/bin/mold" "$tools/ld.mold"
+          }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-B$tools"
+      - name: Run Rust mutation shard ${{ matrix.id }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          CARGO_INCREMENTAL: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          git diff --exit-code HEAD -- crates contracts
+          $jobs = switch ('${{ matrix.pack }}') {
+            'verification-a' {
+              @(
+                @{ id = 'agreements'; pkg = 'stemproof-verification'; shard = '0/1'; file = 'crates/verification/src/agreements.rs' },
+                @{ id = 'reproduce'; pkg = 'stemproof-verification'; shard = '0/1'; file = 'crates/verification/src/reproduce.rs' }
+              )
+            }
+            'package' {
+              @(
+                @{ id = 'evidence'; pkg = 'stemproof-package'; shard = '0/1'; file = 'crates/package/src/evidence.rs' },
+                @{ id = 'signatures'; pkg = 'stemproof-package'; shard = '0/1'; file = 'crates/package/src/signatures.rs' },
+                @{ id = 'digest'; pkg = 'stemproof-package'; shard = '0/1'; file = 'crates/package/src/digest.rs' }
+              )
+            }
+            default {
+              @(
+                @{ id = '${{ matrix.id }}'; pkg = '${{ matrix.package }}'; shard = '${{ matrix.shard }}'; file = '${{ matrix.file }}' }
+              )
+            }
+          }
+          foreach ($job in $jobs) {
+            $scope = @{}
+            if ($job.file) { $scope.File = $job.file }
+            $outDir = "dist/quality/mutation/rust-$($job.id)"
+            ./scripts/mutation-rust.ps1 -Package $job.pkg -Shard $job.shard @scope -Profile mutants -TestTool nextest -InPlace -Output $outDir
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            git diff --exit-code HEAD -- crates contracts
+          }
+      - name: Upload Rust mutation shard (single)
+        if: always() && !matrix.pack
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-${{ matrix.id }}
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-${{ matrix.id }}/summary.json
+            dist/quality/mutation/rust-${{ matrix.id }}/mutants.out/mutants.json
+            dist/quality/mutation/rust-${{ matrix.id }}/mutants.out/outcomes.json
+      - name: Upload agreements shard
+        if: always() && matrix.pack == 'verification-a'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-agreements
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-agreements/summary.json
+            dist/quality/mutation/rust-agreements/mutants.out/mutants.json
+            dist/quality/mutation/rust-agreements/mutants.out/outcomes.json
+      - name: Upload reproduce shard
+        if: always() && matrix.pack == 'verification-a'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-reproduce
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-reproduce/summary.json
+            dist/quality/mutation/rust-reproduce/mutants.out/mutants.json
+            dist/quality/mutation/rust-reproduce/mutants.out/outcomes.json
+      - name: Upload evidence shard
+        if: always() && matrix.pack == 'package'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-evidence
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-evidence/summary.json
+            dist/quality/mutation/rust-evidence/mutants.out/mutants.json
+            dist/quality/mutation/rust-evidence/mutants.out/outcomes.json
+      - name: Upload signatures shard
+        if: always() && matrix.pack == 'package'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-signatures
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-signatures/summary.json
+            dist/quality/mutation/rust-signatures/mutants.out/mutants.json
+            dist/quality/mutation/rust-signatures/mutants.out/outcomes.json
+      - name: Upload digest shard
+        if: always() && matrix.pack == 'package'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-rust-digest
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+          path: |
+            dist/quality/mutation/rust-digest/summary.json
+            dist/quality/mutation/rust-digest/mutants.out/mutants.json
+            dist/quality/mutation/rust-digest/mutants.out/outcomes.json
+
+  mutation-ts:
+    needs: build-verifiers
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     strategy:
@@ -2010,7 +2327,7 @@ jobs:
 
   quality-report:
     if: "!cancelled() && github.ref == 'refs/heads/main'"
-    needs: [build-windows, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-web, rust-checks, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-ts, collector]
+    needs: [build-windows, reproduce-cli, reproduce-wasm-only, reproduce-sdk-web, reproduce-contracts, plonk-checks, fleet-rehearsal, security, build-verifiers, build-web, rust-lint, rust-checks, judge-demo, vitest, playwright, coverage-report, workspace, mutation-rust, mutation-rust-fast, mutation-ts, collector]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -2062,7 +2379,7 @@ jobs:
           if (Test-Path target/partials/windows-quality-partial) {
             Copy-Item target/partials/windows-quality-partial/* dist -Recurse -Force
           }
-          foreach ($name in 'rust-quality', 'reproduce-cli', 'reproduce-wasm-web', 'reproduce-contracts', 'security', 'compiled-contracts', 'checkout-costs') {
+          foreach ($name in 'rust-lint', 'rust-quality', 'reproduce-cli', 'reproduce-wasm-web', 'reproduce-contracts', 'security', 'compiled-contracts', 'checkout-costs') {
             $partial = "target/partials/$name-partial"
             if (Test-Path $partial) { Copy-Item "$partial/*" dist/quality -Recurse -Force }
           }
